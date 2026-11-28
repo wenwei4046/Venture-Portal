@@ -21,6 +21,8 @@ import { deliver, deliverFile, sendReaction } from './messenger'
 import { markSeen } from './meta-sync'
 import { KEEP_LIMIT, metaCdnUrl } from './media-keep'
 import { forwardName, isMediaPlaceholder } from './inbox'
+import { insightRange, phoneInsight, type PhoneInsight, type PhonePeriod } from './insight'
+import { loadLeadConfig, loadLeadList } from './server'
 import type { Audience, AudienceCount, CampaignChannel, OptIn } from './campaign'
 import type { FlowStep, FlowTrigger } from './flow'
 import type { BusinessHours, InfoCard, InfoCat, LeadInfo } from './info'
@@ -515,6 +517,21 @@ export async function saveQuickReplies(rows: Array<Pick<QuickReply, 'id' | 'bran
   const problem = quickProblem(rows)
   if (problem) return { ok: false as const, reason: problem }
   return call<null>('lead_save_quick_replies', { p_rows: rows }, 'The quick replies were not saved.')
+}
+
+/**
+ * Lead View on a phone › Insight (2026-11-28): a period's funnel and phone rate by brand, worked here from the desktop
+ * Insight's own read (`lead_list` over the period) so the phone gets a few figures, never the period's list. Read when
+ * the tab opens and when the period changes — the person's own move.
+ */
+export async function readPhoneInsight(period: PhonePeriod): Promise<LeadOutcome<PhoneInsight>> {
+  await requireActionOn('/leads/insight', 'leads', 'view')
+  const config = await loadLeadConfig()
+  if (!config.ok) return { ok: false, reason: config.reason }
+  const range = insightRange(period, config.data.today)
+  const list = await loadLeadList(range.from, range.listTo)
+  if (!list.ok) return { ok: false, reason: list.reason }
+  return { ok: true, data: phoneInsight(list.data, config.data.brands) }
 }
 
 /** The Inbox: CS put a quick reply in the reply box — counted (quietly: a reply never waits on it). */

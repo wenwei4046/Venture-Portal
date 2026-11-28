@@ -1,4 +1,7 @@
-import { handLeadToGroup, leadMediaLinks, markUnread, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome } from '@/lib/leads/actions'
+import {
+  handLeadToGroup, leadMediaLinks, markUnread, quickReplyUsed, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
+} from '@/lib/leads/actions'
+import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
 import type { LeadCardFields, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
 
@@ -18,10 +21,15 @@ export interface LeadAppActions {
   handLeadToGroup: (contactId: string) => Promise<LeadOutcome<unknown>>
   /** A file into the chat's folder of `lead-media`; why not, or null once it is there. */
   upload: (path: string, file: File, mime: string) => Promise<string | null>
+  /** Insight's figures for a period (part ③, 2026-11-28). */
+  readInsight: (period: PhonePeriod) => Promise<LeadOutcome<PhoneInsight>>
+  /** A quick reply put in the reply box — counted, quietly (the desktop Inbox's). */
+  quickReplyUsed: (id: string) => Promise<unknown>
 }
 
 export const LIVE_ACTIONS: LeadAppActions = {
   readThread, replyToLead, sendLeadMedia, leadMediaLinks, markUnread, saveLeadCard, setContactOutlet, handLeadToGroup,
+  readInsight: readPhoneInsight, quickReplyUsed,
   upload: async (path, file, mime) => {
     const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: mime, upsert: false })
     return up.error ? 'The file could not be uploaded — 25 MB at most.' : null

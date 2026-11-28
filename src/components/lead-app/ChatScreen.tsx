@@ -33,7 +33,8 @@ const STRIP: Record<StripVM['tone'], { bg: string; fg: string; dot: string }> = 
  * the time and how to let go; released, the note goes; slid off the button, it is dropped.
  */
 export default function ChatScreen({ open, name, ini, sub, strip, wall, links, menu, menuOpen, onToggleMenu, onCloseMenu, onBack, onInfo,
-  onConfirm, onNotPhone, onHand, draft, onDraft, onSend, onMicDown, onMicUp, onMicCancel, rec, onPickFile, onPickCamera, onEmoji, canReply, busy, listRef, boxRef }: {
+  onConfirm, onNotPhone, onHand, draft, onDraft, onSend, onMicDown, onMicUp, onMicCancel, rec, onPickFile, onPickCamera, onEmoji, canReply, busy, listRef, boxRef,
+  quick = [], onQuick = () => undefined }: {
   open: boolean
   name: string
   ini: string
@@ -67,6 +68,9 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
   busy: boolean
   listRef: RefObject<HTMLDivElement | null>
   boxRef: RefObject<HTMLTextAreaElement | null>
+  /** The quick replies a "/word" at the end of the reply box matches (part ③); a pick swaps the word for its text. */
+  quick?: Array<{ id: string; shortcut: string; body: string }>
+  onQuick?: (id: string) => void
 }) {
   const tone = STRIP[strip.tone]
   const filePick = useRef<HTMLInputElement>(null)
@@ -154,6 +158,21 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
       </div>
 
       <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', background: lv('surface-hover') }}>
+        {/* A "/word" in the reply box: the quick replies whose shortcut starts with it (the desktop Inbox's, 2026-11-28). */}
+        {canReply && quick.length ? (
+          <div role="listbox" aria-label="Quick replies" style={{ margin: '8px 12px 0', padding: 6, maxHeight: 240, overflowY: 'auto', borderRadius: 20, background: lv('surface'),
+            border: `1px solid ${lv('line-2')}`, boxShadow: `0 16px 36px ${lv('fg', 0.16)}, 0 2px 6px ${lv('fg', 0.06)}`, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {quick.map(r => (
+              <button key={r.id} type="button" role="option" aria-selected={false} onClick={() => onQuick(r.id)} className={s.menuItem}
+                // The reply box keeps the focus, so the keyboard stays up while a pick is tapped.
+                onMouseDown={e => e.preventDefault()}
+                style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '8px 10px', borderRadius: 14, textAlign: 'left', color: lv('fg') }}>
+                <strong style={{ fontSize: 13, fontWeight: 600, color: lv('accent') }}>{r.shortcut}</strong>
+                <span style={{ ...ONE_LINE, width: '100%', fontSize: 13, color: lv('fg-2') }}>{r.body}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, padding: '8px 12px calc(10px + var(--safe-bottom))' }}>
           {canReply ? (
             <>

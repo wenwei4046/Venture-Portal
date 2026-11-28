@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }))
 // The live bundle's own Server Actions are never reached: every test hands in its own.
 vi.mock('@/lib/leads/actions', () => Object.fromEntries(
-  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup'].map(k => [k, vi.fn()])))
+  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup', 'readPhoneInsight', 'quickReplyUsed'].map(k => [k, vi.fn()])))
 vi.mock('@/lib/leads/clipboard', () => ({ copyText: mocks.copy }))
 vi.mock('@/components/layout/view-as-actions', () => ({ setViewAs: vi.fn() }))
 vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }))
@@ -34,7 +34,9 @@ vi.mock('@/components/me/MePunch', () => ({
 import type { MeHandle } from '@/components/me/useMe'
 import LeadApp, { type LeadAppProps } from './LeadApp'
 import type { LeadAppActions } from './live-actions'
+import type { PhonePeriod } from '@/lib/leads/insight'
 import { meSample } from './me-sample'
+import { pagesSample } from './pages-sample'
 import { leadSample } from './sample'
 
 const NOW = '2026-11-27T01:05:00Z'
@@ -51,16 +53,20 @@ function fakeActions(threads: Record<string, LeadThread>) {
     setContactOutlet: vi.fn(() => ok(null)),
     handLeadToGroup: vi.fn(() => ok(null)),
     upload: vi.fn(async () => null),
+    readInsight: vi.fn((period: PhonePeriod) => ok(pagesSample().insight[period])),
+    quickReplyUsed: vi.fn(async () => null),
   } satisfies LeadAppActions
 }
 
 function setup(over: Partial<LeadAppProps> = {}) {
   const data = leadSample('2026-11-27')
+  const pages = pagesSample()
   const actions = fakeActions(data.threads)
   const props: LeadAppProps = {
     config: data.config, contacts: data.contacts, initialThread: null, initialTab: 'inbox', marked: [], labels: data.labels, outlets: data.outlets,
-    canReply: true, canEdit: true, open: { inbox: true, leads: true }, csName: 'Kai Yee', me: { name: 'Kai Yee', sub: 'kaiyee@venture.my · Lead View' },
-    home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, personal: false, ...over,
+    canReply: true, canEdit: true, open: { inbox: true, leads: true, insight: true, campaigns: true, info: true, hours: true }, csName: 'Kai Yee', me: { name: 'Kai Yee', sub: 'kaiyee@venture.my · Lead View' },
+    home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, personal: false,
+    quick: pages.quick, info: pages.info, hours: pages.hours, leave: pages.leave, campaigns: pages.campaigns, ...over,
   }
   render(<LeadApp {...props} />)
   return { actions, data }
@@ -93,7 +99,7 @@ describe('the Inbox', () => {
     expect(screen.queryAllByText('Nurul Huda').filter(e => !e.closest('[aria-hidden="true"]'))).toHaveLength(0)
   })
   it('shows only the tabs whose desktop page opens', () => {
-    setup({ open: { inbox: true, leads: false } })
+    setup({ open: { inbox: true, leads: false, insight: false, campaigns: false, info: false, hours: false } })
     expect(screen.queryByRole('button', { name: 'Leads' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Profile' })).toBeInTheDocument()
   })
@@ -254,5 +260,94 @@ describe('Profile › Me (part ②)', () => {
     setup({ initialTab: 'profile', personal: true, meHandle: meHandle(), viewingAs: 'Kai Yee' })
     expect(screen.queryByRole('button', { name: 'Clock in' })).toBeNull()
     expect(row('Attendance')).toBeNull()
+  })
+})
+
+describe('part ③ — Insight, Campaigns, Profile › Lead View', () => {
+  const tabButton = (name: string) => within(screen.getByRole('navigation', { name: 'Lead View' })).queryByRole('button', { name: new RegExp(`^${name}`) })
+  const row = (label: string) => screen.queryByRole('button', { name: new RegExp(`^${label}`) })
+
+  it('Insight and Campaigns are tabs only where their desktop pages open', () => {
+    setup({ open: { inbox: true, leads: true, insight: false, campaigns: false, info: false, hours: false } })
+    expect(tabButton('Insight')).toBeNull()
+    expect(tabButton('Campaigns')).toBeNull()
+  })
+
+  it('Insight reads its period when the tab opens and again when another is picked', async () => {
+    const { actions } = setup()
+    fireEvent.click(tabButton('Insight')!)
+    await flush()
+    expect(actions.readInsight).toHaveBeenCalledWith('30')
+    const card = screen.getByText('From message to sale').parentElement!
+    expect(within(card).getByText('241')).toBeInTheDocument()
+    expect(within(card).getByText('55%')).toBeInTheDocument()
+    expect(screen.getByText('133 chats')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: '7 days' }))
+    await flush()
+    expect(actions.readInsight).toHaveBeenLastCalledWith('7')
+    expect(within(card).getByText('58')).toBeInTheDocument()
+    // Back to 30 days: kept, not read again.
+    fireEvent.click(screen.getByRole('tab', { name: '30 days' }))
+    await flush()
+    expect(actions.readInsight).toHaveBeenCalledTimes(2)
+  })
+
+  it('Insight says so when its read throws, and reads again when the tab comes back', async () => {
+    const { actions } = setup()
+    actions.readInsight.mockRejectedValueOnce(new Error('offline'))
+    fireEvent.click(tabButton('Insight')!)
+    await flush()
+    expect(screen.getByRole('alert')).toHaveTextContent('Insight could not be read — try again')
+    fireEvent.click(tabButton('Leads')!)
+    fireEvent.click(tabButton('Insight')!)
+    await flush()
+    expect(actions.readInsight).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(within(screen.getByText('From message to sale').parentElement!).getByText('241')).toBeInTheDocument()
+  })
+
+  it('Campaigns: a card a campaign, in its words; a tap says it opens on a computer', () => {
+    setup()
+    fireEvent.click(tabButton('Campaigns')!)
+    expect(screen.getByText('12 Nov · 184 sent · 9 bought')).toBeInTheDocument()
+    expect(screen.getByText('Mon 30 Nov · 10:00')).toBeInTheDocument()
+    expect(screen.getByText('Not scheduled')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Raya sofa promo/ }))
+    expect(toast()).toBe('Campaign details open on a computer')
+  })
+
+  it('Profile › Lead View: the rows are their names — a count, a live line — each where its page opens', () => {
+    setup({ initialTab: 'profile' })
+    expect(row('Quick replies')).toHaveTextContent(/^Quick replies14$/)
+    expect(row('General info')).toHaveTextContent(/^General info$/)
+    expect(row('Working hours')).toHaveTextContent('Closed now · opens 10:00')
+  })
+
+  it('a row pushes its read-only page over Profile', () => {
+    setup({ initialTab: 'profile' })
+    fireEvent.click(row('Working hours')!)
+    const hours = screen.getByRole('dialog', { name: 'Working hours' })
+    expect(within(hours).getByText('Christmas')).toBeInTheDocument()
+    expect(within(hours).getByText('Kai Yee')).toBeInTheDocument()
+    fireEvent.click(within(hours).getByRole('button', { name: 'Back to Profile' }))
+    fireEvent.click(row('General info')!)
+    const info = screen.getByRole('dialog', { name: 'General info' })
+    expect(within(info).getByText('2990s Kelana Jaya')).toBeInTheDocument()
+    expect(within(info).queryByText('Raya cash rebate')).toBeNull()
+    fireEvent.click(within(info).getByRole('button', { name: 'Back to Profile' }))
+    fireEvent.click(row('Quick replies')!)
+    expect(within(screen.getByRole('dialog', { name: 'Quick replies' })).getByText('/instal')).toBeInTheDocument()
+  })
+
+  it('a "/word" in the reply box offers the quick replies; a pick puts its words in and counts it', async () => {
+    const { actions } = setup()
+    await openChat('Nurul Huda')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Reply' }), { target: { value: 'Hi /pr' } })
+    const list = screen.getByRole('listbox', { name: 'Quick replies' })
+    expect(within(list).getAllByRole('option').map(o => o.textContent?.slice(0, 7))).toEqual(['/priceO', '/promoT'])
+    fireEvent.click(within(list).getAllByRole('option')[0])
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Hi Our 3 seater starts from RM 2,990, delivery included in the Klang Valley.')
+    expect(actions.quickReplyUsed).toHaveBeenCalledWith('q/price')
+    expect(screen.queryByRole('listbox', { name: 'Quick replies' })).toBeNull()
   })
 })

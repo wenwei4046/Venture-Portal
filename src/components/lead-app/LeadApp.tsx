@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { Campaign } from '@/lib/leads/campaign'
 import { copyText } from '@/lib/leads/clipboard'
+import type { BusinessHours, LeadInfo } from '@/lib/leads/info'
+import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
+import type { StaffLeave } from '@/lib/leads/pages'
+import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
@@ -27,13 +32,17 @@ import { useStatusBar } from '@/components/pwa/status-bar'
 import { hm } from '@/lib/me/format'
 import { waitItems } from '@/lib/me/org'
 import { todayCard } from '@/lib/me/today'
-import { officeToday } from '@/lib/office-time'
+import { officeTime, officeToday } from '@/lib/office-time'
 import BrandSheet from './BrandSheet'
 import ChatScreen, { type MenuItem } from './ChatScreen'
 import CustomerSheet from './CustomerSheet'
 import EmojiSheet from './EmojiSheet'
+import CampaignsScreen from './CampaignsScreen'
 import InboxScreen from './InboxScreen'
+import InsightScreen from './InsightScreen'
+import { HoursBody, InfoBody, PushedPage, QuickRepliesBody } from './LeadPages'
 import LeadsScreen from './LeadsScreen'
+import { campaignCards, hoursNow, infoSections, leaveRows, quickRows, specialRows, weekRows } from './pages-vm'
 import type { IconName } from './icons'
 import { meRows } from './me-rows'
 import ProfileScreen from './ProfileScreen'
@@ -59,6 +68,13 @@ const TOAST_LONG_MS = 5000
 
 type SheetKind = 'info' | 'brands' | 'emoji' | 'switch' | 'signout'
 
+/** Insight's figures for a period are read again after this long (part ③). */
+const INSIGHT_FRESH_MS = 5 * 60_000
+
+/** Profile › Lead View's read-only pages (part ③). */
+type LeadPage = 'quick' | 'info' | 'hours'
+const LEAD_PAGE_TITLE: Record<LeadPage, string> = { quick: 'Quick replies', info: 'General info', hours: 'Working hours' }
+
 /** Profile's Me rows' glyphs: the HR set's four, and More's grid. */
 const ME_ICON: Record<Screen, IconName> = {
   att: 'in', leave: 'calendar', pay: 'payroll', req: 'approve', hub: 'grid', lvhist: 'calendar', profile: 'userRound', hier: 'userRound', docs: 'file', team: 'userRound',
@@ -78,7 +94,14 @@ export interface LeadAppProps {
   canReply: boolean
   canEdit: boolean
   /** Which tabs open — each as its desktop page would. */
-  open: { inbox: boolean; leads: boolean }
+  open: { inbox: boolean; leads: boolean; insight: boolean; campaigns: boolean; info: boolean; hours: boolean }
+  /** Part ③: the reads of the pages that open (the desktop pages' own) — the quick replies the Inbox uses, General info,
+   * the business hours and who is on leave, the campaigns. Insight's figures are read when its tab opens. */
+  quick: QuickReply[]
+  info: LeadInfo | null
+  hours: BusinessHours | null
+  leave: StaffLeave[] | null
+  campaigns: Campaign[]
   /** Who is signed in: the hand-over's text names them. */
   csName: string
   me: { name: string; sub: string }
@@ -113,8 +136,11 @@ export default function LeadApp(p: LeadAppProps) {
   const act = p.actions ?? LIVE_ACTIONS
   const brands = useMemo(() => new Map(p.config.brands.map(b => [b.id, b])), [p.config.brands])
   const brandName = useCallback((id: string) => brands.get(id)?.name ?? '', [brands])
-  const firstTab: Tab = p.open.inbox ? 'inbox' : p.open.leads ? 'leads' : 'profile'
-  const [tab, setTab] = useState<Tab>(() => (p.initialTab === 'leads' && p.open.leads) || (p.initialTab === 'profile') ? p.initialTab : firstTab)
+  const firstTab: Tab = p.open.inbox ? 'inbox' : p.open.leads ? 'leads' : p.open.insight ? 'insight' : p.open.campaigns ? 'campaigns' : 'profile'
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = p.initialTab
+    return t === 'profile' || (t === 'leads' && p.open.leads) || (t === 'insight' && p.open.insight) || (t === 'campaigns' && p.open.campaigns) ? t : firstTab
+  })
   const [now, setNow] = useState(() => new Date(p.now))
   const still = !!p.stillClock
   useEffect(() => {
@@ -241,6 +267,15 @@ export default function LeadApp(p: LeadAppProps) {
   // ── Writes ──
   const draft = shownId ? drafts[shownId] ?? '' : ''
   const setDraft = (text: string) => { if (shownId) setDrafts(d => ({ ...d, [shownId]: text })) }
+  // A "/word" at the end of the reply box: the quick replies of the chat's brand (and every brand's), the desktop's rule.
+  const qm = useMemo(() => (chatContact ? quickMatches(draft, p.quick, chatContact.brandId) : null), [draft, p.quick, chatContact])
+  const pickQuick = (id: string) => {
+    const r = qm?.matches.find(x => x.id === id)
+    if (!r || !qm) return
+    setDraft(insertQuick(draft, qm.typed, r.body))
+    void act.quickReplyUsed(r.id)
+    boxRef.current?.focus()
+  }
   const send = () => {
     const id = chatId
     if (!id) return
@@ -469,7 +504,40 @@ export default function LeadApp(p: LeadAppProps) {
       .map(r => ({ key: r.key, label: r.label, icon: ME_ICON[r.key], sub: r.sub, n: r.n, badge: !!r.n, go: () => setMeAt(r.key) })),
   }] : []
 
-  const groups = [...meGroup, {
+  // ── Part ③: Insight, Campaigns, Profile › Lead View's three pages ──
+  // Insight's figures, a period at a time, read when the tab is up and the period is picked (the person's own move),
+  // kept five minutes; the desktop Insight's read worked on the server (readPhoneInsight).
+  const [period, setPeriod] = useState<PhonePeriod>('30')
+  const [insight, setInsight] = useState<Partial<Record<PhonePeriod, { at: number; data: PhoneInsight | null; problem: string | null }>>>({})
+  const onInsight = tab === 'insight' && chatId === null
+  useEffect(() => {
+    if (!onInsight) return
+    const had = insight[period]
+    if (had?.data && Date.now() - had.at < INSIGHT_FRESH_MS) return
+    const asked = period
+    const keep = (data: PhoneInsight | null, problem: string | null) =>
+      setInsight(m => ({ ...m, [asked]: { at: Date.now(), data: data ?? m[asked]?.data ?? null, problem } }))
+    // A refusal says why; a throw (the network, a gate) says so too — the figures read again when the tab comes back.
+    act.readInsight(asked).then(r => keep(r.ok ? r.data : null, r.ok ? null : r.reason), () => keep(null, 'Insight could not be read — try again'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read on the tab and the period, not on what was read
+  }, [onInsight, period, act])
+  const campaignList = useMemo(() => campaignCards(p.campaigns, brandName), [p.campaigns, brandName])
+  const [leadPage, setLeadPage] = useState<LeadPage | null>(null)
+  // What the layer shows while it slides out.
+  const [lastLeadPage, setLastLeadPage] = useState<LeadPage | null>(null)
+  const openLeadPage = (k: LeadPage) => { setLeadPage(k); setLastLeadPage(k) }
+  const closeLeadPage = useCallback(() => setLeadPage(null), [])
+  useBackStep('lead-page', closeLeadPage, leadPage !== null)
+  const today = p.config.today || officeToday()
+  const hoursLine = p.hours ? hoursNow(p.hours, today, officeTime(now).format('HH:mm')).line : null
+  // Each row only where its desktop page opens (Quick replies are the Inbox's own tool); their lines are live or none.
+  const leadViewRows = [
+    ...(p.open.inbox ? [{ key: 'quick', label: 'Quick replies', icon: 'messageCircle' as const, n: String(p.quick.length), go: () => openLeadPage('quick') }] : []),
+    ...(p.open.info && p.info ? [{ key: 'info', label: 'General info', icon: 'bookOpen' as const, go: () => openLeadPage('info') }] : []),
+    ...(p.open.hours && p.hours ? [{ key: 'hours', label: 'Working hours', icon: 'clock' as const, sub: hoursLine ?? undefined, go: () => openLeadPage('hours') }] : []),
+  ]
+
+  const groups = [...meGroup, ...(leadViewRows.length ? [{ title: 'Lead View', rows: leadViewRows }] : []), {
     title: 'The portal',
     rows: [
       ...(p.canSwitch ? [{ key: 'switch', label: 'Switch view', icon: 'eye' as const, n: 'Lead View', go: () => setSheet('switch') }] : []),
@@ -481,6 +549,8 @@ export default function LeadApp(p: LeadAppProps) {
   const tabs: TabItem[] = [
     ...(p.open.inbox ? [{ id: 'inbox' as const, label: 'Inbox', icon: 'inbox' as const, badge }] : []),
     ...(p.open.leads ? [{ id: 'leads' as const, label: 'Leads', icon: 'contact' as const }] : []),
+    ...(p.open.insight ? [{ id: 'insight' as const, label: 'Insight', icon: 'trendingUp' as const }] : []),
+    ...(p.open.campaigns ? [{ id: 'campaigns' as const, label: 'Campaigns', icon: 'megaphone' as const }] : []),
     { id: 'profile', label: 'Profile', icon: 'userRound' },
   ]
   const pickTab = (t: Tab) => { setTab(t); setSearchOpen(false); setQ('') }
@@ -490,7 +560,7 @@ export default function LeadApp(p: LeadAppProps) {
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
   const rootRef = useCallback((el: HTMLDivElement | null) => { root.current = el; setRootEl(el) }, [])
   const [bar, setBar] = useState<string | null>(null)
-  const barToken = chatId === null && tab === 'profile' && meAt === null ? 'rail' : 'surface'
+  const barToken = chatId === null && tab === 'profile' && meAt === null && leadPage === null ? 'rail' : 'surface'
   useLayoutEffect(() => {
     const el = root.current
     const v = el ? getComputedStyle(el).getPropertyValue(`--lv-${barToken}`).trim() : ''
@@ -516,6 +586,10 @@ export default function LeadApp(p: LeadAppProps) {
             )
           ) : tab === 'leads' ? (
             <LeadsScreen count={leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} />
+          ) : tab === 'insight' ? (
+            <InsightScreen period={period} onPeriod={setPeriod} data={insight[period]?.data ?? null} problem={insight[period]?.problem ?? null} />
+          ) : tab === 'campaigns' ? (
+            <CampaignsScreen cards={campaignList} onOpen={() => flash('Campaign details open on a computer')} />
           ) : (
             <ProfileScreen name={p.me.name} sub={p.me.sub} ini={initials(p.me.name || '?')} groups={groups} onHome={goHome}>
               {card ? (
@@ -534,7 +608,17 @@ export default function LeadApp(p: LeadAppProps) {
           onToggleMenu={() => setMenu(m => !m)} onCloseMenu={() => { if (menu) setMenu(false) }} onBack={closeChat} onInfo={() => setSheet('info')}
           onConfirm={() => confirmPhone(chatContact)} onNotPhone={() => notPhone(chatContact)} onHand={() => handOver(chatContact)}
           draft={draft} onDraft={setDraft} onSend={send} onMicDown={micDown} onMicUp={() => micEnd(true)} onMicCancel={() => micEnd(false)} rec={rec}
-          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef} />
+          onPickFile={pickFile} onPickCamera={pickFile} onEmoji={() => setSheet('emoji')} canReply={p.canReply} busy={busy} listRef={listRef} boxRef={boxRef}
+          quick={qm?.matches.slice(0, 8) ?? []} onQuick={pickQuick} />
+      ) : null}
+
+      {/* Profile › Lead View's pages, slid in over Profile as Me's are (read only). */}
+      {lastLeadPage ? (
+        <PushedPage open={leadPage !== null} title={LEAD_PAGE_TITLE[lastLeadPage]} line={lastLeadPage === 'hours' ? hoursLine : null} onBack={closeLeadPage}>
+          {lastLeadPage === 'quick' ? <QuickRepliesBody rows={quickRows(p.quick, brandName)} />
+            : lastLeadPage === 'info' ? <InfoBody sections={p.info ? infoSections(p.info, today, brandName) : []} />
+              : <HoursBody week={p.hours ? weekRows(p.hours, today) : []} specials={p.hours ? specialRows(p.hours, today) : []} leave={p.leave ? leaveRows(p.leave, today) : null} />}
+        </PushedPage>
       ) : null}
 
       <Scrim open={scrimOn} onClose={closeSheet} />

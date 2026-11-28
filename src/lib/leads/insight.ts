@@ -146,6 +146,35 @@ export function trendLabel(key: string, unit: 'day' | 'hour'): string {
 }
 
 /** From message to sale: each step with its share of the step before. */
+// ── Lead View on a phone › Insight (2026-11-28, the handoff docs/design_handoff_lead_view_phone › 5) ──
+
+/** The phone's three periods, as its handoff draws the switch: 7 days · 30 days · This quarter. */
+export type PhonePeriod = '7' | '30' | 'q'
+export const PHONE_PERIODS: ReadonlyArray<[PhonePeriod, string]> = [['7', '7 days'], ['30', '30 days'], ['q', 'This quarter']]
+
+export interface PhoneInsight {
+  /** From message to sale: Chats → Got phone → Handed to sales → Came to showroom → Closed (`funnelOf`'s steps). */
+  funnel: Array<{ label: string; n: number }>
+  /** Phone rate by brand: each brand's chats and the phones among them. */
+  brands: Array<{ name: string; chats: number; phones: number }>
+  /** Only test conversations so far (before Meta is connected): they are counted, and the page says so. */
+  onlyTests: boolean
+}
+
+/**
+ * A period's Insight in a few figures — worked on the server from the period's list (the desktop Insight's own read), so
+ * a phone never downloads the list. Test conversations are left out as the desktop leaves them, unless they are all.
+ */
+export function phoneInsight(contacts: LeadContact[], brands: Pick<LeadBrand, 'id' | 'name'>[]): PhoneInsight {
+  const onlyTests = contacts.length > 0 && contacts.every(c => c.isTest)
+  const rows = onlyTests ? contacts : contacts.filter(c => !c.isTest)
+  return {
+    funnel: funnelOf(rows).map(({ label, n }) => ({ label, n })),
+    brands: leadInsight(rows, brands, { withTests: true }).byBrand.map(b => ({ name: b.label, chats: b.conversations, phones: b.phones })),
+    onlyTests,
+  }
+}
+
 export function funnelOf(rows: LeadContact[]): Array<{ label: string; n: number; rate: string }> {
   const steps: Array<[string, number]> = [
     ['Chats', rows.length],
