@@ -17,10 +17,10 @@ function parse(buffer: Buffer): Promise<Output> {
   })
 }
 type PdfPage = Output['Pages'][number]
-const words = (page: PdfPage) => page.Texts.map((item) => item.R.map((run) => decodeURIComponent(run.T)).join(''))
+const words = (page: PdfPage) => page.Texts.map((item) => item.R.map((run) => run.T).join(''))
 // pdf2json reads the en dash before a negative amount as "– " (the page draws "–RM").
 const text = (page: PdfPage) => words(page).join(' ').replace(/\s+/g, ' ').replace(/– RM/g, '–RM')
-const at = (page: PdfPage, w: string) => page.Texts.find((item) => item.R.map((run) => decodeURIComponent(run.T)).join('') === w)!
+const at = (page: PdfPage, w: string) => page.Texts.find((item) => item.R.map((run) => run.T).join('') === w)!
 
 const ISSUED: InvoiceDocData = {
   id: 'i24', invoice_no: 'HV-INV-202610-0024', status: 'issued', period_month: '2026-10-01', invoice_date: '2026-10-12', due_date: '2026-10-15',

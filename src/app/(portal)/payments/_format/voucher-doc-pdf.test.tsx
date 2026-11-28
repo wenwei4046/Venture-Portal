@@ -39,7 +39,7 @@ function parse(buffer: Buffer): Promise<Output> {
 
 let document: Output
 const largeCoverage = Array.from({ length: 60 }, (_, index) => line(index, true))
-const text = (page: Output['Pages'][number]) => page.Texts.map((item) => item.R.map((run) => decodeURIComponent(run.T)).join('')).join(' ').replace(/\s+/g, ' ')
+const text = (page: Output['Pages'][number]) => page.Texts.map((item) => item.R.map((run) => run.T).join('')).join(' ').replace(/\s+/g, ' ')
 
 beforeAll(async () => {
   const buffer = await renderPdfBuffer(<VoucherDocPdf vouchers={[voucher('THREE', [line(0), line(1), line(2)]), voucher('LARGE', largeCoverage), voucher('ORDINARY')]} />)
@@ -62,9 +62,9 @@ describe('statutory coverage PDF layout', () => {
     expect(content).toContain('Original Finance Department')
     expect(content).toContain('KWSP')
     expect(content).toContain('600.60')
-    const employee = page.Texts.find((item) => item.R.some((run) => decodeURIComponent(run.T) === 'Test Employee 0'))!
-    const department = page.Texts.find((item) => item.R.some((run) => decodeURIComponent(run.T).startsWith('Original Finance')) )!
-    const amount = page.Texts.find((item) => item.R.some((run) => decodeURIComponent(run.T) === 'RM 100.10'))!
+    const employee = page.Texts.find((item) => item.R.some((run) => run.T === 'Test Employee 0'))!
+    const department = page.Texts.find((item) => item.R.some((run) => run.T.startsWith('Original Finance')) )!
+    const amount = page.Texts.find((item) => item.R.some((run) => run.T === 'RM 100.10'))!
     expect(employee.x).toBeLessThan(department.x)
     expect(department.x).toBeLessThan(amount.x)
   })
@@ -81,9 +81,9 @@ describe('statutory coverage PDF layout', () => {
       const pageContent = text(page)
       expect(pageContent).toContain('Statutory contribution details')
       expect(pageContent).toContain('Contribution')
-      const footer = page.Texts.find((item) => item.R.some((run) => decodeURIComponent(run.T).includes('· Statutory contribution details')) )!
+      const footer = page.Texts.find((item) => item.R.some((run) => run.T.includes('· Statutory contribution details')) )!
       // Everything but the footer and its page count sits above the footer.
-      const tableItems = page.Texts.filter((item) => item.R.every((run) => !/· Statutory contribution details|^Page \d+ of \d+$/.test(decodeURIComponent(run.T))))
+      const tableItems = page.Texts.filter((item) => item.R.every((run) => !/· Statutory contribution details|^Page \d+ of \d+$/.test(run.T)))
       expect(Math.max(...tableItems.map((item) => item.y))).toBeLessThan(footer.y - 0.5)
     }
   })
@@ -145,8 +145,8 @@ describe('salary receiving account PDF snapshots', () => {
     expect(all).toContain('6,000.00')
     for (const page of pages) {
       expect(text(page)).toContain('Receiving account')
-      const footer = page.Texts.find(item => item.R.some(run => decodeURIComponent(run.T).includes('· Salary payment details')))!
-      const rest = page.Texts.filter(item => item.R.every(run => !/· Salary payment details|^Page \d+ of \d+$/.test(decodeURIComponent(run.T))))
+      const footer = page.Texts.find(item => item.R.some(run => run.T.includes('· Salary payment details')))!
+      const rest = page.Texts.filter(item => item.R.every(run => !/· Salary payment details|^Page \d+ of \d+$/.test(run.T)))
       expect(Math.max(...rest.map(item => item.y))).toBeLessThan(footer.y - 0.5)
     }
   })
