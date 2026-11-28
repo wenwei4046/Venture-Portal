@@ -4,7 +4,7 @@ import type { MeData, MePayslip, MeToday } from '@/lib/me/types'
 /**
  * Me as LeadPhone.dc.html's sample has it (meVals, lines 483–536): Kai Yee in Customer Service, office 9–6 Monday to
  * Friday at HQ (Jalan Puchong, a 150 m fence); November 2026 — late on the 5th and 19th, annual leave on the 13th, no OUT
- * on Thursday 26th; today Friday 27 November, not in yet at 09:05. Annual 16 a year, 4.5 taken, 2 waiting (3–4 Dec);
+ * on Thursday 26th; today Friday 27 November, not in yet at 08:58. Annual 16 a year, 4.5 taken, 2 waiting (3–4 Dec);
  * payslips June to October. For the tests and the local preview — never production data.
  */
 
@@ -60,7 +60,7 @@ const leaveSpan = (id: string, code: string, from: string, to: string, days: num
 
 export function meSample(): { today: MeToday; data: MeData; payslips: MePayslip[] } {
   const data: MeData = {
-    today: '2026-11-27', workDay: '2026-11-27', now: '09:05:00', me: KAI, reports: 0,
+    today: '2026-11-27', workDay: '2026-11-27', now: '08:58:00', me: KAI, reports: 0,
     schedules: [{ id: 's1', name: 'Office 9–6', days: [
       { day: 'Mon', ...work }, { day: 'Tue', ...work }, { day: 'Wed', ...work }, { day: 'Thu', ...work }, { day: 'Fri', ...work },
       { day: 'Sat', type: 'off' }, { day: 'Sun', type: 'rest' }] }],
@@ -92,7 +92,7 @@ export function meSample(): { today: MeToday; data: MeData; payslips: MePayslip[
     correctionsUsed: 1, noticeRead: true, fairs: [],
   }
   const today: MeToday = {
-    me: true, name: 'Kai Yee', workDay: '2026-11-27', now: '09:05:00', mode: 'clock', day: { day: 'Fri', ...work }, dayType: 'work', holiday: null,
+    me: true, name: 'Kai Yee', workDay: '2026-11-27', now: '08:58:00', mode: 'clock', day: { day: 'Fri', ...work }, dayType: 'work', holiday: null,
     grace: 5, onLeave: null, onLeaveName: null, punches: [], noticeRead: true,
   }
   const slip = (month: string, paidOn: string, net: number): MePayslip => ({

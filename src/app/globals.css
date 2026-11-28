@@ -7695,6 +7695,13 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --me-letter-sub: #666;
   --me-slate: rgb(230 237 241);
   --me-slate-deep: rgb(78 101 116);
+  /* Attendance's calendar: a washed day's edge, and today's ring (tokens since 2026-11-28, so Lead View's look can
+     draw them its own way). */
+  --me-wash-present-edge: rgb(31 122 75 / .22);
+  --me-wash-late-edge: rgb(176 120 20 / .28);
+  --me-wash-incomplete-edge: rgb(190 50 40 / .25);
+  --me-wash-leave-edge: rgb(68 96 122 / .25);
+  --me-today-ring: var(--ds-ink);
   --me-ease: cubic-bezier(.2, .8, .2, 1);
 }
 /* Me in Lead View's colours (2026-11-28 — the Lead View phone handoff, README › 8: "Structure and words are the
@@ -7789,6 +7796,12 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --me-tone-ink: rgb(var(--lv-fg));
   --me-slate: rgb(var(--lv-slate-tint));
   --me-slate-deep: rgb(var(--lv-slate));
+  /* Attendance's calendar as the handoff draws it: a washed day has no edge; today is ringed in rust. */
+  --me-wash-present-edge: transparent;
+  --me-wash-late-edge: transparent;
+  --me-wash-incomplete-edge: transparent;
+  --me-wash-leave-edge: transparent;
+  --me-today-ring: rgb(var(--lv-accent));
 }
 [data-me] .me-scroll { scrollbar-width: none; }
 [data-me] .me-scroll::-webkit-scrollbar { display: none; }

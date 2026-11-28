@@ -553,9 +553,10 @@ export default function LeadApp(p: LeadAppProps) {
       {mine ? (
         <MeOverlay me={me} open={meAt !== null} onClose={closeMe} backLabel="Profile" startScreen={meAt} look="lead" container={rootEl} motion="push" />
       ) : null}
-      {/* The punch card's camera: straight over Profile, as the handoff draws it; the toast is Profile's. */}
+      {/* The punch card's camera: straight over Profile, as the handoff draws it (its camera z 40, under the toast's 50) —
+          so a punch that does not go in says why over the camera, and the one that does says so on Profile. */}
       {punching && me.s.data ? (
-        <div data-me="" data-me-look="lead" style={{ position: 'absolute', inset: 0, zIndex: 85 }}>
+        <div data-me="" data-me-look="lead" style={{ position: 'absolute', inset: 0, zIndex: 45 }}>
           <MePunch me={me} dir={punching} source="app" phone nowSec={nowSec} onClose={closePunch} onFail={r => flash(r, true)}
             onPunched={t => { setPunching(null); flash(t); void me.loadToday(); void me.loadMe() }} />
         </div>
