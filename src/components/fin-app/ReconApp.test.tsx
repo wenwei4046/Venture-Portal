@@ -99,7 +99,7 @@ describe('Reconciliation on the phone', () => {
     expect(screen.getByRole('button', { name: 'Match lines' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Report' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
-    expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Mark done', 'Delete reconciliationstatement lines and matches'])
+    expect(within(await screen.findByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Mark done', 'Delete reconciliation'])
   })
 
   it('Match lines: both sides ticked until their sums agree, then matched through the review page’s action', async () => {

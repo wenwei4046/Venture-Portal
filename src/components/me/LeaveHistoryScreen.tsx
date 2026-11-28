@@ -20,7 +20,7 @@ export function LeaveHistoryScreen({ data, filter, setFilter, openRequest }: {
   const groups = historyGroups(data, filter)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Title title="Leave history" sub="Everything you have sent · tap one for its audit trail" />
+      <Title title="Leave history" />
       <SegmentedControl options={['All', 'Waiting', 'Decided']} value={filter} onChange={v => setFilter(v as Filter)} block />
       {groups.map(g => (
         <div key={g.month} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

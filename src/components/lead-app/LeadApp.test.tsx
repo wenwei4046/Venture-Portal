@@ -223,8 +223,9 @@ describe('Profile › Me (part ②)', () => {
     expect(row('Attendance')).toHaveTextContent('Not in yet today · 1 day to fix')
     expect(row('Leave')).toHaveTextContent('Annual 9.5 days left · next 3–4 Dec')
     expect(row('Payslip')).toHaveTextContent('October 2026 is ready')
-    expect(row('Submit request')).toHaveTextContent('Overtime, correction, manpower')
-    expect(row('More')).toHaveTextContent('Profile, hierarchy, documents')
+    // A row whose line would be no value says nothing under its name (DESIGN.md v4.303); its badge stays.
+    expect(row('Submit request')).not.toHaveTextContent('Overtime, correction, manpower')
+    expect(row('More')).not.toHaveTextContent('Profile, hierarchy, documents')
   })
 
   it('a row opens Me on its own page in Lead View’s look, its way back saying Profile', () => {

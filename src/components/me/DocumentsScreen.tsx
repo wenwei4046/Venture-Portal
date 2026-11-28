@@ -2,7 +2,7 @@
 
 import { SegmentedControl } from '@/components/ds/Controls'
 import { StatusChip } from '@/components/ds/Data'
-import { DOC_SUBS, docRows, docSub, type DocRow, type DocTab } from '@/lib/me/docs'
+import { docRows, docSub, type DocRow, type DocTab } from '@/lib/me/docs'
 import type { MyDocuments } from '@/lib/documentation/personal'
 import { Icon, Title } from './kit'
 
@@ -17,7 +17,7 @@ export function DocumentsScreen({ docs, error, tab, setTab, open }: {
   const rows = docRows(docs, tab)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <Title title="Documents" sub={DOC_SUBS[tab]} />
+      <Title title="Documents" />
       <SegmentedControl options={['Personal', 'Company']} value={tab} onChange={v => setTab(v as DocTab)} block />
       <div style={{ border: '1px solid var(--ds-border)', borderRadius: 12, overflow: 'hidden' }}>
         {rows.map((d, i) => (

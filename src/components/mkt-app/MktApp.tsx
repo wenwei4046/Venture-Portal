@@ -78,14 +78,16 @@ type SheetState =
   | { k: 'password' }
   | { k: 'signout' }
 
-const MANAGER_TOOLS: ReadonlyArray<{ key: string; emoji: string; label: string; sub: string; tone: MoreRow['tone'] }> = [
-  { key: 'tracking', emoji: '📊', label: 'Tracking Dashboard', sub: 'Who is late, who is free', tone: 'sand' },
-  { key: 'workflow', emoji: '🧩', label: 'Workflow Builder', sub: 'Stages and approvers', tone: 'mist' },
-  { key: 'product', emoji: '📦', label: 'Product Builder', sub: 'Products, prices, versions', tone: 'peach' },
-  { key: 'minutes', emoji: '📝', label: 'Minutes Builder', sub: 'Meeting minutes templates', tone: 'cream' },
-  { key: 'replace', emoji: '🔁', label: 'Replace Person', sub: 'Hand over somebody’s stages', tone: 'mist' },
-  { key: 'billing', emoji: '💰', label: 'Billing', sub: 'This month’s lines for Finance', tone: 'peach' },
-  { key: 'pool', emoji: '🏦', label: 'Pool', sub: 'Marketing P and L, cash flow', tone: 'sand' },
+// The manager's tools, by name alone (2026-11-28 — no line under a row saying what it is: DESIGN.md › No descriptions
+// on the page, the phone apps since v4.303).
+const MANAGER_TOOLS: ReadonlyArray<{ key: string; emoji: string; label: string; tone: MoreRow['tone'] }> = [
+  { key: 'tracking', emoji: '📊', label: 'Tracking Dashboard', tone: 'sand' },
+  { key: 'workflow', emoji: '🧩', label: 'Workflow Builder', tone: 'mist' },
+  { key: 'product', emoji: '📦', label: 'Product Builder', tone: 'peach' },
+  { key: 'minutes', emoji: '📝', label: 'Minutes Builder', tone: 'cream' },
+  { key: 'replace', emoji: '🔁', label: 'Replace Person', tone: 'mist' },
+  { key: 'billing', emoji: '💰', label: 'Billing', tone: 'peach' },
+  { key: 'pool', emoji: '🏦', label: 'Pool', tone: 'sand' },
 ]
 
 /** A token's colour as the phone's status bar takes it (`#f3f3f1`), read off the app's own stylesheet. */
@@ -298,21 +300,21 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
       ? d.claims.approval.requests.filter(r => r.status === 'pending_approval' && !r.mine).length
       : d.claims.mine.filter(r => r.status === 'rejected').length
     : 0
+  // A tile is its name; only Calendar's line is live (today's count) — Claim's number waiting is its badge.
   const tiles: MoreTile[] = [
     ...(d.parts.calendar ? [{ key: 'calendar', emoji: '📅', label: 'Calendar', sub: `${todayCount(d.today, d.events)} today`, tone: 'mist' as const, count: 0, go: () => push({ k: 'calendar' }) }] : []),
     ...(d.parts.claims ? [{
-      key: 'claim', emoji: '🧾', label: d.parts.claimsApprove ? 'Claim & approve' : 'Claim',
-      sub: d.parts.claimsApprove ? 'Waiting for you' : 'Claims and direct payments', tone: 'cream' as const, count: claimsCount,
+      key: 'claim', emoji: '🧾', label: d.parts.claimsApprove ? 'Claim & approve' : 'Claim', tone: 'cream' as const, count: claimsCount,
       go: () => push({ k: 'claim' }),
     }] : []),
-    ...(d.parts.library ? [{ key: 'library', emoji: '📚', label: 'Library', sub: 'Brand files and footage', tone: 'mist' as const, count: 0, go: () => push({ k: 'stub', emoji: '📚', label: 'Library' }) }] : []),
-    ...(d.parts.rooms ? [{ key: 'rooms', emoji: '🚪', label: 'Meeting Rooms', sub: 'Book a room', tone: 'peach' as const, count: 0, go: () => push({ k: 'stub', emoji: '🚪', label: 'Meeting Rooms' }) }] : []),
+    ...(d.parts.library ? [{ key: 'library', emoji: '📚', label: 'Library', tone: 'mist' as const, count: 0, go: () => push({ k: 'stub', emoji: '📚', label: 'Library' }) }] : []),
+    ...(d.parts.rooms ? [{ key: 'rooms', emoji: '🚪', label: 'Meeting Rooms', tone: 'peach' as const, count: 0, go: () => push({ k: 'stub', emoji: '🚪', label: 'Meeting Rooms' }) }] : []),
   ]
   const manager: MoreRow[] | null = d.parts.manager
     ? MANAGER_TOOLS.map(t => ({ ...t, count: t.key === 'tracking' ? d.counts.tracking : 0, go: () => push({ k: 'stub', emoji: t.emoji, label: t.label }) }))
     : null
   const foot: MoreRow[] = [
-    { key: 'look', emoji: '⚙️', label: 'Appearance', value: 'Font size, density', go: () => push({ k: 'stub', emoji: '⚙️', label: 'Appearance' }) },
+    { key: 'look', emoji: '⚙️', label: 'Appearance', go: () => push({ k: 'stub', emoji: '⚙️', label: 'Appearance' }) },
     ...(d.views ? [{ key: 'view', emoji: '🔀', label: 'Change view', value: 'Marketing', go: () => openSheet({ k: 'views' }) }] : []),
     ...(d.personalLogin && !d.viewingAs ? [{ key: 'password', emoji: '🔑', label: 'Change password', go: () => openSheet({ k: 'password' }) }] : []),
     { key: 'signout', emoji: '↩︎', label: 'Sign out', danger: true, go: () => openSheet({ k: 'signout' }) },

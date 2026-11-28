@@ -10,7 +10,8 @@ import { Avatar, ONE_LINE, lv } from './parts'
 import type { BubbleVM, StripVM, WallItem } from './vm'
 import s from './lead-app.module.css'
 
-export interface MenuItem { label: string; sub: string; icon: IconName; bg: string; fg: string; go: () => void }
+/** A ⋮ row: its name, and under it only what is live — Hand over's sales group (DESIGN.md › No descriptions on the page, v4.303). */
+export interface MenuItem { label: string; sub?: string; icon: IconName; bg: string; fg: string; go: () => void }
 
 const STRIP: Record<StripVM['tone'], { bg: string; fg: string; dot: string }> = {
   rust: { bg: lv('accent-tint'), fg: lv('accent'), dot: lv('accent') },
@@ -134,7 +135,7 @@ export default function ChatScreen({ open, name, ini, sub, strip, wall, links, m
                 <span style={{ flex: 'none', width: 36, height: 36, borderRadius: 11, background: it.bg, color: it.fg, display: 'grid', placeItems: 'center' }}><Ic name={it.icon} size={18} stroke={1.8} /></span>
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
                   <strong style={{ fontSize: 13, fontWeight: 650 }}>{it.label}</strong>
-                  <small style={{ ...ONE_LINE, fontSize: 10.5, color: lv('fg-3') }}>{it.sub}</small>
+                  {it.sub ? <small style={{ ...ONE_LINE, fontSize: 10.5, color: lv('fg-3') }}>{it.sub}</small> : null}
                 </span>
               </button>
             ))}

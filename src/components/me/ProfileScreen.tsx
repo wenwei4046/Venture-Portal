@@ -85,7 +85,7 @@ export function ProfileEdit({ form, set, record, clean, busy, onCancel, onSend, 
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <Title title="Edit profile" sub="Every change goes to HR. Your record updates only after HR approves." />
+      <Title title="Edit profile" />
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Label>Contact</Label>
         <Field label="Mobile"><TextField value={form.phone} onChange={v => set({ phone: v })} /></Field>

@@ -26,6 +26,9 @@ export const OT_GLYPH = <Glyph i={1}><circle cx="12" cy="13" r="8" /><path d="M1
 export const CR_GLYPH = <Glyph i={2}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /><path d="M19 3l2 2-5 5-2.5.5.5-2.5z" /></Glyph>
 export const MP_GLYPH = <Glyph i={3}><circle cx="9" cy="8" r="3.5" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7" /><path d="M18 14.5c2 .8 3 2.8 3 5.5" /></Glyph>
 
+/** A route's words standing alone on a row ("upline, then HR" → "Upline, then HR"). */
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
 export function RequestScreen({ data, filter, setFilter, openOT, openCR, openMP, openRequest }: {
   data: MeData
   filter: Filter
@@ -38,11 +41,12 @@ export function RequestScreen({ data, filter, setFilter, openOT, openCR, openMP,
   const list = filtered(data.requests, filter)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <Title title="Submit request" sub="Overtime, punch corrections and extra manpower. Leave has its own page." />
+      <Title title="Submit request" />
+      {/* Each kind's line is only what is live — who approves it, the corrections left (DESIGN.md › No descriptions on the page, v4.303). */}
       <ListCard>
-        <ListItem leading={OT_GLYPH} title="Overtime" subtitle={`Ask before you work it · ${otRouteShort(data)}`} onClick={openOT} />
+        <ListItem leading={OT_GLYPH} title="Overtime" subtitle={sentence(otRouteShort(data))} onClick={openOT} />
         <ListItem leading={CR_GLYPH} title="Correct a punch" subtitle={correctionSub(data)} onClick={openCR} />
-        <ListItem leading={MP_GLYPH} title="Extra manpower" subtitle={`Promoters, helpers or drivers for a fair · ${mpRouteShort(data)}`} divider={false} onClick={openMP} />
+        <ListItem leading={MP_GLYPH} title="Extra manpower" subtitle={sentence(mpRouteShort(data))} divider={false} onClick={openMP} />
       </ListCard>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <Label>Status · everything you sent</Label>

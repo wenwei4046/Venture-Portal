@@ -197,7 +197,7 @@ export default function ReconApp({
         ...(r.can.approve
           ? [{ key: 'status', label: r.status === 'done' ? 'Reopen' : 'Mark done', onClick: () => { setMenu(false); run(() => setSessionStatus(r.id, r.status === 'done' ? 'open' : 'done'), r.status === 'done' ? 'Reopened' : 'Marked done') } }]
           : []),
-        ...(r.can.edit ? [{ key: 'delete', label: 'Delete reconciliation', sub: 'statement lines and matches', danger: true, onClick: () => { setMenu(false); setError(null); setAsking({ kind: 'delete' }) } }] : []),
+        ...(r.can.edit ? [{ key: 'delete', label: 'Delete reconciliation', danger: true, onClick: () => { setMenu(false); setError(null); setAsking({ kind: 'delete' }) } }] : []),
       ]
 
   const uploadBtn: BarButton | null = may.create ? { key: 'upload', label: 'Upload statement', kind: 'primary', onClick: () => setUploading(true) } : null

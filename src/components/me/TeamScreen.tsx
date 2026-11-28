@@ -8,7 +8,7 @@ import { Avatar, Label, ListCard, ListItem, Title } from './kit'
 export function TeamScreen({ rows, waiting, openWait }: { rows: TeamRow[]; waiting: WaitItem[]; openWait: (w: WaitItem) => void }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <Title title="My team today" sub="You see times, place and flags. Photos stay with HR." />
+      <Title title="My team today" />
       <ListCard>
         {rows.map(m => (
           <ListItem key={m.id} leading={<Avatar name={m.name} size={36} />} title={m.name} subtitle={m.sub} chevron={false}

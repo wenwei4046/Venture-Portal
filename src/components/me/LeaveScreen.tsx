@@ -51,7 +51,7 @@ export function LeaveScreen({ data, tab, setTab, openRequest }: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Title title="Leave" sub={`Leave year ${data.ledger.year || data.workDay.slice(0, 4)} · swipe to see each balance`} />
+      <Title title="Leave" sub={`Leave year ${data.ledger.year || data.workDay.slice(0, 4)}`} />
       {types.length === 0 ? (
         <div style={{ padding: 16, fontSize: 13, color: 'var(--ds-ink-2)', border: '1px solid var(--ds-border)', borderRadius: 12 }}>HR has not set up leave types yet.</div>
       ) : (

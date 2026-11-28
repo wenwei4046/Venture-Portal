@@ -8,14 +8,14 @@ describe("Profile's Me rows (LeadPhone.dc.html › profGroups › Me)", () => {
   const { today, data, payslips } = meSample()
   const card = todayCard(today, secOf('09:05'), '2026-11-27')!
 
-  it("the handoff's four with their live lines — then More, Me's own hub", () => {
+  it("the handoff's four with their live lines — then More, Me's own hub; what is no value says nothing (v4.303)", () => {
     const rows = meRows({ card, data, prev: null, payslips, waiting: 0, upline: false })
     expect(rows.map(r => [r.key, r.label, r.sub, r.n ?? ''])).toEqual([
       ['att', 'Attendance', 'Not in yet today · 1 day to fix', '1'],
       ['leave', 'Leave', 'Annual 9.5 days left · next 3–4 Dec', ''],
       ['pay', 'Payslip', 'October 2026 is ready', ''],
-      ['req', 'Submit request', 'Overtime, correction, manpower', '1'],
-      ['hub', 'More', 'Profile, hierarchy, documents', ''],
+      ['req', 'Submit request', '', '1'],
+      ['hub', 'More', '', ''],
     ])
   })
 
@@ -30,12 +30,12 @@ describe("Profile's Me rows (LeadPhone.dc.html › profGroups › Me)", () => {
 
   it('before Me is read the rows stand with what is known', () => {
     const rows = meRows({ card, data: null, prev: null, payslips: null, waiting: 0, upline: false })
-    expect(rows.map(r => r.sub)).toEqual(['Not in yet today', '', '', 'Overtime, correction, manpower', 'Profile, hierarchy, documents'])
+    expect(rows.map(r => r.sub)).toEqual(['Not in yet today', '', '', '', ''])
     expect(meRows({ card, data, prev: null, payslips: [], waiting: 0, upline: false })[2].sub).toBe('No payslip yet')
   })
 
   it("an upline's More counts what waits on them", () => {
-    expect(meRows({ card, data, prev: null, payslips, waiting: 3, upline: true })[4]).toEqual({ key: 'hub', label: 'More', sub: 'Profile, hierarchy, documents, my team', n: '3' })
+    expect(meRows({ card, data, prev: null, payslips, waiting: 3, upline: true })[4]).toEqual({ key: 'hub', label: 'More', sub: '', n: '3' })
   })
 
   it('a leave in short: one day, days in a month, across two months', () => {

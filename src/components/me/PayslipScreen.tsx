@@ -19,7 +19,7 @@ export function PayslipScreen({ payslips, error, workDay, openSlip }: {
   if (!years.some(y => y.year === thisYear)) years.unshift({ year: thisYear, slips: [] })
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-      <Title title="Payslip" sub="Paid on the last working day" />
+      <Title title="Payslip" />
       {years.map(y => (
         <div key={y.year} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ds-ink-3)' }}>

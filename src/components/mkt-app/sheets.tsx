@@ -20,10 +20,11 @@ export function NewSheet({ subs, sub, onSub, onKind, manager }: {
   onKind: (k: 'quick' | 'recurring' | 'product') => void
   manager: boolean
 }) {
+  // Each kind by its name alone — a menu row says no second line (DESIGN.md › No descriptions on the page, v4.303).
   const kinds = [
-    { key: 'quick' as const, emoji: '⚡', label: 'Quick task', sub: 'A title, a type and its stages', locked: false },
-    { key: 'recurring' as const, emoji: '🔁', label: 'Recurring task', sub: 'Every day, week or month', locked: false },
-    { key: 'product' as const, emoji: '📦', label: 'Product project', sub: 'Minutes, PIC link, deliverables', locked: !manager },
+    { key: 'quick' as const, emoji: '⚡', label: 'Quick task', locked: false },
+    { key: 'recurring' as const, emoji: '🔁', label: 'Recurring task', locked: false },
+    { key: 'product' as const, emoji: '📦', label: 'Product project', locked: !manager },
   ]
   return (
     <>
@@ -41,10 +42,7 @@ export function NewSheet({ subs, sub, onSub, onKind, manager }: {
       {kinds.map(k => (
         <button key={k.key} type="button" className={s.kindRow} disabled={k.locked} onClick={() => onKind(k.key)}>
           <span className={s.kindRowEmoji}>{k.emoji}</span>
-          <span className={s.grow}>
-            <span className={s.kindRowLabel} style={{ display: 'block' }}>{k.label}</span>
-            <span className={s.kindRowSub} style={{ display: 'block' }}>{k.sub}</span>
-          </span>
+          <span className={`${s.grow} ${s.kindRowLabel}`}>{k.label}</span>
           {k.locked ? <span className={s.lock}>Manager only</span> : <span className={s.chev}>›</span>}
         </button>
       ))}

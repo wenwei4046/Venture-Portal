@@ -68,14 +68,15 @@ export function meRows(x: MeRowsInput): MeRow[] {
   const pay = !x.payslips ? '' : newest ? `${monthLabel(newest.month)} is ready` : 'No payslip yet'
 
   const waitingMine = d ? d.requests.filter(r => r.status === 'pending').length : 0
-  const more = x.upline ? 'Profile, hierarchy, documents, my team' : 'Profile, hierarchy, documents'
 
+  // Submit request and More say nothing under their names — what they hold is not a value (DESIGN.md › No descriptions
+  // on the page, v4.303: the user, "yes, do lead view app as well"); their badges are.
   const badge = (n: number) => (n > 0 ? { n: String(n) } : {})
   return [
     { key: 'att', label: 'Attendance', sub: att, ...badge(fix) },
     { key: 'leave', label: 'Leave', sub: leave },
     { key: 'pay', label: 'Payslip', sub: pay },
-    { key: 'req', label: 'Submit request', sub: 'Overtime, correction, manpower', ...badge(waitingMine) },
-    { key: 'hub', label: 'More', sub: more, ...badge(x.upline ? x.waiting : 0) },
+    { key: 'req', label: 'Submit request', sub: '', ...badge(waitingMine) },
+    { key: 'hub', label: 'More', sub: '', ...badge(x.upline ? x.waiting : 0) },
   ]
 }

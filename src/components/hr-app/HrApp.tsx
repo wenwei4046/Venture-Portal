@@ -770,9 +770,10 @@ export default function HrApp({ data: d, actions }: { data: HrAppData; actions: 
 
 // ── Me › Profile's rows (the old More's) ─────────────────────────────────────
 
-function myDocsLine(docs: MyDocuments): string {
+/** My documents' line: only what is new — nothing under the name otherwise (DESIGN.md › No descriptions on the page, v4.303). */
+function myDocsLine(docs: MyDocuments): string | undefined {
   const freshN = docs.company.filter(x => !x.seen).length + personalUnseen(docs.personal)
-  return freshN ? `${freshN} new for you` : 'Company and personal'
+  return freshN ? `${freshN} new for you` : undefined
 }
 
 /** A row's tile: the old More's glyph on its tint. */
@@ -805,10 +806,10 @@ function AccountRows({ d, memos, pushNow, busy, togglePush, openGuide, hasEmail,
             <span style={{ position: 'absolute', top: 2, left: pushNow === 'on' ? 16 : 2, width: 18, height: 18, borderRadius: 9, background: 'rgb(255 255 255)', transition: 'left .2s' }} />
           </span>}
           onClick={pushOff ? undefined : togglePush} />
-        {pushNow === 'on' && popUpNeedsTurningOn() ? <ListItem leading={<Tile bg="rgb(255 240 228)" fg="rgb(189 74 25)">▣</Tile>} title="Make them pop up" subtitle="Pop on screen, once per phone" onClick={openGuide} /> : null}
-        <ListItem leading={<Tile bg="rgb(238 235 231)" fg="rgb(90 78 68)">⚿</Tile>} title="Change password" subtitle="The current one, then a new one twice" onClick={() => go('password')} divider={hasEmail || !d.viewingAs} />
-        {hasEmail ? <ListItem leading={<Tile bg="rgb(238 235 231)" fg="rgb(90 78 68)">@</Tile>} title={EMAIL_WORDS.title} subtitle="HR approves the new one" onClick={() => go('email')} divider={!d.viewingAs} /> : null}
-        {!d.viewingAs ? <ListItem leading={<Tile bg="var(--ds-surface-2)" fg="var(--ds-ink-2)">?</Tile>} title="IT support" subtitle="Send a request and follow its status" onClick={() => go('it')} divider={false} /> : null}
+        {pushNow === 'on' && popUpNeedsTurningOn() ? <ListItem leading={<Tile bg="rgb(255 240 228)" fg="rgb(189 74 25)">▣</Tile>} title="Make them pop up" onClick={openGuide} /> : null}
+        <ListItem leading={<Tile bg="rgb(238 235 231)" fg="rgb(90 78 68)">⚿</Tile>} title="Change password" onClick={() => go('password')} divider={hasEmail || !d.viewingAs} />
+        {hasEmail ? <ListItem leading={<Tile bg="rgb(238 235 231)" fg="rgb(90 78 68)">@</Tile>} title={EMAIL_WORDS.title} onClick={() => go('email')} divider={!d.viewingAs} /> : null}
+        {!d.viewingAs ? <ListItem leading={<Tile bg="var(--ds-surface-2)" fg="var(--ds-ink-2)">?</Tile>} title="IT support" onClick={() => go('it')} divider={false} /> : null}
       </ListCard>
       {d.views ? (
         <div role="group" aria-label="Switch view" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>

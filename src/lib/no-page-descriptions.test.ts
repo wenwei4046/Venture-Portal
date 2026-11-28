@@ -24,10 +24,11 @@ function sources(dir: string): string[] {
 }
 
 // The portal's pages and the shared pieces they are built from. Not the phone
-// apps (components/member, components/hr-app), nor Me (components/me — the
-// Staff App, a phone module the user asked for word for word, 2026-10-17,
-// whose sub lines are the handoff's), and not a PDF / CSV export
-// (`export/`, `_format/`): a document is not the view.
+// apps (components/member, components/hr-app) nor Me (components/me), whose
+// shapes are not the portal's — the HR app, Me, the Finance app and the
+// Marketing app are held below, in their own (since 2026-11-28); the Revenue
+// app is not — and not a PDF / CSV export (`export/`, `_format/`): a document
+// is not the view.
 const files = [
   ...sources(resolve(ROOT, 'src/app/(portal)')),
   ...sources(resolve(ROOT, 'src/components')).filter(path => !/[\\/]components[\\/](member|hr-app|me)[\\/]/.test(path)),
@@ -115,5 +116,87 @@ describe('no descriptions on the page', () => {
       })
     })
     expect(told).toEqual([])
+  })
+})
+
+// The phone apps (2026-11-28 — the user, shown the Marketing app's More tiles with and without the line under each
+// name: "b, do the same things to finance and hr app as well", then "yes, do lead view app as well"). The Marketing
+// app, the HR app, the Finance app, Me (the HR and Finance apps' own) and the Lead View app say a tile, a menu row and
+// a screen by its name alone: a line under it is live — a count, a state, who approves, where it goes — never what it
+// is or how it works. Inside a sheet or a form everything stays, as in a portal window (a claim's kind, a sheet's
+// question, a field's hint); a figure keeps its note. Not the Revenue app (not asked).
+const appSources = (dirs: string[]) => dirs.flatMap(dir => sources(resolve(ROOT, dir))).map(path => ({ at: where(path), text: readFileSync(path, 'utf8') }))
+const PHONE_SCREENS = appSources(['src/components/mkt-app', 'src/components/hr-app', 'src/components/fin-app', 'src/components/me', 'src/components/lead-app'])
+const PHONE_ALL = [...PHONE_SCREENS, ...appSources(['src/app/(fin-app)', 'src/lib/mkt-app', 'src/lib/hr-app', 'src/lib/fin-app', 'src/lib/me'])]
+
+/** What a Me screen may say under its title as a fixed sentence: that the login has no record to show (a fix, not a description). */
+const NO_RECORD = ['Your staff record is not linked to this login. Ask HR.', 'This login has no staff record. Ask HR to link it.']
+/** A choice inside a form says what it is: the claim form's two kinds (the Claim page's New request window, in one column). */
+const FORM_CHOICES = ['src/components/mkt-app/screens/ClaimScreen.tsx: I paid — pay me back', 'src/components/mkt-app/screens/ClaimScreen.tsx: Pay the supplier']
+/** The lines taken away that day — none comes back with the next handoff. */
+const TAKEN_AWAY = [
+  'Brand files and footage', 'Claims and direct payments', 'Who is late, who is free', 'Hand over somebody', 'Marketing P and L, cash flow',
+  'A title, a type and its stages', 'Every day, week or month', 'Minutes, PIC link, deliverables', 'Font size, density',
+  'Pop on screen, once per phone', 'The current one, then a new one twice', 'HR approves the new one', 'Send a request and follow its status',
+  'Every change, who and when', 'pools and heads', 'One PV a payee', 'The list as it stands', 'Each month’s list as it was saved',
+  'Paid on the last working day', 'Leave has its own page', 'Photos stay with HR', 'tap one for its audit trail', 'swipe to see each balance',
+  'Every change goes to HR', 'Promoters, helpers or drivers', 'Only you and HR see them', 'Published by HR for everyone',
+  'Phone, outlet, visit, note', 'Answer later', 'Overtime, correction, manpower', 'Profile, hierarchy, documents',
+]
+
+/** Each `<Tag …>`'s props as written (a `>` inside `{…}` — a JSX prop, an arrow — is not its end), comments taken out. */
+function tagProps(text: string, tag: string): string[] {
+  const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
+  return [...code.matchAll(new RegExp(`<${tag}\\b`, 'g'))].map(match => {
+    const start = match.index + match[0].length
+    let depth = 0
+    let end = start
+    for (; end < code.length; end++) {
+      const ch = code[end]
+      if (ch === '{') depth++
+      else if (ch === '}') depth--
+      else if (ch === '>' && depth === 0) break
+    }
+    return code.slice(start, end)
+  })
+}
+/** A prop given as a fixed string (`sub="…"`, `sub={'…'}`), never one worked out. */
+const fixedProp = (props: string, name: string) => new RegExp(`\\b${name}=(?:"([^"]*)"|\\{'([^']*)'\\}|\\{"([^"]*)"\\})`).exec(props)?.slice(1).find(v => v !== undefined) ?? null
+const fixedProps = (files: { at: string; text: string }[], tag: string, name: string) =>
+  files.flatMap(f => tagProps(f.text, tag).flatMap(props => {
+    const value = fixedProp(props, name)
+    return value === null ? [] : [`${f.at}: ${value}`]
+  }))
+const literalsOf = (text: string, re: RegExp) => [...shown(text).matchAll(re)].map(m => m[1])
+
+describe('no descriptions in the phone apps', () => {
+  it('reads every phone app (the scan itself works)', () => {
+    expect(PHONE_SCREENS.length).toBeGreaterThan(40)
+    const sample = [{ at: 'x.tsx', text: '<ListItem leading={<Tile bg="a">▣</Tile>} title="Make them pop up" subtitle="Pop on screen" onClick={() => go()} />\n<ListItem title="Memos" subtitle={line} />' }]
+    expect(fixedProps(sample, 'ListItem', 'subtitle')).toEqual(['x.tsx: Pop on screen'])
+    expect(fixedProps([{ at: 'y.tsx', text: '<Title title="Payslip" sub="Paid on the last working day" />' }], 'Title', 'sub')).toEqual(['y.tsx: Paid on the last working day'])
+    expect(literalsOf("{ key: 'x', label: 'Library', sub: 'Brand files and footage' }", /\bsub: '([^']+)'/g)).toEqual(['Brand files and footage'])
+  })
+
+  it('says a Me screen by its title alone — but that a login has no record', () => {
+    const subs = fixedProps(PHONE_SCREENS, 'Title', 'sub')
+    expect(subs.filter(s => !NO_RECORD.some(line => s.endsWith(`: ${line}`)))).toEqual([])
+  })
+
+  it('draws no fixed line under a list row, a tile or a menu row', () => {
+    const rows = fixedProps(PHONE_SCREENS, 'ListItem', 'subtitle')
+    const spans = PHONE_SCREENS.flatMap(f => literalsOf(f.text, /className=\{s\.(?:menuSub|bigSub|mgrSub|kindRowSub)\}[^>]*>([^<{]*[^\s<{][^<{]*)</g).map(sub => `${f.at}: ${sub}`))
+    const fields = PHONE_SCREENS.flatMap(f => [...literalsOf(f.text, /\bsub: '([^']+)'/g), ...literalsOf(f.text, /\bsub: "([^"]+)"/g)].map(sub => `${f.at}: ${sub}`))
+    expect(rows).toEqual([])
+    expect(spans).toEqual([])
+    expect(fields.filter(f => !FORM_CHOICES.includes(f))).toEqual([])
+  })
+
+  it('keeps the lines taken away on 2026-11-28 from coming back', () => {
+    const back = PHONE_ALL.flatMap(f => {
+      const text = shown(f.text)
+      return TAKEN_AWAY.filter(line => text.includes(line)).map(line => `${f.at}: ${line}`)
+    })
+    expect(back).toEqual([])
   })
 })

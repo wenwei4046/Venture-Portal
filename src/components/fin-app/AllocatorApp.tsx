@@ -339,12 +339,12 @@ export default function AllocatorApp({
           items={[
             ...(can.edit
               ? [
-                  { key: 'snap', label: work.snapshotLabel, sub: `The list as it stands, kept for ${monthName}`, disabled: busy, onClick: () => { setStaffMenu(false); work.saveSnapshot() } },
+                  { key: 'snap', label: work.snapshotLabel, disabled: busy, onClick: () => { setStaffMenu(false); work.saveSnapshot() } },
                   ...(data.hrPeriods.length > 0 ? [{ key: 'import', label: 'Import from HR', onClick: () => { setStaffMenu(false); work.open({ kind: 'import' }) } }] : []),
                 ]
               : []),
             ...(data.snapshotPeriods.length > 0
-              ? [{ key: 'snapshots', label: `Snapshots · ${data.snapshotPeriods.length}`, sub: 'Each month’s list as it was saved', onClick: () => { setStaffMenu(false); work.openSnapshots() } }]
+              ? [{ key: 'snapshots', label: `Snapshots · ${data.snapshotPeriods.length}`, onClick: () => { setStaffMenu(false); work.openSnapshots() } }]
               : []),
           ]}
         />
