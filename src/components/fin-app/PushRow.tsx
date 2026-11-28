@@ -65,7 +65,6 @@ export default function PushRow({ roman }: { roman: string }) {
             </span>
             <span className={s.menuText}>
               <span className={s.menuLabel}>Make them pop up</span>
-              <span className={s.menuSub}>Pop on screen, once per phone</span>
             </span>
             <span className={s.menuChev} aria-hidden="true">
               ›

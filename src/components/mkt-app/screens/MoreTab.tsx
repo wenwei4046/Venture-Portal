@@ -13,7 +13,8 @@ export interface MoreTile {
   key: string
   emoji: string
   label: string
-  sub: string
+  /** Live only — Calendar's "3 today"; a tile never says what it is under its name (DESIGN.md › No descriptions on the page). */
+  sub?: string
   tone: MoreTone
   count: number
   go: () => void

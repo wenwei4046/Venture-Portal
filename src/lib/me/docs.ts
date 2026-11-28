@@ -46,11 +46,6 @@ export function docRows(docs: MyDocuments | null, tab: DocTab): DocRow[] {
 /** "Issued 3 Mar 2023 · PDF · 410 KB" / "Updated 1 Oct 2026 · PDF · 240 KB". */
 export const docSub = (r: DocRow, tab: DocTab) => `${tab === 'Company' ? 'Updated' : 'Issued'} ${r.date} · ${r.ext} · ${r.size}`
 
-export const DOC_SUBS: Readonly<Record<DocTab, string>> = {
-  Personal: 'Letters HR has saved to your record. Only you and HR see them.',
-  Company: 'Published by HR for everyone at HOUZS Venture.',
-}
-
 export function docFacts(r: DocRow, tab: DocTab) {
   return {
     eyebrow: tab === 'Personal' ? 'Personal document' : 'Company document',

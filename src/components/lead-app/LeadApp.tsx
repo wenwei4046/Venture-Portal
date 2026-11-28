@@ -389,9 +389,9 @@ export default function LeadApp(p: LeadAppProps) {
     })
   }
   const menuItems: MenuItem[] = chatContact ? [
-    { label: 'Customer info', sub: 'Phone, outlet, visit, note', icon: 'userRound', bg: lv('avatar-bg'), fg: lv('pos'), go: () => { setMenu(false); setSheet('info') } },
+    { label: 'Customer info', icon: 'userRound', bg: lv('avatar-bg'), fg: lv('pos'), go: () => { setMenu(false); setSheet('info') } },
     { label: chatContact.handedAt ? 'Handed over' : 'Hand over', sub: salesGroup(chatBrand), icon: 'send', bg: lv('accent-tint'), fg: lv('accent'), go: () => { setMenu(false); handOver(chatContact) } },
-    { label: 'Mark unread', sub: 'Answer later', icon: 'clock', bg: lv('surface-sel'), fg: lv('fg-2'), go: () => markLater(chatContact) },
+    { label: 'Mark unread', icon: 'clock', bg: lv('surface-sel'), fg: lv('fg-2'), go: () => markLater(chatContact) },
   ] : []
 
   // ── The Inbox ──

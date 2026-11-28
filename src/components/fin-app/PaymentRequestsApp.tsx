@@ -158,7 +158,8 @@ export default function PaymentRequestsApp({ data, search }: { data: PaymentRequ
       selecting && ticked.length > 0
         ? {
             text: `${ticked.length} selected · ${rm(ticked.reduce((t, r) => t + r.amount, 0))}`,
-            sub: 'One PV a payee',
+            // The bar says what is ticked; how Create PV splits it is not said (DESIGN.md › No descriptions on the page).
+            sub: '',
             label: data.can.pay ? (pvs.opening ? 'Reading…' : 'Create PV →') : null,
             off: pvs.opening,
             onGo: () => void pvs.createFor(ticked.flatMap((r) => (r.request ? [r.request] : []))).then((why) => why && flash(why)),

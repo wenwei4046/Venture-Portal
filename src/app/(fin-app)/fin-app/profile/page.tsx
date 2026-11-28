@@ -24,10 +24,10 @@ export default async function FinAppProfile() {
   const rooms = admin.some((a) => a.key === 'rooms') ? await readRooms() : null
   const departments = primedRegistryRows().length
 
+  // A row's line is only what it counts — never what the page is (DESIGN.md › No descriptions on the page, v4.303).
   const sub: Record<string, string> = {
-    audit: 'Every change, who and when',
-    depts: `${departments} ${departments === 1 ? 'department' : 'departments'} · pools and heads`,
-    rooms: rooms?.ok ? `${rooms.data.length} ${rooms.data.length === 1 ? 'room' : 'rooms'} · bookings` : 'Bookings',
+    depts: `${departments} ${departments === 1 ? 'department' : 'departments'}`,
+    ...(rooms?.ok ? { rooms: `${rooms.data.length} ${rooms.data.length === 1 ? 'room' : 'rooms'}` } : {}),
   }
 
   return (
