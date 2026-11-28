@@ -153,7 +153,7 @@ function geometry(doc) {
         page: pi,
         x: +(t.x * scale).toFixed(2),
         y: +(t.y * scale).toFixed(2),
-        text: (t.R ?? []).map((r) => decodeURIComponent(r.T)).join(''),
+        text: (t.R ?? []).map((r) => r.T).join(''),
       })
     })
   })

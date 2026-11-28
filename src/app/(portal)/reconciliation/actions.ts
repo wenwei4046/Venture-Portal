@@ -18,7 +18,8 @@ import {
   autoMatch, csvToRows, parseStatementRows,
   type BookLine, type StatementLine,
 } from '@/lib/bank-recon'
-import { looksLikeHlb, parseHlbPdf, type PdfPageItems } from '@/lib/bank-recon-pdf'
+import { looksLikeHlb, parseHlbPdf } from '@/lib/bank-recon-pdf'
+import { readPdfPages } from '@/lib/bank-recon-pdf-read'
 import { fetchAllRows } from '@/lib/paginate'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -156,22 +157,9 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
   if (name.endsWith('.pdf')) {
     // Coordinate-based per-bank templates (HLB tuned on the user's real
     // Apr'26 statement, 47/47 lines, balance tie-out enforced inside).
-    const buf = Buffer.from(await file.bytes())
-    const { default: PDFParser } = await import('pdf2json')
-    const data = await new Promise<{ Pages: Array<{ Texts: Array<{ x: number; y: number; R: Array<{ T: string }> }> }> }>(
-      (resolve, reject) => {
-        const parser = new PDFParser()
-        parser.on('pdfParser_dataError', (e: { parserError?: Error }) =>
-          reject(new Error(e.parserError?.message ?? 'PDF parse failed')),
-        )
-        parser.on('pdfParser_dataReady', resolve)
-        parser.parseBuffer(buf)
-      },
-    ).catch((e: Error) => e)
-    if (data instanceof Error) return { error: `Could not read the PDF: ${data.message}` }
-    const pages: PdfPageItems[] = data.Pages.map(pg => ({
-      items: pg.Texts.map(t => ({ x: t.x, y: t.y, text: decodeURIComponent(t.R[0]?.T ?? '') })),
-    }))
+    // pdf2json 4.1.1 (lib/bank-recon-pdf-read.ts): plain words, 3.1.5's coordinates, any buffer offset.
+    const pages = await readPdfPages(await file.bytes())
+    if ('error' in pages) return { error: pages.error }
     if (!looksLikeHlb(pages)) {
       return {
         error:

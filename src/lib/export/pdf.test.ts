@@ -88,7 +88,10 @@ interface TextItem {
 }
 
 /**
- * pdf2json cannot be handed a pooled Buffer. Its parseBuffer does:
+ * pdf2json 4.1.1 reads a buffer at any offset (#437, 2026-11-29 —
+ * bank-recon-pdf-read.test.tsx holds it); the copy below stays, so these
+ * geometry tests never lean on that fix. What 3.x did with a pooled Buffer,
+ * in its parseBuffer:
  *
  *   if (b.buffer.byteLength !== b.length) b = Buffer.from(b.buffer, 0, b.byteLength)
  *
@@ -143,7 +146,7 @@ function flatten(doc: Output): TextItem[] {
     const scale = A4_WIDTH_PT / pg.Width
     ;(pg.Texts ?? []).forEach((t: PdfJsonText) => {
       const runs: TextRun[] = t.R ?? []
-      const text = runs.map((r) => decodeURIComponent(r.T)).join('')
+      const text = runs.map((r) => r.T).join('')
       // TS = [fontFaceId, fontSize, boldFlag, italicFlag]
       const ts: number[] = runs[0]?.TS ?? [0, 0, 0, 0]
       out.push({

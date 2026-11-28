@@ -18,7 +18,7 @@ function parse(buffer: Buffer): Promise<Output> {
 }
 // pdf2json reads the en dash before a negative amount as "– " (the page draws "–RM").
 const text = (page: Output['Pages'][number]) =>
-  page.Texts.map((item) => item.R.map((run) => decodeURIComponent(run.T)).join(''))
+  page.Texts.map((item) => item.R.map((run) => run.T).join(''))
     .join(' ')
     .replace(/\s+/g, ' ')
     .replace(/– RM/g, '–RM')
