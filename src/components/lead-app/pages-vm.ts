@@ -118,9 +118,6 @@ export function infoSections(info: LeadInfo, today: string, brandName: (id: stri
   })).filter(s => s.cards.length > 0)
 }
 
-/** Profile's line under General info: its categories, "Showrooms, Delivery, Payment methods". */
-export const infoLine = (info: LeadInfo) => info.cats.map(c => c.label).join(', ')
-
 // ── Working hours ──
 
 /** Monday = 1 … Sunday = 7, of an office day. */

@@ -5,7 +5,10 @@ import { can } from '@/lib/permissions'
 import { canDo } from '@/lib/permission-actions'
 import { actionsOnPage, opensPage } from '@/lib/page-tabs'
 import { opensLeadAppOnPhone } from '@/lib/one-app'
-import { loadInbox, loadLabels, loadLeadConfig, loadOutlets, loadThread, loadUnreadMarks } from '@/lib/leads/server'
+import { DEFAULT_HOURS, DEFAULT_INFO } from '@/lib/leads/info'
+import {
+  loadCampaigns, loadHours, loadInbox, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadQuickReplies, loadThread, loadUnreadMarks,
+} from '@/lib/leads/server'
 import { withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
 import LeadApp from '@/components/lead-app/LeadApp'
@@ -24,19 +27,28 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   // Without Lead View (a Revenue member never holds it) the start sends them to their own face — it never sends here.
   if (!can(user, 'leads')) redirect('/')
   const { c, t } = await searchParams
-  const open = { inbox: opensPage(user.tabs, '/leads'), leads: opensPage(user.tabs, '/leads/list') }
+  const open = {
+    inbox: opensPage(user.tabs, '/leads'), leads: opensPage(user.tabs, '/leads/list'),
+    // Part ③ (2026-11-28): Insight and Campaigns tabs, Profile › General info and Working hours — each as its desktop page opens.
+    insight: opensPage(user.tabs, '/leads/insight'), campaigns: opensPage(user.tabs, '/leads/campaigns'),
+    info: opensPage(user.tabs, '/leads/info'), hours: opensPage(user.tabs, '/leads/hours'),
+  }
   // The Inbox's writes as its own boxes leave them (requirePage's narrowing, for this one page).
   const onInbox = { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed ?? [], '/leads') }
   // Me on Profile (2026-11-28): a login of one's own only — never while viewing as somebody (askPersonalLogin says no then).
-  const [config, inbox, labels, marks, outlets, personal] = await Promise.all([
+  // Part ③'s reads are the desktop pages' own and small, beside the Inbox's (Insight's figures are read when its tab opens).
+  const none = Promise.resolve(null)
+  const [config, inbox, labels, marks, outlets, personal, quick, info, hours, leave, campaigns] = await Promise.all([
     loadLeadConfig(), loadInbox(), loadLabels(), loadUnreadMarks(), loadOutlets(), user.viewingAs ? Promise.resolve(false) : loginIsPersonal(),
+    open.inbox ? loadQuickReplies() : none, open.info ? loadInfo() : none, open.hours ? loadHours() : none, open.hours ? loadLeave() : none,
+    open.campaigns ? loadCampaigns() : none,
   ])
   const contacts = inbox.ok ? inbox.data : []
   // Messenger's own unread counts, as the desktop Inbox reads them; Meta not answering keeps Lead View's.
   const pages = contacts.filter(x => x.channel === 'messenger' && !x.isTest && x.pageId).map(x => x.pageId as string)
   const pick = open.inbox && c && contacts.some(x => x.id === c) ? c : null
   const [counts, thread] = await Promise.all([metaUnread(pages, process.env.META_SYSTEM_USER_TOKEN?.trim()), pick ? loadThread(pick) : null])
-  const tab: Tab = t === 'leads' || t === 'profile' ? t : 'inbox'
+  const tab: Tab = t === 'leads' || t === 'profile' || t === 'insight' || t === 'campaigns' ? t : 'inbox'
   return (
     <LeadApp
       config={config.ok ? config.data : { today: '', brands: [], waiting: 0, unhanded: 0 }}
@@ -57,6 +69,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       now={new Date().toISOString()}
       problem={!config.ok ? config.reason : !inbox.ok ? inbox.reason : null}
       personal={personal && !user.viewingAs}
+      quick={quick?.ok ? quick.data : []}
+      info={info?.ok ? info.data : open.info ? DEFAULT_INFO : null}
+      hours={hours?.ok ? hours.data : open.hours ? DEFAULT_HOURS : null}
+      leave={leave?.ok ? leave.data : null}
+      campaigns={campaigns?.ok ? campaigns.data : []}
     />
   )
 }
