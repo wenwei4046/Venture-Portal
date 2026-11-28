@@ -3,8 +3,8 @@
 import { useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ds/Button'
 import { DescriptionList, StatusChip } from '@/components/ds/Data'
-import { dayInfo, dayMon, indexMonth, monthDays, monthName } from '@/lib/attendance/engine'
-import { ctxOf, monthView, needsOf, scheduleWords, type Need, type Wash } from '@/lib/me/month'
+import { dayMon, monthName } from '@/lib/attendance/engine'
+import { allNeeds, monthView, scheduleWords, type Need, type Wash } from '@/lib/me/month'
 import type { MeData } from '@/lib/me/types'
 import { Banner, Label, NUM, SHADOW, Title } from './kit'
 
@@ -41,9 +41,8 @@ export function AttendanceScreen({ data, prev, onFix, onClaim }: {
   const card = v.card(day)
   const words = scheduleWords(data)
   const close = v.closed ? `HR closed ${monthName(v.month)} on ${dayMon(v.closeDay)}` : `HR closes ${monthName(v.month)} on ${dayMon(v.closeDay)}`
-  // Last month, while it is still open: its own missing punches and unclaimed time.
-  const prevNeeds = prev?.me ? needsOf(prev, monthDays(prev.month.month).map(dd => dayInfo(prev.me!, dd, ctxOf(prev), indexMonth(prev.month))), monthDays(prev.month.month)) : []
-  const needs: Need[] = [...prevNeeds, ...v.needs]
+  // Last month, while it is still open: its own missing punches and unclaimed time — then this month's.
+  const needs: Need[] = allNeeds(data, prev)
   const action = (n: Need) => (
     <Button variant="secondary" size="sm" onClick={() => (n.action.label === 'Fix' ? onFix(n.action) : onClaim(n.action))}>{n.action.label}</Button>
   )

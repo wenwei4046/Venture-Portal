@@ -7678,14 +7678,117 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --me-tone-upline: #FAEADF; --me-tone-upline-edge: #EED3C1; --me-tone-upline-av: #C8754A;
   --me-tone-ink: #3F2B22;
   --me-cam: #0E0C0B;
-  --me-cam-frame: #1E1A17;
+  /* The camera's new look (2026-11-28, the Lead View phone handoff's camera — every app's Me draws it): the feed
+     before the picture comes, the veil outside the oval, the pills on the feed, the saving veil; green inside a
+     fence (the marker, the row's circle and word, the On time pill), amber outside one and for Late / Early out. */
+  --me-cam-feed: radial-gradient(120% 90% at 50% 38%, #4A4038 0%, #2A231E 55%, #171310 100%);
+  --me-cam-veil: rgb(14 12 11 / .58);
+  --me-cam-pill: rgb(14 12 11 / .55);
+  --me-cam-saving: rgb(14 12 11 / .78);
   --me-cam-ok: rgb(120 190 140);
+  --me-cam-ok-ink: rgb(150 215 170);
+  --me-cam-ok-bg: rgb(120 190 140 / .16);
+  --me-cam-ok-pill: rgb(120 190 140 / .18);
   --me-cam-warn: rgb(255 214 170);
+  --me-cam-warn-bg: rgb(255 214 170 / .16);
   --me-letter-ink: #1a1a1a;
   --me-letter-sub: #666;
   --me-slate: rgb(230 237 241);
   --me-slate-deep: rgb(78 101 116);
   --me-ease: cubic-bezier(.2, .8, .2, 1);
+}
+/* Me in Lead View's colours (2026-11-28 — the Lead View phone handoff, README › 8: "Structure and words are the
+   existing Me screens; colours are Lead View's"; the user: Me's pages follow each app's tokens). Lead View's phone
+   draws Me inside its own frame (`[data-lead-view]`: the --lv-* palette, Figtree) with `data-me-look="lead"`, which
+   points Me's --ds-* at that palette — every colour token :root names (src/lib/me-look.test.ts holds them whole) — and
+   its faces: Figtree for words and figures, Georgia for titles. Sizes stay Me's; buttons are Lead View's pills. */
+[data-lead-view] [data-me-look='lead'] {
+  --ds-page: rgb(var(--lv-surface));
+  --ds-surface: rgb(var(--lv-surface));
+  --ds-surface-2: rgb(var(--lv-surface-sel));
+  --ds-surface-3: rgb(var(--lv-avatar-bg));
+  --ds-zebra: rgb(var(--lv-surface-hover));
+  --ds-ink: rgb(var(--lv-fg));
+  --ds-ink-2: rgb(var(--lv-fg-3));
+  --ds-ink-3: rgb(var(--lv-fg-4));
+  --ds-ink-4: rgb(var(--lv-disabled));
+  --ds-placeholder: rgb(var(--lv-fg-4));
+  --ds-accent: rgb(var(--lv-accent));
+  --ds-accent-hover: rgb(var(--lv-accent));
+  --ds-on-accent: rgb(var(--lv-surface));
+  --ds-accent-text: rgb(var(--lv-accent));
+  --ds-link: rgb(var(--lv-accent));
+  --ds-accent-soft: rgb(var(--lv-accent-tint));
+  --ds-accent-soft-ink: rgb(var(--lv-accent));
+  --ds-accent-soft-border: rgb(var(--lv-accent-line));
+  --ds-dark: rgb(var(--lv-fg));
+  --ds-on-dark: rgb(var(--lv-surface));
+  --ds-dark-sub: rgb(var(--lv-dark-sub));
+  --ds-border: rgb(var(--lv-line));
+  --ds-border-strong: rgb(var(--lv-line-4));
+  --ds-border-hover: rgb(var(--lv-focus-line));
+  --ds-divider: rgb(var(--lv-line-2));
+  --ds-hover: rgb(var(--lv-surface-hover));
+  --ds-row-hover: rgb(var(--lv-surface-hover));
+  --ds-selected: rgb(var(--lv-sel));
+  --ds-table-head: rgb(var(--lv-surface-sel));
+  --ds-table-head-rule: rgb(var(--lv-line));
+  --ds-disabled: rgb(var(--lv-surface-sel));
+  --ds-success: rgb(var(--lv-pos));
+  --ds-success-bg: rgb(var(--lv-pos-tint));
+  --ds-success-border: rgb(var(--lv-ok-line));
+  --ds-warning: rgb(var(--lv-warn));
+  --ds-warning-bg: rgb(var(--lv-warn-tint));
+  --ds-warning-border: rgb(var(--lv-warn) / .28);
+  --ds-danger: rgb(var(--lv-accent));
+  --ds-danger-bg: rgb(var(--lv-accent-tint));
+  --ds-danger-border: rgb(var(--lv-accent-line));
+  --ds-info: rgb(var(--lv-slate));
+  --ds-info-bg: rgb(var(--lv-slate-tint));
+  --ds-info-border: rgb(var(--lv-slate) / .25);
+  --ds-focus-ring: 0 0 0 3px rgb(var(--lv-accent) / .18);
+  --ds-scrim: rgb(var(--lv-fg) / .32);
+  --ds-shadow-card: 0 1px 2px rgb(var(--lv-fg) / .04), 0 6px 18px rgb(var(--lv-fg) / .06);
+  --ds-shadow-menu: var(--lv-shadow-menu);
+  --ds-shadow-overlay: var(--lv-shadow-modal);
+  --ds-font-body: var(--lv-font);
+  --ds-font-display: var(--lv-font-title);
+  --ds-font-num: var(--lv-font);
+  --ds-font-num-display: var(--lv-font);
+  --ds-chip-font: var(--lv-font);
+  --ds-title-weight: 400;
+  --ds-title-tracking: 0;
+  --ds-h2-weight: 400;
+  --ds-avatar-r: 50%;
+  --ds-r-button: 999px;
+  --ds-control-h-lg: 50px;
+  /* Me's own: the tiles and Submit request's three glyphs (rust · slate · green first, as the handoff's three kinds),
+     the leave cards (rust, ink, green first; the last light), the hierarchy's tones, the quota card, Leave's wash. */
+  --me-tile-1-bg: rgb(var(--lv-accent-tint)); --me-tile-1: rgb(var(--lv-accent));
+  --me-tile-2-bg: rgb(var(--lv-slate-tint)); --me-tile-2: rgb(var(--lv-slate));
+  --me-tile-3-bg: rgb(var(--lv-pos-tint)); --me-tile-3: rgb(var(--lv-pos));
+  --me-tile-4-bg: rgb(var(--lv-plum-tint)); --me-tile-4: rgb(var(--lv-plum));
+  --me-tile-5-bg: rgb(var(--lv-warn-tint)); --me-tile-5: rgb(var(--lv-warn));
+  --me-tile-6-bg: rgb(var(--lv-phone-tint)); --me-tile-6: rgb(var(--lv-pos));
+  --me-tile-7-bg: rgb(var(--lv-sel)); --me-tile-7: rgb(var(--lv-fg));
+  --me-tile-8-bg: rgb(var(--lv-ai-tint)); --me-tile-8: rgb(var(--lv-accent));
+  --me-quota-ink: rgb(var(--lv-slate));
+  --me-quota-open: rgb(var(--lv-slate) / .22);
+  --me-ledger-1: rgb(var(--lv-accent));
+  --me-ledger-2: rgb(var(--lv-fg));
+  --me-ledger-3: rgb(var(--lv-pos));
+  --me-ledger-4: rgb(var(--lv-plum));
+  --me-ledger-5: rgb(var(--lv-slate));
+  --me-ledger-6: rgb(var(--lv-warn));
+  --me-ledger-7: rgb(var(--lv-sel));
+  --me-ledger-ink: rgb(var(--lv-fg));
+  --me-ledger-fill: rgb(var(--lv-accent));
+  --me-tone-principal: rgb(var(--lv-rail)); --me-tone-principal-edge: rgb(var(--lv-line-4)); --me-tone-principal-av: rgb(var(--lv-fg));
+  --me-tone-head: rgb(var(--lv-page)); --me-tone-head-edge: rgb(var(--lv-line)); --me-tone-head-av: rgb(var(--lv-fg-2));
+  --me-tone-upline: rgb(var(--lv-accent-tint)); --me-tone-upline-edge: rgb(var(--lv-accent-line)); --me-tone-upline-av: rgb(var(--lv-accent));
+  --me-tone-ink: rgb(var(--lv-fg));
+  --me-slate: rgb(var(--lv-slate-tint));
+  --me-slate-deep: rgb(var(--lv-slate));
 }
 [data-me] .me-scroll { scrollbar-width: none; }
 [data-me] .me-scroll::-webkit-scrollbar { display: none; }
@@ -7804,6 +7907,8 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
      Instagram's pink, used for nothing else. */
   --lv-messenger: 10 124 255;
   --lv-instagram: 193 53 132;
+  /* Profile's punch card (part ②): the line on the dark card — README › Design tokens' "on-dark sub". */
+  --lv-dark-sub: 233 220 208;
 }
 
 /* ── Marketing's view (2026-10-23, the Claude Design handoff "HOUZS Marketing Module Setup", `.design/marketing`) ──

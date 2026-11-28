@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeadThread } from '@/lib/leads/types'
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), copy: vi.fn(async () => true), signOut: vi.fn(async () => ({})), startVoice: vi.fn(async () => null) }))
@@ -20,9 +20,21 @@ vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: ({ name }: { na
 vi.mock('@/components/member/app/useBackStep', () => ({ useBackStep: () => undefined }))
 vi.mock('@/components/member/crm/shared/voice', () => ({ startVoice: mocks.startVoice, stopVoice: vi.fn(async () => null), cancelVoice: vi.fn(), recTime: () => '0:00' }))
 vi.mock('@/components/member/crm/shared/voice-note', () => ({ VoiceNote: () => null }))
+// Me's own frame and camera are Me's (components/me); here only what Lead View opens, and on what.
+vi.mock('@/components/me/MeOverlay', () => ({
+  MeOverlay: ({ open, startScreen, look, backLabel }: { open: boolean; startScreen?: string | null; look?: string; backLabel: string }) =>
+    open ? <div data-testid="me" data-screen={startScreen ?? ''} data-look={look ?? ''}>{backLabel}</div> : null,
+}))
+vi.mock('@/components/me/MePunch', () => ({
+  MePunch: ({ dir, onPunched }: { dir: string; onPunched: (t: string) => void }) => (
+    <button type="button" data-testid="camera" data-dir={dir} onClick={() => onPunched('IN 09:05 · HQ · on time')}>Shutter</button>
+  ),
+}))
 
+import type { MeHandle } from '@/components/me/useMe'
 import LeadApp, { type LeadAppProps } from './LeadApp'
 import type { LeadAppActions } from './live-actions'
+import { meSample } from './me-sample'
 import { leadSample } from './sample'
 
 const NOW = '2026-11-27T01:05:00Z'
@@ -48,7 +60,7 @@ function setup(over: Partial<LeadAppProps> = {}) {
   const props: LeadAppProps = {
     config: data.config, contacts: data.contacts, initialThread: null, initialTab: 'inbox', marked: [], labels: data.labels, outlets: data.outlets,
     canReply: true, canEdit: true, open: { inbox: true, leads: true }, csName: 'Kai Yee', me: { name: 'Kai Yee', sub: 'kaiyee@venture.my · Lead View' },
-    home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, ...over,
+    home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, personal: false, ...over,
   }
   render(<LeadApp {...props} />)
   return { actions, data }
@@ -179,5 +191,67 @@ describe('Leads', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Not handed yet/ }))
     for (const n of ['Nurul Huda', 'Jason Lim', 'Siti Khadijah']) expect(screen.getAllByText(n).length).toBeGreaterThan(0)
     expect(screen.queryAllByText('Daniel Tan').filter(e => !e.closest('[aria-hidden="true"]'))).toHaveLength(0)
+  })
+})
+
+describe('Profile › Me (part ②)', () => {
+  function meHandle(): MeHandle {
+    const { today, data, payslips } = meSample()
+    const done = vi.fn(async () => undefined)
+    return {
+      s: { today, todayAt: Date.now(), data, prev: null, dataError: null, record: null, photo: null, team: null, org: null, orgError: null, payslips, payError: null, docs: null, docsError: null },
+      put: vi.fn(), loadToday: vi.fn(async () => undefined), loadMe: done, loadTeam: done, loadOrg: done, loadPayslips: done, loadDocs: done, loadRecord: done,
+    }
+  }
+  const row = (label: string) => screen.queryByRole('button', { name: new RegExp(`^${label}`) })
+  // The sample's moment (Fri 27 Nov, 09:05 in the office): its work day is today, not yesterday's.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a shared login has no Me on Profile', () => {
+    setup({ initialTab: 'profile' })
+    expect(screen.queryByRole('button', { name: 'Clock in' })).toBeNull()
+    expect(row('Attendance')).toBeNull()
+    expect(row('Sign out')).toBeInTheDocument()
+  })
+
+  it("one's own login: the punch card in todayCard's words, then the Me rows with their live lines", () => {
+    setup({ initialTab: 'profile', personal: true, meHandle: meHandle() })
+    expect(screen.getByText('Work day')).toBeInTheDocument()
+    expect(screen.getByText('Not in yet · starts 09:00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Clock in' })).toBeInTheDocument()
+    expect(row('Attendance')).toHaveTextContent('Not in yet today · 1 day to fix')
+    expect(row('Leave')).toHaveTextContent('Annual 9.5 days left · next 3–4 Dec')
+    expect(row('Payslip')).toHaveTextContent('October 2026 is ready')
+    expect(row('Submit request')).toHaveTextContent('Overtime, correction, manpower')
+    expect(row('More')).toHaveTextContent('Profile, hierarchy, documents')
+  })
+
+  it('a row opens Me on its own page in Lead View’s look, its way back saying Profile', () => {
+    setup({ initialTab: 'profile', personal: true, meHandle: meHandle() })
+    fireEvent.click(row('Leave')!)
+    const me = screen.getByTestId('me')
+    expect(me).toHaveAttribute('data-screen', 'leave')
+    expect(me).toHaveAttribute('data-look', 'lead')
+    expect(me).toHaveTextContent('Profile')
+  })
+
+  it("Clock in opens the camera straight over Profile; the punch's toast is Profile's", async () => {
+    const h = meHandle()
+    setup({ initialTab: 'profile', personal: true, meHandle: h })
+    fireEvent.click(screen.getByRole('button', { name: 'Clock in' }))
+    expect(screen.getByTestId('camera')).toHaveAttribute('data-dir', 'in')
+    expect(screen.queryByTestId('me')).toBeNull()
+    fireEvent.click(screen.getByTestId('camera'))
+    await flush()
+    expect(screen.queryByTestId('camera')).toBeNull()
+    expect(toast()).toBe('IN 09:05 · HQ · on time')
+    expect(h.loadToday).toHaveBeenCalled()
+  })
+
+  it('viewing as somebody: no Me even for a login of its own', () => {
+    setup({ initialTab: 'profile', personal: true, meHandle: meHandle(), viewingAs: 'Kai Yee' })
+    expect(screen.queryByRole('button', { name: 'Clock in' })).toBeNull()
+    expect(row('Attendance')).toBeNull()
   })
 })

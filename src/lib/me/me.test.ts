@@ -8,7 +8,7 @@ import { deptTiers, lineTiers, teamRows, waitItems } from './org'
 import { openMonth, slipLines, slipNote, slipSub } from './pay'
 import { changedFields, formOf, pendingBanner } from './profile'
 import { correctionNth, deciders, goesTo, leaveRouteLine, meStatus, requestAmount, requestTitle, requestWhen, routeFor, trailOf } from './requests'
-import { earlyOutWarning, metres, placeOf, punchToast, streetOf, todayCard, topLabel } from './today'
+import { camStatus, earlyOutWarning, metres, placeOf, punchToast, streetOf, todayCard, topLabel } from './today'
 import { docRows } from './docs'
 import type { MeData, MeOrg, MePayslip, MeTeam, MeToday, OrgPerson } from './types'
 
@@ -129,6 +129,32 @@ describe('where the phone is', () => {
     expect(punchToast('in', secOf('08:57'), 'HQ', today())).toBe('IN 08:57 · HQ · on time')
     expect(punchToast('in', secOf('09:12'), 'HQ', today())).toBe('IN 09:12 · HQ · late 12 min')
     expect(punchToast('out', secOf('17:40'), 'outside fence', today())).toBe('OUT 17:40 · outside fence · early out')
+  })
+  it('the camera’s place row: the place over the distance, and the word on the right (2026-11-28)', () => {
+    const p = placeOf(here(3.0503, 101.62), [HQ], ASG, POLICY)
+    expect(p).toMatchObject({ title: 'HQ · Jalan Puchong', badge: 'Inside' })
+    expect(p.sub).toMatch(/^\d+ m away · inside the 150 m fence$/)
+    const far = here(3.07, 101.62)
+    expect(placeOf(far, [HQ], ASG, POLICY)).toMatchObject({ title: 'Outside every fence', sub: 'Nearest HQ, 2.2 km. You can still punch; HR sees a flag.', badge: 'Outside' })
+    expect(placeOf(far, [HQ], ASG, { ...POLICY, fenceMode: 'refuse' })).toMatchObject({ sub: 'Nearest HQ, 2.2 km. Punches are taken only inside a fence.', badge: 'Outside' })
+    expect(placeOf(far, [HQ], { ...ASG, anywhere: true }, POLICY)).toMatchObject({ title: 'Anywhere', sub: '2.2 km from HQ', badge: null })
+    expect(placeOf({ state: 'off' }, [HQ], ASG, POLICY)).toMatchObject({ title: 'Location is off', sub: 'The punch goes in without a place', badge: null })
+    expect(placeOf({ state: 'finding' }, [HQ], ASG, POLICY)).toMatchObject({ title: 'Finding where you are…', sub: null })
+  })
+  it('the camera’s status pill, reckoned as the toast is (2026-11-28)', () => {
+    expect(camStatus('in', secOf('08:57'), today())).toEqual({ word: 'On time', tone: 'ok', line: 'Starts 09:00' })
+    expect(camStatus('in', secOf('09:05'), today())).toMatchObject({ word: 'On time' })
+    expect(camStatus('in', secOf('09:12'), today())).toEqual({ word: 'Late', tone: 'warn', line: '12 min past 09:00' })
+    expect(camStatus('in', secOf('10:05'), today())).toMatchObject({ line: '1 h 05 m past 09:00' })
+    expect(camStatus('out', secOf('16:55'), today())).toEqual({ word: 'Early out', tone: 'warn', line: '1 h 05 m before 18:00' })
+    expect(camStatus('out', secOf('17:59:30'), today())).toMatchObject({ line: '1 min before 18:00' })
+    expect(camStatus('out', secOf('18:03'), today())).toEqual({ word: 'Day done', tone: 'ok', line: 'Ends 18:00' })
+    // Nothing to keep: no pill.
+    expect(camStatus('in', secOf('10:00'), today({ holiday: 'Deepavali' }))).toBeNull()
+    expect(camStatus('in', secOf('10:00'), today({ dayType: 'rest', day: { day: 'Sun', type: 'rest' } }))).toBeNull()
+    expect(camStatus('in', 0, null)).toBeNull()
+    // Past midnight, before the cutover: still yesterday's day, long past its end.
+    expect(camStatus('out', secOf('00:30'), today({ workDay: '2026-10-14' }), '2026-10-15')).toMatchObject({ word: 'Day done' })
   })
 })
 
