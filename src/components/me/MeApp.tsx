@@ -2,30 +2,30 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@/components/ds/Button'
-import { dayMon, policyOn } from '@/lib/attendance/engine'
+import { dayMon } from '@/lib/attendance/engine'
 import type { AttRequest } from '@/lib/attendance/types'
 import { openMyDoc } from '@/lib/documentation/my-docs-actions'
-import { meAckNotice, meAttach, meCancel, meDecide, mePhoto, mePunch, meSendRequest } from '@/lib/me/actions'
+import { meAttach, meCancel, meDecide, mePhoto, meSendRequest } from '@/lib/me/actions'
 import type { DocRow, DocTab } from '@/lib/me/docs'
 import { fairOptions, fairRange, otDetail, scheduleTime } from '@/lib/me/forms'
 import { checkLeave, tabTypes, tabWord, type Filter } from '@/lib/me/leave'
 import { teamRows, waitItems, type WaitItem } from '@/lib/me/org'
 import { changedFields, formOf, pendingProfile, type ProfileForm } from '@/lib/me/profile'
 import { uploadOwn } from '@/lib/me/read'
-import { punchToast, todayCard } from '@/lib/me/today'
+import { todayCard } from '@/lib/me/today'
 import { officeToday } from '@/lib/office-time'
 import type { MePayslip, OrgPerson } from '@/lib/me/types'
 import { AttendanceScreen } from './AttendanceScreen'
-import { Camera, type Shot } from './Camera'
 import { CrSheet, type CrDraft } from './CrSheet'
 import { DocSheet } from './DocSheet'
 import { DocumentsScreen } from './DocumentsScreen'
 import { HierarchyScreen } from './HierarchyScreen'
 import { HubScreen, type Screen } from './HubScreen'
-import { Dialog, Icon, Title, Toast, useToast } from './kit'
+import { Icon, Title, Toast, useToast } from './kit'
 import { LeaveHistoryScreen } from './LeaveHistoryScreen'
 import { LeaveSheet, type LeaveDraft } from './LeaveSheet'
 import { LeaveScreen } from './LeaveScreen'
+import { MePunch, PunchNotice } from './MePunch'
 import { MpSheet, type MpDraft } from './MpSheet'
 import { OtSheet, type OtDraft } from './OtSheet'
 import { PaySheet } from './PaySheet'
@@ -67,13 +67,23 @@ export interface MeAppProps {
   startRequest?: string | null
   /** The HR app's account rows, under the record in Profile. */
   accountRows?: ReactNode
+  /**
+   * Open on this screen instead of the hub (2026-11-28 — Lead View's Profile lists Attendance, Leave, Payslip and
+   * Submit request itself): its back arrow then closes Me, saying `backLabel`.
+   */
+  startScreen?: Screen | null
+  /** An app's own colours over Me's (globals.css › `[data-me-look]`): Lead View's, with its rust *‹ Profile*. */
+  look?: MeLook
 }
 
-export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source, startPunch = null, startRequest = null, accountRows }: MeAppProps) {
+export type MeLook = 'lead'
+
+export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source, startPunch = null, startRequest = null, accountRows, startScreen = null, look }: MeAppProps) {
   const { s } = me
   const phone = mode === 'phone'
   const data = s.data
-  const [screen, setScreen] = useState<Screen>('hub')
+  const home: Screen = startScreen ?? 'hub'
+  const [screen, setScreen] = useState<Screen>(home)
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [busy, setBusy] = useState(false)
   const [toast, flash] = useToast()
@@ -119,13 +129,11 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
   const [pf, setPf] = useState<ProfileForm>(saved)
   const [note, setNote] = useState('')
 
-  // ── The punch ──
+  // ── The punch (MePunch: the notice before the first one, then the camera) ──
   const [cam, setCam] = useState<'in' | 'out' | null>(null)
-  /** The punch notice: before the first punch (then the camera), or read again from Edit profile. */
-  const [notice, setNotice] = useState<'in' | 'out' | 'read' | null>(null)
-  const [noticeRead, setNoticeRead] = useState(false)
-  const read = noticeRead || !!s.today?.noticeRead || !!data?.noticeRead
-  const punch = (dir: 'in' | 'out') => (read ? setCam(dir) : setNotice(dir))
+  /** The punch notice read again from Edit profile. */
+  const [notice, setNotice] = useState(false)
+  const punch = (dir: 'in' | 'out') => setCam(dir)
   const started = useRef(false)
   useEffect(() => {
     if (startPunch && !started.current && data) { started.current = true; punch(startPunch) }
@@ -159,27 +167,7 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
   }
   const refresh = () => { void me.loadMe(); void me.loadToday() }
 
-  const onShoot = async (shot: Shot): Promise<boolean> => {
-    const dir = cam ?? 'in'
-    let photoPath: string | null = null
-    if (shot.photo) {
-      const up = await uploadOwn('punch', shot.photo, 'selfie.jpg')
-      if (!up.ok) { flash(up.reason); return false }
-      photoPath = up.path
-    }
-    const r = await mePunch({
-      dir, photoPath, reason: shot.reason, source,
-      lat: shot.pos.state === 'here' ? shot.pos.lat : null, lng: shot.pos.state === 'here' ? shot.pos.lng : null,
-      accuracy: shot.pos.state === 'here' ? shot.pos.accuracy : null, device: navigator.userAgent.slice(0, 120),
-    })
-    if (!r.ok) { flash(r.reason); return false }
-    setCam(null)
-    flash(punchToast(dir, nowSec, shot.place.short, s.today, officeToday()))
-    refresh()
-    return true
-  }
-
-  const send = async (input: Parameters<typeof meSendRequest>[0], after?: (id: string) => Promise<string | null>) => {
+  const send =async (input: Parameters<typeof meSendRequest>[0], after?: (id: string) => Promise<string | null>) => {
     const r = await meSendRequest(input)
     if (!r.ok) { flash(r.reason); return null }
     const extra = after ? await after(r.data.id) : null
@@ -303,9 +291,10 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
   }
   const pending = data ? pendingProfile(data) : null
 
-  // ── The frame ──
-  const back = () => (screen === 'profile' && pfEditing ? (setPfEditing(false), setPf(saved)) : screen === 'hub' ? onClose() : go(screen === 'lvhist' ? 'leave' : 'hub'))
-  const backWord = screen === 'hub' ? backLabel : screen === 'lvhist' ? 'Leave' : 'Me'
+  // ── The frame ── (the screen Me opened on is its root: back from it closes Me)
+  const back = () => (screen === 'profile' && pfEditing ? (setPfEditing(false), setPf(saved)) : screen === home ? onClose() : go(screen === 'lvhist' ? 'leave' : home))
+  const backWord = screen === 'lvhist' ? 'Leave' : screen === home ? backLabel : 'Me'
+  const lead = look === 'lead'
   const frame: CSSProperties = {
     position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: 'rgb(255 255 255)', display: 'flex', flexDirection: 'column',
     fontFamily: 'var(--ds-font-body)', color: 'var(--ds-ink)', fontSize: 14, lineHeight: 'normal', textAlign: 'left',
@@ -325,7 +314,7 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
       case 'pay': return <PayslipScreen payslips={s.payslips} error={s.payError} workDay={data.workDay} openSlip={p => setSheet({ k: 'pay', slip: p })} />
       case 'profile': return pfEditing
         ? <ProfileEdit form={pf} set={p => setPf(x => ({ ...x, ...p }))} record={s.record ?? null} clean={changedFields(pf, saved).length === 0} busy={busy}
-            onCancel={() => { setPfEditing(false); setPf(saved) }} onSend={sendProfile} onNotice={() => setNotice('read')} />
+            onCancel={() => { setPfEditing(false); setPf(saved) }} onSend={sendProfile} onNotice={() => setNotice(true)} />
         : <ProfileView record={s.record ?? null} name={name} roleLine={profileLine} photo={s.photo} pending={pending} extra={accountRows}
             onPhoto={() => photoInput.current?.click()} onEdit={() => (pending ? setSheet({ k: 'req', id: pending.id }) : (setPf(saved), setPfEditing(true)))}
             onOpenPending={() => pending && setSheet({ k: 'req', id: pending.id })} />
@@ -342,14 +331,19 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
   }
 
   return (
-    <div data-me="" style={frame}>
+    <div data-me="" data-me-look={look} style={frame}>
       {phone ? <div style={{ height: 'env(safe-area-inset-top, 0px)', flex: 'none' }} /> : null}
       <div style={{ flex: 'none', height: 44, display: 'flex', alignItems: 'center', gap: 6, padding: '0 12px' }}>
         {screen === 'hub' && !phone ? (
           <span style={{ padding: '0 8px', fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase', fontWeight: 600 }}>HOUZS · {hostLabel}</span>
         ) : (
-          <button type="button" onClick={back} aria-label={`Back to ${backWord}`} style={{ height: 44, border: 0, background: 'none', display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px', fontFamily: 'inherit', fontSize: 14, color: 'var(--ds-ink)', cursor: 'pointer' }}>
-            <Icon name="arrowLeft" size={20} stroke={1.9} /><span>{backWord}</span>
+          // Lead View's look: the rust chevron and *‹ Profile* at 600, as its handoff's Me pages draw the way back.
+          <button type="button" onClick={back} aria-label={`Back to ${backWord}`} style={{ height: 44, border: 0, background: 'none', display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px', fontFamily: 'inherit', fontSize: 14,
+            fontWeight: lead ? 600 : undefined, color: lead ? 'var(--ds-accent)' : 'var(--ds-ink)', cursor: 'pointer' }}>
+            {lead
+              ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: 'none' }}><path d="m15 18-6-6 6-6" /></svg>
+              : <Icon name="arrowLeft" size={20} stroke={1.9} />}
+            <span>{backWord}</span>
           </button>
         )}
         {!phone ? (
@@ -387,20 +381,13 @@ export function MeApp({ me, mode, hostLabel, backLabel = 'Back', onClose, source
       <DocSheet doc={sheet?.k === 'doc' ? sheet.doc : null} tab={docTab} onClose={() => setSheet(null)} onView={viewDoc} onDownload={downloadDoc} />
       <PersonSheet person={personOpen} onClose={() => setSheet(null)} onCall={p => { if (p.phone) window.location.href = `tel:${p.phone.replace(/[^\d+]/g, '')}`; flash(`Calling ${p.name}`) }} />
 
-      {cam && data ? <Camera dir={cam} data={data} today={s.today} nowSec={nowSec} phone={phone} computer={source === 'web'} onClose={() => setCam(null)} onShoot={onShoot} /> : null}
+      {cam && data ? (
+        <MePunch me={me} dir={cam} source={source} phone={phone} nowSec={nowSec} onClose={() => setCam(null)} onFail={flash}
+          onPunched={t => { setCam(null); flash(t); refresh() }} />
+      ) : null}
       {viewing ? <Viewer doc={viewing.doc} url={viewing.url} phone={phone} onClose={() => setViewing(null)} onDownload={downloadDoc} /> : null}
 
-      <Dialog open={!!notice} onClose={() => setNotice(null)} width={340} title="Before your first punch" description="Read once. You can find this again under Edit profile."
-        footer={notice === 'read'
-          ? <Button block onClick={() => setNotice(null)}>Close</Button>
-          : <Button block onClick={() => { const dir = notice === 'out' ? 'out' : 'in'; setNotice(null); setNoticeRead(true); void meAckNotice(); setCam(dir) }}>I understand · open camera</Button>}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, lineHeight: 1.5 }}>
-          <div><strong style={{ fontWeight: 500 }}>What is collected:</strong> a live photo, the server time and your position at the moment you punch. Nothing between punches.</div>
-          <div><strong style={{ fontWeight: 500 }}>Why:</strong> attendance and pay.</div>
-          <div><strong style={{ fontWeight: 500 }}>Who sees it:</strong> you and HR. Your upline sees times, place and flags, not the photo.</div>
-          <div><strong style={{ fontWeight: 500 }}>How long:</strong> photos {(data ? policyOn(data.workDay, data.policies)?.photoKeepDays : null) || 90} days; punch records seven years.</div>
-        </div>
-      </Dialog>
+      <PunchNotice open={notice} data={data} mode="read" onClose={() => setNotice(false)} />
 
       <Toast message={toast} bottom={100} />
     </div>

@@ -105,8 +105,13 @@ const away = (m: number) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`
 export type Position = { state: 'finding' } | { state: 'off' } | { state: 'here'; lat: number; lng: number; accuracy: number }
 
 export interface Place {
-  /** The camera's location pill. */
+  /** The whole place in one line (HR's words for it). */
   line: string
+  /** The camera's place row (2026-11-28): "HQ · Jalan Puchong" over "38 m away · inside the 150 m fence". */
+  title: string
+  sub: string | null
+  /** The row's right-hand word: inside a fence, or outside every one. */
+  badge: 'Inside' | 'Outside' | null
   tone: 'ok' | 'flag' | 'quiet'
   /** Outside every fence where the policy flags: the shutter waits for a reason. */
   needReason: boolean
@@ -118,21 +123,65 @@ export interface Place {
 
 /** Where the phone stands against the fences, in the camera's words. */
 export function placeOf(pos: Position, locations: readonly AttLocation[], assignment: AttAssignment | null, policy: AttPolicy | null): Place {
-  if (pos.state === 'finding') return { line: 'Finding where you are…', tone: 'quiet', needReason: false, refused: false, short: 'no location' }
-  if (pos.state === 'off') return { line: 'Location is off · the punch goes in without a place', tone: 'quiet', needReason: false, refused: false, short: 'no location' }
+  const quiet = { tone: 'quiet' as const, badge: null, needReason: false, refused: false, short: 'no location' }
+  if (pos.state === 'finding') return { ...quiet, line: 'Finding where you are…', title: 'Finding where you are…', sub: null }
+  if (pos.state === 'off') return { ...quiet, line: 'Location is off · the punch goes in without a place', title: 'Location is off', sub: 'The punch goes in without a place' }
   const f = nearestFence(pos.lat, pos.lng, locations)
+  const ok = { tone: 'ok' as const, needReason: false, refused: false }
   if (assignment?.anywhere) {
-    return { line: f ? `Anywhere · ${away(f.distance)} from ${f.loc.name}` : 'Anywhere · no fence for you', tone: 'ok', needReason: false, refused: false, short: f?.inside ? f.loc.name : 'anywhere' }
+    return f
+      ? { ...ok, line: `Anywhere · ${away(f.distance)} from ${f.loc.name}`, title: 'Anywhere', sub: `${away(f.distance)} from ${f.loc.name}`, badge: f.inside ? 'Inside' : null, short: f.inside ? f.loc.name : 'anywhere' }
+      : { ...ok, line: 'Anywhere · no fence for you', title: 'Anywhere', sub: 'No fence for you', badge: null, short: 'anywhere' }
   }
-  if (!f) return { line: 'No fence set by HR yet', tone: 'ok', needReason: false, refused: false, short: 'no fence' }
+  if (!f) return { ...ok, line: 'No fence set by HR yet', title: 'No fence set by HR yet', sub: null, badge: null, short: 'no fence' }
   if (f.inside) {
     const street = streetOf(f.loc.address)
-    return { line: `${f.loc.name}${street ? ` · ${street}` : ''} · ${f.distance} m · inside the ${f.loc.radius} m fence`, tone: 'ok', needReason: false, refused: false, short: f.loc.name }
+    const title = `${f.loc.name}${street ? ` · ${street}` : ''}`
+    return { ...ok, line: `${title} · ${f.distance} m · inside the ${f.loc.radius} m fence`, title, sub: `${f.distance} m away · inside the ${f.loc.radius} m fence`, badge: 'Inside', short: f.loc.name }
   }
+  const outside = { title: 'Outside every fence', badge: 'Outside' as const, tone: 'flag' as const, short: 'outside fence' }
+  const nearest = `nearest ${f.loc.name}, ${away(f.distance)}`
   if (policy?.fenceMode === 'refuse') {
-    return { line: `Outside every fence · nearest ${f.loc.name}, ${away(f.distance)}. Punches are taken only inside a fence.`, tone: 'flag', needReason: false, refused: true, short: 'outside fence' }
+    const why = 'Punches are taken only inside a fence.'
+    return { ...outside, line: `Outside every fence · ${nearest}. ${why}`, sub: `Nearest ${f.loc.name}, ${away(f.distance)}. ${why}`, needReason: false, refused: true }
   }
-  return { line: `Outside every fence · nearest ${f.loc.name}, ${away(f.distance)}. You can still punch; HR sees a flag.`, tone: 'flag', needReason: true, refused: false, short: 'outside fence' }
+  const why = 'You can still punch; HR sees a flag.'
+  return { ...outside, line: `Outside every fence · ${nearest}. ${why}`, sub: `Nearest ${f.loc.name}, ${away(f.distance)}. ${why}`, needReason: true, refused: false }
+}
+
+// ── The camera's status (2026-11-28, the Lead View phone handoff's camera: "status pill (26px) + a 11.5px line") ──
+
+export interface CamStatus {
+  word: 'On time' | 'Late' | 'Early out' | 'Day done'
+  tone: 'ok' | 'warn'
+  /** "Starts 09:00", "12 min past 09:00", "1 h 05 m before 18:00", "Ends 18:00". */
+  line: string
+}
+
+/** "12 min", "1 h 05 m" — the handoff's `span`. */
+const span = (min: number) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} m`)
+
+/**
+ * What a punch now would be against today's schedule, reckoned as `punchToast` reckons it — an IN later than the grace
+ * is late, an OUT before the end is early. Null where there is no schedule to keep: not a work day, a holiday, or a day
+ * with no start (IN) or no end (OUT).
+ */
+export function camStatus(dir: 'in' | 'out', clockSec: number, t: MeToday | null, calendarDay?: string): CamStatus | null {
+  const day = t?.day?.type === 'work' && t.dayType === 'work' && !t.holiday ? t.day : null
+  if (!t || !day) return null
+  const nowSec = workClock(t, clockSec, calendarDay)
+  if (dir === 'in') {
+    if (!day.start) return null
+    const past = nowSec - secOf(day.start)
+    return past > (t.grace ?? 5) * 60
+      ? { word: 'Late', tone: 'warn', line: `${span(Math.floor(past / 60))} past ${day.start}` }
+      : { word: 'On time', tone: 'ok', line: `Starts ${day.start}` }
+  }
+  if (!day.end) return null
+  const left = secOf(day.end) - nowSec
+  return left > 0
+    ? { word: 'Early out', tone: 'warn', line: `${span(Math.ceil(left / 60))} before ${day.end}` }
+    : { word: 'Day done', tone: 'ok', line: `Ends ${day.end}` }
 }
 
 /** The toast a punch leaves: "IN 08:57 · HQ · on time", "IN 09:12 · HQ · late 12 min", "OUT 17:40 · HQ · early out". */

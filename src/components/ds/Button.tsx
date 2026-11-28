@@ -9,7 +9,8 @@ import { HrIcon, type HrIconName } from '@/components/hrv/icons'
  * Design System", `components/core-actions/Button.jsx`), value for value — the
  * Attendance handoff (2026-10-15) mounts it everywhere. HR: 34px (28 small,
  * 40 large) · radius 6 · 13px (12 small) · medium; primary = accent fill,
- * secondary = outlined, link = bare text that underlines on hover.
+ * secondary = outlined, link = bare text that underlines on hover. Its radius is the controls' unless a theme names
+ * `--ds-r-button` (2026-11-28: Me in Lead View's look, whose buttons are pills).
  */
 
 export const EASE = 'cubic-bezier(.2, .8, .2, 1)'
@@ -85,7 +86,7 @@ export function Button({
     boxSizing: 'border-box',
     height: H[size],
     padding: size === 'sm' ? '0 12px' : '0 var(--ds-control-px)',
-    borderRadius: 'var(--ds-r-control)',
+    borderRadius: 'var(--ds-r-button, var(--ds-r-control))',
     fontFamily: 'var(--ds-font-body)',
     fontSize: size === 'sm' ? 'var(--ds-small-size)' : 'var(--ds-control-fs)',
     fontWeight: 'var(--ds-weight-medium)' as CSSProperties['fontWeight'],
@@ -121,7 +122,7 @@ export function Button({
         boxSizing: 'border-box',
         height: H[size],
         padding: size === 'sm' ? '0 12px' : '0 var(--ds-control-px)',
-        borderRadius: 'var(--ds-r-control)',
+        borderRadius: 'var(--ds-r-button, var(--ds-r-control))',
         fontFamily: 'var(--ds-font-body)',
         fontSize: size === 'sm' ? 'var(--ds-small-size)' : 'var(--ds-control-fs)',
         fontWeight: 'var(--ds-weight-medium)' as CSSProperties['fontWeight'],

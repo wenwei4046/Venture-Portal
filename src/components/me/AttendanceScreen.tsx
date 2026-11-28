@@ -3,8 +3,8 @@
 import { useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ds/Button'
 import { DescriptionList, StatusChip } from '@/components/ds/Data'
-import { dayInfo, dayMon, indexMonth, monthDays, monthName } from '@/lib/attendance/engine'
-import { ctxOf, monthView, needsOf, scheduleWords, type Need, type Wash } from '@/lib/me/month'
+import { dayMon, monthName } from '@/lib/attendance/engine'
+import { allNeeds, monthView, scheduleWords, type Need, type Wash } from '@/lib/me/month'
 import type { MeData } from '@/lib/me/types'
 import { Banner, Label, NUM, SHADOW, Title } from './kit'
 
@@ -14,11 +14,13 @@ import { Banner, Label, NUM, SHADOW, Title } from './kit'
  * still open).
  */
 
+// The edges and today's ring are Me's tokens (globals.css › [data-me]), so an app's look may draw them its own way —
+// Lead View's: no edge on a washed day, today ringed in its rust (2026-11-28).
 const WASH: Record<Wash, [string, string, string]> = {
-  present: ['var(--ds-success-bg)', 'var(--ds-success)', 'rgb(31 122 75 / .22)'],
-  late: ['var(--ds-warning-bg)', 'var(--ds-warning)', 'rgb(176 120 20 / .28)'],
-  incomplete: ['var(--ds-danger-bg)', 'var(--ds-danger)', 'rgb(190 50 40 / .25)'],
-  leave: ['var(--me-slate)', 'var(--me-slate-deep)', 'rgb(68 96 122 / .25)'],
+  present: ['var(--ds-success-bg)', 'var(--ds-success)', 'var(--me-wash-present-edge)'],
+  late: ['var(--ds-warning-bg)', 'var(--ds-warning)', 'var(--me-wash-late-edge)'],
+  incomplete: ['var(--ds-danger-bg)', 'var(--ds-danger)', 'var(--me-wash-incomplete-edge)'],
+  leave: ['var(--me-slate)', 'var(--me-slate-deep)', 'var(--me-wash-leave-edge)'],
 }
 
 const LEGEND: Array<[string, string, string]> = [
@@ -41,9 +43,8 @@ export function AttendanceScreen({ data, prev, onFix, onClaim }: {
   const card = v.card(day)
   const words = scheduleWords(data)
   const close = v.closed ? `HR closed ${monthName(v.month)} on ${dayMon(v.closeDay)}` : `HR closes ${monthName(v.month)} on ${dayMon(v.closeDay)}`
-  // Last month, while it is still open: its own missing punches and unclaimed time.
-  const prevNeeds = prev?.me ? needsOf(prev, monthDays(prev.month.month).map(dd => dayInfo(prev.me!, dd, ctxOf(prev), indexMonth(prev.month))), monthDays(prev.month.month)) : []
-  const needs: Need[] = [...prevNeeds, ...v.needs]
+  // Last month, while it is still open: its own missing punches and unclaimed time — then this month's.
+  const needs: Need[] = allNeeds(data, prev)
   const action = (n: Need) => (
     <Button variant="secondary" size="sm" onClick={() => (n.action.label === 'Fix' ? onFix(n.action) : onClaim(n.action))}>{n.action.label}</Button>
   )
@@ -77,7 +78,7 @@ export function AttendanceScreen({ data, prev, onFix, onClaim }: {
             const cell: CSSProperties = {
               height: 46, borderRadius: 8, boxSizing: 'border-box', padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
               ...NUM, fontWeight: w ? 600 : 500, fontSize: 13,
-              border: sel ? '2px solid var(--ds-ink)' : c.today ? '1.5px solid var(--ds-ink)' : w ? `1px solid ${w[2]}` : '1px solid var(--ds-border)',
+              border: sel ? '2px solid var(--ds-ink)' : c.today ? '1.5px solid var(--me-today-ring)' : w ? `1px solid ${w[2]}` : '1px solid var(--ds-border)',
               background: w ? w[0] : c.off ? 'var(--ds-surface-2)' : 'var(--ds-surface)',
               color: w ? w[1] : c.muted ? 'var(--ds-ink-3)' : 'var(--ds-ink)',
             }

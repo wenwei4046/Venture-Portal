@@ -19,14 +19,25 @@ import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import type { Screen } from '@/components/me/HubScreen'
+import { MeOverlay } from '@/components/me/MeOverlay'
+import { MePunch } from '@/components/me/MePunch'
+import { useClock, useMe, type MeHandle } from '@/components/me/useMe'
 import { useStatusBar } from '@/components/pwa/status-bar'
+import { hm } from '@/lib/me/format'
+import { waitItems } from '@/lib/me/org'
+import { todayCard } from '@/lib/me/today'
+import { officeToday } from '@/lib/office-time'
 import BrandSheet from './BrandSheet'
 import ChatScreen, { type MenuItem } from './ChatScreen'
 import CustomerSheet from './CustomerSheet'
 import EmojiSheet from './EmojiSheet'
 import InboxScreen from './InboxScreen'
 import LeadsScreen from './LeadsScreen'
+import type { IconName } from './icons'
+import { meRows } from './me-rows'
 import ProfileScreen from './ProfileScreen'
+import PunchCard from './PunchCard'
 import SignOutSheet from './SignOutSheet'
 import SwitchViewSheet from './SwitchViewSheet'
 import TabBar, { type TabItem } from './TabBar'
@@ -47,6 +58,11 @@ const TOAST_MS = 2400
 const TOAST_LONG_MS = 5000
 
 type SheetKind = 'info' | 'brands' | 'emoji' | 'switch' | 'signout'
+
+/** Profile's Me rows' glyphs: the HR set's four, and More's grid. */
+const ME_ICON: Record<Screen, IconName> = {
+  att: 'in', leave: 'calendar', pay: 'payroll', req: 'approve', hub: 'grid', lvhist: 'calendar', profile: 'userRound', hier: 'userRound', docs: 'file', team: 'userRound',
+}
 
 export interface LeadAppProps {
   config: LeadConfig
@@ -79,6 +95,10 @@ export interface LeadAppProps {
   actions?: LeadAppActions
   /** The preview's clock stands still at `now` (its sample's waits stay the handoff's). */
   stillClock?: boolean
+  /** A login of one's own with a People record, not viewing as anybody: Profile carries Me — the punch card and its rows. */
+  personal: boolean
+  /** Me's reads (useMe); the preview and the tests hand in theirs. */
+  meHandle?: MeHandle
 }
 
 /**
@@ -414,7 +434,42 @@ export default function LeadApp(p: LeadAppProps) {
     router.refresh()
   }
   const goHome = p.home ? () => { window.location.href = '/' } : null
-  const groups = [{
+
+  // ── Me (part ②): Profile's punch card and Me rows; Me's pages pushed over Profile; the camera straight over it ──
+  // A login of one's own only (a shared login has nothing to punch), never while viewing as somebody. Today is read
+  // while Profile is up (useMe: again every five minutes and on coming back), the rows' month and payslips each visit.
+  const mine = p.personal && !p.viewingAs
+  const onProfile = tab === 'profile' && chatId === null
+  const liveMe = useMe(mine && onProfile && !p.meHandle)
+  const me = p.meHandle ?? liveMe
+  const nowSec = useClock(me.s.today?.now, me.s.todayAt)
+  const card = mine ? todayCard(me.s.today, nowSec, officeToday()) : null
+  useEffect(() => {
+    if (!mine || !onProfile || p.meHandle) return
+    void me.loadMe()
+    void me.loadPayslips()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time Profile comes up
+  }, [mine, onProfile])
+  const [meAt, setMeAt] = useState<Screen | null>(null)
+  const [punching, setPunching] = useState<'in' | 'out' | null>(null)
+  const closeMe = useCallback(() => setMeAt(null), [])
+  const closePunch = useCallback(() => setPunching(null), [])
+  useBackStep('lead-me', closeMe, meAt !== null)
+  useBackStep('lead-punch', closePunch, punching !== null)
+  // Clock in before Me's month is read: the camera opens once it is — unless it could not be read.
+  const meProblem = me.s.dataError
+  useEffect(() => {
+    if (punching && !me.s.data && meProblem) { setPunching(null); flash(meProblem, true) }
+  }, [punching, me.s.data, meProblem, flash])
+  const waiting = me.s.data && me.s.team ? waitItems(me.s.data, me.s.team).length : 0
+  const upline = (me.s.data?.reports ?? 0) > 0 || waiting > 0
+  const meGroup = card ? [{
+    title: 'Me',
+    rows: meRows({ card, data: me.s.data, prev: me.s.prev, payslips: me.s.payslips, waiting, upline })
+      .map(r => ({ key: r.key, label: r.label, icon: ME_ICON[r.key], sub: r.sub, n: r.n, badge: !!r.n, go: () => setMeAt(r.key) })),
+  }] : []
+
+  const groups = [...meGroup, {
     title: 'The portal',
     rows: [
       ...(p.canSwitch ? [{ key: 'switch', label: 'Switch view', icon: 'eye' as const, n: 'Lead View', go: () => setSheet('switch') }] : []),
@@ -429,10 +484,13 @@ export default function LeadApp(p: LeadAppProps) {
     { id: 'profile', label: 'Profile', icon: 'userRound' },
   ]
   const pickTab = (t: Tab) => { setTab(t); setSearchOpen(false); setQ('') }
-  // The phone's status bar in the colour under it: the wash's top on Profile, else white.
-  const root = useRef<HTMLDivElement>(null)
+  // The phone's status bar in the colour under it: the wash's top on Profile, else white (Me's pages too; the camera
+  // holds its own).
+  const root = useRef<HTMLDivElement | null>(null)
+  const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null)
+  const rootRef = useCallback((el: HTMLDivElement | null) => { root.current = el; setRootEl(el) }, [])
   const [bar, setBar] = useState<string | null>(null)
-  const barToken = chatId === null && tab === 'profile' ? 'rail' : 'surface'
+  const barToken = chatId === null && tab === 'profile' && meAt === null ? 'rail' : 'surface'
   useLayoutEffect(() => {
     const el = root.current
     const v = el ? getComputedStyle(el).getPropertyValue(`--lv-${barToken}`).trim() : ''
@@ -442,7 +500,7 @@ export default function LeadApp(p: LeadAppProps) {
   const scrimOn = sheet !== null
 
   return (
-    <div ref={root} data-lead-view="" data-lead-app="" className={`${s.app} ${figtree.variable}`} style={{ display: 'flex', flexDirection: 'column' }}>
+    <div ref={rootRef} data-lead-view="" data-lead-app="" className={`${s.app} ${figtree.variable}`} style={{ display: 'flex', flexDirection: 'column' }}>
       {p.viewingAs ? <ViewingAsBanner name={p.viewingAs} /> : null}
       {/* The top inset in the colour of the screen's top: Profile's wash, else white. */}
       <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingTop: 'var(--lv-top)',
@@ -459,7 +517,12 @@ export default function LeadApp(p: LeadAppProps) {
           ) : tab === 'leads' ? (
             <LeadsScreen count={leadPool.length} q={lq} onQuery={setLq} chips={leadChips} onChip={setStage} rows={leadRows} onOpen={openChat} />
           ) : (
-            <ProfileScreen name={p.me.name} sub={p.me.sub} ini={initials(p.me.name || '?')} groups={groups} onHome={goHome} />
+            <ProfileScreen name={p.me.name} sub={p.me.sub} ini={initials(p.me.name || '?')} groups={groups} onHome={goHome}>
+              {card ? (
+                <PunchCard clock={hm(nowSec)} title={card.chip} sub={card.line} button={card.punch === 'in' ? 'Clock in' : card.punch === 'out' ? 'Clock out' : null}
+                  onPunch={() => { if (card.punch) setPunching(card.punch) }} />
+              ) : null}
+            </ProfileScreen>
           )}
         </div>
         <TabBar tabs={tabs} on={tab} onPick={pickTab} />
@@ -485,6 +548,19 @@ export default function LeadApp(p: LeadAppProps) {
       {p.canSwitch ? <SwitchViewSheet open={sheet === 'switch'} busy={switching} onPick={switchTo} /> : null}
       <SignOutSheet open={sheet === 'signout'} busy={signingOut} onCancel={closeSheet} onSignOut={() => void signOut()} />
       {p.canSwitch ? <ViewAsPersonPicker open={picking} onClose={() => setPicking(false)} z={90} /> : null}
+
+      {/* Me's pages, slid in over Profile from the right, in Lead View's colours (inside this frame, where its tokens are). */}
+      {mine ? (
+        <MeOverlay me={me} open={meAt !== null} onClose={closeMe} backLabel="Profile" startScreen={meAt} look="lead" container={rootEl} motion="push" />
+      ) : null}
+      {/* The punch card's camera: straight over Profile, as the handoff draws it (its camera z 40, under the toast's 50) —
+          so a punch that does not go in says why over the camera, and the one that does says so on Profile. */}
+      {punching && me.s.data ? (
+        <div data-me="" data-me-look="lead" style={{ position: 'absolute', inset: 0, zIndex: 45 }}>
+          <MePunch me={me} dir={punching} source="app" phone nowSec={nowSec} onClose={closePunch} onFail={r => flash(r, true)}
+            onPunched={t => { setPunching(null); flash(t); void me.loadToday(); void me.loadMe() }} />
+        </div>
+      ) : null}
       <Toast text={toast} inChat={chatId !== null} />
     </div>
   )

@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation'
+import { loginIsPersonal } from '@/lib/account/personal-login'
 import { getUser } from '@/lib/auth'
 import { can } from '@/lib/permissions'
 import { canDo } from '@/lib/permission-actions'
@@ -26,7 +27,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const open = { inbox: opensPage(user.tabs, '/leads'), leads: opensPage(user.tabs, '/leads/list') }
   // The Inbox's writes as its own boxes leave them (requirePage's narrowing, for this one page).
   const onInbox = { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed ?? [], '/leads') }
-  const [config, inbox, labels, marks, outlets] = await Promise.all([loadLeadConfig(), loadInbox(), loadLabels(), loadUnreadMarks(), loadOutlets()])
+  // Me on Profile (2026-11-28): a login of one's own only — never while viewing as somebody (askPersonalLogin says no then).
+  const [config, inbox, labels, marks, outlets, personal] = await Promise.all([
+    loadLeadConfig(), loadInbox(), loadLabels(), loadUnreadMarks(), loadOutlets(), user.viewingAs ? Promise.resolve(false) : loginIsPersonal(),
+  ])
   const contacts = inbox.ok ? inbox.data : []
   // Messenger's own unread counts, as the desktop Inbox reads them; Meta not answering keeps Lead View's.
   const pages = contacts.filter(x => x.channel === 'messenger' && !x.isTest && x.pageId).map(x => x.pageId as string)
@@ -52,6 +56,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       viewingAs={user.viewingAs?.name ?? null}
       now={new Date().toISOString()}
       problem={!config.ok ? config.reason : !inbox.ok ? inbox.reason : null}
+      personal={personal && !user.viewingAs}
     />
   )
 }

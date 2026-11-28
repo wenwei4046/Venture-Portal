@@ -237,6 +237,18 @@ export function needsOf(d: MeData, infos: readonly DayInfo[], days: readonly str
   return out
 }
 
+/**
+ * Everything that needs doing, as Attendance's *Needs action* lists it: last month's own while HR has not closed it
+ * (`prev`, read in the first week), then this month's. Lead View's Profile counts its days to fix from it (2026-11-28).
+ */
+export function allNeeds(d: MeData, prev: MeData | null): Need[] {
+  const pm = prev?.me ?? null
+  const prevNeeds = prev && pm
+    ? needsOf(prev, monthDays(prev.month.month).map(day => dayInfo(pm, day, ctxOf(prev), indexMonth(prev.month))), monthDays(prev.month.month))
+    : []
+  return [...prevNeeds, ...(monthView(d)?.needs ?? [])]
+}
+
 /** The schedule's words for the page's sub line: "Office 9–6 · Mon–Fri". */
 export function scheduleWords(d: MeData): string | null {
   if (!d.me) return null
