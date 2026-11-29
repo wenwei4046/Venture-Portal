@@ -9,7 +9,7 @@
 // owner chose the Excel's own price over cost × the quote's markup).
 
 export type Row = unknown[];
-export type XlItem = { code: string; name: string; nameCn: string; spec: string; unit: string; cost: number; unitCost: number | null; note: string; cat: string };
+export type XlItem = { code: string; name: string; nameCn: string; spec: string; unit: string; cost: number; unitCost: number | null; note: string; cat: string; supplier?: string };
 export type PriceList = { cats: { key: string; label: string }[]; items: XlItem[] };
 /** The parts of Quote settings' catalogue this file reads and writes (the rest of an item is kept as it is). */
 export type CatItem = { id: string; src?: string; kind?: string; code?: string; name?: string; unit?: string; cost?: number | null; img?: string; imgOwn?: boolean; paused?: boolean; prevCost?: number; updatedAt?: number; [k: string]: unknown };
@@ -19,19 +19,23 @@ const txt = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const num = (v: unknown): number | null => { if (typeof v === "number") return isFinite(v) ? v : null; const s = txt(v).replace(/[^\d.\-]/g, ""); if (!s) return null; const n = parseFloat(s); return isFinite(n) ? n : null; };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
-export type Src = "b2b" | "excel" | "manual";
-export const SOURCES: Src[] = ["b2b", "excel", "manual"];
-export const SRC_LABEL: Record<Src, string> = { b2b: "b2b", excel: "Excel price list", manual: "Manual" };
+export type Src = "b2b" | "excel" | "airbnb" | "manual";
+export const SOURCES: Src[] = ["b2b", "excel", "airbnb", "manual"];
+export const SRC_LABEL: Record<Src, string> = { b2b: "b2b", excel: "Excel price list", airbnb: "Airbnb list", manual: "Manual" };
+/** The sources read from an uploaded workbook: their items carry `src`, their categories `kinds[…].src`. */
+export type FileSrc = "excel" | "airbnb";
+export const isFileSrc = (s: unknown): s is FileSrc => s === "excel" || s === "airbnb";
 /**
  * An item's source: the Excel price list's carry `src: "excel"`; one the b2b grabber brought has its b2b address (`url`);
  * anything else was added by hand in Quote settings — Manual, a source with its own switch (the user, 2026-11-25: "手动也加开关").
  */
 export const srcOf = (it: { src?: string; url?: unknown } | null | undefined): Src =>
-  !it ? "b2b" : it.src === "excel" ? "excel" : it.src === "manual" || !it.url ? "manual" : "b2b";
+  !it ? "b2b" : isFileSrc(it.src) ? it.src : it.src === "manual" || !it.url ? "manual" : "b2b";
 /** A category's source: the Excel's own, else Manual when every item in it is, else b2b. */
 export const kindSrc = (catalog: Catalog | null | undefined, k: string): Src => {
   const K = (catalog && catalog.kinds) || {};
-  if ((K[k] || {}).src === "excel") return "excel";
+  const ks = (K[k] || {}).src;
+  if (isFileSrc(ks)) return ks;
   const its = ((catalog && catalog.items) || []).filter(i => i.kind === k);
   return its.length && its.every(i => srcOf(i) === "manual") ? "manual" : "b2b";
 };
@@ -96,24 +100,81 @@ export function pickSheet(sheets: { name: string; rows: Row[] }[]): { name: stri
  * An Excel category no item (and no room type) uses any more goes.
  */
 export function mergeExcel(catalog: Catalog, list: PriceList, file: string, now: number, newId: (p: string) => string, usedKinds: Set<string> = new Set()) {
-  const old = (catalog.items || []).filter(x => x.src === "excel");
-  const keyOf = (x: { code?: string; name?: string; unit?: string }) => [x.code || "", x.name || "", x.unit || ""].join("|").toUpperCase();
+  return mergeFile("excel", catalog, list, file, now, newId, usedKinds);
+}
+
+/**
+ * The same for either uploaded source (the Excel price list, the Airbnb list): only that source's items are replaced.
+ * The Airbnb list has no codes, so its item is found again by name and spec.
+ */
+export function mergeFile(src: FileSrc, catalog: Catalog, list: PriceList, file: string, now: number, newId: (p: string) => string, usedKinds: Set<string> = new Set()) {
+  const old = (catalog.items || []).filter(x => x.src === src);
+  const keyOf = (x: { code?: string; name?: string; unit?: string; spec?: unknown }) => (src === "airbnb" ? [x.name || "", String(x.spec || "")] : [x.code || "", x.name || "", x.unit || ""]).join("|").toUpperCase();
   const was = new Map<string, CatItem>(old.map(x => [keyOf(x), x]));
   const fresh: CatItem[] = list.items.map(i => {
     const o = was.get(keyOf(i));
-    return { id: o ? o.id : newId("x"), src: "excel", kind: i.cat, kindLocked: true, code: i.code, name: i.name, nameCn: i.nameCn, spec: i.spec, unit: i.unit, note: i.note,
-      cost: i.cost, unitCost: i.unitCost, noPrice: false, sample: false, specs: [i.spec, i.unit].filter(Boolean).join(" · "),
+    return { id: o ? o.id : newId(src === "airbnb" ? "ab" : "x"), src, kind: i.cat, kindLocked: true, code: i.code, name: i.name, nameCn: i.nameCn, spec: i.spec, unit: i.unit, note: i.note,
+      ...(i.supplier ? { supplier: i.supplier } : {}),
+      cost: i.cost, unitCost: i.unitCost, noPrice: false, sample: false, specs: [i.spec, i.unit || i.supplier].filter(Boolean).join(" · "),
       img: o && o.imgOwn ? o.img : "", imgOwn: !!(o && o.imgOwn), paused: !!(o && o.paused),
       prevCost: o && Number(o.cost) !== i.cost ? (o.cost ?? undefined) : o ? o.prevCost : undefined,
       updatedAt: o && Number(o.cost) === i.cost && o.name === i.name ? o.updatedAt || now : now, checkedAt: now };
   });
-  catalog.items = [...(catalog.items || []).filter(x => x.src !== "excel"), ...fresh];
+  catalog.items = [...(catalog.items || []).filter(x => x.src !== src), ...fresh];
   const K = (catalog.kinds = catalog.kinds || {});
-  list.cats.forEach(c => { K[c.key] = { ...(K[c.key] || {}), label: c.label, url: "", src: "excel" }; });
-  Object.keys(K).forEach(k => { if (K[k].src === "excel" && !list.cats.some(c => c.key === k) && !usedKinds.has(k)) delete K[k]; });
+  list.cats.forEach(c => { K[c.key] = { ...(K[c.key] || {}), label: c.label, url: "", src }; });
+  Object.keys(K).forEach(k => { if (K[k].src === src && !list.cats.some(c => c.key === k) && !usedKinds.has(k)) delete K[k]; });
   const S = (catalog.sources = catalog.sources || {});
-  S.excel = { ...(S.excel || {}), file, at: now, n: fresh.length };
+  S[src] = { ...(S[src] || {}), file, at: now, n: fresh.length };
   return { added: fresh.filter(x => !was.has(keyOf(x))).length, changed: fresh.filter(x => x.prevCost != null && x.updatedAt === now && was.has(keyOf(x))).length, removed: old.filter(o => !fresh.some(f => f.id === o.id)).length, total: fresh.length };
+}
+
+// The third uploaded source: the Airbnb unit item list (the user, 2026-11-29: "他是另外一份价钱表，也是IR的" — AIRBNB ITEM
+// LIST ALL UNIT.xlsx; asked, chose a source of its own, the sheet's UNIT PRICE as what the quote charges, and one list of the
+// sheets' items). Each sheet is one building's warehouse picking list (ASTRUM AMPANG, SKYLINE EMBASSY …): a header row with
+// "NO", "CATEGORY / 类别", "ITEM DESCRIPTION / 物品", "中文", "SPEC / REMARK", "SUPPLIER / LINK", "UNIT PRICE (RM)",
+// "QTY / UNIT", "TOTAL (RM)", "COLLECTION / DELIVERY", "NOTE" — repeated over each part (01 STANDARD SET, 02 EXTRA ITEMS).
+// The category is the CATEGORY column; an item the sheets share (same name and spec) is listed once, as the first sheet has
+// it; the quantities are a unit's picking list, not the quote's, and are not read.
+const AB_HEAD: [string, RegExp][] = [
+  ["cat", /^category|类别/i],
+  ["name", /item\s*desc|物品/i],
+  ["nameCn", /^中文/],
+  ["spec", /^spec|remark/i],
+  ["supplier", /supplier|link/i],
+  ["cost", /unit\s*price/i],
+  ["note", /^notes?\b|备注/i],
+];
+const abHeader = (row: Row) => {
+  const col: Record<string, number> = {};
+  (row || []).map(txt).forEach((c, i) => { if (!c) return; for (const [k, re] of AB_HEAD) if (col[k] == null && re.test(c)) { col[k] = i; break; } });
+  return col.name != null && col.cost != null && col.cat != null ? col : null;
+};
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s/&(-])([a-z])/g, (_m: string, a: string, b: string) => a + b.toUpperCase());
+
+/** Reads the Airbnb list's sheets (each as `sheet_to_json(…, { header: 1 })` gives them) into one list, or null. */
+export function parseAirbnb(sheets: { name: string; rows: Row[] }[]): PriceList | null {
+  const cats: PriceList["cats"] = [], items: XlItem[] = [], seen = new Set<string>();
+  let found = false;
+  for (const sh of sheets) {
+    let col: Record<string, number> | null = null;
+    for (const row of sh.rows) {
+      const h = abHeader(row);
+      if (h) { col = h; found = true; continue; }
+      if (!col) continue;
+      const c = col, cell = (k: string) => (c[k] == null ? "" : (row || [])[c[k]]);
+      const name = txt(cell("name")), price = num(cell("cost"));
+      if (!name || price == null || price <= 0) continue;
+      const spec = txt(cell("spec")), key = (name + "|" + spec).toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const label = titleCase(txt(cell("cat")) || "Others"), ck = "ab-" + (slug(label) || "other");
+      if (!cats.some(x => x.key === ck)) cats.push({ key: ck, label });
+      items.push({ code: "", name, nameCn: txt(cell("nameCn")), spec, unit: "", cost: Math.round(price * 100) / 100, unitCost: null,
+        note: txt(cell("note")), cat: ck, supplier: txt(cell("supplier")) });
+    }
+  }
+  return found ? { cats, items } : null;
 }
 
 /** The part of SheetJS this file reads. */
@@ -138,6 +199,16 @@ export async function readPriceListFile(file: File): Promise<{ name: string; lis
   } catch { return { error: "Could not read this file." }; }
 }
 
+/** Reads an uploaded Airbnb list, every sheet of it, or says why not. */
+export async function readAirbnbFile(file: File): Promise<{ name: string; list: PriceList } | { error: string }> {
+  try {
+    const X = await loadXlsx(), wb = X.read(await file.arrayBuffer());
+    const list = parseAirbnb(wb.SheetNames.map(n => ({ name: n, rows: X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" }) })));
+    return list && list.items.length ? { name: wb.SheetNames.join(", "), list }
+      : { error: "No Airbnb list found in " + file.name + ". It needs a header row with Category, Item Description and Unit Price." };
+  } catch { return { error: "Could not read this file." }; }
+}
+
 /** The kinds the room types still use: an Excel category one of them names is not dropped by an upload. */
 export const kindsInPackages = (cfg: { packages?: { cats?: { items?: { kind?: string | null }[] }[] }[] }) => {
   const used = new Set<string>();
@@ -145,5 +216,5 @@ export const kindsInPackages = (cfg: { packages?: { cats?: { items?: { kind?: st
   return used;
 };
 
-export const uploadMessage = (r: { total: number; added: number; changed: number; removed: number }, sheet: string) =>
-  `Excel price list: ${r.total} items from ${sheet} (${r.added} new, ${r.changed} price changed, ${r.removed} gone). Press Publish to save.`;
+export const uploadMessage = (r: { total: number; added: number; changed: number; removed: number }, sheet: string, src: FileSrc = "excel") =>
+  `${SRC_LABEL[src]}: ${r.total} items from ${sheet} (${r.added} new, ${r.changed} price changed, ${r.removed} gone). Press Publish to save.`;

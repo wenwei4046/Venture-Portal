@@ -4,7 +4,7 @@ import { DcLogic } from "../dc";
 import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
 import { productSlug } from "../lib/catalog-import";
-import { srcOf, sourceOn, kindSrc, SOURCES, SRC_LABEL } from "../lib/price-list";
+import { srcOf, sourceOn, kindSrc, SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
 import { makeQuotePdf } from "../lib/quote-pdf";
 import { irqStorage } from "../storage";
 import seedPackages from "../data/packages.json";
@@ -630,7 +630,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       } else {
         const c = pkg.cats[st.sheet.ci];
         const ks = [...new Set(c.items.map(i => i.kind).filter(Boolean))];
-        sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
+        sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : SS.cur === "airbnb" ? "From the Airbnb list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
         const ownKs = ks.filter(k => st.catalog.items.some(i => i.kind === k && srcOf(i) === SS.cur));
         // A search reads the whole catalogue, whatever its category; with nothing typed, the category's own kinds as before.
         options = st.catalog.items.filter(it => (q || !ownKs.length ? true : ownKs.includes(it.kind)) && it.cost != null && !it.noPrice && match(it)).map(it => ({ ...it, item: it, delta: signed(Math.round(it.cost * m)), ink: "#1F1F1C" }));
@@ -642,7 +642,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       const groups = []; const gi = {};
       // b2b's own grouping (its product page's OPTION list, `group`) where the import read it, else by the name. One product is one option: b2b lists it under a category and every collection, and two products may share a code.
       const pid = o => productSlug(o.url) || o.code;
-      options.forEach(o => { const k = srcOf(o) === "excel" ? "x:" + o.id : o.group ? "g:" + o.group : gk(o.name); /* an Excel row is its own item */ if (gi[k] == null) { gi[k] = groups.length; groups.push({ k, list: [] }); } const list = groups[gi[k]].list, same = list.findIndex(x => pid(x) && pid(x) === pid(o)); if (same < 0) list.push(o); else if (o.cur) list[same] = o; });
+      options.forEach(o => { const k = isFileSrc(srcOf(o)) ? "x:" + o.id : o.group ? "g:" + o.group : gk(o.name); /* an Excel row is its own item */ if (gi[k] == null) { gi[k] = groups.length; groups.push({ k, list: [] }); } const list = groups[gi[k]].list, same = list.findIndex(x => pid(x) && pid(x) === pid(o)); if (same < 0) list.push(o); else if (o.cur) list[same] = o; });
       const words = n => String(n || "").toUpperCase().replace(lead, "").trim().split(/\s+/);
       const shared = vs => { const a = words(vs[0].name); let i = 0; while (i < a.length && vs.every(v => words(v.name)[i] === a[i])) i++; return i; };
       options = groups.map(g => { const vs = g.list; const selId = (st.vsel || {})[g.k]; const o = vs.find(v => v.id === selId) || vs.find(v => v.cur) || vs[0]; const same = shared(vs);
@@ -653,7 +653,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       const zl = options.map(o => { const im = o.img || o.item?.img || imgFor(o.code); return im ? { img: im, name: title(o.name), code: [o.code, o.color].filter(Boolean).join(" · "), delta: o.delta, item: o.item } : null; }).filter(Boolean);
       options = options.map(o => { const im = o.img || o.item?.img || imgFor(o.code); return {
         name: title(o.gname), code: [o.code || "—", o.color].filter(Boolean).join(" · "), img: im, initials: im ? "" : (o.name.match(/\b[A-Z]/g) || []).slice(0, 2).join(""),
-        collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
+        collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : srcOf(o) === "airbnb" ? [o.nameCn, o.spec].filter(Boolean).join(" · ") : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
         sample: !!o.sample, delta: o.delta, ink: o.ink, pick: () => this.apply(o.item),
         // A Use (Add) button under the price, the option on show applied (2026-11-11); the one in use reads "Selected" alone.
         canUse: !o.cur, useLabel: st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.apply(o.item); },

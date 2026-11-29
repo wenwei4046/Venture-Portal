@@ -27,6 +27,16 @@ describe("the item sheet's source", () => {
     expect(at2({ catalog: c, sheet: { mode: "add", ci: 2 } })).toMatchObject({ list: ["b2b", "excel"], cur: "b2b" });
   });
 
+  it("offers the Airbnb list as a source of its own, opening there on its own category (2026-11-29)", () => {
+    const c = catalog() as unknown as { kinds: Record<string, object>; items: object[]; sources: object };
+    c.kinds["ab-kitchen-items"] = { label: "Kitchen Items", src: "airbnb" }; c.items.push({ id: "ab1", src: "airbnb", kind: "ab-kitchen-items", code: "", name: "BOWL (15CM)", cost: 3.5 });
+    const p2 = { cats: [...pkg.cats, { label: "Kitchen", items: [{ kind: "ab-kitchen-items" }] }] };
+    const at2 = (st: Record<string, unknown>) => P.sheetSources.call({}, { lines: [], sheetSrc: null, ...st }, p2);
+    expect(at2({ catalog: c, sheet: { mode: "add", ci: 2 } })).toEqual({ list: ["b2b", "excel", "airbnb"], cur: "airbnb", home: "airbnb" });
+    c.sources = { airbnb: { off: true } };
+    expect(at2({ catalog: c, sheet: { mode: "add", ci: 2 } })).toMatchObject({ list: ["b2b", "excel"], cur: "b2b" });
+  });
+
   it("offers both sources and opens on the category's own", () => {
     expect(at({ catalog: catalog(), sheet: { mode: "add", ci: 0 } })).toEqual({ list: ["b2b", "excel"], cur: "b2b", home: "b2b" });
     expect(at({ catalog: catalog(), sheet: { mode: "add", ci: 1 } })).toMatchObject({ cur: "excel", home: "excel" });
