@@ -2382,6 +2382,29 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                   </div>
                 </div>
                 <div style={{"display":"flex","alignItems":"center","gap":"12px","flexWrap":"wrap","padding":"10px 10px 10px 16px","borderRadius":"12px","background":"var(--irq-c-ffffff)","border":"1px solid var(--irq-c-e7e7e2)"}}>
+                  <span style={{"flex":"0 0 8px","width":"8px","height":"8px","borderRadius":"50%","background":"var(--irq-c-b5462f)"}} />
+                  <div style={{"flex":"1 1 240px","display":"flex","flexDirection":"column","gap":"2px","minWidth":"0"}}>
+                    <strong style={{"fontSize":"13.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
+                      {"Airbnb list · "}{dcText(v["srcs"]?.["ab"]?.["count"])}
+                    </strong>
+                    <span style={{"fontSize":"12px","color":"var(--irq-c-97978f)"}}>
+                      {dcText(v["srcs"]?.["ab"]?.["sub"])}
+                    </span>
+                  </div>
+                  <div style={{"display":"flex","gap":"8px","flexWrap":"wrap","alignItems":"center"}}>
+                    <label style={{"display":"flex","alignItems":"center","height":"36px","padding":"0 14px","borderRadius":"9px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"13.5px","fontWeight":"650","whiteSpace":"nowrap","cursor":"pointer"}}>
+                      {dcText(v["srcs"]?.["ab"]?.["upLabel"])}
+                      <input type={"file"} accept={".xlsx,.xls"} onChange={v["srcs"]?.["ab"]?.["onFile"]} style={{"display":"none"}} />
+                    </label>
+                    <button onClick={v["srcs"]?.["ab"]?.["toggle"]} title={v["srcs"]?.["ab"]?.["title"]} style={dcCss(`display:flex;align-items:center;gap:6px;height:36px;padding:0 4px;border:0;background:transparent;font-size:12.5px;font-weight:600;color:${dcS(v["srcs"]?.["ab"]?.["ink"])};white-space:nowrap`)}>
+                      <span style={dcCss(`position:relative;width:30px;height:18px;border-radius:9px;background:${dcS(v["srcs"]?.["ab"]?.["track"])}`)}>
+                        <span style={dcCss(`position:absolute;top:2px;left:${dcS(v["srcs"]?.["ab"]?.["knob"])};width:14px;height:14px;border-radius:50%;background:var(--irq-c-ffffff);box-shadow:0 1px 2px rgba(0,0,0,.2)`)} />
+                      </span>
+                      {dcText(v["srcs"]?.["ab"]?.["label"])}
+                    </button>
+                  </div>
+                </div>
+                <div style={{"display":"flex","alignItems":"center","gap":"12px","flexWrap":"wrap","padding":"10px 10px 10px 16px","borderRadius":"12px","background":"var(--irq-c-ffffff)","border":"1px solid var(--irq-c-e7e7e2)"}}>
                   <span style={{"flex":"0 0 8px","width":"8px","height":"8px","borderRadius":"50%","background":"var(--irq-c-97978f)"}} />
                   <div style={{"flex":"1 1 240px","display":"flex","flexDirection":"column","gap":"2px","minWidth":"0"}}>
                     <strong style={{"fontSize":"13.5px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>

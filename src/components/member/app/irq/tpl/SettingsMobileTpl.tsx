@@ -76,6 +76,23 @@ export function renderSettingsMobile(v: DcVals, C: DcComponents) {
                 <span style={dcCss(`position:absolute;top:2px;left:${dcS(v["srcs"]?.["xl"]?.["knob"])};width:18px;height:18px;border-radius:50%;background:var(--irq-c-ffffff);box-shadow:0 1px 2px rgba(0,0,0,.2)`)} />
               </button>
             </div>
+            <div style={{"display":"flex","alignItems":"center","gap":"10px","padding":"12px 12px 12px 14px","borderTop":"1px solid var(--irq-c-f2f2ef)"}}>
+              <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
+                <span style={{"fontSize":"14px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>
+                  {"Airbnb list · "}{dcText(v["srcs"]?.["ab"]?.["count"])}
+                </span>
+                <span style={{"fontSize":"12px","color":"var(--irq-c-97978f)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
+                  {dcText(v["srcs"]?.["ab"]?.["sub"])}
+                </span>
+              </span>
+              <label style={{"flex":"0 0 auto","display":"flex","alignItems":"center","height":"34px","padding":"0 12px","borderRadius":"10px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","color":"var(--irq-c-1f1f1c)","fontSize":"13px","fontWeight":"650"}}>
+                {dcText(v["srcs"]?.["ab"]?.["upLabel"])}
+                <input type={"file"} accept={".xlsx,.xls"} onChange={v["srcs"]?.["ab"]?.["onFile"]} style={{"display":"none"}} />
+              </label>
+              <button onClick={v["srcs"]?.["ab"]?.["toggle"]} aria-label={"Show in IR Quote"} style={dcCss(`flex:0 0 38px;position:relative;width:38px;height:22px;border-radius:11px;border:0;padding:0;background:${dcS(v["srcs"]?.["ab"]?.["track"])}`)}>
+                <span style={dcCss(`position:absolute;top:2px;left:${dcS(v["srcs"]?.["ab"]?.["knob"])};width:18px;height:18px;border-radius:50%;background:var(--irq-c-ffffff);box-shadow:0 1px 2px rgba(0,0,0,.2)`)} />
+              </button>
+            </div>
             <div style={{"display":"flex","alignItems":"center","gap":"12px","padding":"12px 12px 12px 14px","borderTop":"1px solid var(--irq-c-f2f2ef)"}}>
               <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
                 <span style={{"fontSize":"14px","fontWeight":"650","color":"var(--irq-c-1f1f1c)"}}>

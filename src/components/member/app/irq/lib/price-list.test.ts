@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindSrc, mergeExcel, parsePriceList, pickSheet, sourceOn, srcOf, type Catalog, type CatItem } from "./price-list";
+import { kindSrc, mergeExcel, mergeFile, parseAirbnb, parsePriceList, pickSheet, sourceOn, srcOf, SOURCES, type Catalog, type CatItem } from "./price-list";
 
 // The top of The_Conts_Price_List_Master's PRICELIST sheet, as SheetJS reads it (header: 1), 2026-11-24.
 const SHEET: unknown[][] = [
@@ -89,5 +89,62 @@ describe("the Excel price list", () => {
     expect(kindSrc(cat, "air")).toBe("manual");
     expect(kindSrc(cat, "sofa")).toBe("b2b");
     expect(kindSrc(cat, "xl-p")).toBe("excel");
+  });
+});
+
+// AIRBNB ITEM LIST ALL UNIT.xlsx (2026-11-29), as SheetJS reads it: one sheet a building, a header row over each part.
+const H = ["NO", "CATEGORY / 类别", "ITEM DESCRIPTION / 物品", "中文", "SPEC / REMARK", "SUPPLIER / LINK", "UNIT PRICE (RM)", "QTY / UNIT", "TOTAL (RM)", "COLLECTION / DELIVERY", "NOTE"];
+const ASTRUM: unknown[][] = [
+  ["THE CONTS  |  ASTRUM AMPANG  |  COMPLETE WAREHOUSE PICKING LIST"],
+  ["01  STANDARD SET / 统一套装   |   46 items"],
+  H,
+  [2, "KITCHEN ITEMS", "CUTLERY TRAY", "餐具收纳盘", "Cutlery tray, anthracite, 31x26 cm", "IKEA", 5, 1, 5, "WAREHOUSE PICK / 拿货", ""],
+  [9, "KITCHEN ITEMS", "BOWL (15CM)", "餐碗（15厘米）", "Bowl, white, 15 cm", "IKEA", 3.5, 6, 21, "WAREHOUSE PICK / 拿货", ""],
+  [15, "BATHROOM ITEMS", "TOWEL BAR RACK", "毛巾架", "DOUBLE POLE 52CM", "https://my.shp.ee/KmdhBDoj", 50, 1, 50, "WAREHOUSE PICK / 拿货", ""],
+  [29, "ELECTRICAL & APPLIANCES", "EXTENSION WIRE (UNIVERSAL)", "延长线（通用型）", "3 GANG/3M", "SHOPEE", 27, 2, 54, "WAREHOUSE PICK / 拿货", ""],
+  ["02  EXTRA ITEMS / 另外补拿   |   8 items"],
+  H,
+  [51, "ELECTRICAL & APPLIANCES", "MICROWAVE", "微波炉", "Mm720CGE-BLK 20L", "厂家", 219, 1, 219, "WAREHOUSE PICK / 拿货", "Astrum only / Astrum 专属"],
+];
+const EMBASSY: unknown[][] = [
+  H,
+  [2, "KITCHEN ITEMS", "CUTLERY TRAY", "餐具收纳盘", "Cutlery tray, anthracite, 31x26 cm", "IKEA", 5, 1, 5, "", ""],
+  ["02  EXTRA ITEMS"],
+  H,
+  [51, "KITCHEN ITEMS", "PAN", "平底锅", "", "IKEA", 30, 1, 30, "", "Embassy only / Embassy 专属"],
+  [55, "ELECTRICAL & APPLIANCES", "EXTENSION WIRE (UNIVERSAL)", "延长线（通用型）", "3 GANG/3M", "SHOPEE", 27, 3, 81, "", "Extra 3 on top of Standard Master"],
+];
+
+describe("the Airbnb list", () => {
+  it("reads every sheet into one list: each item once, its CATEGORY its category, its UNIT PRICE its price", () => {
+    const list = parseAirbnb([{ name: "ASTRUM AMPANG", rows: ASTRUM }, { name: "SKYLINE EMBASSY", rows: EMBASSY }])!;
+    expect(list.items.map(i => i.name)).toEqual(["CUTLERY TRAY", "BOWL (15CM)", "TOWEL BAR RACK", "EXTENSION WIRE (UNIVERSAL)", "MICROWAVE", "PAN"]);
+    expect(list.cats).toEqual([
+      { key: "ab-kitchen-items", label: "Kitchen Items" }, { key: "ab-bathroom-items", label: "Bathroom Items" }, { key: "ab-electrical-appliances", label: "Electrical & Appliances" }]);
+    expect(list.items[1]).toMatchObject({ code: "", nameCn: "餐碗（15厘米）", spec: "Bowl, white, 15 cm", cost: 3.5, supplier: "IKEA", cat: "ab-kitchen-items" });
+    expect(list.items[4].note).toBe("Astrum only / Astrum 专属");
+    expect(parseAirbnb([{ name: "PRICELIST", rows: SHEET }])).toBeNull();
+  });
+
+  it("replaces only the Airbnb items: the Excel price list's are never touched", () => {
+    const cat: Catalog = { items: [], kinds: {} };
+    let n = 0; const id = (p: string) => p + ++n;
+    mergeExcel(cat, parsePriceList(SHEET)!, "price.xlsx", 1, id);
+    const ab = parseAirbnb([{ name: "A", rows: ASTRUM }])!;
+    const r1 = mergeFile("airbnb", cat, ab, "airbnb.xlsx", 2, id);
+    expect(r1).toMatchObject({ total: 5, added: 5 });
+    const xl = cat.items!.filter(i => i.src === "excel").length;
+    const bowl = cat.items!.find(i => i.name === "BOWL (15CM)")!;
+    bowl.paused = true;
+    expect(srcOf(bowl)).toBe("airbnb");
+    expect(kindSrc(cat, "ab-kitchen-items")).toBe("airbnb");
+    expect(cat.sources!.airbnb).toMatchObject({ file: "airbnb.xlsx", n: 5 });
+    const r2 = mergeFile("airbnb", cat, { ...ab, items: ab.items.filter(i => i.name !== "MICROWAVE") }, "airbnb2.xlsx", 3, id);
+    expect(r2).toMatchObject({ total: 4, added: 0, removed: 1 });
+    expect(cat.items!.filter(i => i.src === "excel").length).toBe(xl);
+    expect(cat.items!.find(i => i.name === "BOWL (15CM)")).toMatchObject({ id: bowl.id, paused: true });
+    expect(cat.kinds!["ab-electrical-appliances"]).toMatchObject({ src: "airbnb" });
+    expect(SOURCES).toEqual(["b2b", "excel", "airbnb", "manual"]);
+    expect(sourceOn({ sources: { airbnb: { off: true } } }, bowl)).toBe(false);
   });
 });
