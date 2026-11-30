@@ -894,3 +894,4 @@ export function Phone4aActiveSave({ v }: { v: ActiveVM }) {
  * IMPORT picks them up with the rest of the Phone4a parts. */
 export { WonFiles as Phone4aWonFiles } from "./won-files";
 export { Phone4aDeals } from "./closed-deals";
+export { AddCustomer as Phone4aAddCustomer } from "./add-customer-sheet";

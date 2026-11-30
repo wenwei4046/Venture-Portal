@@ -190,7 +190,9 @@ function calendar(body) {
 /** M09 · Contacts: the title with its count, a rounder search, tinted avatars and the status as a pill on the right. */
 function contacts(body) {
   body = once(body, '<h1 style={{ margin: "0", fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.03em", lineHeight: "1.2" }}>Contacts</h1>',
-    `<h1 style={{ margin: "0", display: "flex", alignItems: "baseline", gap: "10px", fontFamily: "${TIGHT}", fontSize: "${F(30)}", fontWeight: "500", letterSpacing: "-0.025em", lineHeight: "1.2" }}>Contacts<span style={{ fontFamily: "Inter, sans-serif", fontSize: "${F(15)}", fontWeight: "400", letterSpacing: "0", color: "var(--crm-faint)" }}>{v.cCount}</span></h1>`, "contacts title");
+    // …with a round + at its right (the owner, 2026-11-30: "contacts 加一个+ 的功能，业务可以自行加一个名单进来，mark 开单"):
+    // Add customer and, ticked, its Won (shared/add-customer-sheet.tsx; sales/vm/add-customer.ts).
+    `<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}><h1 style={{ margin: "0", display: "flex", alignItems: "baseline", gap: "10px", fontFamily: "${TIGHT}", fontSize: "${F(30)}", fontWeight: "500", letterSpacing: "-0.025em", lineHeight: "1.2" }}>Contacts<span style={{ fontFamily: "Inter, sans-serif", fontSize: "${F(15)}", fontWeight: "400", letterSpacing: "0", color: "var(--crm-faint)" }}>{v.cCount}</span></h1><Phone4aAddCustomer v={v.addC} /></div>`, "contacts title");
   body = once(body, 'height: "44px", padding: "0 14px", boxSizing: "border-box", borderRadius: "14px", background: "var(--crm-field)", color: "var(--crm-muted)" }}>', 'height: "40px", padding: "0 14px", boxSizing: "border-box", borderRadius: "20px", background: "var(--crm-field)", color: "var(--crm-faint)" }}>', "contacts search");
   body = once(body, '<div data-letter={p.head} style={{ padding: "14px 0 4px", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-rust)" }}>{p.head}</div>',
     `<div data-letter={p.head} style={{ padding: "14px 0 4px", fontSize: "${F(13)}", fontWeight: "500", color: "var(--crm-rust)" }}>{p.head}</div>`, "contacts letter");

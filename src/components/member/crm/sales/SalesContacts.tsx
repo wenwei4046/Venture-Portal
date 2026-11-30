@@ -5,6 +5,7 @@
 // ./vm/contacts.ts. To change the look, change the design and regenerate.
 import { Fragment } from "react";
 import { InfoValue } from "../shared/AdLink";
+import { Phone4aAddCustomer } from "../shared/phone4a";
 import type { ContactsVM } from "./vm/contacts";
 
 /** Contacts: A–Z, swipe to edit or delete, customer details and info sheets. */
@@ -14,7 +15,7 @@ export default function SalesContacts({ v }: { v: ContactsVM }) {
     <div style={{ position: "relative", flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "column" }}>
       <main data-contacts-list="1" style={{ flex: "1 1 auto", minHeight: "0", overflowY: "auto", scrollbarWidth: "none", padding: "10px 28px 24px 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-          <h1 style={{ margin: "0", display: "flex", alignItems: "baseline", gap: "10px", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(32.61px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.025em", lineHeight: "1.2" }}>Contacts<span style={{ fontFamily: "Inter, sans-serif", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "400", letterSpacing: "0", color: "var(--crm-faint)" }}>{v.cCount}</span></h1>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}><h1 style={{ margin: "0", display: "flex", alignItems: "baseline", gap: "10px", fontFamily: "var(--font-display-rv), 'Inter Tight', Inter, sans-serif", fontSize: "calc(32.61px * var(--rv-type, 1))", fontWeight: "500", letterSpacing: "-0.025em", lineHeight: "1.2" }}>Contacts<span style={{ fontFamily: "Inter, sans-serif", fontSize: "calc(16.3px * var(--rv-type, 1))", fontWeight: "400", letterSpacing: "0", color: "var(--crm-faint)" }}>{v.cCount}</span></h1><Phone4aAddCustomer v={v.addC} /></div>
         </div>
         <label style={{ flex: "none", display: "flex", alignItems: "center", gap: "8px", height: "40px", padding: "0 14px", boxSizing: "border-box", borderRadius: "20px", background: "var(--crm-field)", color: "var(--crm-faint)" }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">

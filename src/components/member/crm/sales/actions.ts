@@ -9,10 +9,11 @@ import {
   crmWrite, fetchCrmTemplates, reactToMessage, forwardCrmMessage, sendCrmMedia, sendCrmMessage, sendCrmTemplate, type CrmWrite,
 } from "@/app/(member)/member/crm-actions";
 import type { CrmAutoReplySet, CrmCard, CrmChatMessage, CrmData, CrmLabel, CrmPrefs, CrmQuickReply, CrmVisit } from "@/lib/member/crm-data";
-import { apptValues, virtualRoom, visitFromRow, type ApptType, type CrmVisitRow } from "@/lib/member/crm-data";
+import { DEFAULT_APPT_TYPES, apptValues, virtualRoom, visitFromRow, type ApptType, type CrmVisitRow } from "@/lib/member/crm-data";
 import type { WaTemplate } from "@/lib/whatsapp/send";
 import { templateTail } from "@/lib/whatsapp/template-import";
 import { createClient } from "@/lib/supabase/client";
+import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
 import { withMapLinks } from "@/lib/member/crm-maps";
 import { mediaKindOf, mediaLimit, mediaPath } from "@/lib/member/crm-media";
 import { rememberLocalMedia } from "../shared/pending";
@@ -56,6 +57,12 @@ export interface SalesActions {
   /** Won's quotation and bank slip (the owner, 2026-11-19; mig 20261119230000): both into crm-media under the customer's
    * folder, then crm_set_won_files — before `outcome(…, "won")`, which refuses Won without them. */
   wonFiles(visitId: string, quote: File, slip: File): Promise<boolean>;
+  /** Contacts' + (the owner, 2026-11-30: "业务可以自行加一个名单进来，mark 开单"): a customer added by hand — the desktop's
+   * Add customer (crm_add_contact, given to oneself) — and, with `won`, marked Won at once the way a sale closed on the phone
+   * is: a Phone appointment now, not announced (crm_book_typed), its quotation and bank slip (crm_set_won_files), then Won with
+   * its amount (crm_visit_outcome). No write of its own. `resume` carries what an earlier try already did, so a retry after a
+   * failed step neither books twice nor adds twice. */
+  addCustomer(name: string, phone: string, won?: AddWon | null, resume?: AddResume | null): Promise<AddResult>;
   saveQuickReplies(items: { shortcut: string; message: string }[]): Promise<void>;
   /** Profile › Quick replies: typed in place, saved a moment after the last keystroke (a half-typed row is kept on screen, not saved). */
   editQuickReplies(items: CrmQuickReply[]): void;
@@ -95,6 +102,34 @@ const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? cry
 /** An appointment online or somewhere else: its kind, start (ISO), meeting link, place and the salesperson's remarks. */
 /** An appointment of one of the Control panel's types (mig 20261025040000): the type, its start (ISO) and what was typed. */
 export interface CustomVisit { type: ApptType; start: string; answers: Record<string, string> }
+
+/** Contacts' + › Won: the sale's amount and its two files, as a visit's Won asks. */
+export interface AddWon { amount: number; quote: File; slip: File }
+/** What a try of addCustomer got done: the customer, and the Phone appointment booked for the Won. */
+export interface AddResume { id?: string; visitId?: string }
+/** `id`: the customer (added, or the one already on that phone); `won`: marked Won; `resume`: carried into the next try. */
+export type AddResult = { id: string | null; won: boolean; resume: AddResume };
+
+/** The appointment type a sale closed by hand is booked as: Phone (the owner's own reason for it, 2026-11-19 — "有些是业务直接
+ * 打电话过去就 close sell 的了"), while it is on and asks nothing that must be filled in. */
+export function wonApptType(types: ApptType[] | undefined): ApptType | null {
+  const t = (types ?? DEFAULT_APPT_TYPES).find(x => x.id === "phone" && x.on);
+  return t && !t.fields.some(f => f.required) ? t : null;
+}
+
+/** The WhatsApp number crm_add_contact keeps a customer added by hand on: the newest WhatsApp customer's (a number id);
+ * with none on screen, The Conts' (IR's) number. */
+export function addedAccount(customers: Pick<CrmData["customers"][number], "channel" | "accountId" | "createdAt">[]): string {
+  let best: { at: string; acc: string } | null = null;
+  for (const c of customers) if (c.channel === "whatsapp" && c.accountId && /^\d+$/.test(c.accountId) && (!best || c.createdAt > best.at)) best = { at: c.createdAt, acc: c.accountId };
+  return best?.acc ?? BRAND_WHATSAPP.conts;
+}
+
+/** A typed phone as crm_add_contact keeps it: digits, a leading 0 read as Malaysia's 60, with its +. */
+export function addedPhone(phone: string): string {
+  const d = phone.replace(/\D/g, "");
+  return `+${d.startsWith("0") ? `6${d}` : d}`;
+}
 
 /** A visit's card: its room's name and address, and an online / elsewhere one's kind and link. */
 export function visitCard(kind: CrmCard["kind"], v: Pick<CrmVisit, "start" | "kind" | "link">, rm: { name: string; address: string } | undefined): CrmCard {
@@ -139,6 +174,28 @@ export function makeSalesActions({ live, me, data, setData, toast }: Deps): Sale
   const room = (id: string) => data().rooms.find(r => r.id === id);
   const visit = (id: string) => data().visits.find(v => v.id === id);
   const setVisit = (id: string, f: (v: CrmVisit) => CrmVisit) => setData(d => ({ ...d, visits: d.visits.map(v => (v.id === id ? f(v) : v)) }));
+  /** Won's quotation and bank slip into crm-media under the customer's folder, then crm_set_won_files on the visit — what the
+   * files become on screen, or null (and why, said) when either did not go. */
+  const putWonFiles = async (visitId: string, customerId: string, quote: File, slip: File): Promise<NonNullable<CrmVisit["wonFiles"]> | null> => {
+    if (!live) {
+      const own = (f: File) => ({ path: typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : "demo", name: f.name });
+      return { quote: own(quote), slip: own(slip) };
+    }
+    const up = async (f: File, fallback: string) => {
+      if (f.size > 25 * 1024 * 1024) { toast(`${f.name} is over 25 MB.`); return null; }
+      const file = f.type.startsWith("image/") && f.type !== "image/gif" ? await prepareImage(f, false) : f;
+      const mime = (file.type || "application/octet-stream").split(";")[0];
+      const path = mediaPath(customerId, file.name || fallback, mime);
+      const r = await createClient().storage.from("crm-media").upload(path, file, { contentType: mime, upsert: false });
+      if (r.error) { toast(`${f.name || fallback} could not be uploaded. Check the connection and try again.`); return null; }
+      return path;
+    };
+    const [q, s] = await Promise.all([up(quote, "quotation"), up(slip, "bank-slip")]);
+    if (!q || !s) return null;
+    const r = await write("crm_set_won_files", { p_appointment: visitId, p_quote_path: q, p_quote_name: quote.name, p_slip_path: s, p_slip_name: slip.name });
+    if (!r.ok) return null;
+    return { quote: { path: q, name: quote.name }, slip: { path: s, name: slip.name } };
+  };
   // Only the owner reads a chat (crm_mark_read clears it for its owner alone): an upline looking at a downline's chat on
   // the Team side leaves it unread for them (the owner, 2026-10-17: "Team 那边，我点进去任意的 chat 都不应该标记为已读").
   const readChat = (customerId: string) => {
@@ -344,26 +401,52 @@ export function makeSalesActions({ live, me, data, setData, toast }: Deps): Sale
     async wonFiles(visitId, quote, slip) {
       const v = visit(visitId);
       if (!v) return false;
-      if (!live) {
-        const own = (f: File) => ({ path: typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : "demo", name: f.name });
-        setVisit(visitId, x => ({ ...x, wonFiles: { quote: own(quote), slip: own(slip) } }));
-        return true;
-      }
-      const up = async (f: File, fallback: string) => {
-        if (f.size > 25 * 1024 * 1024) { toast(`${f.name} is over 25 MB.`); return null; }
-        const file = f.type.startsWith("image/") && f.type !== "image/gif" ? await prepareImage(f, false) : f;
-        const mime = (file.type || "application/octet-stream").split(";")[0];
-        const path = mediaPath(v.customerId, file.name || fallback, mime);
-        const r = await createClient().storage.from("crm-media").upload(path, file, { contentType: mime, upsert: false });
-        if (r.error) { toast(`${f.name || fallback} could not be uploaded. Check the connection and try again.`); return null; }
-        return path;
-      };
-      const [q, s] = await Promise.all([up(quote, "quotation"), up(slip, "bank-slip")]);
-      if (!q || !s) return false;
-      const r = await write("crm_set_won_files", { p_appointment: visitId, p_quote_path: q, p_quote_name: quote.name, p_slip_path: s, p_slip_name: slip.name });
-      if (!r.ok) return false;
-      setVisit(visitId, x => ({ ...x, wonFiles: { quote: { path: q, name: quote.name }, slip: { path: s, name: slip.name } } }));
+      const files = await putWonFiles(visitId, v.customerId, quote, slip);
+      if (!files) return false;
+      setVisit(visitId, x => ({ ...x, wonFiles: files }));
       return true;
+    },
+    async addCustomer(name, phone, won, resume) {
+      const done: AddResume = { ...resume };
+      const fail = (): AddResult => ({ id: done.id ?? null, won: false, resume: done });
+      const nm = name.trim();
+      if (!done.id) {
+        const r = await write("crm_add_contact", { p_name: nm, p_phone: phone, p_assign: null });
+        if (!r.ok) return fail();
+        const id = live ? String(r.data ?? "") : `demo-${uid()}`;
+        if (!id) { toast("The customer could not be added. Try again."); return fail(); }
+        done.id = id;
+        // Shown at once; the next read (≤ 5 s) brings the row as the database keeps it. A phone already in the CRM answers
+        // its own customer, which is left as it is.
+        // Its number is the one crm_add_contact keeps it on — the newest WhatsApp customer's — so the brand's view shows it.
+        const at = new Date().toISOString(), accountId = addedAccount(data().customers);
+        setData(x => (x.customers.some(c => c.id === id) ? x : { ...x, customers: [{ id, name: nm, phone: addedPhone(phone), channel: "whatsapp", accountId, adId: null, ad: "", status: "new", wonAmount: null,
+          assignedTo: me, teamId: null, lastCustomerAt: null, createdAt: at, assignedAt: at, assignedBy: me, unread: 0, details: { type: "", size: "", loc: "", req: "", budget: "" }, detailsSaved: false, messages: [] }, ...x.customers] }));
+      }
+      const id = done.id;
+      if (!won) return { id, won: false, resume: done };
+      if (!done.visitId) {
+        const type = wonApptType(data().apptTypes);
+        if (!type) { toast("Turn on the Phone appointment type (Settings) to mark a sale here."); return fail(); }
+        const start = new Date().toISOString(), answers = { remarks: "Closed by phone · added from Contacts" };
+        const r = await write("crm_book_typed", { p_contact: id, p_type: type.id, p_start: start, p_answers: answers, p_minutes: 60 });
+        if (!r.ok) return fail();
+        const row = r.data as CrmVisitRow | null, val = apptValues(type, answers);
+        const v: CrmVisit = row?.id ? visitFromRow(row) : { id: uid(), customerId: id, showroomId: "", start, minutes: 60, state: "booked", outcome: null, remindedAt: null,
+          kind: val.kind, typeId: type.id, label: val.name, answers, ...(val.remarks ? { remarks: val.remarks } : {}) };
+        const vr = virtualRoom(v);
+        setData(d => ({ ...d, visits: [...d.visits, { ...v, showroomId: vr.id }], rooms: [...d.rooms.filter(x => x.id !== vr.id), vr] }));
+        done.visitId = v.id;
+      }
+      const visitId = done.visitId;
+      const files = await putWonFiles(visitId, id, won.quote, won.slip);
+      if (!files) return fail();
+      const r = await write("crm_visit_outcome", { p_appointment: visitId, p_came: true, p_outcome: "won", p_amount: won.amount, p_reason: null, p_note: null });
+      if (!r.ok) return fail();
+      setVisit(visitId, x => ({ ...x, wonFiles: files, state: "attended", outcome: "won" }));
+      patchCustomer(id, c => ({ ...c, status: "won", wonAmount: Math.round(won.amount * 100) / 100, lost: undefined, previous: undefined }));
+      if (!live) setData(d => ({ ...d, events: [{ id: Date.now(), kind: "won", customerId: id, actor: me, owner: me, data: { amount: won.amount }, at: new Date().toISOString() }, ...d.events] }));
+      return { id, won: true, resume: done };
     },
     async remind(visitId) {
       const v = visit(visitId);
