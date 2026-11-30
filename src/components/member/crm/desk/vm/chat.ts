@@ -18,6 +18,7 @@ import type { DeskCtx } from "./ctx";
 import { albumsOf, galleryOf, mediaOf, mediaWord, MINE_BG, MINE_TIME, NO_MEDIA, tickColor } from "../../shared/chat-media";
 import { MENU_ICON, REACTIONS, openMsgView, openStarred } from "../../shared/msg-menu";
 import { forwardChats, messageInfo } from "../../shared/msg-info";
+import { autoWord } from "../../shared/auto-word";
 import { ATTACH_TILES, DOC_ACCEPT, autoChoices } from "../../shared/attach-sheet";
 import { openColdTemplates } from "../../shared/cold-templates";
 import { isFbBlocked } from "../../shared/fb-blocked";
@@ -101,7 +102,10 @@ export function messagesOf(ctx: DeskCtx, c: CrmCustomer): Msg[] {
       // its name not repeated as words. Words keep v2's bubble: 10 px 13 px, the time under them.
       ...media,
       key: m.id, id: m.id, day: hide ? "" : day, sys: "", inn: !mine && !hide && !appt, out: mine && !hide && !appt,
-      text: m.card || (mk === "file" && (!m.text || m.text === m.media?.name)) ? "" : m.text ?? "", time: time(m.at),
+      text: m.card || (mk === "file" && (!m.text || m.text === m.media?.name)) ? "" : m.text ?? "",
+      // What the CRM sent by itself says so beside its time, as on the phone (2026-11-30, the owner: "电脑版也标"):
+      // "Auto · form template" for an Instant Form lead's template, "Auto-reply" for an auto-reply (shared/auto-word.ts).
+      time: mine && m.auto ? `${autoWord(m)} · ${time(m.at)}` : time(m.at),
       starred: star, hasReaction: !!(rx || m.theirReaction), reaction: rx + (m.theirReaction ?? ""), rxGap: rx || m.theirReaction ? "14px" : "0",
       // The ⌄ button sits 6px outside the bubble: crossing that gap leaves the message, so the button waits a moment before
       // it goes (the owner, 2026-10-15: "mouse 過去，他會消失"); coming back — or reaching the button — keeps it.

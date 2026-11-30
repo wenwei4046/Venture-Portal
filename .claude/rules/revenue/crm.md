@@ -853,3 +853,5 @@ Kaiyee: SalesChat and PanelApp changed through their generators — regenerate w
 - Known: `crm_notify_leave_starts` counts any outgoing message as answered (auto-replies too) — unchanged.
 - Tests: `lib/member/crm-form-template.test.ts`, `shared/auto-template.test.ts`, `desk/DeskFormTemplate.test.tsx`, `panel/actions.sub.test.ts`, PGlite `tests/member-sql/validate-crm-form-template.mjs` (50; production's eight bodies md5-checked from `crm-form-template-production.sql`).
 Kaiyee: DeskApp changed through its generator — regenerate with gen-desk.
+
+**THE DESKTOP CHAT SAYS "AUTO" TOO (2026-11-30; the owner: "要，电脑版也标"):** a message the CRM sent by itself reads its kind before its time in the desktop chat, as the phone does — *Auto · form template · 12:11 pm* for an Instant Form lead's template, *Auto-reply · …* for an auto-reply (`desk/vm/chat.ts` › `messagesOf`, `shared/auto-word.ts`). Test: `desk/vm/chat.auto.test.ts`.
