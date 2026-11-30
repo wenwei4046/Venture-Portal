@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CrmApp from "../CrmApp";
 
 // The owner, 2026-10-23: on Team Insight a member opens the Team inbox filtered to them, still as the Principal — not
-// their own CRM as them (that is Profile's View as). And no Won on the team rows for now.
+// their own CRM as them (that is Profile's View as). Won is back on the team rows (2026-11-30).
 vi.mock("@/app/(member)/member/crm-actions", () => ({}));
 class NoResize { observe() {} unobserve() {} disconnect() {} }
 beforeEach(() => { vi.stubGlobal("ResizeObserver", NoResize); });
@@ -19,8 +19,9 @@ describe("a member on Team Insight", () => {
     render(<CrmApp live={false} salesperson="You" onExit={() => {}} />);
     await act(async () => {});
     await toTeam();
-    // v4 8b: Teams is a table — Leads · Appt · Show, still no Won (the owner, 2026-11-10: "不要 won").
-    expect(screen.queryByText("Won")).toBeNull();
+    // Teams reads Overview's columns — Leads · Reply · Appt · Show · Won (the owner, 2026-11-30: "insight 的 team 跟 overview
+    // 的 team performance 一样，可以看到 won，appt 等"; Won had been left out on 2026-11-10).
+    for (const c of ["Leads", "Reply", "Appt", "Show", "Won"]) expect(screen.getAllByText(c).length).toBeGreaterThan(0);
     await tap(screen.getByText("Team Kelvin"));
     await tap(screen.getByText("Farah Aziz"));
     expect(screen.getByRole("heading", { name: "Inbox" })).toBeInTheDocument();
