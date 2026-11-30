@@ -10,6 +10,7 @@
  * replies · Auto replies) · Camera in one pill, the mic held to record or Send;
  * "/" for quick replies; after the reply window, approved templates only.
  */
+import { autoWord } from "../../shared/auto-word";
 import { HUMAN_AGENT_APPROVED } from "@/lib/messenger/send";
 import { sourceOf } from "@/lib/member/crm-source";
 import { personInView } from "@/lib/member/crm-view";
@@ -189,7 +190,7 @@ export function chatVM(ctx: SalesCtx) {
     // A photo, video or voice note shows as itself (2026-10-13), from our route or — while it is being sent — the phone.
     const md = m.media, mk = md?.kind;
     // "Sent by": a reply from someone other than the customer's own person.
-    const by = mine && m.by && m.by !== c.assignedTo && !m.auto ? nameOf(m.by) : m.auto ? "Auto-reply" : "";
+    const by = mine && m.by && m.by !== c.assignedTo && !m.auto ? nameOf(m.by) : m.auto ? autoWord(m) : "";
     return {
       // An album's other photos are drawn in its first message (shared/chat-media.ts › albumsOf).
       sep, plain: !al.hidden.has(key), align: mine ? "flex-end" : "flex-start", max: "80%", rowDir: mine ? ("row-reverse" as const) : ("row" as const), rxGap: m.myReaction || m.theirReaction ? "14px" : "0",

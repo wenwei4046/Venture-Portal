@@ -6,6 +6,7 @@
  * Customer info, Appointment. The database lets the Principal and the
  * Director answer anyone (crm_can_reply).
  */
+import { autoWord } from "../../shared/auto-word";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent } from "react";
 import { customBookVM, customPrefill } from "../../shared/custom-book";
@@ -82,7 +83,7 @@ export function leadVM(ctx: PanelCtx) {
   const gallery = galleryOf(c?.messages ?? []), al = albumsOf(c?.messages ?? []);
   const hiddenMsgs = new Set(ctx.data.hiddenMessages), stars = new Set<string>(); // Stars are gone (the owner, 2026-11-08).
   const msgs = (c?.messages ?? []).filter(m => !hiddenMsgs.has(m.id)).map((m, k, arr) => {
-    const sep = daySep(m.at, now), mine = m.from === "me", by = mine && m.by && m.by !== ow ? `Sent by ${nameOf(m.by)}` : m.auto ? "Auto-reply" : "";
+    const sep = daySep(m.at, now), mine = m.from === "me", by = mine && m.by && m.by !== ow ? `Sent by ${nameOf(m.by)}` : m.auto ? autoWord(m) : "";
     // A photo, video or voice note shows as itself (2026-10-13), as in the salesperson's chat; a file opens.
     const md = m.media, mk = md?.kind, shows = mk === "image" || mk === "video" || mk === "audio";
     const star = stars.has(m.id) ? "★ " : "";

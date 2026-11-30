@@ -17,6 +17,7 @@ import { DeskTeamActivity } from "./DeskTeamActivity";
 import { DeskDeals } from "./DeskDeals";
 import { DeskOverview } from "./DeskOverview";
 import { DeskTemplateFormat, DeskTemplateImport, DeskTemplateKind, DeskTemplateParts, DeskTemplateReview, WaText } from "./DeskTemplateMeta";
+import { DeskFormTemplate } from "./DeskFormTemplate";
 import { Desk4aHead, Desk4aSide, Desk4aTop, DeskAdList4a, DeskAdTabs4a, DeskAdsTable4a, DeskAudit4a, DeskBookingBar4a, DeskBookingLink4a, DeskCalFigures4a, DeskChannels4a, DeskChatMenu4a, DeskChatWait4a, DeskContactFigures4a, DeskContacts4a, DeskForm4a, DeskInboxList4a, DeskInboxSide4a, DeskInfoAudit4a, DeskInsight4a, DeskMetricPicker4a, DeskPartnerPane4a, DeskRail4a, DeskRepPick4a, DeskSettings4a, DeskShowrooms4a, DeskSplit4a, DeskUpNext4a } from "./Desk4a";
 import { DeskBook, DeskCardPicker, DeskAlerts, DeskAnalysis, DeskContactSide, DeskCustomerForm, DeskEmoji, DeskFoldRail, DeskActive, DeskAddAd, DeskLeadsByAd, DeskFormPages, DeskHistory, DeskNote, DeskPager, DeskPhoneForm, DeskPie, DeskRail } from "./DeskExtras";
 import type { DeskVM } from "./vm/app";
@@ -492,7 +493,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       <path d="M12 5v14M5 12h14">
                       </path>
                     </svg>New template</button>
-                </div>
+                </div>{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "14px", alignItems: "stretch" }}>
                   {(v.cltCards).map((t, t_i) => (<Fragment key={t_i}>
                     <div style={{ background: "#fff", border: `1px solid ${t.bd}`, borderRadius: "18px", overflow: "hidden", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column" }}>

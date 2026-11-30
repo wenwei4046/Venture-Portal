@@ -82,6 +82,8 @@ const CRM_WRITES = [
   // Each sub-department's Management (mig 20261124210000): the same saves, as the Revenue app's view's — CRM · Manage, and
   // the sub-department in the caller's CRM reach (crm_set_sub).
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
+  // Settings › Cold lead templates: the template an Instant Form lead is sent at once, per language (mig 20261130041254), CRM · Manage.
+  "crm_save_form_template", "crm_save_form_template_in",
 ] as const;
 export type CrmWrite = (typeof CRM_WRITES)[number];
 
@@ -197,6 +199,7 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
   "crm_remind", "crm_save_form", "crm_delete_form", "crm_name_ad", "crm_add_ad", "crm_hide_ad", "crm_save_appt_types",
   "crm_set_channel", "crm_save_settings", "crm_save_showroom_remarks", "crm_delete_showroom", "crm_set_active_form", "crm_set_showroom_keys", "crm_set_showroom_order", "crm_save_showroom_draft", "crm_save_reply_library", "crm_partner_link_set", "crm_partner_booking_cancel", "crm_save_leave", "crm_delete_leave",
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
+  "crm_save_form_template", "crm_save_form_template_in",
 ]);
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",

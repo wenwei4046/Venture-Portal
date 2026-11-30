@@ -456,6 +456,18 @@ export interface CrmSettings {
   teamAlerts: boolean;
   /** v2 frame 10: off — no auto-reply for anyone, even one set in a Profile. */
   sendAutoReply: boolean;
+  /** The template an Instant Form lead is sent at once, by its "Preferred language" (mig 20261130041254); absent before it. */
+  formTemplate?: CrmFormTemplate | null;
+}
+
+/** Settings › Cold lead templates' "Send a template when a form comes in": a crm_templates id per language, null = none. */
+export interface CrmFormTemplate { on: boolean; zh: string | null; en: string | null; other: string | null }
+
+/** The database's form_template, read softly: anything but an object is none (off). */
+export function formTemplateFrom(raw: unknown): CrmFormTemplate | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>, id = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return { on: r.on === true, zh: id(r.zh), en: id(r.en), other: id(r.other) };
 }
 
 /** What the CRM did before Settings were stored — and what it reads when the database gives nothing. */
@@ -468,7 +480,12 @@ export function settingsFrom(raw: unknown): CrmSettings {
   const D = DEFAULT_CRM_SETTINGS;
   const s = n(r.replySoonH, D.replySoonH), u = n(r.replyUrgentH, D.replyUrgentH), o = n(r.replyOverdueH, D.replyOverdueH);
   const lines = s >= 1 && u > s && o > u && o <= 24 ? { replySoonH: s, replyUrgentH: u, replyOverdueH: o } : { replySoonH: D.replySoonH, replyUrgentH: D.replyUrgentH, replyOverdueH: D.replyOverdueH };
-  return { ...lines, suggestTemplate: r.suggestTemplate !== false, autoAssign: r.autoAssign !== false, pushMessages: r.pushMessages !== false, reminders: r.reminders !== false, teamAlerts: r.teamAlerts === true, sendAutoReply: r.sendAutoReply !== false };
+  // The form template is each sub-department's own (crm_sub_settings_json): crm_settings_read's top level carries none, so
+  // the CRM's own reads its sub-department's (the scope's) row; a database before the migration has none.
+  const own = typeof r.scope === "string" && r.bySub && typeof r.bySub === "object" ? (r.bySub as Record<string, unknown>)[r.scope] : null;
+  const ft = formTemplateFrom(r.formTemplate ?? (own && typeof own === "object" ? (own as Record<string, unknown>).formTemplate : null));
+  return { ...lines, suggestTemplate: r.suggestTemplate !== false, autoAssign: r.autoAssign !== false, pushMessages: r.pushMessages !== false, reminders: r.reminders !== false, teamAlerts: r.teamAlerts === true, sendAutoReply: r.sendAutoReply !== false,
+    ...(ft ? { formTemplate: ft } : {}) };
 }
 
 /**
