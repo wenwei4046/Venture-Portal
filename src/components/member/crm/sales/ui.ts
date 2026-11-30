@@ -74,6 +74,8 @@ export interface SalesUi {
   cSwipe: { id: string; x: number; drag: boolean } | null;
   rename: { id: string; v: string; ph: string } | null;
   cInfo: string | null;
+  /** Contacts' + (2026-11-30): the Add customer sheet, open while set (vm/add-customer.ts). */
+  cAdd?: import("./vm/add-customer").AddDraft | null;
   // Chat
   hover: string | null;
   menu: { msgId: string; full: boolean; from: "lead" | "me"; text: string } | null;

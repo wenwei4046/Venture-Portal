@@ -8,6 +8,7 @@ import { STATUS_LABEL, ini, isCold, stop, urgencyOf, type PEvent, type SalesCtx 
 import { STATUS, avatarTint } from "../../shared/palette";
 import { contactInfoVM, customerFormVM, phoneLabel, telHref } from "./customer";
 import { FB_BLOCKED_CATEGORY, isFbBlocked } from "../../shared/fb-blocked";
+import { addCustomerVM, contactsFormVM } from "./add-customer";
 
 const letterOf = (n: string) => { const c = n.trim().charAt(0).toUpperCase(); return c >= "A" && c <= "Z" ? c : "#"; };
 const AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("");
@@ -78,8 +79,11 @@ export function contactsVM(ctx: SalesCtx) {
         if (el) list.scrollTop = el.offsetTop - list.offsetTop - 4;
       },
     })),
+    // Contacts' + and its Add customer sheet (2026-11-30, vm/add-customer.ts); null = not offered.
+    addC: addCustomerVM(ctx),
     ...contactInfoVM(ctx),
-    ...customerFormVM(ctx),
+    // …whose step 2 is this form, Customer info (contactsFormVM; elsewhere it is customerFormVM as before).
+    ...contactsFormVM(ctx),
   };
 }
 export type ContactsVM = ReturnType<typeof contactsVM>;
