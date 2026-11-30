@@ -8,14 +8,17 @@
 import { withoutHiddenAds } from "@/lib/member/crm-data";
 import { urgencyOf } from "../../sales/vm/common";
 import { jobTitle } from "../../shared/people";
+import { mins, overviewFigures, pctOf, type OvWork } from "../../shared/insight-overview";
 import { comparisonVM, dateSheetVM, DIRECTOR, first, gb, inRange, ini, numbersOf, pct, periodRange, seatOf, tagOf, type PanelCtx } from "./common";
+
+/** The Revenue Director's own group in Overview's figures (the name phoneOverviewProps gives it). */
+const DIRECTOR_KEY = "Revenue Director";
 
 export function overviewVM(ctx: PanelCtx) {
   const { ui, set, patch, me, now, teams, directors } = ctx, data = withoutHiddenAds(ctx.data);
   const cur = periodRange(ui.period, ui.ovRange, now);
   const isC = ui.period === "custom" && !!ui.ovRange;
   const all = numbersOf(data.customers, data.visits, cur, now);
-  const ofStaff = (ids: string[]) => numbersOf(data.customers.filter(c => c.assignedTo && ids.includes(c.assignedTo)), data.visits, cur, now);
   const waiting = data.customers.filter(c => urgencyOf(c, now).level !== "none");
   const owners = [...new Set(waiting.map(c => c.assignedTo).filter((x): x is string => !!x))];
   const organic = data.customers.filter(c => !c.assignedTo && !c.teamId).length;
@@ -28,16 +31,26 @@ export function overviewVM(ctx: PanelCtx) {
       { label: "Reply 24 h", a: n.waits ? n.replied24 / n.waits : 0, fmt: x => `${Math.round(x * 100)}%`, rate: true },
     ];
   });
+  // Team's rows read Overview's own team figures (the owner, 2026-11-30: "insight 的 team 跟 overview 的 team performance
+  // 一样，可以看到 won，appt 等") — the same overviewFigures the phone's and the desktop's Overview draw, so a team or a
+  // person reads the same Leads (each person once), Reply, Appt, Show-up and Won on every screen for the same period.
+  const fig = overviewFigures({ data, r: cur, prev: cur, now, teams: teams.map(t => ({ id: t.id, name: t.name, people: t.people })), directors,
+    directorTeam: DIRECTOR_KEY, src: "all", meta: undefined, money: false });
+  const workOfKey = (key: string) => fig.teams.find(t => t.key === key);
+  const cells = (w: OvWork | undefined) => w
+    ? { leads: w.leads, reply: mins(w.avgReply), appt: pctOf(w.apptRate), show: pctOf(w.showRate), won: w.won }
+    : { leads: 0, reply: "—", appt: "—", show: "—", won: 0 };
   const row = (id: string, name: string, who: string, c: string, ids: string[], people: typeof teams[number]["people"], tints: [string, string], list?: () => void) => {
-    const s = ofStaff(ids), canOpen = people.length > 0 || !!list, open = !list && !!ui.openT[id];
+    const canOpen = people.length > 0 || !!list, open = !list && !!ui.openT[id], t = workOfKey(id === "hod" ? DIRECTOR_KEY : id);
+    void ids;
     return {
-      name, who, c, lead: ini(who.replace(/^(Senior TL|TL|Own customers ·)\s*/, "")), leads: s.leads, appt: pct(s.booked, s.leads), show: pct(s.came, s.due), won: s.won,
+      name, who, c, lead: ini(who.replace(/^(Senior TL|TL|Own customers ·)\s*/, "")), ...cells(t),
       canOpen, open: canOpen && open, rot: open ? "90deg" : "0deg", cur: canOpen ? "pointer" : "default",
       toggle: list ?? (canOpen ? () => set(u => ({ ...u, openT: { ...u.openT, [id]: !open } })) : undefined),
       people: people.map(p => {
-        const v = ofStaff([p.id]), w = waiting.filter(x => x.assignedTo === p.id).length, lead = p.role === "tl" || p.role === "stl";
+        const w = waiting.filter(x => x.assignedTo === p.id).length, lead = p.role === "tl" || p.role === "stl";
         return { name: p.name, ini: ini(p.name), aBg: lead ? tints[1] : tints[0], aFg: lead ? "#fff" : tints[1], tag: tagOf(p), waiting: w ? ` · ${w} waiting` : "",
-          pad: `${p.role === "tl" ? 0 : 12}px`, leads: v.leads, appt: pct(v.booked, v.leads), show: pct(v.came, v.due), won: v.won,
+          pad: `${p.role === "tl" ? 0 : 12}px`, ...cells(t?.people.find(x => x.id === p.id)),
           // The owner, 2026-10-23: a member opens the Team inbox filtered to them, still as oneself — never as them (View as is Profile's).
           open: () => set(u => ({ ...u, tab: "inbox", lead: null, inbTeam: seatOf(ctx, p.id)?.id ?? "", inbWho: p.id, inbCol: 0 })) };
       }),

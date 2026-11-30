@@ -222,18 +222,20 @@ export function Phone4aTeamHead({ h }: { h: { greet: string; sub: string; ini: s
   );
 }
 
-type OvPerson = { name: string; ini: string; aBg: string; aFg: string; tag: string; waiting: string; pad: string; leads: number; appt: string; show: string; won?: number; open: () => void };
-type OvTeam = { name: string; c: string; leads: number; appt: string; show: string; won?: number; canOpen: boolean; open: boolean; rot: string; cur: string; toggle?: () => void; people: OvPerson[] };
+type OvPerson = { name: string; ini: string; aBg: string; aFg: string; tag: string; waiting: string; pad: string; leads: number; reply: string; appt: string; show: string; won: number; open: () => void };
+type OvTeam = { name: string; c: string; leads: number; reply: string; appt: string; show: string; won: number; canOpen: boolean; open: boolean; rot: string; cur: string; toggle?: () => void; people: OvPerson[] };
 /**
  * v4 8b · Team Insight under its head: the period as one row (This month ▾ and the dates · vs Sep), the rust 2 × 2 hero
  * with each change beside its figure ("vs last" said once, by the row above), and Teams as a table — the column names
- * once, a row a team (Leads · Appt · Show — no Won: the owner, 2026-11-10, "不要 won", as on 2026-10-23); a team still
- * opens to its people, in the same columns.
+ * once, a row a team — Leads · Reply · Appt · Show · Won, Overview's own team figures (the owner, 2026-11-30: "insight 的
+ * team 跟 overview 的 team performance 一样，可以看到 won，appt 等"; Won had been left out on 2026-11-10); a team still opens
+ * to its people, in the same columns.
  */
 export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: string; vsLabel: string; ovOpenPeriod: () => void; cmpPick: () => void;
   hero4: { label: string; value: string; delta: string; good: boolean; open?: () => void }[]; teamRows: OvTeam[]; sum?: PhoneOverviewProps | null } }) {
-  const COLS = "minmax(0,1fr) 52px 52px 52px";
-  const num = (bold: boolean): CSSProperties => ({ textAlign: "right", fontWeight: bold ? 500 : 400, whiteSpace: "nowrap" });
+  const COLS = "minmax(0,1fr) 30px 62px 36px 36px 28px";
+  // Five figures at 13 px, as Overview's Teams, so "5 h 37 min" fits its column on a 360–390 px phone.
+  const num = (bold: boolean): CSSProperties => ({ textAlign: "right", fontSize: fs(13), fontWeight: bold ? 500 : 400, whiteSpace: "nowrap" });
   return (<>
     <div data-ov-period="" style={{ flex: "none", display: "flex", alignItems: "center", gap: "6px" }}>
       <button type="button" onClick={ov.ovOpenPeriod} aria-label={`Period: ${ov.adPerT}`} style={{ ...BTN, flex: "none", height: "36px", padding: "0 12px", boxSizing: "border-box", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", fontSize: fs(13), fontWeight: 500, background: "var(--crm-field)", color: "var(--crm-ink)", whiteSpace: "nowrap" }}>{ov.adPerT}<Ic name="chevron-down" size={13} /></button>
@@ -259,7 +261,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
     <div data-ov-teams="" style={{ flex: "none", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "grid", gridTemplateColumns: COLS, columnGap: "6px", alignItems: "baseline", paddingBottom: "8px", borderBottom: "1px solid var(--crm-rule)" }}>
         <h2 style={{ margin: 0, fontFamily: TIGHT, fontSize: fs(17), fontWeight: 500 }}>Teams</h2>
-        {["Leads", "Appt", "Show"].map(c => <span key={c} style={{ fontSize: fs(11), fontWeight: 500, color: "var(--crm-muted)", textAlign: "right" }}>{c}</span>)}
+        {["Leads", "Reply", "Appt", "Show", "Won"].map(c => <span key={c} style={{ fontSize: fs(11), fontWeight: 500, color: "var(--crm-muted)", textAlign: "right" }}>{c}</span>)}
       </div>
       {ov.teamRows.map(t => (
         <div key={t.name} style={{ display: "flex", flexDirection: "column", borderBottom: "1px solid var(--crm-rule-soft)" }}>
@@ -269,7 +271,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
               <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
               {t.canOpen && <span style={{ flex: "none", display: "flex", color: "var(--crm-faint-2)", transform: `rotate(${t.rot})`, transition: "transform 150ms" }}><Ic name="chevron-right" size={12} /></span>}
             </span>
-            <span style={num(true)}>{t.leads}</span><span style={num(false)}>{t.appt}</span><span style={num(false)}>{t.show}</span>
+            <span style={num(true)}>{t.leads}</span><span style={num(false)}>{t.reply}</span><span style={num(false)}>{t.appt}</span><span style={num(false)}>{t.show}</span><span style={num(true)}>{t.won}</span>
           </div>
           {t.open && t.people.map(p => (
             <div key={p.name} onClick={p.open} role="button" style={{ display: "grid", gridTemplateColumns: COLS, columnGap: "6px", alignItems: "center", minHeight: "48px", padding: `0 0 0 ${p.pad}`, borderTop: "1px dashed var(--crm-rule)", fontSize: fs(13), fontVariantNumeric: "tabular-nums", cursor: "pointer" }}>
@@ -280,7 +282,7 @@ export function Phone4aTeamOverview({ ov }: { ov: { adPerT: string; adPerD: stri
                   <span style={{ fontSize: fs(11), color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.tag}<b style={{ fontWeight: 600, color: "var(--crm-oxblood)" }}>{p.waiting}</b></span>
                 </span>
               </span>
-              <span style={num(true)}>{p.leads}</span><span style={num(false)}>{p.appt}</span><span style={num(false)}>{p.show}</span>
+              <span style={num(true)}>{p.leads}</span><span style={num(false)}>{p.reply}</span><span style={num(false)}>{p.appt}</span><span style={num(false)}>{p.show}</span><span style={num(true)}>{p.won}</span>
             </div>
           ))}
         </div>
