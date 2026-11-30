@@ -37,7 +37,7 @@ function world(opts: { live?: boolean; editOwn?: boolean; viewingOther?: boolean
   const ctx = (): SalesCtx => ({
     data, me: { id: me } as never, owner: { id: me } as never, viewingOther: !!opts.viewingOther, now: new Date(), live: !!opts.live,
     ui, set: set as never, patch: p => set(u => ({ ...u, ...p })), act, nameOf: () => "", mine: data.customers.filter(c => c.assignedTo === me),
-    refs: {} as never, slotCounts: {},
+    refs: {} as never, slotCounts: {}, embedded: undefined as never,
   });
   const vm = () => addCustomerVM(ctx())!;
   const type = (k: "setName" | "setPhone" | "setAmount", value: string) => vm()[k]({ target: { value } } as never);
