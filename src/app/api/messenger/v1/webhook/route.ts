@@ -4,6 +4,7 @@ import { adminClient } from '@/lib/supabase/admin'
 import { pushSoon } from '@/lib/push/outbox'
 import { adIdsOf, nameAdsFromMeta } from '@/lib/member/crm-ad-names-meta'
 import { sendAutoReplies } from '@/lib/member/crm-auto-reply'
+import { sendFormTemplates } from '@/lib/member/crm-form-template'
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { signatureValid, verifyHandshake } from '@/lib/whatsapp/webhook'
 import { parseMessengerDelivery } from '@/lib/messenger/webhook'
@@ -37,7 +38,9 @@ import { keepMedia } from '@/lib/leads/media-keep'
  *     `crm_ingest_messenger`, which owns every write and the delivery log; a
  *     refused delivery is logged straight to crm_channel_events; after the answer, an ad with no name yet is named
  *     from Ads Manager through crm_ads_unnamed / crm_meta_name_ad (service role only, mig 20261019100000), and the
- *     chat's person's auto-replies go through crm_auto_reply_due / _claim / _done (mig 20261019120000).
+ *     chat's person's auto-replies go through crm_auto_reply_due / _claim / _done (mig 20261019120000); an Instant
+ *     Form lead taken in is sent its sub-department's WhatsApp template for the language it picked through
+ *     crm_form_template_due / _claim and crm_auto_reply_done (service role only, mig 20261130041254).
  *   - after the answer, each customer attachment is copied into the private bucket crm-media and recorded through
  *     crm_media_to_keep / crm_keep_in_media (service role only, mig 20261110140000 — the owner, 2026-11-10: "Yes, copy
  *     on arrival"; Meta's signed address expires). A copy that fails is logged and retried by the hourly sweep.
@@ -211,6 +214,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: 'lead form ingest failed' }, { status: 500 })
     }
     pushSoon()
+    // Its WhatsApp template at once, by the form's "Preferred language" (2026-11-30, lib/member/crm-form-template.ts) —
+    // the database decides who is due (within the hour, nothing of ours sent yet), so a retried delivery sends nothing.
+    const instantIds = rows.flatMap(r => (r.kind === 'instant' && !('error' in r) ? [r.leadId] : []))
+    if (instantIds.length) after(() => sendFormTemplates(client(), instantIds, process.env.META_SYSTEM_USER_TOKEN?.trim()).then(() => undefined))
     // Its ad's name from Ads Manager too, as a chat's ad gets below (crm-ad-names-meta.ts).
     const formAds = adIdsOf(rows.map(r => ('ad' in r ? { ad: r.ad } : {})))
     if (formAds.length) after(() => nameAdsFromMeta(client(), formAds, systemToken).then(() => undefined))

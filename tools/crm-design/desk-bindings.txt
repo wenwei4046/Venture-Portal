@@ -146,6 +146,7 @@ cltFDot
 cltFLabel
 cltFOpen
 cltFOpts
+cltForm
 cltImport
 cltNewT
 cltOpen

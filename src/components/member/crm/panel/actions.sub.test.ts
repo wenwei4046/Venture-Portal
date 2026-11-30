@@ -84,3 +84,20 @@ describe("the Control panel's Management writes in a view", () => {
     expect(calls[1]).toEqual({ name: "importCrmTemplates", args: { sub: DC } });
   });
 });
+
+describe("Send a template when a form comes in (2026-11-30, mig 20261130041254)", () => {
+  const ft = { on: true, zh: "t-zh", en: null, other: "t-ms" };
+  it("saves the view's own, through _in, and keeps it on that sub-department's settings", async () => {
+    expect(await actions(DC).saveFormTemplate(ft)).toBe(true);
+    expect(calls[0]).toEqual({ name: "crm_save_form_template_in", args: { p_sub: DC, p_value: ft } });
+    expect(d.settingsBySub?.[DC]?.formTemplate).toEqual(ft);
+    expect(d.settings?.formTemplate).toBeUndefined();
+  });
+  it("IR's is the CRM's own too; with no sub-department named it saves as the CRM's", async () => {
+    await actions(IR).saveFormTemplate(ft);
+    expect(d.settings?.formTemplate).toEqual(ft);
+    d = { ...d, scope: undefined };
+    await actions(null).saveFormTemplate(ft);
+    expect(calls.map(c => c.name)).toEqual(["crm_save_form_template_in", "crm_save_form_template"]);
+  });
+});

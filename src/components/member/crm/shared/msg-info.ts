@@ -1,3 +1,4 @@
+import { autoWord } from "./auto-word";
 import type { CrmChatMessage, CrmCustomer } from "@/lib/member/crm-data";
 import type { ForwardChat } from "./msg-menu";
 
@@ -15,7 +16,7 @@ export function messageInfo(m: CrmChatMessage, c: Pick<CrmCustomer, "name" | "ch
   const kind = m.media ? (m.media.kind === "file" ? `Document · ${m.media.name ?? ""}`.trim() : KIND[m.media.kind]) : m.card ? "Visit card" : "Text";
   if (m.from === "me") {
     rows.push(["Sent", when(m.at)]);
-    rows.push(["Sent by", m.auto ? "Auto-reply" : m.by ? nameOf(m.by) : "—"]);
+    rows.push(["Sent by", m.auto ? autoWord(m) : m.by ? nameOf(m.by) : "—"]);
     const st = m.status === "read" ? "Read ✓✓" : m.status === "delivered" ? "Delivered ✓✓" : m.status === "sent" ? "Sent ✓" : m.status === "sending" ? "Sending…" : m.status === "failed" ? `Not delivered${m.error ? ` · ${m.error}` : ""}` : "Sent";
     rows.push(["Status", st]);
     rows.push(["To", c.name]);

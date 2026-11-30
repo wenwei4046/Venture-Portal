@@ -20,6 +20,7 @@ import { DIRECTOR_C, DIRECTOR_TEAM, teamColours } from "./tokens";
 import { CHANNEL_COLOUR, CHANNEL_TINT } from "../../shared/palette";
 import { activeVM, lockedOf } from "../../shared/locked";
 import { personInView } from "@/lib/member/crm-view";
+import { formTemplateVM } from "./form-template";
 
 /** The Customer info form as the phone draws it today (sales/vm/customer.ts): the base every edit starts from. */
 export const BASE_FORM: FormSection[] = [
@@ -34,7 +35,7 @@ export const BASE_FORM: FormSection[] = [
 const TYPES: FormField["type"][] = ["Text", "Long text", "Choice", "Number", "Phone", "Date"];
 
 /** A row of Settings › General: `key` = a stored setting (editable with CRM · Manage), none = fixed. */
-export interface Set4Row { t: string; s: string; v: string; key?: keyof CrmSettings }
+export interface Set4Row { t: string; s: string; v: string; key?: Exclude<keyof CrmSettings, "formTemplate"> }
 export interface Set4Group { title: string; sub: string; rows: Set4Row[] }
 
 export function settingsVM(ctx: DeskCtx, opItem: string) {
@@ -299,6 +300,9 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
     cltTaRef: { current: null },
     cltNewT: () => patch({ frmOpen: false, frmDraft: null, cltF: "all", cltEdit: "new", cltDraft: "", cltDN: "", cltDC: "WhatsApp", cltDL: null, cltDK: null, cltIsNew: true }),
     cltReviewUrl: data.templatesUrl ?? null,
+    // Send a template when a form comes in (2026-11-30, mig 20261130041254): this view's own setting and Approved templates.
+    cltForm: formTemplateVM(data.templates ?? [], data.settings?.formTemplate, !!data.can.manage,
+      ft => act.saveFormTemplate(ft).then(okd => { if (okd) patch({ toast: "Saved · Form template" }); return okd; })),
     // Import from Meta (2026-11-19, the owner: a template approved in WhatsApp Manager never showed here — "做导入功能").
     cltImport: data.can.manage ? { busy: !!ui.cltImporting, run: () => { if (ui.cltImporting) return; patch({ cltImporting: true });
       void act.importTemplates().then(r => { patch({ cltImporting: false, ...(r ? { cltF: "all", toast: importToast(r) } : {}) }); }); } } : null,
