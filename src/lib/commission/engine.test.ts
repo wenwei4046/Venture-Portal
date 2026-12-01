@@ -2720,6 +2720,47 @@ describe("Fair's new ladder for Akemi and Ergotex, read at or below the user's o
   })
 })
 
+// 2026-12-01 — Fair's ladder for Dunlopillo and Zanotti, which had kept ≤ 27% × 0.5, ≤ 25% × 0.25, ≤ 24% × 0 (the user:
+// "30%-33% margin是100% commission。29.99%-27%是75% commission。26.99%-25%是50% commission。25% margin below是0%
+// commission。(same go with zanotti as well)"; mig 20261201143500).
+describe("Fair's new ladder for Dunlopillo and Zanotti, read at or below the user's own bounds (2026-12-01)", () => {
+  const ladder = (brandCode: string): MarginBand[] => [
+    { brandCode, bandKey: 'incentive_tier_2', label: 'Incentive Tier 2', kind: 'incentive', marginPct: 0.36, commissionMultiplier: 1, monthlyIncentive: 1_500 },
+    { brandCode, bandKey: 'incentive_tier_1', label: 'Incentive Tier 1', kind: 'incentive', marginPct: 0.33, commissionMultiplier: 1, monthlyIncentive: 1_000 },
+    { brandCode, bandKey: 'low', label: 'Standard Margin', kind: 'reference', marginPct: 0.30, commissionMultiplier: 1, monthlyIncentive: 0 },
+    { brandCode, bandKey: 'below_tier_1', label: 'Below margin Tier 1', kind: 'penalty', marginPct: 0.2999, commissionMultiplier: 0.75, monthlyIncentive: 0 },
+    { brandCode, bandKey: 'below_tier_2', label: 'Below margin Tier 2', kind: 'penalty', marginPct: 0.2699, commissionMultiplier: 0.5, monthlyIncentive: 0 },
+    { brandCode, bandKey: 'below_tier_3', label: 'Below margin Tier 3', kind: 'penalty', marginPct: 0.2499, commissionMultiplier: 0, monthlyIncentive: 0 },
+  ]
+  const BANDS = [...AKEMI_BANDS, ...ladder('DUNLOP'), ...ladder('ZANOTTI')]
+  const cut = (margin: number, brand: string) => penaltyBandFor(margin, brand, BANDS)?.commissionMultiplier ?? 1
+
+  it.each([
+    [0.40, 1], [0.33, 1], [0.30, 1], [0.29995, 1], [0.2999, 0.75], [0.28, 0.75], [0.27, 0.75],
+    [0.2699, 0.5], [0.26, 0.5], [0.25, 0.5], [0.2499, 0], [0.20, 0], [-0.1, 0],
+  ])('a %f margin pays × %f on Dunlopillo and on Zanotti alike', (margin, multiplier) => {
+    expect(cut(margin, 'DUNLOP')).toBe(multiplier)
+    expect(cut(margin, 'ZANOTTI')).toBe(multiplier)
+  })
+
+  it("cuts a December bill by its own brand's ladder in the run", () => {
+    // RM 10,000 at 5%: 28% margin on Dunlopillo × 0.75, 26% on Zanotti × 0.5, 24% on Zanotti × 0 — and 28% on Akemi's
+    // (this file's ladder, which cuts from 27%) not at all.
+    const dec = (id: string, brand: string, cost: number) =>
+      order(id, 'rs', [['MATTRESS', `M${id}`, 1, 10_000, cost, brand]], { date: '2026-12-05', brandCode: brand })
+    const pay = (bill: SalesOrder) => find(run({
+      periodMonth: '2026-12-01',
+      scheme: { ...SCHEME, marginPenaltyFrom: '2026-12-01' },
+      marginBands: BANDS,
+      orders: [bill],
+    }).statements, 'rs')
+    expect(pay(dec('1', 'DUNLOP', 7_200)).productCommission).toBe(375)
+    expect(pay(dec('2', 'ZANOTTI', 7_400)).productCommission).toBe(250)
+    expect(pay(dec('3', 'ZANOTTI', 7_600)).productCommission).toBe(0)
+    expect(pay(dec('4', 'AKEMI', 7_200)).productCommission).toBe(500)
+  })
+})
+
 describe('the penalty cuts from the month it starts (2026-11-27)', () => {
   // 26% on Akemi's ladder: Below margin Tier 1 × 0.5.
   const thin = (id: string, periodMonth: string) => order(id, 'rs', [['MATTRESS', 'M1', 1, 10_000, 7_400]], { periodMonth })
