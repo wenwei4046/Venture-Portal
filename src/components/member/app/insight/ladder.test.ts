@@ -107,3 +107,36 @@ describe("Fair's Akemi and Ergotex ladder, read to the hundredth (2026-11-27)", 
     expect([36, 33.5, 32.99, 27.5, 24.99, 30.004].map(pctText)).toEqual(["36", "33.5", "32.99", "27.5", "24.99", "30"]);
   });
 });
+
+// 2026-12-01 — Fair's Dunlopillo / Zanotti ladder is the user's own bounds too: "30%-33% margin是100% commission。
+// 29.99%-27%是75% commission。26.99%-25%是50% commission。25% margin below是0% commission。(same go with zanotti as well)".
+describe("Fair's Dunlopillo and Zanotti ladder, read to the hundredth (2026-12-01)", () => {
+  const LADDER: MemberBand[] = [
+    band("DUNLOP", "Below margin Tier 3", "penalty", 24.99, 0),
+    band("DUNLOP", "Below margin Tier 2", "penalty", 26.99, 0.5),
+    band("DUNLOP", "Below margin Tier 1", "penalty", 29.99, 0.75),
+    band("DUNLOP", "Standard Margin", "reference", 30),
+    band("DUNLOP", "Incentive Tier 1", "incentive", 33, 1, 1000),
+    band("DUNLOP", "Incentive Tier 2", "incentive", 36, 1, 1500),
+  ];
+  it("writes each range as the user did", () => {
+    const l = brandLadder(LADDER);
+    expect(l.rows.map(r => [r.label, r.range, r.effect])).toEqual([
+      ["Incentive Tier 2", "36% +", "Highest margin incentive"],
+      ["Incentive Tier 1", "33 – 36%", "Margin incentive"],
+      ["Standard Margin", "30 – 33%", "Normal commission · watch closely"],
+      ["Below margin Tier 1", "27 – 29.99%", "Commission × 0.75"],
+      ["Below margin Tier 2", "25 – 26.99%", "Commission × 0.5"],
+      ["Below margin Tier 3", "24.99% or lower", "No commission"],
+    ]);
+    // the bar: 20–24.99, 24.99–29.99, 29.99–33, 33–36, 36–48
+    expect(l.zones.map(z => z.flex)).toEqual([4.99, 5, 3.01, 3, 12]);
+    expect(l.markers.map(m => m.label)).toEqual(["T1 33%", "T2 36%"]);
+  });
+  const ladder = brandLadder(LADDER);
+  it.each([
+    [36, "Incentive Tier 2"], [33, "Incentive Tier 1"], [32.99, "Standard Margin"], [30, "Standard Margin"], [29.995, "Standard Margin"],
+    [29.99, "Below margin Tier 1"], [27, "Below margin Tier 1"], [26.99, "Below margin Tier 2"], [25, "Below margin Tier 2"],
+    [24.99, "Below margin Tier 3"], [10, "Below margin Tier 3"],
+  ])("%s%% reads as %s", (m, label) => expect(rowFor(m, ladder)?.label).toBe(label));
+});
