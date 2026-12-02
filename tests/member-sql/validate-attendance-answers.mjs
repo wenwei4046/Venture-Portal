@@ -103,14 +103,14 @@ await db.exec(answers.replace(guard, ''))
 await as(HR_USER, ALL)
 const policy = { fenceMode: 'flag', photoRequired: true, earliestInMin: 120, cutover: '04:00', graceMin: 5, correctionsPerMonth: 3, otWarnH: 80,
   otFlagH: 104, otBase: 'basic', photoKeepDays: 90 }
-await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2026-12-01' })])
-check((await q(`select ot_wage_cap::text c from public.att_policy where effective_from = '2026-12-01'`))[0].c, '4000.00', 'a policy without a line takes RM 4,000')
-await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2027-01-01', otWageCap: 4500 })])
+await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2027-12-01' })])
+check((await q(`select ot_wage_cap::text c from public.att_policy where effective_from = '2027-12-01'`))[0].c, '4000.00', 'a policy without a line takes RM 4,000')
+await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2028-01-01', otWageCap: 4500 })])
 check((await q(`select public.att_config() c`))[0].c.policies.map(p => [p.from, Number(p.otWageCap)]),
-  [['2026-11-01', 4000], ['2026-12-01', 4000], ['2027-01-01', 4500]], 'att_config hands each version its line — the seeded one RM 4,000 too')
-await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2027-02-01' })])
-check((await q(`select ot_wage_cap::text c from public.att_policy where effective_from = '2027-02-01'`))[0].c, '4500.00', 'a version without a line keeps the latest')
-await refuses(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2027-03-01', otWageCap: -1 })], /check/i,
+  [['2026-11-01', 4000], ['2027-12-01', 4000], ['2028-01-01', 4500]], 'att_config hands each version its line — the seeded one RM 4,000 too')
+await q(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2028-02-01' })])
+check((await q(`select ot_wage_cap::text c from public.att_policy where effective_from = '2028-02-01'`))[0].c, '4500.00', 'a version without a line keeps the latest')
+await refuses(`select public.att_save_setting('policy', null, $1::jsonb)`, [JSON.stringify({ ...policy, from: '2028-03-01', otWageCap: -1 })], /check/i,
   'no line below zero')
 
 // ── 2. Profile changes ──────────────────────────────────────────────────────
