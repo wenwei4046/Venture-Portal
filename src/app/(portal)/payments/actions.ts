@@ -20,7 +20,7 @@ import { postJournalEntry, r2 } from '@/lib/journal'
 import { adjustPool } from '@/lib/voucher-paid-helpers'
 import { ACCOUNT_TYPES, type AccountType } from '@/lib/coa'
 import { payerExpenseSplits, type NatureSplit } from '@/lib/inter-billing-nature'
-import { segmentForBillingMode, lineAttributions, type SegmentAttribution } from '@/lib/invoice-settlement'
+import { segmentForBillingMode, lineAttributions, receiptShares, type SegmentAttribution } from '@/lib/invoice-settlement'
 import { extraBillingModeToSegment, extraSegmentToPool, primeDeptRegistryFromDb } from '@/lib/dept-registry'
 
 // Nature splits for the inter-billing MIRROR rows (user 2026-07-24) — same
@@ -243,6 +243,25 @@ async function makePaymentVoucher(formData: FormData) {
     invoiceFullyPaid = priorPaid + amount >= invoiceTotal - 0.005
     if (!invoiceFullyPaid && settleBillingMode === 'payroll_consolidated') {
       throw new Error('Consolidated payroll invoices must be settled in full')
+    }
+    // Any invoice whose lines carry departments of their own (2026-12-02 — the user: "invoice laptop 自动放去finance
+    // pool"): the receipt settles each department's pool and posts each its own bank-in entry, as a consolidated
+    // payroll invoice does; a part payment takes each its share. A netting settle keeps the invoice's one pool (its
+    // paying-side and Venture (Office) rows are drawn for one receiver).
+    if (!consolidatedGroups && settleBillingMode && paymentMethod !== 'netting') {
+      const { data: segLines } = await supabase.from('invoice_lines').select('amount, segment').eq('invoice_id', invoiceId)
+      const lines = ((segLines ?? []) as Array<{ amount: number | string; segment: string | null }>).map((l) => ({
+        amount: Number(l.amount),
+        segment: l.segment ?? null,
+      }))
+      if (lines.some((l) => l.segment)) {
+        const registry = await primeDeptRegistryFromDb(supabase)
+        const groups = lineAttributions(lines, settleBillingMode, {
+          modeToSegment: extraBillingModeToSegment(registry),
+          segmentToPool: extraSegmentToPool(registry),
+        })
+        if (groups.length > 1) consolidatedGroups = receiptShares(groups, invoiceTotal, amount).filter((g) => g.amount > 0)
+      }
     }
   }
 
