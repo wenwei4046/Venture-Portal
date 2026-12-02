@@ -13,10 +13,11 @@ import { requireActionOn, requirePermission } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import {
   allocateExpense,
+  invoiceModeFor,
   type AllocMethod,
   type StaffSplit,
 } from '@/lib/billing-allocator'
-import { createMultiLineInvoice } from '../billing/actions'
+import { createMultiLineInvoice, type CreateInvoiceMode } from '../billing/actions'
 
 // The alloc_* tables aren't in the generated database.types yet, so this file
 // works through the untyped client — the same convention lib/cfo-reports.ts
@@ -380,9 +381,19 @@ export interface ExpenseBatchInput {
   amount: number
   method: AllocMethod
   categoryId: string | null
+  /** The pool the recovery goes back to — a department with a pool of its own; null/absent = Venture pool. */
+  poolDepartmentId?: string | null
   /** companyId null = HV's own share (shown, never billed). */
   percentSplits?: { companyId: string | null; pct: number }[]
   customSplits?: { companyId: string | null; amount: number }[]
+}
+
+/** An allocation's pool, checked: null = Venture pool, else a department that has a pool of its own (segment_key). */
+async function checkedPool(supabase: SupabaseClient, poolDepartmentId: string | null | undefined): Promise<string | null> {
+  if (!poolDepartmentId) return null
+  const { data } = await supabase.from('departments').select('id, segment_key').eq('id', poolDepartmentId).maybeSingle()
+  if (!data || !(data as { segment_key?: string | null }).segment_key) throw new Error('That department has no pool of its own')
+  return data.id as string
 }
 
 /** Targets + headcount context for a period — shared by save and update.
@@ -514,6 +525,8 @@ async function saveAllocBatchInner(payload: {
     ),
   }))
 
+  const poolOf = await Promise.all(payload.expenses.map((exp) => checkedPool(supabase, exp.poolDepartmentId)))
+
   // ALC-YYYYMM-### — continue from the highest existing seq (deletes leave
   // gaps; parsing max avoids reusing a number, like the sheet did).
   const ref = payload.period.replace('-', '')
@@ -526,7 +539,7 @@ async function saveAllocBatchInner(payload: {
     .reduce((a, b) => Math.max(a, b), 0)
 
   const txnNos: string[] = []
-  for (const { exp, lines } of computed) {
+  for (const [i, { exp, lines }] of computed.entries()) {
     seq += 1
     const txnNo = `ALC-${ref}-${String(seq).padStart(3, '0')}`
     const { data: txn, error: txnErr } = await supabase
@@ -538,6 +551,7 @@ async function saveAllocBatchInner(payload: {
         amount: Math.round(Number(exp.amount) * 100) / 100,
         method: exp.method,
         category_id: exp.categoryId,
+        pool_department_id: poolOf[i],
         hc_period: exp.method === 'headcount' ? hcPeriodCol : null,
         created_by: user.id,
       })
@@ -608,6 +622,7 @@ async function updateAllocTxnInner(payload: {
     { companies: targets, staffSplits, hcLabel },
   )
 
+  const pool = await checkedPool(supabase, exp.poolDepartmentId)
   const { error: updErr } = await supabase
     .from('alloc_txns')
     .update({
@@ -615,6 +630,7 @@ async function updateAllocTxnInner(payload: {
       amount: Math.round(Number(exp.amount) * 100) / 100,
       method: exp.method,
       category_id: exp.categoryId,
+      pool_department_id: pool,
       hc_period: exp.method === 'headcount' ? hcPeriodCol : null,
     })
     .eq('id', txn.id)
@@ -703,11 +719,11 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
   const [{ data: txns, error: tErr }, { data: cos, error: cErr }, { data: depts }, { data: cats }, { data: monthInvoices }] = await Promise.all([
     supabase
       .from('alloc_txns')
-      .select('id, txn_no, description, amount, method, category_id, billed_ref, alloc_txn_details(company_id, department_id, method_detail, amount, is_own_share)')
+      .select('id, txn_no, description, amount, method, category_id, pool_department_id, billed_ref, alloc_txn_details(company_id, department_id, method_detail, amount, is_own_share)')
       .eq('period_month', pd)
       .order('txn_no'),
     supabase.from('companies').select('id, short_code, name').eq('is_active', true),
-    supabase.from('departments').select('id, name'),
+    supabase.from('departments').select('id, name, segment_key, billing_mode_key'),
     supabase.from('alloc_categories').select('id, coa_code'),
     supabase.from('invoices').select('reference_no').like('reference_no', `${baseRef}%`).neq('status', 'voided'),
   ])
@@ -735,9 +751,15 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
       ? `${deptName.get(targetId.slice(DEPT_PREFIX.length)) ?? '?'} (dept)`
       : coLabel.get(targetId) ?? targetId
   const coaByCat = new Map((cats ?? []).map((c) => [c.id as string, (c.coa_code as string | null) ?? '']))
+  // Each department's pool: its segment (the invoice line's) and its billing mode (an invoice wholly its).
+  const poolDept = new Map(
+    (depts ?? [])
+      .filter((d) => d.segment_key && d.billing_mode_key)
+      .map((d) => [d.id as string, { segment: d.segment_key as string, mode: d.billing_mode_key as string }]),
+  )
 
   // Group billed detail lines by target (subsidiary or department), txn order.
-  type Line = { description: string; amount: number; categoryCode: string }
+  type Line = { description: string; amount: number; categoryCode: string; segment: string | null; mode: string }
   const byTarget = new Map<string, Line[]>()
   // Per-target expense names, deduped in txn order — they BECOME the invoice
   // summary (user 2026-08-01: "summary 改成这些的...全部四个就显示4个").
@@ -750,6 +772,12 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
     for (const d of details) {
       const key = encodeTarget(d.company_id, d.department_id)
       if (d.is_own_share || !key) continue
+      // The pool its recovery goes back to (2026-12-02 — "好，加"): Venture's, or a department's own. A department
+      // does not bill itself — its share of its own pool's expense is kept, like HV's own.
+      const poolId = (t.pool_department_id as string | null) ?? null
+      const pool = poolId ? poolDept.get(poolId) : undefined
+      if (poolId && !pool) throw new Error(`${t.txn_no}: its pool's department has no pool of its own any more`)
+      if (poolId && d.department_id === poolId) continue
       if (!byTarget.has(key)) byTarget.set(key, [])
       // Line shows the ORIGINAL bill amount × the share that produced this
       // figure (user 2026-08-01: "显示原本的数额*百分比在description 那边") —
@@ -761,6 +789,8 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
         description: `${t.description} — ${calc} · ${t.txn_no}`,
         amount: Number(d.amount),
         categoryCode: coaByCat.get(t.category_id as string) ?? '',
+        segment: pool?.segment ?? null,
+        mode: pool?.mode ?? 'venture_attribution',
       })
       if (!descsByTarget.has(key)) descsByTarget.set(key, [])
       const descs = descsByTarget.get(key)!
@@ -791,7 +821,9 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
     const t = decodeTarget(targetId)
     const { invoice_no } = await createMultiLineInvoice({
       billableType: t.departmentId ? 'dept_pool' : 'subsidiary',
-      billingMode: 'venture_attribution',
+      // One pool on every line → the invoice is that pool's (its billing mode, as one billed by hand); a mix →
+      // Venture's, each department's lines carrying its segment, so issue and receipt split them per pool.
+      billingMode: invoiceModeFor(lines) as CreateInvoiceMode,
       period,
       invoiceDate: today,
       dueDate: '',
@@ -800,7 +832,7 @@ async function generateAllocatorInvoicesInner(period: string): Promise<GenerateR
       headerDescription: `${(descsByTarget.get(targetId) ?? []).join(' · ')} — ${monthLabel}`,
       companyId: t.companyId ?? undefined,
       departmentId: t.departmentId ?? undefined,
-      lines,
+      lines: lines.map(({ description, amount, categoryCode, segment }) => ({ description, amount, categoryCode, segment })),
     })
     result.created.push({ company: label, invoiceNo: invoice_no })
   }

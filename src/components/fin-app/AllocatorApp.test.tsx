@@ -46,12 +46,12 @@ const share = (companyId: string | null, label: string, amount: number, detail: 
 const TXNS: TxnRow[] = [
   {
     id: 't1', txnNo: 'ALC-202610-001', description: 'Office Rental', billedRef: 'ALC-202610', locked: true, amount: 18980, method: 'headcount',
-    categoryId: 'cat-rent', categoryName: 'Rental', hcPeriod: '2026-10', createdAt: '2026-10-01T02:00:00Z',
+    categoryId: 'cat-rent', categoryName: 'Rental', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: '2026-10', createdAt: '2026-10-01T02:00:00Z',
     details: [share('co-2990', '2990', 742.32, 'Head: 2.00/48.00'), share('co-car', 'CAR', 3681.57, 'Head: 9.31/48.00'), share(null, 'HOUZS Venture (own)', 366.59, 'Head: 0.93/48.00', true)],
   },
   {
     id: 't6', txnNo: 'ALC-202610-006', description: "AI TOOLS-SEP'2026", billedRef: null, locked: false, amount: 2149.2, method: 'percentage',
-    categoryId: 'cat-web', categoryName: 'Website & Software', hcPeriod: null, createdAt: '2026-10-03T02:00:00Z',
+    categoryId: 'cat-web', categoryName: 'Website & Software', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: null, createdAt: '2026-10-03T02:00:00Z',
     details: [share('co-2990', '2990', 429.84, '20%'), share('co-car', 'CAR', 859.68, '40%'), share(null, 'HOUZS Venture (own)', 859.68, '40% (own)', true)],
   },
 ]
@@ -66,6 +66,7 @@ const DATA: AllocatorData = {
     { id: 'co-car', label: 'CAR', name: 'Carres', code: 'CAR', enabled: false },
   ],
   departments: [],
+  pools: [],
   staff: [{ id: 's1', name: 'Carrie Ong', status: 'active', department: 'Finance', createdAt: '2026-09-04T02:00:00Z', splits: [{ targetId: 'co-2990', label: '2990', pct: 100 }] }],
   snapshotPeriods: ['2026-09'],
   hrPeriods: [],

@@ -200,6 +200,7 @@ export function AllocationDetailBody({
       <Group n="I." title="Expense">
         <Line label="Description" value={t.description} />
         <Line label="Category" value={categoryLabel(categories.find((c) => c.id === t.categoryId))} />
+        <Line label="Pool" value={t.poolName ?? 'Venture pool'} />
         <Line label="Date" value={fd(date)} mono />
         {extras ? <Line label="Created by" value={extras.createdBy ?? 'Unknown'} sub={extras.createdAt ? officeTime(extras.createdAt).format('DD MMM YYYY · HH:mm') : undefined} /> : null}
       </Group>

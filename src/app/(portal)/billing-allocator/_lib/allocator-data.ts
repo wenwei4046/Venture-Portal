@@ -31,7 +31,7 @@ export async function loadAllocatorData(supabase: SupabaseClient, period: string
     { data: coaRows },
   ] = await Promise.all([
     supabase.from('companies').select('id, short_code, name').eq('is_active', true).order('name'),
-    supabase.from('departments').select('id, name').order('name'),
+    supabase.from('departments').select('id, name, segment_key').order('name'),
     supabase.from('alloc_staff').select('id, name, status, department, created_at').order('created_at', { ascending: false }),
     supabase.from('alloc_staff_splits').select('staff_id, company_id, department_id, pct'),
     // ALL snapshot rows — the Calculate headcount picker offers every saved
@@ -52,7 +52,7 @@ export async function loadAllocatorData(supabase: SupabaseClient, period: string
     supabase.from('alloc_template_splits').select('template_id, company_id, pct'),
     supabase
       .from('alloc_txns')
-      .select('id, txn_no, description, amount, method, category_id, hc_period, billed_ref, created_at, alloc_txn_details(company_id, department_id, method_detail, amount, is_own_share)')
+      .select('id, txn_no, description, amount, method, category_id, pool_department_id, hc_period, billed_ref, created_at, alloc_txn_details(company_id, department_id, method_detail, amount, is_own_share)')
       .eq('period_month', pd)
       .order('txn_no'),
     // ALL batches of the month: ALC-YYYYMM, ALC-YYYYMM-2, …
@@ -104,6 +104,10 @@ export async function loadAllocatorData(supabase: SupabaseClient, period: string
     id: `dept:${d.id}`,
     label: `${d.name} (dept)`,
   }))
+  // Pools an allocation can bill back to: Venture (null) or a department with a pool of its own.
+  const pools: CoOpt[] = (depts ?? [])
+    .filter((d) => (d as { segment_key?: string | null }).segment_key)
+    .map((d) => ({ id: d.id as string, label: `${d.name} pool` }))
   const coLabel = new Map(allCompanies.map((c) => [c.id, c.label]))
   const deptLabel = new Map(departments.map((d) => [d.id, d.label]))
   // Target resolution: company uuid / dept:<uuid> / null = HV own.
@@ -174,6 +178,8 @@ export async function loadAllocatorData(supabase: SupabaseClient, period: string
     method: t.method as string,
     categoryId: (t.category_id as string | null) ?? null,
     categoryName: catName.get((t.category_id as string | null) ?? '') ?? '',
+    poolDepartmentId: (t.pool_department_id as string | null) ?? null,
+    poolName: pools.find((p) => p.id === t.pool_department_id)?.label ?? 'Venture pool',
     hcPeriod: t.hc_period ? dayjs(t.hc_period as string).format('YYYY-MM') : null,
     createdAt: (t.created_at as string | null) ?? '',
     details: ((t.alloc_txn_details ?? []) as Array<{
@@ -225,6 +231,7 @@ export async function loadAllocatorData(supabase: SupabaseClient, period: string
     companies,
     companySettings,
     departments,
+    pools,
     staff: staffRows,
     snapshotSplitsByPeriod,
     coaAccounts: (coaRows ?? []).map((a) => ({

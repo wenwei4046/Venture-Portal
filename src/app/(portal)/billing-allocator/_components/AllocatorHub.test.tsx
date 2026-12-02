@@ -60,7 +60,7 @@ const head = (companyId: string | null, label: string, amount: number, detail: s
 const TXNS: TxnRow[] = [
   {
     id: 't1', txnNo: 'ALC-202609-001', description: 'Office Rental', billedRef: 'ALC-202609', locked: true, amount: 18980, method: 'headcount',
-    categoryId: 'cat-rent', categoryName: 'Rental', hcPeriod: '2026-09', createdAt: '2026-09-01T02:00:00Z',
+    categoryId: 'cat-rent', categoryName: 'Rental', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: '2026-09', createdAt: '2026-09-01T02:00:00Z',
     details: [
       head('co-2990', '2990', 742.32, 'Head: 2.00/48.00 (2026-09)'),
       head('co-car', 'CAR', 3681.57, 'Head: 9.31/48.00 (2026-09)'),
@@ -70,12 +70,12 @@ const TXNS: TxnRow[] = [
   },
   {
     id: 't5', txnNo: 'ALC-202609-005', description: 'AI TOOLS - JUL26', billedRef: 'ALC-202609-3', locked: true, amount: 1863.18, method: 'percentage',
-    categoryId: 'cat-web', categoryName: 'Website & Software', hcPeriod: null, createdAt: '2026-09-02T02:00:00Z',
+    categoryId: 'cat-web', categoryName: 'Website & Software', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: null, createdAt: '2026-09-02T02:00:00Z',
     details: [head('co-2990', '2990', 372.64, '20%'), head('co-car', 'CAR', 745.27, '40%'), head(null, 'HOUZS Venture (own)', 745.27, '40% (own)', true)],
   },
   {
     id: 't6', txnNo: 'ALC-202609-006', description: "AI TOOLS-SEP'2026", billedRef: 'ALC-202609-4', locked: false, amount: 2149.2, method: 'percentage',
-    categoryId: 'cat-web', categoryName: 'Website & Software', hcPeriod: null, createdAt: '2026-09-03T02:00:00Z',
+    categoryId: 'cat-web', categoryName: 'Website & Software', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: null, createdAt: '2026-09-03T02:00:00Z',
     details: [head('co-2990', '2990', 429.84, '20%'), head('co-car', 'CAR', 859.68, '40%'), head(null, 'HOUZS Venture (own)', 859.68, '40% (own)', true)],
   },
 ]
@@ -92,6 +92,7 @@ const DATA: AllocatorData = {
     { id: 'co-hk', label: 'HK', name: 'Hookka', code: 'HK', enabled: false },
   ],
   departments: [{ id: 'dept:mkt', label: 'Marketing (dept)' }],
+  pools: [],
   staff: [
     { id: 's1', name: 'Carrie Ong', status: 'active', department: 'Finance', createdAt: '2026-09-04T02:00:00Z', splits: [{ targetId: null, label: 'HOUZS Venture (own)', pct: 30 }, { targetId: 'co-2990', label: '2990', pct: 70 }] },
     { id: 's2', name: 'Ah Kow', status: 'inactive', department: '', createdAt: '2026-08-01T02:00:00Z', splits: [] },
