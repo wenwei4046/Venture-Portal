@@ -42,6 +42,8 @@ interface Expense {
   amount: string
   method: AllocMethod
   categoryId: string
+  /** The pool its recovery goes back to — a department id, '' = Venture pool. */
+  pool: string
   /** company uuid (or OWN) → the typed % / RM. */
   pct: Record<string, string>
   custom: Record<string, string>
@@ -58,10 +60,10 @@ function fromTxn(t: TxnRow, key: number): Expense {
     if (t.method === 'percentage') pct[id] = String(parseFloat(x.detail) || '')
     if (t.method === 'custom') custom[id] = String(x.amount)
   }
-  return { key, template: '', description: t.description, amount: String(t.amount), method: t.method as AllocMethod, categoryId: t.categoryId ?? '', pct, custom }
+  return { key, template: '', description: t.description, amount: String(t.amount), method: t.method as AllocMethod, categoryId: t.categoryId ?? '', pool: t.poolDepartmentId ?? '', pct, custom }
 }
 
-const blank = (key: number): Expense => ({ key, template: '', description: '', amount: '', method: 'headcount', categoryId: '', pct: {}, custom: {} })
+const blank = (key: number): Expense => ({ key, template: '', description: '', amount: '', method: 'headcount', categoryId: '', pool: '', pct: {}, custom: {} })
 
 function toInput(e: Expense, amount = num(e.amount)): ExpenseBatchInput {
   return {
@@ -69,6 +71,7 @@ function toInput(e: Expense, amount = num(e.amount)): ExpenseBatchInput {
     amount,
     method: e.method,
     categoryId: e.categoryId || null,
+    poolDepartmentId: e.pool || null,
     percentSplits:
       e.method === 'percentage'
         ? Object.entries(e.pct)
@@ -287,6 +290,16 @@ export function useAllocationCalc({
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.coaCode ? `${c.coaCode} · ${c.name}` : c.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Pool" htmlFor={`alloc-pool-${r.key}`}>
+            <Select id={`alloc-pool-${r.key}`} round={12} className={fm.select} value={r.pool} onChange={(e) => setRow(r.key, { pool: e.target.value })}>
+              <option value="">Venture pool</option>
+              {data.pools.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
                 </option>
               ))}
             </Select>

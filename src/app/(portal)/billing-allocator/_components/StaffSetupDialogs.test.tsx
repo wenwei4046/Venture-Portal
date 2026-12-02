@@ -43,6 +43,7 @@ const DATA: AllocatorData = {
     { id: 'co-hk', label: 'HK', name: 'Hookka', code: 'HK', enabled: false },
   ],
   departments: [{ id: 'dept:mkt', label: 'Marketing (dept)' }],
+  pools: [],
   staff: [
     { id: 's1', name: 'Carrie Ong', status: 'active', department: 'Finance', createdAt: '', splits: [{ targetId: null, label: 'HOUZS Venture (own)', pct: 30 }, { targetId: 'co-hk', label: 'HK', pct: 70 }] },
   ],

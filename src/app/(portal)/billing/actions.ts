@@ -1,5 +1,7 @@
 'use server'
 
+import type { Database } from '@/lib/supabase/database.types'
+
 import { directorInvoiceDescription, directorInvoicePlan } from '@/lib/director-invoice-plan'
 import { revalidatePath } from 'next/cache'
 import { AR_PARENT, resolveArGlCode } from '@/lib/ar-accounts'
@@ -284,6 +286,9 @@ export interface InvoiceLineInput {
   description: string
   amount: number
   categoryCode: string
+  /** The department pool this line's money goes back to (its gl_segment); absent = the invoice's billing mode. The
+   *  Billing Allocator's Pool choice (2026-12-02) — issue and receipt split the invoice per line segment. */
+  segment?: string | null
 }
 
 // ─── Copy an existing invoice into a new DRAFT for the current month ──────────
@@ -494,6 +499,7 @@ export async function createMultiLineInvoice(
     description: l.description.trim(),
     amount: Math.round(Number(l.amount) * 100) / 100,
     category_code: l.categoryCode.trim() || null,
+    ...(l.segment ? { segment: l.segment as Database['public']['Enums']['gl_segment'] } : {}),
   }))
 
   const { error: linesErr } = await supabase.from('invoice_lines').insert(lineRows)

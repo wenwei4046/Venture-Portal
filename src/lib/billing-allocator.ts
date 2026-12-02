@@ -176,3 +176,13 @@ export function allocateExpense(
 export function billedTotal(lines: AllocationLine[]): number {
   return r2(lines.filter((l) => !l.isOwnShare).reduce((s, l) => s + l.amount, 0))
 }
+
+/** The billing mode of one allocator invoice from its lines' pools (2026-12-02 — the Billing Allocator's Pool choice):
+ *  every line one department's pool → that department's mode, as an invoice it billed by hand; a mix, or any line
+ *  Venture's → venture_attribution, each department's lines carrying their own segment so issue and receipt split per
+ *  pool. */
+export function invoiceModeFor(lines: ReadonlyArray<{ segment: string | null; mode: string }>): string {
+  const first = lines[0]
+  if (!first || !first.segment) return 'venture_attribution'
+  return lines.every((l) => l.segment === first.segment) ? first.mode : 'venture_attribution'
+}

@@ -23,6 +23,7 @@ const DATA: AllocatorData = {
   ],
   companySettings: [],
   departments: [{ id: 'dept:mkt', label: 'Marketing (dept)' }],
+  pools: [{ id: 'd-hr', label: 'HR pool' }, { id: 'd-fin', label: 'Finance pool' }],
   staff: [
     { id: 's1', name: 'A', status: 'active', department: '', createdAt: '', splits: [{ targetId: 'co-2990', label: '2990', pct: 100 }] },
     { id: 's2', name: 'B', status: 'active', department: '', createdAt: '', splits: [{ targetId: 'co-car', label: 'CAR', pct: 50 }, { targetId: null, label: 'HOUZS Venture (own)', pct: 50 }] },
@@ -107,10 +108,24 @@ describe('+ New allocation', () => {
       period: '2026-09',
       hcMode: 'current',
       hcPeriod: undefined,
-      expenses: [{ description: 'Office Rental', amount: 700, method: 'headcount', categoryId: 'cat-rent', percentSplits: undefined, customSplits: undefined }],
+      expenses: [{ description: 'Office Rental', amount: 700, method: 'headcount', categoryId: 'cat-rent', poolDepartmentId: null, percentSplits: undefined, customSplits: undefined }],
     })
     expect(onSaved).toHaveBeenCalledWith('ALC-202609-008 saved — appears in Records')
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('Pool picks where the money goes back — Venture pool by default, or a department pool', async () => {
+    mocks.save.mockResolvedValue({ txnNos: ['ALC-202609-009'] })
+    show()
+    const pool = screen.getByLabelText('Pool')
+    expect(pool).toHaveValue('')
+    expect(within(pool).getAllByRole('option').map((o) => o.textContent)).toEqual(['Venture pool', 'HR pool', 'Finance pool'])
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Laptop' } })
+    fireEvent.change(screen.getByLabelText('Amount RM'), { target: { value: '300' } })
+    fireEvent.change(pool, { target: { value: 'd-fin' } })
+    fireEvent.click(save())
+    await flush()
+    expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({ expenses: [expect.objectContaining({ description: 'Laptop', poolDepartmentId: 'd-fin' })] }))
   })
 
   it('says what is missing, and a refusal, and does not close', async () => {
@@ -192,7 +207,7 @@ describe('+ New allocation', () => {
 describe('Correct', () => {
   const TXN: TxnRow = {
     id: 't6', txnNo: 'ALC-202609-006', description: "AI TOOLS-SEP'2026", billedRef: null, locked: false, amount: 2149.2, method: 'percentage',
-    categoryId: 'cat-web', categoryName: 'Website & Software', hcPeriod: null, createdAt: '',
+    categoryId: 'cat-web', categoryName: 'Website & Software', poolDepartmentId: null, poolName: 'Venture pool', hcPeriod: null, createdAt: '',
     details: [
       { companyId: 'co-2990', companyLabel: '2990', detail: '20%', amount: 429.84, isOwnShare: false },
       { companyId: 'co-car', companyLabel: 'CAR', detail: '40%', amount: 859.68, isOwnShare: false },

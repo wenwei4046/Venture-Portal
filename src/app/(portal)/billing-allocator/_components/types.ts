@@ -54,6 +54,10 @@ export interface TxnRow {
   method: string
   categoryId: string | null
   categoryName: string
+  /** The pool its recovery goes back to — a department id, null = Venture pool. */
+  poolDepartmentId: string | null
+  /** That pool as the page writes it: *Venture pool*, *HR pool*. */
+  poolName: string
   hcPeriod: string | null
   /** ISO timestamp — when the allocation was recorded. */
   createdAt: string
@@ -80,6 +84,8 @@ export interface AllocatorData {
   /** All departments, id encoded `dept:<uuid>` — staff-split picker options.
    *  Calc targets only include departments actually present in staff splits. */
   departments: CoOpt[]
+  /** Departments with a pool of their own (plain department ids) — an allocation's "Pool" choice; Venture is the blank. */
+  pools: CoOpt[]
   staff: StaffRow[]
   snapshotPeriods: string[]
   /** Months HR's hr_staff_allocation has data for — drives the import picker. */

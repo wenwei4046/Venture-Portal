@@ -67,6 +67,7 @@ function database() {
       { id: 'co-hk', short_code: 'HK', name: 'Hookka' },
     ],
     departments: [{ id: 'mkt', name: 'Marketing' }],
+    pools: [],
     alloc_categories: [{ id: 'cat-rent', name: 'Rental', coa_code: '7012' }, { id: 'cat-web', name: 'Website & Software', coa_code: '9087' }],
     alloc_txns: TXNS,
     invoices: INVOICES,

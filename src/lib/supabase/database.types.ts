@@ -486,6 +486,7 @@ export type Database = {
           id: string
           method: string
           period_month: string
+          pool_department_id: string | null
           txn_no: string
         }
         Insert: {
@@ -499,6 +500,7 @@ export type Database = {
           id?: string
           method: string
           period_month: string
+          pool_department_id?: string | null
           txn_no: string
         }
         Update: {
@@ -512,6 +514,7 @@ export type Database = {
           id?: string
           method?: string
           period_month?: string
+          pool_department_id?: string | null
           txn_no?: string
         }
         Relationships: [
