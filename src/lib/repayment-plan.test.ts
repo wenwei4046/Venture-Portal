@@ -482,17 +482,20 @@ describe('a fixed-term plan that compounds', () => {
     expect(plan.compound!.owedNow).toBe(50000)
   })
 
-  it('with minimum pay, a month whose interest is paid is not late — its principal still owed and compounding', () => {
+  it('with minimum pay, a month whose interest is paid is still late by what is unpaid of its instalment', () => {
     const plan = buildRepaymentPlan({ terms: terms(), payments: interestOnly, isPrincipal, today: '2026-04-20', dueDay: 5, status: 'active', minPayFromYM: '2026-02' })
+    // The principal left unpaid still compounds.
     expect(plan.rows.slice(0, 3).map((r) => r.interest)).toEqual([2400, 2600, 2800])
-    expect(plan.rows[0]).toMatchObject({ outstanding: 0, remark: 'Interest paid · principal 5,000.00 owed' })
-    expect(plan.rows[0].late).toBeUndefined()
-    expect(plan.rows[1]).toMatchObject({ outstanding: 0, remark: 'Interest paid · principal 10,000.00 owed' })
-    // April's 1,000 is short of the 2,400: late, by all of the instalment still unpaid (2026-12-02 — 做法 1), its
-    // principal and its interest with the compounding on it (the 5,800 in went to February's and March's first).
-    expect(plan.rows[2].late).toBe(true)
-    expect(plan.rows[2].outstanding).toBe(7800)
-    expect(plan.overdue).toBe(7800)
+    // 2026-12-02 — the user ("要，算进去"): a month whose interest came in is late by what is unpaid of it; the 5,800
+    // in clears the oldest instalment first (7,400 asked, 1,600 short), then nothing reaches March's or April's.
+    expect(plan.rows[0]).toMatchObject({ outstanding: 1600, tone: 'danger', remark: 'Interest paid · short 1,600.00 · 74 days' })
+    expect(plan.rows[0].late).toBe(true)
+    expect(plan.rows[1]).toMatchObject({ outstanding: 7600, remark: 'Interest paid · short 7,600.00 · 46 days' })
+    // April's 1,000 is short of the 2,400: late, by all of the instalment still unpaid.
+    expect(plan.rows[2]).toMatchObject({ outstanding: 7800, remark: 'Overdue 15 days' })
+    // Everything due and unpaid: 15,000 principal and the 2,000 of interest not paid.
+    expect(plan.overdue).toBe(17000)
+    expect(plan.compound!.owedNow).toBe(plan.overdue + 45000)
   })
 
   // 2026-12-02 — the user (LO#13, 9,000 · 4% · 60 · minimum pay, nothing paid): overdue is every instalment past its
