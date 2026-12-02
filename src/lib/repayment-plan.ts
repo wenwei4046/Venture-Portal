@@ -802,7 +802,10 @@ function termCompoundPlan(
       r.remark = `Interest paid · principal ${figure(c.pOwed)} owed`
       return
     }
-    r.outstanding = c.met === false ? r2(Math.max(0, c.flat - c.window)) : unpaid
+    // A month short of its minimum pay is late by all of the instalment still unpaid — its principal, its interest and
+    // the compounding on it (2026-12-02, the user: "overdue 包括compound interest的，而不是单单due的" · 做法 1), not
+    // only what is short of its flat interest.
+    r.outstanding = unpaid
     if (c.due < today) {
       r.tone = 'danger'
       r.remark = got > EPS ? `Part paid ${figure(got)} · short ${figure(unpaid)} · ${dayjs(today).diff(dayjs(c.due), 'day')} days` : overdue(today, c.due)

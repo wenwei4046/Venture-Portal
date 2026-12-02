@@ -488,9 +488,25 @@ describe('a fixed-term plan that compounds', () => {
     expect(plan.rows[0]).toMatchObject({ outstanding: 0, remark: 'Interest paid · principal 5,000.00 owed' })
     expect(plan.rows[0].late).toBeUndefined()
     expect(plan.rows[1]).toMatchObject({ outstanding: 0, remark: 'Interest paid · principal 10,000.00 owed' })
-    // April's 1,000 is short of the 2,400: late, by what is unpaid of the month's interest.
+    // April's 1,000 is short of the 2,400: late, by all of the instalment still unpaid (2026-12-02 — 做法 1), its
+    // principal and its interest with the compounding on it (the 5,800 in went to February's and March's first).
     expect(plan.rows[2].late).toBe(true)
-    expect(plan.overdue).toBe(1400)
+    expect(plan.rows[2].outstanding).toBe(7800)
+    expect(plan.overdue).toBe(7800)
+  })
+
+  // 2026-12-02 — the user (LO#13, 9,000 · 4% · 60 · minimum pay, nothing paid): overdue is every instalment past its
+  // day, principal, interest and the compounding on it — "overdue 包括compound interest的，而不是单单due的".
+  it('with minimum pay and nothing paid, overdue is every past instalment in full', () => {
+    const lo13: PositionTerms = { principal: 9000, startYM: '2026-02', firstDueYM: '2026-03', current: { rate: 0.04, months: 60, compounding: true, effectiveFrom: null }, history: [] }
+    const plan = buildRepaymentPlan({ terms: lo13, payments: [], isPrincipal, today: '2026-12-02', dueDay: 26, status: 'active', minPayFromYM: '2026-03' })
+    expect(plan.rows.slice(0, 2).map((r) => r.installment)).toEqual([510, 530.4])
+    expect(plan.overdue).toBe(5397.23)
+    expect(plan.rows[8]).toMatchObject({ ym: '2026-11', outstanding: 697.97 })
+    // December's has not fallen due: not late, and nothing compounds on it yet.
+    expect(plan.rows[9]).toMatchObject({ ym: '2026-12', installment: 510 })
+    expect(plan.rows[9].late).toBeUndefined()
+    expect(plan.compound!.owedNow).toBe(13047.23)
   })
 
   // The user: "就让他先clear 之前的installment" — money paid after a day clears the oldest instalment still unpaid, and
