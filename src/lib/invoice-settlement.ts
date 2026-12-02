@@ -223,3 +223,20 @@ export function lineAttributions(
     amount: cents.get(seg)! / 100,
   }))
 }
+
+/** A receipt's share of each department's lines (2026-12-02 — the user: "invoice laptop 自动放去finance pool"): an
+ *  invoice whose lines carry departments of their own (a laptop line Finance's among Venture's water and software)
+ *  settles each department's pool by its lines; a part payment takes each its share of what came in, in cents, the
+ *  last group the remainder so the shares sum to the receipt. */
+export function receiptShares(groups: SegmentAttribution[], invoiceTotal: number, received: number): SegmentAttribution[] {
+  const totalCents = Math.round(invoiceTotal * 100)
+  const inCents = Math.round(received * 100)
+  if (groups.length === 0 || totalCents <= 0) return []
+  if (inCents >= totalCents) return groups.map((g) => ({ ...g }))
+  let left = inCents
+  return groups.map((g, i) => {
+    const share = i === groups.length - 1 ? left : Math.round((Math.round(g.amount * 100) * inCents) / totalCents)
+    left -= share
+    return { ...g, amount: share / 100 }
+  })
+}

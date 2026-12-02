@@ -12,7 +12,7 @@ import { assertPeriodOpen } from '@/lib/period-lock'
 import { officeTime, officeToday } from '@/lib/office-time'
 import { postJournalEntry } from '@/lib/journal'
 import { adjustPool } from '@/lib/voucher-paid-helpers'
-import { validateConsolidation, poolAttributions, segmentForBillingMode, lineAttributions } from '@/lib/invoice-settlement'
+import { validateConsolidation, poolAttributions, segmentForBillingMode, lineAttributions, receiptShares, type SegmentAttribution } from '@/lib/invoice-settlement'
 import { deptNameToSegment, fallbackRevenueGlCode, invoiceJeDate } from '@/lib/billing'
 import { payerExpenseSplits, type NatureSplit } from '@/lib/inter-billing-nature'
 import { INVOICE_BILLING_MODE_TO_POOL } from '@/lib/cfo-reports'
@@ -1598,23 +1598,33 @@ export async function settleInvoicesConsolidated(payload: {
     throw new Error(`Receipt ${voucherNo} created but bank balance update failed: ${bumpErr.message}`)
   }
 
-  // Consolidated payroll invoices route PER LINE (each line's gl_segment), not
-  // by the invoice-level billing_mode. Fetch their lines so both the pool credit
-  // and the GL split below can expand them per department.
-  const consolidatedIds = invoices
-    .filter((i) => i.billing_mode === 'payroll_consolidated')
-    .map((i) => i.id)
+  // Invoices route PER LINE where their lines carry departments: a consolidated
+  // payroll invoice always, and any other invoice with a line of its own
+  // department (2026-12-02 — the user: "invoice laptop 自动放去finance pool":
+  // Finance's laptop line among Venture's water and software). Fetch every
+  // invoice's lines so both the pool credit and the GL split below can expand
+  // them per department; a part payment takes each department its share.
   const linesByInvoice = new Map<string, Array<{ amount: number; segment: string | null }>>()
-  if (consolidatedIds.length > 0) {
+  {
     const { data: cLines } = await supabase
       .from('invoice_lines')
       .select('invoice_id, amount, segment')
-      .in('invoice_id', consolidatedIds)
+      .in('invoice_id', invoices.map((i) => i.id))
     for (const ln of cLines ?? []) {
       const arr = linesByInvoice.get(ln.invoice_id as string) ?? []
       arr.push({ amount: Number(ln.amount), segment: (ln.segment as string | null) ?? null })
       linesByInvoice.set(ln.invoice_id as string, arr)
     }
+  }
+  // An invoice's department groups for what THIS receipt collects — null when it
+  // settles to one pool by its billing_mode.
+  const lineGroupsFor = (i: (typeof invoices)[number]): SegmentAttribution[] | null => {
+    const lines = linesByInvoice.get(i.id) ?? []
+    if (i.billing_mode === 'payroll_consolidated') return lineAttributions(lines, i.billing_mode)
+    if (!lines.some((l) => l.segment)) return null
+    const groups = lineAttributions(lines, i.billing_mode)
+    if (groups.length < 2) return null
+    return receiptShares(groups, Number(i.total_amount), collectFor(i.id)).filter((g) => g.amount > 0)
   }
 
   // Pool credit — attribute EACH invoice to its OWN dept pool. A consolidated
@@ -1623,9 +1633,10 @@ export async function settleInvoicesConsolidated(payload: {
   // per invoice billing_mode for single-mode invoices) — NEVER lumped under one
   // pool. (Earlier bug: everything went to venture_pool / "Office".)
   const attributions = invoices.flatMap((i) => {
-    if (i.billing_mode === 'payroll_consolidated') {
+    const groups = lineGroupsFor(i)
+    if (groups) {
       const invNo = i.invoice_no ?? i.id.slice(0, 8)
-      return lineAttributions(linesByInvoice.get(i.id) ?? [], i.billing_mode).map((g) => ({
+      return groups.map((g) => ({
         pool: g.pool,
         amount: g.amount,
         invoiceNo: `${invNo} (${g.segment})`,
@@ -1653,12 +1664,13 @@ export async function settleInvoicesConsolidated(payload: {
 
   // GL: Dr Bank / Cr 3030, SPLIT per department segment so the GL-derived
   // Venture figure (corporate+treasury bank) doesn't absorb dept settlements.
-  // Group by segment: consolidated invoices split per line-segment; others by
-  // segmentForBillingMode(billing_mode). One JE per segment.
+  // Group by segment: invoices with department lines split per line-segment;
+  // others by segmentForBillingMode(billing_mode). One JE per segment.
   const bySegment = new Map<string, number>()
   for (const inv of invoices) {
-    if (inv.billing_mode === 'payroll_consolidated') {
-      for (const g of lineAttributions(linesByInvoice.get(inv.id) ?? [], inv.billing_mode)) {
+    const groups = lineGroupsFor(inv)
+    if (groups) {
+      for (const g of groups) {
         bySegment.set(g.segment, Math.round(((bySegment.get(g.segment) ?? 0) + g.amount) * 100) / 100)
       }
     } else {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { payeeKey, validateConsolidation, poolAttributions, segmentForBillingMode, segmentToPoolKey, lineAttributions, type SettleableInvoice } from './invoice-settlement'
+import { payeeKey, validateConsolidation, poolAttributions, segmentForBillingMode, segmentToPoolKey, lineAttributions, receiptShares, type SettleableInvoice } from './invoice-settlement'
 
 function inv(over: Partial<SettleableInvoice>): SettleableInvoice {
   return {
@@ -286,5 +286,27 @@ describe('lineAttributions', () => {
     const groups = lineAttributions(lines, 'marketing_project')
     expect(groups).toHaveLength(1)
     expect(groups[0]).toEqual({ segment: 'marketing', pool: 'dept_pool_marketing', amount: 2879.07 })
+  })
+})
+
+describe('receiptShares', () => {
+  const groups = [
+    { segment: 'corporate', pool: 'venture_pool', amount: 500.91 },
+    { segment: 'finance', pool: 'dept_pool_finance', amount: 300 },
+  ]
+  it('a receipt in full settles each department by its lines', () => {
+    expect(receiptShares(groups, 800.91, 800.91)).toEqual(groups)
+  })
+  it('a part payment takes each its share, summing to the receipt', () => {
+    const s = receiptShares(groups, 800.91, 400)
+    expect(s.map((g) => g.amount)).toEqual([250.17, 149.83])
+    expect(Math.round(s.reduce((t, g) => t + g.amount, 0) * 100)).toBe(40000)
+  })
+  it('a laptop line marked Finance among Venture lines is its own group', () => {
+    const g = lineAttributions(
+      [{ amount: 190.89, segment: null }, { amount: 300, segment: 'finance' }, { amount: 134.53, segment: null }],
+      'venture_attribution',
+    )
+    expect(g.map((x) => [x.segment, x.amount])).toEqual([['corporate', 325.42], ['finance', 300]])
   })
 })
