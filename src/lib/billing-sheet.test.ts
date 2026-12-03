@@ -107,6 +107,27 @@ describe('payrollBillingLines', () => {
     expect(rows.map((r) => r.key)).toEqual(['hr', 'finance', 'director_office', 'director', 'marketing'])
   })
 
+  // 2026-12-03: a department provisioned later (Lead Department, and any after it) has a line of its own.
+  it('lists the provisioned departments after the fixed ones, by their segment and billing mode', () => {
+    const rows = payrollBillingLines({
+      fromPayroll: { hr: 100, lead_department: 4252.15 },
+      extra: [
+        { key: 'it', label: 'IT', mode: 'it_attribution' }, // already a fixed one
+        { key: 'lead_department', label: 'Lead Department', mode: 'lead_department_attribution' },
+        { key: 'sales_department', label: 'Sales Department', mode: 'sales_department_attribution' }, // nothing yet
+      ],
+      invoices: [inv('c1', 'issued', 2226.08, 'payroll_consolidated'), inv('a1', 'issued', 500, 'lead_department_attribution')],
+      lines: [
+        { invoice_id: 'c1', amount: 100, segment: 'hr' },
+        { invoice_id: 'c1', amount: 2126.08, segment: 'lead_department' },
+      ],
+    })
+    expect(rows).toEqual([
+      { key: 'hr', label: 'HR', required: 100, billed: 100, invoices: 1 },
+      { key: 'lead_department', label: 'Lead Department', required: 4252.15, billed: 2626.08, invoices: 2 },
+    ])
+  })
+
   it('sums the line in words, whole ringgit, a tick where it matches', () => {
     expect(payrollBasisSummary([
       { key: 'hr', label: 'HR', required: 5797.05, billed: 4057.35, invoices: 3 },

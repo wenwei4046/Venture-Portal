@@ -5,7 +5,7 @@ import { formatMoneyBare } from '@/lib/utils'
 import { directorBillingTarget } from '@/lib/billing'
 import { payrollBasisSummary, payrollBillingLines } from '@/lib/billing-sheet'
 import type { AccountType } from '@/lib/coa'
-import { extraBillingModeOptions, primedRegistryRows } from '@/lib/dept-registry'
+import { extraBillingModeOptions, extraFullDepts, primedRegistryRows } from '@/lib/dept-registry'
 import { loadDepartmentMode } from '@/lib/department-mode-server'
 import { fetchAllRowsAsWritten, fetchByKeys } from '@/lib/paginate'
 import { startRead } from '@/lib/start-read'
@@ -88,7 +88,7 @@ export async function loadInvoiceHub(supabase: Client, period: string): Promise<
         .gte('created_at', periodStart)
         .lte('created_at', periodEnd)
         .order('created_at', { ascending: false }),
-      supabase.from('departments').select('id, name, is_internal, segment_key').order('name'),
+      supabase.from('departments').select('id, name, is_internal, segment_key, billing_mode_key').order('name'),
       // Every active account, by code (user 2026-09-28: "这个太乱了，应该顺序").
       supabase.from('chart_of_accounts').select('code, name, type, parent_code').eq('is_active', true).order('code'),
       supabase.from('bank_accounts').select('id, bank_name, account_number, is_primary').eq('status', 'active').order('is_primary', { ascending: false }),
@@ -109,6 +109,10 @@ export async function loadInvoiceHub(supabase: Client, period: string): Promise<
         .maybeSingle(),
       // Payroll moved between departments (2026-11-03): what each receiver took in — part of what it must bill.
       supabase.rpc('get_payroll_moves_summary', { p_period_month: period }),
+      // The payroll of the departments provisioned after the run's columns were drawn (bucket "other", 2026-12-03):
+      // the run keeps one lump for all of them, so each one's cost is its people's in the month's standing batches.
+      // (Not in the generated types yet.)
+      supabase.rpc('payroll_other_cost_by_segment' as never, { p_period_month: period } as never),
     ]),
   )
   // Finance's cost-center / centralized switch, begun with the page's reads. It never throws.
@@ -186,16 +190,18 @@ export async function loadInvoiceHub(supabase: Client, period: string): Promise<
     { data: allocRows, error: allocError },
     { data: directorSubmission },
     { data: movesSummary, error: movesError },
+    { data: otherPayrollRows, error: otherPayrollError },
   ] = await firstReads
   if (allocError) console.error('get_staff_billing_allocation failed:', allocError.message)
   if (movesError) console.error('get_payroll_moves_summary failed:', movesError.message)
+  if (otherPayrollError) console.error('payroll_other_cost_by_segment failed:', otherPayrollError.message)
   if (marketingError) console.error('mkt_bill_import_preview failed:', marketingError.message)
   const marketing = (marketingError ? null : marketingLinesFromRow(marketingRaw)) ?? NO_MARKETING(period)
 
   // ── The context every invoice is read against ──
   const companyRows = (companies ?? []) as Array<{ id: string; name: string; short_code: string | null; is_active: boolean | null }>
   const companyMap = new Map(companyRows.map((c) => [c.id, { name: c.name, code: c.short_code }]))
-  const departmentRows = (departments ?? []) as Array<{ id: string; name: string; is_internal: boolean | null; segment_key?: string | null }>
+  const departmentRows = (departments ?? []) as Array<{ id: string; name: string; is_internal: boolean | null; segment_key?: string | null; billing_mode_key?: string | null }>
   const departmentMap = new Map(departmentRows.map((d) => [d.id, d.name]))
   const accountRows = (accounts ?? []) as Array<{ code: string; name: string; type: string; parent_code: string | null }>
   const accountName = new Map(accountRows.map((a) => [a.code, a.name]))
@@ -301,9 +307,20 @@ export async function loadInvoiceHub(supabase: Client, period: string): Promise<
     const seg = segmentOfDept.get(m.department_id)
     if (seg) movedIn[seg] = r2((movedIn[seg] ?? 0) + Number(m.moved_in))
   }
+  // The provisioned departments beyond the fixed ones (Lead Department, and any added later), each by its segment.
+  // Read off the page's own departments, not the server's registry, so one provisioned a minute ago is already here.
+  const extraDepts = extraFullDepts(
+    departmentRows.map((d) => ({ id: d.id, name: d.name, segmentKey: d.segment_key ?? null, poolGlCode: null, billingModeKey: d.billing_mode_key ?? null, isInternal: !!d.is_internal })),
+  ).map((d) => ({ key: d.segmentKey as string, label: d.name, mode: d.billingModeKey as string }))
+  const otherPayroll: Record<string, number> = {}
+  for (const l of (otherPayrollRows ?? []) as Array<{ segment_key: string | null; ctc: number | string | null }>) {
+    if (l.segment_key) otherPayroll[l.segment_key] = r2((otherPayroll[l.segment_key] ?? 0) + Number(l.ctc ?? 0))
+  }
   const basisLines = payrollBillingLines({
     movedIn,
+    extra: extraDepts,
     fromPayroll: {
+      ...Object.fromEntries(Object.entries(otherPayroll).map(([k, v]) => [k, fromRun(v)])),
       hr: fromRun(run?.hr_opex_total),
       finance: fromRun(run?.finance_opex_total),
       director_office: fromRun(run?.director_office_total),

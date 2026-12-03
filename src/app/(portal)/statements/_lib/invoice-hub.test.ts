@@ -56,7 +56,7 @@ const MARKETING = {
   typed: [],
 }
 
-function database(tables: Record<string, Row[]> = {}, movesSummary: Row[] = []) {
+function database(tables: Record<string, Row[]> = {}, movesSummary: Row[] = [], otherCost: Row[] = []) {
   const data: Record<string, Row[]> = {
     invoices: [...INVOICES, ...OTHER],
     invoice_lines: LINES,
@@ -138,6 +138,9 @@ function database(tables: Record<string, Row[]> = {}, movesSummary: Row[] = []) 
     if (fn === 'get_payroll_moves_summary') {
       const summary = { data: movesSummary, error: null }
       return { then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => Promise.resolve(summary).then(resolve, reject) }
+    }
+    if (fn === 'payroll_other_cost_by_segment') {
+      return { then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => Promise.resolve({ data: otherCost, error: null }).then(resolve, reject) }
     }
     if (fn === 'mkt_bill_import_preview') {
       return { then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => Promise.resolve({ data: MARKETING, error: null }).then(resolve, reject) }
@@ -240,6 +243,22 @@ describe('Invoice’s hub, read', () => {
     ])
     const hub = await loadInvoiceHub(client, PERIOD)
     expect(hub.basis.lines[0]).toEqual({ key: 'hr', label: 'HR', value: '1,352.45 / 8,797.05' })
+  })
+
+  // 2026-12-03: Lead Department, provisioned after the run's columns, lands in the run as one "other" lump. Its own
+  // cost is its people's in the month's standing batches (payroll_other_cost_by_segment).
+  it('lists a department provisioned later with its own payroll and billing, the fixed ones as they were', async () => {
+    const { client } = database({
+      departments: [
+        { id: 'd-it', name: 'IT', is_internal: false, segment_key: 'it', billing_mode_key: 'it_attribution' },
+        { id: 'd-lead', name: 'Lead Department', is_internal: false, segment_key: 'lead_department', billing_mode_key: 'lead_department_attribution' },
+      ],
+      invoice_lines: [...LINES, { id: 'l7', invoice_id: 'c1', line_no: 5, description: 'Lead', amount: 2126.08, category_code: '5050', segment: 'lead_department' }],
+    }, [], [{ segment_key: 'lead_department', ctc: 4252.15 }])
+    const hub = await loadInvoiceHub(client, PERIOD)
+    expect(hub.basis.lines).toContainEqual({ key: 'lead_department', label: 'Lead Department', value: '2,126.08 / 4,252.15' })
+    expect(hub.basis.lines.filter((l) => l.key === 'it')).toHaveLength(1)
+    expect(hub.basis.summary).toContain('Lead Department 2,126 / 4,252')
   })
 
   it('says "Director salary · pending" while the director submission has not come in', async () => {
