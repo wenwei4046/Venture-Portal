@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildStaffMatcher, normaliseInfotechCode, normaliseName } from './staff-match'
+import { buildStaffMatcher, normaliseInfotechCode, normaliseName, payableInPeriod } from './staff-match'
 
 const roster = [
   { id: 'tammy', employee_name: 'TAMMY KHOO KHIM LING', infotech_code: 'HV022' },
@@ -91,5 +91,21 @@ describe('normalisers', () => {
     expect(normaliseInfotechCode('   ')).toBeNull()
     expect(normaliseInfotechCode(null)).toBeNull()
     expect(normaliseInfotechCode(undefined)).toBeNull()
+  })
+})
+
+describe('payableInPeriod — who the payroll import may pay', () => {
+  it('pays everybody active', () => {
+    expect(payableInPeriod({ status: 'active', resignation_date: null }, '2026-11-01')).toBe(true)
+  })
+
+  it('pays somebody who resigned inside the month (2 Nov)', () => {
+    expect(payableInPeriod({ status: 'inactive', resignation_date: '2026-11-02' }, '2026-11-01')).toBe(true)
+    expect(payableInPeriod({ status: 'inactive', resignation_date: '2026-11-01' }, '2026-11-01')).toBe(true)
+  })
+
+  it('does not pay somebody who left before the month, or inactive with no date', () => {
+    expect(payableInPeriod({ status: 'inactive', resignation_date: '2026-10-31' }, '2026-11-01')).toBe(false)
+    expect(payableInPeriod({ status: 'inactive', resignation_date: null }, '2026-11-01')).toBe(false)
   })
 })

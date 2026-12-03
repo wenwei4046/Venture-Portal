@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireActionOn, requirePermission } from '@/lib/auth'
 import { assertPeriodOpen } from '@/lib/period-lock'
 import { noPayToUnpaidDays, type InfotechRow } from '@/lib/import/infotech-payroll'
-import { buildStaffMatcher, type StaffMatchedBy } from '@/lib/import/staff-match'
+import { buildStaffMatcher, payableInPeriod, type StaffMatchedBy } from '@/lib/import/staff-match'
 
 export interface PreviewResult {
   /** Matched staff whose period row will be overwritten with the file's figures. */
@@ -59,8 +59,7 @@ export async function previewInfotechImport(
   const [{ data: staffList, error: staffError }, { data: payroll, error: payrollError }] = await Promise.all([
     supabase
       .from('hr_staff_costs')
-      .select('id, employee_name, infotech_code, departments(payroll_source)')
-      .eq('status', 'active'),
+      .select('id, employee_name, infotech_code, status, resignation_date, departments(payroll_source)'),
     supabase
       .from('hr_monthly_payroll')
       .select('id, staff_id, status, source, attendance_figures')
@@ -68,7 +67,8 @@ export async function previewInfotechImport(
   ])
   if (staffError || payrollError) throw new Error(`Could not check import: ${staffError?.message ?? payrollError?.message}`)
 
-  const staff = staffList ?? []
+  // Active people, and whoever resigned this month or later — their last days are owed.
+  const staff = (staffList ?? []).filter(s => payableInPeriod(s, period))
   const payrollByStaff = new Map((payroll ?? []).map(p => [p.staff_id, p]))
   const match = buildStaffMatcher(staff)
 
