@@ -186,7 +186,9 @@ const SEGMENT_LABEL: Record<string, string> = {
 }
 
 /** A segment as an accrual JV names it: "Venture Office Salary - Dec'27 · batch #1". */
-export const segmentLabel = (segment: string): string => SEGMENT_LABEL[segment] ?? segment
+// A department added later (Lead Department, 2026-12-03) is named from its key: lead_department → Lead Department.
+export const segmentLabel = (segment: string): string =>
+  SEGMENT_LABEL[segment] ?? segment.split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ')
 
 export interface AccrualPostResult {
   posted: string[]

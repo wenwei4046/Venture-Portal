@@ -19,8 +19,9 @@ describe('segmentLabel', () => {
     ])
   })
 
-  it('keeps a segment it does not know as it is', () => {
-    expect(segmentLabel('treasury')).toBe('treasury')
+  it('names a department added later from its key', () => {
+    expect(segmentLabel('lead_department')).toBe('Lead Department')
+    expect(segmentLabel('treasury')).toBe('Treasury')
   })
 })
 
