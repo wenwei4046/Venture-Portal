@@ -314,7 +314,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'get_payroll_funding_paid', 'get_staff_billing_allocation', 'get_staff_own_share_allocation', 'get_submitted_hr_summary',
   // Payroll cost moved to another department (mig 20261103200000): the moves' lines, and what each receiver bills on —
   // Billing or HR Costing · View, as the billing allocation.
-  'get_staff_dept_moves_allocation', 'get_payroll_moves_summary',
+  'get_staff_dept_moves_allocation', 'get_payroll_moves_summary', 'payroll_other_cost_by_segment',
   'hr_dashboard_summary', 'log_data_access', 'lookup_pcb', 'mark_journal_entry_reversed', 'member_admin_brand_weeks',
   'member_admin_claim_settings', 'member_admin_save_claim_settings',
   // People › Member services › Food claim (mig 20261013150000): member_is_manager, and the save member.manage too.

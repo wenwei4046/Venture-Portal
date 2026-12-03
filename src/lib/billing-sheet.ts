@@ -96,8 +96,23 @@ const SEGMENTS: Array<{ key: string; label: string; mode: string }> = [
   { key: 'marketing', label: 'Marketing', mode: 'marketing_project' },
 ]
 
+/** A department beyond the fixed ones above, as the basis lists it: its segment, name and billing mode. */
+export interface ExtraBasisDepartment {
+  key: string
+  label: string
+  mode: string
+}
+
+/** The fixed departments, then every provisioned one not already among them (2026-12-03: Lead Department's payroll
+ *  went to Finance and the basis never showed it). */
+function basisSegments(extra: ReadonlyArray<ExtraBasisDepartment>) {
+  return [...SEGMENTS, ...extra.filter((e) => !SEGMENTS.some((s) => s.key === e.key || s.mode === e.mode))]
+}
+
 export function payrollBillingLines(args: {
   fromPayroll: Record<string, number>
+  /** The provisioned departments beyond the fixed ones, keyed by their segment. */
+  extra?: ReadonlyArray<ExtraBasisDepartment>
   /** Payroll moved INTO each department from another's (2026-11-03, method
    *  B), by segment: the receiver must bill it too. The sender's side needs
    *  nothing — its internal invoice's lines are on its segment, so billed. */
@@ -107,7 +122,7 @@ export function payrollBillingLines(args: {
 }): PayrollBillingLine[] {
   const live = new Map(args.invoices.filter((i) => i.status !== 'voided').map((i) => [i.id, i]))
   const out: PayrollBillingLine[] = []
-  for (const seg of SEGMENTS) {
+  for (const seg of basisSegments(args.extra ?? [])) {
     const required = r2((args.fromPayroll[seg.key] ?? 0) + (args.movedIn?.[seg.key] ?? 0))
     let billed = 0
     const ids = new Set<string>()
