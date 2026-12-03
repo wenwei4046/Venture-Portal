@@ -6038,6 +6038,7 @@ export type Database = {
           hr_total: number
           id: string
           it_total: number
+          other_total: number
           legacy: boolean
           marketing_total: number
           people: number
@@ -6065,6 +6066,7 @@ export type Database = {
           hr_total?: number
           id?: string
           it_total?: number
+          other_total?: number
           legacy?: boolean
           marketing_total?: number
           people?: number
@@ -6091,6 +6093,7 @@ export type Database = {
           hr_total?: number
           id?: string
           it_total?: number
+          other_total?: number
           legacy?: boolean
           marketing_total?: number
           people?: number
@@ -6254,6 +6257,7 @@ export type Database = {
           hr_opex_total: number
           id: string
           it_opex_total: number
+          other_opex_total: number
           marketing_opex_total: number
           revenue_opex_total: number
           paid_at: string | null
@@ -6277,6 +6281,7 @@ export type Database = {
           hr_opex_total?: number
           id?: string
           it_opex_total?: number
+          other_opex_total?: number
           marketing_opex_total?: number
           revenue_opex_total?: number
           paid_at?: string | null
@@ -6300,6 +6305,7 @@ export type Database = {
           hr_opex_total?: number
           id?: string
           it_opex_total?: number
+          other_opex_total?: number
           marketing_opex_total?: number
           revenue_opex_total?: number
           paid_at?: string | null
