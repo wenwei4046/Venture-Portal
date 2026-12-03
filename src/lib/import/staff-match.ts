@@ -57,10 +57,26 @@ export interface FileRowIdentity {
 }
 
 /**
+ * Who the payroll import may pay for `period` (YYYY-MM-01): everybody active,
+ * and somebody who left ON OR AFTER the month's first day — their last days
+ * are still owed (2026-12-03: somebody who resigned 2 Nov was inactive, and
+ * their two days of November could not be imported). Somebody who left before
+ * the month, or is inactive with no resignation date, is not.
+ */
+export function payableInPeriod(
+  staff: { status: string | null; resignation_date: string | null },
+  period: string,
+): boolean {
+  if (staff.status === 'active') return true
+  const monthStart = period.slice(0, 7) + '-01'
+  return !!staff.resignation_date && staff.resignation_date >= monthStart
+}
+
+/**
  * Builds the matcher once for a roster, then answers per file row. The
- * roster passed in decides the scope — the payroll import passes active
- * people only, the employee list everybody, since somebody who left may be
- * back on it.
+ * roster passed in decides the scope — the payroll import passes the people
+ * payable that month (`payableInPeriod`), the employee list everybody, since
+ * somebody who left may be back on it.
  */
 export function buildStaffMatcher<T extends MatchableStaff>(
   staff: readonly T[],
