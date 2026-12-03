@@ -526,6 +526,27 @@ try {
   check((await one('SELECT payment_requests_attach_pv($1, $2, $3::jsonb)', [[mixed.id], PV4, JSON.stringify([{ share: dreamShare, billBack: false }])])).invoices, [],
     'answered for the company alone')
 
+  // ── A bill back takes the mode of the pool that paid (mig 20261203071700 — the user: "好，改") ──
+  await as(null, null)
+  const PV5 = id(56), PV6 = id(57)
+  await q(`ALTER TYPE billing_mode ADD VALUE IF NOT EXISTS 'venture_attribution'`)
+  await q(`INSERT INTO payment_vouchers VALUES ($1, 'HV-PV-202612-0001', 'draft', 'debit'), ($2, 'HV-PV-202612-0002', 'draft', 'debit')`, [PV5, PV6])
+  await q(`INSERT INTO payment_voucher_sources (voucher_id, pool, account_code, amount) VALUES
+    ($1, 'dept_pool_marketing', '9095', 60), ($2, 'venture_pool', '9095', 60)`, [PV5, PV6])
+  const poolSql = await migrationText('20261203071700_bill_back_mode_follows_pool')
+  await db.exec(poolSql)
+  await db.exec(poolSql)
+  const billBackMode = async (pv) => {
+    const r = await bearSave(hundred, [{ party: 'company', companyId: DREAM, amount: '20' }])
+    const shareId = r.shares[0].id
+    await as(FIN)
+    const out = await one('SELECT payment_requests_attach_pv($1, $2, $3::jsonb)', [[r.id], pv, JSON.stringify([{ share: shareId, billBack: true, category: '9095' }])])
+    await as(null, null)
+    return one('SELECT billing_mode::text FROM invoices WHERE id = $1', [out.invoices[0].invoiceId])
+  }
+  check(await billBackMode(PV5), 'marketing_project', 'HR’s claim paid from Marketing’s pool: billed back in Marketing’s mode, not the requester’s')
+  check(await billBackMode(PV6), 'venture_attribution', 'paid from the Venture pool: billed back as Venture')
+
   async function expectShares(items, shares, pattern, what) {
     const file = await upload(LI, 'Receipt.pdf')
     await as(LI)
