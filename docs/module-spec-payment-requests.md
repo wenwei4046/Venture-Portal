@@ -71,7 +71,7 @@ Tables with RLS on and **no policy, no client grants** — every read and write 
   Department view's and Marketing's `my_claims` relabelled **Claim** (route `/claims`); a *Claim* row in HR's and
   Finance's sidebars on the same tab; *Claim & approve* (PR ③) a tab of its own at reach `dept`.
 - Bill back (Finance's session, at Create PV): `createMultiLineInvoice` — a company: `billable_to_type 'subsidiary'`;
-  a department: `'dept_pool'` + `billable_to_department_id`; both `billing_mode` = the requester's department's mode
+  a department: `'dept_pool'` + `billable_to_department_id`; both `billing_mode` = the mode of the pool that paid (the voucher line of its category; Venture pool → venture_attribution; else the requester's department's — since mig 20261203071700)
   (its pool gets the money back on settlement), lines without `segment`, category = the PV line's expense account
   (the house's contra-expense precedent, e.g. Notion's third → Cr 9087). Status stays **draft**.
 
@@ -186,7 +186,7 @@ the bells' kinds and taps are one change. The Claim page shows a rejected reques
 - *Bill back is drafted in the same database step that ties the requests to the PV* (`payment_requests_attach_pv`), not
   by `createMultiLineInvoice` from the app: a refusal (a closed month, Invoice · Create missing, a share with no
   category) leaves nothing tied and nothing drafted, and Create PV voids the draft voucher it made. The invoice is what
-  `createMultiLineInvoice` would make — draft, the requester's department's mode, the company (`subsidiary`) or the
+  `createMultiLineInvoice` would make — draft, the paying pool's mode (the requester's department's before mig 20261203071700), the company (`subsidiary`) or the
   department (`dept_pool`), one line credited to the account the request's lines carry on this voucher. A drafted
   invoice keeps its share's answer (void it in Invoice to answer again); a voided one counts as none.
 - *Bill back is answered in the Create PV window* (the user, 2026-10-29: "我开pv 时就要确定是不是要开单了"): each split
