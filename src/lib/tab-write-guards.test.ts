@@ -24,6 +24,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   get_staff_dept_moves_allocation: 'a read: the payroll moved between departments, for the internal invoices about to be made',
   get_director_ctc_by_company: 'a read: the directors’ CTC a company, for the director invoices about to be made',
   payroll_month_closed: 'a read: is the payroll month closed',
+  payment_request_headcount: 'a read: a request’s parts by the Billing Allocator’s headcount, for the PV about to be made (its write, payment_requests_attach_pv, asks the page)',
   fa_read: 'a read: the fixed asset classes, register, purchase lines and postings, for the posting about to be worked out',
   revenue_seller_checks: 'a read: the move an answer is about — whom the bill goes to, so the closes are asked first',
   hiring_orphan_files: 'a read: the files no record names, for the sweep after a write',

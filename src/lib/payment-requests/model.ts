@@ -33,6 +33,8 @@ export interface RequestShare {
   amount: number
   /** Typed as a percent of the total (its amount worked out from it), else null. */
   percent: number | null
+  /** A part worked out By headcount: its heads on the Billing Allocator's list, else null. */
+  heads: number | null
   /** A department's share is borne by its pool (`dept_pool_<segment>`, Venture's `venture_pool`) — never billed. */
   pool: string | null
   /** The share is Venture's own (Venture Office). */
@@ -76,6 +78,10 @@ export interface PaymentRequest {
   payeeAccount: string | null
   description: string
   total: number
+  /** Sent By headcount (2026-12-04): Finance splits it by the Billing Allocator's headcount when it makes the PV. */
+  byHeadcount: boolean
+  /** Which headcount split it — 'current' or 'YYYY-MM' — once the PV is made. */
+  hcSource: string | null
   submittedAt: string | null
   createdAt: string
   updatedAt: string
@@ -160,6 +166,8 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
     payeeAccount: str(r.payeeAccount),
     description: str(r.description) ?? '',
     total: n(r.total),
+    byHeadcount: r.byHeadcount === true,
+    hcSource: str(r.hcSource),
     submittedAt: str(r.submittedAt),
     createdAt: str(r.createdAt) ?? '',
     updatedAt: str(r.updatedAt) ?? '',
@@ -184,6 +192,7 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
       companyName: str(s.companyName),
       amount: n(s.amount),
       percent: s.percent == null || s.percent === '' ? null : n(s.percent),
+      heads: s.heads == null || s.heads === '' ? null : n(s.heads),
       pool: str(s.pool),
       venture: s.venture === true,
       billBack: typeof s.billBack === 'boolean' ? s.billBack : null,
@@ -261,6 +270,7 @@ export function payToWords(r: PaymentRequest): string {
 
 /** Which pool pays: the department's, and any split ("Marketing · Dream Crafter RM 100.00"). */
 export function whoPaysWords(r: PaymentRequest): string {
+  if (r.byHeadcount && r.shares.length === 0) return 'By headcount — Finance splits it'
   if (r.shares.length === 0) return r.departmentName
   const own = ownPart(r)
   return [...(own > 0 ? [r.departmentName] : []), ...r.shares.map((s) => `${shareWho(s)} ${rmOf(s.amount)}`)].join(' · ')
@@ -278,7 +288,7 @@ export const ownPart = (r: PaymentRequest): number => Math.round((r.total - r.sh
 
 /** A share's Bill back, as it stands. */
 export function billBackWords(s: RequestShare): string {
-  if (s.party === 'department') return 'No — borne by its pool'
+  if (s.party === 'department' && s.heads == null) return 'No — borne by its pool'
   if (s.invoiceNo && s.invoiceStatus !== 'voided') return `Yes · ${s.invoiceNo} (${s.invoiceStatus === 'draft' ? 'draft' : s.invoiceStatus ?? 'draft'})`
   if (s.billBack === false) return 'No — the department pays it'
   // Answered in the Create PV window, with the voucher.
@@ -449,8 +459,8 @@ export interface DraftShare {
   amount: string
 }
 
-/** Who bears it: the sender's department, another department whole, or split. */
-export type BearChoice = 'own' | 'other' | 'split'
+/** Who bears it: the sender's department, another department whole, split, or by the Billing Allocator's headcount. */
+export type BearChoice = 'own' | 'other' | 'split' | 'headcount'
 
 /** What the window holds. Nothing is chosen until it is picked (the user, 2026-10-27: pre-choose nothing). */
 export interface RequestDraft {
@@ -508,6 +518,7 @@ const wholeShare = (r: PaymentRequest) => {
 }
 
 function bearsOf(r: PaymentRequest): Pick<RequestDraft, 'bears' | 'other' | 'by' | 'shares'> {
+  if (r.byHeadcount) return { bears: 'headcount', other: '', by: null, shares: [] }
   if (r.shares.length === 0) return { bears: r.requestNo || r.items.length > 0 ? 'own' : null, other: '', by: null, shares: [] }
   const whole = wholeShare(r)
   if (whole) return { bears: 'other', other: whole.departmentId ?? '', by: null, shares: [] }
@@ -573,6 +584,8 @@ export interface SavePayload {
   supplier?: { name: string; bank: string; accountNo: string }
   items: Array<{ description: string; amount: string }>
   shares: Array<{ party: 'department' | 'company'; departmentId?: string; companyId?: string; amount: string; percent?: string }>
+  /** Split by the Billing Allocator's headcount — Finance's, when it makes the PV; no shares then. */
+  byHeadcount?: boolean
   files: UploadedFile[]
   removeFiles: string[]
 }
@@ -606,6 +619,7 @@ export function draftPayload(d: RequestDraft, files: UploadedFile[], removeFiles
                 ...(d.by === 'percent' ? { amount: '', percent: s.amount.replace(/%/g, '').trim() } : { amount: s.amount.replace(/,/g, '').trim() }),
               }))
           : [],
+    ...(d.bears === 'headcount' ? { byHeadcount: true } : {}),
     files,
     removeFiles,
   }
@@ -754,6 +768,8 @@ export interface RequestVoucherStart {
   notes: string
   /** Each split of the requests, its Bill back? asked in the window. */
   splits: RequestSplit[]
+  /** The requests sent By headcount: Finance picks the headcount in the window, each part's Bill back Yes unless said No. */
+  headcount: Array<{ requestId: string; requestNo: string; total: number }>
   /** Who pays a split answered No: the requester's department. */
   department: string
   files: Array<{ id: string; name: string; size: number | null }>
@@ -765,7 +781,8 @@ export interface RequestVoucherStart {
  * share stays in it, billed back or not as Finance says).
  */
 function requestLines(r: PaymentRequest): RequestLine[] {
-  const borne = r.shares.filter((s) => s.party === 'department' && s.amount > 0)
+  // By headcount: paid from the requester's pool (Finance may change it); its parts are billed back, not borne.
+  const borne = r.byHeadcount ? [] : r.shares.filter((s) => s.party === 'department' && s.amount > 0)
   if (borne.length === 0) return r.items.map((i) => ({ requestId: r.id, description: i.description, pool: r.pool ?? '', amount: i.amount }))
   const what = whatOf(r)
   const rest = Math.round((r.total - borne.reduce((t, s) => t + s.amount, 0)) * 100) / 100
@@ -789,7 +806,7 @@ export function voucherStart(requests: readonly PaymentRequest[]): RequestVouche
     lines: rs.flatMap(requestLines),
     notes: `From Payment request · ${nos.join(', ')}`.slice(0, 500),
     splits: rs.flatMap((r) =>
-      r.shares.filter((s) => s.party === 'company').map((s) => ({
+      r.shares.filter((s) => s.party === 'company' && !r.byHeadcount).map((s) => ({
         shareId: s.id,
         requestId: r.id,
         requestNo: r.requestNo ?? 'Request',
@@ -798,6 +815,7 @@ export function voucherStart(requests: readonly PaymentRequest[]): RequestVouche
         invoiceNo: s.invoiceNo && s.invoiceStatus !== 'voided' ? s.invoiceNo : null,
       })),
     ),
+    headcount: rs.filter((r) => r.byHeadcount).map((r) => ({ requestId: r.id, requestNo: r.requestNo ?? 'Request', total: r.total })),
     department: first?.departmentName ?? 'The department',
     files: rs.flatMap((r) => r.files.map((f) => ({ id: f.id, name: f.name, size: f.size }))),
   }
@@ -851,3 +869,57 @@ export function bulkGroups(ticked: readonly PaymentRequest[], all: readonly Paym
   }
   return [...groups.values()].sort((a, b) => bySent(a[0], b[0]))
 }
+
+// ── By headcount: the parts Finance sees in the Create PV window (2026-12-04) ──
+
+/** A company's or a department's part of a request sent By headcount, on the headcount Finance picked. */
+export interface HeadcountPart {
+  /** `co:<id>` or `dept:<id>` — what a No is sent as. */
+  key: string
+  name: string
+  /** A department's pool (`dept_pool_<segment>`); none for a company. */
+  pool: string | null
+  heads: number
+  amount: number
+}
+
+/** `payment_request_headcount`: the parts, what stays with the pool that pays, and the months with a snapshot. */
+export interface HeadcountRead {
+  source: string
+  totalHeads: number
+  lines: HeadcountPart[]
+  /** HV's own heads, a company switched off and the sen left over: the paying pool's. */
+  stays: number
+  months: string[]
+}
+
+export function parseHeadcount(raw: unknown): HeadcountRead | null {
+  const r = obj(raw)
+  const source = str(r.source)
+  if (!source) return null
+  return {
+    source,
+    totalHeads: n(r.totalHeads),
+    lines: list(r.lines).flatMap((l) => {
+      const key = str(l.key)
+      return key ? [{ key, name: str(l.name) ?? '—', pool: str(l.pool), heads: n(l.heads), amount: n(l.amount) }] : []
+    }),
+    stays: n(r.stays),
+    months: Array.isArray(r.months) ? r.months.flatMap((m) => (typeof m === 'string' && /^\d{4}-\d{2}$/.test(m) ? [m] : [])) : [],
+  }
+}
+
+/** What the voucher's save sends for a request sent By headcount: the headcount picked, the parts answered No, its category. */
+export interface HeadcountAnswer {
+  request: string
+  headcount: string
+  category: string
+  skip: string[]
+}
+
+/**
+ * Which parts are billed back: every one but those answered No — and a department's part of a payment its own pool
+ * makes, which is kept (the database keeps it too).
+ */
+export const headcountBilled = (lines: readonly HeadcountPart[], skip: readonly string[], payingPool: string) =>
+  lines.filter((l) => !skip.includes(l.key) && !(l.pool && l.pool === payingPool))

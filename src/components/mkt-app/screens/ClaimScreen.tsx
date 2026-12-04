@@ -507,6 +507,8 @@ function ClaimForm({ request, actions, onSaved }: {
                     onClick={() => set({ bears: 'own' })}>{ctx ? ctx.departmentName : 'My department'}</button>
                   <button type="button" role="radio" aria-checked={draft.bears === 'other'} className={`${s.chip} ${s.choice}`} data-on={draft.bears === 'other' ? 'true' : 'false'}
                     onClick={() => set({ bears: 'other' })}>Another department</button>
+                  <button type="button" role="radio" aria-checked={draft.bears === 'headcount'} className={`${s.chip} ${s.choice}`} data-on={draft.bears === 'headcount' ? 'true' : 'false'}
+                    onClick={() => set({ bears: 'headcount' })}>By headcount</button>
                   {draft.bears === 'split' ? (
                     <button type="button" role="radio" aria-checked className={`${s.chip} ${s.choice}`} data-on="true" disabled>Split · {draft.shares.length}</button>
                   ) : null}

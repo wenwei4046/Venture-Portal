@@ -74,7 +74,7 @@ const data = (over: Partial<MktAppData> = {}): MktAppData => ({
 const request = (over: Partial<PaymentRequest>): PaymentRequest => ({
   id: 'r1', requestNo: 'PRQ-2611-0001', status: 'pending_approval', kind: 'claim', mine: false, requesterName: 'AINA YUSOF', departmentId: 'mkt', departmentName: 'Marketing',
   pool: 'dept_pool_marketing', billingMode: null, payToSalary: true, payeeName: 'AINA YUSOF', payeeStaffId: 's-aina', payeeBank: 'Maybank', payeeAccount: '•••• 4821',
-  description: 'Props for the shoot', total: 120, submittedAt: '2026-11-25T02:00:00Z', createdAt: '2026-11-25T02:00:00Z', updatedAt: '2026-11-25T02:00:00Z',
+  description: 'Props for the shoot', total: 120, byHeadcount: false, hcSource: null, submittedAt: '2026-11-25T02:00:00Z', createdAt: '2026-11-25T02:00:00Z', updatedAt: '2026-11-25T02:00:00Z',
   rejectedStage: null, rejectedAt: null, rejectReason: null, rejectedByName: null, needsApproval: true, approvedAt: null, approvedByName: null, reviewers: ['Mei Ling'],
   pvId: null, pvNo: null, pvStatus: null, items: [{ id: 'i1', description: 'Props for the shoot', amount: 120 }], shares: [], files: [], ...over,
 })
@@ -190,7 +190,7 @@ describe('the Marketing app', () => {
     // A claim: the salary account HR holds, Another account — and who bears it, none chosen.
     fireEvent.click(within(kinds).getAllByRole('radio')[0])
     expect(screen.getByRole('radio', { name: 'My salary account · Hong Leong Bank •••• 4821' }).getAttribute('aria-checked')).toBe('false')
-    expect(within(screen.getByRole('radiogroup', { name: 'Who bears it?' })).getAllByRole('radio').map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'false'])
+    expect(within(screen.getByRole('radiogroup', { name: 'Who bears it?' })).getAllByRole('radio').map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
     expect(screen.getByRole('alert').textContent).toBe('Add where to pay you, each item’s words and amount, the receipts or invoices and who bears it.')
   })

@@ -116,6 +116,9 @@ export const voucherBill = (v: BulkVoucher) => billBackAnswers(v.start.splits, v
 
 /** What a block still needs before the vouchers can be saved, in words — or null. */
 export function voucherProblem(v: BulkVoucher, canBillBack: boolean): string | null {
+  // By headcount (2026-12-04): Finance picks the headcount in the request's own Create PV window.
+  const hc = v.start.headcount[0]
+  if (hc) return `${hc.requestNo} is split by headcount — make its PV on its own (Create PV), where its headcount is picked.`
   const need: string[] = []
   if (!v.description.trim()) need.push('a description')
   if (v.lines.length === 0 || v.lines.some((l) => !l.pool || !l.account || !(num(l.amount) > 0))) need.push('each line’s pool, category, amount')

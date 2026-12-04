@@ -414,6 +414,15 @@ export default function NewRequestDialog({
                   </div>
                 ) : null}
               </div>
+              <div className={df.type} data-on={draft.bears === 'headcount' ? 'true' : undefined}>
+                <label className={df.typeHead}>
+                  <input type="radio" name="pr-bears" checked={draft.bears === 'headcount'} onChange={() => set({ bears: 'headcount' })} />
+                  <span>
+                    By headcount
+                    <span className={df.typeNote}>Split as the Billing Allocator splits by headcount — Finance picks which month’s when it pays.</span>
+                  </span>
+                </label>
+              </div>
               <div className={df.type} data-on={draft.bears === 'split' ? 'true' : undefined}>
                 <label className={df.typeHead}>
                   <input type="radio" name="pr-bears" checked={draft.bears === 'split'} onChange={() => set({ bears: 'split' })} />

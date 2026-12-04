@@ -45,6 +45,7 @@ export function cleanPayload(raw: unknown): SavePayload | null {
       // As typed: the database reads it (a number up to 100, like 33.33) and refuses anything else in words.
       ...(typeof s.percent === 'string' ? { percent: text(s.percent, 10) } : {}),
     })),
+    ...(o.byHeadcount === true ? { byHeadcount: true } : {}),
     files,
     removeFiles: (Array.isArray(o.removeFiles) ? o.removeFiles : []).filter(isId).slice(0, 20),
   }
