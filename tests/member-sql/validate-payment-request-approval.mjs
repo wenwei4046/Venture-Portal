@@ -547,7 +547,7 @@ try {
   check(await billBackMode(PV5), 'marketing_project', 'HR’s claim paid from Marketing’s pool: billed back in Marketing’s mode, not the requester’s')
   check(await billBackMode(PV6), 'venture_attribution', 'paid from the Venture pool: billed back as Venture')
 
-  // ── Split by the Billing Allocator's headcount (mig 20261204090000 — the user: "提交时选，选用headcount， finance 决定用几时的
+  // ── Split by the Billing Allocator's headcount (mig 20261204050459 — the user: "提交时选，选用headcount， finance 决定用几时的
   //    headcount" · "我split by headcount 就会和正常billing allocator 一样") ──
   await as(null, null)
   const ARENA = id(60), OLD = id(61), PV7 = id(62), PV8 = id(63)
@@ -572,7 +572,7 @@ try {
     [P.ONE, P.TWO, DREAM, MKT])
   await q(`INSERT INTO payment_vouchers VALUES ($1, 'HV-PV-202612-0003', 'draft', 'debit'), ($2, 'HV-PV-202612-0004', 'draft', 'debit')`, [PV7, PV8])
   await q(`INSERT INTO payment_voucher_sources (voucher_id, pool, account_code, amount) VALUES ($1, 'dept_pool_hr', '9095', 100), ($2, 'venture_pool', '9095', 100)`, [PV7, PV8])
-  const hcSql = await migrationText('20261204090000_request_split_by_headcount')
+  const hcSql = await migrationText('20261204050459_request_split_by_headcount')
   await db.exec(hcSql)
   await db.exec(hcSql)
 
