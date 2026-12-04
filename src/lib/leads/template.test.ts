@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerPicks, asksForPerson, clampSide, doneOf, filesOf, langOf, tr, SIDE_W, fromLibrary, normDigits, rowsOf, runsOn, templateProblem, tidy, toLibrary, updateFromLibrary, walkAnswer, walkFrom, type TemplateStep } from './template'
+import { answerPicks, asksForPerson, clampSide, doneOf, filesOf, langOf, tr, SIDE_W, fromLibrary, hasBack, normDigits, rowsOf, runsOn, templateProblem, tidy, toLibrary, updateFromLibrary, walkAnswer, walkFrom, type TemplateStep } from './template'
 
 // The same template tests/member-sql/validate-leads.mjs runs through the database's runner.
 const steps: TemplateStep[] = [
@@ -200,6 +200,14 @@ describe('‹ Back to the question before (2026-11-02, mig 20261102180000)', () 
     const plain = { ...t, steps: t.steps.map(s => ({ ...s, back: false })) }
     const w = walkAnswer(plain, walkAnswer(plain, walkFrom(plain, 'q1'), 'Sofa'), 'back')
     expect(w.ended).toBe('stopped')
+  })
+  it('a phone step with Back off offers none, even after a question that had it (the preview borrowed it, 2026-12-04)', () => {
+    const off = { ...t, steps: t.steps.map(s => (s.id === 'p' ? { ...s, back: false } : s)) }
+    const w = walkAnswer(off, walkAnswer(off, walkFrom(off, 'q1'), 'Sofa'), 'Under 3k')
+    expect(w.waiting).toBe('p')
+    expect(hasBack(off, off.steps[2], w.trail ?? [])).toBe(false)
+    expect(hasBack(t, t.steps[2], w.trail ?? [])).toBe(true)
+    expect(hasBack(t, t.steps[0], ['q1'])).toBe(false)
   })
 })
 

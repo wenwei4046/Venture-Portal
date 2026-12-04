@@ -400,6 +400,14 @@ function endWith(t: { endMsg: string; endMsgZh?: string }, own: string | undefin
   said.push({ from: 'system', text: own?.trim() ? 'End · closing message (step)' : msg ? 'End · closing message (template)' : 'End' })
 }
 
+/**
+ * Whether a waiting step offers ‹ Back: it has Back on, it is not the first step, and another step waited before it in
+ * this run. Twin of lead_flow_buttons. `trail` may already end with the step itself.
+ */
+export function hasBack(t: Pick<ReplyTemplate, 'steps'>, s: Pick<TemplateStep, 'id' | 'back'>, trail: string[]): boolean {
+  return !!s.back && s.id !== t.steps[0]?.id && trail.some(x => x !== s.id)
+}
+
 /** Send from a step on. Twin of lead_flow_send. */
 export function walkFrom(t: Pick<ReplyTemplate, 'steps' | 'endMsg' | 'endMsgZh'>, from: string, before: Said[] = [], trail: string[] = [], lang: Lang = 'en'): Walk {
   const said = [...before]
@@ -410,7 +418,7 @@ export function walkFrom(t: Pick<ReplyTemplate, 'steps' | 'endMsg' | 'endMsgZh'>
     for (const file of filesOf(s)) said.push({ from: 'bot', text: '', file })
     const waits = s.kind === 'question' || s.kind === 'phone' || s.kind === 'text'
     // Twin of lead_flow_buttons: the options, then ‹ Back when something waited before this step in the run.
-    const back = waits && !!s.back && s.id !== t.steps[0]?.id && trail.some(x => x !== s.id)
+    const back = waits && hasBack(t, s, trail)
     const opts = s.kind === 'question' ? (s.buttons ?? []).map(b => labelOf(b, lang)) : undefined
     const buttons = back ? [...(opts ?? []), backLabel(lang)] : opts
     const text = tr(s, 'text', lang)

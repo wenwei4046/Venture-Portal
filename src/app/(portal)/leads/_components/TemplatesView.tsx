@@ -9,7 +9,7 @@ import { infoEntries, type LeadInfo } from '@/lib/leads/info'
 import { createClient } from '@/lib/supabase/client'
 import { wrapMark } from '@/lib/leads/rich'
 import {
-  ALSO_MAX, FILES_MAX, OPTION_MAX, RETRY_PHONE, SAVE_AS, backLabel, doneOf, filesOf, freshId, fromLibrary, labelOf, templateProblem, toLibrary, tr, updateFromLibrary, usedBy, walkAnswer, walkFrom,
+  ALSO_MAX, FILES_MAX, OPTION_MAX, RETRY_PHONE, SAVE_AS, backLabel, doneOf, filesOf, freshId, fromLibrary, hasBack, labelOf, templateProblem, toLibrary, tr, updateFromLibrary, usedBy, walkAnswer, walkFrom,
   type Lang, type LibraryItem, type ReplyRules, type ReplyTemplate, type StepFile, type StepKind, type TemplateStep, type Walk,
 } from '@/lib/leads/template'
 import { ATTACH_ACCEPT, NODE, STEP_TYPES, edgePath, extOf, inPort, isImage, mapPlaced, mapRows, placeMissing, nodeHeight, rowPort, sizeLabel, typeOf } from '@/lib/leads/template-map'
@@ -962,8 +962,8 @@ function Rail({ open, setOpen, draft, from, brand, urlOf }: {
     const sendNo = lang === 'zh' ? '发送我的电话' : 'Send my number'
     const typeIt = lang === 'zh' ? '输入回答' : 'Type an answer'
     const waiting = w.waiting ? draft.steps.find(x => x.id === w.waiting) : undefined
-    const lastBtns = [...w.said].reverse().find(x => x.from === 'bot' && x.buttons)?.buttons
-    const back = waiting?.kind !== 'question' && lastBtns?.includes(backLabel(lang)) ? [backLabel(lang)] : []
+    // The waiting step's own ‹ Back — never one borrowed from an earlier question's buttons.
+    const back = waiting && waiting.kind !== 'question' && hasBack(t, waiting, w.trail ?? []) ? [backLabel(lang)] : []
     if (waiting?.kind === 'question') {
       const shown = [...w.said].reverse().find(x => x.from === 'bot' && x.buttons)?.buttons ?? (waiting.buttons ?? []).map(b => labelOf(b, lang))
       if (shown.length) out.push({ k: 'btns', text: '', btns: waiting.multi && !shown.includes(doneOf(waiting, lang)) ? [...shown, doneOf(waiting, lang)] : shown })
