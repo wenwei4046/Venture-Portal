@@ -547,6 +547,89 @@ try {
   check(await billBackMode(PV5), 'marketing_project', 'HR’s claim paid from Marketing’s pool: billed back in Marketing’s mode, not the requester’s')
   check(await billBackMode(PV6), 'venture_attribution', 'paid from the Venture pool: billed back as Venture')
 
+  // ── Split by the Billing Allocator's headcount (mig 20261204090000 — the user: "提交时选，选用headcount， finance 决定用几时的
+  //    headcount" · "我split by headcount 就会和正常billing allocator 一样") ──
+  await as(null, null)
+  const ARENA = id(60), OLD = id(61), PV7 = id(62), PV8 = id(63)
+  const P = { ONE: id(70), TWO: id(71), OWN: id(72), GONE: id(73), OFF: id(74) }
+  await db.exec(`
+    CREATE TABLE alloc_staff(id uuid PRIMARY KEY, name text, status text NOT NULL DEFAULT 'active');
+    CREATE TABLE alloc_staff_splits(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), staff_id uuid NOT NULL, company_id uuid, department_id uuid, pct numeric NOT NULL);
+    CREATE TABLE alloc_staff_history(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), period_month date NOT NULL, staff_id uuid, status text NOT NULL,
+      company_id uuid, department_id uuid, pct numeric NOT NULL);
+    CREATE TABLE alloc_company_settings(company_id uuid PRIMARY KEY, enabled boolean NOT NULL DEFAULT true);`)
+  await q(`INSERT INTO companies(id, name) VALUES ($1, 'Arena Co'), ($2, 'Old Co')`, [ARENA, OLD])
+  await q(`INSERT INTO alloc_company_settings VALUES ($1, false)`, [OLD])
+  await q(`INSERT INTO alloc_staff VALUES ($1, 'One', 'active'), ($2, 'Two', 'active'), ($3, 'Own', 'active'), ($4, 'Gone', 'inactive'), ($5, 'Off', 'active')`,
+    [P.ONE, P.TWO, P.OWN, P.GONE, P.OFF])
+  // The current list: four heads — Dream 1, Arena ½, HR ½ (a department), HV's own 1, Old Co 1 (switched off); one gone.
+  await q(`INSERT INTO alloc_staff_splits(staff_id, company_id, department_id, pct) VALUES
+    ($1, $6, NULL, 100), ($2, $7, NULL, 50), ($2, NULL, $9, 50), ($3, NULL, NULL, 100), ($4, $6, NULL, 100), ($5, $8, NULL, 100)`,
+    [P.ONE, P.TWO, P.OWN, P.GONE, P.OFF, DREAM, ARENA, OLD, HR])
+  // November's snapshot: Dream 1, Marketing 1.
+  await q(`INSERT INTO alloc_staff_history(period_month, staff_id, status, company_id, department_id, pct) VALUES
+    ('2026-11-01', $1, 'active', $3, NULL, 100), ('2026-11-01', $2, 'active', NULL, $4, 100), ('2026-11-01', $2, 'inactive', $3, NULL, 100)`,
+    [P.ONE, P.TWO, DREAM, MKT])
+  await q(`INSERT INTO payment_vouchers VALUES ($1, 'HV-PV-202612-0003', 'draft', 'debit'), ($2, 'HV-PV-202612-0004', 'draft', 'debit')`, [PV7, PV8])
+  await q(`INSERT INTO payment_voucher_sources (voucher_id, pool, account_code, amount) VALUES ($1, 'dept_pool_hr', '9095', 100), ($2, 'venture_pool', '9095', 100)`, [PV7, PV8])
+  const hcSql = await migrationText('20261204090000_request_split_by_headcount')
+  await db.exec(hcSql)
+  await db.exec(hcSql)
+
+  const hcSave = async (extra) => {
+    const file = await upload(LI, 'Receipt.pdf')
+    await as(LI)
+    return one('SELECT payment_request_save(NULL, $1::jsonb, true)', [JSON.stringify({
+      kind: 'claim', payTo: { salary: false, bank: 'Public Bank', accountNo: '3187450210' }, items: hundred, files: [file], ...extra })])
+  }
+  {
+    const file = await upload(LI, 'Receipt.pdf')
+    await as(LI)
+    await reject('SELECT payment_request_save(NULL, $1::jsonb, true)', [JSON.stringify({ kind: 'claim', payTo: { salary: false, bank: 'B', accountNo: '1234' },
+      items: hundred, byHeadcount: true, shares: [{ party: 'company', companyId: DREAM, amount: '20' }], files: [file] })],
+      /takes no shares/, 'By headcount carries no shares of its own')
+  }
+  const byHc = await hcSave({ byHeadcount: true, shares: [] })
+  check([byHc.status, byHc.byHeadcount, byHc.hcSource, byHc.shares], ['with_finance', true, null, []], 'sent By headcount: no shares, Finance splits it')
+  const plain = await hcSave({ shares: [] })
+  check(plain.byHeadcount, false, 'a request not sent By headcount says so')
+
+  await reject('SELECT payment_request_headcount($1, $2)', [byHc.id, 'current'], /Treasury · Create/, 'the parts are Finance’s to see')
+  await as(FIN)
+  const cur = await one('SELECT payment_request_headcount($1, $2)', [byHc.id, 'current'])
+  check([cur.source, Number(cur.totalHeads), cur.stays, cur.months, cur.lines.map(l => [l.key.split(':')[0], l.name, Number(l.heads), Number(l.amount), l.pool])],
+    ['current', 4, 50, ['2026-11'], [['co', 'Arena Co', 0.5, 12.5, null], ['co', 'Dream Crafter', 1, 25, null], ['dept', 'HR', 0.5, 12.5, 'dept_pool_hr']]],
+    'the current list: each company’s and department’s heads of four; HV’s own, a company switched off and a person gone are not billed')
+  const nov = await one('SELECT payment_request_headcount($1, $2)', [byHc.id, '2026-11'])
+  check(nov.lines.map(l => [l.name, Number(l.amount)]), [['Dream Crafter', 50], ['Marketing', 50]], 'November’s snapshot, its active people only')
+  await reject('SELECT payment_request_headcount($1, $2)', [byHc.id, '2026-10'], /No headcount snapshot for October 2026/, 'a month with no snapshot')
+  await reject('SELECT payment_request_headcount($1, $2)', [plain.id, 'current'], /not split by headcount/, 'only a request sent By headcount')
+
+  await reject('SELECT payment_requests_attach_pv($1, $2, $3::jsonb)', [[byHc.id], PV7, '[]'], /Pick which headcount/, 'Finance picks the headcount')
+  const tied = await one('SELECT payment_requests_attach_pv($1, $2, $3::jsonb)', [[byHc.id], PV7,
+    JSON.stringify([{ request: byHc.id, headcount: 'current', category: '9095', skip: [`co:${ARENA}`] }])])
+  await as(null, null)
+  check((await q(`SELECT COALESCE(c.name, d.name) AS who, s.party, s.amount::float8 AS amount, s.heads::float8 AS heads, s.bill_back, s.invoice_id IS NOT NULL AS billed
+                    FROM payment_request_shares s LEFT JOIN companies c ON c.id = s.company_id LEFT JOIN departments d ON d.id = s.department_id
+                   WHERE s.request_id = $1 ORDER BY s.sort`, [byHc.id])).map(Object.values),
+    [['Arena Co', 'company', 12.5, 0.5, false, false], ['Dream Crafter', 'company', 25, 1, true, true], ['HR', 'department', 12.5, 0.5, false, false]],
+    'the parts kept on the request: Arena answered No, HR’s part of HR’s own payment kept — never billed to itself')
+  check(await q(`SELECT i.billable_to_type::text AS kind, i.total_amount::float8 AS total, i.billing_mode::text AS mode, l.description
+                   FROM invoices i JOIN invoice_lines l ON l.invoice_id = i.id WHERE i.id = $1`, [tied.invoices[0].invoiceId]),
+    [{ kind: 'subsidiary', total: 25, mode: 'hr_attribution', description: 'Team lunch · Head 1.00' }],
+    'one invoice to Dream Crafter, in the paying pool’s mode, its heads on the line')
+  check(await one('SELECT hc_source FROM payment_requests WHERE id = $1', [byHc.id]), 'current', 'which headcount it was, kept')
+
+  const byNov = await hcSave({ byHeadcount: true, shares: [] })
+  await as(FIN)
+  const novTied = await one('SELECT payment_requests_attach_pv($1, $2, $3::jsonb)', [[byNov.id], PV8,
+    JSON.stringify([{ request: byNov.id, headcount: '2026-11', category: '9095', skip: [] }])])
+  await as(null, null)
+  check((await q(`SELECT i.billable_to_type::text, i.company_id = $2 AS dream, i.billable_to_department_id = $3 AS mkt, i.total_amount::float8, i.billing_mode::text
+                    FROM invoices i WHERE i.id = ANY ($1::uuid[]) ORDER BY i.billable_to_type`, [novTied.invoices.map(x => x.invoiceId), DREAM, MKT])).map(Object.values),
+    [['subsidiary', true, null, 50, 'venture_attribution'], ['dept_pool', null, true, 50, 'venture_attribution']],
+    'November’s headcount, paid from Venture’s pool: Dream Crafter by its invoice, Marketing by an inter-billing one — as the Billing Allocator bills')
+
   async function expectShares(items, shares, pattern, what) {
     const file = await upload(LI, 'Receipt.pdf')
     await as(LI)

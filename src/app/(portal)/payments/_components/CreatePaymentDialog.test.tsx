@@ -11,8 +11,8 @@ import type { CreatePaymentOptions } from '../_lib/create-payment-options'
 // and the attachments, always there. What is sent is what the form page sent,
 // each line's words with it.
 
-const mocks = vi.hoisted(() => ({ create: vi.fn(), open: vi.fn(), flash: vi.fn() }))
-vi.mock('../actions', () => ({ createPaymentFromDialog: mocks.create }))
+const mocks = vi.hoisted(() => ({ create: vi.fn(), open: vi.fn(), flash: vi.fn(), headcount: vi.fn() }))
+vi.mock('../actions', () => ({ createPaymentFromDialog: mocks.create, requestHeadcountParts: mocks.headcount }))
 vi.mock('../create-actions', () => ({ openCreatePayment: mocks.open }))
 vi.mock('@/components/hrv/toast', () => ({ flash: mocks.flash }))
 
@@ -362,6 +362,7 @@ describe('from staff requests', () => {
       { shareId: 's2', requestId: 'r1', requestNo: 'PRQ-2610-0001', who: 'HR', amount: 20, invoiceNo: null },
       { shareId: 's3', requestId: 'r1', requestNo: 'PRQ-2610-0001', who: 'HOUZS Century', amount: 10, invoiceNo: 'HV-INV-202610-0091' },
     ],
+    headcount: [],
     department: 'Marketing',
     files: [{ id: 'f1', name: 'Receipt-2932.pdf', size: 1200 }],
   }
@@ -410,5 +411,44 @@ describe('from staff requests', () => {
     expect(dialog()).toHaveTextContent('Keep a line of each request billed back — its invoice takes that line’s category.')
     await save()
     expect(create).not.toHaveBeenCalled()
+  })
+
+  // By headcount (2026-12-04 — the user: "finance 决定用几时的headcount" · Bill back Yes by default).
+  it('a request sent By headcount: Finance picks the headcount, each part Yes unless said No, a department paying for itself kept', async () => {
+    const read = (source: string) => ({
+      ok: true,
+      read: {
+        source, totalHeads: 4, stays: 50, months: ['2026-11'],
+        lines: [
+          { key: 'co:dc', name: 'Dream Crafter', pool: null, heads: 1, amount: 25 },
+          { key: 'co:ar', name: 'Arena Co', pool: null, heads: 0.5, amount: 12.5 },
+          { key: 'dept:mk', name: 'Marketing', pool: 'dept_pool_marketing', heads: 0.5, amount: 12.5 },
+        ],
+      },
+    })
+    mocks.headcount.mockImplementation(async (_id: string, source: string) => read(source))
+    const create = vi.fn().mockResolvedValue({ ok: true, id: 'pv-9', voucherNo: 'HV-PV-202612-0700', submitted: false })
+    const hc = {
+      ...requests, requestIds: ['r1'], splits: [],
+      lines: [{ requestId: 'r1', description: 'Team lunch', pool: 'dept_pool_marketing', amount: 100 }],
+      headcount: [{ requestId: 'r1', requestNo: 'PRQ-2612-0001', total: 100 }],
+    }
+    draw({ preset: { payee: hc.payee, description: hc.description, requests: hc }, create })
+    await act(async () => undefined)
+    fireEvent.change(screen.getByLabelText('Line 1 category'), { target: { value: '9087' } })
+    expect(dialog()).toHaveTextContent('Which headcount splits it is needed before you can save.')
+    expect(within(screen.getByLabelText('Headcount for PRQ-2612-0001')).getByRole('option', { name: 'November 2026 snapshot' })).toBeInTheDocument()
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Headcount for PRQ-2612-0001'), { target: { value: '2026-11' } })
+    })
+    expect(mocks.headcount).toHaveBeenLastCalledWith('r1', '2026-11')
+    expect(within(screen.getByRole('group', { name: 'Bill back Dream Crafter?' })).getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('group', { name: 'Bill back Marketing?' })).toBeNull()
+    expect(dialog()).toHaveTextContent('Kept — its own pool pays')
+    expect(dialog()).toHaveTextContent('RM 50.00 stays with the pool that pays')
+    pick('Arena Co', 'No')
+    await save()
+    const form = create.mock.calls[0][0] as FormData
+    expect(JSON.parse(form.get('payment_request_bill') as string)).toEqual([{ request: 'r1', headcount: '2026-11', category: '9087', skip: ['co:ar'] }])
   })
 })

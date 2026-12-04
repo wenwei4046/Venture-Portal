@@ -18,6 +18,8 @@ import {
   draftOf,
   draftPayload,
   emptyDraft,
+  headcountBilled,
+  parseHeadcount,
   openSplits,
   parseContext,
   parseRequest,
@@ -232,7 +234,7 @@ describe('Create PV', () => {
   })
 
   it('says each split’s Bill back as Finance reads it', () => {
-    const share = { id: 's', party: 'company' as 'company' | 'department', departmentId: null, departmentName: null, companyId: 'dc', companyName: 'Dream Crafter', amount: 10, percent: null, pool: null, venture: false, invoiceId: null }
+    const share = { id: 's', party: 'company' as 'company' | 'department', departmentId: null, departmentName: null, companyId: 'dc', companyName: 'Dream Crafter', amount: 10, percent: null, heads: null, pool: null, venture: false, invoiceId: null }
     expect(billBackWords({ ...share, billBack: null, invoiceNo: null, invoiceStatus: null })).toBe('Decided when the PV is made')
     expect(billBackWords({ ...share, billBack: false, invoiceNo: null, invoiceStatus: null })).toBe('No — the department pays it')
     expect(billBackWords({ ...share, billBack: true, invoiceNo: 'HV-INV-202610-0091', invoiceStatus: 'draft' })).toBe('Yes · HV-INV-202610-0091 (draft)')
@@ -371,5 +373,44 @@ describe('a claim’s Pay to', () => {
   it('Create PV starts from the payee, not the sender', () => {
     const start = voucherStart([req({ mine: false, payeeName: 'CHIN YEE RU', payeeStaffId: 'chin' })])
     expect(start.payee).toBe('CHIN YEE RU')
+  })
+})
+
+describe('by headcount (2026-12-04)', () => {
+  it('the sender picks By headcount: no shares sent, Finance splits it', () => {
+    const d: RequestDraft = { ...emptyDraft(), kind: 'claim', salary: true, items: [{ description: 'Team lunch', amount: '100' }], bears: 'headcount' }
+    const p = draftPayload(d, [], [])!
+    expect(p.byHeadcount).toBe(true)
+    expect(p.shares).toEqual([])
+    expect(draftPayload({ ...d, bears: 'own' }, [], [])!.byHeadcount).toBeUndefined()
+    expect(submitProblem(d, 1, CTX)).toBeNull()
+  })
+
+  it('a saved one opens again on By headcount, and says who splits it', () => {
+    const r = req({ byHeadcount: true })
+    expect(r.byHeadcount).toBe(true)
+    expect(draftOf(r).bears).toBe('headcount')
+    expect(whoPaysWords(r)).toBe('By headcount — Finance splits it')
+    expect(req().byHeadcount).toBe(false)
+  })
+
+  it('Create PV pays it from the requester’s pool and asks for the headcount, not a split', () => {
+    const start = voucherStart([req({ byHeadcount: true, shares: [{ id: 's1', party: 'department', departmentId: 'hr', departmentName: 'HR', amount: 50, heads: 0.5, pool: 'dept_pool_hr' }] })])
+    expect(start.headcount).toEqual([{ requestId: 'r1', requestNo: 'PRQ-2610-0001', total: 779.58 }])
+    expect(start.splits).toEqual([])
+    expect(start.lines.every((l) => l.pool === 'dept_pool_marketing')).toBe(true)
+    expect(voucherStart([req()]).headcount).toEqual([])
+  })
+
+  it('reads the parts, and bills every one but a No and a department paying for itself', () => {
+    const read = parseHeadcount({
+      source: '2026-11', totalHeads: '4', stays: '50', months: ['2026-11', 'bad'],
+      lines: [{ key: 'co:a', name: 'Arena Co', pool: null, heads: '0.5', amount: '12.5' }, { key: 'dept:h', name: 'HR', pool: 'dept_pool_hr', heads: 0.5, amount: 12.5 }, { name: 'no key' }],
+    })!
+    expect(read.months).toEqual(['2026-11'])
+    expect(read.lines.map((l) => [l.key, l.heads, l.amount])).toEqual([['co:a', 0.5, 12.5], ['dept:h', 0.5, 12.5]])
+    expect(headcountBilled(read.lines, [], 'dept_pool_hr').map((l) => l.key)).toEqual(['co:a'])
+    expect(headcountBilled(read.lines, ['co:a'], 'venture_pool').map((l) => l.key)).toEqual(['dept:h'])
+    expect(parseHeadcount(null)).toBeNull()
   })
 })

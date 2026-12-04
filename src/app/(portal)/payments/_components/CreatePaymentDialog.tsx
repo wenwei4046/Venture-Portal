@@ -18,6 +18,7 @@ import { createPaymentFromDialog, type DialogPaymentResult } from '../actions'
 import { openCreatePayment } from '../create-actions'
 import type { CreatePaymentOptions } from '../_lib/create-payment-options'
 import c from './create.module.css'
+import { HeadcountParts, NO_HEADCOUNT, type HeadcountChoice } from './HeadcountParts'
 
 // Create payment (2026-10-14, the Finance revamp v2 — D07 / D08 of
 // `.design/fin-r2/handoff`): the prototype's dialog, *Save draft* and *Submit
@@ -135,6 +136,8 @@ export default function CreatePaymentDialog({
   const [notes, setNotes] = useState(preset?.requests?.notes ?? '')
   // Each split's Bill back?, answered here with the voucher — nothing chosen until it is picked.
   const [answers, setAnswers] = useState<Record<string, boolean>>({})
+  // Each request sent By headcount: the headcount Finance picks, the parts answered No.
+  const [hc, setHc] = useState<Record<string, HeadcountChoice>>({})
   const [busy, setBusy] = useState<'draft' | 'submit' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -179,6 +182,7 @@ export default function CreatePaymentDialog({
     setFiles([])
     setNotes(preset?.requests?.notes ?? '')
     setAnswers({})
+    setHc({})
     setError(null)
   }
   const close = () => {
@@ -264,14 +268,20 @@ export default function CreatePaymentDialog({
   // The requests' splits: each answered Bill back? Yes or No; a Yes is invoiced at the category of its request's lines.
   const splits = preset?.requests ? openSplits(preset.requests.splits) : []
   if (splits.some((s) => answers[s.shareId] === undefined)) need.push('each split’s Bill back')
-  const billBack = preset?.requests ? billBackAnswers(preset.requests.splits, answers, lines) : []
+  const byHeadcount = preset?.requests?.headcount ?? []
+  if (byHeadcount.some((h) => !hc[h.requestId]?.read)) need.push('which headcount splits it')
+  const categoryOf = (requestId: string) => lines.find((l) => l.requestId === requestId && l.account)?.account ?? ''
+  const billBack = [
+    ...(preset?.requests ? billBackAnswers(preset.requests.splits, answers, lines) : []),
+    ...byHeadcount.map((h) => ({ request: h.requestId, headcount: hc[h.requestId]?.source ?? '', category: categoryOf(h.requestId), skip: hc[h.requestId]?.skip ?? [] })),
+  ]
   const offBy = repay && total > 0 && lines.length > 0 ? Math.round((total - lineSum) * 100) / 100 : 0
   const problem =
     neededSentence(need) ??
     (Math.abs(offBy) > 0.005 ? `The lines add up to RM ${money(lineSum)} — the amount is RM ${money(total)}.` : null) ??
     filesProblem(files) ??
     (preset?.requests ? null : payeeProblem(payeeBank, payeeAccount)) ??
-    (billBack.some((b) => b.billBack && !b.category) ? 'Keep a line of each request billed back — its invoice takes that line’s category.' : null)
+    (billBack.some((b) => ('billBack' in b ? b.billBack : true) && !b.category) ? 'Keep a line of each request billed back — its invoice takes that line’s category.' : null)
   const ok = problem === null && !!opts
 
   const save = async (submit: boolean) => {
@@ -560,6 +570,16 @@ export default function CreatePaymentDialog({
             </Hint>
           </Field>
         ) : null}
+
+        {byHeadcount.map((h) => (
+          <HeadcountParts
+            key={h.requestId}
+            request={h}
+            payingPool={lines.find((l) => l.requestId === h.requestId)?.pool ?? ''}
+            value={hc[h.requestId] ?? NO_HEADCOUNT}
+            onChange={(next) => setHc((all) => ({ ...all, [h.requestId]: next }))}
+          />
+        ))}
 
         <Field label="Attachments">
           {preset?.requests && preset.requests.files.length > 0 ? (

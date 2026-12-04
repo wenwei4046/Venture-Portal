@@ -62,4 +62,9 @@ describe('what a save hands the database', () => {
       removeFiles: [HR],
     })
   })
+
+  it('keeps By headcount (2026-12-04), and only a true one', () => {
+    expect(cleanPayload(draftPayload(draft({ bears: 'headcount' }), [], []))?.byHeadcount).toBe(true)
+    expect(cleanPayload({ ...draftPayload(draft(), [], []), byHeadcount: 'yes' })?.byHeadcount).toBeUndefined()
+  })
 })

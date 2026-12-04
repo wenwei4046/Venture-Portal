@@ -10,7 +10,7 @@ import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { dropStaged, dropStagedIn, formFile, formFiles, type FormFile } from '@/lib/storage/staged'
 import type { FileBucketApi } from '@/lib/storage/server'
-import { openSplits, parseRequests, voucherStart } from '@/lib/payment-requests/model'
+import { openSplits, parseHeadcount, parseRequests, voucherStart, type HeadcountRead } from '@/lib/payment-requests/model'
 import { mayActOn, requireActionOn, requireApproverOn, requirePermission } from '@/lib/auth'
 import { decision } from '@/lib/approval-domains'
 import { canSeePayrollPayouts } from '@/lib/roles'
@@ -949,6 +949,27 @@ function jsonList(raw: FormDataEntryValue | null): unknown[] {
 }
 
 /**
+ * A request sent By headcount, split on the headcount picked in the Create PV window (2026-12-04): each company's and
+ * department's part, what stays with the pool that pays, the months with a snapshot — `payment_request_headcount`,
+ * Treasury · Create. Answered in words.
+ */
+export async function requestHeadcountParts(requestId: string, source: string): Promise<{ ok: true; read: HeadcountRead } | { ok: false; reason: string }> {
+  try {
+    await requireActionOn('/payments/requests', 'treasury', 'create')
+    if (!REQUEST_ID.test(requestId)) return { ok: false, reason: 'Which request? Reload the page and try again.' }
+    const src = source === 'current' || /^\d{4}-\d{2}$/.test(source) ? source : 'current'
+    const supabase = await createClient()
+    const { data, error } = await supabase.rpc('payment_request_headcount' as never, { p_request: requestId, p_source: src } as never)
+    if (error) return { ok: false, reason: (error as { message: string }).message }
+    const read = parseHeadcount(data)
+    return read ? { ok: true, read } : { ok: false, reason: 'The headcount could not be read.' }
+  } catch (err) {
+    if (isRedirect(err)) throw err
+    return { ok: false, reason: err instanceof Error ? err.message : 'Unknown error' }
+  }
+}
+
+/**
  * Create PV from Payments › Payment request (2026-10-29, PR ② of docs/module-spec-payment-requests.md): the voucher
  * today's Create payment window makes (createPaymentVoucherInner — every rule), filled in from the staff requests it
  * pays; then, in one database step, the requests are tied to it, each split's Bill back? answered in the window is kept
@@ -964,8 +985,17 @@ export async function createPaymentForRequests(formData: FormData): Promise<Dial
     const ids = [...new Set(jsonList(formData.get('payment_request_ids')).filter((v): v is string => typeof v === 'string' && REQUEST_ID.test(v)))].slice(0, 20)
     if (ids.length === 0) return { ok: false, reason: 'Which requests? Reload the page and try again.' }
     // Each split's Bill back?, answered in the window with the voucher; a Yes carries its category.
-    const bill = jsonList(formData.get('payment_request_bill')).flatMap((b) => {
+    type BillAnswer =
+      | { share: string; billBack: boolean; category?: string }
+      | { request: string; headcount: string; category: string; skip: string[] }
+    const bill = jsonList(formData.get('payment_request_bill')).flatMap((b): BillAnswer[] => {
       const o = b && typeof b === 'object' ? (b as Record<string, unknown>) : {}
+      // A request sent By headcount: the headcount Finance picked, the parts answered No, the category its invoices take.
+      if (typeof o.request === 'string' && REQUEST_ID.test(o.request) && typeof o.headcount === 'string') {
+        const headcount = o.headcount === 'current' || /^\d{4}-\d{2}$/.test(o.headcount) ? o.headcount : ''
+        const skip = (Array.isArray(o.skip) ? o.skip : []).filter((k): k is string => typeof k === 'string' && /^(co|dept):[0-9a-f-]{36}$/i.test(k)).slice(0, 100)
+        return [{ request: o.request, headcount, category: typeof o.category === 'string' ? o.category.slice(0, 20) : '', skip }]
+      }
       if (typeof o.share !== 'string' || !REQUEST_ID.test(o.share) || typeof o.billBack !== 'boolean') return []
       return [o.billBack ? { share: o.share, billBack: true, category: typeof o.category === 'string' ? o.category.slice(0, 20) : '' } : { share: o.share, billBack: false }]
     })
@@ -975,11 +1005,15 @@ export async function createPaymentForRequests(formData: FormData): Promise<Dial
     // answered (a request changed since the window opened is caught here, before a voucher number is taken).
     const { data: ready, error: readyErr } = await supabase.rpc('payment_requests_for_pv', { p_ids: ids })
     if (readyErr) return { ok: false, reason: readyErr.message }
-    const asked = openSplits(voucherStart(parseRequests((ready as { requests?: unknown } | null)?.requests)).splits)
-    if (asked.some((s) => !bill.some((b) => b.share === s.shareId))) {
+    const started = voucherStart(parseRequests((ready as { requests?: unknown } | null)?.requests))
+    const asked = openSplits(started.splits)
+    if (asked.some((s) => !bill.some((b) => 'share' in b && b.share === s.shareId))) {
       return { ok: false, reason: 'Each split’s Bill back is needed — close the window and Create PV again.' }
     }
-    if (bill.some((b) => b.billBack) && !(await mayActOn(['/ba', '/billing-allocator', '/statements'], 'billing', 'create'))) {
+    if (started.headcount.some((h) => !bill.some((b) => 'request' in b && b.request === h.requestId && b.headcount))) {
+      return { ok: false, reason: 'Pick which headcount splits each request sent By headcount.' }
+    }
+    if (bill.some((b) => ('share' in b ? b.billBack : true)) && !(await mayActOn(['/ba', '/billing-allocator', '/statements'], 'billing', 'create'))) {
       return { ok: false, reason: 'Billing back needs Invoice · Create — answer No, or ask for it.' }
     }
     const carry = ((ready as { files?: unknown } | null)?.files ?? []) as Array<{ id: string; path: string; name: string; contentType: string | null; size: number | null }>
