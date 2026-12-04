@@ -194,15 +194,9 @@ async function fundPayrollRound(
   // happens — the staging JE debits and credits the same GL and the two cache
   // moves cancel; only the pool bookkeeping (drain dept pools → park in
   // custody) has net effect.
-  // Mig 20260720: the funding PV moves real cash at approval (HL → Alliance
-  // staging transfer), so this round must fit in the source bank. Approval
-  // re-checks with a row lock; this early check just fails fast for Finance.
-  if (Number(bank.current_balance ?? 0) < roundAmount) {
-    throw new Error(
-      `${bank.bank_name} holds RM ${Number(bank.current_balance ?? 0).toFixed(2)} but this round needs ` +
-        `RM ${roundAmount.toFixed(2)}. Fund a smaller round now and the rest when cash arrives.`,
-    )
-  }
+  // Mig 20260720: the funding PV moves real cash at approval (HL → Alliance staging transfer), and approval checks the
+  // bank with a row lock. Making the PV no longer needs the cash (2026-12-04 — the user: "但我希望我pv还是可以开啊"):
+  // it waits in Pending approval until the bank holds enough.
 
   // ── Generate voucher number matching the existing HV-PV-YYYYMM-NNNN pattern
   const voucherPeriod = dayjs(payDate).format('YYYYMM')

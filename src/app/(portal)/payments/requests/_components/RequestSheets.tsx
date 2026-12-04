@@ -60,8 +60,10 @@ export function FundSheet({ request, banks, today, onClose, onDone }: { request:
   const source = banks.find((b) => b.id === bankId)
   const dest = banks.find((b) => b.id === destId)
   const sameBank = !!bankId && bankId === destId
+  // A short bank only warns (2026-12-04 — the user: "但我希望我pv还是可以开啊"): the PV waits in Pending approval, and
+  // approval still needs the cash in the bank.
   const bankShort = !!source && summary.sumInput > source.current_balance + 0.005
-  const canSubmit = summary.canSubmit && !!bankId && !!destId && !bankShort && /^\d{4}-\d{2}-\d{2}$/.test(date)
+  const canSubmit = summary.canSubmit && !!bankId && !!destId && /^\d{4}-\d{2}-\d{2}$/.test(date)
   const close = () => !busy && onClose()
 
   const generate = () => {
@@ -152,9 +154,10 @@ export function FundSheet({ request, banks, today, onClose, onDone }: { request:
         ) : null}
         {sameBank && source ? <Hint>Same bank — no real transfer; {source.bank_name}’s balance stays.</Hint> : null}
         {bankShort && source ? (
-          <Hint danger>
+          <Hint>
             {source.bank_name} holds RM {f2(source.current_balance)} but this round {sameBank ? 'parks' : 'moves'} RM {f2(summary.sumInput)}
-            {sameBank ? ' for payroll' : ` to ${dest?.bank_name ?? 'the destination bank'}`} — fund a smaller round now and the rest when cash arrives.
+            {sameBank ? ' for payroll' : ` to ${dest?.bank_name ?? 'the destination bank'}`} — the PV can be made now, but it can only be approved once the
+            bank holds enough.
           </Hint>
         ) : null}
         {error ? <Hint danger>{error}</Hint> : null}
