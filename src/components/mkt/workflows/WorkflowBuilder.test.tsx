@@ -129,15 +129,14 @@ describe('the Workflow Builder 2a', () => {
     expect(screen.getAllByRole('radio', { name: 'Everyone' })[1].getAttribute('aria-checked')).toBe('false')
   })
 
-  it('who does it: the shortlist with each one’s load; the handoff off on stage 1', () => {
+  it('who does it: a stage that is a handoff already keeps its card and shortlist; stage 1 is never offered one', () => {
     builder()
     fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
+    expect(screen.getByRole('radio', { name: /Handoff from the previous stage/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText('· 2 picked')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Siti\s*4 active/ }).getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Done by'))
-    const handoff = screen.getByRole('radio', { name: /Handoff from the previous stage/ })
-    expect(handoff.getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getByText('Not available on the first stage')).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /Handoff from the previous stage/ })).toBeNull()
   })
 
   it('right-click a card: add a stage after (selected, in Basics), duplicate, delete with Undo', async () => {
@@ -194,20 +193,15 @@ describe('the Workflow Builder 2a', () => {
     expect(screen.getByRole('toolbar', { name: 'Who fills what' })).toBeTruthy()
   })
 
-  it('Anyone can assign: the radio card’s words, the whole team with each one’s load — red at 5 or more', () => {
+  it('Anyone can assign is the only choice — no handoff offered, no names under it (2026-12-06)', () => {
     builder()
     fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Done by'))
-    expect(screen.getByRole('radio', { name: /Anyone can assign/ }).getAttribute('aria-checked')).toBe('true')
+    const group = screen.getByRole('radiogroup', { name: 'Who does it' })
+    expect(within(group).getAllByRole('radio')).toHaveLength(1)
+    expect(within(group).getByRole('radio', { name: /Anyone can assign/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('button', { name: /Who does it/ }).textContent).toContain('👤 Anyone can assign')
-    const box = screen.getByLabelText('Can be assigned')
-    expect(within(box).getByText('· everyone on the team · 5 people')).toBeTruthy()
-    // Display only: no buttons in it.
-    expect(within(box).queryAllByRole('button')).toHaveLength(0)
-    expect(within(box).getByText('5 active').className).toMatch(/personLoadHigh/)
-    expect(within(box).getByText('4 active').className).not.toMatch(/personLoadHigh/)
-    // A handoff shows its shortlist instead.
-    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
     expect(screen.queryByLabelText('Can be assigned')).toBeNull()
+    expect(within(group).queryByText(/active/)).toBeNull()
     // The card's faces sit side by side — three, never overlapping (the CSS keeps them 3px apart).
     expect(within(card(/Stage 1 · Script/)).getAllByTitle(/Rachel|Daniel|Siti/)).toHaveLength(3)
   })
