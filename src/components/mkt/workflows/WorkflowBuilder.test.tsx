@@ -88,7 +88,7 @@ describe('the Workflow Builder 2a', () => {
     expect(within(final).getByText('Rachel & Daniel → PIC')).toBeTruthy()
     expect(within(card(/Stage 2 · Edit/)).getByText('Siti / Aina')).toBeTruthy()
     expect(within(card(/Stage 2 · Edit/)).getByText('🔓 picked by Script')).toBeTruthy()
-    expect(within(card(/Stage 1 · Script/)).getByText('Anyone · 5')).toBeTruthy()
+    expect(within(card(/Stage 1 · Script/)).getByText('👤 Anyone can assign')).toBeTruthy()
     expect(within(card(/Stage 1 · Script/)).getByText('picked per project')).toBeTruthy()
     expect(screen.getByText('12 active tasks stay on v2')).toBeTruthy()
   })
@@ -168,7 +168,7 @@ describe('the Workflow Builder 2a', () => {
     fireEvent.click(screen.getByRole('radio', { name: '🔒 Assign every stage' }))
     expect(screen.getByText(/^🔒 Every stage is assigned when planning · anyone can assign./)).toBeTruthy()
     expect(screen.getByText(/Handoffs and subtasks are off on 1 stage/)).toBeTruthy()
-    expect(within(card(/Stage 2 · Edit/)).getByText('Anyone · 5')).toBeTruthy()
+    expect(within(card(/Stage 2 · Edit/)).getByText('👤 Anyone can assign')).toBeTruthy()
   })
 
   // ── The 2026-11-17 handoff (`docs/design_handoff_workflow_projects/` §1) ─────────────────────────────────────
@@ -194,22 +194,17 @@ describe('the Workflow Builder 2a', () => {
     expect(screen.getByRole('toolbar', { name: 'Who fills what' })).toBeTruthy()
   })
 
-  it('Anyone can assign: the radio card’s words, the whole team with each one’s load — red at 5 or more', () => {
+  it('Anyone can assign: the radio card’s words and no names — not on the panel, not on the card', () => {
     builder()
     fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Done by'))
     expect(screen.getByRole('radio', { name: /Anyone can assign/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('button', { name: /Who does it/ }).textContent).toContain('👤 Anyone can assign')
-    const box = screen.getByLabelText('Can be assigned')
-    expect(within(box).getByText('· everyone on the team · 5 people')).toBeTruthy()
-    // Display only: no buttons in it.
-    expect(within(box).queryAllByRole('button')).toHaveLength(0)
-    expect(within(box).getByText('5 active').className).toMatch(/personLoadHigh/)
-    expect(within(box).getByText('4 active').className).not.toMatch(/personLoadHigh/)
-    // A handoff shows its shortlist instead.
-    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
     expect(screen.queryByLabelText('Can be assigned')).toBeNull()
-    // The card's faces sit side by side — three, never overlapping (the CSS keeps them 3px apart).
-    expect(within(card(/Stage 1 · Script/)).getAllByTitle(/Rachel|Daniel|Siti/)).toHaveLength(3)
+    expect(screen.queryByText(/active$/)).toBeNull()
+    expect(within(card(/Stage 1 · Script/)).queryAllByTitle(/Rachel|Daniel|Siti/)).toHaveLength(0)
+    // A handoff still shows its shortlist, with names.
+    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
+    expect(screen.getByText('Shortlist')).toBeTruthy()
   })
 
   it('+ Add stage at the end of the summary row: a 1-day stage in the last stage’s group, selected, Basics open', () => {

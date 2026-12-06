@@ -22,8 +22,6 @@ import w from './workflows.module.css'
 
 export type Section = 'basics' | 'who' | 'appr' | 'pic' | ''
 
-/** Five or more tasks open: shown in red on the team list (the 2026-11-17 handoff §1.4). */
-export const BUSY_AT = 5
 
 export default function TemplateSettings({
   stage,
@@ -191,24 +189,6 @@ export default function TemplateSettings({
               why={at === 0 ? 'Not available on the first stage' : locked ? 'Off while “Assign every stage” is on' : undefined}
               onPick={() => onPatch({ who: { mode: 'prev', cands } })}
             />
-            {!isPrev ? (
-              <div className={w.shortlist} aria-label="Can be assigned">
-                <Tip text="Whoever plans the project picks one of them. Busy people (5+ active) are shown in red.">
-                  <div className={w.shortHead} tabIndex={0}>
-                    Can be assigned <span className={w.shortHint}>· everyone on the team · {people.length} {people.length === 1 ? 'person' : 'people'}</span>
-                  </div>
-                </Tip>
-                <div className={w.chips}>
-                  {people.map(p => (
-                    <span key={p.id} className={`${w.person} ${w.personStatic}`} title={p.title ? `${p.first} · ${p.title}` : p.first}>
-                      <span className={w.personAv} style={{ background: personBg({ group: p.title }) }}>{p.first.charAt(0).toUpperCase()}</span>
-                      {p.first}
-                      <span className={`${w.personLoad}${p.load >= BUSY_AT ? ` ${w.personLoadHigh}` : ''}`}>{p.load} active</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
             {isPrev ? (
               <div className={w.shortlist}>
                 <div className={w.shortHead}>
