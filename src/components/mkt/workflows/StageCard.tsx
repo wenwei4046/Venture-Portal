@@ -7,8 +7,8 @@ import { longPress } from './longPress'
 import w from './workflows.module.css'
 
 // One stage on the flow row (2a; refined by the 2026-11-17 handoff, `docs/design_handoff_workflow_projects/` §1.2,
-// §1.4): its number and name; DONE BY — grey: three of the team's faces side by side (22px, 3px apart, never
-// overlapping) over "Anyone · {n}" / "picked per project"; amber: the shortlist's faces, the same way, over their names
+// §1.4): its number and name; DONE BY — grey: "👤 Anyone can assign" / "picked per project", no faces or names (the
+// user, 2026-12-06); amber: the shortlist's faces side by side (22px, 3px apart, never overlapping) over their names
 // and "🔓 picked by {stage before}"; red "No shortlist · Add people →" (a click opens Who does it); APPROVED BY — the
 // levels joined by "→" (a click opens Approval); FILLS IN — "{n} fields · {r} required" from the canvas, or "Nothing to
 // fill" (a click opens PIC & form and flashes the list under the settings); the group's dot and name, and "{sla}d".
@@ -82,10 +82,7 @@ export default function StageCard({
       >
         <span className={w.kicker}>Done by</span>
         {!prev ? (
-          <div className={w.whoStack}>
-            {faces(people.map(p => p.id))}
-            <div className={w.whoText}><span className={w.whoMain}>Anyone · {people.length}</span><span className={w.whoSub}>picked per project</span></div>
-          </div>
+          <div className={w.whoText}><span className={w.whoMain}>👤 Anyone can assign</span><span className={w.whoSub}>picked per project</span></div>
         ) : cands.length ? (
           <div className={w.whoStack}>
             {faces(cands)}
