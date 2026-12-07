@@ -21,7 +21,8 @@ import ForwardDialog from './ForwardDialog'
 import RichText from './RichText'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
-import { inboxOutletRows, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
+import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
+import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
 import type { LeadBrand, LeadConfig, LeadContact, LeadLabel, LeadMessage, LeadThread } from '@/lib/leads/types'
 import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/rule-of'
@@ -98,7 +99,7 @@ export default function InboxView({
   labels?: LeadLabel[]
   /** The chats this person marked unread to answer later (mig 20261028110000). */
   marked?: string[]
-  /** Every brand's outlets (v3 § 3): the Filters' Outlet chips and the customer's Outlet row. */
+  /** Every brand's outlets (v3 § 3): the Branch menu (the list's top-left) and the customer's Outlet row. */
   outlets?: LeadOutlet[]
   /** Settings › Team (v3 § 4), for Preview as — Lead View · Manage only; null hides the eye. */
   team?: TeamMember[] | null
@@ -114,6 +115,11 @@ export default function InboxView({
   const [blockedOnly, setBlockedOnly] = useState(false)
   // One outlet's chats, or those with none (v3 § 3 — "Inbox 都要能按 outlet 筛选").
   const [outlet, setOutlet] = useState<OutletFilter>('all')
+  // Above the columns (2026-12-07): the ad campaign (or the ad, while Meta names no campaign) and who answers now.
+  const [adGroup, setAdGroup] = useState<string>('all')
+  const [adOpen, setAdOpen] = useState(false)
+  const [replier, setReplier] = useState<Replier | 'all'>('all')
+  const [replierOpen, setReplierOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(initialThread?.contact.id ?? contacts[0]?.id ?? null)
   const [threads, setThreads] = useState<Record<string, LeadThread>>(initialThread ? { [initialThread.contact.id]: initialThread } : {})
   const [loading, startLoading] = useTransition()
@@ -138,20 +144,30 @@ export default function InboxView({
   const qDigits = q.replace(/[\s-]/g, '')
   const labelsOf = (c: LeadContact) => threads[c.id]?.contact.labels ?? c.labels ?? []
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
-  const found = contacts.filter(c => {
+  const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
+  // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
+  const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
     if (!inScope(c)) return false
     if (!!(threads[c.id]?.contact.blockedAt ?? c.blockedAt) !== blockedOnly) return false
     if (label && !labelsOf(c).some(l => l.id === label)) return false
-    if (!passesOutlet(outlet, threads[c.id]?.contact.outletId ?? c.outletId)) return false
+    if (skip !== 'branch' && (!passesOutlet(outlet, outletOf(c)) || (brand !== 'all' && c.brandId !== brand))) return false
+    if (skip !== 'ad' && adGroup !== 'all' && adGroupOf(c).key !== adGroup) return false
+    if (skip !== 'replier' && replier !== 'all' && replierOf(threads[c.id]?.contact ?? c) !== replier) return false
     if (unreadOnly && !(c.unread ?? 0) && !marks.has(c.id)) return false
     if (!q) return true
     const hay = `${c.name} ${c.phone ?? ''} ${c.phone ? formatPhone(c.phone) : ''} ${c.lastText} ${adLabel(c)}`.toLowerCase()
     return hay.includes(q) || (qDigits.length >= 3 && /^\d+$/.test(qDigits) && (c.phone ?? '').includes(qDigits))
-  })
+  }
   const unreadOf = (c: LeadContact) => (marks.has(c.id) ? Math.max(1, c.unread ?? 0) : readAt[c.id] === c.lastAt ? 0 : c.unread)
   const stateOf = (c: LeadContact) => inboxState({ ...c, unread: unreadOf(c) })
-  const perBrand = brandCounts(found.filter(c => filter === 'all' || stateOf(c) === filter))
-  const searched = found.filter(c => brand === 'all' || c.brandId === brand)
+  const inTab = (c: LeadContact) => filter === 'all' || stateOf(c) === filter
+  const searched = contacts.filter(c => passes(c))
+  const branchRows = contacts.filter(c => passes(c, 'branch') && inTab(c))
+  const perBrand = brandCounts(branchRows)
+  const perOutlet = outletCounts(branchRows, outletOf)
+  const adMenu = adGroupMenu(contacts.filter(c => passes(c, 'ad') && inTab(c)))
+  const replierRows = contacts.filter(c => passes(c, 'replier') && inTab(c))
+  const perReplier = (v: Replier) => replierRows.filter(c => replierOf(threads[c.id]?.contact ?? c) === v).length
   const counts = useMemo(() => {
     const n: Record<Filter, number> = { waiting: 0, answered: 0, handed: 0, all: searched.length }
     for (const c of searched) n[stateOf(c)]++
@@ -229,17 +245,49 @@ export default function InboxView({
   }
   const contact = thread?.contact ?? contacts.find(c => c.id === selected) ?? null
   const brandOf = contact ? brands.get(contact.brandId) : undefined
-  // A brand picked: an outlet of another brand no longer filters (Filters shows only this brand's outlets).
-  const pickBrand = (id: string) => {
-    setBrand(id)
+  // The branch (2026-12-07 — the user: "改成branch"): a brand's row takes the whole brand, an outlet just its chats.
+  const pickBranch = (b: string, o: OutletFilter) => {
+    setBrand(b)
+    setOutlet(o)
     setBrandOpen(false)
-    if (id !== 'all' && outlet !== 'all' && outlet !== 'none' && !outlets.some(o => o.id === outlet && o.brandId === id)) setOutlet('all')
   }
-  const outletRows = inboxOutletRows(outlets, config.brands, brand)
-  const brandLabel = brand === 'all' ? 'All brands' : brands.get(brand)?.name ?? 'All brands'
-  const filtering = !!q || unreadOnly || !!label || blockedOnly || outlet !== 'all'
+  const brandLabel = outlet === 'none' ? 'No branch'
+    : outlet !== 'all' ? outlets.find(o => o.id === outlet)?.name ?? 'All branches'
+    : brand === 'all' ? 'All branches' : brands.get(brand)?.name ?? 'All branches'
+  const adPicked = adGroup === 'all' ? null : adMenu.find(g => g.key === adGroup) ?? null
+  const adBtnLabel = adGroup === 'all' ? 'All campaigns' : adPicked?.label ?? (adGroup === 'organic' ? 'Organic' : 'Campaign')
+  const replierLabel = replier === 'all' ? 'Anyone replying' : REPLIERS.find(r => r.v === replier)!.label
+  const filtering = !!q || unreadOnly || !!label || blockedOnly
 
   return (
+    <div className={s.page}>
+    <div className={s.topBar} role="group" aria-label="Filter the conversations">
+      <div className={s.topWrap}>
+        <button type="button" className={s.topBtn} data-on={adGroup !== 'all' || undefined} onClick={() => setAdOpen(o => !o)} aria-haspopup="menu" aria-expanded={adOpen}>
+          <LeadIcon name="megaphone" size={15} className={s.muteIcon} /><span>{adBtnLabel}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
+        </button>
+        <Popover open={adOpen} onClose={() => setAdOpen(false)} style={{ top: 36, left: 0, width: 340 }} className={s.topPop} label="Ad campaign">
+          <MenuItem selected={adGroup === 'all'} count={adMenu.reduce((n, g) => n + g.n, 0)} onSelect={() => { setAdGroup('all'); setAdOpen(false) }}>All campaigns</MenuItem>
+          {adMenu.map(g => (
+            <MenuItem key={g.key} selected={adGroup === g.key} count={g.n} onSelect={() => { setAdGroup(g.key); setAdOpen(false) }}>{g.label}</MenuItem>
+          ))}
+        </Popover>
+      </div>
+      <div className={s.topWrap}>
+        <button type="button" className={s.topBtn} data-on={replier !== 'all' || undefined} onClick={() => setReplierOpen(o => !o)} aria-haspopup="menu" aria-expanded={replierOpen}>
+          <LeadIcon name="workflow" size={15} className={s.muteIcon} /><span>{replierLabel}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
+        </button>
+        <Popover open={replierOpen} onClose={() => setReplierOpen(false)} style={{ top: 36, left: 0, width: 240 }} label="Who replies">
+          <MenuItem selected={replier === 'all'} count={replierRows.length} onSelect={() => { setReplier('all'); setReplierOpen(false) }}>Anyone replying</MenuItem>
+          {REPLIERS.map(r => (
+            <MenuItem key={r.v} selected={replier === r.v} count={perReplier(r.v)} onSelect={() => { setReplier(r.v); setReplierOpen(false) }}>{r.label}</MenuItem>
+          ))}
+        </Popover>
+      </div>
+      {adGroup !== 'all' || replier !== 'all' ? (
+        <button type="button" className={s.topClear} onClick={() => { setAdGroup('all'); setReplier('all') }}>Clear</button>
+      ) : null}
+    </div>
     <div className={s.grid}>
       {/* ── Conversations ── */}
       <section className={s.card} aria-label="Conversations">
@@ -249,11 +297,17 @@ export default function InboxView({
               <button type="button" className={s.brandBtn} onClick={() => setBrandOpen(o => !o)} aria-haspopup="menu" aria-expanded={brandOpen}>
                 <LeadIcon name="store" size={15} className={s.muteIcon} /><span>{brandLabel}</span><LeadIcon name="chevron-down" size={15} className={s.muteIcon} />
               </button>
-              <Popover open={brandOpen} onClose={() => setBrandOpen(false)} style={{ top: 36, left: 0, right: 0 }} label="Brand">
-                <MenuItem selected={brand === 'all'} count={perBrand.all ?? 0} onSelect={() => pickBrand('all')}>All brands</MenuItem>
+              <Popover open={brandOpen} onClose={() => setBrandOpen(false)} style={{ top: 36, left: 0, right: 0 }} className={s.topPop} label="Branch">
+                <MenuItem selected={brand === 'all' && outlet === 'all'} count={perBrand.all ?? 0} onSelect={() => pickBranch('all', 'all')}>All branches</MenuItem>
                 {config.brands.map(b => (
-                  <MenuItem key={b.id} selected={brand === b.id} count={perBrand[b.id] ?? 0} onSelect={() => pickBrand(b.id)}>{b.name}</MenuItem>
+                  <div key={b.id} className={s.branchGroup}>
+                    <MenuItem selected={brand === b.id && outlet === 'all'} count={perBrand[b.id] ?? 0} onSelect={() => pickBranch(b.id, 'all')}><b>{b.name}</b></MenuItem>
+                    {outlets.filter(o => o.brandId === b.id).map(o => (
+                      <MenuItem key={o.id} selected={outlet === o.id} count={perOutlet.get(o.id) ?? 0} onSelect={() => pickBranch('all', o.id)}><span className={s.branchName}>{o.name}</span></MenuItem>
+                    ))}
+                  </div>
                 ))}
+                {outlets.length ? <MenuItem selected={outlet === 'none'} count={perOutlet.get('none') ?? 0} onSelect={() => pickBranch('all', 'none')}>No branch</MenuItem> : null}
               </Popover>
             </div>
             <div className={s.filterWrap}>
@@ -276,15 +330,6 @@ export default function InboxView({
                     {labels.map(l => (
                       <button key={l.id} type="button" className={s.filterChip} aria-pressed={label === l.id} onClick={() => setLabel(cur => (cur === l.id ? '' : l.id))}>{l.name}</button>
                     ))}
-                  </div>
-                ) : null}
-                {outlets.length ? (
-                  <div className={s.filterChips} role="group" aria-label="Outlet">
-                    <span className={s.filterHead}>OUTLET</span>
-                    {outletRows.map((r, i) => r.kind === 'head'
-                      ? <span key={'h' + i} className={s.filterSub}>{r.label}</span>
-                      : r.value === 'none' ? [<span key="br" className={s.filterBreak} />, <button key="none" type="button" className={s.filterChip} aria-pressed={outlet === 'none'} onClick={() => setOutlet(cur => (cur === 'none' ? 'all' : 'none'))}>No outlet</button>]
-                      : <button key={r.value} type="button" className={s.filterChip} aria-pressed={outlet === r.value} onClick={() => setOutlet(cur => (cur === r.value ? 'all' : r.value))}>{r.label}</button>)}
                   </div>
                 ) : null}
               </Popover>
@@ -417,6 +462,7 @@ export default function InboxView({
           </div>
         </aside>
       ) : null}
+    </div>
     </div>
   )
 }

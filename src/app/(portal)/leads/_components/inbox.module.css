@@ -1,5 +1,35 @@
 /* Lead View v2 › Inbox (2026-11-02): `Lead View App.dc.html` lines 52–195, value for value. */
 
+/* 2026-12-07: the filters above the columns — the ad campaign and who replies now. */
+.page { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.topBar { flex: none; display: flex; align-items: center; gap: 8px; }
+.topWrap { position: relative; display: flex; }
+.topBtn {
+  cursor: pointer;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  max-width: 300px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgb(var(--lv-line));
+  background: rgb(var(--lv-surface));
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: rgb(var(--lv-fg));
+}
+.topBtn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.topBtn:hover { background: rgb(var(--lv-surface-hover)); }
+.topBtn[data-on] { background: rgb(var(--lv-sel)); border-color: rgb(var(--lv-sel-line)); }
+.topPop { max-height: min(480px, calc(100vh - 160px)); overflow-y: auto; }
+.topPop > * { flex-shrink: 0; }
+.topClear { cursor: pointer; border: 0; background: none; padding: 0 6px; font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg-3)); }
+.topClear:hover { color: rgb(var(--lv-fg)); }
+.branchGroup { display: flex; flex-direction: column; }
+.branchName { padding-left: 14px; }
 .grid { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr) 340px 44px; gap: 12px; }
 .card { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: rgb(var(--lv-surface)); border: 1px solid rgb(var(--lv-line)); border-radius: 14px; overflow: hidden; }
 
