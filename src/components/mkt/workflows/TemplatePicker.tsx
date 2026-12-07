@@ -10,14 +10,14 @@ import w from './workflows.module.css'
 // categories with their templates — hover a template for ⧉ Clone and ✕ Delete (asked once, "Delete?" in a red pill;
 // leaving the row cancels), double-click a name to rename it (Enter saves, Esc cancels), right-click (or long-press)
 // for more, "+ Template" beside each category, "+ New category" inline (Enter makes it with a Standard template).
-// A template once published stays (the user's answer 8): its ✕ is greyed with the reason.
+// A template in use stays (2026-12-07: "没被使用都可以删" — published or not): its ✕ is greyed with the reason.
 
 export type PickTarget = { type: 'tpl' | 'cat'; id: string }
 export interface Renaming extends PickTarget {
   draft: string
 }
 
-const PUBLISHED_STAYS = 'A published template stays — its versions are kept'
+const IN_USE_STAYS = 'In use — a project or a product uses it'
 /** On a category's or template's name, while pointed at (the user, 2026-11-13: no line under the list). */
 const NAME_TIP = 'Double-click a name to rename · right-click for more'
 
@@ -133,7 +133,7 @@ export default function TemplatePicker({
               {cat.templates.map(t => {
                 const on = t.id === current?.id
                 const isArmed = armed === t.id
-                const published = t.version > 0
+                const used = t.inUse
                 const name = on ? current?.tname || t.tname : t.tname
                 return (
                   <div
@@ -160,9 +160,9 @@ export default function TemplatePicker({
                       <button
                         type="button"
                         className={`${w.tplDel}${isArmed ? ` ${w.tplDelArmed}` : ''}`}
-                        title={published ? PUBLISHED_STAYS : isArmed ? 'Click again to delete' : 'Delete'}
+                        title={used ? IN_USE_STAYS : isArmed ? 'Click again to delete' : 'Delete'}
                         aria-label={isArmed ? `Click again to delete ${name}` : `Delete ${name}`}
-                        disabled={published || busy}
+                        disabled={used || busy}
                         onClick={e => {
                           e.stopPropagation()
                           if (isArmed) {
@@ -209,4 +209,4 @@ export default function TemplatePicker({
   )
 }
 
-export { PUBLISHED_STAYS }
+export { IN_USE_STAYS }

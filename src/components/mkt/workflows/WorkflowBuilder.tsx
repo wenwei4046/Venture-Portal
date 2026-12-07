@@ -31,7 +31,7 @@ import OverdueSettings from './OverdueSettings'
 import PreviewTab from './PreviewTab'
 import PublishReview from './PublishReview'
 import SummaryRow from './SummaryRow'
-import TemplatePicker, { PUBLISHED_STAYS, type PickTarget, type Renaming } from './TemplatePicker'
+import TemplatePicker, { IN_USE_STAYS, type PickTarget, type Renaming } from './TemplatePicker'
 import TemplateSettings, { type Section } from './TemplateSettings'
 import w from './workflows.module.css'
 
@@ -385,12 +385,12 @@ export default function WorkflowBuilder({
   const deleteTemplate = (id: string) => {
     const t = book.templates.find(x => x.id === id)
     if (!t) return
-    if (t.version > 0) return flash(PUBLISHED_STAYS)
+    if (t.inUse) return flash(IN_USE_STAYS)
     void scheduleDelete('tpl', id)
   }
   const deleteCategory = (id: string) => {
-    const pub = book.templates.find(t => t.categoryId === id && t.version > 0)
-    if (pub) return flash(`“${pub.tname}” was published — a published template stays, its versions are kept`)
+    const pub = book.templates.find(t => t.categoryId === id && t.inUse)
+    if (pub) return flash(`“${pub.tname}” is in use — it stays, and its category`)
     void scheduleDelete('cat', id)
   }
 

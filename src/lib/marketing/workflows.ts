@@ -72,6 +72,8 @@ export interface WfTemplate {
   updatedBy: string | null
   /** Projects running on it now, whatever their version. */
   live: number
+  /** Anything uses it — a project on it, a product linking it (2026-12-07: only then it stays). */
+  inUse: boolean
 }
 
 export interface WfBook {
@@ -160,6 +162,7 @@ export function workflowBookFromRow(v: unknown): WfBook {
       updatedAt: strOrNull(w.updatedAt),
       updatedBy: strOrNull(w.updatedBy),
       live: int(w.live) ?? 0,
+      inUse: typeof w.inUse === 'boolean' ? w.inUse : (int(w.version) ?? 0) > 0,
     }
   })
   return { categories, groups: groups.length ? groups : [...DEFAULT_GROUPS], templates }
