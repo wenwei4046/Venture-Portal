@@ -12,7 +12,7 @@ import type { TaskPicMinutes } from './task'
 const ROW = {
   id: 't1', name: 'Kickoff', version: 3, rules: { sign: true, lock: true },
   fields: [
-    { name: 'Project', type: 'Project link', lock: true }, { name: 'Attendees', type: 'People', lock: true },
+    { name: 'Project', type: 'Project link', lock: true }, { name: 'Attendees', type: 'People', lock: true, req: true },
     { name: 'Agenda', type: 'Long text', req: true, pic: true }, { name: 'Budget', type: 'Number' },
     { name: 'Run', type: 'Campaign period' }, { name: 'Plan', type: 'Table', cols: [{ name: 'Item', type: 'Text' }, { name: 'Due date', type: 'Text' }] },
     { name: 'Signatures', type: 'Signature' },

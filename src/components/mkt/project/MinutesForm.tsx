@@ -45,7 +45,7 @@ export default function MinutesForm({
 
   const marks = (f: MinutesField) => (
     <span className={p.marks}>
-      {f.req || f.lock ? <span title="Required">⭐</span> : null}
+      {f.req ? <span title="Required">⭐</span> : null}
       {f.pic ? <span title="The PIC sees it on the link">👁</span> : <span title="Internal only — the PIC never sees it">🔒</span>}
     </span>
   )

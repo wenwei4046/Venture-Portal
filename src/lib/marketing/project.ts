@@ -407,7 +407,7 @@ const blank = (v: MinutesValue | undefined) =>
 /** The required fields still empty (as mkt_minutes_missing says) — the project link fills itself, signatures are their own;
  * a table nobody wrote in yet holds its starting rows (Minutes Builder v2). */
 export function minutesMissing(fields: readonly MinutesField[], vals: Readonly<Record<string, MinutesValue>>): string[] {
-  return fields.filter(f => (f.req || f.lock) && f.type !== 'Project link' && f.type !== 'Signature' && f.type !== 'Title'
+  return fields.filter(f => f.req && f.type !== 'Project link' && f.type !== 'Signature' && f.type !== 'Title'
     && blank(vals[f.name] ?? (f.type === 'Table' && f.rows ? { rows: f.rows } : undefined))).map(f => f.name)
 }
 
@@ -446,7 +446,7 @@ export function sendProblems(doc: MinutesDoc, pic: MinutesPics, team: readonly M
 /** The side card's count: the required fields filled, of all of them — with the PIC's name, and their WhatsApp when
  * the link goes to them. */
 export function requiredTally(doc: Pick<MinutesDoc, 'template'>, vals: Readonly<Record<string, MinutesValue>>, pic: MinutesPics): { done: number; total: number } {
-  const fields = doc.template.fields.filter(f => (f.req || f.lock) && f.type !== 'Project link' && f.type !== 'Signature')
+  const fields = doc.template.fields.filter(f => f.req && f.type !== 'Project link' && f.type !== 'Signature')
   const own = [!!pic.name.trim(), ...(doc.template.rules.pic ? [whatsappOk(pic.whatsapp)] : []),
     ...(doc.template.rules.pic && pic.name2?.trim() ? [whatsappOk(pic.whatsapp2 ?? '')] : [])]
   return { done: fields.length - minutesMissing(doc.template.fields, vals).length + own.filter(Boolean).length, total: fields.length + own.length }

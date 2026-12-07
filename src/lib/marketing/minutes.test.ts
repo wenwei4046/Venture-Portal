@@ -230,8 +230,9 @@ describe('only what changed is saved', () => {
     expect(minutesPatch(now, { ...now })).toBeNull()
   })
 
-  it('a locked field is sent required', () => {
-    expect(minutesFieldsPayload([field({ type: 'People', lock: true, req: false })])[0]).toMatchObject({ req: true, lock: true })
+  it('a locked field is sent Required or Optional as picked (2026-12-07)', () => {
+    expect(minutesFieldsPayload([field({ type: 'People', lock: true, req: false })])[0]).toMatchObject({ req: false, lock: true })
+    expect(minutesFieldsPayload([field({ type: 'People', lock: true, req: true })])[0]).toMatchObject({ req: true, lock: true })
   })
 })
 

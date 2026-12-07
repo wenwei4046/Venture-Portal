@@ -162,7 +162,6 @@
 }
 .reqOn { border-color: rgb(var(--mk-pick-line)); background: rgb(var(--mk-pick)); color: rgb(var(--mk-brown)); font-weight: 600; }
 .reqOff { border-color: rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-muted)); font-weight: 400; }
-.pillLocked { cursor: not-allowed; }
 .picOn { border-color: rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-ink)); }
 .picOff { border-color: rgb(var(--mk-line-2)); background: rgb(var(--mk-surface-2)); color: rgb(var(--mk-faint-2)); }
 
@@ -334,6 +333,7 @@
 }
 .segOn { background: rgb(var(--mk-white)); box-shadow: var(--mk-shadow-seg-2); font-weight: 600; }
 .reset { color: rgb(var(--mk-brown)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; font-size: .92em; border: 0; background: none; padding: 0; }
+.reset:disabled { color: rgb(var(--mk-muted)); text-decoration: none; cursor: default; opacity: .6; }
 .pvClose { display: none; cursor: pointer; color: rgb(var(--mk-muted)); padding: 0 2px; font: inherit; font-size: 1.1em; border: 0; background: none; }
 .pvBody { flex: 1; overflow: auto; padding: 16px; }
 .pvHint { font-size: .88em; color: rgb(var(--mk-muted)); margin-bottom: 10px; }

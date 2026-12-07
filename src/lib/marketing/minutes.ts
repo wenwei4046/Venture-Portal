@@ -43,7 +43,7 @@ export interface MinutesField {
   req: boolean
   /** The PIC sees it on the link. */
   pic: boolean
-  /** The project and the attendees: never removed, renamed or retyped, always required. */
+  /** The project and the attendees: never removed, renamed or retyped — Required or Optional as picked (2026-12-07). */
   lock: boolean
   /** A hint for the staff, shown under its label in the minutes (≤ 120). */
   help?: string
@@ -323,7 +323,7 @@ export function tableAnswer(f: MinutesField, v: unknown): { cols: string[]; type
 
 /** "9 fields · 6 required · 7 visible to PIC". */
 export function minutesSummary(fields: readonly MinutesField[]): string {
-  const req = fields.filter(f => f.type !== 'Title' && (f.req || f.lock)).length
+  const req = fields.filter(f => f.type !== 'Title' && f.req).length
   const pic = fields.filter(f => f.pic).length
   return `${fields.length} field${fields.length === 1 ? '' : 's'} · ${req} required · ${pic} visible to PIC`
 }
@@ -370,7 +370,7 @@ export function minutesFieldsPayload(fields: readonly MinutesField[]): Record<st
       id: f.key,
       name: f.name,
       type: f.type,
-      req: f.type !== 'Title' && (f.req || f.lock), // a Title is a fixed sentence: nothing to fill in, never required
+      req: f.type !== 'Title' && f.req, // a Title is a fixed sentence: nothing to fill in, never required
       pic: f.pic,
       lock: f.lock,
       ...(help ? { help } : {}),

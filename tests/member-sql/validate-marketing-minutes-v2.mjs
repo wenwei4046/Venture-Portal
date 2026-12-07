@@ -323,4 +323,23 @@ await assert.rejects(save(nt.id, ntRev, { fields: BASE }), err => /Every minutes
 await assert.rejects(save(nt.id, ntRev, { fields: [F('ti2', 'Year-end kickoff', 'Short text'), ...BASE] }), err => /Every minutes has a title/.test(String(err.message)), 'nor retyped'); checks++
 check((await publish(nt.id, ntRev)).version, 1, 'with its Title, published')
 
+// ── A locked field is Required or Optional as picked (20261207100000 — "都可以选择 required or optional") — twice ──
+await asSystem()
+const optional = await sql('20261207100000_marketing_minutes_locked_optional.sql')
+await db.exec(optional)
+await db.exec(optional)
+await as(U.josiah, MANAGER)
+const lo = await save(null, null, { name: 'Attendees optional', fields: [F('ti', 'Kickoff', 'Title'), ...BASE], rules: {} })
+const loRow = (await row(lo.id)).fields
+check(loRow.find(f => f.id === 'a'), { id: 'a', name: 'Attendees', type: 'People', req: false, pic: true, lock: true }, 'the attendees kept locked, and optional as sent')
+check(loRow.find(f => f.id === 'p').req, false, 'the project link optional as sent')
+const loReq = (await save(lo.id, lo.rev, { fields: [F('ti', 'Kickoff', 'Title'), F('p', 'Project (from Projects)', 'Project link', { lock: true }),
+  F('d', 'Meeting date', 'Date', { req: true }), F('a', 'Attendees', 'People', { lock: true, req: true }), F('s', 'Signatures', 'Signature', { req: true })] }))
+check((await row(lo.id)).fields.find(f => f.id === 'a').req, true, 'and required again when picked')
+check(loReq.rev > lo.rev, true, 'turning it is a change of the draft')
+check(await one(`SELECT public.mkt_minutes_missing($1::jsonb, '{}'::jsonb)`, [JSON.stringify([{ name: 'Attendees', type: 'People', req: false, lock: true }])]), [],
+  'an optional locked field is never missing')
+check(await one(`SELECT public.mkt_minutes_missing($1::jsonb, '{}'::jsonb)`, [JSON.stringify([{ name: 'Attendees', type: 'People', req: true, lock: true }])]), ['Attendees'],
+  'a required one is, while empty')
+
 console.log(`marketing minutes builder v2: ${checks} checks passed`)
