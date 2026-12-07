@@ -29,4 +29,12 @@ describe('owedNowOf', () => {
     expect(meta[at - 1].label).toBe('Principal owed')
     expect(meta[at].value).toContain(owedNowOf(p).total.toLocaleString('en-MY', { minimumFractionDigits: 2 }))
   })
+
+  it('the printed sheet ends with Overdue now — the unpaid installments whose day has passed', () => {
+    const p = plan(false)
+    const meta = scheduleMeta({ label: 'Source', value: 'The Cont' }, 60000, '4.000% /mo', p)
+    expect(meta[meta.length - 1].label).toBe('Overdue now')
+    expect(p.overdue).toBeGreaterThan(0)
+    expect(meta[meta.length - 1].value).toContain(p.overdue.toLocaleString('en-MY', { minimumFractionDigits: 2 }))
+  })
 })
