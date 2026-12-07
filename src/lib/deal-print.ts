@@ -6,7 +6,7 @@ import type { RepaymentPlan } from '@/lib/repayment-plan'
 // lifted out of the loan's and the fund source's full pages word for word, so
 // the Finance phone app's deal prints the same sheet): who it is with, the
 // principal, the rate, the instalments, the first and its amount, the
-// interest, what is paid, what is outstanding and the principal owed.
+// interest, what is paid, what is outstanding, the principal owed, the total owed and what is overdue now.
 
 /**
  * What is owed now, all of it (2026-11-13 — the user: "有办法看到我 total 还有还多少吗"): a 利滚利 deal's whole balance
@@ -36,6 +36,8 @@ export function scheduleMeta(party: { label: string; value: string }, principal:
     { label: 'Outstanding', value: formatMoney(plan.kind === 'open' ? plan.principalOwed : plan.outstandingDue) },
     { label: 'Principal owed', value: formatMoney(plan.principalOwed) },
     { label: 'Total owed', value: formatMoney(owedNowOf(plan).total) },
+    // 2026-12-07 — the user: "这里可以帮我显示overdue now 吗？": the installments whose day has passed, still unpaid.
+    { label: 'Overdue now', value: formatMoney(plan.overdue) },
   ]
 }
 
