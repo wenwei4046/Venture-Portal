@@ -39,6 +39,9 @@ describe('what the builder reads', () => {
   it('each template with its fields, rules, version, draft, folder and what uses it', () => {
     expect([t.id, t.name, t.rev, t.version, t.changed, t.publishedBy, t.folder, t.sort]).toEqual(['t1', 'Kickoff', 3, 2, false, 'Sia Josiah', 'fo1', 4])
     expect([t.usedBy, t.open, t.openOnLive]).toEqual([['Reels'], 3, 2])
+    // In use as the database says; a reader from before 20261207110000 says nothing — a published one counts as in use.
+    const [a, b, c] = minutesTemplatesFromRow({ templates: [{ id: 'a', version: 2, inUse: false }, { id: 'b', version: 0, inUse: true }, { id: 'c', version: 1 }] })
+    expect([a.inUse, b.inUse, c.inUse]).toEqual([false, true, true])
     expect(t.fields.map(f => f.name)).toEqual(['Project (from Projects)', 'Attendees', 'Shot list']) // a kind it cannot hold is left out
     expect(t.fields.map(f => f.key)).toEqual(['p', 'a', 's'])
     expect(t.fields[1].help).toBe('Who came')
@@ -257,7 +260,7 @@ describe('changes since the version published', () => {
 
 describe('the rail', () => {
   const tpl = (id: string, name: string, folder: string | null, over: Partial<MinutesTemplate> = {}): MinutesTemplate => ({
-    id, name, folder, fields: four(), rules: NEW_RULES, rev: 1, version: 0, changed: true, sort: 0, published: null, usedBy: [],
+    id, name, folder, fields: four(), rules: NEW_RULES, rev: 1, version: 0, changed: true, sort: 0, published: null, inUse: false, usedBy: [],
     open: 0, openOnLive: 0, publishedAt: null, publishedBy: null, updatedAt: null, updatedBy: null, ...over,
   })
   const folders: MinutesFolder[] = [{ id: 'a', name: 'Project minutes', parent: null, sort: 1 }, { id: 'b', name: 'Recurring', parent: 'a', sort: 1 },

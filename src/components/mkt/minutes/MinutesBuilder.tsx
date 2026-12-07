@@ -472,7 +472,7 @@ export default function MinutesBuilder({ initial, folders: firstFolders = [], fi
           <span className={m.grow} />
           {pubHint ? <span className={m.pubHint}>{pubHint}</span> : null}
           {sel.published && dirty ? <button type="button" className={m.discard} disabled={busy} onClick={() => void discard()}>Discard changes</button> : null}
-          {sel.version ? null : <DeleteDraft key={sel.id} what="template" busy={busy || list.length < 2} onDelete={removeDraft} />}
+          {sel.inUse ? null : <DeleteDraft key={sel.id} what="template" published={sel.version > 0} busy={busy || list.length < 2} onDelete={removeDraft} />}
           <button type="button" className={m.publish} disabled={publishOff} title={publishWhy} onClick={() => void publish()}>
             <Steady show={pubLabel} also={[`Publish v${sel.version + 1}`, 'Published ✓']} />
           </button>

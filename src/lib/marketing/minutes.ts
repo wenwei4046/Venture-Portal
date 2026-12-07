@@ -89,6 +89,8 @@ export interface MinutesTemplate {
   sort: number
   /** The version last published, as it was — null when never published. */
   published: MinutesEdit | null
+  /** Anything uses it — minutes written on it, a product naming it as its intake (2026-12-07: only then it stays). */
+  inUse: boolean
   /** The products that take it as their intake (never a retired one). */
   usedBy: string[]
   /** Minutes not completed yet — all versions / the version published now. */
@@ -164,6 +166,7 @@ export function minutesTemplatesFromRow(v: unknown): MinutesTemplate[] {
       folder: strOrNull(t.folder),
       sort: int(t.sort) ?? 0,
       published: p ? { name: str(p.name), fields: fieldsFromRow(p.fields), rules: rulesFromRow(p.rules) } : null,
+      inUse: typeof t.inUse === 'boolean' ? t.inUse : (int(t.version) ?? 0) > 0,
       usedBy: Array.isArray(t.usedBy) ? t.usedBy.filter((x): x is string => typeof x === 'string') : [],
       open: int(t.open) ?? 0,
       openOnLive: int(t.openOnLive) ?? 0,

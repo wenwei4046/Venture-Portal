@@ -232,6 +232,19 @@ describe('the Minutes Builder', () => {
     expect(screen.getByText('v2 · live')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Delete draft' })).toBeNull()
   })
+
+  it('a published template nothing uses is deleted too; one in use offers no delete (2026-12-07: "没被使用都可以删")', async () => {
+    const unused = { ...KICKOFF, id: 't2', name: 'Old brief', rev: 5, usedBy: [], open: 0, openOnLive: 0, inUse: false }
+    actions.deleteMktMinutes.mockResolvedValue({ ok: true, templates: list(KICKOFF) })
+    render(<MinutesBuilder initial={list({ ...KICKOFF, inUse: true }, unused)} first="t2" attendees={['Rachel']} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template' }))
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole('group', { name: 'Delete this template?' })).getByRole('button', { name: 'Delete' }))
+    })
+    expect(actions.deleteMktMinutes).toHaveBeenCalledWith('t2', 5)
+    expect(await screen.findByText('Deleted “Old brief”')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Delete (template|draft)$/ })).toBeNull()
+  })
 })
 
 describe('the rail', () => {
@@ -265,10 +278,13 @@ describe('the rail', () => {
     expect(screen.getByText('Duplicated · the copy is a new draft')).toBeTruthy()
   })
 
-  it('right-click a template: moved to a folder; a published one cannot be deleted', async () => {
-    builder([KICKOFF, SHOOT], FOLDERS)
+  it('right-click a template: moved to a folder; one in use cannot be deleted, a published one nothing uses can', async () => {
+    builder([{ ...KICKOFF, inUse: true }, { ...SHOOT, version: 1, inUse: false }], FOLDERS)
+    fireEvent.contextMenu(screen.getByText('Shoot briefing'))
+    expect(screen.getByRole('menuitem', { name: 'Delete template' })).toHaveProperty('disabled', false)
+    fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.contextMenu(screen.getAllByText('Kickoff')[0])
-    expect(screen.getByRole('menuitem', { name: 'Delete template' })).toHaveProperty('disabled', true)
+    expect(screen.getAllByRole('menuitem', { name: 'Delete template' }).at(-1)).toHaveProperty('disabled', true)
     await act(async () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Recurring' }))
     })
