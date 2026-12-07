@@ -48,6 +48,7 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
 }) {
   const [viewer, setViewer] = useState<'staff' | 'pic'>('staff')
   const [t, setT] = useState<Try>(FRESH)
+  const [round, setRound] = useState(0)
   const refs = useRef(new Map<string, HTMLDivElement>())
   const pic = viewer === 'pic'
   const locked = t.done && rules.lock
@@ -76,7 +77,7 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
     if (f.type === 'Table') return { xcols: [], rows: startRows(f) }
     return undefined
   }
-  const missing = fields.filter(f => (f.req || f.lock) && f.type !== 'Signature' && f.type !== 'Project link' && f.type !== 'Title' && empty(f, valOf(f)))
+  const missing = fields.filter(f => f.req && f.type !== 'Signature' && f.type !== 'Project link' && f.type !== 'Title' && empty(f, valOf(f)))
   const signedN = att.filter(n => t.signed[n]).length
   const checks: { ok: boolean; text: string }[] = pic
     ? [{ ok: true, text: 'Shared by the HOUZS marketing team. Read only.' }, ...(rules.pic ? [] : [{ ok: false, text: 'PIC sign-off is off for this template, so the PIC can only read.' }])]
@@ -93,7 +94,7 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
   const [status, tone] = t.done ? ['Completed', m.stDone]
     : pic ? (rules.pic ? (t.approved ? ['Approved', m.stDone] : ['Needs your approval', m.stSoft]) : ['Shared with you', m.stSoft])
     : blocked ? ['Can’t complete yet', m.stWait] : ['Ready to complete', m.stDone]
-  const reqN = fields.filter(f => f.req || f.lock).length
+  const reqN = fields.filter(f => f.req).length
   const titleField = shown.find(f => f.type === 'Title')
 
   const grid = (f: MinutesField, v: Grid | Table) => {
@@ -201,10 +202,13 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
           ))}
         </div>
         <span className={m.grow} />
-        <button type="button" className={m.reset} onClick={() => setT(FRESH)}>Reset</button>
+        {/* Greyed while nothing is typed — a click that changes nothing read as broken (the user, 2026-12-07). Each Reset
+            draws the form afresh (`round`), so even a date half typed in the browser's picker is cleared. */}
+        <button type="button" className={m.reset} disabled={t === FRESH} title={t === FRESH ? 'Nothing typed in the preview yet' : 'Clear what you typed in the preview'}
+          onClick={() => { setT(FRESH); setRound(r => r + 1) }}>Reset</button>
         <button type="button" className={m.pvClose} title="Close preview" aria-label="Close preview" onClick={onClose}>×</button>
       </div>
-      <div className={m.pvBody}>
+      <div className={m.pvBody} key={round}>
         <div className={m.pvHint}>{pic ? `${shown.length} of ${fields.length} fields visible to the PIC` : `${fields.length} fields · ${reqN} required`}</div>
         <div className={m.sheet}>
           <div className={m.sheetHead}>
@@ -243,7 +247,7 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
                 >
                   <div className={m.pfLabel}>
                     <span className={m.pfName}>{label}</span>
-                    {f.req || f.lock ? <span className={m.pfReq}>*</span> : null}
+                    {f.req ? <span className={m.pfReq}>*</span> : null}
                     {auto ? <span className={m.pfAuto}>· filled from project</span> : null}
                     <span className={m.grow} />
                     {!pic && f.pic ? <span className={m.pfPic}>👁 PIC sees</span> : null}

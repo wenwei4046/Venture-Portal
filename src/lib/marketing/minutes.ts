@@ -43,7 +43,7 @@ export interface MinutesField {
   req: boolean
   /** The PIC sees it on the link. */
   pic: boolean
-  /** The project and the attendees: never removed, renamed or retyped, always required. */
+  /** The project and the attendees: never removed, renamed or retyped — Required or Optional as picked (2026-12-07). */
   lock: boolean
   /** A hint for the staff, shown under its label in the minutes (≤ 120). */
   help?: string
@@ -89,6 +89,8 @@ export interface MinutesTemplate {
   sort: number
   /** The version last published, as it was — null when never published. */
   published: MinutesEdit | null
+  /** Anything uses it — minutes written on it, a product naming it as its intake (2026-12-07: only then it stays). */
+  inUse: boolean
   /** The products that take it as their intake (never a retired one). */
   usedBy: string[]
   /** Minutes not completed yet — all versions / the version published now. */
@@ -164,6 +166,7 @@ export function minutesTemplatesFromRow(v: unknown): MinutesTemplate[] {
       folder: strOrNull(t.folder),
       sort: int(t.sort) ?? 0,
       published: p ? { name: str(p.name), fields: fieldsFromRow(p.fields), rules: rulesFromRow(p.rules) } : null,
+      inUse: typeof t.inUse === 'boolean' ? t.inUse : (int(t.version) ?? 0) > 0,
       usedBy: Array.isArray(t.usedBy) ? t.usedBy.filter((x): x is string => typeof x === 'string') : [],
       open: int(t.open) ?? 0,
       openOnLive: int(t.openOnLive) ?? 0,
@@ -323,7 +326,7 @@ export function tableAnswer(f: MinutesField, v: unknown): { cols: string[]; type
 
 /** "9 fields · 6 required · 7 visible to PIC". */
 export function minutesSummary(fields: readonly MinutesField[]): string {
-  const req = fields.filter(f => f.type !== 'Title' && (f.req || f.lock)).length
+  const req = fields.filter(f => f.type !== 'Title' && f.req).length
   const pic = fields.filter(f => f.pic).length
   return `${fields.length} field${fields.length === 1 ? '' : 's'} · ${req} required · ${pic} visible to PIC`
 }
@@ -370,7 +373,7 @@ export function minutesFieldsPayload(fields: readonly MinutesField[]): Record<st
       id: f.key,
       name: f.name,
       type: f.type,
-      req: f.type !== 'Title' && (f.req || f.lock), // a Title is a fixed sentence: nothing to fill in, never required
+      req: f.type !== 'Title' && f.req, // a Title is a fixed sentence: nothing to fill in, never required
       pic: f.pic,
       lock: f.lock,
       ...(help ? { help } : {}),

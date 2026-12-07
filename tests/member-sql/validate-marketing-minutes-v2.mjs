@@ -323,4 +323,59 @@ await assert.rejects(save(nt.id, ntRev, { fields: BASE }), err => /Every minutes
 await assert.rejects(save(nt.id, ntRev, { fields: [F('ti2', 'Year-end kickoff', 'Short text'), ...BASE] }), err => /Every minutes has a title/.test(String(err.message)), 'nor retyped'); checks++
 check((await publish(nt.id, ntRev)).version, 1, 'with its Title, published')
 
+// ── A locked field is Required or Optional as picked (20261207100000 — "都可以选择 required or optional") — twice ──
+await asSystem()
+const optional = await sql('20261207100000_marketing_minutes_locked_optional.sql')
+await db.exec(optional)
+await db.exec(optional)
+await as(U.josiah, MANAGER)
+const lo = await save(null, null, { name: 'Attendees optional', fields: [F('ti', 'Kickoff', 'Title'), ...BASE], rules: {} })
+const loRow = (await row(lo.id)).fields
+check(loRow.find(f => f.id === 'a'), { id: 'a', name: 'Attendees', type: 'People', req: false, pic: true, lock: true }, 'the attendees kept locked, and optional as sent')
+check(loRow.find(f => f.id === 'p').req, false, 'the project link optional as sent')
+const loReq = (await save(lo.id, lo.rev, { fields: [F('ti', 'Kickoff', 'Title'), F('p', 'Project (from Projects)', 'Project link', { lock: true }),
+  F('d', 'Meeting date', 'Date', { req: true }), F('a', 'Attendees', 'People', { lock: true, req: true }), F('s', 'Signatures', 'Signature', { req: true })] }))
+check((await row(lo.id)).fields.find(f => f.id === 'a').req, true, 'and required again when picked')
+check(loReq.rev > lo.rev, true, 'turning it is a change of the draft')
+check(await one(`SELECT public.mkt_minutes_missing($1::jsonb, '{}'::jsonb)`, [JSON.stringify([{ name: 'Attendees', type: 'People', req: false, lock: true }])]), [],
+  'an optional locked field is never missing')
+check(await one(`SELECT public.mkt_minutes_missing($1::jsonb, '{}'::jsonb)`, [JSON.stringify([{ name: 'Attendees', type: 'People', req: true, lock: true }])]), ['Attendees'],
+  'a required one is, while empty')
+
+// ── A template nothing uses may be deleted, published or not (20261207110000 — "没被使用都可以删") — twice ──
+await asSystem()
+await db.exec(await sql('20261025004100_marketing_builder_deletes.sql'))
+await db.exec(`CREATE TABLE public.mkt_product_versions (product_id uuid NOT NULL, version integer NOT NULL, intake_id uuid, intake_version integer)`)
+const unused = await sql('20261207110000_marketing_minutes_delete_unused.sql')
+await db.exec(unused)
+await db.exec(unused)
+await as(U.josiah, MANAGER)
+const del = (tid, rev) => one(`SELECT public.mkt_minutes_delete($1, $2)`, [tid, rev])
+const pubT = async name => {
+  const s = await save(null, null, { name, fields: [F('ti', name, 'Title'), ...BASE], rules: {} })
+  await publish(s.id, s.rev)
+  return s.id
+}
+const free = await pubT('Published, unused')
+const written = await pubT('Minutes written on it')
+const sold = await pubT('A product published it')
+const linked = await pubT('A product draft links it')
+await asSystem()
+await q(`INSERT INTO public.mkt_minutes (template_id, template_version, status) VALUES ($1, 1, 'completed')`, [written])
+await q(`INSERT INTO public.mkt_products (id, code, name, intake_id, status) VALUES ($1, 'PRD-26009', 'Sold', NULL, 'retired')`, [id(90)])
+await q(`INSERT INTO public.mkt_product_versions (product_id, version, intake_id, intake_version) VALUES ($1, 1, $2, 1)`, [id(90), sold])
+await q(`INSERT INTO public.mkt_products (code, name, intake_id, status) VALUES ('PRD-26010', 'Draft', $1, 'draft')`, [linked])
+await as(U.josiah, MANAGER)
+const inUse = Object.fromEntries((await list()).templates.map(t => [t.id, t.inUse]))
+check([inUse[free], inUse[written], inUse[sold], inUse[linked]], [false, true, true, true], 'the reader says which are in use')
+await del(free, (await row(free)).draft_rev)
+check(await peek1(`SELECT count(*)::int FROM public.mkt_minutes_versions WHERE template_id = $1`, [free]), 0, 'a published template nothing uses goes, its versions with it')
+check(await peek1(`SELECT count(*)::int FROM public.mkt_minutes_templates WHERE id = $1`, [free]), 0, 'and the template')
+await refuses(`SELECT public.mkt_minutes_delete($1, $2)`, [written, (await row(written)).draft_rev], /Minutes were written on this template/, 'one minutes were written on stays')
+await refuses(`SELECT public.mkt_minutes_delete($1, $2)`, [sold, (await row(sold)).draft_rev], /The product "Sold" published this template/, 'one a product published stays, retired too')
+await refuses(`SELECT public.mkt_minutes_delete($1, $2)`, [linked, (await row(linked)).draft_rev], /The product "Draft" takes this template/, 'one a product draft links stays')
+const never = await save(null, null, { name: 'Never published', fields: [F('ti', 'Never', 'Title'), ...BASE], rules: {} })
+await del(never.id, never.rev)
+check(await peek1(`SELECT count(*)::int FROM public.mkt_minutes_templates WHERE id = $1`, [never.id]), 0, 'a draft never published still goes')
+
 console.log(`marketing minutes builder v2: ${checks} checks passed`)

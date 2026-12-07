@@ -114,7 +114,7 @@ export default function MinutesRail({ templates, folders, selId, editOf, renamin
   if (menu?.kind === 'tpl') {
     const t = templates.find(x => x.id === menu.id)
     if (t) {
-      const published = t.version > 0
+      const used = t.inUse
       const last = templates.length < 2
       lines = [
         { item: 'Open', onClick: run(() => act.open(t.id)) },
@@ -126,12 +126,12 @@ export default function MinutesRail({ templates, folders, selId, editOf, renamin
         ...folderTree(folders).map(({ folder, depth }) => ({ item: folder.name, pad: 28 + depth * 14, check: t.folder === folder.id, onClick: run(() => act.move(t.id, folder.id)) })),
         { item: '+ New folder…', pad: 28, onClick: run(() => act.newFolder(t.folder, t.id)) },
         { sep: true },
-        // A template once published stays (the user's answer 8, kept for v2 on 2026-11-12): its versions are kept.
+        // A template nothing uses may go, published or not (2026-12-07: "没被使用都可以删"); one in use stays.
         {
-          item: published ? 'Delete template' : menu.confirm ? 'Click again to delete' : 'Delete draft',
+          item: menu.confirm ? 'Click again to delete' : t.version > 0 ? 'Delete template' : 'Delete draft',
           red: true,
-          dis: published || last,
-          title: published ? 'A published template stays — its versions are kept' : last ? 'The last template stays' : undefined,
+          dis: used || last,
+          title: used ? 'In use — minutes or a product use it' : last ? 'The last template stays' : undefined,
           onClick: () => (menu.confirm ? run(() => act.deleteTemplate(t.id))() : setMenu({ ...menu, confirm: true })),
         },
       ]

@@ -54,7 +54,7 @@ export default function MinutesFields({ fields, selKey, reveal, problems, adding
       {fields.map((f, i) => {
         const on = f.key === selKey
         const isTitle = f.type === 'Title'
-        const req = !isTitle && (f.req || f.lock)
+        const req = !isTitle && f.req
         const cols = f.cols ?? []
         const sub = f.type === 'Table' ? `${f.type} · ${cols.map(c => c.name || '…').join(', ')}` : f.help ? `${f.type} · ${f.help}` : f.type
         const badText = bad.get(f.key)
@@ -104,16 +104,17 @@ export default function MinutesFields({ fields, selKey, reveal, problems, adding
                 <div className={m.fsub}>{sub}</div>
               </div>
               <div className={m.pills}>
-                {/* A Title is a fixed sentence — nothing to fill in, so never required (the user, 2026-11-12). */}
+                {/* A Title is a fixed sentence — nothing to fill in, so never required (the user, 2026-11-12). Every other
+                    field, locked ones too, is Required or Optional as picked (the user, 2026-12-07). */}
                 {isTitle ? null : <button
                   type="button"
-                  className={`${m.pill} ${req ? m.reqOn : m.reqOff}${f.lock ? ` ${m.pillLocked}` : ''}`}
+                  className={`${m.pill} ${req ? m.reqOn : m.reqOff}`}
                   aria-pressed={req}
                   aria-label={`${f.name.trim() || 'Untitled field'} is required`}
-                  title={f.lock ? 'Every minutes keeps it' : 'Click to toggle'}
+                  title="Click to toggle"
                   onClick={e => {
                     e.stopPropagation()
-                    if (!f.lock) set(i, { ...f, req: !f.req })
+                    set(i, { ...f, req: !f.req })
                   }}
                 >
                   <Steady show={req ? 'Required' : 'Optional'} also={['Required', 'Optional']} bold />
