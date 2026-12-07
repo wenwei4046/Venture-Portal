@@ -274,6 +274,25 @@ describe('the Workflow Builder 2a', () => {
     expect(within(screen.getByRole('menu', { name: 'Templates' })).getByText('Quick edit')).toBeTruthy()
   })
 
+  it('a published template nothing uses has its ✕; one in use is greyed (2026-12-07: "没被使用都可以删")', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const b = workflowBookFromRow({
+      categories: [{ id: 'c1', name: 'Reels video', emoji: '🎞️', sort: 1 }],
+      groups: [{ key: 'content', name: 'Content', hue: 295 }],
+      workflows: [{ ...REELS, inUse: true }, { ...QUICK, version: 1, rev: 4, inUse: false }],
+    })
+    render(<WorkflowBuilder initial={b} first={null} people={people} team={team} />)
+    fireEvent.click(screen.getByRole('button', { name: /Reels video \/ Full production/ }))
+    const menu = screen.getByRole('menu', { name: 'Templates' })
+    const used = within(menu).getByRole('button', { name: 'Delete Full production' }) as HTMLButtonElement
+    expect([used.disabled, used.title]).toEqual([true, 'In use — a project or a product uses it'])
+    fireEvent.click(within(menu).getByRole('button', { name: 'Delete Quick edit' }))
+    fireEvent.click(within(menu).getByRole('button', { name: 'Click again to delete Quick edit' }))
+    await waitFor(() => expect(screen.getByText(/Deleted template “Quick edit”/)).toBeTruthy())
+    await act(async () => { vi.advanceTimersByTime(6100) })
+    await waitFor(() => expect(actions.deleteMktWorkflow).toHaveBeenCalledWith('w2', 4))
+  })
+
   it('a draft’s delete reaches the database when the 6 s are over', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     builder()

@@ -35,6 +35,12 @@ describe('reading the builder', () => {
     expect(b.categories).toEqual([{ id: 'c1', name: 'Reels video', emoji: '🎞️', sort: 1 }])
     const t = b.templates[0]
     expect([t.category, t.categoryId, t.version, t.live]).toEqual(['Reels video', 'c1', 2, 4])
+    // In use as the database says (20261207120000); a reader from before it says nothing — a published one counts as in use.
+    expect(t.inUse).toBe(true)
+    const inUse = workflowBookFromRow({ categories: [{ id: 'c1', name: 'R' }], workflows: [
+      { id: 'a', categoryId: 'c1', version: 2, inUse: false }, { id: 'b', categoryId: 'c1', version: 0, inUse: true }, { id: 'c', categoryId: 'c1', version: 0 },
+    ] }).templates.map(x => x.inUse)
+    expect(inUse).toEqual([false, true, false])
     expect(t.draft[0].appr).toEqual([{ ids: [RACHEL, DANIEL], rule: 'all' }])
     expect(t.published).toEqual({ stages: [expect.objectContaining({ sid: 'sa00001', appr: [{ ids: [RACHEL], rule: 'any' }] })], promise: 9 })
     expect(t.overdue).toEqual({ days: 3, notify: ['mm'], action: 'reassign', repeat: false })
