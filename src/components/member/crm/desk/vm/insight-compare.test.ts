@@ -154,7 +154,7 @@ describe("sales, conversion, AOV and ROAS (the owner, 2026-11-17: 新增 convers
     expect(run().teams.find(t => t.name === "Team Ann")!.extra).toEqual([]);
     expect(run().adCol.options.map(o => [o.group, o.label])).toEqual([
       ["CRM", "Sales"], ["CRM", "Conversion"], ["CRM", "AOV"], ["CRM", "ROAS"], ["CRM", "Appt rate"],
-      ["Meta Ads", "Impressions"], ["Meta Ads", "Reach"], ["Meta Ads", "Frequency"], ["Meta Ads", "CPM"], ["Meta Ads", "Link clicks"],
+      ["Meta Ads", "Start date"], ["Meta Ads", "End date"], ["Meta Ads", "Impressions"], ["Meta Ads", "Reach"], ["Meta Ads", "Frequency"], ["Meta Ads", "CPM"], ["Meta Ads", "Link clicks"],
       ["Meta Ads", "CPC"], ["Meta Ads", "CTR"], ["Meta Ads", "Clicks (all)"], ["Meta Ads", "Conversations"], ["Meta Ads", "Cost / conversation"]]);
     expect(run().teamCol.options.map(o => o.label)).toEqual(["Sales", "Conversion", "AOV"]); // a team has no cost or ad figures
     run().teamCol.options.find(o => o.label === "Sales")!.pick();

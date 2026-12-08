@@ -47,7 +47,7 @@ export function deskOverviewVM(ctx: DeskCtx) {
     };
   };
   const adCol = colSet("ads"), teamCol = colSet("team");
-  const cells = (keys: OvColKey[], x: Parameters<typeof colValue>[1]) => keys.map(k => colValue(k, x));
+  const cells = (keys: OvColKey[], x: Parameters<typeof colValue>[1]) => keys.map(k => colValue(k, x, ctx.now));
   return {
     money,
     // The viewer's own marketing fee a brand a month, typed beside the brand pills (feeFixedOf; 2026-11-27).

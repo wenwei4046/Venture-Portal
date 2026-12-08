@@ -13,7 +13,7 @@
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import type { CrmCustomer, CrmData } from "@/lib/member/crm-data";
 import { BRAND_LABEL, adPageInSource, brandOf, sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
-import { feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/adsperf";
+import { adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/adsperf";
 import { inRange, numbersOf } from "../panel/vm/common";
 import { replyGroups } from "./reply-groups";
 export { replyGroups, templateReplies } from "./reply-groups";
@@ -188,7 +188,7 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
     const lc = cs.filter(c => inRange(c.createdAt, r)).sort((x, y) => y.createdAt.localeCompare(x.createdAt)), leadIds = lc.map(c => c.id);
     const apptIds = lc.filter(c => data.visits.some(v => v.customerId === c.id && v.state !== "cancelled")).map(c => c.id);
     const g = replyGroups(lc, data.visits);
-    return { id, name, leadIds, apptIds, repliedIds: g.replied, noReplyIds: g.noReply, tplApptIds: g.appt, tplWonIds: g.won, brand: b ? BRAND_LABEL[b] : "", leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, came: w.came, paid, fig: paid ? figOf([id], r.a, r.b) : null, ...money(paid ? spendOf([id], r.a, r.b) : 0, w.leads, rate) };
+    return { id, name, leadIds, apptIds, repliedIds: g.replied, noReplyIds: g.noReply, tplApptIds: g.appt, tplWonIds: g.won, brand: b ? BRAND_LABEL[b] : "", leads: w.leads, appt: w.booked, won: w.won, sales: w.sales, wonPaid: w.wonPaid, came: w.came, paid, start: data.adNames?.[id]?.startAt ?? null, end: data.adNames?.[id]?.endAt ?? null, fig: paid ? figOf([id], r.a, r.b) : null, ...money(paid ? spendOf([id], r.a, r.b) : 0, w.leads, rate) };
   }).filter(a => a.leads > 0 || (a.paid && (a.spend ?? 0) > 0) || (a.paid && a.spend == null && p.money))
     .sort((x, y) => y.leads - x.leads || (y.spend ?? 0) - (x.spend ?? 0) || x.name.localeCompare(y.name));
 
@@ -328,10 +328,13 @@ export const roasText = (sales: number, cost: number | null | undefined) => { co
  * Ads Performance's figures are made of — the same cache, `apMeta`; no new read from Meta). A team has no cost or ad
  * figures, so it is offered the CRM's alone.
  */
-export type OvColKey = "sales" | "conv" | "aov" | "roas" | "appt" | "impr" | "reach" | "freq" | "cpm" | "clicks" | "cpc" | "ctr" | "allclk" | "msgconv" | "cpmsg";
+export type OvColKey = "sales" | "conv" | "aov" | "roas" | "appt" | "impr" | "reach" | "freq" | "cpm" | "clicks" | "cpc" | "ctr" | "allclk" | "msgconv" | "cpmsg" | "start" | "end";
 export const OV_COLS: { key: OvColKey; label: string; group: "CRM" | "Meta Ads"; money?: boolean; ads?: boolean }[] = [
   { key: "sales", label: "Sales", group: "CRM" }, { key: "conv", label: "Conversion", group: "CRM" }, { key: "aov", label: "AOV", group: "CRM" },
   { key: "roas", label: "ROAS", group: "CRM", money: true, ads: true }, { key: "appt", label: "Appt rate", group: "CRM", ads: true },
+  // The ad set's run (2026-12-08, the owner: "在insight 的overview 上也会有广告开始和结束的时间吗" → "要"): Ads performance's
+  // Start date / End date, an ad's own — a brand row reads "—"; not money, so offered whoever sees the table.
+  { key: "start", label: "Start date", group: "Meta Ads", ads: true }, { key: "end", label: "End date", group: "Meta Ads", ads: true },
   { key: "impr", label: "Impressions", group: "Meta Ads", money: true, ads: true }, { key: "reach", label: "Reach", group: "Meta Ads", money: true, ads: true },
   { key: "freq", label: "Frequency", group: "Meta Ads", money: true, ads: true }, { key: "cpm", label: "CPM", group: "Meta Ads", money: true, ads: true },
   { key: "clicks", label: "Link clicks", group: "Meta Ads", money: true, ads: true }, { key: "cpc", label: "CPC", group: "Meta Ads", money: true, ads: true },
@@ -345,7 +348,8 @@ export function keptCols(v: unknown): OvColKey[] {
   return list.filter((k, n): k is OvColKey => OV_COLS.some(c => c.key === k) && list.indexOf(k) === n);
 }
 const num = (v: number) => Math.round(v).toLocaleString("en-MY");
-export function colValue(key: OvColKey, x: { leads: number; won: number; sales: number; wonPaid: number; came: number; appt?: number; booked?: number; cost?: number | null; fig?: MetaFig | null }): string {
+export function colValue(key: OvColKey, x: { leads: number; won: number; sales: number; wonPaid: number; came: number; appt?: number; booked?: number; cost?: number | null; fig?: MetaFig | null; start?: string | null; end?: string | null }, now: Date = new Date()): string {
+  if (key === "start" || key === "end") { const iso = key === "start" ? x.start : x.end; return iso ? adDay(iso, now) : "—"; }
   if (key === "sales") return rm(x.sales);
   if (key === "conv") return pctOf(convOf(x));
   if (key === "aov") return rm(aovOf(x));
