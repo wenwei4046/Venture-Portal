@@ -89,3 +89,13 @@ describe("By ad lists ads alone", () => {
     expect(vm.ap4.total.label).toBe("All 2 ads");
   });
 });
+
+// The owner, 2026-12-08: "广告下方能不能显示广告开始日期" … "像assignment 一样".
+describe("By ad shows Assignment's run line under each ad", () => {
+  it("Running · since its start date, from Ads Manager", () => {
+    const withStart = { ...data, adNames: { ...data.adNames, [AD]: { name: "Skyline", pageId: "p", status: "ACTIVE", startAt: "2026-11-03T02:00:00Z" } } } as unknown as CrmData;
+    const vm = adsPerfVM({ ...ctxOf({}), data: withStart } as DeskCtx);
+    expect(vm.ap4.rows.find(r => r.name === "Skyline")!.run).toBe("Running · since 3 Nov");
+    expect(vm.ap4.rows.find(r => r.name === "Harbour")!.run).toBe("");
+  });
+});
