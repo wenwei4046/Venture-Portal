@@ -17,7 +17,7 @@ import { Ic } from "./icons4a";
 import { PHONE_TYPE, typePx } from "./type";
 import { FeeEdit } from "./fee-edit";
 import { ReplyBar } from "./reply-bar";
-import { mins, overviewFigures, overviewTiles, pctOf, rm, rm2, type OvRange, type OvTeamIn } from "./insight-overview";
+import { cntPct, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, type OvRange, type OvTeamIn } from "./insight-overview";
 
 const TIGHT = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", padding: 0, margin: 0, boxSizing: "border-box" };
@@ -186,12 +186,12 @@ export function PhoneOverview(p: PhoneOverviewProps) {
                 <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
                 {canOpen && <span style={{ flex: "none", display: "flex", color: "var(--crm-faint-2)", transform: `rotate(${open ? 90 : 0}deg)`, transition: "transform 150ms" }}><Ic name="chevron-right" size={12} /></span>}
               </span>
-              <span style={NUM(true)}>{t.leads}</span><span style={NUM(false)}>{mins(t.avgReply)}</span><span style={NUM(false)}>{pctOf(t.apptRate)}</span><span style={NUM(false)}>{t.won}</span>
+              <span style={NUM(true)}>{t.leads}</span><span style={NUM(false)}>{mins(t.avgReply)}</span><span style={NUM(false)}>{cntPct(t.booked, t.apptRate)}</span><span style={NUM(false)}>{t.won}</span>
             </div>
             {open && t.people.map(x => (
               <div key={x.id} style={{ display: "grid", gridTemplateColumns: TCOLS, columnGap: "6px", alignItems: "center", minHeight: "40px", padding: "0 0 0 17px", fontSize: fs(12), fontVariantNumeric: "tabular-nums", color: "var(--crm-ink-soft)" }}>
                 <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.name}</span>
-                <span style={NUM(true)}>{x.leads}</span><span style={NUM(false)}>{mins(x.avgReply)}</span><span style={NUM(false)}>{pctOf(x.apptRate)}</span><span style={NUM(false)}>{x.won}</span>
+                <span style={NUM(true)}>{x.leads}</span><span style={NUM(false)}>{mins(x.avgReply)}</span><span style={NUM(false)}>{cntPct(x.booked, x.apptRate)}</span><span style={NUM(false)}>{x.won}</span>
               </div>
             ))}
           </div>
