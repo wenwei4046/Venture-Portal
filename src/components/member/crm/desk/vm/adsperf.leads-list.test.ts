@@ -79,3 +79,13 @@ describe("an ad's row opens its leads", () => {
     expect(patches[0]).toMatchObject({ kind: "clist", infoId: null });
   });
 });
+
+// The owner, 2026-12-08, crossing out "WhatsApp · no ad" on By ad: "删掉whatapps no lead".
+describe("By ad lists ads alone", () => {
+  it("a chat from no ad is no row of its own, and the counts are the ads'", () => {
+    const withNoAd = { ...data, customers: [...data.customers, cust("dan", { adId: null, ad: "WhatsApp · no ad" })] } as unknown as CrmData;
+    const vm = adsPerfVM({ ...ctxOf({}), data: withNoAd } as DeskCtx);
+    expect(vm.ap4.rows.map(r => r.name).sort()).toEqual(["Harbour", "Skyline"]);
+    expect(vm.ap4.total.label).toBe("All 2 ads");
+  });
+});

@@ -359,10 +359,13 @@ export function adsPerfVM(ctx: DeskCtx) {
   };
   const srt = ui.apSort;
   const sv = (a: (typeof ads)[number], k: string): number | string => (k === "name" ? a.name : ALL.some(m => m[0] === k && m[3] === "t") ? textSort(a.id, k) : val(a.cs, [a.id], k, ra, rb) ?? -Infinity);
-  const ADs = srt ? AD.slice().sort((a, b) => { const x = sv(a, srt.k), y = sv(b, srt.k); const c = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y); return srt.dir === "asc" ? c : -c; }) : AD;
+  // By ad lists ads alone (the owner, 2026-12-08, crossing out "WhatsApp · no ad": "删掉whatapps no lead"): a chat from no ad is
+  // no row of its own; its leads, visits and sales still count in the strip and the totals (allCs, totalLeads).
+  const listed = AD.filter(a => !a.id.startsWith("ch:"));
+  const ADs = srt ? listed.slice().sort((a, b) => { const x = sv(a, srt.k), y = sv(b, srt.k); const c = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y); return srt.dir === "asc" ? c : -c; }) : listed;
   const allCs = AD.flatMap(a => a.cs);
   const rows = ADs.map(a => { const st = status(a.id); return { name: a.name, meta: `${a.ch} · ${st ?? "Not synced"}`, dot: st ? ST_META[st][1] : "var(--crm-faint-2)", bg: "#fff", w: 600, cells: cols.map(m => cell(a.cs, m, false, a.id, [a.id])) }; });
-  rows.push({ name: `Total · ${AD.length} ads`, meta: rangeTxt(ra, rb), dot: "transparent", bg: "var(--crm-cream-nav)", w: 700, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(a => a.id)))) });
+  rows.push({ name: `Total · ${listed.length} ads`, meta: rangeTxt(ra, rb), dot: "transparent", bg: "var(--crm-cream-nav)", w: 700, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(a => a.id)))) });
   const CM: [string, string][] = [["Previous period", rangeTxt(ra - len * DAY, ra - DAY)], ["Same period last month", MON[(new Date(ra).getMonth() + 11) % 12].slice(0, 3)], ["Same period last year", `${MON[new Date(ra).getMonth()].slice(0, 3)} ${new Date(ra).getFullYear() - 1}`]];
   if (cmode === "custom") CM.push(["Custom", rangeTxt(ca, cb)]);
   // The date picker (F2): presets, a two-month calendar, typed DD/MM/YYYY dates (- or . too), Compare in blue.
@@ -429,7 +432,7 @@ export function adsPerfVM(ctx: DeskCtx) {
   const setSlot = (i: number, k: string | null) => set(u => { const s = [...(u.apChart ?? CHART_DEF)]; while (s.length <= i) s.push(null); s[i] = k; return { ...u, apChart: s }; });
   const apChartV = {
     shut: !chartOpen, fold: () => keepFigures(chosen, !chartOpen), plain: true,
-    tableShut: ui.apTableShut, foldTable: () => set(u => ({ ...u, apTableShut: !u.apTableShut })), adsN: AD.length,
+    tableShut: ui.apTableShut, foldTable: () => set(u => ({ ...u, apTableShut: !u.apTableShut })), adsN: listed.length,
     reading: !!apDayNeed && metaIds.length > 0, range: rangeTxt(ra, rb),
     days: days.map(d => ({ iso: d, label: dayLabel(d) })),
     tiles: slots.map((k, i) => {
@@ -561,13 +564,13 @@ export function adsPerfVM(ctx: DeskCtx) {
           const appts = m[0] === "appt" && raw ? () => ctx.patch({ pane: "overlay", kind: "clist", clist: `${AD_APPTS}${a.name}`, clistIds: apptIds(a.cs, ctx, ra, rb), clistSub: rangeTxt(ra, rb), clRep: null, infoId: null, visit: null }) : undefined;
           return { ...c, bar: m[0] === "apptrate" && raw != null ? Math.min(100, Math.round(raw * 2)) : null, ...(appts ? { open: appts } : {}) }; }) })),
       hiddenN, showHidden: !!ui.apShowHidden, toggleHidden: () => patch({ apShowHidden: !ui.apShowHidden }),
-      total: { label: `All ${AD.length} ads`, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(x => x.id)))) },
+      total: { label: `All ${listed.length} ads`, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(x => x.id)))) },
       cmp,
     },
-    apSrcOpen: !!ui.apSrcOpen, apSrcToggle: () => set(u => ({ ...u, apSrcOpen: !u.apSrcOpen, apStOpen: false })), apSrcCur: { label: sourceLabel(src), n: AD.length },
+    apSrcOpen: !!ui.apSrcOpen, apSrcToggle: () => set(u => ({ ...u, apSrcOpen: !u.apSrcOpen, apStOpen: false })), apSrcCur: { label: sourceLabel(src), n: listed.length },
     apSrcOpts: SOURCE_PICKS.filter(p => sourcePickInView(data, p.v)).map(p => { const on = src === p.v; return { label: p.label, sub: p.sub, bg: on ? "var(--crm-tint-attention)" : "transparent", w: on ? 700 : 550, pad: p.sub ? "22px" : "10px", pick: () => patch({ apSrc: p.v, apSrcOpen: false, apPg: 0 } as Partial<typeof ui>) }; }),
-    apStOpen: ui.apStOpen, apStToggle: () => set(u => ({ ...u, apStOpen: !u.apStOpen })), apStCur: { label: ST_META[apStF][0], dot: stDot(apStF), n: AD.length },
-    apStOpts: (["all", "Running", "Paused"] as const).map(k => { const on = apStF === k, n = k === "all" ? ads.length : ads.filter(a => status(a.id) === k).length;
+    apStOpen: ui.apStOpen, apStToggle: () => set(u => ({ ...u, apStOpen: !u.apStOpen })), apStCur: { label: ST_META[apStF][0], dot: stDot(apStF), n: listed.length },
+    apStOpts: (["all", "Running", "Paused"] as const).map(k => { const on = apStF === k, n = (k === "all" ? ads : ads.filter(a => status(a.id) === k)).filter(a => !a.id.startsWith("ch:")).length;
       return { label: ST_META[k][0], dot: stDot(k), n, bg: on ? ST_META[k][3] : "transparent", fg: on ? ST_META[k][4] : "var(--crm-ink)", w: on ? 700 : 550, pick: () => patch({ apStF: k, apStOpen: false }) }; }),
     apHead: cols.map(m => { const on = srt?.k === m[0]; return { resize: resizer(m[0], 104), unsize: () => unsize(m[0]), label: m[1] + (m[3] === "rm" || m[3] === "rm2" ? " (RM)" : ""), arrow: on ? (srt?.dir === "asc" ? "▲" : "▼") : "↕", ac: on ? "var(--crm-rust)" : "var(--crm-faint-2)", fg: on ? "var(--crm-ink)" : "var(--crm-muted)",
       sort: () => set(u => { const c = u.apSort; return { ...u, apSort: !c || c.k !== m[0] ? { k: m[0], dir: "desc" } : c.dir === "desc" ? { k: m[0], dir: "asc" } : null }; }) }; }),
