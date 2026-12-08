@@ -66,7 +66,7 @@ describe('Rules › KPI items — saving', () => {
   })
 
   it("passes the writer's own refusals through, and names an item already on the list", async () => {
-    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '40001', message: 'A KPI item changed since the page was opened. Reload and try again.' } })
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'A KPI item changed since the page was opened. Reload and try again.' } })
     expect(await saveKpiItems(SCHEME, { adds: [], changes: [], removes: [ITEM] }))
       .toEqual({ ok: false, reason: 'A KPI item changed since the page was opened. Reload and try again.' })
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '23P01', message: 'conflicting key value violates exclusion constraint "no_overlapping_kpi_option"' } })

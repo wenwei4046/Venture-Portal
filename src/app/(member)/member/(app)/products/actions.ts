@@ -278,7 +278,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 function ruleFail(what: string, err: { message: string; code?: string } | null): never {
   const code = err?.code
   if (code === '23505') throw new Error('Two SKUs share that code — only one of them can carry its own ratio')
-  if (code === 'P0002' || code === '22023' || code === '23503' || code === '40001') throw new Error(err!.message)
+  if (code === 'P0002' || code === '22023' || code === '23503' || code === 'PT409') throw new Error(err!.message)
   throw new Error(`Could not save ${what}: ${err?.message ?? 'unknown error'}`)
 }
 

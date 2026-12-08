@@ -38,8 +38,9 @@ export type SaveKpiItemsResult = { ok: true; saved: number } | { ok: false; reas
 function refusal(err: { message: string; code?: string }): string | null {
   if (err.code === '23P01') return 'That item is already a KPI item of this sub-department.'
   // The writer's own sentences: an unknown scheme, a SKU or special gone
-  // from the ERP, a row changed since the page was opened.
-  if (err.code === 'P0002' || err.code === '22023' || err.code === '23503' || err.code === '40001') return err.message
+  // from the ERP, a row changed since the page was opened (PT409 — never
+  // 40001, which PostgREST runs again for ever: mig 20261208201500).
+  if (err.code === 'P0002' || err.code === '22023' || err.code === '23503' || err.code === 'PT409') return err.message
   if (err.code === '42501') return 'Your account cannot change the KPI items.'
   return null
 }
