@@ -7,7 +7,7 @@
 import type { CrmCustomer } from "@/lib/member/crm-data";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import { adsReportParam } from "@/lib/member/crm-ads-report";
-import { adStatusOf } from "@/lib/member/crm-ad-running";
+import { adRunLine, adStatusOf } from "@/lib/member/crm-ad-running";
 import type { DeskCtx } from "./ctx";
 import { AD_APPTS, AD_LEADS, AD_NOREPLY, AD_REPLIED, AD_WON, INS_CARDS, MON, insightDates, insightRange } from "./insight";
 import { replyGroups } from "../../shared/reply-groups";
@@ -543,7 +543,9 @@ export function adsPerfVM(ctx: DeskCtx) {
         custom: k === "custom", pick: () => { if (k !== "custom") patch({ apRange: k }); } })),
       cols: cols.map(m => ({ id: m[0], label: SHORT[m[0]] ?? m[1] + (m[3] === "rm" || m[3] === "rm2" ? " (RM)" : ""), arrow: srt?.k === m[0] ? (srt.dir === "asc" ? "↑" : "↓") : "", num: m[3] !== "t",
         sort: () => set(u => { const c = u.apSort; return { ...u, apSort: !c || c.k !== m[0] ? { k: m[0], dir: "desc" } : c.dir === "desc" ? { k: m[0], dir: "asc" } : null }; }) })),
-      rows: ADs.slice(pg * per, pg * per + per).map(a => ({ name: a.name, brand: a.brand, headline: [a.brand, a.cs.find(c => c.adHeadline)?.adHeadline ?? ""].filter(Boolean).join(" · "), ch: (a.ch === "WhatsApp" ? "whatsapp" : "messenger") as "whatsapp" | "messenger",
+      // Under the name, Assignment's line (the owner, 2026-12-08: "广告下方能不能显示广告开始日期" … "像assignment 一样"):
+      // Running · since 3 Dec, Scheduled · starts …, Paused, Ended … — Meta's start date as Ads Manager keeps it (adRunLine).
+      rows: ADs.slice(pg * per, pg * per + per).map(a => ({ name: a.name, brand: a.brand, run: adRunLine(data.adNames?.[a.id], now), headline: [a.brand, a.cs.find(c => c.adHeadline)?.adHeadline ?? ""].filter(Boolean).join(" · "), ch: (a.ch === "WhatsApp" ? "whatsapp" : "messenger") as "whatsapp" | "messenger",
         // The ad itself (the newest https link Meta sent with its leads, else Ads Manager), and hiding it from this list.
         // The ad itself, asked of Meta by the server (/member/crm-ad), not one customer's referral link (2026-10-29).
         url: a.id.startsWith("ch:") ? "" : `/member/crm-ad/${encodeURIComponent(a.id)}`,
