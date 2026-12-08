@@ -19,7 +19,7 @@ import { pickedSource, sourcePickInView } from "@/lib/member/crm-view";
 
 type Fmt = "rm" | "rm2" | "n" | "pct" | "x" | "t";
 export const METRICS: [string, string, [string, string, string, Fmt][]][] = [
-  ["Popular", "Meta Ads", [["spend", "Amount spent", "Total charged in the period", "rm"], ["dbudget", "Daily budget", "Set in Ads Manager today: the ad set's, else its campaign's (shared by its ad sets)", "rm"], ["impr", "Impressions", "Times the ad was on screen", "n"], ["reach", "Reach", "People who saw the ad at least once", "n"], ["results", "Results", "Messaging conversations started", "n"], ["cpr", "Cost per result", "Amount spent ÷ results", "rm2"], ["delivery", "Delivery", "Running, paused or in review", "t"]]],
+  ["Popular", "Meta Ads", [["spend", "Amount spent", "Total charged in the period", "rm"], ["dbudget", "Daily budget", "Set in Ads Manager today: the ad set's, else its campaign's (shared by its ad sets)", "rm"], ["impr", "Impressions", "Times the ad was on screen", "n"], ["reach", "Reach", "People who saw the ad at least once", "n"], ["results", "Results", "Messaging conversations started", "n"], ["cpr", "Cost per result", "Amount spent ÷ results", "rm2"], ["delivery", "Delivery", "Running, paused or in review", "t"], ["adstart", "Start date", "When the ad set starts running, as set in Ads Manager", "t"], ["adend", "End date", "When the ad set stops; — when it runs until turned off", "t"]]],
   ["Delivery", "Meta Ads", [["freq", "Frequency", "Impressions ÷ reach", "x"], ["cpm", "CPM", "Cost per 1,000 impressions", "rm2"], ["cpp", "Cost per 1,000 reached", "Amount spent ÷ reach × 1,000", "rm2"]]],
   ["Messaging", "Meta Ads", [["msgconv", "Messaging conversations started", "Chats opened from the ad", "n"], ["cpmsg", "Cost per conversation started", "Amount spent ÷ conversations started", "rm2"], ["newmsg", "New messaging contacts", "People who messaged the page for the first time", "n"], ["msgreply", "Conversations replied", "Chats where the page replied", "n"], ["blocks", "Messaging blocks", "People who blocked the page after the ad", "n"]]],
   ["Clicks", "Meta Ads", [["clicks", "Link clicks", "Clicks on the ad link", "n"], ["cpc", "Cost per link click", "Amount spent ÷ link clicks", "rm2"], ["ctr", "CTR (link)", "Link clicks ÷ impressions", "pct"], ["allclk", "Clicks (all)", "Every click on the ad, incl. profile and likes", "n"], ["ctrall", "CTR (all)", "Clicks (all) ÷ impressions", "pct"], ["cpcall", "CPC (all)", "Amount spent ÷ clicks (all)", "rm2"], ["outclk", "Outbound clicks", "Clicks that left Facebook or Instagram", "n"]]],
@@ -243,6 +243,11 @@ export function feeMonths(a: number, b: number, today: number): [number, number]
   }
   return out;
 }
+/** An ad's run date in Malaysia time: "24 Oct", with the year when it is not this year's ("24 Oct 2025"). */
+export function adDay(iso: string, now: Date): string {
+  const tz = "Asia/Kuala_Lumpur", d = new Date(iso), y = (x: Date) => x.toLocaleDateString("en-GB", { year: "numeric", timeZone: tz });
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(y(d) === y(now) ? {} : { year: "numeric" }), timeZone: tz }).replace("Sept", "Sep");
+}
 export const fmt = (v: number | null | undefined, t: Fmt) => (v == null ? "—" : t === "rm" ? Math.round(v).toLocaleString("en-MY") : t === "rm2" ? v.toFixed(2) : t === "pct" ? `${v.toFixed(2)}%` : t === "x" ? v.toFixed(2) : Math.round(v).toLocaleString("en-MY"));
 
 export function adsPerfVM(ctx: DeskCtx) {
@@ -283,6 +288,11 @@ export function adsPerfVM(ctx: DeskCtx) {
   // Meta's delivery, as Ads Manager last said (crm_ad_names.meta_status, hourly).
   // …else by its last lead, as Assignment's filter (adStatusOf, 2026-10-23).
   const status = (adId: string): string | null => adStatusOf(data.adNames?.[adId], data.customers.filter(c => (c.adId ?? `ch:${c.channel}`) === adId).map(c => c.createdAt).sort().at(-1) ?? null, now);
+  // The ad set's Start date / End date (2026-12-08, the owner: "我要怎么看到这个广告开始的日期" — Reports' old columns, back on
+  // Ads performance): crm_ad_names.starts_at / ends_at, kept hourly from Meta; a paused or ended ad still shows its dates.
+  const runDate = (adId: string, k: string): string | null => { const n = data.adNames?.[adId]; return (k === "adstart" ? n?.startAt : n?.endAt) ?? null; };
+  const textOf = (adId: string, k: string): string => { if (k === "delivery") return status(adId) ?? "—"; const iso = runDate(adId, k); return iso ? adDay(iso, now) : "—"; };
+  const textSort = (adId: string, k: string): string => (k === "delivery" ? status(adId) ?? "" : runDate(adId, k) ?? "");
   // Meta's figures for a range (read by DeskScreens through fetchAdInsights into ui.apMeta, keyed "from|to").
   const rkey = (a: number, b: number) => `${isoOf(a)}|${isoOf(b)}`;
   const metaOf = (ids: string[], a: number, b: number) => ids.map(id => ui.apMeta?.[rkey(a, b)]?.[id]);
@@ -335,7 +345,7 @@ export function adsPerfVM(ctx: DeskCtx) {
     if (k === "cpl") { const spend = metaFigures(metaOf(ids, a, b), crm).spend, rate = feeRate(a, b); return spend == null || rate == null || !crm.leads ? null : (spend * (1 + rate)) / crm.leads; }
     return crm[k] ?? metaFigures(metaOf(ids, a, b), crm)[k] ?? null; };
   const cell = (cs: CrmCustomer[], m: (typeof ALL)[number], isTotal: boolean, adId: string, ids: string[]) => {
-    if (m[0] === "delivery") return { v: isTotal ? "" : status(adId) ?? "—", cv: "", d: "", dc: "", db: "" };
+    if (m[3] === "t") return { v: isTotal ? "" : textOf(adId, m[0]), cv: "", d: "", dc: "", db: "" };
     const v = val(cs, ids, m[0], ra, rb, isTotal);
     if (!cmp) return { v: fmt(v, m[3]), cv: "", d: "", dc: "", db: "" };
     const pv = val(cs, ids, m[0], ca, cb, isTotal); let dd = "—", dc = "var(--crm-muted)", db = "var(--crm-field)";
@@ -345,11 +355,11 @@ export function adsPerfVM(ctx: DeskCtx) {
     return { v: fmt(v, m[3]), cv: fmt(pv, m[3]), d: dd, dc, db };
   };
   const srt = ui.apSort;
-  const sv = (a: (typeof ads)[number], k: string): number | string => (k === "name" ? a.name : k === "delivery" ? status(a.id) ?? "" : val(a.cs, [a.id], k, ra, rb) ?? -Infinity);
+  const sv = (a: (typeof ads)[number], k: string): number | string => (k === "name" ? a.name : ALL.some(m => m[0] === k && m[3] === "t") ? textSort(a.id, k) : val(a.cs, [a.id], k, ra, rb) ?? -Infinity);
   const ADs = srt ? AD.slice().sort((a, b) => { const x = sv(a, srt.k), y = sv(b, srt.k); const c = typeof x === "string" ? x.localeCompare(String(y)) : x - Number(y); return srt.dir === "asc" ? c : -c; }) : AD;
   const allCs = AD.flatMap(a => a.cs);
   const rows = ADs.map(a => { const st = status(a.id); return { name: a.name, meta: `${a.ch} · ${st ?? "Not synced"}`, dot: st ? ST_META[st][1] : "var(--crm-faint-2)", bg: "#fff", w: 600, cells: cols.map(m => cell(a.cs, m, false, a.id, [a.id])) }; });
-  rows.push({ name: `Total · ${AD.length} ads`, meta: rangeTxt(ra, rb), dot: "transparent", bg: "var(--crm-cream-nav)", w: 700, cells: cols.map(m => (m[0] === "delivery" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(a => a.id)))) });
+  rows.push({ name: `Total · ${AD.length} ads`, meta: rangeTxt(ra, rb), dot: "transparent", bg: "var(--crm-cream-nav)", w: 700, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(a => a.id)))) });
   const CM: [string, string][] = [["Previous period", rangeTxt(ra - len * DAY, ra - DAY)], ["Same period last month", MON[(new Date(ra).getMonth() + 11) % 12].slice(0, 3)], ["Same period last year", `${MON[new Date(ra).getMonth()].slice(0, 3)} ${new Date(ra).getFullYear() - 1}`]];
   if (cmode === "custom") CM.push(["Custom", rangeTxt(ca, cb)]);
   // The date picker (F2): presets, a two-month calendar, typed DD/MM/YYYY dates (- or . too), Compare in blue.
@@ -548,7 +558,7 @@ export function adsPerfVM(ctx: DeskCtx) {
           const appts = m[0] === "appt" && raw ? () => ctx.patch({ pane: "overlay", kind: "clist", clist: `${AD_APPTS}${a.name}`, clistIds: apptIds(a.cs, ctx, ra, rb), clistSub: rangeTxt(ra, rb), clRep: null, infoId: null, visit: null }) : undefined;
           return { ...c, bar: m[0] === "apptrate" && raw != null ? Math.min(100, Math.round(raw * 2)) : null, ...(appts ? { open: appts } : {}) }; }) })),
       hiddenN, showHidden: !!ui.apShowHidden, toggleHidden: () => patch({ apShowHidden: !ui.apShowHidden }),
-      total: { label: `All ${AD.length} ads`, cells: cols.map(m => (m[0] === "delivery" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(x => x.id)))) },
+      total: { label: `All ${AD.length} ads`, cells: cols.map(m => (m[3] === "t" ? { v: "", cv: "", d: "", dc: "", db: "" } : cell(allCs, m, true, "", AD.map(x => x.id)))) },
       cmp,
     },
     apSrcOpen: !!ui.apSrcOpen, apSrcToggle: () => set(u => ({ ...u, apSrcOpen: !u.apSrcOpen, apStOpen: false })), apSrcCur: { label: sourceLabel(src), n: AD.length },
