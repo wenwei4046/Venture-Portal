@@ -11,6 +11,8 @@ import { DateRangePicker } from "../shared/date-range";
 const XBTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left", margin: 0, boxSizing: "border-box", padding: 0 };
 const TIGHT_X = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 import DX from "./desk-extras.module.css";
+import { WonFiles } from "../shared/won-files";
+import { amountOf, phoneOk } from "../sales/vm/add-customer";
 import { InfoValue } from "../shared/AdLink";
 import SalesCustomerForm from "../sales/SalesCustomerForm";
 import type { CustomerFormVM } from "../sales/vm/customer";
@@ -1126,33 +1128,139 @@ export function DeskProfileDrawer({ v, verticals }: { v: ProfileDrawerV; vertica
  * phone (a Malaysian 01… number is read as 601…), given to oneself — or, for CRM · Manage, to anybody. A phone already in
  * the CRM opens that customer instead of a second one. Outside WhatsApp's 24 h window the chat opens with a template.
  */
-export interface AddCustomerV { title: string; go: string; people: { id: string; name: string }[] | null; me: string; close: () => void; save: (name: string, phone: string, assign: string | null) => Promise<boolean> }
+export interface AddCustomerField { id: string; label: string; req: 0 | 1; type: "Text" | "Long text" | "Date" | "Number" | "Phone" | "Choice" | "Range"; opts?: string[]; ph?: string }
+/** Add customer's next steps (the owner, 2026-12-08: "电脑版 Add customer 也要填 customer info 和 Won"), as the phone's Contacts +:
+ * the customer is added, Customer info must be saved, then the Won when ticked. Absent for New chat. */
+export interface AddCustomerSteps {
+  sections: { id: string; title: string; fields: AddCustomerField[] }[];
+  add: (name: string, phone: string, assign: string | null) => Promise<string | false>;
+  saveInfo: (id: string, vals: Record<string, string>, name: string) => Promise<boolean>;
+  markWon: (id: string, name: string, phone: string, won: { amount: number; quote: File; slip: File }, resume: { id?: string; visitId?: string }) => Promise<{ id: string | null; won: boolean; resume: { id?: string; visitId?: string } }>;
+  done: (id: string, name: string, won: boolean) => void;
+  refuse: (name: string) => void;
+}
+export interface AddCustomerV { title: string; go: string; people: { id: string; name: string }[] | null; me: string; close: () => void; save: (name: string, phone: string, assign: string | null) => Promise<boolean>; steps?: AddCustomerSteps | null }
+
+/** The phone as crm_add_contact keeps it: +60… for a Malaysian 01… number. */
+export const addedPhoneOf = (phone: string) => { const d = phone.replace(/\D/g, ""); return d ? `+${d.startsWith("0") ? `6${d}` : d}` : ""; };
+
 export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   const [name, setName] = useState(""), [phone, setPhone] = useState(""), [who, setWho] = useState(v.me), [busy, setBusy] = useState(false);
-  const digits = phone.replace(/\D/g, ""), ok = !!name.trim() && digits.length >= 9 && !busy;
+  const [won, setWon] = useState(false), [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
+  const [id, setId] = useState<string | null>(null), [step, setStep] = useState<"add" | "info">("add"), [resume, setResume] = useState<{ id?: string; visitId?: string }>({});
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const S = v.steps ?? null, added = !!id;
+  const digits = phone.replace(/\D/g, "");
+  const amt = amountOf(amount);
+  const problem = !name.trim() ? "Give the customer a name." : !phoneOk(phone) || digits.length < 9 ? "Type the phone, e.g. 012-345 6789."
+    : S && won && !(amt > 0) ? "Enter the amount of the sale." : S && won && (!quote || !slip) ? "Attach the quotation and the bank slip." : "";
+  const ok = !problem && !busy;
+  const fields = S ? S.sections.flatMap(s => s.fields) : [];
+  const missing = fields.filter(f => f.req && !String(vals[f.id] ?? "").trim());
   const box: CSSProperties = { height: "36px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", background: "#fff", outline: "none", width: "100%" };
   const label: CSSProperties = { display: "flex", flexDirection: "column", gap: "5px", font: "500 12px Inter, sans-serif", color: "var(--crm-ink-soft)" };
-  const go = async () => { if (!ok) return; setBusy(true); const done = await v.save(name, phone, who); setBusy(false); if (!done) return; };
+  const close = () => { if (busy) return; if (S && step === "info" && id) { S.refuse(name); return; } if (S && id) { S.done(id, name, false); return; } v.close(); };
+  const finish = async (cid: string) => {
+    if (!S) return;
+    if (!won || !quote || !slip) { S.done(cid, name, false); return; }
+    setBusy(true);
+    const r = await S.markWon(cid, name.trim(), phone, { amount: amt, quote, slip }, resume);
+    setBusy(false);
+    if (r.won) { S.done(cid, name, true); return; }
+    // The Won refused (said by its toast): back on the first step with what was done, Mark Won to try again.
+    setResume(r.resume); setStep("add");
+  };
+  const go = async () => {
+    if (!ok) return;
+    if (!S) { setBusy(true); await v.save(name, phone, who); setBusy(false); return; }
+    if (added && id) { await finish(id); return; }
+    setBusy(true);
+    const nid = await S.add(name.trim(), phone, who);
+    setBusy(false);
+    if (!nid) return;
+    setId(nid); setResume({ id: nid }); setVals({ name: name.trim(), phone: addedPhoneOf(phone) }); setStep("info");
+  };
+  const saveInfo = async () => {
+    if (!S || !id || busy || missing.length) return;
+    setBusy(true);
+    const saved = await S.saveInfo(id, vals, name.trim());
+    setBusy(false);
+    if (saved) await finish(id);
+  };
+  const put = (k: string, x: string) => setVals(o => ({ ...o, [k]: x }));
+  const primary = (on: boolean): CSSProperties => ({ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: on ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 13px Inter, sans-serif" });
+  const infoStep = !!S && step === "info";
+  const goLabel = busy ? (added ? "Saving…" : "Adding…") : !S ? v.go : added ? (won ? "Mark Won" : "Done") : "Next";
   return (
-    <div onClick={v.close} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.2)", display: "grid", placeItems: "center" }}>
-      <div onClick={e => e.stopPropagation()} role="dialog" aria-label={v.title} style={{ width: "400px", borderRadius: "12px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
-        <div style={{ display: "flex", alignItems: "center", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
-          <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{v.title}</span>
-          <button type="button" onClick={v.close} aria-label="Close" style={{ ...XBTN, marginLeft: "auto", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>
+    <div onClick={close} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(42,22,12,.2)", display: "grid", placeItems: "center" }}>
+      <div onClick={e => e.stopPropagation()} role="dialog" aria-label={infoStep ? "Customer info" : v.title} data-add-step={infoStep ? "info" : "add"}
+        style={{ width: infoStep ? "520px" : "420px", maxHeight: "calc(100vh - 64px)", borderRadius: "12px", background: "#fff", boxShadow: "0 14px 36px rgba(42,22,12,.18)", display: "flex", flexDirection: "column" }}>
+        <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
+          <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{infoStep ? `Customer info · ${name.trim()}` : v.title}</span>
+          {S && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Step {infoStep ? 2 : 1} of 2</span>}
+          {!infoStep && <button type="button" onClick={close} aria-label="Close" style={{ ...XBTN, marginLeft: "auto", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>}
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px" }}>
-          <label style={label}>Name<input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Tan Mei Ling" style={box} /></label>
-          <label style={label}>WhatsApp phone<input value={phone} onChange={e => setPhone(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void go(); }} inputMode="tel" placeholder="012-345 6789" style={box} /></label>
-          {v.people && (
-            <label style={label}>Give to
-              <select value={who} onChange={e => setWho(e.target.value)} style={box}>{[{ id: v.me, name: "Me" }, ...v.people.filter(p => p.id !== v.me)].map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-            </label>
+        {!infoStep && (
+          <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px" }}>
+            <label style={label}>Name<input autoFocus value={name} disabled={added} onChange={e => setName(e.target.value)} placeholder="e.g. Tan Mei Ling" style={box} /></label>
+            <label style={label}>WhatsApp phone<input value={phone} disabled={added} onChange={e => setPhone(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void go(); }} inputMode="tel" placeholder="012-345 6789" style={box} /></label>
+            {v.people && (
+              <label style={label}>Give to
+                <select value={who} disabled={added} onChange={e => setWho(e.target.value)} style={box}>{[{ id: v.me, name: "Me" }, ...v.people.filter(p => p.id !== v.me)].map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              </label>
+            )}
+            {S && (
+              <label data-add-won="" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "8px", border: `1px solid ${won ? "var(--crm-brown)" : "var(--crm-line)"}`, background: won ? "var(--crm-tint-follow)" : "#fff", cursor: "pointer" }}>
+                <input type="checkbox" checked={won} onChange={() => setWon(x => !x)} style={{ flex: "none", width: "15px", height: "15px", margin: 0, accentColor: "var(--crm-brown)" }} />
+                <span style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
+                  <span style={{ font: "600 13px Inter, sans-serif", color: "var(--crm-ink)" }}>Closed the sale (Won)</span>
+                  <span style={{ font: "400 11.5px Inter, sans-serif", color: "var(--crm-muted)" }}>Saved as a phone appointment marked Won</span>
+                </span>
+              </label>
+            )}
+            {S && won && (
+              <>
+                <label style={label}>Amount (RM) *<input value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 12,000" inputMode="decimal" style={box} /></label>
+                <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote }, slip: { label: "Bank slip", name: slip?.name ?? null, pick: setSlip } }} />
+              </>
+            )}
+            {added && won && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{name.trim()} is added. Mark Won again to save the sale.</span>}
+            {!added && <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>Added on the CRM&apos;s WhatsApp number. Until they write, a message to them goes as an approved template.{S ? " Customer info comes next." : ""}</span>}
+          </div>
+        )}
+        {infoStep && (
+          <div data-add-info="" style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "18px", padding: "18px 20px" }}>
+            {S!.sections.map(sec => (
+              <div key={sec.id} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                <span style={{ font: "600 11px Inter, sans-serif", letterSpacing: ".06em", textTransform: "uppercase", color: "var(--crm-muted)" }}>{sec.title}</span>
+                {sec.fields.map(f => {
+                  const val = vals[f.id] ?? "", lab = `${f.label}${f.req ? " *" : ""}`;
+                  if (f.type === "Choice") return (
+                    <div key={f.id} style={label}><span>{lab}</span>
+                      <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                        {(f.opts ?? []).map(o => { const on = val === o; return (
+                          <button key={o} type="button" onClick={() => put(f.id, on ? "" : o)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "#fff", color: on ? "#fff" : "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{o}</button>); })}
+                      </span>
+                    </div>);
+                  if (f.type === "Long text") return <label key={f.id} style={label}>{lab}<textarea value={val} onChange={e => put(f.id, e.target.value)} placeholder={f.ph} rows={3} style={{ ...box, height: "auto", padding: "8px 10px", resize: "vertical" }} /></label>;
+                  return <label key={f.id} style={label}>{lab}<input value={val} onChange={e => put(f.id, e.target.value)} placeholder={f.ph} type={f.type === "Date" ? "date" : "text"} inputMode={f.type === "Number" ? "decimal" : f.type === "Phone" ? "tel" : "text"} style={box} /></label>;
+                })}
+              </div>))}
+          </div>
+        )}
+        <div style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)" }}>
+          {infoStep ? (
+            <>
+              {!!missing.length && <span style={{ marginRight: "auto", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>Fill in {missing.map(f => f.label.toLowerCase()).join(", ")}</span>}
+              <button type="button" data-add-save="" onClick={() => void saveInfo()} disabled={busy || !!missing.length} style={primary(!busy && !missing.length)} className={!busy && !missing.length ? "crm4a-primary" : undefined}>{busy ? "Saving…" : won ? "Save & mark Won" : "Save"}</button>
+            </>
+          ) : (
+            <>
+              {S && !!problem && !busy && (name || phone) && <span style={{ marginRight: "auto", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{problem}</span>}
+              <button type="button" onClick={close} style={{ ...XBTN, height: "36px", padding: "0 14px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">{added ? "Close" : "Cancel"}</button>
+              <button type="button" data-add-go="" onClick={() => void go()} disabled={!ok} style={primary(ok)} className={ok ? "crm4a-primary" : undefined}>{goLabel}</button>
+            </>
           )}
-          <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>Added on the CRM&apos;s WhatsApp number. Until they write, a message to them goes as an approved template.</span>
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", padding: "14px 20px", borderTop: "1px solid var(--crm-rule)" }}>
-          <button type="button" onClick={v.close} style={{ ...XBTN, height: "36px", padding: "0 14px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">Cancel</button>
-          <button type="button" onClick={() => void go()} disabled={!ok} style={{ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 13px Inter, sans-serif" }} className={ok ? "crm4a-primary" : undefined}>{busy ? "Adding…" : v.go}</button>
         </div>
       </div>
     </div>
