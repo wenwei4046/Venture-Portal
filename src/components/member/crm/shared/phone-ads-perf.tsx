@@ -61,6 +61,9 @@ export function adLists(cs: CrmCustomer[], visits: CrmVisit[], r: Range): { lead
 }
 /** Rates as whole percents on the phone; money and counts as the desktop writes them. */
 const show = (k: string, v: number | null | undefined) => { const f = chartFmtOf(defOf(k)?.[3] ?? "n"); return f === "pct" && v != null ? `${Math.round(v)}%` : chartFmt(v, f); };
+// Appt rate and Show-up rate say how many too, as the desktop's (2026-12-08, the owner: "手机版 ads performance 也要"): "3 (25%)".
+export const showIn = (k: string, f: Record<string, number | null | undefined>) => { const s = show(k, f[k]), n = k === "apptrate" ? f.appt : k === "showrate" ? f.showup : null;
+  return n != null && f[k] != null ? `${Math.round(n).toLocaleString("en-MY")} (${s})` : s; };
 /** Short names where a long one would be cut (an ad's figures, four across). */
 const SHORT: Record<string, string> = { apptrate: "Appt rate", showrate: "Show-up rate", winrate: "Won rate", appt: "Appts", showup: "Showed up", spend: "Spend", cpl: "Per lead", cpappt: "Per appt", msgconv: "Chats started", cpmsg: "Per chat", impr: "Impressions", clicks: "Link clicks", ctr: "CTR", cpc: "CPC", cpm: "CPM" };
 const label = (k: string) => SHORT[k] ?? defOf(k)?.[1] ?? k;
@@ -233,7 +236,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
             <span style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: fs(12), color: "var(--crm-muted)", paddingRight: "16px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label(k)}</span>
             {/* v4 8c: the change beside its figure; "vs before" said once, not on every tile. */}
             <span style={{ display: "flex", alignItems: "baseline", gap: "8px", minWidth: 0, whiteSpace: "nowrap" }}>
-              <span style={{ fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{show(k, tot[k])}</span>
+              <span style={{ fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{showIn(k, tot)}</span>
               {d && <span data-delta="" style={{ fontSize: fs(11), fontWeight: 500, color: d.good ? "var(--crm-v4-green)" : "var(--crm-oxblood)" }}>{d.t}</span>}
             </span>
             {keys.length > 1 && <button type="button" aria-label={`Remove ${def?.[1] ?? k}`} onClick={() => setKeys(keys.filter(x => x !== k))} style={{ ...BTN, position: "absolute", top: "8px", right: "8px", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={12} /></button>}
@@ -266,7 +269,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
             <span style={{ display: "grid", gridTemplateColumns: `repeat(${keys.length}, minmax(0,1fr))`, gap: "6px" }}>
               {/* v4 8c: the metric names go — each figure's dot is its tile's colour above. */}
               {keys.map((k, i) => <span key={k} title={label(k)} style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: 0 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: fs(13), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden" }}><span style={{ flex: "none", width: "6px", height: "6px", borderRadius: "50%", background: COLORS[i] }} />{show(k, a.f[k])}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: fs(13), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden" }}><span style={{ flex: "none", width: "6px", height: "6px", borderRadius: "50%", background: COLORS[i] }} />{showIn(k, a.f)}</span>
                 {cmp && (() => { const c = change(k, a.f[k], a.fb?.[k]); return <span style={{ fontSize: fs(10.5), fontWeight: 500, whiteSpace: "nowrap", color: c ? (c.good ? "var(--crm-v4-green)" : "var(--crm-oxblood)") : "var(--crm-faint)" }}>{c ? c.t : "—"}</span>; })()}
               </span>)}
             </span>
