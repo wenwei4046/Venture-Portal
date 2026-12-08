@@ -17,7 +17,7 @@ import { readAdFigures } from "./ad-figures-read";
 import { ALL, FEE_DEFAULT, METRICS, adBrandOf, feeMonths, metaFigures, monthFee, noAdRepeats } from "../desk/vm/adsperf";
 import { FeeEdit } from "./fee-edit";
 import { ST_META } from "../desk/vm/tokens";
-import { adStatusOf } from "@/lib/member/crm-ad-running";
+import { adRunLine, adStatusOf } from "@/lib/member/crm-ad-running";
 import type { CrmData } from "@/lib/member/crm-data";
 import { chartFmt, chartFmtOf, dailySeries, dayLabel, daysOf, isoOf, scaled } from "../desk/vm/adschart";
 import { PHONE_TYPE, typePx } from "./type";
@@ -262,11 +262,15 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
               <a href={a.url} target="_blank" rel="noopener noreferrer" title="View ad" aria-label="View ad" onClick={e => e.stopPropagation()} style={{ flex: "none", width: "26px", height: "26px", margin: "-5px -6px -5px 0", display: "grid", placeItems: "center", color: "var(--crm-muted)" }}><Ic name="arrow-up-right" size={13} /></a>
             </span>
             {/* Overview's reply colours (2026-11-28, "Ads performance 也要加这个颜色"): of the period's leads sent a template. */}
+            {/* The ad's run line first, as the desktop's By ad and Assignment (the owner, 2026-12-08: "手机版也加开始时间"): Running · since 3 Nov … */}
             {(() => { const L = adLists(a.cs, p.visits, r), ids = new Set(L.leads), g = replyGroups(a.cs.filter(c => ids.has(c.id)), p.visits);
-              if (!g.replied.length && !g.noReply.length) return null;
+              const run = adRunLine(p.adNames[a.id], p.now), bar = g.replied.length > 0 || g.noReply.length > 0;
+              if (!run && !bar) return null;
               const go = (t: string, list: string[]) => (p.openList && list.length ? () => p.openList!(`${t} · ${a.name} · ${perWord}`, list) : undefined);
-              return <span data-ad-replies="" style={{ display: "flex", minWidth: 0 }}><ReplyBar replied={g.replied} noReply={g.noReply} appt={g.appt} won={g.won} size={11} bar={40}
-                openReplied={go("Replied", g.replied)} openNoReply={go("No reply", g.noReply)} openAppt={go("Appointments", g.appt)} openWon={go("Won", g.won)} /></span>; })()}
+              return <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px 10px", minWidth: 0 }}>
+                {run && <span data-ad-run="" style={{ flex: "none", fontSize: fs(11.5), fontWeight: 500, whiteSpace: "nowrap", color: /^Running/.test(run) ? "var(--crm-whatsapp)" : /^(Scheduled|Pending)/.test(run) ? "var(--crm-rust)" : "var(--crm-faint)" }}>{run}</span>}
+                {bar && <span data-ad-replies="" style={{ display: "flex", minWidth: 0 }}><ReplyBar replied={g.replied} noReply={g.noReply} appt={g.appt} won={g.won} size={11} bar={40}
+                openReplied={go("Replied", g.replied)} openNoReply={go("No reply", g.noReply)} openAppt={go("Appointments", g.appt)} openWon={go("Won", g.won)} /></span>}</span>; })()}
             <span style={{ display: "grid", gridTemplateColumns: `repeat(${keys.length}, minmax(0,1fr))`, gap: "6px" }}>
               {/* v4 8c: the metric names go — each figure's dot is its tile's colour above. */}
               {keys.map((k, i) => <span key={k} title={label(k)} style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: 0 }}>
