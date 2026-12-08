@@ -126,7 +126,8 @@ describe("sales, conversion, AOV and ROAS (the owner, 2026-11-17: 新增 convers
   it("are cards, worked out on hover from the Won amount", () => {
     const tiles = vmWon().run().tiles, tile = (l: string) => tiles.find(t => t.label === l)!;
     expect(tile("Total sales").value).toBe("RM 8,000");
-    expect(tile("Conversion").value).toBe("67%"); // 2 won of the 3 who showed up
+    expect(tile("Conversion").value).toBe("2"); // 2 won of the 3 who showed up
+    expect(tile("Conversion").sub).toBe("67% of 3"); // the count big, its % under it (the owner, 2026-12-08)
     expect(tile("Conversion").tip.sub).toEqual(["Conversion = won ÷ customers who showed up", "2 ÷ 3 = 67%"]);
     expect(tile("AOV").value).toBe("RM 4,000");
     expect(tile("AOV").tip.sub[1]).toBe("RM 8,000.00 ÷ 2 = RM 4,000.00");

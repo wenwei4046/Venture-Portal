@@ -22,6 +22,7 @@ import type { CrmLeave } from "@/lib/member/crm-data";
 import type { ApplyWindowVM } from "../shared/apply-ads";
 import { Ic, type Icon4a } from "../shared/icons4a";
 import { Phone4aBookMode, Phone4aCustomBook } from "../shared/custom-book";
+import { SOURCE_SUGGESTIONS, tidySource } from "../shared/add-source";
 
 const BACK = { flex: "0 0 auto", display: "flex", alignItems: "center", gap: "6px", padding: "10px 16px", border: "0", borderBottom: "1px solid var(--crm-rule)", background: "#fff", font: "inherit", fontSize: "13px", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer", textAlign: "left" } as const;
 const BODY = { flex: "1", minHeight: "0", overflow: "auto", padding: "18px 20px", display: "flex", flexDirection: "column", gap: "16px", background: "#fff" } as const;
@@ -1148,7 +1149,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   const [name, setName] = useState(""), [phone, setPhone] = useState(""), [who, setWho] = useState(v.me), [busy, setBusy] = useState(false);
   const [won, setWon] = useState(false), [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
   const [id, setId] = useState<string | null>(null), [step, setStep] = useState<"add" | "info">("add"), [resume, setResume] = useState<{ id?: string; visitId?: string }>({});
-  const [vals, setVals] = useState<Record<string, string>>({});
+  const [vals, setVals] = useState<Record<string, string>>({}), [source, setSource] = useState("");
   const S = v.steps ?? null, added = !!id;
   const digits = phone.replace(/\D/g, "");
   const amt = amountOf(amount);
@@ -1159,7 +1160,8 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   const missing = fields.filter(f => f.req && !String(vals[f.id] ?? "").trim());
   const box: CSSProperties = { height: "36px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", background: "#fff", outline: "none", width: "100%" };
   const label: CSSProperties = { display: "flex", flexDirection: "column", gap: "5px", font: "500 12px Inter, sans-serif", color: "var(--crm-ink-soft)" };
-  const close = () => { if (busy) return; if (S && step === "info" && id) { S.refuse(name); return; } if (S && id) { S.done(id, name, false); return; } v.close(); };
+  // Once Next added the customer there is no cancelling (the owner, 2026-12-08: "下一步后不能取消"): only Save / Mark Won / Done go on.
+  const close = () => { if (busy) return; if (S && id) { S.refuse(name); return; } v.close(); };
   const finish = async (cid: string) => {
     if (!S) return;
     if (!won || !quote || !slip) { S.done(cid, name, false); return; }
@@ -1178,7 +1180,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
     const nid = await S.add(name.trim(), phone, who);
     setBusy(false);
     if (!nid) return;
-    setId(nid); setResume({ id: nid }); setVals({ name: name.trim(), phone: addedPhoneOf(phone) }); setStep("info");
+    setId(nid); setResume({ id: nid }); const src = tidySource(source); setVals({ name: name.trim(), phone: addedPhoneOf(phone), ...(src ? { source: src } : {}) }); setStep("info");
   };
   const saveInfo = async () => {
     if (!S || !id || busy || missing.length) return;
@@ -1198,12 +1200,23 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
         <div style={{ flex: "none", display: "flex", alignItems: "center", gap: "10px", padding: "16px 20px", borderBottom: "1px solid var(--crm-rule)" }}>
           <span style={{ font: `500 17px ${TIGHT_X}`, color: "var(--crm-ink)" }}>{infoStep ? `Customer info · ${name.trim()}` : v.title}</span>
           {S && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Step {infoStep ? 2 : 1} of 2</span>}
-          {!infoStep && <button type="button" onClick={close} aria-label="Close" style={{ ...XBTN, marginLeft: "auto", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>}
+          {!infoStep && !(S && added) && <button type="button" onClick={close} aria-label="Close" style={{ ...XBTN, marginLeft: "auto", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={14} /></button>}
         </div>
         {!infoStep && (
           <div style={{ flex: "1 1 auto", minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: "14px", padding: "18px 20px" }}>
             <label style={label}>Name<input autoFocus value={name} disabled={added} onChange={e => setName(e.target.value)} placeholder="e.g. Tan Mei Ling" style={box} /></label>
             <label style={label}>WhatsApp phone<input value={phone} disabled={added} onChange={e => setPhone(e.target.value)} onKeyDown={e => { if (e.key === "Enter") void go(); }} inputMode="tel" placeholder="012-345 6789" style={box} /></label>
+            {S && (
+              <div style={label}>
+                <label style={{ display: "flex", flexDirection: "column", gap: "5px" }}>Source<input value={source} disabled={added} maxLength={80} onChange={e => setSource(e.target.value)} placeholder="e.g. Cold call, from property list" data-add-source="" style={box} /></label>
+                {!added && (
+                  <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {SOURCE_SUGGESTIONS.map(o => { const on = source.trim().toLowerCase() === o.toLowerCase(); return (
+                      <button key={o} type="button" onClick={() => setSource(on ? "" : o)} data-source-chip="" style={{ ...XBTN, height: "26px", padding: "0 10px", borderRadius: "13px", border: `1px solid ${on ? "var(--crm-ink)" : "var(--crm-line)"}`, background: on ? "var(--crm-ink)" : "#fff", color: on ? "#fff" : "var(--crm-ink)", font: "500 12px Inter, sans-serif" }}>{o}</button>); })}
+                  </span>
+                )}
+              </div>
+            )}
             {v.people && (
               <label style={label}>Give to
                 <select value={who} disabled={added} onChange={e => setWho(e.target.value)} style={box}>{[{ id: v.me, name: "Me" }, ...v.people.filter(p => p.id !== v.me)].map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
@@ -1257,7 +1270,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
           ) : (
             <>
               {S && !!problem && !busy && (name || phone) && <span style={{ marginRight: "auto", font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{problem}</span>}
-              <button type="button" onClick={close} style={{ ...XBTN, height: "36px", padding: "0 14px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">{added ? "Close" : "Cancel"}</button>
+              {!(S && added) && <button type="button" onClick={close} style={{ ...XBTN, height: "36px", padding: "0 14px", borderRadius: "7px", border: "1px solid var(--crm-line)", font: "500 13px Inter, sans-serif", color: "var(--crm-ink)" }} className="crm4a-outline">{added ? "Close" : "Cancel"}</button>}
               <button type="button" data-add-go="" onClick={() => void go()} disabled={!ok} style={primary(ok)} className={ok ? "crm4a-primary" : undefined}>{goLabel}</button>
             </>
           )}

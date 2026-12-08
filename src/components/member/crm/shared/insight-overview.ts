@@ -257,8 +257,8 @@ export const rm2 = (v: number | null | undefined) => (v == null ? "—" : `RM ${
 export const pctOf = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v)}%`);
 /** A rate with the people it counts (2026-12-08, the owner: "appt rate & showup & conversion 显示 数字 和 %"): "3 (25%)". */
 export const cntPct = (n: number, v: number | null | undefined) => (v == null ? "—" : `${n.toLocaleString("en-MY")} (${pctOf(v)})`);
-/** …and a tile's line under its % : "3 of 12". */
-const ofLine = (n: number, d: number) => (d ? `${n.toLocaleString("en-MY")} of ${d.toLocaleString("en-MY")}` : "");
+/** …and a tile's line under its count (the owner, 2026-12-08: "变为数量；%数放在下方"): "6% of 69". */
+const ofLine = (v: number | null | undefined, d: number) => (d && v != null ? `${pctOf(v)} of ${d.toLocaleString("en-MY")}` : "");
 export const mins = (m: number | null | undefined) => (m == null ? "—" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 
 /** A change against the period before, and whether it is good news: a cost going down is, a reply getting faster is. */
@@ -297,18 +297,18 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
       sub: ["Leads = new customers in the period", "Each customer counted once"], title: was(wp.leads.toLocaleString("en-MY")) }),
     t("Avg. reply", mins(w.avgReply), change(w.avgReply, wp.avgReply, "time"), {
       sub: ["Avg. reply = a customer's message to our next reply, averaged", "Replies made in the period · auto-replies don't count"], title: was(mins(wp.avgReply)) }),
-    t("Appt rate", pctOf(w.apptRate), change(w.apptRate, wp.apptRate, "rate"), {
-      sub: ["Appt rate = leads who booked ÷ leads", ...div(w.booked, w.leads, pctOf(w.apptRate))], title: was(pctOf(wp.apptRate)) }, ofLine(w.booked, w.leads)),
-    t("Show-up", pctOf(w.showRate), change(w.showRate, wp.showRate, "rate"), {
-      sub: ["Show-up = customers who came ÷ visits due", ...div(w.came, w.due, pctOf(w.showRate))], title: was(pctOf(wp.showRate)) }, ofLine(w.came, w.due)),
+    t("Appt rate", w.booked.toLocaleString("en-MY"), change(w.apptRate, wp.apptRate, "rate"), {
+      sub: ["Appt rate = leads who booked ÷ leads", ...div(w.booked, w.leads, pctOf(w.apptRate))], title: was(pctOf(wp.apptRate)) }, ofLine(w.apptRate, w.leads)),
+    t("Show-up", w.came.toLocaleString("en-MY"), change(w.showRate, wp.showRate, "rate"), {
+      sub: ["Show-up = customers who came ÷ visits due", ...div(w.came, w.due, pctOf(w.showRate))], title: was(pctOf(wp.showRate)) }, ofLine(w.showRate, w.due)),
     t("Won", w.won.toLocaleString("en-MY"), change(w.won, wp.won, "count"), {
       sub: ["Won = the period's leads marked won"], title: was(wp.won.toLocaleString("en-MY")) }),
     // The owner, 2026-11-17: "新增：conversion rate, total sales, ROAS, AOV" — sales = the Won amount asked when a visit is
     // marked Won; ROAS on the ads' own sales and total cost.
     t("Total sales", rm(w.sales), change(w.sales, wp.sales, "count"), {
       sub: ["Total sales = the Won amount of the period's leads marked won", w.wonPaid ? `${w.wonPaid.toLocaleString("en-MY")} won with an amount · ${rm2(w.sales)}` : "No customer marked Won with an amount yet", "Recorded only · commission is unchanged"], title: was(rm(wp.sales)) }),
-    t("Conversion", pctOf(convOf(w)), change(convOf(w), convOf(wp), "rate"), {
-      sub: ["Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(w.won, w.came)),
+    t("Conversion", w.won.toLocaleString("en-MY"), change(convOf(w), convOf(wp), "rate"), {
+      sub: ["Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(convOf(w), w.came)),
     t("AOV", rm(aovOf(w)), change(aovOf(w), aovOf(wp), "count"), {
       sub: ["AOV = total sales ÷ won customers with an amount", w.wonPaid ? `${rm2(w.sales)} ÷ ${w.wonPaid.toLocaleString("en-MY")} = ${rm2(aovOf(w))}` : "No customer marked Won with an amount yet"], title: was(rm(aovOf(wp))) }),
     ...(withMoney ? [

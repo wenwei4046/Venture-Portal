@@ -8,6 +8,12 @@ const SWAP = (indent, extra) => "{!!(v.tm.on) && (<>\n" + indent + "  " + teamMi
 // Live-data patches on the rev 1011 Control panel markup (each must match exactly once). Kept short on purpose: the
 // markup is the prototype's; a patch is only where the live app must differ, and says why.
 module.exports = [
+  // Team › Contacts' + (the owner, 2026-12-08: "手机版也要有可以加contact"): beside the title, Mine's Contacts' round rust +,
+  // opening Mine's Contacts with Add customer (CrmApp › addContact — a customer added by hand is one's own). Absent without
+  // CRM · Edit or while viewing somebody.
+  ['<h1 style={{ margin: "0", fontSize: "28px", fontWeight: "700", letterSpacing: "-.03em" }}>Contacts</h1>',
+    '<h1 style={{ margin: "0", fontSize: "28px", fontWeight: "700", letterSpacing: "-.03em" }}>Contacts</h1>\n' +
+    '            {!!(v.ol.pcAdd) && (<><button type="button" onClick={v.ol.pcAdd} data-add-customer="" aria-label="Add customer" title="Add customer" style={{ flex: "none", alignSelf: "center", width: "40px", height: "40px", padding: "0", border: "0", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></>)}'],
   // §2.1 chat top spacing: the list's max(16px, env(safe-area-inset-top)) is not repeated — .app already pads by the inset
   // (crm.module.css, the safe-areas MUST), so 16 px is what max() gives inside it, and an iPhone's inset is not added twice.
   [', paddingTop: "max(16px, env(safe-area-inset-top))", background: v.chromeBg,', ", background: v.chromeBg,"],

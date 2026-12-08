@@ -130,8 +130,8 @@ describe("Insight › Overview's words", () => {
     const f = overviewFigures(base({ meta: { [metaKey(NOV.a, NOV.b)]: { [AD_C]: fig(1000), [AD_D]: fig(500) } } }));
     expect(overviewTiles(f, true).map(t => [t.label, t.value])).toEqual([
       ["Ads spend", "RM 1,500"], ["Total cost", "RM 6,500"], ["Per lead", "RM 1,625.00"],
-      ["Leads", "4"], ["Avg. reply", "20 min"], ["Appt rate", "50%"], ["Show-up", "100%"], ["Won", "1"],
-      ["Total sales", "RM 0"], ["Conversion", "100%"], ["AOV", "—"], ["ROAS", "—"]]);
+      ["Leads", "4"], ["Avg. reply", "20 min"], ["Appt rate", "2"], ["Show-up", "1"], ["Won", "1"],
+      ["Total sales", "RM 0"], ["Conversion", "1"], ["AOV", "—"], ["ROAS", "—"]]);
     expect(overviewTiles(f, false).map(t => t.label)).toEqual(["Leads", "Avg. reply", "Appt rate", "Show-up", "Won", "Total sales", "Conversion", "AOV"]);
   });
 });

@@ -17,6 +17,7 @@ import { KEYFRAMES } from "./keyframes";
 import { personOf } from "./shared/people";
 import { makeSalesActions } from "./sales/actions";
 import { initialSalesUi, type SalesRefs, type SalesTab, type SalesUi } from "./sales/ui";
+import { emptyAdd } from "./sales/vm/add-customer";
 import { type SalesCtx } from "./sales/vm/common";
 import { lastAt } from "./sales/vm/inbox";
 import SalesScreens from "./sales/SalesScreens";
@@ -399,6 +400,12 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       // same page (the desktop).
       toMyCrm: panelFor.id !== me.id ? (tab?: SalesTab, sub?: "notif" | "auto" | "quick") => { setTeamAs(null); setUi(u => ({ ...u, tab: tab ?? MINE_TAB[panelUi.tab], chat: null, profSub: sub ?? null, qrDraft: null })); }
         : sells ? (tab?: SalesTab, sub?: "notif" | "auto" | "quick") => { openCrmOf(me.id); setUi(u => ({ ...u, tab: tab ?? MINE_TAB[panelUi.tab], profSub: sub ?? null, qrDraft: null })); } : undefined,
+      // Team › Contacts' + (the owner, 2026-12-08: "手机版也要有可以加contact"): a customer added by hand is one's own, so it
+      // opens Mine's Contacts with its Add customer sheet — one flow (Name · Phone · Source · Won, then Customer info).
+      addContact: panelFor.id === me.id && shownData.can.editOwn ? () => {
+        openCrmOf(me.id); setPanelUi(u => ({ ...u, pcOpen: false, pcQ: "" }));
+        setUi(u => ({ ...u, tab: "contacts", chat: null, profSub: null, qrDraft: null, cSwipe: null, rename: null, cAdd: emptyAdd() }));
+      } : undefined,
       exitApp: onExit, openQuoteSettings: onQuoteSettings, slotCounts, recents,
       // IR ⇄ DC in the Inbox's bell's place — on one's own Team side, never while viewing somebody's.
       viewSwap: panelFor.id === me.id ? viewSwap : null,

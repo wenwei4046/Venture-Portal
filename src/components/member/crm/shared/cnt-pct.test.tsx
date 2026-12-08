@@ -18,14 +18,9 @@ describe("a rate with its count", () => {
     expect(tidyCell("RM 120", "cpl")).toBe("RM 120");
   });
 
-  it("draws the count big and the % small", () => {
-    const { container } = render(<CntPct text="3 (25%)" />);
-    expect(container.textContent).toBe("3(25%)");
-    const small = container.querySelector("[data-cnt-pct]") as HTMLElement;
-    expect(small.textContent).toBe("(25%)");
-    // Its size is the CSS module's (.78em, relative to the figure), never a px size of its own (crm/type-scale.test.ts).
-    expect(small.className).toBeTruthy();
-    expect(small.getAttribute("style")).toBeNull();
+  it("draws the count alone, no % (the owner: 只需要个数)", () => {
+    expect(render(<CntPct text="3 (25%)" />).container.textContent).toBe("3");
+    expect(render(<CntPct text="1,204 (12.50%)" />).container.textContent).toBe("1,204");
     expect(render(<CntPct text="—" />).container.textContent).toBe("—");
   });
 });

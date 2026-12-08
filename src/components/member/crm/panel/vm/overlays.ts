@@ -88,7 +88,7 @@ export function overlaysVM(ctx: PanelCtx) {
   const va = { vaOpen: ui.viewAs, closeViewAs: () => patch({ viewAs: false }), vaQ: ui.vaQ, vaSetQ: (e: ChangeEvent<HTMLInputElement>) => { const v = e.target.value; set(x => ({ ...x, vaQ: v })); }, vaGroups, vaNone: !vaGroups.length };
 
   const nf = notifsVM(ctx), pc = contactsVM(ctx);
-  return { stop, ...undo, ...sd, ...mv, ...att, ...va, ...pc,
+  return { stop, ...undo, ...sd, ...mv, ...att, ...va, ...pc, pcAdd: ctx.addContact,
     notifOpen: nf.notifOpen, closeNotifs: nf.closeNotifs, readAll: nf.readAll, readAllFg: nf.readAllFg, nfChips: nf.nfChips, nfGroups: nf.nfGroups, nfEmpty: nf.nfEmpty,
     nfEmptyText: nf.nfEmptyText, nfTabs: nf.nfTabs, readAllShow: nf.readAllShow };
 }
