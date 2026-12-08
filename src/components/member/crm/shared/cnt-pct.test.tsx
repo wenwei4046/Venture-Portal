@@ -23,7 +23,9 @@ describe("a rate with its count", () => {
     expect(container.textContent).toBe("3(25%)");
     const small = container.querySelector("[data-cnt-pct]") as HTMLElement;
     expect(small.textContent).toBe("(25%)");
-    expect(small.style.fontSize).toBe("0.78em");
+    // Its size is the CSS module's (.78em, relative to the figure), never a px size of its own (crm/type-scale.test.ts).
+    expect(small.className).toBeTruthy();
+    expect(small.getAttribute("style")).toBeNull();
     expect(render(<CntPct text="—" />).container.textContent).toBe("—");
   });
 });
