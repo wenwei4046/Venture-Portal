@@ -123,14 +123,25 @@ export function noteVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
 }
 
 /** Edit customer: the Customer info form the Principal / Director set (Settings › Forms), its fields in its order. */
-export function customerFormVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
-  const { ui, set, patch, data, act } = ctx;
-  // The Customer form's fields (v2, vm/form.ts): what the CRM fills itself and Status are not asked here.
-  const form: FormSection[] = formV2(data).map(s => ({ id: s.key, title: s.label.charAt(0) + s.label.slice(1).toLowerCase(),
+/** The Customer form's fields as Edit customer asks them (v2, vm/form.ts): what the CRM fills itself and Status are not asked. */
+export function deskFormSections(data: DeskCtx["data"]): FormSection[] {
+  return formV2(data).map(s => ({ id: s.key, title: s.label.charAt(0) + s.label.slice(1).toLowerCase(),
     fields: s.fields.filter(f => f.kind !== "auto" && f.id !== "status").map(f => ({ id: f.id, label: f.label, req: f.req ? 1 as const : 0 as const,
       type: f.type === "Choice" ? "Choice" as const : f.type === "Long text" ? "Long text" as const : f.type === "Date" ? "Date" as const : f.type === "Number" ? "Number" as const : f.id === "phone" ? "Phone" as const : "Text" as const,
       opts: f.type === "Choice" ? f.opts.split(",").map(x => x.trim()).filter(Boolean) : undefined, ph: f.type === "Range (from–to)" ? "From – to" : f.id === "budget" ? "RM" : "" })) }))
     .filter(s => s.fields.length);
+}
+
+/** The answers of a Customer form as crm_save_details takes them: the seven built-ins, the rest as `extra`. */
+export function detailsOf(vals: Record<string, string>, name: string) {
+  const builtIn = ["name", "phone", "type", "size", "loc", "req", "budget"], extra: Record<string, string> = {};
+  for (const [k, v] of Object.entries(vals)) if (!builtIn.includes(k)) extra[k] = v;
+  return { name: vals.name ?? name, phone: vals.phone ?? "", type: vals.type ?? "", size: vals.size ?? "", loc: vals.loc ?? "", req: vals.req ?? "", budget: vals.budget ?? "", ...(Object.keys(extra).length ? { extra } : {}) };
+}
+
+export function customerFormVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
+  const { ui, set, patch, data, act } = ctx;
+  const form = deskFormSections(data);
   void BASE_FORM;
   const base: Record<string, string> = c ? { name: c.name, phone: c.phone ?? "", type: c.details.type, size: c.details.size, loc: c.details.loc, req: c.details.req, budget: c.details.budget, ...(c.extra ?? {}) } : {};
   const vals = { ...base, ...(ui.cform ?? {}) };
@@ -144,9 +155,8 @@ export function customerFormVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
       set: (e: { target: { value: string } }) => put(f.id, e.target.value),
       opts: (f.opts ?? []).map(o => { const on = vals[f.id] === o; return { label: o, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", pick: () => put(f.id, on ? "" : o) }; }) })) })),
     hint: missing.length ? `Fill in ${missing.map(f => f.label.toLowerCase()).join(", ")}` : "", saveBg: missing.length ? "var(--crm-line)" : "var(--crm-rust)", saveCur: missing.length ? "not-allowed" : "pointer",
-    save: () => { if (!c || missing.length) return; const builtIn = ["name", "phone", "type", "size", "loc", "req", "budget"], extra: Record<string, string> = {};
-      for (const [k, v] of Object.entries(vals)) if (!builtIn.includes(k)) extra[k] = v;
-      void act.saveDetails(c.id, { name: vals.name ?? c.name, phone: vals.phone ?? "", type: vals.type ?? "", size: vals.size ?? "", loc: vals.loc ?? "", req: vals.req ?? "", budget: vals.budget ?? "", ...(Object.keys(extra).length ? { extra } : {}) })
+    save: () => { if (!c || missing.length) return;
+      void act.saveDetails(c.id, detailsOf(vals, c.name))
         .then(ok => { if (ok) patch({ kind: "info", cform: null, toast: `Saved · ${vals.name ?? c.name}` }); }); },
     back: () => patch({ kind: "info", cform: null }),
   };

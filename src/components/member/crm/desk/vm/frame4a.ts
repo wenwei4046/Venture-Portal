@@ -6,6 +6,8 @@
  * view model, so every link, count and permission is the one the frame already had.
  */
 import type { DeskCtx, DeskTab } from "./ctx";
+import { deskFormSections, detailsOf } from "./extras";
+import type { AddResume, AddWon } from "../../sales/actions";
 import type { Icon4a } from "../../shared/icons4a";
 
 export interface F4Item { label: string; icon: Icon4a; on: boolean; pick: () => void; badge: string }
@@ -89,6 +91,16 @@ export function frame4aVM(ctx: DeskCtx, fr: FrameBits, head: Partial<Record<Desk
         else ctx.patch({ addCust: null, toast: `${name.trim()} added · their chat opens with a template` });
         return true;
       },
+      // Add customer (not New chat) goes on as the phone's Contacts + does (the owner, 2026-12-08: "电脑版 Add customer 也要
+      // 填 customer info 和 Won"): Customer info must be saved, then the Won when ticked — amount, quotation and bank slip.
+      steps: ui.addCust === "contact" ? {
+        sections: deskFormSections(ctx.data),
+        add: (name: string, phone: string, assign: string | null) => ctx.deskAct.addCustomer(name, phone, assign && assign !== ctx.me.id ? assign : null),
+        saveInfo: (id: string, vals: Record<string, string>, name: string) => ctx.act.saveDetails(id, detailsOf(vals, name)),
+        markWon: (id: string, name: string, phone: string, won: AddWon, resume: AddResume) => ctx.act.addCustomer(name, phone, won, { ...resume, id }),
+        done: (id: string, name: string, won: boolean) => ctx.patch({ addCust: null, toast: won ? `${name.trim()} added · marked Won` : `${name.trim()} added · their chat opens with a template` }),
+        refuse: (name: string) => ctx.patch({ toast: `Fill in ${name.trim() || "the customer"}'s customer info to finish adding them.` }),
+      } : null,
     } : null,
     bookPick: (() => {
       const q = ui.bookQ.trim().toLowerCase();
