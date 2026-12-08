@@ -35,7 +35,8 @@ describe("the CRM's colours are 4a's tokens", () => {
     const bad: string[] = [];
     for (const f of files()) {
       if (KEEP[f] || DEAD.test(f)) continue;
-      readFileSync(join(ROOT, f), "utf8").split("\n").forEach((line, i) => {
+      // Split on CRLF too: a Windows checkout's "\r" left at a line's end stopped `//.*$` from taking a comment away.
+      readFileSync(join(ROOT, f), "utf8").split(/\r?\n/).forEach((line, i) => {
         if (line.includes("palette:keep")) return;
         if (/#[0-9A-Fa-f]{6}(?![0-9A-Za-z])/.test(line.replace(/\/\/.*$|\/\*.*?\*\//g, ""))) bad.push(`${f}:${i + 1}`);
       });
