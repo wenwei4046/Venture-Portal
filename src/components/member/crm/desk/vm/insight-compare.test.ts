@@ -161,7 +161,7 @@ describe("sales, conversion, AOV and ROAS (the owner, 2026-11-17: 新增 convers
     run().teamCol.options.find(o => o.label === "Conversion")!.pick();
     expect(run().teamCol.cols.map(c => c.label)).toEqual(["Sales", "Conversion"]);
     expect(run().teamCol.options.map(o => o.label)).toEqual(["AOV"]); // an added one is not offered twice
-    expect(run().teams.find(t => t.name === "Team Ann")!.extra).toEqual(["RM 8,000", "67%"]);
+    expect(run().teams.find(t => t.name === "Team Ann")!.extra).toEqual(["RM 8,000", "2 (67%)"]);
     expect(saved.at(-1)).toEqual({ ads: [], team: ["sales", "conv"] });
     run().teamCol.cols[0].remove();
     expect(run().teamCol.cols.map(c => c.label)).toEqual(["Conversion"]);

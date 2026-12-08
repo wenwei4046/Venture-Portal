@@ -255,6 +255,10 @@ export function overviewFigures(p: OverviewIn): OverviewFigures {
 export const rm = (v: number | null | undefined) => (v == null ? "—" : `RM ${Math.round(v).toLocaleString("en-MY")}`);
 export const rm2 = (v: number | null | undefined) => (v == null ? "—" : `RM ${v.toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 export const pctOf = (v: number | null | undefined) => (v == null ? "—" : `${Math.round(v)}%`);
+/** A rate with the people it counts (2026-12-08, the owner: "appt rate & showup & conversion 显示 数字 和 %"): "3 (25%)". */
+export const cntPct = (n: number, v: number | null | undefined) => (v == null ? "—" : `${n.toLocaleString("en-MY")} (${pctOf(v)})`);
+/** …and a tile's line under its % : "3 of 12". */
+const ofLine = (n: number, d: number) => (d ? `${n.toLocaleString("en-MY")} of ${d.toLocaleString("en-MY")}` : "");
 export const mins = (m: number | null | undefined) => (m == null ? "—" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 
 /** A change against the period before, and whether it is good news: a cost going down is, a reply getting faster is. */
@@ -294,9 +298,9 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
     t("Avg. reply", mins(w.avgReply), change(w.avgReply, wp.avgReply, "time"), {
       sub: ["Avg. reply = a customer's message to our next reply, averaged", "Replies made in the period · auto-replies don't count"], title: was(mins(wp.avgReply)) }),
     t("Appt rate", pctOf(w.apptRate), change(w.apptRate, wp.apptRate, "rate"), {
-      sub: ["Appt rate = leads who booked ÷ leads", ...div(w.booked, w.leads, pctOf(w.apptRate))], title: was(pctOf(wp.apptRate)) }),
+      sub: ["Appt rate = leads who booked ÷ leads", ...div(w.booked, w.leads, pctOf(w.apptRate))], title: was(pctOf(wp.apptRate)) }, ofLine(w.booked, w.leads)),
     t("Show-up", pctOf(w.showRate), change(w.showRate, wp.showRate, "rate"), {
-      sub: ["Show-up = customers who came ÷ visits due", ...div(w.came, w.due, pctOf(w.showRate))], title: was(pctOf(wp.showRate)) }),
+      sub: ["Show-up = customers who came ÷ visits due", ...div(w.came, w.due, pctOf(w.showRate))], title: was(pctOf(wp.showRate)) }, ofLine(w.came, w.due)),
     t("Won", w.won.toLocaleString("en-MY"), change(w.won, wp.won, "count"), {
       sub: ["Won = the period's leads marked won"], title: was(wp.won.toLocaleString("en-MY")) }),
     // The owner, 2026-11-17: "新增：conversion rate, total sales, ROAS, AOV" — sales = the Won amount asked when a visit is
@@ -304,7 +308,7 @@ export function overviewTiles(f: OverviewFigures, withMoney: boolean, vs = "vs l
     t("Total sales", rm(w.sales), change(w.sales, wp.sales, "count"), {
       sub: ["Total sales = the Won amount of the period's leads marked won", w.wonPaid ? `${w.wonPaid.toLocaleString("en-MY")} won with an amount · ${rm2(w.sales)}` : "No customer marked Won with an amount yet", "Recorded only · commission is unchanged"], title: was(rm(wp.sales)) }),
     t("Conversion", pctOf(convOf(w)), change(convOf(w), convOf(wp), "rate"), {
-      sub: ["Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }),
+      sub: ["Conversion = won ÷ customers who showed up", w.came ? div(w.won, w.came, pctOf(convOf(w)))[0] : "Nobody showed up in the period"], title: was(pctOf(convOf(wp))) }, ofLine(w.won, w.came)),
     t("AOV", rm(aovOf(w)), change(aovOf(w), aovOf(wp), "count"), {
       sub: ["AOV = total sales ÷ won customers with an amount", w.wonPaid ? `${rm2(w.sales)} ÷ ${w.wonPaid.toLocaleString("en-MY")} = ${rm2(aovOf(w))}` : "No customer marked Won with an amount yet"], title: was(rm(aovOf(wp))) }),
     ...(withMoney ? [
@@ -351,10 +355,10 @@ const num = (v: number) => Math.round(v).toLocaleString("en-MY");
 export function colValue(key: OvColKey, x: { leads: number; won: number; sales: number; wonPaid: number; came: number; appt?: number; booked?: number; cost?: number | null; fig?: MetaFig | null; start?: string | null; end?: string | null }, now: Date = new Date()): string {
   if (key === "start" || key === "end") { const iso = key === "start" ? x.start : x.end; return iso ? adDay(iso, now) : "—"; }
   if (key === "sales") return rm(x.sales);
-  if (key === "conv") return pctOf(convOf(x));
+  if (key === "conv") return cntPct(x.won, convOf(x));
   if (key === "aov") return rm(aovOf(x));
   if (key === "roas") return roasText(x.sales, x.cost);
-  if (key === "appt") { const b = x.appt ?? x.booked ?? 0; return pctOf(x.leads ? (b / x.leads) * 100 : null); }
+  if (key === "appt") { const b = x.appt ?? x.booked ?? 0; return cntPct(b, x.leads ? (b / x.leads) * 100 : null); }
   const f = x.fig;
   if (!f) return "—";
   const per = (n: number) => (n ? rm2(f.spend / n) : "—");

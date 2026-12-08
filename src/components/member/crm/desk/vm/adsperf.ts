@@ -347,12 +347,15 @@ export function adsPerfVM(ctx: DeskCtx) {
   const cell = (cs: CrmCustomer[], m: (typeof ALL)[number], isTotal: boolean, adId: string, ids: string[]) => {
     if (m[3] === "t") return { v: isTotal ? "" : textOf(adId, m[0]), cv: "", d: "", dc: "", db: "" };
     const v = val(cs, ids, m[0], ra, rb, isTotal);
-    if (!cmp) return { v: fmt(v, m[3]), cv: "", d: "", dc: "", db: "" };
+    // Appt rate and Show-up rate say how many too (2026-12-08, the owner: "appt rate & showup & conversion 显示 数字 和 %"): "3 (25.00%)".
+    const of = m[0] === "apptrate" ? "appt" : m[0] === "showrate" ? "showup" : "";
+    const show = (x: number | null, a: number, b: number) => { const s = fmt(x, m[3]); return of && x != null ? `${fmt(val(cs, ids, of, a, b, isTotal), "n")} (${s})` : s; };
+    if (!cmp) return { v: show(v, ra, rb), cv: "", d: "", dc: "", db: "" };
     const pv = val(cs, ids, m[0], ca, cb, isTotal); let dd = "—", dc = "var(--crm-muted)", db = "var(--crm-field)";
     if (v != null && pv) { const p = ((v - pv) / pv) * 100, good = p > 0 !== COSTY.test(m[0]); dd = Math.abs(p) < 0.5 ? "0%" : `${p > 0 ? "▲ " : "▼ "}${Math.abs(p).toFixed(0)}%`;
       if (Math.abs(p) >= 0.5) { dc = good ? "var(--crm-brown)" : "var(--crm-oxblood)"; db = good ? "var(--crm-tint-follow)" : "var(--crm-tint-attention)"; } }
     else if (v && !pv) { dd = "New"; dc = "var(--crm-brown)"; db = "var(--crm-tint-follow)"; }
-    return { v: fmt(v, m[3]), cv: fmt(pv, m[3]), d: dd, dc, db };
+    return { v: show(v, ra, rb), cv: show(pv, ca, cb), d: dd, dc, db };
   };
   const srt = ui.apSort;
   const sv = (a: (typeof ads)[number], k: string): number | string => (k === "name" ? a.name : ALL.some(m => m[0] === k && m[3] === "t") ? textSort(a.id, k) : val(a.cs, [a.id], k, ra, rb) ?? -Infinity);

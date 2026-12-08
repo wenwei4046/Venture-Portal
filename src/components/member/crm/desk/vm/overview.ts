@@ -8,7 +8,7 @@
 import { readsAds, withoutHiddenAds } from "@/lib/member/crm-data";
 import type { SourcePick } from "@/lib/member/crm-source";
 import { pickedSource } from "@/lib/member/crm-view";
-import { colValue, colsFor, keptCols, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, type OvColKey } from "../../shared/insight-overview";
+import { cntPct, colValue, colsFor, keptCols, mins, overviewFigures, overviewTiles, pctOf, rm, rm2, type OvColKey } from "../../shared/insight-overview";
 import { FEE_PREF, feeFixedOf } from "./adsperf";
 import type { DeskCtx } from "./ctx";
 import { AD_APPTS, AD_LEADS, AD_NOREPLY, AD_REPLIED, AD_WON, compareRange, compareWords, inBrand, insightRange } from "./insight";
@@ -79,7 +79,7 @@ export function deskOverviewVM(ctx: DeskCtx) {
     teams: f.teams.flatMap(t => {
       const open = ui.insOvTeam === t.key && t.people.length > 0;
       const row = (x: typeof t | (typeof t.people)[number], person: boolean) => ({ name: x.name, person, leads: String(x.leads), leadsW: `${Math.round((x.leads / maxLeads) * 100)}%`,
-        reply: mins(x.avgReply), appt: pctOf(x.apptRate), show: pctOf(x.showRate), won: String(x.won), extra: cells(teamCol.keys, x) });
+        reply: mins(x.avgReply), appt: cntPct(x.booked, x.apptRate), show: cntPct(x.came, x.showRate), won: String(x.won), extra: cells(teamCol.keys, x) });
       return [
         { ...row(t, false), key: t.key, dot: t.key ? dotOf(t.key) : "var(--crm-faint-2)", open, canOpen: t.people.length > 0, pick: () => (t.people.length ? patch({ insOvTeam: open ? null : t.key }) : undefined) },
         ...(open ? t.people.map(x => ({ ...row(x, true), key: `${t.key}:${x.id}`, dot: "transparent", open: false, canOpen: true, pick: () => patch({ pane: "overlay", kind: "team", team: t.key, person: x.id }) })) : []),

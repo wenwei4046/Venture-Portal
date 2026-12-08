@@ -188,7 +188,9 @@ export function insightVM(ctx0: DeskCtx) {
     const cs = data.customers.filter(c => c.assignedTo && ids.includes(c.assignedTo));
     const m = numbersOf(cs, data.visits, r, now), mine = cs.filter(c => inR(c.createdAt));
     const won = mine.filter(c => c.status === "won").length, lost = mine.filter(c => c.status === "lost").length;
-    return { leads: String(m.leads), appt: pct(m.booked, m.leads), show: pct(m.came, m.due), won: pct(won, m.leads), lost: pct(lost, m.leads) };
+    // A rate with its people (2026-12-08, "appt rate & showup & conversion 显示 数字 和 %"): "3 (25%)".
+    const withN = (a: number, b: number) => { const p = pct(a, b); return p === "—" ? p : `${a} (${p})`; };
+    return { leads: String(m.leads), appt: withN(m.booked, m.leads), show: withN(m.came, m.due), won: pct(won, m.leads), lost: pct(lost, m.leads) };
   };
   const dirRows = ctx.directors.length ? [{ name: DIRECTOR_TEAM, lead: ctx.directors.map(d => d.name).join(", "), ...rowOf(ctx.directors.map(d => d.id)), dot: DIRECTOR_C[0],
     open: () => patch({ pane: "overlay", kind: "team", team: DIRECTOR_TEAM, person: null }) }] : [];
