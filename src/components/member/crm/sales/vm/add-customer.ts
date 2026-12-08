@@ -9,10 +9,13 @@ import type { SalesCtx } from "./common";
 import type { WonFilesVM } from "../../shared/won-files";
 import type { AddResume } from "../actions";
 import { customerForm, customerFormVM } from "./customer";
+import { withSource } from "../../shared/add-source";
 
 export interface AddDraft {
   name: string;
   phone: string;
+  /** Where they came from (free text — Cold call, Property list …); saved with Customer info as extra.source. */
+  source?: string;
   won: boolean;
   amount: string;
   quote: File | null;
@@ -24,7 +27,7 @@ export interface AddDraft {
    * owner, 2026-11-30: "+contact的要填customer info". The Won, when ticked, is saved after it. */
   step?: "add" | "info";
 }
-export const emptyAdd = (): AddDraft => ({ name: "", phone: "", won: false, amount: "", quote: null, slip: null, busy: false, resume: null, step: "add" });
+export const emptyAdd = (): AddDraft => ({ name: "", phone: "", source: "", won: false, amount: "", quote: null, slip: null, busy: false, resume: null, step: "add" });
 
 /** The phone as crm_add_contact reads it: 9 to 15 digits once a leading 0 is Malaysia's 60. */
 export function phoneOk(phone: string): boolean {
@@ -55,6 +58,8 @@ export interface AddCustomerVM {
   setName: (e: ChangeEvent<HTMLInputElement>) => void;
   phone: string;
   setPhone: (e: ChangeEvent<HTMLInputElement>) => void;
+  source: string;
+  setSource: (s: string) => void;
   /** Phone and name can be changed only until the customer is added (a retry of the Won goes on with that customer). */
   locked: boolean;
   won: boolean;
@@ -82,9 +87,11 @@ export function addCustomerVM(ctx: SalesCtx): AddCustomerVM | null {
   return {
     open: !!d,
     openSheet: () => set(u => ({ ...u, cAdd: emptyAdd(), cSwipe: null, rename: null })),
-    close: () => { if (!cur.busy) set(u => ({ ...u, cAdd: null })); },
+    // Once Next added the customer there is no way out but on (the owner, 2026-12-08: "下一步后不能取消").
+    close: () => { if (!cur.busy && !added) set(u => ({ ...u, cAdd: null })); },
     name: cur.name, setName: e => put({ name: e.target.value }),
     phone: cur.phone, setPhone: e => put({ phone: e.target.value }),
+    source: cur.source ?? "", setSource: s => put({ source: s }),
     locked: added,
     won: cur.won, toggleWon: () => put({ won: !cur.won }),
     amount: cur.amount, setAmount: e => put({ amount: e.target.value }),
@@ -135,7 +142,7 @@ export function contactsFormVM(ctx: SalesCtx) {
   const { ui, set, act } = ctx, a = ui.cAdd;
   if (!a || a.step !== "info" || !ui.cform || ui.cform.customerId !== a.resume?.id) return customerFormVM(ctx);
   const f = customerForm({
-    form: ui.cform, data: ctx.data, saveDetails: act.saveDetails,
+    form: ui.cform, data: ctx.data, saveDetails: (id, f) => act.saveDetails(id, withSource(f, a.source ?? "")),
     setForm: x => set(u => ({ ...u, cform: typeof x === "function" ? (u.cform ? x(u.cform) : null) : x })),
     onSaved: () => { void finishAdd(ctx, a); },
   });

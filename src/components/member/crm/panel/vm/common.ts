@@ -58,6 +58,8 @@ export interface PanelCtx {
   viewingAs?: boolean;
   /** The Director: Control panel ⇄ My CRM — on `tab` (the phone's round button: Mine's first page), else the same page. */
   toMyCrm?: (tab?: SalesTab, sub?: "notif" | "auto" | "quick") => void;
+  /** Team › Contacts' +: Mine's Contacts with Add customer open; absent where one may not add (no CRM · Edit, viewing somebody). */
+  addContact?: () => void;
   exitApp: () => void;
   /** IR Quote (2026-11-05): Profile › Quotation settings, below Ads Performance — handed in only to whoever may edit them, on a phone. */
   openQuoteSettings?: () => void;

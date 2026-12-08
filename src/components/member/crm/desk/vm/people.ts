@@ -201,7 +201,7 @@ function sideVM(ctx: DeskCtx, id: string | null, missing: string[]) {
     at: timeLabel(new Date(m.at)), mine: m.from === "me" }));
   const last = lastReal(c);
   return { ...empty, has: true,
-    ini: initials(c.name), name: c.name, phone: phoneLabel(c.phone) || "—", ch: sourceOf(c).label, ad: c.adId ? `${adKindLabel(c)} · ${c.ad}` : c.ad || "No ad", adUrl: adHref(c.adUrl),
+    ini: initials(c.name), name: c.name, phone: phoneLabel(c.phone) || "—", ch: sourceOf(c).label, ad: c.adId ? `${adKindLabel(c)} · ${c.ad}` : c.ad || (c.extra?.source ? `No ad · ${c.extra.source}` : "No ad"), adUrl: adHref(c.adUrl),
     status: STATUS_LABEL[c.status], owner: c.assignedTo ? nameOf(c.assignedTo) : "No one yet",
     visit: visit ? `${new Date(visit.start).toLocaleDateString("en-MY", { weekday: "short", day: "numeric", month: "short" })}, ${timeLabel(new Date(visit.start))} · ${data.rooms.find(r => r.id === visit.showroomId)?.name ?? ""}` : "",
     lastAt: last ? new Date(last.at).toLocaleString("en-MY", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—",

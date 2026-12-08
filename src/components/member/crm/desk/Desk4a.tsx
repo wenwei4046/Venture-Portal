@@ -1,5 +1,5 @@
 "use client";
-import { CntPct, tidyCell } from "../shared/cnt-pct";
+import { CntPct, splitCntPct, tidyCell } from "../shared/cnt-pct";
 /**
  * The desktop CRM's 4a frame (2026-10-18, docs/design_handoff_crm_redesign — change list 9, frames 01–11): the Revenue
  * app's sidebar in ink (the CRM row filled rust), the CRM nav on cream, the 56 px top bar and each page's head. Drawn
@@ -1379,7 +1379,7 @@ function DeskAdsD2a({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apChartV"
   const grid = `minmax(240px,3fr) ${A.cols.map(c => `${D2A_W[c.id] ?? 90}px`).join(" ")}`;
   const row = (h: string): CSSProperties => ({ display: "grid", gridTemplateColumns: grid, columnGap: "16px", height: h, alignItems: "center", padding: "0 12px" });
   const cell = (c: AdsCell, id: string, lead: boolean) => {
-    const t = adsShown(c, id), faint = adsFaint(t);
+    const t = adsShown(c, id), faint = adsFaint(splitCntPct(t)?.n ?? t);
     return (
       <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px", minWidth: 0 }}>
         <span {...cellPress(c)} style={{ ...cellPress(c).style, whiteSpace: "nowrap", fontWeight: lead && !faint ? 600 : undefined, color: faint ? "var(--crm-faint)" : "var(--crm-ink)" }}><CntPct text={t} /></span>

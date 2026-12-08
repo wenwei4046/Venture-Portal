@@ -1,3 +1,0 @@
-/* A rate's % beside its count (cnt-pct.tsx): smaller and lighter than the count. Relative to the figure's own size, so it
-   follows the phone's --rv-type and the desktop's prototype sizes alike. */
-.pct { font-size: .78em; font-weight: 400; opacity: .62; margin-left: .25em; }

@@ -1697,6 +1697,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
             </svg>Inbox</span>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
             <h1 style={{ margin: "0", fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.03em" }}>Contacts</h1>
+            {!!(v.ol.pcAdd) && (<><button type="button" onClick={v.ol.pcAdd} data-add-customer="" aria-label="Add customer" title="Add customer" style={{ flex: "none", alignSelf: "center", width: "40px", height: "40px", padding: "0", border: "0", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-rust)", color: "#fff", cursor: "pointer" }}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14"></path></svg></button></>)}
           </div>
           <label style={{ display: "flex", alignItems: "center", gap: "8px", height: "44px", padding: "0 14px", boxSizing: "border-box", borderRadius: "14px", background: "var(--crm-field)" }}>
             <svg style={{ flex: "none", color: "var(--crm-muted)" }} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

@@ -205,3 +205,37 @@ describe("live: the existing writes, in Won's order", () => {
     expect(net.crmWrite).toHaveBeenCalledTimes(1);
   });
 });
+
+// The owner, 2026-12-08: "多一个来源可以让他们写 (Ex: Cold Call, from property list)" and "下一步后不能取消".
+describe("Source, and no way out after Next", () => {
+  it("the Source typed is saved with Customer info as extra.source", async () => {
+    const w = world();
+    const form = () => contactsVM(w.ctx());
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    w.vm().setSource("  Cold call ");
+    expect(w.vm().source).toBe("  Cold call ");
+    await w.vm().save();
+    form().cfType[0].pick();
+    await form().cfSave!();
+    expect(w.data.customers[0].extra).toMatchObject({ source: "Cold call" });
+  });
+  it("no Source, no extra sent for it", async () => {
+    const w = world();
+    const form = () => contactsVM(w.ctx());
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    await w.vm().save();
+    form().cfType[0].pick();
+    await form().cfSave!();
+    expect(w.data.customers[0].extra?.source).toBeUndefined();
+  });
+  it("once added, the + sheet cannot be closed (a refused Won comes back to it)", async () => {
+    const w = world();
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    await w.vm().save();
+    // Back on the sheet as a refused Won leaves it: added, step "add".
+    w.ctx().set(u => ({ ...u, cform: null, cAdd: u.cAdd ? { ...u.cAdd, step: "add" } : null }));
+    expect(w.vm().locked).toBe(true);
+    w.vm().close();
+    expect(w.vm().open).toBe(true);
+  });
+});

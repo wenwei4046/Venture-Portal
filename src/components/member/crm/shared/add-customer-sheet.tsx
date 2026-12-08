@@ -11,6 +11,7 @@ import type { AddCustomerVM } from "../sales/vm/add-customer";
 import { Ic } from "./icons4a";
 import { WonFiles } from "./won-files";
 import { typePx } from "./type";
+import { SOURCE_SUGGESTIONS } from "./add-source";
 
 const BTN: CSSProperties = { border: 0, background: "transparent", font: "inherit", color: "inherit", cursor: "pointer", padding: 0, margin: 0, boxSizing: "border-box" };
 const LABEL: CSSProperties = { fontSize: typePx(12), fontWeight: 700, letterSpacing: ".04em", color: "var(--crm-muted)" };
@@ -31,7 +32,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
             <span style={{ alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
               <h2 style={{ margin: 0, fontSize: typePx(20), fontWeight: 700, letterSpacing: "-.02em" }}>Add customer</h2>
-              <button type="button" onClick={v.close} style={{ ...BTN, fontSize: typePx(14), fontWeight: 600, color: "var(--crm-muted)" }}>Cancel</button>
+              {!v.locked && <button type="button" onClick={v.close} style={{ ...BTN, fontSize: typePx(14), fontWeight: 600, color: "var(--crm-muted)" }}>Cancel</button>}
             </div>
             <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <span style={LABEL}>NAME <b style={{ color: "var(--crm-oxblood)" }}>*</b></span>
@@ -41,6 +42,23 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
               <span style={LABEL}>PHONE (WHATSAPP) <b style={{ color: "var(--crm-oxblood)" }}>*</b></span>
               <input value={v.phone} onChange={v.setPhone} disabled={v.locked} placeholder="e.g. 012-345 6789" inputMode="tel" autoComplete="off" style={FIELD} />
             </label>
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <span style={LABEL}>SOURCE</span>
+              <input value={v.source} onChange={e => v.setSource(e.target.value)} disabled={v.locked} placeholder="e.g. Cold call, from property list" maxLength={80} autoComplete="off" data-add-source="" aria-label="Source" style={FIELD} />
+              {!v.locked && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {SOURCE_SUGGESTIONS.map(s => {
+                    const on = v.source.trim().toLowerCase() === s.toLowerCase();
+                    return (
+                      <button key={s} type="button" onClick={() => v.setSource(on ? "" : s)} data-source-chip=""
+                        style={{ ...BTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(13), fontWeight: 600, color: "var(--crm-ink)" }}>
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
             <button type="button" role="switch" aria-checked={v.won} onClick={v.toggleWon} data-add-won=""
               style={{ ...BTN, display: "flex", alignItems: "center", gap: "12px", minHeight: "52px", padding: "0 14px", borderRadius: "14px", border: `1px solid ${v.won ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: v.won ? "var(--crm-tint-follow)" : "#fff", textAlign: "left" }}>
               <span style={{ flex: "none", width: "22px", height: "22px", borderRadius: "6px", display: "grid", placeItems: "center", border: `1.5px solid ${v.won ? "var(--crm-brown)" : "var(--crm-faint)"}`, background: v.won ? "var(--crm-brown)" : "#fff", color: "#fff" }}>

@@ -93,3 +93,39 @@ describe("the desktop's Add customer: Customer info, then Won", () => {
     expect(addedPhoneOf("+65 9123 4567")).toBe("+6591234567");
   });
 });
+
+// The owner, 2026-12-08: "多一个来源可以让他们写 (Ex: Cold Call, from property list)" and "下一步后不能取消".
+describe("the desktop's Add customer: Source, and no cancel after Next", () => {
+  it("a Source chip or typed words go to Customer info's save as source", async () => {
+    const s = steps();
+    render(<DeskAddCustomer v={view(s)} />);
+    type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
+    await press(screen.getByText("Property list"));
+    expect((document.querySelector("[data-add-source]") as HTMLInputElement).value).toBe("Property list");
+    await press(go());
+    await press(screen.getByText("Condo"));
+    await press(save());
+    expect(s.saveInfo).toHaveBeenCalledWith("c1", { name: "Mr Lim", phone: "+60123456789", source: "Property list", type: "Condo" }, "Mr Lim");
+  });
+  it("after a refused Won, the first step has no Cancel or ×, and the backdrop does not close it", async () => {
+    const markWon = vi.fn().mockResolvedValue({ id: "c1", won: false, resume: { id: "c1", visitId: "v1" } });
+    const s = steps({ markWon, sections: [] });
+    const v = view(s);
+    render(<DeskAddCustomer v={v} />);
+    type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
+    await press(document.querySelector("[data-add-won] input")!);
+    type("e.g. 12,000", "500");
+    const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
+    fireEvent.change(q, { target: { files: [new File(["x"], "q.pdf")] } });
+    fireEvent.change(b, { target: { files: [new File(["x"], "s.pdf")] } });
+    await press(go());
+    await press(save());
+    expect(go().textContent).toBe("Mark Won");
+    expect(screen.queryByText("Cancel")).toBeNull();
+    expect(screen.queryByText("Close")).toBeNull();
+    expect(screen.queryByLabelText("Close")).toBeNull();
+    await press(document.querySelector("[role=dialog]")!.parentElement!);
+    expect(v.close).not.toHaveBeenCalled();
+    expect(s.done).not.toHaveBeenCalled();
+  });
+});
