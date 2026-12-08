@@ -8,6 +8,7 @@
  * shared/insight-overview.ts's, the same as the desktop's; Meta's spend is read on the server (CRM · Manage) as the
  * phone's Ads performance reads it, and kept on the phone for the next open.
  */
+import { CntPct } from "./cnt-pct";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { readAdFigures } from "./ad-figures-read";
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
@@ -186,12 +187,12 @@ export function PhoneOverview(p: PhoneOverviewProps) {
                 <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.name}</span>
                 {canOpen && <span style={{ flex: "none", display: "flex", color: "var(--crm-faint-2)", transform: `rotate(${open ? 90 : 0}deg)`, transition: "transform 150ms" }}><Ic name="chevron-right" size={12} /></span>}
               </span>
-              <span style={NUM(true)}>{t.leads}</span><span style={NUM(false)}>{mins(t.avgReply)}</span><span style={NUM(false)}>{cntPct(t.booked, t.apptRate)}</span><span style={NUM(false)}>{t.won}</span>
+              <span style={NUM(true)}>{t.leads}</span><span style={NUM(false)}>{mins(t.avgReply)}</span><span style={NUM(false)}><CntPct text={cntPct(t.booked, t.apptRate)} /></span><span style={NUM(false)}>{t.won}</span>
             </div>
             {open && t.people.map(x => (
               <div key={x.id} style={{ display: "grid", gridTemplateColumns: TCOLS, columnGap: "6px", alignItems: "center", minHeight: "40px", padding: "0 0 0 17px", fontSize: fs(12), fontVariantNumeric: "tabular-nums", color: "var(--crm-ink-soft)" }}>
                 <span style={{ minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.name}</span>
-                <span style={NUM(true)}>{x.leads}</span><span style={NUM(false)}>{mins(x.avgReply)}</span><span style={NUM(false)}>{cntPct(x.booked, x.apptRate)}</span><span style={NUM(false)}>{x.won}</span>
+                <span style={NUM(true)}>{x.leads}</span><span style={NUM(false)}>{mins(x.avgReply)}</span><span style={NUM(false)}><CntPct text={cntPct(x.booked, x.apptRate)} /></span><span style={NUM(false)}>{x.won}</span>
               </div>
             ))}
           </div>

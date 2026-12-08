@@ -1,4 +1,5 @@
 "use client";
+import { CntPct, tidyCell } from "../shared/cnt-pct";
 /**
  * The desktop CRM's 4a frame (2026-10-18, docs/design_handoff_crm_redesign — change list 9, frames 01–11): the Revenue
  * app's sidebar in ink (the CRM row filled rust), the CRM nav on cream, the 56 px top bar and each page's head. Drawn
@@ -388,9 +389,9 @@ export function DeskInsight4a({ v }: { v: InsightBits }) {
               <span style={{ flex: 1, height: "4px", borderRadius: "2px", background: "var(--crm-track)", position: "relative", overflow: "hidden" }}>
                 <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: r.apptW, background: "var(--crm-rust)" }} />
               </span>
-              <span style={{ width: "34px", textAlign: "right" }}>{r.appt}</span>
+              <span style={{ minWidth: "34px", textAlign: "right", whiteSpace: "nowrap" }}><CntPct text={r.appt} /></span>
             </span>
-            <span style={{ textAlign: "right" }}>{r.show}</span><span style={{ textAlign: "right" }}>{r.won}</span><span style={{ textAlign: "right", color: "var(--crm-muted)" }}>{r.lost}</span>
+            <span style={{ textAlign: "right" }}><CntPct text={r.show} /></span><span style={{ textAlign: "right" }}>{r.won}</span><span style={{ textAlign: "right", color: "var(--crm-muted)" }}>{r.lost}</span>
           </button>
         ))}
       </div>
@@ -1244,7 +1245,7 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
     return (
       <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px", minWidth: 0 }}>
         {/* Appt rate is its figure alone, no bar (the owner, 2026-10-18). */}
-        {<span {...cellPress(c)} style={{ ...cellPress(c).style, color: meta && !total ? "var(--crm-faint-2)" : undefined, whiteSpace: "nowrap" }}>{/%$/.test(c.v) ? (id === "showrate" || id === "apptrate" ? `${Math.round(parseFloat(c.v))}%` : c.v.replace(/(\.\d)\d%$/, "$1%")) : c.v}</span>}
+        {<span {...cellPress(c)} style={{ ...cellPress(c).style, color: meta && !total ? "var(--crm-faint-2)" : undefined, whiteSpace: "nowrap" }}><CntPct text={tidyCell(c.v, id)} /></span>}
         {A.cmp && c.d && <span style={{ alignSelf: "flex-end", font: "500 10px Inter, sans-serif", padding: "0 5px", borderRadius: "4px", background: c.db, color: c.dc }}>{c.d}</span>}
       </span>
     );
@@ -1306,7 +1307,7 @@ export function DeskAdsTable4a({ v }: { v: AdsBits }) {
 const D2A_W: Record<string, number> = { leads: 70, appt: 70, apptrate: 84, showrate: 80, won: 60, winrate: 84, spend: 96, cpl: 90 };
 /** A zero, 0%, an empty or "—" figure is faint (D2a: "zeros and — in grey so the real numbers stand out"). */
 export const adsFaint = (x: string) => !x || x === "—" || /^0(\.0+)?%?$/.test(x.trim());
-const adsShown = (c: AdsCell, id: string) => (/%$/.test(c.v) ? (id === "showrate" || id === "apptrate" ? `${Math.round(parseFloat(c.v))}%` : c.v.replace(/(\.\d)\d%$/, "$1%")) : c.v);
+const adsShown = (c: AdsCell, id: string) => tidyCell(c.v, id);
 
 /**
  * A figure's hover card (Ads Performance's figure strip, 2026-11-12; Insight › Overview's tiles too, 2026-11-17): the first
@@ -1381,7 +1382,7 @@ function DeskAdsD2a({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apChartV"
     const t = adsShown(c, id), faint = adsFaint(t);
     return (
       <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "2px", minWidth: 0 }}>
-        <span {...cellPress(c)} style={{ ...cellPress(c).style, whiteSpace: "nowrap", fontWeight: lead && !faint ? 600 : undefined, color: faint ? "var(--crm-faint)" : "var(--crm-ink)" }}>{t}</span>
+        <span {...cellPress(c)} style={{ ...cellPress(c).style, whiteSpace: "nowrap", fontWeight: lead && !faint ? 600 : undefined, color: faint ? "var(--crm-faint)" : "var(--crm-ink)" }}><CntPct text={t} /></span>
         {A.cmp && c.d && <span style={{ font: "500 10px Inter, sans-serif", padding: "0 5px", borderRadius: "4px", background: c.db, color: c.dc, whiteSpace: "nowrap" }}>{c.d}</span>}
       </span>
     );

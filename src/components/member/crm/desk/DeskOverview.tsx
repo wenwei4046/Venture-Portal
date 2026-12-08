@@ -5,6 +5,7 @@
  * before), the ads — by brand, then ad by ad, an ad opening to the teams its leads went to — and the teams, a team
  * opening to its people. Drawn in Insight's own look (Desk4a.tsx › DeskInsight4a); the figures are vm/overview.ts's.
  */
+import { CntPct } from "../shared/cnt-pct";
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { DeskFigureTip } from "./Desk4a";
 import { FeeEdit } from "../shared/fee-edit";
@@ -86,7 +87,7 @@ export function DeskOverview({ o, src }: { o: OV; src?: { label: string; on: boo
   const adCols = (o.money ? "minmax(0,2.2fr) minmax(0,1fr) repeat(5,minmax(0,0.8fr))" : "minmax(0,2.2fr) minmax(0,1fr) repeat(3,minmax(0,0.8fr))") + " minmax(0,1.9fr)" + more(o.adCol.cols.length);
   const brCols = (o.money ? "minmax(0,2fr) repeat(5,minmax(0,1fr))" : "minmax(0,2fr) repeat(3,minmax(0,1fr))") + more(o.adCol.cols.length);
   const tmCols = "minmax(0,2fr) minmax(0,1.4fr) repeat(4,minmax(0,0.8fr))" + more(o.teamCol.cols.length);
-  const extra = (v: string[]) => <>{v.map((x, k) => <span key={k} style={R}>{x}</span>)}<span /></>;
+  const extra = (v: string[]) => <>{v.map((x, k) => <span key={k} style={R}><CntPct text={x} /></span>)}<span /></>;
   return (
     // The space under the tab bar is the frame's (vm/frame4a.ts › pad: 20 px, the owner, 2026-11-27: "它跟那个框之间是要有空间感的"),
     // as Team performance's is — the Overview adds none of its own, with the Brand row or without.
@@ -126,7 +127,7 @@ export function DeskOverview({ o, src }: { o: OV; src?: { label: string; on: boo
           {o.brands.map(b => (
             <div key={b.label} style={{ ...ROW, cursor: "default", gridTemplateColumns: brCols }}>
               <span style={{ fontWeight: 500 }}>{b.label}</span>{o.money && <><span style={R}>{b.spend}</span><span style={R}>{b.cpl}</span></>}
-              <span style={{ ...R, fontWeight: 500 }}>{b.leads}</span><span style={R}>{b.appt}</span><span style={R}>{b.won}</span>{extra(b.extra)}
+              <span style={{ ...R, fontWeight: 500 }}>{b.leads}</span><span style={R}><CntPct text={b.appt} /></span><span style={R}>{b.won}</span>{extra(b.extra)}
             </div>
           ))}
           <div style={{ height: "18px" }} />
@@ -141,7 +142,7 @@ export function DeskOverview({ o, src }: { o: OV; src?: { label: string; on: boo
               </span>
               <span style={{ fontSize: "12px", color: "var(--crm-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.brand || "—"}</span>
               {o.money && <><span style={R}>{a.spend}</span><span style={R}>{a.cpl}</span></>}
-              <span {...figPress(a.openLeads, "leads")} style={{ ...R, fontWeight: 500, ...figLink(a.openLeads) }}>{a.leads}</span><span {...figPress(a.openAppts, "appointments")} style={{ ...R, ...figLink(a.openAppts) }}>{a.appt}</span><span style={R}>{a.won}</span><Replies a={a} />{extra(a.extra)}
+              <span {...figPress(a.openLeads, "leads")} style={{ ...R, fontWeight: 500, ...figLink(a.openLeads) }}>{a.leads}</span><span {...figPress(a.openAppts, "appointments")} style={{ ...R, ...figLink(a.openAppts) }}><CntPct text={a.appt} /></span><span style={R}>{a.won}</span><Replies a={a} />{extra(a.extra)}
             </button>
             {a.open && a.teams.map(t => (
               <div key={t.name} style={{ ...ROW, cursor: "default", minHeight: "38px", gridTemplateColumns: adCols, background: "var(--crm-hover)", fontSize: "13px" }}>
@@ -150,7 +151,7 @@ export function DeskOverview({ o, src }: { o: OV; src?: { label: string; on: boo
                 </span>
                 <span style={{ fontSize: "12px", color: "var(--crm-faint)" }}>{t.share} of leads</span>
                 {o.money && <><span /><span /></>}
-                <span style={R}>{t.leads}</span><span style={R}>{t.appt}</span><span style={R}>{t.won}</span><span />{extra(t.extra)}
+                <span style={R}>{t.leads}</span><span style={R}><CntPct text={t.appt} /></span><span style={R}>{t.won}</span><span />{extra(t.extra)}
               </div>
             ))}
           </Fragment>
@@ -175,7 +176,7 @@ export function DeskOverview({ o, src }: { o: OV; src?: { label: string; on: boo
               </span>
               <span style={{ width: "34px", textAlign: "right", fontWeight: 500 }}>{t.leads}</span>
             </span>
-            <span style={R}>{t.reply}</span><span style={R}>{t.appt}</span><span style={R}>{t.show}</span><span style={R}>{t.won}</span>{extra(t.extra)}
+            <span style={R}>{t.reply}</span><span style={R}><CntPct text={t.appt} /></span><span style={R}><CntPct text={t.show} /></span><span style={R}>{t.won}</span>{extra(t.extra)}
           </button>
         ))}
       </Section>

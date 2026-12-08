@@ -6,6 +6,7 @@
  * a day-by-day chart of them, and every ad with those figures. The CRM's own figures always; Meta's (spend, cost per lead …)
  * read from Ads Manager on the server, as the desktop's (fetchAdInsights / fetchAdDaily, CRM · Manage).
  */
+import { CntPct } from "./cnt-pct";
 import { inSource, SOURCE_PICKS, type SourcePick } from "@/lib/member/crm-source";
 import { sourcePickInView } from "@/lib/member/crm-view";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
@@ -236,7 +237,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
             <span style={{ display: "flex", alignItems: "center", gap: "4px", fontSize: fs(12), color: "var(--crm-muted)", paddingRight: "16px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label(k)}</span>
             {/* v4 8c: the change beside its figure; "vs before" said once, not on every tile. */}
             <span style={{ display: "flex", alignItems: "baseline", gap: "8px", minWidth: 0, whiteSpace: "nowrap" }}>
-              <span style={{ fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{showIn(k, tot)}</span>
+              <span style={{ fontFamily: TIGHT, fontSize: fs(20), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}><CntPct text={showIn(k, tot)} /></span>
               {d && <span data-delta="" style={{ fontSize: fs(11), fontWeight: 500, color: d.good ? "var(--crm-v4-green)" : "var(--crm-oxblood)" }}>{d.t}</span>}
             </span>
             {keys.length > 1 && <button type="button" aria-label={`Remove ${def?.[1] ?? k}`} onClick={() => setKeys(keys.filter(x => x !== k))} style={{ ...BTN, position: "absolute", top: "8px", right: "8px", display: "flex", color: "var(--crm-faint)" }}><Ic name="x" size={12} /></button>}
@@ -269,7 +270,7 @@ export function Phone4aAdsPerf({ p, head }: { p: { customers: CrmCustomer[]; vis
             <span style={{ display: "grid", gridTemplateColumns: `repeat(${keys.length}, minmax(0,1fr))`, gap: "6px" }}>
               {/* v4 8c: the metric names go — each figure's dot is its tile's colour above. */}
               {keys.map((k, i) => <span key={k} title={label(k)} style={{ display: "flex", flexDirection: "column", gap: "1px", minWidth: 0 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: fs(13), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden" }}><span style={{ flex: "none", width: "6px", height: "6px", borderRadius: "50%", background: COLORS[i] }} />{showIn(k, a.f)}</span>
+                <span style={{ display: "flex", alignItems: "center", gap: "5px", fontSize: fs(13), fontWeight: 500, fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)", whiteSpace: "nowrap", overflow: "hidden" }}><span style={{ flex: "none", width: "6px", height: "6px", borderRadius: "50%", background: COLORS[i] }} /><CntPct text={showIn(k, a.f)} /></span>
                 {cmp && (() => { const c = change(k, a.f[k], a.fb?.[k]); return <span style={{ fontSize: fs(10.5), fontWeight: 500, whiteSpace: "nowrap", color: c ? (c.good ? "var(--crm-v4-green)" : "var(--crm-oxblood)") : "var(--crm-faint)" }}>{c ? c.t : "—"}</span>; })()}
               </span>)}
             </span>
