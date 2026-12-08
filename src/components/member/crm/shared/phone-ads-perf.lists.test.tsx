@@ -34,4 +34,10 @@ describe("an ad's lists on the phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "2 appts" }));
     expect(openList).toHaveBeenLastCalledWith("Appointments · Skyline · This month", ["cat", "amy"]);
   });
+
+  it("each ad row shows when it started, like the desktop (the owner, 2026-12-08: 手机版也加开始时间)", () => {
+    const { container } = render(<Phone4aAdsPerf p={{ customers, visits, adNames: { [AD]: { name: "Skyline", pageId: "p", status: "ACTIVE", startAt: new Date(2026, 10, 3, 9).toISOString() } } as never, now: new Date(2026, 10, 11, 12), live: false, manage: false,
+      range, cmp: null, chips: [{ label: "This month", on: true, pick: () => {} }], custom: false, openDates: () => {}, openCompare: () => {}, clearCompare: () => {}, openList: () => {} }} />);
+    expect(container.querySelector("[data-ad-run]")?.textContent).toBe("Running · since 3 Nov");
+  });
 });

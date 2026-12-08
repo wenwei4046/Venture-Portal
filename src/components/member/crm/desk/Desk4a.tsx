@@ -1420,8 +1420,8 @@ function DeskAdsD2a({ v, C, S }: { v: AdsBits; C: NonNullable<AdsBits["apChartV"
                 <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "2px" }}>
                   {/* One line for the name, ↗ only on hover; the brand under it — the long name is not repeated. */}
                   <AdName r={r} link={hov === i} font="500 14.5px Inter, sans-serif" />
-                  {(r.brand || r.replies || r.run) && <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, font: "400 12.5px Inter, sans-serif", color: "var(--crm-faint)" }}>
-                    {r.brand && <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: "0 1 auto", minWidth: 0 }}>{r.brand}</span>}
+                  {/* No brand under the name (the owner, 2026-12-08: "The conts 删掉让画面整齐") — the run line, then the reply colours. */}
+                  {(r.replies || r.run) && <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, font: "400 12.5px Inter, sans-serif", color: "var(--crm-faint)" }}>
                     {/* Assignment's run line, in its colours (2026-12-08, "像assignment 一样"). */}
                     {r.run && <span data-ad-run="" style={{ flex: "none", font: "500 11.5px Inter, sans-serif", whiteSpace: "nowrap", color: /^Running/.test(r.run) ? "var(--crm-whatsapp)" : /^(Scheduled|Pending)/.test(r.run) ? "var(--crm-rust)" : "var(--crm-faint)" }}>{r.run}</span>}
                     {/* Overview's reply colours beside the brand (2026-11-28, "Ads performance 也要加这个颜色"). */}
