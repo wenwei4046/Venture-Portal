@@ -9,6 +9,7 @@ import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuleLogLine, t
 import { extOf, isImage } from '@/lib/leads/template-map'
 import { branchCounts, outletName, outletsFor, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
+import { AD_STATUS_LABEL, adStateOf, statusCounts, type AdStatus } from '@/lib/leads/ad-status'
 import { filesOf, labelOf, walkAnswer, walkFrom, type ReplyRules, type ReplyTemplate, type Walk } from '@/lib/leads/template'
 import RichText from './RichText'
 import s from './rules.module.css'
@@ -28,7 +29,7 @@ const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'In
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${seq++}`
 
-export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [] }: {
+export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [], adStatus = {}, now }: {
   rules: ReplyRules
   ready: boolean
   /** routeRows: each brand's receiving channels. */
@@ -40,6 +41,10 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   canEdit: boolean
   /** Every brand's outlets (v3 § 3; mig 20261110200000) — none before it. */
   outlets?: LeadOutlet[]
+  /** Ads Manager's effective_status by ad id (ad-status-server.ts); an ad not in it is estimated from its last chat. */
+  adStatus?: Record<string, string>
+  /** The server's clock when the page was read. */
+  now?: string
 }) {
   const router = useRouter()
   const [d, setD] = useState<ReplyRules>(rules)
@@ -50,6 +55,8 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const [adF, setAdF] = useState<'all' | 'none' | 'has'>('all')
   // v3 § 3: the All outlets filter (above the outlet column) and each ad's outlet, kept here as it is saved.
   const [adOut, setAdOut] = useState<Filter>('all')
+  // The ad status filter, as Insight › By ad's (2026-12-10 — the user: "这里也需要有筛选广告状态的功能").
+  const [adSt, setAdSt] = useState<AdStatus | 'all'>('all')
   const [outOf, setOutOf] = useState<Record<string, string | null>>(() => Object.fromEntries(ads.map(a => [a.adId, a.outletId ?? null])))
   const [hover, setHover] = useState<string | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
@@ -122,13 +129,17 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   }
 
   // The outlet picked above the outlet column (All outlets, one, or No outlet): the counts and the list follow it.
-  const counted = adList.filter(a => passesBranch(adOut, outOf[a.adId], a.brandIds)).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
+  const at = now ? new Date(now) : new Date()
+  const stateOf = (a: LeadAd) => adStateOf(adStatus[a.adId], a.lastAt, at)
+  const inBranch = adList.filter(a => passesBranch(adOut, outOf[a.adId], a.brandIds))
+  const stN = statusCounts(inBranch.map(stateOf))
+  const counted = inBranch.filter(a => adSt === 'all' || stateOf(a).status === adSt).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
   const aoCounts = branchCounts(adList, a => outOf[a.adId], a => a.brandIds)
   const shown = counted.filter(x => adF === 'all' || (adF === 'has' ? x.has : !x.has))
   const free = adList.filter(a => !d.ads.some(r => r.adId === a.adId))
   const newAd = free.some(a => a.adId === newRule.ad) ? newRule.ad : (free[0]?.adId ?? '')
   const adLabel = (a: LeadAd) => a.name || a.headline || `Ad ${a.adId}`
-  const adMeta = (a: LeadAd) => [a.brandIds.map(brandName).join(', '), a.channels.map(c => CH[c]).join(', ')].filter(Boolean).join(' · ')
+  const adMeta = (a: LeadAd) => { const st = stateOf(a); return [a.brandIds.map(brandName).join(', '), a.channels.map(c => CH[c]).join(', '), `${AD_STATUS_LABEL[st.status]}${st.estimated ? '?' : ''}`].filter(Boolean).join(' · ') }
 
   const chip = (v: Slot, key: string, follow: boolean, followOf?: string) => {
     const isFollow = v === 'follow'
@@ -202,7 +213,12 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
                 ))}
               </span>
             </span>
-            <OutletFilter size="sm" outlets={outlets} brands={brands} value={adOut} onChange={setAdOut} counts={aoCounts} />
+            <span className={s.titleRow}>
+              <OutletFilter size="sm" outlets={outlets} brands={brands} value={adOut} onChange={setAdOut} counts={aoCounts} />
+              <select className={s.stSelect} value={adSt} onChange={e => setAdSt(e.target.value as AdStatus | 'all')} aria-label="Ad status" title="Meta's status; a ? is estimated from the last chat">
+                {(['all', 'running', 'paused', 'deleted'] as const).map(k => <option key={k} value={k}>{k === 'all' ? 'All status' : AD_STATUS_LABEL[k]} ({stN[k]})</option>)}
+              </select>
+            </span>
             {colHeads}
             <span className={s.addCell}>
               {canEdit ? <button type="button" className={s.addRule} disabled={!free.length} title={free.length ? undefined : 'Every ad already has a rule'} onClick={() => { setNewRule({ ad: '', w: 'cs', a: templates[0]?.id ?? 'cs' }); setAdding(true) }}><LeadIcon name="plus" size={13} />Add</button> : null}
