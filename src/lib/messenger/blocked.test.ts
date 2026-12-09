@@ -26,4 +26,11 @@ describe('blockedOnPage', () => {
     const bad = vi.fn().mockResolvedValue(res({ error: { message: 'no' } }, false))
     expect(await blockedOnPage('1', 'tok', bad as unknown as typeof fetch)).toBeNull()
   })
+  // 2026-12-09: reading every folder had grown past the hourly sweep's minute. Out of time, it stops: not whole, so nobody
+  // is unblocked on a part.
+  it('stops when out of time and says the list is not whole', async () => {
+    const f = vi.fn().mockResolvedValue(res({ data: [{ can_reply: false, participants: { data: [{ id: '5' }] } }] }))
+    expect(await blockedOnPage('1', 'tok', f as unknown as typeof fetch, 30, Date.now() - 1)).toEqual({ psids: [], complete: false })
+    expect(f).not.toHaveBeenCalled()
+  })
 })

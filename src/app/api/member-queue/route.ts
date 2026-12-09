@@ -12,7 +12,8 @@ import { sweepFileObjects } from '@/lib/storage/sweep'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+// 300 s (2026-12-09): the Meta steps alone can take most of a minute; at 60 s the run was cut every hour.
+export const maxDuration = 300
 
 const headers = { 'Cache-Control': 'no-store' }
 
@@ -68,19 +69,24 @@ export async function GET(request: Request) {
     const overdue = await db.rpc('mkt_overdue_sweep')
     if (overdue.error) console.error('Marketing overdue stages failed', overdue.error.code ?? 'unknown')
     else if (overdue.data) console.info('Marketing overdue stages told', overdue.data)
+    // Send what was just written before the slow Meta steps below (2026-12-09): the sweep ran past its 60 s every hour
+    // from about 2026-11-30, so the CRM's "waiting" reminders written at :00 waited until somebody's write pushed them —
+    // an hour or three late.
+    await flushPush()
     // Whether each CRM ad is still running (mig 20261022120000): Ads Manager's effective_status, kept for the
     // phone's Assignment tabs (Running | Paused). Best effort — a count only.
-    const adStatuses = await refreshAdStatuses(db, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    const adStatuses = await refreshAdStatuses(db, process.env.META_SYSTEM_USER_TOKEN?.trim(), fetch, 40_000)
     if (adStatuses) console.info('CRM ad statuses kept', adStatuses)
     // Messenger customers blocked on Facebook (mig 20261108150000): Meta sends no webhook for a block, so each hour the
     // CRM Pages' conversations are read for can_reply = false (lib/messenger/blocked.ts). Best effort — a count only.
-    const fbBlocked = await refreshMessengerBlocked(db, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    const fbBlocked = await refreshMessengerBlocked(db, process.env.META_SYSTEM_USER_TOKEN?.trim(), fetch, 60_000)
     if (fbBlocked) console.info('Messenger blocked customers changed', fbBlocked)
     // A customer's file a webhook could not copy into crm-media (mig 20261110140000 — the owner, 2026-11-10: "Yes, copy
     // on arrival"): asked again while Meta still has it, 20 a run, each at most 6 times. Counts only.
     const media = await keepCustomerMedia(db, { limit: 20, budgetMs: 20_000, token: process.env.META_SYSTEM_USER_TOKEN?.trim() })
     if (media.listed) console.info('CRM customer files kept', media.kept, 'of', media.listed)
     // Phone notifications a write left unsent (mig 20261011180000) — through the outbox's own secret, not the service role.
+    // Again here: whatever came in while the Meta steps ran.
     await flushPush()
     // Hiring's leftovers (mig 20261011210000; the user: every hour, even when nobody touches Hiring): files no
     // record names, over a day old, a bounded batch through the Storage API — after the Talent Bank's Bin has let go
