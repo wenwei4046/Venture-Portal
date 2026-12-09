@@ -73,7 +73,8 @@ export function leadInsight(contacts: LeadContact[], brands: Pick<LeadBrand, 'id
 
 /** lead_insight_more (mig 20261023400000): who answered first, and how far each template's steps got. */
 export interface InsightMore {
-  replies: Array<{ brandId: string; test: boolean; phone: boolean; by: 'cs' | 'template' | 'ai' | null; secs: number | null }>
+  /** contactId / byName since mig 20261210110000: which chat, and the template's or person's name that replied first. */
+  replies: Array<{ brandId: string; test: boolean; phone: boolean; by: 'cs' | 'template' | 'ai' | null; secs: number | null; contactId?: string; byName?: string | null }>
   steps: Array<{ flowId: string; brandId: string; test: boolean; stepId: string; n: number }>
 }
 

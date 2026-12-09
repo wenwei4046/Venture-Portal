@@ -54,6 +54,8 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
   const [adKey, setAdKeyRaw] = useState<string | null>(null)
   // A funnel step clicked lists who is in it (2026-12-10 — the user: "我是否能看到是哪5个得到phones").
   const [stepOpen, setStepOpen] = useState<number | null>(null)
+  // Who replied first: a row clicked lists its chats (2026-12-10 — the user: "我也想看这个template是哪个对话在用").
+  const [whoOpen, setWhoOpen] = useState<string | null>(null)
   const setAdKey: typeof setAdKeyRaw = v => { setAdKeyRaw(v); setStepOpen(null) }
   const [adQ, setAdQ] = useState('')
   const [stFilter, setStFilter] = useState<AdStatus | 'all'>('all')
@@ -99,6 +101,7 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
   const testOk = (r: { test: boolean }) => onlyTests || !r.test
   const replies = (more?.replies ?? []).filter(r => (branch === 'none' || brand === 'all' || r.brandId === brand) && testOk(r))
   const byReply = byReplyOf(replies)
+  const byId = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts])
   const steps = (more?.steps ?? []).filter(x => (branch === 'none' || brand === 'all' || x.brandId === brand) && testOk(x))
   const flowStats = flows.map(f => { const d = dropOf(f, steps); return { f, d, chats: d[0]?.n ?? 0, fin: d.length ? d[d.length - 1].pct : 0 } }).sort((a, b) => b.chats - a.chats)
   const cur = flowStats.find(x => x.f.id === flowId) ?? flowStats[0] ?? null
@@ -278,12 +281,26 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
             <span className={s.cardTitle}>Who replied first</span>
             {more ? byReply.map(r => (
               <div key={r.key} className={s.who}>
-                <div className={s.whoRow}>
+                <button type="button" className={s.whoRow} aria-expanded={whoOpen === r.key} disabled={!r.chats || !replies.some(x => x.contactId)}
+                  title={r.chats ? `See the ${r.chats} chats` : undefined} onClick={() => setWhoOpen(o => (o === r.key ? null : r.key))}>
                   <LeadIcon name={WHO_ICON[r.key]} size={15} /><span className={s.whoL}>{r.label}</span>
                   <span className={s.whoMeta}>{fmt(r.chats)} chats · {r.speed === 'instant' ? 'Instant' : r.speed}</span>
                   <span className={s.whoRate}>{r.rate === null ? '—' : `${r.rate}%`}</span>
-                </div>
+                </button>
                 <span className={s.whoTrack}><span style={{ width: `${Math.min(100, (r.rate ?? 0) * 2)}%` }} /></span>
+                {whoOpen === r.key ? (
+                  <div className={s.whoList}>
+                    {replies.filter(x => x.by === r.key && x.contactId).map(x => {
+                      const c = byId.get(x.contactId!)
+                      return (
+                        <Link key={x.contactId} className={s.whoItem} href={`/leads?c=${x.contactId}`} title="Open the chat">
+                          <span className={s.whoName}>{c?.name || 'A customer'}{x.phone ? <LeadIcon name="phone" size={12} /> : null}</span>
+                          <span className={s.whoBy}>{x.byName || r.label}</span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                ) : null}
               </div>
             )) : <span className={s.none}>Waiting for the database update</span>}
           </section>
