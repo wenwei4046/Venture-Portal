@@ -258,11 +258,12 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
               const rt = rate(a.phones, a.chats)
               return (
                 <div key={a.key} className={`${s.adGrid} ${s.adRow}`} role="option" aria-selected={adKey === a.key} title="Show only this ad" onClick={() => setAdKey(k => (k === a.key ? null : a.key))}>
-                  <span className={s.adName}><span>{a.channel === 'instagram' ? 'IG' : 'FB'}</span><span>{a.name}</span>
-                    {(() => { const st = states.get(a.key); return st ? (
-                      <span className={s.stPill} data-st={st.status} title={st.estimated ? `Estimated — Meta does not show this ad's account to the system user, so ${st.status === 'running' ? 'a chat came in the last 7 days' : 'no chat came in the last 7 days'}` : 'From Ads Manager'}>
-                        {AD_STATUS_LABEL[st.status]}{st.estimated ? '?' : ''}
-                      </span>) : null })()}
+                  <span className={s.adName}>
+                    {/* The status as a dot in front (2026-12-10 — the user: running green, paused yellow, deleted grey). */}
+                    {(() => { const st = states.get(a.key); return (
+                      <span className={s.stDot} data-st={st?.status ?? 'none'} data-est={st?.estimated ? '' : undefined}
+                        title={st ? `${AD_STATUS_LABEL[st.status]}${st.estimated ? ` (estimated — ${st.status === 'running' ? 'a chat came in the last 7 days' : 'no chat in the last 7 days'})` : ' · Ads Manager'}` : 'Organic'} />) })()}
+                    <span>{a.channel === 'instagram' ? 'IG' : 'FB'}</span><span>{a.name}</span>
                   </span>
                   <span className={s.adBrand}>{brandName(a.brandId)}</span>
                   <span className={s.r}>{fmt(a.chats)}</span><span className={s.r}>{fmt(a.phones)}</span>

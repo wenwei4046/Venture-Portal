@@ -139,7 +139,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const free = adList.filter(a => !d.ads.some(r => r.adId === a.adId))
   const newAd = free.some(a => a.adId === newRule.ad) ? newRule.ad : (free[0]?.adId ?? '')
   const adLabel = (a: LeadAd) => a.name || a.headline || `Ad ${a.adId}`
-  const adMeta = (a: LeadAd) => { const st = stateOf(a); return [a.brandIds.map(brandName).join(', '), a.channels.map(c => CH[c]).join(', '), `${AD_STATUS_LABEL[st.status]}${st.estimated ? '?' : ''}`].filter(Boolean).join(' · ') }
+  const adMeta = (a: LeadAd) => [a.brandIds.map(brandName).join(', '), a.channels.map(c => CH[c]).join(', ')].filter(Boolean).join(' · ')
 
   const chip = (v: Slot, key: string, follow: boolean, followOf?: string) => {
     const isFollow = v === 'follow'
@@ -233,6 +233,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
                 onMouseEnter={() => setHover(a.adId)} onMouseLeave={() => setHover(h => (h === a.adId ? null : h))}>
                 <span className={s.adName}>
                   <span className={s.adTitle}>
+                    {(() => { const st = stateOf(a); return <span className={s.stDot} data-st={st.status} title={`${AD_STATUS_LABEL[st.status]}${st.estimated ? ' (estimated from the last chat)' : ' · Ads Manager'}`} /> })()}
                     <span className={s.adTitleText}>{adLabel(a)}</span>
                     {a.postUrl ? (
                       // The ad as the customer saw it (2026-11-02 — the user: "点小箭头就导入到看该广告"): its Facebook post.
