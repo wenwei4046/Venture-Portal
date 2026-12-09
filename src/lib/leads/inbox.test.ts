@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, isVisitDate, LIST_W, phoneStage, phoneSteps, readLayout, brandCounts, isMediaPlaceholder, mediaKind, receiptOf, readPanels, replyingNow, RIGHT_W, unreadLabel, noteOf, runsOf, inMessengerOrder, phoneLabel, rowStatus, chatSub, visitShown, bylineOf } from './inbox'
+import { clampWidth, isVisitDate, LIST_W, phoneStage, phoneSteps, readLayout, brandCounts, isMediaPlaceholder, mediaKind, receiptOf, readPanels, replyingNow, RIGHT_W, unreadLabel, noteOf, runsOf, inMessengerOrder, phoneLabel, rowStatus, chatSub, visitShown, bylineOf, readsWithoutSeeing } from './inbox'
 import { dayLabel } from './time'
 
 describe('the Inbox columns the browser keeps', () => {
@@ -187,5 +187,14 @@ describe('Lead View v2 — the Inbox as the handoff draws it', () => {
     expect(bylineOf({ sender: 'cs', byName: 'Mei Ling' })).toBe('CS · Mei Ling')
     expect(bylineOf({ sender: 'flow', byName: 'Size question' })).toBe('Template · Size question')
     expect(bylineOf({ sender: 'ai', byName: '' })).toBe('✦ AI Agent')
+  })
+})
+
+describe('a Principal reads without seeing', () => {
+  it('follows the real account kind, View as or not', () => {
+    expect(readsWithoutSeeing({ role: 'principal' })).toBe(true)
+    expect(readsWithoutSeeing({ role: 'finance', actualRole: 'principal' })).toBe(true)
+    expect(readsWithoutSeeing({ role: 'principal', actualRole: 'hr' })).toBe(false)
+    expect(readsWithoutSeeing({ role: 'staff' })).toBe(false)
   })
 })

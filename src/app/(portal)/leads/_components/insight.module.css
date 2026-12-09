@@ -148,3 +148,17 @@
 .adRow:hover:not([aria-selected='true']) { background: rgb(var(--lv-surface-hover)); }
 .dBtn:hover { background: rgb(var(--lv-rail)); }
 .dItem:hover:not([aria-selected='true']) { background: rgb(var(--lv-surface-sel)); }
+/* By ad's Running / Paused / Deleted (2026-12-10). */
+.stTabs { display: flex; gap: 2px; margin-left: 8px; }
+.stTab { cursor: pointer; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: none; border-radius: 7px; background: transparent; font-family: inherit; font-size: 12.5px; color: rgb(var(--lv-fg-3)); }
+.stTab span { font-size: 11.5px; color: rgb(var(--lv-fg-4)); }
+.stTab:hover { background: rgb(var(--lv-page)); }
+.stTab[aria-pressed='true'] { background: rgb(var(--lv-sel)); color: rgb(var(--lv-fg)); font-weight: 600; }
+.stRefresh { cursor: pointer; display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; margin-left: 6px; border: none; border-radius: 7px; background: transparent; font-family: inherit; font-size: 12.5px; color: rgb(var(--lv-fg-3)); }
+.stRefresh:hover { background: rgb(var(--lv-page)); color: rgb(var(--lv-fg)); }
+.stRefresh:disabled { cursor: default; opacity: .6; }
+.adName > .stPill { flex: none; font-size: 10.5px; line-height: 18px; padding: 0 7px; border-radius: 9px; color: rgb(var(--lv-fg-3)); background: rgb(var(--lv-page)); }
+.adName > .stPill[data-st='running'] { color: rgb(var(--lv-ok)); background: rgb(var(--lv-ok) / 0.12); }
+.adName > .stPill[data-st='paused'] { color: rgb(var(--lv-warn)); background: rgb(var(--lv-warn) / 0.12); }
+.adName > span:nth-child(2) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adName > .stPill:last-child { overflow: visible; }

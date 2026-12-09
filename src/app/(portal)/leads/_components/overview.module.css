@@ -37,13 +37,16 @@
 .accounts { flex: none; background: rgb(var(--lv-surface)); border: 1px solid rgb(var(--lv-line)); border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
 .accH { display: flex; align-items: center; gap: 10px; }
 .accT { font-weight: 600; font-size: 15px; color: rgb(var(--lv-fg)); }
-.acc { display: grid; grid-template-columns: minmax(0, 1fr) 240px 150px; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid rgb(var(--lv-line-2)); font-size: 13px; color: rgb(var(--lv-fg)); }
+.acc { display: grid; grid-template-columns: minmax(0, 1fr) 240px 150px 28px; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid rgb(var(--lv-line-2)); font-size: 13px; color: rgb(var(--lv-fg)); }
 .acc select, .field select, .field input, .field textarea {
   height: 34px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; background: rgb(var(--lv-surface));
   font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg)); box-sizing: border-box; width: 100%;
 }
 .field textarea { height: 60px; padding: 8px 10px; resize: vertical; }
 .accId { font-size: 11px; color: rgb(var(--lv-fg-4)); }
+.accHide { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: rgb(var(--lv-fg-4)); cursor: pointer; }
+.accHide:hover { background: rgb(var(--lv-sel)); color: rgb(var(--lv-fg)); }
+.accShow { border: 0; background: none; padding: 0; color: rgb(var(--lv-accent)); font: inherit; cursor: pointer; text-decoration: underline; }
 
 /* ── Showroom visits ── */
 .card { flex: 1; min-height: 0; display: flex; flex-direction: column; background: rgb(var(--lv-surface)); border: 1px solid rgb(var(--lv-line)); border-radius: 14px; overflow: hidden; }

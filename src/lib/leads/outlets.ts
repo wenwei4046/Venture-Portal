@@ -75,3 +75,60 @@ export function outletFilterLabel(outlets: LeadOutlet[], filter: OutletFilter): 
   if (filter === 'none') return 'No outlet'
   return outletName(outlets, filter) || 'All outlets'
 }
+
+// ── Branch (2026-12-10 — the user: "所有的brands 都改成branch", the Inbox's Branch menu of 2026-12-07 everywhere) ──
+// A branch filter is every branch ('all'), the things with no outlet ('none'), one outlet (its id), or a whole brand
+// ('b:' + its id). The menu: All branches, each brand in bold (the whole brand) with its outlets under it, No branch.
+
+export const BRAND_BRANCH = 'b:'
+
+/** Does something at this outlet, of these brands, pass the branch filter? */
+export function passesBranch(filter: OutletFilter, outletId: string | null | undefined, brandIds: string | string[] | null | undefined): boolean {
+  if (filter.startsWith(BRAND_BRANCH)) {
+    const ids = Array.isArray(brandIds) ? brandIds : brandIds ? [brandIds] : []
+    return ids.includes(filter.slice(BRAND_BRANCH.length))
+  }
+  return passesOutlet(filter, outletId)
+}
+
+export type BranchMenuRow = { kind: 'all' | 'brand' | 'outlet' | 'none'; value: OutletFilter; label: string; count: number | null }
+
+/** The Branch menu: All branches, each brand (bold) with its outlets under it, No branch — each with its count. */
+export function branchMenu(outlets: LeadOutlet[], brands: Pick<LeadBrand, 'id' | 'name'>[], counts?: Map<string, number>): BranchMenuRow[] {
+  const n = (k: string) => (counts ? counts.get(k) ?? 0 : null)
+  const rows: BranchMenuRow[] = [{ kind: 'all', value: 'all', label: 'All branches', count: n('all') }]
+  for (const b of brands) {
+    rows.push({ kind: 'brand', value: BRAND_BRANCH + b.id, label: b.name, count: n(BRAND_BRANCH + b.id) })
+    for (const o of outlets.filter(x => x.brandId === b.id)) rows.push({ kind: 'outlet', value: o.id, label: o.name, count: n(o.id) })
+  }
+  rows.push({ kind: 'none', value: 'none', label: 'No branch', count: n('none') })
+  return rows
+}
+
+/** How many of `items` each row of the Branch menu would show: 'all', each brand ('b:' + id), each outlet, 'none'. */
+export function branchCounts<T>(items: T[], outletOf: (t: T) => string | null | undefined, brandsOf: (t: T) => string | string[] | null | undefined): Map<string, number> {
+  const m = new Map<string, number>()
+  const add = (k: string) => m.set(k, (m.get(k) ?? 0) + 1)
+  for (const t of items) {
+    add('all')
+    add(outletOf(t) || 'none')
+    const b = brandsOf(t)
+    for (const id of new Set(Array.isArray(b) ? b : b ? [b] : [])) add(BRAND_BRANCH + id)
+  }
+  return m
+}
+
+/** The Branch button's words. */
+export function branchLabel(outlets: LeadOutlet[], brands: Pick<LeadBrand, 'id' | 'name'>[], filter: OutletFilter): string {
+  if (filter === 'all') return 'All branches'
+  if (filter === 'none') return 'No branch'
+  if (filter.startsWith(BRAND_BRANCH)) return brands.find(b => b.id === filter.slice(BRAND_BRANCH.length))?.name ?? 'All branches'
+  return outletName(outlets, filter) || 'All branches'
+}
+
+/** The brand a branch filter stands for: the brand picked, an outlet's brand, else null (every brand, or No branch). */
+export function branchBrand(outlets: LeadOutlet[], filter: OutletFilter): string | null {
+  if (filter.startsWith(BRAND_BRANCH)) return filter.slice(BRAND_BRANCH.length)
+  if (filter === 'all' || filter === 'none') return null
+  return outlets.find(o => o.id === filter)?.brandId ?? null
+}

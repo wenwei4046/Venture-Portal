@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LeadContact, LeadMessage } from '@/lib/leads/types'
 import {
-  brandPills, chatSub, dayPill, firstContact, firstName, inboxBadge, inboxChips, infoRows, initials, leadRowOf, matchesLead, matchesQuery,
+  branchPills, chatSub, dayPill, firstContact, firstName, inboxBadge, inboxChips, infoRows, initials, leadRowOf, matchesLead, matchesQuery,
   previewText, rowOf, rowWhen, sentBy, stageChips, stateOf, stripOf, unreadOf, waitText, wallOf, type SeenState,
 } from './vm'
 
@@ -91,12 +91,13 @@ describe('the Inbox', () => {
     expect(matchesQuery(c, 'raya')).toBe(true)
     expect(matchesQuery(c, 'zzz')).toBe(false)
   })
-  it('badges the Inbox tab with every unread message, blocked chats aside; brands count every chat', () => {
+  it('badges the Inbox tab with every unread message, blocked chats aside; branches count every chat', () => {
     const cs = [contact(), contact({ id: 'c2', unread: 3, brandId: 'b2' }), contact({ id: 'c3', unread: 9, blockedAt: '2026-11-20T00:00:00Z' })]
     expect(inboxBadge(cs, none)).toBe('5')
     expect(inboxBadge([contact({ unread: 0 })], none)).toBeNull()
-    const brands = [{ id: 'b1', name: '2990s' }, { id: 'b2', name: 'Carress' }] as unknown as Parameters<typeof brandPills>[1]
-    expect(brandPills(cs, brands)).toEqual([{ id: 'all', label: 'All brands', n: 2 }, { id: 'b1', label: '2990s', n: 1 }, { id: 'b2', label: 'Carress', n: 1 }])
+    const brands = [{ id: 'b1', name: '2990s' }, { id: 'b2', name: 'Carress' }] as unknown as Parameters<typeof branchPills>[1]
+    const outlets = [{ id: 'o1', brandId: 'b1', name: 'Kelana Jaya' }]
+    expect(branchPills([...cs, contact({ id: 'c4', outletId: 'o1' })], brands, outlets).map(x => [x.label, x.n])).toEqual([['All branches', 3], ['2990s', 2], ['Kelana Jaya', 1], ['Carress', 1], ['No branch', 2]])
   })
 })
 

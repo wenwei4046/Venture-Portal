@@ -7,7 +7,7 @@ import { leadMediaLinks, saveReplyRules, setAdOutlet } from '@/lib/leads/actions
 import type { LeadAd } from '@/lib/leads/ads'
 import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuleLogLine, type Slot } from '@/lib/leads/pages'
 import { extOf, isImage } from '@/lib/leads/template-map'
-import { outletCounts, outletName, outletsFor, passesOutlet, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
+import { branchCounts, outletName, outletsFor, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
 import { filesOf, labelOf, walkAnswer, walkFrom, type ReplyRules, type ReplyTemplate, type Walk } from '@/lib/leads/template'
 import RichText from './RichText'
@@ -122,8 +122,8 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   }
 
   // The outlet picked above the outlet column (All outlets, one, or No outlet): the counts and the list follow it.
-  const counted = adList.filter(a => passesOutlet(adOut, outOf[a.adId])).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
-  const aoCounts = outletCounts(adList, a => outOf[a.adId])
+  const counted = adList.filter(a => passesBranch(adOut, outOf[a.adId], a.brandIds)).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
+  const aoCounts = branchCounts(adList, a => outOf[a.adId], a => a.brandIds)
   const shown = counted.filter(x => adF === 'all' || (adF === 'has' ? x.has : !x.has))
   const free = adList.filter(a => !d.ads.some(r => r.adId === a.adId))
   const newAd = free.some(a => a.adId === newRule.ad) ? newRule.ad : (free[0]?.adId ?? '')

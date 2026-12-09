@@ -5,7 +5,7 @@
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
-import { outletName, type LeadOutlet } from '@/lib/leads/outlets'
+import { branchCounts, branchMenu, outletName, type BranchMenuRow, type LeadOutlet } from '@/lib/leads/outlets'
 import { formatPhone } from '@/lib/leads/phone'
 import { STAGE_LABEL, lastUpdate, stageOf, type LeadStage } from '@/lib/leads/stage'
 import { dayLabel, officeDayOf, timeOf } from '@/lib/leads/time'
@@ -182,14 +182,16 @@ export function inboxBadge(contacts: LeadContact[], seen: SeenState): string | n
   return n > 0 ? unreadLabel(n) : null
 }
 
-/** The Brands sheet: All brands, then each brand, with its chats. */
-export function brandPills(contacts: LeadContact[], brands: LeadBrand[]): Array<{ id: string; label: string; n: number }> {
+/**
+ * The Branch sheet (2026-12-10 — the user: "所有的brands 都改成branch"): All branches, each brand (its whole brand,
+ * `b:<id>`) with its outlets, No branch — the desktop's Branch menu (lib/leads/outlets.ts › branchMenu), with its chats.
+ */
+export function branchPills(contacts: LeadContact[], brands: LeadBrand[], outlets: LeadOutlet[]): Array<{ id: string; label: string; n: number; kind: BranchMenuRow['kind'] }> {
   const live = contacts.filter(c => !c.blockedAt)
-  return [
-    { id: 'all', label: 'All brands', n: live.length },
-    ...brands.map(b => ({ id: b.id, label: b.name, n: live.filter(c => c.brandId === b.id).length })),
-  ]
+  const counts = branchCounts(live, c => c.outletId, c => c.brandId)
+  return branchMenu(outlets, brands, counts).map(r => ({ id: r.value, label: r.label, n: r.count ?? 0, kind: r.kind }))
 }
+
 
 // ── A chat ──────────────────────────────────────────────────────────────────
 
