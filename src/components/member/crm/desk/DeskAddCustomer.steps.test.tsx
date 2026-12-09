@@ -10,6 +10,7 @@ const steps = (over: Partial<AddCustomerSteps> = {}): AddCustomerSteps => ({
   add: vi.fn(async () => "c1"),
   saveInfo: vi.fn(async () => true),
   markWon: vi.fn(async () => ({ id: "c1", won: true, resume: { id: "c1", visitId: "v1" } })),
+  setStatus: vi.fn(async () => true),
   done: vi.fn(),
   refuse: vi.fn(),
   ...over,
@@ -21,19 +22,24 @@ const go = () => document.querySelector("[data-add-go]")!;
 const save = () => document.querySelector("[data-add-save]")!;
 
 describe("the desktop's Add customer: Customer info, then Won", () => {
-  it("adds, asks Customer info (required, cannot be left), then is done", async () => {
+  // The owner, 2026-12-09: "只有当save了才会储存" — Next adds nothing; leaving Customer info goes back; Save adds.
+  it("Next adds nothing, Customer info's Save adds the customer and keeps the info, then is done", async () => {
     const s = steps();
     render(<DeskAddCustomer v={view(s)} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "012-345 6789");
     expect(go().textContent).toBe("Next");
     await press(go());
-    expect(s.add).toHaveBeenCalledWith("Mr Lim", "012-345 6789", "me");
+    expect(s.add).not.toHaveBeenCalled();
     expect(document.querySelector("[data-add-step]")!.getAttribute("data-add-step")).toBe("info");
     expect((save() as HTMLButtonElement).disabled).toBe(true);
-    await press(document.querySelector("[role=dialog]")!.parentElement!);
-    expect(s.refuse).toHaveBeenCalledWith("Mr Lim");
     await press(screen.getByText("Condo"));
+    await press(document.querySelector("[role=dialog]")!.parentElement!);
+    expect(s.refuse).not.toHaveBeenCalled();
+    expect(document.querySelector("[data-add-step]")!.getAttribute("data-add-step")).toBe("add");
+    expect(s.add).not.toHaveBeenCalled();
+    await press(go());
     await press(save());
+    expect(s.add).toHaveBeenCalledWith("Mr Lim", "012-345 6789", "me");
     expect(s.saveInfo).toHaveBeenCalledWith("c1", { name: "Mr Lim", phone: "+60123456789", type: "Condo" }, "Mr Lim");
     expect(s.markWon).not.toHaveBeenCalled();
     expect(s.done).toHaveBeenCalledWith("c1", "Mr Lim", false);
@@ -43,7 +49,7 @@ describe("the desktop's Add customer: Customer info, then Won", () => {
     const s = steps();
     render(<DeskAddCustomer v={view(s)} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
-    await press(document.querySelector("[data-add-won] input")!);
+    await press(document.querySelector("[data-add-status=won]")!);
     type("e.g. 12,000", "12,000");
     expect((go() as HTMLButtonElement).disabled).toBe(true);
     const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
@@ -65,7 +71,7 @@ describe("the desktop's Add customer: Customer info, then Won", () => {
     const s = steps({ markWon, sections: [] });
     render(<DeskAddCustomer v={view(s)} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
-    await press(document.querySelector("[data-add-won] input")!);
+    await press(document.querySelector("[data-add-status=won]")!);
     type("e.g. 12,000", "500");
     const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
     fireEvent.change(q, { target: { files: [new File(["x"], "q.pdf")] } });
@@ -113,7 +119,7 @@ describe("the desktop's Add customer: Source, and no cancel after Next", () => {
     const v = view(s);
     render(<DeskAddCustomer v={v} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
-    await press(document.querySelector("[data-add-won] input")!);
+    await press(document.querySelector("[data-add-status=won]")!);
     type("e.g. 12,000", "500");
     const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
     fireEvent.change(q, { target: { files: [new File(["x"], "q.pdf")] } });
@@ -127,5 +133,32 @@ describe("the desktop's Add customer: Source, and no cancel after Next", () => {
     await press(document.querySelector("[role=dialog]")!.parentElement!);
     expect(v.close).not.toHaveBeenCalled();
     expect(s.done).not.toHaveBeenCalled();
+  });
+});
+
+// The owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)".
+describe("the desktop's Add customer: Status", () => {
+  it("Follow up is set after Customer info's Save", async () => {
+    const s = steps({ sections: [] });
+    render(<DeskAddCustomer v={view(s)} />);
+    type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
+    expect(Array.from(document.querySelectorAll("[data-add-status]")).map(x => x.textContent)).toEqual(["New", "Follow up", "Won", "Lost"]);
+    await press(document.querySelector("[data-add-status=follow_up]")!);
+    await press(go());
+    await press(save());
+    expect(s.setStatus).toHaveBeenCalledWith("c1", "follow_up", null);
+    expect(s.done).toHaveBeenCalledWith("c1", "Mr Lim", false, "follow_up");
+  });
+  it("Lost asks why before Next", async () => {
+    const s = steps({ sections: [] });
+    render(<DeskAddCustomer v={view(s)} />);
+    type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
+    await press(document.querySelector("[data-add-status=lost]")!);
+    expect((go() as HTMLButtonElement).disabled).toBe(true);
+    await press(document.querySelector("[data-lost-reason=too_expensive]")!);
+    await press(go());
+    await press(save());
+    expect(s.setStatus).toHaveBeenCalledWith("c1", "lost", { reason: "too_expensive", note: undefined });
+    expect(s.done).toHaveBeenCalledWith("c1", "Mr Lim", false, "lost");
   });
 });

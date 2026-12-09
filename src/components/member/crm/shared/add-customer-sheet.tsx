@@ -2,8 +2,8 @@
 /**
  * Contacts' + and its Add customer sheet (the owner, 2026-11-30: "帮我手机版的contacts 加一个+ 的功能，业务可以自行加一个名单
  * 进来，mark 开单"). The round + sits at the right of Contacts' title (as the Calendar's Book appt); the sheet asks the desktop's
- * Add customer's two things — Name and Phone — and, with *Closed the sale (Won)* ticked, what Won always asks: the amount,
- * the quotation and the bank slip (the Calendar's own rows, WonFiles). Behaviour: sales/vm/add-customer.ts. Mounted in the
+ * Add customer's two things — Name and Phone — a Status (New · Follow up · Won · Lost; Won asks what it always asks: the amount,
+ * the quotation and the bank slip; Lost asks why) (the Calendar's own rows, WonFiles). Behaviour: sales/vm/add-customer.ts. Mounted in the
  * generated Contacts by phone-4a.cjs › contacts.
  */
 import type { CSSProperties } from "react";
@@ -59,16 +59,35 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
                 </div>
               )}
             </div>
-            <button type="button" role="switch" aria-checked={v.won} onClick={v.toggleWon} data-add-won=""
-              style={{ ...BTN, display: "flex", alignItems: "center", gap: "12px", minHeight: "52px", padding: "0 14px", borderRadius: "14px", border: `1px solid ${v.won ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: v.won ? "var(--crm-tint-follow)" : "#fff", textAlign: "left" }}>
-              <span style={{ flex: "none", width: "22px", height: "22px", borderRadius: "6px", display: "grid", placeItems: "center", border: `1.5px solid ${v.won ? "var(--crm-brown)" : "var(--crm-faint)"}`, background: v.won ? "var(--crm-brown)" : "#fff", color: "#fff" }}>
-                {v.won && <Ic name="check" size={14} />}
-              </span>
-              <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: "1px" }}>
-                <span style={{ fontSize: typePx(15), fontWeight: 650, color: "var(--crm-ink)" }}>Closed the sale (Won)</span>
-                <span style={{ fontSize: typePx(12), color: "var(--crm-muted)" }}>Saved as a phone appointment marked Won</span>
-              </span>
-            </button>
+            {/* Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)"): Won asks the amount and the
+                files as before, Lost asks why. */}
+            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+              <span style={LABEL}>STATUS</span>
+              <div role="radiogroup" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {v.statuses.map(x => (
+                  <button key={x.value} type="button" role="radio" aria-checked={x.on} onClick={x.pick} disabled={v.locked && !x.on} data-add-status={x.value}
+                    style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
+                    {x.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {v.lost && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                <span style={LABEL}>WHY LOST <b style={{ color: "var(--crm-oxblood)" }}>*</b></span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {v.lostReasons.map(x => (
+                    <button key={x.value} type="button" onClick={x.pick} data-lost-reason={x.value}
+                      style={{ ...BTN, height: "34px", padding: "0 14px", borderRadius: "17px", border: `1px solid ${x.on ? "var(--crm-brown)" : "var(--crm-rule)"}`, background: x.on ? "var(--crm-tint-follow)" : "#fff", fontSize: typePx(14), fontWeight: 600, color: "var(--crm-ink)" }}>
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
+                {v.lostReasons.some(x => x.on && x.value === "other") && (
+                  <input value={v.lostNote} onChange={v.setLostNote} placeholder="What happened?" maxLength={200} autoComplete="off" aria-label="What happened" style={FIELD} />
+                )}
+              </div>
+            )}
             {v.won && (
               <>
                 <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>

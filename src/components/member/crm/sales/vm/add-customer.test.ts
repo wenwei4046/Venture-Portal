@@ -94,23 +94,37 @@ describe("the + on Contacts", () => {
     w.vm().close();
     expect(w.vm().open).toBe(false);
   });
-  it("adds the customer, then asks Customer info (the CRM's Customer form) — it cannot be left unsaved", async () => {
+  // The owner, 2026-12-09: "只有当save了才会储存" — Next stores nothing; Customer info's Save adds the customer.
+  it("Next asks Customer info and stores nothing; leaving it goes back to step 1; Save adds the customer", async () => {
     const w = world();
     const form = () => contactsVM(w.ctx());
+    const n = w.data.customers.length;
     w.vm().openSheet(); w.type("setName", "  Mr Lim "); w.type("setPhone", "012-345 6789");
     await w.vm().save();
-    const c = w.data.customers[0];
-    expect(c).toMatchObject({ name: "Mr Lim", phone: "+60123456789", status: "new", assignedTo: w.me });
+    expect(w.data.customers.length).toBe(n);
     expect(w.vm().open).toBe(false);
     expect(form().cfOpen).toBe(true);
     expect(form().cfName).toBe("Mr Lim");
     expect(form().cfStep).toBe("Step 2 of 2");
     expect(form().cfSaveLabel).toBe("Save");
+    form().cfType[0].pick();
     form().cfClose();
-    expect(form().cfOpen).toBe(true);
-    expect(w.toast).toHaveBeenCalledWith("Fill in Mr Lim's customer info to finish adding them.");
+    expect(form().cfOpen).toBe(false);
+    expect(w.vm().open).toBe(true);
+    expect(w.vm().name).toBe("  Mr Lim ");
+    expect(w.vm().locked).toBe(false);
+    expect(w.data.customers.length).toBe(n);
+    w.vm().close();
+    expect(w.vm().open).toBe(false);
+    w.vm().openSheet(); w.type("setName", "  Mr Lim "); w.type("setPhone", "012-345 6789");
+    await w.vm().save();
     form().cfType[0].pick(); form().cfSetLoc({ target: { value: "Mont Kiara" } } as never);
     await form().cfSave!();
+    const c = w.data.customers[0];
+    expect(w.data.customers.length).toBe(n + 1);
+    // Saved with Customer info as the form wrote it; the database keeps it as +60….
+    expect(c).toMatchObject({ name: "Mr Lim", status: "new", assignedTo: w.me });
+    expect(c.phone.replace(/[^0-9]/g, "")).toMatch(/123456789$/);
     expect(w.data.customers[0].details).toMatchObject({ type: "Condo", loc: "Mont Kiara" });
     expect(w.ui.cAdd).toBeNull();
     expect(w.ui.cform).toBeNull();
@@ -131,10 +145,11 @@ describe("the + on Contacts", () => {
     const w = world();
     const form = () => contactsVM(w.ctx());
     w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
-    w.vm().toggleWon(); w.type("setAmount", "12,000");
+    w.vm().statuses.find(x => x.value === "won")!.pick(); w.type("setAmount", "12,000");
     w.vm().files.quote.pick(pdf("quote.pdf")); w.vm().files.slip.pick(pdf("slip.pdf"));
+    const n = w.data.customers.length;
     await w.vm().save();
-    expect(w.data.customers[0].status).toBe("new");
+    expect(w.data.customers.length).toBe(n);
     expect(form().cfSaveLabel).toBe("Save & mark Won");
     await form().cfSave!();
     await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
@@ -182,7 +197,7 @@ describe("live: the existing writes, in Won's order", () => {
       .mockImplementationOnce(async () => ({ ok: true, data: null })) // crm_save_details — Customer info
       .mockImplementationOnce(async () => ({ ok: false, error: "That appointment type is not in use." }));
     w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
-    w.vm().toggleWon(); w.type("setAmount", "500");
+    w.vm().statuses.find(x => x.value === "won")!.pick(); w.type("setAmount", "500");
     w.vm().files.quote.pick(pdf("q.pdf")); w.vm().files.slip.pick(pdf("s.pdf"));
     await w.vm().save();
     await contactsVM(w.ctx()).cfSave!();
@@ -233,9 +248,56 @@ describe("Source, and no way out after Next", () => {
     w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
     await w.vm().save();
     // Back on the sheet as a refused Won leaves it: added, step "add".
-    w.ctx().set(u => ({ ...u, cform: null, cAdd: u.cAdd ? { ...u.cAdd, step: "add" } : null }));
+    w.ctx().set(u => ({ ...u, cform: null, cAdd: u.cAdd ? { ...u.cAdd, resume: { id: "c-x" }, step: "add" } : null }));
     expect(w.vm().locked).toBe(true);
     w.vm().close();
     expect(w.vm().open).toBe(true);
+  });
+});
+
+// The owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)".
+describe("Status: New · Follow up · Won · Lost", () => {
+  it("live: Next writes nothing; Save adds, keeps the info, then sets Follow up", async () => {
+    const w = world({ live: true });
+    const form = () => contactsVM(w.ctx());
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    expect(w.vm().statuses.map(x => [x.label, x.on])).toEqual([["New", true], ["Follow up", false], ["Won", false], ["Lost", false]]);
+    w.vm().statuses.find(x => x.value === "follow_up")!.pick();
+    await w.vm().save();
+    expect(net.crmWrite).not.toHaveBeenCalled();
+    form().cfType[0].pick();
+    await form().cfSave!();
+    await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
+    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact", "crm_save_details", "crm_set_status"]);
+    expect(net.crmWrite.mock.calls[2][1]).toEqual({ p_contact: "c-new", p_status: "follow_up", p_reason: null, p_note: null });
+    expect(w.data.customers.find(c => c.id === "c-new")?.status).toBe("follow_up");
+    expect(w.toast).toHaveBeenCalledWith("Mr Lim added · Follow up");
+  });
+  it("Lost asks why (Other: what happened), then sets it with the reason", async () => {
+    const w = world({ live: true });
+    const form = () => contactsVM(w.ctx());
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    w.vm().statuses.find(x => x.value === "lost")!.pick();
+    expect(w.vm().lost).toBe(true);
+    expect(w.vm().problem).toBe("Pick why they were lost.");
+    w.vm().lostReasons.find(x => x.value === "other")!.pick();
+    expect(w.vm().problem).toBe("Say what happened.");
+    w.vm().setLostNote({ target: { value: "Moved overseas" } } as never);
+    expect(w.vm().problem).toBe("");
+    await w.vm().save();
+    form().cfType[0].pick();
+    await form().cfSave!();
+    await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
+    expect(net.crmWrite.mock.calls[2]).toEqual(["crm_set_status", { p_contact: "c-new", p_status: "lost", p_reason: "other", p_note: "Moved overseas" }]);
+    expect(w.data.customers.find(c => c.id === "c-new")).toMatchObject({ status: "lost", lost: { reason: "other", note: "Moved overseas" } });
+  });
+  it("New sets no status", async () => {
+    const w = world({ live: true });
+    w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
+    await w.vm().save();
+    contactsVM(w.ctx()).cfType[0].pick();
+    await contactsVM(w.ctx()).cfSave!();
+    await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
+    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact", "crm_save_details"]);
   });
 });
