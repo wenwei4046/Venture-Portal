@@ -84,8 +84,8 @@ function ScheduleFacts({ plan }: { plan: RepaymentPlan }) {
 }
 
 /**
- * A 利滚利 deal's table: a line where its terms change, Due = Paid + To balance + Overdue — one paid along the way with
- * no fixed term (its money on the oldest interest first) rolls nothing: Due = Paid + Overdue.
+ * A 利滚利 deal's table: a line where its terms change, Due = Paid + Overdue — a month rolled To balance is still overdue
+ * (2026-12-09); one paid along the way with no fixed term (its money on the oldest interest first) rolls nothing.
  */
 function CompoundTable({ plan }: { plan: RepaymentPlan }) {
   const c = plan.compound!
@@ -95,7 +95,8 @@ function CompoundTable({ plan }: { plan: RepaymentPlan }) {
   const due = total((r) => r.installment)
   const paid = total((r) => r.paid ?? 0)
   const toBalance = total((r) => r.toBalance ?? 0)
-  const addsUp = Math.abs(due - paid - toBalance - plan.overdue) < 0.01
+  // A rolled month is overdue too (2026-12-09): To balance says where it went, Overdue that it is still unpaid.
+  const addsUp = Math.abs(due - paid - plan.overdue) < 0.01
   return (
     <>
       <div className="overflow-x-auto">
@@ -151,7 +152,7 @@ function CompoundTable({ plan }: { plan: RepaymentPlan }) {
               {rolls ? <td className="num m-hide">{money(toBalance)}</td> : null}
               <td className="m-hide" />
               <td className="num">{money(plan.overdue)}</td>
-              <td className="m-hide sched-total-note">{addsUp ? (rolls ? 'Due = Paid + To balance + Overdue' : 'Due = Paid + Overdue') : null}</td>
+              <td className="m-hide sched-total-note">{addsUp ? 'Due = Paid + Overdue' : null}</td>
             </tr>
           </tfoot>
         </table>

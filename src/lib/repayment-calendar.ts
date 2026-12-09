@@ -70,9 +70,9 @@ export function monthEvents(plan: RepaymentPlan, deal: CalendarDeal, month: stri
 /** The instalments of earlier months still owed in cash (2026-11-04, the monthly list): a payment clears the oldest
  *  instalment first, so money that came in this month may have gone to one of these, and this month's own row reads
  *  unpaid — the list of the office's month shows them too, overdue, or it would say nothing is late. A compounding
- *  month's unpaid interest rolled into the balance and is no arrear. */
+ *  month's unpaid interest rolled into the balance is an arrear too (2026-12-09): it is overdue till money comes in. */
 export function arrearsBefore(plan: RepaymentPlan, deal: CalendarDeal, month: string, today: string): CalendarEntry[] {
-  return entriesOf(plan, deal, today, (r) => r.ym < month && r.installment > 0.005 && r.outstanding > 0.005 && (r.toBalance ?? 0) <= 0.005)
+  return entriesOf(plan, deal, today, (r) => r.ym < month && r.installment > 0.005 && r.outstanding > 0.005)
 }
 
 function entriesOf(plan: RepaymentPlan, deal: CalendarDeal, today: string, keep: (r: RepaymentPlan['rows'][number]) => boolean): CalendarEntry[] {

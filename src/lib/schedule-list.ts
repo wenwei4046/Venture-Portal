@@ -2,7 +2,8 @@
 // 要给的，要有status，要有日期，要可以print out", the mockup approved: "Yes, build it"). One row an instalment, on its day,
 // read off the same entries as the Calendar (lib/repayment-calendar, each deal's repayment plan), so the two can never
 // disagree. A compounding deal's month is a row too, in the same table (the user: 放在同一个表): its interest rolls into
-// the balance, so it is no cash to collect — "Rolls in" / "Rolled in", nothing owed, left out of the cash totals. A deal
+// the balance, so it is no cash to collect — "Rolls in" / "Rolled in", nothing owed, left out of the cash totals — till
+// its day has passed unpaid: then it is overdue, owed in cash, like any other (2026-12-09). A deal
 // with no instalment this month on its plan (a compounding or no-fixed-term deal's future month) stands on the month's
 // last day with the interest the page worked out for it.
 
@@ -84,7 +85,10 @@ export function scheduleList(input: {
     const id = e.id ?? e.href
     seen.add(id)
     const deal = deals.get(id)
-    const rolls = e.rolled > EPS || (compounding.has(id) && e.outstanding > EPS)
+    // Past its day and still unpaid, a compounding month is overdue like any other (2026-12-09 — the user: "overdue now
+    // 不是包括全部了吗？"): it rolls into the balance and is still owed in cash. Only a month not yet past rolls.
+    const late = e.outstanding > EPS && e.date < today
+    const rolls = !late && (e.rolled > EPS || (compounding.has(id) && e.outstanding > EPS))
     const status: ListStatus = rolls ? 'rolled' : e.status
     rows.push({
       key: `${id}:${e.no}`,
@@ -111,7 +115,7 @@ export function scheduleList(input: {
     const deal = deals.get(x.id)
     const date = lastDay(month)
     const received = r2(x.received)
-    const rolls = compounding.has(x.id) && received < x.interest - EPS
+    const rolls = compounding.has(x.id) && received < x.interest - EPS && date >= today
     const status = rolls ? 'rolled' : cashStatus(x.interest, received, date, today)
     rows.push({
       key: `${x.id}:${month}`,

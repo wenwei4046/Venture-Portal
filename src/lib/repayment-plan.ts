@@ -654,6 +654,26 @@ function compoundPlan(input: PlanInput, segments: TermsSegment[], pools: Pools, 
     if (balance <= PAID_UP) break
     ym = addMonthsYM(ym, 1)
   }
+  // Rolled is still overdue (2026-12-09 — the user: "overdue now不是包括全部了吗？就是目前为此到期还没还的钱"): a month's
+  // interest rolled into the balance compounds there all the same, and stays overdue till money comes in for it. Only the
+  // last month can carry money here (paid along the way is interestFirst), and what it pays over its own interest clears
+  // the rolled months oldest first; the balance paid up clears them all.
+  if (!interestFirst && !pending) {
+    const run = rows.slice(runFrom)
+    const cleared = run.length > 0 && run[run.length - 1].balance <= PAID_UP
+    let spare = r2(run.reduce((s, r) => s + Math.max(0, (r.paid ?? 0) - r.interest), 0))
+    for (const r of run) {
+      const rolled = r.toBalance ?? 0
+      if (rolled <= EPS) continue
+      const met = cleared ? rolled : Math.min(rolled, spare)
+      spare = r2(spare - met)
+      const unpaid = r2(rolled - met)
+      if (unpaid <= EPS || r.due >= today) continue
+      r.outstanding = unpaid
+      r.tone = 'danger'
+      r.remark = `${r.remark} · ${overdue(today, r.due)}`
+    }
+  }
   // Paid along the way: the principal and interest paid as the money was set — the months before the roll as recorded.
   let paidP = principalPaid
   let paidI = interestPaid
