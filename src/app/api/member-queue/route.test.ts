@@ -30,7 +30,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 vi.mock('@/lib/push/outbox', () => ({ flushPush: vi.fn(async () => { calls.push('flushPush'); return null }) }))
 vi.mock('@/lib/hiring/leftovers', () => ({ sweepHiringLeftovers: vi.fn(async () => ({ expired: 0, listed: 0, deleted: 0 })) }))
 vi.mock('@/lib/documentation/drive-bin-sweep', () => ({ sweepDataCenterBin: vi.fn(async () => ({ expired: 0, deleted: 0, orphans: 0 })) }))
-vi.mock('@/lib/member/crm-ad-names-meta', () => ({ refreshAdStatuses: vi.fn(async () => 0) }))
+vi.mock('@/lib/member/crm-ad-names-meta', () => ({ refreshAdStatuses: vi.fn(async () => { calls.push('refreshAdStatuses'); return 0 }) }))
 vi.mock('@/lib/member/crm-media-keep', () => ({ keepCustomerMedia: vi.fn(async () => { calls.push('keepCustomerMedia'); return { listed: 0, kept: 0 } }) }))
 vi.mock('@/lib/storage/sweep',() => ({ sweepFileObjects: vi.fn(async () => ({ rowsWithoutFile: 0, filesWithoutRow: 0, stagedLeft: 0 })) }))
 
@@ -130,5 +130,17 @@ describe('the hourly sweep', () => {
     expect((await sweep()).status).toBe(200)
     expect(error).toHaveBeenCalledWith('Marketing overdue stages failed', '42883')
     expect(calls).toContain('mkt_lib_purge')
+  })
+
+  // 2026-12-09: the sweep ran past 60 s every hour, cut before its one flush — the CRM's "waiting" reminders went an hour or
+  // three late. The notices are pushed before the slow Meta steps, and once more at the end.
+  it('pushes the notices it wrote before the slow Meta steps, and again after them', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    expect((await sweep()).status).toBe(200)
+    const first = calls.indexOf('flushPush')
+    expect(first).toBeGreaterThan(calls.indexOf('notify_crm_due'))
+    expect(first).toBeLessThan(calls.indexOf('refreshAdStatuses'))
+    expect(first).toBeLessThan(calls.indexOf('keepCustomerMedia'))
+    expect(calls.lastIndexOf('flushPush')).toBeGreaterThan(calls.indexOf('keepCustomerMedia'))
   })
 })
