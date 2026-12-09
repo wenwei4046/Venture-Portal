@@ -90,10 +90,10 @@ describe('the Inbox', () => {
     const inbox = screen.getByRole('button', { name: /Inbox/ })
     expect(within(inbox).getByText('7')).toBeInTheDocument()
   })
-  it('a brand picked narrows the list', async () => {
+  it('a branch picked narrows the list', async () => {
     setup()
-    fireEvent.click(screen.getByRole('button', { name: /All brands/ }))
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Brands' })).getByRole('button', { name: /Carress/ }))
+    fireEvent.click(screen.getByRole('button', { name: /All branches/ }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Branches' })).getAllByRole('button', { name: /Carress/ })[0])
     expect(screen.getByRole('button', { name: /^Carress/ })).toBeInTheDocument()
     expect(screen.getAllByText('Aisyah Rahman').length).toBeGreaterThan(0)
     expect(screen.queryAllByText('Nurul Huda').filter(e => !e.closest('[aria-hidden="true"]'))).toHaveLength(0)

@@ -66,6 +66,7 @@ export default function InboxView({
   canReply,
   canEdit,
   canManage = false,
+  keepUnread = false,
   csName,
   aiBrands,
   aiConnected,
@@ -85,6 +86,8 @@ export default function InboxView({
   canEdit: boolean
   /** Lead View · Manage: may give a conversation to a CS (mig 20261027150000). */
   canManage?: boolean
+  /** A Principal: opening a chat leaves it unread (lib/leads/inbox.ts › readsWithoutSeeing). */
+  keepUnread?: boolean
   /** Who is signed in — the hand-over's text and the assignee name them. */
   csName: string
   /** Brands whose AI agent is a copilot. */
@@ -187,11 +190,12 @@ export default function InboxView({
       if (!r.ok) setError(r.reason)
       else if (r.data) {
         setThreads(t => ({ ...t, [id]: r.data! }))
+        if (keepUnread) return
         setReadAt(m => ({ ...m, [id]: r.data!.contact.lastAt }))
         setMarks(m => { if (!m.has(id)) return m; const n = new Set(m); n.delete(id); return n })
       }
     })
-  }, [])
+  }, [keepUnread])
   const pick = (id: string) => {
     setSelected(id)
     setError(null)
@@ -377,7 +381,7 @@ export default function InboxView({
             <div className={s.empty}>{contacts.length === 0 ? 'No conversations yet' : 'Nothing here'}</div>
           ) : shown.map(c => {
             const st = stateOf(c)
-            const unread = c.id === selected ? 0 : unreadOf(c)
+            const unread = c.id === selected && !keepUnread ? 0 : unreadOf(c)
             const status = rowStatus(c, st)
             const tags = [...labelsOf(c).map(l => l.name), ...(c.isTest ? ['Test'] : [])]
             return (

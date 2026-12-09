@@ -20,7 +20,7 @@ import { readLink } from './link-read'
 import { deliver, deliverFile, sendReaction } from './messenger'
 import { markSeen } from './meta-sync'
 import { KEEP_LIMIT, metaCdnUrl } from './media-keep'
-import { forwardName, isMediaPlaceholder } from './inbox'
+import { forwardName, isMediaPlaceholder, readsWithoutSeeing } from './inbox'
 import { insightRange, phoneInsight, type PhoneInsight, type PhonePeriod } from './insight'
 import { loadLeadConfig, loadLeadList } from './server'
 import type { Audience, AudienceCount, CampaignChannel, OptIn } from './campaign'
@@ -64,14 +64,15 @@ async function call<T>(fn: string, args: Record<string, unknown>, fallback: stri
 
 /** One conversation, read again after a write (the Inbox swaps it in place). */
 export async function readThread(contactId: string): Promise<LeadOutcome<LeadThread | null>> {
-  await requireActionOn('/leads', 'leads', 'view')
+  const user = await requireActionOn('/leads', 'leads', 'view')
   const supabase = (await createClient()) as unknown as SupabaseClient
   const { data, error } = await supabase.rpc('lead_thread', { p_contact: contactId })
   if (error) return { ok: false, reason: refusal(error, 'The conversation could not be read.') }
   // Read = seen, for this person: the list's unread count clears (mig 20261027170000). A refusal (View as a person —
   // read-only — or the migration not applied) changes nothing on the screen.
+  // A Principal's read leaves it unread for everyone, in Messenger too (lib/leads/inbox.ts › readsWithoutSeeing).
   const thread = data as LeadThread | null
-  if (thread) {
+  if (thread && !readsWithoutSeeing(user)) {
     const seen = await supabase.rpc('lead_mark_seen', { p_contact: contactId })
     // …and in Messenger, as opening it in Business Suite (mig 20261028100000 — the user: "我需要跟msg 一摸一样"): the
     // customer sees "Seen". Only a real Messenger conversation, only when the read was this person's (not View as).
@@ -824,6 +825,12 @@ export async function deleteVisit(id: string): Promise<LeadOutcome<null>> {
 export async function setAdAccountOutlet(accountId: string, outletId: string | null): Promise<LeadOutcome<null>> {
   await requireActionOn('/leads/insight', 'leads', 'manage')
   return call<null>('lead_set_ad_account_outlet', { p_account: accountId, p_outlet: outletId }, 'The ad account’s outlet was not saved.')
+}
+
+/** Insight › Overview: hide an ad account from Lead View (its spend counts nowhere) or show it again. */
+export async function setAdAccountHidden(accountId: string, hidden: boolean): Promise<LeadOutcome<null>> {
+  await requireActionOn('/leads/insight', 'leads', 'manage')
+  return call<null>('lead_set_ad_account_hidden', { p_account: accountId, p_hidden: hidden }, hidden ? 'The ad account was not hidden.' : 'The ad account was not shown again.')
 }
 
 /** Insight › Overview › Refresh from Meta: read the range's spend again and keep it. */

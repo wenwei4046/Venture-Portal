@@ -147,6 +147,15 @@ export function inMessengerOrder<T extends Pick<LeadMessage, 'direction' | 'body
     .map(x => x.m)
 }
 
+/**
+ * A Principal reads a chat without reading it away (2026-12-10 — the user: "我需要设定自己和老板成为principal，点开聊天室
+ * 不会消除"): opening it leaves its unread count, its Unread mark and Messenger's own count as they were, so Customer
+ * Service still sees it waiting. The real account's role — a Principal viewing as somebody is still the Principal.
+ */
+export function readsWithoutSeeing(user: { role: string; actualRole?: string }): boolean {
+  return (user.actualRole ?? user.role) === 'principal'
+}
+
 /** The list's unread badge (mig 20261027160000), as WhatsApp writes it: the number, 99+ past 99. */
 export function unreadLabel(n: number): string {
   return n > 99 ? '99+' : String(n)

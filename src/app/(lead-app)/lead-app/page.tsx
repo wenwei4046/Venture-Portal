@@ -9,7 +9,7 @@ import { DEFAULT_HOURS, DEFAULT_INFO } from '@/lib/leads/info'
 import {
   loadCampaigns, loadHours, loadInbox, loadInfo, loadLabels, loadLeadConfig, loadLeave, loadOutlets, loadQuickReplies, loadThread, loadUnreadMarks,
 } from '@/lib/leads/server'
-import { withMetaUnread } from '@/lib/leads/inbox'
+import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
 import LeadApp from '@/components/lead-app/LeadApp'
 import type { Tab } from '@/components/lead-app/vm'
@@ -66,6 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       home={!opensLeadAppOnPhone(user)}
       canSwitch={!!user.canSwitchView && !user.viewingAs}
       viewingAs={user.viewingAs?.name ?? null}
+      keepUnread={readsWithoutSeeing(user)}
       now={new Date().toISOString()}
       problem={!config.ok ? config.reason : !inbox.ok ? inbox.reason : null}
       personal={personal && !user.viewingAs}

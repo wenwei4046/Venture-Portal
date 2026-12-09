@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
-import { outletCounts, outletName, passesOutlet, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
+import { branchCounts, outletName, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -61,11 +61,10 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
 }) {
   const router = useRouter()
   const [q, setQ] = useState('')
-  const [brand, setBrand] = useState('all')
   const [sales, setSales] = useState('all')
   const [source, setSource] = useState('all')
   const [outlet, setOutlet] = useState<Filter>('all')
-  const [menu, setMenu] = useState<'brand' | 'sales' | 'source' | 'range' | null>(null)
+  const [menu, setMenu] = useState<'sales' | 'source' | 'range' | null>(null)
   const [staleOnly, setStaleOnly] = useState(false)
   const [tab, setTab] = useState<LeadStage | 'all'>('all')
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'updated', dir: 'desc' })
@@ -75,7 +74,7 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [moveAt, setMoveAt] = useState<{ x: number; y: number; ids: string[] } | null>(null)
   const [busy, startBusy] = useTransition()
-  useEffect(() => { setPage(0) }, [q, brand, sales, source, outlet, staleOnly, tab, size, range, from, to])
+  useEffect(() => { setPage(0) }, [q, sales, source, outlet, staleOnly, tab, size, range, from, to])
 
   const brands = useMemo(() => new Map(config.brands.map(b => [b.id, b])), [config.brands])
   const brandName = (id: string) => brands.get(id)?.name ?? '—'
@@ -84,7 +83,7 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
 
   const needle = q.trim().toLowerCase()
   const digits = needle.replace(/[\s-]/g, '')
-  const base = contacts.filter(c => passesOutlet(outlet, c.outletId) && (brand === 'all' || c.brandId === brand)
+  const base = contacts.filter(c => passesBranch(outlet, c.outletId, c.brandId)
     && (sales === 'all' || handedTo(c) === sales)
     && (source === 'all' || (source === 'organic' ? !adLabel(c) : source === 'ads' ? !!adLabel(c) : adLabel(c) === source))
     && (!needle || `${c.name} ${c.interest}`.toLowerCase().includes(needle) || (/^\d{3,}$/.test(digits) && (c.phone ?? '').includes(digits))))
@@ -168,12 +167,10 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
   }
 
   const open = contacts.find(c => c.id === openId) ?? null
-  const brandLabel = brand === 'all' ? 'All brands' : brandName(brand)
   const salesLabel = sales === 'all' ? 'All salespeople' : sales
   const sourceLabel = source === 'all' ? 'All sources' : source === 'organic' ? 'Organic' : source === 'ads' ? 'From ads' : source
   const rangeLabel = RANGES.find(r => r.id === range)?.label ?? 'This month'
-  const filters: Array<{ k: 'brand' | 'sales' | 'source'; icon: LeadIconName; label: string; options: Array<{ v: string; label: string }>; set: (v: string) => void; value: string }> = [
-    { k: 'brand', icon: 'store', label: brandLabel, value: brand, set: setBrand, options: [{ v: 'all', label: 'All brands' }, ...config.brands.map(b => ({ v: b.id, label: b.name }))] },
+  const filters: Array<{ k: 'sales' | 'source'; icon: LeadIconName; label: string; options: Array<{ v: string; label: string }>; set: (v: string) => void; value: string }> = [
     { k: 'sales', icon: 'user', label: salesLabel, value: sales, set: setSales, options: [{ v: 'all', label: 'All salespeople' }, ...salesNames.map(n => ({ v: n, label: n }))] },
     { k: 'source', icon: 'radio-tower', label: sourceLabel, value: source, set: setSource, options: [{ v: 'all', label: 'All sources' }, { v: 'organic', label: 'Organic' }, { v: 'ads', label: 'From ads' }, ...adNames.map(n => ({ v: n, label: n }))] },
   ]
@@ -200,7 +197,7 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
             <LeadIcon name="search" size={15} />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="Name, phone or interest" aria-label="Search leads" />
           </label>
-          <OutletFilter outlets={outlets} brands={config.brands} value={outlet} onChange={setOutlet} counts={outletCounts(contacts, c => c.outletId)} />
+          <OutletFilter outlets={outlets} brands={config.brands} value={outlet} onChange={setOutlet} counts={branchCounts(contacts, c => c.outletId, c => c.brandId)} />
           {filters.map(f => (
             <span key={f.k} className={s.anchor}>
               <button type="button" className={s.ghost} onClick={() => setMenu(m => (m === f.k ? null : f.k))} aria-haspopup="menu" aria-expanded={menu === f.k}>

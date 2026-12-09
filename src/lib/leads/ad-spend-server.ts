@@ -43,7 +43,7 @@ function days(from: string, to: string): string[] {
 }
 
 /** The accounts and their days in [from, to]; a day Meta has no row for reads 0, so the cache knows it was asked. */
-export async function readAdSpend(from: string, to: string, token: string | undefined, fetchImpl: typeof fetch = fetch): Promise<SpendRead> {
+export async function readAdSpend(from: string, to: string, token: string | undefined, fetchImpl: typeof fetch = fetch, skip: ReadonlySet<string> = new Set()): Promise<SpendRead> {
   if (!token) return { ok: false, reason: 'Meta is not connected on this server (no system user token).' }
   const base = `https://graph.facebook.com/${GRAPH_VERSION}`
   const listed = await pages<{ account_id?: string; name?: string }>(`${base}/me/adaccounts?fields=name,account_id&limit=200`, token, fetchImpl)
@@ -53,7 +53,9 @@ export async function readAdSpend(from: string, to: string, token: string | unde
   const range = encodeURIComponent(JSON.stringify({ since: from, until: to }))
   const rows: SpendDay[] = []
   const refused: string[] = []
+  // A hidden account (Overview › Ad accounts › Hide) is still listed — its name kept — but its spend is not asked.
   for (const a of accounts) {
+    if (skip.has(a.accountId)) continue
     const got = await pages<{ objective?: string; spend?: string; date_start?: string }>(
       `${base}/act_${a.accountId}/insights?level=campaign&fields=objective,spend&time_increment=1&limit=500&time_range=${range}`, token, fetchImpl)
     if (!got.ok) { refused.push(`${a.name || a.accountId}: ${got.reason}`); continue }

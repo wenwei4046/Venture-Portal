@@ -2,7 +2,7 @@ import { requirePage, requirePermission } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { HvPage, PageHead } from '@/components/hrv/kit'
 import { loadInbox, loadInfo, loadLabels, loadLeadConfig, loadOutlets, loadPersonas, loadQuickReplies, loadTeam, loadThread, loadUnreadMarks } from '@/lib/leads/server'
-import { withMetaUnread } from '@/lib/leads/inbox'
+import { readsWithoutSeeing, withMetaUnread } from '@/lib/leads/inbox'
 import { metaUnread } from '@/lib/leads/meta-sync'
 import InboxView from './_components/InboxView'
 
@@ -38,6 +38,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       canReply={canDo(user, 'leads', 'create')}
       canEdit={canDo(user, 'leads', 'edit')}
       canManage={canManage}
+      // A Principal: opening a chat leaves it unread, for them and for Customer Service.
+      keepUnread={readsWithoutSeeing(user)}
       csName={user.name || 'Customer Service'}
       // An API key for the AI Agent (never its value) — without one the composer says so.
       aiConnected={!!process.env.ANTHROPIC_API_KEY}
