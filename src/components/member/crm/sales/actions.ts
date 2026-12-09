@@ -11,6 +11,7 @@ import {
 import type { CrmAutoReplySet, CrmCard, CrmChatMessage, CrmData, CrmLabel, CrmPrefs, CrmQuickReply, CrmVisit } from "@/lib/member/crm-data";
 import { DEFAULT_APPT_TYPES, apptValues, virtualRoom, visitFromRow, type ApptType, type CrmVisitRow } from "@/lib/member/crm-data";
 import type { WaTemplate } from "@/lib/whatsapp/send";
+import type { CrmLostReason } from "@/lib/member/crm";
 import { templateTail } from "@/lib/whatsapp/template-import";
 import { createClient } from "@/lib/supabase/client";
 import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
@@ -63,6 +64,9 @@ export interface SalesActions {
    * its amount (crm_visit_outcome). No write of its own. `resume` carries what an earlier try already did, so a retry after a
    * failed step neither books twice nor adds twice. */
   addCustomer(name: string, phone: string, won?: AddWon | null, resume?: AddResume | null): Promise<AddResult>;
+  /** A customer's status set straight (crm_set_status — Follow up, Lost with its reason, back to New): the Add customer
+   * sheet's Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)"). Won goes through addCustomer. */
+  setStatus(customerId: string, status: "new" | "follow_up" | "lost", lost?: { reason: CrmLostReason; note?: string } | null): Promise<boolean>;
   saveQuickReplies(items: { shortcut: string; message: string }[]): Promise<void>;
   /** Profile › Quick replies: typed in place, saved a moment after the last keystroke (a half-typed row is kept on screen, not saved). */
   editQuickReplies(items: CrmQuickReply[]): void;
@@ -284,6 +288,12 @@ export function makeSalesActions({ live, me, data, setData, toast }: Deps): Sale
         const cur = d.customerLabels[customerId] ?? [];
         return { ...d, customerLabels: { ...d.customerLabels, [customerId]: on ? [...new Set([...cur, labelId])] : cur.filter(x => x !== labelId) } };
       });
+    },
+    async setStatus(customerId, status, lost) {
+      const r = await write("crm_set_status", { p_contact: customerId, p_status: status, p_reason: status === "lost" ? lost?.reason ?? null : null, p_note: status === "lost" ? lost?.note ?? null : null });
+      if (!r.ok) return false;
+      patchCustomer(customerId, c => ({ ...c, status, lost: status === "lost" && lost ? { reason: lost.reason, ...(lost.reason === "other" && lost.note ? { note: lost.note } : {}) } : undefined }));
+      return true;
     },
     async saveDetails(customerId, f) {
       // With answers to the form's own questions, the nine-argument function (mig 20261013100000); else the eight as before.

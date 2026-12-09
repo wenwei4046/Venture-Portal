@@ -8,6 +8,7 @@
 import type { DeskCtx, DeskTab } from "./ctx";
 import { deskFormSections, detailsOf } from "./extras";
 import type { AddResume, AddWon } from "../../sales/actions";
+import type { CrmLostReason } from "@/lib/member/crm";
 import type { Icon4a } from "../../shared/icons4a";
 
 export interface F4Item { label: string; icon: Icon4a; on: boolean; pick: () => void; badge: string }
@@ -98,7 +99,8 @@ export function frame4aVM(ctx: DeskCtx, fr: FrameBits, head: Partial<Record<Desk
         add: (name: string, phone: string, assign: string | null) => ctx.deskAct.addCustomer(name, phone, assign && assign !== ctx.me.id ? assign : null),
         saveInfo: (id: string, vals: Record<string, string>, name: string) => ctx.act.saveDetails(id, detailsOf(vals, name)),
         markWon: (id: string, name: string, phone: string, won: AddWon, resume: AddResume) => ctx.act.addCustomer(name, phone, won, { ...resume, id }),
-        done: (id: string, name: string, won: boolean) => ctx.patch({ addCust: null, toast: won ? `${name.trim()} added · marked Won` : `${name.trim()} added · their chat opens with a template` }),
+        setStatus: (id: string, status: "follow_up" | "lost", lost: { reason: CrmLostReason; note?: string } | null) => ctx.act.setStatus(id, status, lost),
+        done: (id: string, name: string, won: boolean, status?: string) => ctx.patch({ addCust: null, toast: won ? `${name.trim()} added · marked Won` : status === "follow_up" ? `${name.trim()} added · Follow up` : status === "lost" ? `${name.trim()} added · marked Lost` : `${name.trim()} added · their chat opens with a template` }),
         refuse: (name: string) => ctx.patch({ toast: `Fill in ${name.trim() || "the customer"}'s customer info to finish adding them.` }),
       } : null,
     } : null,

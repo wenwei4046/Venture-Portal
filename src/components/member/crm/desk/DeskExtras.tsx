@@ -12,7 +12,8 @@ const XBTN: CSSProperties = { border: 0, background: "transparent", font: "inher
 const TIGHT_X = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 import DX from "./desk-extras.module.css";
 import { WonFiles } from "../shared/won-files";
-import { amountOf, phoneOk } from "../sales/vm/add-customer";
+import { ADD_STATUSES, amountOf, phoneOk, type AddStatus } from "../sales/vm/add-customer";
+import { CRM_LOST_REASONS, type CrmLostReason } from "@/lib/member/crm";
 import { InfoValue } from "../shared/AdLink";
 import SalesCustomerForm from "../sales/SalesCustomerForm";
 import type { CustomerFormVM } from "../sales/vm/customer";
@@ -1137,7 +1138,9 @@ export interface AddCustomerSteps {
   add: (name: string, phone: string, assign: string | null) => Promise<string | false>;
   saveInfo: (id: string, vals: Record<string, string>, name: string) => Promise<boolean>;
   markWon: (id: string, name: string, phone: string, won: { amount: number; quote: File; slip: File }, resume: { id?: string; visitId?: string }) => Promise<{ id: string | null; won: boolean; resume: { id?: string; visitId?: string } }>;
-  done: (id: string, name: string, won: boolean) => void;
+  /** Follow up / Lost (with its reason) set once the customer and their info are saved — Won goes through markWon. */
+  setStatus: (id: string, status: "follow_up" | "lost", lost: { reason: CrmLostReason; note?: string } | null) => Promise<boolean>;
+  done: (id: string, name: string, won: boolean, status?: AddStatus) => void;
   refuse: (name: string) => void;
 }
 export interface AddCustomerV { title: string; go: string; people: { id: string; name: string }[] | null; me: string; close: () => void; save: (name: string, phone: string, assign: string | null) => Promise<boolean>; steps?: AddCustomerSteps | null }
@@ -1147,26 +1150,40 @@ export const addedPhoneOf = (phone: string) => { const d = phone.replace(/\D/g, 
 
 export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   const [name, setName] = useState(""), [phone, setPhone] = useState(""), [who, setWho] = useState(v.me), [busy, setBusy] = useState(false);
-  const [won, setWon] = useState(false), [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
+  // Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)").
+  const [status, setStatus] = useState<AddStatus>("new"), [lostReason, setLostReason] = useState<CrmLostReason | "">(""), [lostNote, setLostNote] = useState("");
+  const won = status === "won";
+  const [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
   const [id, setId] = useState<string | null>(null), [step, setStep] = useState<"add" | "info">("add"), [resume, setResume] = useState<{ id?: string; visitId?: string }>({});
   const [vals, setVals] = useState<Record<string, string>>({}), [source, setSource] = useState("");
   const S = v.steps ?? null, added = !!id;
   const digits = phone.replace(/\D/g, "");
   const amt = amountOf(amount);
   const problem = !name.trim() ? "Give the customer a name." : !phoneOk(phone) || digits.length < 9 ? "Type the phone, e.g. 012-345 6789."
-    : S && won && !(amt > 0) ? "Enter the amount of the sale." : S && won && (!quote || !slip) ? "Attach the quotation and the bank slip." : "";
+    : S && won && !(amt > 0) ? "Enter the amount of the sale." : S && won && (!quote || !slip) ? "Attach the quotation and the bank slip."
+    : S && status === "lost" && !lostReason ? "Pick why they were lost." : S && status === "lost" && lostReason === "other" && !lostNote.trim() ? "Say what happened." : "";
   const ok = !problem && !busy;
   const fields = S ? S.sections.flatMap(s => s.fields) : [];
   const missing = fields.filter(f => f.req && !String(vals[f.id] ?? "").trim());
   const box: CSSProperties = { height: "36px", padding: "0 10px", borderRadius: "7px", boxSizing: "border-box", border: "1px solid var(--crm-line)", font: "400 13px Inter, sans-serif", color: "var(--crm-ink)", background: "#fff", outline: "none", width: "100%" };
   const label: CSSProperties = { display: "flex", flexDirection: "column", gap: "5px", font: "500 12px Inter, sans-serif", color: "var(--crm-ink-soft)" };
-  // Once Next added the customer there is no cancelling (the owner, 2026-12-08: "下一步后不能取消"): only Save / Mark Won / Done go on.
-  const close = () => { if (busy) return; if (S && id) { S.refuse(name); return; } v.close(); };
-  const finish = async (cid: string) => {
+  // Nothing is stored until Customer info's Save (the owner, 2026-12-09: "只有当save了才会储存"): Next only moves on, and
+  // leaving Customer info goes back to the first step with what was typed. Once Save added the customer there is no way out
+  // but on (2026-12-08: "下一步后不能取消") — a Won refused after it waits for Mark Won.
+  const close = () => { if (busy) return; if (S && id) { S.refuse(name); return; } if (S && step === "info") { setStep("add"); return; } v.close(); };
+  const finish = async (cid: string, res: { id?: string; visitId?: string } = resume) => {
     if (!S) return;
+    if (status === "follow_up" || status === "lost") {
+      setBusy(true);
+      const ok = await S.setStatus(cid, status, status === "lost" && lostReason ? { reason: lostReason, note: lostNote.trim() || undefined } : null);
+      setBusy(false);
+      // Refused (said by its toast): back on the first step, the customer kept — Done tries the status again.
+      if (!ok) { setStep("add"); return; }
+      S.done(cid, name, false, status); return;
+    }
     if (!won || !quote || !slip) { S.done(cid, name, false); return; }
     setBusy(true);
-    const r = await S.markWon(cid, name.trim(), phone, { amount: amt, quote, slip }, resume);
+    const r = await S.markWon(cid, name.trim(), phone, { amount: amt, quote, slip }, res);
     setBusy(false);
     if (r.won) { S.done(cid, name, true); return; }
     // The Won refused (said by its toast): back on the first step with what was done, Mark Won to try again.
@@ -1176,18 +1193,20 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
     if (!ok) return;
     if (!S) { setBusy(true); await v.save(name, phone, who); setBusy(false); return; }
     if (added && id) { await finish(id); return; }
-    setBusy(true);
-    const nid = await S.add(name.trim(), phone, who);
-    setBusy(false);
-    if (!nid) return;
-    setId(nid); setResume({ id: nid }); const src = tidySource(source); setVals({ name: name.trim(), phone: addedPhoneOf(phone), ...(src ? { source: src } : {}) }); setStep("info");
+    // Back from Customer info keeps what it held; the first time it starts from the name, the phone and the source.
+    const src = tidySource(source);
+    setVals(o => ({ ...o, name: name.trim(), phone: addedPhoneOf(phone), ...(src ? { source: src } : {}) })); setStep("info");
   };
   const saveInfo = async () => {
-    if (!S || !id || busy || missing.length) return;
+    if (!S || busy || missing.length) return;
     setBusy(true);
-    const saved = await S.saveInfo(id, vals, name.trim());
+    // The customer is added here, at Save — never at Next.
+    const cid = id ?? await S.add(name.trim(), phone, who);
+    if (!cid) { setBusy(false); return; }
+    if (!id) { setId(cid); setResume({ id: cid }); }
+    const saved = await S.saveInfo(cid, vals, name.trim());
     setBusy(false);
-    if (saved) await finish(id);
+    if (saved) await finish(cid, id ? resume : { id: cid });
   };
   const put = (k: string, x: string) => setVals(o => ({ ...o, [k]: x }));
   const primary = (on: boolean): CSSProperties => ({ ...XBTN, height: "36px", padding: "0 16px", borderRadius: "7px", background: on ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", font: "500 13px Inter, sans-serif" });
@@ -1223,13 +1242,22 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
               </label>
             )}
             {S && (
-              <label data-add-won="" style={{ display: "flex", alignItems: "center", gap: "10px", padding: "10px 12px", borderRadius: "8px", border: `1px solid ${won ? "var(--crm-brown)" : "var(--crm-line)"}`, background: won ? "var(--crm-tint-follow)" : "#fff", cursor: "pointer" }}>
-                <input type="checkbox" checked={won} onChange={() => setWon(x => !x)} style={{ flex: "none", width: "15px", height: "15px", margin: 0, accentColor: "var(--crm-brown)" }} />
-                <span style={{ display: "flex", flexDirection: "column", gap: "1px" }}>
-                  <span style={{ font: "600 13px Inter, sans-serif", color: "var(--crm-ink)" }}>Closed the sale (Won)</span>
-                  <span style={{ font: "400 11.5px Inter, sans-serif", color: "var(--crm-muted)" }}>Saved as a phone appointment marked Won</span>
+              <div style={label}>Status
+                <span role="radiogroup" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {ADD_STATUSES.map(x => (
+                    <button key={x.value} type="button" role="radio" aria-checked={status === x.value} data-add-status={x.value} disabled={added && status !== x.value}
+                      onClick={() => setStatus(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${status === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: status === x.value ? "var(--crm-tint-follow)" : "#fff", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
                 </span>
-              </label>
+              </div>
+            )}
+            {S && status === "lost" && (
+              <div style={label}>Why lost *
+                <span style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {CRM_LOST_REASONS.map(x => (
+                    <button key={x.value} type="button" data-lost-reason={x.value} onClick={() => setLostReason(x.value)} style={{ ...XBTN, height: "30px", padding: "0 12px", borderRadius: "15px", border: `1px solid ${lostReason === x.value ? "var(--crm-brown)" : "var(--crm-line)"}`, background: lostReason === x.value ? "var(--crm-tint-follow)" : "#fff", color: "var(--crm-ink)", font: "500 12.5px Inter, sans-serif" }}>{x.label}</button>))}
+                </span>
+                {lostReason === "other" && <input value={lostNote} onChange={e => setLostNote(e.target.value)} placeholder="What happened?" maxLength={200} aria-label="What happened" style={box} />}
+              </div>
             )}
             {S && won && (
               <>
@@ -1237,7 +1265,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
                 <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote }, slip: { label: "Bank slip", name: slip?.name ?? null, pick: setSlip } }} />
               </>
             )}
-            {added && won && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{name.trim()} is added. Mark Won again to save the sale.</span>}
+            {added && status !== "new" && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{name.trim()} is added. {won ? "Mark Won again to save the sale." : "Press Done to set the status again."}</span>}
             {!added && <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>Added on the CRM&apos;s WhatsApp number. Until they write, a message to them goes as an approved template.{S ? " Customer info comes next." : ""}</span>}
           </div>
         )}
