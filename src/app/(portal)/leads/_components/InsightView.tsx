@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { INSIGHT_RANGES, adRowsOf, byReplyOf, dropOf, funnelOf, rate, trendLabel, trendOf, type AdRow, type InsightMore, type InsightRange } from '@/lib/leads/insight'
+import { INSIGHT_RANGES, adRowsOf, byReplyOf, dropOf, funnelOf, funnelPeople, rate, trendLabel, trendOf, type AdRow, type InsightMore, type InsightRange } from '@/lib/leads/insight'
 import type { LeadFlow } from '@/lib/leads/flow'
 import type { LeadContact } from '@/lib/leads/types'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
@@ -10,6 +10,9 @@ import { branchBrand, branchCounts, passesBranch, type LeadOutlet, type OutletFi
 import OutletFilter from './ui/OutletFilter'
 import { AD_STATUS_LABEL, adStateOf, statusCounts, type AdState, type AdStatus } from '@/lib/leads/ad-status'
 import { refreshAdStatuses } from '@/lib/leads/ad-status-actions'
+import { formatPhone } from '@/lib/leads/phone'
+import { adLabel } from '@/lib/leads/ads'
+import Link from 'next/link'
 import InsightViews from './InsightViews'
 import s from './insight.module.css'
 
@@ -48,7 +51,10 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
   // brand, so an outlet narrows them to its brand.
   const [branch, setBranch] = useState<Filter>('all')
   const brand = branchBrand(outlets, branch) ?? (branch === 'all' ? 'all' : '')
-  const [adKey, setAdKey] = useState<string | null>(null)
+  const [adKey, setAdKeyRaw] = useState<string | null>(null)
+  // A funnel step clicked lists who is in it (2026-12-10 — the user: "我是否能看到是哪5个得到phones").
+  const [stepOpen, setStepOpen] = useState<number | null>(null)
+  const setAdKey: typeof setAdKeyRaw = v => { setAdKeyRaw(v); setStepOpen(null) }
   const [adQ, setAdQ] = useState('')
   const [stFilter, setStFilter] = useState<AdStatus | 'all'>('all')
   // Refresh status (2026-12-10): drops the minute's kept statuses and reads the page again.
@@ -159,14 +165,33 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
         ) : null}
         <div className={s.funnel}>
           {funnel.map((f, i) => (
-            <div key={f.label} className={s.step}>
+            <button type="button" key={f.label} className={s.step} aria-pressed={stepOpen === i} disabled={!f.n}
+              title={f.n ? `See the ${f.n} in ${f.label}` : undefined} onClick={() => setStepOpen(o => (o === i ? null : i))}>
               <span className={s.stepL}>{f.label}</span>
               <span className={s.stepN}>{fmt(f.n)}</span>
               <span className={s.track}><span className={s.fill} data-k={i === funnel.length - 1 ? 'last' : i ? 'mid' : undefined} style={{ width: `${Math.max(4, Math.round((f.n / top) * 100))}%` }} /></span>
               <span className={s.stepR}>{f.rate}</span>
-            </div>
+            </button>
           ))}
         </div>
+        {stepOpen !== null && funnel[stepOpen]?.n ? (
+          <div className={s.people}>
+            <div className={s.peopleHead}>
+              <span>{funnel[stepOpen].label} · {fmt(funnel[stepOpen].n)}</span>
+              <button type="button" className={s.peopleX} onClick={() => setStepOpen(null)} aria-label="Close"><LeadIcon name="x" size={13} /></button>
+            </div>
+            {funnelPeople(scoped, stepOpen).map(c => (
+              <div key={c.id} className={s.person}>
+                <span className={s.pName}>{c.name || 'No name'}</span>
+                <span className={s.pPhone}>{c.phone ? formatPhone(c.phone) : '—'}</span>
+                <span className={s.pAd}>{adLabel(c) || `Organic · ${brandName(c.brandId)}`}</span>
+                <span className={s.pDay}>{c.createdAt.slice(0, 10)}</span>
+                <Link className={s.pLink} href={`/leads?c=${c.id}`}>Chat</Link>
+                <Link className={s.pLink} href={`/leads/list?lead=${c.id}`}>Lead</Link>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className={s.trend}>
           <div className={s.trendBar}>
             <button type="button" className={s.trendBtn} onClick={() => { setTrendOpen(o => !o); setHover(null) }}><LeadIcon name="trending-up" size={14} />{trendOpen ? 'Hide trend' : 'Show trend'}</button>

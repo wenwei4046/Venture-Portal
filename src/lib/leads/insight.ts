@@ -175,14 +175,19 @@ export function phoneInsight(contacts: LeadContact[], brands: Pick<LeadBrand, 'i
   }
 }
 
+/** Who is in each funnel step, in the funnel's order (2026-12-10 — the user: which five got a phone). */
+const FUNNEL_TESTS: ReadonlyArray<(c: LeadContact) => boolean> = [() => true, c => !!c.phone, c => !!c.handedAt, came, c => !!c.closedAt]
+
+/** The customers in funnel step `i`, newest first. */
+export function funnelPeople(rows: LeadContact[], i: number): LeadContact[] {
+  const test = FUNNEL_TESTS[i]
+  if (!test) return []
+  return rows.filter(test).sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0))
+}
+
 export function funnelOf(rows: LeadContact[]): Array<{ label: string; n: number; rate: string }> {
-  const steps: Array<[string, number]> = [
-    ['Chats', rows.length],
-    ['Got phone', rows.filter(c => c.phone).length],
-    ['Handed to sales', rows.filter(c => c.handedAt).length],
-    ['Came to showroom', rows.filter(came).length],
-    ['Closed', rows.filter(c => c.closedAt).length],
-  ]
+  const labels = ['Chats', 'Got phone', 'Handed to sales', 'Came to showroom', 'Closed']
+  const steps: Array<[string, number]> = labels.map((l, i) => [l, rows.filter(FUNNEL_TESTS[i]).length])
   return steps.map(([label, n], i) => {
     const prev = i ? steps[i - 1][1] : 0
     return { label, n, rate: i === 0 ? 'Started a chat' : prev ? `${rate(n, prev)}% of previous` : '— of previous' }
