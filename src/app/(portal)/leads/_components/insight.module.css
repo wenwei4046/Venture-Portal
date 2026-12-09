@@ -193,3 +193,10 @@ button.whoRow:hover:not(:disabled) .whoL { text-decoration: underline; }
 .whoName { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .whoName > svg { flex: none; color: rgb(var(--lv-pos)); }
 .whoBy { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--lv-fg-3)); }
+
+/* An ad's status as a dot before its name (2026-12-10): running green, paused yellow, deleted grey. */
+.stDot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--lv-fg-4)); }
+.stDot[data-st='running'] { background: rgb(var(--lv-pos)); }
+.stDot[data-st='paused'] { background: rgb(var(--lv-amber-dot)); }
+.stDot[data-st='deleted'] { background: rgb(var(--lv-fg-4)); }
+.stDot[data-st='none'] { background: transparent; }

@@ -200,3 +200,10 @@
 /* The ad status filter beside All outlets (2026-12-10). */
 .stSelect { height: 28px; padding: 0 6px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; background: rgb(var(--lv-surface)); font-family: inherit; font-size: 12px; color: rgb(var(--lv-fg-2)); cursor: pointer; }
 .stSelect:hover { color: rgb(var(--lv-fg)); }
+
+/* An ad's status as a dot before its name (2026-12-10): running green, paused yellow, deleted grey. */
+.stDot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--lv-fg-4)); }
+.stDot[data-st='running'] { background: rgb(var(--lv-pos)); }
+.stDot[data-st='paused'] { background: rgb(var(--lv-amber-dot)); }
+.stDot[data-st='deleted'] { background: rgb(var(--lv-fg-4)); }
+.stDot[data-st='none'] { background: transparent; }
