@@ -63,6 +63,20 @@ async function call<T>(fn: string, args: Record<string, unknown>, fallback: stri
 // ── Inbox ───────────────────────────────────────────────────────────────────
 
 /** One conversation, read again after a write (the Inbox swaps it in place). */
+/**
+ * Every conversation from these ads, any age (2026-12-10, mig 20261210120000): the Inbox's list holds the newest 500
+ * only, so an ad or campaign picked asks for the rest. A read — Lead View · View on the Inbox.
+ */
+export async function readAdChats(adIds: string[]): Promise<LeadOutcome<LeadContact[]>> {
+  await requireActionOn('/leads', 'leads', 'view')
+  const ids = [...new Set(adIds.filter(id => typeof id === 'string' && /^[0-9]{1,24}$/.test(id)))].slice(0, 200)
+  if (!ids.length) return { ok: true, data: [] }
+  const supabase = (await createClient()) as unknown as SupabaseClient
+  const { data, error } = await supabase.rpc('lead_inbox_ads', { p_ads: ids })
+  if (error) return { ok: false, reason: refusal(error, "The ad's conversations could not be read.") }
+  return { ok: true, data: (data ?? []) as LeadContact[] }
+}
+
 export async function readThread(contactId: string): Promise<LeadOutcome<LeadThread | null>> {
   const user = await requireActionOn('/leads', 'leads', 'view')
   const supabase = (await createClient()) as unknown as SupabaseClient

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, giveToAi, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, draftLeadReply, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
@@ -60,7 +60,7 @@ const LIVE_SETTLE_MS = 300
 
 export default function InboxView({
   config,
-  contacts,
+  contacts: listed,
   initialThread,
   initialQuery = '',
   canReply,
@@ -120,6 +120,23 @@ export default function InboxView({
   const [outlet, setOutlet] = useState<OutletFilter>('all')
   // Above the columns (2026-12-07): the ad campaign (or the ad, while Meta names no campaign) and who answers now.
   const [adGroup, setAdGroup] = useState<string>('all')
+  // The list holds the newest 500 chats; an ad or campaign picked brings in all of its own (2026-12-10 — the user: Inbox
+  // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
+  const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
+  const contacts = useMemo(() => {
+    if (!adExtra.rows.length || adExtra.key !== adGroup) return listed
+    const have = new Set(listed.map(c => c.id))
+    return [...listed, ...adExtra.rows.filter(c => !have.has(c.id))].sort((a, b) => (b.lastAt > a.lastAt ? 1 : b.lastAt < a.lastAt ? -1 : 0))
+  }, [listed, adExtra, adGroup])
+  useEffect(() => {
+    if (adGroup === 'all' || adGroup === 'organic') return
+    const ids = adGroup.startsWith('a:') ? [adGroup.slice(2)] : [...new Set(listed.filter(c => adGroupOf(c).key === adGroup).map(c => c.adId ?? ''))]
+    let live = true
+    void readAdChats(ids).then(r => { if (live && r.ok) setAdExtra({ key: adGroup, rows: r.data }) })
+    return () => { live = false }
+    // listed is left out on purpose: the 15-second refresh must not ask again; a new chat of the ad comes in the 500.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adGroup])
   const [adOpen, setAdOpen] = useState(false)
   const [replier, setReplier] = useState<Replier | 'all'>('all')
   const [replierOpen, setReplierOpen] = useState(false)
