@@ -75,11 +75,11 @@ export async function GET(request: Request) {
     await flushPush()
     // Whether each CRM ad is still running (mig 20261022120000): Ads Manager's effective_status, kept for the
     // phone's Assignment tabs (Running | Paused). Best effort — a count only.
-    const adStatuses = await refreshAdStatuses(db, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    const adStatuses = await refreshAdStatuses(db, process.env.META_SYSTEM_USER_TOKEN?.trim(), fetch, 40_000)
     if (adStatuses) console.info('CRM ad statuses kept', adStatuses)
     // Messenger customers blocked on Facebook (mig 20261108150000): Meta sends no webhook for a block, so each hour the
     // CRM Pages' conversations are read for can_reply = false (lib/messenger/blocked.ts). Best effort — a count only.
-    const fbBlocked = await refreshMessengerBlocked(db, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    const fbBlocked = await refreshMessengerBlocked(db, process.env.META_SYSTEM_USER_TOKEN?.trim(), fetch, 60_000)
     if (fbBlocked) console.info('Messenger blocked customers changed', fbBlocked)
     // A customer's file a webhook could not copy into crm-media (mig 20261110140000 — the owner, 2026-11-10: "Yes, copy
     // on arrival"): asked again while Meta still has it, 20 a run, each at most 6 times. Counts only.

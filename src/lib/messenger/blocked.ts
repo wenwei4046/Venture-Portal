@@ -26,11 +26,13 @@ interface ConversationPage {
 export const FOLDERS = ['inbox', 'other', 'spam', 'page_done'] as const
 
 /** The PSIDs a Page cannot reply to, from its conversations in every folder; `complete` when every one was read. */
-export async function blockedOnPage(pageId: string, token: string, fetchImpl: typeof fetch = fetch, maxPages = MAX_PAGES): Promise<{ psids: string[]; complete: boolean } | null> {
+export async function blockedOnPage(pageId: string, token: string, fetchImpl: typeof fetch = fetch, maxPages = MAX_PAGES, until = Infinity): Promise<{ psids: string[]; complete: boolean } | null> {
   const psids = new Set<string>()
   let complete = true
   for (const folder of FOLDERS) {
-    const got = await blockedInFolder(pageId, token, folder, fetchImpl, maxPages)
+    // Out of time (2026-12-09): the rest is not read, so the list is not whole and nobody is unblocked this hour.
+    if (Date.now() >= until) { complete = false; break }
+    const got = await blockedInFolder(pageId, token, folder, fetchImpl, maxPages, until)
     if (!got) return null
     got.psids.forEach(p => psids.add(p))
     complete &&= got.complete
@@ -38,10 +40,10 @@ export async function blockedOnPage(pageId: string, token: string, fetchImpl: ty
   return { psids: [...psids], complete }
 }
 
-async function blockedInFolder(pageId: string, token: string, folder: string, fetchImpl: typeof fetch, maxPages: number): Promise<{ psids: string[]; complete: boolean } | null> {
+async function blockedInFolder(pageId: string, token: string, folder: string, fetchImpl: typeof fetch, maxPages: number, until = Infinity): Promise<{ psids: string[]; complete: boolean } | null> {
   const psids = new Set<string>()
   let url: string | undefined = `${GRAPH}/${pageId}/conversations?platform=messenger&folder=${folder}&fields=can_reply,participants&limit=100`
-  for (let n = 0; url && n < maxPages; n++) {
+  for (let n = 0; url && n < maxPages && Date.now() < until; n++) {
     const r = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
     const j = (await r.json().catch(() => null)) as ConversationPage | null
     if (!r.ok || !j || j.error) return null
@@ -55,14 +57,20 @@ async function blockedInFolder(pageId: string, token: string, folder: string, fe
 }
 
 /** The sweep: every CRM Page, its blocked people kept on their customers. A count of customers changed. */
-export async function refreshMessengerBlocked(db: SupabaseClient, systemToken: string | undefined, fetchImpl: typeof fetch = fetch): Promise<number> {
+/**
+ * `budgetMs` (2026-12-09): reading every folder of every Page had grown past the hourly sweep's whole minute. Past the
+ * budget it stops; a Page read only in part keeps what it found blocked and unblocks nobody.
+ */
+export async function refreshMessengerBlocked(db: SupabaseClient, systemToken: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number): Promise<number> {
   if (!systemToken) return 0
   let changed = 0
+  const until = budgetMs ? Date.now() + budgetMs : Infinity
   for (const page of crmPages()) {
+    if (Date.now() >= until) break
     try {
       const token = await pageToken(page, systemToken, fetchImpl)
       if (!token) continue
-      const got = await blockedOnPage(page, token, fetchImpl)
+      const got = await blockedOnPage(page, token, fetchImpl, MAX_PAGES, until)
       if (!got) continue
       const { data, error } = await db.rpc('crm_set_messenger_blocked', { p_page: page, p_psids: got.psids, p_complete: got.complete })
       if (!error && typeof data === 'number') changed += data

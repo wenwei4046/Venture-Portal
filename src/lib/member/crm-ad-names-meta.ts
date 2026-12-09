@@ -85,14 +85,17 @@ export async function nameAdsFromMeta(db: SupabaseClient, ids: string[], token: 
  * crm_meta_ad_status — both the service role's alone. The hourly sweep calls it (app/api/member-queue). An ad the token
  * cannot see is skipped (the screens then go by its last lead). Never throws; answers how many statuses were kept.
  */
-export async function refreshAdStatuses(db: SupabaseClient, token: string | undefined, fetchImpl: typeof fetch = fetch): Promise<number> {
+export async function refreshAdStatuses(db: SupabaseClient, token: string | undefined, fetchImpl: typeof fetch = fetch, budgetMs?: number): Promise<number> {
   if (!token) return 0
+  // Past `budgetMs` (2026-12-09) the rest wait for the next hour, so the sweep always finishes.
+  const until = budgetMs ? Date.now() + budgetMs : Infinity
   try {
     const { data, error } = await db.rpc('crm_ads_to_check')
     if (error || !Array.isArray(data)) return 0
     const ids = (data as unknown[]).filter((a): a is string => typeof a === 'string' && AD_ID.test(a)).slice(0, 100)
     let kept = 0
     for (const id of ids) {
+      if (Date.now() >= until) break
       const ad = await metaAd(id, token, fetchImpl)
       if (!ad?.status) continue
       const { data: ok, error: e } = await db.rpc('crm_meta_ad_status', { p_ad: id, p_name: ad.name ?? '', p_status: ad.status })
