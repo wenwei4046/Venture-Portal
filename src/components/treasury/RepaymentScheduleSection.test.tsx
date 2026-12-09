@@ -39,15 +39,15 @@ const compound: RepaymentPlan = {
   kind: 'open',
   rows: [
     { no: 1, ym: '2025-12', due: '2025-12-05', installment: 1300, principal: 1000, interest: 300, balance: 51000, outstanding: 0, remark: 'Paid 5 Dec 2025', tone: 'ledger', paid: 1300, toBalance: 0 },
-    { no: 2, ym: '2026-01', due: '2026-01-05', installment: 2040, principal: 1000, interest: 2040, balance: 51740, outstanding: 0, remark: 'Part paid · 740.00 to balance', tone: 'alert', paid: 1300, toBalance: 740 },
+    { no: 2, ym: '2026-01', due: '2026-01-05', installment: 2040, principal: 1000, interest: 2040, balance: 51740, outstanding: 740, remark: 'Part paid · 740.00 to balance · Overdue 50 days', tone: 'danger', paid: 1300, toBalance: 740, late: true },
     { no: 3, ym: '2026-02', due: '2026-02-05', installment: 2069.6, principal: null, interest: 2069.6, balance: 53809.6, outstanding: 2069.6, remark: 'Overdue 19 days', tone: 'danger', paid: 0, toBalance: 0, late: true },
   ],
   months: null,
   paidCount: 1,
-  outstandingDue: 2069.6,
-  overdue: 2069.6,
-  overdueSince: '2026-02-05',
-  overdueDays: 19,
+  outstandingDue: 2809.6,
+  overdue: 2809.6,
+  overdueSince: '2026-01-05',
+  overdueDays: 50,
   firstDue: '2025-12-05',
   firstInstallment: 1300,
   totalInterest: 4409.6,
@@ -173,10 +173,10 @@ describe('the Repayment schedule', () => {
 
   it('lays a 利滚利 deal out as the user tidied it: the figures over it, Due / Paid / To balance / Overdue, a line where its terms change', () => {
     render(<RepaymentScheduleSection plan={compound} />)
-    expect(head().querySelector('.count')).toHaveTextContent('NO FIXED TERM · 3 MONTHS TO DATE · OVERDUE RM 2,069.60')
+    expect(head().querySelector('.count')).toHaveTextContent('NO FIXED TERM · 3 MONTHS TO DATE · OVERDUE RM 2,809.60')
     const facts = Array.from(document.querySelectorAll('.sched-fact')).map((f) => f.textContent)
     expect(facts).toEqual([
-      'Overdue nowRM 2,069.60since 5 Feb 2026 · 19 days',
+      'Overdue nowRM 2,809.60since 5 Jan 2026 · 50 days',
       'Owed nowRM 53,809.60balance after Feb 2026',
       'Paid to dateRM 2,600.00principal 2,000.00 + interest 600.00',
       'Next installmentRM 2,152.385 Mar 2026 · interest',
@@ -188,10 +188,11 @@ describe('the Repayment schedule', () => {
     const lines = Array.from(table.querySelectorAll('tbody tr')).map((tr) => tr.textContent)
     expect(lines[0]).toBe('Dec 2025 – Dec 2025 · 0.500% /mo flat · RM 1,000.00 + 300.00 a month')
     expect(lines[2]).toBe('From Jan 2026 · 4.000% /mo compounding · no fixed term · rolls from RM 51,000.00 owed')
-    expect(lines[3]).toBe('25 Jan 20262,040.001,300.00740.0051,740.00—Part paid · 740.00 to balance')
+    // A month rolled To balance is still overdue (2026-12-09 — "overdue now不是包括全部了吗？").
+    expect(lines[3]).toBe('25 Jan 20262,040.001,300.00740.0051,740.00740.00Part paid · 740.00 to balance · Overdue 50 days')
     expect(lines[4]).toBe('35 Feb 20262,069.60——53,809.602,069.60Overdue 19 days')
-    // 5,409.60 due = 2,600.00 paid + 740.00 rolled in + 2,069.60 overdue.
-    expect(table.querySelector('tfoot')!.textContent).toBe('Total5,409.602,600.00740.002,069.60Due = Paid + To balance + Overdue')
+    // 5,409.60 due = 2,600.00 paid + 2,809.60 overdue (the 740.00 rolled in among it).
+    expect(table.querySelector('tfoot')!.textContent).toBe('Total5,409.602,600.00740.002,809.60Due = Paid + Overdue')
   })
 
   // 2026-10-26 — the user's A ("Overdue 和卡片照样稿做"): no To balance; owed now is the principal and the interest unpaid.

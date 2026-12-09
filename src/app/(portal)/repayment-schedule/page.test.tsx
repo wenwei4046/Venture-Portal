@@ -197,9 +197,6 @@ describe('We collect / We pay, a month at a time (2026-11-04)', () => {
     fireEvent.click(tab(/^By company/))
     const [, , , , before] = hkRow()
     expect(before).toBeGreaterThan(0)
-    // HM compounds: its unpaid interest rolls into the balance — no overdue.
-    const hm = screen.getAllByText('HM').map((el) => el.closest('tr')).find((r) => r?.hasAttribute('aria-expanded'))
-    if (hm) expect(hm.querySelectorAll('td')[5]).toHaveTextContent('—')
     document.body.innerHTML = ''
     database({ repayments: [...TABLES.repayments, { loan_id: 'l1', amount: 2000, payment_date: '2026-10-02', payment_type: 'interest' }] })
     await page()
@@ -238,10 +235,14 @@ describe('We collect / We pay, a month at a time (2026-11-04)', () => {
     expect(hd[0]).toHaveTextContent('5,000.00')
     expect(within(hd[0]).getByRole('link', { name: 'Record receipt' })).toBeInTheDocument()
 
-    // HM compounds: its interest rolls into the balance — nothing owed in cash, nothing to record.
-    const [hm] = rowsOf(due, 'HM')
-    expect(within(hm).getByText('Rolls in')).toBeInTheDocument()
-    expect(within(hm).queryByRole('link')).toBeNull()
+    // HM compounds, nothing paid since July: its interest rolls into the balance, and each month past its day is overdue
+    // all the same (2026-12-09 — "overdue now不是包括全部了吗？") — owed in cash, Record receipt.
+    const hm = rowsOf(due, 'HM')
+    expect(hm.length).toBeGreaterThan(1)
+    for (const r of hm) {
+      expect(within(r).getByText(/^Overdue/)).toBeInTheDocument()
+      expect(within(r).getByRole('link', { name: 'Record receipt' })).toBeInTheDocument()
+    }
 
     // By day: every row's date in order.
     const days = Array.from(due.querySelectorAll('tbody tr')).map((tr) => tr.querySelector('td')?.textContent ?? '')
