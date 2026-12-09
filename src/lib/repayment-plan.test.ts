@@ -230,19 +230,21 @@ describe('a deal with no fixed term', () => {
       status: 'active',
     })
     expect(plan.kind).toBe('open')
+    // One instalment: its day (20 Feb) asks the 10,000 too — paid its interest only, the principal is overdue
+    // (2026-12-09 — "本金到期没还也要算进overdue").
     expect(plan.rows.map((r) => [r.due, r.interest, r.balance, r.outstanding])).toEqual([
-      ['2026-02-20', 400, 10000, 0],
+      ['2026-02-20', 400, 10000, 10000],
       ['2026-03-20', 400, 10400, 400],
       ['2026-04-20', 416, 10816, 416],
     ])
-    expect(plan.rows[0]).toMatchObject({ remark: 'Paid 20 Feb 2026 · HV-PV-9', tone: 'ledger', paid: 400, toBalance: 0 })
+    expect(plan.rows[0]).toMatchObject({ remark: 'Paid 20 Feb 2026 · HV-PV-9 · principal 10,000.00 due · Overdue 54 days', tone: 'danger', paid: 400, toBalance: 0, installment: 10400 })
     // March's 400 rolled into the balance — and is still overdue (2026-12-09 — "overdue now不是包括全部了吗？").
     expect(plan.rows[1]).toMatchObject({ remark: 'Unpaid · 400.00 to balance · Overdue 26 days', tone: 'danger', paid: 0, toBalance: 400 })
     expect(plan.rows[2]).toMatchObject({ remark: '', tone: '' })
     // April's 416 is not past its day (20 Apr): owed, not overdue.
     expect(plan).toMatchObject({
-      overdue: 400,
-      overdueSince: '2026-03-20',
+      overdue: 10400,
+      overdueSince: '2026-02-20',
       compound: { breaks: [], owedNow: 10816, paidToDate: 400, addedToBalance: 400, addedFrom: '2026-03', addedTo: '2026-03', interestFirst: false },
     })
   })
@@ -557,5 +559,55 @@ describe('a 利滚利 month rolled into the balance is still overdue', () => {
     const p = run('2026-12-20', [pay('2026-12-15', 'interest', 2664, 'HV-PV-1')])
     expect(p.rows.map((r) => r.outstanding)).toEqual([600, 0])
     expect(p.overdue).toBe(600)
+  })
+})
+
+// 2026-12-09 — the user: "本金到期没还也要算进overdue" (2990's 40,000 · 4% 利滚利, one instalment, 9 Nov 2026).
+describe('a 利滚利 one-off asks its principal on its day', () => {
+  const run = (today: string, payments: PlanPayment[] = [], months: number | null = 1) =>
+    buildRepaymentPlan({
+      terms: { principal: 40000, startYM: '2026-10', firstDueYM: '2026-11', current: { rate: 0.04, months, compounding: true, effectiveFrom: null }, history: [] },
+      payments,
+      isPrincipal,
+      today,
+      dueDay: 9,
+      status: 'active',
+    })
+
+  it('before its day: the principal and the interest are the next instalment, owed, not overdue', () => {
+    const p = run('2026-11-01')
+    expect(p.rows[0]).toMatchObject({ due: '2026-11-09', installment: 41600, principal: 40000, outstanding: 41600 })
+    expect(p.overdue).toBe(0)
+    expect(p.next).toMatchObject({ due: '2026-11-09', amount: 41600, principal: 40000, interest: 1600 })
+  })
+
+  it('past its day unpaid: the principal is overdue with the interest, and still compounds', () => {
+    const p = run('2026-12-09')
+    expect(p.rows[0]).toMatchObject({
+      installment: 41600,
+      toBalance: 1600,
+      outstanding: 41600,
+      tone: 'danger',
+      remark: 'Unpaid · 1,600.00 to balance · principal 40,000.00 due · Overdue 30 days',
+    })
+    expect(p).toMatchObject({ overdue: 41600, overdueSince: '2026-11-09', compound: { owedNow: 43264 } })
+    expect(run('2026-12-10').overdue).toBe(43264)
+  })
+
+  it('money over a month’s interest clears the rolled interest first, then the principal', () => {
+    const p = run('2026-12-20', [pay('2026-12-15', 'principal', 11664, 'HV-PV-2')])
+    expect(p.rows.map((r) => r.outstanding)).toEqual([31600, 0])
+    expect(p.overdue).toBe(31600)
+  })
+
+  it('paid off: nothing overdue', () => {
+    const p = run('2026-12-20', [pay('2026-12-15', 'principal', 43264, 'HV-PV-3')])
+    expect(p.overdue).toBe(0)
+  })
+
+  it('no fixed term asks no principal', () => {
+    const p = run('2026-12-09', [], null)
+    expect(p.rows[0]).toMatchObject({ installment: 1600, outstanding: 1600 })
+    expect(p.overdue).toBe(1600)
   })
 })

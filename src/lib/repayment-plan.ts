@@ -658,20 +658,38 @@ function compoundPlan(input: PlanInput, segments: TermsSegment[], pools: Pools, 
   // interest rolled into the balance compounds there all the same, and stays overdue till money comes in for it. Only the
   // last month can carry money here (paid along the way is interestFirst), and what it pays over its own interest clears
   // the rolled months oldest first; the balance paid up clears them all.
+  // A one-off (一次还清, one instalment — "本金到期没还也要算进overdue"): its day asks the principal too, so that row's Due
+  // is the principal and its interest, and the principal not paid by then is overdue with it; money over the months'
+  // interest clears it after the rolled interest before it.
   if (!interestFirst && !pending) {
     const run = rows.slice(runFrom)
     const cleared = run.length > 0 && run[run.length - 1].balance <= PAID_UP
+    const oneOff = latest.compounding && latest.months === 1 && latest.scheduledEndYM ? latest : null
     let spare = r2(run.reduce((s, r) => s + Math.max(0, (r.paid ?? 0) - r.interest), 0))
     for (const r of run) {
+      const matures = !!oneOff && r.ym === oneOff.scheduledEndYM
       const rolled = r.toBalance ?? 0
-      if (rolled <= EPS) continue
-      const met = cleared ? rolled : Math.min(rolled, spare)
-      spare = r2(spare - met)
-      const unpaid = r2(rolled - met)
-      if (unpaid <= EPS || r.due >= today) continue
-      r.outstanding = unpaid
+      const principal = matures ? r2(oneOff!.base) : 0
+      if (matures) {
+        r.installment = r2(r.interest + principal)
+        r.principal = principal
+      }
+      if (rolled + principal <= EPS) continue
+      const metI = cleared ? rolled : Math.min(rolled, spare)
+      spare = r2(spare - metI)
+      const metP = cleared ? principal : Math.min(principal, spare)
+      spare = r2(spare - metP)
+      const unpaidI = r2(rolled - metI)
+      const unpaidP = r2(principal - metP)
+      if (unpaidP > EPS) {
+        // The month's own interest, if not rolled, is already its outstanding (this month, or paid).
+        r.outstanding = r2(r.outstanding + unpaidP)
+        r.remark = r.remark ? `${r.remark} · principal ${figure(unpaidP)} due` : `Principal ${figure(unpaidP)} due`
+      }
+      if (unpaidI + unpaidP <= EPS || r.due >= today) continue
+      r.outstanding = r2(r.outstanding + unpaidI)
       r.tone = 'danger'
-      r.remark = `${r.remark} · ${overdue(today, r.due)}`
+      if (!r.remark.includes('Overdue')) r.remark = `${r.remark} · ${overdue(today, r.due)}`
     }
   }
   // Paid along the way: the principal and interest paid as the money was set — the months before the roll as recorded.
