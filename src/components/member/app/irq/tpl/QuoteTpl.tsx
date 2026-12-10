@@ -1868,6 +1868,23 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                       </span>
                       {"\n                  "}
                     </button>
+                    <button type={"button"} role={"checkbox"} aria-checked={v["sumOnly"]?.["on"]} onClick={v["sumOnly"]?.["toggle"]} style={{"display":"flex","alignItems":"flex-start","gap":"10px","width":"100%","padding":"12px","borderRadius":"12px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-c-ffffff)","textAlign":"left","color":"var(--irq-c-1f1f1c)","fontFamily":"inherit","cursor":"pointer"}}>
+                      <span style={dcCss(`flex:0 0 20px;width:20px;height:20px;margin-top:1px;border-radius:6px;border:1.5px solid ${dcS(v["sumOnly"]?.["boxBorder"])};background:${dcS(v["sumOnly"]?.["boxBg"])};box-sizing:border-box;display:grid;place-items:center;color:var(--irq-c-111111)`)}>
+                        {(v["sumOnly"]?.["on"]) ? (<>
+                          <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"}>
+                            <path d={"m5 12 5 5 9-10"} />
+                          </svg>
+                        </>) : null}
+                      </span>
+                      <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
+                        <span style={{"fontSize":"14px","fontWeight":"650"}}>
+                          {"Sum price only"}
+                        </span>
+                        <span style={{"fontSize":"12px","color":"var(--irq-c-6b6b66)","lineHeight":"1.4"}}>
+                          {"No unit price on the quotation — each item shows its sum"}
+                        </span>
+                      </span>
+                    </button>
                     {"\n                \n              "}
                   </div>
                   {"\n            "}
@@ -2076,6 +2093,23 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                         </span>
                       </span>
                       {"\n                  "}
+                    </button>
+                    <button type={"button"} role={"checkbox"} aria-checked={v["sumOnly"]?.["on"]} onClick={v["sumOnly"]?.["toggle"]} style={{"display":"flex","alignItems":"flex-start","gap":"10px","width":"100%","padding":"12px","borderRadius":"12px","border":"1px solid var(--irq-c-e7e7e2)","background":"var(--irq-c-f7f7f5)","textAlign":"left","color":"var(--irq-c-1f1f1c)","fontFamily":"inherit","cursor":"pointer"}}>
+                      <span style={dcCss(`flex:0 0 20px;width:20px;height:20px;margin-top:1px;border-radius:6px;border:1.5px solid ${dcS(v["sumOnly"]?.["boxBorder"])};background:${dcS(v["sumOnly"]?.["boxBg"])};box-sizing:border-box;display:grid;place-items:center;color:var(--irq-c-111111)`)}>
+                        {(v["sumOnly"]?.["on"]) ? (<>
+                          <svg width={"12"} height={"12"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"3.4"} strokeLinecap={"round"} strokeLinejoin={"round"}>
+                            <path d={"m5 12 5 5 9-10"} />
+                          </svg>
+                        </>) : null}
+                      </span>
+                      <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
+                        <span style={{"fontSize":"14px","fontWeight":"650"}}>
+                          {"Sum price only"}
+                        </span>
+                        <span style={{"fontSize":"12px","color":"var(--irq-c-6b6b66)","lineHeight":"1.4"}}>
+                          {"No unit price on the quotation — each item shows its sum"}
+                        </span>
+                      </span>
                     </button>
                     {"\n                "}
                     {dcList(v["exportsDesk"]).map((L_ex_x, L_ex_x_i) => (
