@@ -1,5 +1,5 @@
 -- ============================================================================
--- 20261210120000_iis_post_treasury_edit.sql
+-- 20261210235000_iis_post_treasury_edit.sql
 -- Month-end interest is Finance's to run (2026-12-10 — the user, on BI#30's 2,605.89 left in 4707 because only the
 -- Principal could post the month: "为什么这个动作是principal做而不是finance？" → "2": only this button changes, every
 -- approval stays as it was).
