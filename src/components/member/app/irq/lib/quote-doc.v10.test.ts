@@ -314,7 +314,7 @@ describe("the item table's lines", () => {
 describe("Sum price only (docCols)", () => {
   const html = (sumOnly: boolean, cols = COLUMNS.map(c => ({ ...c, show: c.key === "price" ? true : c.show }))) => {
     const c = defaults(packagesJson, catalogJson);
-    const tb = c.doc.blocks.find((b: { type: string }) => b.type === "table");
+    const tb = c.doc.blocks.find((b: { type: string }) => b.type === "table")!;
     tb.columns = cols;
     return renderDoc(c, { facts: {}, custRows: [], total: 900, sumOnly, cats: [{ name: "LIVING", rows: [{ no: 1, item: "SOFA", desc: "", code: "1", qty: 3, unit: 300, sum: 900 }] }] });
   };
@@ -335,7 +335,7 @@ describe("Sum price only (docCols)", () => {
 
   it("adds a SUM column when the table has none", () => {
     const cols = docCols(COLUMNS.filter(c => c.key !== "sum"), true);
-    expect(cols.map(c => c.key)).not.toContain("price");
+    expect(cols.map((c: { key: string }) => c.key)).not.toContain("price");
     expect(cols[cols.length - 1]).toMatchObject({ key: "sum", show: true, num: true });
   });
 });
