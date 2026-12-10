@@ -230,3 +230,16 @@ describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "T
     expect(k('spd').help).toContain('÷ 10 days = RM 5.40')
   })
 })
+
+describe('a showroom’s CPL counts Lead funnel spend only (2026-12-10, the owner: "改成只用 Lead funnel")', () => {
+  it('the sheet’s branding is left out of the CPL, still in Total ad spend', () => {
+    const R: RawReport = { ...RAW, spend: [...RAW.spend, { a: 'sheet:CKJ', day: '2026-12-10', amt: 10 }], sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 4 }] }
+    const D = toReportData(R, NOW)
+    expect(D.spend.find((x) => x.a === 10)).toMatchObject({ b: 'CKJ', br: true })
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('spT').help).toContain('RM 60.00 × 1.08')
+    expect(k('cplS').value).toBe('RM 13.50')
+    expect(k('cplS').help).toContain('Lead funnel RM 50.00 (RM 60.00 less branding RM 10.00) × 1.08 ÷ 4')
+  })
+})

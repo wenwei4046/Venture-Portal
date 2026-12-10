@@ -232,7 +232,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     for (const b of raw.branches) {
       // A showroom sheet's branding (live-spend.ts) is kept under its branch: sheet:<branch>.
       if (!b.adAccounts.includes(s.a) && s.a !== sheetAccount(b.id)) continue
-      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands) })
+      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands), ...(s.a === sheetAccount(b.id) ? { br: true as const } : {}) })
     }
   }
 

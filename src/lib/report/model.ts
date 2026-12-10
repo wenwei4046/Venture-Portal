@@ -137,6 +137,8 @@ export interface ReportSpend {
   p: PlatformId
   a: number
   brand?: string | null
+  /** Branding spend (a showroom sheet's Branding Ad Spend), left out of the CPL (2026-12-10, the owner: "改成只用 Lead funnel"). */
+  br?: true
 }
 
 export interface ReportPortal {
