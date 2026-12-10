@@ -277,21 +277,39 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   })
   const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
 
-  // weekly trend (12 weeks) for the scope
-  const wkN = Array(12).fill(0), wkW = Array(12).fill(0)
+  // The trend over the period chosen (2026-12-10 — the owner: "时间线应该是我选取的时间的数据图才对"): days for two
+  // weeks or less, Monday–Sunday weeks up to 14 weeks, months beyond; a bucket the period cuts is counted from its first
+  // day in the period.
+  const span = hi - lo + 1
+  const gran: 'day' | 'week' | 'month' = span <= 14 ? 'day' : span <= 98 ? 'week' : 'month'
+  const bOf: Record<number, number> = {}
+  const bk: { label: string; from: number; to: number }[] = []
+  let lastKey = ''
+  for (let d = hi; d >= lo; d--) {
+    const x = new Date(todayMs - d * DAY)
+    const key = gran === 'day' ? String(d)
+      : gran === 'week' ? String(Math.floor((todayMs - d * DAY - ((x.getUTCDay() + 6) % 7) * DAY) / DAY))
+        : x.getUTCFullYear() + '-' + x.getUTCMonth()
+    if (key !== lastKey) {
+      lastKey = key
+      bk.push({ label: gran === 'month' ? MON[x.getUTCMonth()] + (yearOf(hi) !== yearOf(lo) ? ' ' + String(x.getUTCFullYear()).slice(2) : '') : dayDate(d), from: d, to: d })
+    }
+    bk[bk.length - 1].to = d
+    bOf[d] = bk.length - 1
+  }
+  const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   for (const l of D.leads) {
-    if (l.d < 84 && inScope(l)) { const w = Math.floor(l.d / 7); wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
   }
   const mxW = Math.max(1, ...wkN)
-  const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = []
-  for (let w = 11; w >= 0; w--) {
-    const inP = !isReport && w * 7 <= hi && w * 7 + 6 >= lo
-    trend.push({
-      n: wkN[w], h: Math.max(2, (wkN[w] / mxW) * 88) + '%', w: (wkN[w] ? (wkW[w] / wkN[w]) * 100 : 0) + '%',
-      bg: inP ? 'var(--sun)' : 'var(--sun-light)', label: dayDate(w * 7 + 6),
-      title: 'Week of ' + dayDate(w * 7 + 6) + ': ' + wkN[w] + (isLG ? ' chats, ' + wkW[w] + ' appointments' : ' leads, ' + wkW[w] + ' won'),
-    })
-  }
+  const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
+  const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
+    n: wkN[i], h: Math.max(2, (wkN[i] / mxW) * 88) + '%', w: (wkN[i] ? (wkW[i] / wkN[i]) * 100 : 0) + '%',
+    bg: 'var(--sun)', label: x.label,
+    title: (gran === 'day' ? dayDate(x.from) : gran === 'week' ? (x.from === x.to ? dayDate(x.from) : dayDate(x.from) + ' – ' + dayDate(x.to)) : MONL[new Date(todayMs - x.from * DAY).getUTCMonth()])
+      + ': ' + wkN[i] + noun + wkW[i] + noun2,
+  }))
+  const per = gran === 'day' ? 'day' : gran === 'week' ? 'week' : 'month'
 
   const F: [string, number, string][] = isLG
     ? [['Chats', A.n, 'var(--color-accent)'], ['We replied', A.rep, 'var(--color-accent-500)'], ['Phone captured', A.phc, 'var(--color-accent-2-400)'], ['Appointment', A.ap, 'var(--sun)'], ['Showed up', A.show, 'var(--b4)'], ['Won at showroom', A.won, 'var(--b5)']]
@@ -371,7 +389,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   sc.push(['Not replied', A.un])
   const speed = sc.map(([label, v], i) => ({
     label, v: int(v) + ' · ' + pct(A.n ? v / A.n : 0), w: (A.n ? (v / A.n) * 100 : 0) + '%',
-    c: i < 2 ? GOOD : i < 3 ? 'var(--color-accent-2-400)' : i < 4 ? 'var(--color-accent-500)' : 'var(--color-accent-700)',
+    // Fast green → slow red (the owner found the greens all alike, 2026-12-10); not replied grey.
+    c: [GOOD, GOOD, 'var(--sun)', WARN, BAD, MUTE][i],
   }))
 
   const ag: Record<string, ReportLead[]> = {}
@@ -568,7 +587,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showKpis: ov || screen === 'branch' || isReport || isLG,
     showScorecards: ov,
     showTrend: ov || screen === 'branch' || isLG,
-    trendTitle: isLG ? 'Chats per week' : 'Leads per week', trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
+    trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
     showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
     showHighlights: isReport && highlights.length > 0, highlights,
     showBranchExtras: screen === 'branch', speed, topAgents, slaText: 'SLA: first reply within ' + sla + ' min',

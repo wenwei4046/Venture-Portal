@@ -343,10 +343,10 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
           <span style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.slaText}</span>
         </div>
         {V.speed.map((r, i_r) => (<Fragment key={i_r}>
-          <div style={css("display:grid;grid-template-columns:96px 1fr 64px;gap:10px;align-items:center;font-size:13px;")}>
+          <div style={css("display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13px;")}>
             <span>{r.label}</span>
             <div style={css("height:12px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}><div style={css(`height:100%;border-radius:999px;width:${r.w};background:${r.c};`)}></div></div>
-            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;")}>{r.v}</span>
+            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;")}>{r.v}</span>
           </div>
         </Fragment>))}
       </div>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { agg, avgReply } from './engine'
+import { agg, avgReply, buildView } from './engine'
 import { brandOfAccount, crmPlatform, crmStatus, lvStatus, platformOfSource, toReportData, viewerFrom, type RawReport } from './load'
 import { stateFromQuery, stateToQuery } from './url'
-import { DEFAULT_STATE } from './model'
+import { DEFAULT_STATE, type ReportState } from './model'
 
 // 2026-12-10 15:00 MYT
 const NOW = Date.parse('2026-12-10T07:00:00Z')
@@ -112,6 +112,29 @@ describe('Avg reply, as the CRM Insight counts it (2026-12-10, the owner: "B 改
     // Data read before replies were sent: each lead's first reply, as before.
     expect(agg(leads, [], 15).frt).toBe(5)
     expect(toReportData(RAW, NOW).replies).toBeUndefined()
+  })
+})
+
+describe('the trend follows the period chosen (2026-12-10, the owner: "时间线应该是我选取的时间的数据图才对")', () => {
+  const D = toReportData(RAW, NOW)
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const view = (period: ReportState['period'], cFrom = '', cTo = '') => buildView(D, { ...DEFAULT_STATE, screen: 'overview', period, cFrom, cTo }, V)
+  it('two weeks or less: one bar a day, the period\'s days only', () => {
+    const v = view('7')
+    expect(v.trendTitle).toBe('Leads per day')
+    expect(v.trend.map((t) => t.label)).toEqual(['4 Dec', '5 Dec', '6 Dec', '7 Dec', '8 Dec', '9 Dec', '10 Dec'])
+    expect(v.trend.find((t) => t.label === '8 Dec')?.n).toBe(1)
+  })
+  it('a custom 1–10 Dec: per day; 30 days: Monday weeks, the first cut at the period\'s start', () => {
+    expect(view('custom', '2026-12-01', '2026-12-10').trend).toHaveLength(10)
+    const w = view('30')
+    expect(w.trendTitle).toBe('Leads per week')
+    expect(w.trend.map((t) => t.label)).toEqual(['11 Nov', '16 Nov', '23 Nov', '30 Nov', '7 Dec'])
+  })
+  it('beyond 14 weeks: months', () => {
+    const m = view('custom', '2026-06-01', '2026-12-10')
+    expect(m.trendTitle).toBe('Leads per month')
+    expect(m.trend.map((t) => t.label)).toEqual(['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
   })
 })
 
