@@ -229,7 +229,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
   const ext = (a: Agg) => Object.assign(a, {
-    spd: a.sp / P, acos: a.rev ? a.sp / a.rev : 0, cplS: a.paid ? (a.sp * 1.08) / a.paid : 0,
+    // The two spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
+    // showroom's own sheet shows them; ROAS, Ad cost % and CPA keep the spend without it.
+    spT: a.sp * 1.08, spd: (a.sp * 1.08) / P, acos: a.rev ? a.sp / a.rev : 0, cplS: a.paid ? (a.sp * 1.08) / a.paid : 0,
     vr: a.n ? a.show / a.n : 0, cv: a.show ? (a.wonInq ?? a.won) / a.show : 0, aov: a.won ? a.rev / a.won : 0,
   })
   // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
@@ -247,8 +249,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ext(A); ext(B)
     KS = [
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
-      ['sp', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend from the connected accounts'],
-      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend ÷ days in the period'],
+      ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
+      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
       ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, '(Lead funnel + branding spend) × 1.08 ÷ paid leads'],
       ['show', 'Visits', int, 1, 0, 'Rows the sales file marks as visited'],
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
@@ -289,8 +291,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ? int(X.n) + ' = the sheet’s PM over the period (the private messages the ads started, from Meta’s export). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
-    work.sp = rm2(X.sp) + ' over ' + int(P) + ' days, without SST'
-    work.spd = rm2(X.sp) + ' ÷ ' + int(P) + ' days = ' + rm2(X.spd ?? 0)
+    work.spT = rm2(X.sp) + ' × 1.08 = ' + rm2(X.spT ?? 0) + ' over ' + int(P) + ' days'
+    work.spd = rm2(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rm2(X.spd ?? 0)
     work.cplS = rm2(X.sp) + ' × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (the sheet’s PM) = ' : ' paid inquiries = ') + rm2(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)

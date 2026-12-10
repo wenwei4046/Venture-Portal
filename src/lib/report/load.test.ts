@@ -219,3 +219,14 @@ describe('a sheet whose PM is 0 for the whole period has not been filled', () =>
     expect(v.kpis.find((x) => x.key === 'n')?.value).toBe('2')
   })
 })
+
+describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧")', () => {
+  it('Total ad spend and Avg daily with SST; the hover shows the working', () => {
+    const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('spT').value).toBe('RM 54')
+    expect(k('spT').help).toContain('× 1.08 = RM 54.00')
+    expect(k('spd').help).toContain('÷ 10 days = RM 5.40')
+  })
+})
