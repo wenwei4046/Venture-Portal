@@ -107,6 +107,21 @@ export interface ReportLead {
 }
 
 /** One day of ad spend on one platform for one branch (and brand, where the account names one). */
+/**
+ * Our replies made on an office day, summed (the CRM Insight's Avg. reply — 2026-12-10, the owner: "B 改成和 CRM 一样"):
+ * every customer message → our next reply that was not automatic, old customers' included. `m` = the waits in minutes,
+ * summed, over `n` replies; the report's Avg reply is Σm ÷ Σn of the ones its view reads.
+ */
+export interface ReportReply {
+  d: number
+  b: string
+  p: PlatformId
+  /** Who replied. */
+  agent: string
+  n: number
+  m: number
+}
+
 export interface ReportSpend {
   d: number
   b: string
@@ -177,6 +192,8 @@ export interface ReportData {
   earliest: string
   leads: ReportLead[]
   spend: ReportSpend[]
+  /** Optional: data read before replies were sent has none, and the Avg reply falls back to each lead's first reply. */
+  replies?: ReportReply[]
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>

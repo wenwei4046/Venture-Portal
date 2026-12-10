@@ -201,7 +201,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
             <div style={css("display:flex;flex-direction:column;gap:5px;")}>
               <div style={css("display:flex;justify-content:space-between;gap:10px;font-size:13px;")}>
                 <span style={css("font-weight:600;")}>{f.label}</span>
-                <span style={css("font-variant-numeric:tabular-nums;")}><b>{f.value}</b> <span style={css("color:var(--color-neutral-700);font-size:12px;")}>{f.step}</span></span>
+                <span style={css("font-variant-numeric:tabular-nums;")}><b>{f.value}</b></span>
               </div>
               <div style={css("height:14px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}>
                 <div style={css(`height:100%;border-radius:999px;width:${f.w};background:${f.c};`)}></div>
@@ -229,7 +229,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("padding:8px;font-weight:600;")}>CPL</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Not replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Cust. replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Appt</th>
               <th style={css("padding:8px;font-weight:600;")}>Won</th>
@@ -343,10 +343,10 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
           <span style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.slaText}</span>
         </div>
         {V.speed.map((r, i_r) => (<Fragment key={i_r}>
-          <div style={css("display:grid;grid-template-columns:96px 1fr 64px;gap:10px;align-items:center;font-size:13px;")}>
+          <div style={css("display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13px;")}>
             <span>{r.label}</span>
             <div style={css("height:12px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}><div style={css(`height:100%;border-radius:999px;width:${r.w};background:${r.c};`)}></div></div>
-            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;")}>{r.v}</span>
+            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;")}>{r.v}</span>
           </div>
         </Fragment>))}
       </div>
@@ -423,7 +423,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("padding:8px;font-weight:600;")}>Spend</th>
               <th style={css("padding:8px;font-weight:600;")}>CPL</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Cust. replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Appt</th>
               <th style={css("padding:8px;font-weight:600;")}>Won</th>
@@ -609,7 +609,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("text-align:left;padding:8px;font-weight:600;")}>Branch</th>
               <th style={css("padding:8px;font-weight:600;")}>Leads</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Visits</th>
               <th style={css("padding:8px;font-weight:600;")}>Orders</th>
               <th style={css("padding:8px;font-weight:600;")}>Conv.</th>
