@@ -32,7 +32,7 @@ export interface SyncResult { added: number; updated: number; unchanged: number;
 /**
  * Sync now / Save & sync: the showroom's Google Sheet (shared by link) is downloaded here, read (gsheet.ts, sales-sheet.ts),
  * and kept by `report_sheet_save` in one call — each row becomes, or updates, a Lead View showroom visit, with the
- * checks of Lead View's own writer (Lead View · Edit, the outlets the person may write). Every 15 minutes
+ * checks of Lead View's own writer (Lead View · Edit, the outlets the person may write). Every 5 minutes
  * /api/report-sync does the same without a person.
  */
 export async function syncSalesSheet(branchId: string, link: string, outlets: { id: string; name: string }[]): Promise<ReportOutcome<SyncResult>> {

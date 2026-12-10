@@ -5,7 +5,7 @@ import { outboxSecret } from '@/lib/push/outbox'
 import { readSheet, sheetRowsPayload } from './gsheet'
 
 /**
- * Every 15 minutes (vercel.json, 2026-12-10 — the owner: "要，加自动同步"): each Google Sheet branch's sheet is read from
+ * Every 5 minutes (vercel.json, 2026-12-10 — the owner: "要，加自动同步", then "改成 5 分钟"): each Google Sheet branch's sheet is read from
  * its link and kept by `report_sheet_save`, as Sync now does for a person. No session and NO service role: the calls go
  * with the publishable key and prove themselves with the push outbox's secret (made from VAPID_PRIVATE_KEY; the
  * database holds only its sha256 — push_outbox_ok), so nothing new is set on Vercel.
