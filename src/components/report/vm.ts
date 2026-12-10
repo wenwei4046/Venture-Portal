@@ -139,7 +139,7 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
     impBd: li && (li.issues || !li.when || li.error) ? 'var(--sun)' : 'var(--color-accent-2-300)',
     sheetName: li?.sheet ?? '',
     impWhen: li ? whenText(li.when, D.today) : '',
-    impSub: li ? '"' + li.sheet + '" · syncs every 15 min · last sync ' + (li.when ? whenText(li.when, D.today) : 'never') : '',
+    impSub: li ? '"' + li.sheet + '" · syncs every 5 min · last sync ' + (li.when ? whenText(li.when, D.today) : 'never') : '',
     impNote: li ? (li.error ? 'Last sync failed: ' + li.error : li.when ? 'Last sync ' + whenText(li.when, D.today) + ' · ' + int(li.rows) + ' rows' + (li.issues ? ' · ' + li.issues + ' rows need attention' : '') : 'Not synced yet') : '',
     impStats: { rows: int(li?.rows ?? 0), matched: int(li?.matched ?? 0), walk: int(li?.walk ?? 0), issues: int(li?.issues ?? 0) },
     impRows: (li?.sample ?? []).map((r) => ({ ...r, date: /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? dstr(dayMs(r.date)) : r.date, mBg: TONE[r.tone].bg, mFg: TONE[r.tone].fg })),

@@ -5,7 +5,7 @@
 // page (lib/report/engine.ts, the prototype's renderVals); this file keeps the prototype's state and its handlers.
 //
 // What differs from the prototype, on purpose (each told to the user):
-//  - a showroom's Google Sheet (shared by link) is read every 15 minutes (/api/report-sync) and on Sync now / Save & sync;
+//  - a showroom's Google Sheet (shared by link) is read every 5 minutes (/api/report-sync) and on Sync now / Save & sync;
 //  - the custom calendar runs from the first day any source has data to today, From never after To;
 //  - the login is the portal's own account (no demo role chips).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

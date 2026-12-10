@@ -10,7 +10,7 @@ export const maxDuration = 60
 const headers = { 'Cache-Control': 'no-store' }
 
 /**
- * Every 15 minutes (vercel.json, 2026-12-10): the showrooms' Google Sheets into the Sales & Marketing Report (Lead View's
+ * Every 5 minutes (vercel.json, 2026-12-10; was 15 — the owner: "改成 5 分钟"): the showrooms' Google Sheets into the Sales & Marketing Report (Lead View's
  * showroom visits) — lib/report/sheet-cron.ts. Same caller as /api/push-flush: Vercel Cron with CRON_SECRET, nobody else.
  */
 export async function GET(request: Request) {
