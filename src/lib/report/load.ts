@@ -15,6 +15,7 @@
 //               that lists the account; a brand when the account's name starts with one of the branch's brands.
 
 import { daysBetween, officeDayOf } from './engine'
+import { sheetAccount } from './spend-merge'
 import type {
   PendingBranch, PlatformId, PortalKind, ReportBranch, ReportData, ReportLead, ReportReply, ReportSpend, ReportViewer,
   ScreenId, SheetImport, StatusId, BranchType,
@@ -224,7 +225,8 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   const spend: ReportSpend[] = []
   for (const s of raw.spend) {
     for (const b of raw.branches) {
-      if (!b.adAccounts.includes(s.a)) continue
+      // A showroom sheet's branding (live-spend.ts) is kept under its branch: sheet:<branch>.
+      if (!b.adAccounts.includes(s.a) && s.a !== sheetAccount(b.id)) continue
       spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands) })
     }
   }

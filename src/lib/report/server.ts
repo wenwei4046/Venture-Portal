@@ -33,6 +33,7 @@ export async function readReport(who: { name: string; title: string }): Promise<
   const raw = data as RawReport
   // Ad spend as Meta has it now (2026-12-10, the owner: the CRM's way, read when the report opens) for the accounts of the
   // branches the database let this person read; what Meta does not answer in time keeps the database's figures.
-  raw.spend = await liveSpend(raw.spend, raw.branches.flatMap((b) => b.adAccounts ?? []), from, officeToday())
+  // A showroom's branding comes from its own sheet, kept as 'sheet:<branch>' rows (toReportData puts them on the branch).
+  raw.spend = await liveSpend(raw.spend, raw.branches, from, officeToday())
   return { ok: true, data: toReportData(raw, Date.now()), viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }) }
 }

@@ -1,8 +1,22 @@
+import { dayOf } from './sales-sheet'
+
 /** One account's ad spend on one day, as `report_read` gives it. */
 export type SpendRow = { a: string; day: string; amt: number }
 
+/** One account's day from Meta: what counts (`amt`, PNG left out) and, of it, the branding campaigns' share (`ba`). */
+export type MetaDay = SpendRow & { ba: number }
+
 /** What Meta gave for one account over [since, until]; `rows: null` = not read in time, or refused. */
-export interface SpendRead { a: string; since: string; until: string; rows: SpendRow[] | null }
+export interface SpendRead { a: string; since: string; until: string; rows: MetaDay[] | null }
+
+/**
+ * A showroom's branding spend a day, as its own Google Sheet keeps it (the owner, 2026-12-10: "branding的 你能就直接抓
+ * sheet里面的数字", then "A，只读 Branding"); `days: null` = the sheet was not read.
+ */
+export interface SheetBranding { branch: string; accounts: string[]; days: { day: string; amt: number }[] | null }
+
+/** The account a branch's sheet branding is kept under in the report's spend rows. */
+export const sheetAccount = (branch: string) => `sheet:${branch}`
 
 /**
  * A campaign the report leaves out of a branch's spend: one named PNG (the owner, 2026-12-10: "png 不算在内" — those
@@ -10,15 +24,23 @@ export interface SpendRead { a: string; since: string; until: string; rows: Spen
  */
 export const leftOut = (campaign: string | undefined) => /(^|[^a-z0-9])png([^a-z0-9]|$)/i.test(String(campaign ?? ''))
 
-/** Meta's campaign rows a day → the account's spend a day, the campaigns left out not counted. */
-export function daysOf(account: string, rows: { campaign_name?: string; spend?: string; date_start?: string }[]): SpendRow[] {
-  const byDay = new Map<string, number>()
+/** A branding campaign, as the showrooms' sheets count one: its name starts "[BA]". */
+export const isBrandingCampaign = (campaign: string | undefined) => /^\s*\[BA\]/i.test(String(campaign ?? ''))
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/** Meta's campaign rows a day → the account's spend a day, PNG left out, the branding campaigns' share noted. */
+export function daysOf(account: string, rows: { campaign_name?: string; spend?: string; date_start?: string }[]): MetaDay[] {
+  const byDay = new Map<string, { amt: number; ba: number }>()
   for (const r of rows) {
     const amt = Number(r.spend)
     if (typeof r.date_start !== 'string' || !Number.isFinite(amt) || amt <= 0 || leftOut(r.campaign_name)) continue
-    byDay.set(r.date_start, (byDay.get(r.date_start) ?? 0) + amt)
+    const d = byDay.get(r.date_start) ?? { amt: 0, ba: 0 }
+    d.amt += amt
+    if (isBrandingCampaign(r.campaign_name)) d.ba += amt
+    byDay.set(r.date_start, d)
   }
-  return [...byDay].map(([day, amt]) => ({ a: account, day, amt: Math.round(amt * 100) / 100 }))
+  return [...byDay].map(([day, v]) => ({ a: account, day, amt: cents(v.amt), ba: cents(v.ba) }))
 }
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
@@ -33,9 +55,42 @@ export function spendRanges(from: string, today: string): { kind: 'recent' | 'ol
   return [{ kind: 'old', since: from, until: addDays(cut, -1) }, { kind: 'recent', since: cut, until: today }]
 }
 
-/** The database's rows, with each account's read stretch replaced by Meta's days (a day Meta has no spend for is 0). */
-export function mergeSpend(dbRows: SpendRow[], reads: SpendRead[]): SpendRow[] {
+/**
+ * The report's spend rows:
+ *  - the database's, for every account and day Meta did not answer in time;
+ *  - Meta's, for the rest — less the "[BA]" campaigns of an account whose branch's sheet gave its branding;
+ *  - each sheet's branding a day, under `sheet:<branch>`, on a day all the branch's accounts were read from Meta (on a day
+ *    one was not, the database's figure already holds the [BA] campaigns, and the sheet's is not added on top).
+ */
+export function combineSpend(dbRows: SpendRow[], reads: SpendRead[], sheets: SheetBranding[], from: string): SpendRow[] {
   const done = reads.filter((r) => r.rows != null)
-  const covered = (s: SpendRow) => done.some((r) => r.a === s.a && s.day >= r.since && s.day <= r.until)
-  return dbRows.filter((s) => !covered(s)).concat(done.flatMap((r) => r.rows ?? []))
+  const read = (a: string, day: string) => done.some((r) => r.a === a && day >= r.since && day <= r.until)
+  const fromSheet = new Set(sheets.filter((s) => s.days != null).flatMap((s) => s.accounts))
+  const meta = done.flatMap((r) => (r.rows ?? []).map((d) => ({ a: d.a, day: d.day, amt: cents(fromSheet.has(d.a) ? d.amt - d.ba : d.amt) })))
+  const sheet = sheets.flatMap((s) => (s.days ?? [])
+    .filter((d) => d.day >= from && d.amt > 0 && s.accounts.every((a) => read(a, d.day)))
+    .map((d) => ({ a: sheetAccount(s.branch), day: d.day, amt: cents(d.amt) })))
+  return dbRows.filter((s) => !read(s.a, s.day)).concat(meta.filter((d) => d.amt > 0), sheet)
+}
+
+/**
+ * A showroom sheet's tab with a Date column and a "Branding Ad Spend" column (the outlets' "Performance Tracker" tab)
+ * → its branding a day; null when the grid has no such columns. "RM1,234.50" reads 1234.5; a blank reads nothing.
+ */
+export function brandingDays(grid: unknown[][]): { day: string; amt: number }[] | null {
+  const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+  for (let h = 0; h < Math.min(grid.length, 10); h++) {
+    const cells = grid[h].map(clean)
+    const at = cells.findIndex((c) => c.includes('branding') && c.includes('spend'))
+    const date = cells.findIndex((c) => c === 'date')
+    if (at < 0 || date < 0) continue
+    const out: { day: string; amt: number }[] = []
+    for (const r of grid.slice(h + 1)) {
+      const day = dayOf(r[date])
+      const amt = Number(String(r[at] ?? '').replace(/[^0-9.-]/g, ''))
+      if (day && String(r[at] ?? '').trim() !== '' && Number.isFinite(amt)) out.push({ day, amt })
+    }
+    return out
+  }
+  return null
 }
