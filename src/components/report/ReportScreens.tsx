@@ -201,7 +201,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
             <div style={css("display:flex;flex-direction:column;gap:5px;")}>
               <div style={css("display:flex;justify-content:space-between;gap:10px;font-size:13px;")}>
                 <span style={css("font-weight:600;")}>{f.label}</span>
-                <span style={css("font-variant-numeric:tabular-nums;")}><b>{f.value}</b> <span style={css("color:var(--color-neutral-700);font-size:12px;")}>{f.step}</span></span>
+                <span style={css("font-variant-numeric:tabular-nums;")}><b>{f.value}</b></span>
               </div>
               <div style={css("height:14px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}>
                 <div style={css(`height:100%;border-radius:999px;width:${f.w};background:${f.c};`)}></div>

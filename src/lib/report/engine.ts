@@ -296,7 +296,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const F: [string, number, string][] = isLG
     ? [['Chats', A.n, 'var(--color-accent)'], ['We replied', A.rep, 'var(--color-accent-500)'], ['Phone captured', A.phc, 'var(--color-accent-2-400)'], ['Appointment', A.ap, 'var(--sun)'], ['Showed up', A.show, 'var(--b4)'], ['Won at showroom', A.won, 'var(--b5)']]
     : [['Inquiries', A.n, 'var(--color-accent)'], ['We replied', A.rep, 'var(--color-accent-500)'], ['Customer replied', A.cr, 'var(--color-accent-2-400)'], ['Appointment', A.ap, 'var(--sun)'], ['Showed up', A.show, 'var(--b4)'], ['Won', A.won, 'var(--b5)']]
-  const funnel = F.map(([label, v, c], i) => ({ label, value: int(v), c, w: (A.n ? (v / A.n) * 100 : 0) + '%', step: i ? pct(F[i - 1][1] ? v / F[i - 1][1] : 0) : '' }))
+  const funnel = F.map(([label, v, c]) => ({ label, value: int(v), c, w: (A.n ? (v / A.n) * 100 : 0) + '%' }))
 
   const recentWait = (b: string) => D.leads.filter((l) => l.b === b && !l.rep && NOW - l.t < 36 * 3600000).length
   const brAgg = (b: string) => {
