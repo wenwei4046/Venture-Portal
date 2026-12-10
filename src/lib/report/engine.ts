@@ -234,7 +234,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     // 算出"): Total sales and Total ad spend as shown.
     spT: a.sp * 1.08, spd: (a.sp * 1.08) / P, acos: a.rev ? (a.sp * 1.08) / a.rev : 0,
     roas: a.sp ? a.rev / (a.sp * 1.08) : 0, cpa: a.won ? (a.sp * 1.08) / a.won : 0, cplS: a.paid ? (a.spF * 1.08) / a.paid : 0,
-    vr: a.n ? a.show / a.n : 0, cv: a.show ? (a.wonInq ?? a.won) / a.show : 0, aov: a.won ? a.rev / a.won : 0,
+    vr: a.n ? a.show / a.n : 0, cv: a.show ? a.won / a.show : 0, aov: a.won ? a.rev / a.won : 0,
   })
   // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
   // Lead View receives Instagram messages (the owner, 2026-12-10: "那先照着sheet", "等ig 串好了再改").
@@ -247,6 +247,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const pmA = isShow ? pmOf(lo, hi) : null, pmB = isShow ? pmOf(plo, phi) : null
   if (pmA != null) { A.n = pmA; A.paid = pmA }
   if (pmB != null) { B.n = pmB; B.paid = pmB }
+  // A showroom's visits by the day they visited, as its sheet counts them (2026-12-10, the owner: Conversion "改成跟 Sheet
+  // 一样" — the period's orders ÷ the period's visits): a customer who asked in November and came in December is December's.
+  const visitsIn = (a: number, b: number) => D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= a && (l.vd ?? l.d) <= b).length
+  if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
   if (isShow) {
     ext(A); ext(B)
     KS = [
@@ -254,10 +258,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
       ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
       ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, 'Lead funnel ad spend × 1.08 ÷ inquiries (branding left out, as the sheet)'],
-      ['show', 'Visits', int, 1, 0, 'Rows the sales file marks as visited'],
+      ['show', 'Visits', int, 1, 0, 'Customers who came to the showroom in the period, by the day they came'],
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
       ['won', 'Orders', int, 1, 0, 'Order count'],
-      ['cv', 'Conversion rate', pct, 1, 1, 'Orders ÷ visits'],
+      ['cv', 'Conversion rate', pct, 1, 1, 'The period’s orders ÷ the period’s visits, as the sheet works it'],
       ['rev', 'Total sales', rmK, 1, 0, 'From the showroom’s Google Sheet'],
       ['roas', 'ROAS', xx, 1, 0, 'Total sales ÷ Total ad spend (with 8% SST)'],
       ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
@@ -287,9 +291,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const chats = cur.filter((l) => isInq(l) && lv(l)).length
     const others = cur.filter((l) => isInq(l) && !lv(l)).length
     const fbOnly = cur.filter((l) => !isInq(l)).length
-    const shownFb = cur.filter((l) => l.show && (l.p === 'fb' || l.p === 'ig')).length
+    const shownFb = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && (l.p === 'fb' || l.p === 'ig')).length
     const X = A as Agg & Record<string, number>
-    const cvWon = X.wonInq ?? X.won
     work.n = pmA != null
       ? int(X.n) + ' = the sheet’s PM over the period (the private messages the ads started, from Meta’s export). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
@@ -299,7 +302,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (the sheet’s PM) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
-    work.cv = int(cvWon) + ' orders from the period’s inquiries ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
+    work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
     work.rev = rmW(X.rev) + ' from ' + int(X.won) + ' orders'
     work.roas = rmW(X.rev) + ' ÷ ' + rmW(X.spT ?? 0) + ' = ' + xx(X.roas)
     work.acos = rmW(X.spT ?? 0) + ' ÷ ' + rmW(X.rev) + ' = ' + pct(X.acos ?? 0)

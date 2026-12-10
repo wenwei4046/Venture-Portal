@@ -110,6 +110,8 @@ export interface ReportLead {
    * (Messenger rarely gives a phone), so it counts as a visit and an order but not as an inquiry a second time.
    */
   inq?: false
+  /** Showrooms: the office day it visited, as days before today (the sheet's Visit date, or when the chat's customer came). */
+  vd?: number
 }
 
 /** Whether a lead counts as an inquiry (see ReportLead.inq). */

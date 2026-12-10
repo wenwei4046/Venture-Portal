@@ -255,3 +255,20 @@ describe('a showroom’s ROAS, Ad cost % and CPA from the cards’ own figures (
     expect(k('cpa').help).toContain('RM 54.00 ÷ 1 orders = RM 54.00')
   })
 })
+
+describe('a showroom’s Conversion as its sheet works it (2026-12-10, the owner: "改成跟 Sheet 一样")', () => {
+  it('the period’s orders ÷ the period’s visits, a visit by the day the customer came', () => {
+    // A chat from November whose customer came and bought in December: December's visit and order.
+    const old = { ...RAW.lv[0], id: 'l0', createdAt: '2026-11-20T02:00:00Z' }
+    const R: RawReport = {
+      ...RAW, lv: [...RAW.lv, old],
+      visits: [...RAW.visits, { ...RAW.visits[0], id: 'v0', contactId: 'l0', visitOn: '2026-12-05', purchaseOn: '2026-12-05', sales: 1000, orderNo: 'SO0' }],
+    }
+    const v = buildView(toReportData(R, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('show').value).toBe('3')
+    expect(k('won').value).toBe('2')
+    expect(k('cv').help).toContain('2 orders ÷ 3 visits')
+  })
+})
