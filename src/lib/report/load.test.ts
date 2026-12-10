@@ -243,3 +243,15 @@ describe('a showroom’s CPL counts Lead funnel spend only (2026-12-10, the owne
     expect(k('cplS').help).toContain('Lead funnel RM 50.00 (RM 60.00 less branding RM 10.00) × 1.08 ÷ 4')
   })
 })
+
+describe('a showroom’s ROAS, Ad cost % and CPA from the cards’ own figures (2026-12-10, the owner: "直接用数据算出")', () => {
+  it('Total sales and Total ad spend with SST, as shown', () => {
+    const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    // RM 3,000 sales, RM 50 spend → RM 54 with SST, 1 order
+    expect(k('roas').help).toContain('RM 3,000.00 ÷ RM 54.00')
+    expect(k('acos').help).toContain('RM 54.00 ÷ RM 3,000.00 = 1.8%')
+    expect(k('cpa').help).toContain('RM 54.00 ÷ 1 orders = RM 54.00')
+  })
+})
