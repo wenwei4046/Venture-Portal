@@ -19,7 +19,7 @@ import DealPageSteps from '@/components/treasury/DealPageSteps'
 import TermsRequestNotice from '@/components/treasury/TermsRequestNotice'
 import { FullAudit, FullCard, FullFact, FullPanelRow, FullRow, FullTrail, fullDay, fullStyles as s } from '@/components/finv/FullParts'
 import ReturnLink from '@/components/layout/ReturnLink'
-import { dealReturn } from '@/lib/deal-return'
+import { dealReturn, settleOf } from '@/lib/deal-return'
 import { loadLoanPage } from './_lib/loan-page'
 
 // A loan's full page (2026-10-15, the Finance revamp v2 — D06 of
@@ -37,7 +37,7 @@ import { loadLoanPage } from './_lib/loan-page'
 interface Props {
   params: Promise<{ id: string }>
   /** print=1 — the list's Print schedule: the sheet opens straight away. */
-  searchParams?: Promise<{ print?: string; from?: string; month?: string }>
+  searchParams?: Promise<{ print?: string; from?: string; month?: string; settle_p?: string; settle_i?: string }>
 }
 
 const f2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -203,7 +203,7 @@ export default async function LoanDetailPage({ params, searchParams }: Props) {
 
           {can.recordRepayment ? (
             <FullCard n={++n} title="Record repayment">
-              <RepaymentForm loanId={loan.id} outstanding={loan.outstanding} />
+              <RepaymentForm loanId={loan.id} outstanding={loan.outstanding} settle={settleOf(sp)} />
             </FullCard>
           ) : null}
 

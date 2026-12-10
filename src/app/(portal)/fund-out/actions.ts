@@ -547,6 +547,25 @@ export async function recordRepaymentFromSheet(formData: FormData): Promise<{ ok
   }
 }
 
+/**
+ * Settle all on a loan's page (2026-12-10 — the user: "interest principal自动分好"): its Record repayment records the
+ * interest and the principal together — the same parts the receive form records (recordReceivedParts: interest
+ * first, the principal last), answered in words so the form says why when refused.
+ */
+export async function recordLoanRepaymentParts(formData: FormData): Promise<{ ok: true } | { ok: false; reason: string }> {
+  await requireActionOn('/fund-out', 'treasury', 'create')
+  try {
+    const loanId = await recordReceivedParts(formData)
+    revalidatePath(`/fund-out/${loanId}`)
+    revalidatePath('/repayment-schedule')
+    return { ok: true }
+  } catch (err) {
+    const digest = (err as { digest?: string })?.digest
+    if ((typeof digest === 'string' && digest.startsWith('NEXT_REDIRECT')) || (err instanceof Error && err.message.includes('NEXT_REDIRECT'))) throw err
+    return { ok: false, reason: err instanceof Error ? err.message : 'The repayment was not recorded. Try again.' }
+  }
+}
+
 /** A received repayment's parts, each its own record — interest and penalty first, the principal last. */
 async function recordReceivedParts(formData: FormData): Promise<string> {
   const loanId = (formData.get('loan_id') as string) ?? ''

@@ -6,6 +6,7 @@ import dayjs from 'dayjs'
 import { formatMoneyBare } from '@/lib/utils'
 import { StatCard, StatCards } from '@/components/sheet/StatCard'
 import { figuresOf, type CoDeal, type Company, type Figures, type Part, type PartKey, type SideKey } from '@/lib/schedule-by-company'
+import { settleHref } from '@/lib/deal-return'
 import s from './by-company.module.css'
 
 // We collect and We pay as one table, a row a company (2026-11-13, the mockup approved: "照这个做"); ▸ opens its deals,
@@ -387,9 +388,18 @@ export default function ByCompany({
         {cols.map((c) => cells(c, c.deal(d), (p) => c.parts?.deal(d, p) ?? null))}
         <td className="text-right whitespace-nowrap">
           {canRecord && !d.pending && d.open >= EPS && d.href ? (
-            <Link href={`${d.href}${c1 ? '#repayment-form' : '#repay_principal'}`} className="sch-row-btn border-0">
-              {c1 ? 'Record receipt' : 'Record payment'}
-            </Link>
+            <>
+              <Link
+                href={settleHref(d.href, d.side, d.parts.open.p, d.parts.open.i)}
+                className="sch-row-btn border-0"
+                title={`Settle all still to settle — principal ${formatMoneyBare(d.parts.open.p)} + interest ${formatMoneyBare(d.parts.open.i)}`}
+              >
+                Settle all
+              </Link>
+              <Link href={`${d.href}${c1 ? '#repayment-form' : '#repay_principal'}`} className="sch-row-btn border-0">
+                {c1 ? 'Record receipt' : 'Record payment'}
+              </Link>
+            </>
           ) : null}
         </td>
       </tr>
