@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { brandingDays, combineSpend, daysOf, leftOut, spendRanges } from './spend-merge'
+
+const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
+  combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
+
+describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM reads it)', () => {
+  it('asks two stretches: the last three days (kept 10 min) and every day before them', () => {
+    expect(spendRanges('2025-11-05', '2026-12-10')).toEqual([
+      { kind: 'old', since: '2025-11-05', until: '2026-12-07' },
+      { kind: 'recent', since: '2026-12-08', until: '2026-12-10' },
+    ])
+    expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-09', until: '2026-12-10' }])
+  })
+
+  it('puts Meta’s days in place of the database’s for each stretch it answered, and keeps the rest', () => {
+    const db = [
+      { a: 'DC', day: '2026-12-09', amt: 107.02 },
+      { a: 'DC', day: '2026-12-10', amt: 0.19 }, // Lead View's copy, read early this morning
+      { a: 'DC', day: '2026-12-01', amt: 114.07 },
+      { a: 'IR', day: '2026-12-10', amt: 5 },
+    ]
+    const out = mergeSpend(db, [
+      { a: 'DC', since: '2026-12-08', until: '2026-12-10', rows: [{ a: 'DC', day: '2026-12-09', amt: 107.02 }, { a: 'DC', day: '2026-12-10', amt: 81.2 }] },
+      { a: 'DC', since: '2025-11-05', until: '2026-12-07', rows: null }, // not back in time: the database's days stand
+      { a: 'IR', since: '2026-12-08', until: '2026-12-10', rows: null }, // refused
+    ])
+    const sum = (a: string) => Math.round(out.filter((r) => r.a === a).reduce((s, r) => s + r.amt, 0) * 100) / 100
+    expect(sum('DC')).toBe(302.29)
+    expect(out).toContainEqual({ a: 'DC', day: '2026-12-10', amt: 81.2 })
+    expect(out).not.toContainEqual({ a: 'DC', day: '2026-12-10', amt: 0.19 })
+    expect(sum('IR')).toBe(5)
+  })
+
+  it('a day Meta has no spend for is gone, not left at the database’s old figure', () => {
+    const out = mergeSpend([{ a: 'DC', day: '2026-12-10', amt: 9 }], [{ a: 'DC', since: '2026-12-08', until: '2026-12-10', rows: [] }])
+    expect(out).toEqual([])
+  })
+})
+
+describe('PNG campaigns are not counted (2026-12-10, the owner: "png 不算在内")', () => {
+  it('leaves out a campaign named PNG, nothing else', () => {
+    expect(leftOut('[CT] BA_Sofa (Broad) PNG CHI')).toBe(true)
+    expect(leftOut('PNG - Video')).toBe(true)
+    expect(leftOut('[BA] Traffic_IG Post')).toBe(false)
+    expect(leftOut('[CT] EGM_Sofa - VID (Broad)')).toBe(false)
+    expect(leftOut('Springboard')).toBe(false)
+  })
+
+  it('adds up the rest a day', () => {
+    const rows = [
+      { campaign_name: '[CT] EGM_Sofa (Broad)', spend: '100', date_start: '2026-12-01' },
+      { campaign_name: '[BA] Traffic_IG Post', spend: '20.50', date_start: '2026-12-01' },
+      { campaign_name: '[CT] BA_Sofa (Broad) PNG CHI', spend: '40', date_start: '2026-12-01' },
+      { campaign_name: '[CT] BA_Sofa (Broad) PNG ENG', spend: '30', date_start: '2026-12-02' },
+    ]
+    expect(daysOf('A', rows)).toEqual([{ a: 'A', day: '2026-12-01', amt: 120.5, ba: 20.5 }])
+  })
+})
+
+describe('a showroom’s branding comes from its own sheet (2026-12-10, the owner: "A，只读 Branding")', () => {
+  const grid = [
+    ['', 'Lead Tracker'],
+    ['Date', 'Taxed Ad Spend', 'Lead Funnel\n Ad Spend', 'Branding\n Ad Spend', '8% SST'],
+    ['01/12/2026', 'RM1,146.50', 'RM1,007.95', 'RM53.62', 'RM84.93'],
+    ['02/12/2026', '', '', 'RM58.72', ''],
+    ['03/12/2026', '', '', '', ''],
+  ]
+
+  it('reads the Branding Ad Spend column a day; a blank day is nothing', () => {
+    expect(brandingDays(grid)).toEqual([{ day: '2026-12-01', amt: 53.62 }, { day: '2026-12-02', amt: 58.72 }])
+    expect(brandingDays([['Date', 'Name', 'Phone']])).toBeNull()
+  })
+
+  const reads = [{ a: 'A1', since: '2026-12-01', until: '2026-12-02', rows: [
+    { a: 'A1', day: '2026-12-01', amt: 1061.57, ba: 53.62 },
+    { a: 'A1', day: '2026-12-02', amt: 1000, ba: 58.72 },
+  ] }]
+
+  it('takes the sheet’s branding and leaves the [BA] campaigns out of Meta’s: nothing counted twice', () => {
+    const out = combineSpend([], reads, [{ branch: 'PJ', accounts: ['A1'], days: [{ day: '2026-12-01', amt: 50 }, { day: '2026-12-02', amt: 60 }] }], '2026-12-01')
+    expect(out).toEqual([
+      { a: 'A1', day: '2026-12-01', amt: 1007.95 },
+      { a: 'A1', day: '2026-12-02', amt: 941.28 },
+      { a: 'sheet:PJ', day: '2026-12-01', amt: 50 },
+      { a: 'sheet:PJ', day: '2026-12-02', amt: 60 },
+    ])
+  })
+
+  it('a sheet not read keeps Meta’s [BA] campaigns', () => {
+    const out = combineSpend([], reads, [{ branch: 'PJ', accounts: ['A1'], days: null }], '2026-12-01')
+    expect(out.reduce((n, r) => n + r.amt, 0)).toBeCloseTo(2061.57)
+  })
+
+  it('on a day Meta was not read, the database’s figure stands and the sheet’s is not added on top', () => {
+    const out = combineSpend([{ a: 'A1', day: '2026-12-03', amt: 900 }], reads,
+      [{ branch: 'PJ', accounts: ['A1'], days: [{ day: '2026-12-03', amt: 70 }] }], '2026-12-01')
+    expect(out.filter((r) => r.day === '2026-12-03')).toEqual([{ a: 'A1', day: '2026-12-03', amt: 900 }])
+  })
+})
