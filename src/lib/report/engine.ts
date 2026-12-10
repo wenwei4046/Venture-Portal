@@ -10,6 +10,7 @@ import {
   SLA_MINUTES,
   STATUS,
   type ReportBranch,
+  type ReportReply,
   type ReportData,
   type ReportLead,
   type ReportSpend,
@@ -77,13 +78,24 @@ export function urgency(now: number, t: number) {
   return { t: 'New · ' + lab, bg: 'var(--color-neutral-200)', fg: 'var(--color-neutral-800)' }
 }
 
+/** Σ waits ÷ Σ replies, in minutes (0 with none). */
+export function avgReply(reps: ReportReply[]): number {
+  let n = 0, m = 0
+  for (const r of reps) { n += r.n; m += r.m }
+  return n ? m / n : 0
+}
+
 export interface Agg {
   n: number; sp: number; paid: number; rep: number; un: number; cr: number; ap: number; show: number; won: number; rev: number
   cpl: number; rr: number; frt: number; sla: number; crr: number; conv: number; roas: number; cpa: number
   [k: string]: number
 }
 
-export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number): Agg {
+/**
+ * A group of leads summed. `reps`: our replies the same view reads (the CRM Insight's Avg. reply — each customer message →
+ * our next reply, in the period); without them the Avg reply is each lead's first reply (data read before replies were sent).
+ */
+export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number, reps?: ReportReply[]): Agg {
   const n = leads.length, sp = spend.reduce((s, x) => s + x.a, 0)
   let revOwn = 0, paid = 0, rep = 0, fs = 0, timed = 0, cr = 0, ap = 0, show = 0, won = 0, rev = 0, inSla = 0
   for (const l of leads) {
@@ -100,7 +112,7 @@ export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number): Agg
   }
   return {
     n, sp, paid, rep, un: n - rep, cr, ap, show, won, rev,
-    cpl: paid ? sp / paid : 0, rr: n ? rep / n : 0, frt: timed ? fs / timed : 0, sla: n ? inSla / n : 0,
+    cpl: paid ? sp / paid : 0, rr: n ? rep / n : 0, frt: reps ? avgReply(reps) : timed ? fs / timed : 0, sla: n ? inSla / n : 0,
     crr: rep ? cr / rep : 0, conv: n ? won / n : 0, roas: sp ? revOwn / sp : 0, cpa: won ? sp / won : 0,
   }
 }
@@ -175,13 +187,16 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const cur = curA.filter(inScope), curS = curSA.filter(inScope)
   const prv = D.leads.filter((l) => inW(l, plo, phi) && inScope(l)), prvS = D.spend.filter((x) => inW(x, plo, phi) && inScope(x))
   const isDue = (l: ReportLead) => (l.apDue ?? l.d > 2)
-  const lvAgg = (L: ReportLead[], S: ReportSpend[]) => {
-    const a = agg(L, S, sla)
+  const RP = D.replies
+  const repIn = (a: number, b: number, f: (r: ReportReply) => boolean) => (RP ? RP.filter((r) => inW(r, a, b) && f(r)) : undefined)
+  const lvAgg = (L: ReportLead[], S: ReportSpend[], R: ReportReply[] | undefined) => {
+    const a = agg(L, S, sla, R)
     const phc = L.filter((l) => l.phc && l.rep).length
     const due = L.filter((l) => l.ap && isDue(l)).length
     return Object.assign(a, { phc, phr: a.n ? phc / a.n : 0, apr: a.n ? a.ap / a.n : 0, cpap: a.ap ? a.sp / a.ap : 0, showr: due ? a.show / due : 0 })
   }
-  const A = isLG ? lvAgg(cur, curS) : agg(cur, curS, sla), B = isLG ? lvAgg(prv, prvS) : agg(prv, prvS, sla)
+  const curR = repIn(lo, hi, inScope), prvR = repIn(plo, phi, inScope)
+  const A = isLG ? lvAgg(cur, curS, curR) : agg(cur, curS, sla, curR), B = isLG ? lvAgg(prv, prvS, prvR) : agg(prv, prvS, sla, prvR)
   const isShowroom = (id: string) => BRX_m[id]?.type === 'Showroom'
   const byP = s.salesBy === 'purchase' && screen === 'branch' && isShowroom(bSel)
   const fixS = (X: Agg, L: ReportLead[]) => {
@@ -204,7 +219,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['sp', 'Ad spend', rm, 0, 0, 'Paid platforms only'],
     ['cpl', 'CPL', rm2, -1, 0, 'Spend ÷ paid leads'],
     ['rr', 'Response rate', pct, 1, 1, 'Leads we replied to'],
-    ['frt', 'Avg first reply', mins, -1, 0, 'Time from inquiry to our first reply'],
+    ['frt', 'Avg reply', mins, -1, 0, 'A customer\'s message to our next reply, averaged · replies made in the period · auto-replies don\'t count'],
     ['crr', 'Customer reply rate', pct, 1, 1, 'Customers who replied ÷ leads we replied to'],
     ['ap', 'Appointments', int, 1, 0, 'Showroom visits booked'],
     ['won', 'Won', int, 1, 0, 'Deals closed'],
@@ -240,7 +255,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['sp', 'Ad spend', rm, 0, 0, 'Lead View ad accounts'],
     ['cpl', 'Cost per chat', rm2, -1, 0, 'Spend ÷ paid chats'],
     ['rr', 'Response rate', pct, 1, 1, 'Chats we replied to'],
-    ['frt', 'Avg first reply', mins, -1, 0, 'Time to first reply'],
+    ['frt', 'Avg reply', mins, -1, 0, 'A customer\'s message to our next reply, averaged · replies made in the period'],
     ['phr', 'Phone captured', pct, 1, 1, 'Chats where we got a phone number'],
     ['ap', 'Appointments made', int, 1, 0, 'Visits booked for a showroom'],
     ['apr', 'Appointment rate', pct, 1, 1, 'Appointments ÷ chats'],
@@ -286,7 +301,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const recentWait = (b: string) => D.leads.filter((l) => l.b === b && !l.rep && NOW - l.t < 36 * 3600000).length
   const brAgg = (b: string) => {
     const L = curA.filter((l) => l.b === b)
-    return fixS(agg(L, curSA.filter((x) => x.b === b), sla), salesL(lo, hi, L, (l) => l.b === b))
+    return fixS(agg(L, curSA.filter((x) => x.b === b), sla, repIn(lo, hi, (r) => r.b === b && inAllowed(r))), salesL(lo, hi, L, (l) => l.b === b))
   }
   const visBR = BRX.filter((b) => allowed.includes(b.id) && !b.leadgen)
   const frtCol = (f: number) => (f > sla * 1.5 ? BAD : f > sla ? WARN : INK)
@@ -294,10 +309,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const a = brAgg(b.id)
     return Object.assign(fmtRow(a), { id: b.id, name: b.name, color: b.color, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt) })
   })
-  const tot = fmtRow(agg(curA, curSA, sla))
+  const tot = fmtRow(agg(curA, curSA, sla, repIn(lo, hi, inAllowed)))
 
   const scorecards = visBR.map((b) => {
-    const a = brAgg(b.id), pa = agg(D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id), [], sla)
+    const a = brAgg(b.id), pa = agg(D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id), [], sla, repIn(plo, phi, (r) => r.b === b.id))
     const wait = recentWait(b.id)
     const cnt = Array(12).fill(0)
     for (const l of D.leads) if (l.d < 84 && l.b === b.id) cnt[Math.floor(l.d / 7)]++
@@ -310,7 +325,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       delta: (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(0) + '%', dc: ch >= 0 ? GOOD : BAD, spark,
       hasAlert: wait > 0, alertText: wait + ' waiting',
       stats: [
-        { k: 'CPL', v: rm2(a.cpl), c: INK }, { k: 'Response', v: pct(a.rr), c: INK }, { k: '1st reply', v: mins(a.frt), c: frtCol(a.frt) },
+        { k: 'CPL', v: rm2(a.cpl), c: INK }, { k: 'Response', v: pct(a.rr), c: INK }, { k: 'Avg reply', v: mins(a.frt), c: frtCol(a.frt) },
         { k: 'Cust. reply', v: pct(a.crr), c: INK }, { k: 'Appt', v: int(a.ap), c: INK }, { k: 'Won', v: int(a.won), c: INK },
         { k: 'Revenue', v: rmK(a.rev), c: INK }, { k: 'ROAS', v: xx(a.roas), c: INK },
       ],
@@ -329,7 +344,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   })
 
   const platformRows = PLATFORMS.map((p) => {
-    const a = agg(cur.filter((l) => l.p === p.id), curS.filter((x) => x.p === p.id), sla)
+    const a = agg(cur.filter((l) => l.p === p.id), curS.filter((x) => x.p === p.id), sla, repIn(lo, hi, (r) => r.p === p.id && inScope(r)))
     return Object.assign(fmtRow(a), {
       id: p.id, name: p.name, kind: p.paid ? 'Paid' : 'Organic', share: pct(A.n ? a.n / A.n : 0), shareW: (A.n ? (a.n / A.n) * 100 : 0) + '%',
       cpl: p.paid ? rm2(a.cpl) : '—', sp: p.paid ? rm(a.sp) : '—', roas: p.paid ? xx(a.roas) : '—', _n: a.n,
@@ -363,7 +378,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   for (const l of cur) { const k = l.b + '|' + l.agent; (ag[k] || (ag[k] = [])).push(l) }
   const agentRowsRaw = Object.keys(ag).map((k) => {
     const [b, ...rest] = k.split('|'); const name = rest.join('|')
-    const a = agg(ag[k], [], sla)
+    const a = agg(ag[k], [], sla, repIn(lo, hi, (r) => r.b === b && r.agent === name && inScope(r)))
     return Object.assign(fmtRow(a), {
       key: k, vis: int(a.show), cv: pct(a.show ? a.won / a.show : 0), aov: rm(a.won ? a.rev / a.won : 0), name, ini: ini(name),
       branch: BRX_m[b]?.name ?? b, color: BRX_m[b]?.color ?? 'var(--color-neutral-500)', _r: a.rev, _n: a.n, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt),
@@ -412,7 +427,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const csNames = isLG ? Array.from(new Set([...(lv?.agents ?? []), ...cur.map((l) => l.agent)])).filter(Boolean) : []
   const csRows = csNames.map((n) => {
     const L = cur.filter((l) => l.agent === n)
-    const a = lvAgg(L, [])
+    const a = lvAgg(L, [], repIn(lo, hi, (r) => r.agent === n && inScope(r)))
     return { name: n, ini: ini(n), n: int(a.n), frt: mins(a.frt), frtC: frtCol(a.frt), phr: pct(a.phr), ap: int(a.ap), apr: pct(a.apr), showr: pct(a.showr), _a: a.ap, _n: a.n }
   }).filter((r) => r._n).sort((x, y) => y._a - x._a)
 
@@ -421,19 +436,19 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (isReport) {
     const bs = visBR.map((b) => ({ b, a: brAgg(b.id) })).filter((x) => x.a.n)
     const by = (f: (a: Agg) => number, dir: number) => bs.slice().sort((x, y) => dir * (f(y.a) - f(x.a)))[0]
-    const pl = PLATFORMS.filter((p) => p.paid).map((p) => ({ p, a: agg(curA.filter((l) => l.p === p.id), curSA.filter((x) => x.p === p.id), sla) })).filter((x) => x.a.paid)
+    const pl = PLATFORMS.filter((p) => p.paid).map((p) => ({ p, a: agg(curA.filter((l) => l.p === p.id), curSA.filter((x) => x.p === p.id), sla, repIn(lo, hi, (r) => r.p === p.id && inAllowed(r))) })).filter((x) => x.a.paid)
     const cheap = pl.slice().sort((x, y) => x.a.cpl - y.a.cpl)[0], best = pl.slice().sort((x, y) => y.a.roas - x.a.roas)[0]
     if (bs.length > 1) {
       const r1 = by((a) => a.roas, 1), f1 = by((a) => a.frt, -1), f2 = by((a) => a.frt, 1)
       highlights.push({ k: 'Highest ROAS', v: r1.b.name + ' · ' + xx(r1.a.roas), note: rmK(r1.a.rev) + ' revenue on ' + rm(r1.a.sp) + ' spend' })
-      highlights.push({ k: 'Fastest first reply', v: f1.b.name + ' · ' + mins(f1.a.frt), note: pct(f1.a.sla) + ' of leads answered within ' + sla + ' min' })
-      highlights.push({ k: 'Slowest first reply', v: f2.b.name + ' · ' + mins(f2.a.frt), note: int(f2.a.un) + ' leads never got a reply' })
+      highlights.push({ k: 'Fastest reply', v: f1.b.name + ' · ' + mins(f1.a.frt), note: pct(f1.a.sla) + ' of leads answered within ' + sla + ' min' })
+      highlights.push({ k: 'Slowest reply', v: f2.b.name + ' · ' + mins(f2.a.frt), note: int(f2.a.un) + ' leads never got a reply' })
     }
     if (cheap) highlights.push({ k: 'Lowest CPL platform', v: cheap.p.name + ' · ' + rm2(cheap.a.cpl), note: int(cheap.a.n) + ' leads' })
     if (best) highlights.push({ k: 'Best-returning platform', v: best.p.name + ' · ' + xx(best.a.roas), note: int(best.a.won) + ' deals won' })
     if (R.screens.includes('leadgen')) {
       const LL = D.leads.filter((l) => l.b === lvId && inW(l, lo, hi))
-      const la = lvAgg(LL, D.spend.filter((x) => x.b === lvId && inW(x, lo, hi)))
+      const la = lvAgg(LL, D.spend.filter((x) => x.b === lvId && inW(x, lo, hi)), repIn(lo, hi, (r) => r.b === lvId))
       highlights.push({ k: 'Lead View appointments', v: int(la.ap) + ' booked · ' + pct(la.showr) + ' showed up', note: rm2(la.cpap) + ' per appointment · ' + rmK(la.rev) + ' won at showrooms' })
     }
     if (agentRows[0] && R.screens.includes('team')) highlights.push({ k: 'Top salesperson', v: agentRows[0].name + ' (' + agentRows[0].branch + ')', note: agentRows[0].won + ' won · ' + agentRows[0].rev })
@@ -504,7 +519,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (s.selAgent && ag[s.selAgent]) {
     const L = ag[s.selAgent]
     const [b, ...rest] = s.selAgent.split('|'); const name = rest.join('|')
-    const a = agg(L, [], sla), W = L.filter((l) => l.won)
+    const a = agg(L, [], sla, repIn(lo, hi, (r) => r.b === b && r.agent === name && inScope(r))), W = L.filter((l) => l.won)
     const src = PLATFORMS.map((p) => {
       const w = W.filter((l) => l.p === p.id)
       return { name: p.name, n: L.filter((l) => l.p === p.id).length, o: w.length, s: w.reduce((t, l) => t + l.amt, 0) }

@@ -229,7 +229,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("padding:8px;font-weight:600;")}>CPL</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Not replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Cust. replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Appt</th>
               <th style={css("padding:8px;font-weight:600;")}>Won</th>
@@ -423,7 +423,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("padding:8px;font-weight:600;")}>Spend</th>
               <th style={css("padding:8px;font-weight:600;")}>CPL</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Cust. replied</th>
               <th style={css("padding:8px;font-weight:600;")}>Appt</th>
               <th style={css("padding:8px;font-weight:600;")}>Won</th>
@@ -609,7 +609,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
               <th style={css("text-align:left;padding:8px;font-weight:600;")}>Branch</th>
               <th style={css("padding:8px;font-weight:600;")}>Leads</th>
               <th style={css("padding:8px;font-weight:600;")}>Replied</th>
-              <th style={css("padding:8px;font-weight:600;")}>Avg 1st reply</th>
+              <th style={css("padding:8px;font-weight:600;")}>Avg reply</th>
               <th style={css("padding:8px;font-weight:600;")}>Visits</th>
               <th style={css("padding:8px;font-weight:600;")}>Orders</th>
               <th style={css("padding:8px;font-weight:600;")}>Conv.</th>

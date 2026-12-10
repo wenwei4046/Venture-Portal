@@ -16,7 +16,7 @@
 
 import { daysBetween, officeDayOf } from './engine'
 import type {
-  PendingBranch, PlatformId, PortalKind, ReportBranch, ReportData, ReportLead, ReportSpend, ReportViewer,
+  PendingBranch, PlatformId, PortalKind, ReportBranch, ReportData, ReportLead, ReportReply, ReportSpend, ReportViewer,
   ScreenId, SheetImport, StatusId, BranchType,
 } from './model'
 
@@ -44,6 +44,10 @@ export interface RawVisit {
   brand: string | null; source: string | null; products: string | null; status: string | null; purchaseOn: string | null
   orderNo: string | null; sales: number | null; contactId: string | null; updatedAt: string | null
 }
+/** Our replies summed by office day (report_read's `replies`): CRM by brand, Lead View by the chat's outlet. */
+export interface RawReplyDay { day: string; p: string; by: string; n: number; m: number }
+export interface RawReplyCrm extends RawReplyDay { brand: string | null }
+export interface RawReplyLv extends RawReplyDay { outletId: string | null }
 export interface RawReport {
   scope: RawScope
   branches: RawBranch[]
@@ -54,6 +58,7 @@ export interface RawReport {
   crm: RawCrm[]
   lv: RawLv[]
   visits: RawVisit[]
+  replies?: { crm: RawReplyCrm[]; lv: RawReplyLv[] }
   pending: { erp: string; staff: string[]; detected: string }[]
   myTitle?: string | null
   earliest: string | null
@@ -202,6 +207,20 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     })
   }
 
+  // Our replies, on the branch each chat is read under: a CRM brand's branch; Lead View's, and its outlet's showroom too.
+  const plat = (p: string): PlatformId => (p === 'ig' ? 'ig' : p === 'wa' ? 'wa' : 'fb')
+  const replies: ReportReply[] = []
+  for (const r of raw.replies?.crm ?? []) {
+    const b = r.brand ? crmBranch.get(r.brand) : undefined
+    if (b) replies.push({ d: daysBetween(today, r.day), b, p: plat(r.p), agent: r.by, n: Number(r.n), m: Number(r.m) })
+  }
+  for (const r of raw.replies?.lv ?? []) {
+    const x = { d: daysBetween(today, r.day), p: plat(r.p), agent: r.by, n: Number(r.n), m: Number(r.m) }
+    if (lvBranch) replies.push({ ...x, b: lvBranch })
+    const showroom = r.outletId ? showroomOfOutlet.get(r.outletId) : undefined
+    if (showroom) replies.push({ ...x, b: showroom })
+  }
+
   const spend: ReportSpend[] = []
   for (const s of raw.spend) {
     for (const b of raw.branches) {
@@ -256,7 +275,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
 
   return {
     now, today, earliest: raw.earliest && raw.earliest < today ? raw.earliest : today,
-    leads, spend, branches, pending, imports, notes: [],
+    leads, spend, ...(raw.replies ? { replies } : {}), branches, pending, imports, notes: [],
   }
 }
 
