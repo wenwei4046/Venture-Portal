@@ -167,3 +167,30 @@ describe('the small rules', () => {
     expect(stateFromQuery({ s: 'admin', b: '<x>', p: '9', from: 'x', m: '9' }, DEFAULT_STATE)).toEqual(DEFAULT_STATE)
   })
 })
+
+describe('a showroom’s inquiries (2026-12-10, the owner: every Lead View chat + the sheet’s visitors not from Facebook)', () => {
+  const visit = (id: string, source: string | null, visitOn = '2026-12-09') => ({
+    id, outletId: 'o1', visitOn, name: id, phone: '01' + id, salesPerson: 'Ken', brand: null, source, products: null,
+    status: 'follow_up', purchaseOn: null, orderNo: null, sales: null, contactId: null, updatedAt: '2026-12-09T06:00:00Z',
+  })
+  const R: RawReport = { ...RAW, visits: [...RAW.visits, visit('fb1', 'facebook'), visit('fb2', 'facebook'), visit('x1', 'xhs')] }
+  const D = toReportData(R, NOW)
+
+  it('a Facebook visitor no chat matches is a visit, not a second inquiry; a walk-in or Xiaohongshu visitor is both', () => {
+    expect(D.leads.find((x) => x.id === 'fb1')).toMatchObject({ p: 'fb', show: true, inq: false })
+    expect(D.leads.find((x) => x.id === 'x1')?.inq).toBeUndefined()
+    expect(D.leads.find((x) => x.id === 'v2')?.inq).toBeUndefined()
+  })
+
+  it('Online inquiry = 1 chat + 2 visitors not from Facebook; visits count all 5; the hover writes it out', () => {
+    const V = viewerFrom(R.scope, { name: 'P', title: 'Principal' })
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, V)
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('n').value).toBe('3')
+    expect(k('show').value).toBe('5')
+    expect(k('n').help).toContain('3 = 1 Lead View chats + 2 visitors on the sheet not from Facebook')
+    expect(k('n').help).toContain('2 Facebook visitors whose phone matches no chat count as visits')
+    expect(k('vr').help).toContain('5 visits ÷ 3 inquiries')
+    expect(agg(D.leads.filter((l) => l.b === 'CKJ'), [], 30).n).toBe(3)
+  })
+})

@@ -104,7 +104,16 @@ export interface ReportLead {
   /** Where to open its chat (CRM or Lead View), when it has one. */
   chatUrl?: string | null
   chatLabel?: string | null
+  /**
+   * false: a visit, not an inquiry (2026-12-10, the owner: inquiries = every Lead View chat + the sheet's visitors from
+   * anywhere but Facebook). A sheet row saying Facebook that no chat's phone matches most likely IS one of the chats
+   * (Messenger rarely gives a phone), so it counts as a visit and an order but not as an inquiry a second time.
+   */
+  inq?: false
 }
+
+/** Whether a lead counts as an inquiry (see ReportLead.inq). */
+export const isInq = (l: Pick<ReportLead, 'inq'>) => l.inq !== false
 
 /** One day of ad spend on one platform for one branch (and brand, where the account names one). */
 /**
