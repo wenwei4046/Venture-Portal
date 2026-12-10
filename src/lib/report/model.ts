@@ -1,0 +1,236 @@
+// The Sales & Marketing Report's data, as every source hands it in.
+//
+// The report reads four places (CRM for IR and DC, Lead View, the showrooms'
+// the showrooms' Google Sheets, the ad accounts) and turns each into the same two
+// shapes — a LEAD and a day of SPEND — so the screens and every formula work
+// the same whichever branch a lead came from. The design handoff
+// (`.design/sales-marketing-report/README.md`) names the formulas; `engine.ts`
+// keeps them exactly as the prototype computes them.
+
+export type ScreenId = 'overview' | 'branch' | 'leadgen' | 'leads' | 'channels' | 'team' | 'report' | 'settings'
+export type PeriodKey = 'today' | '7' | '30' | '90' | 'custom'
+export type StatusId = 'needs' | 'cold' | 'follow' | 'appt' | 'won' | 'lost'
+export type PlatformId = 'fb' | 'ig' | 'tt' | 'gg' | 'xhs' | 'wa' | 'web' | 'walk' | 'ref' | 'lv'
+export type BranchType = 'Showroom' | 'Revenue Team' | 'Lead generation'
+export type PortalKind = 'IR CRM' | 'DC CRM' | 'Google Sheet' | 'Lead View'
+
+export interface Platform {
+  id: PlatformId
+  name: string
+  /** A paid platform's leads are what its spend is divided by (CPL). */
+  paid: boolean
+}
+
+/** The platforms in the prototype's order (Channels, the matrix, the chips). */
+export const PLATFORMS: readonly Platform[] = [
+  { id: 'fb', name: 'Facebook', paid: true },
+  { id: 'ig', name: 'Instagram', paid: true },
+  { id: 'tt', name: 'TikTok', paid: true },
+  { id: 'gg', name: 'Google Ads', paid: true },
+  { id: 'xhs', name: 'Xiaohongshu', paid: true },
+  { id: 'wa', name: 'WhatsApp', paid: false },
+  { id: 'web', name: 'Website form', paid: false },
+  { id: 'walk', name: 'Walk-in', paid: false },
+  { id: 'ref', name: 'Referral', paid: false },
+  { id: 'lv', name: 'Lead View handover', paid: false },
+]
+
+export const PLATFORM_BY_ID: Readonly<Record<PlatformId, Platform>> = Object.fromEntries(
+  PLATFORMS.map((p) => [p.id, p]),
+) as Record<PlatformId, Platform>
+
+export const STATUS: Readonly<Record<StatusId, { label: string; bg: string; fg: string }>> = {
+  needs: { label: 'Needs reply', bg: 'var(--bad-tint)', fg: 'var(--bad)' },
+  cold: { label: 'Cold', bg: 'var(--color-neutral-200)', fg: 'var(--color-neutral-700)' },
+  follow: { label: 'Follow up', bg: 'var(--color-accent-100)', fg: 'var(--color-accent-700)' },
+  appt: { label: 'Appointment', bg: 'var(--color-accent-2-200)', fg: 'var(--color-accent-2-800)' },
+  won: { label: 'Won', bg: 'var(--good)', fg: 'var(--on-dark)' },
+  lost: { label: 'Lost', bg: 'var(--color-neutral-300)', fg: 'var(--color-neutral-800)' },
+}
+
+export const SCREEN_LABEL: Readonly<Record<ScreenId, string>> = {
+  overview: 'Overview',
+  branch: 'Branch',
+  leads: 'Lead tracker',
+  channels: 'Channels',
+  team: 'Sales team',
+  report: 'Monthly report',
+  settings: 'Branch settings',
+  leadgen: 'Lead View',
+}
+
+/** One lead, whichever source it came from. Times are epoch ms; days are counted back from the office's today. */
+export interface ReportLead {
+  id: string
+  /** The office day it came in, as days before today (0 = today). */
+  d: number
+  /** When it came in. */
+  t: number
+  /** The branch it belongs to (a report branch id). */
+  b: string
+  p: PlatformId
+  agent: string
+  name: string
+  phone: string
+  /** We replied. */
+  rep: boolean
+  /** Minutes from inquiry to our first reply; null when we never did or the source has no chat (a sheet row). */
+  frt: number | null
+  /** When we first replied. */
+  repAt?: number | null
+  /** The customer replied after our first reply. */
+  cr: boolean
+  crAt?: number | null
+  /** An appointment was booked. */
+  ap: boolean
+  apAt?: number | null
+  /** The appointment is in the past (its show / no-show is known). */
+  apDue?: boolean
+  show: boolean
+  won: boolean
+  amt: number
+  st: StatusId
+  /** Lead View: a phone number was captured. */
+  phc: boolean
+  /** Lead View: the showroom the appointment was handed to. */
+  to?: string | null
+  /** A handover from Lead View (its sales count at the showroom but never in its ROAS). */
+  from?: 'LV'
+  /** The office day it was bought, as days before today (= d when it was not bought). */
+  pd: number
+  /** Showroom sheets: the brand and product the row names. */
+  brand?: string | null
+  product?: string | null
+  /** Where to open its chat (CRM or Lead View), when it has one. */
+  chatUrl?: string | null
+  chatLabel?: string | null
+}
+
+/** One day of ad spend on one platform for one branch (and brand, where the account names one). */
+export interface ReportSpend {
+  d: number
+  b: string
+  p: PlatformId
+  a: number
+  brand?: string | null
+}
+
+export interface ReportPortal {
+  label: PortalKind
+  /** Where "Open in …" goes. */
+  url?: string
+  /** A showroom's Google Sheet link. */
+  sheet?: string
+}
+
+export interface ReportBranch {
+  id: string
+  name: string
+  kind: string
+  type: BranchType
+  color: string
+  /** Lead generation (Lead View): not a sales branch, never in sales totals. */
+  leadgen?: boolean
+  /** Lead generation: the showrooms it books visits for. */
+  handsTo?: string[]
+  agents: string[]
+  erp: string
+  acc: string[]
+  portal: ReportPortal
+  /** A showroom's Lead View outlets (its Google Sheet's rows go to them). */
+  outlets?: { id: string; name: string }[]
+  /** Brands sold at a showroom (By brand shows when there are two or more). */
+  brands?: string[]
+  /** Set up from the ERP's pending list: data starts on this office day. */
+  isNew?: boolean
+  addedOn?: string | null
+}
+
+export interface PendingBranch {
+  erp: string
+  staff: string[]
+  detected: string
+  accounts: { id: string; n: string; sug: boolean }[]
+}
+
+/** A showroom's last Google Sheet sync (the rows its sheet gave Lead View's showroom visits; see sales-sheet.ts). */
+export interface SheetImport {
+  /** The last good read (or, before the first, the latest row kept). */
+  when: string | null
+  /** Why the last read failed (the sheet not shared, gone …); empty when it worked. */
+  error: string
+  sheet: string
+  rows: number
+  matched: number
+  walk: number
+  issues: number
+  /** Problem rows first, then a few matched ones. */
+  sample: { date: string; name: string; phone: string; sp: string; amt: string; match: string; tone: 'ok' | 'warn' | 'bad' }[]
+}
+
+export interface ReportData {
+  /** The office's now, epoch ms. */
+  now: number
+  /** The office's today, YYYY-MM-DD. */
+  today: string
+  /** The earliest office day any source has data for (the custom calendar's min). */
+  earliest: string
+  leads: ReportLead[]
+  spend: ReportSpend[]
+  branches: ReportBranch[]
+  pending: PendingBranch | null
+  imports: Record<string, SheetImport>
+  /** Which sources could not be read — said on the page, never hidden. */
+  notes: string[]
+}
+
+export interface ReportViewer {
+  name: string
+  title: string
+  /** The branches this viewer may see; null = every branch. */
+  scope: string[] | null
+  screens: ScreenId[]
+  /** May change a showroom's sheet link / sync its Google Sheet. */
+  canEditSheets: boolean
+}
+
+export interface ReportState {
+  screen: ScreenId | null
+  branch: string
+  period: PeriodKey
+  cFrom: string
+  cTo: string
+  salesBy: 'purchase' | 'inquiry'
+  /** Monthly report: 0 = this month, 1 = last month … 5. */
+  month: number
+  platform: PlatformId | 'all'
+  status: StatusId | 'all'
+  q: string
+  limit: number
+  sel: string | null
+  selAgent: string | null
+}
+
+export const DEFAULT_STATE: ReportState = {
+  screen: null,
+  branch: 'all',
+  period: '7',
+  cFrom: '',
+  cTo: '',
+  salesBy: 'purchase',
+  month: 0,
+  platform: 'all',
+  status: 'all',
+  q: '',
+  limit: 30,
+  sel: null,
+  selAgent: null,
+}
+
+/** The first reply SLA, minutes (the prototype's `slaMinutes`). */
+export const SLA_MINUTES = 15
+
+/** Branch settings › Set up branch: the prototype's TYPES, PORTAL_OPTS and SWATCH, in its order. */
+export const BRANCH_TYPES: readonly BranchType[] = ['Showroom', 'Revenue Team', 'Lead generation']
+export const PORTAL_OPTIONS: readonly PortalKind[] = ['IR CRM', 'DC CRM', 'Google Sheet', 'Lead View']
+export const BRANCH_SWATCHES: readonly string[] = ['#2f6b3f', '#8bb04a', '#ffc23d', '#e07a3f', '#7a5230', '#3a7ca5', '#b5446e']

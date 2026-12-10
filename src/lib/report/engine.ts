@@ -1,0 +1,589 @@
+// The Sales & Marketing Report's numbers — the prototype's logic class
+// (`.design/sales-marketing-report/Branch Dashboard.dc.html`, `renderVals`),
+// kept formula for formula so the screens say exactly what the design says.
+// Pure: data + state + viewer in, a view model out (no handlers, no React).
+
+import {
+  PLATFORMS,
+  PLATFORM_BY_ID,
+  SCREEN_LABEL,
+  SLA_MINUTES,
+  STATUS,
+  type ReportBranch,
+  type ReportData,
+  type ReportLead,
+  type ReportSpend,
+  type ReportState,
+  type ReportViewer,
+  type ScreenId,
+  type StatusId,
+} from './model'
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const DAY = 86400000
+const OFFICE_OFFSET = 8 * 3600000
+
+const GOOD = 'var(--good)', BAD = 'var(--bad)', MUTE = 'var(--color-neutral-700)', WARN = 'var(--warn)', INK = 'var(--color-text)'
+
+// ── formats (the prototype's, verbatim) ─────────────────────────────────────
+export const int = (n: number) => Math.round(n).toLocaleString('en-US')
+export const rm = (x: number) => (x ? 'RM ' + Math.round(x).toLocaleString('en-US') : '—')
+export const rm2 = (x: number) => (x ? 'RM ' + x.toFixed(2) : '—')
+export const rmK = (x: number) =>
+  !x ? '—' : x >= 1e6 ? 'RM ' + (x / 1e6).toFixed(2) + 'M' : x >= 1e4 ? 'RM ' + Math.round(x / 1000) + 'k' : 'RM ' + Math.round(x).toLocaleString('en-US')
+export const pct = (x: number) => (x * 100).toFixed(1) + '%'
+export const xx = (x: number) => (x ? x.toFixed(1) + '×' : '—')
+export const mins = (m: number | null | undefined) => {
+  if (!m && m !== 0) return '—'
+  if (m < 60) return Math.round(m) + ' min'
+  const h = Math.floor(m / 60)
+  return h + 'h ' + Math.round(m % 60) + 'm'
+}
+export const ini = (s: string) =>
+  s.split(' ').filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+
+/** Office-clock parts of an instant. */
+function office(t: number) {
+  const x = new Date(t + OFFICE_OFFSET)
+  return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), hh: x.getUTCHours(), mm: x.getUTCMinutes() }
+}
+export const dstr = (t: number) => {
+  const o = office(t)
+  return o.d + ' ' + MON[o.m]
+}
+export const dtstr = (t: number) => {
+  const o = office(t)
+  return o.d + ' ' + MON[o.m] + ', ' + String(o.hh).padStart(2, '0') + ':' + String(o.mm).padStart(2, '0')
+}
+
+/** YYYY-MM-DD → UTC midnight ms (a calendar day, no zone). */
+export const dayMs = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return Date.UTC(y, m - 1, d)
+}
+export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
+/** Days between two YYYY-MM-DD days (a − b). */
+export const daysBetween = (a: string, b: string) => Math.round((dayMs(a) - dayMs(b)) / DAY)
+/** The office day `t` falls on, YYYY-MM-DD. */
+export const officeDayOf = (t: number) => isoDay(t + OFFICE_OFFSET)
+
+export function urgency(now: number, t: number) {
+  const h = (now - t) / 3600000
+  const lab = h < 48 ? Math.floor(h) + 'h' : Math.floor(h / 24) + 'd'
+  if (h >= 9) return { t: 'Overdue · ' + lab, bg: 'var(--bad)', fg: 'var(--on-dark)' }
+  if (h >= 6) return { t: 'Urgent · ' + lab, bg: 'var(--warn)', fg: 'var(--on-dark)' }
+  if (h >= 3) return { t: 'Reply soon · ' + lab, bg: 'var(--warn-tint)', fg: 'var(--warn-ink)' }
+  return { t: 'New · ' + lab, bg: 'var(--color-neutral-200)', fg: 'var(--color-neutral-800)' }
+}
+
+export interface Agg {
+  n: number; sp: number; paid: number; rep: number; un: number; cr: number; ap: number; show: number; won: number; rev: number
+  cpl: number; rr: number; frt: number; sla: number; crr: number; conv: number; roas: number; cpa: number
+  [k: string]: number
+}
+
+export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number): Agg {
+  const n = leads.length, sp = spend.reduce((s, x) => s + x.a, 0)
+  let revOwn = 0, paid = 0, rep = 0, fs = 0, timed = 0, cr = 0, ap = 0, show = 0, won = 0, rev = 0, inSla = 0
+  for (const l of leads) {
+    if (PLATFORM_BY_ID[l.p].paid) paid++
+    if (l.rep) {
+      rep++
+      // A sheet row says it was served but has no chat to time: counted as replied, left out of the mean.
+      if (l.frt != null) { fs += l.frt; timed++; if (l.frt <= sla) inSla++ }
+    }
+    if (l.cr) cr++
+    if (l.ap) ap++
+    if (l.show) show++
+    if (l.won) { won++; rev += l.amt; if (!l.from) revOwn += l.amt }
+  }
+  return {
+    n, sp, paid, rep, un: n - rep, cr, ap, show, won, rev,
+    cpl: paid ? sp / paid : 0, rr: n ? rep / n : 0, frt: timed ? fs / timed : 0, sla: n ? inSla / n : 0,
+    crr: rep ? cr / rep : 0, conv: n ? won / n : 0, roas: sp ? revOwn / sp : 0, cpa: won ? sp / won : 0,
+  }
+}
+
+const fmtRow = (a: Agg) => ({
+  n: int(a.n), sp: rm(a.sp), cpl: rm2(a.cpl), rr: pct(a.rr), un: int(a.un), frt: mins(a.frt), sla: pct(a.sla),
+  crr: pct(a.crr), ap: int(a.ap), won: int(a.won), rev: rmK(a.rev), roas: xx(a.roas), conv: pct(a.conv),
+})
+
+export type Chip = { label: string; on: boolean; dot: string; bd: string; fg: string; bg: string }
+const chip = (on: boolean, label: string, dot?: string): Chip => ({
+  label, on, dot: dot || 'transparent',
+  bd: on ? 'var(--color-accent)' : 'var(--color-neutral-300)',
+  fg: on ? 'var(--color-accent-700)' : INK,
+  bg: on ? 'var(--color-accent-100)' : 'transparent',
+})
+const seg = (on: boolean) => ({
+  bg: on ? 'var(--color-neutral-100)' : 'transparent',
+  fg: on ? INK : 'var(--color-neutral-700)',
+  sh: on ? '0 1px 2px rgba(46,43,37,.14)' : 'none',
+})
+
+/** The screen a viewer lands on for a state (a screen they may not open falls back to their first). */
+export function screenFor(viewer: ReportViewer, state: ReportState): ScreenId {
+  const s = state.screen
+  return s && viewer.screens.includes(s) ? s : viewer.screens[0]
+}
+
+export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = SLA_MINUTES) {
+  const NOW = D.now
+  const BRX = D.branches
+  const BRX_m: Record<string, ReportBranch> = Object.fromEntries(BRX.map((b) => [b.id, b]))
+  const lvId = BRX.find((b) => b.leadgen)?.id ?? 'LV'
+  const allowed = R.scope || BRX.map((b) => b.id)
+  const screen = screenFor(R, s)
+  const pKey = s.period
+  const todayMs = dayMs(D.today)
+  const dayDate = (d: number) => {
+    const x = new Date(todayMs - d * DAY)
+    return x.getUTCDate() + ' ' + MON[x.getUTCMonth()]
+  }
+  const yearOf = (d: number) => new Date(todayMs - d * DAY).getUTCFullYear()
+  const toD = (v: string) => (v ? daysBetween(D.today, v) : 0)
+  const maxBack = Math.max(0, daysBetween(D.today, D.earliest))
+  let cLo = Math.max(0, toD(s.cTo)), cHi = Math.min(maxBack, toD(s.cFrom || D.today))
+  if (cHi < cLo) { const t = cHi; cHi = cLo; cLo = t }
+  const win = pKey === 'today' ? [0, 0] : pKey === 'custom' ? [cLo, cHi] : [0, Number(pKey) - 1]
+  const P = win[1] - win[0] + 1
+  let bSel = allowed.length === 1 ? allowed[0] : allowed.includes(s.branch) ? s.branch : 'all'
+  const salesBranches = allowed.filter((id) => !BRX_m[id]?.leadgen)
+  if (screen === 'branch' && (bSel === 'all' || BRX_m[bSel]?.leadgen)) bSel = salesBranches[0] ?? allowed[0]
+  if (screen === 'overview') bSel = 'all'
+  const isLG = screen === 'leadgen'
+  const inScope = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId && (bSel === 'all' || x.b === bSel))
+  const inAllowed = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId)
+
+  // month window for the report
+  let lo = win[0], hi = win[1], plo = hi + 1, phi = hi + P
+  const isReport = screen === 'report'
+  const mIdx = Math.min(5, Math.max(0, s.month))
+  const tY = Number(D.today.slice(0, 4)), tM = Number(D.today.slice(5, 7)) - 1
+  const mDate = new Date(Date.UTC(tY, tM - mIdx, 1))
+  const mNum = mDate.getUTCMonth(), mYear = mDate.getUTCFullYear()
+  if (isReport) {
+    const first = Date.UTC(mYear, mNum, 1), last = Date.UTC(mYear, mNum + 1, 0)
+    hi = Math.round((todayMs - first) / DAY); lo = Math.max(0, Math.round((todayMs - last) / DAY))
+    const pf = Date.UTC(mYear, mNum - 1, 1), pl = Date.UTC(mYear, mNum, 0)
+    phi = Math.round((todayMs - pf) / DAY); plo = Math.round((todayMs - pl) / DAY)
+  }
+  const inW = (x: { d: number }, a: number, b: number) => x.d >= a && x.d <= b
+  const curA = D.leads.filter((l) => inW(l, lo, hi) && inAllowed(l)), curSA = D.spend.filter((x) => inW(x, lo, hi) && inAllowed(x))
+  const cur = curA.filter(inScope), curS = curSA.filter(inScope)
+  const prv = D.leads.filter((l) => inW(l, plo, phi) && inScope(l)), prvS = D.spend.filter((x) => inW(x, plo, phi) && inScope(x))
+  const isDue = (l: ReportLead) => (l.apDue ?? l.d > 2)
+  const lvAgg = (L: ReportLead[], S: ReportSpend[]) => {
+    const a = agg(L, S, sla)
+    const phc = L.filter((l) => l.phc && l.rep).length
+    const due = L.filter((l) => l.ap && isDue(l)).length
+    return Object.assign(a, { phc, phr: a.n ? phc / a.n : 0, apr: a.n ? a.ap / a.n : 0, cpap: a.ap ? a.sp / a.ap : 0, showr: due ? a.show / due : 0 })
+  }
+  const A = isLG ? lvAgg(cur, curS) : agg(cur, curS, sla), B = isLG ? lvAgg(prv, prvS) : agg(prv, prvS, sla)
+  const isShowroom = (id: string) => BRX_m[id]?.type === 'Showroom'
+  const byP = s.salesBy === 'purchase' && screen === 'branch' && isShowroom(bSel)
+  const fixS = (X: Agg, L: ReportLead[]) => {
+    X.won = L.length; X.rev = L.reduce((t, l) => t + l.amt, 0)
+    const ro = L.filter((l) => !l.from).reduce((t, l) => t + l.amt, 0)
+    X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
+    X.dtp = L.length ? L.reduce((t, l) => t + (l.d - l.pd), 0) / L.length : 0
+    return X
+  }
+  const salesL = (a: number, b: number, base: ReportLead[], f: (l: ReportLead) => boolean) =>
+    byP ? D.leads.filter((l) => l.won && l.pd >= a && l.pd <= b && f(l)) : base.filter((l) => l.won)
+  if (!isLG) {
+    A.wonInq = cur.filter((l) => l.won).length; B.wonInq = prv.filter((l) => l.won).length
+    fixS(A, salesL(lo, hi, cur, inScope)); fixS(B, salesL(plo, phi, prv, inScope))
+  }
+
+  type K = [string, string, (v: number) => string, number, number, string]
+  let KS: K[] = [
+    ['n', 'Leads', int, 1, 0, 'Inquiries received from every platform'],
+    ['sp', 'Ad spend', rm, 0, 0, 'Paid platforms only'],
+    ['cpl', 'CPL', rm2, -1, 0, 'Spend ÷ paid leads'],
+    ['rr', 'Response rate', pct, 1, 1, 'Leads we replied to'],
+    ['frt', 'Avg first reply', mins, -1, 0, 'Time from inquiry to our first reply'],
+    ['crr', 'Customer reply rate', pct, 1, 1, 'Customers who replied ÷ leads we replied to'],
+    ['ap', 'Appointments', int, 1, 0, 'Showroom visits booked'],
+    ['won', 'Won', int, 1, 0, 'Deals closed'],
+    ['rev', 'Revenue', rmK, 1, 0, 'Amount of deals won'],
+    ['roas', 'ROAS', xx, 1, 0, 'Revenue from own leads ÷ ad spend (Lead View handovers excluded)'],
+  ]
+  const isShow = screen === 'branch' && isShowroom(bSel)
+  const ext = (a: Agg) => Object.assign(a, {
+    spd: a.sp / P, acos: a.rev ? a.sp / a.rev : 0, cplS: a.paid ? (a.sp * 1.08) / a.paid : 0,
+    vr: a.n ? a.show / a.n : 0, cv: a.show ? (a.wonInq ?? a.won) / a.show : 0, aov: a.won ? a.rev / a.won : 0,
+  })
+  if (isShow) {
+    ext(A); ext(B)
+    KS = [
+      ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
+      ['sp', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend from the connected accounts'],
+      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend ÷ days in the period'],
+      ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, '(Lead funnel + branding spend) × 1.08 ÷ paid leads'],
+      ['show', 'Visits', int, 1, 0, 'Rows the sales file marks as visited'],
+      ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
+      ['won', 'Orders', int, 1, 0, 'Order count'],
+      ['cv', 'Conversion rate', pct, 1, 1, 'Orders ÷ visits'],
+      ['rev', 'Total sales', rmK, 1, 0, 'From the showroom’s Google Sheet'],
+      ['roas', 'ROAS', xx, 1, 0, 'Sales from own leads ÷ ad spend'],
+      ['acos', 'Ad cost %', pct, -1, 1, 'Ad spend ÷ total sales'],
+      ['cpa', 'CPA', rm2, -1, 0, 'Ad spend ÷ orders'],
+      ['aov', 'AOV', rm, 1, 0, 'Sales ÷ orders'],
+      ['dtp', 'Days to purchase', (v) => (v ? v.toFixed(1) + ' d' : '—'), -1, 0, 'Average days from first inquiry to purchase'],
+    ]
+  }
+  if (isLG) KS = [
+    ['n', 'Chats', int, 1, 0, 'Messenger & Instagram chats received'],
+    ['sp', 'Ad spend', rm, 0, 0, 'Lead View ad accounts'],
+    ['cpl', 'Cost per chat', rm2, -1, 0, 'Spend ÷ paid chats'],
+    ['rr', 'Response rate', pct, 1, 1, 'Chats we replied to'],
+    ['frt', 'Avg first reply', mins, -1, 0, 'Time to first reply'],
+    ['phr', 'Phone captured', pct, 1, 1, 'Chats where we got a phone number'],
+    ['ap', 'Appointments made', int, 1, 0, 'Visits booked for a showroom'],
+    ['apr', 'Appointment rate', pct, 1, 1, 'Appointments ÷ chats'],
+    ['cpap', 'Cost per appointment', rm2, -1, 0, 'Spend ÷ appointments'],
+    ['showr', 'Show-up rate', pct, 1, 1, 'Showed up ÷ visits already due'],
+  ]
+  const vsTxt = isReport ? ' vs prev. month' : ' vs prev.'
+  const kpis = KS.map(([k, label, f, good, rate, help]) => {
+    const c = A[k] ?? 0, p = B[k] ?? 0
+    let delta = 'No change', dc = MUTE
+    if (p) {
+      const ch = rate ? (c - p) * 100 : ((c - p) / p) * 100
+      if (Math.abs(ch) >= 0.05) {
+        delta = (ch > 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(rate ? 1 : 0) + (rate ? ' pts' : '%') + vsTxt
+        if (good) dc = ch * good > 0 ? GOOD : BAD
+      }
+    }
+    return { key: k, label, value: f(c), delta, dc, help }
+  })
+  const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
+
+  // weekly trend (12 weeks) for the scope
+  const wkN = Array(12).fill(0), wkW = Array(12).fill(0)
+  for (const l of D.leads) {
+    if (l.d < 84 && inScope(l)) { const w = Math.floor(l.d / 7); wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
+  }
+  const mxW = Math.max(1, ...wkN)
+  const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = []
+  for (let w = 11; w >= 0; w--) {
+    const inP = !isReport && w * 7 <= hi && w * 7 + 6 >= lo
+    trend.push({
+      n: wkN[w], h: Math.max(2, (wkN[w] / mxW) * 88) + '%', w: (wkN[w] ? (wkW[w] / wkN[w]) * 100 : 0) + '%',
+      bg: inP ? 'var(--sun)' : 'var(--sun-light)', label: dayDate(w * 7 + 6),
+      title: 'Week of ' + dayDate(w * 7 + 6) + ': ' + wkN[w] + (isLG ? ' chats, ' + wkW[w] + ' appointments' : ' leads, ' + wkW[w] + ' won'),
+    })
+  }
+
+  const F: [string, number, string][] = isLG
+    ? [['Chats', A.n, 'var(--color-accent)'], ['We replied', A.rep, 'var(--color-accent-500)'], ['Phone captured', A.phc, 'var(--color-accent-2-400)'], ['Appointment', A.ap, 'var(--sun)'], ['Showed up', A.show, 'var(--b4)'], ['Won at showroom', A.won, 'var(--b5)']]
+    : [['Inquiries', A.n, 'var(--color-accent)'], ['We replied', A.rep, 'var(--color-accent-500)'], ['Customer replied', A.cr, 'var(--color-accent-2-400)'], ['Appointment', A.ap, 'var(--sun)'], ['Showed up', A.show, 'var(--b4)'], ['Won', A.won, 'var(--b5)']]
+  const funnel = F.map(([label, v, c], i) => ({ label, value: int(v), c, w: (A.n ? (v / A.n) * 100 : 0) + '%', step: i ? pct(F[i - 1][1] ? v / F[i - 1][1] : 0) : '' }))
+
+  const recentWait = (b: string) => D.leads.filter((l) => l.b === b && !l.rep && NOW - l.t < 36 * 3600000).length
+  const brAgg = (b: string) => {
+    const L = curA.filter((l) => l.b === b)
+    return fixS(agg(L, curSA.filter((x) => x.b === b), sla), salesL(lo, hi, L, (l) => l.b === b))
+  }
+  const visBR = BRX.filter((b) => allowed.includes(b.id) && !b.leadgen)
+  const frtCol = (f: number) => (f > sla * 1.5 ? BAD : f > sla ? WARN : INK)
+  const branchRows = visBR.map((b) => {
+    const a = brAgg(b.id)
+    return Object.assign(fmtRow(a), { id: b.id, name: b.name, color: b.color, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt) })
+  })
+  const tot = fmtRow(agg(curA, curSA, sla))
+
+  const scorecards = visBR.map((b) => {
+    const a = brAgg(b.id), pa = agg(D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id), [], sla)
+    const wait = recentWait(b.id)
+    const cnt = Array(12).fill(0)
+    for (const l of D.leads) if (l.d < 84 && l.b === b.id) cnt[Math.floor(l.d / 7)]++
+    const mx = Math.max(1, ...cnt)
+    const spark: { h: string; c: string }[] = []
+    for (let w = 11; w >= 0; w--) spark.push({ h: Math.max(6, (cnt[w] / mx) * 100) + '%', c: w === 0 ? b.color : 'var(--color-neutral-300)' })
+    const ch = pa.n ? ((a.n - pa.n) / pa.n) * 100 : 0
+    return {
+      id: b.id, name: b.name, kind: b.kind, color: b.color, n: int(a.n),
+      delta: (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(0) + '%', dc: ch >= 0 ? GOOD : BAD, spark,
+      hasAlert: wait > 0, alertText: wait + ' waiting',
+      stats: [
+        { k: 'CPL', v: rm2(a.cpl), c: INK }, { k: 'Response', v: pct(a.rr), c: INK }, { k: '1st reply', v: mins(a.frt), c: frtCol(a.frt) },
+        { k: 'Cust. reply', v: pct(a.crr), c: INK }, { k: 'Appt', v: int(a.ap), c: INK }, { k: 'Won', v: int(a.won), c: INK },
+        { k: 'Revenue', v: rmK(a.rev), c: INK }, { k: 'ROAS', v: xx(a.roas), c: INK },
+      ],
+    }
+  })
+
+  const navItems = R.screens.map((id) => ({ id, label: SCREEN_LABEL[id], on: screen === id, ...seg(screen === id) }))
+  const periods = (['today', '7', '30', '90', 'custom'] as const).map((k) => ({
+    key: k, label: { today: 'Today', '7': '7 days', '30': '30 days', '90': '90 days', custom: 'Custom' }[k], ...seg(k === pKey),
+  }))
+  const branchChips = (screen === 'branch' ? [] : [{ id: 'all', ...chip(bSel === 'all', 'All branches', 'var(--color-neutral-500)') }])
+    .concat(visBR.map((b) => ({ id: b.id, ...chip(bSel === b.id, b.name, b.color) })))
+  const monthChips = [0, 1, 2, 3, 4, 5].map((i) => {
+    const m = new Date(Date.UTC(tY, tM - i, 1))
+    return { i, ...chip(i === mIdx, MON[m.getUTCMonth()] + ' ' + m.getUTCFullYear() + (i === 0 ? ' (to date)' : '')) }
+  })
+
+  const platformRows = PLATFORMS.map((p) => {
+    const a = agg(cur.filter((l) => l.p === p.id), curS.filter((x) => x.p === p.id), sla)
+    return Object.assign(fmtRow(a), {
+      id: p.id, name: p.name, kind: p.paid ? 'Paid' : 'Organic', share: pct(A.n ? a.n / A.n : 0), shareW: (A.n ? (a.n / A.n) * 100 : 0) + '%',
+      cpl: p.paid ? rm2(a.cpl) : '—', sp: p.paid ? rm(a.sp) : '—', roas: p.paid ? xx(a.roas) : '—', _n: a.n,
+    })
+  }).filter((r) => r._n).sort((x, y) => y._n - x._n)
+  let mmx = 1
+  const cnt: Record<string, number> = {}
+  for (const l of curA) { const k = l.b + '|' + l.p; cnt[k] = (cnt[k] || 0) + 1; mmx = Math.max(mmx, cnt[k]) }
+  const matrixHead = PLATFORMS.map((p) => p.name)
+  const matrix = visBR.map((b) => ({
+    name: b.name,
+    cells: PLATFORMS.map((p) => {
+      const n = cnt[b.id + '|' + p.id] || 0, i = n / mmx
+      return {
+        n: n ? int(n) : '—', title: b.name + ' · ' + p.name + ': ' + n + ' leads',
+        bg: n ? 'color-mix(in srgb, var(--color-accent) ' + Math.round(8 + i * 80) + '%, var(--color-neutral-100))' : 'var(--color-neutral-200)',
+        fg: i > 0.55 ? 'var(--on-dark)' : INK,
+      }
+    }),
+  }))
+
+  const speedB: [string, number, number][] = [['Under 5 min', 0, 5], ['5–15 min', 5, 15], ['15–60 min', 15, 60], ['1–3 h', 60, 180], ['3 h+', 180, 1e9]]
+  const sc: [string, number][] = speedB.map(([label, a, b]) => [label, cur.filter((l) => l.rep && l.frt != null && l.frt > a - (a ? 0 : 1) && l.frt <= b).length])
+  sc.push(['Not replied', A.un])
+  const speed = sc.map(([label, v], i) => ({
+    label, v: int(v) + ' · ' + pct(A.n ? v / A.n : 0), w: (A.n ? (v / A.n) * 100 : 0) + '%',
+    c: i < 2 ? GOOD : i < 3 ? 'var(--color-accent-2-400)' : i < 4 ? 'var(--color-accent-500)' : 'var(--color-accent-700)',
+  }))
+
+  const ag: Record<string, ReportLead[]> = {}
+  for (const l of cur) { const k = l.b + '|' + l.agent; (ag[k] || (ag[k] = [])).push(l) }
+  const agentRowsRaw = Object.keys(ag).map((k) => {
+    const [b, ...rest] = k.split('|'); const name = rest.join('|')
+    const a = agg(ag[k], [], sla)
+    return Object.assign(fmtRow(a), {
+      key: k, vis: int(a.show), cv: pct(a.show ? a.won / a.show : 0), aov: rm(a.won ? a.rev / a.won : 0), name, ini: ini(name),
+      branch: BRX_m[b]?.name ?? b, color: BRX_m[b]?.color ?? 'var(--color-neutral-500)', _r: a.rev, _n: a.n, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt),
+    })
+  }).sort((x, y) => y._r - x._r || y._n - x._n)
+  const mxR = Math.max(1, ...agentRowsRaw.map((r) => r._r))
+  const agentRows = agentRowsRaw.map((r, i) => Object.assign(r, {
+    bar: (r._r / mxR) * 100 + '%', revFull: rm(r._r), rank: i + 1,
+    rkBg: i < 3 ? 'var(--color-accent)' : 'var(--color-neutral-200)', rkFg: i < 3 ? 'var(--on-dark)' : 'var(--color-neutral-700)',
+  }))
+  const topAgents = agentRows.slice(0, 4)
+
+  let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string }[] = []
+  let prodRows: { name: string; n: string; won: string; cv: string; rev: string; _r: number }[] = []
+  if (isShow) {
+    const own = cur.filter((l) => !l.from)
+    const brandNames = Array.from(new Set([...(BRX_m[bSel]?.brands ?? []), ...own.map((l) => l.brand).filter((x): x is string => !!x)]))
+    const spT = curS.reduce((t, x) => t + x.a, 0)
+    const brandOf = (l: ReportLead) => l.brand || brandNames[0] || ''
+    const named = curS.some((x) => x.brand)
+    brandRows = brandNames.map((nm) => {
+      const L = cur.filter((l) => brandOf(l) === nm)
+      // Spend by the brand its ad account names; an account naming no brand is shared by inquiry share.
+      const sp = named ? curS.filter((x) => x.brand === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.length ? L.length / cur.length : 0)
+      const paid = L.filter((l) => PLATFORM_BY_ID[l.p].paid).length
+      const vis = L.filter((l) => l.show).length
+      const wn = L.filter((l) => l.won)
+      const rv = wn.reduce((t, l) => t + l.amt, 0), rvo = wn.filter((l) => !l.from).reduce((t, l) => t + l.amt, 0)
+      return { name: nm, n: int(L.length), sp: rm(sp), cpl: rm2(paid ? (sp * 1.08) / paid : 0), vis: int(vis), vr: pct(L.length ? vis / L.length : 0), won: int(wn.length), rev: rm(rv), roas: xx(sp ? rvo / sp : 0), aov: rm(wn.length ? rv / wn.length : 0) }
+    })
+    const byProd: Record<string, ReportLead[]> = {}
+    for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)
+    prodRows = Object.keys(byProd).map((nm) => {
+      const L = byProd[nm], wn = L.filter((l) => l.won), r = wn.reduce((t, l) => t + l.amt, 0)
+      return { name: nm, n: int(L.length), won: int(wn.length), cv: pct(L.length ? wn.length / L.length : 0), rev: rm(r), _r: r }
+    }).sort((a, b) => b._r - a._r).slice(0, 12)
+  }
+  const lv = BRX_m[lvId]
+  const handRows = isLG && lv ? (lv.handsTo ?? []).filter((id) => BRX_m[id]).map((id) => {
+    const L = cur.filter((l) => l.to === id)
+    const due = L.filter(isDue).length
+    const sh = L.filter((l) => l.show).length, wn = L.filter((l) => l.won)
+    const rv = wn.reduce((t, l) => t + l.amt, 0)
+    return { id, name: BRX_m[id].name, color: BRX_m[id].color, ap: int(L.length), share: pct(A.ap ? L.length / A.ap : 0), show: int(sh), showr: pct(due ? sh / due : 0), won: int(wn.length), rev: rmK(rv) }
+  }) : []
+  const csNames = isLG ? Array.from(new Set([...(lv?.agents ?? []), ...cur.map((l) => l.agent)])).filter(Boolean) : []
+  const csRows = csNames.map((n) => {
+    const L = cur.filter((l) => l.agent === n)
+    const a = lvAgg(L, [])
+    return { name: n, ini: ini(n), n: int(a.n), frt: mins(a.frt), frtC: frtCol(a.frt), phr: pct(a.phr), ap: int(a.ap), apr: pct(a.apr), showr: pct(a.showr), _a: a.ap, _n: a.n }
+  }).filter((r) => r._n).sort((x, y) => y._a - x._a)
+
+  // highlights (monthly report)
+  const highlights: { k: string; v: string; note: string }[] = []
+  if (isReport) {
+    const bs = visBR.map((b) => ({ b, a: brAgg(b.id) })).filter((x) => x.a.n)
+    const by = (f: (a: Agg) => number, dir: number) => bs.slice().sort((x, y) => dir * (f(y.a) - f(x.a)))[0]
+    const pl = PLATFORMS.filter((p) => p.paid).map((p) => ({ p, a: agg(curA.filter((l) => l.p === p.id), curSA.filter((x) => x.p === p.id), sla) })).filter((x) => x.a.paid)
+    const cheap = pl.slice().sort((x, y) => x.a.cpl - y.a.cpl)[0], best = pl.slice().sort((x, y) => y.a.roas - x.a.roas)[0]
+    if (bs.length > 1) {
+      const r1 = by((a) => a.roas, 1), f1 = by((a) => a.frt, -1), f2 = by((a) => a.frt, 1)
+      highlights.push({ k: 'Highest ROAS', v: r1.b.name + ' · ' + xx(r1.a.roas), note: rmK(r1.a.rev) + ' revenue on ' + rm(r1.a.sp) + ' spend' })
+      highlights.push({ k: 'Fastest first reply', v: f1.b.name + ' · ' + mins(f1.a.frt), note: pct(f1.a.sla) + ' of leads answered within ' + sla + ' min' })
+      highlights.push({ k: 'Slowest first reply', v: f2.b.name + ' · ' + mins(f2.a.frt), note: int(f2.a.un) + ' leads never got a reply' })
+    }
+    if (cheap) highlights.push({ k: 'Lowest CPL platform', v: cheap.p.name + ' · ' + rm2(cheap.a.cpl), note: int(cheap.a.n) + ' leads' })
+    if (best) highlights.push({ k: 'Best-returning platform', v: best.p.name + ' · ' + xx(best.a.roas), note: int(best.a.won) + ' deals won' })
+    if (R.screens.includes('leadgen')) {
+      const LL = D.leads.filter((l) => l.b === lvId && inW(l, lo, hi))
+      const la = lvAgg(LL, D.spend.filter((x) => x.b === lvId && inW(x, lo, hi)))
+      highlights.push({ k: 'Lead View appointments', v: int(la.ap) + ' booked · ' + pct(la.showr) + ' showed up', note: rm2(la.cpap) + ' per appointment · ' + rmK(la.rev) + ' won at showrooms' })
+    }
+    if (agentRows[0] && R.screens.includes('team')) highlights.push({ k: 'Top salesperson', v: agentRows[0].name + ' (' + agentRows[0].branch + ')', note: agentRows[0].won + ' won · ' + agentRows[0].rev })
+  }
+
+  // lead tracker
+  const q = s.q.trim().toLowerCase()
+  const fl0 = cur.filter((l) => (s.platform === 'all' || l.p === s.platform) && (!q || l.name.toLowerCase().includes(q) || l.phone.includes(q) || l.id.toLowerCase().includes(q)))
+  const fl = fl0.filter((l) => s.status === 'all' || l.st === s.status)
+  const exportRows = screen === 'leads' ? fl : cur
+  const stc: Record<string, number> = {}
+  for (const l of fl0) stc[l.st] = (stc[l.st] || 0) + 1
+  const statusChips = [{ id: 'all' as StatusId | 'all', n: int(fl0.length), ...chip(s.status === 'all', 'All') }]
+    .concat((Object.keys(STATUS) as StatusId[]).map((k) => ({ id: k, n: int(stc[k] || 0), ...chip(s.status === k, STATUS[k].label) })))
+  const platformChips = [{ id: 'all' as string, ...chip(s.platform === 'all', 'All platforms') }].concat(PLATFORMS.map((p) => ({ id: p.id as string, ...chip(s.platform === p.id, p.name) })))
+  const leadRows = fl.slice(0, s.limit).map((l) => {
+    const u = l.rep ? null : urgency(NOW, l.t)
+    const slow = l.rep && l.frt != null && l.frt > sla
+    return {
+      id: l.id, name: l.name, phone: l.phone || '—', when: dtstr(l.t), branch: BRX_m[l.b]?.name ?? l.b, color: BRX_m[l.b]?.color ?? 'var(--color-neutral-500)',
+      platform: PLATFORM_BY_ID[l.p].name, agent: l.agent || '—',
+      frt: l.rep ? mins(l.frt) : u!.t,
+      frtBg: l.rep ? (l.frt == null ? 'var(--color-neutral-200)' : slow ? 'var(--bad-tint)' : 'var(--color-accent-2-200)') : u!.bg,
+      frtFg: l.rep ? (l.frt == null ? 'var(--color-neutral-700)' : slow ? BAD : 'var(--color-accent-2-800)') : u!.fg,
+      cr: !l.rep ? '—' : l.cr ? 'Yes' : 'No', crC: l.cr ? GOOD : MUTE,
+      st: STATUS[l.st].label, stBg: STATUS[l.st].bg, stFg: STATUS[l.st].fg, amt: l.won ? rm(l.amt) : '',
+    }
+  })
+
+  // lead drawer
+  let sel: null | {
+    id: string; name: string; phone: string; hasPortal: boolean; portal: string; portalUrl: string
+    facts: { k: string; v: string; c: string }[]; timeline: { t: string; time: string; note: string; c: string }[]
+  } = null
+  if (s.sel) {
+    const l = D.leads.find((x) => x.id === s.sel && (allowed.includes(x.b)))
+    if (l) {
+      const bn = BRX_m[l.b]?.name ?? l.b
+      const tl = [{ t: 'Inquiry received', time: dtstr(l.t), note: 'via ' + PLATFORM_BY_ID[l.p].name, c: 'var(--color-accent)' }]
+      if (l.rep && l.frt != null) tl.push({ t: 'First reply', time: dtstr(l.repAt ?? l.t + l.frt * 60000), note: l.agent + ' · ' + mins(l.frt) + (l.frt > sla ? ' (over SLA)' : ''), c: l.frt > sla ? WARN : GOOD })
+      else if (!l.rep) tl.push({ t: 'Waiting for first reply', time: urgency(NOW, l.t).t, note: 'Assigned to ' + (l.agent || 'nobody yet'), c: BAD })
+      if (l.cr) tl.push({ t: 'Customer replied', time: l.crAt ? dtstr(l.crAt) : '—', note: 'Conversation active', c: GOOD })
+      else if (l.rep && l.frt != null) tl.push({ t: 'No reply from customer', time: '—', note: 'Cold lead · follow-up recommended', c: 'var(--color-neutral-500)' })
+      const apTime = l.apAt ? dstr(l.apAt) : '—'
+      const apWhere = l.to ? BRX_m[l.to]?.name ?? bn : bn
+      if (l.ap) tl.push({ t: 'Appointment booked', time: apTime, note: apWhere, c: 'var(--color-accent-2-500)' })
+      if (l.ap && !l.show && isDue(l)) tl.push({ t: 'No show', time: apTime, note: 'Visit missed', c: 'var(--color-neutral-500)' })
+      if (l.show) tl.push({ t: 'Showed up', time: apTime, note: apWhere, c: GOOD })
+      if (l.won) tl.push({ t: 'Purchased', time: dayDate(l.pd) + ' · ' + (l.d - l.pd) + ' days after inquiry', note: rm(l.amt) + ' · ' + l.agent, c: GOOD })
+      if (l.st === 'lost') tl.push({ t: 'Marked lost', time: '—', note: 'No progress after follow-ups', c: 'var(--color-neutral-600)' })
+      sel = {
+        id: l.id, name: l.name, phone: l.phone || '—', hasPortal: !!l.chatUrl, portal: l.chatUrl ? 'Open chat in ' + (l.chatLabel ?? 'CRM') + ' ↗' : '', portalUrl: l.chatUrl ?? '',
+        timeline: tl,
+        facts: [
+          { k: 'Branch', v: bn, c: INK }, { k: 'Platform', v: PLATFORM_BY_ID[l.p].name, c: INK }, { k: 'Salesperson', v: l.agent || '—', c: INK },
+          { k: 'Status', v: STATUS[l.st].label, c: INK },
+          { k: 'First reply', v: l.rep ? mins(l.frt) : 'Not yet', c: !l.rep ? BAD : l.frt != null && l.frt > sla ? WARN : GOOD },
+          { k: 'Customer replied', v: l.cr ? 'Yes' : 'No', c: l.cr ? GOOD : MUTE },
+          { k: 'Appointment', v: l.ap ? (l.show ? 'Showed up' : isDue(l) ? 'No show' : 'Booked') : '—', c: INK },
+          { k: 'Amount', v: l.won ? rm(l.amt) : '—', c: INK },
+        ],
+      }
+    }
+  }
+
+  // salesperson drawer
+  let agent: null | { name: string; ini: string; branch: string; facts: { k: string; v: string }[]; src: { name: string; n: string; o: string; s: string }[]; orders: { date: string; name: string; src: string; amt: string }[] } = null
+  if (s.selAgent && ag[s.selAgent]) {
+    const L = ag[s.selAgent]
+    const [b, ...rest] = s.selAgent.split('|'); const name = rest.join('|')
+    const a = agg(L, [], sla), W = L.filter((l) => l.won)
+    const src = PLATFORMS.map((p) => {
+      const w = W.filter((l) => l.p === p.id)
+      return { name: p.name, n: L.filter((l) => l.p === p.id).length, o: w.length, s: w.reduce((t, l) => t + l.amt, 0) }
+    }).filter((x) => x.n).sort((x, y) => y.s - x.s).map((x) => ({ name: x.name, n: int(x.n), o: int(x.o), s: rm(x.s) }))
+    agent = {
+      name, ini: ini(name), branch: BRX_m[b]?.name ?? b,
+      facts: [{ k: 'Leads', v: int(a.n) }, { k: 'Visits', v: int(a.show) }, { k: 'Orders', v: int(a.won) }, { k: 'Conversion', v: pct(a.show ? a.won / a.show : 0) }, { k: 'Total sales', v: rm(a.rev) }, { k: 'AOV', v: rm(a.won ? a.rev / a.won : 0) }],
+      src, orders: W.slice(0, 12).map((l) => ({ date: dayDate(l.pd), name: l.name, src: PLATFORM_BY_ID[l.p].name, amt: rm(l.amt) })),
+    }
+  }
+
+  const loY = yearOf(lo), hiY = yearOf(hi)
+  const rangeText = isReport
+    ? MONL[mNum] + ' ' + mYear
+    : pKey === 'today'
+      ? 'Today · ' + dayDate(0) + ' ' + yearOf(0)
+      : dayDate(hi) + (hiY !== loY ? ' ' + hiY : '') + ' – ' + dayDate(lo) + ' ' + loY + ' · ' + P + (P === 1 ? ' day' : ' days')
+  const bName = bSel === 'all' ? (allowed.length > 1 ? 'All branches' : BRX_m[allowed[0]]?.name ?? '') : BRX_m[bSel]?.name ?? ''
+  const cb = BRX_m[bSel]
+  const heads: Record<ScreenId, [string, string, string]> = {
+    overview: ['All branches', 'Overview', rangeText],
+    branch: [cb ? cb.kind : '', cb ? cb.name : '', cb && cb.isNew && cb.addedOn && daysBetween(D.today, cb.addedOn) < 7 ? 'Added ' + dayDate(daysBetween(D.today, cb.addedOn)) + ' ' + cb.addedOn.slice(0, 4) + ' · data starts that day' : rangeText],
+    leadgen: ['Lead generation · CS team', 'Lead View', rangeText],
+    settings: ['', 'Branch settings', ''],
+    leads: [bName, 'Lead tracker', rangeText],
+    channels: [bName, 'Channels', rangeText],
+    team: [bName, 'Sales team', rangeText],
+    report: [bName, 'Monthly report', rangeText + (mIdx === 0 ? ' (month to date)' : '')],
+  }
+  const head = heads[screen]
+  const canSet = R.screens.includes('settings')
+  const cp0 = screen === 'branch' ? cb?.portal ?? null : isLG ? lv?.portal ?? null : null
+  const isExcel = !!(cp0 && cp0.label === 'Google Sheet')
+  const curPortal = isExcel ? null : cp0
+  const li = isExcel ? D.imports[bSel] ?? { when: null, error: '', sheet: (cb?.name ?? '') + ' · Sales', rows: 0, matched: 0, walk: 0, issues: 0, sample: [] } : null
+  const ov = screen === 'overview'
+
+  return {
+    screen, bSel, allowed, P, lo, hi, isReport, isLG, isShow, ov,
+    kicker: head[0], title: head[1], subtitle: head[2],
+    navItems, periods, branchChips, monthChips,
+    showPeriod: !isReport && screen !== 'settings',
+    showCustom: pKey === 'custom' && !isReport && screen !== 'settings',
+    showMonths: isReport,
+    showBranchChips: screen !== 'settings' && !isLG && !ov && visBR.length > 1,
+    showKpis: ov || screen === 'branch' || isReport || isLG,
+    showScorecards: ov,
+    showTrend: ov || screen === 'branch' || isLG,
+    trendTitle: isLG ? 'Chats per week' : 'Leads per week', trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
+    showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
+    showHighlights: isReport && highlights.length > 0, highlights,
+    showBranchExtras: screen === 'branch', speed, topAgents, slaText: 'SLA: first reply within ' + sla + ' min',
+    showPlatforms: screen === 'channels' || screen === 'branch' || isReport || isLG,
+    showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
+    kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
+    agentRows, handRows, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
+    showSalesBy: isShow,
+    salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
+    hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',
+    hasImport: isExcel, impBranch: isExcel ? cb?.name ?? '' : '', sheetUrl: isExcel ? cp0?.sheet ?? '' : '',
+    imp: li,
+    impNote: li ? (li.when ? 'Last sync ' + li.when + ' · ' + int(li.rows) + ' rows' + (li.issues ? ' · ' + li.issues + ' rows need attention' : '') : 'Not synced yet') : '',
+    impWarn: !!li && (li.issues > 0 || !li.when),
+    isLeads: screen === 'leads', isTeam: screen === 'team', isSettings: screen === 'settings',
+    statusChips, platformChips, leadRows, leadCountText: 'Showing ' + int(Math.min(s.limit, fl.length)) + ' of ' + int(fl.length) + ' leads', hasMore: fl.length > s.limit,
+    exportRows, sel, agent,
+    canSet, hasPending: canSet && !!D.pending, showPendingBanner: canSet && !!D.pending && ov, pending: D.pending,
+    branchName: (id: string) => BRX_m[id]?.name ?? id,
+  }
+}
+
+export type ReportView = ReturnType<typeof buildView>
+
+/** The lead tracker's CSV (the prototype's `download`). */
+export function leadsCsv(rows: ReportLead[], branchName: (id: string) => string): string {
+  const head = ['Lead ID', 'Received', 'Customer', 'Phone', 'Branch', 'Platform', 'Salesperson', 'We replied', 'First reply (min)', 'Customer replied', 'Status', 'Amount (RM)']
+  const lines = [head.join(',')].concat(rows.map((l) =>
+    [l.id, dtstr(l.t), l.name, l.phone, branchName(l.b), PLATFORM_BY_ID[l.p].name, l.agent, l.rep ? 'Yes' : 'No', l.rep && l.frt != null ? String(Math.round(l.frt)) : '', l.cr ? 'Yes' : 'No', STATUS[l.st].label, l.amt ? String(l.amt) : '']
+      .map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(','),
+  ))
+  return '﻿' + lines.join('\n')
+}

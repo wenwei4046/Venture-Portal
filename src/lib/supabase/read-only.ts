@@ -35,6 +35,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'my_sub_department_reach', 'person_sub_department_reach',
   // Fixed assets (mig 20261124100000): STABLE — the classes, the register, the lines, what was posted.
   'fa_read',
+  // The Sales & Marketing Report (mig 20261210200000): STABLE — who reads which branch, the report's data.
+  'report_scope', 'report_read',
   // The CRM's brands per person (mig 20261117160000): STABLE — a person's window.
   'person_crm_brands',
   // A number's or Page's sub-department (mig 20261124210000): STABLE — whose templates a chat's template sheet lists.
