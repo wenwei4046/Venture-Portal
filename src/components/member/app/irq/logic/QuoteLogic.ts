@@ -683,7 +683,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         return { on, none, boxBg: on ? "#F5871F" : "#FFFFFF", boxBorder: on ? "#F5871F" : "#C9C9C2", op: none ? .5 : 1, cursor: none ? "not-allowed" : "pointer",
           sub: none ? "No photos for " + (sx.name || "this style") + " in Quote Settings" : (sx.name || "Style") + " · " + imgs.length + " photo" + (imgs.length === 1 ? "" : "s") + " under the customer details",
           toggle: () => { if (!none) this.setState(s => ({ withMood: !s.withMood })); } }; })(),
-      // Sum only: no unit price on the quotation, each line's sum instead (sales choose per quote; 2026-12-10).
+      // Total price only: no price on any line, the quotation's totals alone (sales choose per quote; 2026-12-10).
       sumOnly: { on: !!st.sumOnly, boxBg: st.sumOnly ? "#F5871F" : "#FFFFFF", boxBorder: st.sumOnly ? "#F5871F" : "#C9C9C2",
         toggle: () => this.setState(s => ({ sumOnly: !s.sumOnly })) },
       saveDraftC: () => { this.saveDraft(); this.setState({ confirm: { title: "Draft saved", sub: "Find it anytime under Quote · Drafts." } }); },

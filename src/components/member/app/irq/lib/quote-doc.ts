@@ -358,15 +358,13 @@ export function factsTable(L, q, b, cell, n) {
 }
 
 /**
- * Sum only (sales tick it on step 5, per quote; the user, 2026-12-10: "我要让sales 自己选, 是option"): the quotation
- * has no unit PRICE column, only each line's SUM — shown even when Quote Settings leaves SUM off, added at the end when
- * the table has no SUM column. Off, the table is as Quote Settings has it.
+ * Total price only (sales tick it on step 5, per quote; the user, 2026-12-10: "我要让sales 自己选, 是option", then of
+ * the first cut, which printed each line's SUM: "不对，是要total sum"): the item table prints no price at all — neither
+ * the unit PRICE nor a line's SUM — and the quotation's only figures are its totals (Discount, extras, TOTAL). Off, the
+ * table is as Quote Settings has it. `sumOnly` keeps its name: drafts saved since #1231 carry it.
  */
 export function docCols(columns, sumOnly) {
-  if (!sumOnly) return columns;
-  const out = columns.filter(c => c.key !== "price").map(c => c.key === "sum" ? { ...c, show: true } : c);
-  if (!out.some(c => c.key === "sum")) out.push({ key: "sum", label: "SUM", show: true, num: true });
-  return out;
+  return sumOnly ? columns.filter(c => c.key !== "price" && c.key !== "sum") : columns;
 }
 
 // q: { facts: {key: value}, cats: [{name, rows: [{no,item,desc,code,qty,unit,sum}]}], discount, total }
