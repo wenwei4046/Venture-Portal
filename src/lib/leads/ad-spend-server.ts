@@ -14,7 +14,7 @@ export type SpendRead = { ok: true; accounts: MetaAccount[]; rows: SpendDay[]; r
 
 type Page<T> = { data?: T[]; paging?: { next?: string }; error?: { message?: string; code?: number } }
 
-async function pages<T>(url: string, token: string, fetchImpl: typeof fetch, max = 20): Promise<{ ok: true; rows: T[] } | { ok: false; reason: string }> {
+export async function pages<T>(url: string, token: string, fetchImpl: typeof fetch, max = 20): Promise<{ ok: true; rows: T[] } | { ok: false; reason: string }> {
   const rows: T[] = []
   let next: string | undefined = url
   for (let i = 0; next && i < max; i++) {

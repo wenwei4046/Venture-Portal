@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { officeToday } from '@/lib/office-time'
 import { toReportData, viewerFrom, type RawReport } from './load'
+import { liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
 
 /** How far back the report reads: the custom calendar's floor (the database refuses more than 400 days). */
@@ -30,5 +31,8 @@ export async function readReport(who: { name: string; title: string }): Promise<
     }
   }
   const raw = data as RawReport
+  // Ad spend as Meta has it now (2026-12-10, the owner: the CRM's way, read when the report opens) for the accounts of the
+  // branches the database let this person read; what Meta does not answer in time keeps the database's figures.
+  raw.spend = await liveSpend(raw.spend, raw.branches.flatMap((b) => b.adAccounts ?? []), from, officeToday())
   return { ok: true, data: toReportData(raw, Date.now()), viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }) }
 }
