@@ -4,6 +4,23 @@ export type SpendRow = { a: string; day: string; amt: number }
 /** What Meta gave for one account over [since, until]; `rows: null` = not read in time, or refused. */
 export interface SpendRead { a: string; since: string; until: string; rows: SpendRow[] | null }
 
+/**
+ * A campaign the report leaves out of a branch's spend: one named PNG (the owner, 2026-12-10: "png 不算在内" — those
+ * campaigns are not the showroom's; its own sheet leaves them out too).
+ */
+export const leftOut = (campaign: string | undefined) => /(^|[^a-z0-9])png([^a-z0-9]|$)/i.test(String(campaign ?? ''))
+
+/** Meta's campaign rows a day → the account's spend a day, the campaigns left out not counted. */
+export function daysOf(account: string, rows: { campaign_name?: string; spend?: string; date_start?: string }[]): SpendRow[] {
+  const byDay = new Map<string, number>()
+  for (const r of rows) {
+    const amt = Number(r.spend)
+    if (typeof r.date_start !== 'string' || !Number.isFinite(amt) || amt <= 0 || leftOut(r.campaign_name)) continue
+    byDay.set(r.date_start, (byDay.get(r.date_start) ?? 0) + amt)
+  }
+  return [...byDay].map(([day, amt]) => ({ a: account, day, amt: Math.round(amt * 100) / 100 }))
+}
+
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /**
