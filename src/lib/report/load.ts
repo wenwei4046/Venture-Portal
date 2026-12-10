@@ -60,6 +60,8 @@ export interface RawReport {
   lv: RawLv[]
   visits: RawVisit[]
   replies?: { crm: RawReplyCrm[]; lv: RawReplyLv[] }
+  /** A showroom sheet's PM a day (live-spend.ts; not from report_read). */
+  sheetInq?: { b: string; day: string; n: number }[]
   pending: { erp: string; staff: string[]; detected: string }[]
   myTitle?: string | null
   earliest: string | null
@@ -280,7 +282,9 @@ export function toReportData(raw: RawReport, now: number): ReportData {
 
   return {
     now, today, earliest: raw.earliest && raw.earliest < today ? raw.earliest : today,
-    leads, spend, ...(raw.replies ? { replies } : {}), branches, pending, imports, notes: [],
+    leads, spend, ...(raw.replies ? { replies } : {}),
+    ...(raw.sheetInq?.length ? { sheetInq: raw.sheetInq.map((x) => ({ d: daysBetween(today, x.day), b: x.b, n: Number(x.n) })) } : {}),
+    branches, pending, imports, notes: [],
   }
 }
 

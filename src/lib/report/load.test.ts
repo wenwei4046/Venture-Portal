@@ -194,3 +194,28 @@ describe('a showroom’s inquiries (2026-12-10, the owner: every Lead View chat 
     expect(agg(D.leads.filter((l) => l.b === 'CKJ'), [], 30).n).toBe(3)
   })
 })
+
+describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet’s PM (2026-12-10, the owner: "那先照着sheet")', () => {
+  const R: RawReport = { ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-08', n: 20 }, { b: 'CKJ', day: '2026-12-09', n: 23 }] }
+  const D = toReportData(R, NOW)
+  const V = viewerFrom(R.scope, { name: 'P', title: 'Principal' })
+  const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, V)
+  const k = (key: string) => v.kpis.find((x) => x.key === key)!
+
+  it('Online inquiry = the PM of the period; visit rate and CPL divide by it; the hover says where it comes from', () => {
+    expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
+    expect(k('n').value).toBe('43')
+    expect(k('n').help).toContain('the sheet’s PM')
+    expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
+    expect(k('cplS').help).toContain('÷ 43 inquiries (the sheet’s PM)')
+  })
+})
+
+describe('a sheet whose PM is 0 for the whole period has not been filled', () => {
+  it('Lead View’s count stands', () => {
+    const R: RawReport = { ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-08', n: 0 }, { b: 'CKJ', day: '2026-12-09', n: 0 }] }
+    const v = buildView(toReportData(R, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    expect(v.kpis.find((x) => x.key === 'n')?.value).toBe('2')
+  })
+})

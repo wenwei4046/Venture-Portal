@@ -203,6 +203,11 @@ export interface ReportData {
   spend: ReportSpend[]
   /** Optional: data read before replies were sent has none, and the Avg reply falls back to each lead's first reply. */
   replies?: ReportReply[]
+  /**
+   * A showroom's inquiries a day from its own sheet's PM column (2026-12-10, the owner: "那先照着sheet" — Lead View gets no
+   * Instagram messages yet). Where a showroom has them they are its Online inquiry; d = days before today.
+   */
+  sheetInq?: { d: number; b: string; n: number }[]
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>
