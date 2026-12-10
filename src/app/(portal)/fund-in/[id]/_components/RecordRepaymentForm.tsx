@@ -38,6 +38,9 @@ interface Props {
   pools: { value: string; label: string }[]
   /** Active chart-of-accounts codes among the three defaults. */
   activeAccounts: string[]
+  /** Settle all — opened from the Repayment Schedule's By company to settle what is still to settle: its principal
+   *  and interest start the form in place of this month's instalment (lib/deal-return's settleOf). */
+  settle?: { principal: number; interest: number } | null
 }
 
 const money = (n: number) => n.toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -55,14 +58,15 @@ export default function RecordRepaymentForm({
   bankAccounts,
   pools,
   activeAccounts,
+  settle = null,
 }: Props) {
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   // The office's today. Built from this machine's own calendar it was UTC's
   // whenever the server drew the page — yesterday until 08:00.
   const todayIso = officeToday()
-  const [principal, setPrincipal] = useState(Math.min(monthlyPrincipal, outstanding).toFixed(2))
-  const [interest, setInterest] = useState(monthlyInterest.toFixed(2))
+  const [principal, setPrincipal] = useState(Math.min(settle ? settle.principal : monthlyPrincipal, outstanding).toFixed(2))
+  const [interest, setInterest] = useState((settle ? settle.interest : monthlyInterest).toFixed(2))
   const [penalty, setPenalty] = useState('0.00')
   const [paymentDate, setPaymentDate] = useState(todayIso)
   const [bankId, setBankId] = useState(bankAccounts[0]?.id ?? '')
@@ -94,6 +98,12 @@ export default function RecordRepaymentForm({
 
   return (
     <form action={handleSubmit} className="bg-surface border border-hairline rounded-md p-6 max-w-3xl">
+      {settle ? (
+        <p className="mb-4 text-sm font-serif italic text-graphite" role="status">
+          Settle all — filled with what is still to settle on the Repayment Schedule: principal RM {money(settle.principal)} + interest RM{' '}
+          {money(settle.interest)}. Check it, then record.
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
         <AmountField id="repay_principal" label="本金 · Principal" value={principal} onChange={setPrincipal} />
         <AmountField id="repay_interest" label="利息 · Interest" value={interest} onChange={setInterest} />
