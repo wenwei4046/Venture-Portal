@@ -384,6 +384,45 @@ export function changeFor(adjustmentId: string, changes: readonly ErpChange[]): 
     ?? null
 }
 
+/**
+ * What a drop or an upsell came to, over every save that moved it (2026-12-10 —
+ * the user, of HC9708: four saves in four minutes, TRION added at RM 1,500 and
+ * then cut to RM 1,039, so the row read *Drop sales* beside an upsell of
+ * RM 1,039: "改成看整笔的结果"). The chip says the question's own kind — an
+ * upsell or a drop by its figure, or the status that made it (cancelled …) —
+ * and the words run from before its first save to after its last.
+ */
+export interface NetChange {
+  /** The question's latest save: its time is the row's *Saved*. */
+  latest: ErpChange
+  kind: ErpChangeKind
+  statusAfter: string | null
+  before: ErpDocState | null
+  after: ErpDocState | null
+  /** How many saves moved it. */
+  saves: number
+}
+
+/** `changes` newest first; null when no save that moved money points at the question. */
+export function netChangeFor(
+  adjustment: { id: string; kind: 'upsale' | 'drop'; erpReason: AdjustmentReason | null | undefined },
+  changes: readonly ErpChange[],
+): NetChange | null {
+  const own = changes.filter(c => c.adjustmentId === adjustment.id && movesMoney(c))
+  if (own.length === 0) return null
+  const latest = own[0]
+  const first = own[own.length - 1]
+  const byFigure = adjustment.erpReason == null || adjustment.erpReason === 'amount'
+  return {
+    latest,
+    kind: byFigure ? (adjustment.kind === 'drop' ? 'drop' : 'upsell') : latest.kind,
+    statusAfter: latest.statusAfter,
+    before: first.before,
+    after: latest.after,
+    saves: own.length,
+  }
+}
+
 /** What earns moved by: after − before (0 for an opening). */
 export function earnsDelta(c: Pick<ErpChange, 'commissionableBefore' | 'commissionableAfter'>): number {
   if (c.commissionableBefore === null || c.commissionableAfter === null) return 0
