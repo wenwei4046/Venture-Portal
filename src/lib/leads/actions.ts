@@ -64,7 +64,7 @@ async function call<T>(fn: string, args: Record<string, unknown>, fallback: stri
 
 /** One conversation, read again after a write (the Inbox swaps it in place). */
 /**
- * Every conversation from these ads, any age (2026-12-10, mig 20261210120000): the Inbox's list holds the newest 500
+ * Every conversation from these ads, any age (2026-12-10, mig 20261210235000): the Inbox's list holds the newest 500
  * only, so an ad or campaign picked asks for the rest. A read — Lead View · View on the Inbox.
  */
 export async function readAdChats(adIds: string[]): Promise<LeadOutcome<LeadContact[]>> {

@@ -1,6 +1,6 @@
 import { officeMonth, officeToday } from '@/lib/office-time'
 import { requirePermission, requirePage } from '@/lib/auth'
-import { canDo } from '@/lib/permission-actions'
+import { canDo, canDoAny } from '@/lib/permission-actions'
 import { canDecide } from '@/lib/approval-domains'
 import { canAccessReports } from '@/lib/roles'
 import { opensPath } from '@/lib/page-tabs'
@@ -51,6 +51,7 @@ export default async function FundOutPage({ searchParams }: Props) {
       canSetDefault={canRaise}
       can={{ edit: canDo(user, 'treasury', 'edit'), void: canDo(user, 'treasury', 'void'), amend: canDo(user, 'treasury', 'approve') }}
       canCreate={canRaise}
+      canMonthEnd={canDoAny(user, ['treasury', 'edit'], ['treasury', 'approve'])}
       canLoanAging={canAccessReports(user) && opensPath(user.tabs, '/reports/loan-aging')}
       canExport={canDo(user, 'treasury', 'export')}
     />
