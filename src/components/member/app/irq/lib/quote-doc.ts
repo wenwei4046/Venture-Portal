@@ -357,12 +357,24 @@ export function factsTable(L, q, b, cell, n) {
   return `<tr><td colspan="${n}" style="padding:0"><table style="width:100%;table-layout:fixed;border-collapse:collapse"><colgroup><col style="width:17%"><col style="width:33%"><col style="width:17%"><col style="width:33%"></colgroup>${rows}</table></td></tr>`;
 }
 
+/**
+ * Sum only (sales tick it on step 5, per quote; the user, 2026-12-10: "我要让sales 自己选, 是option"): the quotation
+ * has no unit PRICE column, only each line's SUM — shown even when Quote Settings leaves SUM off, added at the end when
+ * the table has no SUM column. Off, the table is as Quote Settings has it.
+ */
+export function docCols(columns, sumOnly) {
+  if (!sumOnly) return columns;
+  const out = columns.filter(c => c.key !== "price").map(c => c.key === "sum" ? { ...c, show: true } : c);
+  if (!out.some(c => c.key === "sum")) out.push({ key: "sum", label: "SUM", show: true, num: true });
+  return out;
+}
+
 // q: { facts: {key: value}, cats: [{name, rows: [{no,item,desc,code,qty,unit,sum}]}], discount, total }
 export function renderDoc(config, q, { excel = false, title = "Quotation" } = {}) {
   const co = config.company;
   const blocks = config.doc.blocks.filter(b => !b.hidden);
   const tb = config.doc.blocks.find(b => b.type === "table");
-  const cols = (tb ? tb.columns : COLUMNS).filter(c => c.show && !(excel && c.key === "photo"));
+  const cols = docCols(tb ? tb.columns : COLUMNS, q.sumOnly).filter(c => c.show && !(excel && c.key === "photo"));
   const n = Math.max(cols.length, 4);
   const font = FONTS[config.doc.font] || FONTS.Georgia;
   const cell = (b, extra = "") => `text-align:${b.align};font-size:${b.size}px;${b.bold ? "font-weight:bold;" : ""}${b.italic ? "font-style:italic;" : ""}${b.underline ? "text-decoration:underline;" : ""}${extra}`;
