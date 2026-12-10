@@ -1878,10 +1878,10 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                       </span>
                       <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
                         <span style={{"fontSize":"14px","fontWeight":"650"}}>
-                          {"Sum price only"}
+                          {"Total price only"}
                         </span>
                         <span style={{"fontSize":"12px","color":"var(--irq-c-6b6b66)","lineHeight":"1.4"}}>
-                          {"No unit price on the quotation — each item shows its sum"}
+                          {"No price on each item — the quotation shows the total only"}
                         </span>
                       </span>
                     </button>
@@ -2104,10 +2104,10 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                       </span>
                       <span style={{"flex":"1","minWidth":"0","display":"flex","flexDirection":"column","gap":"2px"}}>
                         <span style={{"fontSize":"14px","fontWeight":"650"}}>
-                          {"Sum price only"}
+                          {"Total price only"}
                         </span>
                         <span style={{"fontSize":"12px","color":"var(--irq-c-6b6b66)","lineHeight":"1.4"}}>
-                          {"No unit price on the quotation — each item shows its sum"}
+                          {"No price on each item — the quotation shows the total only"}
                         </span>
                       </span>
                     </button>

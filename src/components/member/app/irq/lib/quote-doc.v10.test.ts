@@ -310,32 +310,30 @@ describe("the item table's lines", () => {
   });
 });
 
-// Sum price only (the user, 2026-12-10: "我要让sales 自己选, 是option"): a tick on step 5 — no unit price, each line's sum.
-describe("Sum price only (docCols)", () => {
-  const html = (sumOnly: boolean, cols = COLUMNS.map(c => ({ ...c, show: c.key === "price" ? true : c.show }))) => {
+// Total price only (the user, 2026-12-10: "我要让sales 自己选, 是option", then "不对，是要total sum"): a tick on
+// step 5 — no price on any line, the totals alone.
+describe("Total price only (docCols)", () => {
+  const html = (sumOnly: boolean) => {
     const c = defaults(packagesJson, catalogJson);
     const tb = c.doc.blocks.find((b: { type: string }) => b.type === "table")!;
-    tb.columns = cols;
-    return renderDoc(c, { facts: {}, custRows: [], total: 900, sumOnly, cats: [{ name: "LIVING", rows: [{ no: 1, item: "SOFA", desc: "", code: "1", qty: 3, unit: 300, sum: 900 }] }] });
+    tb.columns = COLUMNS.map(col => ({ ...col, show: true })); // PRICE and SUM both on in Quote Settings
+    return renderDoc(c, { facts: {}, custRows: [], total: 1234, sumOnly, cats: [{ name: "LIVING", rows: [{ no: 1, item: "SOFA", desc: "", code: "1", qty: 3, unit: 300, sum: 900 }] }] });
   };
 
   it("off, the table is as Quote Settings has it", () => {
     expect(docCols(COLUMNS, false)).toBe(COLUMNS);
     expect(html(false)).toContain(">PRICE</td>");
-    expect(html(false)).not.toContain(">SUM</td>");
+    expect(html(false)).toContain(">SUM</td>");
+    expect(html(false)).toContain(">900.00</td>");
   });
 
-  it("on, PRICE goes and SUM shows though Settings leaves it off", () => {
+  it("on, no line has a price and the total stays", () => {
     const out = html(true);
     expect(out).not.toContain(">PRICE</td>");
-    expect(out).toContain(">SUM</td>");
+    expect(out).not.toContain(">SUM</td>");
     expect(out).not.toContain(">300.00</td>");
-    expect(out).toContain(">900.00</td>");
-  });
-
-  it("adds a SUM column when the table has none", () => {
-    const cols = docCols(COLUMNS.filter(c => c.key !== "sum"), true);
-    expect(cols.map((c: { key: string }) => c.key)).not.toContain("price");
-    expect(cols[cols.length - 1]).toMatchObject({ key: "sum", show: true, num: true });
+    expect(out).not.toContain(">900.00</td>");
+    expect(out).toContain("1,234.00");
+    expect(docCols(COLUMNS, true).map((c: { key: string }) => c.key)).toEqual(["no", "item", "desc", "code", "photo", "qty"]);
   });
 });
