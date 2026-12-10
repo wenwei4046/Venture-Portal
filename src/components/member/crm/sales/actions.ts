@@ -14,7 +14,7 @@ import type { WaTemplate } from "@/lib/whatsapp/send";
 import type { CrmLostReason } from "@/lib/member/crm";
 import { templateTail } from "@/lib/whatsapp/template-import";
 import { createClient } from "@/lib/supabase/client";
-import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
+import { BRAND_WHATSAPP, type SourceBrand } from "@/lib/member/crm-source";
 import { withMapLinks } from "@/lib/member/crm-maps";
 import { mediaKindOf, mediaLimit, mediaPath } from "@/lib/member/crm-media";
 import { rememberLocalMedia } from "../shared/pending";
@@ -98,6 +98,8 @@ interface Deps {
   data: () => CrmData;
   setData: Dispatch<SetStateAction<CrmData>>;
   toast: (text: string) => void;
+  /** The Revenue app's view's brands (CrmApp's `view`): Add customer keeps a customer on that brand's WhatsApp number. */
+  viewBrands?: () => SourceBrand[] | null;
 }
 
 const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Math.random()).slice(2));
@@ -121,9 +123,18 @@ export function wonApptType(types: ApptType[] | undefined): ApptType | null {
   return t && !t.fields.some(f => f.required) ? t : null;
 }
 
-/** The WhatsApp number crm_add_contact keeps a customer added by hand on: the newest WhatsApp customer's (a number id);
- * with none on screen, The Conts' (IR's) number. */
-export function addedAccount(customers: Pick<CrmData["customers"][number], "channel" | "accountId" | "createdAt">[]): string {
+/** The WhatsApp number of the view one adds a customer in (2026-12-10 — PETER added a customer in IR's view right after a
+ * DC lead came in, and it went onto DC's number, out of IR's list): a view of one brand, that brand's; else none, and
+ * crm_add_contact_on keeps its old pick. */
+export function viewAccount(brands: SourceBrand[] | null | undefined): string | null {
+  return brands && brands.length === 1 ? BRAND_WHATSAPP[brands[0]] : null;
+}
+
+/** The WhatsApp number crm_add_contact_on keeps a customer added by hand on: the view's brand's (viewAccount); without
+ * one, the newest WhatsApp customer's (a number id); with none on screen, The Conts' (IR's) number. */
+export function addedAccount(customers: Pick<CrmData["customers"][number], "channel" | "accountId" | "createdAt">[], brands?: SourceBrand[] | null): string {
+  const own = viewAccount(brands);
+  if (own) return own;
   let best: { at: string; acc: string } | null = null;
   for (const c of customers) if (c.channel === "whatsapp" && c.accountId && /^\d+$/.test(c.accountId) && (!best || c.createdAt > best.at)) best = { at: c.createdAt, acc: c.accountId };
   return best?.acc ?? BRAND_WHATSAPP.conts;
@@ -153,7 +164,7 @@ function cardWords(card: CrmCard): string {
         : `Your ${what} is confirmed for ${when}.\n${where}`;
 }
 
-export function makeSalesActions({ live, me, data, setData, toast }: Deps): SalesActions {
+export function makeSalesActions({ live, me, data, setData, toast, viewBrands }: Deps): SalesActions {
   const write = async (name: CrmWrite, args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false }> => {
     if (!live) return { ok: true, data: null };
     const r = await crmWrite(name, args);
@@ -421,15 +432,16 @@ export function makeSalesActions({ live, me, data, setData, toast }: Deps): Sale
       const fail = (): AddResult => ({ id: done.id ?? null, won: false, resume: done });
       const nm = name.trim();
       if (!done.id) {
-        const r = await write("crm_add_contact", { p_name: nm, p_phone: phone, p_assign: null });
+        const brands = viewBrands?.() ?? null;
+        const r = await write("crm_add_contact_on", { p_name: nm, p_phone: phone, p_assign: null, p_account: viewAccount(brands) });
         if (!r.ok) return fail();
         const id = live ? String(r.data ?? "") : `demo-${uid()}`;
         if (!id) { toast("The customer could not be added. Try again."); return fail(); }
         done.id = id;
         // Shown at once; the next read (≤ 5 s) brings the row as the database keeps it. A phone already in the CRM answers
         // its own customer, which is left as it is.
-        // Its number is the one crm_add_contact keeps it on — the newest WhatsApp customer's — so the brand's view shows it.
-        const at = new Date().toISOString(), accountId = addedAccount(data().customers);
+        // Its number is the one crm_add_contact_on keeps it on — the view's brand's — so the view shows it.
+        const at = new Date().toISOString(), accountId = addedAccount(data().customers, brands);
         setData(x => (x.customers.some(c => c.id === id) ? x : { ...x, customers: [{ id, name: nm, phone: addedPhone(phone), channel: "whatsapp", accountId, adId: null, ad: "", status: "new", wonAmount: null,
           assignedTo: me, teamId: null, lastCustomerAt: null, createdAt: at, assignedAt: at, assignedBy: me, unread: 0, details: { type: "", size: "", loc: "", req: "", budget: "" }, detailsSaved: false, messages: [] }, ...x.customers] }));
       }

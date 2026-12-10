@@ -106,6 +106,10 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   const shownAll = useMemo(() => (data ? inView(data, viewKey === null ? null : viewKey ? (viewKey.split(",") as SourceBrand[]) : [], viewSub) : null), [data, viewKey, viewSub]);
   // Its writes name it too (panel/actions.ts › makePanelActions' `sub`): read when they run, so a switch needs no new actions.
   const subRef = useRef<string | null>(null);
+  // Add customer keeps a customer on the view's brand's WhatsApp number (sales/actions.ts › viewAccount).
+  const viewBrandsRef = useRef<SourceBrand[] | null>(view);
+  viewBrandsRef.current = view;
+  const viewBrands = useCallback(() => viewBrandsRef.current, []);
   subRef.current = shownAll?.view?.sub ?? null;
   // Settings › Reply targets: the urgency lines every screen below draws by (lib/member/crm.ts › replyUrgency) — the view's own.
   setUrgencyThresholds(shownAll?.settings ?? data?.settings);
@@ -207,7 +211,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     refs.toastT = setTimeout(() => setUi(u => (u.toast === text ? { ...u, toast: "" } : u)), 4000);
   }, [refs]);
   const setDataSafe = useCallback((f: SetStateAction<CrmData>) => { refs.localAt = Date.now(); setData(d => (d ? (typeof f === "function" ? f(d) : f) : d)); }, [refs]);
-  const act = useMemo(() => makeSalesActions({ live, me: data?.viewerId ?? "", data: () => dataRef.current!, setData: setDataSafe, toast }), [live, data?.viewerId, setDataSafe, toast]);
+  const act = useMemo(() => makeSalesActions({ live, me: data?.viewerId ?? "", data: () => dataRef.current!, setData: setDataSafe, toast, viewBrands }), [live, data?.viewerId, setDataSafe, toast, viewBrands]);
   const panelToast = useCallback((text: string) => {
     setPanelUi(u => ({ ...u, toast: text }));
     clearTimeout(refs.panelToastT);
@@ -215,8 +219,8 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   }, [refs]);
   // The panel's own copy of the chat's actions, so what they say (a failed send, a 4 MB file) shows on the panel.
   const panelAct = useMemo(() => makePanelActions(
-    makeSalesActions({ live, me: data?.viewerId ?? "", data: () => dataRef.current!, setData: setDataSafe, toast: panelToast }),
-    { live, data: () => dataRef.current!, setData: setDataSafe, sub: () => subRef.current }), [panelToast, live, data?.viewerId, setDataSafe]);
+    makeSalesActions({ live, me: data?.viewerId ?? "", data: () => dataRef.current!, setData: setDataSafe, toast: panelToast, viewBrands }),
+    { live, data: () => dataRef.current!, setData: setDataSafe, sub: () => subRef.current }), [panelToast, live, data?.viewerId, setDataSafe, viewBrands]);
 
   // Book visit greys a full slot: the showroom's booked counts around the chosen day — of the view's showrooms, as the sheet lists them.
   const book = ui.book, rooms = shownAll?.rooms.filter(r => r.active) ?? [];
