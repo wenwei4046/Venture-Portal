@@ -34,7 +34,8 @@ import { ActionSheetHost } from "../shared/action-sheet";
 import { CustomerPickHost } from "../shared/customer-pick";
 import { InviteAskHost } from "../shared/won-files";
 import { inBrand } from "./vm/insight";
-import { sourceOf, type SourcePick } from "@/lib/member/crm-source";
+import { sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
+import { addedAccount, viewAccount } from "../sales/actions";
 import { newRoomDraftKey, pickedSource } from "@/lib/member/crm-view";
 
 export interface DeskScreensProps {
@@ -126,6 +127,8 @@ export default function DeskScreens(p: DeskScreensProps) {
 
   // The view's sub-department (mig 20261124210000): a form saved here is its, and so is a new showroom's draft.
   const viewSub = data.view?.sub && data.scope ? data.view.sub : null, newDraftKey = newRoomDraftKey(data, viewSub);
+  // Add customer keeps a customer on the view's brand's WhatsApp number (sales/actions.ts › viewAccount, 2026-12-10).
+  const viewBrandsKey = data.view?.brands.join(",") ?? null;
   // The desktop's own writes. Each says what went wrong in the toast and changes the screen only once saved.
   const deskAct = useMemo<DeskActions>(() => {
     const call = async (name: Parameters<typeof crmWrite>[0], args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | null> => {
@@ -176,13 +179,14 @@ export default function DeskScreens(p: DeskScreensProps) {
         return id;
       },
       async addCustomer(name, phone, assign) {
-        const r = await call("crm_add_contact", { p_name: name, p_phone: phone, p_assign: assign });
+        const brands = viewBrandsKey === null ? null : viewBrandsKey ? (viewBrandsKey.split(",") as SourceBrand[]) : [];
+        const r = await call("crm_add_contact_on", { p_name: name, p_phone: phone, p_assign: assign, p_account: viewAccount(brands) });
         if (!r) return false;
         const id = live ? String(r.data ?? "") : `demo-${Date.now()}`;
         if (!id) return false;
         // Shown at once; the next read (≤ 5 s) brings the row as the database keeps it.
-        const d = phone.replace(/\D/g, "").replace(/^0/, "60"), at = new Date().toISOString();
-        setData(x => (x.customers.some(c => c.id === id) ? x : { ...x, customers: [{ id, name: name.trim(), phone: `+${d}`, channel: "whatsapp", adId: null, ad: "", status: "new", wonAmount: null,
+        const d = phone.replace(/\D/g, "").replace(/^0/, "60"), at = new Date().toISOString(), accountId = addedAccount(data.customers, brands);
+        setData(x => (x.customers.some(c => c.id === id) ? x : { ...x, customers: [{ id, name: name.trim(), phone: `+${d}`, channel: "whatsapp", accountId, adId: null, ad: "", status: "new", wonAmount: null,
           assignedTo: assign ?? me, teamId: null, lastCustomerAt: null, createdAt: at, unread: 0, details: { type: "", size: "", loc: "", req: "", budget: "" }, detailsSaved: false, messages: [] }, ...x.customers] }));
         return id;
       },
@@ -264,7 +268,7 @@ export default function DeskScreens(p: DeskScreensProps) {
         return true;
       },
     };
-  }, [live, patch, setData, data.customers, p.me.id, viewSub, newDraftKey]);
+  }, [live, patch, setData, data.customers, p.me.id, viewSub, newDraftKey, viewBrandsKey]);
 
   // Channels: what Meta answers, read when Channels opens and again on Refresh / after a save.
   const [metaData, setMetaData] = useState<MetaChannels | null>(null);

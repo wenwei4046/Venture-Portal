@@ -79,6 +79,8 @@ const CRM_WRITES = [
   "crm_set_active_form",
   // v2 frames 02 / 03: a customer added by hand (mig 20261024180000), CRM · Edit (own).
   "crm_add_contact",
+  // Add customer on the view's own WhatsApp number (mig 20261210230000): IR's view → The Conts', DC's → Dream Crafter's.
+  "crm_add_contact_on",
   // Each sub-department's Management (mig 20261124210000): the same saves, as the Revenue app's view's — CRM · Manage, and
   // the sub-department in the caller's CRM reach (crm_set_sub).
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
@@ -204,7 +206,7 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",
   "crm_visit_outcome", "crm_save_details", "crm_invite", "crm_answer_invite", "crm_mark_reminded", "crm_set_key_photo", "crm_set_won_files",
-  "crm_add_note", "crm_add_contact",
+  "crm_add_note", "crm_add_contact", "crm_add_contact_on",
   // Insight › Up next: CRM · Manage, or a leader ticked for CRM · Up next on their own line — the database decides (crm_up_next_may).
   "crm_up_next_skip", "crm_up_next_pause", "crm_up_next_give", "crm_up_next_undo", "crm_up_next_save_leave", "crm_up_next_end_leave", "crm_set_person_days",
 ]);
