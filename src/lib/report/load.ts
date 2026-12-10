@@ -60,6 +60,8 @@ export interface RawReport {
   lv: RawLv[]
   visits: RawVisit[]
   replies?: { crm: RawReplyCrm[]; lv: RawReplyLv[] }
+  /** A showroom sheet's PM a day (live-spend.ts; not from report_read). */
+  sheetInq?: { b: string; day: string; n: number }[]
   pending: { erp: string; staff: string[]; detected: string }[]
   myTitle?: string | null
   earliest: string | null
@@ -179,6 +181,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       const sold = v?.status === 'close_sales'
       leads.push({
         ...base, id: `${c.id}@${showroom}`, b: showroom,
+        ...(v ? { vd: daysBetween(today, v.visitOn) } : came != null ? { vd: dayOf(came) } : {}),
         show: base.show || !!v,
         won: base.won || sold,
         amt: sold ? Number(v?.sales ?? 0) : base.amt,
@@ -199,8 +202,11 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     if (!b) continue
     const d = daysBetween(today, v.visitOn)
     const sold = v.status === 'close_sales'
+    const p = platformOfSource(v.source)
     leads.push({
-      id: v.id, d, t: Date.parse(v.visitOn + 'T02:00:00Z'), b, p: platformOfSource(v.source), agent: v.salesPerson ?? '',
+      id: v.id, d, t: Date.parse(v.visitOn + 'T02:00:00Z'), b, p,
+      // Facebook / Instagram: the showroom's Lead View chats already count that inquiry (no phone to match it by).
+      ...(p === 'fb' || p === 'ig' ? { inq: false as const } : {}), vd: d, agent: v.salesPerson ?? '',
       name: v.name || 'Walk-in', phone: v.phone ?? '', rep: false, frt: null, cr: false, ap: false, show: true,
       won: sold, amt: sold ? Number(v.sales ?? 0) : 0, st: sold ? 'won' : v.status === 'not_buying' ? 'lost' : 'follow',
       phc: !!v.phone, pd: sold && v.purchaseOn ? daysBetween(today, v.purchaseOn) : d,
@@ -227,7 +233,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     for (const b of raw.branches) {
       // A showroom sheet's branding (live-spend.ts) is kept under its branch: sheet:<branch>.
       if (!b.adAccounts.includes(s.a) && s.a !== sheetAccount(b.id)) continue
-      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands) })
+      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands), ...(s.a === sheetAccount(b.id) ? { br: true as const } : {}) })
     }
   }
 
@@ -277,7 +283,9 @@ export function toReportData(raw: RawReport, now: number): ReportData {
 
   return {
     now, today, earliest: raw.earliest && raw.earliest < today ? raw.earliest : today,
-    leads, spend, ...(raw.replies ? { replies } : {}), branches, pending, imports, notes: [],
+    leads, spend, ...(raw.replies ? { replies } : {}),
+    ...(raw.sheetInq?.length ? { sheetInq: raw.sheetInq.map((x) => ({ d: daysBetween(today, x.day), b: x.b, n: Number(x.n) })) } : {}),
+    branches, pending, imports, notes: [],
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandingDays, combineSpend, daysOf, leftOut, spendRanges } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, leftOut, sheetInquiries, spendRanges } from './spend-merge'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
   combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
@@ -96,5 +96,13 @@ describe('a showroom’s branding comes from its own sheet (2026-12-10, the owne
     const out = combineSpend([{ a: 'A1', day: '2026-12-03', amt: 900 }], reads,
       [{ branch: 'PJ', accounts: ['A1'], days: [{ day: '2026-12-03', amt: 70 }] }], '2026-12-01')
     expect(out.filter((r) => r.day === '2026-12-03')).toEqual([{ a: 'A1', day: '2026-12-03', amt: 900 }])
+  })
+})
+
+describe('the sheet’s PM column', () => {
+  it('reads PM a day beside branding; a day with PM and no branding still counts', () => {
+    const grid = [['Date', 'Branding\n Ad Spend', 'PM'], ['01/12/2026', 'RM53.62', '25'], ['02/12/2026', '', '28'], ['03/12/2026', '', '']]
+    expect(brandingDays(grid)).toEqual([{ day: '2026-12-01', amt: 53.62, pm: 25 }, { day: '2026-12-02', amt: 0, pm: 28 }])
+    expect(sheetInquiries([{ branch: 'PJ', accounts: [], days: brandingDays(grid) }], '2026-12-02')).toEqual([{ b: 'PJ', day: '2026-12-02', n: 28 }])
   })
 })

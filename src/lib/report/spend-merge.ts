@@ -13,7 +13,10 @@ export interface SpendRead { a: string; since: string; until: string; rows: Meta
  * A showroom's branding spend a day, as its own Google Sheet keeps it (the owner, 2026-12-10: "branding的 你能就直接抓
  * sheet里面的数字", then "A，只读 Branding"); `days: null` = the sheet was not read.
  */
-export interface SheetBranding { branch: string; accounts: string[]; days: { day: string; amt: number }[] | null }
+export interface SheetBranding { branch: string; accounts: string[]; days: SheetDay[] | null }
+
+/** A day of a showroom sheet's Performance Tracker: its branding spend and its PM (inquiries; null = left blank). */
+export interface SheetDay { day: string; amt: number; pm?: number | null }
 
 /** The account a branch's sheet branding is kept under in the report's spend rows. */
 export const sheetAccount = (branch: string) => `sheet:${branch}`
@@ -75,22 +78,34 @@ export function combineSpend(dbRows: SpendRow[], reads: SpendRead[], sheets: She
 
 /**
  * A showroom sheet's tab with a Date column and a "Branding Ad Spend" column (the outlets' "Performance Tracker" tab)
- * → its branding a day; null when the grid has no such columns. "RM1,234.50" reads 1234.5; a blank reads nothing.
+ * → its branding a day, and its PM column (the private messages the ads started, as Meta's export counts them); null
+ * when the grid has no such columns. "RM1,234.50" reads 1234.5; a blank reads nothing.
  */
-export function brandingDays(grid: unknown[][]): { day: string; amt: number }[] | null {
+export function brandingDays(grid: unknown[][]): SheetDay[] | null {
   const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
   for (let h = 0; h < Math.min(grid.length, 10); h++) {
     const cells = grid[h].map(clean)
     const at = cells.findIndex((c) => c.includes('branding') && c.includes('spend'))
-    const date = cells.findIndex((c) => c === 'date')
+    const date = cells.findIndex((c) => c === 'date'), pmAt = cells.findIndex((c) => c === 'pm')
     if (at < 0 || date < 0) continue
-    const out: { day: string; amt: number }[] = []
+    const num = (v: unknown) => {
+      const n = Number(String(v ?? '').replace(/[^0-9.-]/g, ''))
+      return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null
+    }
+    const out: SheetDay[] = []
     for (const r of grid.slice(h + 1)) {
-      const day = dayOf(r[date])
-      const amt = Number(String(r[at] ?? '').replace(/[^0-9.-]/g, ''))
-      if (day && String(r[at] ?? '').trim() !== '' && Number.isFinite(amt)) out.push({ day, amt })
+      const day = dayOf(r[date]), amt = num(r[at]), pm = pmAt < 0 ? null : num(r[pmAt])
+      if (day && (amt != null || pm != null)) out.push({ day, amt: amt ?? 0, ...(pmAt < 0 ? {} : { pm }) })
     }
     return out
   }
   return null
+}
+
+/**
+ * A showroom's inquiries a day as its sheet counts them — the PM column (the owner, 2026-12-10: "那先照着sheet": Lead View
+ * receives no Instagram messages yet, so the sheet's count, from Meta's export, is the fuller one for now).
+ */
+export function sheetInquiries(sheets: SheetBranding[], from: string): { b: string; day: string; n: number }[] {
+  return sheets.flatMap((s) => (s.days ?? []).filter((d) => d.day >= from && d.pm != null).map((d) => ({ b: s.branch, day: d.day, n: d.pm as number })))
 }

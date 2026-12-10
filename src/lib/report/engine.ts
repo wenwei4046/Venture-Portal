@@ -9,6 +9,7 @@ import {
   SCREEN_LABEL,
   SLA_MINUTES,
   STATUS,
+  isInq,
   type ReportBranch,
   type ReportReply,
   type ReportData,
@@ -86,7 +87,7 @@ export function avgReply(reps: ReportReply[]): number {
 }
 
 export interface Agg {
-  n: number; sp: number; paid: number; rep: number; un: number; cr: number; ap: number; show: number; won: number; rev: number
+  n: number; sp: number; spF: number; paid: number; rep: number; un: number; cr: number; ap: number; show: number; won: number; rev: number
   cpl: number; rr: number; frt: number; sla: number; crr: number; conv: number; roas: number; cpa: number
   [k: string]: number
 }
@@ -96,10 +97,10 @@ export interface Agg {
  * our next reply, in the period); without them the Avg reply is each lead's first reply (data read before replies were sent).
  */
 export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number, reps?: ReportReply[]): Agg {
-  const n = leads.length, sp = spend.reduce((s, x) => s + x.a, 0)
+  const n = leads.filter(isInq).length, sp = spend.reduce((s, x) => s + x.a, 0), spF = spend.reduce((s, x) => s + (x.br ? 0 : x.a), 0)
   let revOwn = 0, paid = 0, rep = 0, fs = 0, timed = 0, cr = 0, ap = 0, show = 0, won = 0, rev = 0, inSla = 0
   for (const l of leads) {
-    if (PLATFORM_BY_ID[l.p].paid) paid++
+    if (isInq(l) && PLATFORM_BY_ID[l.p].paid) paid++
     if (l.rep) {
       rep++
       // A sheet row says it was served but has no chat to time: counted as replied, left out of the mean.
@@ -111,7 +112,7 @@ export function agg(leads: ReportLead[], spend: ReportSpend[], sla: number, reps
     if (l.won) { won++; rev += l.amt; if (!l.from) revOwn += l.amt }
   }
   return {
-    n, sp, paid, rep, un: n - rep, cr, ap, show, won, rev,
+    n, sp, spF, paid, rep, un: n - rep, cr, ap, show, won, rev,
     cpl: paid ? sp / paid : 0, rr: n ? rep / n : 0, frt: reps ? avgReply(reps) : timed ? fs / timed : 0, sla: n ? inSla / n : 0,
     crr: rep ? cr / rep : 0, conv: n ? won / n : 0, roas: sp ? revOwn / sp : 0, cpa: won ? sp / won : 0,
   }
@@ -228,24 +229,43 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
   const ext = (a: Agg) => Object.assign(a, {
-    spd: a.sp / P, acos: a.rev ? a.sp / a.rev : 0, cplS: a.paid ? (a.sp * 1.08) / a.paid : 0,
-    vr: a.n ? a.show / a.n : 0, cv: a.show ? (a.wonInq ?? a.won) / a.show : 0, aov: a.won ? a.rev / a.won : 0,
+    // The spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
+    // showroom's own sheet shows them; ROAS, Ad cost % and CPA worked straight from the cards' figures (the owner: "直接用数据
+    // 算出"): Total sales and Total ad spend as shown.
+    spT: a.sp * 1.08, spd: (a.sp * 1.08) / P, acos: a.rev ? (a.sp * 1.08) / a.rev : 0,
+    roas: a.sp ? a.rev / (a.sp * 1.08) : 0, cpa: a.won ? (a.sp * 1.08) / a.won : 0, cplS: a.paid ? (a.spF * 1.08) / a.paid : 0,
+    vr: a.n ? a.show / a.n : 0, cv: a.show ? a.won / a.show : 0, aov: a.won ? a.rev / a.won : 0,
   })
+  // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
+  // Lead View receives Instagram messages (the owner, 2026-12-10: "那先照着sheet", "等ig 串好了再改").
+  const pmOf = (a: number, b: number) => {
+    const rows = (D.sheetInq ?? []).filter((x) => inW(x, a, b) && inScope(x))
+    // A sheet whose PM reads 0 for the whole period has not been filled (CKJ's tracker, Dec 2026): Lead View's count stands.
+    const n = rows.reduce((t, x) => t + x.n, 0)
+    return n > 0 ? n : null
+  }
+  const pmA = isShow ? pmOf(lo, hi) : null, pmB = isShow ? pmOf(plo, phi) : null
+  if (pmA != null) { A.n = pmA; A.paid = pmA }
+  if (pmB != null) { B.n = pmB; B.paid = pmB }
+  // A showroom's visits by the day they visited, as its sheet counts them (2026-12-10, the owner: Conversion "改成跟 Sheet
+  // 一样" — the period's orders ÷ the period's visits): a customer who asked in November and came in December is December's.
+  const visitsIn = (a: number, b: number) => D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= a && (l.vd ?? l.d) <= b).length
+  if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
   if (isShow) {
     ext(A); ext(B)
     KS = [
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
-      ['sp', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend from the connected accounts'],
-      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend ÷ days in the period'],
-      ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, '(Lead funnel + branding spend) × 1.08 ÷ paid leads'],
-      ['show', 'Visits', int, 1, 0, 'Rows the sales file marks as visited'],
+      ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
+      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
+      ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, 'Lead funnel ad spend × 1.08 ÷ inquiries (branding left out, as the sheet)'],
+      ['show', 'Visits', int, 1, 0, 'Customers who came to the showroom in the period, by the day they came'],
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
       ['won', 'Orders', int, 1, 0, 'Order count'],
-      ['cv', 'Conversion rate', pct, 1, 1, 'Orders ÷ visits'],
+      ['cv', 'Conversion rate', pct, 1, 1, 'The period’s orders ÷ the period’s visits, as the sheet works it'],
       ['rev', 'Total sales', rmK, 1, 0, 'From the showroom’s Google Sheet'],
-      ['roas', 'ROAS', xx, 1, 0, 'Sales from own leads ÷ ad spend'],
-      ['acos', 'Ad cost %', pct, -1, 1, 'Ad spend ÷ total sales'],
-      ['cpa', 'CPA', rm2, -1, 0, 'Ad spend ÷ orders'],
+      ['roas', 'ROAS', xx, 1, 0, 'Total sales ÷ Total ad spend (with 8% SST)'],
+      ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
+      ['cpa', 'CPA', rm2, -1, 0, 'Total ad spend (with 8% SST) ÷ orders'],
       ['aov', 'AOV', rm, 1, 0, 'Sales ÷ orders'],
       ['dtp', 'Days to purchase', (v) => (v ? v.toFixed(1) + ' d' : '—'), -1, 0, 'Average days from first inquiry to purchase'],
     ]
@@ -263,6 +283,32 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['showr', 'Show-up rate', pct, 1, 1, 'Showed up ÷ visits already due'],
   ]
   const vsTxt = isReport ? ' vs prev. month' : ' vs prev.'
+  // The figures behind each showroom card, written out on hover (2026-12-10, the owner: "要数据，鼠标指向它要写明").
+  const work: Record<string, string> = {}
+  const rmW = (x: number) => 'RM ' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (isShow) {
+    const lv = (l: ReportLead) => l.chatLabel === 'Open in Lead View'
+    const chats = cur.filter((l) => isInq(l) && lv(l)).length
+    const others = cur.filter((l) => isInq(l) && !lv(l)).length
+    const fbOnly = cur.filter((l) => !isInq(l)).length
+    const shownFb = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && (l.p === 'fb' || l.p === 'ig')).length
+    const X = A as Agg & Record<string, number>
+    work.n = pmA != null
+      ? int(X.n) + ' = the sheet’s PM over the period (the private messages the ads started, from Meta’s export). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
+      : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
+      + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
+    work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days'
+    work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
+    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (the sheet’s PM) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
+    work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
+    work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
+    work.rev = rmW(X.rev) + ' from ' + int(X.won) + ' orders'
+    work.roas = rmW(X.rev) + ' ÷ ' + rmW(X.spT ?? 0) + ' = ' + xx(X.roas)
+    work.acos = rmW(X.spT ?? 0) + ' ÷ ' + rmW(X.rev) + ' = ' + pct(X.acos ?? 0)
+    work.cpa = rmW(X.spT ?? 0) + ' ÷ ' + int(X.won) + ' orders = ' + rmW(X.cpa)
+    work.aov = rmW(X.rev) + ' ÷ ' + int(X.won) + ' orders = ' + rm(X.aov ?? 0)
+  }
   const kpis = KS.map(([k, label, f, good, rate, help]) => {
     const c = A[k] ?? 0, p = B[k] ?? 0
     let delta = 'No change', dc = MUTE
@@ -273,7 +319,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
         if (good) dc = ch * good > 0 ? GOOD : BAD
       }
     }
-    return { key: k, label, value: f(c), delta, dc, help }
+    return { key: k, label, value: f(c), delta, dc, help: work[k] ? help + '\n\n' + work[k] : help }
   })
   const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
 
@@ -299,12 +345,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
   }
   const mxW = Math.max(1, ...wkN)
   const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
   const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
-    n: wkN[i], h: Math.max(2, (wkN[i] / mxW) * 88) + '%', w: (wkN[i] ? (wkW[i] / wkN[i]) * 100 : 0) + '%',
+    n: wkN[i], h: Math.max(2, (wkN[i] / mxW) * 88) + '%', w: (wkN[i] ? Math.min(1, wkW[i] / wkN[i]) * 100 : 0) + '%',
     bg: 'var(--sun)', label: x.label,
     title: (gran === 'day' ? dayDate(x.from) : gran === 'week' ? (x.from === x.to ? dayDate(x.from) : dayDate(x.from) + ' – ' + dayDate(x.to)) : MONL[new Date(todayMs - x.from * DAY).getUTCMonth()])
       + ': ' + wkN[i] + noun + wkW[i] + noun2,
@@ -415,18 +461,19 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (isShow) {
     const own = cur.filter((l) => !l.from)
     const brandNames = Array.from(new Set([...(BRX_m[bSel]?.brands ?? []), ...own.map((l) => l.brand).filter((x): x is string => !!x)]))
-    const spT = curS.reduce((t, x) => t + x.a, 0)
+    const spT = curS.reduce((t, x) => t + x.a, 0), spTF = curS.reduce((t, x) => t + (x.br ? 0 : x.a), 0)
     const brandOf = (l: ReportLead) => l.brand || brandNames[0] || ''
     const named = curS.some((x) => x.brand)
     brandRows = brandNames.map((nm) => {
-      const L = cur.filter((l) => brandOf(l) === nm)
+      const L = cur.filter((l) => brandOf(l) === nm), Q = L.filter(isInq)
       // Spend by the brand its ad account names; an account naming no brand is shared by inquiry share.
-      const sp = named ? curS.filter((x) => x.brand === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.length ? L.length / cur.length : 0)
-      const paid = L.filter((l) => PLATFORM_BY_ID[l.p].paid).length
+      const sp = named ? curS.filter((x) => x.brand === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
+      const paid = Q.filter((l) => PLATFORM_BY_ID[l.p].paid).length
+      const spF = named ? curS.filter((x) => x.brand === nm && !x.br).reduce((t, x) => t + x.a, 0) : spTF * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
       const vis = L.filter((l) => l.show).length
       const wn = L.filter((l) => l.won)
-      const rv = wn.reduce((t, l) => t + l.amt, 0), rvo = wn.filter((l) => !l.from).reduce((t, l) => t + l.amt, 0)
-      return { name: nm, n: int(L.length), sp: rm(sp), cpl: rm2(paid ? (sp * 1.08) / paid : 0), vis: int(vis), vr: pct(L.length ? vis / L.length : 0), won: int(wn.length), rev: rm(rv), roas: xx(sp ? rvo / sp : 0), aov: rm(wn.length ? rv / wn.length : 0) }
+      const rv = wn.reduce((t, l) => t + l.amt, 0)
+      return { name: nm, n: int(Q.length), sp: rm(sp), cpl: rm2(paid ? (spF * 1.08) / paid : 0), vis: int(vis), vr: pct(Q.length ? vis / Q.length : 0), won: int(wn.length), rev: rm(rv), roas: xx(sp ? rv / (sp * 1.08) : 0), aov: rm(wn.length ? rv / wn.length : 0) }
     })
     const byProd: Record<string, ReportLead[]> = {}
     for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)

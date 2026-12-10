@@ -104,7 +104,18 @@ export interface ReportLead {
   /** Where to open its chat (CRM or Lead View), when it has one. */
   chatUrl?: string | null
   chatLabel?: string | null
+  /**
+   * false: a visit, not an inquiry (2026-12-10, the owner: inquiries = every Lead View chat + the sheet's visitors from
+   * anywhere but Facebook). A sheet row saying Facebook that no chat's phone matches most likely IS one of the chats
+   * (Messenger rarely gives a phone), so it counts as a visit and an order but not as an inquiry a second time.
+   */
+  inq?: false
+  /** Showrooms: the office day it visited, as days before today (the sheet's Visit date, or when the chat's customer came). */
+  vd?: number
 }
+
+/** Whether a lead counts as an inquiry (see ReportLead.inq). */
+export const isInq = (l: Pick<ReportLead, 'inq'>) => l.inq !== false
 
 /** One day of ad spend on one platform for one branch (and brand, where the account names one). */
 /**
@@ -128,6 +139,8 @@ export interface ReportSpend {
   p: PlatformId
   a: number
   brand?: string | null
+  /** Branding spend (a showroom sheet's Branding Ad Spend), left out of the CPL (2026-12-10, the owner: "改成只用 Lead funnel"). */
+  br?: true
 }
 
 export interface ReportPortal {
@@ -194,6 +207,11 @@ export interface ReportData {
   spend: ReportSpend[]
   /** Optional: data read before replies were sent has none, and the Avg reply falls back to each lead's first reply. */
   replies?: ReportReply[]
+  /**
+   * A showroom's inquiries a day from its own sheet's PM column (2026-12-10, the owner: "那先照着sheet" — Lead View gets no
+   * Instagram messages yet). Where a showroom has them they are its Online inquiry; d = days before today.
+   */
+  sheetInq?: { d: number; b: string; n: number }[]
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>

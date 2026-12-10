@@ -167,3 +167,108 @@ describe('the small rules', () => {
     expect(stateFromQuery({ s: 'admin', b: '<x>', p: '9', from: 'x', m: '9' }, DEFAULT_STATE)).toEqual(DEFAULT_STATE)
   })
 })
+
+describe('a showroom’s inquiries (2026-12-10, the owner: every Lead View chat + the sheet’s visitors not from Facebook)', () => {
+  const visit = (id: string, source: string | null, visitOn = '2026-12-09') => ({
+    id, outletId: 'o1', visitOn, name: id, phone: '01' + id, salesPerson: 'Ken', brand: null, source, products: null,
+    status: 'follow_up', purchaseOn: null, orderNo: null, sales: null, contactId: null, updatedAt: '2026-12-09T06:00:00Z',
+  })
+  const R: RawReport = { ...RAW, visits: [...RAW.visits, visit('fb1', 'facebook'), visit('fb2', 'facebook'), visit('x1', 'xhs')] }
+  const D = toReportData(R, NOW)
+
+  it('a Facebook visitor no chat matches is a visit, not a second inquiry; a walk-in or Xiaohongshu visitor is both', () => {
+    expect(D.leads.find((x) => x.id === 'fb1')).toMatchObject({ p: 'fb', show: true, inq: false })
+    expect(D.leads.find((x) => x.id === 'x1')?.inq).toBeUndefined()
+    expect(D.leads.find((x) => x.id === 'v2')?.inq).toBeUndefined()
+  })
+
+  it('Online inquiry = 1 chat + 2 visitors not from Facebook; visits count all 5; the hover writes it out', () => {
+    const V = viewerFrom(R.scope, { name: 'P', title: 'Principal' })
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, V)
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('n').value).toBe('3')
+    expect(k('show').value).toBe('5')
+    expect(k('n').help).toContain('3 = 1 Lead View chats + 2 visitors on the sheet not from Facebook')
+    expect(k('n').help).toContain('2 Facebook visitors whose phone matches no chat count as visits')
+    expect(k('vr').help).toContain('5 visits ÷ 3 inquiries')
+    expect(agg(D.leads.filter((l) => l.b === 'CKJ'), [], 30).n).toBe(3)
+  })
+})
+
+describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet’s PM (2026-12-10, the owner: "那先照着sheet")', () => {
+  const R: RawReport = { ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-08', n: 20 }, { b: 'CKJ', day: '2026-12-09', n: 23 }] }
+  const D = toReportData(R, NOW)
+  const V = viewerFrom(R.scope, { name: 'P', title: 'Principal' })
+  const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, V)
+  const k = (key: string) => v.kpis.find((x) => x.key === key)!
+
+  it('Online inquiry = the PM of the period; visit rate and CPL divide by it; the hover says where it comes from', () => {
+    expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
+    expect(k('n').value).toBe('43')
+    expect(k('n').help).toContain('the sheet’s PM')
+    expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
+    expect(k('cplS').help).toContain('÷ 43 inquiries (the sheet’s PM)')
+  })
+})
+
+describe('a sheet whose PM is 0 for the whole period has not been filled', () => {
+  it('Lead View’s count stands', () => {
+    const R: RawReport = { ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-08', n: 0 }, { b: 'CKJ', day: '2026-12-09', n: 0 }] }
+    const v = buildView(toReportData(R, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    expect(v.kpis.find((x) => x.key === 'n')?.value).toBe('2')
+  })
+})
+
+describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧")', () => {
+  it('Total ad spend and Avg daily with SST; the hover shows the working', () => {
+    const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('spT').value).toBe('RM 54')
+    expect(k('spT').help).toContain('× 1.08 = RM 54.00')
+    expect(k('spd').help).toContain('÷ 10 days = RM 5.40')
+  })
+})
+
+describe('a showroom’s CPL counts Lead funnel spend only (2026-12-10, the owner: "改成只用 Lead funnel")', () => {
+  it('the sheet’s branding is left out of the CPL, still in Total ad spend', () => {
+    const R: RawReport = { ...RAW, spend: [...RAW.spend, { a: 'sheet:CKJ', day: '2026-12-10', amt: 10 }], sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 4 }] }
+    const D = toReportData(R, NOW)
+    expect(D.spend.find((x) => x.a === 10)).toMatchObject({ b: 'CKJ', br: true })
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' }, viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('spT').help).toContain('RM 60.00 × 1.08')
+    expect(k('cplS').value).toBe('RM 13.50')
+    expect(k('cplS').help).toContain('Lead funnel RM 50.00 (RM 60.00 less branding RM 10.00) × 1.08 ÷ 4')
+  })
+})
+
+describe('a showroom’s ROAS, Ad cost % and CPA from the cards’ own figures (2026-12-10, the owner: "直接用数据算出")', () => {
+  it('Total sales and Total ad spend with SST, as shown', () => {
+    const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    // RM 3,000 sales, RM 50 spend → RM 54 with SST, 1 order
+    expect(k('roas').help).toContain('RM 3,000.00 ÷ RM 54.00')
+    expect(k('acos').help).toContain('RM 54.00 ÷ RM 3,000.00 = 1.8%')
+    expect(k('cpa').help).toContain('RM 54.00 ÷ 1 orders = RM 54.00')
+  })
+})
+
+describe('a showroom’s Conversion as its sheet works it (2026-12-10, the owner: "改成跟 Sheet 一样")', () => {
+  it('the period’s orders ÷ the period’s visits, a visit by the day the customer came', () => {
+    // A chat from November whose customer came and bought in December: December's visit and order.
+    const old = { ...RAW.lv[0], id: 'l0', createdAt: '2026-11-20T02:00:00Z' }
+    const R: RawReport = {
+      ...RAW, lv: [...RAW.lv, old],
+      visits: [...RAW.visits, { ...RAW.visits[0], id: 'v0', contactId: 'l0', visitOn: '2026-12-05', purchaseOn: '2026-12-05', sales: 1000, orderNo: 'SO0' }],
+    }
+    const v = buildView(toReportData(R, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(k('show').value).toBe('3')
+    expect(k('won').value).toBe('2')
+    expect(k('cv').help).toContain('2 orders ÷ 3 visits')
+  })
+})
