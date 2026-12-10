@@ -29,8 +29,9 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   revenue_seller_checks: 'a read: the move an answer is about — whom the bill goes to, so the closes are asked first',
   hiring_orphan_files: 'a read: the files no record names, for the sweep after a write',
   payroll_reopen_month: 'the Principal’s alone — its own check asks the account’s kind, not a cell a box stands for',
+  report_sheet_save: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/list\'], …) on the signed-in path) — not through pg_temp.tab_guard, because its other caller, the 15-minute sheet sync, has no session to ask',
   lead_link_text: 'a read: a web link’s address and last reading, for Check now (its write, lead_link_checked, asks the page) and the draft about to be written',
-  lead_reply_target: 'a read: the reply just saved, for Meta to send — its write (lead_reply) and its answer (lead_reply_sent) ask the page',
+  lead_reply_target:'a read: the reply just saved, for Meta to send — its write (lead_reply) and its answer (lead_reply_sent) ask the page',
   hr_letter_file:
     'the new contract Renew files (renewContract, 2026-10-24): it rides with the renewal, the write People · Edit ' +
     'narrows (an UPDATE under the row policies); the letter is Documentation · Create’s, which only the Data ' +

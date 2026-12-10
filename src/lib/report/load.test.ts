@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { brandOfAccount, crmPlatform, crmStatus, lvStatus, platformOfSource, toReportData, viewerFrom, type RawReport } from './load'
+import { stateFromQuery, stateToQuery } from './url'
+import { DEFAULT_STATE } from './model'
+
+// 2026-12-10 15:00 MYT
+const NOW = Date.parse('2026-12-10T07:00:00Z')
+
+const branch = (over: Partial<RawReport['branches'][number]>): RawReport['branches'][number] => ({
+  id: 'X', name: 'X', kind: '', type: 'Showroom', color: '#000', portal: 'Google Sheet', crmBrand: null, outletIds: [], handsTo: [],
+  adAccounts: [], brands: [], erpBranch: '', sheetUrl: '', isNew: false, addedOn: null, ...over,
+})
+
+const RAW: RawReport = {
+  scope: { all: true, marketing: false, branches: ['IR', 'CKJ', 'LV'] },
+  branches: [
+    branch({ id: 'IR', type: 'Revenue Team', portal: 'IR CRM', crmBrand: 'conts', adAccounts: ['a1'] }),
+    branch({ id: 'CKJ', outletIds: ['o1'], adAccounts: ['a2'], brands: ['Carress', '2990\'s Mini'] }),
+    branch({ id: 'LV', type: 'Lead generation', portal: 'Lead View', handsTo: ['CKJ'] }),
+  ],
+  outlets: [{ id: 'o1', name: 'Carress Kelana Jaya' }],
+  lvBrands: [{ id: 'br1', name: 'Carress' }],
+  accounts: [{ id: 'a1', name: 'IR@The Conts' }, { id: 'a2', name: 'Carres KJ I' }],
+  spend: [{ a: 'a1', day: '2026-12-09', amt: 100 }, { a: 'a2', day: '2026-12-10', amt: 50 }],
+  crm: [{
+    id: 'c1', brand: 'conts', channel: 'whatsapp', ad: 'ad1', form: '', name: 'Ali', phone: '0123', status: 'won', amount: 5000,
+    agent: 'Mei', createdAt: '2026-12-08T02:00:00Z', repAt: '2026-12-08T02:05:00Z', repBy: 'Mei', crAt: '2026-12-08T03:00:00Z',
+    wonAt: '2026-12-09T02:00:00Z', apAt: '2026-12-08T06:00:00Z', apState: 'attended',
+  }],
+  lv: [{
+    id: 'l1', channel: 'messenger', brandId: 'br1', ad: '', name: 'Siti', phone: null, phoneState: 'detected', createdAt: '2026-12-09T23:00:00Z',
+    outletId: 'o1', agent: '', repAt: null, repBy: '', crAt: null, appt: null, apptAt: '2026-12-11T04:00:00Z', shown: null,
+    cameAt: null, closedAt: null, sale: null, lostAt: null,
+  }],
+  visits: [
+    { id: 'v1', outletId: 'o1', visitOn: '2026-12-10', name: 'Siti', phone: '011', salesPerson: 'Ken', brand: 'Carress', source: 'facebook',
+      products: 'Sofa', status: 'close_sales', purchaseOn: '2026-12-10', orderNo: 'SO1', sales: 3000, contactId: 'l1', updatedAt: '2026-12-10T06:00:00Z' },
+    { id: 'v2', outletId: 'o1', visitOn: '2026-12-09', name: 'Walk', phone: null, salesPerson: 'Ken', brand: null, source: null,
+      products: null, status: 'follow_up', purchaseOn: null, orderNo: null, sales: null, contactId: null, updatedAt: '2026-12-09T06:00:00Z' },
+  ],
+  pending: [],
+  earliest: '2026-06-01',
+}
+
+describe('the report reader (report_read → leads and spend)', () => {
+  const D = toReportData(RAW, NOW)
+
+  it('a CRM customer: its branch by brand, minutes to the first reply, won with its amount and purchase day', () => {
+    const l = D.leads.find((x) => x.id === 'c1')!
+    expect(l).toMatchObject({ b: 'IR', p: 'fb', d: 2, frt: 5, rep: true, cr: true, won: true, amt: 5000, pd: 1, show: true, st: 'won' })
+    expect(l.chatUrl).toBe('/member?page=account&view=crm&chat=c1')
+  })
+
+  it('a Lead View chat counts once on Lead View (handed to its showroom) and once on the showroom, where its upload decides the sale', () => {
+    const lv = D.leads.find((x) => x.id === 'l1')!
+    expect(lv).toMatchObject({ b: 'LV', to: 'CKJ', ap: true, won: false, st: 'appt', phc: true, d: 0, brand: 'Carress' })
+    const sr = D.leads.find((x) => x.id === 'l1@CKJ')!
+    expect(sr).toMatchObject({ b: 'CKJ', won: true, amt: 3000, show: true, st: 'won', agent: 'Ken', product: 'Sofa' })
+  })
+
+  it('an uploaded row no chat claims is the showroom\'s own walk-in', () => {
+    expect(D.leads.find((x) => x.id === 'v2')).toMatchObject({ b: 'CKJ', p: 'walk', show: true, won: false, st: 'follow', d: 1 })
+    expect(D.leads.find((x) => x.id === 'v1')).toBeUndefined()
+  })
+
+  it('spend goes to the branch listing the account, with its brand', () => {
+    expect(D.spend).toEqual([
+      { d: 1, b: 'IR', p: 'fb', a: 100, brand: null },
+      { d: 0, b: 'CKJ', p: 'fb', a: 50, brand: 'Carress' },
+    ])
+  })
+
+  it('the upload summary: rows, matched, walk-ins, rows that need attention first', () => {
+    expect(D.imports.CKJ).toMatchObject({ rows: 2, matched: 1, walk: 1, issues: 1, when: '2026-12-10T06:00:00Z' })
+    expect(D.imports.CKJ.sample[0]).toMatchObject({ name: 'Walk', match: 'No phone', tone: 'bad' })
+  })
+
+  it('the office day, the calendar\'s first day, a showroom\'s outlets', () => {
+    expect(D.today).toBe('2026-12-10')
+    expect(D.earliest).toBe('2026-06-01')
+    expect(D.branches.find((b) => b.id === 'CKJ')?.outlets).toEqual([{ id: 'o1', name: 'Carress Kelana Jaya' }])
+    expect(D.branches.find((b) => b.id === 'LV')?.leadgen).toBe(true)
+  })
+})
+
+describe('the small rules', () => {
+  it('platforms and statuses', () => {
+    expect(platformOfSource('Instagram')).toBe('ig')
+    expect(platformOfSource(null)).toBe('walk')
+    expect(crmPlatform({ channel: 'whatsapp', ad: '', form: '' })).toBe('wa')
+    expect(crmPlatform({ channel: 'messenger', ad: '', form: '' })).toBe('fb')
+    expect(crmStatus({ status: 'new', repAt: null, crAt: null })).toBe('needs')
+    expect(crmStatus({ status: 'new', repAt: 'x', crAt: null })).toBe('cold')
+    expect(lvStatus({ closedAt: null, lostAt: 'x', apptAt: 'y', repAt: null, crAt: null })).toBe('lost')
+  })
+  it('an ad account\'s brand is the longest brand its name starts with', () => {
+    expect(brandOfAccount('2990\'s Mini@Kelana Jaya', ['Carress', '2990\'s Mini'])).toBe('2990\'s Mini')
+    expect(brandOfAccount('Couch Factory', ['Carress'])).toBeNull()
+  })
+  it('who sees what', () => {
+    expect(viewerFrom({ all: true, marketing: false, branches: [] }, { name: 'A', title: 'T' }).screens).toContain('settings')
+    expect(viewerFrom({ all: false, marketing: true, branches: [] }, { name: 'A', title: 'T' }).screens).not.toContain('team')
+    const m = viewerFrom({ all: false, marketing: false, branches: ['PJ'] }, { name: 'A', title: 'T' })
+    expect(m.scope).toEqual(['PJ'])
+    expect(m.screens).not.toContain('overview')
+  })
+  it('the address round-trips, and refuses what it does not know', () => {
+    const st = { ...DEFAULT_STATE, screen: 'branch' as const, branch: 'PJ', period: 'custom' as const, cFrom: '2026-11-01', cTo: '2026-12-10', month: 2 }
+    const q = stateToQuery(st)
+    expect(q).toBe('?s=branch&b=PJ&p=custom&from=2026-11-01&to=2026-12-10&m=2')
+    expect(stateFromQuery(Object.fromEntries(new URLSearchParams(q)), DEFAULT_STATE)).toEqual(st)
+    expect(stateFromQuery({ s: 'admin', b: '<x>', p: '9', from: 'x', m: '9' }, DEFAULT_STATE)).toEqual(DEFAULT_STATE)
+  })
+})
