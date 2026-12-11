@@ -148,6 +148,10 @@ export interface DataFile {
   pagesRead?: number
   hasContent?: boolean
   checkError?: string
+  /** The version its words were read from (mig 20261211130000); null = not read yet. */
+  textVer?: number | null
+  /** The outlets it is for; none = every outlet of its brand (a file without its own takes its folder's). */
+  outletIds?: string[]
   /** Every upload, newest first. */
   versions?: Array<{ ver: number; at: string; byName: string; sizeBytes: number }>
 }
