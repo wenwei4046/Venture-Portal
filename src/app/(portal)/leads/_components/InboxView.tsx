@@ -10,7 +10,7 @@ import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { outcomeOf } from '@/lib/leads/ai'
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
 import { inboxState, type InboxState } from '@/lib/leads/handoff'
-import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, type Receipt } from '@/lib/leads/inbox'
+import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, replyWindowOf, REPLY_DAYS, type Receipt } from '@/lib/leads/inbox'
 import { EMOJI_GROUPS, insertAt, withRecent } from '@/lib/leads/emoji'
 import { dayLabel, timeOf, whenFull, whenShort } from '@/lib/leads/time'
 import { formatPhone } from '@/lib/leads/phone'
@@ -552,6 +552,8 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const ordered = useMemo(() => inMessengerOrder(thread?.messages ?? []), [thread])
   const runs = useMemo(() => runsOf(ordered, iso => dayLabel(iso)), [ordered])
   const count = thread?.messages.length ?? 0
+  // The customer's last message, for the 7-day reply window under the head.
+  const lastInAt = useMemo(() => (thread?.messages ?? []).reduce<string | null>((a, m) => (m.direction === 'in' && (!a || m.at > a) ? m.at : a), null), [thread])
   const photoPick = useRef<HTMLInputElement>(null)
   const filePick = useRef<HTMLInputElement>(null)
   const [links, setLinks] = useState<Record<string, string>>({})
@@ -707,6 +709,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
+      <ReplyWindowBar lastInAt={lastInAt} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -844,7 +847,11 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               }} />
             <button type="button" className={s.infoBtn} title="General info" aria-label="General info" disabled={!info} aria-expanded={infoOpen} onClick={() => setInfoOpen(o => !o)}><LeadIcon name="book-open" size={18} /></button>
             <InfoMenu open={infoOpen} info={info} brandId={contact.brandId} today={today} onClose={() => setInfoOpen(false)}
-              onInsert={(v, whole) => setText(t => (whole ? (t ? t.replace(/\s*$/, '') + '\n\n' : '') + v : t + (t && !/\s$/.test(t) ? ' ' : '') + v))} />
+              onInsert={(v, whole) => {
+                setText(t => (whole ? (t ? t.replace(/\s*$/, '') + '\n\n' : '') + v : t + (t && !/\s$/.test(t) ? ' ' : '') + v))
+                // Back into the reply box, at its end, so Enter sends (2026-12-11 — the user: "点了之后无法发送").
+                window.requestAnimationFrame(() => { const el = replyBox.current; if (!el) return; el.focus(); el.setSelectionRange(el.value.length, el.value.length) })
+              }} />
             {!draft ? (
               <button type="button" className={s.aiPill} onClick={askDraft} disabled={drafting || !aiOn || !aiConnected} title={aiTitle}>
                 <LeadIcon name="sparkles" size={14} />{drafting ? 'Drafting…' : 'AI draft'}
@@ -1043,5 +1050,25 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
         ))}
       </div>
     </Popover>
+  )
+}
+
+/** Messenger's 7-day reply window as a line under the chat's head: how long CS still has to follow up (2026-12-11). */
+function ReplyWindowBar({ lastInAt }: { lastInAt: string | null }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
+  const w = replyWindowOf(lastInAt, now)
+  if (!w) return null
+  const ends = new Date(w.endsAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' })
+  return (
+    <div className={s.window} data-tone={w.tone} title={`Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+      <span className={s.windowL}><LeadIcon name="clock" size={13} />Reply window</span>
+      <span className={s.windowTrack}>
+        <span className={s.windowFill} style={{ width: `${w.pct}%` }} />
+        <span className={s.windowDay} style={{ left: `${100 / REPLY_DAYS}%` }} title="24 hours: templates and the AI stop here" />
+      </span>
+      <span className={s.windowLeft}>{w.tone === 'shut' ? 'Closed — the customer must write first' : `${w.left} · until ${ends}`}</span>
+      {w.tone !== 'shut' ? <span className={s.windowAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
+    </div>
   )
 }
