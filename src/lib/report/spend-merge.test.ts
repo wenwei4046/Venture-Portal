@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandingDays, combineSpend, daysOf, leftOut, sheetInquiries, spendRanges } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, leftOut, metaInquiries, sheetInquiries, spendRanges } from './spend-merge'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
   combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
@@ -61,7 +61,7 @@ describe('PNG campaigns are not counted (2026-12-10, the owner: "png 不算在�
       { campaign_name: '[CT] BA_Sofa (Broad) PNG CHI', spend: '40', date_start: '2026-12-01' },
       { campaign_name: '[CT] BA_Sofa (Broad) PNG ENG', spend: '30', date_start: '2026-12-02' },
     ]
-    expect(daysOf('A', rows)).toEqual([{ a: 'A', day: '2026-12-01', amt: 120.5, ba: 20.5 }])
+    expect(daysOf('A', rows)).toEqual([{ a: 'A', day: '2026-12-01', amt: 120.5, ba: 20.5, pm: 0 }])
   })
 })
 
@@ -111,5 +111,30 @@ describe('the sheet’s PM column', () => {
     const grid = [['Date', 'Branding\n Ad Spend', 'PM'], ['01/12/2026', 'RM53.62', '25'], ['02/12/2026', '', '28'], ['03/12/2026', '', '']]
     expect(brandingDays(grid)).toEqual([{ day: '2026-12-01', amt: 53.62, pm: 25 }, { day: '2026-12-02', amt: 0, pm: 28 }])
     expect(sheetInquiries([{ branch: 'PJ', accounts: [], days: brandingDays(grid) }], '2026-12-02')).toEqual([{ b: 'PJ', day: '2026-12-02', n: 28 }])
+  })
+})
+
+describe('inquiries read from Meta (2026-12-11, the owner: "两项都做")', () => {
+  const act = (n: number) => [{ action_type: 'onsite_conversion.messaging_conversation_started_7d', value: String(n) }, { action_type: 'link_click', value: '99' }]
+  it('daysOf adds up the messages the ads started a day, PNG campaigns left out', () => {
+    const d = daysOf('A', [
+      { campaign_name: '[CT] Chat', spend: '100', date_start: '2026-12-09', actions: act(7) },
+      { campaign_name: '[CT] Chat 2', spend: '0', date_start: '2026-12-09', actions: act(1) },
+      { campaign_name: '[CT] Reach PNG', spend: '50', date_start: '2026-12-09', actions: act(3) },
+    ])
+    expect(d).toEqual([{ a: 'A', day: '2026-12-09', amt: 100, ba: 0, pm: 8 }])
+  })
+  it('a day every account was read is Meta’s sum; a day one was not falls back to the sheet’s PM', () => {
+    const reads = [
+      { a: 'A', since: '2026-12-08', until: '2026-12-10', rows: [{ a: 'A', day: '2026-12-09', amt: 1, ba: 0, pm: 5 }] },
+      { a: 'B', since: '2026-12-08', until: '2026-12-10', rows: [{ a: 'B', day: '2026-12-09', amt: 1, ba: 0, pm: 2 }] },
+      { a: 'A', since: '2026-12-01', until: '2026-12-07', rows: [{ a: 'A', day: '2026-12-05', amt: 1, ba: 0, pm: 9 }] },
+      { a: 'B', since: '2026-12-01', until: '2026-12-07', rows: null },
+    ]
+    const sheets = [{ branch: 'CKJ', accounts: ['A', 'B'], days: [{ day: '2026-12-05', amt: 0, pm: 11 }, { day: '2026-12-09', amt: 0, pm: 99 }] }]
+    expect(metaInquiries(reads, [{ id: 'CKJ', accounts: ['A', 'B'] }], sheets, '2026-12-01')).toEqual([
+      { b: 'CKJ', day: '2026-12-09', n: 7 },
+      { b: 'CKJ', day: '2026-12-05', n: 11 },
+    ])
   })
 })
