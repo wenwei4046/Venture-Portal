@@ -50,6 +50,15 @@ export interface UpsaleRow {
    * paid, or taken back, at the rate that bill was paid at.
    */
   brand_code?: string | null
+  /**
+   * Its commission is the seller's alone (2026-12-11, `comm_upsales.commission_only`; the user, of HC9098 —
+   * Luis's November 2025 bill dropped by RM 6,150 in November 2026: Lawrence did not override Luis when it was
+   * sold, "所以照理来说不应扣 lawrence 钱"; asked whether to make it the rule for every change to a bill sold
+   * before the portal's line, "只改 HC9098"). The run pays it as an old bill topped up
+   * (`SalesOrder.commissionOnly`): the seller's rate on it and nothing else — no override for anybody above,
+   * no sales of theirs. Set by hand on the one row; absent / false = a change like any other.
+   */
+  commission_only?: boolean | null
 }
 
 /**
@@ -109,6 +118,8 @@ export function upsalesToOrders(rows: readonly UpsaleRow[], periodMonth: string)
       orderTotal: amount,
       paidAmount: amount,
       upsale: true,
+      // Its commission the seller's alone — nothing up the line (2026-12-11, HC9098).
+      ...(u.commission_only ? { commissionOnly: true } : {}),
       // The brand of the bill it changed: its rate, when that brand has its own (2026-11-11).
       ...(u.brand_code?.trim() ? { brandCode: u.brand_code.trim() } : {}),
       lines: [

@@ -228,7 +228,7 @@ export async function loadCommissionInput(
     // Upsales and drops the run pays: CONFIRMED ones. A drop or upsell the ERP
     // revealed waits as pending until somebody answers it (2026-09-26).
     readRows<UpsaleRow>("the month's upsales and drops", (from, to) =>
-      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id')
+      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id, commission_only')
         .eq('sub_department_id', scheme.sub_department_id).eq('period_month', period)
         .eq('status', 'confirmed')
         .order('id').range(from, to)),
