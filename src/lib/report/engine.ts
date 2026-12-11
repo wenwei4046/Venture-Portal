@@ -294,12 +294,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const shownFb = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && (l.p === 'fb' || l.p === 'ig')).length
     const X = A as Agg & Record<string, number>
     work.n = pmA != null
-      ? int(X.n) + ' = the sheet’s PM over the period (the private messages the ads started, from Meta’s export). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
+      ? int(X.n) + ' = the private messages the ads started over the period, read from Meta (what the sheet’s PM column counts). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
     work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days'
     work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
-    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (the sheet’s PM) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (messages the ads started, from Meta) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
     work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)

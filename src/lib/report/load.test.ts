@@ -205,9 +205,9 @@ describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet
   it('Online inquiry = the PM of the period; visit rate and CPL divide by it; the hover says where it comes from', () => {
     expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
     expect(k('n').value).toBe('43')
-    expect(k('n').help).toContain('the sheet’s PM')
+    expect(k('n').help).toContain('read from Meta')
     expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
-    expect(k('cplS').help).toContain('÷ 43 inquiries (the sheet’s PM)')
+    expect(k('cplS').help).toContain('÷ 43 inquiries (messages the ads started, from Meta)')
   })
 })
 

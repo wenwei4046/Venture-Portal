@@ -5,7 +5,7 @@ import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
 import { fetchSheetCsv, sheetLinkOf, sheetTabs } from './gsheet'
-import { brandingDays, combineSpend, daysOf, sheetInquiries, spendRanges, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -32,8 +32,8 @@ const SHEET_KEEP_S = 300
 /** One account's spend a day over [since, until], its PNG campaigns left out (`leftOut`). Throws when Meta refuses. */
 async function accountDays(account: string, since: string, until: string, token: string): Promise<MetaDay[]> {
   const range = encodeURIComponent(JSON.stringify({ since, until }))
-  const got = await pages<{ campaign_name?: string; spend?: string; date_start?: string }>(
-    `https://graph.facebook.com/${GRAPH_VERSION}/act_${account}/insights?level=campaign&fields=campaign_name,spend&time_increment=1&limit=500&time_range=${range}`,
+  const got = await pages<{ campaign_name?: string; spend?: string; date_start?: string; actions?: { action_type?: string; value?: string }[] }>(
+    `https://graph.facebook.com/${GRAPH_VERSION}/act_${account}/insights?level=campaign&fields=campaign_name,spend,actions&time_increment=1&limit=500&time_range=${range}`,
     token, fetch)
   // Thrown, so the data cache keeps nothing and the next open asks Meta again.
   if (!got.ok) throw new Error(got.reason)
@@ -77,7 +77,7 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const reads = token ? spendRanges(from, today).flatMap((r) => ids.map(async (a) => {
-    const cached = unstable_cache(() => accountDays(a, r.since, r.until, token), ['report-spend-v3', a, r.since, r.until], { revalidate: KEEP_S[r.kind] })
+    const cached = unstable_cache(() => accountDays(a, r.since, r.until, token), ['report-spend-v4', a, r.since, r.until], { revalidate: KEEP_S[r.kind] })
     return { a, since: r.since, until: r.until, rows: await inTime(cached(), WAIT_MS[r.kind]) }
   })) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
@@ -85,5 +85,5 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
     return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_WAIT_MS) }
   })
   const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])
-  return { rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: sheetInquiries(sheetReads, from) }
+  return { rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
 }

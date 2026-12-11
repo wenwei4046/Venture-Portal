@@ -3,8 +3,11 @@ import { dayOf } from './sales-sheet'
 /** One account's ad spend on one day, as `report_read` gives it. */
 export type SpendRow = { a: string; day: string; amt: number }
 
-/** One account's day from Meta: what counts (`amt`, PNG left out) and, of it, the branding campaigns' share (`ba`). */
-export type MetaDay = SpendRow & { ba: number }
+/**
+ * One account's day from Meta: what counts (`amt`, PNG left out), of it the branding campaigns' share (`ba`), and the
+ * private messages its ads started (`pm`, Meta's messaging_conversation_started_7d — what a showroom sheet's PM column is).
+ */
+export type MetaDay = SpendRow & { ba: number; pm?: number }
 
 /** What Meta gave for one account over [since, until]; `rows: null` = not read in time, or refused. */
 export interface SpendRead { a: string; since: string; until: string; rows: MetaDay[] | null }
@@ -33,17 +36,40 @@ export const isBrandingCampaign = (campaign: string | undefined) => /^\s*\[BA\]/
 const cents = (n: number) => Math.round(n * 100) / 100
 
 /** Meta's campaign rows a day → the account's spend a day, PNG left out, the branding campaigns' share noted. */
-export function daysOf(account: string, rows: { campaign_name?: string; spend?: string; date_start?: string }[]): MetaDay[] {
-  const byDay = new Map<string, { amt: number; ba: number }>()
+export function daysOf(account: string, rows: { campaign_name?: string; spend?: string; date_start?: string; actions?: { action_type?: string; value?: string }[] }[]): MetaDay[] {
+  const byDay = new Map<string, { amt: number; ba: number; pm: number }>()
   for (const r of rows) {
     const amt = Number(r.spend)
-    if (typeof r.date_start !== 'string' || !Number.isFinite(amt) || amt <= 0 || leftOut(r.campaign_name)) continue
-    const d = byDay.get(r.date_start) ?? { amt: 0, ba: 0 }
-    d.amt += amt
-    if (isBrandingCampaign(r.campaign_name)) d.ba += amt
+    const pm = Number((r.actions ?? []).find((x) => x.action_type === 'onsite_conversion.messaging_conversation_started_7d')?.value ?? 0) || 0
+    if (typeof r.date_start !== 'string' || !Number.isFinite(amt) || (amt <= 0 && pm <= 0) || leftOut(r.campaign_name)) continue
+    const d = byDay.get(r.date_start) ?? { amt: 0, ba: 0, pm: 0 }
+    d.amt += Math.max(0, amt)
+    d.pm += pm
+    if (isBrandingCampaign(r.campaign_name)) d.ba += Math.max(0, amt)
     byDay.set(r.date_start, d)
   }
-  return [...byDay].map(([day, v]) => ({ a: account, day, amt: cents(v.amt), ba: cents(v.ba) }))
+  return [...byDay].map(([day, v]) => ({ a: account, day, amt: cents(v.amt), ba: cents(v.ba), pm: v.pm }))
+}
+
+/**
+ * A branch's inquiries a day as Meta counts them (2026-12-11, the owner: "两项都做" — read the private messages the ads
+ * started straight from Meta, so a showroom whose sheet's PM is not filled in yet still reads right): on a day every
+ * one of its accounts was read, the sum of their `pm`; on a day one was not, its sheet's PM, if the sheet has that day.
+ */
+export function metaInquiries(reads: SpendRead[], branches: { id: string; accounts: string[] }[], sheets: SheetBranding[], from: string): { b: string; day: string; n: number }[] {
+  const done = reads.filter((r) => r.rows != null)
+  const read = (a: string, day: string) => done.some((r) => r.a === a && day >= r.since && day <= r.until)
+  const out: { b: string; day: string; n: number }[] = []
+  for (const b of branches) {
+    if (!b.accounts.length) continue
+    const byDay = new Map<string, number>()
+    for (const r of done) if (b.accounts.includes(r.a)) for (const d of r.rows ?? []) if (d.day >= from) byDay.set(d.day, (byDay.get(d.day) ?? 0) + (d.pm ?? 0))
+    for (const [day, n] of byDay) if (b.accounts.every((a) => read(a, day))) out.push({ b: b.id, day, n })
+    for (const s of sheets) if (s.branch === b.id) for (const d of s.days ?? []) {
+      if (d.day >= from && d.pm != null && !b.accounts.every((a) => read(a, d.day))) out.push({ b: b.id, day: d.day, n: d.pm })
+    }
+  }
+  return out
 }
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
