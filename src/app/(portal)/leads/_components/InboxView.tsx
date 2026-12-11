@@ -650,6 +650,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           <span className={s.whoName}>{contact.name || '—'}</span>
           <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
         </div>
+        <ReplyWindowChip lastInAt={lastInAt} />
         <RuleChip contact={thread?.contact ?? contact} />
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
         <div className={s.anchor}>
@@ -709,7 +710,6 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
-      <ReplyWindowBar lastInAt={lastInAt} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -1053,22 +1053,28 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   )
 }
 
-/** Messenger's 7-day reply window as a line under the chat's head: how long CS still has to follow up (2026-12-11). */
-function ReplyWindowBar({ lastInAt }: { lastInAt: string | null }) {
+/**
+ * Messenger's 7-day reply window as a chip in the chat's head (2026-12-11 — the user, shown a line under the head: "是否其他的呈现方式？"):
+ * seven blocks, one a day since the customer's last message (today's solid), and the time left; hover for until when.
+ */
+function ReplyWindowChip({ lastInAt }: { lastInAt: string | null }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
   const w = replyWindowOf(lastInAt, now)
   if (!w) return null
   const ends = new Date(w.endsAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' })
+  const day = Math.min(REPLY_DAYS - 1, Math.floor((w.pct / 100) * REPLY_DAYS))
+  const title = w.tone === 'shut'
+    ? `More than ${REPLY_DAYS} days since the customer's last message — they must write first.`
+    : `Reply by ${ends}. ${w.autoOpen ? 'Templates and the AI can still answer (first 24 hours).' : 'Only a person can reply now — templates and the AI stopped after 24 hours.'}`
   return (
-    <div className={s.window} data-tone={w.tone} title={`Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
-      <span className={s.windowL}><LeadIcon name="clock" size={13} />Reply window</span>
-      <span className={s.windowTrack}>
-        <span className={s.windowFill} style={{ width: `${w.pct}%` }} />
-        <span className={s.windowDay} style={{ left: `${100 / REPLY_DAYS}%` }} title="24 hours: templates and the AI stop here" />
+    <span className={s.window} data-tone={w.tone} title={title} aria-label={`Reply window: ${w.left}`}>
+      <span className={s.windowDays} aria-hidden="true">
+        {Array.from({ length: REPLY_DAYS }, (_, i) => (
+          <span key={i} className={s.windowDay} data-used={w.tone === 'shut' || i < day ? '' : undefined} data-now={w.tone !== 'shut' && i === day ? '' : undefined} />
+        ))}
       </span>
-      <span className={s.windowLeft}>{w.tone === 'shut' ? 'Closed — the customer must write first' : `${w.left} · until ${ends}`}</span>
-      {w.tone !== 'shut' ? <span className={s.windowAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
-    </div>
+      <span className={s.windowLeft}>{w.tone === 'shut' ? 'Closed' : w.left}</span>
+    </span>
   )
 }
