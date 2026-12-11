@@ -7,6 +7,7 @@
 import { Fragment } from "react";
 import H from "../crm.module.css";
 import { PickEditor } from "../shared/pick-editor";
+import { TemplateGroupPick, TemplateGroupPills, TemplateGroupsByAd } from "../shared/TemplateGroups";
 import { PhoneUpNext } from "../shared/PhoneUpNext";
 import { PhoneTeamActivity } from "../shared/PhoneTeamActivity";
 import { PhoneCalendar, PhoneLeaveAdd, PhonePeople } from "../shared/PhoneLeaveCal";
@@ -1910,7 +1911,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
           <div style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 2px 0" }}>
             <strong style={{ fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "700" }}>Templates</strong>
             <span onClick={v.tp.add} style={{ fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", color: "var(--crm-rust)", cursor: "pointer" }}>+ New template</span>
-          </div>
+          </div><TemplateGroupPills v={v.tp.groups} /><TemplateGroupsByAd v={v.tp.groups} />
           {(v.tp.list).map((t, t_i) => (<Fragment key={t_i}>
             <div onClick={t.edit} style={{ flex: "none", display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "16px", background: "#fff", border: "1px solid var(--crm-rule)", cursor: "pointer" }} className={H.hov11}>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1922,7 +1923,7 @@ export default function PanelApp({ v }: { v: PanelAppVM }) {
                 </span>
               </div>
               <small style={{ fontSize: "calc(12px * var(--rv-type, 1))", color: t.chFg, fontWeight: "600" }}>{t.channel}</small>
-              <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "1.5", color: "var(--crm-ink)", display: "-webkit-box", WebkitLineClamp: "3", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{t.body}</span>
+              <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", lineHeight: "1.5", color: "var(--crm-ink)", display: "-webkit-box", WebkitLineClamp: "3", WebkitBoxOrient: "vertical", overflow: "hidden" }}>{t.body}</span><TemplateGroupPick group={t.group} names={t.names} can={t.can} save={t.setGroup} />
             </div>
           </Fragment>))}
         </div>

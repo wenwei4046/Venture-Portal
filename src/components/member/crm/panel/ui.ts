@@ -72,6 +72,8 @@ export interface PanelUi {
   /** Member work type's changes not saved yet (person → full time), the owner's Save (2026-10-18). */
   ftsDraft: Record<string, boolean> | null;
   tplOpen: boolean;
+  /** Cold lead templates' group filter ("all", "" = No group, a group's name) and an ad's groups being saved (mig 20261211180000). */
+  tplG?: string; tplGBusy?: boolean;
   tplEd: { id: string | null; name: string; ch: "whatsapp" | "messenger"; body: string } | null;
   pBook: { customerId: string; room: number; day: number; slot: string | null; view?: "week" | "month"; ym?: [number, number]; /** Change: the visit this booking moves. */ visitId?: string } & CustomFields | null;
   reSheet: boolean;

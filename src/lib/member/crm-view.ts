@@ -161,6 +161,8 @@ function managementOf(d: CrmData, sub: string, visits: CrmData["visits"]): Parti
     ...(d.forms ? { forms: d.forms.filter(mine) } : {}),
     ...(d.bookingForms ? { bookingForms: d.bookingForms.filter(mine) } : {}),
     ...(d.templates ? { templates: d.templates.filter(mine) } : {}),
+    // An ad's template groups are this list's (mig 20261211180000).
+    ...(d.adTemplateGroups ? { adTemplateGroups: d.adTemplateGroups.filter(mine) } : {}),
     ...(d.roomDrafts ? { roomDrafts: Object.fromEntries(Object.entries(d.roomDrafts).flatMap(([k, v]) => (k === newKey ? [["new", v]] : ownRooms.has(k) ? [[k, v]] : []))) } : {}),
     settings: d.settingsBySub?.[sub] ?? d.settings,
     apptTypes: d.apptTypesBySub?.[sub] ?? d.apptTypes,

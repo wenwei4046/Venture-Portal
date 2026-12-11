@@ -419,6 +419,8 @@ export interface CrmData {
   ftRules: CrmFtRule[];
   /** Cold lead templates (rev 1011, mig 20261011140000): every one for the Control panel, Approved + On for everybody else. */
   templates?: CrmTemplate[];
+  /** Per sub-department, an ad's template groups offered first in the cold chat (mig 20261211180000; [] before it). */
+  adTemplateGroups?: { sub: string | null; ad: string; groups: string[] }[];
   /** CRM · Manage: Meta's WhatsApp Manager list of the templates, to follow their review (2026-11-04). */
   templatesUrl?: string | null;
   /** CRM Desktop rev 1 (B3): notifications this person deleted (their own; keys as notifRead's). */
@@ -534,6 +536,8 @@ export interface CrmTemplate {
   source?: "crm" | "meta"; parts?: TemplateParts; headerName?: string | null;
   /** Its sub-department (mig 20261124210000): a Meta template may be on more than one's list, each its own On / Off. */
   sub?: string | null;
+  /** Its group on that list (mig 20261211180000, crm-template-groups.ts): the owner's own word; absent = none. */
+  group?: string | null;
 }
 
 /* ── Defaults the design starts with ───────────────────────────────────── */
@@ -666,7 +670,9 @@ export interface CrmDataRows {
   adRules: { ad_source_id: string; ad_label: string | null; mode: CrmAdRule["mode"]; team_split: Record<string, number> | null; people_mode: "cnt" | "pct"; people: Record<string, number> | null; started_at: string; team_modes?: Record<string, "even" | "pct" | "cnt"> | null; together?: boolean | null }[];
   ftRules: { tl_id: string; mode: CrmFtRule["mode"]; days: number[] | null; vals: Record<string, Record<string, number>> | null }[];
   templates?: { id: string; name: string; channel: CrmTemplate["ch"]; body: string; status: CrmTemplate["st"]; is_on: boolean; meta_name: string | null; language: string; reject_reason: string | null; category?: string;
-    source?: "crm" | "meta"; parts?: TemplateParts | null; header_path?: string | null; header_name?: string | null; sub_department_id?: string | null }[];
+    source?: "crm" | "meta"; parts?: TemplateParts | null; header_path?: string | null; header_name?: string | null; sub_department_id?: string | null; grp?: string | null }[];
+  /** crm_ad_template_groups (mig 20261211180000); absent before it. */
+  adTemplateGroups?: { sub_department_id: string | null; ad_source_id: string; groups: string[] | null }[];
   /** crm_my_can()'s answer; null when the database did not give one. */
   can?: unknown;
 }
@@ -876,7 +882,8 @@ export function crmDataFromRows(rows: CrmDataRows): CrmData {
     ftRules: rows.ftRules.map(r => ({ tlId: r.tl_id, mode: r.mode, days: r.days ?? [], vals: r.vals ?? {} })),
     templates: (rows.templates ?? []).map(t => ({ id: t.id, name: t.name, ch: t.channel, st: t.status, body: t.body, on: t.is_on, metaName: t.meta_name, language: t.language, reason: t.reject_reason, category: t.category ?? "MARKETING",
       ...(t.source === "meta" ? { source: "meta" as const, parts: t.parts ?? {}, headerName: t.header_path ? (t.header_name ?? "file") : null } : {}),
-      ...(t.sub_department_id ? { sub: t.sub_department_id } : {}) })),
+      ...(t.sub_department_id ? { sub: t.sub_department_id } : {}), ...(t.grp?.trim() ? { group: t.grp.trim() } : {}) })),
+    adTemplateGroups: (rows.adTemplateGroups ?? []).filter(r => r.groups?.length).map(r => ({ sub: r.sub_department_id ?? null, ad: r.ad_source_id, groups: r.groups ?? [] })),
     forms: [...(rows.forms ?? [])].filter(x => x.kind !== "booking").sort((a, b) => a.sort_order - b.sort_order).map(x => ({ id: x.id, name: x.name, sections: Array.isArray(x.sections) ? x.sections : [], ...(x.sub_department_id ? { sub: x.sub_department_id } : {}) })),
     bookingForms: [...(rows.forms ?? [])].filter(x => x.kind === "booking").sort((a, b) => a.sort_order - b.sort_order).map(x => ({ id: x.id, name: x.name, sections: Array.isArray(x.sections) ? x.sections : [], ...(x.sub_department_id ? { sub: x.sub_department_id } : {}) })),
     notes: (rows.notes ?? []).map(n => ({ id: n.id, customerId: n.contact_id, by: n.author, text: n.body, at: n.created_at })).sort((a, b) => b.at.localeCompare(a.at)),

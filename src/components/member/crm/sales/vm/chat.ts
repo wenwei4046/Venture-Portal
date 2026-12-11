@@ -14,6 +14,7 @@ import { autoWord } from "../../shared/auto-word";
 import { HUMAN_AGENT_APPROVED } from "@/lib/messenger/send";
 import { sourceOf } from "@/lib/member/crm-source";
 import { personInView } from "@/lib/member/crm-view";
+import { pickedTitle } from "@/lib/member/crm-template-groups";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent, MouseEvent, PointerEvent as RPointerEvent, WheelEvent } from "react";
 import { customBookVM, customPrefill, type CustomBook } from "../../shared/custom-book";
@@ -494,7 +495,8 @@ export function chatVM(ctx: SalesCtx) {
       : !tpls.length ? [{ name: "No templates switched on", text: "Your Principal or Director switches approved templates on for salespeople. They show here once they do.", send: () => patch({ tpl: false }) }]
         : tpls.map(t => {
           const params = Array.from({ length: t.params }, (_, i) => (i === 0 ? first : ""));
-          return { name: t.label ?? t.name.replace(/_/g, " ").replace(/^\w/, x => x.toUpperCase()), text: t.text.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => params[Number(n) - 1] || "…"),
+          // ★ = the customer's ad offers it first (template groups, mig 20261211180000); the server puts those first.
+          return { name: pickedTitle(t.label ?? t.name.replace(/_/g, " ").replace(/^\w/, x => x.toUpperCase()), t.pick), text: t.text.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => params[Number(n) - 1] || "…"),
             // Shows at once, like every send (2026-10-13): the sheet closes and the template is in the chat while it goes.
             send: () => { patch({ tpl: false }); scrollDown(); void oneAtATime(`send:${c.id}:${t.name}`, () => act.sendTemplate(c.id, t, params)); } };
         });

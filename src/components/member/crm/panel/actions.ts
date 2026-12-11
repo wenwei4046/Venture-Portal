@@ -13,6 +13,7 @@ import type { CrmData, CrmFormTemplate, CrmLeave, CrmRoom, CrmTemplate, CrmSetti
 import type { SalesActions } from "../sales/actions";
 import { teamOf } from "../shared/people";
 import { newRoomDraftKey } from "@/lib/member/crm-view";
+import { AD_GROUPS_MAX, cleanGroup, cleanGroups, groupProblem } from "@/lib/member/crm-template-groups";
 import { officeTime } from "@/lib/office-time";
 import type { Dispatch, SetStateAction } from "react";
 
@@ -63,6 +64,10 @@ export interface PanelActions extends SalesActions {
   /** Cold lead templates (rev 1011): save a draft, or save and submit a WhatsApp one for Meta's review. */
   saveTemplate(t: { id: string | null; name: string; ch: CrmTemplate["ch"]; body: string; language?: string; category?: string }, submit: boolean): Promise<CrmTemplate | false>;
   templateOn(id: string, on: boolean): Promise<boolean>;
+  /** A template's group on its list (crm_template_group, mig 20261211180000); empty takes it off. */
+  setTemplateGroup(id: string, group: string): Promise<boolean>;
+  /** The groups an ad's customers are offered first in the cold chat (crm_save_ad_groups); [] takes them off. */
+  saveAdGroups(ad: string, groups: string[]): Promise<boolean>;
   deleteTemplate(id: string): Promise<boolean>;
   /** Meta's review brought in (on opening the page); the changes arrive with the next read. */
   refreshTemplates(): Promise<void>;
@@ -317,6 +322,30 @@ export function makePanelActions(base: SalesActions, { live, data, setData, sub 
     async templateOn(id, on) {
       if (!(await write("crm_template_on", { p_id: id, p_on: on }))) return false;
       setData(d => ({ ...d, templates: (d.templates ?? []).map(y => (y.id === id ? { ...y, on } : y)) }));
+      return true;
+    },
+    async setTemplateGroup(id, group) {
+      const problem = groupProblem(group);
+      if (problem) { base.toast(problem); return false; }
+      // The view's list (the database refuses a template not on it), else the CRM's own.
+      const s = subNow();
+      const r = await (s ? write("crm_template_group_in", { p_sub: s, p_id: id, p_group: group }) : write("crm_template_group", { p_id: id, p_group: group }));
+      if (!r) return false;
+      const g = cleanGroup(group);
+      setData(d => ({ ...d, templates: (d.templates ?? []).map(y => (y.id === id ? { ...y, group: g } : y)) }));
+      return true;
+    },
+    async saveAdGroups(ad, groups) {
+      const list = cleanGroups(groups);
+      const problem = list.map(groupProblem).find(Boolean) ?? (list.length > AD_GROUPS_MAX ? `An ad can have up to ${AD_GROUPS_MAX} groups.` : null);
+      if (problem) { base.toast(problem); return false; }
+      const s = subNow();
+      if (!(await (s ? write("crm_save_ad_groups_in", { p_sub: s, p_ad: ad, p_groups: list }) : write("crm_save_ad_groups", { p_ad: ad, p_groups: list })))) return false;
+      const own = s ?? data().scope ?? null;
+      setData(d => {
+        const rest = (d.adTemplateGroups ?? []).filter(r => !(r.ad === ad && (r.sub ?? null) === own));
+        return { ...d, adTemplateGroups: list.length ? [...rest, { sub: own, ad, groups: list }] : rest };
+      });
       return true;
     },
     async deleteTemplate(id) {

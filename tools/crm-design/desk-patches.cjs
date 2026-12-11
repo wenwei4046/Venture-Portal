@@ -93,5 +93,12 @@ module.exports = [
     "An imported template's title, picture / video / PDF (attached here), footer and buttons under its message, and its corner says From Meta — its words are WhatsApp Manager's (2026-11-19)."],
   [/(<DeskTemplateImport v=\{v\.cltImport\} \/>[\s\S]*?New template<\/button>\s*<\/div>)/, "$1{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}",
     "Above the template cards: Send a template when a form comes in — On / Off and a template per language (Chinese, English, Other languages), one Save; an Instant Form lead is sent it at once (the owner, 2026-11-30; mig 20261130041254). The prototype harness binds no cltForm, so its frames are as designed."],
+  // Cold lead templates in groups (2026-12-11, mig 20261211180000; the owner: "比方说A的广告，我用这一类的template").
+  ["{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}",
+    "{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}{!!(v.cltGroups) && (<div style={{ display: \"flex\", flexDirection: \"column\", gap: \"12px\", marginBottom: \"16px\" }}><TemplateGroupPills v={v.cltGroups} /><TemplateGroupsByAd v={v.cltGroups} /></div>)}",
+    "Above the template cards: the group filter's pills (All · each group · No group) and By ad — an ad's groups whose templates its customers are offered first (★) in the cold chat's Send template list. The prototype harness binds no cltGroups, so its frames are as designed."],
+  [`<div style={{ padding: "0 20px 18px", flex: "1", display: "flex", flexDirection: "column" }}>`,
+    `<div style={{ padding: "0 20px 18px", flex: "1", display: "flex", flexDirection: "column" }}>{!!(t.grp) && (<div style={{ marginBottom: "10px" }}><TemplateGroupPick group={t.grp.group} names={t.grp.names} can={t.grp.can} save={t.grp.save} /></div>)}`,
+    "A template card's group, typed in place (saved on Enter or leaving it; empty takes it off)."],
 ];
 

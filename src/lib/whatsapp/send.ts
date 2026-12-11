@@ -206,6 +206,8 @@ export interface WaTemplate {
   name: string; label?: string; language: string; category: string; text: string; params: number;
   /** An imported template's other parts, for the list a salesperson picks from (2026-11-19): the header's words or its kind, the footer, the buttons' words. */
   header?: string; footer?: string; buttons?: string[];
+  /** Its group on the list, and whether the customer's ad offers it first (the CRM's cold chat, mig 20261211180000). */
+  group?: string; pick?: true;
 }
 
 /** The approved templates of the WhatsApp Business Account, with their body text. */

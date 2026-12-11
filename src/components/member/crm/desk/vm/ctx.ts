@@ -216,7 +216,7 @@ export interface DeskUi {
   apChart: (string | null)[] | null; apChartOff: Record<string, boolean>; apChartShut: boolean; apTableShut: boolean;
   addAdOpen: boolean; addAdQ: string; addAdList: MetaAdRow[] | null | "error"; addAdId: string;
   mwtSaved: boolean;
-  cltF: string; cltFOpen: boolean; cltEdit: string | null; cltDraft: string | null; cltDN: string | null; cltDC: "WhatsApp" | "Messenger" | null; cltDL?: string | null; cltDK?: string | null; cltIsNew: boolean; cltAsk: string | null; cltMore: boolean; cltVars: string[];
+  cltF: string; cltFOpen: boolean; cltEdit: string | null; cltDraft: string | null; cltDN: string | null; cltDC: "WhatsApp" | "Messenger" | null; cltDL?: string | null; cltDK?: string | null; cltIsNew: boolean; cltAsk: string | null; /** Template group filter and an ad's groups being saved (mig 20261211180000). */ cltG?: string; cltGBusy?: boolean; cltMore: boolean; cltVars: string[];
   /** Import from Meta running (2026-11-19); a header file uploading for this template. */
   cltImporting?: boolean; cltUploading?: string | null;
   frmOpen: boolean; frmCur: string | null; frmDraft: FormSection[] | null; frmName: string | null; frmIsNew: boolean; frmExp: string | null; frmOptIn: Record<string, string>;
