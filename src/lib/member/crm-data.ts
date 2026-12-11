@@ -458,6 +458,20 @@ export interface CrmSettings {
   sendAutoReply: boolean;
   /** The template an Instant Form lead is sent at once, by its "Preferred language" (mig 20261130041254); absent before it. */
   formTemplate?: CrmFormTemplate | null;
+  /** Cold lead templates' categories, in order (mig 20261211120000) — each sub-department's own; absent before it. */
+  templateGroups?: CrmTemplateGroup[];
+}
+
+/** A category the owner puts cold lead templates in (2026-12-11); a template may be in several. */
+export interface CrmTemplateGroup { id: string; name: string }
+
+/** The database's template_groups, read softly: an array of {id, name}; anything else is none. */
+export function templateGroupsFrom(raw: unknown): CrmTemplateGroup[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.flatMap(g => {
+    const r = g && typeof g === "object" ? (g as Record<string, unknown>) : null;
+    return r && typeof r.id === "string" && typeof r.name === "string" ? [{ id: r.id, name: r.name }] : [];
+  });
 }
 
 /** Settings › Cold lead templates' "Send a template when a form comes in": a crm_templates id per language, null = none. */
@@ -483,9 +497,11 @@ export function settingsFrom(raw: unknown): CrmSettings {
   // The form template is each sub-department's own (crm_sub_settings_json): crm_settings_read's top level carries none, so
   // the CRM's own reads its sub-department's (the scope's) row; a database before the migration has none.
   const own = typeof r.scope === "string" && r.bySub && typeof r.bySub === "object" ? (r.bySub as Record<string, unknown>)[r.scope] : null;
-  const ft = formTemplateFrom(r.formTemplate ?? (own && typeof own === "object" ? (own as Record<string, unknown>).formTemplate : null));
+  const ownOf = (k: string) => (own && typeof own === "object" ? (own as Record<string, unknown>)[k] : null);
+  const ft = formTemplateFrom(r.formTemplate ?? ownOf("formTemplate"));
+  const tg = templateGroupsFrom(r.templateGroups ?? ownOf("templateGroups"));
   return { ...lines, suggestTemplate: r.suggestTemplate !== false, autoAssign: r.autoAssign !== false, pushMessages: r.pushMessages !== false, reminders: r.reminders !== false, teamAlerts: r.teamAlerts === true, sendAutoReply: r.sendAutoReply !== false,
-    ...(ft ? { formTemplate: ft } : {}) };
+    ...(ft ? { formTemplate: ft } : {}), ...(tg ? { templateGroups: tg } : {}) };
 }
 
 /**
@@ -534,6 +550,8 @@ export interface CrmTemplate {
   source?: "crm" | "meta"; parts?: TemplateParts; headerName?: string | null;
   /** Its sub-department (mig 20261124210000): a Meta template may be on more than one's list, each its own On / Off. */
   sub?: string | null;
+  /** The categories it is in (mig 20261211120000): ids of its sub-department's `templateGroups`; none = no category. */
+  groups?: string[];
 }
 
 /* ── Defaults the design starts with ───────────────────────────────────── */
@@ -666,7 +684,7 @@ export interface CrmDataRows {
   adRules: { ad_source_id: string; ad_label: string | null; mode: CrmAdRule["mode"]; team_split: Record<string, number> | null; people_mode: "cnt" | "pct"; people: Record<string, number> | null; started_at: string; team_modes?: Record<string, "even" | "pct" | "cnt"> | null; together?: boolean | null }[];
   ftRules: { tl_id: string; mode: CrmFtRule["mode"]; days: number[] | null; vals: Record<string, Record<string, number>> | null }[];
   templates?: { id: string; name: string; channel: CrmTemplate["ch"]; body: string; status: CrmTemplate["st"]; is_on: boolean; meta_name: string | null; language: string; reject_reason: string | null; category?: string;
-    source?: "crm" | "meta"; parts?: TemplateParts | null; header_path?: string | null; header_name?: string | null; sub_department_id?: string | null }[];
+    source?: "crm" | "meta"; parts?: TemplateParts | null; header_path?: string | null; header_name?: string | null; sub_department_id?: string | null; group_ids?: string[] | null }[];
   /** crm_my_can()'s answer; null when the database did not give one. */
   can?: unknown;
 }
@@ -876,7 +894,7 @@ export function crmDataFromRows(rows: CrmDataRows): CrmData {
     ftRules: rows.ftRules.map(r => ({ tlId: r.tl_id, mode: r.mode, days: r.days ?? [], vals: r.vals ?? {} })),
     templates: (rows.templates ?? []).map(t => ({ id: t.id, name: t.name, ch: t.channel, st: t.status, body: t.body, on: t.is_on, metaName: t.meta_name, language: t.language, reason: t.reject_reason, category: t.category ?? "MARKETING",
       ...(t.source === "meta" ? { source: "meta" as const, parts: t.parts ?? {}, headerName: t.header_path ? (t.header_name ?? "file") : null } : {}),
-      ...(t.sub_department_id ? { sub: t.sub_department_id } : {}) })),
+      ...(t.sub_department_id ? { sub: t.sub_department_id } : {}), ...(t.group_ids?.length ? { groups: t.group_ids } : {}) })),
     forms: [...(rows.forms ?? [])].filter(x => x.kind !== "booking").sort((a, b) => a.sort_order - b.sort_order).map(x => ({ id: x.id, name: x.name, sections: Array.isArray(x.sections) ? x.sections : [], ...(x.sub_department_id ? { sub: x.sub_department_id } : {}) })),
     bookingForms: [...(rows.forms ?? [])].filter(x => x.kind === "booking").sort((a, b) => a.sort_order - b.sort_order).map(x => ({ id: x.id, name: x.name, sections: Array.isArray(x.sections) ? x.sections : [], ...(x.sub_department_id ? { sub: x.sub_department_id } : {}) })),
     notes: (rows.notes ?? []).map(n => ({ id: n.id, customerId: n.contact_id, by: n.author, text: n.body, at: n.created_at })).sort((a, b) => b.at.localeCompare(a.at)),

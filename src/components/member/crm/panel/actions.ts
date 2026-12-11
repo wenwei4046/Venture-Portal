@@ -9,7 +9,7 @@ import { crmWrite, fetchMetaAds, importCrmTemplates, refreshCrmTemplates, submit
 import { createClient } from "@/lib/supabase/client";
 import type { MetaAdRow } from "@/lib/member/crm-ad-names-meta";
 import { adToSync } from "@/lib/member/crm-ad-running";
-import type { CrmData, CrmFormTemplate, CrmLeave, CrmRoom, CrmTemplate, CrmSettings } from "@/lib/member/crm-data";
+import type { CrmData, CrmFormTemplate, CrmLeave, CrmRoom, CrmTemplate, CrmTemplateGroup, CrmSettings } from "@/lib/member/crm-data";
 import type { SalesActions } from "../sales/actions";
 import { teamOf } from "../shared/people";
 import { newRoomDraftKey } from "@/lib/member/crm-view";
@@ -33,6 +33,13 @@ export interface PanelActions extends SalesActions {
   saveSettings(s: CrmSettings): Promise<boolean>;
   /** Cold lead templates' "Send a template when a form comes in" (crm_save_form_template, CRM · Manage; mig 20261130041254). */
   saveFormTemplate(ft: CrmFormTemplate): Promise<boolean>;
+  /**
+   * Cold lead templates' categories (2026-12-11, mig 20261211120000, CRM · Manage): the whole list, in order. A new
+   * category comes with an id made here; one left out is taken off every template of the list.
+   */
+  saveTemplateGroups(groups: CrmTemplateGroup[]): Promise<boolean>;
+  /** The categories one template is in (crm_set_template_groups) — its own ticks, never the others'. */
+  setTemplateGroups(templateId: string, groupIds: string[]): Promise<boolean>;
   /** A partner's booking link (mig 20261029190000, CRM · Manage): on / off, or a new address. */
   setPartnerLink(id: string, on: boolean | null, newCode: boolean): Promise<boolean>;
   /** Cancel a booking a partner made through its link. */
@@ -120,6 +127,23 @@ export function makePanelActions(base: SalesActions, { live, data, setData, sub 
       if (!(await (s ? write("crm_save_form_template_in", { p_sub: s, p_value: value }) : write("crm_save_form_template", { p_value: value })))) return false;
       const put = (st: CrmSettings | undefined): CrmSettings => ({ ...(st ?? DEFAULT_CRM_SETTINGS), formTemplate: value });
       setData(d => (s ? { ...d, settingsBySub: { ...(d.settingsBySub ?? {}), [s]: put(d.settingsBySub?.[s]) }, ...(s === d.scope ? { settings: put(d.settings) } : {}) } : { ...d, settings: put(d.settings) }));
+      return true;
+    },
+    async saveTemplateGroups(groups) {
+      const s = subNow(), list = groups.map(g => ({ id: g.id, name: g.name.trim() }));
+      if (!(await (s ? write("crm_save_template_groups_in", { p_sub: s, p_groups: list }) : write("crm_save_template_groups", { p_groups: list })))) return false;
+      const keep = new Set(list.map(g => g.id));
+      const put = (st: CrmSettings | undefined): CrmSettings => ({ ...(st ?? DEFAULT_CRM_SETTINGS), templateGroups: list });
+      setData(d => ({
+        ...(s ? { ...d, settingsBySub: { ...(d.settingsBySub ?? {}), [s]: put(d.settingsBySub?.[s]) }, ...(s === d.scope ? { settings: put(d.settings) } : {}) } : { ...d, settings: put(d.settings) }),
+        // A category taken off the list is off its templates too, as the database did.
+        templates: (d.templates ?? []).map(t => (t.groups?.some(g => !keep.has(g)) ? { ...t, groups: t.groups.filter(g => keep.has(g)) } : t)),
+      }));
+      return true;
+    },
+    async setTemplateGroups(templateId, groupIds) {
+      if (!(await write("crm_set_template_groups", { p_template: templateId, p_groups: groupIds }))) return false;
+      setData(d => ({ ...d, templates: (d.templates ?? []).map(t => (t.id === templateId ? { ...t, groups: groupIds } : t)) }));
       return true;
     },
     async setPartnerLink(id, on, newCode) {
