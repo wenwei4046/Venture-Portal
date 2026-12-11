@@ -555,10 +555,15 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
     },
     async loadTemplates(customerId) {
       // Demo: the switched-on WhatsApp templates of the demo data, as the live read gives them (rev 1011).
-      if (!live) return (data().templates ?? []).filter(t => t.ch === "whatsapp" && t.st === "approved" && t.on && t.metaName).map(t => {
-        const text = t.body.replace(/\{name\}/g, "{{1}}");
-        return { name: t.metaName!, label: t.name, language: t.language, category: "MARKETING", text, params: text.includes("{{1}}") ? 1 : 0 };
-      });
+      if (!live) {
+        // Categories (2026-12-11) by name, in the list's order, as fetchCrmTemplates gives them.
+        const list = data().settings?.templateGroups ?? [];
+        return (data().templates ?? []).filter(t => t.ch === "whatsapp" && t.st === "approved" && t.on && t.metaName).map(t => {
+          const text = t.body.replace(/\{name\}/g, "{{1}}");
+          const groups = list.filter(g => t.groups?.includes(g.id)).map(g => g.name);
+          return { name: t.metaName!, label: t.name, language: t.language, category: "MARKETING", text, params: text.includes("{{1}}") ? 1 : 0, ...(groups.length ? { groups } : {}) };
+        });
+      }
       const r = await fetchCrmTemplates(customerId);
       if (!r.ok) { toast(r.error); return null; }
       return r.templates;

@@ -56,7 +56,7 @@ export function DeskTemplateGroups({ v }: { v: TemplateGroupsVM | null | undefin
             <input aria-label={`Category ${i + 1} name`} value={g.name} maxLength={40} disabled={lock}
               onChange={e => setDraft(cur.map(x => (x.id === g.id ? { ...x, name: e.target.value } : x)))} style={{ ...FIELD, flex: "1", minWidth: 0 }} />
             <span style={{ fontSize: "12.5px", color: "var(--crm-muted)", whiteSpace: "nowrap" }}>
-              {v.templates.filter(t => t.groups.includes(g.id)).length} templates
+              {(n => `${n} template${n === 1 ? "" : "s"}`)(v.templates.filter(t => t.groups.includes(g.id)).length)}
             </span>
             {v.can && (
               <button type="button" aria-label={`Remove ${g.name}`} disabled={lock} onClick={() => setDraft(cur.filter(x => x.id !== g.id))}
