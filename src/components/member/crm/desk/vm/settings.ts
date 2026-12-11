@@ -36,7 +36,7 @@ export const BASE_FORM: FormSection[] = [
 const TYPES: FormField["type"][] = ["Text", "Long text", "Choice", "Number", "Phone", "Date"];
 
 /** A row of Settings › General: `key` = a stored setting (editable with CRM · Manage), none = fixed. */
-export interface Set4Row { t: string; s: string; v: string; key?: Exclude<keyof CrmSettings, "formTemplate"> }
+export interface Set4Row { t: string; s: string; v: string; key?: Exclude<keyof CrmSettings, "formTemplate" | "templateGroups"> }
 export interface Set4Group { title: string; sub: string; rows: Set4Row[] }
 
 export function settingsVM(ctx: DeskCtx, opItem: string) {
