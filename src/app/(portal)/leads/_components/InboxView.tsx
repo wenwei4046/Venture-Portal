@@ -27,7 +27,7 @@ import { previewReplies, previewScope, previewSees, stopped, type TeamMember } f
 import type { LeadBrand, LeadConfig, LeadContact, LeadLabel, LeadMessage, LeadThread } from '@/lib/leads/types'
 import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/rule-of'
 import { infoEntries, type LeadInfo } from '@/lib/leads/info'
-import { LeadIcon } from '@/components/layout/lead-icons'
+import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
 import { MenuItem } from './ui/ContextMenu'
@@ -650,7 +650,6 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           <span className={s.whoName}>{contact.name || '—'}</span>
           <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
         </div>
-        <ReplyWindowChip lastInAt={lastInAt} />
         <RuleChip contact={thread?.contact ?? contact} />
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
         <div className={s.anchor}>
@@ -710,6 +709,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
+      <ReplyWindow lastInAt={lastInAt} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -1024,28 +1024,59 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   onClose: () => void
   onInsert: (value: string, whole: boolean) => void
 }) {
+  // Messenger's saved replies (2026-12-11 — the user: "general info 能不能像样？"): a search, a category, one row a card —
+  // the row inserts the whole card; ⋯ opens its lines, each inserted alone.
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('')
+  const [lines, setLines] = useState<string | null>(null)
   const entries = info ? infoEntries(info, brandId, today) : []
+  const cats = [...new Map(entries.filter(e => e.cat).map(e => [e.cat!.id, e.cat!])).values()]
+  const needle = q.trim().toLowerCase()
+  const shown = entries.filter(e => (!cat || e.card.catId === cat)
+    && (!needle || [e.card.name, e.card.code, ...e.fields.map(f => f.value)].some(x => (x || '').toLowerCase().includes(needle))))
+  const whole = (e: (typeof entries)[number]) => e.card.name + '\n' + e.fields.map(f => `${f.label}: ${f.value}`).join('\n')
   return (
-    <Popover open={open && !!info} onClose={onClose} className={`${s.popUp} ${s.infoPanel}`} style={{ left: 'auto', right: 0 }} label="General info">
-      <div className={s.infoHead}>
-        <span className={s.infoTitle}>General info</span>
-        <span className={s.infoHint}>Insert a card, or one line</span>
-        <a className={s.link} href="/leads/info">Edit in General info ↗</a>
+    <Popover open={open && !!info} onClose={onClose} className={`${s.popUp} ${s.giPanel}`} style={{ left: 'auto', right: 0 }} label="General info">
+      <div className={s.giHead}>
+        <span className={s.giTitle}>General info</span>
+        <a className={s.giAdd} href="/leads/info">+ Add</a>
       </div>
-      <div className={s.infoGrid}>
-        {entries.length === 0 ? <div className={s.empty}>Nothing in use</div> : entries.map(e => (
-          <div key={e.card.id} className={s.infoCard}>
-            <button type="button" className={s.infoCardHead} title="Insert the whole card"
-              onClick={() => { onInsert(e.card.name + '\n' + e.fields.map(f => `${f.label}: ${f.value}`).join('\n'), true); onClose() }}>
-              <span>{e.card.name || e.card.code}</span>
-              <span className={s.infoInsert}><LeadIcon name="plus" size={12} />Insert</span>
-            </button>
-            {e.fields.map(f => (
-              <button key={f.token} type="button" className={s.infoLine} title="Insert this line" onClick={() => { onInsert(f.value, false); onClose() }}>
-                <span className={s.infoLabel}>{f.label}</span>
-                <span className={s.infoValue}>{f.value}</span>
+      <div className={s.giTools}>
+        <label className={s.giSearch}>
+          <LeadIcon name="search" size={15} />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search General info" />
+        </label>
+        {cats.length > 1 ? (
+          <select className={s.giCat} value={cat} onChange={e => setCat(e.target.value)} aria-label="Category">
+            <option value="">All</option>
+            {cats.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        ) : null}
+      </div>
+      <div className={s.giList}>
+        {shown.length === 0 ? <div className={s.giEmpty}>{entries.length ? 'Nothing matches' : 'Nothing in use'}</div> : shown.map(e => (
+          <div key={e.card.id}>
+            <div className={s.giRow}>
+              <button type="button" className={s.giMain} title="Insert the whole card" onClick={() => { onInsert(whole(e), true); onClose() }}>
+                <span className={s.giIcon}><LeadIcon name={giIcon(e.cat?.icon)} size={18} /></span>
+                <span className={s.giText}>
+                  <span className={s.giName}>{e.card.name || e.card.code}</span>
+                  <span className={s.giBody}>{e.fields.map(f => `${f.label}: ${f.value}`).join('\n')}</span>
+                </span>
               </button>
-            ))}
+              <button type="button" className={s.giMore} title="Insert one line" aria-label="Insert one line" aria-expanded={lines === e.card.id}
+                onClick={() => setLines(l => (l === e.card.id ? null : e.card.id))}><LeadIcon name="ellipsis" size={16} /></button>
+            </div>
+            {lines === e.card.id ? (
+              <div className={s.giLines}>
+                {e.fields.map(f => (
+                  <button key={f.token} type="button" className={s.giLine} title="Insert this line" onClick={() => { onInsert(f.value, false); onClose() }}>
+                    <span className={s.giLineLabel}>{f.label}</span>
+                    <span className={s.giLineValue}>{f.value}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ))}
       </div>
@@ -1053,28 +1084,54 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   )
 }
 
+const GI_ICONS = new Set(['folder', 'store', 'tag', 'credit-card', 'truck', 'gift', 'calendar', 'map-pin', 'phone', 'shield-check', 'star', 'sofa', 'bed-double', 'percent', 'clock', 'info'])
+const GI_ALIAS: Record<string, string> = { mapPin: 'map-pin', creditCard: 'credit-card', shieldCheck: 'shield-check' }
+function giIcon(n: string | undefined): LeadIconName {
+  const k = n ? (GI_ALIAS[n] ?? n) : ''
+  return (GI_ICONS.has(k) ? k : 'info') as LeadIconName
+}
+
 /**
- * Messenger's 7-day reply window as a chip in the chat's head (2026-12-11 — the user, shown a line under the head: "是否其他的呈现方式？"):
- * seven blocks, one a day since the customer's last message (today's solid), and the time left; hover for until when.
+ * Messenger's 7-day reply window as a timeline under the chat's head (2026-12-11 — the user's reference picture: nodes on a
+ * line, the current one glowing; "颜色还是以我们的主色调为主"). A node a day from the customer's last message, the 24-hour one
+ * dashed (templates and the AI stop there); the glow is now, its pill the time left.
  */
-function ReplyWindowChip({ lastInAt }: { lastInAt: string | null }) {
+function ReplyWindow({ lastInAt }: { lastInAt: string | null }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
   const w = replyWindowOf(lastInAt, now)
-  if (!w) return null
-  const ends = new Date(w.endsAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' })
-  const day = Math.min(REPLY_DAYS - 1, Math.floor((w.pct / 100) * REPLY_DAYS))
-  const title = w.tone === 'shut'
-    ? `More than ${REPLY_DAYS} days since the customer's last message — they must write first.`
-    : `Reply by ${ends}. ${w.autoOpen ? 'Templates and the AI can still answer (first 24 hours).' : 'Only a person can reply now — templates and the AI stopped after 24 hours.'}`
+  if (!w || !lastInAt) return null
+  const start = Date.parse(lastInAt)
+  const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
+  const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <span className={s.window} data-tone={w.tone} title={title} aria-label={`Reply window: ${w.left}`}>
-      <span className={s.windowDays} aria-hidden="true">
-        {Array.from({ length: REPLY_DAYS }, (_, i) => (
-          <span key={i} className={s.windowDay} data-used={w.tone === 'shut' || i < day ? '' : undefined} data-now={w.tone !== 'shut' && i === day ? '' : undefined} />
-        ))}
-      </span>
-      <span className={s.windowLeft}>{w.tone === 'shut' ? 'Closed' : w.left}</span>
-    </span>
+    <div className={s.window} data-tone={w.tone} title={`Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+      <div className={s.wTrack} aria-label={`Reply window: ${w.left}`}>
+        <span className={s.wLine} />
+        <span className={s.wFill} style={{ width: `${w.pct}%` }} />
+        {Array.from({ length: REPLY_DAYS + 1 }, (_, i) => {
+          const at = (i / REPLY_DAYS) * 100
+          const past = at <= w.pct ? '' : undefined
+          return (
+            <span key={i}>
+              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={i === 1 ? '' : undefined} />
+              <span className={s.wDate} style={{ left: `${at}%` }} data-past={past}>
+                {i === 0 ? 'Last msg' : i === 1 ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
+              </span>
+            </span>
+          )
+        })}
+        {w.tone !== 'shut' ? (
+          <>
+            <span className={s.wNow} style={{ left: `${w.pct}%` }} />
+            <span className={s.wPill} style={{ left: `${Math.min(94, Math.max(6, w.pct))}%` }}>{w.left}</span>
+          </>
+        ) : null}
+      </div>
+      <div className={s.wSide}>
+        {w.tone === 'shut' ? <span className={s.wUntil}>Closed — the customer must write first</span> : <span className={s.wUntil}>Reply by {until}</span>}
+        {w.tone !== 'shut' ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
+      </div>
+    </div>
   )
 }
