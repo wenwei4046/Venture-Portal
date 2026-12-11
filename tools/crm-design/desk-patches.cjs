@@ -91,7 +91,7 @@ module.exports = [
   [/(\{\(t\.segs\)\.map\(\(g, g_i\) => \(<Fragment key=\{g_i\}>[\s\S]*?<\/Fragment>\)\)\}\s*<\/div>)(\s*<span[\s\S]*?<\/svg>)Edit(<\/span>)/,
     "$1{!!(t.meta) && (<DeskTemplateParts p={t.meta} />)}$2{t.editWord ?? \"Edit\"}$3",
     "An imported template's title, picture / video / PDF (attached here), footer and buttons under its message, and its corner says From Meta — its words are WhatsApp Manager's (2026-11-19)."],
-  [/(<DeskTemplateImport v=\{v\.cltImport\} \/>[\s\S]*?New template<\/button>\s*<\/div>)/, "$1{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}",
-    "Above the template cards: Send a template when a form comes in — On / Off and a template per language (Chinese, English, Other languages), one Save; an Instant Form lead is sent it at once (the owner, 2026-11-30; mig 20261130041254). The prototype harness binds no cltForm, so its frames are as designed."],
+  [/(<DeskTemplateImport v=\{v\.cltImport\} \/>[\s\S]*?New template<\/button>\s*<\/div>)/, "$1{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}{!!(v.cltGroups) && (<DeskTemplateGroups v={v.cltGroups} />)}",
+    "Above the template cards: Send a template when a form comes in — On / Off and a template per language (Chinese, English, Other languages), one Save; an Instant Form lead is sent it at once (the owner, 2026-11-30; mig 20261130041254). The prototype harness binds no cltForm, so its frames are as designed. Under it, Categories (2026-12-11, mig 20261211120000; the owner: \"我要自行选择这个template 可以放进哪个category\"): the view's own list and a pill per category on each template; the harness binds no cltGroups either."],
 ];
 

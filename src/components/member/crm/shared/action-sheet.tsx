@@ -14,7 +14,9 @@ import { useBackCloses } from "./back";
 /** `now`: run in the tap itself, as the sheet closes — a choice that opens the phone's file picker needs the tap (else the
  * choice runs once the sheet's Back step is taken back, notes/10 §1). */
 export type SheetAction = { label: string; danger?: boolean; primary?: boolean; detail?: string; run: () => void; now?: boolean };
-export type ActionSheet = { title: string; sub?: string; actions: SheetAction[] };
+/** A row of filter chips under the line (cold lead templates' categories, 2026-12-11): one is on; a tap picks another. */
+export type SheetChip = { label: string; on: boolean; pick: () => void };
+export type ActionSheet = { title: string; sub?: string; chips?: SheetChip[]; actions: SheetAction[] };
 
 let state: ActionSheet | null = null;
 const subs = new Set<() => void>();
@@ -42,6 +44,15 @@ export function ActionSheetHost() {
         <span style={{ flex: "none", alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
         <strong style={{ flex: "none", fontSize: typePx(18), color: "var(--crm-ink)", marginTop: "4px" }}>{s.title}</strong>
         {!!s.sub && <span style={{ flex: "none", fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45, marginTop: "-4px" }}>{s.sub}</span>}
+        {!!s.chips?.length && (
+          <div role="group" aria-label="Filter" style={{ flex: "none", display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", marginTop: "2px" }}>
+            {s.chips.map((c, i) => (
+              <button key={i} type="button" aria-pressed={c.on} onClick={c.pick}
+                style={{ flex: "none", height: "32px", padding: "0 14px", borderRadius: "16px", fontSize: typePx(13), fontWeight: 650, cursor: "pointer", whiteSpace: "nowrap",
+                  border: c.on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: c.on ? "var(--crm-rust)" : "#fff", color: c.on ? "#fff" : "var(--crm-ink)" }}>{c.label}</button>
+            ))}
+          </div>
+        )}
         <div style={{ minHeight: 0, overflowY: "auto", scrollbarWidth: "none", display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
           {s.actions.map((a, i) => (
             <button key={i} type="button" onClick={() => { if (a.now) { close(); a.run(); } else closeThen(a.run); }}

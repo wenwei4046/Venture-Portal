@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import { cleanText, fetchWhatsAppTemplateStatuses, fetchWhatsAppTemplatesFull, fillTemplate, mediaMessage, metaTemplateBody, metaTemplateName, templatesReviewUrl, reactionMessage, sendWhatsApp, submitWhatsAppTemplate, templateMessage, textMessage, uploadWhatsAppMedia, windowOpen, type WaTemplate } from "@/lib/whatsapp/send";
 import { HUMAN_AGENT_APPROVED, messengerWindow, pageToken, sendMessengerAttachment, sendMessengerText } from "@/lib/messenger/send";
 import { cardHasWay, messengerCardText, messengerVisitMessage, whatsappCardText, whatsappVisitMessage } from "@/lib/member/crm-maps";
-import { chatMessage, crmDataFromRows, type CrmCard, type CrmChatMessage, type CrmData, type CrmDataRows } from "@/lib/member/crm-data";
+import { chatMessage, crmDataFromRows, templateGroupsFrom, type CrmCard, type CrmChatMessage, type CrmData, type CrmDataRows } from "@/lib/member/crm-data";
 import { templatesOfSub } from "@/lib/member/crm-view";
 import { mediaKindOf, mediaLimit, mediaPath } from "@/lib/member/crm-media";
 import { fetchWhatsAppMedia, messengerMediaAddress } from "@/lib/whatsapp/media";
@@ -86,6 +86,8 @@ const CRM_WRITES = [
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
   // Settings › Cold lead templates: the template an Instant Form lead is sent at once, per language (mig 20261130041254), CRM · Manage.
   "crm_save_form_template", "crm_save_form_template_in",
+  // Settings › Cold lead templates › Categories (mig 20261211120000), CRM · Manage: the list, and one template's ticks.
+  "crm_save_template_groups", "crm_save_template_groups_in", "crm_set_template_groups",
 ] as const;
 export type CrmWrite = (typeof CRM_WRITES)[number];
 
@@ -202,6 +204,7 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
   "crm_set_channel", "crm_save_settings", "crm_save_showroom_remarks", "crm_delete_showroom", "crm_set_active_form", "crm_set_showroom_keys", "crm_set_showroom_order", "crm_save_showroom_draft", "crm_save_reply_library", "crm_partner_link_set", "crm_partner_booking_cancel", "crm_save_leave", "crm_delete_leave",
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
   "crm_save_form_template", "crm_save_form_template_in",
+  "crm_save_template_groups", "crm_save_template_groups_in", "crm_set_template_groups",
 ]);
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",
@@ -265,9 +268,13 @@ export async function fetchCrmData(opts: { journey?: boolean } = {}): Promise<{ 
     const roomX = new Map(more.rooms.map(r => [r.id, r]));
     // Each template's sub-department (mig 20261124210000), read on its own so the CRM opens before the column.
     const tplSub = new Map(more.templateSubs.map(t => [t.id, t.sub_department_id]));
+    // …and its categories (mig 20261211120000), read on their own too.
+    const tplGroups = new Map(more.templateGroups.map(t => [t.id, t.group_ids ?? []]));
     const data = withRoomDrafts(more.roomDrafts, crmDataFromRows({
       people, can, messages, visits, prefs, hides, labels, contactLabels, quickReplies, autoReplies, invites, shares, adRules, ftRules,
-      templates: tplSub.size ? templates.map(t => ({ ...t, sub_department_id: tplSub.get(t.id) ?? null })) : templates,
+      templates: tplSub.size || tplGroups.size
+        ? templates.map(t => ({ ...t, ...(tplSub.size ? { sub_department_id: tplSub.get(t.id) ?? null } : {}), ...(tplGroups.size ? { group_ids: tplGroups.get(t.id) ?? [] } : {}) }))
+        : templates,
       contacts: extra.size || leadForm.size ? contacts.map(c => ({ ...c, ...(extra.has(c.id) ? { extra: extra.get(c.id) } : {}), ...(leadForm.has(c.id) ? { lead_form: leadForm.get(c.id) } : {}) })) : contacts,
       rooms: rooms.map(r => {
         const x = roomX.get(r.id);
@@ -303,7 +310,7 @@ async function desktopRows(db: Db, journey: boolean) {
   const soft = async <T,>(query: PromiseLike<{ data: T | null; error: unknown }>): Promise<T | []> => {
     try { const { data, error } = await query; return error || !data ? [] : data; } catch { return []; }
   };
-  const [forms, notes, extras, rooms, prefs, events, stars, recent, adNames, settings, locked, roomMore, apptTypes, partnerBookings, leaves, partnerLinks, leadForms, roomDrafts, upNextEvents, upNextStaff, fbBlocked, uiPrefs, templateSubs] = await Promise.all([
+  const [forms, notes, extras, rooms, prefs, events, stars, recent, adNames, settings, locked, roomMore, apptTypes, partnerBookings, leaves, partnerLinks, leadForms, roomDrafts, upNextEvents, upNextStaff, fbBlocked, uiPrefs, templateSubs, templateGroups] = await Promise.all([
     // …each with its sub-department (mig 20261124210000).
     soft<NonNullable<CrmDataRows["forms"]>>(db.from("crm_forms").select("id, name, sections, sort_order, kind, sub_department_id")),
     soft<NonNullable<CrmDataRows["notes"]>>(db.from("crm_notes").select("id, contact_id, body, author, created_at").order("created_at", { ascending: false }).limit(2000)),
@@ -347,8 +354,10 @@ async function desktopRows(db: Db, journey: boolean) {
     soft<{ ui_prefs: Record<string, unknown> | null }[]>(db.from("crm_staff_prefs").select("ui_prefs")),
     // Each template's sub-department (mig 20261124210000): empty before it.
     soft<{ id: string; sub_department_id: string | null }[]>(db.from("crm_templates").select("id, sub_department_id")),
+    // Each template's categories (mig 20261211120000): empty before it.
+    soft<{ id: string; group_ids: string[] | null }[]>(db.from("crm_templates").select("id, group_ids")),
   ]);
-  return { messengerBlocked: fbBlocked.map(r => r.id), upNextStaff: upNextStaff.map(r => r.staff_id), upNextEvents, roomDrafts, leadForms, roomMore, forms, notes, extras, rooms, deleted: prefs[0]?.notif_deleted ?? [], journey: events, stars, recent: recent[0]?.recent_emoji ?? [], uiPrefs: uiPrefs[0]?.ui_prefs ?? {}, adNames, settings, locked: locked.map(l => l.staff_id), apptTypes, partnerBookings, partnerLinks, leaves, templateSubs };
+  return { messengerBlocked: fbBlocked.map(r => r.id), upNextStaff: upNextStaff.map(r => r.staff_id), upNextEvents, roomDrafts, leadForms, roomMore, forms, notes, extras, rooms, deleted: prefs[0]?.notif_deleted ?? [], journey: events, stars, recent: recent[0]?.recent_emoji ?? [], uiPrefs: uiPrefs[0]?.ui_prefs ?? {}, adNames, settings, locked: locked.map(l => l.staff_id), apptTypes, partnerBookings, partnerLinks, leaves, templateSubs, templateGroups };
 }
 
 /** The showroom's own map links (B4), read by the server — never the browser's; none before the migration. */
@@ -486,6 +495,19 @@ async function subOfAccount(db: Db, account: string | null | undefined): Promise
   } catch { return null; }
 }
 
+/** A sub-department's template categories, id → name in the list's order (mig 20261211120000); none when unreadable. */
+async function templateGroupNames(db: Db, sub: string | null): Promise<Map<string, string>> {
+  try {
+    const { data, error } = await db.rpc("crm_settings_read");
+    if (error || !data || typeof data !== "object") return new Map();
+    const r = data as { scope?: unknown; bySub?: Record<string, unknown> };
+    const key = sub ?? (typeof r.scope === "string" ? r.scope : null);
+    const own = key && r.bySub ? r.bySub[key] : null;
+    const list = templateGroupsFrom(own && typeof own === "object" ? (own as Record<string, unknown>).templateGroups : null) ?? [];
+    return new Map(list.map(g => [g.id, g.name]));
+  } catch { return new Map(); }
+}
+
 /** The WhatsApp Business Account's approved templates (for a cold lead) — the customer's sub-department's (IR's, DC's …). */
 export async function fetchCrmTemplates(contactId?: string): Promise<{ ok: true; templates: WaTemplate[] } | { ok: false; error: string }> {
   try {
@@ -493,18 +515,27 @@ export async function fetchCrmTemplates(contactId?: string): Promise<{ ok: true;
     await requireCrm("edit");
     const sub = contactId ? await subOfAccount(db, ((await db.from("crm_contacts").select("account_id").eq("id", contactId).maybeSingle()).data as { account_id?: string } | null)?.account_id) : null;
     // rev 1011: only the CRM's own templates the Control panel switched on (Approved + On) — the row policy holds the rest back.
-    let q = db.from("crm_templates").select(sub ? "name, body, meta_name, language, category, parts, sub_department_id" : "name, body, meta_name, language, category, parts")
-      .eq("channel", "whatsapp").eq("status", "approved").eq("is_on", true).not("meta_name", "is", null);
-    if (sub) q = q.eq("sub_department_id", sub);
-    const { data, error } = await q.order("created_at");
+    // Its categories too (mig 20261211120000) — asked again without them on a database from before.
+    const ask = (groups: boolean) => {
+      const cols = "name, body, meta_name, language, category, parts" + (sub ? ", sub_department_id" : "") + (groups ? ", group_ids" : "");
+      let q = db.from("crm_templates").select(cols).eq("channel", "whatsapp").eq("status", "approved").eq("is_on", true).not("meta_name", "is", null);
+      if (sub) q = q.eq("sub_department_id", sub);
+      return q.order("created_at");
+    };
+    let { data, error } = await ask(true);
+    if (error) ({ data, error } = await ask(false));
     if (error) throw new Error(error.message);
-    const rows = templatesOfSub((data ?? []) as unknown as { name: string; body: string; meta_name: string | null; language: string; category: string; parts: unknown; sub_department_id?: string | null }[], sub);
+    const rows = templatesOfSub((data ?? []) as unknown as { name: string; body: string; meta_name: string | null; language: string; category: string; parts: unknown; sub_department_id?: string | null; group_ids?: string[] | null }[], sub);
+    // The category names, in the list's order: the customer's sub-department's list (else the CRM's own).
+    const names = rows.some(t => t.group_ids?.length) ? await templateGroupNames(db, sub) : new Map<string, string>();
+    const groupsOf = (ids: string[] | null | undefined) => [...names.keys()].filter(id => ids?.includes(id)).map(id => names.get(id)!);
     return { ok: true, templates: rows.map(t => {
       const text = metaTemplateBody(t.body as string);
       const parts = (t.parts ?? {}) as TemplateParts;
       return { name: t.meta_name as string, label: t.name as string, language: t.language as string, category: t.category as string, text, params: text.includes("{{1}}") ? 1 : 0,
         ...(parts.footer ? { footer: parts.footer } : {}), ...(parts.buttons?.length ? { buttons: parts.buttons.map(b => b.text) } : {}),
-        ...(parts.header ? { header: parts.header.format === "TEXT" ? parts.header.text ?? "" : parts.header.format.toLowerCase() } : {}) };
+        ...(parts.header ? { header: parts.header.format === "TEXT" ? parts.header.text ?? "" : parts.header.format.toLowerCase() } : {}),
+        ...(groupsOf(t.group_ids).length ? { groups: groupsOf(t.group_ids) } : {}) };
     }) };
   } catch (error) {
     return { ok: false, error: friendly(error, "The templates could not be loaded.") };

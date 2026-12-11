@@ -98,6 +98,8 @@ export interface SalesUi {
   tpl: boolean;
   /** The WhatsApp Business Account's approved templates, read when the sheet first opens. */
   templates: import("@/lib/whatsapp/send").WaTemplate[] | null;
+  /** The send sheet's category chip (2026-12-11); "" = All. */
+  tplGroup?: string;
   sending: boolean;
   /** A voice note being recorded: when it started (shared/voice.ts); recTick moves its clock. */
   rec: number | null;
