@@ -25,6 +25,7 @@ import {
   effectiveWhen,
   filterByStatus,
   filterRequests,
+  searchRequests,
   hasSignedForm,
   isOpen,
   requestCaption,
@@ -67,6 +68,7 @@ export default function RequestReviews({
 }) {
   const [filter, setFilter] = useState<RequestFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(initialRequestId)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -77,7 +79,7 @@ export default function RequestReviews({
   // A claim's payroll month, picked per request (2026-11-10); empty = Automatic.
   const [months, setMonths] = useState<Record<string, string>>({})
 
-  const ofKind = filterRequests(data.requests, filter)
+  const ofKind = searchRequests(filterRequests(data.requests, filter), query, facts)
   const shown = filterByStatus(ofKind, statusFilter)
   const selected = data.requests.find(r => r.id === picked) ?? shown[0] ?? null
 
@@ -149,6 +151,15 @@ export default function RequestReviews({
         <div className={s.listHead}>
           <h2 id="requests-title" className={s.listTitle}>Requests</h2>
         </div>
+        <input
+          type="search"
+          className={`${hv.input} ${s.search}`}
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape') setQuery('') }}
+          placeholder="Search number, name or title"
+          aria-label="Search requests"
+        />
         <div className={s.filters} role="group" aria-label="Show">
           {REQUEST_FILTERS.map(([key, label]) => (
             <button key={key} type="button" className={hv.darkPill} aria-pressed={filter === key} onClick={() => setFilter(key)}>
@@ -181,7 +192,7 @@ export default function RequestReviews({
               </button>
             )
           })}
-          {shown.length === 0 ? <p className={s.empty}>{data.requests.length ? (statusFilter === 'all' ? 'No requests of this type.' : 'No requests with this status.') : 'No requests yet.'}</p> : null}
+          {shown.length === 0 ? <p className={s.empty}>{data.requests.length ? (query.trim() ? 'No requests match your search.' : statusFilter === 'all' ? 'No requests of this type.' : 'No requests with this status.') : 'No requests yet.'}</p> : null}
         </div>
       </section>
 
