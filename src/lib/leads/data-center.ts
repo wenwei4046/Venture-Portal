@@ -14,6 +14,8 @@ export interface DataFolder {
   name: string
   color: FolderColor | null
   updatedAt: string
+  /** The outlets its files are for (mig 20261211130000); none = every outlet. */
+  outletIds?: string[]
 }
 
 export type FolderColor = 'rust' | 'green' | 'amber' | 'slate' | 'plum'
@@ -280,6 +282,93 @@ export function knowledgeOutline(plan: Array<{ file: DataFile; state: ReadState 
   return [
     '# The brand’s files, by folder',
     'Each heading is a Data Center folder, from the top down (a product line, then its kind, then the model); the names say what is inside. Use them to know what the brand sells and how it is grouped, and cite a file by its card id (file-…). A file marked NOT read exists, but say a colleague will confirm its details rather than guess them.',
+    ...blocks,
+  ].join('\n\n')
+}
+
+// ── Read without picking, by outlet (2026-12-11, mig 20261211130000) ──
+
+/** The outlets a file is for: its own, else its nearest folder's that has some; none = every outlet of its brand. */
+export function outletsOf(f: Pick<DataFile, 'outletIds' | 'folderId'>, folders: DataFolder[]): string[] {
+  if (f.outletIds?.length) return f.outletIds
+  const byId = new Map(folders.map(d => [d.id, d]))
+  for (let d = f.folderId ? byId.get(f.folderId) : undefined, n = 0; d && n < 50; d = d.parentId ? byId.get(d.parentId) : undefined, n++) {
+    if (d.outletIds?.length) return d.outletIds
+  }
+  return []
+}
+
+/** Is it for this chat's outlet? No outlet known (Try it, a chat with none) = every file, each named with its outlets. */
+export function forOutlet(outlets: string[], outletId: string | null | undefined): boolean {
+  return !outletId || !outlets.length || outlets.includes(outletId)
+}
+
+/**
+ * Switched off on AI Agent › Knowledge? A pick of the file (or link) itself decides; else the nearest folder above it
+ * that has a pick. Knowledge keeps only what is switched off (paused) — everything else is read.
+ */
+export function switchedOff(f: Pick<DataFile, 'id' | 'kind' | 'folderId'>, picks: KnowledgePick[], folders: DataFolder[]): boolean {
+  const own = picks.find(p => p.ref === f.id && p.kind === f.kind)
+  if (own) return own.paused
+  for (const id of folderIds(f.folderId, folders)) {
+    const p = picks.find(x => x.kind === 'folder' && x.ref === id)
+    if (p) return p.paused
+  }
+  return false
+}
+
+export interface AutoRead { file: DataFile; off: boolean; outlets: string[] }
+
+/**
+ * What a brand's agent reads, without picking (the user, 2026-12-11: "只要我的data center 上传了文件AI agent 就自动读"):
+ * every file and link in its brand's folder and in Shared, each with the outlets it is for and whether Knowledge
+ * switched it off. The Data Center's own Pause and end dates are the caller's (`fileStatus`).
+ */
+export function autoReads(brandId: string, files: DataFile[], folders: DataFolder[], picks: KnowledgePick[]): AutoRead[] {
+  return files
+    .filter(f => f.brandId === null || f.brandId === brandId)
+    .map(f => ({ file: f, off: switchedOff(f, picks, folders), outlets: f.kind === 'file' ? outletsOf(f, folders) : [] }))
+}
+
+/** The files and links the agent reads before a reply: not switched off, usable today, for the chat's outlet. */
+export function agentAutoFiles(brandId: string, files: DataFile[], folders: DataFolder[], picks: KnowledgePick[], today: string, outletId?: string | null): AutoRead[] {
+  return autoReads(brandId, files, folders, picks).filter(r => !r.off && fileStatus(r.file, today).usable && forOutlet(r.outlets, outletId))
+}
+
+/** Words the agent reads in all, of every file's text together (~150,000 tokens) — a price list or catalogue fits whole. */
+export const TEXT_BUDGET = 600_000
+
+/** How the agent took a file this time. */
+export type TakenAs = 'text' | 'attached' | 'picture' | 'not-read'
+
+/**
+ * The agent's files laid out by folder, as `knowledgeOutline`, each file's words inline under it (`<file …>`) when it
+ * was read as text — the system block is cached, so the words are paid for once a few minutes. A file taken as a PDF
+ * or a picture says so; one not read says why, and the agent says a colleague will confirm rather than guess.
+ */
+export function knowledgeText(rows: Array<{ file: DataFile; as: TakenAs; text?: string; why?: string; outlets: string[] }>, folders: DataFolder[], fileQs: FileQuestion[], outletName: (id: string) => string): string {
+  if (!rows.length) return ''
+  const notes = (refs: string[], kind: 'file' | 'folder') => fileQs.filter(q => q.kind === kind && refs.includes(q.ref) && q.instruction.trim()).map(q => `When asked "${q.question}": ${q.instruction.trim()}`)
+  const groups = new Map<string, { path: string; folderId: string | null; rows: string[] }>()
+  for (const r of rows) {
+    const f = r.file
+    const path = folderPath(f, folders)
+    const key = `${f.brandId ?? 'shared'}|${f.folderId ?? ''}`
+    if (!groups.has(key)) groups.set(key, { path, folderId: f.folderId ?? null, rows: [] })
+    const outlets = r.outlets.length ? `for ${r.outlets.map(outletName).join(', ')} only` : ''
+    const how = r.as === 'text' ? 'read' : r.as === 'attached' ? 'attached' : r.as === 'picture' ? 'picture, attached' : `NOT read — ${r.why ?? 'you have not seen its contents'}`
+    const meta = [`file-${f.id}`, (f.category ?? '').trim(), outlets, how].filter(Boolean).join(' · ')
+    const own = notes([f.id], 'file')
+    const body = r.as === 'text' && r.text ? `\n<file id="file-${f.id}" name="${f.name.replace(/"/g, "'")}">\n${r.text}\n</file>` : ''
+    groups.get(key)!.rows.push(`- ${f.name} (${meta})${own.map(n => `\n  - ${n}`).join('')}${body}`)
+  }
+  const blocks = [...groups.values()].sort((x, y) => x.path.localeCompare(y.path)).map(g => {
+    const fNotes = notes(folderIds(g.folderId, folders), 'folder')
+    return [`## ${g.path || '(the brand’s folder itself)'}`, ...(fNotes.length ? [`How to answer about this folder:\n${fNotes.map(n => `  - ${n}`).join('\n')}`] : []), ...g.rows].join('\n')
+  })
+  return [
+    '# The brand’s files, by folder',
+    'Each heading is a Data Center folder, from the top down (a product line, then its kind, then the model). A file read as text has its words right under it, between <file> and </file> — price lists keep their rows, a column per "|" or ",". Quote prices, sizes and terms only from these words, and cite a file by its card id (file-…). A file "for <outlet> only" holds what that outlet offers. A file marked NOT read exists, but say a colleague will confirm its details rather than guess them.',
     ...blocks,
   ].join('\n\n')
 }

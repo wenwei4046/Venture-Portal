@@ -17,6 +17,8 @@ import type { ManagedPage, PageChannel, StaffLeave } from './pages'
 import { quickProblem, type QuickReply } from './quick'
 import { NOTE_MAX, type FolderColor } from './data-center'
 import { readLink } from './link-read'
+import { textFresh } from './file-text'
+import { readAndKeep } from './file-text-server'
 import { deliver, deliverFile, sendReaction } from './messenger'
 import { markSeen } from './meta-sync'
 import { KEEP_LIMIT, metaCdnUrl } from './media-keep'
@@ -524,6 +526,30 @@ export async function checkLink(fileId: string): Promise<LeadOutcome<{ error: st
   const read = await readLink(url)
   const kept = await call<null>('lead_link_checked', { p_id: fileId, p_content: 'text' in read ? read.text : '', p_pages: 1, p_error: 'error' in read ? read.error : '' }, 'What the page said was not kept.')
   return kept.ok ? { ok: true, data: { error: 'error' in read ? read.error : '' } } : kept
+}
+
+/**
+ * The Data Center: read these files' words now and keep them for the AI (mig 20261211130000) — after an upload or a
+ * replace, and for files not read yet when the page opens. Ten at a time; a file already read for its version is left.
+ */
+export async function readDataFiles(ids: string[]): Promise<LeadOutcome<{ read: number }>> {
+  await requireActionOn('/leads/knowledge', 'leads', 'manage')
+  const supabase = (await createClient()) as unknown as SupabaseClient
+  const { data, error } = await supabase.rpc('lead_file_texts', { p_ids: ids.slice(0, 10) })
+  if (error) return { ok: false, reason: refusal(error, 'The files could not be read.') }
+  const rows = (data ?? []) as Array<{ id: string; ver: number; textVer: number | null; path: string | null; name: string; mime: string }>
+  let read = 0
+  for (const r of rows) {
+    if (textFresh(r)) continue
+    if (await readAndKeep(supabase, { id: r.id, ver: r.ver, path: r.path, name: r.name, mime: r.mime, kind: 'file' })) read++
+  }
+  return { ok: true, data: { read } }
+}
+
+/** The Data Center: the outlets a folder or a file is for (none = every outlet of its brand). */
+export async function setDataOutlets(kind: 'folder' | 'file', id: string, outletIds: string[]) {
+  await requireActionOn('/leads/knowledge', 'leads', 'manage')
+  return call<null>('lead_set_data_outlets', { p_kind: kind, p_id: id, p_outlets: outletIds }, 'The outlets were not saved.')
 }
 
 /** The Data Center's Quick replies tab: the whole list as it stands. */

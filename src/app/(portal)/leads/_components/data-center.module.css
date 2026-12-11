@@ -283,3 +283,10 @@ button.big { cursor: pointer; }
 .mWarn { font-size: 12px; color: rgb(var(--lv-accent)); }
 .mCount { flex: none; font-size: 12px; color: rgb(var(--lv-fg-4)); }
 .mCount[data-over] { color: rgb(var(--lv-accent)); font-weight: 600; }
+
+/* OUTLETS (2026-12-11, mig 20261211130000): every outlet, or some of the brand's. */
+.outletChip { white-space: nowrap; height: 26px; display: flex; align-items: center; padding: 0 10px; border-radius: 999px; border: 1px solid rgb(var(--lv-line)); background: rgb(var(--lv-surface)); font: inherit; font-size: 12px; color: rgb(var(--lv-fg-2)); cursor: pointer; }
+.outletChip:hover:not(:disabled) { border-color: rgb(var(--lv-fg-4)); }
+.outletChip[data-on] { background: rgb(var(--lv-accent-tint)); border-color: rgb(var(--lv-accent-line)); color: rgb(var(--lv-accent)); }
+.outletChip[data-on][data-soft] { background: rgb(var(--lv-page)); border-style: dashed; }
+.outletChip:disabled { cursor: default; opacity: 0.7; }
