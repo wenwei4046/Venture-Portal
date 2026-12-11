@@ -155,9 +155,16 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     })
   }
 
-  // The uploaded rows a chat claims, by that chat.
+  // The uploaded rows a chat claims, by that chat and the showroom the customer came to. A visit counts where the
+  // customer came (2026-12-11, the owner: "另外两项也一起修"): a chat from another outlet's ad whose customer came here
+  // is this showroom's visit, an own row below — not the chat's showroom's.
   const visitOf = new Map<string, RawVisit>()
-  for (const v of raw.visits) if (v.contactId && !visitOf.has(v.contactId)) visitOf.set(v.contactId, v)
+  for (const v of raw.visits) {
+    const at = showroomOfOutlet.get(v.outletId)
+    const k = v.contactId && at ? v.contactId + '@' + at : null
+    if (k && !visitOf.has(k)) visitOf.set(k, v)
+  }
+  const chatShowroom = new Map(raw.lv.map((c) => [c.id, c.outletId ? showroomOfOutlet.get(c.outletId) ?? null : null]))
 
   for (const c of raw.lv) {
     const t = ms(c.createdAt)
@@ -177,7 +184,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     }
     if (lvBranch) leads.push({ ...base, id: c.id, b: lvBranch, to: base.ap ? showroom : null })
     if (showroom) {
-      const v = visitOf.get(c.id)
+      const v = visitOf.get(c.id + '@' + showroom)
       const sold = v?.status === 'close_sales'
       leads.push({
         ...base, id: `${c.id}@${showroom}`, b: showroom,
@@ -194,12 +201,11 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     }
   }
 
-  // The uploaded rows no chat (of the chats read) claims: a showroom's own lead.
-  const chats = new Set(raw.lv.map((c) => c.id))
+  // The uploaded rows no chat (of the chats read) of THIS showroom claims: a showroom's own lead.
   for (const v of raw.visits) {
-    if (v.contactId && chats.has(v.contactId)) continue
     const b = showroomOfOutlet.get(v.outletId)
     if (!b) continue
+    if (v.contactId && chatShowroom.get(v.contactId) === b) continue
     const d = daysBetween(today, v.visitOn)
     const sold = v.status === 'close_sales'
     const p = platformOfSource(v.source)

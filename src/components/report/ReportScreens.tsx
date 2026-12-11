@@ -4,6 +4,7 @@
 // Changes from the prototype are marked in ReportApp (sync on Sync now / Save & sync, real date limits).
 import { Fragment } from 'react'
 import { css } from './css'
+import ByBrand from './ByBrand'
 import type { ReportVM } from './vm'
 
 export default function ReportScreens({ V }: { V: ReportVM }) {
@@ -296,24 +297,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
 
   {V.isShow ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
-      {V.showBrands ? (<><div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
-        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>By brand</h2>
-        <div style={css("overflow-x:auto;")}>
-          <table style={css("width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:640px;")}>
-            <thead><tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
-              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Brand</th><th style={css("padding:8px;font-weight:600;")}>Inquiry</th><th style={css("padding:8px;font-weight:600;")}>Ad spend</th><th style={css("padding:8px;font-weight:600;")}>CPL</th><th style={css("padding:8px;font-weight:600;")}>Visits</th><th style={css("padding:8px;font-weight:600;")}>Visit rate</th><th style={css("padding:8px;font-weight:600;")}>Orders</th><th style={css("padding:8px;font-weight:600;")}>Sales</th><th style={css("padding:8px;font-weight:600;")}>ROAS</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>AOV</th>
-            </tr></thead>
-            <tbody>
-              {V.brandRows.map((r, i_r) => (<Fragment key={i_r}>
-                <tr style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);")}>
-                  <td style={css("text-align:left;padding:12px 8px 12px 0;font-weight:700;white-space:nowrap;")}>{r.name}</td>
-                  <td style={css("padding:12px 8px;")}>{r.n}</td><td style={css("padding:12px 8px;")}>{r.sp}</td><td style={css("padding:12px 8px;")}>{r.cpl}</td><td style={css("padding:12px 8px;")}>{r.vis}</td><td style={css("padding:12px 8px;")}>{r.vr}</td><td style={css("padding:12px 8px;")}>{r.won}</td><td style={css("padding:12px 8px;")}>{r.rev}</td><td style={css("padding:12px 8px;font-weight:700;")}>{r.roas}</td><td style={css("padding:12px 0 12px 8px;")}>{r.aov}</td>
-                </tr>
-              </Fragment>))}
-            </tbody>
-          </table>
-        </div>
-      </div></>) : null}
+      {V.showBrands ? (<ByBrand rows={V.brandRows} />) : null}
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
         <div style={css("overflow-x:auto;")}>

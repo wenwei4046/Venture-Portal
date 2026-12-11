@@ -272,3 +272,32 @@ describe('a showroom’s Conversion as its sheet works it (2026-12-10, the owner
     expect(k('cv').help).toContain('2 orders ÷ 3 visits')
   })
 })
+
+describe('a visit counts at the showroom the customer came to (2026-12-11)', () => {
+  it('a chat from another outlet’s ad whose customer came here is this showroom’s visit, not the chat’s', () => {
+    const R: RawReport = {
+      ...RAW,
+      branches: [...RAW.branches, branch({ id: 'PJ', outletIds: ['o2'], adAccounts: [], brands: ['2990\'s'] })],
+      outlets: [...RAW.outlets, { id: 'o2', name: '2990s Petaling Jaya' }],
+      scope: { ...RAW.scope, branches: [...RAW.scope.branches, 'PJ'] },
+      visits: [...RAW.visits, { ...RAW.visits[0], id: 'v9', outletId: 'o2', orderNo: 'SO9', brand: '2990\'s' }],
+    }
+    const D = toReportData(R, NOW)
+    const pj = D.leads.filter((l) => l.b === 'PJ')
+    expect(pj).toHaveLength(1)
+    expect(pj[0]).toMatchObject({ id: 'v9', show: true, won: true, amt: 3000, inq: false })
+    // CKJ keeps its own visit of the same chat
+    expect(D.leads.find((l) => l.id === 'l1@CKJ')).toMatchObject({ show: true, amt: 3000 })
+  })
+})
+
+describe('By brand: one brand however it is written (2026-12-11)', () => {
+  it('"CARRESS " and "Carress" are one row, with raw figures for the chart', () => {
+    const R: RawReport = { ...RAW, visits: [...RAW.visits, { ...RAW.visits[1], id: 'v8', brand: 'CARRESS ', name: 'Walk 2' }] }
+    const v = buildView(toReportData(R, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
+      viewerFrom(R.scope, { name: 'P', title: 'Principal' }))
+    expect(v.brandRows.map((r) => r.name)).toEqual(['Carress', '2990\'s Mini'])
+    expect(v.brandRows[0].v.vis).toBe(3)
+    expect(v.brandRows[0].vis).toBe('3')
+  })
+})
