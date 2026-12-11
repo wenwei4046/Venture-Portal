@@ -5,11 +5,18 @@ const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: s
   combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
 
 describe('the report reads ad spend from Meta (2026-12-10: DC spend as the CRM reads it)', () => {
-  it('asks two stretches: the last three days (kept 10 min) and every day before them', () => {
-    expect(spendRanges('2025-11-05', '2026-12-10')).toEqual([
-      { kind: 'old', since: '2025-11-05', until: '2026-12-07' },
-      { kind: 'recent', since: '2026-12-08', until: '2026-12-10' },
-    ])
+  it('asks the last three days (kept 10 min) and the days before them a calendar month a read (2026-12-11: "不要计算PNG")', () => {
+    const r = spendRanges('2025-11-05', '2026-12-10')
+    expect(r[0]).toEqual({ kind: 'old', since: '2025-11-05', until: '2025-11-30' })
+    expect(r[1]).toEqual({ kind: 'old', since: '2025-12-01', until: '2025-12-31' })
+    expect(r).toContainEqual({ kind: 'old', since: '2026-02-01', until: '2026-02-28' })
+    expect(r.at(-2)).toEqual({ kind: 'old', since: '2026-12-01', until: '2026-12-07' })
+    expect(r.at(-1)).toEqual({ kind: 'recent', since: '2026-12-08', until: '2026-12-10' })
+    expect(r).toHaveLength(15)
+    // every day once, none left out
+    for (let i = 1; i < r.length; i++) expect(Date.parse(r[i].since) - Date.parse(r[i - 1].until)).toBe(86_400_000)
+    expect(spendRanges('2026-12-01', '2026-12-03')).toEqual([{ kind: 'recent', since: '2026-12-01', until: '2026-12-03' }])
+    expect(spendRanges('2026-11-30', '2026-12-04')).toEqual([{ kind: 'old', since: '2026-11-30', until: '2026-11-30' }, { kind: 'old', since: '2026-12-01', until: '2026-12-01' }, { kind: 'recent', since: '2026-12-02', until: '2026-12-04' }])
     expect(spendRanges('2026-12-09', '2026-12-10')).toEqual([{ kind: 'recent', since: '2026-12-09', until: '2026-12-10' }])
   })
 

@@ -49,13 +49,23 @@ export function daysOf(account: string, rows: { campaign_name?: string; spend?: 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /**
- * The two stretches the report asks Meta for: the last three days (today still running and Meta still revising —
- * kept 10 minutes) and every day before them back to `from` (kept an hour).
+ * The stretches the report asks Meta for: the last three days (today still running and Meta still revising — kept 10
+ * minutes) and the days before them back to `from`, ONE CALENDAR MONTH A READ (kept an hour). A whole year in one read
+ * took a busy account ~6 s, past the wait, so those days fell back to the database's copy, which is per account and
+ * still holds the PNG campaigns (2026-12-11, the owner: "不要计算PNG"); a month is one page, well inside it.
  */
 export function spendRanges(from: string, today: string): { kind: 'recent' | 'old'; since: string; until: string }[] {
   const cut = addDays(today, -2)
   if (from >= cut) return [{ kind: 'recent', since: from, until: today }]
-  return [{ kind: 'old', since: from, until: addDays(cut, -1) }, { kind: 'recent', since: cut, until: today }]
+  const out: { kind: 'recent' | 'old'; since: string; until: string }[] = []
+  const last = addDays(cut, -1)
+  for (let s = from; s <= last;) {
+    const monthEnd = addDays(addDays(s.slice(0, 8) + '01', 32).slice(0, 8) + '01', -1)
+    const u = monthEnd < last ? monthEnd : last
+    out.push({ kind: 'old', since: s, until: u })
+    s = addDays(u, 1)
+  }
+  return [...out, { kind: 'recent', since: cut, until: today }]
 }
 
 /**

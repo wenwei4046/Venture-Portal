@@ -19,12 +19,12 @@ import { brandingDays, combineSpend, daysOf, sheetInquiries, spendRanges, type M
  * tab with a Date and a "Branding Ad Spend" column, kept 5 minutes; Meta's "[BA]" campaigns of its accounts are then not
  * counted (combineSpend). A sheet not read keeps them, so nothing is counted twice or lost.
  *
- * A read that does not come back in time (the first open of the day: about 6 s for every account's year) is not waited
+ * A read that does not come back in time (each is one calendar month — spendRanges — so rarely) is not waited
  * for: those days keep the figures the database has (`lead_ad_spend`, Lead View's copy) and the read carries on behind
  * the answer (after()) so the next open has it. An account Meta refuses keeps the database's figures too.
  */
 
-const WAIT_MS = { recent: 4000, old: 2500 } as const
+const WAIT_MS = { recent: 4000, old: 4000 } as const
 const KEEP_S = { recent: 600, old: 3600 } as const
 const SHEET_WAIT_MS = 5000
 const SHEET_KEEP_S = 300
