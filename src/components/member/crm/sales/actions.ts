@@ -13,6 +13,7 @@ import { DEFAULT_APPT_TYPES, apptValues, virtualRoom, visitFromRow, type ApptTyp
 import type { WaTemplate } from "@/lib/whatsapp/send";
 import type { CrmLostReason } from "@/lib/member/crm";
 import { templateTail } from "@/lib/whatsapp/template-import";
+import { adGroupsFor, orderForAd } from "@/lib/member/crm-template-groups";
 import { createClient } from "@/lib/supabase/client";
 import { BRAND_WHATSAPP, type SourceBrand } from "@/lib/member/crm-source";
 import { withMapLinks } from "@/lib/member/crm-maps";
@@ -555,10 +556,15 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
     },
     async loadTemplates(customerId) {
       // Demo: the switched-on WhatsApp templates of the demo data, as the live read gives them (rev 1011).
-      if (!live) return (data().templates ?? []).filter(t => t.ch === "whatsapp" && t.st === "approved" && t.on && t.metaName).map(t => {
-        const text = t.body.replace(/\{name\}/g, "{{1}}");
-        return { name: t.metaName!, label: t.name, language: t.language, category: "MARKETING", text, params: text.includes("{{1}}") ? 1 : 0 };
-      });
+      // …the customer's ad's groups first, as the live read orders them (template groups, mig 20261211180000).
+      if (!live) {
+        const d = data(), cu = customerId ? d.customers.find(x => x.id === customerId) : undefined;
+        const list = (d.templates ?? []).filter(t => t.ch === "whatsapp" && t.st === "approved" && t.on && t.metaName).map(t => {
+          const text = t.body.replace(/\{name\}/g, "{{1}}");
+          return { name: t.metaName!, label: t.name, language: t.language, category: "MARKETING", text, params: text.includes("{{1}}") ? 1 : 0, ...(t.group ? { group: t.group } : {}) };
+        });
+        return orderForAd(list, adGroupsFor(d.adTemplateGroups, null, cu?.adId ?? null));
+      }
       const r = await fetchCrmTemplates(customerId);
       if (!r.ok) { toast(r.error); return null; }
       return r.templates;

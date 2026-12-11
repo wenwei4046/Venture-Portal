@@ -18,6 +18,7 @@ import { DeskDeals } from "./DeskDeals";
 import { DeskOverview } from "./DeskOverview";
 import { DeskTemplateFormat, DeskTemplateImport, DeskTemplateKind, DeskTemplateParts, DeskTemplateReview, WaText } from "./DeskTemplateMeta";
 import { DeskFormTemplate } from "./DeskFormTemplate";
+import { TemplateGroupPick, TemplateGroupPills, TemplateGroupsByAd } from "../shared/TemplateGroups";
 import { Desk4aHead, Desk4aSide, Desk4aTop, DeskAdList4a, DeskAdTabs4a, DeskAdsTable4a, DeskAudit4a, DeskBookingBar4a, DeskBookingLink4a, DeskCalFigures4a, DeskChannels4a, DeskChatMenu4a, DeskChatWait4a, DeskContactFigures4a, DeskContacts4a, DeskForm4a, DeskInboxList4a, DeskInboxSide4a, DeskInfoAudit4a, DeskInsight4a, DeskMetricPicker4a, DeskPartnerPane4a, DeskRail4a, DeskRepPick4a, DeskSettings4a, DeskShowrooms4a, DeskSplit4a, DeskUpNext4a } from "./Desk4a";
 import { DeskBook, DeskCardPicker, DeskAlerts, DeskAnalysis, DeskContactSide, DeskCustomerForm, DeskEmoji, DeskFoldRail, DeskActive, DeskAddAd, DeskLeadsByAd, DeskFormPages, DeskHistory, DeskNote, DeskPager, DeskPhoneForm, DeskPie, DeskRail } from "./DeskExtras";
 import type { DeskVM } from "./vm/app";
@@ -493,7 +494,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                       <path d="M12 5v14M5 12h14">
                       </path>
                     </svg>New template</button>
-                </div>{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}
+                </div>{!!(v.cltForm) && (<DeskFormTemplate v={v.cltForm} />)}{!!(v.cltGroups) && (<div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "16px" }}><TemplateGroupPills v={v.cltGroups} /><TemplateGroupsByAd v={v.cltGroups} /></div>)}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "14px", alignItems: "stretch" }}>
                   {(v.cltCards).map((t, t_i) => (<Fragment key={t_i}>
                     <div style={{ background: "#fff", border: `1px solid ${t.bd}`, borderRadius: "18px", overflow: "hidden", boxShadow: "0 1px 2px rgba(42,22,12,.04)", display: "flex", flexDirection: "column" }}>
@@ -525,7 +526,7 @@ export default function DeskApp({ v }: { v: DeskVM }) {
                           </span>
                         </span>
                       </div>
-                      <div style={{ padding: "0 20px 18px", flex: "1", display: "flex", flexDirection: "column" }}>
+                      <div style={{ padding: "0 20px 18px", flex: "1", display: "flex", flexDirection: "column" }}>{!!(t.grp) && (<div style={{ marginBottom: "10px" }}><TemplateGroupPick group={t.grp.group} names={t.grp.names} can={t.grp.can} save={t.grp.save} /></div>)}
                         {!!(t.askDel) && (<>
                           <div style={{ marginBottom: "10px", display: "flex", alignItems: "center", gap: "8px", padding: "10px 12px", borderRadius: "12px", border: "1px solid var(--crm-tint-attention)", background: "var(--crm-tint-attention)" }}>
                             <span style={{ flex: "1", fontSize: "13.5px", fontWeight: "650", color: "var(--crm-oxblood)" }}>Delete this template?</span>

@@ -12,6 +12,8 @@ import type { ChangeEvent, MouseEvent } from "react";
 import { jobTitle } from "../../shared/people";
 import { ini, stop, type PanelCtx } from "./common";
 import { CHANNEL_COLOUR, CHANNEL_TINT } from "../../shared/palette";
+import { shownIn, templateGroupsVM } from "../../shared/template-groups-vm";
+import { groupNames } from "@/lib/member/crm-template-groups";
 
 
 export function memberWorkTypeVM(ctx: PanelCtx) {
@@ -49,6 +51,11 @@ export function templatesVM(ctx: PanelCtx) {
   const tpls = ctx.data.templates ?? [];
   const ed = ui.tplEd, putE = (p: Partial<NonNullable<typeof ed>>) => { if (ed) patch({ tplEd: { ...ed, ...p } }); };
   const okE = !!ed && !!ed.name.trim() && !!ed.body.trim();
+  // Groups (mig 20261211180000): the filter's pills, a card's picker, By ad.
+  const can = !!ctx.data.can?.manage, names = groupNames(tpls);
+  const gFilter = names.length && ui.tplG != null && (ui.tplG === "all" || ui.tplG === "" || names.includes(ui.tplG)) ? ui.tplG : "all";
+  const groups = templateGroupsVM({ data: ctx.data, can, filter: gFilter, setFilter: f => patch({ tplG: f }), busy: !!ui.tplGBusy,
+    setBusy: b => patch({ tplGBusy: b }), act });
   // Save draft / Submit for review: saved first; the toast once it is.
   const saveE = (submit: boolean) => {
     if (!ed || !okE) return;
@@ -60,7 +67,8 @@ export function templatesVM(ctx: PanelCtx) {
     // Opening the page brings in Meta's review of what was submitted (it arrives with the next read).
     open: !!ui.tplOpen && ui.tab === "profile", openPage: () => { patch({ tplOpen: true }); void act.refreshTemplates(); }, close: () => patch({ tplOpen: false, tplEd: null }), stop,
     add: () => patch({ tplEd: { id: null, name: "", ch: "whatsapp", body: "" } }),
-    list: tpls.map(t => {
+    groups,
+    list: tpls.filter(t => shownIn(t, gFilter)).map(t => {
       const app = t.st === "approved", on = app && t.on;
       return { swBg: on ? "var(--crm-brown)" : "var(--crm-line)", swX: on ? "19px" : "3px", swOp: app ? 1 : 0.45, swCur: app ? "pointer" : "not-allowed",
         swTitle: app ? (on ? "Turn off" : "Turn on") : "Can be turned on once approved",
@@ -69,7 +77,8 @@ export function templatesVM(ctx: PanelCtx) {
           if (app) void act.templateOn(t.id, !on).then(ok => { if (ok) patch({ toast: t.name + (on ? " off" : " on") + " for salespeople" }); });
         },
         name: t.name, body: t.body, channel: t.ch === "messenger" ? "Messenger" : "WhatsApp", chFg: t.ch === "messenger" ? CHANNEL_COLOUR.messenger : CHANNEL_COLOUR.whatsapp,
-        status: ST[t.st][0], stBg: ST[t.st][1], stFg: ST[t.st][2], edit: () => patch({ tplEd: { id: t.id, name: t.name, ch: t.ch, body: t.body } }) };
+        status: ST[t.st][0], stBg: ST[t.st][1], stFg: ST[t.st][2], edit: () => patch({ tplEd: { id: t.id, name: t.name, ch: t.ch, body: t.body } }),
+        group: t.group ?? null, names, can, setGroup: (g: string) => act.setTemplateGroup(t.id, g) };
     }),
     edOpen: !!ed, edClose: () => patch({ tplEd: null }), edTitle: ed?.id ? "Edit template" : "New template", edCanDel: !!ed?.id,
     edDel: () => { if (ed?.id) void act.deleteTemplate(ed.id).then(ok => { if (ok) patch({ tplEd: null }); }); },

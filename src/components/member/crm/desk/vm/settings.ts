@@ -21,6 +21,8 @@ import { CHANNEL_COLOUR, CHANNEL_TINT } from "../../shared/palette";
 import { activeVM, lockedOf } from "../../shared/locked";
 import { personInView } from "@/lib/member/crm-view";
 import { formTemplateVM } from "./form-template";
+import { shownIn, templateGroupsVM } from "../../shared/template-groups-vm";
+import { groupNames } from "@/lib/member/crm-template-groups";
 
 /** The Customer info form as the phone draws it today (sales/vm/customer.ts): the base every edit starts from. */
 export const BASE_FORM: FormSection[] = [
@@ -96,7 +98,8 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
     const ch = editing ? ui.cltDC ?? x.ch : x.ch;
     // Its language and category (2026-11-04), as Meta names them; the editor's picks until saved.
     const lang = editing ? ui.cltDL ?? x.t.language ?? "en" : x.t.language ?? "en", cat = editing ? ui.cltDK ?? x.t.category ?? "MARKETING" : x.t.category ?? "MARKETING";
-    return { name: x.t.name, status: x.status, channel: x.ch, stBg: SC[x.status][0], stFg: SC[x.status][1], chFg: x.ch === "WhatsApp" ? CHANNEL_COLOUR.whatsapp : CHANNEL_COLOUR.messenger, chBg: x.ch === "WhatsApp" ? CHANNEL_TINT.whatsapp : CHANNEL_TINT.messenger,
+    return { grp: x.t.id === "new" ? null : { group: x.t.group ?? null, names: groupNames(data.templates ?? []), can: !!data.can.manage, save: (g: string) => act.setTemplateGroup(x.t.id, g) },
+      name: x.t.name, status: x.status, channel: x.ch, stBg: SC[x.status][0], stFg: SC[x.status][1], chFg: x.ch === "WhatsApp" ? CHANNEL_COLOUR.whatsapp : CHANNEL_COLOUR.messenger, chBg: x.ch === "WhatsApp" ? CHANNEL_TINT.whatsapp : CHANNEL_TINT.messenger,
       bd: editing ? "var(--crm-rust)" : "var(--crm-rule)", onLabel: o ? "On" : "Off", onFg: !ok ? "var(--crm-faint)" : o ? "var(--crm-brown)" : "var(--crm-muted)", segs: segs(x.t.body), view: true, editing, draft, dsegs: segs(String(draft)),
       edit: () => (imported ? patch({ toast: "Imported from Meta — change it in WhatsApp Manager, then Import from Meta again" })
         : patch({ cltEdit: x.t.id, cltDraft: x.t.body, cltDN: x.t.name, cltDC: x.ch as "WhatsApp" | "Messenger", cltDL: null, cltDK: null, cltIsNew: false, frmOpen: false })),
@@ -140,7 +143,12 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
   };
   const all = tpls.map(card);
   const newCard = ui.cltIsNew && ui.cltEdit === "new" ? card({ t: { id: "new", name: "", ch: "whatsapp", st: "draft", body: "", on: false, metaName: null, language: "en", reason: null }, status: "Draft", ch: ui.cltDC ?? "WhatsApp" }) : null;
-  const cards = [...(newCard ? [newCard] : []), ...all.filter(c => f === "all" || c.status === f)];
+  // Groups (mig 20261211180000): a second filter beside the status's, and By ad.
+  const gNames = groupNames(data.templates ?? []), gIn = ui.cltG ?? "all";
+  const gF = gNames.length && (gIn === "all" || gIn === "" || gNames.includes(gIn)) ? gIn : "all";
+  const cltGroups = templateGroupsVM({ data, can: !!data.can.manage, filter: gF, setFilter: g => patch({ cltG: g }), busy: !!ui.cltGBusy,
+    setBusy: b => patch({ cltGBusy: b }), act });
+  const cards = [...(newCard ? [newCard] : []), ...all.filter((c, i) => (f === "all" || c.status === f) && shownIn(tpls[i].t, gF))];
   const cE = cards.find(c => c.editing);
 
   // ── Forms (H3): the Customer info form; saved, it is what every salesperson's Customer info shows.
@@ -306,7 +314,7 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
     // Import from Meta (2026-11-19, the owner: a template approved in WhatsApp Manager never showed here — "做导入功能").
     cltImport: data.can.manage ? { busy: !!ui.cltImporting, run: () => { if (ui.cltImporting) return; patch({ cltImporting: true });
       void act.importTemplates().then(r => { patch({ cltImporting: false, ...(r ? { cltF: "all", toast: importToast(r) } : {}) }); }); } } : null,
-    cltCards: cards, cltEmpty: !cards.length, cltFOpen: ui.cltFOpen, cltToggleF: () => set(u => ({ ...u, cltFOpen: !u.cltFOpen })),
+    cltGroups, cltCards: cards, cltEmpty: !cards.length, cltFOpen: ui.cltFOpen, cltToggleF: () => set(u => ({ ...u, cltFOpen: !u.cltFOpen })),
     cltFLabel: f === "all" ? "All statuses" : f, cltFDot: DOT[f] ?? "var(--crm-muted)",
     cltFOpts: [["all", "All statuses"], ["Approved", "Approved"], ["In review", "In review"], ["Draft", "Draft"], ["Rejected", "Rejected"]].map(([k, label]) => ({ label, dot: DOT[k], n: String(tpls.filter(t => k === "all" || t.status === k).length),
       bg: k === f ? "var(--crm-tint-attention)" : "transparent", fg: k === f ? "var(--crm-rust)" : "var(--crm-ink)", pick: () => patch({ cltF: k, cltFOpen: false }) })),

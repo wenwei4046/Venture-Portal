@@ -179,4 +179,11 @@ module.exports = [
   // Profile's "Back to Revenue app" card is gone (the owner, 2026-10-14: "delete this, cause is no need anymore"): the house
   // left of the bell (switch-back.cjs) is the way back on every page.
   [/\n *<div onClick=\{v\.exitCrm\} style=\{\{ display: "flex", alignItems: "center", gap: "14px", padding: "16px", borderRadius: "22px", background: "#F5EBE3"[^\n]*\n[\s\S]*?Back to Revenue app<\/strong>[\s\S]*?<\/svg>\n *<\/div>/, ""],
+  // Cold lead templates in groups (2026-12-11, mig 20261211180000; the owner: "比方说A的广告，我用这一类的template"):
+  // under Templates' title row the group filter's pills and By ad (an ad's groups offered first in its cold chat), and
+  // on each card its group (shared/TemplateGroups.tsx). The design has no such parts; nothing shows until a template has
+  // a group but the card's field.
+  [/(<span onClick=\{v\.tp\.add\}[^\n]*\+ New template<\/span>\s*<\/div>)/,
+    "$1<TemplateGroupPills v={v.tp.groups} /><TemplateGroupsByAd v={v.tp.groups} />"],
+  [/(\{t\.body\}<\/span>)/, "$1<TemplateGroupPick group={t.group} names={t.names} can={t.can} save={t.setGroup} />"],
 ];
