@@ -27,6 +27,12 @@
  * Straight are two add-ons. Hand-typed AutoCount-era text ("HEADBOARD DO
  * STRAIGHT") parses to nothing and is not found.
  *
+ * ONE BED FRAME, ONE ADD-ON (2026-12-11, the user: TRION (A) (HB STR) is
+ * already the HB Straight frame — "这个应该也是 kpi 扣 RM50 的"): a bed frame
+ * line whose SKU is a KPI item counts that SKU only; a bed frame special
+ * ticked on the same line adds nothing more. A frame whose SKU is not an item
+ * still counts its specials as before.
+ *
  * A FABRIC SERIES (2026-10-29, user: "kpi item can selected with fabric
  * series as well. for sofa and bedframe") is the third kind: a bed frame's or
  * a sofa's, each its own item with its own amount. FOUND by the fabric the
@@ -81,8 +87,8 @@
  *     KPI    RM 30                    → RM 190.00
  *
  * The twin of the SQL in migrations 20260927050000, 20261030010000,
- * 20261112200000, 20261114030000, 20261114040000, 20261114100000 and
- * 20261114230000 (`comm_kpi_hits`); the run, the month page, the member app and
+ * 20261112200000, 20261114030000, 20261114040000, 20261114100000,
+ * 20261114230000 and 20261211235500 (`comm_kpi_hits`); the run, the month page, the member app and
  * the calculator must find the same items. The calculator's cart names no
  * fabric, so a quote finds no fabric series.
  */
@@ -611,6 +617,8 @@ export function orderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: 
     for (const poolName of ['bedframe_specials', 'sofa_specials'] as const) {
       const pool = index.byOption.get(poolName)
       if (!pool || POOL_GROUP[poolName] !== group) continue
+      // A bed frame whose SKU is a KPI item is ONE add-on (2026-12-11): its special adds nothing more.
+      if (poolName === 'bedframe_specials' && sku) continue
       // One line may print a special twice; it is still one add-on.
       const seen = new Set<KpiItem>()
       for (const special of line.specials) {
