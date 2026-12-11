@@ -754,7 +754,7 @@ function BiInput({ en, zh, max, disabled, label, placeholder, placeholderZh, onC
 // ── Flow map ──
 
 type View = { x: number; y: number; z: number }
-const clampZ = (z: number) => Math.min(2, Math.max(0.3, z))
+const clampZ = (z: number) => Math.min(2, Math.max(0.1, z))
 
 function FlowMap({ steps, sel, setSel, editing, setEditing, canEdit, library, libIds, setStep, change, onCtx, onDelete, onAdd, editor }: {
   steps: TemplateStep[]

@@ -1100,7 +1100,9 @@ function ReplyWindow({ lastInAt }: { lastInAt: string | null }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
   const w = replyWindowOf(lastInAt, now)
-  if (!w || !lastInAt) return null
+  // Keeps its height while the chat loads (2026-12-11 — the user: "点不同的聊天室，会有跳的感觉": the line came in after the
+  // messages and pushed them down).
+  if (!w || !lastInAt) return <div className={s.window} aria-hidden="true"><div className={s.wTrack} /></div>
   const start = Date.parse(lastInAt)
   const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
   const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
