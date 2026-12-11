@@ -252,3 +252,26 @@ export function bylineOf(m: Pick<LeadMessage, 'sender' | 'byName'>): string {
   if (m.sender === 'page') return `Page · ${m.byName || 'Business Suite'}`
   return `Template · ${m.byName}`
 }
+
+/**
+ * The reply window under the chat's head (2026-12-11 — the user: "会有7天的回复时间限制，我要让客服清楚的卡到目前的时间线，
+ * 然后她能在时间内尽快去f/up"). Messenger lets a person reply for 7 days after the customer's last message (Human Agent,
+ * lib/messenger/send.ts); templates and the AI only for the first 24 hours. `pct` = how much of the 7 days has gone.
+ * tone: ok (more than 2 days left), soon (under 2 days), last (under 24 hours), shut.
+ */
+export const REPLY_DAYS = 7
+export interface ReplyWindow { pct: number; tone: 'ok' | 'soon' | 'last' | 'shut'; left: string; autoOpen: boolean; endsAt: number }
+export function replyWindowOf(lastInAt: string | null | undefined, now: number): ReplyWindow | null {
+  const t = lastInAt ? Date.parse(lastInAt) : NaN
+  if (!Number.isFinite(t)) return null
+  const span = REPLY_DAYS * 864e5
+  const gone = Math.max(0, now - t)
+  const leftMs = span - gone
+  const pct = Math.min(100, Math.round((gone / span) * 1000) / 10)
+  const autoOpen = gone < 864e5
+  if (leftMs <= 0) return { pct: 100, tone: 'shut', left: 'Closed', autoOpen: false, endsAt: t + span }
+  const h = Math.floor(leftMs / 36e5)
+  const left = h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : h >= 1 ? `${h}h ${Math.floor((leftMs % 36e5) / 6e4)}m left` : `${Math.max(1, Math.floor(leftMs / 6e4))}m left`
+  const tone = leftMs > 2 * 864e5 ? 'ok' : leftMs > 864e5 ? 'soon' : 'last'
+  return { pct, tone, left, autoOpen, endsAt: t + span }
+}

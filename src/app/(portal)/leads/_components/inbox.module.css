@@ -726,3 +726,15 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .vaLocked { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 18px; border-radius: 999px; border: 1px dashed rgb(var(--lv-line-4)); background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-fg-3)); font-size: 14px; }
 .vaLocked > svg { flex: none; }
 .vaLocked > span { flex: 1; min-width: 0; }
+
+/* The 7-day reply window under the chat's head (2026-12-11). */
+.window { flex: none; display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 20px; border-bottom: 1px solid rgb(var(--lv-line)); font-size: 12px; color: rgb(var(--lv-fg-2)); --w: var(--lv-pos); }
+.window[data-tone='soon'] { --w: var(--lv-amber-dot); }
+.window[data-tone='last'] { --w: var(--lv-accent); }
+.window[data-tone='shut'] { --w: var(--lv-fg-4); }
+.windowL { flex: none; display: flex; align-items: center; gap: 6px; color: rgb(var(--lv-fg-3)); }
+.windowTrack { position: relative; flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: rgb(var(--lv-line-2)); }
+.windowFill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: rgb(var(--w)); }
+.windowDay { position: absolute; top: -3px; width: 1px; height: 12px; background: rgb(var(--lv-fg-4)); }
+.windowLeft { flex: none; font-weight: 600; color: rgb(var(--w)); font-variant-numeric: tabular-nums; }
+.windowAuto { flex: none; padding: 1px 8px; border-radius: 9px; background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-fg-3)); }

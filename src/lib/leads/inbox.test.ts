@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampWidth, isVisitDate, LIST_W, phoneStage, phoneSteps, readLayout, brandCounts, isMediaPlaceholder, mediaKind, receiptOf, readPanels, replyingNow, RIGHT_W, unreadLabel, noteOf, runsOf, inMessengerOrder, phoneLabel, rowStatus, chatSub, visitShown, bylineOf, readsWithoutSeeing } from './inbox'
+import { clampWidth, isVisitDate, LIST_W, phoneStage, phoneSteps, readLayout, brandCounts, isMediaPlaceholder, mediaKind, receiptOf, readPanels, replyingNow, RIGHT_W, unreadLabel, noteOf, runsOf, inMessengerOrder, phoneLabel, rowStatus, chatSub, visitShown, bylineOf, readsWithoutSeeing, replyWindowOf } from './inbox'
 import { dayLabel } from './time'
 
 describe('the Inbox columns the browser keeps', () => {
@@ -196,5 +196,17 @@ describe('a Principal reads without seeing', () => {
     expect(readsWithoutSeeing({ role: 'finance', actualRole: 'principal' })).toBe(true)
     expect(readsWithoutSeeing({ role: 'principal', actualRole: 'hr' })).toBe(false)
     expect(readsWithoutSeeing({ role: 'staff' })).toBe(false)
+  })
+})
+
+describe('replyWindowOf', () => {
+  const at = Date.parse('2026-12-10T00:00:00Z')
+  it('counts the 7 days from the customer’s last message', () => {
+    expect(replyWindowOf(null, at)).toBeNull()
+    const w = replyWindowOf('2026-12-10T00:00:00Z', at + 3600e3)!
+    expect(w).toMatchObject({ tone: 'ok', autoOpen: true, left: '6d 23h left' })
+    expect(replyWindowOf('2026-12-10T00:00:00Z', at + 5.5 * 864e5)).toMatchObject({ tone: 'soon', autoOpen: false, left: '1d 12h left' })
+    expect(replyWindowOf('2026-12-10T00:00:00Z', at + 6.5 * 864e5)).toMatchObject({ tone: 'last', left: '12h 0m left' })
+    expect(replyWindowOf('2026-12-10T00:00:00Z', at + 8 * 864e5)).toMatchObject({ tone: 'shut', pct: 100, left: 'Closed' })
   })
 })
