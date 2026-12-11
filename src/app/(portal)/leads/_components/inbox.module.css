@@ -467,7 +467,8 @@ button.assignee { cursor: pointer; }
 .draftFlag { font-size: 12px; color: rgb(var(--lv-warn)); }
 .draftText { font-size: 14px; white-space: pre-wrap; }
 .draftRow { display: flex; gap: 6px; }
-.popUp { position: absolute; left: 0; bottom: 60px; z-index: 31; }
+/* Above ui's .catcher (60): under it a click on Insert, an emoji or a shortcut only closed the menu (2026-12-11). */
+.popUp { position: absolute; left: 0; bottom: 60px; z-index: 61; }
 .quickMenu { width: 100%; max-width: 520px; max-height: 260px; }
 .quickItem { height: auto; min-height: 36px; padding: 6px 10px; align-items: flex-start; gap: 10px; white-space: normal; }
 .quickKey { flex: none; font-family: var(--lv-font-mono); font-size: 12px; color: rgb(var(--lv-accent)); padding: 2px 6px; border-radius: 6px; background: rgb(var(--lv-page)); }
@@ -727,14 +728,13 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .vaLocked > svg { flex: none; }
 .vaLocked > span { flex: 1; min-width: 0; }
 
-/* The 7-day reply window under the chat's head (2026-12-11). */
-.window { flex: none; display: flex; align-items: center; gap: 12px; padding: 7px 16px 7px 20px; border-bottom: 1px solid rgb(var(--lv-line)); font-size: 12px; color: rgb(var(--lv-fg-2)); --w: var(--lv-pos); }
+/* The 7-day reply window, a chip in the chat's head: one block a day (2026-12-11). */
+.window { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; font-size: 12px; color: rgb(var(--lv-fg-2)); --w: var(--lv-pos); cursor: default; }
 .window[data-tone='soon'] { --w: var(--lv-amber-dot); }
-.window[data-tone='last'] { --w: var(--lv-accent); }
+.window[data-tone='last'] { --w: var(--lv-accent); border-color: rgb(var(--lv-accent) / .45); }
 .window[data-tone='shut'] { --w: var(--lv-fg-4); }
-.windowL { flex: none; display: flex; align-items: center; gap: 6px; color: rgb(var(--lv-fg-3)); }
-.windowTrack { position: relative; flex: 1; min-width: 80px; height: 6px; border-radius: 3px; background: rgb(var(--lv-line-2)); }
-.windowFill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: rgb(var(--w)); }
-.windowDay { position: absolute; top: -3px; width: 1px; height: 12px; background: rgb(var(--lv-fg-4)); }
-.windowLeft { flex: none; font-weight: 600; color: rgb(var(--w)); font-variant-numeric: tabular-nums; }
-.windowAuto { flex: none; padding: 1px 8px; border-radius: 9px; background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-fg-3)); }
+.windowDays { display: inline-flex; gap: 2px; }
+.windowDay { width: 6px; height: 14px; border-radius: 2px; background: rgb(var(--lv-line-2)); }
+.windowDay[data-used] { background: rgb(var(--w) / .35); }
+.windowDay[data-now] { background: rgb(var(--w)); }
+.windowLeft { font-weight: 600; color: rgb(var(--w)); font-variant-numeric: tabular-nums; white-space: nowrap; }
