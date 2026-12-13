@@ -7,7 +7,9 @@
 // (`.design/sales-marketing-report/README.md`) names the formulas; `engine.ts`
 // keeps them exactly as the prototype computes them.
 
-export type ScreenId = 'overview' | 'branch' | 'leadgen' | 'leads' | 'channels' | 'team' | 'report' | 'settings'
+import type { ErpSales } from './erp-sales'
+
+export type ScreenId = 'overview' | 'branch' | 'leadgen' | 'leads' | 'channels' | 'team' | 'report' | 'erp' | 'settings'
 export type PeriodKey = 'today' | '7' | '30' | '90' | 'custom'
 export type StatusId = 'needs' | 'cold' | 'follow' | 'appt' | 'won' | 'lost'
 export type PlatformId = 'fb' | 'ig' | 'tt' | 'gg' | 'xhs' | 'wa' | 'web' | 'walk' | 'ref' | 'lv'
@@ -55,6 +57,7 @@ export const SCREEN_LABEL: Readonly<Record<ScreenId, string>> = {
   channels: 'Channels',
   team: 'Sales team',
   report: 'Monthly report',
+  erp: '2990 Sales',
   settings: 'Branch settings',
   leadgen: 'Lead View',
 }
@@ -215,6 +218,8 @@ export interface ReportData {
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>
+  /** 2990's Home's ERP orders (the 2990 Sales screen); absent for a viewer who may not see them. */
+  erp?: ErpSales
   /** Which sources could not be read — said on the page, never hidden. */
   notes: string[]
 }

@@ -661,7 +661,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'fa_read', 'fa_save_class', 'fa_save_asset', 'fa_post', 'fa_undo_from',
   // The Sales & Marketing Report (mig 20261210200000): who reads which branch, the report's data (the CRM's View at
   // All, Marketing · View, a showroom's ticked outlets, a CRM brand's leaders), a branch kept (CRM · Manage at All).
-  'report_scope', 'report_read', 'report_save_branch', 'report_sheet_due', 'report_sheet_save',
+  'report_scope', 'report_read', 'report_erp_read', 'report_save_branch', 'report_sheet_due', 'report_sheet_save',
 ])
 
 /**

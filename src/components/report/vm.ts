@@ -75,6 +75,7 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
   return {
     ...v,
     isCards: true,
+    erp: D.erp,
     // The prototype's two rows of KPI cards (kpiCols columns) — kept exactly while every card has room; on a narrower
     // screen a card never gets thinner than its figure (RM 171.65 at 28px), so a column drops instead of the figure
     // running into the next card (the prototype overlaps there at 1024px).
