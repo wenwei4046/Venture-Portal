@@ -290,6 +290,8 @@ export interface SalesLineRow {
   cost_amount: Num
   /** What its bed frame's divan, leg, gap and total height were charged (2026-10-05). Absent in older fixtures. */
   option_charge_amount?: Num
+  /** Each option's charge, a unit (`cost_detail->charges`, 2026-12-13): `{ pool, value, price }[]`. Absent in older fixtures. */
+  option_charges?: unknown
   /** The ERP's option summary and structured variants — where specials are read. */
   description2?: string | null
   variants?: unknown
@@ -406,6 +408,18 @@ function num(v: Num, fallback = 0): number {
   if (v === null || v === undefined || v === '') return fallback
   const n = typeof v === 'number' ? v : Number(v)
   return Number.isFinite(n) ? n : fallback
+}
+
+/** A line's `cost_detail.charges` as the KPI reads them: only well-formed parts charged above nothing (2026-12-13). */
+export function optionChargesOf(v: unknown): { pool: string; value: string; price: number }[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap(c => {
+    const part = c as { pool?: unknown; value?: unknown; price?: unknown }
+    const price = Number(part.price)
+    return typeof part.pool === 'string' && typeof part.value === 'string' && Number.isFinite(price) && price > 0
+      ? [{ pool: part.pool, value: part.value, price }]
+      : []
+  })
 }
 
 function numOrNull(v: Num): number | null {
@@ -700,6 +714,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
         costAmount: numOrNull(l.cost_amount) ?? undefined,
         // Only when there is one: a line without a charge reads exactly as it always has.
         ...(numOrNull(l.option_charge_amount) ? { optionCharge: numOrNull(l.option_charge_amount)! } : {}),
+        ...(optionChargesOf(l.option_charges).length ? { optionCharges: optionChargesOf(l.option_charges) } : {}),
         ...readers.factsOf(l, company),
         ...(specialMoney.has(l.id) ? { specialMoney: specialMoney.get(l.id)! } : {}),
         ...(readers.modelOf(company, l.product_code) ? { model: readers.modelOf(company, l.product_code)! } : {}),

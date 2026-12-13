@@ -525,6 +525,41 @@ try {
   await assert.rejects(() => db.exec(once), /not the body this migration was written against/, 'run again: refused, nothing swapped twice')
   checks++
 
+  // ── 20261213160000: each hit with the Maintenance charge it carries (Mr Loo: HB Straight's RM 200 is the KPI
+  //    item's price — no commission on it, its KPI RM 50 alone) ──
+  await db.exec(`ALTER TABLE sales_order_lines ADD COLUMN cost_detail jsonb`)
+  const charges = (...parts) => JSON.stringify({ how: 'price', charges: parts.map(([value, price]) => ({ pool: 'bedframe_specials', value, price })) })
+  const frameOf = async (orderId, detail) => q(`UPDATE sales_order_lines SET cost_detail = $2::jsonb WHERE order_id = $1 AND item_group = 'bedframe'`, [orderId, detail])
+  await frameOf(hbStr, charges(['HB Straight', 200]))
+  await frameOf(hbAlone, charges(['HB Straight', 200])) // 20261211235600: an (HB STR) frame is charged it unticked
+  await frameOf(plainFrame, charges(['HB Straight', 200], ['Front Drawer', 100]))
+  const toWall = await bill('T4', 'AKEMI', SHELDON, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A)-(K)', amount: 0, specials: ['HB Straight (to wall)'] },
+  ])
+  await frameOf(toWall, JSON.stringify({ charges: [{ pool: 'bedframe_specials', value: 'HB Straight (to wall)', price: 200 }, { pool: 'divan', value: '12"', price: 50 }] }))
+  const unread = await bill('T5', 'AKEMI', SHELDON, [{ group: 'bedframe', code: 'TRION (A)-(K)', amount: 3000, specials: ['HB Straight'] }])
+  await frameOf(unread, JSON.stringify({ charges: 'not a list' }))
+  await db.exec(await read(migrationFile('20261213160000_kpi_hits_charged.sql')))
+  checks++
+  const chargedOf = async orders => (await q(
+    `SELECT o.order_no, coalesce(k.product_name, k.option_value, k.product_code) AS item, h.qty::float AS qty,
+            round(h.unit_amount, 2)::float AS unit, round(h.charge, 2)::float AS charge
+       FROM comm_kpi_hits_charged($1, $2::uuid[], $3) h
+       JOIN sales_orders o ON o.id = h.order_id JOIN comm_kpi_items k ON k.id = h.item_id
+      ORDER BY 1, 2`, [SCHEME, orders, NOV_END])).map(r => `${r.order_no} ${r.item} ×${r.qty} @${r.unit} charge ${r.charge}`)
+  check(await chargedOf([hbStr, hbAlone, plainFrame, toWall, unread]), [
+    'T1 TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50 charge 400',
+    'T2 TRION (A) (HB STR) BEDFRAME (6FT) ×1 @50 charge 200',
+    'T3 HB Straight ×1 @50 charge 200',
+    'T4 HB Straight ×1 @50 charge 200',
+    'T5 HB Straight ×1 @50 charge 0',
+  ], "the frame's SKU carries HB Straight's charge; a ticked special its own (a drawer, a divan are no KPI); a charge list unread is none")
+  check((await chargedOf(others)).filter(r => !r.endsWith(' charge 0')), [], "every other bill's hits carry no charge")
+  check((await chargedOf(others)).map(r => r.replace(/ charge 0$/, '')).sort(), othersBefore.map(r => r.replace(/ (own|brand) /, ' ')).sort(), '…and are the hits comm_kpi_hits finds')
+  check(await one(`SELECT has_function_privilege('anon', 'public.comm_kpi_hits_charged(uuid,uuid[],date)', 'EXECUTE')`), false,
+    'not the publishable key\'s to call')
+
   console.log(`PASS: ${checks} brand KPI any-item checks. Production's bodies (md5-checked) + the chain 20261112200000 … 20261114100000 + the real migration 20261114230000 (twice); synthetic surroundings. No live I/O.`)
 } finally {
   await db.close()

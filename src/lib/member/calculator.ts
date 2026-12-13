@@ -28,7 +28,7 @@ import { valueKey } from "@/lib/catalogue/keys";
 import { pickCombo, spreadComboTotal, type PricedCombo } from "@/lib/catalogue/combos";
 import { costBasisOf, costDivisorFor } from "@/lib/commission/cost-basis";
 import { gwpFreeUnits } from "@/lib/catalogue/gwp";
-import { indexKpiItems, kpiItemLabel, orderKpiHits, type KpiLine } from "@/lib/commission/kpi";
+import { indexKpiItems, isKpiOption, kpiItemLabel, orderKpiHits, type KpiLine } from "@/lib/commission/kpi";
 import { buildChoicesFor, buildError, buildKey, buildLines, frameBuildError, frameBuildText, kindOf, specialQtyOf } from "./build";
 import { atPrice, cents } from "./quote-price";
 
@@ -228,14 +228,17 @@ export const DEFAULT_RULES: QuoteRules = { costDivisor: 1 };
  * sofa build's specials on every module and a bed frame's on each frame.
  */
 function cartKpiLines(
-  selected: { line: QuoteLine; product: MemberProduct }[],
+  selected: { line: QuoteLine; product: MemberProduct; chargeParts?: readonly ChargePart[] }[],
   build: QuoteBuild | undefined,
 ): KpiLine[] {
-  return selected.map(({ line, product }, i) => {
+  return selected.map(({ line, product, chargeParts }, i) => {
     const kind = kindOf(product);
     const specials =
       kind === "SOFA" ? build?.specials : kind === "BEDFRAME" ? frameBuildOf(line, build)?.specials : undefined;
-    return { id: String(i), itemGroup: kind, productCode: product.code, qty: line.quantity, specials };
+    return {
+      id: String(i), itemGroup: kind, productCode: product.code, qty: line.quantity, specials,
+      ...(chargeParts?.length ? { optionCharges: chargeParts } : {}),
+    };
   });
 }
 
@@ -453,9 +456,26 @@ export function calculateQuote(
   // as the run judges the bill.
   const kpiIndex = indexKpiItems(rules.kpiItems ?? []);
   const kpiHits = orderKpiHits(
-    { lines: cartKpiLines(selected.map(({ line, product }) => ({ line, product: product! })), input.build) },
+    {
+      lines: cartKpiLines(
+        selected.map(({ line, product }, i) => ({
+          line,
+          product: product!,
+          chargeParts: costed[i]?.line === line ? costed[i].chargeParts : undefined,
+        })),
+        input.build,
+      ),
+    },
     kpiIndex,
   );
+  // A KPI item's charge is the KPI (2026-12-13, Mr Loo): HB Straight's RM 200 is the add-on's price — the
+  // customer pays it once, as the KPI item, never again as an option charge; the item still pays its own KPI.
+  const kpiChargeCents = new Map<string, number>();
+  for (const hit of kpiHits) {
+    if (hit.charge) kpiChargeCents.set(hit.lineId, (kpiChargeCents.get(hit.lineId) ?? 0) + Math.round(hit.charge * 100));
+  }
+  const inKpi = (i: number, p: ChargePart) =>
+    kpiChargeCents.has(String(i)) && isKpiOption(kpiIndex, "bedframe_specials", p.pool, p.value);
   const giftLines = new Set(selected.flatMap(({ line }, i) => (line.gift ? [String(i)] : [])));
   const kpiGift = kpiHits.filter((hit) => giftLines.has(hit.lineId)).reduce((sum, hit) => sum + Math.round(hit.amount * 100), 0);
   const kpiOnTop = kpiHits.filter((hit) => !giftLines.has(hit.lineId)).reduce((sum, hit) => sum + Math.round(hit.amount * 100), 0);
@@ -490,7 +510,8 @@ export function calculateQuote(
     : [];
   const sofaNames = new Map(costed.map((l) => [sofaGroupOf(l.product), l.product.name] as const));
   const charge =
-    charged.reduce((sum, l) => sum + Math.round(l.charge * 100) * l.line.quantity, 0) +
+    charged.reduce((sum, l) => sum + Math.round(l.charge * 100) * l.line.quantity, 0) -
+    [...kpiChargeCents.values()].reduce((sum, c) => sum + c, 0) +
     sofaSets.reduce((sum, s) => sum + Math.round(s.total * 100), 0) +
     byQuantity.reduce((sum, s) => sum + Math.round(s.total * 100), 0);
   // The selling price's part — margin, band, the next tier and its price, what the
@@ -542,11 +563,14 @@ export function calculateQuote(
     ...priced.quote,
     kpiItems: kpiHits.map((hit) => ({ label: kpiItemLabel(hit.item), qty: hit.qty, amount: hit.amount })),
     optionCharges: [
-      ...charged.map((l) => ({
-        label: [l.product.name, ...l.chargeParts.map(chargeWord)].join(" · "),
-        qty: l.line.quantity,
-        amount: (Math.round(l.charge * 100) * l.line.quantity) / 100,
-      })),
+      ...charged.flatMap((l) => {
+        const i = costed.indexOf(l);
+        const parts = l.chargeParts.filter((p) => !inKpi(i, p));
+        const cents = Math.round(l.charge * 100) * l.line.quantity - (kpiChargeCents.get(String(i)) ?? 0);
+        return cents > 0
+          ? [{ label: [l.product.name, ...parts.map(chargeWord)].join(" · "), qty: l.line.quantity, amount: cents / 100 }]
+          : [];
+      }),
       // A sofa once per sofa: qty = how many sofas.
       ...sofaSets.map((s) => ({
         label: [sofaNames.get(s.group) ?? s.group, ...s.parts.map(chargeWord)].join(" · "),
