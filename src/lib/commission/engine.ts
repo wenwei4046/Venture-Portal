@@ -50,6 +50,7 @@ import {
   indexBrandKpiItems,
   indexKpiItems,
   kpiAmountOf,
+  kpiChargeOf,
   kpiCodeKey,
   kpiItemLabel,
   kpiUnitPay,
@@ -298,7 +299,13 @@ export function marginBase(
       cost = round2(cost + (line.costAmount * (1 - given)) / costDivisorFor(line.productCode, basis, brandCode))
     }
   }
-  if (kpiIndex.size > 0) revenue = coverKpi(revenue, kpiAmountOf(orderKpiHits({ lines }, kpiIndex, group => groupIndex.get(normaliseCode(group)) === true))).main
+  if (kpiIndex.size > 0) {
+    const hits = orderKpiHits({ lines }, kpiIndex, group => groupIndex.get(normaliseCode(group)) === true)
+    const covered = coverKpi(revenue, kpiAmountOf(hits))
+    revenue = covered.main
+    // A KPI item's charge (HB Straight's RM 200, 2026-12-13) is inside what its item took off: not again below.
+    if (covered.covered) charges = round2(charges - kpiChargeOf(hits))
+  }
   // What its bed frames' divan, leg, gap and total height were charged is the customer's
   // price for an option, not the product's (2026-10-05): out of the margin on
   // both sides — it was never in the cost — while the rate is still paid on it.
