@@ -16,7 +16,7 @@ export function stateToQuery(st: ReportState): string {
 
 /** The first state from the address (`?s=…&b=…`), as stateToQuery writes it; anything unknown is ignored. */
 export function stateFromQuery(q: Record<string, string | undefined>, base: ReportState): ReportState {
-  const screens: ScreenId[] = ['overview', 'branch', 'leadgen', 'leads', 'channels', 'team', 'report', 'settings']
+  const screens: ScreenId[] = ['overview', 'branch', 'leadgen', 'leads', 'channels', 'team', 'report', 'erp', 'settings']
   const day = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
   const p = q.p
   const m = Number(q.m)

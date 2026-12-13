@@ -17,8 +17,9 @@ import { storedFeedSecret } from '@/lib/erp-sync/feed-secret'
  *
  *   - authenticated by a static secret, the key the ERP generated and
  *     somebody pasted on Comm Cal, or ERP_SYNC_SECRET, never a session;
- *   - the service-role client is used for ONE thing: calling the ingest RPC
- *     that owns every write (and logging what could not reach it);
+ *   - the service-role client only calls the RPCs that own every write: the
+ *     ingest, and the report's copy of a 2990's Home order (and logs what
+ *     could not reach them);
  *   - the path is excluded from the session middleware;
  *   - every delivery leaves a row in erp_sync_events.
  *
@@ -99,6 +100,12 @@ export async function POST(request: Request) {
     }
     const result = data as IngestResult
     results.push(result)
+    // The report's own copy of a 2990's Home order, whoever sold it (2026-12-13). It never fails the delivery: the bill
+    // above is done, and a retry would only send it again — the reason is logged, the order's next save brings it.
+    if (order.companyId === 2 || order.deleted) {
+      const kept = await sb.rpc('report_erp_keep', { p_order: order })
+      if (kept.error) console.error('[erp] report copy not kept', order.docNo, kept.error.message)
+    }
     if (result.status === 'applied') applied++
   }
 

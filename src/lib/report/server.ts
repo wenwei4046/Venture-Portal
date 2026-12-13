@@ -2,9 +2,10 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { officeToday } from '@/lib/office-time'
-import { toReportData, viewerFrom, type RawReport } from './load'
+import { toReportData, viewerFrom, withErp, type RawReport } from './load'
 import { liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
+import type { ErpSales } from './erp-sales'
 
 /** How far back the report reads: the custom calendar's floor (the database refuses more than 400 days). */
 export const READ_DAYS = 400
@@ -17,7 +18,9 @@ export type ReportRead =
 export async function readReport(who: { name: string; title: string }): Promise<ReportRead> {
   const supabase = (await createClient()) as unknown as SupabaseClient
   const from = new Date(Date.parse(officeToday() + 'T00:00:00Z') - READ_DAYS * 86400000).toISOString().slice(0, 10)
-  const { data, error } = await supabase.rpc('report_read', { p_from: from })
+  // 2990's Home's ERP orders beside it: a showroom's manager gets that showroom's alone; refused for
+  // anybody else's branch and missing until its migration — nothing of it is then shown.
+  const [{ data, error }, erp] = await Promise.all([supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from })])
   if (error) {
     const denied = error.code === '42501'
     return {
@@ -39,5 +42,6 @@ export async function readReport(who: { name: string; title: string }): Promise<
   const live = await liveSpend(raw.spend, raw.branches, from, officeToday())
   raw.spend = live.rows
   raw.sheetInq = live.inq
-  return { ok: true, data: toReportData(raw, Date.now()), viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }) }
+  const report = withErp(toReportData(raw, Date.now()), erp.error ? null : (erp.data as ErpSales))
+  return { ok: true, data: report, viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }, !!report.erp) }
 }

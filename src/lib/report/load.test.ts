@@ -131,6 +131,17 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect(w.trendTitle).toBe('Leads per week')
     expect(w.trend.map((t) => t.label)).toEqual(['11 Nov', '16 Nov', '23 Nov', '30 Nov', '7 Dec'])
   })
+  it('a showroom: Won on the day they bought, adding up to the Orders card; Inquiry date keeps the day they asked', () => {
+    const S = toReportData({ ...RAW, visits: [RAW.visits[0],
+      { ...RAW.visits[0], id: 'v5', contactId: null, source: 'xhs', visitOn: '2026-11-28', purchaseOn: '2026-12-07', orderNo: 'SO5' }] }, NOW)
+    const at = (salesBy: ReportState['salesBy']) => buildView(S, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: '7', salesBy }, V)
+    const won = (v: ReturnType<typeof at>) => v.trend.filter((t) => t.w !== '0%').map((t) => t.label + ' ' + t.title.split(', ')[1])
+    expect(won(at('purchase'))).toEqual(['7 Dec 1 won', '10 Dec 1 won'])
+    expect(at('purchase').kpis.find((k) => k.key === 'won')?.value).toBe('2')
+    // Bought on a day nobody asked: a green bar as tall as the deals.
+    expect(at('purchase').trend.find((t) => t.label === '7 Dec')).toMatchObject({ n: 0, w: '100%', h: '88%' })
+    expect(won(at('inquiry'))).toEqual(['10 Dec 1 won'])
+  })
   it('beyond 14 weeks: months', () => {
     const m = view('custom', '2026-06-01', '2026-12-10')
     expect(m.trendTitle).toBe('Leads per month')

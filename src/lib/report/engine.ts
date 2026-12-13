@@ -207,7 +207,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     X.won = L.length; X.rev = L.reduce((t, l) => t + l.amt, 0)
     const ro = L.filter((l) => !l.from).reduce((t, l) => t + l.amt, 0)
     X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
-    X.dtp = L.length ? L.reduce((t, l) => t + (l.d - l.pd), 0) / L.length : 0
     return X
   }
   const salesL = (a: number, b: number, base: ReportLead[], f: (l: ReportLead) => boolean) =>
@@ -270,7 +269,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
       ['cpa', 'CPA', rm2, -1, 0, 'Total ad spend (with 8% SST) ÷ orders'],
       ['aov', 'AOV', rm, 1, 0, 'Sales ÷ orders'],
-      ['dtp', 'Days to purchase', (v) => (v ? v.toFixed(1) + ' d' : '—'), -1, 0, 'Average days from first inquiry to purchase'],
     ]
   }
   if (isLG) KS = [
@@ -348,12 +346,16 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won && !byP) wkW[w]++ }
+    // Sales by purchase date: the green is the day they bought, so it adds up to the Orders card (2026-12-13, the owner).
+    if (byP && l.won && l.pd >= lo && l.pd <= hi && inScope(l)) wkW[bOf[l.pd]]++
   }
-  const mxW = Math.max(1, ...wkN)
+  // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
+  const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
+  const mxW = Math.max(1, ...tall)
   const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
   const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
-    n: wkN[i], h: Math.max(2, (wkN[i] / mxW) * 88) + '%', w: (wkN[i] ? Math.min(1, wkW[i] / wkN[i]) * 100 : 0) + '%',
+    n: wkN[i], h: Math.max(2, (tall[i] / mxW) * 88) + '%', w: (tall[i] ? (wkW[i] / tall[i]) * 100 : 0) + '%',
     bg: 'var(--sun)', label: x.label,
     title: (gran === 'day' ? dayDate(x.from) : gran === 'week' ? (x.from === x.to ? dayDate(x.from) : dayDate(x.from) + ' – ' + dayDate(x.to)) : MONL[new Date(todayMs - x.from * DAY).getUTCMonth()])
       + ': ' + wkN[i] + noun + wkW[i] + noun2,
@@ -628,6 +630,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     branch: [cb ? cb.kind : '', cb ? cb.name : '', cb && cb.isNew && cb.addedOn && daysBetween(D.today, cb.addedOn) < 7 ? 'Added ' + dayDate(daysBetween(D.today, cb.addedOn)) + ' ' + cb.addedOn.slice(0, 4) + ' · data starts that day' : rangeText],
     leadgen: ['Lead generation · CS team', 'Lead View', rangeText],
     settings: ['', 'Branch settings', ''],
+    erp: ['2990’s Home · from the ERP', '2990 Sales', rangeText],
     leads: [bName, 'Lead tracker', rangeText],
     channels: [bName, 'Channels', rangeText],
     team: [bName, 'Sales team', rangeText],
@@ -648,7 +651,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showPeriod: !isReport && screen !== 'settings',
     showCustom: pKey === 'custom' && !isReport && screen !== 'settings',
     showMonths: isReport,
-    showBranchChips: screen !== 'settings' && !isLG && !ov && visBR.length > 1,
+    isErp: screen === 'erp',
+    // The 2990 Sales screen's days, as the period above picks them.
+    from: isoDay(todayMs - hi * DAY), to: isoDay(todayMs - lo * DAY),
+    showBranchChips: screen !== 'settings' && screen !== 'erp' && !isLG && !ov && visBR.length > 1,
     showKpis: ov || screen === 'branch' || isReport || isLG,
     showScorecards: ov,
     showTrend: ov || screen === 'branch' || isLG,

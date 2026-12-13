@@ -5,6 +5,7 @@
 import { Fragment } from 'react'
 import { css } from './css'
 import ByBrand from './ByBrand'
+import Sales2990 from './Sales2990'
 import type { ReportVM } from './vm'
 
 export default function ReportScreens({ V }: { V: ReportVM }) {
@@ -65,7 +66,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
       {V.hasPortal ? (<>
         <a href={V.portalUrl} target="_blank" rel="noopener" style={css("display:inline-flex;align-items:center;border:none;background:var(--color-accent);color:var(--on-dark);padding:9px 18px;border-radius:999px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;")} className="rh3">{V.portalLabel}</a>
       </>) : null}
-      <button onClick={V.exportCsv} style={css("border:1.5px solid var(--color-text);background:transparent;color:var(--color-text);padding:8px 18px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;")} className="rh5">Export CSV</button>
+      {V.isErp ? null : <button onClick={V.exportCsv} style={css("border:1.5px solid var(--color-text);background:transparent;color:var(--color-text);padding:8px 18px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;")} className="rh5">Export CSV</button>}
     </div>
     </div>
     <div style={css("display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;min-height:20px;")}>
@@ -115,6 +116,8 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
       <button onClick={V.openSetup} style={css("border:none;background:var(--color-accent);color:var(--on-dark);border-radius:999px;padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;")} className="rh6">Set up</button>
     </div>
   </>) : null}
+
+  {V.isErp && V.erp ? <Sales2990 data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} /> : null}
 
   {V.showKpis ? (<>
     <section style={css(`display:grid;grid-template-columns:${V.kpiGrid};gap:12px;`)}>
@@ -352,6 +355,8 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
       </div>
     </section>
   </>) : null}
+
+  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} /> : null}
 
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>

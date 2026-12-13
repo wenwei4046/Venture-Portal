@@ -15,6 +15,7 @@
 //               that lists the account; a brand when the account's name starts with one of the branch's brands.
 
 import { daysBetween, officeDayOf } from './engine'
+import type { ErpSales } from './erp-sales'
 import { sheetAccount } from './spend-merge'
 import type {
   PendingBranch, PlatformId, PortalKind, ReportBranch, ReportData, ReportLead, ReportReply, ReportSpend, ReportViewer,
@@ -305,9 +306,16 @@ const ALL_SCREENS: ScreenId[] = ['overview', 'branch', 'leadgen', 'leads', 'chan
 const MARKETING_SCREENS: ScreenId[] = ['overview', 'leadgen', 'channels', 'branch', 'leads', 'report']
 const MANAGER_SCREENS: ScreenId[] = ['branch', 'leads', 'channels', 'team', 'report']
 
+/** The report with 2990's Home's ERP orders, the calendar reaching back to the first of them. */
+export function withErp(D: ReportData, erp: ErpSales | null): ReportData {
+  if (!erp) return D
+  return { ...D, erp, earliest: erp.orders.reduce((m, o) => (o.day < m ? o.day : m), D.earliest) }
+}
+
 /** Who is looking, from the database's scope: every branch, Marketing's, or a branch manager's own. */
-export function viewerFrom(scope: RawScope, who: { name: string; title: string }): ReportViewer {
-  if (scope.all) return { ...who, scope: null, screens: ALL_SCREENS, canEditSheets: true }
-  if (scope.marketing) return { ...who, scope: null, screens: MARKETING_SCREENS, canEditSheets: false }
+export function viewerFrom(scope: RawScope, who: { name: string; title: string }, erp = false): ReportViewer {
+  const plus = (s: ScreenId[]): ScreenId[] => (erp ? s.flatMap((x): ScreenId[] => (x === 'report' ? ['erp', x] : [x])) : s)
+  if (scope.all) return { ...who, scope: null, screens: plus(ALL_SCREENS), canEditSheets: true }
+  if (scope.marketing) return { ...who, scope: null, screens: plus(MARKETING_SCREENS), canEditSheets: false }
   return { ...who, scope: scope.branches, screens: MANAGER_SCREENS, canEditSheets: false }
 }
