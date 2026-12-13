@@ -85,10 +85,20 @@ describe('orderKpiHits — what a bill carries', () => {
     expect(kpiAmountOf(hits)).toBe(200)
   })
 
-  it('finds both a SKU and a special on one line', () => {
-    const both = indexKpiItems([HB_STRAIGHT, { source: 'sku', productCode: 'TRION (A)-(K)', kpiAmount: 80 }])
-    const hits = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight'])] }, both)
-    expect(kpiAmountOf(hits)).toBe(280)
+  // 2026-12-11, the user: TRION (A) (HB STR) is the HB Straight frame already; ticking HB Straight on it is still
+  // one add-on — "这个应该也是 kpi 扣 RM50 的".
+  it('counts a bed frame whose SKU is an item once: its special adds nothing more', () => {
+    const items = indexKpiItems([
+      { ...HB_STRAIGHT, kpiAmount: 50 },
+      { source: 'sku', productCode: 'TRION (A) (HB STR)-(K)', kpiAmount: 50 },
+    ])
+    const ticked = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A) (HB STR)-(K)', 2, ['HB Straight'])] }, items)
+    expect(ticked.map(h => [h.itemKey, h.qty, h.amount])).toEqual([['sku:TRION (A) (HB STR)-(K)', 2, 100]])
+    const alone = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A) (HB STR)-(K)', 1)] }, items)
+    expect(kpiAmountOf(alone)).toBe(50)
+    // A frame whose SKU is no item still counts its special.
+    const plain = orderKpiHits({ lines: [line('p', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight'])] }, items)
+    expect(kpiAmountOf(plain)).toBe(50)
   })
 
   it('never finds anything on an upsale HR recorded', () => {
