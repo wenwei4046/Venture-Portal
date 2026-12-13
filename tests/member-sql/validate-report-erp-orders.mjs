@@ -2,7 +2,7 @@
 // functions it calls stand in with the columns it names; the migration runs VERBATIM, twice. Under test: every
 // 2990's Home order is kept whoever sold it, with no customer name, phone, cost or typed remark; an older snapshot changes
 // nothing; a deletion takes the order out; another company's order is ignored; the Fair team's orders are copied over; and
-// only All and Marketing read it, the salesperson for All alone. No live I/O.
+// All and Marketing read every order, a showroom's manager that showroom's, the salesperson for All alone. No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -24,6 +24,8 @@ try {
       erp_status text, agent_name text, venue text, order_total numeric, raw jsonb);
     CREATE TABLE sales_order_lines(order_id int, line_no int, item_group text, product_code text, product_name text, description2 text, qty numeric,
       line_amount numeric, raw jsonb);
+    CREATE TABLE report_branches(id text PRIMARY KEY, name text, type text);
+    INSERT INTO report_branches VALUES ('PJ', '2990s PJ', 'Showroom'), ('CKJ', 'Carress Kelana Jaya', 'Showroom'), ('IR', 'Revenue Team (IR)', 'Revenue Team');
     CREATE FUNCTION report_scope() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT current_setting('test.scope')::jsonb $$;
     CREATE FUNCTION audit_register(text, text, text, text[], text DEFAULT 'people', p_reason text DEFAULT NULL) RETURNS void LANGUAGE sql AS $$ SELECT $$;
     INSERT INTO erp_product_models VALUES ('00000000-0000-4000-8000-000000000001', 'Boaat');
@@ -63,7 +65,10 @@ try {
   check([o.by, Number(o.total), o.state, all.missing], ['Scarlett', 4000, 'Selangor', 1], 'All reads it, and how many have not been sent again')
   check(o.lines[0], { c: 'BOAAT-2A', a: 3000, f: 'HG-01', fl: 'HG-01 Pearl', g: 'sofa', k: 'SOFA', m: 'Boaat', mod: '2A(LHF)', n: 'SOFA BOAAT 2A', q: 1, sh: '28' }, 'a line with its own company’s model')
   check((await read({ marketing: true })).orders.map(x => x.by), [null, null], 'Marketing: no salesperson')
-  await assert.rejects(() => read({ all: false, marketing: false, branches: ['PJ'] }), /Not allowed/); checks++
+  await assert.rejects(() => read({ all: false, marketing: false, branches: ['IR'] }), /Not allowed/); checks++
+  const ids = async branches => (await read({ all: false, marketing: false, branches })).orders.map(x => [x.id, x.by])
+  check(await ids(['PJ']), [['2990-SO-1', null]], 'a showroom’s manager: that showroom’s alone')
+  check(await ids(['CKJ']), [], 'another showroom’s manager: none of it')
   for (const s of ['DRAFT', 'CANCELLED']) {
     await keep(order({ snapshotAt: null, status: s }))
     check((await read({ all: true })).orders.length, 1, s + ' is not a sale')

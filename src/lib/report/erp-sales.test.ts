@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boughtIn, erpView, tidyName, type ErpLine, type ErpOrder } from './erp-sales'
+import { boughtIn, erpShowrooms, erpView, tidyName, type ErpLine, type ErpOrder } from './erp-sales'
 
 const sofa = (m: string, mod: string, a: number, f = 'HG-04', fl = 'HG-04 BE-04 Sand'): ErpLine => ({ g: 'sofa', c: m + '-' + mod, q: 1, a, k: 'SOFA', m, mod, f, fl, sh: '28' })
 const svc = (a: number): ErpLine => ({ g: 'service', c: 'SVC', n: 'Delivery fee', q: 1, a, k: 'SERVICE' })
@@ -37,8 +37,17 @@ describe('2990 Sales', () => {
     expect(erpView(D, { ...W, cat: 'Dining' }).products).toHaveLength(1)
   })
   it('one place however it was typed', () => {
-    expect(erpView(D, W).venues).toEqual([{ id: '2990S PJ', name: '2990S PJ' }, { id: 'FAIR HALL', name: 'Fair Hall' }])
+    expect(erpView(D, W).fairs).toEqual([{ id: '2990S PJ', name: '2990S PJ' }, { id: 'FAIR HALL', name: 'Fair Hall' }])
     expect(erpView(D, { ...W, venue: 'FAIR HALL' }).orders).toBe(2)
+  })
+  it('each showroom apart, and the fairs apart from them', () => {
+    const rooms = erpShowrooms(D, [{ name: '2990s PJ', color: 'red' }, { name: 'Carress Kelana Jaya', color: 'blue' }])
+    expect(rooms).toEqual([{ id: '2990S PJ', name: '2990s PJ', color: 'red' }]) // only where it sold
+    const at = (venue: string) => erpView(D, { ...W, rooms, venue })
+    expect([at('2990S PJ').orders, at('fairs').orders, at('all').orders]).toEqual([1, 2, 3])
+    expect(at('2990S PJ').sales + at('fairs').sales).toBe(at('all').sales)
+    expect(at('all').fairs.map((f) => f.name)).toEqual(['Fair Hall'])
+    expect(at('all').venueRows.map((r) => r.name)).toContain('2990s PJ')
   })
   it('weeks and months cover every day once', () => {
     for (const from of ['2026-11-10', '2026-06-15']) {

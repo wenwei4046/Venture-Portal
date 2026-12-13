@@ -78,11 +78,20 @@ function rank(items: { key: string; name: string; sub?: string; amt?: number }[]
 
 export const venueKey = (v: string | null) => (v ?? '').replace(/\s+/g, ' ').trim().toUpperCase()
 
-/** The figures for the days `from`–`to` (both counted), at one place or all ('all'). */
-export function erpView(D: ErpSales, w: { from: string; to: string; venue: string; cat: ErpCat | 'all' }) {
+/** A showroom of the report: the ERP writes its name as the order's place. Any other place is a fair. */
+export interface Showroom { id: string; name: string; color: string }
+/** The showrooms 2990's Home sold at, of the report's own. */
+export const erpShowrooms = (D: ErpSales, rooms: { name: string; color: string }[]): Showroom[] => {
+  const at = new Set(D.orders.map((o) => venueKey(o.venue)))
+  return rooms.map((r) => ({ id: venueKey(r.name), name: r.name, color: r.color })).filter((r) => at.has(r.id))
+}
+
+/** The figures for the days `from`–`to` (both counted), at one place, at every fair ('fairs': no showroom) or all ('all'). */
+export function erpView(D: ErpSales, w: { from: string; to: string; venue: string; cat: ErpCat | 'all'; rooms?: Showroom[] }) {
+  const rooms = new Map((w.rooms ?? []).map((r) => [r.id, r.name]))
   const days = Math.round((ms(w.to) - ms(w.from)) / DAY) + 1
   const pTo = iso(ms(w.from) - DAY), pFrom = iso(ms(w.from) - days * DAY)
-  const at = (o: ErpOrder) => w.venue === 'all' || venueKey(o.venue) === w.venue
+  const at = (o: ErpOrder) => w.venue === 'all' || (w.venue === 'fairs' ? !rooms.has(venueKey(o.venue)) : venueKey(o.venue) === w.venue)
   const inR = (o: ErpOrder, a: string, b: string) => o.day >= a && o.day <= b
   const here = D.orders.filter(at)
   const cur = here.filter((o) => inR(o, w.from, w.to)), prv = here.filter((o) => inR(o, pFrom, pTo))
@@ -120,7 +129,7 @@ export function erpView(D: ErpSales, w: { from: string; to: string; venue: strin
     return [...m.values()].map((r) => ({ ...r, share: n ? r.orders / n : 0 })).sort((a, b) => b.amt - a.amt)
   }
   const names = new Map<string, string>()
-  for (const o of D.orders) if (venueKey(o.venue) && !names.has(venueKey(o.venue))) names.set(venueKey(o.venue), tidyName(venueKey(o.venue)))
+  for (const o of D.orders) if (venueKey(o.venue) && !names.has(venueKey(o.venue))) names.set(venueKey(o.venue), rooms.get(venueKey(o.venue)) ?? tidyName(venueKey(o.venue)))
 
   return {
     unit, days, orders: n, sales: S, aov: n ? S / n : 0, services: svc(cur),
@@ -139,7 +148,7 @@ export function erpView(D: ErpSales, w: { from: string; to: string; venue: strin
     states: group((o) => o.state ?? 'Not recorded').slice(0, 8),
     venueRows: group((o) => names.get(venueKey(o.venue)) ?? 'Not recorded'),
     staff: cur.some((o) => o.by) ? group((o) => o.by ?? 'Not recorded').slice(0, 10) : [],
-    venues: [...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    fairs: [...names.entries()].filter(([id]) => !rooms.has(id)).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
   }
 }
 export type ErpView = ReturnType<typeof erpView>

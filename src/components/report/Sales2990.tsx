@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { css } from './css'
 import { int, pct, rm } from '@/lib/report/engine'
-import { ERP_CATS, erpView, type ErpCat, type ErpSales, type Ranked } from '@/lib/report/erp-sales'
+import { ERP_CATS, erpView, type ErpCat, type ErpSales, type Ranked, type Showroom } from '@/lib/report/erp-sales'
 
 const CARD = 'background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0;'
 const H2 = 'margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;'
@@ -41,12 +41,18 @@ function Bars({ rows, empty, money }: { rows: { name: string; sub?: string; orde
   )
 }
 
-export default function Sales2990({ data, from, to }: { data: ErpSales; from: string; to: string }) {
-  const [venue, setVenue] = useState('all')
+const CHIP = 'display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;'
+
+/** `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
+export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom }) {
+  const [picked, setPicked] = useState('all')
+  const venue = only ? only.id : picked
   const [cat, setCat] = useState<ErpCat | 'all'>('all')
   const [by, setBy] = useState<'orders' | 'amt'>('orders')
   const [fig, setFig] = useState<'amt' | 'orders'>('amt')
-  const v = useMemo(() => erpView(data, { from, to, venue, cat }), [data, from, to, venue, cat])
+  const v = useMemo(() => erpView(data, { from, to, venue, cat, rooms }), [data, from, to, venue, cat, rooms])
+  const atFair = !only && venue !== 'all' && !rooms.some((r) => r.id === venue)
+  const chips = [{ id: 'all', name: 'All', color: '' }, ...rooms, ...(v.fairs.length ? [{ id: 'fairs', name: 'Fairs', color: 'var(--color-neutral-500)' }] : [])]
   const products: Ranked[] = by === 'orders' ? v.products : v.products.slice().sort((a, b) => b.amt - a.amt)
   const delta = (x: number | null) => (x == null || data.missing > 0 ? { t: data.missing > 0 ? 'no comparison until all orders are in' : 'no earlier data', c: 'var(--color-neutral-700)' }
     : { t: (x >= 0 ? '▲ ' : '▼ ') + Math.abs(x * 100).toFixed(0) + '% vs previous ' + (v.days === 1 ? 'day' : v.days + ' days'), c: x >= 0 ? 'var(--good)' : 'var(--bad)' })
@@ -60,18 +66,36 @@ export default function Sales2990({ data, from, to }: { data: ErpSales; from: st
   const every = Math.ceil(v.bars.length / 7) // seven dates and, above many thin bars, no figures: they would touch on a phone
 
   return (<>
+    {only ? (
+      <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
+        <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
+        <span style={css(NOTE)}>{only.name}’s own orders in the ERP. The cards above count the Google Sheet’s.</span>
+      </div>
+    ) : null}
     {data.missing > 0 ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>{int(data.missing)} earlier orders are not in these figures yet.</b> They come in when the ERP sends them again.
       </div>
     ) : null}
 
-    <div data-print-hide="1" style={css('display:flex;flex-wrap:wrap;gap:10px;align-items:center;')}>
-      <select aria-label="Place" value={venue} onChange={(e) => setVenue(e.target.value)} style={css(SELECT)}>
-        <option value="all">All places</option>
-        {v.venues.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-      </select>
-    </div>
+    {only ? null : (
+      <div data-print-hide="1" role="group" aria-label="Showroom" style={css('display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:36px;')}>
+        {chips.map((c) => {
+          const on = c.id === venue || (c.id === 'fairs' && atFair)
+          return (
+            <button key={c.id} aria-pressed={on} onClick={() => setPicked(c.id)} style={css(CHIP + (on ? 'background:var(--color-accent-100);color:var(--color-accent-700);border:1.5px solid var(--color-accent);' : 'background:transparent;color:var(--color-text);border:1.5px solid var(--color-neutral-300);'))}>
+              {c.color ? <span style={css(`width:8px;height:8px;border-radius:50%;background:${c.color};`)}></span> : null}{c.name}
+            </button>
+          )
+        })}
+        {atFair && v.fairs.length > 1 ? (
+          <select aria-label="Fair" value={venue} onChange={(e) => setPicked(e.target.value)} style={css(SELECT)}>
+            <option value="fairs">All fairs</option>
+            {v.fairs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        ) : null}
+      </div>
+    )}
 
     <section style={css('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;')}>
       {kpis.map((k) => (
@@ -131,7 +155,7 @@ export default function Sales2990({ data, from, to }: { data: ErpSales; from: st
       {v.sizes.length ? <div style={css(CARD)}><Head title="Mattress & bed sizes" note="% of mattresses and beds" /><Bars rows={v.sizes} empty="" /></div> : null}
       <div style={css(CARD)}><Head title="Bought together" note="in the same order" /><Bars rows={v.pairs} empty="No two products were bought together more than once." /></div>
       <div style={css(CARD)}><Head title="Where customers are" note="by state" /><Bars money rows={v.states} empty="No orders in this period." /></div>
-      <div style={css(CARD)}><Head title="Where it was sold" /><Bars money rows={v.venueRows} empty="No orders in this period." /></div>
+      {venue === 'all' || venue === 'fairs' ? <div style={css(CARD)}><Head title="Where it was sold" /><Bars money rows={v.venueRows} empty="No orders in this period." /></div> : null}
       {v.staff.length ? <div style={css(CARD)}><Head title="Salespeople" /><Bars money rows={v.staff} empty="" /></div> : null}
     </section>
   </>)

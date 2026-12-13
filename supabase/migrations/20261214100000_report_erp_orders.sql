@@ -74,15 +74,22 @@ BEGIN
 END
 $$;
 
--- What the screen reads: every branch's readers only (the CRM's View at All, or Marketing · View) — 2990's Home sells at
--- fairs and at the showroom, so it is no one branch's. Who sold it is for All only, as the report's Sales team is.
+-- What the screen reads: every order for every branch's readers (the CRM's View at All, or Marketing · View); a showroom's
+-- manager gets that showroom's alone (2026-12-13, the owner: "2990 的记得分不同 showroom") — the ERP writes the showroom's name
+-- as the order's venue, any other venue is a fair. Who sold it is for All only, as the report's Sales team is.
 CREATE OR REPLACE FUNCTION public.report_erp_read(p_from date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public' AS $$
 DECLARE
   v_scope jsonb := public.report_scope();
   v_all   boolean := coalesce((v_scope ->> 'all')::boolean, false);
+  v_every boolean := v_all OR coalesce((v_scope ->> 'marketing')::boolean, false);
+  v_rooms text[];
 BEGIN
-  IF NOT v_all AND NOT coalesce((v_scope ->> 'marketing')::boolean, false) THEN
+  IF NOT v_every THEN
+    v_rooms := ARRAY(SELECT upper(btrim(regexp_replace(b.name, '\s+', ' ', 'g'))) FROM report_branches b
+                      WHERE b.type = 'Showroom' AND v_scope -> 'branches' ? b.id);
+  END IF;
+  IF NOT v_every AND cardinality(v_rooms) = 0 THEN
     RAISE EXCEPTION 'Not allowed' USING ERRCODE = '42501';
   END IF;
   IF p_from IS NULL OR p_from < (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date - 400 THEN
@@ -99,7 +106,8 @@ BEGIN
                                  FROM erp_products e LEFT JOIN erp_product_models m ON m.erp_id = e.model_erp_id
                                 WHERE e.erp_company_id = o.company_id AND e.item_code = x.l ->> 'c'
                                 ORDER BY (e.removed_at IS NULL) DESC, e.synced_at DESC LIMIT 1) p ON true) l
-       WHERE o.order_date >= p_from AND o.status NOT IN ('DRAFT', 'CANCELLED', 'DELETED')), '[]'::jsonb),
+       WHERE o.order_date >= p_from
+         AND (v_every OR upper(btrim(regexp_replace(o.venue, '\s+', ' ', 'g'))) = ANY (v_rooms)) AND o.status NOT IN ('DRAFT', 'CANCELLED', 'DELETED')), '[]'::jsonb),
     -- Orders the ERP sent before this copy was kept: their figures are not here until the ERP sends them again.
     'missing', (SELECT count(DISTINCT e.doc_no) FROM erp_sync_events e
                  WHERE e.doc_no LIKE '2990-SO-%' AND e.status = 'skipped' AND e.message LIKE '2990s order%'

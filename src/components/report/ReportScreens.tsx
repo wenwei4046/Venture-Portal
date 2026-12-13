@@ -117,7 +117,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
     </div>
   </>) : null}
 
-  {V.isErp && V.erp ? <Sales2990 data={V.erp} from={V.from} to={V.to} /> : null}
+  {V.isErp && V.erp ? <Sales2990 data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} /> : null}
 
   {V.showKpis ? (<>
     <section style={css(`display:grid;grid-template-columns:${V.kpiGrid};gap:12px;`)}>
@@ -355,6 +355,8 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
       </div>
     </section>
   </>) : null}
+
+  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} /> : null}
 
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>

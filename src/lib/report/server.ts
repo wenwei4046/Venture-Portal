@@ -18,7 +18,8 @@ export type ReportRead =
 export async function readReport(who: { name: string; title: string }): Promise<ReportRead> {
   const supabase = (await createClient()) as unknown as SupabaseClient
   const from = new Date(Date.parse(officeToday() + 'T00:00:00Z') - READ_DAYS * 86400000).toISOString().slice(0, 10)
-  // 2990's Home's ERP orders beside it: refused for a branch manager, missing until its migration — the screen is then not shown.
+  // 2990's Home's ERP orders beside it: a showroom's manager gets that showroom's alone; refused for
+  // anybody else's branch and missing until its migration — nothing of it is then shown.
   const [{ data, error }, erp] = await Promise.all([supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from })])
   if (error) {
     const denied = error.code === '42501'
