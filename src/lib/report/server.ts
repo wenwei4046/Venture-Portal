@@ -34,7 +34,8 @@ export async function readReport(who: { name: string; title: string }): Promise<
   // Ad spend as Meta has it now (2026-12-10, the owner: the CRM's way, read when the report opens) for the accounts of the
   // branches the database let this person read; what Meta does not answer in time keeps the database's figures.
   // A showroom's branding comes from its own sheet, kept as 'sheet:<branch>' rows (toReportData puts them on the branch).
-  // …and its inquiries, while Lead View has no Instagram messages: the sheet's PM a day (the owner: "那先照着sheet").
+  // …and its inquiries, while Lead View has no Instagram messages: the messages its ads started, from Meta (the sheet's
+  // PM, read at the source — 2026-12-11), else the sheet's PM for a day Meta did not answer.
   const live = await liveSpend(raw.spend, raw.branches, from, officeToday())
   raw.spend = live.rows
   raw.sheetInq = live.inq

@@ -297,12 +297,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const shownFb = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && (l.p === 'fb' || l.p === 'ig')).length
     const X = A as Agg & Record<string, number>
     work.n = pmA != null
-      ? int(X.n) + ' = the sheet’s PM over the period (the private messages the ads started, from Meta’s export). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
+      ? int(X.n) + ' = the private messages the ads started over the period, read from Meta (what the sheet’s PM column counts). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
     work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days'
     work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
-    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (the sheet’s PM) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (messages the ads started, from Meta) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
     work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
@@ -472,17 +472,23 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const spT = curS.reduce((t, x) => t + x.a, 0), spTF = curS.reduce((t, x) => t + (x.br ? 0 : x.a), 0)
     const brandOf = (l: ReportLead) => (l.brand && brandCanon.get(brandKey(l.brand))) || brandNames[0] || ''
     const named = curS.some((x) => x.brand)
+    // Inquiries read from Meta know their ad account's brand: the rows then add up to the card above (2026-12-13).
+    const pmRows = (D.sheetInq ?? []).filter((x) => x.n > 0 && inW(x, lo, hi) && inScope(x))
+    const sold = salesL(lo, hi, cur, inScope)
+    const pmNamed = pmA != null && pmRows.every((x) => x.brand)
     brandRows = brandNames.map((nm) => {
       const L = cur.filter((l) => brandOf(l) === nm), Q = L.filter(isInq)
       // Spend by the brand its ad account names; an account naming no brand is shared by inquiry share.
       const sp = named ? curS.filter((x) => x.brand && brandCanon.get(brandKey(x.brand)) === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
-      const paid = Q.filter((l) => PLATFORM_BY_ID[l.p].paid).length
+      const nq = pmNamed ? pmRows.filter((x) => x.brand && brandCanon.get(brandKey(x.brand)) === nm).reduce((t, x) => t + x.n, 0) : Q.length
+      const paid = pmNamed ? nq : Q.filter((l) => PLATFORM_BY_ID[l.p].paid).length
       const spF = named ? curS.filter((x) => x.brand && brandCanon.get(brandKey(x.brand)) === nm && !x.br).reduce((t, x) => t + x.a, 0) : spTF * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
-      const vis = L.filter((l) => l.show).length
-      const wn = L.filter((l) => l.won)
+      const vis = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && brandOf(l) === nm).length
+      // The cards' own sales (by purchase date or inquiry date, as picked) and spend (with 8% SST), so the rows add up to them.
+      const wn = sold.filter((l) => brandOf(l) === nm)
       const rv = wn.reduce((t, l) => t + l.amt, 0)
       const v: Record<BrandFigure, number> = {
-        n: Q.length, sp, cpl: paid ? (spF * 1.08) / paid : 0, vis, vr: Q.length ? vis / Q.length : 0, won: wn.length, rev: rv,
+        n: nq, sp: sp * 1.08, cpl: paid ? (spF * 1.08) / paid : 0, vis, vr: nq ? vis / nq : 0, won: wn.length, rev: rv,
         roas: sp ? rv / (sp * 1.08) : 0, aov: wn.length ? rv / wn.length : 0,
       }
       return { name: nm, n: int(v.n), sp: rm(v.sp), cpl: rm2(v.cpl), vis: int(v.vis), vr: pct(v.vr), won: int(v.won), rev: rm(v.rev), roas: xx(v.roas), aov: rm(v.aov), v }

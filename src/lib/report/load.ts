@@ -61,7 +61,7 @@ export interface RawReport {
   visits: RawVisit[]
   replies?: { crm: RawReplyCrm[]; lv: RawReplyLv[] }
   /** A showroom sheet's PM a day (live-spend.ts; not from report_read). */
-  sheetInq?: { b: string; day: string; n: number }[]
+  sheetInq?: { b: string; day: string; n: number; a?: string }[]
   pending: { erp: string; staff: string[]; detected: string }[]
   myTitle?: string | null
   earliest: string | null
@@ -205,14 +205,17 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   for (const v of raw.visits) {
     const b = showroomOfOutlet.get(v.outletId)
     if (!b) continue
-    if (v.contactId && chatShowroom.get(v.contactId) === b) continue
+    // The chat's row above took its customer's first row; a second order by the same customer is a row of its own, as the
+    // sheet counts it (2026-12-13: an order was missing) — never a second inquiry.
+    const again = !!v.contactId && chatShowroom.get(v.contactId) === b
+    if (again && visitOf.get(v.contactId + '@' + b) === v) continue
     const d = daysBetween(today, v.visitOn)
     const sold = v.status === 'close_sales'
     const p = platformOfSource(v.source)
     leads.push({
       id: v.id, d, t: Date.parse(v.visitOn + 'T02:00:00Z'), b, p,
       // Facebook / Instagram: the showroom's Lead View chats already count that inquiry (no phone to match it by).
-      ...(p === 'fb' || p === 'ig' ? { inq: false as const } : {}), vd: d, agent: v.salesPerson ?? '',
+      ...(p === 'fb' || p === 'ig' || again ? { inq: false as const } : {}), vd: d, agent: v.salesPerson ?? '',
       name: v.name || 'Walk-in', phone: v.phone ?? '', rep: false, frt: null, cr: false, ap: false, show: true,
       won: sold, amt: sold ? Number(v.sales ?? 0) : 0, st: sold ? 'won' : v.status === 'not_buying' ? 'lost' : 'follow',
       phc: !!v.phone, pd: sold && v.purchaseOn ? daysBetween(today, v.purchaseOn) : d,
@@ -290,7 +293,10 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   return {
     now, today, earliest: raw.earliest && raw.earliest < today ? raw.earliest : today,
     leads, spend, ...(raw.replies ? { replies } : {}),
-    ...(raw.sheetInq?.length ? { sheetInq: raw.sheetInq.map((x) => ({ d: daysBetween(today, x.day), b: x.b, n: Number(x.n) })) } : {}),
+    ...(raw.sheetInq?.length ? { sheetInq: raw.sheetInq.map((x) => {
+      const brand = x.a ? brandOfAccount(accName.get(x.a) ?? '', raw.branches.find((b) => b.id === x.b)?.brands ?? []) : null
+      return { d: daysBetween(today, x.day), b: x.b, n: Number(x.n), ...(brand ? { brand } : {}) }
+    }) } : {}),
     branches, pending, imports, notes: [],
   }
 }

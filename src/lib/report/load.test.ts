@@ -205,9 +205,9 @@ describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet
   it('Online inquiry = the PM of the period; visit rate and CPL divide by it; the hover says where it comes from', () => {
     expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
     expect(k('n').value).toBe('43')
-    expect(k('n').help).toContain('the sheet’s PM')
+    expect(k('n').help).toContain('read from Meta')
     expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
-    expect(k('cplS').help).toContain('÷ 43 inquiries (the sheet’s PM)')
+    expect(k('cplS').help).toContain('÷ 43 inquiries (messages the ads started, from Meta)')
   })
 })
 
@@ -299,5 +299,21 @@ describe('By brand: one brand however it is written (2026-12-11)', () => {
     expect(v.brandRows.map((r) => r.name)).toEqual(['Carress', '2990\'s Mini'])
     expect(v.brandRows[0].v.vis).toBe(3)
     expect(v.brandRows[0].vis).toBe('3')
+  })
+})
+
+describe('Carress reads as its sheet (2026-12-13, the owner: "跟sheet 的数据一样")', () => {
+  const st = { ...DEFAULT_STATE, screen: 'branch' as const, branch: 'CKJ', period: 'custom' as const, cFrom: '2026-12-01', cTo: '2026-12-10' }
+  const viewer = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  it('a customer’s second order is kept: two visits, two orders, one inquiry', () => {
+    const R: RawReport = { ...RAW, visits: [...RAW.visits, { ...RAW.visits[0], id: 'v1b', orderNo: 'SO2', sales: 1000 }] }
+    const D = toReportData(R, NOW)
+    expect(D.leads.find((l) => l.id === 'v1b')).toMatchObject({ b: 'CKJ', show: true, won: true, amt: 1000, inq: false })
+    const k = (key: string) => buildView(D, st, viewer).kpis.find((x) => x.key === key)!.value
+    expect([k('show'), k('won'), k('n')]).toEqual(['3', '2', '2'])
+  })
+  it('By brand takes Meta’s inquiries by the account’s brand, and spend with SST', () => {
+    const v = buildView(toReportData({ ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 30, a: 'a2' }] }, NOW), st, viewer)
+    expect(v.brandRows.map((r) => [r.name, r.v.n, r.v.sp, r.v.won, r.v.rev])).toEqual([['Carress', 30, 54, 1, 3000], ['2990\'s Mini', 0, 0, 0, 0]])
   })
 })

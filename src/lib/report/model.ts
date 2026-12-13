@@ -211,7 +211,7 @@ export interface ReportData {
    * A showroom's inquiries a day from its own sheet's PM column (2026-12-10, the owner: "那先照着sheet" — Lead View gets no
    * Instagram messages yet). Where a showroom has them they are its Online inquiry; d = days before today.
    */
-  sheetInq?: { d: number; b: string; n: number }[]
+  sheetInq?: { d: number; b: string; n: number; brand?: string }[]
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>
