@@ -207,7 +207,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     X.won = L.length; X.rev = L.reduce((t, l) => t + l.amt, 0)
     const ro = L.filter((l) => !l.from).reduce((t, l) => t + l.amt, 0)
     X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
-    X.dtp = L.length ? L.reduce((t, l) => t + (l.d - l.pd), 0) / L.length : 0
     return X
   }
   const salesL = (a: number, b: number, base: ReportLead[], f: (l: ReportLead) => boolean) =>
@@ -270,7 +269,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
       ['cpa', 'CPA', rm2, -1, 0, 'Total ad spend (with 8% SST) ÷ orders'],
       ['aov', 'AOV', rm, 1, 0, 'Sales ÷ orders'],
-      ['dtp', 'Days to purchase', (v) => (v ? v.toFixed(1) + ' d' : '—'), -1, 0, 'Average days from first inquiry to purchase'],
     ]
   }
   if (isLG) KS = [
