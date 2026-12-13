@@ -228,7 +228,7 @@ export async function loadCommissionInput(
     // Upsales and drops the run pays: CONFIRMED ones. A drop or upsell the ERP
     // revealed waits as pending until somebody answers it (2026-09-26).
     readRows<UpsaleRow>("the month's upsales and drops", (from, to) =>
-      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id')
+      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id, commission_only')
         .eq('sub_department_id', scheme.sub_department_id).eq('period_month', period)
         .eq('status', 'confirmed')
         .order('id').range(from, to)),
@@ -343,7 +343,7 @@ export async function loadCommissionInput(
   const [lines, shares, priorRuns, upsaleBillShares, fabrics, halfComms, upsaleBillBrands, specialMoney, noComms, brandSkuModels, commRatios] = await Promise.all([
     readByKeys<SalesLineRow & { order_id: string }>('sales order lines', orderIds, (chunk, from, to) =>
       supabase.from('sales_order_lines')
-        .select('id, order_id, item_group, product_code, product_name, qty, line_amount, brand_code, cost_amount, option_charge_amount, description2, variants:raw->variants')
+        .select('id, order_id, item_group, product_code, product_name, qty, line_amount, brand_code, cost_amount, option_charge_amount, description2, variants:raw->variants, option_charges:cost_detail->charges')
         .in('order_id', chunk).order('id').range(from, to)),
     readByKeys<OrderShareRow>('sales order shares', orderIds, (chunk, from, to) =>
       supabase.from('sales_order_shares').select('order_id, staff_id, share_pct')

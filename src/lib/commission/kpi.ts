@@ -27,6 +27,12 @@
  * Straight are two add-ons. Hand-typed AutoCount-era text ("HEADBOARD DO
  * STRAIGHT") parses to nothing and is not found.
  *
+ * ONE BED FRAME, ONE ADD-ON (2026-12-11, the user: TRION (A) (HB STR) is
+ * already the HB Straight frame — "这个应该也是 kpi 扣 RM50 的"): a bed frame
+ * line whose SKU is a KPI item counts that SKU only; a bed frame special
+ * ticked on the same line adds nothing more. A frame whose SKU is not an item
+ * still counts its specials as before.
+ *
  * A FABRIC SERIES (2026-10-29, user: "kpi item can selected with fabric
  * series as well. for sofa and bedframe") is the third kind: a bed frame's or
  * a sofa's, each its own item with its own amount. FOUND by the fabric the
@@ -81,8 +87,9 @@
  *     KPI    RM 30                    → RM 190.00
  *
  * The twin of the SQL in migrations 20260927050000, 20261030010000,
- * 20261112200000, 20261114030000, 20261114040000, 20261114100000 and
- * 20261114230000 (`comm_kpi_hits`); the run, the month page, the member app and
+ * 20261112200000, 20261114030000, 20261114040000, 20261114100000,
+ * 20261114230000 and 20261211235500 (`comm_kpi_hits`), and of 20261213160000 (`comm_kpi_hits_charged`,
+ * a KPI item's charge); the run, the month page, the member app and
  * the calculator must find the same items. The calculator's cart names no
  * fabric, so a quote finds no fabric series.
  */
@@ -364,6 +371,12 @@ export interface KpiLine {
    * Loaded for the bills of a brand with KPI items of its own; absent = none.
    */
   specialMoney?: Readonly<Record<string, number>>
+  /**
+   * What Product List › Maintenance charges for each of the line's options, a unit (2026-12-13 —
+   * `sales_order_lines.cost_detail.charges`; the Quote's `chargeParts`): how a bed frame special that is
+   * also a KPI item is found to carry a charge (`KpiHit.charge`). Absent = none.
+   */
+  optionCharges?: readonly { pool: string; value: string; price: number }[]
   upsale?: boolean
 }
 
@@ -477,6 +490,12 @@ function buildIndex(items: readonly KpiItem[]): KpiIndex {
  * trailing "(…)" — `Right Drawer (10")` is the pool's `Right Drawer` — the
  * rule the surcharge lookup uses (`OptionPrices.get`, `catalogue_option_price`).
  */
+/** Whether an option charged in `chargePool` is one of the index's KPI items in `pool` (the Quote's `chargeParts`). */
+export function isKpiOption(index: KpiIndex, pool: KpiOptionPool, chargePool: string, value: string): boolean {
+  const items = index.byOption.get(pool)
+  return chargePool === pool && !!items && optionFor(value, items) !== undefined
+}
+
 function optionFor(special: string, pool: ReadonlyMap<string, KpiItem>): KpiItem | undefined {
   const exact = valueKey(special)
   if (exact && pool.has(exact)) return pool.get(exact)
@@ -501,6 +520,12 @@ export interface KpiHit {
    * its month's tier (`kpiUnitPay` — the run pays qty × that).
    */
   paid: number
+  /**
+   * The Maintenance charge the item carries on its line (2026-12-13): qty × its price — HB Straight's RM 200 on
+   * a bed frame that has it as a KPI item, or as the frame's KPI SKU. Inside `amount` (the larger of the two), so
+   * it is out of the margin once, never again as an option charge (`kpiChargeOf`). Absent = none.
+   */
+  charge?: number
 }
 
 /** A bill as far as finding its KPI items needs it. */
@@ -583,6 +608,23 @@ export function orderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: 
   const perBill = new Map<string, { item: KpiItem; lineId: string; qty: number }>()
   // Once per sofa set — a sofa's fabric series: model + item key → its pieces.
   const perSet = new Map<string, SofaSet>()
+  // A KPI ITEM'S CHARGE IS THE KPI (2026-12-13, Mr Loo): a bed frame special that is a KPI item AND is charged
+  // on Maintenance (HB Straight, RM 200) — on a frame whose SKU is a KPI item, the SKU's own add-on — takes its
+  // whole charge off the sales the rate is paid on, not the item's amount: the RM 200 earns no commission and
+  // pays the item's KPI (RM 50) alone. Out of the margin once (`kpiChargeOf`).
+  const framePool = index.byOption.get('bedframe_specials')
+  const chargeOn = (line: KpiLine, only?: KpiItem): number => {
+    if (!framePool || !line.optionCharges?.length) return 0
+    let unit = 0
+    for (const c of line.optionCharges) {
+      if (c.pool !== 'bedframe_specials' || !(c.price > 0)) continue
+      const item = optionFor(c.value, framePool)
+      if (item && (!only || item === only)) unit += c.price
+    }
+    return round2(unit * line.qty)
+  }
+  const charged = (hit: KpiHit, charge: number): KpiHit =>
+    charge === 0 ? hit : { ...hit, amount: Math.abs(charge) > Math.abs(hit.amount) ? charge : hit.amount, charge }
   const intoSet = (line: KpiLine, item: KpiItem) => {
     const key = kpiItemKey(item)
     const setKey = `${sofaModelOf(line)}\u0000${key}`
@@ -595,7 +637,7 @@ export function orderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: 
   for (const line of order.lines) {
     if (line.upsale) continue
     const sku = index.byCode.get(kpiCodeKey(line.productCode))
-    if (sku) hits.push(own(sku, line.id, line.qty))
+    if (sku) hits.push(charged(own(sku, line.id, line.qty), chargeOn(line)))
     const group = kpiCodeKey(line.itemGroup)
     const series = valueKey(line.fabricSeries)
     if (series) {
@@ -611,6 +653,8 @@ export function orderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: 
     for (const poolName of ['bedframe_specials', 'sofa_specials'] as const) {
       const pool = index.byOption.get(poolName)
       if (!pool || POOL_GROUP[poolName] !== group) continue
+      // A bed frame whose SKU is a KPI item is ONE add-on (2026-12-11): its special adds nothing more.
+      if (poolName === 'bedframe_specials' && sku) continue
       // One line may print a special twice; it is still one add-on.
       const seen = new Set<KpiItem>()
       for (const special of line.specials) {
@@ -624,7 +668,7 @@ export function orderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: 
           hit.qty += line.qty
           perBill.set(key, hit)
         } else {
-          hits.push(own(item, line.id, line.qty))
+          hits.push(charged(own(item, line.id, line.qty), chargeOn(line, item)))
         }
       }
     }
@@ -764,6 +808,11 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
 /** What the bill's KPI items pay, each at its item's amount (a brand's own, before its month's tier). */
 export function kpiPaidOf(hits: readonly KpiHit[]): number {
   return round2(hits.reduce((sum, hit) => sum + hit.paid, 0))
+}
+
+/** The option charges the bill's KPI items already take off its sales (`KpiHit.charge`): not out of the margin again. */
+export function kpiChargeOf(hits: readonly KpiHit[]): number {
+  return round2(hits.reduce((sum, hit) => sum + (hit.charge ?? 0), 0))
 }
 
 /** What the bill's KPI items take off its commissionable sales. */

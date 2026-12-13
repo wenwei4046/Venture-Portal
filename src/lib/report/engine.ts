@@ -30,6 +30,9 @@ const GOOD = 'var(--good)', BAD = 'var(--bad)', MUTE = 'var(--color-neutral-700)
 
 // ── formats (the prototype's, verbatim) ─────────────────────────────────────
 export const int = (n: number) => Math.round(n).toLocaleString('en-US')
+/** The figures By brand can chart (2026-12-11, the owner: a bar chart with a drop-down of figures, and the full table). */
+export type BrandFigure = 'n' | 'sp' | 'cpl' | 'vis' | 'vr' | 'won' | 'rev' | 'roas' | 'aov'
+
 export const rm = (x: number) => (x ? 'RM ' + Math.round(x).toLocaleString('en-US') : '—')
 export const rm2 = (x: number) => (x ? 'RM ' + x.toFixed(2) : '—')
 export const rmK = (x: number) =>
@@ -456,24 +459,33 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }))
   const topAgents = agentRows.slice(0, 4)
 
-  let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string }[] = []
+  let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string; v: Record<BrandFigure, number> }[] = []
   let prodRows: { name: string; n: string; won: string; cv: string; rev: string; _r: number }[] = []
   if (isShow) {
     const own = cur.filter((l) => !l.from)
-    const brandNames = Array.from(new Set([...(BRX_m[bSel]?.brands ?? []), ...own.map((l) => l.brand).filter((x): x is string => !!x)]))
+    // One brand however it is written (2026-12-11: the sheet's "2990's" and Lead View's "2990s" were two rows): the
+    // branch's own spelling first, then the first seen.
+    const brandKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const brandCanon = new Map<string, string>()
+    for (const nm of [...(BRX_m[bSel]?.brands ?? []), ...own.map((l) => l.brand).filter((x): x is string => !!x)]) if (!brandCanon.has(brandKey(nm))) brandCanon.set(brandKey(nm), nm)
+    const brandNames = Array.from(new Set(brandCanon.values()))
     const spT = curS.reduce((t, x) => t + x.a, 0), spTF = curS.reduce((t, x) => t + (x.br ? 0 : x.a), 0)
-    const brandOf = (l: ReportLead) => l.brand || brandNames[0] || ''
+    const brandOf = (l: ReportLead) => (l.brand && brandCanon.get(brandKey(l.brand))) || brandNames[0] || ''
     const named = curS.some((x) => x.brand)
     brandRows = brandNames.map((nm) => {
       const L = cur.filter((l) => brandOf(l) === nm), Q = L.filter(isInq)
       // Spend by the brand its ad account names; an account naming no brand is shared by inquiry share.
-      const sp = named ? curS.filter((x) => x.brand === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
+      const sp = named ? curS.filter((x) => x.brand && brandCanon.get(brandKey(x.brand)) === nm).reduce((t, x) => t + x.a, 0) : spT * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
       const paid = Q.filter((l) => PLATFORM_BY_ID[l.p].paid).length
-      const spF = named ? curS.filter((x) => x.brand === nm && !x.br).reduce((t, x) => t + x.a, 0) : spTF * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
+      const spF = named ? curS.filter((x) => x.brand && brandCanon.get(brandKey(x.brand)) === nm && !x.br).reduce((t, x) => t + x.a, 0) : spTF * (cur.filter(isInq).length ? Q.length / cur.filter(isInq).length : 0)
       const vis = L.filter((l) => l.show).length
       const wn = L.filter((l) => l.won)
       const rv = wn.reduce((t, l) => t + l.amt, 0)
-      return { name: nm, n: int(Q.length), sp: rm(sp), cpl: rm2(paid ? (spF * 1.08) / paid : 0), vis: int(vis), vr: pct(Q.length ? vis / Q.length : 0), won: int(wn.length), rev: rm(rv), roas: xx(sp ? rv / (sp * 1.08) : 0), aov: rm(wn.length ? rv / wn.length : 0) }
+      const v: Record<BrandFigure, number> = {
+        n: Q.length, sp, cpl: paid ? (spF * 1.08) / paid : 0, vis, vr: Q.length ? vis / Q.length : 0, won: wn.length, rev: rv,
+        roas: sp ? rv / (sp * 1.08) : 0, aov: wn.length ? rv / wn.length : 0,
+      }
+      return { name: nm, n: int(v.n), sp: rm(v.sp), cpl: rm2(v.cpl), vis: int(v.vis), vr: pct(v.vr), won: int(v.won), rev: rm(v.rev), roas: xx(v.roas), aov: rm(v.aov), v }
     })
     const byProd: Record<string, ReportLead[]> = {}
     for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)

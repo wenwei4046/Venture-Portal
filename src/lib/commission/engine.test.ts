@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { splitOrdersByShares } from './shares'
 import { toGwpRules, withGwp } from './run-payload'
+import { kpiPaidOf } from './kpi'
 import type { GwpRule } from '@/lib/catalogue/gwp'
 import {
   brandRateOf,
@@ -1202,6 +1203,27 @@ describe('margin base', () => {
     expect(marginPctOf(base)).toBeCloseTo(5_000 / 12_000, 10)
     // The rate is still paid on all of it.
     expect(orderRevenueSplit(o, kpiIndex, groupIndex).main).toBe(12_100)
+  })
+
+  // Mr Loo 2026-12-13: HB Straight's RM 200 is the KPI item's price — no commission on it, the KPI's RM 50
+  // paid alone, and out of the margin once (not as the item's 200 AND again as an option charge).
+  it("takes a KPI item's Maintenance charge off the sales once, and pays only its KPI on it", () => {
+    const items = indexKpiItems([{ source: 'option', optionPool: 'bedframe_specials', optionValue: 'HB Straight', kpiAmount: 50 }])
+    const o = order('1', 'rs', [
+      ['MATTRESS', 'M1', 1, 3_000, 1_500],
+      ['BEDFRAME', 'TRION (A)-(K)', 1, 2_000, 700],
+    ])
+    o.lines[1].specials = ['HB Straight', 'Front Drawer']
+    o.lines[1].optionCharge = 300
+    o.lines[1].optionCharges = [
+      { pool: 'bedframe_specials', value: 'HB Straight', price: 200 },
+      { pool: 'bedframe_specials', value: 'Front Drawer', price: 100 },
+    ]
+    const split = orderRevenueSplit(o, items, groupIndex)
+    // The rate is paid on 5,000 − 200; the KPI pays 50.
+    expect([split.main, split.kpiAmount, kpiPaidOf(split.kpiHits)]).toEqual([4_800, 200, 50])
+    // The margin: 5,000 − the 200 − the drawer's 100, once each.
+    expect(marginBase(o.lines, items, groupIndex).revenue).toBe(4_700)
   })
 
   it('a charge on a line the scheme does not pay on is not taken off anything', () => {

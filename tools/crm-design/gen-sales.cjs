@@ -170,6 +170,10 @@ const INFO_SHEET = [
     "<div style={{ flex: \"none\", display: \"flex\", flexDirection: \"column\", borderRadius: \"14px\", border: \"1px solid #EBDDD2\" }}>$1"],
   ["<span onClick={v.ctChat} style={{ height: \"50px\",", "<span onClick={v.ctChat} style={{ flex: \"none\", height: \"50px\","],
 ];
+// Cold lead templates' categories (2026-12-11, mig 20261211120000; the owner: "我要自行选择这个template 可以放进哪个category"):
+// under the sheet's line, All + each category its templates are in; a chip lists that category's templates (vm/chat.ts).
+PATCHES.SalesChat = [...(PATCHES.SalesChat ?? []), [/(Once the customer replies, you can type freely again\.<\/p>\s*<\/div>)/,
+  "$1{!!(v.tplChips.length) && (<div role=\"group\" aria-label=\"Template categories\" style={{ display: \"flex\", gap: \"6px\", overflowX: \"auto\", scrollbarWidth: \"none\", flex: \"none\" }}>{v.tplChips.map((g, g_i) => (<span key={g_i} role=\"button\" aria-pressed={g.on} onClick={g.pick} style={{ flex: \"none\", height: \"32px\", padding: \"0 14px\", borderRadius: \"16px\", display: \"flex\", alignItems: \"center\", fontSize: \"13px\", fontWeight: \"650\", whiteSpace: \"nowrap\", cursor: \"pointer\", border: g.on ? \"1px solid var(--crm-rust)\" : \"1px solid var(--crm-line)\", background: g.on ? \"var(--crm-rust)\" : \"#fff\", color: g.on ? \"#fff\" : \"var(--crm-ink)\" }}>{g.label}</span>))}</div>)}"]];
 for (const n of ["SalesContacts", "SalesCalendar", "SalesInsight"]) PATCHES[n] = [...(PATCHES[n] ?? []), ...INFO_SHEET];
 // The customer form follows the Control panel's Forms (CRM Desktop rev 1, B5): every copy of it.
 for (const n of ["SalesChat", "SalesContacts", "SalesCalendar", "SalesInsight", "SalesCustomerForm"]) PATCHES[n] = [...(PATCHES[n] ?? []), ...require("./form-patches.cjs")()];

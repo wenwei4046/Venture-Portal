@@ -221,6 +221,27 @@ describe('a drop', () => {
 })
 
 /**
+ * HC9098 (2026-12-11): LUIS TEO's November 2025 bill, dropped by RM 6,150 in
+ * November 2026. LAWRENCE overrides Luis today but did not when it was sold,
+ * so the drop is the seller's alone — `comm_upsales.commission_only`.
+ */
+describe('a drop marked commission only', () => {
+  const ONLY = { ...DROP, commission_only: true }
+
+  it('carries the mark to the engine', () => {
+    expect(upsalesToOrders([ONLY], '2026-09-01')[0].commissionOnly).toBe(true)
+    expect(upsalesToOrders([DROP], '2026-09-01')[0].commissionOnly).toBeUndefined()
+  })
+
+  it('takes back the seller’s own commission and leaves the upline’s override alone', () => {
+    const run = computeCommissionRun(input([bill({ periodMonth: '2026-09-01' }), ...upsalesToOrders([ONLY], '2026-09-01')], { periodMonth: '2026-09-01' }))
+    const s = new Map(run.statements.map(x => [x.staffId, x]))
+    expect(s.get('yuny')!.productCommission).toBe(553.84) // 7% × 10,000 − 7% × 2,088
+    expect(s.get('anthony')!.overrideCommission).toBe(200) // 2% × 10,000 — the drop takes none of it
+  })
+})
+
+/**
  * 2026-10-13, the user: "两人共享的单如果被 drop，扣的金额还是全部算在单主身上 …
  * want drop sales by share as well. Follow the share ratio." A change follows
  * the shares of the bill whose pay gave the commission — the claim-form row

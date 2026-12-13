@@ -185,6 +185,24 @@ describe("option charges", () => {
     expect(r.customerPays).toBe(2400);
   });
 
+  // Mr Loo 2026-12-13: HB Straight's RM 200 IS the KPI item's price — the customer pays it once, as the add-on;
+  // it is no longer also an option charge, and the KPI still pays its own RM 50.
+  it("charges a KPI special's Maintenance price once, as the KPI add-on", () => {
+    const r = calculateQuote(
+      quote([one("y04-q")], { bedframe: { divan: '10"', specials: ["Hydraulic", "HB Straight"] } }, "2000"),
+      products,
+      bands,
+      { costDivisor: 1, kpiItems: [{ source: "option", optionPool: "bedframe_specials", optionValue: "HB Straight", kpiAmount: 50 }] },
+      pricing({ options: [...pricing().options, { pool: "bedframe_specials", value: "HB Straight", price: 200 }] }),
+    );
+    expect(r.valid).toBe(true);
+    expect(r.margin).toBeCloseTo(margin(800, 2000), 10);
+    expect(r.addOnAmount).toBe(200);
+    expect(r.optionCharge).toBe(400);
+    expect(r.optionCharges).toEqual([{ label: 'Y04 · divan 10" · Hydraulic', qty: 1, amount: 400 }]);
+    expect(r.customerPays).toBe(2600);
+  });
+
   it("refuses an option the cart's models were not ticked for", () => {
     const r = calculateQuote(quote([one("a")], { ...sofa, leg: '6"' }), products, bands, undefined, pricing());
     expect(r.valid).toBe(false);

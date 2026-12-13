@@ -486,6 +486,80 @@ try {
   checks++
   check(await md5Of(SIG.save), MAKES[SIG.save]?.makes, 'and nothing else was touched')
 
+  // ── 20261211235500: a bed frame whose SKU is a KPI item is ONE add-on (the user: TRION (A) (HB STR) is the HB
+  //    Straight frame — "这个应该也是 kpi 扣 RM50 的") ──
+  // The stub above stands (it was made outside the refused migration's transaction): put back the body 20261114230000
+  // made, from its own text — production's since.
+  const made = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.comm_kpi_hits('))
+  await db.exec(made.slice(0, made.indexOf('$function$;') + '$function$;'.length))
+  check(await md5Of(SIG.hits), '13619cdb8dde3e75fc2ffe7ad0900b95', 'comm_kpi_hits stands as production holds it on 2026-12-11')
+  await q(`INSERT INTO comm_kpi_items(scheme_id, source, option_pool, option_value, kpi_amount, effective_from)
+           VALUES ($1, 'option', 'bedframe_specials', 'HB Straight', 50, '2026-08-01')`, [SCHEME])
+  await q(`INSERT INTO erp_products(erp_id, item_code, description, erp_company_id, category, base_model)
+           VALUES ('p-trion', 'TRION (A) (HB STR)-(K)', 'TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)', 1, 'BEDFRAME', 'TRION (A) (HB STR)')`)
+  await q(`INSERT INTO comm_kpi_items(scheme_id, source, product_code, product_name, erp_product_id, kpi_amount, effective_from)
+           VALUES ($1, 'sku', 'TRION (A) (HB STR)-(K)', 'TRION (A) (HB STR) BEDFRAME (6FT)', 'p-trion', 50, '2026-08-01')`, [SCHEME])
+  const hbStr = await bill('T1', 'AKEMI', ETHAN, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A) (HB STR)-(K)', amount: 0, qty: 2, specials: ['HB Straight'] },
+  ])
+  const hbAlone = await bill('T2', 'AKEMI', ETHAN, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A) (HB STR)-(K)', amount: 0 },
+  ])
+  const plainFrame = await bill('T3', 'AKEMI', SHELDON, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A)-(K)', amount: 0, specials: ['HB Straight'] },
+  ])
+  const others = [...brandBills, ...before]
+  const othersBefore = await hitsOf(others)
+  check(await hitsOf([hbStr]), ['T1 own HB Straight ×2 @50', 'T1 own TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50'],
+    'before: the SKU and its ticked special both counted')
+  const once = await read(migrationFile('20261211235500_kpi_sku_frame_counts_once.sql'))
+  await db.exec(once)
+  checks++
+  check(await hitsOf([hbStr]), ['T1 own TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50'], 'after: the SKU only — one add-on per frame')
+  check(await hitsOf([hbAlone]), ['T2 own TRION (A) (HB STR) BEDFRAME (6FT) ×1 @50'], 'the SKU alone, as before')
+  check(await hitsOf([plainFrame]), ['T3 own HB Straight ×1 @50'], 'a frame whose SKU is no item still counts its special')
+  check(await hitsOf(others), othersBefore, "every other bill — a brand's and the sub-department's — finds what it found before")
+  await assert.rejects(() => db.exec(once), /not the body this migration was written against/, 'run again: refused, nothing swapped twice')
+  checks++
+
+  // ── 20261213160000: each hit with the Maintenance charge it carries (Mr Loo: HB Straight's RM 200 is the KPI
+  //    item's price — no commission on it, its KPI RM 50 alone) ──
+  await db.exec(`ALTER TABLE sales_order_lines ADD COLUMN cost_detail jsonb`)
+  const charges = (...parts) => JSON.stringify({ how: 'price', charges: parts.map(([value, price]) => ({ pool: 'bedframe_specials', value, price })) })
+  const frameOf = async (orderId, detail) => q(`UPDATE sales_order_lines SET cost_detail = $2::jsonb WHERE order_id = $1 AND item_group = 'bedframe'`, [orderId, detail])
+  await frameOf(hbStr, charges(['HB Straight', 200]))
+  await frameOf(hbAlone, charges(['HB Straight', 200])) // 20261211235600: an (HB STR) frame is charged it unticked
+  await frameOf(plainFrame, charges(['HB Straight', 200], ['Front Drawer', 100]))
+  const toWall = await bill('T4', 'AKEMI', SHELDON, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A)-(K)', amount: 0, specials: ['HB Straight (to wall)'] },
+  ])
+  await frameOf(toWall, JSON.stringify({ charges: [{ pool: 'bedframe_specials', value: 'HB Straight (to wall)', price: 200 }, { pool: 'divan', value: '12"', price: 50 }] }))
+  const unread = await bill('T5', 'AKEMI', SHELDON, [{ group: 'bedframe', code: 'TRION (A)-(K)', amount: 3000, specials: ['HB Straight'] }])
+  await frameOf(unread, JSON.stringify({ charges: 'not a list' }))
+  await db.exec(await read(migrationFile('20261213160000_kpi_hits_charged.sql')))
+  checks++
+  const chargedOf = async orders => (await q(
+    `SELECT o.order_no, coalesce(k.product_name, k.option_value, k.product_code) AS item, h.qty::float AS qty,
+            round(h.unit_amount, 2)::float AS unit, round(h.charge, 2)::float AS charge
+       FROM comm_kpi_hits_charged($1, $2::uuid[], $3) h
+       JOIN sales_orders o ON o.id = h.order_id JOIN comm_kpi_items k ON k.id = h.item_id
+      ORDER BY 1, 2`, [SCHEME, orders, NOV_END])).map(r => `${r.order_no} ${r.item} ×${r.qty} @${r.unit} charge ${r.charge}`)
+  check(await chargedOf([hbStr, hbAlone, plainFrame, toWall, unread]), [
+    'T1 TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50 charge 400',
+    'T2 TRION (A) (HB STR) BEDFRAME (6FT) ×1 @50 charge 200',
+    'T3 HB Straight ×1 @50 charge 200',
+    'T4 HB Straight ×1 @50 charge 200',
+    'T5 HB Straight ×1 @50 charge 0',
+  ], "the frame's SKU carries HB Straight's charge; a ticked special its own (a drawer, a divan are no KPI); a charge list unread is none")
+  check((await chargedOf(others)).filter(r => !r.endsWith(' charge 0')), [], "every other bill's hits carry no charge")
+  check((await chargedOf(others)).map(r => r.replace(/ charge 0$/, '')).sort(), othersBefore.map(r => r.replace(/ (own|brand) /, ' ')).sort(), '…and are the hits comm_kpi_hits finds')
+  check(await one(`SELECT has_function_privilege('anon', 'public.comm_kpi_hits_charged(uuid,uuid[],date)', 'EXECUTE')`), false,
+    'not the publishable key\'s to call')
+
   console.log(`PASS: ${checks} brand KPI any-item checks. Production's bodies (md5-checked) + the chain 20261112200000 … 20261114100000 + the real migration 20261114230000 (twice); synthetic surroundings. No live I/O.`)
 } finally {
   await db.close()

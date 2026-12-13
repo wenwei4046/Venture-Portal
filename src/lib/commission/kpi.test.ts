@@ -7,6 +7,7 @@ import {
   indexFabricSeries,
   indexKpiItems,
   kpiAmountOf,
+  kpiChargeOf,
   kpiItemKey,
   kpiItemKind,
   kpiItemLabel,
@@ -85,10 +86,45 @@ describe('orderKpiHits — what a bill carries', () => {
     expect(kpiAmountOf(hits)).toBe(200)
   })
 
-  it('finds both a SKU and a special on one line', () => {
-    const both = indexKpiItems([HB_STRAIGHT, { source: 'sku', productCode: 'TRION (A)-(K)', kpiAmount: 80 }])
-    const hits = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight'])] }, both)
-    expect(kpiAmountOf(hits)).toBe(280)
+  // 2026-12-11, the user: TRION (A) (HB STR) is the HB Straight frame already; ticking HB Straight on it is still
+  // one add-on — "这个应该也是 kpi 扣 RM50 的".
+  it('counts a bed frame whose SKU is an item once: its special adds nothing more', () => {
+    const items = indexKpiItems([
+      { ...HB_STRAIGHT, kpiAmount: 50 },
+      { source: 'sku', productCode: 'TRION (A) (HB STR)-(K)', kpiAmount: 50 },
+    ])
+    const ticked = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A) (HB STR)-(K)', 2, ['HB Straight'])] }, items)
+    expect(ticked.map(h => [h.itemKey, h.qty, h.amount])).toEqual([['sku:TRION (A) (HB STR)-(K)', 2, 100]])
+    const alone = orderKpiHits({ lines: [line('b', 'BEDFRAME', 'TRION (A) (HB STR)-(K)', 1)] }, items)
+    expect(kpiAmountOf(alone)).toBe(50)
+    // A frame whose SKU is no item still counts its special.
+    const plain = orderKpiHits({ lines: [line('p', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight'])] }, items)
+    expect(kpiAmountOf(plain)).toBe(50)
+  })
+
+  // Mr Loo 2026-12-13: HB Straight's RM 200 earns no commission; it pays the item's KPI RM 50 alone.
+  it("takes a KPI item's whole Maintenance charge off the sales, still paying its own KPI", () => {
+    const items = indexKpiItems([
+      { ...HB_STRAIGHT, kpiAmount: 50 },
+      { source: 'sku', productCode: 'TRION (A) (HB STR)-(K)', kpiAmount: 50 },
+    ])
+    const hbs = [{ pool: 'bedframe_specials', value: 'HB Straight', price: 200 }]
+    const more = [...hbs, { pool: 'bedframe_specials', value: 'Front Drawer', price: 100 }, { pool: 'divan', value: '12"', price: 50 }]
+    // A plain frame with HB Straight ticked: RM 200 off, RM 50 paid; its other charges are not the KPI's.
+    const plain = orderKpiHits({ lines: [{ ...line('p', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight', 'Front Drawer']), optionCharges: more }] }, items)
+    expect(plain.map(h => [h.amount, h.paid, h.charge])).toEqual([[200, 50, 200]])
+    // An (HB STR) frame, two of them: its SKU is the add-on and carries HB Straight's charge.
+    const str = orderKpiHits({ lines: [{ ...line('s', 'BEDFRAME', 'TRION (A) (HB STR)-(K)', 2, ['HB Straight']), optionCharges: hbs }] }, items)
+    expect(str.map(h => [h.itemKey, h.amount, h.paid, h.charge])).toEqual([['sku:TRION (A) (HB STR)-(K)', 400, 100, 400]])
+    expect([kpiAmountOf(str), kpiPaidOf(str), kpiChargeOf(str)]).toEqual([400, 100, 400])
+    // A return takes it back; a frame with no charge read is as before.
+    const back = orderKpiHits({ lines: [{ ...line('r', 'BEDFRAME', 'TRION (A)-(K)', -1, ['HB Straight']), optionCharges: hbs }] }, items)
+    expect(back.map(h => [h.amount, h.paid, h.charge])).toEqual([[-200, -50, -200]])
+    const unread = orderKpiHits({ lines: [line('u', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight'])] }, items)
+    expect([kpiAmountOf(unread), kpiChargeOf(unread)]).toEqual([50, 0])
+    // A charge below the item's amount takes the item's amount; the charge is still inside it.
+    const small = orderKpiHits({ lines: [{ ...line('m', 'BEDFRAME', 'TRION (A)-(K)', 1, ['HB Straight']), optionCharges: [{ ...hbs[0], price: 30 }] }] }, items)
+    expect(small.map(h => [h.amount, h.charge])).toEqual([[50, 30]])
   })
 
   it('never finds anything on an upsale HR recorded', () => {
