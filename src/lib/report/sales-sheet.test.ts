@@ -44,3 +44,12 @@ describe('a showroom\'s sales sheet, uploaded', () => {
     expect(a).toBe(b)
   })
 })
+
+describe('a visit with no name and no phone (2026-12-13)', () => {
+  it('is kept as "N/A" when a sales person or product is written; an otherwise empty day is still skipped', () => {
+    const csv = 'Date,Name,Phone No.,Sales Person,Brand,Source,Product Inquiry,Status\n13/12/2026,,,Dan,Carress,Facebook,Sofa,Follow Up\n13/12/2026,,,,Carress,Facebook,,Follow Up\n'
+    const p = parseSheet(new TextEncoder().encode(csv), [{ id: 'o1', name: 'Carress Kelana Jaya' }])
+    expect(p.rows.map((r) => [r.line, r.draft.name, r.draft.phone])).toEqual([[2, 'N/A', '']])
+    expect(p.skipped).toEqual([{ line: 3, why: 'No name or phone' }])
+  })
+})

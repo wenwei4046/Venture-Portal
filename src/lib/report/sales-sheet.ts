@@ -133,11 +133,14 @@ export function parseSheet(bytes: ArrayBuffer | Uint8Array, outlets: { id: strin
       if (!r.some((c) => text(c) !== '')) continue
       const line = i + 1
       const visitOn = dayOf(cell(r, 'visitOn'))
-      const name = text(cell(r, 'name'))
+      let name = text(cell(r, 'name'))
       const phone = text(cell(r, 'phone')).replace(/[^\d+]/g, '')
       // A row with neither a day nor a person is the sheet's ready-made blank (formulas, drop-downs): not a row.
       if (!visitOn && !name && !phone) continue
       if (!visitOn) { skipped.push({ line, why: 'No date' }); continue }
+      // A visit nobody's name or phone was taken for still counts on the sheet's own Overview (2026-12-13, the owner:
+      // Carress "跟sheet 的数据一样"): kept as "N/A", the way the outlets write it, when a sales person or product is there.
+      if (!name && !phone && (text(cell(r, 'salesPerson')) || text(cell(r, 'products')))) name = 'N/A'
       if (!name && !phone) { skipped.push({ line, why: 'No name or phone' }); continue }
       const sales = money(cell(r, 'sales'))
       const status = statusOf(cell(r, 'status'), !!sales && Number(sales) > 0)

@@ -301,3 +301,19 @@ describe('By brand: one brand however it is written (2026-12-11)', () => {
     expect(v.brandRows[0].vis).toBe('3')
   })
 })
+
+describe('Carress reads as its sheet (2026-12-13, the owner: "跟sheet 的数据一样")', () => {
+  const st = { ...DEFAULT_STATE, screen: 'branch' as const, branch: 'CKJ', period: 'custom' as const, cFrom: '2026-12-01', cTo: '2026-12-10' }
+  const viewer = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  it('a customer’s second order is kept: two visits, two orders, one inquiry', () => {
+    const R: RawReport = { ...RAW, visits: [...RAW.visits, { ...RAW.visits[0], id: 'v1b', orderNo: 'SO2', sales: 1000 }] }
+    const D = toReportData(R, NOW)
+    expect(D.leads.find((l) => l.id === 'v1b')).toMatchObject({ b: 'CKJ', show: true, won: true, amt: 1000, inq: false })
+    const k = (key: string) => buildView(D, st, viewer).kpis.find((x) => x.key === key)!.value
+    expect([k('show'), k('won'), k('n')]).toEqual(['3', '2', '2'])
+  })
+  it('By brand takes Meta’s inquiries by the account’s brand, and spend with SST', () => {
+    const v = buildView(toReportData({ ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 30, a: 'a2' }] }, NOW), st, viewer)
+    expect(v.brandRows.map((r) => [r.name, r.v.n, r.v.sp, r.v.won, r.v.rev])).toEqual([['Carress', 30, 54, 1, 3000], ['2990\'s Mini', 0, 0, 0, 0]])
+  })
+})

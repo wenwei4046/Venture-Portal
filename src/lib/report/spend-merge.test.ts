@@ -133,7 +133,8 @@ describe('inquiries read from Meta (2026-12-11, the owner: "两项都做")', () 
     ]
     const sheets = [{ branch: 'CKJ', accounts: ['A', 'B'], days: [{ day: '2026-12-05', amt: 0, pm: 11 }, { day: '2026-12-09', amt: 0, pm: 99 }] }]
     expect(metaInquiries(reads, [{ id: 'CKJ', accounts: ['A', 'B'] }], sheets, '2026-12-01')).toEqual([
-      { b: 'CKJ', day: '2026-12-09', n: 7 },
+      { b: 'CKJ', day: '2026-12-09', n: 5, a: 'A' },
+      { b: 'CKJ', day: '2026-12-09', n: 2, a: 'B' },
       { b: 'CKJ', day: '2026-12-05', n: 11 },
     ])
   })

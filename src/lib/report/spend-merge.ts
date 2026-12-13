@@ -54,17 +54,18 @@ export function daysOf(account: string, rows: { campaign_name?: string; spend?: 
 /**
  * A branch's inquiries a day as Meta counts them (2026-12-11, the owner: "两项都做" — read the private messages the ads
  * started straight from Meta, so a showroom whose sheet's PM is not filled in yet still reads right): on a day every
- * one of its accounts was read, the sum of their `pm`; on a day one was not, its sheet's PM, if the sheet has that day.
+ * one of its accounts was read, each account's `pm` (with the account, whose name says the brand); on a day one was not,
+ * its sheet's PM, if the sheet has that day.
  */
-export function metaInquiries(reads: SpendRead[], branches: { id: string; accounts: string[] }[], sheets: SheetBranding[], from: string): { b: string; day: string; n: number }[] {
+export function metaInquiries(reads: SpendRead[], branches: { id: string; accounts: string[] }[], sheets: SheetBranding[], from: string): { b: string; day: string; n: number; a?: string }[] {
   const done = reads.filter((r) => r.rows != null)
   const read = (a: string, day: string) => done.some((r) => r.a === a && day >= r.since && day <= r.until)
-  const out: { b: string; day: string; n: number }[] = []
+  const out: { b: string; day: string; n: number; a?: string }[] = []
   for (const b of branches) {
     if (!b.accounts.length) continue
-    const byDay = new Map<string, number>()
-    for (const r of done) if (b.accounts.includes(r.a)) for (const d of r.rows ?? []) if (d.day >= from) byDay.set(d.day, (byDay.get(d.day) ?? 0) + (d.pm ?? 0))
-    for (const [day, n] of byDay) if (b.accounts.every((a) => read(a, day))) out.push({ b: b.id, day, n })
+    for (const r of done) if (b.accounts.includes(r.a)) for (const d of r.rows ?? []) {
+      if (d.day >= from && d.pm && b.accounts.every((a) => read(a, d.day))) out.push({ b: b.id, day: d.day, n: d.pm, a: r.a })
+    }
     for (const s of sheets) if (s.branch === b.id) for (const d of s.days ?? []) {
       if (d.day >= from && d.pm != null && !b.accounts.every((a) => read(a, d.day))) out.push({ b: b.id, day: d.day, n: d.pm })
     }

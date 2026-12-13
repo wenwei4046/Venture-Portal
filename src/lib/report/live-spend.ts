@@ -73,7 +73,7 @@ export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: strin
  * The report's spend rows (combineSpend): Meta's wherever it answered in time, else the database's; a showroom sheet's
  * branding under `sheet:<branch>`.
  */
-export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: { b: string; day: string; n: number }[] }> {
+export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: { b: string; day: string; n: number; a?: string }[] }> {
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const reads = token ? spendRanges(from, today).flatMap((r) => ids.map(async (a) => {
