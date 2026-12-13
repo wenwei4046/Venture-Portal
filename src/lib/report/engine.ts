@@ -346,12 +346,16 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won && !byP) wkW[w]++ }
+    // Sales by purchase date: the green is the day they bought, so it adds up to the Orders card (2026-12-13, the owner).
+    if (byP && l.won && l.pd >= lo && l.pd <= hi && inScope(l)) wkW[bOf[l.pd]]++
   }
-  const mxW = Math.max(1, ...wkN)
+  // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
+  const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
+  const mxW = Math.max(1, ...tall)
   const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
   const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
-    n: wkN[i], h: Math.max(2, (wkN[i] / mxW) * 88) + '%', w: (wkN[i] ? Math.min(1, wkW[i] / wkN[i]) * 100 : 0) + '%',
+    n: wkN[i], h: Math.max(2, (tall[i] / mxW) * 88) + '%', w: (tall[i] ? (wkW[i] / tall[i]) * 100 : 0) + '%',
     bg: 'var(--sun)', label: x.label,
     title: (gran === 'day' ? dayDate(x.from) : gran === 'week' ? (x.from === x.to ? dayDate(x.from) : dayDate(x.from) + ' – ' + dayDate(x.to)) : MONL[new Date(todayMs - x.from * DAY).getUTCMonth()])
       + ': ' + wkN[i] + noun + wkW[i] + noun2,
