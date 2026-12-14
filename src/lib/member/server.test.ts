@@ -220,7 +220,7 @@ describe('Principal Revenue View server boundary', () => {
     const result = await calculateMemberQuote(quote)
     if (!result.ok) throw new Error(result.error)
     expect(Object.keys(result.data).sort()).toEqual([
-      'addOnAmount', 'boundary', 'customerPays', 'customerText', 'delivery', 'inputKey', 'kpiAmount', 'kpiItems', 'label', 'margin',
+      'addOnAmount', 'boundary', 'customerPays', 'customerText', 'delivery', 'inputKey', 'kpiAmount', 'kpiItems', 'kpiPaid', 'label', 'margin',
       'multiplier', 'nextPrice', 'nextThreshold', 'optionCharge', 'optionCharges', 'price', 'suggestions', 'tone', 'valid', 'version',
     ])
   })

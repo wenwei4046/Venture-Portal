@@ -562,6 +562,7 @@ export function calculateQuote(
     valid: true,
     ...priced.quote,
     kpiItems: kpiHits.map((hit) => ({ label: kpiItemLabel(hit.item), qty: hit.qty, amount: hit.amount })),
+    kpiPaid: kpiHits.reduce((sum, hit) => sum + Math.round(hit.paid * 100), 0) / 100,
     optionCharges: [
       ...charged.flatMap((l) => {
         const i = costed.indexOf(l);
