@@ -2578,4 +2578,21 @@ await db.exec(`
   await as(CS_USER, ALL)
 }
 
+// ── General info is a saved reply: its pictures (mig 20261214120000) ──
+{
+  await db.exec((await readFile(new URL('../../supabase/migrations/20261214120000_lead_info_saved_reply.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  const pic = { path: 'chat/tpl/00000000-0000-0000-0000-0000000000a1/gift.jpg', name: 'gift.jpg', mime: 'image/jpeg', size: 1200 }
+  const before = (await q('select public.lead_info() i'))[0].i
+  check(before.cards.every(c => Array.isArray(c.files) && !c.files.length), true, 'every card starts with no pictures')
+  const save = async cards => (await q('select public.lead_save_info($1::jsonb) i', [JSON.stringify({ cats: before.cats, cards })]))[0].i
+  const words = 'HoHoHo!\n\nhttps://www.instagram.com/p/x_y/'
+  const made = await save([...before.cards, { catId: before.cats[0].id, brandIds: [], name: 'Xmas', code: 'xmas', status: 'on', note: words, fields: [], files: [pic], uses: [] }])
+  const x = made.cards.find(c => c.code === 'xmas')
+  check([x.note, x.files], [words, [pic]], 'the message as written, its picture kept')
+  const old = await save(made.cards.map(({ files: _f, ...c }) => c))
+  check(old.cards.find(c => c.code === 'xmas').files, [pic], 'a page from before the pictures keeps them')
+  check((await save(old.cards.map(c => (c.code === 'xmas' ? { ...c, files: [] } : c)))).cards.find(c => c.code === 'xmas').files, [], 'taken off')
+  await refuses('select public.lead_save_info($1::jsonb)', [JSON.stringify({ cats: before.cats, cards: made.cards.map(c => (c.code === 'xmas' ? { ...c, files: [{ ...pic, path: 'chat/someone/secret.jpg' }] } : c)) })], /ten pictures at most/, 'only a picture added on the page')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

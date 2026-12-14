@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
@@ -26,7 +26,8 @@ import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
 import type { LeadBrand, LeadConfig, LeadContact, LeadLabel, LeadMessage, LeadThread } from '@/lib/leads/types'
 import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/rule-of'
-import { infoEntries, type LeadInfo } from '@/lib/leads/info'
+import { infoEntries, infoShortcuts, type LeadInfo } from '@/lib/leads/info'
+import { FILES_MAX, type StepFile } from '@/lib/leads/template'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
@@ -525,9 +526,17 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     requestAnimationFrame(() => { box?.focus(); box?.setSelectionRange(r.caret, r.caret) })
   }
   // "/word" at the end of the reply box: the Data Center's shortcuts it may mean.
-  const qm = useMemo(() => quickMatches(text, quick, contact.brandId), [text, quick, contact.brandId])
+  // General info's shortcuts are offered beside them, with their pictures (2026-12-14).
+  const infoList = useMemo(() => (info ? infoEntries(info, contact.brandId, today) : []), [info, contact.brandId, today])
+  const shortcuts = useMemo(() => [...quick, ...infoShortcuts(infoList)], [quick, infoList])
+  const qm = useMemo(() => quickMatches(text, shortcuts, contact.brandId), [text, shortcuts, contact.brandId])
+  /** Pictures of a General info card waiting to go after the words. */
+  const [attached, setAttached] = useState<StepFile[]>([])
+  const attach = (files: StepFile[]) => setAttached(a => [...a, ...files.filter(f => !a.some(x => x.path === f.path))].slice(0, FILES_MAX))
   const putQuick = (r: QuickReply) => {
     if (!qm) return
+    const card = infoList.find(e => r.id === `info:${e.card.id}`)
+    if (card) { setText(t => insertQuick(t, qm.typed, card.message).slice(0, 2000)); attach(card.files); return }
     setText(t => insertQuick(t, qm.typed, r.body))
     void quickReplyUsed(r.id)
   }
@@ -557,7 +566,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const photoPick = useRef<HTMLInputElement>(null)
   const filePick = useRef<HTMLInputElement>(null)
   const [links, setLinks] = useState<Record<string, string>>({})
-  const paths = useMemo(() => (thread?.messages ?? []).map(m => m.mediaPath).filter((x): x is string => !!x), [thread])
+  const paths = useMemo(() => [...(thread?.messages ?? []).map(m => m.mediaPath).filter((x): x is string => !!x), ...attached.map(f => f.path)], [thread, attached])
   useEffect(() => {
     const missing = paths.filter(x => !links[x])
     if (!missing.length) return
@@ -583,17 +592,27 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
 
   const send = () => {
     const body = text.trim()
-    if (!body || sending) return
+    if ((!body && !attached.length) || sending) return
     setError(null)
     startSending(async () => {
-      const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id) : await replyToLead(contact.id, body)
-      if (!r.ok) { setError(r.reason); return }
-      if (used) void setDraftOutcome(used.id, outcomeOf(used.reply, body), body)
-      setUsed(null)
-      setReplyingTo(null)
-      setText('')
+      if (body) {
+        const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id) : await replyToLead(contact.id, body)
+        if (!r.ok) { setError(r.reason); return }
+        if (used) void setDraftOutcome(used.id, outcomeOf(used.reply, body), body)
+        setUsed(null)
+        setReplyingTo(null)
+        setText('')
+        // Its pictures stay over the box: Messenger would refuse them for the same reason.
+        if (r.data.notSent) { onSent(); setError('Saved but not sent: ' + r.data.notSent); return }
+      }
+      // The words first, then each picture, as a saved reply sends them; one that fails stays to be sent again.
+      for (const f of attached) {
+        const r = await forwardMessage(contact.id, { body: '', mediaPath: f.path, mediaMime: f.mime, mediaUrl: null })
+        if (!r.ok) { onSent(); setError(r.reason); return }
+        setAttached(a => a.filter(x => x.path !== f.path))
+        if (r.data.notSent) { onSent(); setError('Saved but not sent: ' + r.data.notSent); return }
+      }
       onSent()
-      if (r.data.notSent) setError('Saved but not sent: ' + r.data.notSent)
     })
   }
   // A still photo opens the editor first; anything else goes as picked.
@@ -822,6 +841,17 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
           {blockedAt ? <span className={s.composeNote}>Blocked{(thread?.contact ?? contact).blockedBy ? ` by ${(thread?.contact ?? contact).blockedBy}` : ''} — no template or AI answers this chat.</span> : null}
           {used ? <span className={s.composeNote}>From an AI draft — check it before sending.</span> : null}
+          {attached.length ? (
+            <div className={s.attached}>
+              {attached.map(f => (
+                <span key={f.path} className={s.attachedPic} title={f.name}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+                  {links[f.path] ? <img src={links[f.path]} alt={f.name} /> : <LeadIcon name="image" size={18} />}
+                  <button type="button" className={s.attachedX} disabled={sending} title="Remove" aria-label={`Remove ${f.name}`} onClick={() => setAttached(a => a.filter(x => x.path !== f.path))}><LeadIcon name="x" size={11} /></button>
+                </span>
+              ))}
+            </div>
+          ) : null}
           <div className={s.composer}>
             <Popover open={!!(qm && qm.matches.length)} onClose={() => setText(t => t + ' ')} className={`${s.popUp} ${s.quickMenu}`} label="Shortcuts">
               {(qm?.matches ?? []).slice(0, 6).map(r => (
@@ -847,8 +877,9 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               }} />
             <button type="button" className={s.infoBtn} title="General info" aria-label="General info" disabled={!info} aria-expanded={infoOpen} onClick={() => setInfoOpen(o => !o)}><LeadIcon name="book-open" size={18} /></button>
             <InfoMenu open={infoOpen} info={info} brandId={contact.brandId} today={today} onClose={() => setInfoOpen(false)}
-              onInsert={(v, whole) => {
-                setText(t => (whole ? (t ? t.replace(/\s*$/, '') + '\n\n' : '') + v : t + (t && !/\s$/.test(t) ? ' ' : '') + v))
+              onInsert={(v, files) => {
+                if (v) setText(t => ((files ? (t.trim() ? t.replace(/\s*$/, '') + '\n\n' : '') : t + (t && !/\s$/.test(t) ? ' ' : '')) + v).slice(0, 2000))
+                if (files) attach(files)
                 // Back into the reply box, at its end, so Enter sends (2026-12-11 — the user: "点了之后无法发送").
                 window.requestAnimationFrame(() => { const el = replyBox.current; if (!el) return; el.focus(); el.setSelectionRange(el.value.length, el.value.length) })
               }} />
@@ -857,7 +888,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                 <LeadIcon name="sparkles" size={14} />{drafting ? 'Drafting…' : 'AI draft'}
               </button>
             ) : null}
-            <button type="button" className={s.send} title="Send" aria-label="Send" onClick={send} disabled={sending || !text.trim()}><LeadIcon name="arrow-up" size={18} /></button>
+            <button type="button" className={s.send} title="Send" aria-label="Send" onClick={send} disabled={sending || (!text.trim() && !attached.length)}><LeadIcon name="arrow-up" size={18} /></button>
           </div>
         </div>
       ) : null}
@@ -1015,14 +1046,15 @@ function EmojiMenu({ open, onClose, onPick }: { open: boolean; onClose: () => vo
   )
 }
 
-/** The composer's General info (the book): a card's head inserts it whole, a line inserts its value. */
+/** The composer's General info (the book): a card inserts its message and pictures; a card still in rows, one row alone too. */
 function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   open: boolean
   info: LeadInfo | null
   brandId: string
   today: string
   onClose: () => void
-  onInsert: (value: string, whole: boolean) => void
+  /** `files` given: the whole card (none for one row). */
+  onInsert: (value: string, files?: StepFile[]) => void
 }) {
   // Messenger's saved replies (2026-12-11 — the user: "general info 能不能像样？"): a search, a category, one row a card —
   // the row inserts the whole card; ⋯ opens its lines, each inserted alone.
@@ -1033,8 +1065,17 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   const cats = [...new Map(entries.filter(e => e.cat).map(e => [e.cat!.id, e.cat!])).values()]
   const needle = q.trim().toLowerCase()
   const shown = entries.filter(e => (!cat || e.card.catId === cat)
-    && (!needle || [e.card.name, e.card.code, ...e.fields.map(f => f.value)].some(x => (x || '').toLowerCase().includes(needle))))
-  const whole = (e: (typeof entries)[number]) => e.card.name + '\n' + e.fields.map(f => `${f.label}: ${f.value}`).join('\n')
+    && (!needle || [e.card.name, e.card.code, e.message].some(x => (x || '').toLowerCase().includes(needle))))
+  // Each card's first picture, as Messenger's list shows it.
+  const [pics, setPics] = useState<Record<string, string>>({})
+  const wanted = open ? entries.map(e => e.files.find(f => f.mime.startsWith('image/'))?.path).filter((p): p is string => !!p && !pics[p]).join('|') : ''
+  useEffect(() => {
+    if (!wanted) return
+    let live = true
+    void leadMediaLinks(wanted.split('|')).then(r => { if (live && r.ok) setPics(x => ({ ...x, ...r.data })) })
+    return () => { live = false }
+  }, [wanted])
+  const picOf = (e: (typeof entries)[number]) => pics[e.files.find(f => f.mime.startsWith('image/'))?.path ?? '']
   return (
     <Popover open={open && !!info} onClose={onClose} className={`${s.popUp} ${s.giPanel}`} style={{ left: 'auto', right: 0 }} label="General info">
       <div className={s.giHead}>
@@ -1057,22 +1098,25 @@ function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
         {shown.length === 0 ? <div className={s.giEmpty}>{entries.length ? 'Nothing matches' : 'Nothing in use'}</div> : shown.map(e => (
           <div key={e.card.id}>
             <div className={s.giRow}>
-              <button type="button" className={s.giMain} title="Insert the whole card" onClick={() => { onInsert(whole(e), true); onClose() }}>
-                <span className={s.giIcon}><LeadIcon name={giIcon(e.cat?.icon)} size={18} /></span>
+              <button type="button" className={s.giMain} title="Insert" onClick={() => { onInsert(e.message, e.files); onClose() }}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+                <span className={s.giIcon}>{picOf(e) ? <img src={picOf(e)} alt="" /> : <LeadIcon name={giIcon(e.cat?.icon)} size={18} />}</span>
                 <span className={s.giText}>
                   <span className={s.giName}>{e.card.name || e.card.code}</span>
-                  <span className={s.giBody}>{e.fields.map(f => `${f.label}: ${f.value}`).join('\n')}</span>
+                  <span className={s.giBody}><RichText flat text={e.message} /></span>
                 </span>
               </button>
-              <button type="button" className={s.giMore} title="Insert one line" aria-label="Insert one line" aria-expanded={lines === e.card.id}
-                onClick={() => setLines(l => (l === e.card.id ? null : e.card.id))}><LeadIcon name="ellipsis" size={16} /></button>
+              {e.fields.length > 1 ? (
+                <button type="button" className={s.giMore} title="Insert one line" aria-label="Insert one line" aria-expanded={lines === e.card.id}
+                  onClick={() => setLines(l => (l === e.card.id ? null : e.card.id))}><LeadIcon name="ellipsis" size={16} /></button>
+              ) : null}
             </div>
             {lines === e.card.id ? (
               <div className={s.giLines}>
-                {e.fields.map(f => (
-                  <button key={f.token} type="button" className={s.giLine} title="Insert this line" onClick={() => { onInsert(f.value, false); onClose() }}>
+                {e.fields.map((f, i) => (
+                  <button key={i} type="button" className={s.giLine} title="Insert this line" onClick={() => { onInsert(f.value); onClose() }}>
                     <span className={s.giLineLabel}>{f.label}</span>
-                    <span className={s.giLineValue}>{f.value}</span>
+                    <span className={s.giLineValue}><RichText flat text={f.value} /></span>
                   </button>
                 ))}
               </div>

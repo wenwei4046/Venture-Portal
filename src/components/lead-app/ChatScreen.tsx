@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
-import { richPieces } from '@/lib/leads/rich'
+import RichText from '@/app/(portal)/leads/_components/RichText'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
 import { recTime } from '@/components/member/crm/shared/voice'
 import { VOICE_OURS, VOICE_THEIRS } from '@/app/(portal)/leads/_components/voice-palette'
@@ -246,7 +246,7 @@ function Bubble({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
         {m.media ? <Media m={m} links={links} /> : null}
         {m.text ? (
           <p className={s.bubbleText} style={{ display: 'inline', margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 15, lineHeight: 1.45 }}>
-            {richPieces(m.text).map((p, i) => (p.bold ? <strong key={i}>{p.text}</strong> : p.italic ? <em key={i}>{p.text}</em> : <span key={i}>{p.text}</span>))}
+            <RichText text={m.text} />
           </p>
         ) : null}
         <span style={{ display: 'inline-flex', float: 'right', marginLeft: 12, marginBottom: -5, alignItems: 'center', gap: 3, marginTop: 8, fontSize: 9.5, color: lv('fg-3') }}>

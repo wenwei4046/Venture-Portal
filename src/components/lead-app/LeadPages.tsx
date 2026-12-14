@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Ic } from './icons'
+import RichText from '@/app/(portal)/leads/_components/RichText'
 import { EASE, ONE_LINE, TITLE, lv } from './parts'
 import type { InfoSection, QuickRow } from './pages-vm'
 
@@ -86,10 +87,10 @@ export function InfoBody({ sections }: { sections: InfoSection[] }) {
               </span>
               {c.fields.map((f, i) => (
                 <span key={`${f.label}-${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: 11, letterSpacing: '.06em', textTransform: 'uppercase', color: lv('fg-4') }}>{f.label}</span>
+                  {f.label ? <span style={{ fontSize: 11, letterSpacing: '.06em', textTransform: 'uppercase', color: lv('fg-4') }}>{f.label}</span> : null}
                   {f.href
                     ? <a href={f.href} target={f.href.startsWith('http') ? '_blank' : undefined} rel="noreferrer" style={{ fontSize: 14, color: lv('accent'), overflowWrap: 'anywhere' }}>{f.value}</a>
-                    : <span style={{ fontSize: 14, lineHeight: 1.45, color: lv('fg'), whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{f.value}</span>}
+                    : <span style={{ fontSize: 14, lineHeight: 1.45, color: lv('fg'), whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><RichText text={f.value} /></span>}
                 </span>
               ))}
             </div>
