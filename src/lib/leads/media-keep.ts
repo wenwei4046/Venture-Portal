@@ -1,12 +1,14 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { whatsAppMediaInfo } from '@/lib/whatsapp/media'
 
 /**
  * Every photo, video and file kept (mig 20261028110000 — the user: "要确保不论是客户还是客服发的图片，影片，文件都是直接
  * 显示的"): Meta's addresses expire after a while, so what a customer or the Page sent is copied into the bucket
  * lead-media under its conversation's folder and the message points at our copy. Handed the webhook's client (the
  * service role's — lead_media_to_keep / lead_media_kept are its alone). Never throws: a file Meta no longer serves,
- * or one over the bucket's 25 MB, stays at Meta's address.
+ * or one over the bucket's 25 MB, stays at Meta's address. WhatsApp gives an id, not an address (mig 20261214200000): the
+ * address is asked for with the token, and fetched with it.
  */
 
 export const KEEP_LIMIT = 25 * 1024 * 1024
@@ -34,15 +36,17 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
     return 0
   }
   const kept: Array<{ id: number; path: string; mime: string }> = []
-  for (const row of (listed.data ?? []) as Array<{ id: number; contactId: string; url: string; body: string }>) {
-    const url = metaCdnUrl(row.url)
+  for (const row of (listed.data ?? []) as Array<{ id: number; contactId: string; url: string | null; mediaId?: string | null; body: string }>) {
+    const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
+    const info = row.mediaId && token ? await whatsAppMediaInfo(row.mediaId, token, fetchImpl) : null
+    const url = info ? (info.ok ? info.url.toString() : null) : metaCdnUrl(row.url)
     if (!url) continue
     try {
-      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000) })
+      const res = await fetchImpl(url, { signal: AbortSignal.timeout(15000), ...(info ? { headers: { Authorization: `Bearer ${token}` } } : {}) })
       if (!res.ok) continue
       const blob = await res.blob()
       if (!blob.size || blob.size > KEEP_LIMIT) continue
-      const mime = (res.headers.get('content-type') ?? blob.type ?? '').split(';')[0].trim() || 'application/octet-stream'
+      const mime = ((info?.ok && info.mime) || res.headers.get('content-type') || blob.type || '').split(';')[0].trim() || 'application/octet-stream'
       const path = keptPath(row.contactId, row.id, mime, row.body)
       const up = await client.storage.from('lead-media').upload(path, blob, { contentType: mime, upsert: true })
       if (up.error) {

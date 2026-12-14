@@ -21,10 +21,13 @@ import { textFresh } from './file-text'
 import { readAndKeep } from './file-text-server'
 import { deliver, deliverFile, sendReaction } from './messenger'
 import { markSeen } from './meta-sync'
+import { accountNumbers, accountTemplates, deliverWhatsApp, deliverWhatsAppFile, deliverWhatsAppTemplate, reactWhatsApp, readWhatsApp, subscribeAccount, type WaLine } from './whatsapp-server'
+import type { LeadWaTemplate } from './whatsapp'
+import { fillTemplate } from '@/lib/whatsapp/send'
 import { KEEP_LIMIT, metaCdnUrl } from './media-keep'
 import { forwardName, isMediaPlaceholder, readsWithoutSeeing } from './inbox'
 import { insightRange, phoneInsight, type PhoneInsight, type PhonePeriod } from './insight'
-import { loadLeadConfig, loadLeadList } from './server'
+import { loadLeadConfig, loadLeadList, loadPages } from './server'
 import type { Audience, AudienceCount, CampaignChannel, OptIn } from './campaign'
 import type { FlowStep, FlowTrigger } from './flow'
 import type { BusinessHours, InfoCard, InfoCat, LeadInfo } from './info'
@@ -94,6 +97,10 @@ export async function readThread(contactId: string): Promise<LeadOutcome<LeadThr
     // customer sees "Seen". Only a real Messenger conversation, only when the read was this person's (not View as).
     const c = thread.contact
     if (!seen.error && !c.isTest && c.channel === 'messenger') await markSeen({ pageId: c.pageId ?? null, psid: c.psid ?? null }, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    // WhatsApp's blue ticks, the same way.
+    if (!seen.error && !c.isTest && c.channel === 'whatsapp') {
+      await readWhatsApp(c.pageId ?? null, [...thread.messages].reverse().find(m => m.direction === 'in' && m.mid)?.mid ?? null, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    }
   }
   return { ok: true, data: thread }
 }
@@ -133,7 +140,10 @@ export async function reactToMessage(messageId: number, emoji: string | null): P
   const t = kept.data
   // A test conversation, or a message Meta never gave an id: kept here only.
   if (t.isTest || !t.mid) return { ok: true, data: null }
-  const refused = await sendReaction({ pageId: t.pageId, psid: t.psid, mid: t.mid }, emoji, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
+  const refused = t.channel === 'whatsapp'
+    ? await reactWhatsApp({ number: t.pageId, waId: t.psid, mid: t.mid }, emoji, token)
+    : await sendReaction({ pageId: t.pageId, psid: t.psid, mid: t.mid }, emoji, token)
   if (refused) {
     await quiet<unknown>('lead_react', { p_message: messageId, p_emoji: t.before }, '')
     return { ok: false, reason: refused }
@@ -151,7 +161,10 @@ async function deliverReply(messageId: number, replyToMid: string | null = null)
   const t = target.data
   // Messenger and Instagram Direct both go through the brand's Facebook Page (mig 20261027110010 keeps it on an
   // Instagram conversation); the PSID is the Instagram-scoped id there.
-  const result = await deliver({ pageId: t.pageId, psid: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
+  const result = t.channel === 'whatsapp'
+    ? await deliverWhatsApp({ number: t.pageId, waId: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
+    : await deliver({ pageId: t.pageId, psid: t.psid, body: t.body, lastInAt: t.lastInAt, replyToMid }, token)
   await quiet<null>('lead_reply_sent', { p_message: messageId, p_mid: 'mid' in result ? result.mid : null, p_error: 'error' in result ? result.error : null }, '')
   revalidatePath('/leads', 'layout')
   return 'error' in result ? result.error : null
@@ -172,16 +185,19 @@ export async function sendLeadMedia(contactId: string, path: string, mime: strin
 
 /** Send a photo or file just recorded; null when it went (or is a test's), else why not. */
 async function deliverMedia(messageId: number, path: string, mime: string): Promise<string | null> {
-  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; lastInAt: string | null } | null>(
+  const target = await quiet<{ isTest: boolean; channel: string; pageId: string | null; psid: string; body: string; lastInAt: string | null } | null>(
     'lead_reply_target', { p_message: messageId }, '')
   if (!target.ok || !target.data || target.data.isTest) return null
   const t = target.data
+  const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const supabase = (await createClient()) as unknown as SupabaseClient
   const { data: file, error } = await supabase.storage.from('lead-media').download(path)
   const filename = path.replace(/^.*\//, '').replace(/^[0-9a-f-]{36}-/, '')
   const result = error || !file
     ? { error: 'The file could not be read back to send it.' }
-    : await deliverFile({ pageId: t.pageId, psid: t.psid, lastInAt: t.lastInAt }, file, filename, mime, process.env.META_SYSTEM_USER_TOKEN?.trim())
+    : t.channel === 'whatsapp'
+      ? await deliverWhatsAppFile({ number: t.pageId, waId: t.psid, lastInAt: t.lastInAt, caption: isMediaPlaceholder(t.body) ? '' : t.body }, file, filename, mime, token)
+      : await deliverFile({ pageId: t.pageId, psid: t.psid, lastInAt: t.lastInAt }, file, filename, mime, token)
   await quiet<null>('lead_reply_sent', { p_message: messageId, p_mid: 'mid' in result ? result.mid : null, p_error: 'error' in result ? result.error : null }, '')
   revalidatePath('/leads', 'layout')
   return 'error' in result ? result.error : null
@@ -274,7 +290,8 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
   const mime = m.mediaMime || 'application/octet-stream'
   const path = `chat/${toContactId}/${crypto.randomUUID()}-${forwardName(m)}`
   if (m.mediaPath) {
-    if (!/^chat\/[0-9a-f-]{36}\/[^/]{1,200}$/.test(m.mediaPath)) return { ok: false, reason: 'That file cannot be forwarded.' }
+    // A chat's file, or a General info card's picture (chat/tpl/…, mig 20261214120000).
+    if (!/^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(m.mediaPath)) return { ok: false, reason: 'That file cannot be forwarded.' }
     const copied = await supabase.storage.from('lead-media').copy(m.mediaPath, path)
     if (copied.error) return { ok: false, reason: 'The file could not be copied to that conversation.' }
   } else {
@@ -300,7 +317,7 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
 
 /** Short-lived links (an hour) to the photos and files sent in a conversation, by their paths. */
 export async function leadMediaLinks(paths: string[]): Promise<LeadOutcome<Record<string, string>>> {
-  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules'], 'leads', 'view')
+  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info'], 'leads', 'view')
   // A chat's files, and a template's (chat/tpl/<uuid>/<name>, mig 20261102120000).
   const wanted = [...new Set(paths)].filter(p => /^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(p)).slice(0, 100)
   if (!wanted.length) return { ok: true, data: {} }
@@ -631,6 +648,68 @@ export async function connectPage(data: { channel: PageChannel; externalId: stri
   return call<string>('lead_connect_page', { p_data: data }, 'The page was not connected.')
 }
 
+/** Settings › Connect page › WhatsApp: the numbers of a WhatsApp Business Account (its ID typed — Meta lists a system user none). */
+export async function listWhatsAppNumbers(account: string): Promise<LeadOutcome<WaLine[]>> {
+  await requireActionOn('/leads/settings', 'leads', 'manage')
+  const id = account.trim()
+  if (!/^\d{5,30}$/.test(id)) return { ok: false, reason: 'The WhatsApp Business Account ID is digits only.' }
+  if (id === process.env.WHATSAPP_BUSINESS_ACCOUNT_ID?.trim()) return { ok: false, reason: 'That account is the CRM’s — its numbers stay there.' }
+  const r = await accountNumbers(id, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  return r.ok ? { ok: true, data: r.lines } : { ok: false, reason: r.error }
+}
+
+/**
+ * …and connecting one: kept here FIRST, then the account's messages asked for — the other way round, a message in between
+ * would go to the CRM. Meta refusing takes the number off again.
+ */
+export async function connectWhatsApp(data: { account: string; numberId: string; brandId: string }): Promise<LeadOutcome<string>> {
+  await requireActionOn('/leads/settings', 'leads', 'manage')
+  const lines = await listWhatsAppNumbers(data.account)
+  if (!lines.ok) return lines
+  const line = lines.data.find(l => l.id === data.numberId)
+  if (!line) return { ok: false, reason: 'That number is not in this WhatsApp Business Account.' }
+  const account = data.account.trim()
+  const kept = await call<string>('lead_connect_whatsapp', { p_data: { externalId: line.id, pageId: account, name: line.phone, brandId: data.brandId } }, 'The number was not connected.')
+  if (!kept.ok) return kept
+  const refused = await subscribeAccount(account, true, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  if (refused) {
+    await call<null>('lead_disconnect_page', { p_id: kept.data }, 'The number was not taken off.')
+    return { ok: false, reason: refused }
+  }
+  return kept
+}
+
+/** The approved templates a WhatsApp chat can be sent — past 24 hours, the only way to write to the customer. */
+export async function leadTemplates(contactId: string): Promise<LeadOutcome<LeadWaTemplate[]>> {
+  await requireActionOn('/leads', 'leads', 'create')
+  const a = await quiet<{ account: string | null } | null>('lead_whatsapp_account', { p_contact: contactId }, 'The templates could not be read.')
+  if (!a.ok) return a
+  if (!a.data?.account) return { ok: false, reason: 'This chat’s WhatsApp number is not connected any more.' }
+  const r = await accountTemplates(a.data.account, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  return r.ok ? { ok: true, data: r.templates } : { ok: false, reason: r.error }
+}
+
+/** Send one: asked of Meta again (its words are Meta's, never the browser's), recorded as a reply, sent, and the answer kept. */
+export async function sendLeadTemplate(contactId: string, name: string, language: string, params: string[]): Promise<LeadOutcome<{ id: number; notSent: string | null }>> {
+  await requireActionOn('/leads', 'leads', 'create')
+  const list = await leadTemplates(contactId)
+  if (!list.ok) return list
+  const t = list.data.find(x => x.name === name && x.language === language)
+  if (!t) return { ok: false, reason: 'That template is not approved any more.' }
+  // Meta refuses a variable that is empty or holds a new line.
+  const values = params.slice(0, t.params).map(v => v.replace(/\s+/g, ' ').trim())
+  if (values.length < t.params || values.some(v => !v)) return { ok: false, reason: 'Fill in every blank of the template.' }
+  const saved = await call<number>('lead_reply', { p_contact: contactId, p_body: fillTemplate(t.text, values) }, 'The template was not saved.')
+  if (!saved.ok) return saved
+  const target = await quiet<{ isTest: boolean; pageId: string | null; psid: string } | null>('lead_reply_target', { p_message: saved.data }, 'The template was not sent.')
+  if (!target.ok) return target
+  if (!target.data || target.data.isTest) return { ok: true, data: { id: saved.data, notSent: null } }
+  const result = await deliverWhatsAppTemplate({ number: target.data.pageId, waId: target.data.psid }, { name: t.name, language: t.language, params: values }, process.env.META_SYSTEM_USER_TOKEN?.trim())
+  await quiet<null>('lead_reply_sent', { p_message: saved.data, p_mid: 'mid' in result ? result.mid : null, p_error: 'error' in result ? result.error : null }, '')
+  revalidatePath('/leads', 'layout')
+  return { ok: true, data: { id: saved.data, notSent: 'error' in result ? result.error : null } }
+}
+
 /** Settings › a page: pause / resume receiving, or move it to another brand. */
 export async function setPage(pageId: string, data: { paused?: boolean; brandId?: string; name?: string }) {
   await requireActionOn('/leads/settings', 'leads', 'manage')
@@ -638,8 +717,18 @@ export async function setPage(pageId: string, data: { paused?: boolean; brandId?
 }
 
 /** Settings › Disconnect page: new messages stop; past chats stay in the Inbox. */
-export async function disconnectPage(pageId: string) {
+export async function disconnectPage(pageId: string, channel?: PageChannel) {
   await requireActionOn('/leads/settings', 'leads', 'manage')
+  if (channel === 'whatsapp') {
+    // Meta stops first: an account still sent here with its number gone would fall to the CRM.
+    const pages = await loadPages()
+    if (!pages.ok) return { ok: false as const, reason: pages.reason }
+    const page = pages.data.find(p => p.id === pageId)
+    if (page?.pageId && !pages.data.some(p => p.id !== pageId && p.channel === 'whatsapp' && p.pageId === page.pageId)) {
+      const refused = await subscribeAccount(page.pageId, false, process.env.META_SYSTEM_USER_TOKEN?.trim())
+      if (refused) return { ok: false as const, reason: 'Meta did not stop sending that number’s messages here, so it stays connected. Please try again.' }
+    }
+  }
   return call<null>('lead_disconnect_page', { p_id: pageId }, 'The page was not disconnected.')
 }
 

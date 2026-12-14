@@ -2516,6 +2516,20 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
       expect(r.warnings).toEqual([])
     })
 
+    // 2026-12-14: HC-SO-2611-302 showed KPI RM 200 paid — HB Straight's charge came off its sales (right) and was
+    // then PAID as its KPI (wrong). It pays its own amount, RM 50.
+    it("pays a charged KPI special its own amount, not the charge it took off the sales", () => {
+      const HBS = { source: 'option' as const, optionPool: 'bedframe_specials' as const, optionValue: 'HB Straight', kpiAmount: 50 }
+      const o = order('1', 'rs', [['MATTRESS', 'M1', 1, 4_800], ['BEDFRAME', 'TRION (A) (HB STR)-(K)', 1, 200]])
+      o.lines[1] = { ...o.lines[1], specials: ['HB Straight'], optionCharge: 200, optionCharges: [{ pool: 'bedframe_specials', value: 'HB Straight', price: 200 }] }
+      const rs = find(run({ ...ITEMS, scheme: { ...NO_MARGIN_PAY, enableKpi: true }, kpiItems: [HBS], hierarchy: TEAM, orders: [o] }).statements, 'rs')
+      expect(rs.productRevenue).toBe(4_800)
+      expect(rs.kpiCommission).toBe(50)
+      expect(rs.lines.find(l => l.component === 'kpi_item')).toMatchObject({
+        sourceOrderId: '1', basisAmount: 200, qty: 1, amount: 50, note: 'SO-1 · HB Straight × 1 @ 50 · 200.00 off its sales',
+      })
+    })
+
     it('is paid whatever the sub-department’s KPI switch says, and is no part of its quantity ladder', () => {
       for (const enableKpi of [false, true]) {
         // Ten latex seats: far past the sub-department's own 10-unit ladder (+20%).

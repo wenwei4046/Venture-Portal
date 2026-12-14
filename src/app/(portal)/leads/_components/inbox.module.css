@@ -395,6 +395,7 @@ button.assignee { cursor: pointer; }
 .composerTools { flex: none; display: flex; align-items: center; gap: 10px; color: rgb(var(--lv-fg-3)); }
 .tool { cursor: pointer; display: flex; border: none; background: transparent; padding: 0; color: inherit; }
 .tool:disabled { cursor: default; opacity: 0.5; }
+.recTime { flex: 1; font-variant-numeric: tabular-nums; }
 .reply {
   flex: 1;
   min-width: 0;
@@ -729,6 +730,8 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .vaLocked > span { flex: 1; min-width: 0; }
 
 /* The 7-day reply window as a timeline under the chat's head (2026-12-11 — the user's reference: nodes on a line, the current one glowing). */
+.waTpl { align-self: stretch; height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 26px; background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.waTpl:hover { filter: brightness(.95); }
 .window { flex: none; display: flex; align-items: center; gap: 20px; padding: 4px 20px 6px 44px; border-bottom: 1px solid rgb(var(--lv-line)); --w: var(--lv-accent); }
 .window[data-tone='shut'] { --w: var(--lv-fg-4); }
 .wTrack { position: relative; flex: 1; min-width: 240px; height: 62px; }
@@ -767,7 +770,7 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .giIcon { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-fg-3)); }
 .giText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .giName { font-size: 14px; font-weight: 700; }
-.giBody { font-size: 13px; line-height: 1.4; color: rgb(var(--lv-fg-2)); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.giBody { font-size: 13px; line-height: 1.4; color: rgb(var(--lv-fg-2)); white-space: pre-line; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; }
 .giMore { cursor: pointer; flex: none; align-self: flex-start; display: flex; padding: 4px; border: none; border-radius: 6px; background: transparent; color: rgb(var(--lv-fg-3)); }
 .giMore:hover, .giMore[aria-expanded='true'] { background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-fg)); }
 .giLines { display: flex; flex-direction: column; margin: -2px 10px 6px 62px; border-left: 2px solid rgb(var(--lv-line-2)); }
@@ -776,3 +779,9 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .giLineLabel { font-size: 11px; color: rgb(var(--lv-fg-4)); }
 .giLineValue { font-size: 13px; overflow-wrap: anywhere; }
 .giEmpty { padding: 18px 16px; font-size: 13px; color: rgb(var(--lv-fg-4)); }
+
+/* A General info card's pictures, waiting over the reply box (2026-12-14). */
+.attached { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 6px; }
+.attachedPic { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 8px; border: 1px solid rgb(var(--lv-line)); background: rgb(var(--lv-page)); color: rgb(var(--lv-fg-4)); }
+.attachedPic img, .giIcon img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; }
+.attachedX { position: absolute; top: -6px; right: -6px; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; cursor: pointer; border: 1px solid rgb(var(--lv-line)); border-radius: 50%; background: rgb(var(--lv-surface)); color: rgb(var(--lv-fg-2)); }

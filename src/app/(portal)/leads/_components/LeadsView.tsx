@@ -1,5 +1,6 @@
 'use client'
 
+import { CHANNEL_LABEL, CHANNEL_SHORT } from '@/lib/leads/channel'
 import { useEffect, useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
 import { branchCounts, outletName, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
@@ -270,7 +271,7 @@ export default function LeadsView({ config, contacts, range, from, to, today, no
                   </div>
                 </div>
                 <div className={s.stack}>
-                  <span className={s.sourceLine}><span className={s.ch}>{c.channel === 'instagram' ? 'IG' : 'FB'}</span><span className={s.cut}>{ad || 'Organic'}</span></span>
+                  <span className={s.sourceLine}><span className={s.ch}>{CHANNEL_SHORT[c.channel]}</span><span className={s.cut}>{ad || 'Organic'}</span></span>
                   <span className={s.brand}>{brandName(c.brandId)}{c.outletId && outletName(outlets, c.outletId) ? ` · ${outletName(outlets, c.outletId)}` : ''}</span>
                 </div>
                 <span className={s.cut}>{c.interest}</span>
@@ -388,7 +389,7 @@ function LeadDrawer({ lead, brandName, salesPhone, canEdit, onClose, onSaved }: 
       <aside className={s.drawer} role="dialog" aria-label={lead.name || 'Lead'}>
         <div className={s.dHead}>
           <div className={s.dWho}>
-            <span className={s.dLine}>{brandName} · {lead.channel === 'instagram' ? 'Instagram' : 'Messenger'} · {ad || 'Organic'}</span>
+            <span className={s.dLine}>{brandName} · {CHANNEL_LABEL[lead.channel]} · {ad || 'Organic'}</span>
             <span className={s.dName}>{lead.name || '—'}</span>
             <span className={s.dPhone} data-none={lead.phone ? undefined : ''}>{lead.phone ? formatPhone(lead.phone) : 'No phone yet'}</span>
           </div>

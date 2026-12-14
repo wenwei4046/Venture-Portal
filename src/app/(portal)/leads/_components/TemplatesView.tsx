@@ -577,11 +577,12 @@ function MoreOptions({ step, steps, canEdit, set, setStep, lib, info, today, tex
     set({ [key]: r.text.slice(0, 1000) })
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.caret, r.caret) })
   }
-  const insert = (token: string) => {
+  // The message itself, as written: nothing fills a {code.field} in when a template sends (2026-12-14).
+  const insert = (words: string) => {
     const { el, key } = box()
     const v = step[key] ?? ''
     const at = el ? el.selectionStart ?? v.length : v.length
-    set({ [key]: v.slice(0, at) + token + v.slice(at) })
+    set({ [key]: (v.slice(0, at) + words + v.slice(at)).slice(0, 1000) })
     setInfoOpen(false)
   }
   const goes = (value: string | null | undefined, onChange: (v: string) => void, label: string, extra: Array<{ v: string; l: string }> = []) => (
@@ -617,12 +618,12 @@ function MoreOptions({ step, steps, canEdit, set, setStep, lib, info, today, tex
           <>
             <div className={s.catcher} onClick={() => setInfoOpen(false)} aria-hidden="true" />
             <div className={s.infoMenu} role="menu">
-              {entries.flatMap(e => e.fields.map(f => (
-                <div key={f.token} className={s.infoRow}>
-                  <span className={s.infoVal}><span className={s.infoLabel}>{e.card.name || e.card.code} · {f.label}</span><span>{f.value}</span></span>
-                  <button type="button" className={s.tool} onClick={() => insert(f.token)}>Insert</button>
+              {entries.filter(e => e.message).map(e => (
+                <div key={e.card.id} className={s.infoRow}>
+                  <span className={s.infoVal}><span className={s.infoLabel}>{e.card.name || e.card.code}</span><span style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}><RichText flat text={e.message} /></span></span>
+                  <button type="button" className={s.tool} onClick={() => insert(e.message)}>Insert</button>
                 </div>
-              )))}
+              ))}
               {!entries.length ? <span className={s.busy}>Nothing in use on General info yet.</span> : null}
             </div>
           </>

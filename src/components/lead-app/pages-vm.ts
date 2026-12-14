@@ -97,7 +97,7 @@ const linkOf = (f: InfoField): string | null => {
   return null
 }
 
-/** What CS may say today: each category's cards in use, their filled fields and the note — as the Inbox's menu offers them. */
+/** What CS may say today: each category's cards in use, their filled fields and the message — a message has no label. */
 export function infoSections(info: LeadInfo, today: string, brandName: (id: string) => string): InfoSection[] {
   return info.cats.map(cat => ({
     id: cat.id,
@@ -110,9 +110,9 @@ export function infoSections(info: LeadInfo, today: string, brandName: (id: stri
           id: c.id,
           name: c.name,
           brands: ids.length ? ids.map(brandName).join(', ') : 'All brands',
-          fields: [...c.fields, ...(c.note.trim() ? [{ key: null, label: 'Notes', value: c.note } as InfoField] : [])]
+          fields: [...c.fields, ...(c.note.trim() ? [{ key: null, label: '', value: c.note } as InfoField] : [])]
             .filter(f => f.value.trim())
-            .map(f => ({ label: f.label || 'Field', value: f.value, href: linkOf(f) })),
+            .map(f => ({ label: f.label, value: f.value, href: linkOf(f) })),
         }
       }),
   })).filter(s => s.cards.length > 0)

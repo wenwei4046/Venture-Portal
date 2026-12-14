@@ -4,6 +4,7 @@
 // answer — pure, tested in ads.test.ts; the fetch itself is in ads-server.ts.
 
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
+import type { LeadChannel } from './types'
 
 /** An ad conversations came from, as Settings › Ads lists it (lead_ads()). */
 export interface LeadAd {
@@ -11,7 +12,7 @@ export interface LeadAd {
   /** Meta's headline on the latest conversation ("Chat with us"). */
   headline: string
   brandIds: string[]
-  channels: Array<'messenger' | 'instagram'>
+  channels: LeadChannel[]
   conversations: number
   phones: number
   handed: number

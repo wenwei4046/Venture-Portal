@@ -24,6 +24,7 @@ import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
 import { MeOverlay } from '@/components/me/MeOverlay'
 import { MePunch } from '@/components/me/MePunch'
@@ -299,15 +300,25 @@ export default function LeadApp(p: LeadAppProps) {
       router.refresh()
     })
   }
-  const sendMedia = (file: File, caption: string) => {
+  const sendMedia = (picked: File, caption: string) => {
     const id = chatId
     if (!id) return
-    if (file.size > FILE_LIMIT) { flash(TOO_BIG, true); return }
-    const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'voice note' : 'file'
+    const isWa = chatContact?.channel === 'whatsapp'
+    if (!isWa && picked.size > FILE_LIMIT) { flash(TOO_BIG, true); return }
+    const kind = picked.type.startsWith('image/') ? 'photo' : picked.type.startsWith('video/') ? 'video' : picked.type.startsWith('audio/') ? 'voice note' : 'file'
     const mine: PendingMessage = { id: -Date.now(), body: `Sending ${kind}…`, at: new Date().toISOString() }
     setPending(m => ({ ...m, [id]: [...(m[id] ?? []), mine] }))
     if (caption) setDrafts(d => ({ ...d, [id]: '' }))
     startBusy(async () => {
+      const fit = isWa ? await fitForWhatsApp(picked) : { ok: true as const, file: picked }
+      const file = fit.ok ? fit.file : picked
+      const why = !fit.ok ? fit.error : file.size > FILE_LIMIT ? TOO_BIG : null
+      if (why) {
+        flash(why, true)
+        if (caption) setDrafts(d => ({ ...d, [id]: d[id] ? d[id] : caption }))
+        setPending(m => ({ ...m, [id]: (m[id] ?? []).filter(x => x.id !== mine.id) }))
+        return
+      }
       const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'file'
       const path = `chat/${id}/${crypto.randomUUID()}-${name}`
       const mime = file.type || 'application/octet-stream'

@@ -29,6 +29,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   revenue_seller_checks: 'a read: the move an answer is about — whom the bill goes to, so the closes are asked first',
   hiring_orphan_files: 'a read: the files no record names, for the sweep after a write',
   payroll_reopen_month: 'the Principal’s alone — its own check asks the account’s kind, not a cell a box stands for',
+  lead_whatsapp_account: 'a read — the number and account a template is sent from; the reply itself (lead_reply) asks the page',
   report_sheet_save: 'asks the page in its own body (PERFORM tab_write_guard(ARRAY[\'/leads/list\'], …) on the signed-in path) — not through pg_temp.tab_guard, because its other caller, the 15-minute sheet sync, has no session to ask',
   lead_link_text: 'a read: a web link’s address and last reading, for Check now (its write, lead_link_checked, asks the page) and the draft about to be written',
   lead_file_texts: 'a read: the words kept for files, for Read now (its write, lead_file_text, asks the page in its own body — the webhook’s service role has none to ask) and the draft about to be written',
