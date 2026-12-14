@@ -395,6 +395,7 @@ button.assignee { cursor: pointer; }
 .composerTools { flex: none; display: flex; align-items: center; gap: 10px; color: rgb(var(--lv-fg-3)); }
 .tool { cursor: pointer; display: flex; border: none; background: transparent; padding: 0; color: inherit; }
 .tool:disabled { cursor: default; opacity: 0.5; }
+.recTime { flex: 1; font-variant-numeric: tabular-nums; }
 .reply {
   flex: 1;
   min-width: 0;
@@ -729,6 +730,8 @@ select.fieldInput { padding: 0 8px; cursor: pointer; }
 .vaLocked > span { flex: 1; min-width: 0; }
 
 /* The 7-day reply window as a timeline under the chat's head (2026-12-11 — the user's reference: nodes on a line, the current one glowing). */
+.waTpl { align-self: stretch; height: 52px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 26px; background: rgb(var(--lv-accent)); color: rgb(var(--lv-surface)); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.waTpl:hover { filter: brightness(.95); }
 .window { flex: none; display: flex; align-items: center; gap: 20px; padding: 4px 20px 6px 44px; border-bottom: 1px solid rgb(var(--lv-line)); --w: var(--lv-accent); }
 .window[data-tone='shut'] { --w: var(--lv-fg-4); }
 .wTrack { position: relative; flex: 1; min-width: 240px; height: 62px; }

@@ -2,6 +2,7 @@
 // whether it needs following up, the list's time ranges and its CSV. Pure, tested in stage.test.ts; the database
 // keeps the steps' days (mig 20261022220000).
 
+import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { adLabel } from './ads'
 import { handedTo } from './handoff'
 import { formatPhone } from './phone'
@@ -137,7 +138,7 @@ export function leadsCsv(rows: LeadContact[], brandName: (id: string) => string,
   const body = rows.map(c => {
     const ad = adLabel(c)
     return [
-      c.name, c.phone ? formatPhone(c.phone) : '', brandName(c.brandId), c.channel === 'instagram' ? 'Instagram' : 'Messenger',
+      c.name, c.phone ? formatPhone(c.phone) : '', brandName(c.brandId), CHANNEL_LABEL[c.channel],
       ad || 'Organic', c.interest, c.budget, c.showroom, handedTo(c) ?? '', STAGE_LABEL[stageOf(c)],
       c.saleValue == null || c.saleValue === '' ? '' : String(c.saleValue), when(lastUpdate(c)),
     ]

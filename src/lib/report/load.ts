@@ -175,7 +175,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     const st = lvStatus(c)
     const showroom = c.outletId ? showroomOfOutlet.get(c.outletId) ?? null : null
     const base: Omit<ReportLead, 'id' | 'b'> = {
-      d, t, p: c.channel === 'instagram' ? 'ig' : 'fb', agent: c.agent || c.repBy || '', name: c.name || 'Customer',
+      d, t, p: c.channel === 'instagram' ? 'ig' : c.channel === 'whatsapp' && !c.ad ? 'wa' : 'fb', agent: c.agent || c.repBy || '', name: c.name || 'Customer',
       phone: c.phone ?? '', rep: repAt != null, frt: repAt != null ? minutesBetween(t, repAt) : null, repAt,
       cr: crAt != null, crAt, ap: apAt != null, apAt, apDue: apAt != null && apAt < now, show: came != null,
       won: closed != null, amt: closed != null ? Number(c.sale ?? 0) : 0, st,

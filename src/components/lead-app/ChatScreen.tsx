@@ -262,7 +262,7 @@ function Bubble({ m, links }: { m: BubbleVM; links: Record<string, string> }) {
           {m.buttons.map(b => <span key={b} style={{ padding: '6px 12px', borderRadius: 15, border: `1px solid ${lv('line')}`, background: lv('surface'), fontSize: 13, color: lv('accent') }}>{b}</span>)}
         </span>
       ) : null}
-      {m.reaction ? <span style={{ marginTop: -10, padding: '1px 5px', borderRadius: 10, background: lv('surface'), border: `1px solid ${lv('line')}`, fontSize: 13 }}>{m.reaction}</span> : null}
+      {[m.reaction, m.theirReaction].filter(Boolean).map((e, i) => <span key={i} style={{ marginTop: -10, padding: '1px 5px', borderRadius: 10, background: lv('surface'), border: `1px solid ${lv('line')}`, fontSize: 13 }}>{e}</span>)}
     </div>
   )
 }

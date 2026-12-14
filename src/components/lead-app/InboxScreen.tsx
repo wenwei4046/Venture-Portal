@@ -1,5 +1,6 @@
 'use client'
 
+import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { Ic } from './icons'
 import { Chip, ONE_LINE, RoundButton, TITLE, lv } from './parts'
 import type { InboxFilter, RowVM, Chip as ChipVM } from './vm'
@@ -59,8 +60,8 @@ export default function InboxScreen({ rows, chips, brandLabel, searchOpen, q, on
             style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 14, padding: '14px 20px', borderTop: `1px solid ${lv('line-2')}`, textAlign: 'left', color: lv('fg') }}>
             <span style={{ flex: 'none', position: 'relative', width: 50, height: 50 }}>
               <span style={{ width: 50, height: 50, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 500, background: lv('avatar-bg'), color: lv('pos') }}>{l.ini}</span>
-              <span title={l.channel === 'instagram' ? 'Instagram' : 'Messenger'}
-                style={{ position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: '50%', border: `2px solid ${lv('surface')}`, background: lv(l.channel === 'instagram' ? 'instagram' : 'messenger'), color: lv('surface'), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span title={CHANNEL_LABEL[l.channel]}
+                style={{ position: 'absolute', right: -2, bottom: -2, width: 18, height: 18, borderRadius: '50%', border: `2px solid ${lv('surface')}`, background: lv(l.channel), color: lv('surface'), display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <Ic name={l.channel === 'instagram' ? 'instagram' : 'messenger'} size={9} stroke={2.4} />
               </span>
             </span>

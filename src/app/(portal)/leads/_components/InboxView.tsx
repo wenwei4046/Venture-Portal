@@ -19,7 +19,10 @@ import { setLeadUnread } from '@/lib/leads/unread-store'
 import PhotoEditor from './PhotoEditor'
 import ForwardDialog from './ForwardDialog'
 import RichText from './RichText'
+import WhatsAppTemplates from './WhatsAppTemplates'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
+import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
@@ -246,7 +249,9 @@ export default function InboxView({
       if (channel) void db.removeChannel(channel)
     }
   }, [router])
-  const lastAt = contacts.find(c => c.id === selected)?.lastAt
+  // On WhatsApp also what the customer did without writing: read it, received it, reacted; or a message Meta refused later.
+  const open = contacts.find(c => c.id === selected)
+  const lastAt = open && (open.channel === 'whatsapp' ? [open.lastAt, open.updatedAt, open.deliveredAt, open.readAt].join('|') : open.lastAt)
   const seen = useRef(lastAt)
   useEffect(() => {
     if (selected && lastAt && seen.current !== lastAt) load(selected)
@@ -254,6 +259,12 @@ export default function InboxView({
   }, [lastAt, selected, load])
 
   const thread = selected ? threads[selected] ?? null : null
+  // A WhatsApp photo just in is still being copied here: the chat is read again until it is, for two minutes.
+  useEffect(() => {
+    if (!thread?.messages.some(m => m.mediaPending && Date.now() - Date.parse(m.at) < 120_000)) return
+    const t = setTimeout(() => load(thread.contact.id), 4000)
+    return () => clearTimeout(t)
+  }, [thread, load])
   // Mark as unread, to answer later: the chat closes (an open chat would read as seen again) and waits with a badge.
   const markLater = (id: string) => {
     startLoading(async () => {
@@ -586,6 +597,12 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const blockedAt = (thread?.contact ?? contact).blockedAt ?? null
   const botOn = now.kind !== 'cs'
   const state = inboxState({ ...contact, unread: 0 })
+  const isWa = contact.channel === 'whatsapp'
+  // WhatsApp past 24 hours: only an approved template goes (a test chat is only recorded, so it is never shut).
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => { if (!isWa) return; const t = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(t) }, [isWa])
+  const waShut = isWa && !contact.isTest && !!thread && (replyWindowOf(lastInAt, clock, 1)?.tone ?? 'shut') === 'shut'
+  const [tplOpen, setTplOpen] = useState(false)
   const ad = adLabel(contact)
   const manager = adsManagerLink(contact.adAccount ?? '', contact.adId ?? '')
   const first = (contact.name || '').trim().split(/\s+/)[0] || 'the customer'
@@ -622,23 +639,45 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     if (editable(file)) setEditing(file)
     else sendFile(file)
   }
-  const sendFile = (file: File | undefined) => {
-    if (!file || sending) return
+  const sendFile = (picked: File | undefined, note = false) => {
+    if (!picked || sending) return
     setError(null)
-    if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
-    const caption = text.trim()
+    if (!isWa && picked.size > FILE_LIMIT) { setError(TOO_BIG); return }
+    const caption = note ? '' : text.trim()
     startSending(async () => {
+      // As the CRM: made into what WhatsApp shows in place before it goes.
+      const fit = isWa ? await fitForWhatsApp(picked) : { ok: true as const, file: picked }
+      if (!fit.ok) { setError(fit.error); return }
+      const file = fit.file
+      if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
       const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'file'
       const path = `chat/${contact.id}/${crypto.randomUUID()}-${name}`
       const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
       if (up.error) { setError('The file could not be uploaded — 25 MB at most.'); return }
       const r = await sendLeadMedia(contact.id, path, file.type || 'application/octet-stream', caption)
       if (!r.ok) { setError(r.reason); return }
-      setText('')
+      if (!note) setText('')
       setEditing(null)
       onSent()
       if (r.data.notSent) setError('Saved but not sent: ' + r.data.notSent)
     })
+  }
+  // A voice note, as the CRM's: the mic starts it, then Cancel or Send (WhatsApp).
+  const [rec, setRec] = useState<number | null>(null)
+  const [recNow, setRecNow] = useState(0)
+  useEffect(() => { if (rec === null) return; const t = window.setInterval(() => setRecNow(Date.now()), 500); return () => { window.clearInterval(t); cancelVoice() } }, [rec])
+  const record = async () => {
+    setError(null)
+    const why = await startVoice()
+    if (why) { setError(why); return }
+    setRecNow(Date.now())
+    setRec(Date.now())
+  }
+  const endRecord = async (go: boolean) => {
+    const file = go ? await stopVoice() : null
+    if (!go) cancelVoice()
+    setRec(null)
+    if (file) sendFile(file, true)
   }
   const askDraft = () => {
     setError(null)
@@ -669,7 +708,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           <span className={s.whoName}>{contact.name || '—'}</span>
           <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
         </div>
-        <RuleChip contact={thread?.contact ?? contact} />
+        {isWa ? null : <RuleChip contact={thread?.contact ?? contact} />}
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
         <div className={s.anchor}>
           <button type="button" className={s.more} title="More" aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
@@ -682,7 +721,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                 <button type="button" role="menuitem" className={s.moreItem} onClick={() => { setMenuOpen(false); onMarkUnread() }}>
                   <LeadIcon name="mail" size={16} className={s.moreIcon} />Mark as unread
                 </button>
-                {canReply ? (
+                {canReply && !isWa ? (
                   <button type="button" role="menuitem" className={s.moreItem} title="The customer's next message runs the reply rules again, as a first message does. Nothing is sent now."
                     onClick={() => {
                       setMenuOpen(false)
@@ -728,7 +767,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
-      <ReplyWindow lastInAt={lastInAt} />
+      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -785,13 +824,14 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                   ) : null}
                 </div>
                 {m.reaction ? <span className={s.reaction} title="The Page's reaction">{m.reaction}</span> : null}
+                {m.theirReaction ? <span className={s.reaction} title="The customer's reaction">{m.theirReaction}</span> : null}
                 {/* Its buttons as the customer sees them: one button each (2026-11-02 — the user: "button能弄成按钮式的吗？"). */}
                 {m.buttons?.length ? <div className={s.buttons}>{m.buttons.map(b => <span key={b} className={s.buttonPill}>{b}</span>)}</div> : null}
                 {m.phoneFound ? <span className={s.found}>Phone found · {formatPhone(m.phoneFound)}</span> : null}
                 {run.last || (out && m.delivery !== 'sent') ? (
                   <span className={s.time}>
                     {timeOf(m.at)}
-                    {out && m.delivery !== 'sent' ? <span className={s.timeWarn}>· {m.delivery === 'recorded' ? 'recorded' : 'not sent'}</span> : null}
+                    {out && m.delivery !== 'sent' ? <span className={s.timeWarn} title={m.error ?? undefined}>· {m.delivery === 'recorded' ? 'recorded' : 'not sent'}</span> : null}
                     <Ticks r={receiptOf(m, thread?.contact ?? contact)} />
                   </span>
                 ) : null}
@@ -852,6 +892,16 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               ))}
             </div>
           ) : null}
+          {waShut ? (
+            <button type="button" className={s.waTpl} onClick={() => setTplOpen(true)}><LeadIcon name="send" size={16} />Send a template</button>
+          ) : rec !== null ? (
+            <div className={s.composer} role="group" aria-label="Recording a voice note">
+              <LeadIcon name="mic" size={18} />
+              <span className={s.recTime}>{recTime(rec, recNow)}</span>
+              <button type="button" className={s.textBtn} onClick={() => void endRecord(false)}>Cancel</button>
+              <button type="button" className={s.send} title="Send the voice note" aria-label="Send the voice note" onClick={() => void endRecord(true)}><LeadIcon name="arrow-up" size={18} /></button>
+            </div>
+          ) : (
           <div className={s.composer}>
             <Popover open={!!(qm && qm.matches.length)} onClose={() => setText(t => t + ' ')} className={`${s.popUp} ${s.quickMenu}`} label="Shortcuts">
               {(qm?.matches ?? []).slice(0, 6).map(r => (
@@ -864,6 +914,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               <button type="button" className={s.tool} title="File" aria-label="File" disabled={sending} onClick={() => filePick.current?.click()}><LeadIcon name="paperclip" size={18} /></button>
               <button type="button" className={s.tool} title="Photo or video" aria-label="Photo or video" disabled={sending} onClick={() => photoPick.current?.click()}><LeadIcon name="image" size={18} /></button>
               <button type="button" className={s.tool} title="Emoji" aria-label="Emoji" disabled={sending} aria-expanded={emojiOpen} onClick={() => setEmojiOpen(o => !o)}><LeadIcon name="smile" size={18} /></button>
+              {isWa ? <button type="button" className={s.tool} title="Voice note" aria-label="Voice note" disabled={sending} onClick={() => void record()}><LeadIcon name="mic" size={18} /></button> : null}
               <input ref={photoPick} type="file" accept="image/*,video/*" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
               <input ref={filePick} type="file" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
             </div>
@@ -890,6 +941,11 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
             ) : null}
             <button type="button" className={s.send} title="Send" aria-label="Send" onClick={send} disabled={sending || (!text.trim() && !attached.length)}><LeadIcon name="arrow-up" size={18} /></button>
           </div>
+          )}
+          {tplOpen ? (
+            <WhatsAppTemplates contactId={contact.id} firstName={first === 'the customer' ? '' : first} onClose={() => setTplOpen(false)}
+              onSent={notSent => { setTplOpen(false); onSent(); setError(notSent ? 'Saved but not sent: ' + notSent : null) }} />
+          ) : null}
         </div>
       ) : null}
     </>
@@ -964,7 +1020,7 @@ function Assignee({ contact, canManage, onChanged }: { contact: LeadContact; can
       <button type="button" className={s.assignee} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={busy} title="Give this chat to a CS">{body}</button>
       <Popover open={open} onClose={() => setOpen(false)} style={{ top: 38, right: 0 }} label="Give this chat to">
         {agents === null && !error ? <div className={s.moreHead}>Loading…</div> : null}
-        <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>
+        {contact.channel === 'whatsapp' ? null : <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>}
         {(agents ?? []).map(a => (
           <MenuItem key={a.id} selected={!contact.aiOn && contact.assignedTo === a.id} disabled={busy} onSelect={() => give(a.id)}>{a.name}</MenuItem>
         ))}
@@ -1140,10 +1196,13 @@ function giIcon(n: string | undefined): LeadIconName {
  * line, the current one glowing; "颜色还是以我们的主色调为主"). A node a day from the customer's last message, the 24-hour one
  * dashed (templates and the AI stop there); the glow is now, its pill the time left.
  */
-function ReplyWindow({ lastInAt }: { lastInAt: string | null }) {
+function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; whatsapp?: boolean }) {
+  const days = whatsapp ? 1 : REPLY_DAYS
+  // Messenger: a node a day. WhatsApp: its one day, a node every six hours.
+  const nodes = whatsapp ? 4 : REPLY_DAYS
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
-  const w = replyWindowOf(lastInAt, now)
+  const w = replyWindowOf(lastInAt, now, days)
   // Keeps its height while the chat loads (2026-12-11 — the user: "点不同的聊天室，会有跳的感觉": the line came in after the
   // messages and pushed them down).
   if (!w || !lastInAt) return <div className={s.window} aria-hidden="true"><div className={s.wTrack} /></div>
@@ -1151,18 +1210,18 @@ function ReplyWindow({ lastInAt }: { lastInAt: string | null }) {
   const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
   const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
-    <div className={s.window} data-tone={w.tone} title={`Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
       <div className={s.wTrack} aria-label={`Reply window: ${w.left}`}>
         <span className={s.wLine} />
         <span className={s.wFill} style={{ width: `${w.pct}%` }} />
-        {Array.from({ length: REPLY_DAYS + 1 }, (_, i) => {
-          const at = (i / REPLY_DAYS) * 100
+        {Array.from({ length: nodes + 1 }, (_, i) => {
+          const at = (i / nodes) * 100
           const past = at <= w.pct ? '' : undefined
           return (
             <span key={i}>
-              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={i === 1 ? '' : undefined} />
+              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={!whatsapp && i === 1 ? '' : undefined} />
               <span className={s.wDate} style={{ left: `${at}%` }} data-past={past}>
-                {i === 0 ? 'Last msg' : i === 1 ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
+                {i === 0 ? 'Last msg' : whatsapp ? `${i * 6}h` : i === 1 ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
               </span>
             </span>
           )
@@ -1175,8 +1234,8 @@ function ReplyWindow({ lastInAt }: { lastInAt: string | null }) {
         ) : null}
       </div>
       <div className={s.wSide}>
-        {w.tone === 'shut' ? <span className={s.wUntil}>Closed — the customer must write first</span> : <span className={s.wUntil}>Reply by {until}</span>}
-        {w.tone !== 'shut' ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
+        {w.tone === 'shut' ? <span className={s.wUntil}>{whatsapp ? 'Closed — send a template' : 'Closed — the customer must write first'}</span> : <span className={s.wUntil}>Reply by {until}</span>}
+        {w.tone !== 'shut' && !whatsapp ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
       </div>
     </div>
   )

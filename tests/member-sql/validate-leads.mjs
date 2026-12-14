@@ -2595,4 +2595,85 @@ await db.exec(`
   await refuses('select public.lead_save_info($1::jsonb)', [JSON.stringify({ cats: before.cats, cards: made.cards.map(c => (c.code === 'xmas' ? { ...c, files: [{ ...pic, path: 'chat/someone/secret.jpg' }] } : c)) })], /ten pictures at most/, 'only a picture added on the page')
 }
 
+// ── WhatsApp, the first version (mig 20261214200000) ──
+{
+  const wa = async () => {
+    for (const f of ['20261214200000_lead_whatsapp', '20261214200100_lead_whatsapp_guards']) await db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  }
+  await wa()
+  await wa() // twice changes nothing
+  await as(CS_USER, ALL)
+  const b = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order) values ('Wa Brand', 'ink', 'pick', 90) returning id`))[0].id
+  const mini = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order) values ('Wa Brand mini', 'ink', 'pick', 91) returning id`))[0].id
+  const NUM = '7001000100010', WABA = '8001000100010'
+  const take = async msgs => (await q('select public.lead_ingest_whatsapp($1::jsonb) r', [JSON.stringify(msgs)]))[0].r
+  const msg = (id, waId, over = {}) => ({ externalId: id, phoneNumberId: NUM, waId, name: 'Wei Ling', kind: 'text', body: 'Hi, sofa?', mediaId: null, mediaMime: null, sentAt: new Date().toISOString(), ad: null, ...over })
+  const of = async waId => (await q(`select * from public.lead_contacts where channel = 'whatsapp' and external_id = $1`, [waId]))[0]
+  const lines = async () => (await q('select public.lead_whatsapp_lines() l'))[0].l
+
+  check((await take([msg('wamid.0', '60123384721')])).ignored, 1, 'a number nobody connected is not Lead View’s')
+  check(await lines(), { numbers: [], accounts: [] }, 'no number yet: everything is the CRM’s')
+  await refuses('select public.lead_connect_whatsapp($1::jsonb)', [JSON.stringify({ externalId: 'x', pageId: WABA, brandId: b })], /Pick a WhatsApp number/, 'a number id is digits')
+  const page = (await q('select public.lead_connect_whatsapp($1::jsonb) i', [JSON.stringify({ externalId: NUM, pageId: WABA, name: '+60 11-0000 0000', brandId: b })]))[0].i
+  await refuses('select public.lead_connect_whatsapp($1::jsonb)', [JSON.stringify({ externalId: NUM, pageId: WABA, brandId: mini })], /connected already/, 'one brand a number')
+  check(await lines(), { numbers: [NUM], accounts: [WABA] }, 'the webhook is told the number and its account')
+  check((await q('select fb_page_id, ig_account_id from public.lead_brands where id = $1', [b]))[0], { fb_page_id: null, ig_account_id: null }, 'the brand’s Page and Instagram are untouched')
+  check((await q(`select count(*)::int n from public.lead_reply_pages where brand_id = $1`, [b]))[0].n, 0, 'no reply rule: a person answers')
+
+  // A rule that would answer everybody else: WhatsApp starts nothing.
+  await q(`insert into public.lead_reply_rules (ad_id, at_when, reply, sort_order, updated_by_name) values ('990011223344', 'any', 'ai', 99, 'x')`)
+  check((await take([msg('wamid.1', '60123384721', { ad: { sourceId: '990011223344', headline: 'Sofa week' } })])).messages, 1, 'taken')
+  const c = await of('60123384721')
+  check([c.phone, c.phone_state, c.phone_typed, c.page_id, c.brand_id, c.source_ad, c.ai_on], ['0123384721', 'confirmed', false, NUM, b, 'Sofa week', false], 'the phone is the WhatsApp number, confirmed; the AI is not started')
+  check((await q(`select count(*)::int n from public.lead_messages where contact_id = $1 and direction = 'out'`, [c.id]))[0].n, 0, 'nothing answers by itself')
+  check((await take([msg('wamid.1', '60123384721')])).ignored, 1, 'Meta’s retry is kept once')
+  await take([msg('wamid.2', '6591234567'), msg('wamid.3', 'MY.1052914074449222'), msg('wamid.4', '60198887777', { ad: { sourceId: '990011223355', headline: 'Chat', account: '2990 Mini@KJ' } })])
+  check([(await of('6591234567')).phone, (await of('MY.1052914074449222')).phone], ['+6591234567', null], 'another country’s whole; a hidden number is not known')
+  check((await of('60198887777')).brand_id, mini, 'mini by the ad account')
+  await refuses('select public.lead_give_to_ai($1, true)', [c.id], /does not answer on WhatsApp/, 'nor by hand')
+
+  // A photo: an id, listed to keep, pending until our copy is there.
+  await take([msg('wamid.5', '60123384721', { kind: 'image', body: null, mediaId: '123456789', mediaMime: 'image/jpeg', replyToMid: 'wamid.1' })])
+  const last = async () => (await q('select public.lead_thread($1) t', [c.id]))[0].t.messages.at(-1)
+  check([(await last()).body, (await last()).mediaPending, (await last()).replyToMid], ['[Photo]', true, 'wamid.1'], 'a photo waits for its copy')
+  check((await q('select public.lead_media_to_keep() k'))[0].k.filter(x => x.mediaId === '123456789').length, 1, 'listed to keep')
+
+  await q('select public.lead_ingest_whatsapp($1::jsonb, $2::jsonb)', ['[]', '{"entry":[]}'])
+  check((await q(`select status, message, channel from public.crm_channel_events order by id desc limit 1`))[0], { status: 'applied', message: 'Lead View', channel: 'whatsapp' }, 'a delivery is logged, a message in it or not')
+
+  // The customer's emoji, on and off (as the CRM's); and a long message kept whole.
+  const react = async e => (await q('select public.lead_ingest_whatsapp_reactions($1::jsonb) n', [JSON.stringify([{ target: 'wamid.react', emoji: e }, { target: 'wamid.nobody', emoji: '👍' }])]))[0].n
+  await q("insert into public.lead_messages (contact_id, direction, sender, body, external_id, delivery) values ($1, 'out', 'cs', 'Open till 9', 'wamid.react', 'sent')", [c.id])
+  const theirs = async () => (await q("select their_reaction r from public.lead_messages where external_id = 'wamid.react'"))[0].r
+  check([await react('❤️'), await theirs()], [1, '❤️'], 'the customer reacts to ours')
+  check([await react(''), await theirs()], [1, null], 'and takes it back')
+  check((await q("update public.lead_messages set body = repeat('a', 4096) where external_id = 'wamid.react' returning length(body) n"))[0].n, 4096, 'words run to 4,096')
+  await q("delete from public.lead_messages where external_id = 'wamid.react'")
+
+  // Sent, read, and refused later.
+  const r1 = (await q('select public.lead_reply($1, $2) i', [c.id, 'Yes!']))[0].i
+  check((await q('select public.lead_reply_target($1) t', [r1]))[0].t.channel, 'whatsapp', 'the reply knows its channel')
+  await q('select public.lead_reply_sent($1, $2, null)', [r1, 'wamid.out1'])
+  const status = async (s, error = null) => (await q('select public.lead_ingest_whatsapp_status($1::jsonb) n', [JSON.stringify([{ externalId: 'wamid.out1', status: s, error }])]))[0].n
+  await status('delivered')
+  check([!!(await of('60123384721')).customer_delivered_at, !!(await of('60123384721')).customer_read_at], [true, false], 'delivered')
+  await status('read')
+  check(!!(await of('60123384721')).customer_read_at, true, 'read')
+  await status('failed', '131026 Undeliverable')
+  check([(await last()).delivery, (await last()).error], ['failed', '131026 Undeliverable'], 'a refusal that comes later is kept with why')
+
+  check((await q('select public.lead_whatsapp_account($1) a', [c.id]))[0].a, { isTest: false, number: NUM, waId: '60123384721', name: 'Wei Ling', account: WABA }, 'what a template needs')
+  check((await q(`select count(*)::int n from public.lead_audience($1, 'all', '{}'::jsonb, now())`, [b]))[0].n, 0, 'a campaign never counts WhatsApp')
+  await q(`select public.lead_set_page($1, '{"paused":true}')`, [page])
+  check([(await take([msg('wamid.9', '60123384721')])).ignored, (await lines()).numbers], [1, [NUM]], 'paused: kept nowhere, and still not the CRM’s')
+  await q('select public.lead_disconnect_page($1)', [page])
+  check((await lines()).numbers, [NUM], 'disconnected with chats: still not the CRM’s')
+  await as(CS_USER, ['leads.view'])
+  await refuses('select public.lead_connect_whatsapp($1::jsonb)', ['{}'], /Lead View · Manage/, 'connecting needs Manage')
+  await refuses('select public.lead_whatsapp_account($1)', [c.id], /Lead View · Create/, 'the account needs Create')
+  for (const [fn, who] of [['lead_whatsapp_lines()', false], ['lead_ingest_whatsapp(jsonb, jsonb)', false], ['lead_ingest_whatsapp_status(jsonb)', false], ['lead_connect_whatsapp(jsonb)', true], ['lead_whatsapp_account(uuid)', true]])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+  await as(CS_USER, ALL)
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

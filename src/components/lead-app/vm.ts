@@ -2,6 +2,7 @@
 // renderVals): what each screen shows, worked out from Lead View's own data and rules (lib/leads). Pure, tested in
 // vm.test.ts; the screens only draw.
 
+import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
@@ -217,7 +218,7 @@ export function stripOf(c: LeadContact, brand: string, canEdit: boolean): StripV
 
 /** The chat head's second line: "2990s · Raya sofa promo · Messenger". */
 export function chatSub(c: LeadContact, brand: string): string {
-  return [brand, adLabel(c) || 'Organic', c.channel === 'instagram' ? 'Instagram' : 'Messenger'].join(' · ')
+  return [brand, adLabel(c) || 'Organic', CHANNEL_LABEL[c.channel]].join(' · ')
 }
 
 /** Who sent an automatic reply, before its time: "Sent by Welcome ·". Customer Service's own replies say nothing. */
@@ -250,6 +251,7 @@ export interface BubbleVM {
   buttons: string[]
   quote: { who: string; text: string } | null
   reaction: string | null
+  theirReaction?: string | null
   receipt: Receipt | null
   /** Being sent (shown at once, before the server answers). */
   pending: boolean
@@ -291,6 +293,7 @@ export function wallOf(messages: LeadMessage[], contact: LeadContact | null, now
       buttons: m.buttons?.filter(Boolean) ?? [],
       quote: m.replyToMid ? { who: quoted ? (quoted.direction === 'in' ? 'Customer' : 'You') : 'A message', text: quoted ? previewText(quoted.body) : '' } : null,
       reaction: m.reaction ?? null,
+      ...(m.theirReaction ? { theirReaction: m.theirReaction } : {}),
       receipt: receiptOf(m, contact),
       pending: false,
     })
