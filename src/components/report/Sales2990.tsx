@@ -65,14 +65,21 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
   const max = Math.max(1, ...v.bars.map((b) => b[fig]))
   const every = Math.ceil(v.bars.length / 7) // seven dates and, above many thin bars, no figures: they would touch on a phone
 
+  // A showroom's days whose orders have not come: say so, not a screen of zeros.
+  const none = !!only && data.missing > 0 && v.orders === 0
+
   return (<>
     {only ? (
       <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
         <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{only.name}’s own orders in the ERP. The cards above count the Google Sheet’s.</span>
+        <span style={css(NOTE)}>{only.name}’s own orders in the ERP, the ERP sales card above. The other cards count the Google Sheet’s.</span>
       </div>
     ) : null}
-    {data.missing > 0 ? (
+    {none ? (
+      <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
+        <b>No {only?.name} orders of these days are in from the ERP yet.</b> {int(data.missing)} earlier 2990 orders come in when the ERP sends them again.
+      </div>
+    ) : data.missing > 0 ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>{int(data.missing)} earlier orders are not in these figures yet.</b> They come in when the ERP sends them again.
       </div>
@@ -97,6 +104,7 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       </div>
     )}
 
+    {none ? null : <>
     <section style={css('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;')}>
       {kpis.map((k) => (
         <div key={k.l} title={k.h} style={css('background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:8px;')}>
@@ -158,5 +166,6 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       {venue === 'all' || venue === 'fairs' ? <div style={css(CARD)}><Head title="Where it was sold" /><Bars money rows={v.venueRows} empty="No orders in this period." /></div> : null}
       {v.staff.length ? <div style={css(CARD)}><Head title="Salespeople" /><Bars money rows={v.staff} empty="" /></div> : null}
     </section>
+    </>}
   </>)
 }

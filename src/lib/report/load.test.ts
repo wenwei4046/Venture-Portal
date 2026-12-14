@@ -142,6 +142,16 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect(at('purchase').trend.find((t) => t.label === '7 Dec')).toMatchObject({ n: 0, w: '100%', h: '88%' })
     expect(won(at('inquiry'))).toEqual(['10 Dec 1 won'])
   })
+  it('ERP sales: this showroom\'s own, a dash while its orders have not come', () => {
+    const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: null, total, lines: [] })
+    const at = (missing: number, cTo = '2026-12-10') => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
+      erp: { missing, lastAt: null, orders: [o('1', '2026-12-08', 3000), o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
+    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: cTo === '2026-12-10' ? '2026-12-08' : '2026-12-01', cTo }, V).kpis.find((k) => k.key === 'erp')
+    expect(at(0)).toMatchObject({ value: 'RM 4,000', delta: '▲ 100% vs prev.' })
+    expect(at(5)).toMatchObject({ value: 'RM 4,000', delta: 'not all orders in yet' })
+    expect(at(5, '2026-12-05')).toMatchObject({ value: '—', delta: 'orders not in yet' })
+    expect(buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ' }, V).kpis.some((k) => k.key === 'erp')).toBe(false)
+  })
   it('beyond 14 weeks: months', () => {
     const m = view('custom', '2026-06-01', '2026-12-10')
     expect(m.trendTitle).toBe('Leads per month')

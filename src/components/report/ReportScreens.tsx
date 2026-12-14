@@ -122,9 +122,9 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
   {V.showKpis ? (<>
     <section style={css(`display:grid;grid-template-columns:${V.kpiGrid};gap:12px;`)}>
       {V.kpis.map((k, i_k) => (<Fragment key={i_k}>
-        <div title={k.help} style={css("background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:8px;")}>
+        <div title={k.help} style={css("background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;container-type:inline-size;display:flex;flex-direction:column;gap:8px;")}>
           <div style={css("font-size:12px;color:var(--color-neutral-700);font-weight:600;")}>{k.label}</div>
-          <div style={css("font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:28px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;")}>{k.value}</div>
+          <div style={css("font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:min(28px,16.6cqi);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;")}>{k.value}</div>
           <div style={css(`font-size:12px;font-weight:600;color:${k.dc};`)}>{k.delta}</div>
         </div>
       </Fragment>))}

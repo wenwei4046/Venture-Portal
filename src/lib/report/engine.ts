@@ -20,6 +20,7 @@ import {
   type ScreenId,
   type StatusId,
 } from './model'
+import { venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -323,6 +324,25 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     return { key: k, label, value: f(c), delta, dc, help: work[k] ? help + '\n\n' + work[k] : help }
   })
   const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
+  // What the ERP has for this showroom, beside the sheet's Total sales (2026-12-14, the owner: "把销售总金额放在数据位").
+  const room = isShow && D.erp ? venueKey(BRX_m[bSel].name) : ''
+  if (room && D.erp && D.erp.orders.some((o) => venueKey(o.venue) === room)) {
+    const on = (a: number, b: number) => {
+      const from = isoDay(todayMs - b * DAY), to = isoDay(todayMs - a * DAY)
+      const L = D.erp!.orders.filter((o) => venueKey(o.venue) === room && o.day >= from && o.day <= to)
+      return { n: L.length, rm: L.reduce((t, o) => t + o.total, 0) }
+    }
+    const c = on(lo, hi), p = on(plo, phi), part = D.erp.missing > 0
+    const ch = p.rm ? ((c.rm - p.rm) / p.rm) * 100 : 0
+    const moved = !part && Math.abs(ch) >= 0.05
+    kpis.push({
+      key: 'erp', label: 'ERP sales', value: part && !c.n ? '—' : rm(c.rm),
+      delta: part ? (c.n ? 'not all orders in yet' : 'orders not in yet') : moved ? (ch > 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(0) + '%' + vsTxt : 'No change',
+      dc: moved ? (ch > 0 ? GOOD : BAD) : MUTE,
+      help: 'The total of this showroom’s orders in the ERP\n\n' + rmW(c.rm) + ' from ' + int(c.n) + ' orders' + (part ? '. ' + int(D.erp.missing) + ' earlier 2990 orders come in when the ERP sends them again' : ''),
+    })
+    kpiCsv.push(['ERP sales', String(c.rm), String(p.rm)])
+  }
 
   // The trend over the period chosen (2026-12-10 — the owner: "时间线应该是我选取的时间的数据图才对"): days for two
   // weeks or less, Monday–Sunday weeks up to 14 weeks, months beyond; a bucket the period cuts is counted from its first
