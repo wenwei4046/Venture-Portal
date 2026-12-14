@@ -5,12 +5,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { flash } from '@/components/hrv/toast'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
-import { connectPage, disconnectPage, fetchAdNames, listManagedPages, nameAd, saveLeadBrand, saveOutlets, sendTestEnquiry, setAdOutlet, setPage, saveTeamMember, removeTeamMember } from '@/lib/leads/actions'
+import { connectPage, connectWhatsApp, listWhatsAppNumbers, disconnectPage, fetchAdNames, listManagedPages, nameAd, saveLeadBrand, saveOutlets, sendTestEnquiry, setAdOutlet, setPage, saveTeamMember, removeTeamMember } from '@/lib/leads/actions'
 import { outletName, outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
 import { adsManagerLink, type LeadAd } from '@/lib/leads/ads'
 import { STATE_LABEL, adSlots, connectable, replyLabel, followersLabel, pageName, pageState, type LeadPage, type ManagedPage, type PageChannel } from '@/lib/leads/pages'
 import type { ReplyRules } from '@/lib/leads/template'
 import type { LeadBrand } from '@/lib/leads/types'
+import type { WaLine } from '@/lib/leads/whatsapp-server'
 import { ROLES, defaultsFor, initialsOf, pickRows, shortDay, stopped, subLine, type DirectoryPerson, type StaffDirectory, type TeamMember, type TeamRole } from '@/lib/leads/team'
 import Modal from './ui/Modal'
 import s from './settings.module.css'
@@ -25,7 +26,7 @@ import s from './settings.module.css'
  */
 
 type View = 'pages' | 'brands' | 'ads' | 'team' | 'test'
-const CH_SUB: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram' }
+const CH_SUB: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 
 export default function SettingsView({ brands, pages, ready, managed, rules, templates, ads, canManage, canTest, team, directory = null, outlets = [], outletsReady = false }: {
   brands: LeadBrand[]
@@ -196,7 +197,7 @@ export default function SettingsView({ brands, pages, ready, managed, rules, tem
 function Tile({ ch, size }: { ch: PageChannel; size?: 30 | 40 }) {
   return (
     <span className={s.tile} data-ch={ch} data-size={size} aria-hidden="true">
-      <LeadIcon name={ch === 'instagram' ? 'instagram' : 'facebook'} size={16} />
+      <LeadIcon name={ch === 'instagram' ? 'instagram' : ch === 'whatsapp' ? 'message-circle' : 'facebook'} size={16} />
     </span>
   )
 }
@@ -234,7 +235,7 @@ function PageDetail({ page, brands, managed, rules, templates, canEdit, error, r
         <Tile ch={page.channel} size={40} />
         <div className={s.dTitles}>
           <span className={s.dName}>{pageName(page, managed)}</span>
-          <span className={s.dSub}>{page.channel === 'instagram' ? 'Instagram' : 'Facebook Page · Messenger'}</span>
+          <span className={s.dSub}>{page.channel === 'instagram' ? 'Instagram' : page.channel === 'whatsapp' ? 'WhatsApp' : 'Facebook Page · Messenger'}</span>
         </div>
         <button type="button" className={s.pill} data-st={st} title="Pause / resume" disabled={!canEdit || st === 'reconnect'}
           onClick={() => run(() => setPage(page.id, { paused: !page.paused }))}>{STATE_LABEL[st]}</button>
@@ -258,17 +259,18 @@ function PageDetail({ page, brands, managed, rules, templates, canEdit, error, r
       <div className={s.sect}>
         <div className={s.sectHead}>
           <span className={s.sectKicker}>REPLIES</span>
-          <Link className={s.link} href="/leads/rules">Reply rules<LeadIcon name="arrow-up-right" size={12} /></Link>
+          {page.channel === 'whatsapp' ? null : <Link className={s.link} href="/leads/rules">Reply rules<LeadIcon name="arrow-up-right" size={12} /></Link>}
         </div>
         <div className={s.kv}>
-          <div className={s.kvRow}><span>Working hours</span><span>{replyLabel(row?.work, templates)}</span></div>
-          <div className={s.kvRow}><span>After hours</span><span>{replyLabel(row?.after, templates)}</span></div>
+          <div className={s.kvRow}><span>Working hours</span><span>{page.channel === 'whatsapp' ? 'Customer Service' : replyLabel(row?.work, templates)}</span></div>
+          <div className={s.kvRow}><span>After hours</span><span>{page.channel === 'whatsapp' ? 'Customer Service' : replyLabel(row?.after, templates)}</span></div>
         </div>
       </div>
       <div className={s.sect}>
         <span className={s.sectKicker}>DETAILS</span>
         <div className={s.kv}>
-          <div className={s.kvRow}><span>{page.channel === 'instagram' ? 'Account ID' : 'Page ID'}</span><span>{page.externalId}</span></div>
+          <div className={s.kvRow}><span>{page.channel === 'instagram' ? 'Account ID' : page.channel === 'whatsapp' ? 'Phone number ID' : 'Page ID'}</span><span>{page.externalId}</span></div>
+          {page.channel === 'whatsapp' ? <div className={s.kvRow}><span>WhatsApp Business Account</span><span>{page.pageId}</span></div> : null}
           <div className={s.kvRow}><span>Connected by</span><span>{connected}</span></div>
           <div className={s.kvRow}><span>Access</span><span>{st === 'reconnect' ? 'Expired' : managed ? 'Through the system user' : 'Not checked'}</span></div>
         </div>
@@ -279,7 +281,7 @@ function PageDetail({ page, brands, managed, rules, templates, canEdit, error, r
           <span>Disconnect this page? New messages will stop coming in. Past chats stay in the Inbox.</span>
           <div className={s.askRow}>
             <button type="button" className={s.askNo} onClick={() => setAsking(false)}>Cancel</button>
-            <button type="button" className={s.askYes} onClick={() => run(() => disconnectPage(page.id), () => { setAsking(false); onGone() })}>Disconnect</button>
+            <button type="button" className={s.askYes} onClick={() => run(() => disconnectPage(page.id, page.channel), () => { setAsking(false); onGone() })}>Disconnect</button>
           </div>
         </div>
       ) : (
@@ -402,16 +404,39 @@ function ConnectWindow({ brands, pages, onClose, onDone }: {
   const [reply, setReply] = useState<'cs' | 'ai'>('cs')
   const [busy, start] = useTransition()
   const [error, setError] = useState('')
+  // WhatsApp: Meta lists a system user no WhatsApp accounts, so the account's ID is typed and its numbers asked for.
+  const isWa = channel === 'whatsapp'
+  const [waba, setWaba] = useState('')
+  const [lines, setLines] = useState<WaLine[] | null>(null)
+  const findLines = () => start(async () => {
+    setError('')
+    setLines(null)
+    setPick(null)
+    const r = await listWhatsAppNumbers(waba)
+    if (r.ok) setLines(r.data)
+    else setError(r.reason)
+  })
+  const line = lines?.find(l => l.id === pick)
   useEffect(() => {
     let live = true
     listManagedPages().then(r => { if (!live) return; if (r.ok) setList(r.data); else setListErr(r.reason) })
     return () => { live = false }
   }, [])
-  const rows = useMemo(() => (list ? connectable(list, channel, pages) : []), [list, channel, pages])
+  const rows = useMemo(() => (list && channel !== 'whatsapp' ? connectable(list, channel, pages) : []), [list, channel, pages])
   const row = rows.find(r => r.externalId === pick && !r.connected)
   const isNew = brand === '__new'
-  const ok = !!row && (isNew ? !!newName.trim() : !!brand)
+  const ok = isWa ? !!line && !!brand && !isNew : !!row && (isNew ? !!newName.trim() : !!brand)
   const connect = () => {
+    if (isWa) {
+      if (!ok || !line) return
+      start(async () => {
+        setError('')
+        const r = await connectWhatsApp({ account: waba, numberId: line.id, brandId: brand })
+        if (!r.ok) { setError(r.reason); return }
+        onDone(r.data, line.phone)
+      })
+      return
+    }
     if (!ok || !row) return
     start(async () => {
       setError('')
@@ -426,11 +451,35 @@ function ConnectWindow({ brands, pages, onClose, onDone }: {
       <div className={s.sect}>
         <span className={s.cnLabel}>PLATFORM</span>
         <div className={s.chips}>
-          {(['messenger', 'instagram'] as const).map(c => (
-            <button key={c} type="button" className={s.chip} aria-pressed={channel === c} onClick={() => { setChannel(c); setPick(null) }}>{c === 'messenger' ? 'Facebook' : 'Instagram'}</button>
+          {(['messenger', 'instagram', 'whatsapp'] as const).map(c => (
+            <button key={c} type="button" className={s.chip} aria-pressed={channel === c} onClick={() => { setChannel(c); setPick(null); setError(''); if (brand === '__new') setBrand('') }}>{c === 'messenger' ? 'Facebook' : CH_SUB[c]}</button>
           ))}
         </div>
       </div>
+      {isWa ? (
+        <div className={s.sect}>
+          <span className={s.cnLabel}>WHATSAPP BUSINESS ACCOUNT ID *</span>
+          <form className={s.waAsk} onSubmit={e => { e.preventDefault(); if (waba.trim() && !busy) findLines() }}>
+            <input className={s.cnInput} value={waba} onChange={e => { setWaba(e.target.value); setLines(null); setPick(null) }} inputMode="numeric" placeholder="e.g. 102290129340398" maxLength={30} aria-label="WhatsApp Business Account ID" />
+            <button type="submit" className={s.cancel} disabled={!waba.trim() || busy}>{busy && !lines ? 'Asking Meta…' : 'Find numbers'}</button>
+          </form>
+          {lines && !lines.length ? <span className={s.hint}>This account has no phone number yet.</span> : null}
+          {lines?.length ? (
+            <div className={s.cnList} role="radiogroup" aria-label="Number">
+              {lines.map(l => {
+                const taken = pages.some(p => p.channel === 'whatsapp' && p.externalId === l.id)
+                return (
+                  <button key={l.id} type="button" role="radio" className={s.cnRow} aria-checked={pick === l.id} disabled={taken} onClick={() => setPick(l.id)}>
+                    <span className={s.radio} aria-hidden="true" />
+                    <span className={s.cnName}>{l.phone}{l.name ? ` · ${l.name}` : ''}</span>
+                    <span className={s.cnMeta}>{taken ? 'Connected' : l.registered ? '' : 'Not registered yet'}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <div className={s.sect}>
         <span className={s.cnLabel}>PAGE *</span>
         {listErr ? <span className={s.error} role="alert">{listErr}</span> : !list ? <span className={s.hint}>Asking Meta for the system user’s pages…</span> : !rows.length ? (
@@ -447,21 +496,22 @@ function ConnectWindow({ brands, pages, onClose, onDone }: {
           </div>
         )}
       </div>
+      )}
       <div className={s.sect}>
         <span className={s.cnLabel}>BRAND *</span>
         <div className={s.chips}>
           {brands.map(b => <button key={b.id} type="button" className={s.chip} aria-pressed={brand === b.id} onClick={() => setBrand(b.id)}>{b.name}</button>)}
-          <button type="button" className={s.chip} aria-pressed={isNew} onClick={() => setBrand('__new')}>+ New brand</button>
+          {isWa ? null : <button type="button" className={s.chip} aria-pressed={isNew} onClick={() => setBrand('__new')}>+ New brand</button>}
         </div>
         {isNew ? <input className={s.cnInput} value={newName} onChange={e => setNewName(e.target.value)} placeholder="New brand name" maxLength={40} autoFocus aria-label="New brand name" /> : null}
       </div>
-      <div className={s.sect}>
+      {isWa ? null : <div className={s.sect}>
         <span className={s.cnLabel}>FIRST REPLY</span>
         <div className={s.chips}>
           <button type="button" className={s.chip} aria-pressed={reply === 'cs'} onClick={() => setReply('cs')}>A person</button>
           <button type="button" className={s.chip} aria-pressed={reply === 'ai'} onClick={() => setReply('ai')}>AI Agent</button>
         </div>
-      </div>
+      </div>}
       {error ? <span className={s.error} role="alert">{error}</span> : null}
     </Modal>
   )

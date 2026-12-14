@@ -3,7 +3,7 @@
 
 import { adLabel } from './ads'
 import type { LeadFlow } from './flow'
-import type { LeadBrand, LeadContact } from './types'
+import type { LeadChannel, LeadBrand, LeadContact } from './types'
 
 export interface Tally {
   conversations: number
@@ -195,7 +195,7 @@ export function funnelOf(rows: LeadContact[]): Array<{ label: string; n: number;
   })
 }
 
-export interface AdRow { key: string; name: string; brandId: string; channel: 'messenger' | 'instagram'; organic: boolean; chats: number; phones: number; came: number; bought: number }
+export interface AdRow { key: string; name: string; brandId: string; channel: LeadChannel; organic: boolean; chats: number; phones: number; came: number; bought: number }
 
 /** By ad: one row per ad, and one "Organic · <brand>" row per brand for the chats no ad brought. */
 export function adRowsOf(rows: LeadContact[], brands: Pick<LeadBrand, 'id' | 'name'>[]): AdRow[] {
@@ -205,7 +205,7 @@ export function adRowsOf(rows: LeadContact[], brands: Pick<LeadBrand, 'id' | 'na
     const key = organic ? `organic:${c.brandId}` : c.adId || c.sourceAd
     let r = out.get(key)
     if (!r) {
-      r = { key, organic, brandId: c.brandId, channel: c.channel === 'instagram' ? 'instagram' : 'messenger', chats: 0, phones: 0, came: 0, bought: 0,
+      r = { key, organic, brandId: c.brandId, channel: c.channel, chats: 0, phones: 0, came: 0, bought: 0,
         name: organic ? `Organic · ${brands.find(b => b.id === c.brandId)?.name ?? '—'}` : adLabel(c) }
       out.set(key, r)
     }

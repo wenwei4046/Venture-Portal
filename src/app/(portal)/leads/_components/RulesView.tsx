@@ -25,7 +25,7 @@ import s from './rules.module.css'
 
 type Sel = { kind: 'page'; brandId: string; channel: PageChannel } | { kind: 'ad'; adId: string }
 type Pick = { key: string; follow: boolean; x: number; y: number; outlet?: boolean }
-const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram' }
+const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${seq++}`
 

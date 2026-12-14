@@ -7920,6 +7920,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
      Instagram's pink, used for nothing else. */
   --lv-messenger: 10 124 255;
   --lv-instagram: 193 53 132;
+  --lv-whatsapp: 31 145 78;
   /* Profile's punch card (part ②): the line on the dark card — README › Design tokens' "on-dark sub". */
   --lv-dark-sub: 233 220 208;
 }

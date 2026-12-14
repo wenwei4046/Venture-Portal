@@ -1,5 +1,6 @@
 'use client'
 
+import { CHANNEL_SHORT } from '@/lib/leads/channel'
 import { useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { INSIGHT_RANGES, adRowsOf, byReplyOf, dropOf, funnelOf, funnelPeople, rate, trendLabel, trendOf, type AdRow, type InsightMore, type InsightRange } from '@/lib/leads/insight'
@@ -263,7 +264,7 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
                     {(() => { const st = states.get(a.key); return (
                       <span className={s.stDot} data-st={st?.status ?? 'none'} data-est={st?.estimated ? '' : undefined}
                         title={st ? `${AD_STATUS_LABEL[st.status]}${st.estimated ? ` (estimated — ${st.status === 'running' ? 'a chat came in the last 7 days' : 'no chat in the last 7 days'})` : ' · Ads Manager'}` : 'Organic'} />) })()}
-                    <span>{a.channel === 'instagram' ? 'IG' : 'FB'}</span><span>{a.name}</span>
+                    <span>{CHANNEL_SHORT[a.channel]}</span><span>{a.name}</span>
                   </span>
                   <span className={s.adBrand}>{brandName(a.brandId)}</span>
                   <span className={s.r}>{fmt(a.chats)}</span><span className={s.r}>{fmt(a.phones)}</span>
