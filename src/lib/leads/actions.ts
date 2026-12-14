@@ -274,7 +274,8 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
   const mime = m.mediaMime || 'application/octet-stream'
   const path = `chat/${toContactId}/${crypto.randomUUID()}-${forwardName(m)}`
   if (m.mediaPath) {
-    if (!/^chat\/[0-9a-f-]{36}\/[^/]{1,200}$/.test(m.mediaPath)) return { ok: false, reason: 'That file cannot be forwarded.' }
+    // A chat's file, or a General info card's picture (chat/tpl/…, mig 20261214120000).
+    if (!/^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(m.mediaPath)) return { ok: false, reason: 'That file cannot be forwarded.' }
     const copied = await supabase.storage.from('lead-media').copy(m.mediaPath, path)
     if (copied.error) return { ok: false, reason: 'The file could not be copied to that conversation.' }
   } else {
@@ -300,7 +301,7 @@ export async function forwardMessage(toContactId: string, m: { body: string; med
 
 /** Short-lived links (an hour) to the photos and files sent in a conversation, by their paths. */
 export async function leadMediaLinks(paths: string[]): Promise<LeadOutcome<Record<string, string>>> {
-  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules'], 'leads', 'view')
+  await requireActionOn(['/leads', '/leads/flows', '/leads/library', '/leads/rules', '/leads/info'], 'leads', 'view')
   // A chat's files, and a template's (chat/tpl/<uuid>/<name>, mig 20261102120000).
   const wanted = [...new Set(paths)].filter(p => /^chat\/(tpl\/)?[0-9a-f-]{36}\/[^/]{1,200}$/.test(p)).slice(0, 100)
   if (!wanted.length) return { ok: true, data: {} }
