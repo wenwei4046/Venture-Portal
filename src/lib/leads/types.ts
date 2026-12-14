@@ -150,6 +150,8 @@ export interface LeadMessage {
   mid?: string | null
   replyToMid?: string | null
   reaction?: string | null
+  /** The customer's emoji on it (WhatsApp, mig 20261214200000). */
+  theirReaction?: string | null
 }
 
 export interface LeadEvent {

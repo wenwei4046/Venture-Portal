@@ -79,6 +79,7 @@ message-circle
 message-square
 message-square-quote
 messages-square
+mic
 minus
 monitor
 moon

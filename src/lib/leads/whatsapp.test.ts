@@ -55,6 +55,7 @@ describe('what a file goes as', () => {
     expect(waMediaKind('video/mp4', 1000)).toBe('video')
     expect(waMediaKind('audio/mp4;codecs=mp4a.40.2', 1000)).toBe('audio')
     expect(waMediaKind('audio/webm', 1000)).toBe('document')
+    expect(waMediaKind('video/quicktime', 1000)).toBe('video')
   })
 })
 
@@ -95,7 +96,44 @@ describe('sending', () => {
   })
 })
 
+describe('files as the CRM sends them', () => {
+  const to = { number: LEAD, waId: '60123384721', lastInAt: '2026-12-15T03:00:00Z', caption: '' }
+  const meta = (refuse: (type: string) => boolean) => {
+    const sent: Array<{ type: string; voice?: boolean }> = [], uploads: Array<{ type: string }> = []
+    const f = async (url: unknown, init?: RequestInit) => {
+      if (String(url).endsWith('/media')) {
+        const file = (init!.body as FormData).get('file') as File
+        uploads.push({ type: file.type })
+        return new Response(JSON.stringify({ id: '555555' }), { status: 200 })
+      }
+      const m = JSON.parse(String(init!.body))
+      sent.push({ type: m.type, ...(m.audio?.voice ? { voice: true } : {}) })
+      return refuse(m.type) ? new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }) : new Response(JSON.stringify({ messages: [{ id: 'wamid.x' }] }), { status: 200 })
+    }
+    return { sent, uploads, f: f as never }
+  }
+  it('a recording is a voice message', async () => {
+    const m = meta(() => false)
+    expect(await deliverWhatsAppFile(to, new Blob(['x']), 'v.ogg', 'audio/ogg', 'tok', now, m.f)).toEqual({ mid: 'wamid.x' })
+    expect(m.sent).toEqual([{ type: 'audio', voice: true }])
+    expect(m.uploads[0].type).toBe('audio/ogg; codecs=opus')
+  })
+  it('an iPhone video goes as MP4; refused, as a document', async () => {
+    const m = meta(t => t === 'video')
+    expect(await deliverWhatsAppFile(to, new Blob(['x']), 'a.mov', 'video/quicktime', 'tok', now, m.f)).toEqual({ mid: 'wamid.x' })
+    expect(m.sent.map(x => x.type)).toEqual(['video', 'document'])
+    expect(m.uploads.map(u => u.type)).toEqual(['video/mp4', 'video/quicktime'])
+  })
+})
+
 describe('taking a delivery', () => {
+  it('hands on the customer’s reactions, never as a message', async () => {
+    const ok = client(() => ({ data: { messages: 0 }, error: null }))
+    const body = { entry: [{ id: LEAD_WABA, changes: [change(LEAD, { messages: [{ id: 'r', from: '60123384721', type: 'reaction', reaction: { message_id: 'wamid.ours', emoji: '❤️' } }] })] }] }
+    expect(await takeLeadWhatsApp(ok.db, body, 'tok', () => undefined)).toEqual({ ok: true, messages: 0 })
+    expect(ok.rpc.mock.calls[0][1]).toMatchObject({ p_messages: [] })
+    expect(ok.rpc.mock.calls[1]).toEqual(['lead_ingest_whatsapp_reactions', { p_reactions: [{ target: 'wamid.ours', emoji: '❤️' }] }])
+  })
   const client = (answer: (fn: string) => { data: unknown; error: { message: string; code?: string } | null }) => {
     const rpc = vi.fn(async (fn: string, _args?: unknown) => answer(fn))
     return { rpc, db: { rpc } as unknown as SupabaseClient }

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { leadMediaLinks, saveReplyRules, setAdOutlet } from '@/lib/leads/actions'
 import type { LeadAd } from '@/lib/leads/ads'
-import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuleLogLine, type Slot } from '@/lib/leads/pages'
+import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuledChannel, type RuleLogLine, type Slot } from '@/lib/leads/pages'
 import { extOf, isImage } from '@/lib/leads/template-map'
 import { branchCounts, outletName, outletsFor, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
@@ -33,7 +33,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   rules: ReplyRules
   ready: boolean
   /** routeRows: each brand's receiving channels. */
-  rows: Array<{ brandId: string; brand: string; channels: PageChannel[] }>
+  rows: Array<{ brandId: string; brand: string; channels: RuledChannel[] }>
   ads: LeadAd[]
   brands: Array<{ id: string; name: string }>
   templates: ReplyTemplate[]
@@ -84,7 +84,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
       router.refresh()
     })
   }
-  const setPageReply = (brandId: string, channel: PageChannel, w: 'work' | 'after', v: string) => {
+  const setPageReply = (brandId: string, channel: RuledChannel, w: 'work' | 'after', v: string) => {
     const has = d.pages.some(p => p.brandId === brandId && p.channel === channel)
     const pages = has
       ? d.pages.map(p => (p.brandId === brandId && p.channel === channel ? { ...p, [w]: v } : p))
@@ -114,7 +114,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const [newRule, setNewRule] = useState<{ ad: string; w: Slot; a: Slot }>({ ad: '', w: 'cs', a: templates[0]?.id ?? 'cs' })
   const current = (key: string): Slot => {
     const [t, ...rest] = key.split('|')
-    if (t === 'page') return pageReply(rest[0], rest[1] as PageChannel, rest[2] as 'work' | 'after')
+    if (t === 'page') return pageReply(rest[0], rest[1] as RuledChannel, rest[2] as 'work' | 'after')
     if (t === 'new') return rest[0] === 'w' ? newRule.w : newRule.a
     const slots = adSlots(d.ads, rest[0])
     return rest[1] === 'w' ? slots.w : slots.a
@@ -122,7 +122,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const choose = (key: string, v: Slot) => {
     setPick(null)
     const [t, ...rest] = key.split('|')
-    if (t === 'page') return setPageReply(rest[0], rest[1] as PageChannel, rest[2] as 'work' | 'after', v as string)
+    if (t === 'page') return setPageReply(rest[0], rest[1] as RuledChannel, rest[2] as 'work' | 'after', v as string)
     if (t === 'new') return setNewRule(n => ({ ...n, [rest[0]]: v }))
     const slots = adSlots(d.ads, rest[0])
     setAd(rest[0], rest[1] === 'w' ? v : slots.w, rest[1] === 'a' ? v : slots.a)

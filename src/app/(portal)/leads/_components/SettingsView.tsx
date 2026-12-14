@@ -8,7 +8,7 @@ import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { connectPage, connectWhatsApp, listWhatsAppNumbers, disconnectPage, fetchAdNames, listManagedPages, nameAd, saveLeadBrand, saveOutlets, sendTestEnquiry, setAdOutlet, setPage, saveTeamMember, removeTeamMember } from '@/lib/leads/actions'
 import { outletName, outletsFor, type LeadOutlet } from '@/lib/leads/outlets'
 import { adsManagerLink, type LeadAd } from '@/lib/leads/ads'
-import { STATE_LABEL, adSlots, connectable, replyLabel, followersLabel, pageName, pageState, type LeadPage, type ManagedPage, type PageChannel } from '@/lib/leads/pages'
+import { STATE_LABEL, adSlots, connectable, replyLabel, followersLabel, pageName, pageState, type LeadPage, type ManagedPage, type PageChannel, type RuledChannel } from '@/lib/leads/pages'
 import type { ReplyRules } from '@/lib/leads/template'
 import type { LeadBrand } from '@/lib/leads/types'
 import type { WaLine } from '@/lib/leads/whatsapp-server'
@@ -714,7 +714,7 @@ function AdDetail({ ad, brand, canManage, outlets, rules, templates, fetch }: {
 
 /** Kept (the user's point 2): a customer's message as if it came from Meta, marked TEST. */
 function TestSection({ brands, canTest }: { brands: LeadBrand[]; canTest: boolean }) {
-  const [form, setForm] = useState({ brand: brands[0]?.id ?? '', channel: 'messenger' as PageChannel, name: 'Test customer 01', ad: '', adId: '', body: 'Hi, is this sofa in stock?' })
+  const [form, setForm] = useState({ brand: brands[0]?.id ?? '', channel: 'messenger' as RuledChannel, name: 'Test customer 01', ad: '', adId: '', body: 'Hi, is this sofa in stock?' })
   const [busy, start] = useTransition()
   const [error, setError] = useState('')
   const [sent, setSent] = useState<string | null>(null)
@@ -733,7 +733,7 @@ function TestSection({ brands, canTest }: { brands: LeadBrand[]; canTest: boolea
         </div>
         <div className={s.pair}>
           <label className={s.field}>Brand<select value={form.brand} onChange={e => setForm({ ...form, brand: e.target.value })}>{brands.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-          <label className={s.field}>Channel<select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value as PageChannel })}><option value="messenger">Messenger</option><option value="instagram">Instagram</option></select></label>
+          <label className={s.field}>Channel<select value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value as RuledChannel })}><option value="messenger">Messenger</option><option value="instagram">Instagram</option></select></label>
           <label className={s.field}>Customer name<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} maxLength={80} /></label>
           <label className={s.field}>From the ad<input value={form.ad} onChange={e => setForm({ ...form, ad: e.target.value })} maxLength={120} placeholder="Empty = organic" /></label>
         </div>

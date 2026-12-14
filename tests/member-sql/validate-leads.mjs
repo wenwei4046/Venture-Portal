@@ -2641,6 +2641,15 @@ await db.exec(`
   await q('select public.lead_ingest_whatsapp($1::jsonb, $2::jsonb)', ['[]', '{"entry":[]}'])
   check((await q(`select status, message, channel from public.crm_channel_events order by id desc limit 1`))[0], { status: 'applied', message: 'Lead View', channel: 'whatsapp' }, 'a delivery is logged, a message in it or not')
 
+  // The customer's emoji, on and off (as the CRM's); and a long message kept whole.
+  const react = async e => (await q('select public.lead_ingest_whatsapp_reactions($1::jsonb) n', [JSON.stringify([{ target: 'wamid.react', emoji: e }, { target: 'wamid.nobody', emoji: '👍' }])]))[0].n
+  await q("insert into public.lead_messages (contact_id, direction, sender, body, external_id, delivery) values ($1, 'out', 'cs', 'Open till 9', 'wamid.react', 'sent')", [c.id])
+  const theirs = async () => (await q("select their_reaction r from public.lead_messages where external_id = 'wamid.react'"))[0].r
+  check([await react('❤️'), await theirs()], [1, '❤️'], 'the customer reacts to ours')
+  check([await react(''), await theirs()], [1, null], 'and takes it back')
+  check((await q("update public.lead_messages set body = repeat('a', 4096) where external_id = 'wamid.react' returning length(body) n"))[0].n, 4096, 'words run to 4,096')
+  await q("delete from public.lead_messages where external_id = 'wamid.react'")
+
   // Sent, read, and refused later.
   const r1 = (await q('select public.lead_reply($1, $2) i', [c.id, 'Yes!']))[0].i
   check((await q('select public.lead_reply_target($1) t', [r1]))[0].t.channel, 'whatsapp', 'the reply knows its channel')

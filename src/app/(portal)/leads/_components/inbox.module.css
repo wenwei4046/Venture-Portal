@@ -395,6 +395,7 @@ button.assignee { cursor: pointer; }
 .composerTools { flex: none; display: flex; align-items: center; gap: 10px; color: rgb(var(--lv-fg-3)); }
 .tool { cursor: pointer; display: flex; border: none; background: transparent; padding: 0; color: inherit; }
 .tool:disabled { cursor: default; opacity: 0.5; }
+.recTime { flex: 1; font-variant-numeric: tabular-nums; }
 .reply {
   flex: 1;
   min-width: 0;

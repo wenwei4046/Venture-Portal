@@ -16,6 +16,12 @@ ALTER TABLE public.lead_pages ADD CONSTRAINT lead_pages_channel_check CHECK (cha
 ALTER TABLE public.lead_messages ADD COLUMN IF NOT EXISTS media_id text;
 ALTER TABLE public.lead_messages DROP CONSTRAINT IF EXISTS lead_messages_media_id_check;
 ALTER TABLE public.lead_messages ADD CONSTRAINT lead_messages_media_id_check CHECK (media_id IS NULL OR media_id ~ '^[0-9]{5,32}$');
+-- The customer's emoji on a message (the CRM's crm_messages.their_reaction); and WhatsApp's words run to 4,096.
+ALTER TABLE public.lead_messages ADD COLUMN IF NOT EXISTS their_reaction text;
+ALTER TABLE public.lead_messages DROP CONSTRAINT IF EXISTS lead_messages_their_reaction_check;
+ALTER TABLE public.lead_messages ADD CONSTRAINT lead_messages_their_reaction_check CHECK (their_reaction IS NULL OR length(their_reaction) BETWEEN 1 AND 16);
+ALTER TABLE public.lead_messages DROP CONSTRAINT IF EXISTS lead_messages_body_check;
+ALTER TABLE public.lead_messages ADD CONSTRAINT lead_messages_body_check CHECK (btrim(body) <> '' AND length(body) <= 4096);
 
 DO $do$
 DECLARE
@@ -45,7 +51,7 @@ BEGIN
            WHERE (m.media_url IS NOT NULL OR (m.media_id IS NOT NULL AND m.created_at > now() - interval '7 days')) AND m.media_path IS NULL$$),
     ('lead_thread', 'e31f2e32ba8d3712a7bba0f693a33aa6',
      $$'reaction', m.reaction)$$,
-     $$'reaction', m.reaction, 'error', m.delivery_error, 'mediaPending', (m.media_id IS NOT NULL AND m.media_path IS NULL))  -- mig 20261214200000
+     $$'reaction', m.reaction, 'theirReaction', m.their_reaction, 'error', m.delivery_error, 'mediaPending', (m.media_id IS NOT NULL AND m.media_path IS NULL))  -- mig 20261214200000
        $$),
     -- WhatsApp is Customer Service's alone for now: no rule, template or AI Agent starts on it.
     ('lead_flow_on_message', '96ecfc3e51c11e3b503e70c5cd53bf1a',
@@ -159,7 +165,7 @@ BEGIN
       v_body := CASE m->>'kind' WHEN 'image' THEN '[Photo]' WHEN 'video' THEN '[Video]' WHEN 'audio' THEN '[Voice message]'
                   WHEN 'document' THEN '[File]' WHEN 'sticker' THEN '[Sticker]' WHEN 'location' THEN '[Location]' ELSE '[Message]' END;
     END IF;
-    v_body := left(v_body, 2000);
+    v_body := left(v_body, 4096);
     v_found := public.lead_find_phone(v_body);
     INSERT INTO public.lead_messages (contact_id, direction, sender, body, phone_found, external_id, media_id, media_mime, created_at, reply_to_mid)
     VALUES (v_c.id, 'in', 'customer', v_body, v_found, m->>'externalId', CASE WHEN m->>'mediaId' ~ '^[0-9]{5,32}$' THEN m->>'mediaId' END,
@@ -205,6 +211,7 @@ BEGIN
     CONTINUE WHEN NOT FOUND;
     IF s->>'status' = 'failed' THEN
       UPDATE public.lead_messages SET delivery = 'failed', delivery_error = left(coalesce(nullif(btrim(s->>'error'), ''), 'WhatsApp did not deliver it.'), 300) WHERE id = v_m.id;
+      UPDATE public.lead_contacts SET updated_at = now() WHERE id = v_m.contact_id;
       n := n + 1;
     ELSIF s->>'status' IN ('delivered', 'read') THEN
       UPDATE public.lead_contacts SET customer_delivered_at = greatest(customer_delivered_at, v_m.created_at),
@@ -212,6 +219,27 @@ BEGIN
        WHERE id = v_m.contact_id;
       n := n + 1;
     END IF;
+  END LOOP;
+  RETURN n;
+END
+$fn$;
+
+-- The customer's reactions, onto the messages they react to (an empty emoji takes one off); never a message of their own.
+CREATE OR REPLACE FUNCTION public.lead_ingest_whatsapp_reactions(p_reactions jsonb)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public' AS $fn$
+DECLARE
+  x jsonb;
+  v_contact uuid;
+  n integer := 0;
+BEGIN
+  FOR x IN SELECT * FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_reactions) = 'array' THEN p_reactions ELSE '[]'::jsonb END) LOOP
+    UPDATE public.lead_messages m SET their_reaction = nullif(left(coalesce(x->>'emoji', ''), 16), '')
+      FROM public.lead_contacts c
+     WHERE c.id = m.contact_id AND c.channel = 'whatsapp' AND m.external_id = nullif(x->>'target', '')
+    RETURNING m.contact_id INTO v_contact;
+    CONTINUE WHEN NOT FOUND;
+    UPDATE public.lead_contacts SET updated_at = now() WHERE id = v_contact;
+    n := n + 1;
   END LOOP;
   RETURN n;
 END
@@ -260,9 +288,9 @@ BEGIN
 END
 $fn$;
 
-REVOKE ALL ON FUNCTION public.lead_whatsapp_lines(), public.lead_ingest_whatsapp(jsonb, jsonb), public.lead_ingest_whatsapp_status(jsonb),
+REVOKE ALL ON FUNCTION public.lead_whatsapp_lines(), public.lead_ingest_whatsapp(jsonb, jsonb), public.lead_ingest_whatsapp_status(jsonb), public.lead_ingest_whatsapp_reactions(jsonb),
   public.lead_connect_whatsapp(jsonb), public.lead_whatsapp_account(uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.lead_whatsapp_lines(), public.lead_ingest_whatsapp(jsonb, jsonb), public.lead_ingest_whatsapp_status(jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.lead_whatsapp_lines(), public.lead_ingest_whatsapp(jsonb, jsonb), public.lead_ingest_whatsapp_status(jsonb), public.lead_ingest_whatsapp_reactions(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.lead_connect_whatsapp(jsonb), public.lead_whatsapp_account(uuid) TO authenticated, service_role;
 
 NOTIFY pgrst, 'reload schema';

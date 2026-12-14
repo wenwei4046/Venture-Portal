@@ -251,6 +251,7 @@ export interface BubbleVM {
   buttons: string[]
   quote: { who: string; text: string } | null
   reaction: string | null
+  theirReaction?: string | null
   receipt: Receipt | null
   /** Being sent (shown at once, before the server answers). */
   pending: boolean
@@ -292,6 +293,7 @@ export function wallOf(messages: LeadMessage[], contact: LeadContact | null, now
       buttons: m.buttons?.filter(Boolean) ?? [],
       quote: m.replyToMid ? { who: quoted ? (quoted.direction === 'in' ? 'Customer' : 'You') : 'A message', text: quoted ? previewText(quoted.body) : '' } : null,
       reaction: m.reaction ?? null,
+      ...(m.theirReaction ? { theirReaction: m.theirReaction } : {}),
       receipt: receiptOf(m, contact),
       pending: false,
     })

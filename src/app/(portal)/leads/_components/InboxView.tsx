@@ -21,6 +21,8 @@ import ForwardDialog from './ForwardDialog'
 import RichText from './RichText'
 import WhatsAppTemplates from './WhatsAppTemplates'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
+import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
@@ -247,7 +249,9 @@ export default function InboxView({
       if (channel) void db.removeChannel(channel)
     }
   }, [router])
-  const lastAt = contacts.find(c => c.id === selected)?.lastAt
+  // On WhatsApp also what the customer did without writing: read it, received it, reacted; or a message Meta refused later.
+  const open = contacts.find(c => c.id === selected)
+  const lastAt = open && (open.channel === 'whatsapp' ? [open.lastAt, open.updatedAt, open.deliveredAt, open.readAt].join('|') : open.lastAt)
   const seen = useRef(lastAt)
   useEffect(() => {
     if (selected && lastAt && seen.current !== lastAt) load(selected)
@@ -635,23 +639,45 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     if (editable(file)) setEditing(file)
     else sendFile(file)
   }
-  const sendFile = (file: File | undefined) => {
-    if (!file || sending) return
+  const sendFile = (picked: File | undefined, note = false) => {
+    if (!picked || sending) return
     setError(null)
-    if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
-    const caption = text.trim()
+    if (!isWa && picked.size > FILE_LIMIT) { setError(TOO_BIG); return }
+    const caption = note ? '' : text.trim()
     startSending(async () => {
+      // As the CRM: made into what WhatsApp shows in place before it goes.
+      const fit = isWa ? await fitForWhatsApp(picked) : { ok: true as const, file: picked }
+      if (!fit.ok) { setError(fit.error); return }
+      const file = fit.file
+      if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
       const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'file'
       const path = `chat/${contact.id}/${crypto.randomUUID()}-${name}`
       const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
       if (up.error) { setError('The file could not be uploaded — 25 MB at most.'); return }
       const r = await sendLeadMedia(contact.id, path, file.type || 'application/octet-stream', caption)
       if (!r.ok) { setError(r.reason); return }
-      setText('')
+      if (!note) setText('')
       setEditing(null)
       onSent()
       if (r.data.notSent) setError('Saved but not sent: ' + r.data.notSent)
     })
+  }
+  // A voice note, as the CRM's: the mic starts it, then Cancel or Send (WhatsApp).
+  const [rec, setRec] = useState<number | null>(null)
+  const [recNow, setRecNow] = useState(0)
+  useEffect(() => { if (rec === null) return; const t = window.setInterval(() => setRecNow(Date.now()), 500); return () => { window.clearInterval(t); cancelVoice() } }, [rec])
+  const record = async () => {
+    setError(null)
+    const why = await startVoice()
+    if (why) { setError(why); return }
+    setRecNow(Date.now())
+    setRec(Date.now())
+  }
+  const endRecord = async (go: boolean) => {
+    const file = go ? await stopVoice() : null
+    if (!go) cancelVoice()
+    setRec(null)
+    if (file) sendFile(file, true)
   }
   const askDraft = () => {
     setError(null)
@@ -798,6 +824,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                   ) : null}
                 </div>
                 {m.reaction ? <span className={s.reaction} title="The Page's reaction">{m.reaction}</span> : null}
+                {m.theirReaction ? <span className={s.reaction} title="The customer's reaction">{m.theirReaction}</span> : null}
                 {/* Its buttons as the customer sees them: one button each (2026-11-02 — the user: "button能弄成按钮式的吗？"). */}
                 {m.buttons?.length ? <div className={s.buttons}>{m.buttons.map(b => <span key={b} className={s.buttonPill}>{b}</span>)}</div> : null}
                 {m.phoneFound ? <span className={s.found}>Phone found · {formatPhone(m.phoneFound)}</span> : null}
@@ -867,6 +894,13 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
           {waShut ? (
             <button type="button" className={s.waTpl} onClick={() => setTplOpen(true)}><LeadIcon name="send" size={16} />Send a template</button>
+          ) : rec !== null ? (
+            <div className={s.composer} role="group" aria-label="Recording a voice note">
+              <LeadIcon name="mic" size={18} />
+              <span className={s.recTime}>{recTime(rec, recNow)}</span>
+              <button type="button" className={s.textBtn} onClick={() => void endRecord(false)}>Cancel</button>
+              <button type="button" className={s.send} title="Send the voice note" aria-label="Send the voice note" onClick={() => void endRecord(true)}><LeadIcon name="arrow-up" size={18} /></button>
+            </div>
           ) : (
           <div className={s.composer}>
             <Popover open={!!(qm && qm.matches.length)} onClose={() => setText(t => t + ' ')} className={`${s.popUp} ${s.quickMenu}`} label="Shortcuts">
@@ -880,6 +914,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               <button type="button" className={s.tool} title="File" aria-label="File" disabled={sending} onClick={() => filePick.current?.click()}><LeadIcon name="paperclip" size={18} /></button>
               <button type="button" className={s.tool} title="Photo or video" aria-label="Photo or video" disabled={sending} onClick={() => photoPick.current?.click()}><LeadIcon name="image" size={18} /></button>
               <button type="button" className={s.tool} title="Emoji" aria-label="Emoji" disabled={sending} aria-expanded={emojiOpen} onClick={() => setEmojiOpen(o => !o)}><LeadIcon name="smile" size={18} /></button>
+              {isWa ? <button type="button" className={s.tool} title="Voice note" aria-label="Voice note" disabled={sending} onClick={() => void record()}><LeadIcon name="mic" size={18} /></button> : null}
               <input ref={photoPick} type="file" accept="image/*,video/*" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
               <input ref={filePick} type="file" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
             </div>

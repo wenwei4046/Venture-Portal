@@ -80,13 +80,13 @@ export const followersLabel = (n: number | null) => (n == null ? '' : `${n >= 10
  * brands' order. A brand with no page of its own that rides on another's ("2990s mini" on the 2990s Page —
  * lead_ingest_messenger routes its customers) gets that page's rows too, so its replies can be set.
  */
-export function routeRows(brands: Pick<LeadBrand, 'id' | 'name'>[], pages: LeadPage[], managed: ManagedPage[] | null): Array<{ brandId: string; brand: string; channels: PageChannel[] }> {
+export function routeRows(brands: Pick<LeadBrand, 'id' | 'name'>[], pages: LeadPage[], managed: ManagedPage[] | null): Array<{ brandId: string; brand: string; channels: RuledChannel[] }> {
   // WhatsApp has no reply rule yet (2026-12-14): a person answers it.
   const ruled = pages.filter(p => p.channel !== 'whatsapp')
   const live = ruled.filter(p => pageState(p, managed) === 'receiving')
   const own = (id: string) => (['messenger', 'instagram'] as const).filter(ch => live.some(p => p.brandId === id && p.channel === ch))
   return brands.flatMap(b => {
-    let channels: PageChannel[] = own(b.id)
+    let channels: RuledChannel[] = own(b.id)
     if (!channels.length && !ruled.some(p => p.brandId === b.id)) {
       const parent = brands.find(x => x.id !== b.id && `${x.name} mini`.toLowerCase() === b.name.toLowerCase())
       if (parent) channels = own(parent.id)
@@ -94,6 +94,9 @@ export function routeRows(brands: Pick<LeadBrand, 'id' | 'name'>[], pages: LeadP
     return channels.length ? [{ brandId: b.id, brand: b.name, channels }] : []
   })
 }
+
+/** The channels reply rules answer (WhatsApp is a person's). */
+export type RuledChannel = Exclude<PageChannel, 'whatsapp'>
 
 /** An ad's or a time window's reply, or "Follows page" (no ad rule for that window). */
 export type Slot = Reply | 'follow'

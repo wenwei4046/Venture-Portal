@@ -33,7 +33,7 @@ export async function whatsAppLines(client: SupabaseClient): Promise<WhatsAppLin
 export async function takeLeadWhatsApp(
   client: SupabaseClient, body: unknown, systemToken: string | undefined, later: (job: () => Promise<unknown>) => void,
 ): Promise<{ ok: true; messages: number } | { ok: false; error: string }> {
-  const { messages, statuses } = leadWhatsAppRows(body)
+  const { messages, statuses, reactions } = leadWhatsAppRows(body)
   const rows = await Promise.all(messages.map(async m => (m.ad?.sourceId ? { ...m, ad: { ...m.ad, account: await adAccountName(m.ad.sourceId, systemToken) } } : m)))
   // With no message too: the delivery is logged there.
   const { data, error } = await client.rpc('lead_ingest_whatsapp', { p_messages: rows, p_payload: body })
@@ -42,6 +42,10 @@ export async function takeLeadWhatsApp(
   if (statuses.length) {
     const { error } = await client.rpc('lead_ingest_whatsapp_status', { p_statuses: statuses })
     if (error) console.warn('lead_ingest_whatsapp_status failed:', error.message)
+  }
+  if (reactions.length) {
+    const { error } = await client.rpc('lead_ingest_whatsapp_reactions', { p_reactions: reactions })
+    if (error) console.warn('lead_ingest_whatsapp_reactions failed:', error.message)
   }
   if (messages.some(m => m.mediaId)) later(() => keepMedia(client))
   return { ok: true, messages: taken }
@@ -65,7 +69,10 @@ export async function deliverWhatsApp(to: To & { body: string; replyToMid?: stri
   return sent.ok ? { mid: sent.wamid } : { error: sent.error }
 }
 
-/** One photo, video, voice note or file, with its words under it. */
+/**
+ * One photo, video, voice note or file, with its words under it — as the CRM sends them (sendCrmMedia): an Ogg Opus
+ * recording as a voice message, an iPhone video as MP4, and what WhatsApp will not show in place as a document.
+ */
 export async function deliverWhatsAppFile(
   to: To & { caption: string }, file: Blob, filename: string, mime: string, systemToken: string | undefined, now: Date = new Date(), fetchImpl: typeof fetch = fetch,
 ): Promise<Delivered> {
@@ -73,10 +80,17 @@ export async function deliverWhatsAppFile(
   if ('error' in r) return r
   if (file.size > FILE_LIMIT) return { error: 'Lead View sends a photo or file up to 25 MB.' }
   const type = (mime || file.type || 'application/octet-stream').split(';')[0].trim()
-  const kind = waMediaKind(type, file.size)
-  const up = await uploadWhatsAppMedia({ phoneNumberId: r.number, token: r.token, file: new Blob([file], { type }), filename }, fetchImpl)
-  if (!up.ok) return { error: up.error }
-  const sent = await sendWhatsApp({ phoneNumberId: r.number, token: r.token, message: mediaMessage(to.waId, kind, up.id, to.caption, filename) }, fetchImpl)
+  let kind = waMediaKind(type, file.size)
+  const opus = kind === 'audio' && type === 'audio/ogg'
+  const sendAs = async (k: typeof kind, voice = false) => {
+    const mov = k === 'video' && type === 'video/quicktime'
+    const name = mov ? filename.replace(/\.mov$/i, '') + '.mp4' : filename
+    const up = await uploadWhatsAppMedia({ phoneNumberId: r.number, token: r.token, file: new Blob([file], { type: mov ? 'video/mp4' : k === 'audio' && opus ? 'audio/ogg; codecs=opus' : type }), filename: name }, fetchImpl)
+    return up.ok ? sendWhatsApp({ phoneNumberId: r.number, token: r.token, message: mediaMessage(to.waId, k, up.id, to.caption, name, voice) }, fetchImpl) : up
+  }
+  let sent = await sendAs(kind, opus)
+  if (!sent.ok && opus) sent = await sendAs(kind)
+  if (!sent.ok && (kind === 'video' || kind === 'audio')) { kind = 'document'; sent = await sendAs(kind) }
   if (!sent.ok) return { error: sent.error }
   // WhatsApp takes no words with a voice note: they follow as their own message.
   if (kind === 'audio' && to.caption) await sendWhatsApp({ phoneNumberId: r.number, token: r.token, message: textMessage(to.waId, to.caption) }, fetchImpl)

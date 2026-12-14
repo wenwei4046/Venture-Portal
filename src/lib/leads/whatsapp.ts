@@ -2,7 +2,7 @@
 // app has ONE WhatsApp webhook, the CRM's; a delivery is split here, before anything reaches the CRM, by the number (and
 // the WhatsApp Business Account) it came to. Pure: the shapes and the rules. What asks Meta is whatsapp-server.ts.
 
-import { parseDelivery, type WaInboundMessage, type WaStatusUpdate } from '@/lib/whatsapp/webhook'
+import { parseDelivery, type WaDelivery, type WaInboundMessage, type WaStatusUpdate } from '@/lib/whatsapp/webhook'
 import type { MetaTemplateRow } from '@/lib/whatsapp/template-import'
 
 /** Lead View's numbers (Meta's phone number ids) and WhatsApp Business Accounts — lead_whatsapp_lines(). */
@@ -31,7 +31,7 @@ export function splitDelivery(body: unknown, lines: WhatsAppLines): { crm: unkno
 export type LeadWaMessage = WaInboundMessage & { replyToMid: string | null }
 
 /** Lead View's half as the ingest takes it: which message a reply quotes, and a file by its own name. */
-export function leadWhatsAppRows(body: unknown): { messages: LeadWaMessage[]; statuses: WaStatusUpdate[] } {
+export function leadWhatsAppRows(body: unknown): { messages: LeadWaMessage[]; statuses: WaStatusUpdate[]; reactions: WaDelivery['reactions'] } {
   const d = parseDelivery(body)
   const quotes = new Map<string, string>()
   for (const e of (body as { entry?: Array<{ changes?: Array<{ value?: { messages?: Array<{ id?: string; context?: { id?: string } }> } }> }> } | null)?.entry ?? []) {
@@ -45,6 +45,7 @@ export function leadWhatsAppRows(body: unknown): { messages: LeadWaMessage[]; st
       return { ...m, body: m.kind === 'document' && file && m.body === file ? `[File] ${file}` : m.body, replyToMid: quotes.get(m.externalId) ?? null }
     }),
     statuses: d.statuses,
+    reactions: d.reactions,
   }
 }
 
@@ -53,7 +54,8 @@ const MB = 1024 * 1024
 export function waMediaKind(mime: string, size: number): 'image' | 'video' | 'audio' | 'document' {
   const type = mime.split(';')[0].trim().toLowerCase()
   if (/^image\/(jpeg|png)$/.test(type) && size <= 5 * MB) return 'image'
-  if (/^video\/(mp4|3gpp)$/.test(type) && size <= 16 * MB) return 'video'
+  // An iPhone's QuickTime video holds what an MP4 does: it goes as one (the CRM's rule).
+  if (/^video\/(mp4|3gpp|quicktime)$/.test(type) && size <= 16 * MB) return 'video'
   if (/^audio\/(aac|amr|mpeg|mp4|ogg)$/.test(type) && size <= 16 * MB) return 'audio'
   return 'document'
 }
