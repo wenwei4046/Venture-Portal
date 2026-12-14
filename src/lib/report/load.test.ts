@@ -147,7 +147,14 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     const at = (missing: number, cTo = '2026-12-10') => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
       erp: { missing, lastAt: null, orders: [o('1', '2026-12-08', 3000), o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
     { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: cTo === '2026-12-10' ? '2026-12-08' : '2026-12-01', cTo }, V).kpis.find((k) => k.key === 'erp')
-    expect(at(0)).toMatchObject({ value: 'RM 4,000', delta: '▲ 100% vs prev.' })
+    expect(at(0)).toBeUndefined() // every order in: the cards themselves are the ERP's
+    const all = buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
+      erp: { missing: 0, lastAt: null, orders: [{ ...o('1', '2026-12-08', 3000), by: 'Ana' }, o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
+    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V)
+    const card = (k: string) => all.kpis.find((x) => x.key === k)?.value
+    expect([card('won'), card('rev'), card('aov')]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
+    expect(all.topAgents[0]).toMatchObject({ name: 'Ana', won: '1' })
+    expect([all.byErp, all.showSalesBy, all.showSpeed]).toEqual([true, false, false])
     expect(at(5)).toMatchObject({ value: 'RM 4,000', delta: 'not all orders in yet' })
     expect(at(5, '2026-12-05')).toMatchObject({ value: '—', delta: 'orders not in yet' })
     expect(buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ' }, V).kpis.some((k) => k.key === 'erp')).toBe(false)
@@ -226,9 +233,10 @@ describe('until Lead View gets Instagram, a showroom’s inquiries are its sheet
   it('Online inquiry = the PM of the period; visit rate and CPL divide by it; the hover says where it comes from', () => {
     expect(D.sheetInq).toEqual([{ d: 2, b: 'CKJ', n: 20 }, { d: 1, b: 'CKJ', n: 23 }])
     expect(k('n').value).toBe('43')
-    expect(k('n').help).toContain('read from Meta')
+    expect(k('n').help).toContain('from Meta')
     expect(k('vr').help).toContain('2 visits ÷ 43 inquiries')
-    expect(k('cplS').help).toContain('÷ 43 inquiries (messages the ads started, from Meta)')
+    expect(k('cplS').help).toContain('÷ 43 inquiries')
+    expect(v.trend.reduce((t, b) => t + b.n, 0)).toBe(43) // the bars add up to the card
   })
 })
 

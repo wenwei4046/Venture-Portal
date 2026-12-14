@@ -210,8 +210,21 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
     return X
   }
+  // A showroom's sales are its ERP orders once every 2990 order is in (2026-12-14, the owner: "销售金额，产品等的数据 就抓" the ERP's),
+  // from the first of them on; its sheet's before that day, and while orders are missing — a half-counted month misleads.
+  const erpOf: Record<string, { first: number; L: ReportLead[] }> = {}
+  if (D.erp && !D.erp.missing) for (const b of BRX) {
+    if (!isShowroom(b.id)) continue
+    const L = D.erp.orders.filter((o) => venueKey(o.venue) === venueKey(b.name)).map((o): ReportLead => {
+      const d = daysBetween(D.today, o.day)
+      return { id: 'erp:' + o.id, d, t: dayMs(o.day), b: b.id, p: 'walk', inq: false, vd: d, agent: o.by ?? '', name: '', phone: '', rep: false, frt: null, cr: false, ap: false, show: false, won: true, amt: o.total, st: 'won', phc: false, pd: d, brand: null, product: null, chatUrl: null, chatLabel: null }
+    })
+    if (L.length) erpOf[b.id] = { first: Math.max(...L.map((l) => l.d)), L }
+  }
+  const inErp = (l: ReportLead) => l.won && !!erpOf[l.b] && l.pd <= erpOf[l.b].first
+  const erpSold = (a: number, b: number, f: (l: ReportLead) => boolean) => Object.values(erpOf).flatMap((e) => e.L.filter((l) => l.d >= a && l.d <= b && f(l)))
   const salesL = (a: number, b: number, base: ReportLead[], f: (l: ReportLead) => boolean) =>
-    byP ? D.leads.filter((l) => l.won && l.pd >= a && l.pd <= b && f(l)) : base.filter((l) => l.won)
+    (byP ? D.leads.filter((l) => l.won && l.pd >= a && l.pd <= b && f(l)) : base.filter((l) => l.won)).filter((l) => !inErp(l)).concat(erpSold(a, b, f))
   if (!isLG) {
     A.wonInq = cur.filter((l) => l.won).length; B.wonInq = prv.filter((l) => l.won).length
     fixS(A, salesL(lo, hi, cur, inScope)); fixS(B, salesL(plo, phi, prv, inScope))
@@ -231,6 +244,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['roas', 'ROAS', xx, 1, 0, 'Revenue from own leads ÷ ad spend (Lead View handovers excluded)'],
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
+  const byErp = isShow && !!erpOf[bSel]
   const ext = (a: Agg) => Object.assign(a, {
     // The spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
     // showroom's own sheet shows them; ROAS, Ad cost % and CPA worked straight from the cards' figures (the owner: "直接用数据
@@ -265,7 +279,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
       ['won', 'Orders', int, 1, 0, 'Order count'],
       ['cv', 'Conversion rate', pct, 1, 1, 'The period’s orders ÷ the period’s visits, as the sheet works it'],
-      ['rev', 'Total sales', rmK, 1, 0, 'From the showroom’s Google Sheet'],
+      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
       ['roas', 'ROAS', xx, 1, 0, 'Total sales ÷ Total ad spend (with 8% SST)'],
       ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
       ['cpa', 'CPA', rm2, -1, 0, 'Total ad spend (with 8% SST) ÷ orders'],
@@ -295,13 +309,17 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const fbOnly = cur.filter((l) => !isInq(l)).length
     const shownFb = D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= lo && (l.vd ?? l.d) <= hi && (l.p === 'fb' || l.p === 'ig')).length
     const X = A as Agg & Record<string, number>
+    const pmIn = (D.sheetInq ?? []).filter((x) => inW(x, lo, hi) && inScope(x))
+    const pmS = pmIn.filter((x) => x.sh).reduce((t, x) => t + x.n, 0), pmM = X.n - pmS
+    const spM = curS.filter((x) => !x.sh).reduce((t, x) => t + x.a, 0), spSh = X.sp - spM
+    const spFrom = spSh <= 0 ? ' (from Meta)' : spM >= 0.01 ? ' (' + rmW(spSh) + ' from the Google Sheet + ' + rmW(spM) + ' from Meta, for days the sheet is not filled in)' : ' (from the Google Sheet)'
     work.n = pmA != null
-      ? int(X.n) + ' = the private messages the ads started over the period, read from Meta (what the sheet’s PM column counts). Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
+      ? int(X.n) + ' = ' + (pmS ? int(pmS) + ' from the Google Sheet’s PM column' + (pmM ? ' + ' + int(pmM) + ' from Meta, for days the sheet is not filled in' : '') : 'the private messages the ads started, from Meta — the sheet is not filled in for these days') + '. Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
-    work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days'
+    work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days' + spFrom
     work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
-    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries (messages the ads started, from Meta) = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
     work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
@@ -326,7 +344,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
   // What the ERP has for this showroom, beside the sheet's Total sales (2026-12-14, the owner: "把销售总金额放在数据位").
   const room = isShow && D.erp ? venueKey(BRX_m[bSel].name) : ''
-  if (room && D.erp && D.erp.orders.some((o) => venueKey(o.venue) === room)) {
+  if (room && D.erp && !byErp && D.erp.orders.some((o) => venueKey(o.venue) === room)) {
     const on = (a: number, b: number) => {
       const from = isoDay(todayMs - b * DAY), to = isoDay(todayMs - a * DAY)
       const L = D.erp!.orders.filter((o) => venueKey(o.venue) === room && o.day >= from && o.day <= to)
@@ -366,10 +384,15 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG ? l.ap : l.won && !byP) wkW[w]++ }
-    // Sales by purchase date: the green is the day they bought, so it adds up to the Orders card (2026-12-13, the owner).
-    if (byP && l.won && l.pd >= lo && l.pd <= hi && inScope(l)) wkW[bOf[l.pd]]++
+    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.ap) wkW[w]++ }
   }
+  // The Online inquiry card's own count a day, so the bars add up to it (2026-12-14, the owner: the leads are the sheet's).
+  if (pmA != null) {
+    wkN.fill(0)
+    for (const x of D.sheetInq ?? []) if (inW(x, lo, hi) && inScope(x)) wkN[bOf[x.d]] += x.n
+  }
+  // Sales by purchase date: the green is the day they bought, so it adds up to the Orders card (2026-12-13, the owner).
+  if (!isLG) for (const l of salesL(lo, hi, cur, inScope)) wkW[bOf[byP ? l.pd : l.d]]++
   // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
   const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
   const mxW = Math.max(1, ...tall)
@@ -398,7 +421,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const a = brAgg(b.id)
     return Object.assign(fmtRow(a), { id: b.id, name: b.name, color: b.color, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt) })
   })
-  const tot = fmtRow(agg(curA, curSA, sla, repIn(lo, hi, inAllowed)))
+  const tot = fmtRow(fixS(agg(curA, curSA, sla, repIn(lo, hi, inAllowed)), salesL(lo, hi, curA, inAllowed)))
 
   const scorecards = visBR.map((b) => {
     const a = brAgg(b.id), pa = agg(D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id), [], sla, repIn(plo, phi, (r) => r.b === b.id))
@@ -465,7 +488,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }))
 
   const ag: Record<string, ReportLead[]> = {}
-  for (const l of cur) { const k = l.b + '|' + l.agent; (ag[k] || (ag[k] = [])).push(l) }
+  // Who sold it, as the sales above: the ERP's salesperson where its orders count (a viewer it names none to sees none).
+  const curW = isLG ? cur : cur.map((l) => (inErp(l) ? { ...l, won: false, amt: 0 } : l)).concat(erpSold(lo, hi, (l) => inScope(l) && !!l.agent))
+  for (const l of curW) { const k = l.b + '|' + l.agent; (ag[k] || (ag[k] = [])).push(l) }
   const agentRowsRaw = Object.keys(ag).map((k) => {
     const [b, ...rest] = k.split('|'); const name = rest.join('|')
     const a = agg(ag[k], [], sla, repIn(lo, hi, (r) => r.b === b && r.agent === name && inScope(r)))
@@ -681,12 +706,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
     showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
     showHighlights: isReport && highlights.length > 0, highlights,
-    showBranchExtras: screen === 'branch', speed, topAgents, slaText: 'SLA: first reply within ' + sla + ' min',
+    showBranchExtras: screen === 'branch', showSpeed: !isShow, speed, topAgents, slaText: 'SLA: first reply within ' + sla + ' min',
     showPlatforms: screen === 'channels' || screen === 'branch' || isReport || isLG,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
     agentRows, handRows, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
-    showSalesBy: isShow,
+    showSalesBy: isShow && !byErp, byErp,
     salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
     hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',
     hasImport: isExcel, impBranch: isExcel ? cb?.name ?? '' : '', sheetUrl: isExcel ? cp0?.sheet ?? '' : '',

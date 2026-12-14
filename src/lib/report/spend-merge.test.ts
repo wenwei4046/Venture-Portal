@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandingDays, combineSpend, daysOf, leftOut, metaInquiries, sheetInquiries, spendRanges } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges } from './spend-merge'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
   combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
@@ -75,7 +75,7 @@ describe('a showroom’s branding comes from its own sheet (2026-12-10, the owne
   ]
 
   it('reads the Branding Ad Spend column a day; a blank day is nothing', () => {
-    expect(brandingDays(grid)).toEqual([{ day: '2026-12-01', amt: 53.62 }, { day: '2026-12-02', amt: 58.72 }])
+    expect(brandingDays(grid)).toEqual([{ day: '2026-12-01', amt: 53.62, funnel: 1007.95 }, { day: '2026-12-02', amt: 58.72, funnel: null }])
     expect(brandingDays([['Date', 'Name', 'Phone']])).toBeNull()
   })
 
@@ -135,7 +135,42 @@ describe('inquiries read from Meta (2026-12-11, the owner: "两项都做")', () 
     expect(metaInquiries(reads, [{ id: 'CKJ', accounts: ['A', 'B'] }], sheets, '2026-12-01')).toEqual([
       { b: 'CKJ', day: '2026-12-09', n: 5, a: 'A' },
       { b: 'CKJ', day: '2026-12-09', n: 2, a: 'B' },
-      { b: 'CKJ', day: '2026-12-05', n: 11 },
+      { b: 'CKJ', day: '2026-12-05', n: 11, sh: true },
     ])
+  })
+})
+
+describe('a day the sheet is filled in is the sheet’s (2026-12-14, the owner: "上方lead 和广告费，你就抓google sheet 的")', () => {
+  const reads = [
+    { a: 'A', since: '2026-12-01', until: '2026-12-03', rows: [{ a: 'A', day: '2026-12-01', amt: 300, ba: 50, pm: 20 }, { a: 'A', day: '2026-12-02', amt: 90, ba: 10, pm: 4 }] },
+    { a: 'B', since: '2026-12-01', until: '2026-12-03', rows: [{ a: 'B', day: '2026-12-01', amt: 100, ba: 0, pm: 10 }] },
+  ]
+  const day1 = { day: '2026-12-01', amt: 55, funnel: 400, pm: 25 }
+  // 2 Dec: typed as zeros; 3 Dec: blank.
+  const sheets = [{ branch: 'PJ', accounts: ['A', 'B'], days: [day1, { day: '2026-12-02', amt: 0, funnel: 0, pm: 0 }, { day: '2026-12-03', amt: 0, funnel: null, pm: null }] }]
+
+  it('spend: the sheet’s funnel and branding, split over the accounts as Meta does; a day of zeros keeps all of Meta’s', () => {
+    const out = combineSpend([], reads, sheets, '2026-12-01')
+    const sum = (day: string) => out.filter((r) => r.day === day).reduce((t, r) => t + r.amt, 0)
+    expect(sum('2026-12-01')).toBeCloseTo(455)
+    expect(sum('2026-12-02')).toBe(90)
+    expect(out.filter((r) => r.day === '2026-12-01').every((r) => r.sh)).toBe(true)
+    expect(out.find((r) => r.a === 'sheet:PJ')).toEqual({ a: 'sheet:PJ', day: '2026-12-01', amt: 55, sh: true })
+  })
+  it('spend: the database’s copy is replaced too, and a day Meta has nothing for is kept whole', () => {
+    const out = combineSpend([{ a: 'A', day: '2026-12-01', amt: 999 }], [], sheets, '2026-12-01')
+    expect(out).toEqual([{ a: 'A', day: '2026-12-01', amt: 400, sh: true }, { a: 'sheet:PJ', day: '2026-12-01', amt: 55, sh: true }])
+    expect(combineSpend([], [], sheets, '2026-12-01')[0]).toEqual({ a: 'sheet-ads:PJ', day: '2026-12-01', amt: 400, sh: true })
+  })
+  it('inquiries: the sheet’s PM, Meta’s only on a day it is not filled in', () => {
+    const out = metaInquiries(reads, [{ id: 'PJ', accounts: ['A', 'B'] }], sheets, '2026-12-01')
+    expect(out.filter((r) => r.sh).map((r) => [r.a, r.n])).toEqual([['A', 17], ['B', 8]])
+    expect(out.filter((r) => !r.sh)).toEqual([{ b: 'PJ', day: '2026-12-02', n: 4, a: 'A' }])
+    expect(filledDay({ day: 'x', amt: 0, pm: 9 })).toBe(false) // no funnel column: the sheet cannot be the whole
+  })
+  it('shareOut adds up to the total exactly', () => {
+    expect(shareOut(10, [1, 1, 1], 1)).toEqual([4, 3, 3])
+    expect(shareOut(100, [1, 1, 1], 0.01).reduce((a, b) => a + b, 0)).toBeCloseTo(100)
+    expect(shareOut(5, [0, 0], 1)).toEqual([0, 0])
   })
 })

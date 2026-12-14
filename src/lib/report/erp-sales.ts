@@ -4,10 +4,12 @@
 /** A line as `report_erp_read` hands it: kept fields + the catalogue's category (k), model (m), module (mod), size (sz). */
 export interface ErpLine {
   g: string; c: string; n?: string; q: number; a: number; f?: string; fl?: string; sh?: string
+  /** The upgrades picked on it ("Sofa Full Fabric", "Latex Seat"); their price is inside `a`. */
+  up?: string[]
   k?: string; m?: string; mod?: string; sz?: string
 }
 export interface ErpOrder {
-  id: string; day: string; venue: string | null; state: string | null; by: string | null; total: number; lines: ErpLine[]
+  id: string; day: string; venue: string | null; state: string | null; by: string | null; total: number; /** the ERP's fabric add-on, inside the sofas' price */ fab?: number; lines: ErpLine[]
 }
 export interface ErpSales {
   orders: ErpOrder[]
@@ -76,6 +78,13 @@ function rank(items: { key: string; name: string; sub?: string; amt?: number }[]
   return [...m.values()].map((r) => ({ ...r, share: of ? r.orders / of : 0 })).sort((a, b) => b.orders - a.orders || b.amt - a.amt || a.name.localeCompare(b.name)).slice(0, top)
 }
 
+/** A charge that is no product, by what it is for: the ERP's own service codes first, its wording for one it has no code for. */
+export type FeeKind = 'Delivery' | 'Transport' | 'Disposal' | 'Other services'
+export function feeOf(l: ErpLine): FeeKind {
+  const t = (l.c + ' ' + (l.n ?? '')).toUpperCase()
+  return /DISPOS/.test(t) ? 'Disposal' : /DELIVER/.test(t) ? 'Delivery' : /TRANS/.test(t) ? 'Transport' : 'Other services'
+}
+
 export const venueKey = (v: string | null) => (v ?? '').replace(/\s+/g, ' ').trim().toUpperCase()
 
 /** A showroom of the report: the ERP writes its name as the order's place. Any other place is a fair. */
@@ -135,6 +144,13 @@ export function erpView(D: ErpSales, w: { from: string; to: string; venue: strin
     unit, days, orders: n, sales: S, aov: n ? S / n : 0, services: svc(cur),
     chg: { sales: chg(S, pS), orders: chg(n, pn), aov: chg(n ? S / n : 0, pn ? pS / pn : 0) },
     bars,
+    fees: (['Delivery', 'Transport', 'Disposal', 'Other services'] as const).map((name) => {
+      const L = cur.map((o) => o.lines.filter((l) => !catOf(l) && l.a !== 0 && feeOf(l) === name)).filter((x) => x.length)
+      return { name: name as string, orders: L.length, amt: L.flat().reduce((t, l) => t + l.a, 0), share: n ? L.length / n : 0 }
+    }).filter((f) => f.orders),
+    fabricAddon: cur.reduce((t, o) => t + (o.fab ?? 0), 0),
+    // An order counts an upgrade once, however many of the sofa's modules carry it.
+    upgrades: rank(cur.flatMap((o) => [...new Set(o.lines.flatMap((l) => l.up ?? []))].map((u) => ({ key: u, name: u }))), n, 8),
     cats: ERP_CATS.map((c) => {
       const L = flat.filter((b) => b.cat === c)
       return { name: c, orders: bought.filter((x) => x.items.some((i) => i.cat === c)).length, amt: L.reduce((t, b) => t + b.amt, 0) }

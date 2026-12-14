@@ -43,8 +43,8 @@ function Bars({ rows, empty, money }: { rows: { name: string; sub?: string; orde
 
 const CHIP = 'display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;'
 
-/** `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
-export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom }) {
+/** `main`: the page's own cards count these orders too, so they are not said twice. `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
+export default function Sales2990({ data, from, to, rooms, only, main }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom; main?: boolean }) {
   const [picked, setPicked] = useState('all')
   const venue = only ? only.id : picked
   const [cat, setCat] = useState<ErpCat | 'all'>('all')
@@ -72,7 +72,7 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
     {only ? (
       <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
         <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{only.name}’s own orders in the ERP, the ERP sales card above. The other cards count the Google Sheet’s.</span>
+        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP, the ERP sales card above. The other cards count the Google Sheet’s until every order is in.'}</span>
       </div>
     ) : null}
     {none ? (
@@ -137,6 +137,18 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       <div style={css(CARD)}>
         <Head title="By category" note="sales of the products, without services" />
         <Bars money empty="No products sold in this period." rows={v.cats.map((c) => ({ ...c, share: v.orders ? c.orders / v.orders : 0 }))} />
+      </div>
+    </section>
+
+    <section style={css(TWO)}>
+      <div style={css(CARD)}>
+        <Head title="Delivery & other fees" note="charged beside the products" />
+        <Bars money rows={v.fees} empty="No fee charged in this period." />
+      </div>
+      <div style={css(CARD)}>
+        <Head title="Upgrades" note={v.fabricAddon ? 'fabric add-on ' + rm(v.fabricAddon) : '% of orders'} />
+        <Bars rows={v.upgrades} empty="No upgrade recorded in this period." />
+        <span style={css(NOTE)}>Fabric and seat upgrades picked on the sofa. The ERP keeps their price inside the sofa’s, so it counts in Sofa sales.</span>
       </div>
     </section>
 

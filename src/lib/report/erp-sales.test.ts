@@ -36,6 +36,16 @@ describe('2990 Sales', () => {
     expect(v.pairs).toEqual([])
     expect(erpView(D, { ...W, cat: 'Dining' }).products).toHaveLength(1)
   })
+  it('fees by what they are for, and the upgrades picked (2026-12-14: "要分类好，运费，升级布料")', () => {
+    const fee = (c: string, n: string, a: number): ErpLine => ({ g: 'service', c, n, q: 1, a, k: 'SERVICE' })
+    const up = (l: ErpLine): ErpLine => ({ ...l, up: ['Sofa Full Fabric'] })
+    const v = erpView({ ...D, orders: [{ ...order('9', '2026-12-02', [up(sofa('KABBIN', '2A', 3000)), up(sofa('KABBIN', 'L', 0)),
+      fee('SVC-DELIVERY', 'Delivery fee', 250), fee('SVC-DELIVERY-ADD', 'Additional delivery fee', 50), fee('SVC-TRANS.CHARGES', 'TRANSPORTATION CHARGES', 300), fee('SVC-DISPOSE-SOFA', 'Dispose old sofa', 150), fee('X', 'Assembly', 10)]), fab: 120 }] }, W)
+    expect(v.fees.map((f) => [f.name, f.orders, f.amt])).toEqual([['Delivery', 1, 300], ['Transport', 1, 300], ['Disposal', 1, 150], ['Other services', 1, 10]])
+    expect(v.fees.reduce((t, f) => t + f.amt, 0)).toBe(v.services)
+    expect(v.upgrades).toMatchObject([{ name: 'Sofa Full Fabric', orders: 1 }])
+    expect(v.fabricAddon).toBe(120)
+  })
   it('one place however it was typed', () => {
     expect(erpView(D, W).fairs).toEqual([{ id: '2990S PJ', name: '2990S PJ' }, { id: 'FAIR HALL', name: 'Fair Hall' }])
     expect(erpView(D, { ...W, venue: 'FAIR HALL' }).orders).toBe(2)
