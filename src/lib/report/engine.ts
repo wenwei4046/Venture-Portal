@@ -478,15 +478,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     }),
   }))
 
-  const speedB: [string, number, number][] = [['Under 5 min', 0, 5], ['5–15 min', 5, 15], ['15–60 min', 15, 60], ['1–3 h', 60, 180], ['3 h+', 180, 1e9]]
-  const sc: [string, number][] = speedB.map(([label, a, b]) => [label, cur.filter((l) => l.rep && l.frt != null && l.frt > a - (a ? 0 : 1) && l.frt <= b).length])
-  sc.push(['Not replied', A.un])
-  const speed = sc.map(([label, v], i) => ({
-    label, v: int(v) + ' · ' + pct(A.n ? v / A.n : 0), w: (A.n ? (v / A.n) * 100 : 0) + '%',
-    // Fast green → slow red (the owner found the greens all alike, 2026-12-10); not replied grey.
-    c: [GOOD, GOOD, 'var(--sun)', WARN, BAD, MUTE][i],
-  }))
-
   const ag: Record<string, ReportLead[]> = {}
   // Who sold it, as the sales above: the ERP's salesperson where its orders count (a viewer it names none to sees none).
   const curW = isLG ? cur : cur.map((l) => (inErp(l) ? { ...l, won: false, amt: 0 } : l)).concat(erpSold(lo, hi, (l) => inScope(l) && !!l.agent))
@@ -706,7 +697,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
     showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
     showHighlights: isReport && highlights.length > 0, highlights,
-    showBranchExtras: screen === 'branch', showSpeed: !isShow, speed, topAgents, slaText: 'SLA: first reply within ' + sla + ' min',
+    showBranchExtras: screen === 'branch', topAgents,
     showPlatforms: screen === 'channels' || screen === 'branch' || isReport || isLG,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,

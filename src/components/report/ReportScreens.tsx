@@ -326,21 +326,6 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
 
   {V.showBranchExtras ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
-      {V.showSpeed ? (
-      <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
-        <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;")}>
-          <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>First reply speed</h2>
-          <span style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.slaText}</span>
-        </div>
-        {V.speed.map((r, i_r) => (<Fragment key={i_r}>
-          <div style={css("display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13px;")}>
-            <span>{r.label}</span>
-            <div style={css("height:12px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}><div style={css(`height:100%;border-radius:999px;width:${r.w};background:${r.c};`)}></div></div>
-            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;")}>{r.v}</span>
-          </div>
-        </Fragment>))}
-      </div>
-      ) : null}
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Top salespeople</h2>
         {V.topAgents.map((a, i_a) => (<Fragment key={i_a}>
