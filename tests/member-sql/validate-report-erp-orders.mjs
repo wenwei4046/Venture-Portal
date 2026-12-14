@@ -39,6 +39,13 @@ try {
   const sql = (await readFile(new URL('../../supabase/migrations/20261214100000_report_erp_orders.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
   await db.exec(sql)
   await db.exec(sql)
+  // 20261214110000: the upgrades picked and the fabric add-on.
+  const up = (await readFile(new URL('../../supabase/migrations/20261214110000_report_erp_upgrades.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  await db.exec(`UPDATE sales_orders SET raw = '{"header":{"customer_state":"Kedah","fabric_tier_addon_sen":12000}}' WHERE id = 1;
+    UPDATE sales_order_lines SET raw = '{"variants":{"specials":["Latex Seat"]}}' WHERE order_id = 1`)
+  await db.exec(up)
+  await db.exec(up)
+  check((await q(`SELECT fabric_addon::float AS f, lines -> 0 -> 'up' AS up FROM report_erp_orders`)), [{ f: 120, up: ['Latex Seat'] }], 'the orders already kept get their upgrades')
   check((await q('SELECT doc_no, salesperson, state FROM report_erp_orders')), [{ doc_no: '2990-SO-7', salesperson: 'Ethan', state: 'Kedah' }], 'the Fair team’s copied, the other company’s not')
 
   const today = await one('SELECT current_date::text')
@@ -46,7 +53,7 @@ try {
     docNo: '2990-SO-1', snapshotAt: '2026-12-13T10:00:00Z', deleted: false, status: 'CONFIRMED', orderDate: today, companyId: 2, salespersonName: 'Scarlett',
     customerName: 'SECRET NAME', venue: '2990s PJ', total: 3250, raw: { header: { customer_state: 'Selangor', phone: 'SECRET PHONE' } },
     lines: [
-      { itemGroup: 'sofa', itemCode: 'BOAAT-2A', description: 'SOFA BOAAT 2A', description2: 'HG-01 Pearl / SEAT 28', qty: 1, amount: 3000, cost: 777, variants: { fabricCode: 'HG-01', seatHeight: '28' } },
+      { itemGroup: 'sofa', itemCode: 'BOAAT-2A', description: 'SOFA BOAAT 2A', description2: 'HG-01 Pearl / SEAT 28', qty: 1, amount: 3000, cost: 777, variants: { fabricCode: 'HG-01', seatHeight: '28', specials: ['Sofa Full Fabric'] } },
       { itemGroup: 'service', itemCode: 'SVC', description: 'Delivery', description2: 'SECRET REMARK', qty: 1, amount: 250 },
     ], ...over,
   })
@@ -63,7 +70,7 @@ try {
   const all = await read({ all: true })
   const o = all.orders.find(x => x.id === '2990-SO-1')
   check([o.by, Number(o.total), o.state, all.missing], ['Scarlett', 4000, 'Selangor', 1], 'All reads it, and how many have not been sent again')
-  check(o.lines[0], { c: 'BOAAT-2A', a: 3000, f: 'HG-01', fl: 'HG-01 Pearl', g: 'sofa', k: 'SOFA', m: 'Boaat', mod: '2A(LHF)', n: 'SOFA BOAAT 2A', q: 1, sh: '28' }, 'a line with its own company’s model')
+  check(o.lines[0], { c: 'BOAAT-2A', a: 3000, f: 'HG-01', fl: 'HG-01 Pearl', g: 'sofa', k: 'SOFA', m: 'Boaat', mod: '2A(LHF)', n: 'SOFA BOAAT 2A', q: 1, sh: '28', up: ['Sofa Full Fabric'] }, 'a line with its own company’s model')
   check((await read({ marketing: true })).orders.map(x => x.by), [null, null], 'Marketing: no salesperson')
   await assert.rejects(() => read({ all: false, marketing: false, branches: ['IR'] }), /Not allowed/); checks++
   const ids = async branches => (await read({ all: false, marketing: false, branches })).orders.map(x => [x.id, x.by])

@@ -5,7 +5,7 @@ import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
 import { fetchSheetCsv, sheetLinkOf, sheetTabs } from './gsheet'
-import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -15,7 +15,8 @@ import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type Me
  * only the very first open waits for Meta. A campaign named PNG is left out (`leftOut`: the owner, 2026-12-10, "png 不算在内").
  * Read at campaign level for that; the database's fallback days are per account and still hold them.
  *
- * A showroom with a Google Sheet takes its BRANDING spend from the sheet (the owner, 2026-12-10: "A，只读 Branding"): its
+ * A showroom with a Google Sheet takes its lead funnel spend, its branding and its inquiries (PM) from the sheet on every day the
+ * sheet is filled in (2026-12-14, the owner — filledDay); Meta fills the days it is not. Before that only its BRANDING was the sheet's (the owner, 2026-12-10: "A，只读 Branding"): its
  * tab with a Date and a "Branding Ad Spend" column, kept 5 minutes; Meta's "[BA]" campaigns of its accounts are then not
  * counted (combineSpend). A sheet not read keeps them, so nothing is counted twice or lost.
  *
@@ -73,7 +74,7 @@ export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: strin
  * The report's spend rows (combineSpend): Meta's wherever it answered in time, else the database's; a showroom sheet's
  * branding under `sheet:<branch>`.
  */
-export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: { b: string; day: string; n: number; a?: string }[] }> {
+export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: InqRow[] }> {
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const reads = token ? spendRanges(from, today).flatMap((r) => ids.map(async (a) => {
@@ -81,7 +82,7 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
     return { a, since: r.since, until: r.until, rows: await inTime(cached(), WAIT_MS[r.kind]) }
   })) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
-    const cached = unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v2', b.sheetUrl], { revalidate: SHEET_KEEP_S })
+    const cached = unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v3', b.sheetUrl], { revalidate: SHEET_KEEP_S })
     return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_WAIT_MS) }
   })
   const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])

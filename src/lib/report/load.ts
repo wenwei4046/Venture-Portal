@@ -16,7 +16,7 @@
 
 import { daysBetween, officeDayOf } from './engine'
 import type { ErpSales } from './erp-sales'
-import { sheetAccount } from './spend-merge'
+import { sheetAccount, sheetAdsAccount, type InqRow, type SpendRow } from './spend-merge'
 import type {
   PendingBranch, PlatformId, PortalKind, ReportBranch, ReportData, ReportLead, ReportReply, ReportSpend, ReportViewer,
   ScreenId, SheetImport, StatusId, BranchType,
@@ -56,13 +56,13 @@ export interface RawReport {
   outlets: { id: string; name: string }[]
   lvBrands?: { id: string; name: string }[]
   accounts: { id: string; name: string }[]
-  spend: { a: string; day: string; amt: number }[]
+  spend: SpendRow[]
   crm: RawCrm[]
   lv: RawLv[]
   visits: RawVisit[]
   replies?: { crm: RawReplyCrm[]; lv: RawReplyLv[] }
   /** A showroom sheet's PM a day (live-spend.ts; not from report_read). */
-  sheetInq?: { b: string; day: string; n: number; a?: string }[]
+  sheetInq?: InqRow[]
   pending: { erp: string; staff: string[]; detected: string }[]
   myTitle?: string | null
   earliest: string | null
@@ -242,8 +242,8 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   for (const s of raw.spend) {
     for (const b of raw.branches) {
       // A showroom sheet's branding (live-spend.ts) is kept under its branch: sheet:<branch>.
-      if (!b.adAccounts.includes(s.a) && s.a !== sheetAccount(b.id)) continue
-      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands), ...(s.a === sheetAccount(b.id) ? { br: true as const } : {}) })
+      if (!b.adAccounts.includes(s.a) && s.a !== sheetAccount(b.id) && s.a !== sheetAdsAccount(b.id)) continue
+      spend.push({ d: daysBetween(today, s.day), b: b.id, p: 'fb', a: Number(s.amt), brand: brandOfAccount(accName.get(s.a) ?? '', b.brands), ...(s.a === sheetAccount(b.id) ? { br: true as const } : {}), ...(s.sh ? { sh: true as const } : {}) })
     }
   }
 
@@ -296,7 +296,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
     leads, spend, ...(raw.replies ? { replies } : {}),
     ...(raw.sheetInq?.length ? { sheetInq: raw.sheetInq.map((x) => {
       const brand = x.a ? brandOfAccount(accName.get(x.a) ?? '', raw.branches.find((b) => b.id === x.b)?.brands ?? []) : null
-      return { d: daysBetween(today, x.day), b: x.b, n: Number(x.n), ...(brand ? { brand } : {}) }
+      return { d: daysBetween(today, x.day), b: x.b, n: Number(x.n), ...(brand ? { brand } : {}), ...(x.sh ? { sh: true as const } : {}) }
     }) } : {}),
     branches, pending, imports, notes: [],
   }

@@ -144,6 +144,8 @@ export interface ReportSpend {
   brand?: string | null
   /** Branding spend (a showroom sheet's Branding Ad Spend), left out of the CPL (2026-12-10, the owner: "改成只用 Lead funnel"). */
   br?: true
+  /** From the showroom's sheet, not Meta. */
+  sh?: true
 }
 
 export interface ReportPortal {
@@ -214,7 +216,7 @@ export interface ReportData {
    * A showroom's inquiries a day from its own sheet's PM column (2026-12-10, the owner: "那先照着sheet" — Lead View gets no
    * Instagram messages yet). Where a showroom has them they are its Online inquiry; d = days before today.
    */
-  sheetInq?: { d: number; b: string; n: number; brand?: string }[]
+  sheetInq?: { d: number; b: string; n: number; brand?: string; /** the sheet's PM, not Meta's */ sh?: true }[]
   branches: ReportBranch[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>

@@ -122,9 +122,9 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
   {V.showKpis ? (<>
     <section style={css(`display:grid;grid-template-columns:${V.kpiGrid};gap:12px;`)}>
       {V.kpis.map((k, i_k) => (<Fragment key={i_k}>
-        <div title={k.help} style={css("background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:8px;")}>
+        <div title={k.help} style={css("background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;container-type:inline-size;display:flex;flex-direction:column;gap:8px;")}>
           <div style={css("font-size:12px;color:var(--color-neutral-700);font-weight:600;")}>{k.label}</div>
-          <div style={css("font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:28px;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;")}>{k.value}</div>
+          <div style={css("font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:min(28px,16.6cqi);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap;")}>{k.value}</div>
           <div style={css(`font-size:12px;font-weight:600;color:${k.dc};`)}>{k.delta}</div>
         </div>
       </Fragment>))}
@@ -298,9 +298,10 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
     </section>
   </>) : null}
 
-  {V.isShow ? (<>
+  {V.isShow && (V.showBrands || !V.byErp) ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       {V.showBrands ? (<ByBrand rows={V.brandRows} />) : null}
+      {V.byErp ? null : (
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
         <div style={css("overflow-x:auto;")}>
@@ -319,11 +320,13 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
           </table>
         </div>
       </div>
+      )}
     </section>
   </>) : null}
 
   {V.showBranchExtras ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
+      {V.showSpeed ? (
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
         <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;")}>
           <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>First reply speed</h2>
@@ -337,6 +340,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
           </div>
         </Fragment>))}
       </div>
+      ) : null}
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Top salespeople</h2>
         {V.topAgents.map((a, i_a) => (<Fragment key={i_a}>
@@ -344,7 +348,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
             <span style={css("width:34px;height:34px;border-radius:50%;flex:none;background:var(--color-accent-2-200);color:var(--color-accent-2-800);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;")}>{a.ini}</span>
             <div style={css("flex:1;min-width:0;")}>
               <div style={css("font-weight:700;")}>{a.name}</div>
-              <div style={css("font-size:12px;color:var(--color-neutral-700);")}>{a.n} leads · {a.frt} avg reply · {a.crr} cust. reply</div>
+              <div style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.isShow ? <>AOV {a.aov}</> : <>{a.n} leads · {a.frt} avg reply · {a.crr} cust. reply</>}</div>
             </div>
             <div style={css("text-align:right;")}>
               <div style={css("font-weight:700;font-variant-numeric:tabular-nums;")}>{a.rev}</div>
@@ -356,7 +360,7 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
     </section>
   </>) : null}
 
-  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} /> : null}
+  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} main={V.byErp} /> : null}
 
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>

@@ -43,8 +43,8 @@ function Bars({ rows, empty, money }: { rows: { name: string; sub?: string; orde
 
 const CHIP = 'display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;'
 
-/** `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
-export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom }) {
+/** `main`: the page's own cards count these orders too, so they are not said twice. `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
+export default function Sales2990({ data, from, to, rooms, only, main }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom; main?: boolean }) {
   const [picked, setPicked] = useState('all')
   const venue = only ? only.id : picked
   const [cat, setCat] = useState<ErpCat | 'all'>('all')
@@ -65,14 +65,21 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
   const max = Math.max(1, ...v.bars.map((b) => b[fig]))
   const every = Math.ceil(v.bars.length / 7) // seven dates and, above many thin bars, no figures: they would touch on a phone
 
+  // A showroom's days whose orders have not come: say so, not a screen of zeros.
+  const none = !!only && data.missing > 0 && v.orders === 0
+
   return (<>
     {only ? (
       <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
         <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{only.name}’s own orders in the ERP. The cards above count the Google Sheet’s.</span>
+        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP, the ERP sales card above. The other cards count the Google Sheet’s until every order is in.'}</span>
       </div>
     ) : null}
-    {data.missing > 0 ? (
+    {none ? (
+      <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
+        <b>No {only?.name} orders of these days are in from the ERP yet.</b> {int(data.missing)} earlier 2990 orders come in when the ERP sends them again.
+      </div>
+    ) : data.missing > 0 ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>{int(data.missing)} earlier orders are not in these figures yet.</b> They come in when the ERP sends them again.
       </div>
@@ -97,6 +104,7 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       </div>
     )}
 
+    {none ? null : <>
     <section style={css('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;')}>
       {kpis.map((k) => (
         <div key={k.l} title={k.h} style={css('background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:8px;')}>
@@ -132,6 +140,18 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       </div>
     </section>
 
+    <section style={css(TWO)}>
+      <div style={css(CARD)}>
+        <Head title="Delivery & other fees" note="charged beside the products" />
+        <Bars money rows={v.fees} empty="No fee charged in this period." />
+      </div>
+      <div style={css(CARD)}>
+        <Head title="Upgrades" note={v.fabricAddon ? 'fabric add-on ' + rm(v.fabricAddon) : '% of orders'} />
+        <Bars rows={v.upgrades} empty="No upgrade recorded in this period." />
+        <span style={css(NOTE)}>Fabric and seat upgrades picked on the sofa. The ERP keeps their price inside the sofa’s, so it counts in Sofa sales.</span>
+      </div>
+    </section>
+
     <section style={css(CARD)}>
       <Head title="What customers buy most">
         <div data-print-hide="1" style={css('display:flex;gap:8px;flex-wrap:wrap;')}>
@@ -158,5 +178,6 @@ export default function Sales2990({ data, from, to, rooms, only }: { data: ErpSa
       {venue === 'all' || venue === 'fairs' ? <div style={css(CARD)}><Head title="Where it was sold" /><Bars money rows={v.venueRows} empty="No orders in this period." /></div> : null}
       {v.staff.length ? <div style={css(CARD)}><Head title="Salespeople" /><Bars money rows={v.staff} empty="" /></div> : null}
     </section>
+    </>}
   </>)
 }
