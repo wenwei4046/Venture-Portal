@@ -1478,7 +1478,9 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
         draft.kpiQty += hit.qty
         if (paysNothing) continue
         draft.kpiRevenue = round2(draft.kpiRevenue + hit.amount)
-        draft.kpiBase = round2(draft.kpiBase + hit.amount)
+        // It PAYS its own amount (`hit.paid`), not what it took off the sales: HB Straight takes its RM 200 charge off
+        // and pays RM 50 (2026-12-13, Mr Loo — on 2026-12-14 HC-SO-2611-302 showed KPI RM 200 paid).
+        draft.kpiBase = round2(draft.kpiBase + hit.paid)
         draft.lines.push({
           component: 'kpi_item',
           sourceOrderId: order.id,
@@ -1486,8 +1488,9 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
           basisAmount: hit.amount,
           rate: null,
           qty: hit.qty,
-          amount: hit.amount,
-          note: `${order.orderNo} · ${kpiItemLabel(hit.item)} × ${hit.qty} @ ${hit.item.kpiAmount}`,
+          amount: hit.paid,
+          note: `${order.orderNo} · ${kpiItemLabel(hit.item)} × ${hit.qty} @ ${hit.item.kpiAmount}`
+            + (hit.paid === hit.amount ? '' : ` · ${hit.amount.toFixed(2)} off its sales`),
         })
       }
 

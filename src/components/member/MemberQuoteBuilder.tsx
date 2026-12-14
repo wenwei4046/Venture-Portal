@@ -1702,8 +1702,8 @@ export default function MemberQuoteBuilder({
                 {(result.kpiItems ?? [])
                   .map((item) => (item.qty === 1 ? item.label : `${item.label} × ${item.qty}`))
                   .join(", ")}{" "}
-                · {money(result.kpiAmount ?? 0)} is paid as KPI, so this margin is
-                on {money(result.price - (result.kpiAmount ?? 0))}.
+                · {money(result.kpiPaid ?? result.kpiAmount ?? 0)} is paid as KPI, so this margin is
+                on {money(result.price - ((result.kpiAmount ?? 0) - (result.addOnAmount ?? 0)))}.
               </p>
             )}
             <div className={s.calculatorKeypad} aria-label="Calculator keypad">

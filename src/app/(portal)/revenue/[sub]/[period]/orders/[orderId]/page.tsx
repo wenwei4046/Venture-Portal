@@ -790,11 +790,14 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
                               ? `${hit.amount === 0
                                 ? "Nothing of the bill's commissionable sales comes off for it; its bonus is paid"
                                 : "What the bill charged for it is off its commissionable sales; its bonus is paid instead"}${hit.item.unitTiers?.length ? ", at the tier the month's units reach" : ''}`
-                              : "Paid flat as KPI, off the bill's commissionable sales"}
+                              : hit.paid !== hit.amount
+                                // A KPI item's Maintenance charge (2026-12-13): the whole charge is off, its KPI paid.
+                                ? "Its charge is off the bill's commissionable sales; its KPI is paid flat"
+                                : "Paid flat as KPI, off the bill's commissionable sales"}
                         >
                           <span className="dot" />
                           KPI · {kpiItemLabel(hit.item)}{hit.item.brandCode && hit.amount === 0 ? '' : ` ${formatMoney(hit.amount)}`}
-                          {hit.item.brandCode ? ` · bonus ${formatMoney(hit.paid)}` : ''}{split.uncovered ? ' · not paid' : ''}
+                          {hit.item.brandCode ? ` · bonus ${formatMoney(hit.paid)}` : hit.paid !== hit.amount ? ` off · KPI ${formatMoney(hit.paid)}` : ''}{split.uncovered ? ' · not paid' : ''}
                         </span>
                       ))}
                       {gwpParts.has(l.id) ? (

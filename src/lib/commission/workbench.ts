@@ -495,7 +495,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       const hits = found.foundHits
       const settled = row.status === 'eligible' && !found.uncovered && !heads.has(person.staffId)
       const paidHit = (hit: KpiHit) => settled && (!!hit.item.brandCode || input.scheme.enableKpi)
-      const bases = hits.map(hit => !paidHit(hit) ? 0 : hit.item.brandCode ? round2(hit.qty * unitPay(hit)) : hit.amount)
+      const bases = hits.map(hit => !paidHit(hit) ? 0 : hit.item.brandCode ? round2(hit.qty * unitPay(hit)) : hit.paid)
       // The quantity ladder's bonus rides on the sub-department's own items alone.
       const bonuses = allocateCommissionAmount(row.kpiBonus, hits.map((hit, index) => (hit.item.brandCode ? 0 : bases[index])))
       hits.forEach((hit, index) => {
