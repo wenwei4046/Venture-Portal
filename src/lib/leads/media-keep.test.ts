@@ -29,7 +29,21 @@ describe('every photo, video and file kept in lead-media (mig 20261028110000)', 
       : new Response(new Blob(['jpeg-bytes'], { type: 'image/jpeg' }), { headers: { 'content-type': 'image/jpeg' } })) as unknown as typeof fetch
     expect(await keepMedia(client, fetchImpl)).toBe(1)
     expect(fetchImpl).toHaveBeenCalledTimes(2)
-    expect(upload).toHaveBeenCalledWith(`chat/${C}/meta-1-file.jpg`, expect.any(Blob), { contentType: 'image/jpeg', upsert: true })
+    expect(upload).toHaveBeenCalledWith(`chat/${C}/meta-1-file.jpg`, expect.any(Blob), { contentType: 'image/jpeg', upsert: false })
     expect(rpc).toHaveBeenLastCalledWith('lead_media_kept', { p_rows: [{ id: 1, path: `chat/${C}/meta-1-file.jpg`, mime: 'image/jpeg' }] })
+  })
+
+  // 2026-12-15: lead-media moved to R2 (2026-10-23), which refuses any upsert — every copy failed for seven weeks.
+  it('copies into a bucket that never replaces a file, and takes a copy already there as kept', async () => {
+    const upload = vi.fn(async (path: string, _b: Blob, o: { upsert?: boolean }) => o.upsert
+      ? { data: null, error: { message: 'A file already there is never replaced — give the new one its own name.', status: 400 } }
+      : path.includes('meta-2-') ? { data: null, error: { message: 'The resource already exists', status: 409 } } : { data: {}, error: null })
+    const rpc = vi.fn(async (fn: string) => fn === 'lead_media_to_keep'
+      ? { data: [1, 2].map(id => ({ id, contactId: C, url: `https://scontent.xx.fbcdn.net/v/${id}.jpg`, body: '[Photo]' })), error: null }
+      : { data: 2, error: null })
+    const client = { rpc, storage: { from: () => ({ upload }) } } as unknown as SupabaseClient
+    const fetchImpl = vi.fn(async () => new Response(new Blob(['jpeg'], { type: 'image/jpeg' }), { headers: { 'content-type': 'image/jpeg' } })) as unknown as typeof fetch
+    expect(await keepMedia(client, fetchImpl)).toBe(2)
+    expect(rpc).toHaveBeenLastCalledWith('lead_media_kept', { p_rows: [1, 2].map(id => ({ id, path: `chat/${C}/meta-${id}-file.jpg`, mime: 'image/jpeg' })) })
   })
 })

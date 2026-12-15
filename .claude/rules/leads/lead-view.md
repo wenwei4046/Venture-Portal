@@ -391,3 +391,5 @@ Read this before changing anything under `/leads`, `src/lib/leads/` or the `lead
 - **Mark unread ends** when a message follows it or a colleague opens the chat (`lead_seen.marked_at`); a Principal's 28 old marks had kept chats Waiting for weeks.
 - **Older chats:** the Inbox's search (computer and phone) also asks `lead_inbox_more` (name, phone, last words, ad; 200), and "Load older chats" under the list brings the next 200.
 - Vitest `meta-sweep.test.ts`; `validate-leads.mjs`.
+
+**PHOTOS ARE KEPT AGAIN (2026-12-15 — the user: "修图片存档，测试后直接上线"; no database change):** since lead-media moved to R2 (2026-10-23), `keepMedia` asked to upsert, which R2 always refuses ("A file already there is never replaced"), so no photo, video or file was copied for seven weeks (~6,900 errors a day in the webhook's log) and chats showed them from Meta's expiring address. It uploads without upsert now; a name already taken is that message's own copy (lead_media_kept still checks the file is there). Vitest `media-keep.test.ts`.

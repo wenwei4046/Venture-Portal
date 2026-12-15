@@ -29,6 +29,11 @@ export function keptPath(contactId: string, messageId: number, mime: string, bod
   return `chat/${contactId}/meta-${messageId}-${named ?? `file.${EXT[mime] ?? mime.split('/')[1]?.replace(/[^a-z0-9]/g, '') ?? 'bin'}`}`
 }
 
+/** Storage's "that name is taken" (R2's own words or Supabase Storage's). */
+function alreadyThere(e: { message?: string; statusCode?: string | number; status?: number }): boolean {
+  return Number(e.status ?? e.statusCode) === 409 || /already exists/i.test(e.message ?? '')
+}
+
 export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch = fetch): Promise<number> {
   const listed = await client.rpc('lead_media_to_keep')
   if (listed.error) {
@@ -48,7 +53,13 @@ export async function keepMedia(client: SupabaseClient, fetchImpl: typeof fetch 
       if (!blob.size || blob.size > KEEP_LIMIT) continue
       const mime = ((info?.ok && info.mime) || res.headers.get('content-type') || blob.type || '').split(';')[0].trim() || 'application/octet-stream'
       const path = keptPath(row.contactId, row.id, mime, row.body)
-      const up = await client.storage.from('lead-media').upload(path, blob, { contentType: mime, upsert: true })
+      // Never upsert (2026-12-15): lead-media is on R2 since 2026-10-23, which refuses to replace a file, so every copy
+      // failed and photos stayed on Meta's expiring address. The name is the message's own: one already there is its copy.
+      const up = await client.storage.from('lead-media').upload(path, blob, { contentType: mime, upsert: false })
+      if (up.error && alreadyThere(up.error)) {
+        kept.push({ id: row.id, path, mime })
+        continue
+      }
       if (up.error) {
         console.error('lead media copy failed:', up.error.message)
         continue
