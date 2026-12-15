@@ -95,6 +95,8 @@ export interface ReportLead {
   st: StatusId
   /** Lead View: a phone number was captured. */
   phc: boolean
+  /** Lead View: the branch (outlet) the chat belongs to; absent while it has none. */
+  o?: string
   /** Lead View: the showroom the appointment was handed to. */
   to?: string | null
   /** A handover from Lead View (its sales count at the showroom but never in its ROAS). */
@@ -132,6 +134,8 @@ export interface ReportReply {
   d: number
   b: string
   p: PlatformId
+  /** Lead View: the chat's branch (outlet). */
+  o?: string
   /** Who replied. */
   agent: string
   n: number
@@ -222,6 +226,8 @@ export interface ReportData {
    */
   sheetInq?: { d: number; b: string; n: number; brand?: string; /** the sheet's PM, not Meta's */ sh?: true }[]
   branches: ReportBranch[]
+  /** Lead View's own branches (its outlets), the report's colour where one is a showroom's. */
+  lvOutlets?: { id: string; name: string; color: string }[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>
   /** 2990's Home's ERP orders (the 2990 Sales screen); absent for a viewer who may not see them. */
@@ -243,6 +249,8 @@ export interface ReportViewer {
 export interface ReportState {
   screen: ScreenId | null
   branch: string
+  /** The Lead View screen: one of its branches (an outlet), 'none' = chats with no branch yet. */
+  lvOutlet: string
   period: PeriodKey
   cFrom: string
   cTo: string
@@ -260,6 +268,7 @@ export interface ReportState {
 export const DEFAULT_STATE: ReportState = {
   screen: null,
   branch: 'all',
+  lvOutlet: 'all',
   period: '7',
   cFrom: '',
   cTo: '',
