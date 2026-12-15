@@ -20,6 +20,7 @@ import {
   type ScreenId,
   type StatusId,
 } from './model'
+import { PHONE_CARD } from './model'
 import { venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -291,12 +292,18 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (pmA != null) { A.n = pmA; A.paid = pmA }
   if (pmB != null) { B.n = pmB; B.paid = pmB }
   if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
+  // Phone captured: the showroom's Lead View chats (by the day they first wrote) where the customer left a number. Its
+  // sheet keeps no such column, and a walk-in's number on the sheet is not one a chat captured.
+  const lvChats = (L: ReportLead[]) => L.filter((l) => isInq(l) && l.chatLabel === 'Open in Lead View')
+  const phoneCard = isShow && PHONE_CARD.has(bSel)
+  if (phoneCard) { A.phc = lvChats(cur).filter((l) => l.phc).length; B.phc = lvChats(prv).filter((l) => l.phc).length }
   if (isShow) {
     ext(A); ext(B)
     KS = [
       // Total sales first (2026-12-15, the owner: "total sales 放到数据的第一个").
       ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
+      ...(phoneCard ? [['phc', 'Phone captured', int, 1, 0, 'Lead View chats where the customer left a phone number'] as K] : []),
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
       ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
       ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, 'Lead funnel ad spend × 1.08 ÷ inquiries (branding left out, as the sheet)'],
@@ -346,6 +353,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days' + spFrom
     work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
     work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    const chatsN = lvChats(cur).length
+    work.phc = int(X.phc ?? 0) + ' of ' + int(chatsN) + ' Lead View chats' + (chatsN ? ' = ' + pct((X.phc ?? 0) / chatsN) : '') + '. Lead View gets no Instagram messages yet, so a number left there is not counted'
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
     work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)

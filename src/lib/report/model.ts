@@ -118,6 +118,8 @@ export interface ReportLead {
 }
 
 /** Whether a lead counts as an inquiry (see ReportLead.inq). */
+/** Showrooms whose page has the Phone captured card (2026-12-15, the owner, for Carress Kelana Jaya: "抓成功拿到电话号码的数量"). */
+export const PHONE_CARD: ReadonlySet<string> = new Set(['CKJ'])
 export const isInq = (l: Pick<ReportLead, 'inq'>) => l.inq !== false
 
 /** One day of ad spend on one platform for one branch (and brand, where the account names one). */
