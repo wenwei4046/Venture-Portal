@@ -52,8 +52,8 @@ describe("Marketing's shell", () => {
     const staff = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
     // Claim under Calendar since 2026-11-05 (the user: "可以做在显眼一点的位置吗？"); it stood at the foot.
     expect(mktNavRows(staff).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'library', 'rooms'])
-    expect(mktNavRows([...staff, 'mkt.tracking.view']).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'library', 'tracking', 'workflow', 'product', 'minutes', 'replace', 'billing', 'rooms'])
-    expect(mktNavRows(undefined).length).toBe(14)
+    expect(mktNavRows([...staff, 'mkt.tracking.view']).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'library', 'tracking', 'workflow', 'product', 'minutes', 'replace', 'billing', 'analysis', 'rooms'])
+    expect(mktNavRows(undefined).length).toBe(15)
     // PR ③ (2026-10-29, the mockup's ②): Claim & approve, with the number waiting for them — in its place at the top
     // since 2026-11-05, no longer under the manager's tools.
     const claims = mktNavRows([...staff, 'mkt.claims_approve.view']).find(r => r.key === 'claims')!
@@ -66,9 +66,17 @@ describe("Marketing's shell", () => {
     const manager = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
     expect(mktNavRows(manager).some(r => r.key === 'pool')).toBe(false)
     const rows = mktNavRows([...manager, 'mkt.pool.view'])
-    expect(rows.map(r => r.key).slice(-3)).toEqual(['billing', 'pool', 'rooms'])
+    expect(rows.map(r => r.key).slice(-4)).toEqual(['billing', 'pool', 'analysis', 'rooms'])
     expect(rows.find(r => r.key === 'pool')).toMatchObject({ emoji: '🏦', label: 'Pool', href: '/marketing/pool', manager: true })
     expect([mktNavActive('/marketing/pool', new URLSearchParams('view=pnl')), mktCrumb('/marketing/pool')]).toEqual(['pool', { emoji: '🏦', label: 'Pool' }])
+  })
+
+  // 2026-12-15: the Sales & Marketing Report as a manager tool, after Pool, on Marketing's own card.
+  it('lists Analysis with the manager tools, after Pool', () => {
+    const manager = ['mkt.overview.view', 'mkt.tracking.view']
+    expect(mktNavRows(manager).find(r => r.key === 'analysis')).toMatchObject({ emoji: '📈', label: 'Analysis', href: '/marketing/analysis', manager: true })
+    expect(mktNavRows(['mkt.overview.view']).some(r => r.key === 'analysis')).toBe(false)
+    expect([mktNavActive('/marketing/analysis', new URLSearchParams('b=PJ')), mktCrumb('/marketing/analysis'), mktOwnPage('/marketing/analysis')]).toEqual(['analysis', { emoji: '📈', label: 'Analysis' }, true])
   })
 
   it('draws the Pool on Finance’s sheet, as Dept Pool draws it — the handoff’s pages on Marketing’s card', () => {

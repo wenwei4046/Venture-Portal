@@ -27,7 +27,11 @@ const slug = (name: string, taken: string[]) => {
   return id
 }
 
-export default function ReportApp({ data, viewer, initial }: { data: ReportData; viewer: ReportViewer; initial: ReportState }) {
+/**
+ * `base` is the page's own path: /report, or /marketing/analysis inside Marketing's view (2026-12-15), where the
+ * portal's shell keeps the account and its Sign out, so the report draws neither.
+ */
+export default function ReportApp({ data, viewer, initial, base = '/report', embedded = false }: { data: ReportData; viewer: ReportViewer; initial: ReportState; base?: string; embedded?: boolean }) {
   const router = useRouter()
   const [st, setSt] = useState<ReportState>(initial)
   const [ui, setUi] = useState<ReportUi>(UI0)
@@ -36,9 +40,9 @@ export default function ReportApp({ data, viewer, initial }: { data: ReportData;
   const patchUi = useCallback((patch: Partial<ReportUi>) => setUi((o) => ({ ...o, ...patch })), [])
 
   useEffect(() => {
-    const want = '/report' + stateToQuery(st)
+    const want = base + stateToQuery(st)
     if (window.location.pathname + window.location.search !== want) window.history.replaceState(window.history.state, '', want)
-  }, [st])
+  }, [st, base])
 
   // Esc closes the open drawer (one at a time, as on the prototype).
   useEffect(() => {
@@ -136,7 +140,7 @@ export default function ReportApp({ data, viewer, initial }: { data: ReportData;
 
   return (
     <div data-report-app="" className={s.root + ' ' + jakarta.variable} style={JAKARTA_VARS}>
-      <ReportScreens V={V} />
+      <ReportScreens V={V} embedded={embedded} />
     </div>
   )
 }
