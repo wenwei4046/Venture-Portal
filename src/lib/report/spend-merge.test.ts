@@ -174,3 +174,26 @@ describe('a day the sheet is filled in is the sheet’s (2026-12-14, the owner: 
     expect(shareOut(5, [0, 0], 1)).toEqual([0, 0])
   })
 })
+
+describe('a showroom read from its sheet alone (CKJ, 2026-12-15)', () => {
+  const sheet = { branch: 'CKJ', accounts: ['1', '2'], only: true, days: [
+    { day: '2026-12-01', amt: 30, funnel: 100, pm: 12 },
+    { day: '2026-12-02', amt: 0, funnel: 0, pm: 0 },
+  ] }
+  const reads = [{ a: '1', since: '2026-12-01', until: '2026-12-03', rows: [
+    { a: '1', day: '2026-12-01', amt: 80, ba: 0, pm: 9 }, { a: '1', day: '2026-12-02', amt: 70, ba: 0, pm: 5 }, { a: '1', day: '2026-12-03', amt: 60, ba: 0, pm: 4 },
+  ] }]
+  it('takes every day\'s spend from the sheet, a blank or zero day as 0, never Meta\'s', () => {
+    const rows = combineSpend([{ a: '2', day: '2026-12-03', amt: 5 }], reads, [sheet], '2026-12-01')
+    expect(rows.sort((x, y) => x.a.localeCompare(y.a))).toEqual([
+      { a: 'sheet-ads:CKJ', day: '2026-12-01', amt: 100, sh: true },
+      { a: 'sheet:CKJ', day: '2026-12-01', amt: 30, sh: true },
+    ])
+  })
+  it('counts inquiries from the sheet\'s PM alone', () => {
+    expect(metaInquiries(reads, [{ id: 'CKJ', accounts: ['1', '2'] }], [sheet], '2026-12-01')).toEqual([{ b: 'CKJ', day: '2026-12-01', n: 12, sh: true }])
+  })
+  it('keeps Meta\'s figures while the sheet could not be read', () => {
+    expect(combineSpend([], reads, [{ ...sheet, days: null }], '2026-12-01').map((r) => r.amt)).toEqual([80, 70, 60])
+  })
+})

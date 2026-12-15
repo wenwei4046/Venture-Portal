@@ -14,7 +14,7 @@ import { createClient } from '@/lib/supabase/client'
 import { leadsCsv } from '@/lib/report/engine'
 import type { ReportData, ReportState, ReportViewer } from '@/lib/report/model'
 import { stateToQuery } from '@/lib/report/url'
-import { saveReportBranch, syncSalesSheet } from '@/lib/report/actions'
+import { saveReportBranch, type ReportOutcome, type SyncResult } from '@/lib/report/actions'
 import ReportScreens from './ReportScreens'
 import { makeVM, UI0, type ReportUi } from './vm'
 import { jakarta, JAKARTA_VARS } from './report-fonts'
@@ -31,7 +31,10 @@ const slug = (name: string, taken: string[]) => {
  * `base` is the page's own path: /report, or /marketing/analysis inside Marketing's view (2026-12-15), where the
  * portal's shell keeps the account and its Sign out, so the report draws neither.
  */
-export default function ReportApp({ data, viewer, initial, base = '/report', embedded = false }: { data: ReportData; viewer: ReportViewer; initial: ReportState; base?: string; embedded?: boolean }) {
+/** Reads a branch's Google Sheet into Lead View's showroom visits (syncSalesSheet) — handed in by /report only. */
+type SheetSync = (branchId: string, link: string, outlets: { id: string; name: string }[]) => Promise<ReportOutcome<SyncResult>>
+
+export default function ReportApp({ data, viewer, initial, base = '/report', embedded = false, sync }: { data: ReportData; viewer: ReportViewer; initial: ReportState; base?: string; embedded?: boolean; sync?: SheetSync }) {
   const router = useRouter()
   const [st, setSt] = useState<ReportState>(initial)
   const [ui, setUi] = useState<ReportUi>(UI0)
@@ -81,9 +84,11 @@ export default function ReportApp({ data, viewer, initial, base = '/report', emb
     const branch = data.branches.find((b) => b.id === branchId.current)
     const outlets = branch?.outlets ?? []
     if (!outlets.length) { patchUi({ up: { tone: 'bad', text: 'This branch has no showroom in Lead View to put the rows on.' } }); return }
+    // Inside Marketing's view the sheets are read every 5 minutes; Sync now is the report's own site's, a Lead View write.
+    if (!sync) { patchUi({ up: { tone: 'warn', text: 'Sheets sync every 5 minutes. To sync now, open the report at /report.' } }); return }
     patchUi({ syncing: true, up: null })
     try {
-      const r = await syncSalesSheet(branchId.current, link, outlets)
+      const r = await sync(branchId.current, link, outlets)
       if (!r.ok) { patchUi({ syncing: false, up: { tone: 'bad', text: r.reason } }); return }
       const skipped = r.data.failed
       const head = int0(r.data.added) + ' added · ' + int0(r.data.updated) + ' updated · ' + int0(r.data.unchanged) + ' unchanged'
@@ -93,7 +98,7 @@ export default function ReportApp({ data, viewer, initial, base = '/report', emb
     } catch {
       patchUi({ syncing: false, up: { tone: 'bad', text: 'The sync did not finish. Try Sync now again in a minute.' } })
     }
-  }, [data.branches, patchUi, router])
+  }, [data.branches, patchUi, router, sync])
 
   const syncNow = useCallback(() => {
     const link = data.branches.find((b) => b.id === branchId.current)?.portal.sheet ?? ''

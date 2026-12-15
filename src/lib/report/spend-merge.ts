@@ -16,7 +16,7 @@ export interface SpendRead { a: string; since: string; until: string; rows: Meta
  * A showroom's branding spend a day, as its own Google Sheet keeps it (the owner, 2026-12-10: "branding的 你能就直接抓
  * sheet里面的数字", then "A，只读 Branding"); `days: null` = the sheet was not read.
  */
-export interface SheetBranding { branch: string; accounts: string[]; days: SheetDay[] | null }
+export interface SheetBranding { branch: string; accounts: string[]; days: SheetDay[] | null; /** the branch is read from this sheet alone (SHEET_ONLY) */ only?: boolean }
 
 /** A day of a showroom sheet's Performance Tracker: its branding spend, its lead funnel spend and its PM (inquiries; null = left blank). */
 export interface SheetDay { day: string; amt: number; funnel?: number | null; pm?: number | null }
@@ -27,6 +27,13 @@ export interface SheetDay { day: string; amt: number; funnel?: number | null; pm
  * with no ads: Meta's figures stand until somebody fills it in.
  */
 export const filledDay = (d: SheetDay) => d.funnel != null && (d.funnel > 0 || d.amt > 0 || (d.pm ?? 0) > 0)
+
+/**
+ * A showroom read from its Google Sheet alone (2026-12-15, the owner: "carress kelana jaya 的完全抓google sheet的数据；包含carress &
+ * 2990's mini, the couch factory akemi sleep studio"): every day's lead funnel spend, branding and PM are the sheet's —
+ * a blank day is 0, never Meta's — while its sheet is read. Its tracker holds all its brands.
+ */
+export const SHEET_ONLY: ReadonlySet<string> = new Set(['CKJ'])
 
 /** `total` shared over the rows as `weights` are, adding up to it exactly; `unit`: the smallest part (1 = whole inquiries). */
 export function shareOut(total: number, weights: number[], unit: number): number[] {
@@ -83,6 +90,11 @@ export function metaInquiries(reads: SpendRead[], branches: { id: string; accoun
   const read = (a: string, day: string) => done.some((r) => r.a === a && day >= r.since && day <= r.until)
   const out: InqRow[] = []
   for (const b of branches) {
+    const only = sheets.find((s) => s.branch === b.id && s.only && s.days)
+    if (only) {
+      for (const d of only.days ?? []) if (d.day >= from && (d.pm ?? 0) > 0) out.push({ b: b.id, day: d.day, n: d.pm as number, sh: true })
+      continue
+    }
     // The days the sheet is filled in are the sheet's, each account's part as Meta splits the day (its name says the brand).
     const own = new Map(sheets.filter((s) => s.branch === b.id).flatMap((s) => s.days ?? []).filter((d) => d.day >= from && filledDay(d) && d.pm != null).map((d) => [d.day, d.pm as number]))
     for (const [day, pm] of own) {
@@ -144,6 +156,17 @@ export function combineSpend(dbRows: SpendRow[], reads: SpendRead[], sheets: She
     .map((d) => ({ a: sheetAccount(s.branch), day: d.day, amt: cents(d.amt) })))
   let rows: SpendRow[] = dbRows.filter((s) => !read(s.a, s.day)).concat(meta.filter((d) => d.amt > 0), sheet)
   for (const s of sheets) {
+    if (s.only && s.days) {
+      // The sheet's alone: its accounts' Meta and database figures go, each day's funnel and branding as the sheet keeps them.
+      const own = new Set([...s.accounts, sheetAccount(s.branch), sheetAdsAccount(s.branch)])
+      rows = rows.filter((r) => !own.has(r.a))
+      for (const d of s.days) {
+        if (d.day < from) continue
+        if ((d.funnel ?? 0) > 0) rows.push({ a: sheetAdsAccount(s.branch), day: d.day, amt: cents(d.funnel ?? 0), sh: true })
+        if (d.amt > 0) rows.push({ a: sheetAccount(s.branch), day: d.day, amt: cents(d.amt), sh: true })
+      }
+      continue
+    }
     const days = new Map((s.days ?? []).filter((d) => d.day >= from && filledDay(d)).map((d) => [d.day, d]))
     if (!days.size) continue
     const mine = (r: SpendRow) => s.accounts.includes(r.a) && days.has(r.day)

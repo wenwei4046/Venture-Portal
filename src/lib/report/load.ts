@@ -27,6 +27,8 @@ export interface RawScope { all: boolean; marketing: boolean; branches: string[]
 export interface RawBranch {
   id: string; name: string; kind: string; type: BranchType; color: string; portal: PortalKind
   crmBrand: string | null; outletIds: string[]; handsTo: string[]; adAccounts: string[]; brands: string[]
+  /** Read from its Google Sheet alone (spend-merge SHEET_ONLY), set by the server. */
+  sheetOnly?: boolean
   erpBranch: string; sheetUrl: string; isNew: boolean; addedOn: string | null
   syncedAt?: string | null; sheetRows?: number | null; triedAt?: string | null; syncError?: string
 }
@@ -261,6 +263,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       },
       outlets: b.type === 'Showroom' ? raw.outlets.filter((o) => b.outletIds.includes(o.id)) : undefined,
       brands: b.brands.length ? b.brands : undefined, isNew: b.isNew || undefined, addedOn: b.addedOn,
+      sheetOnly: b.sheetOnly || undefined,
     }
   })
 
