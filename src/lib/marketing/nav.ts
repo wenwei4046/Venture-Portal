@@ -10,7 +10,7 @@ import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
   | 'myspace' | 'calendar' | 'subs' | 'projects' | 'library'
-  | 'tracking' | 'workflow' | 'product' | 'minutes' | 'replace' | 'billing' | 'pool'
+  | 'tracking' | 'workflow' | 'product' | 'minutes' | 'replace' | 'billing' | 'pool' | 'analysis'
   | 'claims' | 'rooms' | 'settings'
 
 /** The tile behind a row's emoji (the handoff's four tones). */
@@ -53,6 +53,9 @@ export const MKT_NAV: readonly MktNavRow[] = [
   // Not in the handoff (2026-10-28 — the user: "Marketing view 加一行，打开就是 Finance 那页 Marketing 的 P&L / Cash
   // Flow"): Marketing's own pool, a box of its own (Marketing view › Pool).
   { key: 'pool', emoji: '🏦', label: 'Pool', tone: 'sand', href: '/marketing/pool', manager: true },
+  // Not in the handoff (2026-12-15 — the user: "可以直接加进去吗？analysis"): the Sales & Marketing Report (/report)
+  // drawn inside Marketing's view; the database decides the branches, as on /report.
+  { key: 'analysis', emoji: '📈', label: 'Analysis', tone: 'mist', href: '/marketing/analysis', manager: true },
   { key: 'rooms', emoji: '🚪', label: 'Meeting Rooms', tone: 'mist', href: '/admin/rooms', foot: true },
 ]
 

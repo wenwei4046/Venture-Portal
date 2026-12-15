@@ -8,9 +8,9 @@ import ByBrand from './ByBrand'
 import Sales2990 from './Sales2990'
 import type { ReportVM } from './vm'
 
-export default function ReportScreens({ V }: { V: ReportVM }) {
+export default function ReportScreens({ V, embedded = false }: { V: ReportVM; embedded?: boolean }) {
   return (<>
-<div data-screen-label="Dashboard" style={css("position:relative;min-height:100vh;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:14px;display:flex;align-items:flex-start;")}>
+<div data-screen-label="Dashboard" style={css(`position:relative;min-height:${embedded ? '100%' : '100vh'};background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:14px;display:flex;align-items:flex-start;`)}>
 
 <main style={css("flex:1;min-width:0;padding:30px 36px 88px;display:flex;flex-direction:column;gap:22px;")}>
 
@@ -20,14 +20,14 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
         <span style={css("font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;white-space:nowrap;")}>HOUZS Venture</span>
         <span style={css("font-size:13px;color:var(--color-neutral-700);")}>Sales &amp; Marketing Report</span>
       </div>
-      <div style={css("display:flex;align-items:center;gap:10px;")}>
+      {embedded ? null : <div style={css("display:flex;align-items:center;gap:10px;")}>
         <span style={css("width:32px;height:32px;border-radius:50%;background:var(--color-accent-300);color:var(--color-accent-900);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;")}>{V.me.initials}</span>
         <div style={css("display:flex;flex-direction:column;")}>
           <span style={css("font-size:13px;font-weight:600;")}>{V.me.name}</span>
           <span style={css("font-size:11px;color:var(--color-neutral-700);")}>{V.me.title}</span>
         </div>
         <button onClick={V.signOut} style={css("margin-left:6px;border:1.5px solid var(--color-neutral-300);background:transparent;color:var(--color-text);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;")} className="rh1">Sign out</button>
-      </div>
+      </div>}
     </div>
     <nav data-print-hide="1" style={css("display:flex;flex-wrap:wrap;gap:2px;background:var(--color-surface);border-radius:999px;padding:5px;align-self:flex-start;max-width:100%;")}>
       {V.navItems.map((t, i_t) => (<Fragment key={i_t}>
@@ -326,21 +326,6 @@ export default function ReportScreens({ V }: { V: ReportVM }) {
 
   {V.showBranchExtras ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
-      {V.showSpeed ? (
-      <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
-        <div style={css("display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;")}>
-          <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>First reply speed</h2>
-          <span style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.slaText}</span>
-        </div>
-        {V.speed.map((r, i_r) => (<Fragment key={i_r}>
-          <div style={css("display:grid;grid-template-columns:96px 1fr 104px;gap:10px;align-items:center;font-size:13px;")}>
-            <span>{r.label}</span>
-            <div style={css("height:12px;border-radius:999px;background:var(--color-neutral-200);overflow:hidden;")}><div style={css(`height:100%;border-radius:999px;width:${r.w};background:${r.c};`)}></div></div>
-            <span style={css("text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap;")}>{r.v}</span>
-          </div>
-        </Fragment>))}
-      </div>
-      ) : null}
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Top salespeople</h2>
         {V.topAgents.map((a, i_a) => (<Fragment key={i_a}>

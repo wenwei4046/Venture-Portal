@@ -5,6 +5,7 @@ import { DEFAULT_STATE } from '@/lib/report/model'
 import { stateFromQuery } from '@/lib/report/url'
 import ReportApp from '@/components/report/ReportApp'
 import ReportRefused from '@/components/report/ReportRefused'
+import { syncSalesSheet } from '@/lib/report/actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,5 +19,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const q = await searchParams
   const read = await readReport({ name: user.name, title: '' })
   if (!read.ok) return <ReportRefused name={user.name} reason={read.reason} />
-  return <ReportApp data={read.data} viewer={read.viewer} initial={stateFromQuery(q, DEFAULT_STATE)} />
+  return <ReportApp data={read.data} viewer={read.viewer} initial={stateFromQuery(q, DEFAULT_STATE)} sync={syncSalesSheet} />
 }

@@ -54,6 +54,7 @@ export async function syncSalesSheet(branchId: string, link: string, outlets: { 
   if (error) return { ok: false, reason: refusal(error, 'The sheet’s rows were not kept.') }
   const out = data as { added: number; updated: number; unchanged: number; failed: SheetSkip[] }
   revalidatePath('/report')
+  revalidatePath('/marketing/analysis')
   revalidatePath('/leads', 'layout')
   return { ok: true, data: { ...out, failed: read.parsed.skipped.concat(out.failed ?? []).sort((x, y) => x.line - y.line) } }
 }
@@ -82,5 +83,6 @@ export async function saveReportBranch(patch: BranchPatch): Promise<ReportOutcom
   const { error } = await supabase.rpc('report_save_branch', { p: patch })
   if (error) return { ok: false, reason: refusal(error, 'The branch was not saved.') }
   revalidatePath('/report')
+  revalidatePath('/marketing/analysis')
   return { ok: true, data: null }
 }

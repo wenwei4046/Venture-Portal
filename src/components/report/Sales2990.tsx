@@ -147,7 +147,7 @@ export default function Sales2990({ data, from, to, rooms, only, main }: { data:
       </div>
       <div style={css(CARD)}>
         <Head title="Upgrades" note={v.fabricAddon ? 'fabric add-on ' + rm(v.fabricAddon) : '% of orders'} />
-        <Bars rows={v.upgrades} empty="No upgrade recorded in this period." />
+        <Bars rows={v.upgrades} empty={data.missing > 0 ? 'None seen yet. Orders that arrived before 15 Dec show their upgrades once the ERP sends them again.' : 'No upgrade recorded in this period.'} />
         <span style={css(NOTE)}>Fabric and seat upgrades picked on the sofa. The ERP keeps their price inside the sofa’s, so it counts in Sofa sales.</span>
       </div>
     </section>

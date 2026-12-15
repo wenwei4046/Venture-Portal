@@ -154,7 +154,7 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     const card = (k: string) => all.kpis.find((x) => x.key === k)?.value
     expect([card('won'), card('rev'), card('aov')]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
     expect(all.topAgents[0]).toMatchObject({ name: 'Ana', won: '1' })
-    expect([all.byErp, all.showSalesBy, all.showSpeed]).toEqual([true, false, false])
+    expect([all.byErp, all.showSalesBy]).toEqual([true, false])
     expect(at(5)).toMatchObject({ value: 'RM 4,000', delta: 'not all orders in yet' })
     expect(at(5, '2026-12-05')).toMatchObject({ value: '—', delta: 'orders not in yet' })
     expect(buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ' }, V).kpis.some((k) => k.key === 'erp')).toBe(false)
