@@ -254,6 +254,7 @@ describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "T
     const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
       viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
     const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(v.kpis[0].label).toBe('Total sales')
     expect(k('spT').value).toBe('RM 54')
     expect(k('spT').help).toContain('× 1.08 = RM 54.00')
     expect(k('spd').help).toContain('÷ 10 days = RM 5.40')
@@ -344,5 +345,27 @@ describe('Carress reads as its sheet (2026-12-13, the owner: "跟sheet 的数据
   it('By brand takes Meta’s inquiries by the account’s brand, and spend with SST', () => {
     const v = buildView(toReportData({ ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 30, a: 'a2' }] }, NOW), st, viewer)
     expect(v.brandRows.map((r) => [r.name, r.v.n, r.v.sp, r.v.won, r.v.rev])).toEqual([['Carress', 30, 54, 1, 3000], ['2990\'s Mini', 0, 0, 0, 0]])
+  })
+})
+
+describe('Overview: a showroom as on its own page (2026-12-15, the owner: "carress kelana jaya 总leads 就不对")', () => {
+  const raw: RawReport = { ...RAW, sheetInq: [{ b: 'CKJ', day: '2026-12-09', n: 30 }, { b: 'CKJ', day: '2026-12-10', n: 10 }, { b: 'CKJ', day: '2026-12-02', n: 20 }] }
+  const D = toReportData(raw, NOW), V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const st = { ...DEFAULT_STATE, period: '7' as const }
+  const ov = buildView(D, { ...st, screen: 'overview' }, V), br = buildView(D, { ...st, screen: 'branch', branch: 'CKJ' }, V)
+  const card = ov.scorecards.find((c) => c.id === 'CKJ')!
+  const of = (k: string) => card.stats.find((x) => x.k === k)!.v
+  const k = (key: string) => br.kpis.find((x) => x.key === key)!.value
+
+  it('leads, CPL, orders, sales and ROAS are the page’s', () => {
+    expect(card.n).toBe('40')
+    expect(card.delta).toBe('▲ 100%')
+    expect([card.n, of('CPL'), of('Won'), of('Revenue'), of('ROAS')]).toEqual([k('n'), k('cplS'), k('won'), k('rev'), k('roas')])
+  })
+  it('the totals and the bars add up to the cards', () => {
+    const total = ov.kpis.find((x) => x.key === 'n')!.value
+    expect(Number(total)).toBe(ov.scorecards.reduce((t, c) => t + Number(c.n), 0))
+    expect(ov.trend.reduce((t, b) => t + b.n, 0)).toBe(Number(total))
+    expect(ov.kpis.find((x) => x.key === 'sp')!.value).toBe('RM 154')
   })
 })
