@@ -142,20 +142,22 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect(at('purchase').trend.find((t) => t.label === '7 Dec')).toMatchObject({ n: 0, w: '100%', h: '88%' })
     expect(won(at('inquiry'))).toEqual(['10 Dec 1 won'])
   })
-  it('a showroom\'s sales are its ERP orders once every order is in, its sheet\'s until then; no ERP sales card (2026-12-15)', () => {
-    const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: null, total, lines: [] })
-    const at = (missing: number) => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
-      erp: { missing, lastAt: null, orders: [o('1', '2026-12-08', 3000), o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
-    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V).kpis
-    expect([...at(0), ...at(5)].some((k) => k.label === 'ERP sales')).toBe(false)
-    expect(at(5).find((k) => k.key === 'rev')?.value).toBe('RM 3,000') // the sheet's
-    const all = buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
-      erp: { missing: 0, lastAt: null, orders: [{ ...o('1', '2026-12-08', 3000), by: 'Ana' }, o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
-    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V)
-    const card = (k: string) => all.kpis.find((x) => x.key === k)?.value
-    expect([card('won'), card('rev'), card('aov')]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
-    expect(all.topAgents[0]).toMatchObject({ name: 'Ana', won: '1' })
-    expect([all.byErp, all.showSalesBy]).toEqual([true, false])
+  it('a showroom\'s sales: its sheet\'s to 13 Dec 2026, its ERP orders from 14 Dec on, however many older ones are missing', () => {
+    const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: 'Ana', total, lines: [] })
+    const S = toReportData({ ...RAW, visits: [...RAW.visits,
+      { ...RAW.visits[0], id: 'v6', contactId: null, source: 'xhs', visitOn: '2026-12-14', purchaseOn: '2026-12-14', orderNo: 'SO6', sales: 900 }] }, Date.parse('2026-12-16T04:00:00Z'))
+    const at = (cFrom: string, cTo = '2026-12-16') => buildView({ ...S, branches: S.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
+      erp: { missing: 399, lastAt: null, orders: [o('1', '2026-12-13', 7000), o('2', '2026-12-14', 3000), o('3', '2026-12-15', 1000), o('4', '2026-12-15', 0), o('5', '2026-12-15', 9000, 'Fair')] } },
+    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom, cTo }, V)
+    const card = (v: ReturnType<typeof at>, k: string) => v.kpis.find((x) => x.key === k)!
+    const own = at('2026-12-14'), mixed = at('2026-12-08'), old = at('2026-12-08', '2026-12-13')
+    expect([card(own, 'won').value, card(own, 'rev').value, card(own, 'aov').value]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
+    expect([own.byErp, own.showSalesBy]).toEqual([true, false])
+    expect([card(mixed, 'won').value, card(mixed, 'rev').value]).toEqual(['3', 'RM 7,000'])
+    expect(card(mixed, 'rev').help).toContain('Google Sheet to 13 Dec, its orders in the ERP (delivery included) from 14 Dec')
+    expect([mixed.byErp, mixed.showSalesBy]).toEqual([false, true])
+    expect([card(old, 'won').value, card(old, 'rev').value]).toEqual(['1', 'RM 3,000'])
+    expect(own.topAgents[0]).toMatchObject({ name: 'Ana', won: '2' })
   })
   it('beyond 14 weeks: months', () => {
     const m = view('custom', '2026-06-01', '2026-12-10')

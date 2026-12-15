@@ -18,6 +18,12 @@ export interface ErpSales {
   lastAt: string | null
 }
 
+/**
+ * The first day a showroom's sales are its ERP orders, its Google Sheet's before it (2026-12-15, the owner: "以前都抓sheet, 但从现在
+ * 开始抓erp 的数据", "用 ERP 总额"): every 2990 order dated from this day on is in; earlier ones have gaps.
+ */
+export const ERP_FROM = '2026-12-14'
+
 export type ErpCat = 'Sofa' | 'Mattress' | 'Bed frame' | 'Dining' | 'Accessory'
 export const ERP_CATS: readonly ErpCat[] = ['Sofa', 'Mattress', 'Bed frame', 'Dining', 'Accessory']
 
