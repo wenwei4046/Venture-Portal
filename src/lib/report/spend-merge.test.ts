@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges, trackerBrand } from './spend-merge'
+import { tabsIn } from './gsheet'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
   combineSpend(db, reads.map((r) => ({ ...r, rows: r.rows?.map((d) => ({ ...d, ba: 0 })) ?? null })), [], '2025-01-01')
@@ -172,5 +173,44 @@ describe('a day the sheet is filled in is the sheet’s (2026-12-14, the owner: 
     expect(shareOut(10, [1, 1, 1], 1)).toEqual([4, 3, 3])
     expect(shareOut(100, [1, 1, 1], 0.01).reduce((a, b) => a + b, 0)).toBeCloseTo(100)
     expect(shareOut(5, [0, 0], 1)).toEqual([0, 0])
+  })
+})
+
+describe('a showroom read from its sheet alone (CKJ, 2026-12-15)', () => {
+  const sheet = { branch: 'CKJ', accounts: ['1', '2'], only: true, days: [
+    { day: '2026-12-01', amt: 30, funnel: 100, pm: 12 },
+    { day: '2026-12-02', amt: 0, funnel: 0, pm: 0 },
+  ] }
+  const reads = [{ a: '1', since: '2026-12-01', until: '2026-12-03', rows: [
+    { a: '1', day: '2026-12-01', amt: 80, ba: 0, pm: 9 }, { a: '1', day: '2026-12-02', amt: 70, ba: 0, pm: 5 }, { a: '1', day: '2026-12-03', amt: 60, ba: 0, pm: 4 },
+  ] }]
+  it('takes every day\'s spend from the sheet, a blank or zero day as 0, never Meta\'s', () => {
+    const rows = combineSpend([{ a: '2', day: '2026-12-03', amt: 5 }], reads, [sheet], '2026-12-01')
+    expect(rows.sort((x, y) => x.a.localeCompare(y.a))).toEqual([
+      { a: 'sheet-ads:CKJ', day: '2026-12-01', amt: 100, sh: true },
+      { a: 'sheet:CKJ', day: '2026-12-01', amt: 30, sh: true },
+    ])
+  })
+  it('counts inquiries from the sheet\'s PM alone', () => {
+    expect(metaInquiries(reads, [{ id: 'CKJ', accounts: ['1', '2'] }], [sheet], '2026-12-01')).toEqual([{ b: 'CKJ', day: '2026-12-01', n: 12, sh: true }])
+  })
+  it('keeps Meta\'s figures while the sheet could not be read', () => {
+    expect(combineSpend([], reads, [{ ...sheet, days: null }], '2026-12-01').map((r) => r.amt)).toEqual([80, 70, 60])
+  })
+})
+
+describe('a tracker tab a brand', () => {
+  it('names the brand of a Performance Tracker@ tab, never a Filter copy', () => {
+    expect(["Performance Tracker@2990's Mini", ' Performance Tracker @ The Couch Factory ', 'Performance Tracker Filter@Carress', 'Dashboard'].map(trackerBrand))
+      .toEqual(["2990's Mini", 'The Couch Factory', null, null])
+  })
+  it('reads the tabs by name from the sheet page', () => {
+    expect(tabsIn('items.push({name: "Performance Tracker@2990\\x27s Mini", pageUrl: "https:\\/\\/x\\/sheet?headers\\x3dtrue&gid=12", gid: "12"});')).toEqual([{ gid: '12', name: "Performance Tracker@2990's Mini" }])
+  })
+  it('adds the brands up, each day keeping its brand', () => {
+    const s = { branch: 'CKJ', accounts: [], only: true, days: [
+      { day: '2026-12-01', amt: 0, funnel: 100, pm: 10, brand: 'Carress' }, { day: '2026-12-01', amt: 0, funnel: 40, pm: 4, brand: 'The Couch Factory' }] }
+    expect(combineSpend([], [], [s], '2026-12-01').map((r) => [r.brand, r.amt])).toEqual([['Carress', 100], ['The Couch Factory', 40]])
+    expect(metaInquiries([], [{ id: 'CKJ', accounts: [] }], [s], '2026-12-01').map((r) => [r.brand, r.n])).toEqual([['Carress', 10], ['The Couch Factory', 4]])
   })
 })

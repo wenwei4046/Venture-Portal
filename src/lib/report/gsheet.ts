@@ -68,6 +68,16 @@ export async function sheetTabs(s: SheetLink, fetcher: typeof fetch = fetch): Pr
   }
 }
 
+/** The sheet's tabs by name, from the same page (a hidden tab is not on it). */
+export async function namedTabs(s: SheetLink, fetcher: typeof fetch = fetch): Promise<{ gid: string; name: string }[]> {
+  const res = await fetcher(`https://docs.google.com/spreadsheets/d/${s.id}/htmlview`, { cache: 'no-store', signal: AbortSignal.timeout(20000) })
+  if (!res.ok) throw new Error('the sheet did not open')
+  return tabsIn(await res.text())
+}
+export const tabsIn = (html: string) => [...html.matchAll(/name: "((?:[^"\\]|\\.)*)", pageUrl: "[^"]*?gid=(\d{1,12})/g)].map((m) => ({
+  gid: m[2], name: m[1].replace(/\\x([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16))).replace(/\\(.)/g, '$1').trim(),
+}))
+
 export type SheetRead =
   | { ok: true; parsed: ParsedSheet; gid: string | null }
   | { ok: false; reason: string }
