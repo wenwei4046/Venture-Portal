@@ -5,7 +5,7 @@ import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
 import { fetchSheetCsv, sheetLinkOf, sheetTabs } from './gsheet'
-import { SHEET_ONLY, brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -74,7 +74,7 @@ export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: strin
  * The report's spend rows (combineSpend): Meta's wherever it answered in time, else the database's; a showroom sheet's
  * branding under `sheet:<branch>`.
  */
-export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: InqRow[]; /** the branches whose sheet was read */ read: string[] }> {
+export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: InqRow[] }> {
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const reads = token ? spendRanges(from, today).flatMap((r) => ids.map(async (a) => {
@@ -83,8 +83,8 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
   })) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
     const cached = unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v3', b.sheetUrl], { revalidate: SHEET_KEEP_S })
-    return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_WAIT_MS), ...(SHEET_ONLY.has(b.id) ? { only: true } : {}) }
+    return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_WAIT_MS) }
   })
   const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])
-  return { read: sheetReads.filter((s) => s.days).map((s) => s.branch), rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
+  return { rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
 }

@@ -256,8 +256,7 @@ describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "T
     const k = (key: string) => v.kpis.find((x) => x.key === key)!
     expect(k('spT').value).toBe('RM 54')
     expect(k('spT').help).toContain('× 1.08 = RM 54.00')
-    // Over the days that have spend (2026-12-15): today's is not in yet, a day the sheet has not reached is no day without ads.
-    expect(k('spd').help).toContain('RM 54.00 ÷ 1 days with ad spend (of 10 in the period) = RM 54.00')
+    expect(k('spd').help).toContain('÷ 10 days = RM 5.40')
   })
 })
 

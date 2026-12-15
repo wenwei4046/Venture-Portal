@@ -5,7 +5,6 @@ import { officeToday } from '@/lib/office-time'
 import { toReportData, viewerFrom, withErp, type RawReport } from './load'
 import { liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
-import { SHEET_ONLY } from './spend-merge'
 import type { ErpSales } from './erp-sales'
 
 /** How far back the report reads: the custom calendar's floor (the database refuses more than 400 days). */
@@ -42,8 +41,6 @@ export async function readReport(who: { name: string; title: string }): Promise<
   // PM, read at the source — 2026-12-11), else the sheet's PM for a day Meta did not answer.
   const live = await liveSpend(raw.spend, raw.branches, from, officeToday())
   raw.spend = live.rows
-  // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
-  for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true
   raw.sheetInq = live.inq
   const report = withErp(toReportData(raw, Date.now()), erp.error ? null : (erp.data as ErpSales))
   return { ok: true, data: report, viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }, !!report.erp) }

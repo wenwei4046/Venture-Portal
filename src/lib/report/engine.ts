@@ -245,26 +245,21 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
   const byErp = isShow && !!erpOf[bSel]
-  // Avg daily ad spend over the days that have a spend figure (2026-12-15, the owner: "Avg daily ad spend 不准"): today's spend
-  // is not in yet, and a day the sheet has not reached is no day without ads — the sheet's own average counts the same way.
-  const spendDays = (rows: { d: number; a: number }[]) => new Set(rows.filter((x) => x.a > 0).map((x) => x.d)).size
-  const ext = (a: Agg, days = P) => Object.assign(a, {
+  const ext = (a: Agg) => Object.assign(a, {
     // The spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
     // showroom's own sheet shows them; ROAS, Ad cost % and CPA worked straight from the cards' figures (the owner: "直接用数据
     // 算出"): Total sales and Total ad spend as shown.
-    spT: a.sp * 1.08, spd: days ? (a.sp * 1.08) / days : 0, acos: a.rev ? (a.sp * 1.08) / a.rev : 0,
+    spT: a.sp * 1.08, spd: (a.sp * 1.08) / P, acos: a.rev ? (a.sp * 1.08) / a.rev : 0,
     roas: a.sp ? a.rev / (a.sp * 1.08) : 0, cpa: a.won ? (a.sp * 1.08) / a.won : 0, cplS: a.paid ? (a.spF * 1.08) / a.paid : 0,
     vr: a.n ? a.show / a.n : 0, cv: a.show ? a.won / a.show : 0, aov: a.won ? a.rev / a.won : 0,
   })
   // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
   // Lead View receives Instagram messages (the owner, 2026-12-10: "那先照着sheet", "等ig 串好了再改").
-  const sheetOnlyB = isShow && !!D.branches.find((x) => x.id === bSel)?.sheetOnly
   const pmOf = (a: number, b: number) => {
     const rows = (D.sheetInq ?? []).filter((x) => inW(x, a, b) && inScope(x))
-    // A sheet whose PM reads 0 for the whole period has not been filled: Lead View's count stands — but for a showroom read
-    // from its sheet alone (SHEET_ONLY), whose 0 is the sheet's.
+    // A sheet whose PM reads 0 for the whole period has not been filled (CKJ's tracker, Dec 2026): Lead View's count stands.
     const n = rows.reduce((t, x) => t + x.n, 0)
-    return n > 0 || sheetOnlyB ? n : null
+    return n > 0 ? n : null
   }
   const pmA = isShow ? pmOf(lo, hi) : null, pmB = isShow ? pmOf(plo, phi) : null
   if (pmA != null) { A.n = pmA; A.paid = pmA }
@@ -274,11 +269,11 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const visitsIn = (a: number, b: number) => D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= a && (l.vd ?? l.d) <= b).length
   if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
   if (isShow) {
-    ext(A, spendDays(curS)); ext(B, spendDays(prvS))
+    ext(A); ext(B)
     KS = [
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
-      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ the days that have ad spend'],
+      ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
       ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, 'Lead funnel ad spend × 1.08 ÷ inquiries (branding left out, as the sheet)'],
       ['show', 'Visits', int, 1, 0, 'Customers who came to the showroom in the period, by the day they came'],
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
@@ -318,14 +313,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const pmS = pmIn.filter((x) => x.sh).reduce((t, x) => t + x.n, 0), pmM = X.n - pmS
     const spM = curS.filter((x) => !x.sh).reduce((t, x) => t + x.a, 0), spSh = X.sp - spM
     const spFrom = spSh <= 0 ? ' (from Meta)' : spM >= 0.01 ? ' (' + rmW(spSh) + ' from the Google Sheet + ' + rmW(spM) + ' from Meta, for days the sheet is not filled in)' : ' (from the Google Sheet)'
-    work.n = sheetOnlyB
-      ? int(X.n) + ' = the Google Sheet’s PM column (a day left blank counts 0). Lead View has ' + int(chats) + ' chats — not counted here'
-      : pmA != null
+    work.n = pmA != null
       ? int(X.n) + ' = ' + (pmS ? int(pmS) + ' from the Google Sheet’s PM column' + (pmM ? ' + ' + int(pmM) + ' from Meta, for days the sheet is not filled in' : '') : 'the private messages the ads started, from Meta — the sheet is not filled in for these days') + '. Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')
     work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days' + spFrom
-    work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(spendDays(curS)) + ' days with ad spend' + (spendDays(curS) < P ? ' (of ' + int(P) + ' in the period)' : '') + ' = ' + rmW(X.spd ?? 0)
+    work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
     work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)

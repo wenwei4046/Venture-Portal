@@ -172,8 +172,6 @@ export interface ReportBranch {
   portal: ReportPortal
   /** A showroom's Lead View outlets (its Google Sheet's rows go to them). */
   outlets?: { id: string; name: string }[]
-  /** Read from its Google Sheet alone (spend-merge SHEET_ONLY): its inquiries are the sheet's PM even when that is 0. */
-  sheetOnly?: boolean
   /** Brands sold at a showroom (By brand shows when there are two or more). */
   brands?: string[]
   /** Set up from the ERP's pending list: data starts on this office day. */
