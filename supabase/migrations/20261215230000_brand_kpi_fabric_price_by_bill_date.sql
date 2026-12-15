@@ -7,8 +7,7 @@
 -- force on the BILL's own date: the latest version of that series begun by then, else its first. Which items a bill
 -- finds, and what they pay, stay the month end's. The latex seat needs nothing: what comes off is what its bill charged.
 --
--- One corner price was given for the latex seat and none for the fabrics: from the 16th a corner sofa takes off the same
--- price as any other (corner_cost_amount empty = cost_amount).
+-- A corner sofa's own price (the user's full list, 2026-12-16): Embrace +RM290 · Weave +RM290 · Homely +RM390.
 --
 -- Twin: offOn / fabricOff in src/lib/commission/kpi.ts. One statement of production's body swapped, md5-guarded
 -- (CLAUDE.md > Do NOT). Run again it changes nothing.
@@ -72,10 +71,10 @@ UPDATE comm_kpi_items k SET effective_to = DATE '2026-12-15'
 INSERT INTO comm_kpi_items (scheme_id, brand_id, source, product_code, product_name, erp_product_id, option_pool,
                             option_value, kpi_amount, unit_tiers, cost_amount, corner_cost_amount, effective_from, created_by)
 SELECT k.scheme_id, k.brand_id, k.source, k.product_code, k.product_name, k.erp_product_id, k.option_pool,
-       k.option_value, k.kpi_amount, k.unit_tiers, n.off, NULL, DATE '2026-12-16', k.created_by
+       k.option_value, k.kpi_amount, k.unit_tiers, n.off, n.corner, DATE '2026-12-16', k.created_by
   FROM comm_kpi_items k
   JOIN comm_brands b ON b.id = k.brand_id AND UPPER(BTRIM(b.code)) = '2990S'
-  JOIN (VALUES ('EMBRACE', 190), ('WEAVE', 190), ('HOMELY', 290)) AS n(series, off)
+  JOIN (VALUES ('EMBRACE', 190, 290), ('WEAVE', 190, 290), ('HOMELY', 290, 390)) AS n(series, off, corner)
     ON catalogue_value_key(k.option_value) = catalogue_value_key(n.series)
  WHERE k.option_pool = 'sofa_fabric_series' AND k.effective_to = DATE '2026-12-15'
    AND NOT EXISTS (SELECT 1 FROM comm_kpi_items x

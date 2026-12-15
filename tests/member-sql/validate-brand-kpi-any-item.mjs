@@ -632,7 +632,7 @@ try {
   check(await atDecember([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'an earlier bill paid in December keeps its own day’s price')
   check(await atDecember([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'and its own day’s corner price')
   check(await atDecember([f3]), ['F3 brand HOMELY · Sofa fabric ×1 @290'], 'a bill of the 16th: RM 290')
-  check(await atDecember([f4]), ['F4 brand HOMELY · Sofa fabric ×1 @290'], 'a corner sofa of the 16th: the one price given')
+  check(await atDecember([f4]), ['F4 brand HOMELY · Sofa fabric ×1 @390'], 'a corner sofa of the 16th: RM 390')
 
   // The writer: a price set, kept by a change of bonus, emptied; refused on anything but a brand's fabric series.
   const homely = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'EZ'`, [TAB])

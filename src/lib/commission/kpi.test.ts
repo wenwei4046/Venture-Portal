@@ -584,8 +584,8 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
 
   it('a fabric series takes off the price of the day the bill was written (2026-12-16)', () => {
     const series: KpiItem = {
-      source: 'option', optionPool: 'sofa_fabric_series', optionValue: 'EMBRACE', kpiAmount: 50, brandCode: '2990S', off: 190,
-      offPrices: [{ from: '2026-12-16', off: 190 }, { from: '2026-11-15', off: 125, cornerOff: 250 }],
+      source: 'option', optionPool: 'sofa_fabric_series', optionValue: 'EMBRACE', kpiAmount: 50, brandCode: '2990S', off: 190, cornerOff: 290,
+      offPrices: [{ from: '2026-12-16', off: 190, cornerOff: 290 }, { from: '2026-11-15', off: 125, cornerOff: 250 }],
     }
     const index = indexBrandKpiItems([series]).get('2990S')!
     const em = { fabricSeries: 'EMBRACE' }
@@ -593,7 +593,7 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
     const corner = [piece('a', 'SOFA', 'BOOQIT-2A', 1, 3180, em), piece('b', 'SOFA', 'BOOQIT-CNR', 1, 0, em)]
     const off = (lines: KpiLine[], orderDate?: string) => orderKpiHits({ lines, orderDate }, index, commissionable).map(h => h.amount)
     expect([off(plain, '2026-12-15'), off(plain, '2026-12-16'), off(plain, '2027-01-03')]).toEqual([[125], [190], [190]])
-    expect([off(corner, '2026-12-15'), off(corner, '2026-12-16')]).toEqual([[250], [190]])
+    expect([off(corner, '2026-12-15'), off(corner, '2026-12-16')]).toEqual([[250], [290]])
     // Older than the series' first price: that first price. No date known: the item's own.
     expect([off(plain, '2026-11-03'), off(plain)]).toEqual([[125], [190]])
   })
