@@ -21,7 +21,7 @@ import {
   type StatusId,
 } from './model'
 import { PHONE_CARD } from './model'
-import { ERP_FROM, venueKey } from './erp-sales'
+import { asSheetProducts, ERP_FROM, productKey, venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -555,12 +555,27 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       }
       return { name: nm, n: int(v.n), sp: rm(v.sp), cpl: rm2(v.cpl), vis: int(v.vis), vr: pct(v.vr), won: int(v.won), rev: rm(v.rev), roas: xx(v.roas), aov: rm(v.aov), v }
     })
+    // 2990s PJ (2026-12-15, the owner: "改用 ERP"): the orders and sales of the cards above by what was bought, the sheet's to 13 Dec
+    // and the ERP's from 14 Dec (delivery is no product); the inquiries are the sheet's throughout.
+    if (erpOf[bSel] && D.erp) {
+      const rows = D.leads.filter((l) => l.b === bSel && l.product).map((l) => l.product as string)
+      const orders = new Map(D.erp.orders.map((o) => ['erp:' + o.id, o]))
+      const P = new Map<string, { name: string; n: number; won: number; r: number }>()
+      const at = (name: string) => { const k = productKey(name), p = P.get(k) ?? { name, n: 0, won: 0, r: 0 }; P.set(k, p); return p }
+      for (const l of cur) if (l.product) at(l.product).n++
+      for (const l of sold) {
+        const o = orders.get(l.id), b = o ? asSheetProducts(o, rows) : { product: l.product, goods: l.amt }
+        if (b.product) { const p = at(b.product); p.won++; p.r += b.goods }
+      }
+      prodRows = [...P.values()].map((p) => ({ name: p.name, n: int(p.n), won: int(p.won), cv: p.n ? pct(p.won / p.n) : '—', rev: rm(p.r), _r: p.r })).sort((a, b) => b._r - a._r).slice(0, 12)
+    } else {
     const byProd: Record<string, ReportLead[]> = {}
     for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)
     prodRows = Object.keys(byProd).map((nm) => {
       const L = byProd[nm], wn = L.filter((l) => l.won), r = wn.reduce((t, l) => t + l.amt, 0)
       return { name: nm, n: int(L.length), won: int(wn.length), cv: pct(L.length ? wn.length / L.length : 0), rev: rm(r), _r: r }
     }).sort((a, b) => b._r - a._r).slice(0, 12)
+    }
   }
   const lv = BRX_m[lvId]
   const handRows = isLG && lv ? (lv.handsTo ?? []).filter((id) => BRX_m[id]).map((id) => {

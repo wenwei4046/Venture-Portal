@@ -43,15 +43,14 @@ function Bars({ rows, empty, money }: { rows: { name: string; sub?: string; orde
 
 const CHIP = 'display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;'
 
-/** `main`: the page's own cards count these orders too, so they are not said twice. `rooms`: the showrooms it sold at, a chip each beside the fairs. `only`: one showroom's own page shows that one alone. */
-export default function Sales2990({ data, from, to, rooms, only, main }: { data: ErpSales; from: string; to: string; rooms: Showroom[]; only?: Showroom; main?: boolean }) {
-  const [picked, setPicked] = useState('all')
-  const venue = only ? only.id : picked
+/** `rooms`: the showrooms it sold at, a chip each beside the fairs. */
+export default function Sales2990({ data, from, to, rooms }: { data: ErpSales; from: string; to: string; rooms: Showroom[] }) {
+  const [venue, setVenue] = useState('all')
   const [cat, setCat] = useState<ErpCat | 'all'>('all')
   const [by, setBy] = useState<'orders' | 'amt'>('orders')
   const [fig, setFig] = useState<'amt' | 'orders'>('amt')
   const v = useMemo(() => erpView(data, { from, to, venue, cat, rooms }), [data, from, to, venue, cat, rooms])
-  const atFair = !only && venue !== 'all' && !rooms.some((r) => r.id === venue)
+  const atFair = venue !== 'all' && !rooms.some((r) => r.id === venue)
   const chips = [{ id: 'all', name: 'All', color: '' }, ...rooms, ...(v.fairs.length ? [{ id: 'fairs', name: 'Fairs', color: 'var(--color-neutral-500)' }] : [])]
   const products: Ranked[] = by === 'orders' ? v.products : v.products.slice().sort((a, b) => b.amt - a.amt)
   const delta = (x: number | null) => (x == null || data.missing > 0 ? { t: data.missing > 0 ? 'no comparison until all orders are in' : 'no earlier data', c: 'var(--color-neutral-700)' }
@@ -65,46 +64,30 @@ export default function Sales2990({ data, from, to, rooms, only, main }: { data:
   const max = Math.max(1, ...v.bars.map((b) => b[fig]))
   const every = Math.ceil(v.bars.length / 7) // seven dates and, above many thin bars, no figures: they would touch on a phone
 
-  // A showroom's days whose orders have not come: say so, not a screen of zeros.
-  const none = !!only && data.missing > 0 && from < ERP_FROM && v.orders === 0
-
   return (<>
-    {only ? (
-      <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
-        <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP. The sales cards above count them from 14 Dec 2026 on, and the Google Sheet’s before that day.'}</span>
-      </div>
-    ) : null}
-    {none ? (
-      <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
-        <b>No {only?.name} orders of these days are in from the ERP yet.</b> {int(data.missing)} earlier 2990 orders come in when the ERP sends them again.
-      </div>
-    ) : data.missing > 0 && from < ERP_FROM ? (
+    {data.missing > 0 && from < ERP_FROM ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>{int(data.missing)} earlier orders are not in these figures yet.</b> They come in when the ERP sends them again.
       </div>
     ) : null}
 
-    {only ? null : (
       <div data-print-hide="1" role="group" aria-label="Showroom" style={css('display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:36px;')}>
         {chips.map((c) => {
           const on = c.id === venue || (c.id === 'fairs' && atFair)
           return (
-            <button key={c.id} aria-pressed={on} onClick={() => setPicked(c.id)} style={css(CHIP + (on ? 'background:var(--color-accent-100);color:var(--color-accent-700);border:1.5px solid var(--color-accent);' : 'background:transparent;color:var(--color-text);border:1.5px solid var(--color-neutral-300);'))}>
+            <button key={c.id} aria-pressed={on} onClick={() => setVenue(c.id)} style={css(CHIP + (on ? 'background:var(--color-accent-100);color:var(--color-accent-700);border:1.5px solid var(--color-accent);' : 'background:transparent;color:var(--color-text);border:1.5px solid var(--color-neutral-300);'))}>
               {c.color ? <span style={css(`width:8px;height:8px;border-radius:50%;background:${c.color};`)}></span> : null}{c.name}
             </button>
           )
         })}
         {atFair && v.fairs.length > 1 ? (
-          <select aria-label="Fair" value={venue} onChange={(e) => setPicked(e.target.value)} style={css(SELECT)}>
+          <select aria-label="Fair" value={venue} onChange={(e) => setVenue(e.target.value)} style={css(SELECT)}>
             <option value="fairs">All fairs</option>
             {v.fairs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         ) : null}
       </div>
-    )}
 
-    {none ? null : <>
     <section style={css('display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;')}>
       {kpis.map((k) => (
         <div key={k.l} title={k.h} style={css('background:var(--color-neutral-100);border-radius:20px;padding:18px 18px 16px;display:flex;flex-direction:column;gap:8px;')}>
@@ -178,6 +161,5 @@ export default function Sales2990({ data, from, to, rooms, only, main }: { data:
       {venue === 'all' || venue === 'fairs' ? <div style={css(CARD)}><Head title="Where it was sold" /><Bars money rows={v.venueRows} empty="No orders in this period." /></div> : null}
       {v.staff.length ? <div style={css(CARD)}><Head title="Salespeople" /><Bars money rows={v.staff} empty="" /></div> : null}
     </section>
-    </>}
   </>)
 }

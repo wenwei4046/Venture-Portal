@@ -391,3 +391,23 @@ describe('Phone captured, Carress Kelana Jaya (2026-12-15)', () => {
     expect(ir.kpis.some((x) => x.key === 'phc')).toBe(false)
   })
 })
+
+describe('Products of 2990s PJ: the sheet to 13 Dec 2026, the ERP from 14 Dec (2026-12-15)', () => {
+  it('an order joins the sheet’s row of the same products; delivery and gifts are no product', () => {
+    const line = (g: string, n: string, a: number) => ({ g, c: n, n, m: n, q: 1, a })
+    const S = toReportData({ ...RAW, visits: [
+      { ...RAW.visits[0], id: 's1', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', orderNo: 'S1', sales: 2990, products: "[2990's] Mattress - Arrus F, [2990's] Bedframe - Regal" },
+      { ...RAW.visits[0], id: 's2', contactId: null, visitOn: '2026-12-14', purchaseOn: '2026-12-14', orderNo: 'S2', sales: 1990, products: "[2990's] Sofa - Kabbin" }] }, Date.parse('2026-12-16T04:00:00Z'))
+    const D = { ...S, branches: S.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)), erp: { missing: 0, lastAt: null, orders: [
+      { id: '1', day: '2026-12-14', venue: 'CKJ Showroom', state: null, by: null, total: 3240, lines: [line('bedframe', 'REGAL', 0), line('mattress', 'ARRUS-FIRM', 2990), line('accessory', 'PILLOW', 0), line('service', 'SVC-DELIVERY', 250)] },
+      { id: '2', day: '2026-12-14', venue: 'CKJ Showroom', state: null, by: null, total: 2240, lines: [line('sofa', 'KABBIN', 2240)] },
+      { id: '3', day: '2026-12-15', venue: 'CKJ Showroom', state: null, by: null, total: 4740, lines: [line('sofa', '5576', 4740)] }] } }
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: '7' }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    expect(v.prodRows.map((r) => [r.name, r.n, r.won, r.cv, r.rev])).toEqual([
+      ["[2990's] Mattress - Arrus F, [2990's] Bedframe - Regal", '1', '2', '200.0%', 'RM 5,980'],
+      ["[2990's] Sofa - 5576", '0', '1', '—', 'RM 4,740'],
+      ["[2990's] Sofa - Kabbin", '1', '1', '100.0%', 'RM 2,240'],
+    ])
+    expect(v.kpis.find((k) => k.key === 'won')?.value).toBe('4')
+  })
+})
