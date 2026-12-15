@@ -240,7 +240,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
       subDept.schemeId
         ? supabase
             .from('comm_kpi_items')
-            .select('source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers')
+            .select('source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers, cost_amount, corner_cost_amount')
             .eq('scheme_id', subDept.schemeId)
             .lte('effective_from', asAt)
             .or(`effective_to.is.null,effective_to.gte.${asAt}`)

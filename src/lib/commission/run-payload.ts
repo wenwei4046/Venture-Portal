@@ -39,6 +39,7 @@ import {
 import {
   EMPTY_FABRIC_SERIES, indexFabricFamilies, indexFabricSeries, isKpiItemPool, isKpiOptionPool, lineKpiFactsOf, toUnitTiers,
   type FabricSeriesRow, type KpiItemPool,
+  isFabricSeriesPool,
 } from './kpi'
 import { isOldBillDate } from './row-origin'
 import { gwpFreeParts, type GwpRule } from '@/lib/catalogue/gwp'
@@ -178,6 +179,9 @@ export interface KpiItemRow {
   brand_id?: string | null
   /** A brand's own item alone: `[{min_qty, amount}]` — what a unit pays once the month's units reach a tier. */
   unit_tiers?: unknown
+  /** A brand's own fabric series alone (2026-12-15): what the upgrade takes off a sofa, and off one with a corner. */
+  cost_amount?: Num | null
+  corner_cost_amount?: Num | null
 }
 
 /** A SKU's own cost ratio (`comm_cost_ratios`, Product List › Costing Setting). */
@@ -456,12 +460,18 @@ export function toKpiItems(rows: readonly KpiItemRow[], ownBrands: ReadonlyMap<s
     const label = k.product_name ?? null
     // A brand's own item (2026-11-12): its brand's code and its tiers. One whose brand is not on its own scheme —
     // switched off, or no longer on it — is found on no bill: never read as the sub-department's own.
-    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers'> = {}
+    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers' | 'off' | 'cornerOff'> = {}
     if (k.brand_id) {
       const brandCode = ownBrands.get(k.brand_id) ?? ownBrands.get(k.brand_id.toLowerCase())
       if (!brandCode) return []
       const unitTiers = toUnitTiers(k.unit_tiers)
-      brand = { brandCode, ...(unitTiers.length > 0 ? { unitTiers } : {}) }
+      const [off, cornerOff] = isFabricSeriesPool(k.option_pool)
+        ? [numOrNull(k.cost_amount ?? null), numOrNull(k.corner_cost_amount ?? null)]
+        : [null, null]
+      brand = {
+        brandCode, ...(unitTiers.length > 0 ? { unitTiers } : {}),
+        ...(off === null ? {} : { off }), ...(cornerOff === null ? {} : { cornerOff }),
+      }
     }
     if ((k.source ?? 'sku') === 'sku') {
       return k.product_code ? [{ source: 'sku', productCode: k.product_code, label, kpiAmount, ...brand }] : []

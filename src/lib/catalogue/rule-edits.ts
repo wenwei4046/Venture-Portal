@@ -147,6 +147,9 @@ interface BrandKpiAddFields {
   brandId?: string
   name?: string | null
   tiers?: ReadonlyArray<KpiTierInput>
+  /** A brand's own fabric series alone (2026-12-15): RM its upgrade takes off a sofa, and off one with a corner. */
+  off?: string | null
+  cornerOff?: string | null
 }
 
 export type KpiItemAdd =
@@ -158,9 +161,13 @@ export interface KpiItemsEdit {
   /**
    * `amount` absent = the amount stays as stored (a brand's item whose tiers alone changed — only what changed is
    * sent); null = the box was emptied, which is refused. `tiers`: a brand's own item's, sent whole when they
-   * changed — absent, they stay as stored.
+   * changed — absent, they stay as stored. `off` / `cornerOff`: a brand's fabric series', each sent when it
+   * changed; null = the box was emptied, and nothing is set any more.
    */
-  changes: ReadonlyArray<{ id: string; amount?: string | null; label?: string; tiers?: ReadonlyArray<KpiTierInput> }>
+  changes: ReadonlyArray<{
+    id: string; amount?: string | null; label?: string; tiers?: ReadonlyArray<KpiTierInput>
+    off?: string | null; cornerOff?: string | null
+  }>
   removes: ReadonlyArray<string>
 }
 
@@ -175,6 +182,8 @@ interface BrandKpiAddRow {
   brand_id?: string
   label?: string
   unit_tiers?: KpiTierRow[]
+  cost_amount?: number
+  corner_cost_amount?: number
 }
 
 export type KpiAddRow =
@@ -183,7 +192,8 @@ export type KpiAddRow =
 
 export interface KpiItemsPlan {
   adds: KpiAddRow[]
-  changes: Array<{ id: string; kpi_amount?: number; unit_tiers?: KpiTierRow[] }>
+  /** `cost_amount` / `corner_cost_amount`: 0 = none any more (the database stores NULL); a key left out stays. */
+  changes: Array<{ id: string; kpi_amount?: number; unit_tiers?: KpiTierRow[]; cost_amount?: number; corner_cost_amount?: number }>
   removes: string[]
 }
 
@@ -231,6 +241,16 @@ function kpiAmount(raw: string | null | undefined, name: string): number {
   return amount
 }
 
+/** What a fabric series' upgrade takes off a sofa, as typed; blank = 0, none set. */
+function kpiOff(raw: string | null | undefined, name: string, corner: boolean): number {
+  const what = corner ? 'what comes off a corner sofa' : 'what comes off the sales'
+  const off = parseMoney(raw, `${name}: ${what}`, true)
+  if (off === null) return 0
+  if (off < 0) throw new EditError(`${name}: ${what} cannot be negative`)
+  if (off > 1_000_000) throw new EditError(`${name}: ${what} is at most RM 1,000,000`)
+  return off
+}
+
 /** A brand's own item's brand, its own name, its tiers (2026-11-12) — what only such an item has. */
 function brandFields(a: BrandKpiAddFields, value: string): { brandId: string; own: string; name: string; tiers: KpiTierRow[] } {
   if (typeof a.brandId !== 'string' || !UUID.test(a.brandId)) throw new EditError('An added row names no brand')
@@ -259,7 +279,7 @@ export function validateKpiItems(edit: KpiItemsEdit): KpiItemsPlan {
     if (changed.has(c.id)) throw new EditError(`${name} is changed twice`)
     if (removing.has(c.id)) throw new EditError(`${name} is both changed and removed`)
     changed.add(c.id)
-    if (c.amount === undefined && c.tiers === undefined) throw new EditError(`${name}: nothing changed`)
+    if (c.amount === undefined && c.tiers === undefined && c.off === undefined && c.cornerOff === undefined) throw new EditError(`${name}: nothing changed`)
     // What the row does not name stays as stored (the database reads it so): the amount when the tiers alone
     // changed. A brand's own item's tiers go whole when they changed; whose item it is, the database knows (it
     // refuses tiers on the sub-department's own).
@@ -267,13 +287,19 @@ export function validateKpiItems(edit: KpiItemsEdit): KpiItemsPlan {
       id: c.id,
       ...(c.amount === undefined ? {} : { kpi_amount: kpiAmount(c.amount, name) }),
       ...(c.tiers === undefined ? {} : { unit_tiers: kpiTiers(c.tiers, name) }),
+      ...(c.off === undefined ? {} : { cost_amount: kpiOff(c.off, name, false) }),
+      ...(c.cornerOff === undefined ? {} : { corner_cost_amount: kpiOff(c.cornerOff, name, true) }),
     }
   })
 
   const added = new Set<string>()
   const adds = addsIn.map((a): KpiAddRow => {
     if (!a || (a.source !== 'sku' && a.source !== 'option')) throw new EditError('A KPI item is a SKU, a special or a fabric series')
-    const ownFieldsSent = a.tiers !== undefined || a.name !== undefined
+    const offSent = a.off !== undefined || a.cornerOff !== undefined
+    const ownFieldsSent = a.tiers !== undefined || a.name !== undefined || offSent
+    if (offSent && !(a.brandId !== undefined && a.source === 'option' && isFabricSeriesPool(a.optionPool))) {
+      throw new EditError("Only a brand's own fabric series says what comes off the sales")
+    }
     if (a.source === 'sku') {
       if (typeof a.erpId !== 'string' || !ERP_ID.test(a.erpId)) throw new EditError('An added row names no SKU')
       // A brand's own SKU (2026-11-14): of the brand's own SKU master (the database checks), its name and its tiers.
@@ -313,10 +339,12 @@ export function validateKpiItems(edit: KpiItemsEdit): KpiItemsPlan {
       const key = kpiAddKey({ source: 'option', optionPool: pool, optionValue: value, brandId: brand.brandId })
       if (added.has(key)) throw new EditError(`${brand.name} is added twice`)
       added.add(key)
+      const [off, cornerOff] = [kpiOff(a.off, brand.name, false), kpiOff(a.cornerOff, brand.name, true)]
       return {
         source: 'option', option_pool: pool, option_value: value, kpi_amount: kpiAmount(a.amount, brand.name),
         brand_id: brand.brandId, ...(brand.own ? { label: brand.own } : {}),
         ...(brand.tiers.length > 0 ? { unit_tiers: brand.tiers } : {}),
+        ...(off > 0 ? { cost_amount: off } : {}), ...(cornerOff > 0 ? { corner_cost_amount: cornerOff } : {}),
       }
     }
     if (ownFieldsSent) throw new EditError("Only a brand's own KPI item has a name and tiers of its own")

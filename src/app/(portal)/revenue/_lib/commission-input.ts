@@ -75,7 +75,7 @@ async function readByKeys<T>(
  * kind, a model and a compartment too; what it takes off is what the bill charged for it (its cost and corner cost,
  * 2026-11-13 / 14, are no longer read).
  */
-const KPI_ITEM_COLUMNS = 'source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers'
+const KPI_ITEM_COLUMNS = 'source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers, cost_amount, corner_cost_amount'
 
 function periodEnd(period: string): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(period)) {
