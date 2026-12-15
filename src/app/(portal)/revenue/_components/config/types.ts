@@ -146,6 +146,9 @@ export interface KpiItemRow {
   brand_id?: string | null
   /** A brand's own item alone: `[{min_qty, amount}]` — from min_qty units in a month every unit pays amount. */
   unit_tiers?: unknown
+  /** A brand's own fabric series alone (2026-12-15): what the upgrade takes off a sofa, and off one with a corner. */
+  cost_amount?: number | string | null
+  corner_cost_amount?: number | string | null
 }
 
 /** A special of the Bedframe or Sofa Maintenance pool — what Rules › KPI items picks from. */

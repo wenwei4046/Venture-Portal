@@ -560,6 +560,28 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
     expect(orderKpiHits({ lines: [two[2], { ...two[2], id: 'd', productCode: '9000-1S', qty: -1, lineAmount: -1490 }] }, every, commissionable)).toEqual([])
   })
 
+  it('a fabric series takes its upgrade price off each sofa, its corner price off one with a corner (2026-12-15)', () => {
+    const priced = indexBrandKpiItems([
+      { source: 'option', optionPool: 'sofa_fabric_series', optionValue: 'EMBRACE', label: 'EMBRACE', kpiAmount: 50, brandCode: '2990S', off: 125, cornerOff: 250 },
+      { ...CNR, optionPool: 'models', optionValue: 'Boaat', label: 'Boaat' },
+    ]).get('2990S')!
+    const em = { fabricSeries: 'EMBRACE' }
+    // The user's own example: RM 2,990 + 125 → 4% on 2,990, and RM 50.
+    const one = orderKpiHits({ lines: [piece('a', 'SOFA', 'KABBIN-2A(LHF)', 1, 3115, em), piece('b', 'SOFA', 'KABBIN-L(RHF)', 1, 0, em)] }, priced, commissionable)
+    expect([coverKpi(3115, kpiAmountOf(one)).main, one[0].paid]).toEqual([2990, 50])
+    const off = (lines: KpiLine[], more = {}) => orderKpiHits({ lines, ...more }, priced, commissionable).filter(h => h.item.kpiAmount === 50).map(h => [h.qty, h.amount, h.paid])
+    expect(off([piece('a', 'SOFA', 'BOOQIT-1B(LHF)', 1, 3240, em), piece('b', 'SOFA', 'BOOQIT-CNR', 1, 0, em), piece('c', 'SOFA', 'BOOQIT-2A(RHF)', 1, 0, em)])).toEqual([[1, 250, 50]])
+    // Two sofas: of two models (2612-040), of one on two lines (2611-170), and ×2 on one line — one bonus.
+    expect(off([piece('a', 'SOFA', 'KABBIN-2A', 1, 3115, em), piece('b', 'SOFA', '5159-1S', 1, 1615, em)])).toEqual([[1, 250, 50]])
+    expect(off([piece('a', 'SOFA', '5159-2S', 1, 3065, em), piece('b', 'SOFA', '5159-2S', 1, 3115, em)])).toEqual([[1, 250, 50]])
+    expect(off([piece('a', 'SOFA', '5159-2S', 2, 6230, em)])).toEqual([[1, 250, 50]])
+    // Half of a shared bill: half of it all. A sofa that comes off whole: nothing more.
+    const share = { parts: [{ staffId: 'owner', pct: 0.5 }, { staffId: 'mate', pct: 0.5 }] }
+    expect(off([piece('a', 'SOFA', '5159-2S', 0.5, 1557.5, em)], { staffId: 'mate', share })).toEqual([[0.5, 62.5, 25]])
+    expect(off([piece('a', 'SOFA', 'BOAAT-1A', 1, 3115, { ...em, model: 'Boaat' })])).toEqual([[1, 0, 50]])
+    expect(off([piece('a', 'SOFA', '5159-2S', -1, -3115, em)])).toEqual([[-1, -125, -50]])
+  })
+
   it('a piece is one whole item: its SKU before its model before its compartment', () => {
     // B5: LOTTI-CNR is a SKU item — no compartment's.
     expect(read(orderKpiHits({ lines: [piece('a', 'SOFA', 'LOTTI-2A', 1, 2200), piece('b', 'SOFA', 'LOTTI-CNR', 1, 1200)] }, every, commissionable)))

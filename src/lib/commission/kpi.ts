@@ -66,8 +66,11 @@
  *                    frame's per bed frame; off: what the line's special order charges
  *                    for it (`KpiLine.specialMoney`; a set's dearest copy).
  *   a FABRIC SERIES  its company's series of the line's fabric, else the fabric code's
- *                    family (`brandFabricSeriesOf`: 2990s' EZ-007 → EZ); off: nothing —
- *                    no bill charges for a series apart.
+ *                    family (`brandFabricSeriesOf`: 2990s' EZ-007 → EZ); off: the item's
+ *                    upgrade price (`KpiItem.off`, set on Rules — the ERP folds it into
+ *                    the sofa's price), each sofa SET's, a set with a CNR piece at its
+ *                    corner price (2026-12-15, the user: "EMBRACE & WEAVE RM125/RM250
+ *                    (corner) · HOMELY RM250/RM500(corner)").
  * ONE KPI ITEM PAYS ONCE A BILL (2026-12-15, the user, of 2990-SO-2612-040 — two
  * sofas in EMBRACE paid RM 100: "是按照 per bill 去算"): however many sofas of the
  * bill carry one sofa item above, it is ONE unit; what comes off is what all of
@@ -92,7 +95,7 @@
  *
  * The twin of the SQL in migrations 20260927050000, 20261030010000,
  * 20261112200000, 20261114030000, 20261114040000, 20261114100000,
- * 20261114230000 and 20261211235500 (`comm_kpi_hits`), and of 20261213160000 (`comm_kpi_hits_charged`,
+ * 20261114230000, 20261211235500, 20261215180000 and 20261215210000 (`comm_kpi_hits`), and of 20261213160000 (`comm_kpi_hits_charged`,
  * a KPI item's charge); the run, the month page, the member app and
  * the calculator must find the same items. The calculator's cart names no
  * fabric, so a quote finds no fabric series.
@@ -179,6 +182,14 @@ export interface KpiItem {
   brandCode?: string | null
   /** A brand's own item alone: what a unit pays once the month's units reach a tier. */
   unitTiers?: readonly KpiUnitTier[]
+  /**
+   * A brand's own FABRIC SERIES alone (2026-12-15, `comm_kpi_items.cost_amount`): what the upgrade costs a sofa
+   * set (a bed frame), taken off the bill's commissionable sales. Absent = nothing. Every other item takes off
+   * what the bill charged for it.
+   */
+  off?: number
+  /** The same on a sofa with a corner piece (`corner_cost_amount`); absent = `off`. */
+  cornerOff?: number
 }
 
 /**
@@ -578,6 +589,20 @@ interface SofaSet {
   money: number
 }
 
+/**
+ * How many sofas a set's pieces make, for the upgrade price a fabric series takes off each: the same piece twice is
+ * two sofas (2611-170's two 5159-2S on two lines), so each code's quantities are summed first.
+ */
+function sofasOf(codes: ReadonlyMap<string, number>, sum: number, part: number): number {
+  const fewest = Math.min(...[...codes.values()].map(Math.abs))
+  return setsOf({ sum, fewest }, part)
+}
+
+/** What a brand's fabric series takes off one sofa: its corner price where the sofa has a corner and one is set. */
+function fabricOff(item: KpiItem, corner: boolean): number {
+  return Math.max(0, (corner ? item.cornerOff : undefined) ?? item.off ?? 0)
+}
+
 /** As many sets as a sofa's fewest pieces (×2 everywhere = two sofas), its sign the sofa's — this part of them. */
 function setsOf(set: { sum: number; fewest: number }, part: number): number {
   return Math.sign(set.sum) * Math.max(1, Math.floor(set.fewest / part + 1e-9)) * part
@@ -713,7 +738,8 @@ interface WholeItem {
  *   a sofa special        once per sofa set, the set's dearest charge for it — nothing where a piece of the sofa
  *                         comes off whole;
  *   a bed frame special   per bed frame, its charge — nothing where the bed frame comes off whole;
- *   a fabric series       a bed frame's per bed frame, a sofa's once per sofa set; nothing off.
+ *   a fabric series       a bed frame's per bed frame, a sofa's once per sofa set; its upgrade price off each
+ *                         (`KpiItem.off` / `cornerOff`, 20261215210000) — nothing where the piece comes off whole.
  * A piece is ONE whole item: its SKU's, else its model's, else its compartment's.
  * The once-a-set ones then pay ONCE A BILL (2026-12-15, 20261215180000): one unit, all its sets' money off.
  */
@@ -741,9 +767,10 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
   // The sofas a piece of which comes off whole: a special on them takes nothing more off.
   const wholeSofas = new Set(lines.filter(line => whole.has(line.id)).map(sofaModelOf))
   // Every sofa on the bill, all its pieces: a compartment counts its sets.
-  const sofas = new Map<string, { sum: number; fewest: number }>()
+  const sofas = new Map<string, { sum: number; fewest: number; corner: boolean }>()
   for (const line of lines.filter(isSofa)) {
-    const sofa = sofas.get(sofaModelOf(line)) ?? { sum: 0, fewest: Infinity }
+    const sofa = sofas.get(sofaModelOf(line)) ?? { sum: 0, fewest: Infinity, corner: false }
+    sofa.corner ||= sofaModuleOf(line.productCode) === 'CNR'
     sofa.sum += line.qty
     sofa.fewest = Math.min(sofa.fewest, Math.abs(line.qty))
     sofas.set(sofaModelOf(line), sofa)
@@ -751,11 +778,13 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
 
   // Counted once a sofa set — a model's sofa pieces, a compartment, a sofa special, a sofa fabric series: sofa + pool +
   // item → its pieces.
-  const perSet = new Map<string, SofaSet & { sofa: string; pool: string }>()
+  const perSet = new Map<string, SofaSet & { sofa: string; pool: string; codes: Map<string, number> }>()
   const intoSet = (line: KpiLine, pool: string, item: KpiItem, money: number, dearest = false) => {
     const sofa = sofaModelOf(line)
     const key = `${sofa}\u0000${pool}\u0000${kpiItemKey(item)}`
-    const set = perSet.get(key) ?? { item, itemKey: kpiItemKey(item), lineId: line.id, sum: 0, fewest: Infinity, money: 0, sofa, pool }
+    const set = perSet.get(key) ?? { item, itemKey: kpiItemKey(item), lineId: line.id, sum: 0, fewest: Infinity, money: 0, sofa, pool, codes: new Map<string, number>() }
+    const code = kpiCodeKey(line.productCode)
+    set.codes.set(code, (set.codes.get(code) ?? 0) + line.qty)
     set.sum += line.qty
     set.fewest = Math.min(set.fewest, Math.abs(line.qty))
     set.money = dearest ? Math.max(set.money, money) : set.money + money
@@ -773,12 +802,12 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
         intoSet(line, found.pool, found.item, moneyOf(line))
       }
     }
-    // A fabric series: nothing off — no bill charges for a series apart.
+    // A fabric series: its upgrade price — the ERP folds it into the sofa's price, so the item carries it.
     const series = valueKey(line.fabricSeries)
     if (series && (group === 'BEDFRAME' || group === 'SOFA')) {
       const pool = group === 'BEDFRAME' ? 'bedframe_fabric_series' : 'sofa_fabric_series'
       const item = index.byOption.get(pool)?.get(series)
-      if (item && group === 'BEDFRAME') hits.push(hit(item, line.id, line.qty, 0))
+      if (item && group === 'BEDFRAME') hits.push(hit(item, line.id, line.qty, whole.has(line.id) ? 0 : line.qty * fabricOff(item, false)))
       else if (item) intoSet(line, pool, item, 0)
     }
     // A special the line names, charged or not (the user, 2026-11-13: the price is sometimes written in the remark)
@@ -808,7 +837,9 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
     if (qty === 0) continue
     const off = set.pool === 'sofa_specials'
       ? wholeSofas.has(set.sofa) ? 0 : qty * set.money
-      : set.money
+      : set.pool === 'sofa_fabric_series'
+        ? wholeSofas.has(set.sofa) ? 0 : sofasOf(set.codes, set.sum, part) * fabricOff(set.item, sofas.get(set.sofa)?.corner ?? false)
+        : set.money
     const key = `${set.pool}\u0000${set.itemKey}`
     const sum = perBill.get(key) ?? { set, qty: 0, off: 0 }
     sum.qty += qty

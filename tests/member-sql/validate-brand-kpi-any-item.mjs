@@ -586,6 +586,50 @@ try {
   check((await hitsOf(everyBill)).filter(h => !/^(O|B4)/.test(h)), setHits.filter(h => !/^(O|B4)/.test(h)),
     "every other bill — the sub-department's own, a brand's SKU and bed frames — finds what it found")
 
+  // ── 20261215210000: a fabric series takes its upgrade price off (the user: "HOMELY - RM250/RM500(corner)") ──
+  // 20261208201500 raised the writer's conflicts as PT409, not 40001.
+  await db.exec((await one(`SELECT pg_get_functiondef($1::regprocedure)`, [SIG.save])).replaceAll("ERRCODE = '40001'", "ERRCODE = 'PT409'"))
+  check([await md5Of(SIG.hits), await md5Of(SIG.save)], ['3742db9522833fc301bdb028b19a1d56', '362291ee2d25b3e8746415dbe730b18c'],
+    'both bodies stand as production holds them on 2026-12-15')
+  // 2990-SO-2611-170's shape: the same two-seater on two lines is two sofas. A corner sofa; one whose corner is whole.
+  const f1 = await bill('F1', '2990S', ETHAN, [sofa('5159-2S', 3065, { fabric: 'BROWNIE-02' }), sofa('5159-2S', 3115, { fabric: 'BROWNIE-02' })])
+  const f2 = await bill('F2', '2990S', ETHAN, [
+    sofa('KABBIN-2A(LHF)', 3490, { fabric: 'BROWNIE-02' }), sofa('KABBIN-CNR', 0, { fabric: 'BROWNIE-02' }), sofa('KABBIN-1B(RHF)', 0, { fabric: 'BROWNIE-02' }),
+  ])
+  await q(`DELETE FROM comm_kpi_items WHERE scheme_id = $1 AND option_value = 'CNR'`, [SCHEME])
+  const all2 = (await q('SELECT id FROM sales_orders')).map(r => r.id)
+  const unmoved = await hitsOf(all2)
+  const offMigration = await read(migrationFile('20261215210000_brand_kpi_fabric_upgrade_off.sql'))
+  await db.exec(offMigration)
+  const offMd5 = [await md5Of(SIG.hits), await md5Of(SIG.save)]
+  await db.exec(offMigration)
+  check([await md5Of(SIG.hits), await md5Of(SIG.save)], offMd5, 'run twice it changes nothing more')
+  check(await hitsOf([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'one sofa: RM 250 off, one bonus')
+  check(await hitsOf([o1]), ['O1 brand HOMELY · Sofa fabric ×1 @500'], 'two sofas: RM 250 off each, one bonus')
+  check(await hitsOf([f1]), ['F1 brand HOMELY · Sofa fabric ×1 @500'], 'the same two-seater on two lines: two sofas')
+  check(await hitsOf([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'a corner sofa: the corner price')
+  check(await hitsOf([o3]), [], 'one sold and one taken back: none')
+  const still = h => !h.includes('HOMELY')
+  check((await hitsOf(all2)).filter(still), unmoved.filter(still), 'every other item finds and takes off what it did')
+  check((await hitsOf([b1])).filter(h => h.includes('EZ')), ['B1 brand EZ · Sofa fabric ×1 @0'], 'a series with no price set takes nothing off')
+
+  // The writer: a price set, kept by a change of bonus, emptied; refused on anything but a brand's fabric series.
+  const homely = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'EZ'`, [TAB])
+  const priceOf = value => one(`SELECT coalesce(cost_amount::float::text, '-') || ' / ' || coalesce(corner_cost_amount::float::text, '-')
+                                  FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = $2 AND effective_to IS NULL`, [TAB, value])
+  check(await save([], [{ id: homely, cost_amount: 125, corner_cost_amount: 250 }]), 1, 'a price and a corner price')
+  check(await priceOf('EZ'), '125 / 250', 'stored')
+  await q(`UPDATE comm_kpi_items SET effective_from = effective_from - 5 WHERE id = $1`, [homely])
+  await save([], [{ id: homely, kpi_amount: 60 }])
+  check(await priceOf('EZ'), '125 / 250', 'a new bonus from today opens a new row that keeps the price')
+  const now = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_value = 'EZ' AND effective_to IS NULL`, [TAB])
+  await save([], [{ id: now, corner_cost_amount: 0 }])
+  check(await priceOf('EZ'), '125 / -', '0 = none any more; the other stays')
+  await save([brandOpt('sofa_fabric_series', 'BELONG', { cost_amount: 80, corner_cost_amount: 160 })])
+  check(await priceOf('BELONG'), '80 / 160', 'an item added with its prices')
+  await refused([brandOpt('sofa_specials', 'Latex Seat', { cost_amount: 500 })], [], /fabric series says what comes off/, 'a special takes off what the bill charged')
+  await refused([], [{ id: cnrId, cost_amount: 500 }], /fabric series says what comes off/, "nor a compartment's")
+
   console.log(`PASS: ${checks} brand KPI any-item checks. Production's bodies (md5-checked) + the chain 20261112200000 … 20261114100000 + the real migration 20261114230000 (twice); synthetic surroundings. No live I/O.`)
 } finally {
   await db.close()
