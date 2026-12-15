@@ -2625,7 +2625,7 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
         expect(find(r.statements, 'ta').lines.find(l => l.component === 'override')).toMatchObject({ basisAmount: 2_000, amount: 40 })
       })
 
-      it('a compartment: once a sofa set at its corner pieces’ money — a U with two corners one unit, two corner sofas two', () => {
+      it('a compartment: once a bill at its corner pieces’ money — a U with two corners, two corner sofas: one unit', () => {
         const u = rsOf(bill('1', [
           ['SOFA', 'XAMMAR-2A(LHF)', 1, 1_500], ['SOFA', 'XAMMAR-CNR', 1, 1_000], ['SOFA', 'XAMMAR-2A', 1, 1_500],
           ['SOFA', 'XAMMAR-CNR', 1, 1_000], ['SOFA', 'XAMMAR-2A(RHF)', 1, 1_500],
@@ -2633,7 +2633,7 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
         // 6,500 − both corners' 2,000 = 4,500 at 4% + RM 30.
         expect([u.productRevenue, u.productCommission, u.kpiCommission, u.totalCommission]).toEqual([4_500, 180, 30, 210])
         const two = rsOf(bill('2', [['SOFA', 'KABBIN-2A(LHF)', 2, 6_000], ['SOFA', 'KABBIN-CNR', 2, 2_000], ['SOFA', 'KABBIN-1A(RHF)', 2, 3_000]]))
-        expect([two.productRevenue, two.kpiCommission]).toEqual([9_000, 60])
+        expect([two.productRevenue, two.kpiCommission]).toEqual([9_000, 30])
       })
 
       it('a fabric series pays its bonus and takes nothing off', () => {
