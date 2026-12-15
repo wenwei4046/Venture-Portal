@@ -255,11 +255,13 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   })
   // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
   // Lead View receives Instagram messages (the owner, 2026-12-10: "那先照着sheet", "等ig 串好了再改").
+  const sheetOnlyB = isShow && !!D.branches.find((x) => x.id === bSel)?.sheetOnly
   const pmOf = (a: number, b: number) => {
     const rows = (D.sheetInq ?? []).filter((x) => inW(x, a, b) && inScope(x))
     // A sheet whose PM reads 0 for the whole period has not been filled (CKJ's tracker, Dec 2026): Lead View's count stands.
     const n = rows.reduce((t, x) => t + x.n, 0)
-    return n > 0 ? n : null
+    // A showroom read from its sheet alone (SHEET_ONLY) keeps the sheet's 0.
+    return n > 0 || sheetOnlyB ? n : null
   }
   const pmA = isShow ? pmOf(lo, hi) : null, pmB = isShow ? pmOf(plo, phi) : null
   if (pmA != null) { A.n = pmA; A.paid = pmA }
@@ -313,7 +315,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const pmS = pmIn.filter((x) => x.sh).reduce((t, x) => t + x.n, 0), pmM = X.n - pmS
     const spM = curS.filter((x) => !x.sh).reduce((t, x) => t + x.a, 0), spSh = X.sp - spM
     const spFrom = spSh <= 0 ? ' (from Meta)' : spM >= 0.01 ? ' (' + rmW(spSh) + ' from the Google Sheet + ' + rmW(spM) + ' from Meta, for days the sheet is not filled in)' : ' (from the Google Sheet)'
-    work.n = pmA != null
+    work.n = sheetOnlyB
+      ? int(X.n) + ' = the PM column of its Google Sheet, every brand’s Performance Tracker added up (a blank day counts 0)'
+      : pmA != null
       ? int(X.n) + ' = ' + (pmS ? int(pmS) + ' from the Google Sheet’s PM column' + (pmM ? ' + ' + int(pmM) + ' from Meta, for days the sheet is not filled in' : '') : 'the private messages the ads started, from Meta — the sheet is not filled in for these days') + '. Lead View has ' + int(chats) + ' chats — it gets no Instagram messages yet'
       : int(X.n) + ' = ' + int(chats) + ' Lead View chats + ' + int(others) + ' visitors on the sheet not from Facebook (walk-in, Xiaohongshu, Google…)'
       + (pmA == null && fbOnly ? '. ' + int(fbOnly) + ' Facebook visitors whose phone matches no chat count as visits, not as inquiries again' : '')

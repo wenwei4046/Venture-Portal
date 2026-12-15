@@ -4,8 +4,8 @@ import { unstable_cache } from 'next/cache'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
-import { fetchSheetCsv, sheetLinkOf, sheetTabs } from './gsheet'
-import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { fetchSheetCsv, namedTabs, sheetLinkOf, sheetTabs } from './gsheet'
+import { SHEET_ONLY, brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, trackerBrand, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -28,6 +28,8 @@ import { brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, type In
 const WAIT_MS = { recent: 4000, old: 4000 } as const
 const KEEP_S = { recent: 600, old: 3600 } as const
 const SHEET_WAIT_MS = 5000
+/** A branch read from its sheet alone: five reads, and nothing else stands for them. Only the very first open waits. */
+const SHEET_ONLY_WAIT_MS = 15000
 const SHEET_KEEP_S = 300
 
 /** One account's spend a day over [since, until], its PNG campaigns left out (`leftOut`). Throws when Meta refuses. */
@@ -68,13 +70,34 @@ async function sheetBranding(link: string): Promise<SheetDay[]> {
   return best
 }
 
-export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: string }
+/**
+ * Every brand's own "Performance Tracker@<brand>" tab, each day marked with its brand. Throws unless each of the branch's
+ * brands has one that reads: a tab hidden again would otherwise leave its brand out of the figures without a word.
+ */
+async function sheetBrandTrackers(link: string, brands: string[]): Promise<SheetDay[]> {
+  const s = sheetLinkOf(link)
+  if (!s) throw new Error('not a sheet link')
+  const tabs = (await namedTabs(s)).flatMap((t) => { const brand = trackerBrand(t.name); return brand ? [{ gid: t.gid, brand }] : [] })
+  const key = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const missing = brands.filter((b) => !tabs.some((t) => key(t.brand) === key(b)))
+  if (!tabs.length || missing.length) throw new Error('no Performance Tracker for ' + missing.join(', '))
+  return (await Promise.all(tabs.map(async ({ gid, brand }) => {
+    const csv = await fetchSheetCsv({ ...s, gid })
+    if (!csv.ok) throw new Error('tracker of ' + brand + ' did not open')
+    const wb = read(csv.bytes, { type: 'array', cellDates: false, raw: true })
+    const days = brandingDays(utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }))
+    if (!days) throw new Error('tracker of ' + brand + ' has no spend columns')
+    return days.map((d) => ({ ...d, brand }))
+  }))).flat()
+}
+
+export interface SpendBranch { id: string; adAccounts: string[]; sheetUrl: string; brands: string[] }
 
 /**
  * The report's spend rows (combineSpend): Meta's wherever it answered in time, else the database's; a showroom sheet's
  * branding under `sheet:<branch>`.
  */
-export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: InqRow[] }> {
+export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], from: string, today: string): Promise<{ rows: SpendRow[]; inq: InqRow[]; /** the branches whose sheet was read */ read: string[] }> {
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   const ids = [...new Set(branches.flatMap((b) => b.adAccounts ?? []))].filter((a) => /^\d{1,24}$/.test(a)).sort()
   const reads = token ? spendRanges(from, today).flatMap((r) => ids.map(async (a) => {
@@ -82,9 +105,11 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
     return { a, since: r.since, until: r.until, rows: await inTime(cached(), WAIT_MS[r.kind]) }
   })) : []
   const sheets = branches.filter((b) => b.sheetUrl && sheetLinkOf(b.sheetUrl)).map(async (b) => {
-    const cached = unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v3', b.sheetUrl], { revalidate: SHEET_KEEP_S })
-    return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_WAIT_MS) }
+    const cached = SHEET_ONLY.has(b.id)
+      ? unstable_cache(() => sheetBrandTrackers(b.sheetUrl, b.brands ?? []), ['report-sheet-trackers-v1', b.sheetUrl, ...(b.brands ?? [])], { revalidate: SHEET_KEEP_S })
+      : unstable_cache(() => sheetBranding(b.sheetUrl), ['report-sheet-branding-v3', b.sheetUrl], { revalidate: SHEET_KEEP_S })
+    return { branch: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)), days: await inTime(cached(), SHEET_ONLY.has(b.id) ? SHEET_ONLY_WAIT_MS : SHEET_WAIT_MS), ...(SHEET_ONLY.has(b.id) ? { only: true } : {}) }
   })
   const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])
-  return { rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
+  return { read: sheetReads.filter((s) => s.days).map((s) => s.branch), rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
 }
