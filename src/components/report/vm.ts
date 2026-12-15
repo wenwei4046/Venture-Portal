@@ -1,6 +1,6 @@
 // The report's view model: the engine's figures (buildView) plus what the prototype's renderVals hands its template —
 // the handlers, the drawers' state, the header's person. ReportScreens reads only this.
-import { erpShowrooms, venueKey } from '@/lib/report/erp-sales'
+import { erpShowrooms } from '@/lib/report/erp-sales'
 import type { ChangeEvent, MouseEvent } from 'react'
 import { buildView, ini, int, dstr, dayMs } from '@/lib/report/engine'
 import {
@@ -78,9 +78,8 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
     ...v,
     isCards: true,
     erp: D.erp,
-    // The showrooms 2990's Home sold at; a showroom's own page shows its own orders.
+    // The showrooms 2990's Home sold at: a chip each on the 2990 Sales page.
     erpRooms,
-    erpRoom: v.isShow ? erpRooms.find((r) => r.id === venueKey(D.branches.find((b) => b.id === v.bSel)?.name ?? null)) : undefined,
     // The prototype's two rows of KPI cards (kpiCols columns) — kept exactly while every card has room; on a narrower
     // screen a card never gets thinner than its figure (RM 171.65 at 28px), so a column drops instead of the figure
     // running into the next card (the prototype overlaps there at 1024px).

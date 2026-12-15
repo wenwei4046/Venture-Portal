@@ -298,10 +298,9 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     </section>
   </>) : null}
 
-  {V.isShow && (V.showBrands || !V.byErp) ? (<>
+  {V.isShow ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       {V.showBrands ? (<ByBrand rows={V.brandRows} />) : null}
-      {V.byErp ? null : (
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
         <div style={css("overflow-x:auto;")}>
@@ -320,7 +319,6 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
           </table>
         </div>
       </div>
-      )}
     </section>
   </>) : null}
 
@@ -344,8 +342,6 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
       </div>
     </section>
   </>) : null}
-
-  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} main={V.byErp} /> : null}
 
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
