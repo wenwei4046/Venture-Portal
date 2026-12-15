@@ -188,9 +188,14 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     phi = Math.round((todayMs - pf) / DAY); plo = Math.round((todayMs - pl) / DAY)
   }
   const inW = (x: { d: number }, a: number, b: number) => x.d >= a && x.d <= b
-  const curA = D.leads.filter((l) => inW(l, lo, hi) && inAllowed(l)), curSA = D.spend.filter((x) => inW(x, lo, hi) && inAllowed(x))
+  const isShowroom = (id: string) => BRX_m[id]?.type === 'Showroom'
+  // Overview and Monthly report (2026-12-15, the owner: "overview 下面的carress kelana jaya 总leads 就不对"): a showroom's figures
+  // there are its own page's — the sheet's inquiries, its visits and sales by their day, its spend with 8% SST.
+  const wide = screen === 'overview' || isReport
+  const sst = (x: ReportSpend): ReportSpend => (wide && isShowroom(x.b) ? { ...x, a: x.a * 1.08 } : x)
+  const curA = D.leads.filter((l) => inW(l, lo, hi) && inAllowed(l)), curSA = D.spend.filter((x) => inW(x, lo, hi) && inAllowed(x)).map(sst)
   const cur = curA.filter(inScope), curS = curSA.filter(inScope)
-  const prv = D.leads.filter((l) => inW(l, plo, phi) && inScope(l)), prvS = D.spend.filter((x) => inW(x, plo, phi) && inScope(x))
+  const prv = D.leads.filter((l) => inW(l, plo, phi) && inScope(l)), prvS = D.spend.filter((x) => inW(x, plo, phi) && inScope(x)).map(sst)
   const isDue = (l: ReportLead) => (l.apDue ?? l.d > 2)
   const RP = D.replies
   const repIn = (a: number, b: number, f: (r: ReportReply) => boolean) => (RP ? RP.filter((r) => inW(r, a, b) && f(r)) : undefined)
@@ -202,7 +207,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const curR = repIn(lo, hi, inScope), prvR = repIn(plo, phi, inScope)
   const A = isLG ? lvAgg(cur, curS, curR) : agg(cur, curS, sla, curR), B = isLG ? lvAgg(prv, prvS, prvR) : agg(prv, prvS, sla, prvR)
-  const isShowroom = (id: string) => BRX_m[id]?.type === 'Showroom'
   const byP = s.salesBy === 'purchase' && screen === 'branch' && isShowroom(bSel)
   const fixS = (X: Agg, L: ReportLead[]) => {
     X.won = L.length; X.rev = L.reduce((t, l) => t + l.amt, 0)
@@ -223,17 +227,44 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   const inErp = (l: ReportLead) => l.won && !!erpOf[l.b] && l.pd <= erpOf[l.b].first
   const erpSold = (a: number, b: number, f: (l: ReportLead) => boolean) => Object.values(erpOf).flatMap((e) => e.L.filter((l) => l.d >= a && l.d <= b && f(l)))
+  /** Sales by the day they bought: a showroom's page (its switch), and every showroom on Overview and Monthly report. */
+  const onPd = (l: ReportLead) => byP || (wide && isShowroom(l.b))
   const salesL = (a: number, b: number, base: ReportLead[], f: (l: ReportLead) => boolean) =>
-    (byP ? D.leads.filter((l) => l.won && l.pd >= a && l.pd <= b && f(l)) : base.filter((l) => l.won)).filter((l) => !inErp(l)).concat(erpSold(a, b, f))
+    D.leads.filter((l) => l.won && onPd(l) && l.pd >= a && l.pd <= b && f(l)).concat(base.filter((l) => l.won && !onPd(l))).filter((l) => !inErp(l)).concat(erpSold(a, b, f))
+  // A showroom's visits by the day they visited, as its sheet counts them (2026-12-10, the owner: Conversion "改成跟 Sheet
+  // 一样" — the period's orders ÷ the period's visits): a customer who asked in November and came in December is December's.
+  const visitsIn = (a: number, b: number, f: (x: { b: string }) => boolean = inScope) => D.leads.filter((l) => l.show && f(l) && (l.vd ?? l.d) >= a && (l.vd ?? l.d) <= b).length
+  /** A showroom's inquiries as its sheet (or Meta) has them; null = Lead View's count stands. */
+  const pmBr = (id: string, a: number, b: number) => {
+    const n = (D.sheetInq ?? []).filter((x) => x.b === id && inW(x, a, b)).reduce((t, x) => t + x.n, 0)
+    // A sheet whose PM reads 0 for the whole period has not been filled (CKJ's tracker, Dec 2026): Lead View's count stands.
+    // A showroom read from its sheet alone (SHEET_ONLY) keeps the sheet's 0.
+    return n > 0 || BRX_m[id]?.sheetOnly ? n : null
+  }
+  /** On Overview and Monthly report: the showrooms among `X`'s leads `L` counted as on their own page. Rates of chats keep the chats. */
+  const asRooms = (X: Agg, L: ReportLead[], a: number, b: number, f: (x: { b: string }) => boolean) => {
+    if (!wide) return X
+    for (const r of BRX) {
+      if (!isShowroom(r.id) || !f({ b: r.id })) continue
+      const own = L.filter((l) => l.b === r.id), pm = pmBr(r.id, a, b)
+      X.show += visitsIn(a, b, (x) => x.b === r.id) - own.filter((l) => l.show).length
+      if (pm == null) continue
+      const chats = own.filter(isInq)
+      X.n += pm - chats.length; X.paid += pm - chats.filter((l) => PLATFORM_BY_ID[l.p].paid).length
+    }
+    X.cpl = X.paid ? X.spF / X.paid : 0; X.conv = X.n ? X.won / X.n : 0
+    return X
+  }
   if (!isLG) {
     A.wonInq = cur.filter((l) => l.won).length; B.wonInq = prv.filter((l) => l.won).length
     fixS(A, salesL(lo, hi, cur, inScope)); fixS(B, salesL(plo, phi, prv, inScope))
+    asRooms(A, cur, lo, hi, inScope); asRooms(B, prv, plo, phi, inScope)
   }
 
   type K = [string, string, (v: number) => string, number, number, string]
   let KS: K[] = [
-    ['n', 'Leads', int, 1, 0, 'Inquiries received from every platform'],
-    ['sp', 'Ad spend', rm, 0, 0, 'Paid platforms only'],
+    ['n', 'Leads', int, 1, 0, 'Inquiries received from every platform; a showroom’s as its own page counts them'],
+    ['sp', 'Ad spend', rm, 0, 0, 'Paid platforms only; a showroom’s with 8% SST, as its own page'],
     ['cpl', 'CPL', rm2, -1, 0, 'Spend ÷ paid leads'],
     ['rr', 'Response rate', pct, 1, 1, 'Leads we replied to'],
     ['frt', 'Avg reply', mins, -1, 0, 'A customer\'s message to our next reply, averaged · replies made in the period · auto-replies don\'t count'],
@@ -256,19 +287,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   // A showroom whose sheet keeps PM: its Online inquiry is the sheet's (all from the ads: the CPL's divisor too) — until
   // Lead View receives Instagram messages (the owner, 2026-12-10: "那先照着sheet", "等ig 串好了再改").
   const sheetOnlyB = isShow && !!D.branches.find((x) => x.id === bSel)?.sheetOnly
-  const pmOf = (a: number, b: number) => {
-    const rows = (D.sheetInq ?? []).filter((x) => inW(x, a, b) && inScope(x))
-    // A sheet whose PM reads 0 for the whole period has not been filled (CKJ's tracker, Dec 2026): Lead View's count stands.
-    const n = rows.reduce((t, x) => t + x.n, 0)
-    // A showroom read from its sheet alone (SHEET_ONLY) keeps the sheet's 0.
-    return n > 0 || sheetOnlyB ? n : null
-  }
-  const pmA = isShow ? pmOf(lo, hi) : null, pmB = isShow ? pmOf(plo, phi) : null
+  const pmA = isShow ? pmBr(bSel, lo, hi) : null, pmB = isShow ? pmBr(bSel, plo, phi) : null
   if (pmA != null) { A.n = pmA; A.paid = pmA }
   if (pmB != null) { B.n = pmB; B.paid = pmB }
-  // A showroom's visits by the day they visited, as its sheet counts them (2026-12-10, the owner: Conversion "改成跟 Sheet
-  // 一样" — the period's orders ÷ the period's visits): a customer who asked in November and came in December is December's.
-  const visitsIn = (a: number, b: number) => D.leads.filter((l) => l.show && inScope(l) && (l.vd ?? l.d) >= a && (l.vd ?? l.d) <= b).length
   if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
   if (isShow) {
     ext(A); ext(B)
@@ -388,16 +409,18 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     bOf[d] = bk.length - 1
   }
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
+  const pmDays = wide ? BRX.filter((b) => isShowroom(b.id) && inScope({ b: b.id }) && pmBr(b.id, lo, hi) != null).map((b) => b.id) : []
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.ap) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l) && !pmDays.includes(l.b)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.ap) wkW[w]++ }
   }
   // The Online inquiry card's own count a day, so the bars add up to it (2026-12-14, the owner: the leads are the sheet's).
+  for (const x of D.sheetInq ?? []) if (inW(x, lo, hi) && pmDays.includes(x.b)) wkN[bOf[x.d]] += x.n
   if (pmA != null) {
     wkN.fill(0)
     for (const x of D.sheetInq ?? []) if (inW(x, lo, hi) && inScope(x)) wkN[bOf[x.d]] += x.n
   }
   // Sales by purchase date: the green is the day they bought, so it adds up to the Orders card (2026-12-13, the owner).
-  if (!isLG) for (const l of salesL(lo, hi, cur, inScope)) wkW[bOf[byP ? l.pd : l.d]]++
+  if (!isLG) for (const l of salesL(lo, hi, cur, inScope)) wkW[bOf[onPd(l) ? l.pd : l.d]]++
   // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
   const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
   const mxW = Math.max(1, ...tall)
@@ -418,7 +441,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const recentWait = (b: string) => D.leads.filter((l) => l.b === b && !l.rep && NOW - l.t < 36 * 3600000).length
   const brAgg = (b: string) => {
     const L = curA.filter((l) => l.b === b)
-    return fixS(agg(L, curSA.filter((x) => x.b === b), sla, repIn(lo, hi, (r) => r.b === b && inAllowed(r))), salesL(lo, hi, L, (l) => l.b === b))
+    const X = asRooms(fixS(agg(L, curSA.filter((x) => x.b === b), sla, repIn(lo, hi, (r) => r.b === b && inAllowed(r))), salesL(lo, hi, L, (l) => l.b === b)), L, lo, hi, (x) => x.b === b)
+    if (wide && isShowroom(b)) X.roas = X.sp ? X.rev / X.sp : 0
+    return X
   }
   const visBR = BRX.filter((b) => allowed.includes(b.id) && !b.leadgen)
   const frtCol = (f: number) => (f > sla * 1.5 ? BAD : f > sla ? WARN : INK)
@@ -426,13 +451,15 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     const a = brAgg(b.id)
     return Object.assign(fmtRow(a), { id: b.id, name: b.name, color: b.color, unC: a.n && a.un / a.n > 0.1 ? BAD : INK, frtC: frtCol(a.frt) })
   })
-  const tot = fmtRow(fixS(agg(curA, curSA, sla, repIn(lo, hi, inAllowed)), salesL(lo, hi, curA, inAllowed)))
+  const tot = fmtRow(asRooms(fixS(agg(curA, curSA, sla, repIn(lo, hi, inAllowed)), salesL(lo, hi, curA, inAllowed)), curA, lo, hi, inAllowed))
 
   const scorecards = visBR.map((b) => {
-    const a = brAgg(b.id), pa = agg(D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id), [], sla, repIn(plo, phi, (r) => r.b === b.id))
+    const pL = D.leads.filter((l) => inW(l, plo, phi) && l.b === b.id)
+    const a = brAgg(b.id), pa = asRooms(agg(pL, [], sla, repIn(plo, phi, (r) => r.b === b.id)), pL, plo, phi, (x) => x.b === b.id)
     const wait = recentWait(b.id)
     const cnt = Array(12).fill(0)
-    for (const l of D.leads) if (l.d < 84 && l.b === b.id) cnt[Math.floor(l.d / 7)]++
+    if (isShowroom(b.id) && pmBr(b.id, 0, 83) != null) { for (const x of D.sheetInq ?? []) if (x.d >= 0 && x.d < 84 && x.b === b.id) cnt[Math.floor(x.d / 7)] += x.n }
+    else for (const l of D.leads) if (l.d < 84 && l.b === b.id && isInq(l)) cnt[Math.floor(l.d / 7)]++
     const mx = Math.max(1, ...cnt)
     const spark: { h: string; c: string }[] = []
     for (let w = 11; w >= 0; w--) spark.push({ h: Math.max(6, (cnt[w] / mx) * 100) + '%', c: w === 0 ? b.color : 'var(--color-neutral-300)' })
@@ -460,10 +487,11 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     return { i, ...chip(i === mIdx, MON[m.getUTCMonth()] + ' ' + m.getUTCFullYear() + (i === 0 ? ' (to date)' : '')) }
   })
 
+  const chatN = wide ? cur.filter(isInq).length : A.n // the rows below are chats; a sheet's inquiries name no platform
   const platformRows = PLATFORMS.map((p) => {
     const a = agg(cur.filter((l) => l.p === p.id), curS.filter((x) => x.p === p.id), sla, repIn(lo, hi, (r) => r.p === p.id && inScope(r)))
     return Object.assign(fmtRow(a), {
-      id: p.id, name: p.name, kind: p.paid ? 'Paid' : 'Organic', share: pct(A.n ? a.n / A.n : 0), shareW: (A.n ? (a.n / A.n) * 100 : 0) + '%',
+      id: p.id, name: p.name, kind: p.paid ? 'Paid' : 'Organic', share: pct(chatN ? a.n / chatN : 0), shareW: (chatN ? (a.n / chatN) * 100 : 0) + '%',
       cpl: p.paid ? rm2(a.cpl) : '—', sp: p.paid ? rm(a.sp) : '—', roas: p.paid ? xx(a.roas) : '—', _n: a.n,
     })
   }).filter((r) => r._n).sort((x, y) => y._n - x._n)
