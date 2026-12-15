@@ -72,7 +72,7 @@ export default function Sales2990({ data, from, to, rooms, only, main }: { data:
     {only ? (
       <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
         <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP, the ERP sales card above. The other cards count the Google Sheet’s until every order is in.'}</span>
+        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP. The cards above count the Google Sheet’s until every order is in.'}</span>
       </div>
     ) : null}
     {none ? (

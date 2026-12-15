@@ -142,12 +142,13 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect(at('purchase').trend.find((t) => t.label === '7 Dec')).toMatchObject({ n: 0, w: '100%', h: '88%' })
     expect(won(at('inquiry'))).toEqual(['10 Dec 1 won'])
   })
-  it('ERP sales: this showroom\'s own, a dash while its orders have not come', () => {
+  it('a showroom\'s sales are its ERP orders once every order is in, its sheet\'s until then; no ERP sales card (2026-12-15)', () => {
     const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: null, total, lines: [] })
-    const at = (missing: number, cTo = '2026-12-10') => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
+    const at = (missing: number) => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
       erp: { missing, lastAt: null, orders: [o('1', '2026-12-08', 3000), o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
-    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: cTo === '2026-12-10' ? '2026-12-08' : '2026-12-01', cTo }, V).kpis.find((k) => k.key === 'erp')
-    expect(at(0)).toBeUndefined() // every order in: the cards themselves are the ERP's
+    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V).kpis
+    expect([...at(0), ...at(5)].some((k) => k.label === 'ERP sales')).toBe(false)
+    expect(at(5).find((k) => k.key === 'rev')?.value).toBe('RM 3,000') // the sheet's
     const all = buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
       erp: { missing: 0, lastAt: null, orders: [{ ...o('1', '2026-12-08', 3000), by: 'Ana' }, o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
     { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V)
@@ -155,9 +156,6 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect([card('won'), card('rev'), card('aov')]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
     expect(all.topAgents[0]).toMatchObject({ name: 'Ana', won: '1' })
     expect([all.byErp, all.showSalesBy]).toEqual([true, false])
-    expect(at(5)).toMatchObject({ value: 'RM 4,000', delta: 'not all orders in yet' })
-    expect(at(5, '2026-12-05')).toMatchObject({ value: '—', delta: 'orders not in yet' })
-    expect(buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ' }, V).kpis.some((k) => k.key === 'erp')).toBe(false)
   })
   it('beyond 14 weeks: months', () => {
     const m = view('custom', '2026-06-01', '2026-12-10')
@@ -379,6 +377,11 @@ describe('Phone captured, Carress Kelana Jaya (2026-12-15)', () => {
     const c = card({ ...RAW, lv: [...RAW.lv, none], visits: [...RAW.visits, { ...RAW.visits[1], id: 'v3', phone: '0199' }] })!
     expect(c.value).toBe('1')
     expect(c.help).toContain('1 of 2 Lead View chats = 50.0%')
+  })
+  it('2990s PJ has it too', () => {
+    const raw: RawReport = { ...RAW, branches: RAW.branches.map((b) => (b.id === 'CKJ' ? { ...b, id: 'PJ', name: '2990s PJ' } : b)) }
+    const v = buildView(toReportData(raw, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'PJ', period: '7' }, viewerFrom(raw.scope, { name: 'P', title: 'Principal' }))
+    expect(v.kpis.find((x) => x.key === 'phc')!.value).toBe('1')
   })
   it('shows 0 where no chat left one, and no card on another branch', () => {
     expect(card({ ...RAW, lv: [] })!.value).toBe('0')
