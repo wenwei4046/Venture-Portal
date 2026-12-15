@@ -176,7 +176,12 @@ export default function LeadApp(p: LeadAppProps) {
     const t = threads[c.id]?.contact
     return t ? { ...c, outletId: t.outletId, outletBy: t.outletBy, labels: t.labels, blockedAt: t.blockedAt } : c
   }, [threads])
-  const contacts = useMemo(() => p.contacts.map(live), [p.contacts, live])
+  // Chats older than the list's 500 a search found (2026-12-15); the list's own row wins.
+  const [older, setOlder] = useState<LeadContact[]>([])
+  const contacts = useMemo(() => {
+    const have = new Set(p.contacts.map(c => c.id))
+    return [...p.contacts, ...older.filter(c => !have.has(c.id))].map(live)
+  }, [p.contacts, older, live])
 
   // ── The chat ──
   const [chatId, setChatId] = useState<string | null>(p.initialThread?.contact.id ?? null)
@@ -463,6 +468,20 @@ export default function LeadApp(p: LeadAppProps) {
   // ── Leads ──
   const [stage, setStage] = useState<LeadStage | 'all'>('all')
   const [lq, setLq] = useState('')
+  // Either search also asks for what the list does not hold.
+  const words = (tab === 'leads' ? lq : q).trim()
+  useEffect(() => {
+    if (words.length < 2) return
+    let live = true
+    const t = setTimeout(() => {
+      void act.readMoreChats(words, null).then(r => {
+        if (!live || !r.ok || !r.data.length) return
+        const got = new Set(r.data.map(c => c.id))
+        setOlder(o => [...r.data, ...o.filter(c => !got.has(c.id))])
+      })
+    }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [words, act])
   const leadPool = useMemo(() => byLastUpdate(listed), [listed])
   const leadChips = useMemo(() => stageChips(leadPool, stage), [leadPool, stage])
   const leadRows = useMemo(() => leadPool.filter(c => matchesLead(c, lq) && (stage === 'all' || stageOf(c) === stage))

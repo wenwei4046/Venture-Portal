@@ -191,6 +191,9 @@
 .rowLabels { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--lv-fg-4)); min-width: 0; }
 .fill { flex: 1; }
 .rowBrand { color: rgb(var(--lv-fg-4)); white-space: nowrap; }
+.older { cursor: pointer; flex: none; margin: 6px 4px 4px; padding: 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 10px; background: transparent; font-family: inherit; font-size: 13px; color: rgb(var(--lv-fg-2)); }
+.older:hover { background: rgb(var(--lv-surface-hover)); }
+.older:disabled { cursor: default; color: rgb(var(--lv-fg-4)); }
 .empty { padding: 32px 10px; font-size: 13px; color: rgb(var(--lv-fg-4)); text-align: center; }
 
 /* ── The chat ── */

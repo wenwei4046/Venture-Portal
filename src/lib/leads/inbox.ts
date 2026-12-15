@@ -90,8 +90,10 @@ export function isVisitDate(value: string): boolean {
  * or one Meta did not list keeps Lead View's own. `counts` is keyed "pageId:psid" (lib/leads/meta-sync.ts).
  */
 export function withMetaUnread(contacts: LeadContact[], counts: Map<string, number>): LeadContact[] {
-  if (!counts.size) return contacts
   return contacts.map(c => {
+    // Opened here by anyone of ours since the customer's last message: read, whatever Messenger still says — Meta
+    // refuses our "seen" on a message request or an old chat and keeps its count (2026-12-15).
+    if (c.read) return c.unread ? { ...c, unread: 0 } : c
     if (c.isTest || c.channel !== 'messenger' || !c.pageId || !c.psid) return c
     const n = counts.get(`${c.pageId}:${c.psid}`)
     return n === undefined ? c : { ...c, unread: n }
@@ -113,6 +115,21 @@ const NOTES: RegExp[] = [
   /^(.{1,80} (?:assigned|unassigned|reassigned) this conversation(?: to .{1,80}?)?).?$/,
   /^(.{1,80} (?:marked this conversation as (?:done|unread|read|spam)|moved this conversation to .{1,40}?)).?$/,
 ]
+/** Meta's line over a chat it made from a comment on a post (2026-12-15), in the Page's language; the note as drawn, else null. */
+const COMMENT_NOTES: RegExp[] = [
+  /^Facebook created this chat because (.{1,120}? commented on your post)/,
+  /^Facebook 创建这个聊天是因为\s*(.{1,120}?评论了你的帖子)/,
+  /^(You are responding to a user comment to a post on your Page)/,
+  /^(你正在回复你的公共主页帖上的用户评论)/,
+]
+export function commentNote(body: string): string | null {
+  for (const re of COMMENT_NOTES) {
+    const hit = re.exec(body.trim())
+    if (hit) return hit[1]
+  }
+  return null
+}
+
 export function noteOf(m: Pick<LeadMessage, 'direction' | 'body'>): string | null {
   if (m.direction !== 'out') return null
   const body = m.body.trim()
@@ -120,7 +137,7 @@ export function noteOf(m: Pick<LeadMessage, 'direction' | 'body'>): string | nul
     const hit = re.exec(body)
     if (hit) return hit[1]
   }
-  return null
+  return commentNote(body)
 }
 
 /**

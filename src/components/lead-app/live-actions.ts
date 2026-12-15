@@ -1,8 +1,8 @@
 import {
-  handLeadToGroup, leadMediaLinks, markUnread, quickReplyUsed, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
+  handLeadToGroup, leadMediaLinks, markUnread, quickReplyUsed, readMoreChats, readPhoneInsight, readThread, replyToLead, saveLeadCard, sendLeadMedia, setContactOutlet, type LeadOutcome,
 } from '@/lib/leads/actions'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
-import type { LeadCardFields, LeadThread } from '@/lib/leads/types'
+import type { LeadCardFields, LeadContact, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
 
 /**
@@ -12,6 +12,8 @@ import { createClient } from '@/lib/supabase/client'
  */
 export interface LeadAppActions {
   readThread: (contactId: string) => Promise<LeadOutcome<LeadThread | null>>
+  /** Chats beyond the newest 500 (2026-12-15): what a search names. */
+  readMoreChats: (query: string, before: string | null) => Promise<LeadOutcome<LeadContact[]>>
   replyToLead: (contactId: string, body: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   sendLeadMedia: (contactId: string, path: string, mime: string, caption: string) => Promise<LeadOutcome<{ id: number; notSent: string | null }>>
   leadMediaLinks: (paths: string[]) => Promise<LeadOutcome<Record<string, string>>>
@@ -28,7 +30,7 @@ export interface LeadAppActions {
 }
 
 export const LIVE_ACTIONS: LeadAppActions = {
-  readThread, replyToLead, sendLeadMedia, leadMediaLinks, markUnread, saveLeadCard, setContactOutlet, handLeadToGroup,
+  readThread, readMoreChats, replyToLead, sendLeadMedia, leadMediaLinks, markUnread, saveLeadCard, setContactOutlet, handLeadToGroup,
   readInsight: readPhoneInsight, quickReplyUsed,
   upload: async (path, file, mime) => {
     const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: mime, upsert: false })

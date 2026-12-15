@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LeadThread } from '@/lib/leads/types'
+import type { LeadContact, LeadThread } from '@/lib/leads/types'
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), copy: vi.fn(async () => true), signOut: vi.fn(async () => ({})), startVoice: vi.fn(async () => null) }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }) }))
@@ -12,7 +12,7 @@ vi.mock('@/lib/supabase/client', () => ({
 }))
 // The live bundle's own Server Actions are never reached: every test hands in its own.
 vi.mock('@/lib/leads/actions', () => Object.fromEntries(
-  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup', 'readPhoneInsight', 'quickReplyUsed'].map(k => [k, vi.fn()])))
+  ['readThread', 'replyToLead', 'sendLeadMedia', 'leadMediaLinks', 'markUnread', 'readMoreChats', 'saveLeadCard', 'setContactOutlet', 'handLeadToGroup', 'readPhoneInsight', 'quickReplyUsed'].map(k => [k, vi.fn()])))
 vi.mock('@/lib/leads/clipboard', () => ({ copyText: mocks.copy }))
 vi.mock('@/components/layout/view-as-actions', () => ({ setViewAs: vi.fn() }))
 vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }))
@@ -49,6 +49,7 @@ function fakeActions(threads: Record<string, LeadThread>) {
     sendLeadMedia: vi.fn(() => ok({ id: 98, notSent: null })),
     leadMediaLinks: vi.fn(() => ok({})),
     markUnread: vi.fn(() => ok(null)),
+    readMoreChats: vi.fn(() => ok([] as LeadContact[])),
     saveLeadCard: vi.fn(() => ok(null)),
     setContactOutlet: vi.fn(() => ok(null)),
     handLeadToGroup: vi.fn(() => ok(null)),

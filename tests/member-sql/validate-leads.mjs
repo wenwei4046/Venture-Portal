@@ -2676,4 +2676,61 @@ await db.exec(`
   await as(CS_USER, ALL)
 }
 
+// ── Messenger and Lead View in step (mig 20261215120000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  const mig = () => run('20261215120000_lead_messenger_sync')
+  await run('20261210120000_lead_inbox_ads')
+  await mig()
+  await mig() // twice changes nothing
+  const P = '5550001112223'
+  await as(CS_USER, ALL)
+  const b = (await q(`insert into public.lead_brands (name, tone, handoff_mode, sort_order, fb_page_id) values ('Sync Brand', 'ink', 'pick', 95, $1) returning id`, [P]))[0].id
+  const at = min => new Date(Date.now() + min * 60_000).toISOString()
+  const check1 = async rows => (await q('select public.lead_sync_check($1, $2::jsonb) w', [P, JSON.stringify(rows)]))[0].w
+  const keep = async (psid, msgs, name = 'Koay') => (await q('select public.lead_sync_chat($1, $2, $3, $4::jsonb) n', [P, psid, name, JSON.stringify(msgs)]))[0].n
+  const row = async psid => (await q('select public.lead_inbox() l'))[0].l.find(c => c.psid === psid)
+  const id = async psid => (await q('select id from public.lead_contacts where external_id = $1', [psid]))[0].id
+
+  check(await check1([{ psid: '88001', at: at(-60), unread: 1 }]), ['88001'], 'a chat Lead View never saw is asked for')
+  check(await keep('88001', [{ mid: 'sy.1', in: false, at: at(-3001), body: 'Koay commented on your post' }, { mid: 'sy.2', in: true, at: at(-60), body: 'Pm price' }]), 2, 'and kept')
+  const made = (await q(`select created_at < now() - interval '2 days' old, brand_id, name, flow_state, ai_on from public.lead_contacts where external_id = '88001'`))[0]
+  check(made, { old: true, brand_id: b, name: 'Koay', flow_state: 'none', ai_on: false }, 'dated by its first message, nothing started')
+  check((await q(`select count(*)::int n from public.lead_messages m join public.lead_contacts c on c.id = m.contact_id where c.external_id = '88001' and m.sender = 'flow'`))[0].n, 0, 'no template answered')
+  check(await check1([{ psid: '88001', at: at(-60), unread: 1 }]), [], 'not asked for again')
+  check(await check1([{ psid: '88001', at: at(-10), unread: 1 }]), ['88001'], 'a chat that went on without us is')
+  check(await keep('88001', [{ mid: 'sy.2', in: true, at: at(-60), body: 'Pm price' }]), 0, 'a message is kept once')
+  check([(await row('88001')).unread, (await row('88001')).read], [1, false], 'unread, opened by nobody')
+
+  // Read on Facebook.
+  await check1([{ psid: '88001', at: at(-60), unread: 0 }])
+  check((await row('88001')).unread, 0, 'read on Facebook is read here')
+  await keep('88001', [{ mid: 'sy.3', in: true, at: at(-5), body: 'Hello?' }])
+  check((await row('88001')).unread, 1, 'a message after it waits again')
+  // Opened by one, read for all.
+  const c = await id('88001')
+  await q(`insert into public.lead_seen (user_id, contact_id, seen_id) select id, $1, (select max(id) from public.lead_messages) from public.users where id <> $2 limit 1`, [c, CS_USER]).catch(() => null)
+  const others = (await q(`select count(*)::int n from public.lead_seen where contact_id = $1 and user_id <> $2`, [c, CS_USER]))[0].n
+  if (others) check([(await row('88001')).unread, (await row('88001')).read], [0, true], 'opened by a colleague: read for everybody')
+  await q('select public.lead_mark_seen($1)', [c])
+  check([(await row('88001')).unread, (await row('88001')).read], [0, true], 'opened: read')
+
+  // A mark ends when a message follows.
+  await q('select public.lead_mark_unread($1)', [c])
+  const marked = async () => (await q('select public.lead_my_unread_marks() m'))[0].m.includes(c)
+  check(await marked(), true, 'marked to answer later')
+  check((await row('88001')).read, true, 'a mark is not an opening')
+  await q(`update public.lead_seen set marked_at = now() - interval '1 hour' where contact_id = $1 and user_id = $2`, [c, CS_USER])
+  check(await marked(), false, 'a message after the mark ends it')
+
+  // Older than the list: found by name, by phone, or page by page; only their brands.
+  const more = async (w, before = null) => (await q('select public.lead_inbox_more($1, $2) l', [w, before]))[0].l.map(x => x.psid)
+  check([await more('KOA'), await more('k'), (await more('', at(-1))).includes('88001'), (await more('', at(-600))).includes('88001')], [['88001'], [], true, false], 'found by name; or older than a time')
+  await as(CS_USER, [])
+  await refuses('select public.lead_inbox_more($1, null)', ['koay'], /Lead View · View/, 'searching needs View')
+  await as(CS_USER, ALL)
+  for (const [fn, who] of [['lead_sync_check(text, jsonb)', false], ['lead_sync_chat(text, text, text, jsonb)', false], ['lead_unread_json(lead_contacts)', false], ['lead_inbox_more(text, timestamptz)', true]])
+    check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

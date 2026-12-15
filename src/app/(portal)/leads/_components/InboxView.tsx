@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
@@ -59,6 +59,8 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'handed', label: 'Handed' },
 ]
 const LIST_REFRESH_MS = 15_000
+/** lead_inbox hands this many chats; a shorter list is all of them. */
+const LIST_MAX = 500
 /** A message lands as a row or two (the message, a template's answer): read once, a moment after the last. */
 const LIVE_SETTLE_MS = 300
 
@@ -127,11 +129,28 @@ export default function InboxView({
   // The list holds the newest 500 chats; an ad or campaign picked brings in all of its own (2026-12-10 — the user: Inbox
   // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
   const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
+  // Older than the 500 (2026-12-15): what a search found, and what "Load older chats" brought; the list's own row wins.
+  const [older, setOlder] = useState<LeadContact[]>([])
+  const [noOlder, setNoOlder] = useState(false)
+  const [loadingOlder, startOlder] = useTransition()
+  const olderFrom = useRef<string | null>(null)
+  const keepOlder = useCallback((rows: LeadContact[]) => setOlder(o => {
+    const got = new Set(rows.map(c => c.id))
+    return [...rows, ...o.filter(c => !got.has(c.id))]
+  }), [])
+  useEffect(() => {
+    const words = query.trim()
+    if (words.length < 2) return
+    let live = true
+    const t = setTimeout(() => { void readMoreChats(words, null).then(r => { if (live && r.ok && r.data.length) keepOlder(r.data) }) }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [query, keepOlder])
   const contacts = useMemo(() => {
-    if (!adExtra.rows.length || adExtra.key !== adGroup) return listed
+    const extra = [...(adExtra.key === adGroup ? adExtra.rows : []), ...older]
+    if (!extra.length) return listed
     const have = new Set(listed.map(c => c.id))
-    return [...listed, ...adExtra.rows.filter(c => !have.has(c.id))].sort((a, b) => (b.lastAt > a.lastAt ? 1 : b.lastAt < a.lastAt ? -1 : 0))
-  }, [listed, adExtra, adGroup])
+    return [...listed, ...extra.filter(c => !have.has(c.id) && !!have.add(c.id))].sort((a, b) => (b.lastAt > a.lastAt ? 1 : b.lastAt < a.lastAt ? -1 : 0))
+  }, [listed, adExtra, adGroup, older])
   useEffect(() => {
     if (adGroup === 'all' || adGroup === 'organic') return
     const ids = adGroup.startsWith('a:') ? [adGroup.slice(2)] : [...new Set(listed.filter(c => adGroupOf(c).key === adGroup).map(c => c.adId ?? ''))]
@@ -169,6 +188,15 @@ export default function InboxView({
   const labelsOf = (c: LeadContact) => threads[c.id]?.contact.labels ?? c.labels ?? []
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
   const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
+  const loadOlder = () => startOlder(async () => {
+    // From the oldest chat reached without a gap: the list's last, or the last one loaded under it.
+    const from = olderFrom.current && olderFrom.current < (listed.at(-1)?.lastAt ?? '') ? olderFrom.current : listed.at(-1)?.lastAt
+    if (!from) return
+    const r = await readMoreChats('', from)
+    if (!r.ok) { setError(r.reason); return }
+    if (r.data.length) { keepOlder(r.data); olderFrom.current = r.data.at(-1)!.lastAt }
+    if (r.data.length < 200) setNoOlder(true)
+  })
   // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
   const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
     if (!inScope(c)) return false
@@ -435,6 +463,9 @@ export default function InboxView({
               </button>
             )
           })}
+          {listed.length >= LIST_MAX && !noOlder && !q ? (
+            <button type="button" className={s.older} disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older chats'}</button>
+          ) : null}
         </div>
       </section>
 
