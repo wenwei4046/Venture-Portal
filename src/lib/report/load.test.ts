@@ -254,6 +254,7 @@ describe('a showroom’s two spend cards carry 8% SST (2026-12-10, the owner: "T
     const v = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-01', cTo: '2026-12-10' },
       viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
     const k = (key: string) => v.kpis.find((x) => x.key === key)!
+    expect(v.kpis[0].label).toBe('Total sales')
     expect(k('spT').value).toBe('RM 54')
     expect(k('spT').help).toContain('× 1.08 = RM 54.00')
     expect(k('spd').help).toContain('÷ 10 days = RM 5.40')

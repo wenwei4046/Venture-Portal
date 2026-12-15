@@ -273,6 +273,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (isShow) {
     ext(A); ext(B)
     KS = [
+      // Total sales first (2026-12-15, the owner: "total sales 放到数据的第一个").
+      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
       ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
@@ -281,7 +283,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       ['vr', 'Visit rate', pct, 1, 1, 'Visits ÷ online inquiries'],
       ['won', 'Orders', int, 1, 0, 'Order count'],
       ['cv', 'Conversion rate', pct, 1, 1, 'The period’s orders ÷ the period’s visits, as the sheet works it'],
-      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
       ['roas', 'ROAS', xx, 1, 0, 'Total sales ÷ Total ad spend (with 8% SST)'],
       ['acos', 'Ad cost %', pct, -1, 1, 'Total ad spend (with 8% SST) ÷ Total sales'],
       ['cpa', 'CPA', rm2, -1, 0, 'Total ad spend (with 8% SST) ÷ orders'],
