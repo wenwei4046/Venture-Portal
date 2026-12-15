@@ -369,3 +369,20 @@ describe('Overview: a showroom as on its own page (2026-12-15, the owner: "carre
     expect(ov.kpis.find((x) => x.key === 'sp')!.value).toBe('RM 154')
   })
 })
+
+describe('Phone captured, Carress Kelana Jaya (2026-12-15)', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const card = (raw: RawReport) => buildView(toReportData(raw, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: '7' }, V).kpis.find((x) => x.key === 'phc')
+
+  it('counts the chats with a number, never a walk-in’s or a chat without one', () => {
+    const none = { ...RAW.lv[0], id: 'l2', phoneState: 'none' }
+    const c = card({ ...RAW, lv: [...RAW.lv, none], visits: [...RAW.visits, { ...RAW.visits[1], id: 'v3', phone: '0199' }] })!
+    expect(c.value).toBe('1')
+    expect(c.help).toContain('1 of 2 Lead View chats = 50.0%')
+  })
+  it('shows 0 where no chat left one, and no card on another branch', () => {
+    expect(card({ ...RAW, lv: [] })!.value).toBe('0')
+    const ir = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'IR', period: '7' }, V)
+    expect(ir.kpis.some((x) => x.key === 'phc')).toBe(false)
+  })
+})
