@@ -19,8 +19,8 @@ import {
   type LineClass,
   type SalesLine,
 } from '@/lib/commission/engine'
-import { indexBrandKpiItems, isFabricSeriesPool, kpiCodeKey, kpiItemLabel } from '@/lib/commission/kpi'
-import { kpiLineReaders, ownSchemeBrandsOf, specialMoneyByLine, toBrandDivisors, toCostRatiosByBrand, toGwpRules, toKpiItems, type BrandCostRatioRow, type BrandRow, type CostRatioBrandRow, type CostRatioRow, type GwpRow, type KpiItemRow } from '@/lib/commission/run-payload'
+import { indexBrandKpiItems, isFabricSeriesPool, KPI_FABRIC_POOLS, kpiCodeKey, kpiItemLabel } from '@/lib/commission/kpi'
+import { KPI_PRICE_COLUMNS, kpiLineReaders, ownSchemeBrandsOf, specialMoneyByLine, toBrandDivisors, toCostRatiosByBrand, toGwpRules, toKpiItems, withKpiPrices, type KpiPriceRow, type BrandCostRatioRow, type BrandRow, type CostRatioBrandRow, type CostRatioRow, type GwpRow, type KpiItemRow } from '@/lib/commission/run-payload'
 import { gwpFreeParts } from '@/lib/catalogue/gwp'
 import { chargeText, costProvenance } from '@/lib/catalogue/provenance'
 import LedgerRow from '@/components/LedgerRow'
@@ -355,7 +355,12 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
   const depositPct = threshold === null || threshold === undefined ? null : Number(threshold)
   // The KPI items the run pays on this bill: the sub-department's — none while its KPI is switched off — or, on a
   // bill of a brand on its own scheme, that brand's own (2026-11-12), whatever the switch says.
-  const kpiRows = (kpiData ?? []) as KpiItemRow[]
+  // A brand's fabric series takes off the price of the bill's own day (2026-12-16): every price it has had.
+  const { data: priceData } = ownScheme && subDept.schemeId
+    ? await supabase.from('comm_kpi_items').select(KPI_PRICE_COLUMNS)
+        .eq('scheme_id', subDept.schemeId).in('option_pool', [...KPI_FABRIC_POOLS])
+    : { data: null }
+  const kpiRows = withKpiPrices((kpiData ?? []) as KpiItemRow[], (priceData ?? []) as KpiPriceRow[])
   const kpiItems = toKpiItems(kpiRows, ownSchemeBrandsOf(ownBrandRows.map(b => ({ ...b, own_scheme: true }))))
   const kpiIndex = ownScheme
     ? indexBrandKpiItems(kpiItems).get(kpiCodeKey(order.brand_code)) ?? EMPTY_KPI_INDEX
@@ -420,7 +425,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
 
   // The bill, split the way the run splits it: its commissionable lines, less
   // what its KPI items take off (paid flat as KPI instead).
-  const split = orderRevenueSplit({ lines: salesLines }, kpiIndex, groupIndex)
+  const split = orderRevenueSplit({ lines: salesLines, orderDate: order.order_date }, kpiIndex, groupIndex)
   const commissionable = split.main
   // Every item the bill carries is shown; one its sales cannot cover is not paid.
   const hitsByLine = new Map<string, KpiHit[]>()

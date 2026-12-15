@@ -7,7 +7,9 @@ import {
   specialMoneyByLine,
   toBrandRates,
   toEngineInput,
+  toKpiItems,
   toRunPayload,
+  withKpiPrices,
   type RunSourceRows,
 } from './run-payload'
 
@@ -926,5 +928,21 @@ describe('a brand with its own scheme — 2990s', () => {
       expect(readers.modelOf(null, 'LOTTI-2A')).toBeUndefined()
       expect(readers.modelOf(3, 'LOTTI-2A')).toBeUndefined()
     })
+  })
+})
+
+describe("a brand's fabric series and every price it has had (2026-12-16)", () => {
+  const price = (from: string, cost: number, corner: number | null, value = 'EMBRACE', brand: string | null = 'b-2990') => ({
+    brand_id: brand, option_pool: 'sofa_fabric_series', option_value: value, effective_from: from, cost_amount: cost, corner_cost_amount: corner,
+  })
+  it('carries its own versions, and no other series’, brand’s or kind of item’s', () => {
+    const items = withKpiPrices([
+      { source: 'option', product_code: null, option_pool: 'sofa_fabric_series', option_value: 'EMBRACE', kpi_amount: 50, brand_id: 'b-2990', cost_amount: 190, corner_cost_amount: null },
+      { source: 'option', product_code: null, option_pool: 'sofa_specials', option_value: 'Latex Seat', kpi_amount: 50, brand_id: 'b-2990' },
+      { source: 'option', product_code: null, option_pool: 'sofa_fabric_series', option_value: 'EMBRACE', kpi_amount: 30, brand_id: null },
+    ], [price('2026-11-15', 125, 250), price('2026-12-16', 190, null), price('2026-11-15', 250, 500, 'HOMELY'), price('2026-11-15', 9, 9, 'EMBRACE', null)])
+    const [embrace, latex, own] = toKpiItems(items, new Map([['b-2990', '2990S']]))
+    expect(embrace.offPrices).toEqual([{ from: '2026-11-15', off: 125, cornerOff: 250 }, { from: '2026-12-16', off: 190 }])
+    expect([embrace.off, embrace.cornerOff, latex.offPrices, own.offPrices]).toEqual([190, undefined, undefined, undefined])
   })
 })

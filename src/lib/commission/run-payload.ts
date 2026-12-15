@@ -41,6 +41,7 @@ import {
   type FabricSeriesRow, type KpiItemPool,
   isFabricSeriesPool,
 } from './kpi'
+import { valueKey } from '@/lib/catalogue/keys'
 import { isOldBillDate } from './row-origin'
 import { gwpFreeParts, type GwpRule } from '@/lib/catalogue/gwp'
 import type {
@@ -182,6 +183,31 @@ export interface KpiItemRow {
   /** A brand's own fabric series alone (2026-12-15): what the upgrade takes off a sofa, and off one with a corner. */
   cost_amount?: Num | null
   corner_cost_amount?: Num | null
+  /** Every price that series has had (`withKpiPrices`, 2026-12-16): a bill takes off its own day's. */
+  prices?: readonly KpiPriceRow[]
+}
+
+/** The columns of `comm_kpi_items` a `KpiPriceRow` reads, and the pools it is read for. */
+export const KPI_PRICE_COLUMNS = 'brand_id, option_pool, option_value, effective_from, cost_amount, corner_cost_amount'
+
+/** One version of a brand's fabric series, whenever it ran: from which day, at what upgrade price. */
+export interface KpiPriceRow {
+  brand_id: string | null
+  option_pool: string | null
+  option_value: string | null
+  effective_from: string
+  cost_amount: Num | null
+  corner_cost_amount: Num | null
+}
+
+/** Each brand's fabric series item with every price it has had; every other item as it is. */
+export function withKpiPrices(items: readonly KpiItemRow[], prices: readonly KpiPriceRow[]): KpiItemRow[] {
+  const keyOf = (r: Pick<KpiItemRow, 'brand_id' | 'option_pool' | 'option_value'>) => `${r.brand_id}|${r.option_pool}|${valueKey(r.option_value)}`
+  return items.map(item => {
+    if (!item.brand_id || !isFabricSeriesPool(item.option_pool)) return item
+    const own = prices.filter(price => price.brand_id && keyOf(price) === keyOf(item))
+    return own.length > 0 ? { ...item, prices: own } : item
+  })
 }
 
 /** A SKU's own cost ratio (`comm_cost_ratios`, Product List › Costing Setting). */
@@ -450,6 +476,12 @@ function one<T>(v: T | T[] | null | undefined): T | null {
 
 // ─── rows → EngineInput ─────────────────────────────────────────────────────
 
+/** A fabric series' upgrade price as the engine reads it: what is not set is absent. */
+function offOf(row: Pick<KpiItemRow, 'cost_amount' | 'corner_cost_amount'>): { off?: number; cornerOff?: number } {
+  const [off, cornerOff] = [numOrNull(row.cost_amount ?? null), numOrNull(row.corner_cost_amount ?? null)]
+  return { ...(off === null ? {} : { off }), ...(cornerOff === null ? {} : { cornerOff }) }
+}
+
 /**
  * KPI item rows as the engine reads them. A row that names neither a code nor
  * a known pool's option cannot be found on any bill and is dropped.
@@ -460,17 +492,16 @@ export function toKpiItems(rows: readonly KpiItemRow[], ownBrands: ReadonlyMap<s
     const label = k.product_name ?? null
     // A brand's own item (2026-11-12): its brand's code and its tiers. One whose brand is not on its own scheme —
     // switched off, or no longer on it — is found on no bill: never read as the sub-department's own.
-    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers' | 'off' | 'cornerOff'> = {}
+    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers' | 'off' | 'cornerOff' | 'offPrices'> = {}
     if (k.brand_id) {
       const brandCode = ownBrands.get(k.brand_id) ?? ownBrands.get(k.brand_id.toLowerCase())
       if (!brandCode) return []
       const unitTiers = toUnitTiers(k.unit_tiers)
-      const [off, cornerOff] = isFabricSeriesPool(k.option_pool)
-        ? [numOrNull(k.cost_amount ?? null), numOrNull(k.corner_cost_amount ?? null)]
-        : [null, null]
+      const fabric = isFabricSeriesPool(k.option_pool)
+      const offPrices = fabric ? (k.prices ?? []).map(price => ({ from: price.effective_from, ...offOf(price) })) : []
       brand = {
         brandCode, ...(unitTiers.length > 0 ? { unitTiers } : {}),
-        ...(off === null ? {} : { off }), ...(cornerOff === null ? {} : { cornerOff }),
+        ...(fabric ? offOf(k) : {}), ...(offPrices.length > 0 ? { offPrices } : {}),
       }
     }
     if ((k.source ?? 'sku') === 'sku') {
