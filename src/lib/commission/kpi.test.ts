@@ -582,6 +582,22 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
     expect(off([piece('a', 'SOFA', '5159-2S', -1, -3115, em)])).toEqual([[-1, -125, -50]])
   })
 
+  it('a fabric series takes off the price of the day the bill was written (2026-12-16)', () => {
+    const series: KpiItem = {
+      source: 'option', optionPool: 'sofa_fabric_series', optionValue: 'EMBRACE', kpiAmount: 50, brandCode: '2990S', off: 190,
+      offPrices: [{ from: '2026-12-16', off: 190 }, { from: '2026-11-15', off: 125, cornerOff: 250 }],
+    }
+    const index = indexBrandKpiItems([series]).get('2990S')!
+    const em = { fabricSeries: 'EMBRACE' }
+    const plain = [piece('a', 'SOFA', '5159-2S', 1, 3180, em)]
+    const corner = [piece('a', 'SOFA', 'BOOQIT-2A', 1, 3180, em), piece('b', 'SOFA', 'BOOQIT-CNR', 1, 0, em)]
+    const off = (lines: KpiLine[], orderDate?: string) => orderKpiHits({ lines, orderDate }, index, commissionable).map(h => h.amount)
+    expect([off(plain, '2026-12-15'), off(plain, '2026-12-16'), off(plain, '2027-01-03')]).toEqual([[125], [190], [190]])
+    expect([off(corner, '2026-12-15'), off(corner, '2026-12-16')]).toEqual([[250], [190]])
+    // Older than the series' first price: that first price. No date known: the item's own.
+    expect([off(plain, '2026-11-03'), off(plain)]).toEqual([[125], [190]])
+  })
+
   it('a piece is one whole item: its SKU before its model before its compartment', () => {
     // B5: LOTTI-CNR is a SKU item — no compartment's.
     expect(read(orderKpiHits({ lines: [piece('a', 'SOFA', 'LOTTI-2A', 1, 2200), piece('b', 'SOFA', 'LOTTI-CNR', 1, 1200)] }, every, commissionable)))

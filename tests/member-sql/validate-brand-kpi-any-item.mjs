@@ -613,6 +613,27 @@ try {
   check((await hitsOf(all2)).filter(still), unmoved.filter(still), 'every other item finds and takes off what it did')
   check((await hitsOf([b1])).filter(h => h.includes('EZ')), ['B1 brand EZ · Sofa fabric ×1 @0'], 'a series with no price set takes nothing off')
 
+  // ── 20261215230000: from 16 December HOMELY is RM 290; a bill takes off the price of its own day ──
+  await q(`UPDATE comm_kpi_items SET effective_from = '2026-11-01' WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'HOMELY'`, [SCHEME])
+  const atDecember = orders => hitsOf(orders, '2026-12-31')
+  const f3 = await bill('F3', '2990S', ETHAN, [sofa('5159-2S', 3280, { fabric: 'BROWNIE-02' })])
+  const f4 = await bill('F4', '2990S', ETHAN, [sofa('KABBIN-2A(LHF)', 3280, { fabric: 'BROWNIE-02' }), sofa('KABBIN-CNR', 0, { fabric: 'BROWNIE-02' })])
+  await q(`UPDATE sales_orders SET order_date = '2026-12-16' WHERE id = ANY ($1)`, [[f3, f4]])
+  const settled = await hitsOf(all2)
+  const dayMigration = await read(migrationFile('20261215230000_brand_kpi_fabric_price_by_bill_date.sql'))
+  await db.exec(dayMigration)
+  const dayMd5 = await md5Of(SIG.hits)
+  await db.exec(dayMigration)
+  check(await md5Of(SIG.hits), dayMd5, 'run twice the body stands')
+  check(await one(`SELECT string_agg(cost_amount::float || ' from ' || effective_from || coalesce(' to ' || effective_to, ''), ', ' ORDER BY effective_from)
+                     FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'HOMELY'`, [SCHEME]),
+    '250 from 2026-11-01 to 2026-12-15, 290 from 2026-12-16', 'the old price closes on the 15th, the new begins on the 16th — once')
+  check(await hitsOf(all2), settled, 'a November read moves nothing')
+  check(await atDecember([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'an earlier bill paid in December keeps its own day’s price')
+  check(await atDecember([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'and its own day’s corner price')
+  check(await atDecember([f3]), ['F3 brand HOMELY · Sofa fabric ×1 @290'], 'a bill of the 16th: RM 290')
+  check(await atDecember([f4]), ['F4 brand HOMELY · Sofa fabric ×1 @290'], 'a corner sofa of the 16th: the one price given')
+
   // The writer: a price set, kept by a change of bonus, emptied; refused on anything but a brand's fabric series.
   const homely = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'EZ'`, [TAB])
   const priceOf = value => one(`SELECT coalesce(cost_amount::float::text, '-') || ' / ' || coalesce(corner_cost_amount::float::text, '-')
