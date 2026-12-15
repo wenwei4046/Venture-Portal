@@ -90,6 +90,8 @@ export interface LeadContact {
   assignedAt?: string | null
   /** The Inbox list only (mig 20261027160000): the customer's messages since the last one that went out to them. */
   unread?: number
+  /** The Inbox list only (mig 20261215120000): one of us opened it since the customer's last message. */
+  read?: boolean
   /** Meta's receipts (mig 20261027190000): every message out at or before them reached / was read by the customer. */
   deliveredAt?: string | null
   readAt?: string | null
