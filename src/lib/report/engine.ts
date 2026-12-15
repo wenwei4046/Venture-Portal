@@ -21,7 +21,7 @@ import {
   type StatusId,
 } from './model'
 import { PHONE_CARD } from './model'
-import { venueKey } from './erp-sales'
+import { ERP_FROM, venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -215,16 +215,17 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
     return X
   }
-  // A showroom's sales are its ERP orders once every 2990 order is in (2026-12-14, the owner: "销售金额，产品等的数据 就抓" the ERP's),
-  // from the first of them on; its sheet's before that day, and while orders are missing — a half-counted month misleads.
+  // A showroom 2990's Home sells at: its sales are its ERP orders from ERP_FROM on, as billed (delivery included), and its
+  // sheet's before that day. An order of RM 0 (a gift sent on its own) is no sale.
+  const erpFirst = daysBetween(D.today, ERP_FROM)
   const erpOf: Record<string, { first: number; L: ReportLead[] }> = {}
-  if (D.erp && !D.erp.missing) for (const b of BRX) {
+  if (D.erp) for (const b of BRX) {
     if (!isShowroom(b.id)) continue
-    const L = D.erp.orders.filter((o) => venueKey(o.venue) === venueKey(b.name)).map((o): ReportLead => {
+    const L = D.erp.orders.filter((o) => o.day >= ERP_FROM && o.total > 0 && venueKey(o.venue) === venueKey(b.name)).map((o): ReportLead => {
       const d = daysBetween(D.today, o.day)
       return { id: 'erp:' + o.id, d, t: dayMs(o.day), b: b.id, p: 'walk', inq: false, vd: d, agent: o.by ?? '', name: '', phone: '', rep: false, frt: null, cr: false, ap: false, show: false, won: true, amt: o.total, st: 'won', phc: false, pd: d, brand: null, product: null, chatUrl: null, chatLabel: null }
     })
-    if (L.length) erpOf[b.id] = { first: Math.max(...L.map((l) => l.d)), L }
+    if (L.length) erpOf[b.id] = { first: erpFirst, L }
   }
   const inErp = (l: ReportLead) => l.won && !!erpOf[l.b] && l.pd <= erpOf[l.b].first
   const erpSold = (a: number, b: number, f: (l: ReportLead) => boolean) => Object.values(erpOf).flatMap((e) => e.L.filter((l) => l.d >= a && l.d <= b && f(l)))
@@ -276,7 +277,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['roas', 'ROAS', xx, 1, 0, 'Revenue from own leads ÷ ad spend (Lead View handovers excluded)'],
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
-  const byErp = isShow && !!erpOf[bSel]
+  // The whole period from the ERP, or only its days from ERP_FROM on.
+  const byErp = isShow && !!erpOf[bSel] && hi <= erpFirst, erpPart = isShow && !!erpOf[bSel] && hi > erpFirst && lo <= erpFirst
   const ext = (a: Agg) => Object.assign(a, {
     // The spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
     // showroom's own sheet shows them; ROAS, Ad cost % and CPA worked straight from the cards' figures (the owner: "直接用数据
@@ -301,7 +303,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ext(A); ext(B)
     KS = [
       // Total sales first (2026-12-15, the owner: "total sales 放到数据的第一个").
-      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
+      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP, delivery included' : erpPart ? 'From the showroom’s Google Sheet to ' + dayDate(erpFirst + 1) + ', its orders in the ERP (delivery included) from ' + dayDate(erpFirst) : 'From the showroom’s Google Sheet'],
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
       ...(phoneCard ? [['phc', 'Phone captured', int, 1, 0, 'Lead View chats where the customer left a phone number'] as K] : []),
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],

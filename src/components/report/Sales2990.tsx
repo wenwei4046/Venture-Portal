@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { css } from './css'
 import { int, pct, rm } from '@/lib/report/engine'
-import { ERP_CATS, erpView, type ErpCat, type ErpSales, type Ranked, type Showroom } from '@/lib/report/erp-sales'
+import { ERP_CATS, ERP_FROM, erpView, type ErpCat, type ErpSales, type Ranked, type Showroom } from '@/lib/report/erp-sales'
 
 const CARD = 'background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0;'
 const H2 = 'margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;'
@@ -66,20 +66,20 @@ export default function Sales2990({ data, from, to, rooms, only, main }: { data:
   const every = Math.ceil(v.bars.length / 7) // seven dates and, above many thin bars, no figures: they would touch on a phone
 
   // A showroom's days whose orders have not come: say so, not a screen of zeros.
-  const none = !!only && data.missing > 0 && v.orders === 0
+  const none = !!only && data.missing > 0 && from < ERP_FROM && v.orders === 0
 
   return (<>
     {only ? (
       <div style={css('display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin-top:8px;')}>
         <h2 style={css(H2 + 'font-size:26px;')}>Sales from the ERP</h2>
-        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP. The cards above count the Google Sheet’s until every order is in.'}</span>
+        <span style={css(NOTE)}>{main ? 'The sales cards above count these orders.' : only.name + '’s own orders in the ERP. The sales cards above count them from 14 Dec 2026 on, and the Google Sheet’s before that day.'}</span>
       </div>
     ) : null}
     {none ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>No {only?.name} orders of these days are in from the ERP yet.</b> {int(data.missing)} earlier 2990 orders come in when the ERP sends them again.
       </div>
-    ) : data.missing > 0 ? (
+    ) : data.missing > 0 && from < ERP_FROM ? (
       <div style={css('background:var(--sun-100);border:1.5px solid var(--sun);border-radius:16px;padding:11px 16px;font-size:13px;')}>
         <b>{int(data.missing)} earlier orders are not in these figures yet.</b> They come in when the ERP sends them again.
       </div>
