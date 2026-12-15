@@ -68,6 +68,10 @@
  *   a FABRIC SERIES  its company's series of the line's fabric, else the fabric code's
  *                    family (`brandFabricSeriesOf`: 2990s' EZ-007 → EZ); off: nothing —
  *                    no bill charges for a series apart.
+ * ONE KPI ITEM PAYS ONCE A BILL (2026-12-15, the user, of 2990-SO-2612-040 — two
+ * sofas in EMBRACE paid RM 100: "是按照 per bill 去算"): however many sofas of the
+ * bill carry one sofa item above, it is ONE unit; what comes off is what all of
+ * them charged. A SKU, a bed frame's special or series stay per unit.
  * A piece is ONE whole item — its SKU's, else its model's, else its
  * compartment's (the more particular wins, as the POS's product rule beats its
  * category rule); specials and fabric series stack on it and are paid, but a
@@ -426,15 +430,17 @@ const OPTION_KINDS: Record<KpiItemPool, { kind: string; counted: string }> = {
   bedframe_fabric_series: { kind: 'Bed frame fabric series', counted: 'Per bed frame' },
   sofa_fabric_series: { kind: 'Sofa fabric series', counted: 'Once per sofa set' },
   // A brand's own alone (2026-11-14).
-  models: { kind: 'Model', counted: 'Once per sofa set, else per unit' },
-  compartments: { kind: 'Compartment', counted: 'Once per sofa set' },
+  models: { kind: 'Model', counted: 'Once per bill for a sofa, else per unit' },
+  compartments: { kind: 'Compartment', counted: 'Once per bill' },
 }
 
 /** What an item is, and how a bill counts it — the words the tabs print. */
 export function kpiItemKind(item: Pick<KpiItem, 'source' | 'optionPool' | 'brandCode'>): { kind: string; counted: string } {
   if (kpiSourceOf(item) === 'sku') return { kind: 'SKU', counted: 'Per unit' }
-  // A brand's own sofa special is counted as a fabric series is: a unit a sofa.
-  if (kpiCodeKey(item.brandCode) && item.optionPool === 'sofa_specials') return { kind: 'Sofa special', counted: 'Once per sofa set' }
+  // A brand's own sofa special or fabric series pays once a bill (2026-12-15).
+  if (kpiCodeKey(item.brandCode) && (item.optionPool === 'sofa_specials' || item.optionPool === 'sofa_fabric_series')) {
+    return { kind: OPTION_KINDS[item.optionPool].kind, counted: 'Once per bill' }
+  }
   return (item.optionPool && OPTION_KINDS[item.optionPool]) || OPTION_KINDS.bedframe_specials
 }
 
@@ -709,6 +715,7 @@ interface WholeItem {
  *   a bed frame special   per bed frame, its charge — nothing where the bed frame comes off whole;
  *   a fabric series       a bed frame's per bed frame, a sofa's once per sofa set; nothing off.
  * A piece is ONE whole item: its SKU's, else its model's, else its compartment's.
+ * The once-a-set ones then pay ONCE A BILL (2026-12-15, 20261215180000): one unit, all its sets' money off.
  */
 function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: CommissionableGroup): KpiHit[] {
   const lines = order.lines.filter(line => !line.upsale)
@@ -793,6 +800,8 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
     }
   }
 
+  // One item pays once a bill, however many of its sofas carry it (2026-12-15): pool + item → its sets, summed.
+  const perBill = new Map<string, { set: SofaSet; qty: number; off: number }>()
   for (const set of perSet.values()) {
     // A compartment counts the sofa's sets, all its pieces; every other kind the sets of its own pieces.
     const qty = set.pool === 'compartments' ? setsOf(sofas.get(set.sofa) ?? set, part) : setsOf(set, part)
@@ -800,7 +809,15 @@ function brandOrderKpiHits(order: KpiOrder, index: KpiIndex, commissionable?: Co
     const off = set.pool === 'sofa_specials'
       ? wholeSofas.has(set.sofa) ? 0 : qty * set.money
       : set.money
-    hits.push(hit(set.item, set.lineId, qty, off))
+    const key = `${set.pool}\u0000${set.itemKey}`
+    const sum = perBill.get(key) ?? { set, qty: 0, off: 0 }
+    sum.qty += qty
+    sum.off += off
+    perBill.set(key, sum)
+  }
+  // A shared bill's part is its part of that one unit; a sofa taken back against one sold is none.
+  for (const { set, qty, off } of perBill.values()) {
+    if (Math.abs(qty) > 1e-9) hits.push(hit(set.item, set.lineId, Math.sign(qty) * part, off))
   }
   return hits
 }

@@ -560,6 +560,32 @@ try {
   check(await one(`SELECT has_function_privilege('anon', 'public.comm_kpi_hits_charged(uuid,uuid[],date)', 'EXECUTE')`), false,
     'not the publishable key\'s to call')
 
+  // ── 20261215180000: a brand's sofa item pays once a bill (the user: "按照 per bill 去算") ──
+  const onceMigration = await read(migrationFile('20261215180000_brand_kpi_once_a_bill.sql'))
+  // 2990-SO-2612-040's shape: two sofas of two models in one series; two latex sofas; an exchange.
+  const o1 = await bill('O1', '2990S', ETHAN, [
+    sofa('KABBIN-2A(LHF)', 1495, { fabric: 'BROWNIE-02' }), sofa('KABBIN-1A(RHF)', 1495, { fabric: 'BROWNIE-02' }),
+    sofa('TELLUC-2A(LHF)', 1490, { fabric: 'BROWNIE-02' }),
+  ])
+  const o2 = await bill('O2', '2990S', ETHAN, [sofa('QUBBU-1A(LHF)', 3490, latex(500)), sofa('TELLUC-2A(LHF)', 3990, latex(1000))])
+  const o3 = await bill('O3', '2990S', ETHAN, [
+    sofa('TELLUC-2A(LHF)', 1490, { fabric: 'BROWNIE-02' }), sofa('QUBBU-1A(LHF)', -1490, { fabric: 'BROWNIE-02', qty: -1 }),
+  ])
+  const everyBill = (await q('SELECT id FROM sales_orders')).map(r => r.id)
+  const setHits = await hitsOf(everyBill)
+  check(setHits.filter(h => /^O1 /.test(h)), ['O1 brand HOMELY · Sofa fabric ×1 @0', 'O1 brand HOMELY · Sofa fabric ×1 @0'],
+    'before: once per sofa set, so twice on a bill of two sofas')
+  await db.exec(onceMigration)
+  const onceMd5 = await md5Of(SIG.hits)
+  await db.exec(onceMigration)
+  check(await md5Of(SIG.hits), onceMd5, 'run twice it changes nothing more')
+  check(await hitsOf([o1]), ['O1 brand HOMELY · Sofa fabric ×1 @0'], 'two sofas in one series: one unit')
+  check(await hitsOf([o2]), ['O2 brand Upgrade latex seat ×1 @1500'], "two latex sofas: one unit, both upgrades' money off")
+  check(await hitsOf([o3]), [], 'one sold and one taken back: none')
+  check(await hitsOf([b4]), ['B4 brand CNR ×1 @2000'], 'two corner sofas: one unit, both corners off')
+  check((await hitsOf(everyBill)).filter(h => !/^(O|B4)/.test(h)), setHits.filter(h => !/^(O|B4)/.test(h)),
+    "every other bill — the sub-department's own, a brand's SKU and bed frames — finds what it found")
+
   console.log(`PASS: ${checks} brand KPI any-item checks. Production's bodies (md5-checked) + the chain 20261112200000 … 20261114100000 + the real migration 20261114230000 (twice); synthetic surroundings. No live I/O.`)
 } finally {
   await db.close()

@@ -384,7 +384,7 @@ describe("a brand's own KPI items — whose they are", () => {
     expect(kpiItemKey(UPGRADE_LATEX)).toBe('brand:2990S:option:sofa_specials:latex seat')
     expect(kpiItemKey(OWN_LATEX)).toBe('option:sofa_specials:latex seat')
     expect(kpiItemLabel(UPGRADE_LATEX)).toBe('Upgrade latex seat')
-    expect(kpiItemKind(UPGRADE_LATEX)).toEqual({ kind: 'Sofa special', counted: 'Once per sofa set' })
+    expect(kpiItemKind(UPGRADE_LATEX)).toEqual({ kind: 'Sofa special', counted: 'Once per bill' })
     expect(kpiItemKind(OWN_LATEX)).toEqual({ kind: 'Sofa special', counted: 'Once per sofa bill' })
   })
 })
@@ -418,8 +418,8 @@ describe("a brand's own KPI items — what a bill carries", () => {
       sofaPiece('a', 'QUBBU-1A(LHF)', 1, ['Latex Seat']),
       sofaPiece('b', 'QUBBU-2A(RHF)', 1, ['Latex Seat'], { 'latex seat': 500 }),
     ] }, brandIndex))).toEqual([{ qty: 1, amount: 500, paid: 50 }])
-    // Two sofas of one model, neither charged: two units.
-    expect(read(orderKpiHits({ lines: [sofaPiece('a', 'LOTTI-2A', 2, ['Sofa Full Fabric'])] }, brandIndex))).toEqual([{ qty: 2, amount: 0, paid: 100 }])
+    // Two sofas of one model, neither charged: one unit, once a bill (2026-12-15).
+    expect(read(orderKpiHits({ lines: [sofaPiece('a', 'LOTTI-2A', 2, ['Sofa Full Fabric'])] }, brandIndex))).toEqual([{ qty: 1, amount: 0, paid: 50 }])
   })
 
   it('finds none where the special is only typed into the special order — the sofa does not name it', () => {
@@ -427,21 +427,21 @@ describe("a brand's own KPI items — what a bill carries", () => {
     expect(orderKpiHits({ lines: [sofaPiece('a', 'QUBBU-2A', 1, ['Nylon Fabric'], { 'latex seat': 500 })] }, brandIndex)).toEqual([])
   })
 
-  it('counts each sofa on the bill, at its own surcharge — a corner’s RM 1,000', () => {
+  it('counts once a bill, every sofa’s own surcharge off — a corner’s RM 1,000', () => {
     const hits = orderKpiHits({ lines: [
       sofaPiece('a', 'BOAAT-2A', 1, ['Latex Seat'], { 'latex seat': 500 }),
       sofaPiece('b', 'KABBIN-2A(LHF)', 1, ['Latex Seat'], { 'latex seat': 1_000 }),
       sofaPiece('c', 'KABBIN-L(RHF)', 1, ['Latex Seat'], { 'latex seat': 1_000 }),
     ] }, brandIndex)
-    expect(hits.map(h => [h.lineId, h.qty, h.amount, h.paid])).toEqual([['a', 1, 500, 50], ['b', 1, 1_000, 50]])
+    expect(hits.map(h => [h.lineId, h.qty, h.amount, h.paid])).toEqual([['a', 1, 1_500, 50]])
   })
 
-  it('counts one model twice as two sofas, and takes a returned sofa back', () => {
+  it('counts one model twice as one unit, both sofas’ charge off, and takes a returned sofa back', () => {
     const twice = orderKpiHits({ lines: [
       sofaPiece('a', 'LOTTI-2A(LHF)', 2, ['Latex Seat'], { 'latex seat': 500 }),
       sofaPiece('b', 'LOTTI-L(RHF)', 2, ['Latex Seat'], { 'latex seat': 500 }),
     ] }, brandIndex)
-    expect(twice.map(h => [h.qty, h.amount, h.paid])).toEqual([[2, 1_000, 100]])
+    expect(twice.map(h => [h.qty, h.amount, h.paid])).toEqual([[1, 1_000, 50]])
     const returned = orderKpiHits({ lines: [sofaPiece('a', 'LOTTI-2A(LHF)', -1, ['Latex Seat'], { 'latex seat': 500 })] }, brandIndex)
     expect(returned.map(h => [h.qty, h.amount, h.paid])).toEqual([[-1, -500, -50]])
   })
@@ -463,10 +463,10 @@ describe("a brand's own KPI items — what a bill carries", () => {
     for (const staffId of ['owner', 'mate']) {
       expect(orderKpiHits({ lines: half, staffId, share }, brandIndex).map(h => [h.qty, h.amount, h.paid])).toEqual([[0.5, 125, 25]])
     }
-    // A third of two sofas of one model: two thirds of a unit.
+    // A third of two sofas of one model: a third of the bill’s one unit, a third of both charges.
     const third = { parts: [{ staffId: 'owner', pct: 2 / 3 }, { staffId: 'mate', pct: 1 / 3 }] }
     const hits = orderKpiHits({ lines: [sofaPiece('a', 'LOTTI-2A', 2 / 3, ['Latex Seat'], { 'latex seat': 500 })], staffId: 'mate', share: third }, brandIndex)
-    expect(hits[0].qty).toBeCloseTo(2 / 3, 10)
+    expect(hits[0].qty).toBeCloseTo(1 / 3, 10)
     expect(hits[0].amount).toBe(333.33)
   })
 
@@ -520,7 +520,7 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
     expect(coverKpi(3_790, kpiAmountOf(hits))).toEqual({ main: 0, covered: true })
   })
 
-  it('a compartment: once a sofa set, the pieces’ money — a U with two corners one unit, two corner sofas two', () => {
+  it('a compartment: once a sofa set, the pieces’ money — a U with two corners one unit, two corner sofas one a bill', () => {
     // B2: a corner sofa naming Latex Seat (RM 1,000) in BROWNIE-02 (HOMELY): the corner off, the latex seat nothing more.
     expect(read(orderKpiHits({ lines: [
       piece('a', 'SOFA', 'BOOQIT-2A(LHF)', 1, 2000, { model: 'Booqit', specials: ['Latex Seat'], specialMoney: { 'latex seat': 1000 }, fabricSeries: 'HOMELY' }),
@@ -535,7 +535,29 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
     // B4: every piece twice.
     expect(read(orderKpiHits({ lines: [
       piece('a', 'SOFA', 'KABBIN-2A(LHF)', 2, 6000), piece('b', 'SOFA', 'KABBIN-CNR', 2, 2000), piece('c', 'SOFA', 'KABBIN-1A(RHF)', 2, 3000),
-    ] }, every, commissionable))).toEqual(['CNR ×2 off 2000 pays 60'])
+    ] }, every, commissionable))).toEqual(['CNR ×1 off 2000 pays 30'])
+  })
+
+  it('one item pays once a bill, however many of its sofas carry it (2990-SO-2612-040, 2026-12-15)', () => {
+    // A KABBIN sofa and a 5159, both in one series: one unit, not two.
+    const two = [
+      piece('a', 'SOFA', 'KABBIN-2A(LHF)', 1, 1495, { fabricSeries: 'HOMELY' }), piece('b', 'SOFA', 'KABBIN-L(RHF)', 1, 1495, { fabricSeries: 'HOMELY' }),
+      piece('c', 'SOFA', '5159-1S', 1, 1490, { fabricSeries: 'HOMELY' }),
+    ]
+    expect(read(orderKpiHits({ lines: two }, every, commissionable))).toEqual(['HOMELY · Sofa fabric ×1 off 0 pays 60'])
+    // Two items on one sofa are still two bonuses (2990-SO-2611-017: latex seat and HOMELY).
+    const latex = { specials: ['Latex Seat'], specialMoney: { 'latex seat': 500 } }
+    expect(read(orderKpiHits({ lines: [piece('a', 'SOFA', 'QUBBU-1A', 1, 3740, { ...latex, fabricSeries: 'HOMELY' })] }, every, commissionable)))
+      .toEqual(['HOMELY · Sofa fabric ×1 off 0 pays 60', 'Upgrade latex seat ×1 off 500 pays 50'])
+    // Two sofas with a latex seat: one bonus, both upgrades' money off.
+    const seats = [piece('a', 'SOFA', 'QUBBU-1A', 1, 3490, latex), piece('b', 'SOFA', 'TELLUC-2A', 1, 3490, latex)]
+    expect(read(orderKpiHits({ lines: seats }, every, commissionable))).toEqual(['Upgrade latex seat ×1 off 1000 pays 50'])
+    // Half of a shared bill: half of the one unit.
+    const share = { parts: [{ staffId: 'owner', pct: 0.5 }, { staffId: 'mate', pct: 0.5 }] }
+    const half = two.map(l => ({ ...l, qty: 0.5, lineAmount: (l.lineAmount ?? 0) / 2 }))
+    expect(read(orderKpiHits({ lines: half, staffId: 'mate', share }, every, commissionable))).toEqual(['HOMELY · Sofa fabric ×0.5 off 0 pays 30'])
+    // One sold and one taken back: none.
+    expect(orderKpiHits({ lines: [two[2], { ...two[2], id: 'd', productCode: '9000-1S', qty: -1, lineAmount: -1490 }] }, every, commissionable)).toEqual([])
   })
 
   it('a piece is one whole item: its SKU before its model before its compartment', () => {
@@ -575,12 +597,12 @@ describe("a brand's own KPI items of every kind — what a bill carries and take
   it('names the kinds as the tabs print them', () => {
     expect([PILLOW_M, BOAAT, CNR, HB, EZ, BELONG, UPGRADE_LATEX].map(item => kpiItemKind(item))).toEqual([
       { kind: 'SKU', counted: 'Per unit' },
-      { kind: 'Model', counted: 'Once per sofa set, else per unit' },
-      { kind: 'Compartment', counted: 'Once per sofa set' },
+      { kind: 'Model', counted: 'Once per bill for a sofa, else per unit' },
+      { kind: 'Compartment', counted: 'Once per bill' },
       { kind: 'Bed frame special', counted: 'Per bed frame' },
-      { kind: 'Sofa fabric series', counted: 'Once per sofa set' },
+      { kind: 'Sofa fabric series', counted: 'Once per bill' },
       { kind: 'Bed frame fabric series', counted: 'Per bed frame' },
-      { kind: 'Sofa special', counted: 'Once per sofa set' },
+      { kind: 'Sofa special', counted: 'Once per bill' },
     ])
     expect(kpiItemKey(CNR)).toBe('brand:2990S:option:compartments:cnr')
   })
