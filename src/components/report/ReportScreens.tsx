@@ -99,6 +99,16 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     </div>
   </>) : null}
 
+  {V.showLvChips ? (<>
+    <div data-print-hide="1" style={css("display:flex;flex-wrap:wrap;gap:8px;align-items:center;")}>
+      {V.lvChips.map((c, i_c) => (<Fragment key={i_c}>
+        <button onClick={c.onClick} style={css(`display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;border:1.5px solid ${c.bd};color:${c.fg};background:${c.bg};`)}>
+          <span style={css(`width:8px;height:8px;border-radius:50%;background:${c.dot};`)}></span>{c.label}
+        </button>
+      </Fragment>))}
+    </div>
+  </>) : null}
+
   {V.showMonths ? (<>
     <div data-print-hide="1" style={css("display:flex;flex-wrap:wrap;gap:8px;")}>
       {V.monthChips.map((c, i_c) => (<Fragment key={i_c}>
@@ -346,17 +356,17 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
-        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Appointments handed to showrooms</h2>
+        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>By branch</h2>
         <div style={css("overflow-x:auto;")}>
           <table style={css("width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:520px;")}>
             <thead><tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
-              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Showroom</th><th style={css("padding:8px;font-weight:600;")}>Appts</th><th style={css("padding:8px;font-weight:600;")}>Share</th><th style={css("padding:8px;font-weight:600;")}>Showed up</th><th style={css("padding:8px;font-weight:600;")}>Show-up</th><th style={css("padding:8px;font-weight:600;")}>Won</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Revenue</th>
+              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Branch</th><th style={css("padding:8px;font-weight:600;")}>Chats</th><th style={css("padding:8px;font-weight:600;")}>Replied</th><th style={css("padding:8px;font-weight:600;")}>Avg reply</th><th style={css("padding:8px;font-weight:600;")}>Cust. replied</th><th style={css("padding:8px;font-weight:600;")}>Phone</th><th style={css("padding:8px;font-weight:600;")}>Phone rate</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Appts</th>
             </tr></thead>
             <tbody>
-              {V.handRows.map((r, i_r) => (<Fragment key={i_r}>
+              {V.lvRows.map((r, i_r) => (<Fragment key={i_r}>
                 <tr style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);")}>
                   <td style={css("text-align:left;padding:13px 8px 13px 0;font-weight:700;white-space:nowrap;")}><span style={css(`display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:${r.color};`)}></span>{r.name}</td>
-                  <td style={css("padding:13px 8px;font-weight:700;")}>{r.ap}</td><td style={css("padding:13px 8px;")}>{r.share}</td><td style={css("padding:13px 8px;")}>{r.show}</td><td style={css("padding:13px 8px;")}>{r.showr}</td><td style={css("padding:13px 8px;")}>{r.won}</td><td style={css("padding:13px 0 13px 8px;")}>{r.rev}</td>
+                  <td style={css("padding:13px 8px;font-weight:700;")}>{r.n}</td><td style={css("padding:13px 8px;")}>{r.rr}</td><td style={css(`padding:13px 8px;color:${r.frtC};`)}>{r.frt}</td><td style={css("padding:13px 8px;")}>{r.crr}</td><td style={css("padding:13px 8px;font-weight:700;")}>{r.phc}</td><td style={css("padding:13px 8px;")}>{r.phr}</td><td style={css("padding:13px 0 13px 8px;")}>{r.ap}</td>
                 </tr>
               </Fragment>))}
             </tbody>
@@ -519,9 +529,9 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
       </div>
       <div style={css("display:flex;flex-wrap:wrap;gap:8px;align-items:center;")}>
         <input value={V.q} onChange={V.onQ} placeholder="Search name, phone or lead ID" style={css("flex:1;min-width:220px;max-width:340px;padding:9px 18px;border:1.5px solid var(--color-neutral-300);border-radius:999px;background:var(--color-neutral-100);font-size:13px;color:var(--color-text);")} />
-        {V.platformChips.map((c, i_c) => (<Fragment key={i_c}>
-          <button onClick={c.onClick} style={css(`padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;border:1.5px solid ${c.bd};color:${c.fg};background:${c.bg};`)}>{c.label}</button>
-        </Fragment>))}
+        <select aria-label="Platform" value={V.platform} onChange={V.onPlatform} style={css("padding:9px 16px;border:1.5px solid var(--color-neutral-300);border-radius:999px;background:var(--color-neutral-100);font-size:13px;font-weight:600;color:var(--color-text);cursor:pointer;")}>
+          {V.platformOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
       </div>
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:10px 22px 16px;overflow-x:auto;")}>
         <table style={css("width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:1120px;font-size:13px;")}>

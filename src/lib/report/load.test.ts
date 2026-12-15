@@ -411,3 +411,29 @@ describe('Products of 2990s PJ: the sheet to 13 Dec 2026, the ERP from 14 Dec (2
     expect(v.kpis.find((k) => k.key === 'won')?.value).toBe('4')
   })
 })
+
+describe('Lead View by branch (2026-12-15, the owner: "是否可以分开branch")', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const chat = (id: string, over: Partial<(typeof RAW.lv)[0]>) => ({ ...RAW.lv[0], id, apptAt: null, phoneState: 'none', ...over })
+  const D = toReportData({ ...RAW, outlets: [...RAW.outlets, { id: 'o2', name: 'The Couch Factory' }, { id: 'o3', name: 'Quiet' }], visits: [], lv: [
+    chat('a', { phone: '011', phoneState: 'detected', repAt: '2026-12-09T23:10:00Z' }), chat('b', { repAt: '2026-12-09T23:10:00Z' }),
+    chat('c', { outletId: 'o2', phone: '012', phoneState: 'detected', repAt: '2026-12-09T23:10:00Z' }), chat('d', { outletId: null })] }, NOW)
+  const at = (lvOutlet: string) => buildView(D, { ...DEFAULT_STATE, screen: 'leadgen', lvOutlet }, V)
+  const card = (v: ReturnType<typeof at>, k: string) => v.kpis.find((x) => x.key === k)?.value
+
+  it('a button for each branch with chats, busiest first, the ones with none last', () => {
+    expect(at('all').lvChips.map((c) => c.label)).toEqual(['All branches', 'Carress Kelana Jaya', 'The Couch Factory', 'No branch yet'])
+  })
+  it('the cards are the branch picked; the table lists them all and adds up', () => {
+    expect([card(at('all'), 'n'), card(at('all'), 'phc')]).toEqual(['4', '2'])
+    expect([card(at('o1'), 'n'), card(at('o1'), 'phc'), card(at('o1'), 'phr')]).toEqual(['2', '1', '50.0%'])
+    expect(card(at('none'), 'n')).toBe('1')
+    expect(at('o2').lvRows.map((r) => [r.name, r.n, r.phc])).toEqual([['Carress Kelana Jaya', '2', '1'], ['The Couch Factory', '1', '1'], ['No branch yet', '1', '0']])
+    expect(at('gone').kpis[0].value).toBe('4')
+  })
+  it('no ad spend there, and the address keeps the branch', () => {
+    expect(at('all').kpis.map((k) => k.label).some((l) => /spend|cost/i.test(l))).toBe(false)
+    expect(stateFromQuery({ o: 'o2' }, DEFAULT_STATE).lvOutlet).toBe('o2')
+    expect(stateToQuery({ ...DEFAULT_STATE, lvOutlet: 'o2' })).toContain('o=o2')
+  })
+})

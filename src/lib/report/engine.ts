@@ -172,7 +172,14 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (screen === 'branch' && (bSel === 'all' || BRX_m[bSel]?.leadgen)) bSel = salesBranches[0] ?? allowed[0]
   if (screen === 'overview') bSel = 'all'
   const isLG = screen === 'leadgen'
-  const inScope = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId && (bSel === 'all' || x.b === bSel))
+  // Lead View's own branches (2026-12-15, the owner: "是否可以分开branch", "单单专门是看lead view performance"): those with chats,
+  // busiest first; a chat whose ad names no branch yet is 'none'.
+  const lvCount = new Map<string, number>()
+  if (isLG) for (const l of D.leads) if (l.b === lvId) lvCount.set(l.o ?? 'none', (lvCount.get(l.o ?? 'none') ?? 0) + 1)
+  const lvOutlets = [...(D.lvOutlets ?? []), { id: 'none', name: 'No branch yet', color: 'var(--color-neutral-400)' }].filter((o) => lvCount.has(o.id))
+    .sort((a, b) => Number(a.id === 'none') - Number(b.id === 'none') || (lvCount.get(b.id) ?? 0) - (lvCount.get(a.id) ?? 0))
+  const lvSel = lvOutlets.some((o) => o.id === s.lvOutlet) ? s.lvOutlet : 'all'
+  const inScope = (x: { b: string; o?: string }) => (isLG ? x.b === lvId && (lvSel === 'all' || (x.o ?? 'none') === lvSel) : allowed.includes(x.b) && x.b !== lvId && (bSel === 'all' || x.b === bSel))
   const inAllowed = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId)
 
   // month window for the report
@@ -202,7 +209,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const repIn = (a: number, b: number, f: (r: ReportReply) => boolean) => (RP ? RP.filter((r) => inW(r, a, b) && f(r)) : undefined)
   const lvAgg = (L: ReportLead[], S: ReportSpend[], R: ReportReply[] | undefined) => {
     const a = agg(L, S, sla, R)
-    const phc = L.filter((l) => l.phc && l.rep).length
+    const phc = L.filter((l) => l.phc).length
     const due = L.filter((l) => l.ap && isDue(l)).length
     return Object.assign(a, { phc, phr: a.n ? phc / a.n : 0, apr: a.n ? a.ap / a.n : 0, cpap: a.ap ? a.sp / a.ap : 0, showr: due ? a.show / due : 0 })
   }
@@ -321,14 +328,13 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   if (isLG) KS = [
     ['n', 'Chats', int, 1, 0, 'Messenger & Instagram chats received'],
-    ['sp', 'Ad spend', rm, 0, 0, 'Lead View ad accounts'],
-    ['cpl', 'Cost per chat', rm2, -1, 0, 'Spend ÷ paid chats'],
     ['rr', 'Response rate', pct, 1, 1, 'Chats we replied to'],
     ['frt', 'Avg reply', mins, -1, 0, 'A customer\'s message to our next reply, averaged · replies made in the period'],
-    ['phr', 'Phone captured', pct, 1, 1, 'Chats where we got a phone number'],
+    ['crr', 'Customer reply rate', pct, 1, 1, 'Customers who wrote again after our reply ÷ chats we replied to'],
+    ['phc', 'Phone captured', int, 1, 0, 'Chats where the customer left a phone number'],
+    ['phr', 'Phone rate', pct, 1, 1, 'Phone captured ÷ chats'],
     ['ap', 'Appointments made', int, 1, 0, 'Visits booked for a showroom'],
     ['apr', 'Appointment rate', pct, 1, 1, 'Appointments ÷ chats'],
-    ['cpap', 'Cost per appointment', rm2, -1, 0, 'Spend ÷ appointments'],
     ['showr', 'Show-up rate', pct, 1, 1, 'Showed up ÷ visits already due'],
   ]
   const vsTxt = isReport ? ' vs prev. month' : ' vs prev.'
@@ -402,7 +408,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   const pmDays = wide ? BRX.filter((b) => isShowroom(b.id) && inScope({ b: b.id }) && pmBr(b.id, lo, hi) != null).map((b) => b.id) : []
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l) && !pmDays.includes(l.b)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.ap) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l) && !pmDays.includes(l.b)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.phc) wkW[w]++ }
   }
   // The Online inquiry card's own count a day, so the bars add up to it (2026-12-14, the owner: the leads are the sheet's).
   for (const x of D.sheetInq ?? []) if (inW(x, lo, hi) && pmDays.includes(x.b)) wkN[bOf[x.d]] += x.n
@@ -415,7 +421,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
   const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
   const mxW = Math.max(1, ...tall)
-  const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
+  const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' phone numbers' : ' won'
   const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
     n: wkN[i], h: Math.max(2, (tall[i] / mxW) * 88) + '%', w: (tall[i] ? (wkW[i] / tall[i]) * 100 : 0) + '%',
     bg: 'var(--sun)', label: x.label,
@@ -578,13 +584,13 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     }
   }
   const lv = BRX_m[lvId]
-  const handRows = isLG && lv ? (lv.handsTo ?? []).filter((id) => BRX_m[id]).map((id) => {
-    const L = cur.filter((l) => l.to === id)
-    const due = L.filter(isDue).length
-    const sh = L.filter((l) => l.show).length, wn = L.filter((l) => l.won)
-    const rv = wn.reduce((t, l) => t + l.amt, 0)
-    return { id, name: BRX_m[id].name, color: BRX_m[id].color, ap: int(L.length), share: pct(A.ap ? L.length / A.ap : 0), show: int(sh), showr: pct(due ? sh / due : 0), won: int(wn.length), rev: rmK(rv) }
-  }) : []
+  const lvChips = [{ id: 'all', ...chip(lvSel === 'all', 'All branches', 'var(--color-neutral-500)') }].concat(lvOutlets.map((o) => ({ id: o.id, ...chip(lvSel === o.id, o.name, o.color) })))
+  // Every branch beside the others, whichever one is picked above.
+  const lvRows = lvOutlets.map((o) => {
+    const at = (x: { b: string; o?: string }) => x.b === lvId && (x.o ?? 'none') === o.id
+    const a = lvAgg(D.leads.filter((l) => inW(l, lo, hi) && at(l)), [], repIn(lo, hi, at))
+    return { id: o.id, name: o.name, color: o.color, on: lvSel === o.id, n: int(a.n), rr: pct(a.rr), frt: mins(a.frt), frtC: frtCol(a.frt), crr: pct(a.crr), phc: int(a.phc), phr: pct(a.phr), ap: int(a.ap), _n: a.n }
+  }).filter((r) => r._n)
   const csNames = isLG ? Array.from(new Set([...(lv?.agents ?? []), ...cur.map((l) => l.agent)])).filter(Boolean) : []
   const csRows = csNames.map((n) => {
     const L = cur.filter((l) => l.agent === n)
@@ -624,7 +630,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   for (const l of fl0) stc[l.st] = (stc[l.st] || 0) + 1
   const statusChips = [{ id: 'all' as StatusId | 'all', n: int(fl0.length), ...chip(s.status === 'all', 'All') }]
     .concat((Object.keys(STATUS) as StatusId[]).map((k) => ({ id: k, n: int(stc[k] || 0), ...chip(s.status === k, STATUS[k].label) })))
-  const platformChips = [{ id: 'all' as string, ...chip(s.platform === 'all', 'All platforms') }].concat(PLATFORMS.map((p) => ({ id: p.id as string, ...chip(s.platform === p.id, p.name) })))
+  const platformOptions = [{ id: 'all' as string, label: 'All platforms' }].concat(PLATFORMS.map((p) => ({ id: p.id as string, label: p.name })))
   const leadRows = fl.slice(0, s.limit).map((l) => {
     const u = l.rep ? null : urgency(NOW, l.t)
     const slow = l.rep && l.frt != null && l.frt > sla
@@ -733,14 +739,14 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showKpis: ov || screen === 'branch' || isReport || isLG,
     showScorecards: ov,
     showTrend: ov || screen === 'branch' || isLG,
-    trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
+    trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Phone captured' : 'Won',
     showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
     showHighlights: isReport && highlights.length > 0, highlights,
     showBranchExtras: screen === 'branch', topAgents,
-    showPlatforms: screen === 'channels' || screen === 'branch' || isReport || isLG,
+    showPlatforms: screen === 'channels' || screen === 'branch' || isReport || (isLG && platformRows.length > 1),
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
-    agentRows, handRows, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
+    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
     showSalesBy: isShow && !byErp, byErp,
     salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
     hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',
@@ -749,7 +755,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     impNote: li ? (li.when ? 'Last sync ' + li.when + ' · ' + int(li.rows) + ' rows' + (li.issues ? ' · ' + li.issues + ' rows need attention' : '') : 'Not synced yet') : '',
     impWarn: !!li && (li.issues > 0 || !li.when),
     isLeads: screen === 'leads', isTeam: screen === 'team', isSettings: screen === 'settings',
-    statusChips, platformChips, leadRows, leadCountText: 'Showing ' + int(Math.min(s.limit, fl.length)) + ' of ' + int(fl.length) + ' leads', hasMore: fl.length > s.limit,
+    statusChips, platform: s.platform, platformOptions, leadRows, leadCountText: 'Showing ' + int(Math.min(s.limit, fl.length)) + ' of ' + int(fl.length) + ' leads', hasMore: fl.length > s.limit,
     exportRows, sel, agent,
     canSet, hasPending: canSet && !!D.pending, showPendingBanner: canSet && !!D.pending && ov, pending: D.pending,
     branchName: (id: string) => BRX_m[id]?.name ?? id,

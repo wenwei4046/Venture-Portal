@@ -6,6 +6,7 @@ export function stateToQuery(st: ReportState): string {
   const q = new URLSearchParams()
   if (st.screen) q.set('s', st.screen)
   if (st.branch !== 'all') q.set('b', st.branch)
+  if (st.lvOutlet !== 'all') q.set('o', st.lvOutlet)
   if (st.period !== '7') q.set('p', st.period)
   if (st.period === 'custom' && st.cFrom) q.set('from', st.cFrom)
   if (st.period === 'custom' && st.cTo) q.set('to', st.cTo)
@@ -24,6 +25,7 @@ export function stateFromQuery(q: Record<string, string | undefined>, base: Repo
     ...base,
     screen: screens.includes(q.s as ScreenId) ? (q.s as ScreenId) : null,
     branch: q.b && /^[A-Za-z0-9_-]{1,24}$/.test(q.b) ? q.b : 'all',
+    lvOutlet: q.o && /^[A-Za-z0-9-]{1,36}$/.test(q.o) ? q.o : 'all',
     period: p === 'today' || p === '7' || p === '30' || p === '90' || p === 'custom' ? p : '7',
     cFrom: day(q.from),
     cTo: day(q.to),

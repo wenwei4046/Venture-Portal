@@ -185,7 +185,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       pd: closed != null ? dayOf(closed) : d, brand: c.brandId ? lvBrand.get(c.brandId) ?? null : null,
       chatUrl: LV_CHAT(c.id), chatLabel: 'Open in Lead View',
     }
-    if (lvBranch) leads.push({ ...base, id: c.id, b: lvBranch, to: base.ap ? showroom : null })
+    if (lvBranch) leads.push({ ...base, id: c.id, b: lvBranch, to: base.ap ? showroom : null, ...(c.outletId ? { o: c.outletId } : {}) })
     if (showroom) {
       const v = visitOf.get(c.id + '@' + showroom)
       const sold = v?.status === 'close_sales'
@@ -235,7 +235,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   }
   for (const r of raw.replies?.lv ?? []) {
     const x = { d: daysBetween(today, r.day), p: plat(r.p), agent: r.by, n: Number(r.n), m: Number(r.m) }
-    if (lvBranch) replies.push({ ...x, b: lvBranch })
+    if (lvBranch) replies.push({ ...x, b: lvBranch, ...(r.outletId ? { o: r.outletId } : {}) })
     const showroom = r.outletId ? showroomOfOutlet.get(r.outletId) : undefined
     if (showroom) replies.push({ ...x, b: showroom })
   }
@@ -301,6 +301,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       const brand = x.a || x.brand ? brandOfAccount(x.brand ?? accName.get(x.a ?? '') ?? '', raw.branches.find((b) => b.id === x.b)?.brands ?? []) : null
       return { d: daysBetween(today, x.day), b: x.b, n: Number(x.n), ...(brand ? { brand } : {}), ...(x.sh ? { sh: true as const } : {}) }
     }) } : {}),
+    ...(lvBranch ? { lvOutlets: raw.outlets.map((o) => ({ id: o.id, name: o.name, color: raw.branches.find((b) => b.id === showroomOfOutlet.get(o.id))?.color ?? 'var(--color-neutral-500)' })) } : {}),
     branches, pending, imports, notes: [],
   }
 }
