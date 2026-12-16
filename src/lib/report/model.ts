@@ -294,7 +294,8 @@ export const DEFAULT_STATE: ReportState = {
 /**
  * A showroom's Products by kind (2026-12-16, the owner), from the product's name as its sheet writes it. A row of several
  * products is under each of their kinds.
- *  - Carress Kelana Jaya, "1. mattress, 2. 2990s 3. bedframe": "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe".
+ *  - Carress Kelana Jaya, "1. mattress, 2. 2990s 3. bedframe": "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe";
+ *    then "Carress 也加一个 Sofa 分类": its own "[Sofa] AM 9023" (a 2990's sofa stays under 2990s).
  *  - 2990s PJ, "2990 的product 也帮我分类": "[2990's] Sofa - Kabbin", "[Happi Sleep] Mattress - …", the ERP's "Dining set";
  *    Others is what is none of them (the sheet's "Other", an accessory sold).
  */
@@ -312,6 +313,7 @@ export const PRODUCT_KINDS: Readonly<Record<string, readonly ProductKindOption[]
     { id: 'mattress', label: 'Mattress', is: (p) => /^\[mattress\]/i.test(p) },
     { id: '2990', label: '2990s', is: (p) => /^\[2990/.test(p) },
     { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[?bed ?frame/i.test(p) },
+    { id: 'sofa', label: 'Sofa', is: (p) => /^\[sofa\]/i.test(p) },
   ],
   PJ: [
     { id: 'all', label: 'All products', is: () => true },
