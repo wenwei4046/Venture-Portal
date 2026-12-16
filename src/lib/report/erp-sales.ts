@@ -18,6 +18,12 @@ export interface ErpSales {
   lastAt: string | null
 }
 
+/**
+ * The first day a showroom's sales are its ERP orders, its Google Sheet's before it (2026-12-15, the owner: "以前都抓sheet, 但从现在
+ * 开始抓erp 的数据", "用 ERP 总额"): every 2990 order dated from this day on is in; earlier ones have gaps.
+ */
+export const ERP_FROM = '2026-12-14'
+
 export type ErpCat = 'Sofa' | 'Mattress' | 'Bed frame' | 'Dining' | 'Accessory'
 export const ERP_CATS: readonly ErpCat[] = ['Sofa', 'Mattress', 'Bed frame', 'Dining', 'Accessory']
 
@@ -64,6 +70,21 @@ export function boughtIn(o: ErpOrder): Bought[] {
     by.set(key, b)
   }
   return [...by.values()].filter((b) => b.cat !== 'Accessory' || b.amt > 0).map(({ mods, ...b }) => ({ ...b, layout: mods.sort().join(' + ') }))
+}
+
+/** A product however it is written: the sheet's "[2990's] Mattress - Arrus F" is the ERP's ARRUS-FIRM mattress. */
+const partKey = (s: string) => s.replace(/\[[^\]]*\]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/firm$/, 'f').replace(/soft$/, 's')
+/** What was bought together, as one key: a sheet row's products, whatever their order. */
+export const productKey = (products: string) => [...new Set(products.split(',').map(partKey).filter(Boolean))].sort().join('+')
+/** An order's products as a showroom's sheet lists them, in the sheet's own wording (`rows`: its product cells) where it has one. */
+export function asSheetProducts(o: ErpOrder, rows: string[]): { product: string; goods: number } {
+  const said = new Map<string, string>()
+  for (const r of rows) for (const p of r.split(',').map((x) => x.trim()).filter(Boolean)) if (!said.has(partKey(p))) said.set(partKey(p), p)
+  const product = boughtIn(o).map((b) => {
+    const t = "[2990's] " + (b.cat === 'Dining' ? b.name : (b.cat === 'Bed frame' ? 'Bedframe' : b.cat) + ' - ' + b.name)
+    return said.get(partKey(t)) ?? t
+  }).join(', ')
+  return { product, goods: o.lines.reduce((t, l) => t + (catOf(l) ? l.a : 0), 0) }
 }
 
 export interface Ranked { name: string; sub: string; orders: number; amt: number; share: number }

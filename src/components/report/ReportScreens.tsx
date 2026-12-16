@@ -5,6 +5,7 @@
 import { Fragment } from 'react'
 import { css } from './css'
 import ByBrand from './ByBrand'
+import ProductsTable from './ProductsTable'
 import Sales2990 from './Sales2990'
 import type { ReportVM } from './vm'
 
@@ -92,6 +93,16 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
   {V.showBranchChips ? (<>
     <div data-print-hide="1" style={css("display:flex;flex-wrap:wrap;gap:8px;align-items:center;")}>
       {V.branchChips.map((c, i_c) => (<Fragment key={i_c}>
+        <button onClick={c.onClick} style={css(`display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;border:1.5px solid ${c.bd};color:${c.fg};background:${c.bg};`)}>
+          <span style={css(`width:8px;height:8px;border-radius:50%;background:${c.dot};`)}></span>{c.label}
+        </button>
+      </Fragment>))}
+    </div>
+  </>) : null}
+
+  {V.showLvChips ? (<>
+    <div data-print-hide="1" style={css("display:flex;flex-wrap:wrap;gap:8px;align-items:center;")}>
+      {V.lvChips.map((c, i_c) => (<Fragment key={i_c}>
         <button onClick={c.onClick} style={css(`display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;border:1.5px solid ${c.bd};color:${c.fg};background:${c.bg};`)}>
           <span style={css(`width:8px;height:8px;border-radius:50%;background:${c.dot};`)}></span>{c.label}
         </button>
@@ -298,29 +309,20 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     </section>
   </>) : null}
 
-  {V.isShow && (V.showBrands || !V.byErp) ? (<>
+  {V.isShow ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       {V.showBrands ? (<ByBrand rows={V.brandRows} />) : null}
-      {V.byErp ? null : (
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
-        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
-        <div style={css("overflow-x:auto;")}>
-          <table style={css("width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:420px;")}>
-            <thead><tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
-              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Product</th><th style={css("padding:8px;font-weight:600;")}>Inquiry</th><th style={css("padding:8px;font-weight:600;")}>Orders</th><th style={css("padding:8px;font-weight:600;")}>Conv.</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Sales</th>
-            </tr></thead>
-            <tbody>
-              {V.prodRows.map((r, i_r) => (<Fragment key={i_r}>
-                <tr style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);")}>
-                  <td style={css("text-align:left;padding:11px 8px 11px 0;font-weight:600;white-space:nowrap;")}>{r.name}</td>
-                  <td style={css("padding:11px 8px;")}>{r.n}</td><td style={css("padding:11px 8px;")}>{r.won}</td><td style={css("padding:11px 8px;")}>{r.cv}</td><td style={css("padding:11px 0 11px 8px;font-weight:700;")}>{r.rev}</td>
-                </tr>
-              </Fragment>))}
-            </tbody>
-          </table>
+        <div style={css("display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;")}>
+          <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
+          {V.prodKinds.length ? (
+            <select aria-label="Kind of product" value={V.prodKind} onChange={V.onProdKind} style={css("padding:7px 34px 7px 14px;border-radius:999px;border:1.5px solid var(--color-neutral-300);background:var(--color-neutral-100);font-size:13px;font-weight:600;color:var(--color-text);cursor:pointer;")}>
+              {V.prodKinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            </select>
+          ) : null}
         </div>
+        <ProductsTable rows={V.prodRows} hold={V.prodHold} />
       </div>
-      )}
     </section>
   </>) : null}
 
@@ -345,22 +347,20 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     </section>
   </>) : null}
 
-  {V.erpRoom && V.erp ? <Sales2990 key={V.erpRoom.id} data={V.erp} from={V.from} to={V.to} rooms={V.erpRooms} only={V.erpRoom} main={V.byErp} /> : null}
-
   {V.isLG ? (<>
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
-        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Appointments handed to showrooms</h2>
+        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>By branch</h2>
         <div style={css("overflow-x:auto;")}>
           <table style={css("width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:520px;")}>
             <thead><tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
-              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Showroom</th><th style={css("padding:8px;font-weight:600;")}>Appts</th><th style={css("padding:8px;font-weight:600;")}>Share</th><th style={css("padding:8px;font-weight:600;")}>Showed up</th><th style={css("padding:8px;font-weight:600;")}>Show-up</th><th style={css("padding:8px;font-weight:600;")}>Won</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Revenue</th>
+              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Branch</th><th style={css("padding:8px;font-weight:600;")}>Chats</th><th style={css("padding:8px;font-weight:600;")}>Replied</th><th style={css("padding:8px;font-weight:600;")}>Avg reply</th><th style={css("padding:8px;font-weight:600;")}>Cust. replied</th><th style={css("padding:8px;font-weight:600;")}>Phone</th><th style={css("padding:8px;font-weight:600;")}>Phone rate</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Appts</th>
             </tr></thead>
             <tbody>
-              {V.handRows.map((r, i_r) => (<Fragment key={i_r}>
+              {V.lvRows.map((r, i_r) => (<Fragment key={i_r}>
                 <tr style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);")}>
                   <td style={css("text-align:left;padding:13px 8px 13px 0;font-weight:700;white-space:nowrap;")}><span style={css(`display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:${r.color};`)}></span>{r.name}</td>
-                  <td style={css("padding:13px 8px;font-weight:700;")}>{r.ap}</td><td style={css("padding:13px 8px;")}>{r.share}</td><td style={css("padding:13px 8px;")}>{r.show}</td><td style={css("padding:13px 8px;")}>{r.showr}</td><td style={css("padding:13px 8px;")}>{r.won}</td><td style={css("padding:13px 0 13px 8px;")}>{r.rev}</td>
+                  <td style={css("padding:13px 8px;font-weight:700;")}>{r.n}</td><td style={css("padding:13px 8px;")}>{r.rr}</td><td style={css(`padding:13px 8px;color:${r.frtC};`)}>{r.frt}</td><td style={css("padding:13px 8px;")}>{r.crr}</td><td style={css("padding:13px 8px;font-weight:700;")}>{r.phc}</td><td style={css("padding:13px 8px;")}>{r.phr}</td><td style={css("padding:13px 0 13px 8px;")}>{r.ap}</td>
                 </tr>
               </Fragment>))}
             </tbody>
@@ -384,6 +384,64 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
             </tbody>
           </table>
         </div>
+      </div>
+    </section>
+  </>) : null}
+
+  {V.showAds ? (<>
+    <section style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
+      <div style={css("display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;")}>
+        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Ads performance</h2>
+        <div style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.adNote} · click an ad to see it</div>
+      </div>
+      {V.adWait ? (<><div style={css("padding:10px 14px;border-radius:16px;font-size:13px;background:var(--sun-100);")}>Meta has not sent every day of this period yet, so the spend below is too low. Refresh in a minute.</div></>) : null}
+      <div style={css("overflow-x:auto;")}>
+        <table style={css("width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:1060px;font-size:13px;")}>
+          <thead>
+            <tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
+              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Ad</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Leads</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Spend</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Cost per lead</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Replied</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Cust. replied</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Appt</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Won</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Revenue</th>
+              <th style={css("padding:8px 0 10px 8px;font-weight:600;white-space:nowrap;")}>ROAS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {V.adRows.map((a) => (
+              <tr key={a.id} onClick={a.onClick} className="rh1" style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);cursor:pointer;")}>
+                <td style={css("text-align:left;padding:12px 8px 12px 0;max-width:360px;")}>
+                  <a href={a.url} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} style={css("font-weight:700;color:var(--color-text);text-decoration:none;overflow-wrap:anywhere;")}>{a.name} <span style={css("color:var(--color-accent-700);")}>↗</span></a>
+                </td>
+                <td style={css("padding:12px 8px;white-space:nowrap;font-weight:700;")}>{a.n}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.sp}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.cpl}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.rr}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.crr}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.ap}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.won}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.rev}</td>
+                <td style={css("padding:12px 0 12px 8px;white-space:nowrap;font-weight:700;")}>{a.roas}</td>
+              </tr>
+            ))}
+            <tr style={css("text-align:right;border-top:2px solid var(--color-neutral-300);font-weight:700;")}>
+              <td style={css("text-align:left;padding:12px 8px 12px 0;")}>Total</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.n}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.sp}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.cpl}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.rr}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.crr}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.ap}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.won}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.rev}</td>
+              <td style={css("padding:12px 0 12px 8px;white-space:nowrap;")}>{V.adTotal.roas}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </>) : null}
@@ -523,9 +581,9 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
       </div>
       <div style={css("display:flex;flex-wrap:wrap;gap:8px;align-items:center;")}>
         <input value={V.q} onChange={V.onQ} placeholder="Search name, phone or lead ID" style={css("flex:1;min-width:220px;max-width:340px;padding:9px 18px;border:1.5px solid var(--color-neutral-300);border-radius:999px;background:var(--color-neutral-100);font-size:13px;color:var(--color-text);")} />
-        {V.platformChips.map((c, i_c) => (<Fragment key={i_c}>
-          <button onClick={c.onClick} style={css(`padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;border:1.5px solid ${c.bd};color:${c.fg};background:${c.bg};`)}>{c.label}</button>
-        </Fragment>))}
+        <select aria-label="Platform" value={V.platform} onChange={V.onPlatform} style={css("padding:9px 16px;border:1.5px solid var(--color-neutral-300);border-radius:999px;background:var(--color-neutral-100);font-size:13px;font-weight:600;color:var(--color-text);cursor:pointer;")}>
+          {V.platformOptions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+        </select>
       </div>
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:10px 22px 16px;overflow-x:auto;")}>
         <table style={css("width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:1120px;font-size:13px;")}>

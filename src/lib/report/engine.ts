@@ -20,7 +20,8 @@ import {
   type ScreenId,
   type StatusId,
 } from './model'
-import { venueKey } from './erp-sales'
+import { PHONE_CARD, PRODUCT_KINDS } from './model'
+import { asSheetProducts, ERP_FROM, productKey, venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -171,7 +172,14 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (screen === 'branch' && (bSel === 'all' || BRX_m[bSel]?.leadgen)) bSel = salesBranches[0] ?? allowed[0]
   if (screen === 'overview') bSel = 'all'
   const isLG = screen === 'leadgen'
-  const inScope = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId && (bSel === 'all' || x.b === bSel))
+  // Lead View's own branches (2026-12-15, the owner: "是否可以分开branch", "单单专门是看lead view performance"): those with chats,
+  // busiest first; a chat whose ad names no branch yet is 'none'.
+  const lvCount = new Map<string, number>()
+  if (isLG) for (const l of D.leads) if (l.b === lvId) lvCount.set(l.o ?? 'none', (lvCount.get(l.o ?? 'none') ?? 0) + 1)
+  const lvOutlets = [...(D.lvOutlets ?? []), { id: 'none', name: 'No branch yet', color: 'var(--color-neutral-400)' }].filter((o) => lvCount.has(o.id))
+    .sort((a, b) => Number(a.id === 'none') - Number(b.id === 'none') || (lvCount.get(b.id) ?? 0) - (lvCount.get(a.id) ?? 0))
+  const lvSel = lvOutlets.some((o) => o.id === s.lvOutlet) ? s.lvOutlet : 'all'
+  const inScope = (x: { b: string; o?: string }) => (isLG ? x.b === lvId && (lvSel === 'all' || (x.o ?? 'none') === lvSel) : allowed.includes(x.b) && x.b !== lvId && (bSel === 'all' || x.b === bSel))
   const inAllowed = (x: { b: string }) => (isLG ? x.b === lvId : allowed.includes(x.b) && x.b !== lvId)
 
   // month window for the report
@@ -201,7 +209,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const repIn = (a: number, b: number, f: (r: ReportReply) => boolean) => (RP ? RP.filter((r) => inW(r, a, b) && f(r)) : undefined)
   const lvAgg = (L: ReportLead[], S: ReportSpend[], R: ReportReply[] | undefined) => {
     const a = agg(L, S, sla, R)
-    const phc = L.filter((l) => l.phc && l.rep).length
+    const phc = L.filter((l) => l.phc).length
     const due = L.filter((l) => l.ap && isDue(l)).length
     return Object.assign(a, { phc, phr: a.n ? phc / a.n : 0, apr: a.n ? a.ap / a.n : 0, cpap: a.ap ? a.sp / a.ap : 0, showr: due ? a.show / due : 0 })
   }
@@ -214,16 +222,17 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     X.roas = X.sp ? ro / X.sp : 0; X.cpa = X.won ? X.sp / X.won : 0; X.conv = X.n ? X.won / X.n : 0
     return X
   }
-  // A showroom's sales are its ERP orders once every 2990 order is in (2026-12-14, the owner: "销售金额，产品等的数据 就抓" the ERP's),
-  // from the first of them on; its sheet's before that day, and while orders are missing — a half-counted month misleads.
+  // A showroom 2990's Home sells at: its sales are its ERP orders from ERP_FROM on, as billed (delivery included), and its
+  // sheet's before that day. An order of RM 0 (a gift sent on its own) is no sale.
+  const erpFirst = daysBetween(D.today, ERP_FROM)
   const erpOf: Record<string, { first: number; L: ReportLead[] }> = {}
-  if (D.erp && !D.erp.missing) for (const b of BRX) {
+  if (D.erp) for (const b of BRX) {
     if (!isShowroom(b.id)) continue
-    const L = D.erp.orders.filter((o) => venueKey(o.venue) === venueKey(b.name)).map((o): ReportLead => {
+    const L = D.erp.orders.filter((o) => o.day >= ERP_FROM && o.total > 0 && venueKey(o.venue) === venueKey(b.name)).map((o): ReportLead => {
       const d = daysBetween(D.today, o.day)
       return { id: 'erp:' + o.id, d, t: dayMs(o.day), b: b.id, p: 'walk', inq: false, vd: d, agent: o.by ?? '', name: '', phone: '', rep: false, frt: null, cr: false, ap: false, show: false, won: true, amt: o.total, st: 'won', phc: false, pd: d, brand: null, product: null, chatUrl: null, chatLabel: null }
     })
-    if (L.length) erpOf[b.id] = { first: Math.max(...L.map((l) => l.d)), L }
+    if (L.length) erpOf[b.id] = { first: erpFirst, L }
   }
   const inErp = (l: ReportLead) => l.won && !!erpOf[l.b] && l.pd <= erpOf[l.b].first
   const erpSold = (a: number, b: number, f: (l: ReportLead) => boolean) => Object.values(erpOf).flatMap((e) => e.L.filter((l) => l.d >= a && l.d <= b && f(l)))
@@ -275,7 +284,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     ['roas', 'ROAS', xx, 1, 0, 'Revenue from own leads ÷ ad spend (Lead View handovers excluded)'],
   ]
   const isShow = screen === 'branch' && isShowroom(bSel)
-  const byErp = isShow && !!erpOf[bSel]
+  // The whole period from the ERP, or only its days from ERP_FROM on.
+  const byErp = isShow && !!erpOf[bSel] && hi <= erpFirst, erpPart = isShow && !!erpOf[bSel] && hi > erpFirst && lo <= erpFirst
   const ext = (a: Agg) => Object.assign(a, {
     // The spend cards with 8% SST (2026-12-10, the owner: "Total ad spend & Avg daily ad spend 也把sst吧"), as the
     // showroom's own sheet shows them; ROAS, Ad cost % and CPA worked straight from the cards' figures (the owner: "直接用数据
@@ -291,12 +301,18 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   if (pmA != null) { A.n = pmA; A.paid = pmA }
   if (pmB != null) { B.n = pmB; B.paid = pmB }
   if (isShow) { A.show = visitsIn(lo, hi); B.show = visitsIn(plo, phi) }
+  // Phone captured: the showroom's Lead View chats (by the day they first wrote) where the customer left a number. Its
+  // sheet keeps no such column, and a walk-in's number on the sheet is not one a chat captured.
+  const lvChats = (L: ReportLead[]) => L.filter((l) => isInq(l) && l.chatLabel === 'Open in Lead View')
+  const phoneCard = isShow && PHONE_CARD.has(bSel)
+  if (phoneCard) { A.phc = lvChats(cur).filter((l) => l.phc).length; B.phc = lvChats(prv).filter((l) => l.phc).length }
   if (isShow) {
     ext(A); ext(B)
     KS = [
       // Total sales first (2026-12-15, the owner: "total sales 放到数据的第一个").
-      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP' : 'From the showroom’s Google Sheet'],
+      ['rev', 'Total sales', rmK, 1, 0, byErp ? 'This showroom’s orders in the ERP, delivery included' : erpPart ? 'From the showroom’s Google Sheet to ' + dayDate(erpFirst + 1) + ', its orders in the ERP (delivery included) from ' + dayDate(erpFirst) : 'From the showroom’s Google Sheet'],
       ['n', 'Online inquiry', int, 1, 0, 'Leads from every platform'],
+      ...(phoneCard ? [['phc', 'Phone captured', int, 1, 0, 'Lead View chats where the customer left a phone number'] as K] : []),
       ['spT', 'Total ad spend', rm, 0, 0, 'Lead funnel + branding ad spend, with 8% SST'],
       ['spd', 'Avg daily ad spend', rm2, 0, 0, 'Total ad spend (with 8% SST) ÷ days in the period'],
       ['cplS', 'CPL (incl. 8% SST)', rm2, -1, 0, 'Lead funnel ad spend × 1.08 ÷ inquiries (branding left out, as the sheet)'],
@@ -312,14 +328,13 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   }
   if (isLG) KS = [
     ['n', 'Chats', int, 1, 0, 'Messenger & Instagram chats received'],
-    ['sp', 'Ad spend', rm, 0, 0, 'Lead View ad accounts'],
-    ['cpl', 'Cost per chat', rm2, -1, 0, 'Spend ÷ paid chats'],
     ['rr', 'Response rate', pct, 1, 1, 'Chats we replied to'],
     ['frt', 'Avg reply', mins, -1, 0, 'A customer\'s message to our next reply, averaged · replies made in the period'],
-    ['phr', 'Phone captured', pct, 1, 1, 'Chats where we got a phone number'],
+    ['crr', 'Customer reply rate', pct, 1, 1, 'Customers who wrote again after our reply ÷ chats we replied to'],
+    ['phc', 'Phone captured', int, 1, 0, 'Chats where the customer left a phone number'],
+    ['phr', 'Phone rate', pct, 1, 1, 'Phone captured ÷ chats'],
     ['ap', 'Appointments made', int, 1, 0, 'Visits booked for a showroom'],
     ['apr', 'Appointment rate', pct, 1, 1, 'Appointments ÷ chats'],
-    ['cpap', 'Cost per appointment', rm2, -1, 0, 'Spend ÷ appointments'],
     ['showr', 'Show-up rate', pct, 1, 1, 'Showed up ÷ visits already due'],
   ]
   const vsTxt = isReport ? ' vs prev. month' : ' vs prev.'
@@ -346,6 +361,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     work.spT = rmW(X.sp) + ' × 1.08 = ' + rmW(X.spT ?? 0) + ' over ' + int(P) + ' days' + spFrom
     work.spd = rmW(X.spT ?? 0) + ' ÷ ' + int(P) + ' days = ' + rmW(X.spd ?? 0)
     work.cplS = 'Lead funnel ' + rmW(X.spF) + ' (' + rmW(X.sp) + ' less branding ' + rmW(X.sp - X.spF) + ') × 1.08 ÷ ' + int(X.paid) + (pmA != null ? ' inquiries = ' : ' paid inquiries = ') + rmW(X.cplS ?? 0)
+    const chatsN = lvChats(cur).length
+    work.phc = int(X.phc ?? 0) + ' of ' + int(chatsN) + ' Lead View chats' + (chatsN ? ' = ' + pct((X.phc ?? 0) / chatsN) : '') + '. Lead View gets no Instagram messages yet, so a number left there is not counted'
     work.show = int(X.show) + ' = ' + int(shownFb) + ' from Facebook / Instagram + ' + int(X.show - shownFb) + ' from elsewhere'
     work.vr = int(X.show) + ' visits ÷ ' + int(X.n) + ' inquiries = ' + pct(X.vr ?? 0)
     work.cv = int(X.won) + ' orders ÷ ' + int(X.show) + ' visits = ' + pct(X.cv ?? 0)
@@ -368,26 +385,6 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     return { key: k, label, value: f(c), delta, dc, help: work[k] ? help + '\n\n' + work[k] : help }
   })
   const kpiCsv = KS.map(([k, label]) => [label, String(A[k] ?? 0), String(B[k] ?? 0)])
-  // What the ERP has for this showroom, beside the sheet's Total sales (2026-12-14, the owner: "把销售总金额放在数据位").
-  const room = isShow && D.erp ? venueKey(BRX_m[bSel].name) : ''
-  if (room && D.erp && !byErp && D.erp.orders.some((o) => venueKey(o.venue) === room)) {
-    const on = (a: number, b: number) => {
-      const from = isoDay(todayMs - b * DAY), to = isoDay(todayMs - a * DAY)
-      const L = D.erp!.orders.filter((o) => venueKey(o.venue) === room && o.day >= from && o.day <= to)
-      return { n: L.length, rm: L.reduce((t, o) => t + o.total, 0) }
-    }
-    const c = on(lo, hi), p = on(plo, phi), part = D.erp.missing > 0
-    const ch = p.rm ? ((c.rm - p.rm) / p.rm) * 100 : 0
-    const moved = !part && Math.abs(ch) >= 0.05
-    kpis.push({
-      key: 'erp', label: 'ERP sales', value: part && !c.n ? '—' : rm(c.rm),
-      delta: part ? (c.n ? 'not all orders in yet' : 'orders not in yet') : moved ? (ch > 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(0) + '%' + vsTxt : 'No change',
-      dc: moved ? (ch > 0 ? GOOD : BAD) : MUTE,
-      help: 'The total of this showroom’s orders in the ERP\n\n' + rmW(c.rm) + ' from ' + int(c.n) + ' orders' + (part ? '. ' + int(D.erp.missing) + ' earlier 2990 orders come in when the ERP sends them again' : ''),
-    })
-    kpiCsv.push(['ERP sales', String(c.rm), String(p.rm)])
-  }
-
   // The trend over the period chosen (2026-12-10 — the owner: "时间线应该是我选取的时间的数据图才对"): days for two
   // weeks or less, Monday–Sunday weeks up to 14 weeks, months beyond; a bucket the period cuts is counted from its first
   // day in the period.
@@ -411,7 +408,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const wkN = bk.map(() => 0), wkW = bk.map(() => 0)
   const pmDays = wide ? BRX.filter((b) => isShowroom(b.id) && inScope({ b: b.id }) && pmBr(b.id, lo, hi) != null).map((b) => b.id) : []
   for (const l of D.leads) {
-    if (inW(l, lo, hi) && inScope(l) && !pmDays.includes(l.b)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.ap) wkW[w]++ }
+    if (inW(l, lo, hi) && inScope(l) && !pmDays.includes(l.b)) { const w = bOf[l.d]; if (isInq(l)) wkN[w]++; if (isLG && l.phc) wkW[w]++ }
   }
   // The Online inquiry card's own count a day, so the bars add up to it (2026-12-14, the owner: the leads are the sheet's).
   for (const x of D.sheetInq ?? []) if (inW(x, lo, hi) && pmDays.includes(x.b)) wkN[bOf[x.d]] += x.n
@@ -424,7 +421,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   // A day may close more deals than it had inquiries: the bar is then as tall as its deals, all green.
   const tall = bk.map((_, i) => Math.max(wkN[i], wkW[i]))
   const mxW = Math.max(1, ...tall)
-  const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' appointments' : ' won'
+  const noun = isLG ? ' chats, ' : ' leads, ', noun2 = isLG ? ' phone numbers' : ' won'
   const trend: { n: number; h: string; w: string; bg: string; label: string; title: string }[] = bk.map((x, i) => ({
     n: wkN[i], h: Math.max(2, (tall[i] / mxW) * 88) + '%', w: (tall[i] ? (wkW[i] / tall[i]) * 100 : 0) + '%',
     bg: 'var(--sun)', label: x.label,
@@ -531,7 +528,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const topAgents = agentRows.slice(0, 4)
 
   let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string; v: Record<BrandFigure, number> }[] = []
+  const prodKinds = isShow ? PRODUCT_KINDS[bSel] ?? [] : []
+  const prodKind = prodKinds.find((k) => k.id === s.prodKind) ?? prodKinds[0]
   let prodRows: { name: string; n: string; won: string; cv: string; rev: string; _r: number }[] = []
+  let prodHold: typeof prodRows = [] // the rows of All products: the table keeps their height, so picking a kind does not move the page
   if (isShow) {
     const own = cur.filter((l) => !l.from)
     // One brand however it is written (2026-12-11: the sheet's "2990's" and Lead View's "2990s" were two rows): the
@@ -564,21 +564,41 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       }
       return { name: nm, n: int(v.n), sp: rm(v.sp), cpl: rm2(v.cpl), vis: int(v.vis), vr: pct(v.vr), won: int(v.won), rev: rm(v.rev), roas: xx(v.roas), aov: rm(v.aov), v }
     })
+    // 2990s PJ (2026-12-15, the owner: "改用 ERP"): the orders and sales of the cards above by what was bought, the sheet's to 13 Dec
+    // and the ERP's from 14 Dec (delivery is no product); the inquiries are the sheet's throughout.
+    if (erpOf[bSel] && D.erp) {
+      const rows = D.leads.filter((l) => l.b === bSel && l.product).map((l) => l.product as string)
+      const orders = new Map(D.erp.orders.map((o) => ['erp:' + o.id, o]))
+      const P = new Map<string, { name: string; n: number; won: number; r: number }>()
+      const at = (name: string) => { const k = productKey(name), p = P.get(k) ?? { name, n: 0, won: 0, r: 0 }; P.set(k, p); return p }
+      for (const l of cur) if (l.product) at(l.product).n++
+      for (const l of sold) {
+        const o = orders.get(l.id), b = o ? asSheetProducts(o, rows) : { product: l.product, goods: l.amt }
+        if (b.product) { const p = at(b.product); p.won++; p.r += b.goods }
+      }
+      prodRows = [...P.values()].map((p) => ({ name: p.name, n: int(p.n), won: int(p.won), cv: p.n ? pct(p.won / p.n) : '—', rev: rm(p.r), _r: p.r })).sort((a, b) => b._r - a._r)
+    } else {
     const byProd: Record<string, ReportLead[]> = {}
     for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)
     prodRows = Object.keys(byProd).map((nm) => {
       const L = byProd[nm], wn = L.filter((l) => l.won), r = wn.reduce((t, l) => t + l.amt, 0)
       return { name: nm, n: int(L.length), won: int(wn.length), cv: pct(L.length ? wn.length / L.length : 0), rev: rm(r), _r: r }
-    }).sort((a, b) => b._r - a._r).slice(0, 12)
+    }).sort((a, b) => b._r - a._r)
+    }
+    if (prodKind && prodKind.id !== 'all') {
+      prodHold = prodRows.slice(0, 12)
+      prodRows = prodRows.filter((r) => r.name.split(',').some((p) => prodKind.is(p.trim())))
+    }
+    prodRows = prodRows.slice(0, 12)
   }
   const lv = BRX_m[lvId]
-  const handRows = isLG && lv ? (lv.handsTo ?? []).filter((id) => BRX_m[id]).map((id) => {
-    const L = cur.filter((l) => l.to === id)
-    const due = L.filter(isDue).length
-    const sh = L.filter((l) => l.show).length, wn = L.filter((l) => l.won)
-    const rv = wn.reduce((t, l) => t + l.amt, 0)
-    return { id, name: BRX_m[id].name, color: BRX_m[id].color, ap: int(L.length), share: pct(A.ap ? L.length / A.ap : 0), show: int(sh), showr: pct(due ? sh / due : 0), won: int(wn.length), rev: rmK(rv) }
-  }) : []
+  const lvChips = [{ id: 'all', ...chip(lvSel === 'all', 'All branches', 'var(--color-neutral-500)') }].concat(lvOutlets.map((o) => ({ id: o.id, ...chip(lvSel === o.id, o.name, o.color) })))
+  // Every branch beside the others, whichever one is picked above.
+  const lvRows = lvOutlets.map((o) => {
+    const at = (x: { b: string; o?: string }) => x.b === lvId && (x.o ?? 'none') === o.id
+    const a = lvAgg(D.leads.filter((l) => inW(l, lo, hi) && at(l)), [], repIn(lo, hi, at))
+    return { id: o.id, name: o.name, color: o.color, on: lvSel === o.id, n: int(a.n), rr: pct(a.rr), frt: mins(a.frt), frtC: frtCol(a.frt), crr: pct(a.crr), phc: int(a.phc), phr: pct(a.phr), ap: int(a.ap), _n: a.n }
+  }).filter((r) => r._n)
   const csNames = isLG ? Array.from(new Set([...(lv?.agents ?? []), ...cur.map((l) => l.agent)])).filter(Boolean) : []
   const csRows = csNames.map((n) => {
     const L = cur.filter((l) => l.agent === n)
@@ -618,7 +638,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   for (const l of fl0) stc[l.st] = (stc[l.st] || 0) + 1
   const statusChips = [{ id: 'all' as StatusId | 'all', n: int(fl0.length), ...chip(s.status === 'all', 'All') }]
     .concat((Object.keys(STATUS) as StatusId[]).map((k) => ({ id: k, n: int(stc[k] || 0), ...chip(s.status === k, STATUS[k].label) })))
-  const platformChips = [{ id: 'all' as string, ...chip(s.platform === 'all', 'All platforms') }].concat(PLATFORMS.map((p) => ({ id: p.id as string, ...chip(s.platform === p.id, p.name) })))
+  const platformOptions = [{ id: 'all' as string, label: 'All platforms' }].concat(PLATFORMS.map((p) => ({ id: p.id as string, label: p.name })))
   const leadRows = fl.slice(0, s.limit).map((l) => {
     const u = l.rep ? null : urgency(NOW, l.t)
     const slow = l.rep && l.frt != null && l.frt > sla
@@ -694,6 +714,24 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       : dayDate(hi) + (hiY !== loY ? ' ' + hiY : '') + ' – ' + dayDate(lo) + ' ' + loY + ' · ' + P + (P === 1 ? ' day' : ' days')
   const bName = bSel === 'all' ? (allowed.length > 1 ? 'All branches' : BRX_m[allowed[0]]?.name ?? '') : BRX_m[bSel]?.name ?? ''
   const cb = BRX_m[bSel]
+  // IR / DC's ads (2026-12-16, the owner: "DC & IR 能不能帮我做一个广告成效"): the period's customers by the ad they came from, beside
+  // what Meta spent on it. Counted as the cards above, so spend and leads add up to theirs; an ad with neither is left out.
+  const isAds = screen === 'branch' && cb?.type === 'Revenue Team' && !!D.ads
+  const adName = new Map((D.ads ?? []).map((x) => [x.id, x.name]))
+  const adL = new Map<string, ReportLead[]>(), adS = new Map<string, number>()
+  if (isAds) {
+    for (const l of cur) if (l.ad) adL.set(l.ad, [...(adL.get(l.ad) ?? []), l])
+    for (const x of D.ads ?? []) if (x.b === bSel && inW(x, lo, hi)) adS.set(x.id, (adS.get(x.id) ?? 0) + x.a)
+  }
+  const adRow = (id: string, name: string, l: ReportLead[], sp: number) => {
+    const a = agg(l, [], sla)
+    return { id, name, url: '/report/ad/' + id, n: int(a.n), sp: rm(sp), cpl: a.n ? rm2(sp / a.n) : '—', rr: pct(a.rr), crr: pct(a.crr), ap: int(a.ap), won: int(a.won), rev: rm(a.rev), roas: xx(sp ? a.rev / sp : 0), _sp: sp, _n: a.n }
+  }
+  const adRows = [...new Set([...adS.keys(), ...adL.keys()])].map((id) => adRow(id, adName.get(id) ?? 'Ad ' + id, adL.get(id) ?? [], adS.get(id) ?? 0))
+    .sort((a, b) => b._sp - a._sp || b._n - a._n)
+  const adTotal = adRow('', 'Total', [...adL.values()].flat(), [...adS.values()].reduce((t, x) => t + x, 0))
+  const adNote = isAds ? int(adTotal._n) + ' of ' + int(cur.length) + ' leads came from an ad' : ''
+  const adWait = isAds && (D.adsMissing ?? []).some((x) => x.b === bSel && x.from >= lo && x.to <= hi)
   const heads: Record<ScreenId, [string, string, string]> = {
     overview: ['All branches', 'Overview', rangeText],
     branch: [cb ? cb.kind : '', cb ? cb.name : '', cb && cb.isNew && cb.addedOn && daysBetween(D.today, cb.addedOn) < 7 ? 'Added ' + dayDate(daysBetween(D.today, cb.addedOn)) + ' ' + cb.addedOn.slice(0, 4) + ' · data starts that day' : rangeText],
@@ -727,14 +765,15 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showKpis: ov || screen === 'branch' || isReport || isLG,
     showScorecards: ov,
     showTrend: ov || screen === 'branch' || isLG,
-    trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Appointments' : 'Won',
+    trendTitle: (isLG ? 'Chats per ' : 'Leads per ') + per, trendA: isLG ? 'Chats' : 'Leads', trendB: isLG ? 'Phone captured' : 'Won',
     showBranchTable: isReport && bSel === 'all' && visBR.length > 1, tableTitle: 'Branches this month',
     showHighlights: isReport && highlights.length > 0, highlights,
     showBranchExtras: screen === 'branch', topAgents,
-    showPlatforms: screen === 'channels' || screen === 'branch' || isReport || isLG,
+    showPlatforms: screen === 'channels' || screen === 'branch' || isReport || (isLG && platformRows.length > 1),
+    showAds: isAds && adRows.length > 0, adRows, adTotal, adNote, adWait,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
-    agentRows, handRows, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
+    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, prodKinds: prodKinds.map((k) => ({ id: k.id, label: k.label })), prodKind: prodKind?.id ?? 'all', prodHold, showBrands: isShow && brandRows.length > 1,
     showSalesBy: isShow && !byErp, byErp,
     salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
     hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',
@@ -743,7 +782,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     impNote: li ? (li.when ? 'Last sync ' + li.when + ' · ' + int(li.rows) + ' rows' + (li.issues ? ' · ' + li.issues + ' rows need attention' : '') : 'Not synced yet') : '',
     impWarn: !!li && (li.issues > 0 || !li.when),
     isLeads: screen === 'leads', isTeam: screen === 'team', isSettings: screen === 'settings',
-    statusChips, platformChips, leadRows, leadCountText: 'Showing ' + int(Math.min(s.limit, fl.length)) + ' of ' + int(fl.length) + ' leads', hasMore: fl.length > s.limit,
+    statusChips, platform: s.platform, platformOptions, leadRows, leadCountText: 'Showing ' + int(Math.min(s.limit, fl.length)) + ' of ' + int(fl.length) + ' leads', hasMore: fl.length > s.limit,
     exportRows, sel, agent,
     canSet, hasPending: canSet && !!D.pending, showPendingBanner: canSet && !!D.pending && ov, pending: D.pending,
     branchName: (id: string) => BRX_m[id]?.name ?? id,

@@ -142,22 +142,22 @@ describe('the trend follows the period chosen (2026-12-10, the owner: "时间线
     expect(at('purchase').trend.find((t) => t.label === '7 Dec')).toMatchObject({ n: 0, w: '100%', h: '88%' })
     expect(won(at('inquiry'))).toEqual(['10 Dec 1 won'])
   })
-  it('ERP sales: this showroom\'s own, a dash while its orders have not come', () => {
-    const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: null, total, lines: [] })
-    const at = (missing: number, cTo = '2026-12-10') => buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
-      erp: { missing, lastAt: null, orders: [o('1', '2026-12-08', 3000), o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
-    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: cTo === '2026-12-10' ? '2026-12-08' : '2026-12-01', cTo }, V).kpis.find((k) => k.key === 'erp')
-    expect(at(0)).toBeUndefined() // every order in: the cards themselves are the ERP's
-    const all = buildView({ ...D, branches: D.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
-      erp: { missing: 0, lastAt: null, orders: [{ ...o('1', '2026-12-08', 3000), by: 'Ana' }, o('2', '2026-12-09', 1000), o('3', '2026-12-09', 9000, 'Fair'), o('4', '2026-12-07', 2000)] } },
-    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom: '2026-12-08', cTo: '2026-12-10' }, V)
-    const card = (k: string) => all.kpis.find((x) => x.key === k)?.value
-    expect([card('won'), card('rev'), card('aov')]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
-    expect(all.topAgents[0]).toMatchObject({ name: 'Ana', won: '1' })
-    expect([all.byErp, all.showSalesBy]).toEqual([true, false])
-    expect(at(5)).toMatchObject({ value: 'RM 4,000', delta: 'not all orders in yet' })
-    expect(at(5, '2026-12-05')).toMatchObject({ value: '—', delta: 'orders not in yet' })
-    expect(buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ' }, V).kpis.some((k) => k.key === 'erp')).toBe(false)
+  it('a showroom\'s sales: its sheet\'s to 13 Dec 2026, its ERP orders from 14 Dec on, however many older ones are missing', () => {
+    const o = (id: string, day: string, total: number, venue = 'ckj  Showroom') => ({ id, day, venue, state: null, by: 'Ana', total, lines: [] })
+    const S = toReportData({ ...RAW, visits: [...RAW.visits,
+      { ...RAW.visits[0], id: 'v6', contactId: null, source: 'xhs', visitOn: '2026-12-14', purchaseOn: '2026-12-14', orderNo: 'SO6', sales: 900 }] }, Date.parse('2026-12-16T04:00:00Z'))
+    const at = (cFrom: string, cTo = '2026-12-16') => buildView({ ...S, branches: S.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)),
+      erp: { missing: 399, lastAt: null, orders: [o('1', '2026-12-13', 7000), o('2', '2026-12-14', 3000), o('3', '2026-12-15', 1000), o('4', '2026-12-15', 0), o('5', '2026-12-15', 9000, 'Fair')] } },
+    { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: 'custom', cFrom, cTo }, V)
+    const card = (v: ReturnType<typeof at>, k: string) => v.kpis.find((x) => x.key === k)!
+    const own = at('2026-12-14'), mixed = at('2026-12-08'), old = at('2026-12-08', '2026-12-13')
+    expect([card(own, 'won').value, card(own, 'rev').value, card(own, 'aov').value]).toEqual(['2', 'RM 4,000', 'RM 2,000'])
+    expect([own.byErp, own.showSalesBy]).toEqual([true, false])
+    expect([card(mixed, 'won').value, card(mixed, 'rev').value]).toEqual(['3', 'RM 7,000'])
+    expect(card(mixed, 'rev').help).toContain('Google Sheet to 13 Dec, its orders in the ERP (delivery included) from 14 Dec')
+    expect([mixed.byErp, mixed.showSalesBy]).toEqual([false, true])
+    expect([card(old, 'won').value, card(old, 'rev').value]).toEqual(['1', 'RM 3,000'])
+    expect(own.topAgents[0]).toMatchObject({ name: 'Ana', won: '2' })
   })
   it('beyond 14 weeks: months', () => {
     const m = view('custom', '2026-06-01', '2026-12-10')
@@ -367,5 +367,133 @@ describe('Overview: a showroom as on its own page (2026-12-15, the owner: "carre
     expect(Number(total)).toBe(ov.scorecards.reduce((t, c) => t + Number(c.n), 0))
     expect(ov.trend.reduce((t, b) => t + b.n, 0)).toBe(Number(total))
     expect(ov.kpis.find((x) => x.key === 'sp')!.value).toBe('RM 154')
+  })
+})
+
+describe('Phone captured, Carress Kelana Jaya (2026-12-15)', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const card = (raw: RawReport) => buildView(toReportData(raw, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: '7' }, V).kpis.find((x) => x.key === 'phc')
+
+  it('counts the chats with a number, never a walk-in’s or a chat without one', () => {
+    const none = { ...RAW.lv[0], id: 'l2', phoneState: 'none' }
+    const c = card({ ...RAW, lv: [...RAW.lv, none], visits: [...RAW.visits, { ...RAW.visits[1], id: 'v3', phone: '0199' }] })!
+    expect(c.value).toBe('1')
+    expect(c.help).toContain('1 of 2 Lead View chats = 50.0%')
+  })
+  it('2990s PJ has it too', () => {
+    const raw: RawReport = { ...RAW, branches: RAW.branches.map((b) => (b.id === 'CKJ' ? { ...b, id: 'PJ', name: '2990s PJ' } : b)) }
+    const v = buildView(toReportData(raw, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'PJ', period: '7' }, viewerFrom(raw.scope, { name: 'P', title: 'Principal' }))
+    expect(v.kpis.find((x) => x.key === 'phc')!.value).toBe('1')
+  })
+  it('shows 0 where no chat left one, and no card on another branch', () => {
+    expect(card({ ...RAW, lv: [] })!.value).toBe('0')
+    const ir = buildView(toReportData(RAW, NOW), { ...DEFAULT_STATE, screen: 'branch', branch: 'IR', period: '7' }, V)
+    expect(ir.kpis.some((x) => x.key === 'phc')).toBe(false)
+  })
+})
+
+describe('Products of 2990s PJ: the sheet to 13 Dec 2026, the ERP from 14 Dec (2026-12-15)', () => {
+  it('an order joins the sheet’s row of the same products; delivery and gifts are no product', () => {
+    const line = (g: string, n: string, a: number) => ({ g, c: n, n, m: n, q: 1, a })
+    const S = toReportData({ ...RAW, visits: [
+      { ...RAW.visits[0], id: 's1', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', orderNo: 'S1', sales: 2990, products: "[2990's] Mattress - Arrus F, [2990's] Bedframe - Regal" },
+      { ...RAW.visits[0], id: 's2', contactId: null, visitOn: '2026-12-14', purchaseOn: '2026-12-14', orderNo: 'S2', sales: 1990, products: "[2990's] Sofa - Kabbin" }] }, Date.parse('2026-12-16T04:00:00Z'))
+    const D = { ...S, branches: S.branches.map((b) => (b.id === 'CKJ' ? { ...b, name: 'CKJ Showroom' } : b)), erp: { missing: 0, lastAt: null, orders: [
+      { id: '1', day: '2026-12-14', venue: 'CKJ Showroom', state: null, by: null, total: 3240, lines: [line('bedframe', 'REGAL', 0), line('mattress', 'ARRUS-FIRM', 2990), line('accessory', 'PILLOW', 0), line('service', 'SVC-DELIVERY', 250)] },
+      { id: '2', day: '2026-12-14', venue: 'CKJ Showroom', state: null, by: null, total: 2240, lines: [line('sofa', 'KABBIN', 2240)] },
+      { id: '3', day: '2026-12-15', venue: 'CKJ Showroom', state: null, by: null, total: 4740, lines: [line('sofa', '5576', 4740)] }] } }
+    const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', period: '7' }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+    expect(v.prodRows.map((r) => [r.name, r.n, r.won, r.cv, r.rev])).toEqual([
+      ["[2990's] Mattress - Arrus F, [2990's] Bedframe - Regal", '1', '2', '200.0%', 'RM 5,980'],
+      ["[2990's] Sofa - 5576", '0', '1', '—', 'RM 4,740'],
+      ["[2990's] Sofa - Kabbin", '1', '1', '100.0%', 'RM 2,240'],
+    ])
+    expect(v.kpis.find((k) => k.key === 'won')?.value).toBe('4')
+  })
+})
+
+describe('Lead View by branch (2026-12-15, the owner: "是否可以分开branch")', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const chat = (id: string, over: Partial<(typeof RAW.lv)[0]>) => ({ ...RAW.lv[0], id, apptAt: null, phoneState: 'none', ...over })
+  const D = toReportData({ ...RAW, outlets: [...RAW.outlets, { id: 'o2', name: 'The Couch Factory' }, { id: 'o3', name: 'Quiet' }], visits: [], lv: [
+    chat('a', { phone: '011', phoneState: 'detected', repAt: '2026-12-09T23:10:00Z' }), chat('b', { repAt: '2026-12-09T23:10:00Z' }),
+    chat('c', { outletId: 'o2', phone: '012', phoneState: 'detected', repAt: '2026-12-09T23:10:00Z' }), chat('d', { outletId: null })] }, NOW)
+  const at = (lvOutlet: string) => buildView(D, { ...DEFAULT_STATE, screen: 'leadgen', lvOutlet }, V)
+  const card = (v: ReturnType<typeof at>, k: string) => v.kpis.find((x) => x.key === k)?.value
+
+  it('a button for each branch with chats, busiest first, the ones with none last', () => {
+    expect(at('all').lvChips.map((c) => c.label)).toEqual(['All branches', 'Carress Kelana Jaya', 'The Couch Factory', 'No branch yet'])
+  })
+  it('the cards are the branch picked; the table lists them all and adds up', () => {
+    expect([card(at('all'), 'n'), card(at('all'), 'phc')]).toEqual(['4', '2'])
+    expect([card(at('o1'), 'n'), card(at('o1'), 'phc'), card(at('o1'), 'phr')]).toEqual(['2', '1', '50.0%'])
+    expect(card(at('none'), 'n')).toBe('1')
+    expect(at('o2').lvRows.map((r) => [r.name, r.n, r.phc])).toEqual([['Carress Kelana Jaya', '2', '1'], ['The Couch Factory', '1', '1'], ['No branch yet', '1', '0']])
+    expect(at('gone').kpis[0].value).toBe('4')
+  })
+  it('no ad spend there, and the address keeps the branch', () => {
+    expect(at('all').kpis.map((k) => k.label).some((l) => /spend|cost/i.test(l))).toBe(false)
+    expect(stateFromQuery({ o: 'o2' }, DEFAULT_STATE).lvOutlet).toBe('o2')
+    expect(stateToQuery({ ...DEFAULT_STATE, lvOutlet: 'o2' })).toContain('o=o2')
+  })
+})
+
+describe('Ads performance on IR / DC (2026-12-16, the owner: "DC & IR 能不能帮我做一个广告成效")', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const day = (id: string, d: string, amt: number, a = 'a1') => ({ a, id, name: 'Name ' + id, day: d, amt })
+  const D = toReportData({ ...RAW, crm: [RAW.crm[0], { ...RAW.crm[0], id: 'c2', status: 'new', amount: null, wonAt: null, apAt: null, apState: null }, { ...RAW.crm[0], id: 'c3', ad: '', status: 'new', amount: null, wonAt: null }] as RawReport['crm'],
+    ads: { rows: [day('ad1', '2026-12-09', 100), day('ad1', '2026-11-01', 999), day('ad2', '2026-12-10', 40), day('x', '2026-12-09', 70, 'a2')], missing: [{ a: 'a1', since: '2026-10-01', until: '2026-10-31' }] } }, NOW)
+  const at = (s: Partial<ReportState>) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'IR', ...s }, V)
+
+  it('each ad with its spend in the period, its customers and what they bought', () => {
+    const v = at({})
+    expect(v.showAds).toBe(true)
+    expect(v.adRows.map((r) => [r.name, r.n, r.sp, r.cpl, r.won, r.rev, r.roas, r.url])).toEqual([
+      ['Name ad1', '2', 'RM 100', 'RM 50.00', '1', 'RM 5,000', v.adRows[0].roas, '/report/ad/ad1'],
+      ['Name ad2', '0', 'RM 40', '—', '0', v.adRows[1].rev, v.adRows[1].roas, '/report/ad/ad2'],
+    ])
+    expect([v.adTotal.n, v.adTotal.sp, v.adNote]).toEqual(['2', 'RM 140', '2 of 3 leads came from an ad'])
+  })
+  it('not on a showroom, and a period Meta has not answered says so', () => {
+    expect(at({ branch: 'CKJ' }).showAds).toBe(false)
+    expect(at({}).adWait).toBe(false)
+    expect(at({ period: '90' }).adWait).toBe(true)
+  })
+})
+
+describe('Carress Kelana Jaya’s Products by kind (2026-12-16, the owner: "1. mattress, 2. 2990s 3. bedframe")', () => {
+  const v = (id: string, products: string, sales: number, outletId = 'o1') => ({ ...RAW.visits[0], id, outletId, contactId: null, products, sales })
+  const D = toReportData({ ...RAW, visits: [v('1', "[2990's] Sofa - Kabbin", 3000), v('2', '[Mattress] L1201F, [Mattress] H1401F, Bedframe', 2000), v('3', '[Mattress] H1401F', 1000), v('4', '[Sofa] AM 9023', 500)] }, NOW)
+  const names = (prodKind: ReportState['prodKind']) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', prodKind }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })).prodRows.map((r) => r.name)
+  it('each kind’s rows; an order of two kinds is under both', () => {
+    expect(names('all')).toHaveLength(4)
+    expect(names('mattress')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe', '[Mattress] H1401F'])
+    expect(names('2990')).toEqual(["[2990's] Sofa - Kabbin"])
+    expect(names('bedframe')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe'])
+    expect(names('sofa')).toEqual(['[Sofa] AM 9023'])
+  })
+})
+
+describe('2990s PJ’s Products by kind (2026-12-16, the owner: "2990 的product 也帮我分类")', () => {
+  const line = (g: string, n: string, a: number) => ({ g, c: n, n, m: n, q: 1, a })
+  const S = toReportData({ ...RAW, scope: { ...RAW.scope, branches: ['PJ'] }, branches: [branch({ id: 'PJ', name: '2990s PJ', outletIds: ['o1'] })], visits: [
+    { ...RAW.visits[0], id: 's1', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', sales: 2990, products: "[Happi Sleep] Mattress - GridCool, [2990's] Bedframe - Cody" },
+    { ...RAW.visits[0], id: 's2', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', sales: 900, products: 'Other' }] }, Date.parse('2026-12-16T04:00:00Z'))
+  const D = { ...S, erp: { missing: 0, lastAt: null, orders: [
+    { id: '1', day: '2026-12-14', venue: '2990s PJ', state: null, by: null, total: 2240, lines: [line('sofa', 'KABBIN', 2240)] },
+    { id: '2', day: '2026-12-14', venue: '2990s PJ', state: null, by: null, total: 2990, lines: [line('dining', 'TABLE TOP', 2990)] }] } }
+  const at = (prodKind: ReportState['prodKind']) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'PJ', prodKind }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+  const names = (k: ReportState['prodKind']) => at(k).prodRows.map((r) => r.name)
+  it('the sheet’s and the ERP’s products fall under their kind, the rest under Others', () => {
+    expect(at('all').prodKinds.map((k) => k.label)).toEqual(['All products', 'Sofa', 'Mattress', 'Bedframe', 'Dining', 'Others'])
+    expect(names('all')).toHaveLength(4)
+    expect(names('sofa')).toEqual(["[2990's] Sofa - Kabbin"])
+    expect(names('mattress')).toEqual(["[Happi Sleep] Mattress - GridCool, [2990's] Bedframe - Cody"])
+    expect(names('bedframe')).toEqual(names('mattress'))
+    expect(names('dining')).toEqual(["[2990's] Dining set"])
+    expect(names('other')).toEqual(['Other'])
+  })
+  it('a kind picked on Carress that PJ does not have reads as All products', () => {
+    expect([at('2990').prodKind, names('2990').length]).toEqual(['all', 4])
   })
 })

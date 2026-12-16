@@ -1,11 +1,11 @@
 // The report's view model: the engine's figures (buildView) plus what the prototype's renderVals hands its template —
 // the handlers, the drawers' state, the header's person. ReportScreens reads only this.
-import { erpShowrooms, venueKey } from '@/lib/report/erp-sales'
+import { erpShowrooms } from '@/lib/report/erp-sales'
 import type { ChangeEvent, MouseEvent } from 'react'
 import { buildView, ini, int, dstr, dayMs } from '@/lib/report/engine'
 import {
   BRANCH_SWATCHES, BRANCH_TYPES, PORTAL_OPTIONS,
-  type PlatformId, type ReportData, type ReportState, type ReportViewer, type ScreenId, type StatusId,
+  type PlatformId, type ProductKind, type ReportData, type ReportState, type ReportViewer, type ScreenId, type StatusId,
 } from '@/lib/report/model'
 
 /** The drawers and forms (the prototype's own state beside the report's). */
@@ -78,9 +78,8 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
     ...v,
     isCards: true,
     erp: D.erp,
-    // The showrooms 2990's Home sold at; a showroom's own page shows its own orders.
+    // The showrooms 2990's Home sold at: a chip each on the 2990 Sales page.
     erpRooms,
-    erpRoom: v.isShow ? erpRooms.find((r) => r.id === venueKey(D.branches.find((b) => b.id === v.bSel)?.name ?? null)) : undefined,
     // The prototype's two rows of KPI cards (kpiCols columns) — kept exactly while every card has room; on a narrower
     // screen a card never gets thinner than its figure (RM 171.65 at 28px), so a column drops instead of the figure
     // running into the next card (the prototype overlaps there at 1024px).
@@ -118,12 +117,15 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
       try { e.currentTarget.showPicker?.() } catch { /* the browser opens it itself */ }
     },
     salesByChips: v.salesByChips.map((c) => ({ ...c, onClick: () => A.set({ salesBy: c.key }) })),
+    lvChips: v.lvChips.map((c) => ({ ...c, onClick: () => A.set({ lvOutlet: c.id, limit: 30 }) })),
+    adRows: v.adRows.map((a) => ({ ...a, onClick: () => { window.open(a.url, '_blank', 'noopener') } })),
     branchChips: v.branchChips.map((c) => ({ ...c, onClick: () => A.set({ branch: c.id, limit: 30 }) })),
     monthChips: v.monthChips.map((c) => ({ ...c, onClick: () => A.set({ month: c.i }) })),
     scorecards: v.scorecards.map((b) => ({ ...b, onClick: () => A.set({ screen: 'branch', branch: b.id, limit: 30 }) })),
     branchRows: v.branchRows.map((b) => ({ ...b, onClick: () => A.set({ screen: 'branch', branch: b.id, limit: 30 }) })),
     statusChips: v.statusChips.map((c) => ({ ...c, onClick: () => A.set({ status: c.id as StatusId | 'all', limit: 30 }) })),
-    platformChips: v.platformChips.map((c) => ({ ...c, onClick: () => A.set({ platform: c.id as PlatformId | 'all', limit: 30 }) })),
+    onProdKind: (e: ChangeEvent<HTMLSelectElement>) => A.set({ prodKind: e.target.value as ProductKind }),
+    onPlatform: (e: ChangeEvent<HTMLSelectElement>) => A.set({ platform: e.target.value as PlatformId | 'all', limit: 30 }),
     leadRows: v.leadRows.map((l) => ({ ...l, onClick: () => { A.ui(closeAll); A.set({ sel: l.id, selAgent: null }) } })),
     agentRows: v.agentRows.map((a) => ({ ...a, onClick: () => { A.ui(closeAll); A.set({ selAgent: a.key, sel: null }) } })),
     q: s.q,

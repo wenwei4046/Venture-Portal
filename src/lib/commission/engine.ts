@@ -133,7 +133,7 @@ export interface RevenueSplit {
 }
 
 /** A bill as far as splitting its sales needs it — a part of a shared bill says which part it is. */
-type SplitOrder = Pick<SalesOrder, 'lines' | 'upsale'> & Partial<Pick<SalesOrder, 'staffId' | 'share'>>
+type SplitOrder = Pick<SalesOrder, 'lines' | 'upsale'> & Partial<Pick<SalesOrder, 'staffId' | 'share' | 'orderDate'>>
 
 /**
  * One bill, split (user 2026-09-27): a RM 10,000 bill carrying HB Straight at

@@ -120,14 +120,14 @@ describe("Rules › KPI items — a brand's own items", () => {
     it('lists them — the name over what it is found by, its kind, how a bill counts it, the bonus, the tiers — with nothing to type or press', () => {
       renderBlock({ brandKpiItems: [...ITEMS, PILLOW_L, BOAAT, CNR] }, false)
       expect(within(table()).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
-        'Item', 'Kind', 'Counted', 'Bonus a unit · RM', "By the month's units",
+        'Item', 'Kind', 'Counted', 'Off the sales · RM', 'Bonus a unit · RM', "By the month's units",
       ])
       expect(cells()).toEqual([
-        ['BOAAT', 'Model', 'Once per sofa set, else per unit', '40.00', '—'],
-        ['CNR', 'Compartment', 'Once per sofa set', '30.00', '—'],
-        ['Square pillow (L)SQUARE PILLOW-L', 'SKU', 'Per unit', '10.00', '—'],
-        ['Upgrade fabricSofa Full Fabric', 'Sofa special', 'Once per sofa set', '50.00', '—'],
-        ['Upgrade latex seatLatex Seat', 'Sofa special', 'Once per sofa set', '50.00', '5+ · 70.00  ·  10+ · 100.00'],
+        ['BOAAT', 'Model', 'Once per bill for a sofa, else per unit', 'As charged', '40.00', '—'],
+        ['CNR', 'Compartment', 'Once per bill', 'As charged', '30.00', '—'],
+        ['Square pillow (L)SQUARE PILLOW-L', 'SKU', 'Per unit', 'As charged', '10.00', '—'],
+        ['Upgrade fabricSofa Full Fabric', 'Sofa special', 'Once per bill', 'As charged', '50.00', '—'],
+        ['Upgrade latex seatLatex Seat', 'Sofa special', 'Once per bill', 'As charged', '50.00', '5+ · 70.00  ·  10+ · 100.00'],
       ])
       expect(screen.getByText('5 ITEMS · ALWAYS PAID')).toBeInTheDocument()
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -269,12 +269,27 @@ describe("Rules › KPI items — a brand's own items", () => {
     await waitFor(() => expect(saveKpiItems).toHaveBeenCalledWith(SCHEME, { adds: [], changes: [], removes: [LATEX_ID] }))
   })
 
+  it('a fabric series says what comes off a sofa and off a corner one (2026-12-15), read and edited', async () => {
+    const HOMELY_ID = '99999999-9999-4999-8999-999999999999'
+    const homely = item({ id: HOMELY_ID, product_name: 'HOMELY · Sofa fabric', option_pool: 'sofa_fabric_series', option_value: 'HOMELY', cost_amount: '250.00', corner_cost_amount: '500.00' })
+    const view = renderBlock({ brandKpiItems: [homely] }, false)
+    expect(cells()[0][3]).toBe('250.00  ·  Corner 500.00')
+    view.unmount()
+    renderBlock({ brandKpiItems: [homely] })
+    expect(box('HOMELY · Sofa fabric off the sales')).toHaveValue('250')
+    type('HOMELY · Sofa fabric off the sales of a corner sofa', '600')
+    fireEvent.click(saveButton())
+    await waitFor(() => expect(saveKpiItems).toHaveBeenCalledWith(SCHEME, {
+      adds: [], changes: [{ id: HOMELY_ID, label: 'HOMELY · Sofa fabric', cornerOff: '600' }], removes: [],
+    }))
+  })
+
   it("adds a special of the brand's own pool at the bonus typed for it, under a name of its own, with a tier", async () => {
     renderBlock()
     click('Sofa specials')
     type('2990s bonus for the next item added', '30')
     click('Add Nylon Fabric to 2990s')
-    expect(cells()[0].slice(0, 4)).toEqual(['Nylon FabricNew', 'Sofa special', 'Once per sofa set', ''])
+    expect(cells()[0].slice(0, 4)).toEqual(['Nylon FabricNew', 'Sofa special', 'Once per bill', 'As charged'])
     expect(box('Nylon Fabric bonus a unit')).toHaveValue('30')
     // On the list now; the bonus stays for the next one.
     expect(offered()[3]).toEqual(['Nylon Fabric', 'On the list'])
@@ -364,9 +379,9 @@ describe("Rules › KPI items — a brand's own items", () => {
     expect(offered()).toEqual([['HB Straight', 'Add']])
     // The newest first; each named as the database will list it.
     expect(cells().slice(0, 3).map(c => c.slice(0, 3))).toEqual([
-      ['EZNew', 'Sofa fabric series', 'Once per sofa set'],
-      ['2ANew', 'Compartment', 'Once per sofa set'],
-      ['ARIANew', 'Model', 'Once per sofa set, else per unit'],
+      ['EZNew', 'Sofa fabric series', 'Once per bill'],
+      ['2ANew', 'Compartment', 'Once per bill'],
+      ['ARIANew', 'Model', 'Once per bill for a sofa, else per unit'],
     ])
     expect(box('EZ · Sofa fabric name')).toHaveAttribute('placeholder', 'EZ · Sofa fabric')
     expect(box('ARIA name')).toHaveAttribute('placeholder', 'Name')

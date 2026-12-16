@@ -95,6 +95,8 @@ export interface ReportLead {
   st: StatusId
   /** Lead View: a phone number was captured. */
   phc: boolean
+  /** Lead View: the branch (outlet) the chat belongs to; absent while it has none. */
+  o?: string
   /** Lead View: the showroom the appointment was handed to. */
   to?: string | null
   /** A handover from Lead View (its sales count at the showroom but never in its ROAS). */
@@ -104,6 +106,8 @@ export interface ReportLead {
   /** Showroom sheets: the brand and product the row names. */
   brand?: string | null
   product?: string | null
+  /** IR / DC: the ad the customer came from (Meta's ad id). */
+  ad?: string
   /** Where to open its chat (CRM or Lead View), when it has one. */
   chatUrl?: string | null
   chatLabel?: string | null
@@ -118,6 +122,8 @@ export interface ReportLead {
 }
 
 /** Whether a lead counts as an inquiry (see ReportLead.inq). */
+/** Showrooms whose page has the Phone captured card (2026-12-15, the owner, "抓成功拿到电话号码的数量": Carress Kelana Jaya, then "2990 也要"). */
+export const PHONE_CARD: ReadonlySet<string> = new Set(['CKJ', 'PJ'])
 export const isInq = (l: Pick<ReportLead, 'inq'>) => l.inq !== false
 
 /** One day of ad spend on one platform for one branch (and brand, where the account names one). */
@@ -130,6 +136,8 @@ export interface ReportReply {
   d: number
   b: string
   p: PlatformId
+  /** Lead View: the chat's branch (outlet). */
+  o?: string
   /** Who replied. */
   agent: string
   n: number
@@ -220,6 +228,12 @@ export interface ReportData {
    */
   sheetInq?: { d: number; b: string; n: number; brand?: string; /** the sheet's PM, not Meta's */ sh?: true }[]
   branches: ReportBranch[]
+  /** IR / DC: each ad's spend a day (d = days before today). */
+  ads?: { d: number; b: string; id: string; name: string; a: number }[]
+  /** The days Meta has not given for a branch's ads yet (from > to: both days before today). */
+  adsMissing?: { b: string; from: number; to: number }[]
+  /** Lead View's own branches (its outlets), the report's colour where one is a showroom's. */
+  lvOutlets?: { id: string; name: string; color: string }[]
   pending: PendingBranch | null
   imports: Record<string, SheetImport>
   /** 2990's Home's ERP orders (the 2990 Sales screen); absent for a viewer who may not see them. */
@@ -241,6 +255,8 @@ export interface ReportViewer {
 export interface ReportState {
   screen: ScreenId | null
   branch: string
+  /** The Lead View screen: one of its branches (an outlet), 'none' = chats with no branch yet. */
+  lvOutlet: string
   period: PeriodKey
   cFrom: string
   cTo: string
@@ -248,6 +264,8 @@ export interface ReportState {
   /** Monthly report: 0 = this month, 1 = last month … 5. */
   month: number
   platform: PlatformId | 'all'
+  /** Products on a showroom's page: the kind picked (PRODUCT_KINDS). */
+  prodKind: ProductKind
   status: StatusId | 'all'
   q: string
   limit: number
@@ -258,17 +276,50 @@ export interface ReportState {
 export const DEFAULT_STATE: ReportState = {
   screen: null,
   branch: 'all',
+  lvOutlet: 'all',
   period: '7',
   cFrom: '',
   cTo: '',
   salesBy: 'purchase',
   month: 0,
   platform: 'all',
+  prodKind: 'all',
   status: 'all',
   q: '',
   limit: 30,
   sel: null,
   selAgent: null,
+}
+
+/**
+ * A showroom's Products by kind (2026-12-16, the owner), from the product's name as its sheet writes it. A row of several
+ * products is under each of their kinds.
+ *  - Carress Kelana Jaya, "1. mattress, 2. 2990s 3. bedframe": "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe";
+ *    then "Carress 也加一个 Sofa 分类": its own "[Sofa] AM 9023" (a 2990's sofa stays under 2990s).
+ *  - 2990s PJ, "2990 的product 也帮我分类": "[2990's] Sofa - Kabbin", "[Happi Sleep] Mattress - …", the ERP's "Dining set";
+ *    Others is what is none of them (the sheet's "Other", an accessory sold).
+ */
+export type ProductKind = 'all' | 'mattress' | '2990' | 'bedframe' | 'sofa' | 'dining' | 'other'
+export interface ProductKindOption { id: ProductKind; label: string; is: (product: string) => boolean }
+const PJ_KINDS: ProductKindOption[] = [
+  { id: 'sofa', label: 'Sofa', is: (p) => /^\[[^\]]*\] *sofa\b/i.test(p) },
+  { id: 'mattress', label: 'Mattress', is: (p) => /^\[[^\]]*\] *mattress\b/i.test(p) },
+  { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[[^\]]*\] *bed ?frame\b/i.test(p) },
+  { id: 'dining', label: 'Dining', is: (p) => /^\[[^\]]*\] *dining\b/i.test(p) },
+]
+export const PRODUCT_KINDS: Readonly<Record<string, readonly ProductKindOption[]>> = {
+  CKJ: [
+    { id: 'all', label: 'All products', is: () => true },
+    { id: 'mattress', label: 'Mattress', is: (p) => /^\[mattress\]/i.test(p) },
+    { id: '2990', label: '2990s', is: (p) => /^\[2990/.test(p) },
+    { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[?bed ?frame/i.test(p) },
+    { id: 'sofa', label: 'Sofa', is: (p) => /^\[sofa\]/i.test(p) },
+  ],
+  PJ: [
+    { id: 'all', label: 'All products', is: () => true },
+    ...PJ_KINDS,
+    { id: 'other', label: 'Others', is: (p) => !PJ_KINDS.some((k) => k.is(p)) },
+  ],
 }
 
 /** The first reply SLA, minutes (the prototype's `slaMinutes`). */
