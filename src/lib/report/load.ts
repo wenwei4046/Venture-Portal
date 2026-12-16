@@ -53,6 +53,8 @@ export interface RawReplyDay { day: string; p: string; by: string; n: number; m:
 export interface RawReplyCrm extends RawReplyDay { brand: string | null }
 export interface RawReplyLv extends RawReplyDay { outletId: string | null }
 export interface RawReport {
+  /** IR / DC: each ad's spend a day (live-spend.ts liveAds). */
+  ads?: { rows: { a: string; id: string; name: string; day: string; amt: number }[]; missing: { a: string; since: string; until: string }[] }
   scope: RawScope
   branches: RawBranch[]
   outlets: { id: string; name: string }[]
@@ -138,6 +140,8 @@ export function toReportData(raw: RawReport, now: number): ReportData {
   const crmBranch = new Map(raw.branches.filter((b) => b.crmBrand).map((b) => [b.crmBrand as string, b.id]))
   const lvBranch = raw.branches.find((b) => b.type === 'Lead generation')?.id ?? null
 
+  const adBranches = (account: string) => raw.branches.filter((b) => b.type === 'Revenue Team' && b.adAccounts.includes(account)).map((b) => b.id)
+
   const leads: ReportLead[] = []
 
   for (const c of raw.crm) {
@@ -153,7 +157,7 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       rep: repAt != null, frt: repAt != null ? minutesBetween(t, repAt) : null, repAt, cr: crAt != null, crAt,
       ap: apAt != null || st === 'appt', apAt, apDue: apAt != null && apAt < now,
       show: c.apState === 'attended' || (won && apAt != null), won, amt: won ? Number(c.amount ?? 0) : 0, st,
-      phc: !!c.phone, pd: won && wonAt != null ? dayOf(wonAt) : d,
+      phc: !!c.phone, pd: won && wonAt != null ? dayOf(wonAt) : d, ...(c.ad ? { ad: c.ad } : {}),
       chatUrl: CRM_CHAT(c.id), chatLabel: b === 'DC' ? 'Open in DC CRM' : 'Open in IR CRM',
     })
   }
@@ -302,6 +306,10 @@ export function toReportData(raw: RawReport, now: number): ReportData {
       return { d: daysBetween(today, x.day), b: x.b, n: Number(x.n), ...(brand ? { brand } : {}), ...(x.sh ? { sh: true as const } : {}) }
     }) } : {}),
     ...(lvBranch ? { lvOutlets: raw.outlets.map((o) => ({ id: o.id, name: o.name, color: raw.branches.find((b) => b.id === showroomOfOutlet.get(o.id))?.color ?? 'var(--color-neutral-500)' })) } : {}),
+    ...(raw.ads ? {
+      ads: raw.ads.rows.flatMap((x) => adBranches(x.a).map((b) => ({ d: daysBetween(today, x.day), b, id: x.id, name: x.name, a: x.amt }))),
+      adsMissing: raw.ads.missing.flatMap((x) => adBranches(x.a).map((b) => ({ b, from: daysBetween(today, x.since), to: daysBetween(today, x.until) }))),
+    } : {}),
     branches, pending, imports, notes: [],
   }
 }

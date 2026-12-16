@@ -706,6 +706,24 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       : dayDate(hi) + (hiY !== loY ? ' ' + hiY : '') + ' – ' + dayDate(lo) + ' ' + loY + ' · ' + P + (P === 1 ? ' day' : ' days')
   const bName = bSel === 'all' ? (allowed.length > 1 ? 'All branches' : BRX_m[allowed[0]]?.name ?? '') : BRX_m[bSel]?.name ?? ''
   const cb = BRX_m[bSel]
+  // IR / DC's ads (2026-12-16, the owner: "DC & IR 能不能帮我做一个广告成效"): the period's customers by the ad they came from, beside
+  // what Meta spent on it. Counted as the cards above, so spend and leads add up to theirs; an ad with neither is left out.
+  const isAds = screen === 'branch' && cb?.type === 'Revenue Team' && !!D.ads
+  const adName = new Map((D.ads ?? []).map((x) => [x.id, x.name]))
+  const adL = new Map<string, ReportLead[]>(), adS = new Map<string, number>()
+  if (isAds) {
+    for (const l of cur) if (l.ad) adL.set(l.ad, [...(adL.get(l.ad) ?? []), l])
+    for (const x of D.ads ?? []) if (x.b === bSel && inW(x, lo, hi)) adS.set(x.id, (adS.get(x.id) ?? 0) + x.a)
+  }
+  const adRow = (id: string, name: string, l: ReportLead[], sp: number) => {
+    const a = agg(l, [], sla)
+    return { id, name, url: '/report/ad/' + id, n: int(a.n), sp: rm(sp), cpl: a.n ? rm2(sp / a.n) : '—', rr: pct(a.rr), crr: pct(a.crr), ap: int(a.ap), won: int(a.won), rev: rm(a.rev), roas: xx(sp ? a.rev / sp : 0), _sp: sp, _n: a.n }
+  }
+  const adRows = [...new Set([...adS.keys(), ...adL.keys()])].map((id) => adRow(id, adName.get(id) ?? 'Ad ' + id, adL.get(id) ?? [], adS.get(id) ?? 0))
+    .sort((a, b) => b._sp - a._sp || b._n - a._n)
+  const adTotal = adRow('', 'Total', [...adL.values()].flat(), [...adS.values()].reduce((t, x) => t + x, 0))
+  const adNote = isAds ? int(adTotal._n) + ' of ' + int(cur.length) + ' leads came from an ad' : ''
+  const adWait = isAds && (D.adsMissing ?? []).some((x) => x.b === bSel && x.from >= lo && x.to <= hi)
   const heads: Record<ScreenId, [string, string, string]> = {
     overview: ['All branches', 'Overview', rangeText],
     branch: [cb ? cb.kind : '', cb ? cb.name : '', cb && cb.isNew && cb.addedOn && daysBetween(D.today, cb.addedOn) < 7 ? 'Added ' + dayDate(daysBetween(D.today, cb.addedOn)) + ' ' + cb.addedOn.slice(0, 4) + ' · data starts that day' : rangeText],
@@ -744,6 +762,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showHighlights: isReport && highlights.length > 0, highlights,
     showBranchExtras: screen === 'branch', topAgents,
     showPlatforms: screen === 'channels' || screen === 'branch' || isReport || (isLG && platformRows.length > 1),
+    showAds: isAds && adRows.length > 0, adRows, adTotal, adNote, adWait,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
     agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,

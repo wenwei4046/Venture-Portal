@@ -118,6 +118,7 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
     },
     salesByChips: v.salesByChips.map((c) => ({ ...c, onClick: () => A.set({ salesBy: c.key }) })),
     lvChips: v.lvChips.map((c) => ({ ...c, onClick: () => A.set({ lvOutlet: c.id, limit: 30 }) })),
+    adRows: v.adRows.map((a) => ({ ...a, onClick: () => { window.open(a.url, '_blank', 'noopener') } })),
     branchChips: v.branchChips.map((c) => ({ ...c, onClick: () => A.set({ branch: c.id, limit: 30 }) })),
     monthChips: v.monthChips.map((c) => ({ ...c, onClick: () => A.set({ month: c.i }) })),
     scorecards: v.scorecards.map((b) => ({ ...b, onClick: () => A.set({ screen: 'branch', branch: b.id, limit: 30 }) })),

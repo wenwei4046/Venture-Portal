@@ -394,6 +394,64 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     </section>
   </>) : null}
 
+  {V.showAds ? (<>
+    <section style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
+      <div style={css("display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 16px;")}>
+        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Ads performance</h2>
+        <div style={css("font-size:12px;color:var(--color-neutral-700);")}>{V.adNote} · click an ad to see it</div>
+      </div>
+      {V.adWait ? (<><div style={css("padding:10px 14px;border-radius:16px;font-size:13px;background:var(--sun-100);")}>Meta has not sent every day of this period yet, so the spend below is too low. Refresh in a minute.</div></>) : null}
+      <div style={css("overflow-x:auto;")}>
+        <table style={css("width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;min-width:1060px;font-size:13px;")}>
+          <thead>
+            <tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
+              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Ad</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Leads</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Spend</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Cost per lead</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Replied</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Cust. replied</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Appt</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Won</th>
+              <th style={css("padding:8px 8px;font-weight:600;white-space:nowrap;")}>Revenue</th>
+              <th style={css("padding:8px 0 10px 8px;font-weight:600;white-space:nowrap;")}>ROAS</th>
+            </tr>
+          </thead>
+          <tbody>
+            {V.adRows.map((a) => (
+              <tr key={a.id} onClick={a.onClick} className="rh1" style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);cursor:pointer;")}>
+                <td style={css("text-align:left;padding:12px 8px 12px 0;max-width:360px;")}>
+                  <a href={a.url} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} style={css("font-weight:700;color:var(--color-text);text-decoration:none;overflow-wrap:anywhere;")}>{a.name} <span style={css("color:var(--color-accent-700);")}>↗</span></a>
+                </td>
+                <td style={css("padding:12px 8px;white-space:nowrap;font-weight:700;")}>{a.n}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.sp}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.cpl}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.rr}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.crr}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.ap}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.won}</td>
+                <td style={css("padding:12px 8px;white-space:nowrap;")}>{a.rev}</td>
+                <td style={css("padding:12px 0 12px 8px;white-space:nowrap;font-weight:700;")}>{a.roas}</td>
+              </tr>
+            ))}
+            <tr style={css("text-align:right;border-top:2px solid var(--color-neutral-300);font-weight:700;")}>
+              <td style={css("text-align:left;padding:12px 8px 12px 0;")}>Total</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.n}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.sp}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.cpl}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.rr}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.crr}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.ap}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.won}</td>
+              <td style={css("padding:12px 8px;white-space:nowrap;")}>{V.adTotal.rev}</td>
+              <td style={css("padding:12px 0 12px 8px;white-space:nowrap;")}>{V.adTotal.roas}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </>) : null}
+
   {V.showPlatforms ? (<>
     <section style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;")}>
       <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Platforms</h2>

@@ -437,3 +437,26 @@ describe('Lead View by branch (2026-12-15, the owner: "是否可以分开branch"
     expect(stateToQuery({ ...DEFAULT_STATE, lvOutlet: 'o2' })).toContain('o=o2')
   })
 })
+
+describe('Ads performance on IR / DC (2026-12-16, the owner: "DC & IR 能不能帮我做一个广告成效")', () => {
+  const V = viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })
+  const day = (id: string, d: string, amt: number, a = 'a1') => ({ a, id, name: 'Name ' + id, day: d, amt })
+  const D = toReportData({ ...RAW, crm: [RAW.crm[0], { ...RAW.crm[0], id: 'c2', status: 'new', amount: null, wonAt: null, apAt: null, apState: null }, { ...RAW.crm[0], id: 'c3', ad: '', status: 'new', amount: null, wonAt: null }] as RawReport['crm'],
+    ads: { rows: [day('ad1', '2026-12-09', 100), day('ad1', '2026-11-01', 999), day('ad2', '2026-12-10', 40), day('x', '2026-12-09', 70, 'a2')], missing: [{ a: 'a1', since: '2026-10-01', until: '2026-10-31' }] } }, NOW)
+  const at = (s: Partial<ReportState>) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'IR', ...s }, V)
+
+  it('each ad with its spend in the period, its customers and what they bought', () => {
+    const v = at({})
+    expect(v.showAds).toBe(true)
+    expect(v.adRows.map((r) => [r.name, r.n, r.sp, r.cpl, r.won, r.rev, r.roas, r.url])).toEqual([
+      ['Name ad1', '2', 'RM 100', 'RM 50.00', '1', 'RM 5,000', v.adRows[0].roas, '/report/ad/ad1'],
+      ['Name ad2', '0', 'RM 40', '—', '0', v.adRows[1].rev, v.adRows[1].roas, '/report/ad/ad2'],
+    ])
+    expect([v.adTotal.n, v.adTotal.sp, v.adNote]).toEqual(['2', 'RM 140', '2 of 3 leads came from an ad'])
+  })
+  it('not on a showroom, and a period Meta has not answered says so', () => {
+    expect(at({ branch: 'CKJ' }).showAds).toBe(false)
+    expect(at({}).adWait).toBe(false)
+    expect(at({ period: '90' }).adWait).toBe(true)
+  })
+})

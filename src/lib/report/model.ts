@@ -106,6 +106,8 @@ export interface ReportLead {
   /** Showroom sheets: the brand and product the row names. */
   brand?: string | null
   product?: string | null
+  /** IR / DC: the ad the customer came from (Meta's ad id). */
+  ad?: string
   /** Where to open its chat (CRM or Lead View), when it has one. */
   chatUrl?: string | null
   chatLabel?: string | null
@@ -226,6 +228,10 @@ export interface ReportData {
    */
   sheetInq?: { d: number; b: string; n: number; brand?: string; /** the sheet's PM, not Meta's */ sh?: true }[]
   branches: ReportBranch[]
+  /** IR / DC: each ad's spend a day (d = days before today). */
+  ads?: { d: number; b: string; id: string; name: string; a: number }[]
+  /** The days Meta has not given for a branch's ads yet (from > to: both days before today). */
+  adsMissing?: { b: string; from: number; to: number }[]
   /** Lead View's own branches (its outlets), the report's colour where one is a showroom's. */
   lvOutlets?: { id: string; name: string; color: string }[]
   pending: PendingBranch | null
