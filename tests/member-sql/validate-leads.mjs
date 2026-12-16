@@ -2733,4 +2733,20 @@ await db.exec(`
     check((await q(`select has_function_privilege('authenticated', 'public.${fn}', 'execute') a, has_function_privilege('anon', 'public.${fn}', 'execute') n`))[0], { a: who, n: false }, `${fn} grants`)
 }
 
+// ── The photo queue (mig 20261216100000): expired addresses never hold it ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await run('20261216100000_lead_media_queue')
+  await run('20261216100000_lead_media_queue')
+  const c = (await q(`select id from public.lead_contacts order by created_at limit 1`))[0].id
+  const oe = h => Math.floor(Date.now() / 1000 + h * 3600).toString(16).toUpperCase().padStart(8, '0')
+  const add = (mid, h, ago) => q(`insert into public.lead_messages (contact_id, direction, sender, body, external_id, media_url, created_at) values ($1, 'in', 'customer', '[Photo]', $2, $3, now() - $4::interval) returning id`, [c, mid, `https://cdn.fbsbx.com/v/a.jpg?_nc_cat=1&oh=00_A&oe=${oe(h)}&dl=1`, ago])
+  for (let i = 0; i < 35; i++) await add(`queue.dead.${i}`, -5, '2 days')
+  const alive = (await add('queue.alive', 24, '90 days'))[0].id
+  const fresh = (await add('queue.fresh', 700, '1 minute'))[0].id
+  const ids = (await q('select public.lead_media_to_keep() k'))[0].k.filter(k => k.url?.includes('oh=00_A')).map(k => k.id)
+  check([ids.includes(alive), ids.includes(fresh), ids.length], [true, true, 2], 'expired ones are left out; an older one still alive is reached')
+  check((await q(`select has_function_privilege('authenticated', 'public.lead_media_to_keep()', 'execute') a`))[0].a, false, 'still the service role’s alone')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)
