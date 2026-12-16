@@ -264,7 +264,7 @@ export interface ReportState {
   /** Monthly report: 0 = this month, 1 = last month … 5. */
   month: number
   platform: PlatformId | 'all'
-  /** Products on a showroom's page: the kind picked (PRODUCT_KIND_AT only). */
+  /** Products on a showroom's page: the kind picked (PRODUCT_KINDS). */
   prodKind: ProductKind
   status: StatusId | 'all'
   q: string
@@ -292,18 +292,33 @@ export const DEFAULT_STATE: ReportState = {
 }
 
 /**
- * Carress Kelana Jaya's Products by kind (2026-12-16, the owner: "1. mattress, 2. 2990s 3. bedframe", as its sheet names them):
- * "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe". A row of several products is under each of their kinds.
+ * A showroom's Products by kind (2026-12-16, the owner), from the product's name as its sheet writes it. A row of several
+ * products is under each of their kinds.
+ *  - Carress Kelana Jaya, "1. mattress, 2. 2990s 3. bedframe": "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe".
+ *  - 2990s PJ, "2990 的product 也帮我分类": "[2990's] Sofa - Kabbin", "[Happi Sleep] Mattress - …", the ERP's "Dining set";
+ *    Others is what is none of them (the sheet's "Other", an accessory sold).
  */
-export type ProductKind = 'all' | 'mattress' | '2990' | 'bedframe'
-export const PRODUCT_KINDS: readonly { id: ProductKind; label: string; is: (product: string) => boolean }[] = [
-  { id: 'all', label: 'All products', is: () => true },
-  { id: 'mattress', label: 'Mattress', is: (p) => /^\[mattress\]/i.test(p) },
-  { id: '2990', label: '2990s', is: (p) => /^\[2990/.test(p) },
-  { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[?bed ?frame/i.test(p) },
+export type ProductKind = 'all' | 'mattress' | '2990' | 'bedframe' | 'sofa' | 'dining' | 'other'
+export interface ProductKindOption { id: ProductKind; label: string; is: (product: string) => boolean }
+const PJ_KINDS: ProductKindOption[] = [
+  { id: 'sofa', label: 'Sofa', is: (p) => /^\[[^\]]*\] *sofa\b/i.test(p) },
+  { id: 'mattress', label: 'Mattress', is: (p) => /^\[[^\]]*\] *mattress\b/i.test(p) },
+  { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[[^\]]*\] *bed ?frame\b/i.test(p) },
+  { id: 'dining', label: 'Dining', is: (p) => /^\[[^\]]*\] *dining\b/i.test(p) },
 ]
-/** The showrooms whose Products table has that dropdown. */
-export const PRODUCT_KIND_AT: ReadonlySet<string> = new Set(['CKJ'])
+export const PRODUCT_KINDS: Readonly<Record<string, readonly ProductKindOption[]>> = {
+  CKJ: [
+    { id: 'all', label: 'All products', is: () => true },
+    { id: 'mattress', label: 'Mattress', is: (p) => /^\[mattress\]/i.test(p) },
+    { id: '2990', label: '2990s', is: (p) => /^\[2990/.test(p) },
+    { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[?bed ?frame/i.test(p) },
+  ],
+  PJ: [
+    { id: 'all', label: 'All products', is: () => true },
+    ...PJ_KINDS,
+    { id: 'other', label: 'Others', is: (p) => !PJ_KINDS.some((k) => k.is(p)) },
+  ],
+}
 
 /** The first reply SLA, minutes (the prototype's `slaMinutes`). */
 export const SLA_MINUTES = 15

@@ -7,7 +7,6 @@ import { css } from './css'
 import ByBrand from './ByBrand'
 import ProductsTable from './ProductsTable'
 import Sales2990 from './Sales2990'
-import { PRODUCT_KINDS } from '@/lib/report/model'
 import type { ReportVM } from './vm'
 
 export default function ReportScreens({ V, embedded = false }: { V: ReportVM; embedded?: boolean }) {
@@ -316,9 +315,9 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
         <div style={css("display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;")}>
           <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
-          {V.showProdKinds ? (
+          {V.prodKinds.length ? (
             <select aria-label="Kind of product" value={V.prodKind} onChange={V.onProdKind} style={css("padding:7px 34px 7px 14px;border-radius:999px;border:1.5px solid var(--color-neutral-300);background:var(--color-neutral-100);font-size:13px;font-weight:600;color:var(--color-text);cursor:pointer;")}>
-              {PRODUCT_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+              {V.prodKinds.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
             </select>
           ) : null}
         </div>
