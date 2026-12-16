@@ -20,7 +20,7 @@ import {
   type ScreenId,
   type StatusId,
 } from './model'
-import { PHONE_CARD, PRODUCT_KINDS, PRODUCT_KIND_AT } from './model'
+import { PHONE_CARD, PRODUCT_KINDS } from './model'
 import { asSheetProducts, ERP_FROM, productKey, venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -528,7 +528,8 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const topAgents = agentRows.slice(0, 4)
 
   let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string; v: Record<BrandFigure, number> }[] = []
-  const showProdKinds = isShow && PRODUCT_KIND_AT.has(bSel)
+  const prodKinds = isShow ? PRODUCT_KINDS[bSel] ?? [] : []
+  const prodKind = prodKinds.find((k) => k.id === s.prodKind) ?? prodKinds[0]
   let prodRows: { name: string; n: string; won: string; cv: string; rev: string; _r: number }[] = []
   let prodHold: typeof prodRows = [] // the rows of All products: the table keeps their height, so picking a kind does not move the page
   if (isShow) {
@@ -575,7 +576,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
         const o = orders.get(l.id), b = o ? asSheetProducts(o, rows) : { product: l.product, goods: l.amt }
         if (b.product) { const p = at(b.product); p.won++; p.r += b.goods }
       }
-      prodRows = [...P.values()].map((p) => ({ name: p.name, n: int(p.n), won: int(p.won), cv: p.n ? pct(p.won / p.n) : '—', rev: rm(p.r), _r: p.r })).sort((a, b) => b._r - a._r).slice(0, 12)
+      prodRows = [...P.values()].map((p) => ({ name: p.name, n: int(p.n), won: int(p.won), cv: p.n ? pct(p.won / p.n) : '—', rev: rm(p.r), _r: p.r })).sort((a, b) => b._r - a._r)
     } else {
     const byProd: Record<string, ReportLead[]> = {}
     for (const l of cur) if (l.product) (byProd[l.product] || (byProd[l.product] = [])).push(l)
@@ -583,10 +584,12 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
       const L = byProd[nm], wn = L.filter((l) => l.won), r = wn.reduce((t, l) => t + l.amt, 0)
       return { name: nm, n: int(L.length), won: int(wn.length), cv: pct(L.length ? wn.length / L.length : 0), rev: rm(r), _r: r }
     }).sort((a, b) => b._r - a._r)
-    if (showProdKinds && s.prodKind !== 'all') prodHold = prodRows.slice(0, 12)
-    const kind = showProdKinds ? PRODUCT_KINDS.find((k) => k.id === s.prodKind) : undefined
-    prodRows = (kind ? prodRows.filter((r) => r.name.split(',').some((p) => kind.is(p.trim()))) : prodRows).slice(0, 12)
     }
+    if (prodKind && prodKind.id !== 'all') {
+      prodHold = prodRows.slice(0, 12)
+      prodRows = prodRows.filter((r) => r.name.split(',').some((p) => prodKind.is(p.trim())))
+    }
+    prodRows = prodRows.slice(0, 12)
   }
   const lv = BRX_m[lvId]
   const lvChips = [{ id: 'all', ...chip(lvSel === 'all', 'All branches', 'var(--color-neutral-500)') }].concat(lvOutlets.map((o) => ({ id: o.id, ...chip(lvSel === o.id, o.name, o.color) })))
@@ -770,7 +773,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showAds: isAds && adRows.length > 0, adRows, adTotal, adNote, adWait,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
-    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, showProdKinds, prodKind: s.prodKind, prodHold, showBrands: isShow && brandRows.length > 1,
+    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, prodKinds: prodKinds.map((k) => ({ id: k.id, label: k.label })), prodKind: prodKind?.id ?? 'all', prodHold, showBrands: isShow && brandRows.length > 1,
     showSalesBy: isShow && !byErp, byErp,
     salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
     hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',

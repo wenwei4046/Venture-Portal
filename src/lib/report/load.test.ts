@@ -472,3 +472,27 @@ describe('Carress Kelana Jaya’s Products by kind (2026-12-16, the owner: "1. m
     expect(names('bedframe')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe'])
   })
 })
+
+describe('2990s PJ’s Products by kind (2026-12-16, the owner: "2990 的product 也帮我分类")', () => {
+  const line = (g: string, n: string, a: number) => ({ g, c: n, n, m: n, q: 1, a })
+  const S = toReportData({ ...RAW, scope: { ...RAW.scope, branches: ['PJ'] }, branches: [branch({ id: 'PJ', name: '2990s PJ', outletIds: ['o1'] })], visits: [
+    { ...RAW.visits[0], id: 's1', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', sales: 2990, products: "[Happi Sleep] Mattress - GridCool, [2990's] Bedframe - Cody" },
+    { ...RAW.visits[0], id: 's2', contactId: null, visitOn: '2026-12-12', purchaseOn: '2026-12-12', sales: 900, products: 'Other' }] }, Date.parse('2026-12-16T04:00:00Z'))
+  const D = { ...S, erp: { missing: 0, lastAt: null, orders: [
+    { id: '1', day: '2026-12-14', venue: '2990s PJ', state: null, by: null, total: 2240, lines: [line('sofa', 'KABBIN', 2240)] },
+    { id: '2', day: '2026-12-14', venue: '2990s PJ', state: null, by: null, total: 2990, lines: [line('dining', 'TABLE TOP', 2990)] }] } }
+  const at = (prodKind: ReportState['prodKind']) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'PJ', prodKind }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' }))
+  const names = (k: ReportState['prodKind']) => at(k).prodRows.map((r) => r.name)
+  it('the sheet’s and the ERP’s products fall under their kind, the rest under Others', () => {
+    expect(at('all').prodKinds.map((k) => k.label)).toEqual(['All products', 'Sofa', 'Mattress', 'Bedframe', 'Dining', 'Others'])
+    expect(names('all')).toHaveLength(4)
+    expect(names('sofa')).toEqual(["[2990's] Sofa - Kabbin"])
+    expect(names('mattress')).toEqual(["[Happi Sleep] Mattress - GridCool, [2990's] Bedframe - Cody"])
+    expect(names('bedframe')).toEqual(names('mattress'))
+    expect(names('dining')).toEqual(["[2990's] Dining set"])
+    expect(names('other')).toEqual(['Other'])
+  })
+  it('a kind picked on Carress that PJ does not have reads as All products', () => {
+    expect([at('2990').prodKind, names('2990').length]).toEqual(['all', 4])
+  })
+})
