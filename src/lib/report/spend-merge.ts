@@ -222,3 +222,15 @@ export function brandingDays(grid: unknown[][]): SheetDay[] | null {
 export function sheetInquiries(sheets: SheetBranding[], from: string): { b: string; day: string; n: number }[] {
   return sheets.flatMap((s) => (s.days ?? []).filter((d) => d.day >= from && d.pm != null).map((d) => ({ b: s.branch, day: d.day, n: d.pm as number })))
 }
+
+/** One ad's spend on one day (a Revenue Team's accounts only), its name as Ads Manager has it. */
+export interface AdDay { a: string; id: string; name: string; day: string; amt: number }
+
+/** Meta's ad-level insights as days, the PNG campaigns left out like the branch's spend (`leftOut`), so the two add up. */
+export function adDaysOf(account: string, rows: { ad_id?: string; ad_name?: string; campaign_name?: string; spend?: string; date_start?: string }[]): AdDay[] {
+  return rows.flatMap((r) => {
+    const amt = Number(r.spend)
+    if (!r.ad_id || typeof r.date_start !== 'string' || !Number.isFinite(amt) || amt <= 0 || leftOut(r.campaign_name)) return []
+    return [{ a: account, id: r.ad_id, name: r.ad_name?.trim() || 'Ad ' + r.ad_id, day: r.date_start, amt: cents(amt) }]
+  })
+}

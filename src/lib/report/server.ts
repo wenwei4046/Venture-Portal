@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { officeToday } from '@/lib/office-time'
 import { toReportData, viewerFrom, withErp, type RawReport } from './load'
-import { liveSpend } from './live-spend'
+import { liveAds, liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
 import { SHEET_ONLY } from './spend-merge'
 import type { ErpSales } from './erp-sales'
@@ -40,7 +40,11 @@ export async function readReport(who: { name: string; title: string }): Promise<
   // A showroom's branding comes from its own sheet, kept as 'sheet:<branch>' rows (toReportData puts them on the branch).
   // …and its inquiries, while Lead View has no Instagram messages: the messages its ads started, from Meta (the sheet's
   // PM, read at the source — 2026-12-11), else the sheet's PM for a day Meta did not answer.
-  const live = await liveSpend(raw.spend, raw.branches, from, officeToday())
+  const [live, ads] = await Promise.all([
+    liveSpend(raw.spend, raw.branches, from, officeToday()),
+    liveAds(raw.branches.filter((b) => b.type === 'Revenue Team').flatMap((b) => b.adAccounts), from, officeToday()),
+  ])
+  raw.ads = ads
   raw.spend = live.rows
   // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
   for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true

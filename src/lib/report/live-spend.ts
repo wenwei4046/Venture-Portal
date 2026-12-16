@@ -5,7 +5,7 @@ import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { pages } from '@/lib/leads/ad-spend-server'
 import { read, utils } from 'xlsx'
 import { fetchSheetCsv, namedTabs, sheetLinkOf, sheetTabs } from './gsheet'
-import { SHEET_ONLY, brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, trackerBrand, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
+import { SHEET_ONLY, adDaysOf, brandingDays, combineSpend, daysOf, metaInquiries, spendRanges, trackerBrand, type AdDay, type InqRow, type MetaDay, type SheetDay, type SpendRow } from './spend-merge'
 
 /**
  * The report's ad spend read from Meta when the report opens (2026-12-10, the owner picked "打开报告时直接向 Meta 读" so DC's
@@ -112,4 +112,30 @@ export async function liveSpend(dbRows: SpendRow[], branches: SpendBranch[], fro
   })
   const [metaReads, sheetReads] = await Promise.all([Promise.all(reads), Promise.all(sheets)])
   return { read: sheetReads.filter((s) => s.days).map((s) => s.branch), rows: combineSpend(dbRows, metaReads, sheetReads, from), inq: metaInquiries(metaReads, branches.map((b) => ({ id: b.id, accounts: (b.adAccounts ?? []).filter((a) => ids.includes(a)) })), sheetReads, from) }
+}
+
+/** One account's spend a day, ad by ad. Throws when Meta refuses. */
+async function accountAdDays(account: string, since: string, until: string, token: string): Promise<AdDay[]> {
+  const range = encodeURIComponent(JSON.stringify({ since, until }))
+  const got = await pages<{ ad_id?: string; ad_name?: string; campaign_name?: string; spend?: string; date_start?: string }>(
+    `https://graph.facebook.com/${GRAPH_VERSION}/act_${account}/insights?level=ad&fields=ad_id,ad_name,campaign_name,spend&time_increment=1&limit=500&time_range=${range}`,
+    token, fetch)
+  if (!got.ok) throw new Error(got.reason)
+  return adDaysOf(account, got.rows)
+}
+
+/**
+ * Every ad's spend a day for IR and DC (2026-12-16, the owner: "DC & IR 能不能帮我做一个广告成效"), kept and waited for like the
+ * branches' spend above. `missing`: the ranges Meta did not answer in time — the screen says so over those days instead of
+ * showing a spend that is too small.
+ */
+export async function liveAds(accounts: string[], from: string, today: string): Promise<{ rows: AdDay[]; missing: { a: string; since: string; until: string }[] }> {
+  const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
+  const ids = [...new Set(accounts)].filter((a) => /^\d{1,24}$/.test(a)).sort()
+  const ranges = spendRanges(from, today)
+  const got = await Promise.all(ranges.flatMap((r) => ids.map(async (a) => {
+    const cached = unstable_cache(() => accountAdDays(a, r.since, r.until, token ?? ''), ['report-ads-v1', a, r.since, r.until], { revalidate: KEEP_S[r.kind] })
+    return { a, since: r.since, until: r.until, rows: token ? await inTime(cached(), WAIT_MS[r.kind]) : null }
+  })))
+  return { rows: got.flatMap((g) => g.rows ?? []), missing: got.filter((g) => !g.rows).map(({ a, since, until }) => ({ a, since, until })) }
 }
