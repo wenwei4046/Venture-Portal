@@ -264,6 +264,8 @@ export interface ReportState {
   /** Monthly report: 0 = this month, 1 = last month … 5. */
   month: number
   platform: PlatformId | 'all'
+  /** Products on a showroom's page: the kind picked (PRODUCT_KIND_AT only). */
+  prodKind: ProductKind
   status: StatusId | 'all'
   q: string
   limit: number
@@ -281,12 +283,27 @@ export const DEFAULT_STATE: ReportState = {
   salesBy: 'purchase',
   month: 0,
   platform: 'all',
+  prodKind: 'all',
   status: 'all',
   q: '',
   limit: 30,
   sel: null,
   selAgent: null,
 }
+
+/**
+ * Carress Kelana Jaya's Products by kind (2026-12-16, the owner: "1. mattress, 2. 2990s 3. bedframe", as its sheet names them):
+ * "[Mattress] H1401F", "[2990's] Sofa - Kabbin", "Bedframe". A row of several products is under each of their kinds.
+ */
+export type ProductKind = 'all' | 'mattress' | '2990' | 'bedframe'
+export const PRODUCT_KINDS: readonly { id: ProductKind; label: string; is: (product: string) => boolean }[] = [
+  { id: 'all', label: 'All products', is: () => true },
+  { id: 'mattress', label: 'Mattress', is: (p) => /^\[mattress\]/i.test(p) },
+  { id: '2990', label: '2990s', is: (p) => /^\[2990/.test(p) },
+  { id: 'bedframe', label: 'Bedframe', is: (p) => /^\[?bed ?frame/i.test(p) },
+]
+/** The showrooms whose Products table has that dropdown. */
+export const PRODUCT_KIND_AT: ReadonlySet<string> = new Set(['CKJ'])
 
 /** The first reply SLA, minutes (the prototype's `slaMinutes`). */
 export const SLA_MINUTES = 15

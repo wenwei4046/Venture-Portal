@@ -20,7 +20,7 @@ import {
   type ScreenId,
   type StatusId,
 } from './model'
-import { PHONE_CARD } from './model'
+import { PHONE_CARD, PRODUCT_KINDS, PRODUCT_KIND_AT } from './model'
 import { asSheetProducts, ERP_FROM, productKey, venueKey } from './erp-sales'
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -528,7 +528,9 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
   const topAgents = agentRows.slice(0, 4)
 
   let brandRows: { name: string; n: string; sp: string; cpl: string; vis: string; vr: string; won: string; rev: string; roas: string; aov: string; v: Record<BrandFigure, number> }[] = []
+  const showProdKinds = isShow && PRODUCT_KIND_AT.has(bSel)
   let prodRows: { name: string; n: string; won: string; cv: string; rev: string; _r: number }[] = []
+  let prodHold: typeof prodRows = [] // the rows of All products: the table keeps their height, so picking a kind does not move the page
   if (isShow) {
     const own = cur.filter((l) => !l.from)
     // One brand however it is written (2026-12-11: the sheet's "2990's" and Lead View's "2990s" were two rows): the
@@ -580,7 +582,10 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     prodRows = Object.keys(byProd).map((nm) => {
       const L = byProd[nm], wn = L.filter((l) => l.won), r = wn.reduce((t, l) => t + l.amt, 0)
       return { name: nm, n: int(L.length), won: int(wn.length), cv: pct(L.length ? wn.length / L.length : 0), rev: rm(r), _r: r }
-    }).sort((a, b) => b._r - a._r).slice(0, 12)
+    }).sort((a, b) => b._r - a._r)
+    if (showProdKinds && s.prodKind !== 'all') prodHold = prodRows.slice(0, 12)
+    const kind = showProdKinds ? PRODUCT_KINDS.find((k) => k.id === s.prodKind) : undefined
+    prodRows = (kind ? prodRows.filter((r) => r.name.split(',').some((p) => kind.is(p.trim()))) : prodRows).slice(0, 12)
     }
   }
   const lv = BRX_m[lvId]
@@ -765,7 +770,7 @@ export function buildView(D: ReportData, s: ReportState, R: ReportViewer, sla = 
     showAds: isAds && adRows.length > 0, adRows, adTotal, adNote, adWait,
     showMatrix: screen === 'channels' && bSel === 'all' && visBR.length > 1,
     kpis, kpiCols: Math.ceil(kpis.length / 2), kpiCsv, trend, funnel, branchRows, tot, scorecards, platformRows, matrixHead, matrix,
-    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, showBrands: isShow && brandRows.length > 1,
+    agentRows, lvRows, lvChips, showLvChips: isLG && lvOutlets.length > 1, csRows, brandRows, prodRows, showProdKinds, prodKind: s.prodKind, prodHold, showBrands: isShow && brandRows.length > 1,
     showSalesBy: isShow && !byErp, byErp,
     salesByChips: (['purchase', 'inquiry'] as const).map((k) => ({ key: k, label: k === 'purchase' ? 'Purchase date' : 'Inquiry date', title: k === 'purchase' ? 'Sales count on the day the customer bought' : 'Sales count on the day the lead first came in', ...seg(s.salesBy === k) })),
     hasPortal: !!curPortal, portalLabel: curPortal ? 'Open in ' + curPortal.label + ' ↗' : '', portalUrl: curPortal?.url ?? '',

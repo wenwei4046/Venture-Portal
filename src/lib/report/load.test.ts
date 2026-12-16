@@ -460,3 +460,15 @@ describe('Ads performance on IR / DC (2026-12-16, the owner: "DC & IR 能不能�
     expect(at({ period: '90' }).adWait).toBe(true)
   })
 })
+
+describe('Carress Kelana Jaya’s Products by kind (2026-12-16, the owner: "1. mattress, 2. 2990s 3. bedframe")', () => {
+  const v = (id: string, products: string, sales: number, outletId = 'o1') => ({ ...RAW.visits[0], id, outletId, contactId: null, products, sales })
+  const D = toReportData({ ...RAW, visits: [v('1', "[2990's] Sofa - Kabbin", 3000), v('2', '[Mattress] L1201F, [Mattress] H1401F, Bedframe', 2000), v('3', '[Mattress] H1401F', 1000), v('4', '[Sofa] AM 9023', 500)] }, NOW)
+  const names = (prodKind: ReportState['prodKind']) => buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch: 'CKJ', prodKind }, viewerFrom(RAW.scope, { name: 'P', title: 'Principal' })).prodRows.map((r) => r.name)
+  it('each kind’s rows; an order of two kinds is under both', () => {
+    expect(names('all')).toHaveLength(4)
+    expect(names('mattress')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe', '[Mattress] H1401F'])
+    expect(names('2990')).toEqual(["[2990's] Sofa - Kabbin"])
+    expect(names('bedframe')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe'])
+  })
+})

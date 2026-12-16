@@ -5,7 +5,9 @@
 import { Fragment } from 'react'
 import { css } from './css'
 import ByBrand from './ByBrand'
+import ProductsTable from './ProductsTable'
 import Sales2990 from './Sales2990'
+import { PRODUCT_KINDS } from '@/lib/report/model'
 import type { ReportVM } from './vm'
 
 export default function ReportScreens({ V, embedded = false }: { V: ReportVM; embedded?: boolean }) {
@@ -312,22 +314,15 @@ export default function ReportScreens({ V, embedded = false }: { V: ReportVM; em
     <section style={css("display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;")}>
       {V.showBrands ? (<ByBrand rows={V.brandRows} />) : null}
       <div style={css("background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:12px;")}>
-        <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
-        <div style={css("overflow-x:auto;")}>
-          <table style={css("width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;min-width:420px;")}>
-            <thead><tr style={css("font-size:11px;color:var(--color-neutral-700);text-align:right;text-transform:uppercase;letter-spacing:.06em;")}>
-              <th style={css("text-align:left;padding:8px 8px 10px 0;font-weight:600;")}>Product</th><th style={css("padding:8px;font-weight:600;")}>Inquiry</th><th style={css("padding:8px;font-weight:600;")}>Orders</th><th style={css("padding:8px;font-weight:600;")}>Conv.</th><th style={css("padding:8px 0 10px 8px;font-weight:600;")}>Sales</th>
-            </tr></thead>
-            <tbody>
-              {V.prodRows.map((r, i_r) => (<Fragment key={i_r}>
-                <tr style={css("text-align:right;border-top:1px solid rgba(32,30,29,.08);")}>
-                  <td style={css("text-align:left;padding:11px 8px 11px 0;font-weight:600;white-space:nowrap;")}>{r.name}</td>
-                  <td style={css("padding:11px 8px;")}>{r.n}</td><td style={css("padding:11px 8px;")}>{r.won}</td><td style={css("padding:11px 8px;")}>{r.cv}</td><td style={css("padding:11px 0 11px 8px;font-weight:700;")}>{r.rev}</td>
-                </tr>
-              </Fragment>))}
-            </tbody>
-          </table>
+        <div style={css("display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;")}>
+          <h2 style={css("margin:0;font-family:var(--font-heading);font-weight:var(--font-heading-weight);font-size:22px;")}>Products</h2>
+          {V.showProdKinds ? (
+            <select aria-label="Kind of product" value={V.prodKind} onChange={V.onProdKind} style={css("padding:7px 34px 7px 14px;border-radius:999px;border:1.5px solid var(--color-neutral-300);background:var(--color-neutral-100);font-size:13px;font-weight:600;color:var(--color-text);cursor:pointer;")}>
+              {PRODUCT_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+            </select>
+          ) : null}
         </div>
+        <ProductsTable rows={V.prodRows} hold={V.prodHold} />
       </div>
     </section>
   </>) : null}

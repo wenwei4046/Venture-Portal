@@ -5,7 +5,7 @@ import type { ChangeEvent, MouseEvent } from 'react'
 import { buildView, ini, int, dstr, dayMs } from '@/lib/report/engine'
 import {
   BRANCH_SWATCHES, BRANCH_TYPES, PORTAL_OPTIONS,
-  type PlatformId, type ReportData, type ReportState, type ReportViewer, type ScreenId, type StatusId,
+  type PlatformId, type ProductKind, type ReportData, type ReportState, type ReportViewer, type ScreenId, type StatusId,
 } from '@/lib/report/model'
 
 /** The drawers and forms (the prototype's own state beside the report's). */
@@ -124,6 +124,7 @@ export function makeVM(D: ReportData, s: ReportState, R: ReportViewer, u: Report
     scorecards: v.scorecards.map((b) => ({ ...b, onClick: () => A.set({ screen: 'branch', branch: b.id, limit: 30 }) })),
     branchRows: v.branchRows.map((b) => ({ ...b, onClick: () => A.set({ screen: 'branch', branch: b.id, limit: 30 }) })),
     statusChips: v.statusChips.map((c) => ({ ...c, onClick: () => A.set({ status: c.id as StatusId | 'all', limit: 30 }) })),
+    onProdKind: (e: ChangeEvent<HTMLSelectElement>) => A.set({ prodKind: e.target.value as ProductKind }),
     onPlatform: (e: ChangeEvent<HTMLSelectElement>) => A.set({ platform: e.target.value as PlatformId | 'all', limit: 30 }),
     leadRows: v.leadRows.map((l) => ({ ...l, onClick: () => { A.ui(closeAll); A.set({ sel: l.id, selAgent: null }) } })),
     agentRows: v.agentRows.map((a) => ({ ...a, onClick: () => { A.ui(closeAll); A.set({ selAgent: a.key, sel: null }) } })),
