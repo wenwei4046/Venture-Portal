@@ -470,6 +470,7 @@ describe('Carress Kelana Jaya’s Products by kind (2026-12-16, the owner: "1. m
     expect(names('mattress')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe', '[Mattress] H1401F'])
     expect(names('2990')).toEqual(["[2990's] Sofa - Kabbin"])
     expect(names('bedframe')).toEqual(['[Mattress] L1201F, [Mattress] H1401F, Bedframe'])
+    expect(names('sofa')).toEqual(['[Sofa] AM 9023'])
   })
 })
 
