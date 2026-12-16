@@ -393,3 +393,5 @@ Read this before changing anything under `/leads`, `src/lib/leads/` or the `lead
 - Vitest `meta-sweep.test.ts`; `validate-leads.mjs`.
 
 **PHOTOS ARE KEPT AGAIN (2026-12-15 — the user: "修图片存档，测试后直接上线"; no database change):** since lead-media moved to R2 (2026-10-23), `keepMedia` asked to upsert, which R2 always refuses ("A file already there is never replaced"), so no photo, video or file was copied for seven weeks (~6,900 errors a day in the webhook's log) and chats showed them from Meta's expiring address. It uploads without upsert now; a name already taken is that message's own copy (lead_media_kept still checks the file is there). Vitest `media-keep.test.ts`.
+
+**THE PHOTO QUEUE NEVER STANDS STILL (2026-12-16, mig 20261216100000):** `lead_media_to_keep` listed the newest 30 without a copy; once those were past Meta's expiry (the hex `oe` in the address) nothing behind them was reached. An expired address is left out, the last hour's files come first, then those about to expire (two days of chance in the order). `/api/lead-sync` (every 5 minutes) keeps photos too while it has time left, not only the webhook. An expired address is not asked for again.
