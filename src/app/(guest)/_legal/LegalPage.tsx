@@ -2,12 +2,12 @@ import Link from 'next/link'
 
 /**
  * The public legal pages Meta's app review needs (2026-10-12): the privacy policy and the data deletion
- * instructions for the CRM's Messenger / WhatsApp channels. Public, no sign-in, no data read — plain text only.
+ * instructions for the CRM's and Lead View's Messenger / Instagram / WhatsApp channels. Public, no sign-in, no data read — plain text only.
  */
 export const COMPANY = 'Houzs Century Sdn Bhd'
-export const BRANDS = 'The Conts Property Management and Dream Crafter Design'
+export const BRANDS = 'The Conts Property Management, Dream Crafter Design, 2990\'s, Carres and The Couch Factory'
 export const CONTACT_EMAIL = 'kaiyeeloke@gmail.com'
-export const EFFECTIVE = '12 October 2026'
+export const EFFECTIVE = '16 December 2026'
 
 export function LegalPage({ title, children }: { title: string; children: React.ReactNode }) {
   return (
