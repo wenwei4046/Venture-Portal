@@ -9,14 +9,14 @@ export default function DataDeletionPage() {
   return (
     <LegalPage title="Delete your data">
       <p>
-        If you have contacted {BRANDS} on Messenger, or our WhatsApp Business number, you can ask {COMPANY} to delete
+        If you have contacted {BRANDS} on Messenger or Instagram, or our WhatsApp Business number, you can ask {COMPANY} to delete
         the personal data we hold about you.
       </p>
 
       <Section title="How to ask">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Send &ldquo;Delete my data&rdquo; to us in the same Messenger or WhatsApp conversation, or</li>
-          <li>Email <Mail /> with the name you use on Messenger or your WhatsApp phone number, and the Page you contacted.</li>
+          <li>Send &ldquo;Delete my data&rdquo; to us in the same Messenger, Instagram or WhatsApp conversation, or</li>
+          <li>Email <Mail /> with the name you use on Messenger or Instagram, or your WhatsApp phone number, and the Page or account you contacted.</li>
         </ul>
       </Section>
 
