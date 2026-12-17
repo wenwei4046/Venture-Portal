@@ -21,7 +21,7 @@ export async function openReconSession(id: string): Promise<{ ok: true; record: 
   if (!opensPage(user.tabs, '/reconciliation/[sessionId]')) return { ok: false, reason: 'Bank Reconciliation is not open to you.' }
   const acting = user.closed?.length ? { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed, '/reconciliation/[sessionId]') } : user
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const read = await readReconSession(supabase, id)
+  const read = await readReconSession(supabase, user, id)
   if (!read) return { ok: false, reason: 'This reconciliation is not there any more.' }
   return { ok: true, record: reconSessionModel(read, { edit: canDo(acting, 'reconciliation', 'edit'), approve: canDo(acting, 'reconciliation', 'approve') }) }
 }
@@ -31,7 +31,7 @@ export async function openReconReport(id: string): Promise<{ ok: true; report: R
   const user = await requirePermission('reconciliation')
   if (!opensPage(user.tabs, '/reconciliation/[sessionId]/report')) return { ok: false, reason: 'The reconciliation report is not open to you.' }
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const report = await fetchReconReport(supabase, id)
+  const report = await fetchReconReport(supabase, user, id)
   if (!report) return { ok: false, reason: 'This reconciliation is not there any more.' }
   return { ok: true, report: reconReportModel(report) }
 }
