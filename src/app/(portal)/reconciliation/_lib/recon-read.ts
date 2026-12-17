@@ -22,7 +22,7 @@ export interface ReconBank {
   current_balance: number
   gl_account_code: string | null
   is_primary: boolean
-  /** The GL balance on its account code (the trial balance's); 0 without a code. */
+  /** The GL balance on its account code — the trial balance's months added up; 0 without a code. */
   gl: number
 }
 
@@ -40,9 +40,13 @@ export interface ReconSessionRow {
 }
 
 export async function readReconHub(supabase: SupabaseClient): Promise<{ banks: ReconBank[]; sessions: ReconSessionRow[] }> {
-  const [{ data: bankAccounts }, { data: glBalances }, { data: sessions }, { data: lineRows }] = await Promise.all([
+  const [{ data: bankAccounts }, glMonths, { data: sessions }, { data: lineRows }] = await Promise.all([
     supabase.from('bank_accounts').select('id, bank_name, account_number, current_balance, gl_account_code, is_primary').eq('status', 'active').order('is_primary', { ascending: false }),
-    supabase.from('trial_balance').select('account_code, balance'),
+    // One row a month for each account, and close to PostgREST's 1000-row cap
+    // by Dec 2026: read in pages, in an order no two rows share.
+    fetchAllRows<{ account_code: string; balance: number }>((lo, hi) =>
+      supabase.from('trial_balance').select('account_code, balance').order('account_code').order('period_month').range(lo, hi),
+    ),
     supabase.from('bank_recon_sessions').select('id, bank_account_id, period_month, source_filename, status, created_at').order('period_month', { ascending: false }),
     // Every statement line of every session (2026-10-08): each upload adds
     // a month's worth, and past PostgREST's 1000-row cap the counts below
@@ -54,7 +58,9 @@ export async function readReconHub(supabase: SupabaseClient): Promise<{ banks: R
     ),
   ])
 
-  const glMap = new Map(((glBalances ?? []) as Array<{ account_code: string; balance: number }>).map((g) => [g.account_code, Number(g.balance)]))
+  // The balance is every month added up, not the last month read.
+  const glMap = new Map<string, number>()
+  for (const g of glMonths) glMap.set(g.account_code, r2((glMap.get(g.account_code) ?? 0) + Number(g.balance)))
   const banks: ReconBank[] = ((bankAccounts ?? []) as Array<Omit<ReconBank, 'gl'>>).map((b) => ({
     ...b,
     current_balance: Number(b.current_balance),

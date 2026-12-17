@@ -3,7 +3,7 @@ import dayjs from 'dayjs'
 import { requirePermission, requirePage } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { formatMoney } from '@/lib/utils'
-import { fetchAllRowsAsWritten } from '@/lib/paginate'
+import { fetchAllRows, fetchAllRowsAsWritten } from '@/lib/paginate'
 
 export default async function JournalPage() {
   await requirePage('/reconciliation/journal')
@@ -44,13 +44,11 @@ export default async function JournalPage() {
     linesByEntry.set(line.entry_id, existing)
   }
 
-  // Trial balance summary
-  const { data: trialBalance } = await supabase
-    .from('trial_balance')
-    .select('*')
-    .order('account_code')
-
-  const tbRows = trialBalance ?? []
+  // Trial balance summary — one row a month for each account, 990 of them on
+  // 2026-12-17: read in pages, or the totals stop at PostgREST's 1000 rows.
+  const tbRows = await fetchAllRows((from, to) =>
+    supabase.from('trial_balance').select('*').order('account_code').order('period_month').range(from, to),
+  )
   const tbTotalDebit = tbRows.reduce((sum, r) => sum + Number(r.total_debit), 0)
   const tbTotalCredit = tbRows.reduce((sum, r) => sum + Number(r.total_credit), 0)
 
