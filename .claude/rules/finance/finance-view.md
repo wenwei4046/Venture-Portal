@@ -379,3 +379,8 @@ Read this before changing anything it covers, and again in every full scan of su
 - Test: `src/lib/bank-recon-pdf-read.test.tsx` renders a statement for real and reads it the upload's way, parsed and tied out; it also checks the plain words and a view into a larger buffer.
 - **No real Venture HLB statement was on hand that day** (they are never kept — read, then dropped): the first real upload is the check.
 
+
+**RECONCILIATION SAYS WHO A BOOK LINE IS WITH (2026-12-17 — the user, on five 30,000.00 lines of one day: "这里看了不是很明显" … "帮我把 loan 那一页改成显示公司名字"):** a book line's words go through `lib/recon-party.ts` — a loan repayment's loan id (entries before 2026-11-05 say it) reads *Carres [LO#1]*, and a payment, receipt or borrowing whose words do not name its party says it first (*The Cont · PV HV-PV-…*). The review page, the phone app, the report and its files read the same words.
+- The names are read for Treasury · View (`canAccessTreasury`); a reader of Reconciliation alone reads the words as posted.
+- Read only: no journal entry is changed, and auto-match reads the entries as posted.
+- A payroll voucher gains no name (PAYROLL BY DEPARTMENT).

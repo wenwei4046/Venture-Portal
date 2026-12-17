@@ -23,11 +23,11 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ sessionId: string }> },
 ) {
-  await requirePermission('reconciliation')
+  const user = await requirePermission('reconciliation')
   const { sessionId } = await params
   const supabase = (await createClient()) as unknown as SupabaseClient
 
-  const report = await fetchReconReport(supabase, sessionId)
+  const report = await fetchReconReport(supabase, user, sessionId)
   if (!report) return new Response('Not found', { status: 404 })
   const m = report.model
 

@@ -62,11 +62,11 @@ export default async function ReconReportPage({
   params: Promise<{ sessionId: string }>
 }) {
   await requirePage('/reconciliation/[sessionId]/report')
-  await requirePermission('reconciliation')
+  const user = await requirePermission('reconciliation')
   const { sessionId } = await params
   const supabase = (await createClient()) as unknown as SupabaseClient
 
-  const report = await fetchReconReport(supabase, sessionId)
+  const report = await fetchReconReport(supabase, user, sessionId)
   if (!report) notFound()
   const m = report.model
   const monthLabel = dayjs(report.periodMonth).format('MMMM YYYY')

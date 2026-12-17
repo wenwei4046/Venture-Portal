@@ -10,6 +10,8 @@
 import dayjs from 'dayjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/paginate'
+import type { PermissionHolder } from '@/lib/permissions'
+import { bookLineText, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
 import {
   buildReconReport,
   type ReconReportModel,
@@ -32,6 +34,7 @@ export type ReconReportData = {
 
 export async function fetchReconReport(
   supabase: SupabaseClient,
+  user: PermissionHolder,
   sessionId: string,
 ): Promise<ReconReportData | null> {
   const { data: session } = await supabase
@@ -111,7 +114,7 @@ export async function fetchReconReport(
   const bookRaw = await fetchAllRows((lo, hi) =>
     supabase
       .from('journal_lines')
-      .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed)')
+      .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed, reference_type, reference_id)')
       .eq('account_code', bank.gl_account_code as string)
       .gte('journal_entries.transaction_date', baseline)
       .lte('journal_entries.transaction_date', monthEnd)
@@ -124,7 +127,7 @@ export async function fetchReconReport(
     debit: number | null
     credit: number | null
     description: string | null
-    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null }
+    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null } & BookEntryRef
   }>
 
   // Internal flips (a JE that debits AND credits this bank code) have no real
@@ -139,13 +142,14 @@ export async function fetchReconReport(
   }
   const internalEntries = new Set([...flip.entries()].filter(([, e]) => e.dr && e.cr).map(([id]) => id))
 
+  const parties = await fetchReconParties(supabase, user, bookRaw.map(l => l.journal_entries))
   const bookLines: ReportBookLine[] = bookRaw
     .filter(l => !internalEntries.has(l.entry_id))
     .map(l => ({
       id: l.id,
       date: l.journal_entries.transaction_date,
       entryNo: l.journal_entries.entry_no ?? '—',
-      description: `${l.journal_entries.description ?? ''}${l.description ? ` · ${l.description}` : ''}`.trim(),
+      description: bookLineText(l.journal_entries, l.description, parties),
       amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
       claimedByMonth: claimedByMonth.get(l.id) ?? null,
       contra: contraIds.has(l.id),

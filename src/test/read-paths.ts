@@ -55,6 +55,9 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
   // a company-wide reader (Reports · View); a department's reader of the same reports gets none.
   'src/lib/gl-reports.ts#fetchLoanRefs':
     { wants: ['reports.view'], text: 'reportsCompanyWide(user) — Reports · View, the loans behind a repayment’s lines' },
+  // 2026-12-17 — Bank Reconciliation's book lines name who they are with: read for the treasury's readers only.
+  'src/lib/recon-party.ts#fetchReconParties':
+    { wants: ['treasury.view'], text: 'canAccessTreasury(user) — Treasury · View, the loans, vouchers and borrowings behind a book line' },
   'src/app/(portal)/marketing/pool/page.tsx#MarketingPoolPage':
     { wants: ['service_role'], text: 'every read goes through adminClient(), once Marketing pool · View is held on its page — Marketing’s segment only' },
   'src/app/(portal)/marketing/pool/actions.ts#openMarketingPoolRow':

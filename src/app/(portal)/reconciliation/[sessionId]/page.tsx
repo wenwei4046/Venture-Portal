@@ -18,12 +18,12 @@ export default async function ReconSessionPage({
   params: Promise<{ sessionId: string }>
 }) {
   await requirePage('/reconciliation/[sessionId]')
-  await requirePermission('reconciliation')
+  const user = await requirePermission('reconciliation')
   const { sessionId } = await params
   const supabase = (await createClient()) as unknown as SupabaseClient
 
   // The session, its lines, groups and the books — as the Finance phone app reads them (`_lib/recon-read`).
-  const read = await readReconSession(supabase, sessionId)
+  const read = await readReconSession(supabase, user, sessionId)
   if (!read) notFound()
   const { session, bank, statementLines, groups, contraGroups, statementContraGroups, unmatchedBook, bookInfo, glClosing } = read
 

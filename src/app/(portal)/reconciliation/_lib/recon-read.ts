@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/paginate'
+import type { PermissionHolder } from '@/lib/permissions'
+import { bookLineText, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
 import { windowStart } from '@/lib/recon-report'
 import type { ReviewBookLine, ReviewMatchGroup, ReviewStatementLine } from '../[sessionId]/_components/ReconReview'
 
@@ -112,7 +114,7 @@ export interface ReconSessionRead {
 }
 
 /** One month's session as its review page reads it; null when there is none (or its bank has no GL code). */
-export async function readReconSession(supabase: SupabaseClient, sessionId: string): Promise<ReconSessionRead | null> {
+export async function readReconSession(supabase: SupabaseClient, user: PermissionHolder, sessionId: string): Promise<ReconSessionRead | null> {
   const { data: session } = await supabase
     .from('bank_recon_sessions')
     .select('id, bank_account_id, period_month, source_filename, status, statement_opening, statement_closing')
@@ -186,7 +188,7 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
     fetchAllRows((lo, hi) =>
       supabase
         .from('journal_lines')
-        .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed)')
+        .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed, reference_type, reference_id)')
         .eq('account_code', bank.gl_account_code)
         .gte('journal_entries.transaction_date', from)
         .lte('journal_entries.transaction_date', to)
@@ -218,7 +220,7 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
     debit: number | null
     credit: number | null
     description: string | null
-    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null }
+    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null } & BookEntryRef
   }>
   // Internal flips (inter-billing dept transfers, same-bank staging): the JE
   // debits AND credits this bank code — no real bank transaction, keep out
@@ -232,13 +234,14 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
   }
   const internalEntries = new Set([...flip.entries()].filter(([, e]) => e.dr && e.cr).map(([id]) => id))
 
+  const parties = await fetchReconParties(supabase, user, bookRows.map((l) => l.journal_entries))
   const allBook = bookRows
     .filter((l) => !internalEntries.has(l.entry_id))
     .map((l) => ({
       id: l.id,
       date: l.journal_entries.transaction_date,
       entryNo: l.journal_entries.entry_no ?? '—',
-      description: `${l.journal_entries.description ?? ''}${l.description ? ` · ${l.description}` : ''}`.trim(),
+      description: bookLineText(l.journal_entries, l.description, parties),
       amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
     }))
     .filter((l) => l.amount !== 0)
@@ -254,20 +257,22 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
   if (missingIds.length > 0) {
     const { data: extra } = await supabase
       .from('journal_lines')
-      .select('id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description)')
+      .select('id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, reference_type, reference_id)')
       .in('id', missingIds)
-    for (const l of (extra ?? []) as unknown as Array<{
+    const extraRows = (extra ?? []) as unknown as Array<{
       id: string
       debit: number | null
       credit: number | null
       description: string | null
-      journal_entries: { entry_no: string | null; transaction_date: string; description: string | null }
-    }>) {
+      journal_entries: { entry_no: string | null; transaction_date: string; description: string | null } & BookEntryRef
+    }>
+    const extraParties = await fetchReconParties(supabase, user, extraRows.map((l) => l.journal_entries))
+    for (const l of extraRows) {
       bookInfoById.set(l.id, {
         id: l.id,
         date: l.journal_entries.transaction_date,
         entryNo: l.journal_entries.entry_no ?? '—',
-        description: `${l.journal_entries.description ?? ''}${l.description ? ` · ${l.description}` : ''}`.trim(),
+        description: bookLineText(l.journal_entries, l.description, extraParties),
         amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
       })
     }
