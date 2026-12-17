@@ -11,7 +11,7 @@ import dayjs from 'dayjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/paginate'
 import type { PermissionHolder } from '@/lib/permissions'
-import { bookLineText, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
+import { bookLineWords, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
 import {
   buildReconReport,
   type ReconReportModel,
@@ -149,7 +149,7 @@ export async function fetchReconReport(
       id: l.id,
       date: l.journal_entries.transaction_date,
       entryNo: l.journal_entries.entry_no ?? '—',
-      description: bookLineText(l.journal_entries, l.description, parties),
+      ...bookLineWords(l.journal_entries, l.description, parties),
       amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
       claimedByMonth: claimedByMonth.get(l.id) ?? null,
       contra: contraIds.has(l.id),

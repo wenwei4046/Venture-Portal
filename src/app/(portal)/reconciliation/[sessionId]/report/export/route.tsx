@@ -61,6 +61,7 @@ export async function GET(
     null,
     dayjs(i.date).format('DD/MM/YYYY'),
     i.ref || '-',
+    i.party ?? null,
     `${i.description || '-'}${i.ignored ? ' (ignored)' : ''}`,
     i.amount,
   ]
@@ -73,8 +74,8 @@ export async function GET(
     const rows: (string | number | null)[][] = []
     const sectionBreaks: XlsxSectionBreak[] = []
     sectionBreaks.push({ afterRow: 0, title: 'RECONCILIATION STATEMENT' })
-    for (const w of walk) rows.push([w.label, null, null, null, w.amount])
-    rows.push([tieLabel, null, null, null, m.diff == null ? null : m.diff])
+    for (const w of walk) rows.push([w.label, null, null, null, null, w.amount])
+    rows.push([tieLabel, null, null, null, null, m.diff == null ? null : m.diff])
     for (const g of itemGroups) {
       sectionBreaks.push({ afterRow: rows.length, title: `${g.title} (${g.items.length})` })
       for (const i of g.items) rows.push(itemRow(i))
@@ -83,10 +84,10 @@ export async function GET(
       filename,
       buffer: buildXlsxBuffer({
         sheetName: `Recon ${monthSlug}`,
-        headerRow: ['', 'Date', 'Entry', 'Description', 'Amount (RM)'],
+        headerRow: ['', 'Date', 'Entry', 'Name', 'Description', 'Amount (RM)'],
         rows,
         sectionBreaks,
-        columnWidths: [48, 12, 18, 46, 14],
+        columnWidths: [48, 12, 18, 22, 46, 14],
       }),
     })
   }
@@ -104,15 +105,16 @@ export async function GET(
 
   const itemColumns: PdfColumn[] = [
     { label: '', width: 8 },
-    { label: 'Date', width: 62 },
-    { label: 'Entry', width: 95 },
-    { label: 'Description', width: 240 },
-    { label: 'Amount (RM)', width: 110, align: 'right' },
+    { label: 'Date', width: 58 },
+    { label: 'Entry', width: 88 },
+    { label: 'Name', width: 92 },
+    { label: 'Description', width: 184 },
+    { label: 'Amount (RM)', width: 85, align: 'right' },
   ]
   const itemRows: (string | number | null)[][] = []
   const itemKinds: PdfRowKind[] = []
   for (const g of itemGroups) {
-    itemRows.push([`${g.title} (${g.items.length})`, null, null, null, null])
+    itemRows.push([`${g.title} (${g.items.length})`, null, null, null, null, null])
     itemKinds.push('section')
     for (const i of g.items) {
       itemRows.push(itemRow(i))

@@ -73,11 +73,16 @@ export async function fetchReconParties(supabase: SupabaseClient, user: Permissi
   return out
 }
 
-/** A book line's words: the entry's, then the line's — the loan's id read as who and which loan, and who it is with first when the words do not say. */
-export function bookLineText(entry: BookEntryRef & { description: string | null }, line: string | null, parties: ReadonlyMap<string, ReconParty>): string {
+/** A book line as its two columns read: the company (or person) it is with, and its words — the entry's, then the
+ *  line's, a loan's id read as the loan's tag since the name stands in its own column. */
+export function bookLineWords(
+  entry: BookEntryRef & { description: string | null },
+  line: string | null,
+  parties: ReadonlyMap<string, ReconParty>,
+): { party: string | null; description: string } {
   const text = `${entry.description ?? ''}${line ? ` · ${line}` : ''}`.trim()
   const party = entry.reference_id ? parties.get(entry.reference_id) : undefined
-  if (!party || !entry.reference_id) return text
-  const said = text.replaceAll(entry.reference_id, party.tag ? `${party.name} [${party.tag}]` : party.name)
-  return said.toLowerCase().includes(party.name.toLowerCase()) ? said : `${party.name} · ${said}`
+  if (!party || !entry.reference_id) return { party: null, description: text }
+  const tag = party.tag ? ` [${party.tag}]` : ''
+  return { party: party.name, description: text.replaceAll(` — ${entry.reference_id}`, tag).replaceAll(entry.reference_id, tag.trim() || party.name) }
 }

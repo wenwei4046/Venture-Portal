@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/paginate'
 import type { PermissionHolder } from '@/lib/permissions'
-import { bookLineText, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
+import { bookLineWords, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
 import { windowStart } from '@/lib/recon-report'
 import type { ReviewBookLine, ReviewMatchGroup, ReviewStatementLine } from '../[sessionId]/_components/ReconReview'
 
@@ -241,7 +241,7 @@ export async function readReconSession(supabase: SupabaseClient, user: Permissio
       id: l.id,
       date: l.journal_entries.transaction_date,
       entryNo: l.journal_entries.entry_no ?? '—',
-      description: bookLineText(l.journal_entries, l.description, parties),
+      ...bookLineWords(l.journal_entries, l.description, parties),
       amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
     }))
     .filter((l) => l.amount !== 0)
@@ -272,7 +272,7 @@ export async function readReconSession(supabase: SupabaseClient, user: Permissio
         id: l.id,
         date: l.journal_entries.transaction_date,
         entryNo: l.journal_entries.entry_no ?? '—',
-        description: bookLineText(l.journal_entries, l.description, extraParties),
+        ...bookLineWords(l.journal_entries, l.description, extraParties),
         amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
       })
     }

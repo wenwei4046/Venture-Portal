@@ -380,7 +380,7 @@ Read this before changing anything it covers, and again in every full scan of su
 - **No real Venture HLB statement was on hand that day** (they are never kept — read, then dropped): the first real upload is the check.
 
 
-**RECONCILIATION SAYS WHO A BOOK LINE IS WITH (2026-12-17 — the user, on five 30,000.00 lines of one day: "这里看了不是很明显" … "帮我把 loan 那一页改成显示公司名字"):** a book line's words go through `lib/recon-party.ts` — a loan repayment's loan id (entries before 2026-11-05 say it) reads *Carres [LO#1]*, and a payment, receipt or borrowing whose words do not name its party says it first (*The Cont · PV HV-PV-…*). The review page, the phone app, the report and its files read the same words.
+**RECONCILIATION SAYS WHO A BOOK LINE IS WITH (2026-12-17 — the user, on five 30,000.00 lines of one day: "这里看了不是很明显" … "帮我把 loan 那一页改成显示公司名字"):** a book line goes through `lib/recon-party.ts`: who it is with stands in its own **Name** column, its words in Description (the user, the same day: "名字在一排，description 在一排"). A loan repayment's loan id (entries before 2026-11-05 say it) reads as the loan's tag, *[LO#1]*. The review page (unmatched, matched, contra), the report and its Excel and PDF carry the column; a phone row, which has none, says *The Cont · PV HV-PV-…*.
 - The names are read for Treasury · View (`canAccessTreasury`); a reader of Reconciliation alone reads the words as posted.
 - Read only: no journal entry is changed, and auto-match reads the entries as posted.
 - A payroll voucher gains no name (PAYROLL BY DEPARTMENT).

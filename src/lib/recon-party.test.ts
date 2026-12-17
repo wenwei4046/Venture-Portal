@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { PermissionHolder } from './permissions'
-import { bookLineText, fetchReconParties } from './recon-party'
+import { bookLineWords, fetchReconParties } from './recon-party'
 
 // Bank Reconciliation names who a book line is with (2026-12-17).
 const LOAN = '23f17b58-d90d-4ad2-8a48-bd4e8dfd25e4'
@@ -44,27 +44,27 @@ describe('who a book line is with', () => {
   it('a loan repayment says who and which loan where it said the loan id', async () => {
     const e = ref('repayment', LOAN, `Loan principal repayment — ${LOAN}`)
     const parties = await fetchReconParties(fake().db, FINANCE, [e])
-    expect(bookLineText(e, 'Bank — principal received', parties)).toBe('Loan principal repayment — Carres [LO#1] · Bank — principal received')
+    expect(bookLineWords(e, 'Bank — principal received', parties)).toEqual({ party: 'Carres', description: 'Loan principal repayment [LO#1] · Bank — principal received' })
   })
 
-  it('a payment whose words do not say who was paid says it first; one that does stays as it is', async () => {
+  it('a payment’s payee stands apart from its words, whether or not they say it', async () => {
     const a = ref('payment_voucher', 'pv-cont', 'PV HV-PV-202611-0685: Partial - Loan Repayment')
     const b = ref('payment_voucher', 'pv-cont', 'Loan disbursement to THE CONT')
     const parties = await fetchReconParties(fake().db, FINANCE, [a, b])
-    expect(bookLineText(a, null, parties)).toBe('The Cont · PV HV-PV-202611-0685: Partial - Loan Repayment')
-    expect(bookLineText(b, null, parties)).toBe('Loan disbursement to THE CONT')
+    expect(bookLineWords(a, null, parties)).toEqual({ party: 'The Cont', description: 'PV HV-PV-202611-0685: Partial - Loan Repayment' })
+    expect(bookLineWords(b, null, parties)).toEqual({ party: 'The Cont', description: 'Loan disbursement to THE CONT' })
   })
 
   it('a payroll voucher never gains a person’s name, and a placeholder payee is no name', async () => {
     const parties = await fetchReconParties(fake().db, FINANCE, [ref('payment_voucher', 'pv-pay'), ref('payment_voucher', 'pv-dash')])
     expect(parties.size).toBe(0)
-    expect(bookLineText(ref('payment_voucher', 'pv-pay', 'Payroll net Nov 2026'), null, parties)).toBe('Payroll net Nov 2026')
+    expect(bookLineWords(ref('payment_voucher', 'pv-pay', 'Payroll net Nov 2026'), null, parties)).toEqual({ party: null, description: 'Payroll net Nov 2026' })
   })
 
   it('money borrowed says who lent it — a company or a director', async () => {
     const parties = await fetchReconParties(fake().db, FINANCE, [ref('fund_source', 'fs-co'), ref('fund_source', 'fs-dir')])
     expect(parties.get('fs-co')?.name).toBe('HOUZS Century')
-    expect(bookLineText(ref('fund_source', 'fs-dir', 'New fund source'), null, parties)).toBe('Lim Wei Siang · New fund source')
+    expect(bookLineWords(ref('fund_source', 'fs-dir', 'New fund source'), null, parties)).toEqual({ party: 'Lim Wei Siang', description: 'New fund source' })
   })
 
   it('asks for many vouchers a chunk at a time, each once', async () => {
@@ -82,6 +82,6 @@ describe('who a book line is with', () => {
   })
 
   it('an entry with no reference is as it was posted', () => {
-    expect(bookLineText({ reference_type: null, reference_id: null, description: 'Bank charge' }, 'fee', new Map())).toBe('Bank charge · fee')
+    expect(bookLineWords({ reference_type: null, reference_id: null, description: 'Bank charge' }, 'fee', new Map())).toEqual({ party: null, description: 'Bank charge · fee' })
   })
 })

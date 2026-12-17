@@ -32,6 +32,8 @@ export type ReportBookLine = {
   id: string
   date: string // YYYY-MM-DD
   entryNo: string
+  /** Who it is with (lib/recon-party); null when the entry does not say. */
+  party?: string | null
   description: string
   /** Signed on the bank GL: debit +, credit −. */
   amount: number
@@ -54,6 +56,8 @@ export type ReportStatementLine = {
 export type ReconReportItem = {
   date: string
   ref: string
+  /** A book line's company; a bank line has none. */
+  party?: string | null
   description: string
   amount: number
   ignored?: boolean
@@ -113,7 +117,7 @@ export function buildReconReport(args: {
   const outstanding = args.bookLines
     .filter(l => !l.contra && l.date <= monthEnd && l.amount !== 0)
     .filter(l => l.claimedByMonth === null || l.claimedByMonth > args.periodMonth)
-    .map(l => ({ date: l.date, ref: l.entryNo, description: l.description, amount: l.amount }))
+    .map(l => ({ date: l.date, ref: l.entryNo, ...(l.party ? { party: l.party } : {}), description: l.description, amount: l.amount }))
     .sort(byDateThenRef)
   const outstandingReceipts = outstanding.filter(i => i.amount > 0)
   const outstandingPayments = outstanding.filter(i => i.amount < 0)

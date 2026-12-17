@@ -18,6 +18,8 @@ export const dynamic = 'force-dynamic'
 
 function ItemsTable({ title, items }: { title: string; items: ReconReportItem[] }) {
   if (items.length === 0) return null
+  // The bank's own lines have no company of their own: the column stands where the books' lines are.
+  const named = items.some((i) => i.party)
   return (
     <section className="mb-10">
       <h2 className="font-serif text-xl text-ink mb-3">
@@ -29,6 +31,7 @@ function ItemsTable({ title, items }: { title: string; items: ReconReportItem[] 
             <tr>
               <th>Date</th>
               <th>Entry</th>
+              {named ? <th>Name</th> : null}
               <th>Description</th>
               <th className="num">Amount</th>
             </tr>
@@ -38,6 +41,7 @@ function ItemsTable({ title, items }: { title: string; items: ReconReportItem[] 
               <tr key={idx}>
                 <td className="font-mono text-[12px] text-graphite">{dayjs(i.date).format('DD MMM YYYY')}</td>
                 <td className="font-mono text-[12px] text-graphite">{i.ref || '—'}</td>
+                {named ? <td className="font-serif text-[14px] text-ink">{i.party ?? '—'}</td> : null}
                 <td className="font-serif text-[14px] text-ink">
                   {i.description || '—'}
                   {i.ignored ? (
