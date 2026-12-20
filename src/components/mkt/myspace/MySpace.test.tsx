@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { DEFAULT_LAYOUT, DEFAULT_THEME, KINDS, spaceFromRow, type PetStats, type Space } from '@/lib/marketing/space'
+import { DEFAULT_LAYOUT, DEFAULT_THEME, KINDS, spaceFromRow, withoutTaskTiles, type PetStats, type Space } from '@/lib/marketing/space'
 import { chatListFromRow } from '@/lib/marketing/chat'
-import type { PlateColumn } from '@/lib/marketing/my-space'
 
 // 2026-10-23 — ⑦-1: My Space's own side (`My Space Bento.dc.html`): the board laid out by its owner (Edit layout — the
 // drawer, a tile added or taken off, dragged by its face, moved by the arrow keys), the look, the cover, the avatar,
@@ -22,11 +21,10 @@ vi.mock('@/components/hrv/toast', () => ({ flash }))
 
 import MySpace, { type MySpaceProps } from './MySpace'
 
-const column = (key: PlateColumn['key'], title: string, emoji: string): PlateColumn => ({ key, title, emoji, cards: [], anyRed: false })
 const props = (over: Partial<MySpaceProps> = {}): MySpaceProps => ({
   name: 'Mei Ling', role: 'Videographer', letter: 'M', avatarBg: 'var(--mk-team-content-bg)', greeting: 'Good morning', first: 'Mei',
   plateLine: 'your plate is clear',
-  columns: [column('turn', 'My turn', '👉'), column('delegated', 'Delegated by me', '📤'), column('waiting', 'Waiting on others', '⏳')],
+  tasks: { mine: [], assigned: [], pending: [] },
   week: [], plans: [], plate: { count: 0, red: 0, fresh: false }, hasPet: false, canEdit: true, space: spaceFromRow(null), petStats: null,
   viewer: 'viewer-1', lobby: [], me: null, chat: chatListFromRow(null), chatWith: null, chatTasks: [], ...over,
 })
@@ -51,10 +49,12 @@ describe('My Space as its owner left it', () => {
   it('before the first save: the board as the page stood, the look its keys — each tile 12 px within its place', () => {
     render(<MySpace {...props()} />)
     expect([root()?.dataset.bg, root()?.dataset.accent, root()?.dataset.corners]).toEqual(['linen', 'orange', 'soft'])
-    expect(['room', 'turn', 'waiting', 'delegated', 'week'].map(id => !!tile(id))).toEqual([true, true, true, true, true])
-    const turn = tile('turn') as HTMLElement
-    expect([turn.style.left, turn.style.top, turn.style.width, turn.style.height]).toEqual(['50.000%', '0px', 'calc(25.000% - 12px)', '352px'])
-    expect(tile('week')?.style.top).toBe('546px')
+    expect(['room', 'turn', 'waiting', 'delegated', 'week'].map(id => !!tile(id))).toEqual([true, false, false, false, true])
+    expect(screen.getByRole('region', { name: 'Tasks' })).toBeTruthy()
+    // The trophies and This week moved up into My turn's room beside the room.
+    const trophies = tile('trophies') as HTMLElement
+    expect([trophies.style.left, trophies.style.top, trophies.style.width, trophies.style.height]).toEqual(['50.000%', '0px', 'calc(25.000% - 12px)', '170px'])
+    expect(tile('week')?.style.top).toBe('182px')
     expect(screen.getByText(/Good morning, Mei/)).toBeTruthy()
     expect(screen.queryByRole('complementary', { name: 'Edit layout' })).toBeNull()
   })
@@ -105,11 +105,9 @@ describe('Edit layout', () => {
     expect(sent.tilesKnown).toEqual([...KINDS].sort())
   })
 
-  it('✕ takes a tile off; My turn and Waiting stay (🔒)', async () => {
+  it('✕ takes a tile off; the task tiles stay in what is saved (the database asks for them)', async () => {
     render(<MySpace {...props()} />)
     open()
-    expect(screen.getAllByRole('img', { name: 'Always on your space' })).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Remove My turn' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Remove This week' }))
     expect(tile('week')).toBeNull()
     await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalled(), { timeout: 2000 })
@@ -120,27 +118,27 @@ describe('Edit layout', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1000, height: 500, top: 0, left: 0, right: 1000, bottom: 500, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
     render(<MySpace {...props()} />)
     open()
-    const face = screen.getByRole('button', { name: /^My turn: move/ })
+    const face = screen.getByRole('button', { name: /^Trophies: move/ })
     fireEvent.pointerDown(face, { button: 0, clientX: 100, clientY: 100 })
-    expect(tile('turn')?.style.zIndex).toBe('500')
+    expect(tile('trophies')?.style.zIndex).toBe('500')
     act(() => { window.dispatchEvent(new MouseEvent('pointermove', { clientX: 200, clientY: 140 })) })
     act(() => { window.dispatchEvent(new MouseEvent('pointerup', {})) })
-    expect([tile('turn')?.style.left, tile('turn')?.style.top]).toEqual(['60.000%', '40px'])
+    expect([tile('trophies')?.style.left, tile('trophies')?.style.top]).toEqual(['60.000%', '40px'])
     await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalled(), { timeout: 2000 })
     const sent = actions.saveMktSpace.mock.calls[0][0].layout
-    expect(sent.at(-1)).toEqual({ id: 'turn', x: 0.6, y: 40, w: 0.25, h: 364 })
-    expect(sent.map((t: { id: string }) => t.id)).toEqual(['room', 'pet', 'chat', 'waiting', 'delegated', 'trophies', 'lobby', 'week', 'turn'])
+    expect(sent.at(-1)).toEqual({ id: 'trophies', x: 0.6, y: 40, w: 0.25, h: 182 })
+    expect(sent.map((t: { id: string }) => t.id)).toEqual(['room', 'turn', 'pet', 'chat', 'waiting', 'delegated', 'lobby', 'week', 'trophies'])
   })
 
   it('the arrow keys move a tile; with Shift they size it', async () => {
     render(<MySpace {...props()} />)
     open()
-    const face = screen.getByRole('button', { name: /^Delegated: move/ })
+    const face = screen.getByRole('button', { name: /^This week: move/ })
     fireEvent.keyDown(face, { key: 'ArrowLeft' })
     fireEvent.keyDown(face, { key: 'ArrowDown', shiftKey: true })
     await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalled(), { timeout: 2000 })
-    const delegated = actions.saveMktSpace.mock.calls[0][0].layout.find((t: { id: string }) => t.id === 'delegated')
-    expect(delegated).toEqual({ id: 'delegated', x: 0.24, y: 364, w: 0.25, h: 194 })
+    const week = actions.saveMktSpace.mock.calls[0][0].layout.find((t: { id: string }) => t.id === 'week')
+    expect(week).toEqual({ id: 'week', x: 0.49, y: 182, w: 0.25, h: 194 })
   })
 
   it('the look — background, accent, corners — saved as keys at once; Reset puts back the board and the look', async () => {
@@ -154,7 +152,7 @@ describe('Edit layout', () => {
     await waitFor(() => expect(actions.saveMktSpace).toHaveBeenLastCalledWith({ theme: { bg: 'mint', accent: 'blue', corners: 'round' } }))
     expect([root()?.dataset.accent, root()?.dataset.corners]).toEqual(['blue', 'round'])
     fireEvent.click(within(drawer).getByRole('button', { name: 'Reset layout and theme' }))
-    await waitFor(() => expect(actions.saveMktSpace).toHaveBeenLastCalledWith({ layout: DEFAULT_LAYOUT, theme: DEFAULT_THEME, tilesKnown: [...KINDS].sort() }))
+    await waitFor(() => expect(actions.saveMktSpace).toHaveBeenLastCalledWith({ layout: withoutTaskTiles(DEFAULT_LAYOUT), theme: DEFAULT_THEME, tilesKnown: [...KINDS].sort() }))
     expect(root()?.dataset.bg).toBe('linen')
     fireEvent.click(within(drawer).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('complementary', { name: 'Edit layout' })).toBeNull()

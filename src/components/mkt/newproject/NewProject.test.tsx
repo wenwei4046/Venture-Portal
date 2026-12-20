@@ -28,6 +28,9 @@ const products = [
 const open = (p: ProductPick[] | null, add: { canAddSub?: boolean; addFirst?: boolean } = {}) =>
   render(<NewProject today="2026-10-24" me={null} subs={subs} people={[]} approvers={[]} holidays={[]} firstSub={null} products={p} {...add} />)
 
+const pick = (label: string, value: string) => fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } })
+const chosen = (label: string) => (screen.getByRole('combobox', { name: label }) as HTMLSelectElement).value
+
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(router)]) f.mockReset()
   // A draft kept as it is typed (mig 20261025211000): the first save makes d1, each after it counts on.
@@ -38,24 +41,21 @@ beforeEach(() => {
 })
 
 describe('New Project’s product projects', () => {
-  it('are the manager’s: for anyone else the card stays off', () => {
+  it('are the manager’s: not offered to anyone else — a quick task unless picked', () => {
     open(null)
-    const card = screen.getByRole('radio', { name: /Product project/ })
-    expect(card.getAttribute('aria-disabled')).toBe('true')
-    expect(screen.getByText('Manager only')).toBeTruthy()
-    fireEvent.click(card)
-    expect(card.getAttribute('aria-checked')).toBe('false')
+    expect(screen.queryByRole('option', { name: /Product project/ })).toBeNull()
+    expect(chosen('Kind')).toBe('task')
   })
 
   it('the manager picks who it is for and a product on sale, and its intake minutes open', async () => {
     open(products)
-    fireEvent.click(screen.getByRole('radio', { name: /Product project/ }))
+    pick('Kind', 'product')
     expect(screen.getByRole('radio', { name: /Social Media Package A/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText('Recurring monthly')).toBeTruthy()
     expect(screen.getByText('7 intake fields · 3 actions')).toBeTruthy()
     expect(screen.getByText('Carres · Social Media Package A · RM 3,000.00 a month · Kickoff minutes')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('radio', { name: /Mattress Villa/ }))
+    pick('Subsidiary', 'sub-mvs')
     fireEvent.click(screen.getByRole('radio', { name: /Brand refresh/ }))
     expect(screen.getByText('Mattress Villa · Brand refresh · RM 8,000.00 · Brief minutes')).toBeTruthy()
 
@@ -71,7 +71,7 @@ describe('New Project’s product projects', () => {
 
   it('says why when it cannot start one', async () => {
     open(products)
-    fireEvent.click(screen.getByRole('radio', { name: /Product project/ }))
+    pick('Kind', 'product')
     actions.startMktProduct.mockResolvedValue({ ok: false, reason: 'That product is not on sale today.' })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open meeting minutes →' }))
@@ -83,7 +83,7 @@ describe('New Project’s product projects', () => {
   // ②b-2b — the user's answer 43: the amount is typed when the project is made (a quote), the list price offered.
   it('its amount: the list price offered, the quote typed sent instead — none, nothing starts', async () => {
     open([...products, { ...products[1], id: 'pr-c', name: 'Event day', price: null }])
-    fireEvent.click(screen.getByRole('radio', { name: /Product project/ }))
+    pick('Kind', 'product')
     fireEvent.click(screen.getByRole('radio', { name: /Brand refresh/ }))
     const amount = screen.getByRole('textbox', { name: 'Amount' }) as HTMLInputElement
     expect(amount.value).toBe('8000')
@@ -109,7 +109,7 @@ describe('New Project’s product projects', () => {
 
   it('with nothing on sale, points to the Product Builder', () => {
     open([])
-    fireEvent.click(screen.getByRole('radio', { name: /Product project/ }))
+    pick('Kind', 'product')
     expect(screen.getByText('No products on sale')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Product Builder →' }).getAttribute('href')).toBe('/marketing/products')
     expect(screen.getByRole('button', { name: 'Open meeting minutes →' })).toHaveProperty('disabled', true)
@@ -134,9 +134,8 @@ describe('New Project’s + Add subsidiary', () => {
     await act(async () => {
       fireEvent.click(save)
     })
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Acme Furniture/ }).getAttribute('aria-checked')).toBe('true'))
+    await waitFor(() => expect(chosen('Subsidiary')).toBe('sub-acme'))
     expect(actions.addMktClient).toHaveBeenCalledWith('Acme Furniture', 'Mr Tan', null)
-    expect(screen.getByText('PIC · Mr Tan')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Company or client name' })).toBeNull()
   })
 
@@ -159,7 +158,7 @@ describe('New Project’s + Add subsidiary', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add & select' }))
     })
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Red Truck/ }).getAttribute('aria-checked')).toBe('true'))
+    await waitFor(() => expect(chosen('Subsidiary')).toBe('sub-rt'))
     expect(actions.addMktClient).toHaveBeenCalledWith('Red Truck', '', { name: 'Red Truck Sdn Bhd', address: null, phone: '+60 3-8888 1234', email: 'accounts@redtruck.my' })
   })
 
@@ -185,18 +184,12 @@ describe('New Project opened from another project', () => {
   const openFrom = (p: ProductPick[] | null) =>
     render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[MEI]} approvers={[]} holidays={[]} firstSub="sub-car" products={p} from={FROM} />)
   // One stage, Mei's: the starter's other two taken off.
-  const oneStage = () => {
-    for (const name of [/Publish/, /Redesign/]) {
-      fireEvent.click(screen.getAllByRole('button', { name }).find(b => b.getAttribute('tabindex') === '0')!)
-      fireEvent.click(screen.getByRole('button', { name: 'Remove stage' }))
-    }
-  }
 
   it('says which — its Track ID a link to it — and a product project started keeps it', async () => {
     openFrom(products)
     expect(screen.getByRole('link', { name: 'TSK-CAR-2610-004' }).getAttribute('href')).toBe('/marketing/projects/TSK-CAR-2610-004')
     expect(screen.getByText('Banner for the fair')).toBeTruthy()
-    fireEvent.click(screen.getByRole('radio', { name: /Product project/ }))
+    pick('Kind', 'product')
     actions.startMktProduct.mockResolvedValue({ ok: true, id: 'p9', track: 'MKT-CAR-2610-001' })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open meeting minutes →' }))
@@ -207,8 +200,7 @@ describe('New Project opened from another project', () => {
 
   it('a quick task keeps it too — and once × takes it off, it is opened from nowhere', async () => {
     openFrom(null)
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Resize for Instagram' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Resize for Instagram' } })
     actions.createMktTask.mockResolvedValue({ ok: true, id: 't9', track: 'TSK-CAR-2610-009', open: 't9' })
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Create task & open →' }))
@@ -234,20 +226,14 @@ describe('New Project kept as a draft', () => {
     draft?: { id: string; rev: number; data: unknown; at: string } | null }
   const openNew = (extra: Extra = {}) =>
     render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[MEI]} approvers={[]} holidays={[]} firstSub="sub-car" products={null} {...extra} />)
-  const titleBox = () => screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/) as HTMLInputElement
+  const titleBox = () => screen.getByRole('textbox', { name: 'Task title' }) as HTMLInputElement
   const LATER = { timeout: 3000 }
   // One stage, Mei's: the starter's other two taken off.
-  const oneStage = () => {
-    for (const name of [/Publish/, /Redesign/]) {
-      fireEvent.click(screen.getAllByRole('button', { name }).find(b => b.getAttribute('tabindex') === '0')!)
-      fireEvent.click(screen.getByRole('button', { name: 'Remove stage' }))
-    }
-  }
 
   it('nothing typed, nothing kept: picking who it is for or what is being started is no draft', async () => {
     openNew()
-    fireEvent.click(screen.getByRole('radio', { name: /Mattress Villa/ }))
-    fireEvent.click(screen.getByRole('radio', { name: /Recurring task/ }))
+    pick('Subsidiary', 'sub-mvs')
+    pick('Kind', 'recurring')
     await new Promise(r => setTimeout(r, 900))
     expect(actions.saveMktDraft).not.toHaveBeenCalled()
     expect(screen.queryByText(/Draft saved/)).toBeNull()
@@ -263,7 +249,7 @@ describe('New Project kept as a draft', () => {
     expect(await screen.findByText('Draft saved · 25 Oct 13:07')).toBeTruthy()
     expect(window.location.search).toBe('?draft=d1')
 
-    fireEvent.click(screen.getByRole('radio', { name: /Mattress Villa/ }))
+    pick('Subsidiary', 'sub-mvs')
     await waitFor(() => expect(actions.saveMktDraft).toHaveBeenCalledTimes(2), LATER)
     expect(actions.saveMktDraft.mock.calls[1].slice(0, 2)).toEqual(['d1', 1])
     expect(actions.saveMktDraft.mock.calls[1][2]).toMatchObject({ sub: 'sub-mvs', title: 'Raya banner' })
@@ -271,7 +257,6 @@ describe('New Project kept as a draft', () => {
 
   it('made into its task, the draft goes with it — a save asked meanwhile is not sent', async () => {
     openNew()
-    oneStage()
     fireEvent.change(titleBox(), { target: { value: 'Raya banner' } })
     await waitFor(() => expect(actions.saveMktDraft).toHaveBeenCalledTimes(1), LATER)
     fireEvent.change(titleBox(), { target: { value: 'Raya banner v2' } })
@@ -287,7 +272,6 @@ describe('New Project kept as a draft', () => {
 
   it('not made: what is typed is kept again', async () => {
     openNew()
-    oneStage()
     fireEvent.change(titleBox(), { target: { value: 'Raya banner' } })
     actions.createMktTask.mockResolvedValue({ ok: false, reason: 'Pick who the task is for.' })
     await act(async () => {
@@ -301,8 +285,8 @@ describe('New Project kept as a draft', () => {
   it('a draft opened puts its form back, and saves on its own count', async () => {
     openNew({ draft: { id: 'd9', rev: 3, at: '2026-10-25T04:00:00Z', data: { v: 1, mode: 'recurring', sub: 'sub-mvs', title: 'Weekly reel', brief: 'Every Monday' } } })
     expect(titleBox().value).toBe('Weekly reel')
-    expect(screen.getByRole('radio', { name: /Recurring task/ }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: /Mattress Villa/ }).getAttribute('aria-checked')).toBe('true')
+    expect(chosen('Kind')).toBe('recurring')
+    expect(chosen('Subsidiary')).toBe('sub-mvs')
     expect(screen.getByText('Draft saved · 25 Oct 12:00')).toBeTruthy()
     fireEvent.change(titleBox(), { target: { value: 'Weekly reel 2' } })
     await waitFor(() => expect(actions.saveMktDraft).toHaveBeenCalledTimes(1), LATER)
@@ -311,8 +295,8 @@ describe('New Project kept as a draft', () => {
 
   it('a product project’s draft, for somebody who may not start one, opens as a quick task — a subsidiary gone, the first', () => {
     openNew({ draft: { id: 'd9', rev: 1, at: '', data: { v: 1, mode: 'product', sub: 'gone', title: 'x' } } })
-    expect(screen.getByRole('radio', { name: /Quick task/ }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole('radio', { name: /Carres/ }).getAttribute('aria-checked')).toBe('true')
+    expect(chosen('Kind')).toBe('task')
+    expect(chosen('Subsidiary')).toBe('sub-car')
   })
 
   it('another window saved it since: not kept, Reload — and nothing more is sent', async () => {
@@ -396,36 +380,25 @@ describe('New Project’s meeting minutes', () => {
       { key: 'g', name: 'Points', type: 'Long text' as const, req: true, pic: false, lock: false },
     ] },
   ]
-  const openNew = (minutesPicks = PICKS, p: ProductPick[] | null = null) =>
+  const openNew = (minutesPicks = PICKS, p: ProductPick[] | null = null, withMinutes = false) =>
     render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[MEI]} approvers={[]} holidays={[]} firstSub="sub-car" products={p}
-      minutesPicks={minutesPicks} team={TEAM} />)
-  const oneStage = () => {
-    for (const name of [/Publish/, /Redesign/]) {
-      fireEvent.click(screen.getAllByRole('button', { name }).find(b => b.getAttribute('tabindex') === '0')!)
-      fireEvent.click(screen.getByRole('button', { name: 'Remove stage' }))
-    }
-  }
+      minutesPicks={minutesPicks} team={TEAM} withMinutes={withMinutes} />)
   const create = () => screen.getByRole('button', { name: 'Create task & open →' })
 
-  it('Use meeting minutes: the first template picked, its fields to fill in, the attendees starting as whoever starts it', () => {
-    openNew()
-    expect(screen.queryByRole('radiogroup', { name: 'Meeting minutes' })).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+  it('Opened from Meeting Minutes: the first template picked, its fields to fill in, the attendees starting as whoever starts it', () => {
+    openNew(PICKS, null, true)
     expect(screen.getByRole('radio', { name: /Kickoff/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText('v2 · 4 fields')).toBeTruthy()
     const box = screen.getByLabelText('Kickoff minutes')
     expect(box.textContent).toContain('Agenda')
     expect(box.textContent).toContain('TSK-CAR-… · This task')
     expect(screen.getByRole('button', { name: 'Remove Mei' })).toBeTruthy()
-    expect(screen.queryByPlaceholderText(/What to change, where/)).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Task Detail' })).toBeNull()
   })
 
   it('made only once its required fields are filled in — the minutes sent, nothing written beside them', async () => {
-    openNew()
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Raya push' } })
-    fireEvent.change(screen.getByPlaceholderText(/What to change, where/), { target: { value: 'Written first' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew(PICKS, null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Raya push' } })
     expect(screen.getByText('Agenda is empty')).toBeTruthy()
     expect(create()).toHaveProperty('disabled', true)
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda' }), { target: { value: 'Raya visuals' } })
@@ -443,11 +416,9 @@ describe('New Project’s meeting minutes', () => {
     })
   })
 
-  it('another template picked: its own fields — what the first held never sent; back to Write it here, no minutes', async () => {
-    openNew()
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+  it('another template picked: its own fields — what the first held never sent', async () => {
+    openNew(PICKS, null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda' }), { target: { value: 'Old' } })
     fireEvent.click(screen.getByRole('radio', { name: /Quick brief/ }))
     expect(screen.getByText('Points is empty')).toBeTruthy()
@@ -463,10 +434,8 @@ describe('New Project’s meeting minutes', () => {
   // ②a-4 — the PIC approving the minutes (the user's answers 52, 53): chosen on New Project, the work waiting for them.
   const INTAKE = { ...PICKS[1], id: 't3', name: 'Client intake', rules: { ...PICKS[1].rules, pic: true } }
   it('a template whose rule asks the PIC: on, the subsidiary’s PIC named — their WhatsApp asked, then sent with the minutes', async () => {
-    openNew([...PICKS, INTAKE])
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew([...PICKS, INTAKE], null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     expect(screen.getByRole('switch', { name: 'PIC approves these minutes' }).getAttribute('aria-checked')).toBe('false')
     fireEvent.click(screen.getByRole('radio', { name: /Client intake/ }))
     expect(screen.getByRole('switch', { name: 'PIC approves these minutes' }).getAttribute('aria-checked')).toBe('true')
@@ -484,10 +453,8 @@ describe('New Project’s meeting minutes', () => {
   })
 
   it('turned off: nobody approves them — the work starts at once; turned on by hand for any template', () => {
-    openNew([...PICKS, INTAKE])
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew([...PICKS, INTAKE], null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     fireEvent.click(screen.getByRole('radio', { name: /Client intake/ }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Points' }), { target: { value: 'New price' } })
     fireEvent.click(screen.getByRole('switch', { name: 'PIC approves these minutes' }))
@@ -501,18 +468,16 @@ describe('New Project’s meeting minutes', () => {
   })
 
   it('another subsidiary: its PIC instead — unless typed by hand; a second PIC named asks their WhatsApp too', () => {
-    openNew([...PICKS, INTAKE])
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew([...PICKS, INTAKE], null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     fireEvent.click(screen.getByRole('radio', { name: /Client intake/ }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Points' }), { target: { value: 'New price' } })
-    fireEvent.click(screen.getByRole('radio', { name: /Mattress Villa/ }))
+    pick('Subsidiary', 'sub-mvs')
     expect((screen.getByRole('textbox', { name: /PIC name/ }) as HTMLInputElement).value).toBe('')
     expect(screen.getByText('Name the PIC')).toBeTruthy()
     fireEvent.change(screen.getByRole('textbox', { name: /PIC name/ }), { target: { value: 'Mr Lim' } })
     fireEvent.change(screen.getByRole('textbox', { name: /PIC WhatsApp/ }), { target: { value: '012-345 6789' } })
-    fireEvent.click(screen.getByRole('radio', { name: /Carres/ }))
+    pick('Subsidiary', 'sub-car')
     expect((screen.getByRole('textbox', { name: /PIC name/ }) as HTMLInputElement).value).toBe('Mr Lim')
     fireEvent.click(screen.getByRole('button', { name: '+ Second PIC' }))
     fireEvent.change(screen.getByRole('textbox', { name: /^Second PIC(?! WhatsApp)/ }), { target: { value: 'Hana' } })
@@ -522,16 +487,17 @@ describe('New Project’s meeting minutes', () => {
   // ②a-5 — a stage the PIC approves (the user's answer 52): 🔗 PIC via link in the builder, the PIC named once.
   const levelOne = () => screen.getAllByRole('button', { name: /No approval|PIC via link/ }).find(b => b.getAttribute('aria-expanded') !== null)!
   const picLevel = () => {
+    // Past the name and the assignee, to the approval.
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     fireEvent.click(levelOne())
     fireEvent.click(screen.getByRole('button', { name: /PIC via link/ }))
   }
   it('🔗 PIC via link on a stage: the subsidiary’s PIC named under the stages — their WhatsApp asked — sent as the task’s PIC', async () => {
     openNew()
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.change(screen.getByPlaceholderText(/What to change, where/), { target: { value: 'New price' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task Detail' }), { target: { value: 'New price' } })
     expect(screen.queryByLabelText('PIC')).toBeNull()
-    expect(screen.getByText('0×')).toBeTruthy()
+    expect(screen.queryByText('0×')).toBeNull()
     picLevel()
     expect(levelOne().textContent).toContain('Kelvin (PIC)')
     expect(screen.getByText('1×')).toBeTruthy()
@@ -552,10 +518,8 @@ describe('New Project’s meeting minutes', () => {
   })
 
   it('two PICs: either one’s approval or both — and the minutes theirs too, the PICs under them, named once', async () => {
-    openNew([...PICKS, INTAKE])
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.change(screen.getByPlaceholderText(/What to change, where/), { target: { value: 'New price' } })
+    openNew([...PICKS, INTAKE], null, true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     picLevel()
     expect(screen.queryByRole('button', { name: /make it both/ })).toBeNull()
     fireEvent.change(screen.getByRole('textbox', { name: /PIC WhatsApp/ }), { target: { value: '012-345 6789' } })
@@ -567,7 +531,6 @@ describe('New Project’s meeting minutes', () => {
     expect(screen.getByRole('button', { name: 'Both PICs approve — make it either' }).getAttribute('aria-pressed')).toBe('true')
     expect(levelOne().textContent).toContain('Kelvin and Hana (PIC)')
     // Their minutes too: the PICs move under them, as typed — the stages' box goes.
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
     fireEvent.click(screen.getByRole('radio', { name: /Client intake/ }))
     expect(screen.queryByLabelText('PIC')).toBeNull()
     expect((screen.getByRole('textbox', { name: /^Second PIC(?! WhatsApp)/ }) as HTMLInputElement).value).toBe('Hana')
@@ -581,13 +544,11 @@ describe('New Project’s meeting minutes', () => {
     expect([sent.pic, sent.minutes.pic, sent.stages[0].appr]).toEqual([null, { name: 'Kelvin', whatsapp: '012-345 6789', name2: 'Hana', whatsapp2: '013-999 8888' }, ['pic:all']])
   })
 
-  it('back to Write it here: what is written is sent, no minutes', async () => {
+  it('written here: no minutes offered — what is written is sent', async () => {
     openNew()
-    oneStage()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
-    fireEvent.click(screen.getByRole('radio', { name: 'Write it here' }))
-    fireEvent.change(screen.getByPlaceholderText(/What to change, where/), { target: { value: 'New price' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
+    expect(screen.queryByRole('radiogroup', { name: 'Meeting minutes' })).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task Detail' }), { target: { value: 'New price' } })
     actions.createMktTask.mockResolvedValue({ ok: true, id: 't9', track: 'TSK-CAR-2610-009', open: 't9' })
     await act(async () => {
       fireEvent.click(create())
@@ -597,22 +558,19 @@ describe('New Project’s meeting minutes', () => {
   })
 
   it('none published: said — the manager pointed to the Minutes Builder — and nothing is made', () => {
-    openNew([])
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew([], null, true)
     expect(screen.getByText('No meeting minutes published')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Minutes Builder →' })).toBeNull()
     expect(screen.getByText('Add a task title')).toBeTruthy()
-    fireEvent.change(screen.getByPlaceholderText(/e\.g\. Amend 11\.11 ad/), { target: { value: 'Banner' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
     expect(screen.getByText('Pick the meeting minutes')).toBeTruthy()
     cleanup()
-    openNew([], [])
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew([], [], true)
     expect(screen.getByRole('link', { name: 'Minutes Builder →' }).getAttribute('href')).toBe('/marketing/minutes')
   })
 
   it('kept in the draft as typed — picking a template alone keeps nothing', async () => {
-    openNew()
-    fireEvent.click(screen.getByRole('radio', { name: 'Use meeting minutes' }))
+    openNew(PICKS, null, true)
     await new Promise(r => setTimeout(r, 900))
     expect(actions.saveMktDraft).not.toHaveBeenCalled()
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda' }), { target: { value: 'Raya visuals' } })
@@ -627,5 +585,88 @@ describe('New Project’s meeting minutes', () => {
     expect(screen.getByRole('radio', { name: /Quick brief/ }).getAttribute('aria-checked')).toBe('true')
     expect((screen.getByRole('textbox', { name: 'Points' }) as HTMLTextAreaElement).value).toBe('Kept')
     expect(screen.getByRole('button', { name: 'Remove Ali' })).toBeTruthy()
+  })
+})
+
+describe('a stage’s settings, one at a time (2026-12-20)', () => {
+  it('one stage to begin with; Next through its five settings; those behind a line each, clicked to change', () => {
+    render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[{ id: 's1', first: 'Mei', hint: '', group: 'SOCIAL MEDIA SPECIALIST' }]} approvers={[]} holidays={[]} firstSub="sub-car" products={null} />)
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.queryByText('Amend')).toBeNull()
+    expect(screen.getByText('Setting · 1/5')).toBeTruthy()
+    expect(screen.queryByText('Assignee')).toBeNull()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: '' } })
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Draft' } })
+    next()
+    expect(screen.getByRole('button', { name: 'Name Draft' })).toBeTruthy()
+    expect(screen.getByText('Assignee')).toBeTruthy()
+    next()
+    expect(screen.getByText('Level 1')).toBeTruthy()
+    next()
+    expect(screen.getByLabelText('Due')).toBeTruthy()
+    next()
+    expect(screen.getByRole('textbox', { name: 'New field' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.getByRole('button', { name: /Fills in/ }).textContent).toContain('Canva template link, Draft notes')
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
+    // One changed later: its own Done, straight back to the lines.
+    fireEvent.click(screen.getByRole('button', { name: 'Name Draft' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull()
+  })
+
+  it('a stage added starts at its name, and waits for its person; the first keeps where it stood', () => {
+    render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[{ id: 's1', first: 'Mei', hint: '', group: 'SOCIAL MEDIA SPECIALIST' }]} approvers={[]} holidays={[]} firstSub="sub-car" products={null} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Add stage' }))
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('New stage')
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getAllByRole('button', { name: /First draft/ })[0])
+    expect(screen.getByText('Setting · 2/5')).toBeTruthy()
+  })
+
+  const one = () => render(<NewProject today="2026-10-24" me="s1" subs={subs} people={[{ id: 's1', first: 'Mei', hint: '', group: 'SOCIAL MEDIA SPECIALIST' }]} approvers={[]}
+    holidays={[]} firstSub="sub-car" products={null} lists={{ Locations: ['LRT'] }} />)
+
+  it('a field typed: Add puts it in, and Done keeps one typed and not added', () => {
+    one()
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    const box = () => screen.getByRole('textbox', { name: 'New field' })
+    expect(screen.getByRole('button', { name: 'Add field' })).toHaveProperty('disabled', true)
+    fireEvent.change(box(), { target: { value: 'Size' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }))
+    expect(screen.getByDisplayValue('Size')).toBeTruthy()
+    expect((box() as HTMLInputElement).value).toBe('')
+    fireEvent.change(box(), { target: { value: 'Colour' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.getByRole('button', { name: /Fills in/ }).textContent).toContain('Draft notes, Size, Colour')
+  })
+
+  it('Canvas template opens: each stage’s fields with their settings, sent with the task', async () => {
+    one()
+    fireEvent.click(screen.getByRole('button', { name: 'Canvas template' }))
+    expect(screen.getByRole('region', { name: 'First draft' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings of Draft notes' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Required' }))
+    expect(screen.queryByRole('switch', { name: 'Visible to PIC' })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Field type' }), { target: { value: 'Select' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'New field' }), { target: { value: 'Size' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add field' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task title' }), { target: { value: 'Banner' } })
+    const create = screen.getByRole('button', { name: 'Create task & open →' })
+    expect(create).toHaveProperty('disabled', true) // a choice has no options yet
+    fireEvent.change(screen.getByRole('textbox', { name: 'New option' }), { target: { value: 'A4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add option' }))
+    expect(create).toHaveProperty('disabled', false)
+    actions.createMktTask.mockResolvedValue({ ok: true, id: 't9', track: 'TSK-CAR-2610-009', open: 't9' })
+    await act(async () => {
+      fireEvent.click(create)
+    })
+    await waitFor(() => expect(actions.createMktTask).toHaveBeenCalledTimes(1))
+    expect(actions.createMktTask.mock.calls[0][0].stages[0].form).toEqual([
+      { label: 'Canva template link', type: 'Text' }, { label: 'Draft notes', type: 'Text', req: false }, { label: 'Size', type: 'Select', opts: ['A4'] },
+    ])
   })
 })

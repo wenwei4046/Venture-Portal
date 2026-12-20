@@ -1,0 +1,2 @@
+/* All Task (2026-12-20): My Space's task table as a page of its own. */
+.mine { display: flex; align-items: center; gap: 7px; font-size: .86em; color: rgb(var(--mk-text-2)); white-space: nowrap; cursor: pointer; }

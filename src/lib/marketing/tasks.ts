@@ -4,6 +4,7 @@
 // the needs are reckoned exactly as the database reckons them (mkt_stage_dates, mkt_stage_missing). Pure.
 
 import { approverNow, longDay, runsStages, waitsNow, type MktBoard, type MktGroup, type MktPerson } from './board'
+import { blockOf, type NoteBlock } from './blocks'
 import { flowDates, PIC_ID } from './flow'
 import { groupOf, isManagerTitle, type MktTone } from './groups'
 
@@ -49,6 +50,8 @@ export interface FormField {
   section?: string
   /** …that section's title (since 2a). */
   sectionTitle?: string
+  /** A note that is a block of its canvas's page (blocks.ts). */
+  block?: NoteBlock
 }
 
 /** A table's column. */
@@ -91,6 +94,10 @@ export function calOf(v: unknown): FieldCal | null {
   const kind = CAL_KINDS.find(c => c.key === v.kind)?.key
   return kind ? { kind, pic: v.pic === true } : null
 }
+
+/** A kind answered by picking from options; the options a field may hold of its own. */
+export const isChoiceType = (t: FieldType) => t === 'Select' || t === 'Multi-select'
+export const MAX_FIELD_OPTIONS = 30
 
 export interface WorkLink {
   url: string
@@ -162,6 +169,15 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
  * flowDates = mkt_stage_dates). `_holidays` is no longer read; kept so every caller stays as it is. */
 export function stageDates(base: string, slas: readonly number[], _holidays?: ReadonlySet<string>): { idx: number; startsOn: string; dueOn: string }[] {
   return flowDates(base, slas)
+}
+
+/** The working days stage `i` needs to be due on `day` (its last day picked — 2026-12-20): 1–30, the next working day when
+ * the one picked is none. */
+export function slaFor(base: string, slas: readonly number[], i: number, day: string): number {
+  for (let n = 1; n < MAX_SLA; n++) {
+    if (stageDates(base, [...slas.slice(0, i), n])[i].dueOn >= day) return n
+  }
+  return MAX_SLA
 }
 
 /** What a stage still needs before it is handed on: each field not filled in (a box not ticked) — a note and a table
@@ -236,6 +252,8 @@ export function formFromRow(v: unknown): FormField[] {
     if ((type === 'Select' || type === 'Multi-select') && typeof f.list === 'string' && f.list) extras.list = f.list
     if (typeof f.section === 'string' && f.section) extras.section = f.section
     if (typeof f.sectionTitle === 'string' && f.sectionTitle) extras.sectionTitle = f.sectionTitle
+    const block = type === 'Note' && isObj(f.block) ? blockOf(f.block.kind) : null
+    if (block && isObj(f.block)) extras.block = { kind: block, text: typeof f.block.text === 'string' ? f.block.text : '', body: typeof f.block.body === 'string' ? f.block.body : '' }
     return [{ label, type, ...(type === 'Table' ? { cols: cols ?? [], ...(rows.length ? { rows } : {}) } : {}), ...extras }]
   })
 }
@@ -272,17 +290,12 @@ let seq = 0
 /** A fresh key for a stage on the form. */
 export const stageKey = () => `s${Date.now().toString(36)}${(seq++).toString(36)}`
 
-/** New Project's quick stages to start from (the handoff's quick template): a first draft by whoever starts it (their
- * group, their People title), a redesign they approve, the publishing — the people of the last two picked on the form,
- * and with them their groups. */
-export function starterStages(me: { id: string; group: string } | null, approver: string | null): DraftStage[] {
+/** The stages New Project opens with: one, my first draft (whoever is starting it, their group their People title) — the
+ * rest are added as the task needs them (2026-12-20; it was three). */
+export function starterStages(me: { id: string; group: string } | null): DraftStage[] {
   return [
     { key: stageKey(), name: 'First draft', dept: me?.group ?? '', who: me?.id ?? null, sla: 1, appr: [], back: null, picText: '',
       form: [{ label: 'Canva template link', type: 'Text' }, { label: 'Draft notes', type: 'Text' }] },
-    { key: stageKey(), name: 'Redesign', dept: '', who: null, sla: 1, appr: approver ? [approver] : [], back: 0, picText: '',
-      form: [{ label: 'Final artwork', type: 'File' }] },
-    { key: stageKey(), name: 'Publish', dept: '', who: null, sla: 1, appr: [], back: null, picText: '',
-      form: [{ label: 'Post link', type: 'Text' }, { label: 'Posted on', type: 'Date' }] },
   ]
 }
 
@@ -333,8 +346,17 @@ export function stageProblems(stages: readonly DraftStage[]): string[] {
     return s.form.every(f => f.label.trim()) && new Set(named).size === named.length
   })
   if (!fieldsOk) out.push('Each field needs its own name')
+  if (stages.some(s => s.form.some(f => isChoiceType(f.type) && !f.list && !f.opts?.length))) out.push('A choice has no options')
   return out
 }
+
+/** A quick task's field's settings, only those set (mig 20261220160000). */
+const fieldSettings = (f: FormField): Partial<FormField> => ({
+  ...(typeof f.req === 'boolean' && f.type !== 'Note' ? { req: f.req } : {}),
+  ...(typeof f.pic === 'boolean' ? { pic: f.pic } : {}),
+  ...(f.type === 'Date' && f.cal ? { cal: f.cal } : {}),
+  ...(isChoiceType(f.type) ? (f.list ? { list: f.list } : f.opts?.length ? { opts: f.opts } : {}) : {}),
+})
 
 /** The stages as mkt_task_create takes them — what the PIC reads only on a stage they approve. */
 export function stagesPayload(stages: readonly DraftStage[]): Record<string, unknown>[] {
@@ -346,7 +368,7 @@ export function stagesPayload(stages: readonly DraftStage[]): Record<string, unk
       who: s.who,
       sla: Math.min(MAX_SLA, Math.max(1, Math.trunc(s.sla))),
       appr: s.appr.filter(a => a !== NEXT_LEVEL || i < stages.length - 1).slice(0, MAX_APPROVALS),
-      form: s.form.map(f => (f.type === 'Table' ? { label: f.label.trim(), type: f.type, cols: f.cols ?? [] } : { label: f.label.trim(), type: f.type })),
+      form: s.form.map(f => ({ label: f.label.trim(), type: f.type, ...(f.type === 'Table' ? { cols: f.cols ?? [] } : {}), ...fieldSettings(f) })),
       back: s.back,
       ...(picText ? { picText } : {}),
     }

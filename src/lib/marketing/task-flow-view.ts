@@ -5,9 +5,10 @@
 // (`task-flow-sample.ts`, from the draft) — the rules are flow.ts's. Pure.
 
 import { officeTime } from '@/lib/office-time'
+import { bodyOf, numberAt, type NoteBlock } from './blocks'
 import { shortDay } from './board'
 import {
-  actorsNow, addWorkDays, bannerOf, defaultFocus, isWorkDay, lateDays, levelWaits, NEXT_ID, overdueFires, PIC_ID, turnOf,
+  ASSIGN_ID, actorsNow, addWorkDays, bannerOf, defaultFocus, isWorkDay, lateDays, levelWaits, NEXT_ID, overdueFires, PIC_ID, turnOf,
   type ApprLevel, type FinishCfg, type FlowAt, type FlowStage, type OverdueCfg,
 } from './flow'
 
@@ -32,6 +33,8 @@ export interface FlowStageIn {
   picText: string
   /** When it opened (an instant) — its clock restarts when changes send it back. */
   enteredAt: string | null
+  /** When its work was last handed in (an instant). */
+  submittedAt?: string | null
   dueOn: string | null
   /** When it was done (an instant). */
   doneAt: string | null
@@ -51,12 +54,28 @@ export interface FlowCol {
 
 export interface FlowField {
   id: string
+  /** Its id in the canvas (a synced table names the other by it). */
+  key?: string
   label: string
   type: string
   stage: number | null
   req: boolean
   pic: boolean
   cols: FlowCol[]
+  /** A note that is a block of the page (blocks.ts). */
+  block?: NoteBlock
+}
+
+/** A section's note, as CanvasBlock draws it: a plain note is text; a synced table the other stage's rows as they stand
+ * now (null: that table is not on this task). */
+export function noteView(task: Pick<FlowTask, 'sections' | 'rows'>, sec: Pick<FlowSection, 'fields'>, f: FlowField): (NoteBlock & { n: number }) | null {
+  const b = f.block ?? { kind: 'text' as const, text: f.label, body: '' }
+  const n = numberAt(sec.fields.map(x => ({ block: x.block?.kind })), sec.fields.indexOf(f))
+  if (b.kind !== 'sync') return { ...b, n }
+  const from = task.sections.flatMap(x => x.fields).find(x => x.type === 'Table' && (x.key ?? x.id) === b.body)
+  if (!from) return null
+  const cells = (task.rows[from.id] ?? []).map(r => from.cols.map(c => { const v = r.cells[c.id]; return v === true ? '✓' : typeof v === 'string' ? v : '' }))
+  return { kind: 'table', text: from.label, body: bodyOf([from.cols.map(c => c.name), ...cells]), n }
 }
 
 export interface FlowSection {
@@ -426,40 +445,30 @@ export const missingToast = (miss: readonly Missing[]) =>
 export const mayFill = (task: Pick<FlowTask, 'stages' | 'at'>, me: string | null, stage: number | null) =>
   !!me && !task.at.done && task.at.level < 0 && stage === task.at.cur && task.stages[task.at.cur]?.doer === me
 
-/** A section's state at its right: "Your turn · fill in", "✓ Done", "With Ali", "Later · Edit", "Read-only". */
+/** A section's state at its right: "✓ Done", "Later · Edit", "Read-only" — nothing for the stage now. */
 export function sectionState(task: FlowTask, sec: FlowSection, me: string | null): { text: string; tone: 'wait' | 'ok' | 'muted'; mine: boolean } {
   const mine = sec.fields.some(f => mayFill(task, me, f.stage) || f.cols.some(c => mayFill(task, me, c.stage))) || mayFill(task, me, sec.stage)
-  if (mine) return { text: 'Your turn · fill in', tone: 'wait', mine: true }
+  if (mine) return { text: '', tone: 'wait', mine: true }
   const isTable = sec.fields.some(f => f.type === 'Table')
   const owner = sec.stage
-  const act = actorsNow(flowStages(task), task.at)
   if (isTable) {
     const owners = new Set(sec.fields.flatMap(f => f.cols.map(c => c.stage)))
-    return { text: !task.at.done && owners.has(task.at.cur) ? `With ${personName(task, act[0])}` : 'Read-only', tone: 'muted', mine: false }
+    return { text: !task.at.done && owners.has(task.at.cur) ? '' : 'Read-only', tone: 'muted', mine: false }
   }
   if (owner === null) return { text: 'Read-only', tone: 'muted', mine: false }
   if (task.at.done || owner < task.at.cur) {
     const filled = sec.fields.length > 0 && sec.fields.every(f => !f.req || !empty(task.values[f.id]))
     return { text: filled ? '✓ Done' : 'Done', tone: 'ok', mine: false }
   }
-  if (owner === task.at.cur) return { text: `With ${act.map(id => personName(task, id)).join(' & ')}`, tone: 'muted', mine: false }
+  if (owner === task.at.cur) return { text: '', tone: 'muted', mine: false }
   return { text: `Later · ${task.stages[owner]?.name ?? ''}`, tone: 'muted', mine: false }
 }
 
-/** A section's badges: "🎯 Edit", "⭐ Required", "👁 PIC sees". */
-export function sectionBadges(task: Pick<FlowTask, 'stages'>, sec: FlowSection): string[] {
-  return [
-    sec.stage !== null && task.stages[sec.stage] ? `🎯 ${task.stages[sec.stage].name}` : null,
-    sec.req ? '⭐ Required' : null,
-    sec.pic ? '👁 PIC sees' : null,
-  ].filter((x): x is string => !!x)
-}
-
-/** A read-only field's words: its answer, else where it is filled in. */
-export function fieldDisplay(task: Pick<FlowTask, 'stages' | 'values'>, f: FlowField): { text: string; filled: boolean } {
+/** A read-only field's words: its answer, else —. */
+export function fieldDisplay(task: Pick<FlowTask, 'values'>, f: FlowField): { text: string; filled: boolean } {
   const v = task.values[f.id]
   if (!empty(v)) return { text: v === true ? '✓ Yes' : Array.isArray(v) ? v.join(', ') : String(v), filled: true }
-  return { text: f.stage === null || !task.stages[f.stage] ? '—' : `Filled at ${task.stages[f.stage].name}`, filled: false }
+  return { text: '—', filled: false }
 }
 
 /** The table's note under it. */
@@ -502,20 +511,17 @@ export function bannerView(task: FlowTask, me: string | null, isManager: boolean
   }
   if (kind === 'approver') {
     const lv = cur.levels[task.at.level]
-    const how = lv && shownIds(task, task.at.cur, lv).length > 1 ? (lv.rule === 'all' ? 'Everyone on this level must approve.' : 'Any one approval moves it on.') : 'Approve to move it on, or send it back.'
+    const how = lv && shownIds(task, task.at.cur, lv).length > 1 ? (lv.rule === 'all' ? 'all must approve' : 'any one is enough') : ''
+    const sent = cur.submittedAt ? `Submitted ${officeTime(cur.submittedAt).format('D MMM, HH:mm')}` : 'Submitted'
     return {
-      tone: 'me', icon: '👀', title: `Your approval · ${cur.name}`, text: `${personName(task, cur.doer)} submitted it. ${how}`,
+      tone: 'me', icon: '👀', title: `Your approval · ${cur.name}`, text: [personName(task, cur.doer), sent, how].filter(Boolean).join(' · '),
       actions: [{ key: 'changes', label: 'Request changes', primary: false }, { key: 'approve', label: 'Approve', primary: true }],
     }
   }
   if (kind === 'doer') {
-    const next = task.stages[task.at.cur + 1]
-    const first = cur.levels[0]
-    const then = first ? `${shownIds(task, task.at.cur, first).map(id => personName(task, id)).join(' & ')} is notified to approve`
-      : next ? (next.doer ? `${personName(task, next.doer)} is notified to start ${next.name}` : `you pick who does ${next.name}`) : 'the task is done'
     return {
       tone: late ? 'late' : 'me', icon: late ? '⏰' : '👉', title: `Your turn · ${cur.name}${late ? ` · ${late}d overdue` : ''}`,
-      text: missing ? `Fill ${missing} required field${missing > 1 ? 's' : ''} below, then submit.` : `Everything required is filled. When you submit, ${then}.`,
+      text: missing ? `${missing} required field${missing > 1 ? 's' : ''} left` : '',
       actions: [{ key: 'submit', label: `Submit ${cur.name}`, primary: true }],
     }
   }
@@ -523,7 +529,7 @@ export function bannerView(task: FlowTask, me: string | null, isManager: boolean
     const n = cur.levels.length
     return {
       tone: 'calm', icon: '📨', title: `Submitted · ${cur.name}`,
-      text: `Waiting for ${actNames} to approve${n > 1 ? ` (level ${task.at.level + 1} of ${n})` : ''}. You’ll get a notification when it’s approved or sent back.`,
+      text: `Waiting for ${actNames}${n > 1 ? ` · level ${task.at.level + 1} of ${n}` : ''}`,
       actions: [],
     }
   }
@@ -532,13 +538,13 @@ export function bannerView(task: FlowTask, me: string | null, isManager: boolean
     if (overdueFires(late, task.overdue) && task.overdue.action === 'reassign') {
       return {
         tone: 'late', icon: '⏰', title: `${cur.name} is ${late}d overdue · reassign it?`,
-        text: `It has been with ${actNames} for ${held}. Your overdue rule asks you to pick someone else.`,
+        text: `With ${actNames} · ${held}`,
         actions: [{ key: 'nudge', label: '🔔 Nudge', primary: false }, { key: 'reassign', label: '⇄ Reassign now', primary: true }],
       }
     }
     return {
-      tone: late ? 'late' : 'calm', icon: '🧭', title: `You manage this task · now with ${actNames}`,
-      text: `${cur.name} has been there ${held}${late ? `, ${late} day${late > 1 ? 's' : ''} past due` : ''}. Nudge, or reassign any stage that isn’t done.`,
+      tone: late ? 'late' : 'calm', icon: '🧭', title: `Now with ${actNames}`,
+      text: late ? `${late}d overdue` : '',
       actions: [{ key: 'reassign', label: '⇄ Reassign current', primary: false }, { key: 'nudge', label: '🔔 Nudge', primary: true }],
     }
   }
@@ -550,13 +556,13 @@ export function bannerView(task: FlowTask, me: string | null, isManager: boolean
     const steps = at - task.at.cur
     return {
       tone: 'calm', icon: '⏳', title: `You’re up ${steps <= 1 ? 'next' : `in ${steps} stages`} · ${task.stages[at].name}`,
-      text: `Expected around ${dayText(proj[at])}. You’ll get a notification when it’s your turn.`, actions: [],
+      text: `Expected ${dayText(proj[at])}`, actions: [],
     }
   }
   const finished = me ? task.stages.filter((s, i) => i < task.at.cur && s.doer === me).map(s => s.name) : []
   return {
     tone: 'calm', icon: '✓', title: finished.length ? `You finished ${finished.join(' and ')}` : 'You’re not on this task',
-    text: `It’s now at ${cur?.name ?? '—'} with ${actNames}. You’ll hear when it’s done.`, actions: [],
+    text: `Now at ${cur?.name ?? '—'} · ${actNames}`, actions: [],
   }
 }
 
@@ -567,47 +573,41 @@ export interface NextView {
   sub: string
   init: string
   hue: number
-  when: string
 }
 
 export function nextUpView(task: FlowTask, now: Date): NextView {
-  if (task.at.done) return { title: 'Nothing left', sub: 'Every stage is done', init: '✓', hue: 150, when: 'Sent when the last approval came in' }
-  const fs = flowStages(task)
+  if (task.at.done) return { title: 'Nothing left', sub: 'Every stage is done', init: '✓', hue: 150 }
   const cur = task.stages[task.at.cur]
-  const act = actorsNow(fs, task.at).map(id => personName(task, id)).join(' / ') || 'nobody'
   const lv = task.at.level >= 0 ? cur.levels[task.at.level] : null
   const pend = lv ? levelWaits(lv, task.at.ok) : []
   const proj = projected(task, now)
   if (lv && lv.rule === 'all' && pend.length && pend.length < shownIds(task, task.at.cur, lv).length) {
-    return { title: `Waiting for ${pend.map(id => personName(task, id)).join(' & ')}`, sub: `Level ${task.at.level + 1} needs everyone`, init: initialOf(task, pend[0]), hue: hueOf(pend[0]), when: `Already notified · “Please approve ${cur.name}.”` }
+    return { title: `Waiting for ${pend.map(id => personName(task, id)).join(' & ')}`, sub: `Level ${task.at.level + 1} needs everyone`, init: initialOf(task, pend[0]), hue: hueOf(pend[0]) }
   }
   const nextLv = task.at.level < 0 ? cur.levels[0] : cur.levels[task.at.level + 1]
-  const verb = task.at.level < 0 ? 'submits' : 'approves'
   if (nextLv) {
     const ids = shownIds(task, task.at.cur, nextLv)
     return {
       title: `${ids.map(id => personName(task, id)).join(nextLv.rule === 'all' ? ' & ' : ' or ')} approve${ids.length > 1 ? '' : 's'} ${cur.name}`,
       sub: `Level ${task.at.level + 2} of ${cur.levels.length}${ids.length > 1 ? (nextLv.rule === 'all' ? ' · all must approve' : ' · any one is enough') : ''}`,
       init: initialOf(task, ids[0]), hue: hueOf(ids[0]),
-      when: `Sent the moment ${act} ${verb} · “Please approve ${cur.name}.”`,
     }
   }
   const nx = task.stages[task.at.cur + 1]
   if (nx) {
     if (nx.doer) {
-      const due = addWorkDays(officeTime(now).format('YYYY-MM-DD'), Math.max(1, nx.sla))
       return {
         title: `${personName(task, nx.doer)} · ${nx.name}`, sub: `Stage ${task.at.cur + 2} · expected by ${dayText(proj[task.at.cur + 1])}`,
-        init: initialOf(task, nx.doer), hue: hueOf(nx.doer), when: `Sent the moment ${act} ${verb} · “Your turn — ${nx.name}, due ${shortDay(due)}.”`,
+        init: initialOf(task, nx.doer), hue: hueOf(nx.doer),
       }
     }
     const picker = cur.doer ? personName(task, cur.doer) : 'MM'
     return {
-      title: `${picker} picks who does ${nx.name}`, sub: `From ${nx.cands.map(c => personName(task, c)).join(' / ') || 'the shortlist'} · or anyone can assign now`,
-      init: '?', hue: 0, when: `${picker} is asked when this stage is done · the person picked gets “Your turn — ${nx.name}”.`,
+      title: `${picker} picks who does ${nx.name}`, sub: `From ${nx.cands.map(c => personName(task, c)).join(' / ') || 'the shortlist'}`,
+      init: '?', hue: 0,
     }
   }
-  return { title: '🏁 Task done', sub: 'This is the last stage', init: '🏁', hue: 150, when: 'When this stage is approved · everyone on the task is told, and the celebration plays.' }
+  return { title: '🏁 Task done', sub: 'This is the last stage', init: '🏁', hue: 150 }
 }
 
 /** The activity in the prototype's words: the latest three, or all. */
@@ -618,6 +618,45 @@ export const activityShown = (log: readonly FlowLog[], all: boolean) =>
 export function celebTeam(task: Pick<FlowTask, 'stages' | 'people' | 'pic'>): string {
   const ids = [...new Set(task.stages.map(s => s.doer).filter((x): x is string => !!x))]
   return ids.map(id => personName(task, id)).join(', ')
+}
+
+/** What ⇄ Reassign may change on a stage: who does it, and each approver still to answer (2026-12-20) — never the PIC (the
+ * link is theirs), an approval given, or a level passed. `from` is the approver as the level holds them ('next' too). */
+export interface ReassignSlot {
+  key: string
+  /** null — who does the stage. */
+  level: number | null
+  from: string | null
+  label: string
+  /** The person there now; null while nobody is. */
+  who: string | null
+}
+
+export function reassignSlots(task: FlowTask, i: number): ReassignSlot[] {
+  const s = task.stages[i]
+  const out: ReassignSlot[] = [{ key: 'doer', level: null, from: null, label: 'Does it', who: s.doer }]
+  const at = isCur(task, i) ? task.at.level : -1
+  s.levels.forEach((l, j) => {
+    if (j < at) return
+    for (const id of l.ids) {
+      if (id === PIC_ID) continue
+      const who = id === NEXT_ID ? l.nextWho ?? task.stages[i + 1]?.doer ?? null : id === ASSIGN_ID ? null : id
+      if (j === at && who && task.at.ok[who]) continue
+      out.push({ key: `${j}:${id}`, level: j, from: id, label: `L${j + 1} approval`, who })
+    }
+  })
+  return out
+}
+
+/** Where ⇄ Reassign starts: whoever the stage waits for — its approver once handed in, else who does it. */
+export const firstSlot = (task: FlowTask, i: number, slots: readonly ReassignSlot[]): ReassignSlot =>
+  (isCur(task, i) && task.at.level >= 0 ? slots.find(x => x.level === task.at.level) : undefined) ?? slots[0]
+
+/** An approver's replacements: everybody not on the stage's approvals already; the one now ticked. */
+export function approverPeople(task: FlowTask, i: number, slot: ReassignSlot) {
+  const on = new Set(task.stages[i].levels.flatMap(l => shownIds(task, i, l)))
+  return task.people.filter(p => p.id === slot.who || !on.has(p.id))
+    .map(p => ({ ...p, hue: hueOf(p.id), current: p.id === slot.who, busy: p.load >= 5 }))
 }
 
 /** The reassign / handoff modal's people: the shortlist (a handoff), else everybody but the manager; the person now

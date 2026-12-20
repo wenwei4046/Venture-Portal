@@ -9,9 +9,10 @@ import { choiceOptions, type OptionLists } from '@/lib/marketing/options'
 import { subtaskView, type MktTaskPage, type SubtaskRow } from '@/lib/marketing/task'
 import { flowFromPage } from '@/lib/marketing/task-flow-page'
 import {
-  bannerView, fieldDisplay, flowStages, focusSections, headerView, mayFill, missingOf, modalPeople, personName, stripView, tableNote,
+  bannerView, fieldDisplay, flowStages, focusSections, headerView, mayFill, missingOf, modalPeople, noteView, personName, stripView, tableNote,
   type FlowTask, type FlowValue, type Missing,
 } from '@/lib/marketing/task-flow-view'
+import type { NoteBlock } from '@/lib/marketing/blocks'
 import type { AppMay, Tone } from './model'
 
 export type BannerTone = 'me' | 'wait' | 'late' | 'calm' | 'done'
@@ -29,6 +30,8 @@ export interface FieldView {
   options: string[]
   display: string
   filled: boolean
+  /** Only read: a block of the canvas. */
+  note?: NoteBlock & { n: number }
 }
 
 export interface StripView {
@@ -132,7 +135,8 @@ export function taskScreenView(
   // ── The stage's fields: the current stage's sections, flat ──
   const mine = kind === 'doer' && may.edit && !at.done
   const sections = n ? focusSections(task, at.cur) : []
-  const fields: FieldView[] = sections.flatMap(sec => sec.fields).map(f => {
+  const fields: FieldView[] = sections.flatMap(sec => sec.fields.map(f => ({ f, note: f.type === 'Note' ? noteView(task, sec, f) : undefined })))
+    .filter(x => x.note !== null).map(({ f, note }) => {
     const form = f.stage != null ? page.stages[f.stage]?.form.find(x => x.label === f.label) : undefined
     const value: FlowValue = task.values[f.id] ?? (f.type === 'Multi-select' ? [] : f.type === 'Checkbox' ? false : '')
     const shown = f.type === 'Table' ? { text: tableNote(task, f, mine), filled: (task.rows[f.id] ?? []).length > 0 } : fieldDisplay(task, f)
@@ -146,6 +150,7 @@ export function taskScreenView(
       options: form && (f.type === 'Select' || f.type === 'Multi-select') ? choiceOptions(form, lists, value) : [],
       display: shown.text,
       filled: shown.filled,
+      ...(note ? { note } : {}),
     }
   })
   // What this stage must fill in before it is submitted (missingOf's own reckoning): its required fields, and its

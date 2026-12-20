@@ -77,6 +77,7 @@ export function flowFromPage(page: MktTaskPage, opts: FlowPageOpts = {}): FlowTa
     back: s.back,
     picText: s.picText ?? '',
     enteredAt: s.enteredAt,
+    submittedAt: s.submittedAt,
     dueOn: s.dueOn,
     doneAt: s.doneAt,
   }))
@@ -87,15 +88,16 @@ export function flowFromPage(page: MktTaskPage, opts: FlowPageOpts = {}): FlowTa
   const values: Record<string, FlowValue> = {}
   const rows: Record<string, FlowRow[]> = {}
   page.stages.forEach((s, i) => {
-    for (const f of s.form) {
-      const id = fieldId(i, f.label)
+    for (const [n, f] of s.form.entries()) {
+      // Two notes may say the same: each by its place.
+      const id = f.type === 'Note' ? `${fieldId(i, f.label)}#${n}` : fieldId(i, f.label)
       const extra: FlowCol[] = (p.extraCols[fieldKey(f)] ?? p.extraCols[f.label] ?? [])
         .map(c => ({ id: c.id, name: c.name, type: c.type, stage: c.stage ?? i, req: false, pic: false, added: true }))
       const cols: FlowCol[] = [
         ...(f.cols ?? []).map((c, j) => ({ id: colId(j), name: c.name, type: c.type, stage: idxOf(c.stage, i), req: c.req === true, pic: c.pic !== false, added: false })),
         ...extra,
       ]
-      const field: FlowField = { id, label: f.label, type: f.type, stage: i, req: f.type !== 'Note' && f.req !== false, pic: f.pic !== false, cols }
+      const field: FlowField = { id, key: fieldKey(f), label: f.label, type: f.type, stage: i, req: f.type !== 'Note' && f.req !== false, pic: f.pic !== false, cols, ...(f.block ? { block: f.block } : {}) }
       const v = s.work.vals[f.label]
       if (f.type === 'Table') rows[id] = rowsFromValue(f, v, extra)
       else if (v !== undefined) values[id] = v

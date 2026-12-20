@@ -56,7 +56,7 @@ describe('the ▶ Preview', () => {
   it('as the manager: the manager’s banner; ⏩ +1 day turns the stage late; Reset starts again', () => {
     render(<PreviewTab draft={draft} people={people} />)
     fireEvent.click(screen.getByRole('button', { name: /MM/ }))
-    expect(screen.getByText('You manage this task · now with Siti')).toBeTruthy()
+    expect(screen.getByText('Now with Siti')).toBeTruthy()
     for (let i = 0; i < 5; i += 1) fireEvent.click(screen.getByRole('button', { name: '⏩ +1 day' }))
     expect(screen.getByTestId('tf-status').textContent).toMatch(/overdue/)
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))

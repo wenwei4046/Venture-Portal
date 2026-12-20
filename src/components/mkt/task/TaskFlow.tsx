@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { finishFromRow } from '@/lib/marketing/flow'
 import {
-  bannerView, celebTeam, focusKey, focusOf, focusSections, headerView, missingOf, missingToast, modalPeople, nextUpView,
-  panelView, personName, stripView, type BannerAction, type FlowField, type FlowRow, type FlowTask, type FlowValue,
+  approverPeople, bannerView, celebTeam, firstSlot, focusKey, focusOf, focusSections, headerView, missingOf, missingToast, modalPeople, nextUpView,
+  panelView, personName, reassignSlots, stripView, type BannerAction, type FlowField, type FlowRow, type FlowTask, type FlowValue, type ReassignSlot,
 } from '@/lib/marketing/task-flow-view'
 import { shortDay } from '@/lib/marketing/board'
 import { officeTime } from '@/lib/office-time'
@@ -35,6 +35,8 @@ export interface TaskFlowHandlers {
   onApprove: () => void
   onChanges: () => void
   onReassign?: (stage: number, person: string, reason: string) => void
+  /** An approver changed: the level (from 0), who it holds now (a person, or 'next'), the new one. */
+  onReassignApprover?: (stage: number, level: number, from: string, person: string, reason: string) => void
   onNudge?: () => void
 }
 
@@ -63,7 +65,7 @@ export default function TaskFlow({ task, me, isManager, now, crumbs, requirement
   const f = focus && focus.key === key ? focus.i : focusOf(task, me)
   const [reqOpen, setReqOpen] = useState(!!requirements.open)
   const [bad, setBad] = useState<ReadonlySet<string>>(new Set())
-  const [modal, setModal] = useState<{ kind: 'reassign' | 'pick'; i: number } | null>(null)
+  const [modal, setModal] = useState<{ kind: 'reassign' | 'pick'; i: number; slot?: string } | null>(null)
   const [celeb, setCeleb] = useState<number | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -125,6 +127,10 @@ export default function TaskFlow({ task, me, isManager, now, crumbs, requirement
   }
 
   const mStage = modal ? task.stages[modal.i] : null
+  const all = modal?.kind === 'reassign' ? reassignSlots(task, modal.i) : []
+  const slots = h.onReassignApprover ? all : all.slice(0, 1)
+  const slot = modal && slots.length ? slots.find(x => x.key === modal.slot) ?? firstSlot(task, modal.i, slots) : null
+  const slotName = (x: ReassignSlot) => (x.who ? personName(task, x.who) : x.from === 'next' ? personName(task, 'next') : 'Nobody yet')
   return (
     <div className={s.root}>
       <TaskFlowHeader task={task} view={header} crumbs={crumbs} extra={headExtra} />
@@ -155,17 +161,19 @@ export default function TaskFlow({ task, me, isManager, now, crumbs, requirement
       {modal && mStage ? (
         <TaskFlowPeople
           title={modal.kind === 'pick' ? `Who does ${mStage.name}?` : `Reassign Stage ${modal.i + 1} · ${mStage.name}`}
-          sub={modal.kind === 'pick'
-            ? 'You’re handing off. Pick from the shortlist — they’re notified right away.'
-            : `${mStage.doer ? `Now with ${personName(task, mStage.doer)}. ` : ''}The new person is notified${mStage.doer ? `; ${personName(task, mStage.doer)} is told it moved` : ''}.`}
-          people={modalPeople(task, modal.i, modal.kind)}
+          people={slot?.from ? approverPeople(task, modal.i, slot) : modalPeople(task, modal.i, modal.kind)}
+          slots={slots.map(x => ({ key: x.key, label: x.label, name: slotName(x) }))}
+          slot={slot?.key}
+          onSlot={key => setModal({ ...modal, slot: key })}
           onClose={() => setModal(null)}
           askReason={modal.kind === 'reassign'}
           onPick={(id, reason) => {
             const m = modal
             setModal(null)
             if (m.kind === 'pick') h.onSubmit(id)
-            else if (id !== task.stages[m.i]?.doer) h.onReassign?.(m.i, id, reason)
+            else if (slot?.from && slot.level !== null) {
+              if (id !== slot.who) h.onReassignApprover?.(m.i, slot.level, slot.from, id, reason)
+            } else if (id !== task.stages[m.i]?.doer) h.onReassign?.(m.i, id, reason)
           }}
         />
       ) : null}

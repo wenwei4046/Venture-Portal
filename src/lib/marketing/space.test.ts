@@ -3,7 +3,7 @@ import {
   addable, addedTile, boardHeight, boardOf, clampPlace, DEFAULT_LAYOUT, DEFAULT_ROOM, DEFAULT_THEME, dragged, energyTone, exerciseTitle, formOf,
   knownAfter, layoutToRow, levelOf, levelUpWords, lobbyFromRow, lobbySpots, newPiece, NO_PET, nudged, petFromRow, petSize, petState,
   petStatsFromRow, pictureProblem, readingOrder, removedTile, roomFromRow, roomScale, sameLayout, spaceFromRow, spacePatchOf, spacePicturePath,
-  toFront, trophyShelf, twoAbreast, visitFromRow, visitLayout, workoutWords, xpBar, type TilePlace,
+  toFront, trophyShelf, withoutTaskTiles, visitFromRow, visitLayout, workoutWords, xpBar, type TilePlace,
 } from './space'
 
 // 2026-10-23 — ⑦-1: My Space's own side (`My Space Bento.dc.html`) — the board its owner lays out (the prototype's
@@ -93,6 +93,21 @@ describe('the board as read', () => {
   })
 })
 
+describe('the task tiles, now the table over the board (2026-12-20)', () => {
+  it('parked, the tiles under them moved up — the places kept for the database', () => {
+    const b = withoutTaskTiles(DEFAULT_LAYOUT)
+    expect(b.map(x => x.id)).toEqual(DEFAULT_LAYOUT.map(x => x.id))
+    expect(b.filter(x => ['turn', 'waiting', 'delegated'].includes(x.id)).map(({ x, y, w, h }) => [x, y, w, h])).toEqual(Array(3).fill([0, 0, 0.14, 110]))
+    expect(Object.fromEntries(b.map(x => [x.id, x.y]))).toMatchObject({ room: 0, pet: 0, chat: 182, trophies: 0, week: 182, lobby: 364 })
+  })
+
+  it('once: a board laid out since is left as it is; a task tile taken off is not offered again', () => {
+    const b = withoutTaskTiles(DEFAULT_LAYOUT).map(x => (x.id === 'week' ? { ...x, y: 900 } : x))
+    expect(withoutTaskTiles(b)).toBe(b)
+    expect(addable(b.filter(x => x.id !== 'delegated'))).toEqual(['notes', 'photo'])
+  })
+})
+
 describe('Edit layout', () => {
   const tl = t('notes', 0.25, 182, 0.25, 182)
   it('moved: anywhere within the width, never above the top', () => {
@@ -145,9 +160,8 @@ describe('Edit layout', () => {
     expect(boardHeight([], false)).toBe(170)
   })
 
-  it('read top to bottom, left to right; a task tile half the board wide lays its cards two abreast', () => {
+  it('read top to bottom, left to right', () => {
     expect(readingOrder([t('week', 0.5, 182, 0.5, 182), t('turn', 0, 0, 0.5, 364), t('waiting', 0.5, 0, 0.25, 182)]).map(x => x.id)).toEqual(['turn', 'waiting', 'week'])
-    expect([twoAbreast(t('turn', 0, 0, 0.5, 364)), twoAbreast(t('turn', 0, 0, 0.45, 364)), twoAbreast(t('turn', 0, 0, 0.25, 364))]).toEqual([true, true, false])
   })
 
   it('clamped whole: within the board, the minimum kept', () => {

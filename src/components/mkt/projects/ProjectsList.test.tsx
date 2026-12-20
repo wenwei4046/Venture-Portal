@@ -27,7 +27,7 @@ const board = boardFromRow({
   projects: [
     { id: id(1), trackId: 'MKT-CAR-2611-001', kind: 'product', sub: CAR, title: 'Year-End Package', status: 'active', updatedAt: '2026-11-16T01:00:00Z' },
     { id: id(2), trackId: 'MKT-CAR-2611-001-D01', kind: 'deliverable', sub: CAR, parent: id(1), title: 'Reels video 1/2', status: 'active', cur: 0, updatedAt: '2026-11-16T02:00:00Z' },
-    { id: id(4), trackId: 'TSK-CAR-2611-002', kind: 'quick', sub: CAR, title: 'Meta Ads × 1', qType: 'ads', status: 'active', cur: 0, updatedAt: '2026-11-17T01:00:00Z' },
+    { id: id(4), trackId: 'TSK-CAR-2611-002', kind: 'quick', sub: CAR, title: 'Meta Ads × 1', owner: MEI, qType: 'ads', status: 'active', cur: 0, updatedAt: '2026-11-17T01:00:00Z' },
     { id: id(6), trackId: 'TSK-HK-2611-001', kind: 'quick', sub: HK, title: 'Rug video', qType: 'content', status: 'active', cur: 0, updatedAt: '2026-11-14T01:00:00Z' },
   ],
   stages: [
@@ -37,7 +37,7 @@ const board = boardFromRow({
   ],
 })
 const rows = projectRows(board)
-const draw = (more: Partial<{ sub: string | null; project: string | null; q: string; canDelete: boolean }> = {}) =>
+const draw = (more: Partial<{ sub: string | null; project: string | null; q: string; canDelete: boolean; own: string | null }> = {}) =>
   render(<ProjectsList rows={rows} subs={board.subs} sub={null} project={null} q="" canDelete {...more} />)
 const card = (name: RegExp) => screen.getByRole('button', { name })
 
@@ -187,6 +187,11 @@ describe('Projects › deleting, asked twice, with Undo', () => {
     expect(within(c).queryByRole('button', { name: /Delete/ })).toBeNull()
     fireEvent.contextMenu(c)
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('whoever opened a Quick Task deletes it without Manage (2026-12-20); a deliverable never', () => {
+    draw({ sub: 'CAR', canDelete: false, own: MEI })
+    expect(screen.getAllByRole('button', { name: /^Delete / }).map(b => b.getAttribute('aria-label'))).toEqual(['Delete Meta Ads × 1'])
   })
 
   it('without Marketing · Manage: no ✕, no Delete… and no Delete in the pane', () => {

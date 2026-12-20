@@ -10,7 +10,7 @@ import TaskFlow from './TaskFlow'
 function draw(task: FlowTask, me: string | null, isManager = false, extra: Partial<Parameters<typeof TaskFlow>[0]> = {}) {
   const h = {
     onValue: vi.fn(), onRows: vi.fn(), onAddCol: vi.fn(), onDropCol: vi.fn(), onSubmit: vi.fn(), onApprove: vi.fn(), onChanges: vi.fn(),
-    onReassign: vi.fn(), onNudge: vi.fn(),
+    onReassign: vi.fn(), onReassignApprover: vi.fn(), onNudge: vi.fn(),
   }
   const r = render(
     <TaskFlow task={task} me={me} isManager={isManager} now={NOW} crumbs={<span>← My Space</span>}
@@ -50,7 +50,7 @@ describe('the strip and the focus', () => {
 describe('the banner and its decisions', () => {
   it('the doer: missing fields stop the submit — a toast lists them, their inputs go red', () => {
     const { h } = draw(fixtureTask(), P.ali)
-    expect(screen.getByText('Fill 2 required fields below, then submit.')).toBeTruthy()
+    expect(screen.getByText('2 required fields left')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Submit Edit' }))
     expect(screen.getByRole('status').textContent).toBe('Fill 2 required fields first: Shot list · Clip link, Draft video')
     expect(h.onSubmit).not.toHaveBeenCalled()
@@ -80,12 +80,22 @@ describe('the banner and its decisions', () => {
     expect(h.onNudge).toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign current' }))
     const dialog = screen.getByRole('dialog', { name: 'Reassign Stage 3 · Edit' })
-    expect(within(dialog).getByText('Now with Ali. The new person is notified; Ali is told it moved.')).toBeTruthy()
     // Why — optional, at most 300 (mkt_stage_reassign keeps it on the trail).
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Why (optional)' }), { target: { value: ' Ali is on leave ' } })
     expect(within(dialog).getByText('17/300')).toBeTruthy()
     fireEvent.click(within(dialog).getByText('Siti'))
     expect(h.onReassign).toHaveBeenCalledWith(2, P.siti, 'Ali is on leave')
+  })
+  it('⇄ Reassign: who does it, or an approver still to answer — never the PIC, one who approved, or somebody on it already', () => {
+    const { h } = draw(fixtureTask({ at: { cur: 4, level: 0, ok: { [P.rachel]: 'x' }, done: false } }), P.rachel, true)
+    fireEvent.click(strip()[4])
+    fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reassign Stage 5 · Final' })
+    expect(within(within(dialog).getByRole('group', { name: 'Reassign' })).getAllByRole('button').map(b => b.textContent)).toEqual(['Does itAli', 'L1 approvalDaniel'])
+    expect(within(dialog).queryByText('Rachel')).toBeNull()
+    fireEvent.click(within(dialog).getByText('Siti'))
+    expect(h.onReassignApprover).toHaveBeenCalledWith(4, 0, P.daniel, P.siti, '')
+    expect(h.onReassign).not.toHaveBeenCalled()
   })
   it('no way to reassign: nothing offered', () => {
     draw(fixtureTask(), P.rachel, true, { onReassign: undefined })
@@ -104,7 +114,7 @@ describe('fields and tables', () => {
     // Rachel's own stage is Final (her approval): Edit is a click away.
     fireEvent.click(strip()[2])
     expect(screen.queryByRole('textbox', { name: 'Edit notes' })).toBeNull()
-    expect(screen.getAllByText('Filled at Edit').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
   })
   it('a table: its columns’ stages, the doer’s tinted; + Add row, + Add column, × on what the doer added', () => {
     const t = fixtureTask()

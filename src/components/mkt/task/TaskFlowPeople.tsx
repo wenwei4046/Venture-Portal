@@ -20,14 +20,17 @@ export interface PeopleRow {
 
 export const REASON_MAX = 300
 
-export default function TaskFlowPeople({ title, sub, people, onPick, onClose, askReason = false }: {
+export default function TaskFlowPeople({ title, people, onPick, onClose, askReason = false, slots = [], slot, onSlot }: {
   title: string
-  sub: string
   people: PeopleRow[]
   onPick: (id: string, reason: string) => void
   onClose: () => void
   /** Offer "Why? (optional)" — a reassign's. */
   askReason?: boolean
+  /** What may be changed — who does it, each approver — when there is more than one. */
+  slots?: { key: string; label: string; name: string }[]
+  slot?: string
+  onSlot?: (key: string) => void
 }) {
   const [reason, setReason] = useState('')
   useEffect(() => {
@@ -42,8 +45,17 @@ export default function TaskFlowPeople({ title, sub, people, onPick, onClose, as
       <div className={s.modal} role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
         <div className={s.mHead}>
           <span className={s.mTitle}>{title}</span>
-          <span className={s.mSub}>{sub}</span>
         </div>
+        {slots.length > 1 ? (
+          <div className={s.mSlots} role="group" aria-label="Reassign">
+            {slots.map(x => (
+              <button key={x.key} type="button" aria-pressed={x.key === slot} className={`${s.mSlot}${x.key === slot ? ` ${s.mSlotOn}` : ''}`} onClick={() => onSlot?.(x.key)}>
+                <span className={s.mSlotK}>{x.label}</span>
+                <span className={s.mSlotV}>{x.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className={s.mList}>
           {people.map(p => (
             <button key={p.id} type="button" className={`${s.mRow}${p.current ? ` ${s.mRowOn}` : ''}`} onClick={() => onPick(p.id, reason.trim())}>
@@ -64,7 +76,6 @@ export default function TaskFlowPeople({ title, sub, people, onPick, onClose, as
             <span className={s.mCount}>{reason.length}/{REASON_MAX}</span>
           </div>
         ) : null}
-        <div className={s.mFoot}>Load = tasks they have open right now.</div>
       </div>
     </div>
   )

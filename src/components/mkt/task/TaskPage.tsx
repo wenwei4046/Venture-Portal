@@ -4,12 +4,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, useTransition } from 'react'
-import { decideMktStage, nudgeMkt, putMktFree, saveMktStageFiles, saveMktWork, setMktSeries, submitMktStage } from '@/lib/marketing/actions'
+import { decideMktStage, deleteMktProject, nudgeMkt, putMktFree, saveMktStageFiles, saveMktWork, setMktSeries, submitMktStage } from '@/lib/marketing/actions'
 import {
   nameOf, newFromHref, opensFrom, picWaits, TASK_COL_TYPES, seriesView, subsOutText, taskView, trailLines, type FreeBlock, type FreeType, type MktTaskPage, type TaskViewer, type Tone,
 } from '@/lib/marketing/task'
 import { flowFromPage, rowsToCells, rowsToValue } from '@/lib/marketing/task-flow-page'
-import { addMktTaskColumn, reassignMktStage, removeMktTaskColumn, saveMktTable } from '@/lib/marketing/task-actions'
+import { addMktStageOption, addMktTaskColumn, reassignMktApprover, reassignMktStage, removeMktTaskColumn, saveMktTable, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import type { FlowField, FlowRow, FlowValue } from '@/lib/marketing/task-flow-view'
 import { fileRoute } from '@/lib/storage/browser'
 import { fieldKey, missingWork, type FormField, type PickPerson, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
@@ -20,7 +20,10 @@ import { createClient } from '@/lib/supabase/client'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
 import a from '../audit/audit.module.css'
+import { ownTask } from '@/lib/marketing/projects'
 import ChoiceField from './ChoiceField'
+import NotifyDone from './NotifyDone'
+import nd from './notify-done.module.css'
 import StageFiles from './StageFiles'
 import TaskLibrary from './TaskLibrary'
 import TaskMinutes from './TaskMinutes'
@@ -67,6 +70,7 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
   const [modal, setModal] = useState(false)
   const [sheet, setSheet] = useState<'map' | 'audit' | null>(null)
   const [reason, setReason] = useState('')
+  const [askDelete, setAskDelete] = useState(false)
   const [linkDraft, setLinkDraft] = useState('')
   const [sending, setSending] = useState<string | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -185,6 +189,16 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
       return { ...cw, vals }
     })
     saveVal(f, value)
+  }
+  /** An option added to a choice of this task (2026-12-20), then picked. */
+  const ownOption = (idx: number, f: FormField) => async (option: string) => {
+    const r = await addMktStageOption(p.id, idx, fieldKey(f), option)
+    if (!r.ok) {
+      say(r.reason)
+      return null
+    }
+    fresh(r.page)
+    return r.option
   }
   const saveNotes = () => {
     if (!work || !saved.current || work.notes === saved.current.notes) return
@@ -327,7 +341,7 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
     if (ff.type === 'Select' || ff.type === 'Multi-select') {
       return (
         <ChoiceField field={ff} value={v} lists={lists} live={live} busy={pending} say={say}
-          onAnswer={next => live && answerChoice(ff, next)}
+          onAnswer={next => live && answerChoice(ff, next)} onOwn={ownOption(f.stage, ff)}
           onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))} />
       )
     }
@@ -351,16 +365,13 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
   const crumbs = (
     <>
       <Link href="/marketing">← My Space</Link>
-      <span>/</span>
-      {page.sub ? <Link href={`/marketing/projects?sub=${encodeURIComponent(page.sub.code)}`}>{page.sub.name}</Link> : null}
-      {page.sub ? <span>/</span> : null}
+      {page.sub ? <><span>/</span><Link href={`/marketing/projects?sub=${encodeURIComponent(page.sub.code)}`}>{page.sub.name}</Link></> : null}
       {p.parentProject ? (
         <>
-          <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`}>📦 {p.parentProject.title}</Link>
           <span>/</span>
+          <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`}>📦 {p.parentProject.title}</Link>
         </>
       ) : null}
-      <span>{p.title}</span>
       {/* A project opened from this one (④-4c — answer 23): Marketing · Create's. */}
       {can.create && opensFrom(p) ? <><span>·</span><Link href={newFromHref(p.trackId)}>+ Open a project from here</Link></> : null}
     </>
@@ -379,6 +390,35 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
       {mine && view.subsOut ? <span className={`${s.note} ${s.noteRed}`}>{subsOutText(view.subsOut)}</span> : null}
     </>
   )
+  // Whoever opened it, or a manager: who is told once it is done, and Delete (2026-12-20).
+  const owns = can.manage || ((can.create || can.edit) && ownTask(p, page.me))
+  const running = p.status !== 'done' && p.status !== 'cancelled'
+  const remove = () =>
+    start(async () => {
+      const r = await deleteMktProject(p.id)
+      if (!r.ok) {
+        setAskDelete(false)
+        return say(r.reason)
+      }
+      router.replace('/marketing/projects')
+    })
+  const taskFoot = owns || p.notifyDone.length ? (
+    <div className={nd.foot}>
+      <NotifyDone value={p.notifyDone} people={page.team.map(t => ({ id: t.id, name: t.full || t.first }))} busy={pending}
+        onChange={owns && running ? next => taskWrite(() => setMktTaskNotify(p.id, next), 'Saved') : undefined} />
+      {owns ? (
+        <span className={nd.del}>
+          {askDelete ? (
+            <>
+              Delete this task?
+              <button type="button" className={`${nd.btn} ${nd.red}`} disabled={pending} onClick={remove}>Delete</button>
+              <button type="button" className={nd.btn} onClick={() => setAskDelete(false)}>Keep</button>
+            </>
+          ) : <button type="button" className={`${nd.btn} ${nd.red}`} disabled={pending} onClick={() => setAskDelete(true)}>Delete task</button>}
+        </span>
+      ) : null}
+    </div>
+  ) : null
   const requirementsBody = page.minutes ? (
     <TaskMinutes page={page} doc={page.minutes} can={can} source={view.requirements.source} onPage={fresh} say={say} />
   ) : (
@@ -426,12 +466,14 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
               if (ff) taskWrite(() => removeMktTaskColumn(p.id, fieldKey(ff), col), 'Column taken off')
             }}
             onReassign={can.manage ? (i, staff, why) => taskWrite(() => reassignMktStage(p.id, i, staff, why || null), `${page.stages[i]?.name ?? 'Stage'} → ${nameOf(page.team, staff)} · told`) : undefined}
+            onReassignApprover={can.manage ? (i, lv, from, staff, why) => taskWrite(() => reassignMktApprover(p.id, i, lv, from, staff, why || null), `${page.stages[i]?.name ?? 'Stage'} approval → ${nameOf(page.team, staff)} · told`) : undefined}
             onSubmit={pick => submit(pick)}
             onApprove={() => decide(true)}
             onChanges={() => setModal(true)}
             onNudge={can.manage ? nudge : undefined}
           />
           <div className={s.top}>
+            {taskFoot}
             <TaskSubtasks part="list" page={page} can={can} people={splitPeople} onPage={fresh} say={say} />
           </div>
         </>
@@ -509,6 +551,7 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
               </div>
             ))}
           </div>
+          {taskFoot}
           <div className={s.rail}>
             {view.rail.map((r, i) => (
               <div key={r.idx} className={s.railStage}>
@@ -607,9 +650,9 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
                   <span className={`${s.tag}${w.badgeTone === 'done' ? ` ${s.tagDone}` : ''}`}>{w.badge}</span>
                 </div>
                 <div className={`${s.workBox}${live ? ` ${s.workBoxOpen}` : ''}`}>
-                  {w.form.map(f => {
+                  {w.form.map((f, i) => {
                     const v = ww.vals[f.label]
-                    if (f.type === 'Note') return <div key={f.label} className={s.fNote}>{f.label}</div>
+                    if (f.type === 'Note') return <div key={`note${i}`} className={s.fNote}>{f.label}</div>
                     return (
                       <div key={f.label} className={s.f}>
                         <span className={s.fLabel}>{f.label} <span className={s.fType}>· {f.type}</span></span>
@@ -633,7 +676,7 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
                           )
                         ) : f.type === 'Select' || f.type === 'Multi-select' ? (
                           <ChoiceField field={f} value={v} lists={lists} live={!!live} busy={pending} say={say}
-                            onAnswer={next => live && answerChoice(f, next)}
+                            onAnswer={next => live && answerChoice(f, next)} onOwn={ownOption(w.idx, f)}
                             onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))} />
                         ) : f.type === 'Checkbox' ? (
                           <button

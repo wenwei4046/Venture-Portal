@@ -2,21 +2,19 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import {
-  boardHeight, dragged, GAP, HANDLES, isKind, LOCKED, nudged, readingOrder, TILES, toFront, withPlace, type Grip, type TilePlace,
+  boardHeight, dragged, GAP, HANDLES, isKind, nudged, readingOrder, TILES, toFront, withPlace, type Grip, type TilePlace,
 } from '@/lib/marketing/space'
 import s from './myspace.module.css'
 
 // My Space's board (`My Space Bento.dc.html`): each tile where its owner put it — x and w a share of the board's width,
 // y and h pixels, drawn 12 px apart. While the drawer is open every tile is laid out: dragged anywhere by its face
-// (drawn over the others), resized from any edge or corner by its eight handles, taken off by ✕ (🔒 on My turn and
-// Waiting), or moved with the arrow keys (Shift: resized). A narrow screen draws them one under another (the CSS).
+// (drawn over the others), resized from any edge or corner by its eight handles, taken off by ✕, or moved with
+// the arrow keys (Shift: resized). A narrow screen draws them one under another (the CSS).
 
 export interface BoardTile {
   body: ReactNode
   /** Drawn without the tile's white (Notes, Photo — they bring their own). */
   bare?: boolean
-  /** The red edge of a tile with something late in it (Waiting). */
-  red?: boolean
 }
 
 export interface SpaceBoardProps {
@@ -90,7 +88,7 @@ export default function SpaceBoard(p: SpaceBoardProps) {
         const tile = p.tiles[t.id]
         if (!tile) return null
         const name = isKind(t.id) ? TILES[t.id] : { emoji: '', label: t.id }
-        const cls = [s.tile, tile.bare ? s.tileBare : '', tile.red ? s.tileRed : '', active === t.id ? s.tileActive : ''].filter(Boolean).join(' ')
+        const cls = [s.tile, tile.bare ? s.tileBare : '', active === t.id ? s.tileActive : ''].filter(Boolean).join(' ')
         return (
           <div key={t.id} data-tile={t.id} className={cls}
             style={{
@@ -104,12 +102,8 @@ export default function SpaceBoard(p: SpaceBoardProps) {
                   onPointerDown={e => start(t.id, 'move', e)} onKeyDown={e => key(t.id, e)} />
                 <span className={s.grip} aria-hidden="true">✥</span>
                 <div className={s.tileTools}>
-                  {LOCKED.includes(t.id) ? (
-                    <span className={s.tileTool} role="img" title="Always on your space" aria-label="Always on your space">🔒</span>
-                  ) : (
-                    <button type="button" className={s.tileTool} title="Remove tile" aria-label={`Remove ${name.label}`}
-                      onPointerDown={e => e.stopPropagation()} onClick={() => p.onRemove(t.id)}>✕</button>
-                  )}
+                  <button type="button" className={s.tileTool} title="Remove tile" aria-label={`Remove ${name.label}`}
+                    onPointerDown={e => e.stopPropagation()} onClick={() => p.onRemove(t.id)}>✕</button>
                 </div>
                 <span className={s.tileName} aria-hidden="true">{name.emoji} {name.label}</span>
                 {HANDLES.map(g => (

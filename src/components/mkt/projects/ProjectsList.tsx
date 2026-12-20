@@ -8,7 +8,7 @@ import type { MktSub } from '@/lib/marketing/board'
 import {
   cleanPath, deleteNote, driveHref, driveLevel, fileLook, folderMeta, withoutDeleted, type DrivePath,
 } from '@/lib/marketing/drive'
-import { scopeFor, type ProjectRow, type ProjectScope } from '@/lib/marketing/projects'
+import { scopeFor, ownTask, type ProjectRow, type ProjectScope } from '@/lib/marketing/projects'
 import BuilderToast from '../workflows/BuilderToast'
 import CtxMenu, { type CtxItem } from '../workflows/CtxMenu'
 import u from '../ui/page.module.css'
@@ -42,7 +42,7 @@ function Pill({ r }: { r: ProjectRow }) {
   )
 }
 
-export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, canDelete }: {
+export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, canDelete: deletesAll, own = null }: {
   rows: ProjectRow[]
   subs: MktSub[]
   sub: string | null
@@ -50,7 +50,10 @@ export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, c
   q: string
   /** Marketing · Manage, not viewing as somebody: the ✕, the menu's Delete…, the pane's Delete. */
   canDelete: boolean
+  /** The viewer's staff id when they may delete the tasks they opened (2026-12-20), else null. */
+  own?: string | null
 }) {
+  const canDelete = (r: ProjectRow) => deletesAll || ownTask(r, own)
   const router = useRouter()
   const [rows, setRows] = useState(rows0)
   const [path, setPath] = useState<DrivePath>(() => cleanPath(rows0, subs, sub, project))
@@ -101,7 +104,7 @@ export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, c
 
   // ── Delete (twice asked by whoever asks it) and Undo ───────────────────────────────────────────────────────────
   const remove = (r: ProjectRow) => {
-    if (!canDelete || busy) return
+    if (!canDelete(r) || busy) return
     const before = rows
     setRows(withoutDeleted(rows, r.id))
     setSel(null)
@@ -164,7 +167,7 @@ export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, c
     if (e.key === 'Enter') openRow(r)
     else if (e.key === ' ') { e.preventDefault(); pick(r) }
   }
-  const xButton = (r: ProjectRow) => (canDelete ? (
+  const xButton = (r: ProjectRow) => (canDelete(r) ? (
     <button
       type="button"
       className={`${s.x}${arm === r.id ? ` ${s.armed}` : ''}`}
@@ -181,7 +184,7 @@ export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, c
   const ctxRow = ctx ? byId.get(ctx.id) ?? null : null
   const ctxItems: CtxItem[] = ctxRow ? [
     { icon: '↗', label: ctxRow.kind === 'product' ? 'Open project' : 'Open task', onClick: () => { setCtx(null); openRow(ctxRow) } },
-    ...(canDelete ? [{
+    ...(canDelete(ctxRow) ? [{
       icon: '✕',
       label: ctx!.confirm ? (ctxRow.kind === 'product' ? 'Click to confirm · deletes its tasks' : 'Click to confirm') : 'Delete…',
       red: !ctx!.confirm,
@@ -434,7 +437,7 @@ export default function ProjectsList({ rows: rows0, subs, sub, project, q: q0, c
           {selected.kind === 'product'
             ? <button type="button" className={s.openBtn} onClick={() => openRow(selected)}>Open project</button>
             : <Link href={`/marketing/projects/${selected.id}`} className={s.openBtn}>Open task</Link>}
-          {canDelete ? (
+          {canDelete(selected) ? (
             <>
               <button
                 type="button"

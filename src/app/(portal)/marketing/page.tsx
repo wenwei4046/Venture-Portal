@@ -6,8 +6,9 @@ import { startRead } from '@/lib/start-read'
 import { indexBoard, isSeries, type MktBoard } from '@/lib/marketing/board'
 import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
 import { plateColumns, plateLine, plateOf, weekRows } from '@/lib/marketing/my-space'
-import { readBoard, readChatList, readLobby, readNotices, readPet, readSpace, readVisit } from '@/lib/marketing/server'
+import { readBoard, readChatList, readDoneTasks, readLobby, readNotices, readPet, readSpace, readVisit } from '@/lib/marketing/server'
 import { petState, type LobbyPet } from '@/lib/marketing/space'
+import { taskTable } from '@/lib/marketing/task-table'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { initialOf } from '@/lib/marketing/shell'
 import MySpace from '@/components/mkt/myspace/MySpace'
@@ -72,6 +73,7 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
   const pet = startRead(readPet())
   const pets = startRead(readLobby())
   const chatRead = startRead(readChatList())
+  const done = startRead(readDoneTasks(true))
   const board = await readBoard()
   const me = indexBoard(board).person(board.me)
   const columns = plateColumns(board, board.me, now)
@@ -89,7 +91,8 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
       greeting={officeClock().greeting}
       first={first}
       plateLine={plateLine(turn)}
-      columns={columns}
+      tasks={taskTable(board, now, columns)}
+      done={await done}
       week={weekRows(columns, board.today)}
       plans={plans}
       plate={plateOf(columns)}

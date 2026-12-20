@@ -7,7 +7,6 @@ import {
   type WfGroup, type WfPerson, type WfStage,
 } from '@/lib/marketing/workflows'
 import { personBg } from '../builder/people'
-import Tip from '../ui/Tip'
 import ApprovalLevel from './ApprovalLevel'
 import RadioCard from './RadioCard'
 import Stepper from './Stepper'
@@ -18,7 +17,8 @@ import w from './workflows.module.css'
 // Remove; then four sections, one open at a time, each with a one-line summary — Basics (name, group chips with
 // "+ New group", how long as "day a–b", subtasks), Who does it (👤 Anyone can assign — the whole team with each one's load — or 🔓 a handoff from the stage before,
 // with its shortlist and each person's load), Approval (Doer submits → up to three levels → what follows; where
-// changes go back to) and PIC & form (what the PIC reads; the fields are the Canvas template's — a link card).
+// changes go back to) and PIC sees (what the PIC reads). Since 2026-12-20 they stand over the stage's canvas, full
+// width, all closed until one is clicked.
 
 export type Section = 'basics' | 'who' | 'appr' | 'pic' | ''
 
@@ -32,13 +32,13 @@ export default function TemplateSettings({
   startDay,
   groups,
   people,
-  fills,
+  reqPic,
   nameOf,
   onSection,
   onPatch,
   onRemove,
   onMove,
-  onOpenCanvas,
+  onReqPic,
   onAddGroup,
 }: {
   stage: WfStage
@@ -52,14 +52,14 @@ export default function TemplateSettings({
   groups: WfGroup[]
   /** Marketing's roster with each one's load. */
   people: WfPerson[]
-  /** How many fields and columns the canvas has this stage fill in. */
-  fills: number
+  /** Whether the PIC's link shows the Requirements (the whole template's). */
+  reqPic: boolean
   nameOf: (id: string) => string
   onSection: (s: Section) => void
   onPatch: (patch: Partial<WfStage>) => void
   onRemove: (() => void) | null
   onMove: (to: number) => void
-  onOpenCanvas: () => void
+  onReqPic: (on: boolean) => void
   /** "+ New group": answers the new group's key, or null when it was refused. */
   onAddGroup: (name: string) => Promise<string | null>
 }) {
@@ -268,7 +268,7 @@ export default function TemplateSettings({
           </div>
         ) : null}
 
-        {acc('pic', 'PIC & form', stage.picText ? `“${stage.picText}”` : 'Fields are set in Canvas', false, true)}
+        {acc('pic', 'PIC sees', stage.picText ? `“${stage.picText}”` : '—', false, true)}
         {section === 'pic' ? (
           <div className={w.accBody}>
             <label className={w.part}>
@@ -276,16 +276,7 @@ export default function TemplateSettings({
               <input className={w.input} value={stage.picText} maxLength={120} placeholder="Department words only — no names, no prices"
                 onChange={e => onPatch({ picText: e.target.value })} />
             </label>
-            <Tip text={`Set in the Canvas template: pick “${stage.name || 'Untitled stage'}” under 🎯 Which stage fills this in?`}>
-              <button type="button" className={w.canvasLink} onClick={onOpenCanvas}>
-                <span className={w.canvasLinkIcon}>🎯</span>
-                <span className={w.canvasLinkText}>
-                  <span className={w.q}>What this stage fills in</span>
-                  <span className={w.canvasLinkSub}>{fills} in the Canvas now</span>
-                </span>
-                <span className={w.canvasLinkGo}>Open Canvas →</span>
-              </button>
-            </Tip>
+            <ToggleRow on={reqPic} title="PIC sees the Requirements" sub="For the whole workflow" onChange={onReqPic} />
           </div>
         ) : null}
       </div>

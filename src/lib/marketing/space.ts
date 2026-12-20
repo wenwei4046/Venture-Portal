@@ -39,6 +39,9 @@ export const TILES: Record<TileKind, { emoji: string; label: string; size: [numb
 export const KINDS = Object.keys(TILES) as TileKind[]
 /** Always on the board, "so nobody hides their work". */
 export const LOCKED: readonly string[] = ['turn', 'waiting']
+/** The kinds the task table over the board took the place of (2026-12-20): never drawn nor offered. Their places stay in
+ * a layout, parked at the top — the database refuses a board without My turn and Waiting. */
+export const TASK_KINDS: readonly string[] = ['turn', 'waiting', 'delegated']
 /** On a board until its owner takes them off — a kind shipped later joins a saved board once (tilesKnown). */
 const DEFAULT_ON: TileKind[] = ['room', 'pet', 'turn', 'waiting', 'delegated', 'chat', 'lobby', 'trophies', 'week']
 
@@ -52,6 +55,19 @@ export const DEFAULT_LAYOUT: TilePlace[] = [
   place('room', 0, 0, 2, 2), place('turn', 2, 0, 1, 2), place('pet', 3, 0, 1, 1), place('chat', 3, 1, 1, 3),
   place('waiting', 0, 2, 1, 1), place('delegated', 1, 2, 1, 1), place('trophies', 2, 2, 1, 1), place('lobby', 0, 3, 2, 1), place('week', 2, 3, 1, 1),
 ]
+
+/** A board without its task tiles: they are parked, and the tiles under them move up into the room they leave — once; a
+ * board whose task tiles are parked already is as its owner left it since. */
+export function withoutTaskTiles(layout: TilePlace[]): TilePlace[] {
+  const parked = (t: TilePlace) => t.x === 0 && t.y === 0 && t.w === MINW && t.h === MINH
+  if (layout.every(t => !TASK_KINDS.includes(t.id) || parked(t))) return layout
+  const up = new Map<string, TilePlace>()
+  for (const t of readingOrder(layout.filter(x => !TASK_KINDS.includes(x.id)))) {
+    const above = [...up.values()].filter(o => o.x < t.x + t.w - 0.001 && t.x < o.x + o.w - 0.001)
+    up.set(t.id, { ...t, y: Math.min(t.y, Math.max(0, ...above.map(o => o.y + o.h))) })
+  }
+  return layout.map(t => up.get(t.id) ?? { id: t.id, x: 0, y: 0, w: MINW, h: MINH })
+}
 
 /** A teammate's space as a visit draws it (the prototype's VISIT_POS — never their own board, whose task tiles are
  * theirs): the room, the pet and the trophies, the Notes, the lobby across the foot — and, since the user's answer 38,
@@ -456,7 +472,7 @@ export function removedTile(layout: TilePlace[], id: string): TilePlace[] {
 }
 
 /** The kinds not on the board, for the drawer's *Add a tile*. */
-export const addable = (layout: TilePlace[]) => KINDS.filter(k => !layout.some(t => t.id === k))
+export const addable = (layout: TilePlace[]) => KINDS.filter(k => !TASK_KINDS.includes(k) && !layout.some(t => t.id === k))
 
 /** The board's height: its lowest tile — and room under it to drag into while laying out. */
 export function boardHeight(layout: TilePlace[], editing: boolean): number {
@@ -465,9 +481,6 @@ export function boardHeight(layout: TilePlace[], editing: boolean): number {
 
 /** A narrow screen draws the tiles one under another, in the order they are read on the board. */
 export const readingOrder = (layout: TilePlace[]) => [...layout].sort((a, b) => a.y - b.y || a.x - b.x)
-
-/** A task tile half the board wide or more lays its cards two abreast (the prototype's taskTile). */
-export const twoAbreast = (t: TilePlace) => t.w >= 0.45
 
 // ── A save ─────────────────────────────────────────────────────────────────────────
 export interface SpacePatch {

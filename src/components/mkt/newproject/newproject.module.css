@@ -6,15 +6,7 @@
 .crumbLink { color: inherit; text-decoration: none; }
 .crumbLink:hover { color: rgb(var(--mk-ink)); text-decoration: underline; }
 
-.steps { display: flex; align-items: center; margin-top: 18px; padding: 14px 18px; border: 1px solid rgb(var(--mk-line-2)); border-radius: 12px; background: rgb(var(--mk-white)); }
-.step { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
-.stepMark { width: 24px; height: 24px; flex: none; border-radius: 50%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; border: 1.5px solid rgb(var(--mk-dash)); color: rgb(var(--mk-faint)); background: rgb(var(--mk-white)); }
-.stepMarkOn { border-color: rgb(var(--mk-ink)); color: rgb(var(--mk-ink)); }
-.stepLabel { font-size: .92em; color: rgb(var(--mk-quiet)); white-space: nowrap; }
-.stepLabelOn { font-weight: 600; color: rgb(var(--mk-ink)); }
-.stepLine { flex: 1; height: 1px; background: rgb(var(--mk-line)); margin: 0 12px; min-width: 16px; }
 
-.lead { margin-top: 28px; font-size: 1.5em; font-weight: 600; }
 /* Opened from another project (④-4c): its Track ID, its title, × to open it from nowhere. */
 .from { display: flex; align-items: center; gap: 8px; margin-top: 10px; max-width: 100%; width: fit-content; padding: 5px 6px 5px 12px; border: 1px solid rgb(var(--mk-line-2)); border-radius: 999px; background: rgb(var(--mk-white)); font-size: .92em; color: rgb(var(--mk-muted)); min-width: 0; }
 .fromTrack { font-family: var(--mk-mono); font-size: 12px; color: rgb(var(--mk-ink)); text-decoration: none; white-space: nowrap; }
@@ -24,27 +16,12 @@
 .fromX:hover { background: rgb(var(--mk-surface-2)); color: rgb(var(--mk-ink)); }
 .label { display: flex; align-items: center; gap: 8px; margin: 26px 0 10px; font-size: .75em; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: rgb(var(--mk-muted)); }
 
-.subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
-.subCard, .modeCard {
-  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1.5px solid rgb(var(--mk-line-2));
-  background: rgb(var(--mk-white)); cursor: pointer; transition: border-color .15s; text-align: left; font: inherit; color: inherit;
-}
-.subCard:hover, .modeCard:hover { border-color: rgb(var(--mk-hover-line)); }
 .cardOn { border-color: rgb(var(--mk-ink)); background: rgb(var(--mk-surface)); }
-.subDot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.cardText { min-width: 0; flex: 1; }
 .cardName { font-weight: 600; font-size: .98em; }
 .cardSub { font-size: .82em; color: rgb(var(--mk-muted)); margin-top: 2px; }
 .radio { width: 16px; height: 16px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid rgb(var(--mk-radio)); flex: none; }
 .radioOn { border: 5px solid rgb(var(--mk-ink)); }
 
-.modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
-.modeCard { padding: 14px 16px; align-items: flex-start; gap: 12px; }
-.modeIcon { font-size: 18px; line-height: 1.3; }
-.modeName { font-weight: 600; font-size: 1em; }
-.modeOff { cursor: not-allowed; opacity: .55; }
-.modeOff:hover { border-color: rgb(var(--mk-line-2)); }
-.soon { display: inline-flex; margin-top: 6px; font-size: .75em; padding: 2px 7px; border-radius: 5px; background: rgb(var(--mk-surface-2)); color: rgb(var(--mk-text-3)); }
 
 .box { margin-top: 22px; padding: 18px; border: 1px solid rgb(var(--mk-line-2)); border-radius: 12px; background: rgb(var(--mk-white)); display: flex; flex-direction: column; gap: 16px; animation: mkIn .2s ease-out; }
 .boxNext { margin-top: 14px; }
@@ -61,7 +38,6 @@
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { height: 32px; padding: 0 12px; border-radius: 999px; display: flex; align-items: center; font-size: .9em; cursor: pointer; border: 1px solid rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-text-2)); font-family: inherit; }
 .chipOn { border-color: rgb(var(--mk-ink)); background: rgb(var(--mk-ink)); color: rgb(var(--mk-white)); }
-.reqHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .seg { display: flex; gap: 2px; padding: 3px; background: rgb(var(--mk-surface-2)); border-radius: 8px; }
 .segBtn { height: 26px; padding: 0 10px; border-radius: 6px; display: flex; align-items: center; cursor: pointer; font-size: .86em; border: 0; background: transparent; color: inherit; font-family: inherit; }
 .segBig { height: 28px; padding: 0 12px; font-size: .88em; }
@@ -183,3 +159,15 @@
 .addPic { justify-self: start; align-self: center; }
 .mono { font-family: var(--mk-mono); }
 .minutesBox { margin-top: 4px; padding: 14px; border-radius: 10px; border: 1px solid rgb(var(--mk-line-3)); background: rgb(var(--mk-surface)); display: flex; flex-direction: column; gap: 14px; }
+
+/* Who it is for and what it is (2026-12-20): two dropdowns. */
+.picks { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 16px; }
+.pick { flex: 0 1 300px; min-width: 200px; }
+.select {
+  appearance: none; width: 100%; height: 38px; padding: 0 32px 0 12px; box-sizing: border-box; border: 1px solid rgb(var(--mk-line)); border-radius: 9px;
+  font: inherit; font-weight: 600; color: rgb(var(--mk-ink)); cursor: pointer; background-color: rgb(var(--mk-white)); background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, rgb(var(--mk-muted)) 50%), linear-gradient(-45deg, transparent 50%, rgb(var(--mk-muted)) 50%);
+  background-position: right 17px center, right 13px center; background-size: 4px 4px;
+}
+.select:hover { border-color: rgb(var(--mk-hover-line)); }
+.select:focus-visible { outline: 2px solid var(--mk-primary); outline-offset: -1px; }

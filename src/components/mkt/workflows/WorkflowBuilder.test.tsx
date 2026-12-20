@@ -76,26 +76,28 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 const builder = (first: string | null = null) => render(<WorkflowBuilder initial={book()} first={first} people={people} team={team} />)
+/** A value outside the picked stage's own canvas (which carries its section's name too). */
+const outsideCanvas = (v: string) => screen.getAllByDisplayValue(v).filter(e => !e.closest('[data-testid="stage-canvas"]'))
 const card = (name: RegExp) => screen.getByRole('button', { name })
+/** A settings row of the stage picked, opened. */
+const open = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('the Workflow Builder 2a', () => {
-  it('draws the template: Draft vN, the total, the promise, the flow row with who and approval', () => {
+  it('draws the template: Draft vN, the total, the promise; a card says only its name, who and days (2026-12-20)', () => {
     builder()
     expect(screen.getByText('Draft v3')).toBeTruthy()
     expect(screen.getByText('Reels video')).toBeTruthy()
     expect(screen.getByText('6').closest('span')?.textContent).toContain('6 working days')
-    const final = card(/Stage 3 · Final/)
-    expect(within(final).getByText('Rachel & Daniel → PIC')).toBeTruthy()
-    expect(within(card(/Stage 2 · Edit/)).getByText('Siti / Aina')).toBeTruthy()
-    expect(within(card(/Stage 2 · Edit/)).getByText('🔓 picked by Script')).toBeTruthy()
-    expect(within(card(/Stage 1 · Script/)).getByText('👤 Anyone can assign')).toBeTruthy()
-    expect(within(card(/Stage 1 · Script/)).getByText('picked per project')).toBeTruthy()
+    expect(card(/Stage 1 · Script/).textContent).toBe('1ScriptAnyone2d')
+    expect(card(/Stage 2 · Edit/).textContent).toBe('2EditSiti / Aina3d')
+    expect(card(/Stage 3 · Final/).textContent).toBe('3FinalAnyone1d')
     expect(screen.getByText('12 active tasks stay on v2')).toBeTruthy()
   })
 
   it('saves a change as it is made — only what changed, on the draft it was made on', async () => {
     builder()
     fireEvent.click(card(/Stage 2 · Edit/))
+    open(/Basics/)
     fireEvent.click(screen.getByRole('button', { name: 'Working days: one more' }))
     expect(screen.getByText('Unsaved changes')).toBeTruthy()
     await waitFor(() => expect(actions.saveMktWorkflow).toHaveBeenCalledTimes(1), { timeout: 3000 })
@@ -115,7 +117,8 @@ describe('the Workflow Builder 2a', () => {
 
   it('the stage settings: an accordion; approvers on another level greyed; the Approval chain', () => {
     builder()
-    fireEvent.click(within(card(/Stage 3 · Final/)).getByText('Approved by'))
+    fireEvent.click(card(/Stage 3 · Final/))
+    open(/Approval/)
     expect(screen.getByText('Level 1 approves')).toBeTruthy()
     expect(screen.getByText('Level 2 approves')).toBeTruthy()
     expect(screen.getByText('Approved → task done')).toBeTruthy()
@@ -125,16 +128,17 @@ describe('the Workflow Builder 2a', () => {
     expect(rachel.getAttribute('aria-disabled')).toBe('true')
     expect(within(rachel).getByText('Already approves at another level')).toBeTruthy()
     fireEvent.click(within(menu).getByRole('option', { name: /Picked at assignment/ }))
-    expect(within(card(/Stage 3 · Final/)).getByText('Rachel & Daniel → PIC or Assigned')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Approval/ }).textContent).toContain('Rachel & Daniel → 🔗 PIC / 👤 Picked at assignment')
     expect(screen.getAllByRole('radio', { name: 'Everyone' })[1].getAttribute('aria-checked')).toBe('false')
   })
 
   it('who does it: the shortlist with each one’s load; the handoff off on stage 1', () => {
     builder()
-    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
+    fireEvent.click(card(/Stage 2 · Edit/))
+    open(/Who does it/)
     expect(screen.getByText('· 2 picked')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Siti\s*4 active/ }).getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Done by'))
+    fireEvent.click(card(/Stage 1 · Script/))
     const handoff = screen.getByRole('radio', { name: /Handoff from the previous stage/ })
     expect(handoff.getAttribute('aria-disabled')).toBe('true')
     expect(screen.getByText('Not available on the first stage')).toBeTruthy()
@@ -146,7 +150,7 @@ describe('the Workflow Builder 2a', () => {
     const menu = screen.getByRole('menu', { name: 'Stage 1 · Script' })
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Add stage after/ }))
     expect(card(/Stage 2 · New stage/).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByDisplayValue('New stage')).toBeTruthy()
+    expect(outsideCanvas('New stage')).toHaveLength(1)
     fireEvent.contextMenu(card(/Stage 2 · New stage/), { clientX: 40, clientY: 40 })
     fireEvent.click(screen.getByRole('menuitem', { name: /Delete/ }))
     expect(screen.queryByRole('button', { name: /New stage/ })).toBeNull()
@@ -168,42 +172,20 @@ describe('the Workflow Builder 2a', () => {
     fireEvent.click(screen.getByRole('radio', { name: '🔒 Assign every stage' }))
     expect(screen.getByText(/^🔒 Every stage is assigned when planning · anyone can assign./)).toBeTruthy()
     expect(screen.getByText(/Handoffs and subtasks are off on 1 stage/)).toBeTruthy()
-    expect(within(card(/Stage 2 · Edit/)).getByText('👤 Anyone can assign')).toBeTruthy()
+    expect(within(card(/Stage 2 · Edit/)).getByText('Anyone')).toBeTruthy()
   })
 
   // ── The 2026-11-17 handoff (`docs/design_handoff_workflow_projects/` §1) ─────────────────────────────────────
-  it('FILLS IN on each card, from the canvas; a click opens PIC & form and flashes “What … fills in” for 0.9 s', () => {
-    vi.useFakeTimers()
-    builder()
-    expect(within(card(/Stage 1 · Script/)).getByText('2 fields · 1 required')).toBeTruthy()
-    expect(within(card(/Stage 2 · Edit/)).getByText('Nothing to fill')).toBeTruthy()
-    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Fills in'))
-    expect(card(/Stage 2 · Edit/).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: /PIC & form/ }).getAttribute('aria-expanded')).toBe('true')
-    const empty = screen.getByRole('region', { name: 'What Edit fills in' })
-    expect(within(empty).getByText('Nothing to fill in. The doer just submits.')).toBeTruthy()
-    fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Fills in'))
-    const panel = screen.getByRole('region', { name: 'What Script fills in' })
-    expect(panel.className).toMatch(/fillsFlash/)
-    const rows = within(panel).getAllByRole('listitem')
-    expect(rows.map(r => r.textContent)).toEqual(['AaBodyScript⭐👁', 'AaHookScript⭐👁'])
-    expect(within(rows[1]).getByLabelText('Not required').className).toMatch(/fillsOff/)
-    act(() => { vi.advanceTimersByTime(900) })
-    expect(screen.getByRole('region', { name: 'What Script fills in' }).className).not.toMatch(/fillsFlash/)
-    fireEvent.click(within(panel).getByRole('button', { name: 'Edit in Canvas →' }))
-    expect(screen.getByRole('toolbar', { name: 'Who fills what' })).toBeTruthy()
-  })
-
   it('Anyone can assign: the radio card’s words and no names — not on the panel, not on the card', () => {
     builder()
-    fireEvent.click(within(card(/Stage 1 · Script/)).getByText('Done by'))
+    open(/Who does it/)
     expect(screen.getByRole('radio', { name: /Anyone can assign/ }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByRole('button', { name: /Who does it/ }).textContent).toContain('👤 Anyone can assign')
     expect(screen.queryByLabelText('Can be assigned')).toBeNull()
     expect(screen.queryByText(/active$/)).toBeNull()
     expect(within(card(/Stage 1 · Script/)).queryAllByTitle(/Rachel|Daniel|Siti/)).toHaveLength(0)
     // A handoff still shows its shortlist, with names.
-    fireEvent.click(within(card(/Stage 2 · Edit/)).getByText('Done by'))
+    fireEvent.click(card(/Stage 2 · Edit/))
     expect(screen.getByText('Shortlist')).toBeTruthy()
   })
 
@@ -213,14 +195,13 @@ describe('the Workflow Builder 2a', () => {
     const added = card(/Stage 4 · New stage/)
     expect(added.getAttribute('aria-pressed')).toBe('true')
     expect(within(added).getByText('1d')).toBeTruthy()
-    expect(within(added).getByText('Content')).toBeTruthy()
+    expect(within(added).getByTitle('Content')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Basics/ }).getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByDisplayValue('New stage')).toBeTruthy()
+    expect(outsideCanvas('New stage')).toHaveLength(1)
   })
 
   it('3a scroll row: Done pinned after the cards; selecting a stage scrolls its card into view, Done’s 96px kept clear', () => {
     builder()
-    expect(screen.getByText('3 stages')).toBeTruthy()
     const row = screen.getByTestId('flow-row')
     expect((row.firstElementChild as HTMLElement).style.gridTemplateColumns).toBe('repeat(3, minmax(150px, 1fr)) 84px')
     Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 900 })
@@ -343,6 +324,26 @@ describe('the Workflow Builder 2a', () => {
     expect(within(ctx).getAllByRole('menuitem').map(m => m.textContent)).toEqual(['✎Rename', '📘Change icon', '+Add template', '✕Delete…'])
     fireEvent.click(within(ctx).getByRole('menuitem', { name: /Delete…/ }))
     expect(within(screen.getByRole('menu', { name: 'Brand book' })).getByRole('menuitem', { name: /Click to confirm/ })).toBeTruthy()
+  })
+
+  it('the stage picked opens its canvas under the flow row; + Add section there is that stage’s (2026-12-09)', async () => {
+    builder()
+    const inline = () => screen.getByTestId('stage-canvas')
+    // Stage 1 is picked on opening: its section and fields, no strip, no Requirements, no preview.
+    expect(within(inline()).getByDisplayValue('Script')).toBeTruthy()
+    expect(within(inline()).getByDisplayValue('Body')).toBeTruthy()
+    expect(within(inline()).getByDisplayValue('Hook')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Canvas template' })).toBeNull()
+    expect(within(inline()).queryByRole('region', { name: 'Requirements' })).toBeNull()
+    // Stage 2 has none of its own; + Add section makes one of Stage 2, named for it.
+    fireEvent.click(card(/Stage 2 · Edit/))
+    expect(within(inline()).queryByDisplayValue('Body')).toBeNull()
+    const before = within(inline()).queryAllByDisplayValue('Edit').length
+    fireEvent.click(within(inline()).getByRole('button', { name: '+ Add section' }))
+    expect(within(inline()).getAllByDisplayValue('Edit')).toHaveLength(before + 1)
+    await waitFor(() => expect(actions.saveMktWorkflow).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    const patch = actions.saveMktWorkflow.mock.calls[0][2]
+    expect(patch.canvas.sections.at(-1)).toMatchObject({ stage: 'sedit000', title: 'Edit' })
   })
 
   it('the Preview tab draws the task page from the draft', () => {

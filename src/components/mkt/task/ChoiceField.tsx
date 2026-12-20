@@ -13,8 +13,10 @@ import s from './task.module.css'
 
 // An option is trimmed, so its words never start with a space: this value is never one.
 const ADD = ' + add '
+/** A field's own options at most, as the database keeps them. */
+const OWN_MAX = 30
 
-export default function ChoiceField({ field, value, lists, live, busy, onAnswer, onList, say }: {
+export default function ChoiceField({ field, value, lists, live, busy, onAnswer, onList, onOwn, say }: {
   field: FormField
   value: unknown
   lists: OptionLists
@@ -25,6 +27,8 @@ export default function ChoiceField({ field, value, lists, live, busy, onAnswer,
   onAnswer: (next: string | string[] | null) => void
   /** A shared list as it now stands, once an option was added. */
   onList: (name: string, opts: string[]) => void
+  /** An option added to this task's own choice (2026-12-20): the option as kept, or null (the page has said why). */
+  onOwn?: (option: string) => Promise<string | null>
   say: (words: string) => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -33,7 +37,7 @@ export default function ChoiceField({ field, value, lists, live, busy, onAnswer,
   const multi = field.type === 'Multi-select'
   const opts = choiceOptions(field, lists, value)
   const picks = picksOf(value)
-  const canAdd = !!field.list && (lists[field.list]?.length ?? 0) < LIST_MAX
+  const canAdd = field.list ? (lists[field.list]?.length ?? 0) < LIST_MAX : !!onOwn && (field.opts?.length ?? 0) < OWN_MAX
   const cancel = () => {
     setAdding(false)
     setTyped('')
@@ -42,12 +46,19 @@ export default function ChoiceField({ field, value, lists, live, busy, onAnswer,
   const add = () =>
     start(async () => {
       const o = optionWords(typed)
-      if (!o || !field.list) return
+      if (!o) return
       // There already in other letters: picked as the list spells it.
       const there = optionThere(opts, o)
       if (there) {
         cancel()
         return pick(there)
+      }
+      if (!field.list) {
+        const kept = await onOwn?.(o)
+        if (!kept) return
+        cancel()
+        pick(kept)
+        return say(`${kept} added`)
       }
       const r = await addMktOption(field.list, o)
       if (!r.ok) return say(r.reason)
@@ -66,7 +77,7 @@ export default function ChoiceField({ field, value, lists, live, busy, onAnswer,
         value={typed}
         maxLength={40}
         autoFocus
-        placeholder={`New option for ${field.list}`}
+        placeholder={field.list ? `New option for ${field.list}` : 'New option'}
         aria-label={`New option for ${field.label}`}
         onChange={e => setTyped(e.target.value)}
         onKeyDown={e => {

@@ -32,7 +32,12 @@ export interface ProjectRow {
   series: string | null
   /** A task's type key (ads, social, content, brand, other), else null. */
   qType: string | null
+  /** Whoever opened it (their staff id): their quick or recurring task is theirs to delete (2026-12-20). */
+  owner: string | null
 }
+
+/** A quick or recurring task of the viewer's own (2026-12-20): theirs to delete, beside the managers. */
+export const ownTask = (p: { kind: MktProjectKind; owner: string | null }, me: string | null) => !!me && p.owner === me && (p.kind === 'quick' || p.kind === 'recurring')
 
 const KIND_LABEL: Record<MktProjectKind, string> = { product: 'Project', quick: 'Quick Task', recurring: 'Recurring', deliverable: 'Deliverable' }
 
@@ -112,6 +117,7 @@ export function projectRows(board: MktBoard): ProjectRow[] {
       parent: p.parent,
       series: p.series,
       qType: p.qType ?? null,
+      owner: p.owner,
     }
   }
 }

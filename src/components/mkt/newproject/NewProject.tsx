@@ -18,11 +18,14 @@ import {
   minutesPayload, minutesProblems, minutesTyped, newMinutesDoc, NO_MINUTES, picFor, pickMinutes, picNamed, picOnSubChange, picPayload, picProblems, picWho,
   type MinutesPick, type NewMinutes, type NewPic,
 } from '@/lib/marketing/task-minutes'
+import type { OptionLists } from '@/lib/marketing/options'
 import { picStages, stageDates, stageProblems, stagesPayload, starterStages, TASK_TYPES, type DraftStage } from '@/lib/marketing/tasks'
+import { Select } from '@/components/hrv/select'
 import { formatMoney } from '@/lib/utils'
 import MoneyInput from '../products/MoneyInput'
 import MinutesForm from '../project/MinutesForm'
 import BillFields from '../subsidiary/BillFields'
+import NotifyDone from '../task/NotifyDone'
 import PicFields from './PicFields'
 import StageBuilder, { type BuilderPerson } from './StageBuilder'
 import s from './newproject.module.css'
@@ -44,9 +47,9 @@ type Mode = NewMode
 type Keep = { state: 'none' } | { state: 'saving' } | { state: 'saved'; at: string } | { state: 'error'; reason: string; stale: boolean }
 
 const MODES: readonly { key: Mode; icon: string; name: string }[] = [
-  { key: 'product', icon: '📦', name: 'Product project' },
   { key: 'task', icon: '⚡', name: 'Quick task' },
   { key: 'recurring', icon: '🔁', name: 'Recurring task' },
+  { key: 'product', icon: '📦', name: 'Product project' },
 ]
 const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 // Props not given: the same empty lists every render, so what is worked out from them stays put.
@@ -66,10 +69,13 @@ export default function NewProject({
   canAddSub = false,
   addFirst = false,
   from = null,
+  idea = null,
   drafts = NO_DRAFTS,
   draft = null,
   minutesPicks = NO_PICKS,
   team = NO_TEAM,
+  withMinutes = false,
+  lists,
 }: {
   today: string
   me: string | null
@@ -87,6 +93,8 @@ export default function NewProject({
   addFirst?: boolean
   /** The project it is opened from (④-4c — ?from=), none for none. */
   from?: { id: string; trackId: string; title: string } | null
+  /** The idea it is opened from (the Ideation Bank — ?idea=): its words to start with. */
+  idea?: { title: string; brief: string } | null
   /** The viewer's drafts, newest first (mig 20261025211000). */
   drafts?: DraftRow[]
   /** The draft opened (?draft=) — its form as kept. */
@@ -95,6 +103,10 @@ export default function NewProject({
   minutesPicks?: MinutesPick[]
   /** Marketing's team — the minutes' attendees and people. */
   team?: MktPerson[]
+  /** Opened from the Meeting Minutes page (?minutes=1): the task is written with meeting minutes. */
+  withMinutes?: boolean
+  /** The shared option lists a stage's choice may take (③d-2). */
+  lists?: OptionLists
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -104,10 +116,16 @@ export default function NewProject({
   const [first] = useState(() => {
     const blank: NewForm = {
       sub: firstSub ?? subs[0]?.id ?? '', mode: 'task', product: products?.[0]?.id ?? '', amounts: {}, title: '', type: 'social',
-      req: 'write', brief: '', minutes: NO_MINUTES, rule: defaultRule(today), stages: starterStages(mine, approvers.find(a => a.id === me)?.id ?? approvers[0]?.id ?? null),
-      source: from,
+      req: 'write', brief: '', minutes: NO_MINUTES, rule: defaultRule(today), stages: starterStages(mine),
+      source: from, notify: [],
     }
-    const kept = draft ? formFromDraft(draft.data, blank) : blank
+    if (withMinutes) {
+      blank.req = 'minutes'
+      if (minutesPicks[0]) {
+        blank.minutes = pickMinutes(NO_MINUTES, minutesPicks[0], me && team.some(t => t.id === me) ? me : null, subs.find(x => x.id === blank.sub) ?? null)
+      }
+    }
+    const kept = draft ? formFromDraft(draft.data, blank) : idea ? { ...blank, title: idea.title, brief: idea.brief } : blank
     const form: NewForm = {
       ...kept,
       sub: subs.some(x => x.id === kept.sub) ? kept.sub : blank.sub,
@@ -118,7 +136,7 @@ export default function NewProject({
   })
   const blank = first.blank
   const [form, setForm] = useState<NewForm>(first.form)
-  const { sub, mode, product, title, type, req, brief, minutes, rule, stages, amounts, source } = form
+  const { sub, mode, product, title, type, req, brief, minutes, rule, stages, amounts, source, notify } = form
   // Meeting minutes instead of what is written (②a-3): the template picked.
   const pickOf = useCallback((id: string) => minutesPicks.find(m => m.id === id) ?? null, [minutesPicks])
   const mpick = pickOf(minutes.template)
@@ -293,11 +311,6 @@ export default function NewProject({
     ...f, minutes: { ...f.minutes, pic: f.minutes.pic.on ? { ...f.minutes.pic, on: false } : picFor(f.minutes.pic, subOf(f.sub)) },
   }))
   const setPic = (patch: Partial<NewPic>) => update(f => ({ ...f, minutes: { ...f.minutes, pic: { ...f.minutes.pic, ...patch } } }))
-  const chooseMinutes = () => {
-    const first = pickOf(formRef.current.minutes.template) ?? minutesPicks[0]
-    if (first) pickTemplate(first)
-    else set({ req: 'minutes' })
-  }
   const setMinutes = (patch: Partial<NewMinutes>) => update(f => ({ ...f, minutes: { ...f.minutes, ...patch } }))
   const setMinutesVal = (name: string, v: NewMinutes['vals'][string] | undefined) => update(f => {
     const vals = { ...f.minutes.vals }
@@ -429,6 +442,7 @@ export default function NewProject({
           draft: draftRef.current.id,
           minutes: req === 'minutes' && mpick ? minutesPayload(mpick, minutes) : null,
           pic: picUnderStages ? picPayload(minutes.pic) : null,
+          notify: notify.filter(id => team.some(t => t.id === id)),
         })
         if (!r.ok) return r.reason
         doneRef.current = true
@@ -469,16 +483,6 @@ export default function NewProject({
         ) : null}
       </div>
 
-      <div className={s.steps}>
-        {(mode === 'product' ? ['Subsidiary & product', 'Meeting minutes', 'Tracking link', 'PIC response'] : ['Subsidiary & task', 'Work on it']).map((label, i, all) => (
-          <div key={label} className={s.step}>
-            <span className={`${s.stepMark}${i === 0 ? ` ${s.stepMarkOn}` : ''}`}>{i + 1}</span>
-            <span className={`${s.stepLabel}${i === 0 ? ` ${s.stepLabelOn}` : ''}`}>{label}</span>
-            {i < all.length - 1 ? <span className={s.stepLine} /> : null}
-          </div>
-        ))}
-      </div>
-
       {others.length ? (
         <section className={s.drafts} aria-label="Drafts">
           <div className={s.draftsHead}>Drafts · {others.length}</div>
@@ -508,7 +512,6 @@ export default function NewProject({
         </section>
       ) : null}
 
-      <div className={s.lead}>Start a project</div>
       {source ? (
         <div className={s.from}>
           <span>↳ Opened from</span>
@@ -518,23 +521,23 @@ export default function NewProject({
         </div>
       ) : null}
 
-      <div className={s.label}>
-        Subsidiary
-        {canAddSub ? (
-          <button type="button" className={s.addSubBtn} title="Add subsidiary" aria-label="Add subsidiary" onClick={() => { setAdding(true); setAddError(null) }}>+</button>
-        ) : null}
-      </div>
-      <div className={s.subs} role="radiogroup" aria-label="Subsidiary">
-        {subList.map(x => (
-          <button key={x.id} type="button" role="radio" aria-checked={sub === x.id} className={`${s.subCard}${sub === x.id ? ` ${s.cardOn}` : ''}`} onClick={() => pickSub(x.id)}>
-            <span className={s.subDot} style={{ background: x.dot }} />
-            <span className={s.cardText}>
-              <span className={s.cardName} style={{ display: 'block' }}>{x.name}</span>
-              <span className={s.cardSub} style={{ display: 'block' }}>PIC · {x.pic || '—'}</span>
-            </span>
-            <span className={`${s.radio}${sub === x.id ? ` ${s.radioOn}` : ''}`} />
-          </button>
-        ))}
+      <div className={s.picks}>
+        <div className={s.pick}>
+          <div className={s.label}>
+            Subsidiary
+            {canAddSub ? (
+              <button type="button" className={s.addSubBtn} title="Add subsidiary" aria-label="Add subsidiary" onClick={() => { setAdding(true); setAddError(null) }}>+</button>
+            ) : null}
+          </div>
+          <Select plain className={s.select} aria-label="Subsidiary" value={sub} onChange={e => pickSub(e.target.value)}>
+            {subList.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </Select>
+        </div>
+        <div className={s.pick}>
+          <Select plain className={s.select} aria-label="Kind" value={mode} onChange={e => set({ mode: e.target.value as Mode })}>
+            {MODES.filter(m => m.key !== 'product' || products !== null).map(m => <option key={m.key} value={m.key}>{m.icon} {m.name}</option>)}
+          </Select>
+        </div>
       </div>
       {adding ? (
         <div className={s.addSub}>
@@ -568,31 +571,6 @@ export default function NewProject({
           {addError ? <span className={s.addError} role="alert">{addError}</span> : null}
         </div>
       ) : null}
-
-      <div className={s.label}>What are you starting?</div>
-      <div className={s.modes} role="radiogroup" aria-label="What are you starting">
-        {MODES.map(m => {
-          const off = m.key === 'product' && products === null
-          return (
-            <button
-              key={m.key}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.key}
-              aria-disabled={off}
-              className={`${s.modeCard}${mode === m.key ? ` ${s.cardOn}` : ''}${off ? ` ${s.modeOff}` : ''}`}
-              onClick={() => !off && set({ mode: m.key })}
-            >
-              <span className={s.modeIcon}>{m.icon}</span>
-              <span className={s.cardText}>
-                <span className={s.modeName} style={{ display: 'block' }}>{m.name}</span>
-                {off ? <span className={s.soon}>Manager only</span> : null}
-              </span>
-              <span className={`${s.radio}${mode === m.key ? ` ${s.radioOn}` : ''}`} style={{ marginTop: 2 }} />
-            </button>
-          )
-        })}
-      </div>
 
       {isProduct ? (
         <>
@@ -639,7 +617,7 @@ export default function NewProject({
       <div className={s.box}>
         <label className={s.field}>
           <span className={s.fieldLabel}>Task title</span>
-          <input className={s.input} value={title} maxLength={140} onChange={e => set({ title: e.target.value })} placeholder="e.g. Amend 11.11 ad · new price RM 1,299" />
+          <input className={s.input} value={title} maxLength={140} onChange={e => set({ title: e.target.value })} />
         </label>
         <div className={s.field}>
           <span className={s.fieldLabel}>Type</span>
@@ -650,17 +628,9 @@ export default function NewProject({
           </div>
         </div>
         <div className={s.field} style={{ gap: 8 }}>
-          <div className={s.reqHead}>
-            <span className={s.fieldLabel}>What needs to be done</span>
-            <div className={s.seg} role="radiogroup" aria-label="What needs to be done">
-              <button type="button" role="radio" aria-checked={req === 'write'} className={`${s.segBtn}${req === 'write' ? ` ${s.segOn}` : ''}`}
-                onClick={() => set({ req: 'write' })}>Write it here</button>
-              <button type="button" role="radio" aria-checked={req === 'minutes'} className={`${s.segBtn}${req === 'minutes' ? ` ${s.segOn}` : ''}`}
-                onClick={chooseMinutes}>Use meeting minutes</button>
-            </div>
-          </div>
+          <span className={s.fieldLabel}>{req === 'write' ? 'Task Detail' : 'Meeting Minutes'}</span>
           {req === 'write' ? (
-            <textarea className={s.textarea} rows={3} value={brief} maxLength={4000} onChange={e => set({ brief: e.target.value })} placeholder="What to change, where, and anything they should know" />
+            <textarea className={s.textarea} rows={3} value={brief} maxLength={4000} aria-label="Task Detail" onChange={e => set({ brief: e.target.value })} />
           ) : minutesPicks.length ? (
             <>
               <div className={s.minutesPicks} role="radiogroup" aria-label="Meeting minutes">
@@ -798,12 +768,17 @@ export default function NewProject({
       ) : null}
 
       <StageBuilder stages={stages} onChange={setStages} people={people} approvers={approvers} me={me} start={base} holidays={hol}
-        pics={{ name: minutes.pic.name, name2: minutes.pic.name2 }} />
+        pics={{ name: minutes.pic.name, name2: minutes.pic.name2, minutes: req === 'minutes' && minutes.pic.on }} lists={lists} />
       {/* 🔗 A stage the PIC approves, the minutes not theirs (②a-5): whom the link goes to. */}
       {picUnderStages ? (
         <div className={`${s.box} ${s.boxNext}`} aria-label="PIC">
           <div className={s.repeatHead}><span aria-hidden="true">🔗</span><span>PIC</span></div>
           <PicFields pic={minutes.pic} onChange={setPic} />
+        </div>
+      ) : null}
+      {team.length ? (
+        <div className={`${s.box} ${s.boxNext}`}>
+          <NotifyDone value={notify.filter(id => team.some(t => t.id === id))} people={team.map(t => ({ id: t.id, name: t.full || t.first }))} onChange={next => set({ notify: next })} />
         </div>
       ) : null}
       </>

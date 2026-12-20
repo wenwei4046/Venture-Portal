@@ -2,7 +2,7 @@ import type { PanelView } from '@/lib/marketing/task-flow-view'
 import TaskFlowAvatar from './TaskFlowAvatar'
 import s from './taskflow.module.css'
 
-// The focused stage's panel (Task Flow.dc.html): Stage n of N and its name, who (avatar and role), the time (Took / In
+// The focused stage's panel (Task Flow.dc.html): Stage n of N (its name is on the strip's card above), who (avatar and role), the time (Took / In
 // stage / Planned), the due (On time / {n}d late / Expected by), the approval levels ("L1 · all Rachel ✓ Daniel …"),
 // and the manager's ⇄ Reassign.
 
@@ -11,11 +11,12 @@ const GATE = { passed: s.gatePassed, active: s.gateActive, later: '' }
 const PERSON = { ok: s.gatePOk, wait: s.gatePWait, plain: '' }
 
 export default function TaskFlowPanel({ view, total, onReassign }: { view: PanelView; total: number; onReassign: () => void }) {
+  // The stage now: its time and its due are in the page's head already.
+  const now = view.timeK === 'In stage' || view.timeK === 'Waiting approval'
   return (
     <div className={`${s.panel}${view.line === 'cur' ? ` ${s.panelCur}` : view.line === 'late' ? ` ${s.panelLate}` : ''}`} data-testid="tf-panel">
       <div className={s.pCol}>
         <span className={s.pK}>Stage {view.n} of {total}</span>
-        <span className={s.pName}>{view.name}</span>
       </div>
       <div className={s.pWho}>
         <TaskFlowAvatar init={view.init} hue={view.hue} size={26} open={view.open} />
@@ -24,14 +25,14 @@ export default function TaskFlowPanel({ view, total, onReassign }: { view: Panel
           {view.whoSub ? <span className={s.pWhoSub}>{view.whoSub}</span> : null}
         </div>
       </div>
-      <div className={s.pCol}>
+      {now ? null : <div className={s.pCol}>
         <span className={s.pK}>{view.timeK}</span>
         <span className={`${s.pTime}${view.timeRed ? ` ${s.toneRed}` : ''}`}>{view.timeV}</span>
-      </div>
-      <div className={s.pCol}>
+      </div>}
+      {now ? null : <div className={s.pCol}>
         <span className={s.pK}>{view.dueK}</span>
         <span className={`${s.pDue} ${DUE[view.dueTone]}`}>{view.dueV}</span>
-      </div>
+      </div>}
       {view.gates.length ? (
         <div className={s.gates}>
           {view.gates.map(g => (

@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, type CSSProperties } from 'react'
 import type { FinishCfg } from '@/lib/marketing/flow'
-import type { WfGroup, WfPerson, WfStage } from '@/lib/marketing/workflows'
-import Tip from '../ui/Tip'
-import StageCard, { type CardPart } from './StageCard'
+import type { WfGroup, WfStage } from '@/lib/marketing/workflows'
+import StageCard from './StageCard'
 import w from './workflows.module.css'
 
 // The flow row (2a), as a scroll row (the 2026-11-17 handoff's 3a — `docs/design_handoff_workflow_projects/` §1.1;
@@ -32,8 +31,6 @@ export default function FlowRow({
   endOn,
   finish,
   groups,
-  people,
-  fills,
   nameOf,
   onSelect,
   onMenu,
@@ -45,11 +42,8 @@ export default function FlowRow({
   endOn: boolean
   finish: FinishCfg
   groups: WfGroup[]
-  people: WfPerson[]
-  /** Each stage's FILLS IN words, null for nothing to fill. */
-  fills: (string | null)[]
   nameOf: (id: string) => string
-  onSelect: (at: number, part?: CardPart) => void
+  onSelect: (at: number) => void
   onMenu: (x: number, y: number, at: number) => void
   onEnd: () => void
 }) {
@@ -60,11 +54,6 @@ export default function FlowRow({
   const n = stages.length
   return (
     <>
-      <div className={w.flowNote}>
-        <Tip text="Scroll sideways, or click the time bar to jump to a stage. 🏁 Done stays pinned on the right.">
-          <strong className={w.flowCount} tabIndex={0}>{n} stage{n === 1 ? '' : 's'}</strong>
-        </Tip>
-      </div>
       <div ref={row} className={w.flowRow} data-testid="flow-row">
         <div className={w.flow} style={{ gridTemplateColumns: `repeat(${n}, minmax(150px, 1fr)) 84px` } as CSSProperties}>
           {stages.map((s, i) => (
@@ -72,13 +61,10 @@ export default function FlowRow({
               <StageCard
                 stage={s}
                 at={i}
-                before={i > 0 ? stages[i - 1].name || 'Untitled stage' : null}
                 selected={i === selected}
                 groups={groups}
-                people={people}
-                fills={fills[i] ?? null}
                 nameOf={nameOf}
-                onSelect={part => onSelect(i, part)}
+                onSelect={() => onSelect(i)}
                 onMenu={(x, y) => onMenu(x, y, i)}
               />
               {i < n - 1 ? <div className={w.join}><span className={w.joinLine} /></div> : <div className={w.join} />}

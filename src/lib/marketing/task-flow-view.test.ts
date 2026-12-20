@@ -77,20 +77,22 @@ describe('the focused stage’s panel', () => {
 describe('the banner', () => {
   it('the doer: fill in, then submit — red when late', () => {
     const b = bannerView(fixtureTask(), P.ali, false, NOW, 2)
-    expect(b).toMatchObject({ tone: 'late', icon: '⏰', title: 'Your turn · Edit · 1d overdue', text: 'Fill 2 required fields below, then submit.' })
+    expect(b).toMatchObject({ tone: 'late', icon: '⏰', title: 'Your turn · Edit · 1d overdue', text: '2 required fields left' })
     expect(b.actions.map(a => a.label)).toEqual(['Submit Edit'])
-    expect(bannerView(fixtureTask(), P.ali, false, NOW, 0).text).toBe('Everything required is filled. When you submit, you pick who does Thumbnail.')
+    expect(bannerView(fixtureTask(), P.ali, false, NOW, 0).text).toBe('')
   })
   it('the approver: any or all, Request changes / Approve', () => {
     const t = fixtureTask({ at: { cur: 4, level: 0, ok: {}, done: false } })
     const b = bannerView(t, P.daniel, false, NOW, 0)
-    expect([b.title, b.text]).toEqual(['Your approval · Final', 'Ali submitted it. Everyone on this level must approve.'])
+    expect([b.title, b.text]).toEqual(['Your approval · Final', 'Ali · Submitted · all must approve'])
+    t.stages[4] = { ...t.stages[4], submittedAt: '2026-12-13T13:22:00Z', levels: [{ ...t.stages[4].levels[0], ids: [P.daniel] }] }
+    expect(bannerView(t, P.daniel, false, NOW, 0).text).toBe('Ali · Submitted 13 Dec, 21:22') // the office's clock, nothing more
     expect(b.actions.map(a => a.key)).toEqual(['changes', 'approve'])
   })
   it('the manager: now with whom for how long — or asked to reassign when the overdue rule says so', () => {
     const t = fixtureTask()
     const b = bannerView(t, P.rachel, true, NOW, 0)
-    expect(b.title).toBe('You manage this task · now with Ali')
+    expect(b.title).toBe('Now with Ali')
     expect(b.actions.map(a => a.label)).toEqual(['⇄ Reassign current', '🔔 Nudge'])
     const r = bannerView({ ...t, overdue: { ...t.overdue, action: 'reassign' } }, P.rachel, true, NOW, 0)
     expect(r.title).toBe('Edit is 1d overdue · reassign it?')
@@ -129,13 +131,13 @@ describe('what the focused stage fills in', () => {
   it('a section’s state and a field read only', () => {
     const t = fixtureTask()
     const [, tbl, edit, fin] = t.sections
-    expect(sectionState(t, edit, P.ali)).toMatchObject({ text: 'Your turn · fill in', mine: true })
-    expect(sectionState(t, edit, P.rachel).text).toBe('With Ali')
+    expect(sectionState(t, edit, P.ali)).toMatchObject({ text: '', mine: true })
+    expect(sectionState(t, edit, P.rachel).text).toBe('')
     expect(sectionState(t, t.sections[0], P.rachel).text).toBe('✓ Done')
     expect(sectionState(t, fin, P.rachel).text).toBe('Later · Final')
-    expect(sectionState(t, tbl, P.rachel).text).toBe('With Ali')
+    expect(sectionState(t, tbl, P.rachel).text).toBe('')
     expect(fieldDisplay(t, t.sections[0].fields[0])).toEqual({ text: 'Truck arrives', filled: true })
-    expect(fieldDisplay(t, fin.fields[0])).toEqual({ text: 'Filled at Final', filled: false })
+    expect(fieldDisplay(t, fin.fields[0])).toEqual({ text: '—', filled: false })
     expect(tableNote(t, tbl.fields[0], true)).toBe('2 rows · you fill the highlighted columns')
     expect(tableNote(t, tbl.fields[0], false)).toBe('2 rows · columns are filled at Script, Shoot, Edit')
   })

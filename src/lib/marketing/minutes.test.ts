@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addCol, addField, addStartRow, colTypeOf, countChanges, dropFolder, duplicateField, folderCount, folderTree, insertAt, minutesFieldFromRow,
   minutesFieldsPayload, minutesFoldersFromRow, minutesPatch, minutesProblems, minutesSummary, minutesTemplatesFromRow, minutesWarnings, moveCol,
-  moveField, nameCol, newMinutesFields, newMinutesName, NEW_RULES, ONCE_TYPES, railItems, railStatus, removeCol, removeStartRow, retype,
+  moveField, nameCol, newMinutesFields, newMinutesName, NEW_RULES, ONCE_TYPES, railItems, railStatus, RULES, removeCol, removeStartRow, retype,
   setStartCell, startRows, tableAnswer, typeBlocked, type MinutesEdit, type MinutesField, type MinutesFolder, type MinutesTemplate,
 } from './minutes'
 
@@ -71,7 +71,8 @@ describe('making a template', () => {
     expect(f.map(x => [x.name, x.type, x.lock])).toEqual([
       ['', 'Title', false], ['Project (from Projects)', 'Project link', true], ['Meeting date', 'Date', false], ['Attendees', 'People', true], ['Signatures', 'Signature', false],
     ])
-    expect(NEW_RULES).toEqual({ sign: false, pic: false, picAll: false, project: true, file: true, lock: true })
+    expect(NEW_RULES).toEqual({ sign: false, pic: false, picAll: false, project: true, file: false, lock: true })
+    expect(RULES.some(r => r.key === 'file')).toBe(false) // nothing ever filed one (2026-12-20)
   })
 
   it('is named “New minutes”, then “New minutes 2”', () => {
@@ -253,7 +254,7 @@ describe('changes since the version published', () => {
     expect(countChanges({ ...pub, fields: pub.fields.filter(f => f.type !== 'Date') }, pub)).toBe(1)
     expect(countChanges({ ...pub, fields: pub.fields.map(f => (f.type === 'Date' ? { ...f, help: 'When' } : f)) }, pub)).toBe(1)
     expect(countChanges({ ...pub, fields: moveField(pub.fields, 1, 3) }, pub)).toBe(1)
-    expect(countChanges({ ...pub, rules: { ...NEW_RULES, sign: true, file: false } }, pub)).toBe(2)
+    expect(countChanges({ ...pub, rules: { ...NEW_RULES, sign: true, lock: false } }, pub)).toBe(2)
     expect(countChanges({ name: 'X', fields: [...pub.fields, field({ key: 'n' })], rules: { ...NEW_RULES, sign: true } }, pub)).toBe(3)
   })
 })

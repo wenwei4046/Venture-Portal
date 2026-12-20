@@ -5,7 +5,7 @@ import { activityShown, type FlowLog, type NextView } from '@/lib/marketing/task
 import TaskFlowAvatar from './TaskFlowAvatar'
 import s from './taskflow.module.css'
 
-// The right column (260–320px — Task Flow.dc.html): Next up (who, when they are told, the message), and Activity — the
+// The right column (260–320px — Task Flow.dc.html): Next up (who, and what they do), and Activity — the
 // latest three, "Show all {n}".
 
 export default function TaskFlowSide({ next, log }: { next: NextView; log: readonly FlowLog[] }) {
@@ -22,7 +22,6 @@ export default function TaskFlowSide({ next, log }: { next: NextView; log: reado
             <span className={s.nextSub}>{next.sub}</span>
           </div>
         </div>
-        <div className={s.nextWhen}><span aria-hidden="true">🔔</span><span>{next.when}</span></div>
       </div>
       <div className={s.actHead}>
         <span className={`${s.label} ${s.grow}`}>Activity</span>

@@ -13,7 +13,7 @@ export default function TaskFlowBanner({ view, busy, onAction }: { view: BannerV
       <span className={s.bIcon} aria-hidden="true">{view.icon}</span>
       <div className={s.bBody}>
         <span className={s.bTitle}>{view.title}</span>
-        <span className={s.bText}>{view.text}</span>
+        {view.text ? <span className={s.bText}>{view.text}</span> : null}
       </div>
       {view.actions.map(a => (
         <button key={a.key} type="button" className={`${s.btn}${a.primary ? ` ${s.btnPrimary}` : ''}`} disabled={busy && a.key !== 'replay'} onClick={() => onAction(a.key)}>

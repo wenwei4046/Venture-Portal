@@ -16,15 +16,16 @@ const actions = vi.hoisted(() => ({
   putMktFree: vi.fn(),
   saveMktStageFiles: vi.fn(),
   addMktOption: vi.fn(),
+  deleteMktProject: vi.fn(),
 }))
 vi.mock('@/lib/marketing/actions', () => actions)
 // The task page's own writes since the Workflow Builder 2a (⇄ Reassign, a table's columns and rows).
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ setMktTaskNotify: vi.fn(), reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const bucket = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => bucket } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
 const readProjectLog = vi.hoisted(() => vi.fn())
 vi.mock('../audit/read', () => ({ readProjectLog }))
 
@@ -66,6 +67,25 @@ beforeEach(() => {
   bucket.remove.mockResolvedValue({ data: [], error: null })
 })
 
+describe('Delete and Notify when done (2026-12-20)', () => {
+  const MEMBER = { edit: true, approve: true, manage: false }
+  it('whoever opened it: a person told once it is done, and Delete asked once', async () => {
+    taskActions.setMktTaskNotify.mockResolvedValue({ ok: true, page: null })
+    actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b', title: 'x' })
+    render(<TaskPage initial={page(RACHEL, {})} can={MEMBER} />)
+    await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Add a person to notify' }), { target: { value: SITI } }) })
+    expect(taskActions.setMktTaskNotify).toHaveBeenCalledWith('p1', [SITI])
+    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }))
+    expect(actions.deleteMktProject).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+    expect(actions.deleteMktProject).toHaveBeenCalledWith('p1')
+  })
+  it('its doer, not a manager: neither', () => {
+    render(<TaskPage initial={page(SITI, {})} can={MEMBER} />)
+    expect([screen.queryByRole('button', { name: 'Delete task' }), screen.queryByRole('group', { name: 'Notify when done' })]).toEqual([null, null])
+  })
+})
+
 describe('a stage’s own files (②b-2e)', () => {
   const ART = (path: string) => ({ path, name: 'art.png', size: 2048, mime: 'image/png', field: 'Final artwork', by: 'Siti', at: '2026-10-25T03:00:00Z' })
   it('a File field takes a file: sent to the bucket under stage/ first, then saved with the work — and taken off', async () => {
@@ -82,7 +102,7 @@ describe('a stage’s own files (②b-2e)', () => {
     expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', [{ path, name: 'art.png', field: 'Final artwork' }])
     expect(await screen.findByText('📎 art.png')).toBeTruthy()
     expect(screen.getByText('2 KB · Uploaded by Siti · 25 Oct')).toBeTruthy()
-    expect(screen.getByText('Fill 1 required field below, then submit.')).toBeTruthy()
+    expect(screen.getByText('1 required field left')).toBeTruthy()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Remove art.png' }))
     })
@@ -118,7 +138,7 @@ describe('a choice on the stage’s work (③d-2)', () => {
   it('a Select picks from its own options; a Multi-select ticks its list’s — each saved on its own, in the list’s order', async () => {
     render(<TaskPage initial={page(SITI, FORM)} can={ALL} lists={LISTS} />)
     const mood = screen.getByRole('combobox', { name: 'Mood' }) as HTMLSelectElement
-    expect([...mood.options].map(o => o.text)).toEqual(['Pick one…', 'Bright', 'Calm'])
+    expect([...mood.options].map(o => o.text)).toEqual(['Pick one…', 'Bright', 'Calm', '+ Add an option…'])
     fireEvent.change(mood, { target: { value: 'Calm' } })
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', { vals: { Mood: 'Calm' } }))
     expect(screen.getByRole('group', { name: 'Location' }).textContent).toBe('ShowroomLRT+ Add an option…')
@@ -130,7 +150,7 @@ describe('a choice on the stage’s work (③d-2)', () => {
     fireEvent.click(chip('Showroom'))
     fireEvent.click(chip('LRT'))
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: null } }))
-    expect(screen.getByText('Fill 1 required field below, then submit.')).toBeTruthy()
+    expect(screen.getByText('1 required field left')).toBeTruthy()
   })
 
   it('+ Add an option… puts a missing one on the list and picks it; one there in other letters is picked as spelt; a refusal is said', async () => {
@@ -188,7 +208,7 @@ describe('the task page, for the people who work it', () => {
   it('the owner fills the fields in — each saved alone — and hands the stage on once they are', async () => {
     render(<TaskPage initial={page(SITI, {})} can={ALL} />)
     // Workflow Builder 2a: Submit is always offered; missing fields are listed in a toast and outlined in red.
-    expect(screen.getByText('Fill 2 required fields below, then submit.')).toBeTruthy()
+    expect(screen.getByText('2 required fields left')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Submit Redesign' }))
     expect(screen.getByRole('status').textContent).toBe('Fill 2 required fields first: Final artwork, Logo checked')
     expect(actions.submitMktStage).not.toHaveBeenCalled()
@@ -200,7 +220,7 @@ describe('the task page, for the people who work it', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Logo checked' }))
     await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { 'Logo checked': true } }))
-    expect(screen.getByText('Everything required is filled. When you submit, Rachel is notified to approve.')).toBeTruthy()
+    expect(screen.queryByText('2 required fields left')).toBeNull()
 
     // Blurring again with nothing changed sends nothing.
     fireEvent.blur(link)
@@ -219,7 +239,7 @@ describe('the task page, for the people who work it', () => {
   it('the approver sends it back with a reason — to the stage the builder named', async () => {
     render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1 })} can={ALL} />)
     expect(screen.getByText('Your approval · Redesign')).toBeTruthy()
-    expect(screen.getByText('Siti submitted it. Approve to move it on, or send it back.')).toBeTruthy()
+    expect(screen.getByText(/^Siti · Submitted/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Request changes' }))
     expect(screen.getByText('Redesign v1 · back to First draft (Rachel)')).toBeTruthy()
     const send = screen.getByRole('button', { name: 'Send back' })
@@ -247,7 +267,7 @@ describe('the task page, for the people who work it', () => {
     render(<TaskPage initial={page('s-other', {})} can={{ edit: true, approve: false, manage: false }} />)
     expect(screen.queryByRole('button', { name: /Accept|Submit|Approve|Complete/ })).toBeNull()
     expect(screen.getByText('You’re not on this task')).toBeTruthy()
-    expect(screen.getByText(/^It’s now at Redesign with Siti/)).toBeTruthy()
+    expect(screen.getByText('Now at Redesign · Siti')).toBeTruthy()
     expect(screen.queryByText('+ Checklist')).toBeNull()
   })
 
@@ -316,10 +336,22 @@ describe('the new top’s writes', () => {
     render(<TaskPage initial={page(RACHEL, {})} can={ALL} />)
     fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign current' }))
     await act(async () => {
-      fireEvent.click(within(screen.getByRole('dialog', { name: 'Reassign Stage 2 · Redesign' })).getByText('Rachel'))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Reassign Stage 2 · Redesign' })).getByRole('button', { name: /Rachel.*active/ }))
     })
     expect(taskActions.reassignMktStage).toHaveBeenCalledWith('p1', 1, RACHEL, null)
     expect(await screen.findByText('Redesign → Rachel · told')).toBeTruthy()
+  })
+  it('⇄ Reassign while it waits for approval: opens on the approver — the new one picked (2026-12-20)', async () => {
+    taskActions.reassignMktApprover.mockResolvedValue({ ok: true, page: null })
+    render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1 })} can={ALL} />)
+    fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign' }))
+    const dialog = screen.getByRole('dialog', { name: 'Reassign Stage 2 · Redesign' })
+    expect(within(dialog).getAllByRole('button', { pressed: true }).map(b => b.textContent)).toEqual(['L1 approvalRachel'])
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: /Siti.*active/ }))
+    })
+    expect(taskActions.reassignMktApprover).toHaveBeenCalledWith('p1', 1, 0, RACHEL, SITI, null)
+    expect(await screen.findByText('Redesign approval → Siti · told')).toBeTruthy()
   })
   it('a table: + Add row saved whole; + Add column on this task only', async () => {
     taskActions.saveMktTable.mockResolvedValue({ ok: true, page: null })

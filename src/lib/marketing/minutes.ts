@@ -56,6 +56,8 @@ export interface MinutesField {
   staffCols?: boolean
 }
 
+/** `file` — File to Library on complete — is no rule any more (2026-12-20): nothing ever filed a minutes. The templates
+ * keep it as they hold it; nobody is asked it. The minutes are looked back on at /marketing/meeting-minutes. */
 export type RuleKey = 'sign' | 'pic' | 'picAll' | 'project' | 'file' | 'lock'
 export type MinutesRules = Record<RuleKey, boolean>
 /** `under`: shown beneath that rule, only while it is on (2026-10-24 — both PICs sign off, the user's answer 29). `group`:
@@ -65,7 +67,6 @@ export const RULES: readonly { key: RuleKey; name: string; hint: string; group: 
   { key: 'pic', group: 0, name: 'PIC signs off on the link', hint: 'The PIC approves the minutes before the tracking link is created' },
   { key: 'picAll', group: 0, name: 'Both PICs sign off', hint: 'With two PICs on a project, the minutes wait for both', under: 'pic' },
   { key: 'project', group: 1, name: 'Must link a project', hint: 'Pulls the subsidiary, product and dates from the project' },
-  { key: 'file', group: 2, name: 'File to Library on complete', hint: 'Saved in the subsidiary’s Library → Minutes folder' },
   { key: 'lock', group: 2, name: 'Lock after complete', hint: 'No edits once signed off · changes need a new version' },
 ]
 export const RULE_GROUPS = ['Before Complete', 'Linking', 'After Complete'] as const
@@ -195,7 +196,7 @@ export function newMinutesFields(): MinutesField[] {
     { key: fieldKey(), name: 'Signatures', type: 'Signature', req: true, pic: true, lock: false },
   ]
 }
-export const NEW_RULES: MinutesRules = { sign: false, pic: false, picAll: false, project: true, file: true, lock: true }
+export const NEW_RULES: MinutesRules = { sign: false, pic: false, picAll: false, project: true, file: false, lock: true }
 
 /** "New minutes", "New minutes 2" … — a name not taken. */
 export function newMinutesName(taken: readonly string[]): string {

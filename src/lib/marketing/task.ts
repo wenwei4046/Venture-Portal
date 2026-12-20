@@ -104,6 +104,8 @@ export interface TaskProject extends MktProject {
   brief: string | null
   qType: TaskType | null
   createdBy: string | null
+  /** Who is told once it is done (2026-12-20) — a run's, its series'. */
+  notifyDone: string[]
   free: FreeBlock[]
   /** A deliverable's product project. */
   parentProject: { id: string; trackId: string; title: string; status: MktProjectStatus } | null
@@ -338,7 +340,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
     team: rowsOf(v.team).filter(x => str(x.id)).map(personFromRow),
     sub: isObj(v.sub) ? subFromRow(v.sub) : null,
     project: {
-      ...base, brief: strOrNull(p.brief), qType, createdBy: strOrNull(p.createdBy), free: freeFromRow(p.free),
+      ...base, brief: strOrNull(p.brief), qType, createdBy: strOrNull(p.createdBy), notifyDone: (Array.isArray(p.notifyDone) ? p.notifyDone : []).filter((x): x is string => typeof x === 'string'), free: freeFromRow(p.free),
       parentProject: parentFromRow(p.parent), deliv: delivFromRow(p.deliv), locked: p.locked === true, pic2: strOrNull(p.pic2),
       posted: Object.fromEntries(Object.entries(isObj(p.posted) ? p.posted : {}).flatMap(([k, x]) => { const m = postedFromRow(x); return m ? [[k, m]] : [] })),
       source: sourceFromRow(p.source),
@@ -382,7 +384,8 @@ export const newFromHref = (trackId: string) => `/marketing/new?from=${encodeURI
 
 /** New Project's own for each address — the page stays mounted when only its search changes (the top bar's + New
  * Project from ?from=…), so what it was opened from, for whom and the client form start afresh with a new one. */
-export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string) => `${from ?? ''}|${sub ?? ''}|${add ?? ''}`
+export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string, minutes?: string, idea?: string) =>
+  `${from ?? ''}|${sub ?? ''}|${add ?? ''}|${minutes ?? ''}${idea ? `|${idea}` : ''}`
 
 export interface RailStage {
   idx: number
@@ -622,7 +625,7 @@ export function taskView(page: MktTaskPage, can: TaskViewer): TaskView {
     // Written with meeting minutes (②a-3): the minutes are its requirements — the handoff's FROM MEETING MINUTES · KICKOFF · RACHEL.
     requirements: page.minutes
       ? { source: `FROM MEETING MINUTES · ${page.minutes.template.name.toUpperCase()} · ${from.toUpperCase()}`, text: '' }
-      : { source: `WHAT NEEDS TO BE DONE · FROM ${from.toUpperCase()}`, text: p.brief || 'No extra details.' },
+      : { source: `FROM ${from.toUpperCase()}`, text: p.brief || 'No extra details.' },
     work,
     missing,
     mine: working ? cur : null,
@@ -861,6 +864,7 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'resumed': return `${e.actor} resumed the series`
     case 'ended': return e.data?.after === 'last run' ? 'The last run is done · the series ended' : `${e.actor} ended the series`
     case 'attached': return `${e.actor} attached "${e.reason ?? ''}" from the Library`
+    case 'option added': return `${e.actor} added an option · ${e.fromTo ?? stage}`
     case 'detached': return `${e.actor} took "${e.reason ?? ''}" off the task`
     // A deliverable's Assignment Plan (②b-2a).
     case 'planned': return `${e.actor} saved the plan${planStart(e)}`

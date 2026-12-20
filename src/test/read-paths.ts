@@ -588,10 +588,17 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_ads_due',
   // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by Marketing · Manage; the doer's own
   // table columns by Marketing · Edit (the doer now); a late stage told by the hourly sweep — the service role's alone.
-  'mkt_stage_reassign', 'mkt_task_column', 'mkt_overdue_sweep',
+  // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
+  'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_task_column', 'mkt_stage_option_add', 'mkt_overdue_sweep',
   // A choice's shared option lists (mig 20261025191000): read by Marketing · View, an option added by Marketing · Edit,
   // taken off by Marketing · Manage.
   'mkt_option_lists', 'mkt_option_add', 'mkt_option_remove',
+  // Every meeting minutes in one list (mig 20261220120000): read by Marketing · View.
+  'mkt_minutes_list',
+  // Finished tasks and the Ideation Bank (mig 20261220180000): read by Marketing · View; an idea written, changed and
+  // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
+  'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
+  'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill

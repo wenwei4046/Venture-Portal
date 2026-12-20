@@ -1,0 +1,89 @@
+/* My Space's task table (2026-12-20): over the board, the width of the page. */
+.box {
+  margin: 16px 28px 0; border: 1px solid rgb(var(--mk-line-2)); border-radius: var(--sp-radius); background: rgb(var(--mk-white));
+  box-shadow: var(--mk-shadow-sm); overflow: hidden;
+}
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 14px; border-bottom: 1px solid rgb(var(--mk-line-2)); }
+.views { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.view {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 8px; background: none; font: inherit; cursor: pointer;
+  color: rgb(var(--mk-muted)); white-space: nowrap;
+}
+.view { padding: 7px 12px; font-weight: 600; }
+.view:hover { background: rgb(var(--mk-surface)); }
+.view[aria-pressed='true'] { background: rgb(var(--mk-active)); color: rgb(var(--mk-ink)); }
+.view:focus-visible, .sortPick:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: -2px; }
+.sort { display: flex; align-items: center; gap: 8px; font-size: .86em; color: rgb(var(--mk-muted)); white-space: nowrap; }
+.sortPick {
+  appearance: none; padding: 6px 28px 6px 11px; border: 1px solid rgb(var(--mk-line)); border-radius: 8px; font: inherit; font-weight: 600;
+  color: rgb(var(--mk-ink)); cursor: pointer; background-color: rgb(var(--mk-white)); background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, rgb(var(--mk-muted)) 50%), linear-gradient(-45deg, transparent 50%, rgb(var(--mk-muted)) 50%);
+  background-position: right 15px center, right 11px center; background-size: 4px 4px;
+}
+.sortPick:hover { background-color: rgb(var(--mk-surface)); }
+.count {
+  min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 10.5px; display: inline-flex;
+  align-items: center; justify-content: center; background: rgb(var(--mk-line-2)); color: rgb(var(--mk-text-2));
+}
+.countRed { background: rgb(var(--mk-red)); color: rgb(var(--mk-white)); }
+
+.side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.all {
+  display: inline-flex; align-items: center; padding: 6px 13px; border-radius: 8px; font-size: .86em; font-weight: 600; white-space: nowrap;
+  background: var(--mk-primary); color: rgb(var(--mk-ink)); text-decoration: none;
+}
+.all:focus-visible { outline: 2px solid rgb(var(--mk-ink)); outline-offset: 1px; }
+
+.scroll { max-height: 440px; overflow: auto; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.table th {
+  position: sticky; top: 0; z-index: 2; padding: 8px 14px; text-align: left; font-size: .82em; font-weight: 500;
+  color: rgb(var(--mk-muted)); background: rgb(var(--mk-surface)); border-bottom: 1px solid rgb(var(--mk-line-2));
+}
+.table td { padding: 9px 14px; vertical-align: middle; border-bottom: 1px solid rgb(var(--mk-line-3)); color: rgb(var(--mk-text-2)); }
+.table tbody tr { position: relative; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover td { background: rgb(var(--mk-surface)); }
+.cProject { width: 17%; }
+.cStatus { width: 21%; }
+.cDue { width: 14%; }
+.cWho { width: 18%; }
+
+/* All Task by project: a heading over each project's tasks. */
+.table .group th { position: static; padding: 10px 14px; font-size: .94em; font-weight: 600; color: rgb(var(--mk-ink)); }
+
+.line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: rgb(var(--mk-ink)); text-decoration: none; }
+/* The whole row opens the task. */
+.title::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.table tbody tr:hover .title { text-decoration: underline; }
+.title:focus-visible { outline: none; }
+.title:focus-visible::after { outline: 2px solid var(--sp-accent); outline-offset: -2px; }
+.detail { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84em; color: rgb(var(--mk-muted)); }
+.status {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box; padding: 2px 9px; border: 1px solid;
+  border-radius: 999px; font-size: .86em; font-weight: 500;
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
+.progress { background: rgb(var(--mk-tone-mist)); color: var(--mk-meet); border-color: var(--mk-meet-line); }
+.draft { background: rgb(var(--mk-draft-bg)); color: rgb(var(--mk-draft)); border-color: rgb(var(--mk-draft-line)); }
+.done { background: rgb(var(--mk-done-bg)); color: rgb(var(--mk-done)); border-color: rgb(var(--mk-done-line)); }
+.waiting { background: rgb(var(--mk-wait-bg)); color: rgb(var(--mk-wait)); border-color: rgb(var(--mk-wait-line)); }
+.red { background: rgb(var(--mk-red-bg)); color: rgb(var(--mk-red)); border-color: rgb(var(--mk-red-line)); }
+.table td.late { color: rgb(var(--mk-red)); font-weight: 600; }
+.lateBy { display: block; font-size: .84em; font-weight: 500; }
+.face { flex: none; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 600; color: rgb(var(--mk-ink)); }
+.none { padding: 28px 14px; text-align: center; color: rgb(var(--mk-muted)); }
+
+/* A narrow space (a small window, the drawer open): each task folds to a card. */
+@container (max-width: 680px) {
+  .table, .table tbody { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 11px 14px; border-bottom: 1px solid rgb(var(--mk-line-3)); }
+  .table td { padding: 0; border: 0; min-width: 0; max-width: 100%; }
+  .table td:nth-child(3) { order: -1; flex: 1 0 100%; }
+}
+@container (max-width: 520px) {
+  .box { margin: 16px 16px 0; }
+}

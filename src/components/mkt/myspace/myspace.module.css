@@ -107,7 +107,6 @@ button.avatar:disabled { cursor: wait; }
   transition: box-shadow .2s, left .2s, top .2s, width .2s, height .2s, border-radius .2s;
 }
 .tileBare { background: transparent; }
-.tileRed { border-color: rgb(var(--mk-red-line)); }
 .board[data-editing] .tile { box-shadow: 0 6px 16px rgb(var(--mk-ink) / .08); outline: 1.5px dashed rgb(var(--mk-chip-line)); }
 .board[data-editing] .tileActive { box-shadow: 0 18px 40px rgb(var(--mk-ink) / .22); outline: 2px solid var(--sp-accent); transition: box-shadow .15s; }
 
@@ -148,67 +147,6 @@ button.tileTool { font-size: 12px; color: rgb(var(--mk-red)); cursor: pointer; }
 .handle[data-grip='sw'] { left: 0; bottom: 0; cursor: nesw-resize; }
 .handle[data-grip='se'] { right: 0; bottom: 0; cursor: nwse-resize; }
 .handle[data-grip='nw']::after, .handle[data-grip='ne']::after, .handle[data-grip='sw']::after, .handle[data-grip='se']::after { width: 8px; height: 8px; }
-
-/* ── The task tiles ────────────────────────────────────────────────────────────── */
-.tasks { position: absolute; inset: 0; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.tileHead { display: flex; align-items: center; gap: 7px; flex: none; }
-.tileEmoji { font-size: 14px; }
-.tileTitle { font-weight: 600; font-size: .96em; white-space: nowrap; }
-.count {
-  min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 10.5px;
-  font-weight: 600; display: flex; align-items: center; justify-content: center;
-  background: rgb(var(--mk-line-2)); color: rgb(var(--mk-muted));
-}
-.countRed { background: rgb(var(--mk-red)); color: rgb(var(--mk-white)); }
-.empty {
-  flex: 1; display: flex; align-items: center; justify-content: center; font-size: .86em; color: rgb(var(--mk-muted));
-  border: 1px dashed rgb(var(--mk-line)); border-radius: 10px;
-}
-.cards { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; align-content: start; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.cards2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-.card {
-  background: rgb(var(--mk-white)); border: 1px solid rgb(var(--mk-line-2)); border-radius: 10px; padding: 9px 10px;
-  display: flex; flex-direction: column; gap: 6px; min-width: 0;
-}
-.cardRed { background: rgb(var(--mk-red-soft)); border-color: rgb(var(--mk-red-line)); }
-.cardNew { background: rgb(var(--mk-new-bg)); border-color: rgb(var(--mk-new-line)); }
-.cardTitle {
-  font-weight: 600; font-size: .92em; line-height: 1.25; cursor: pointer; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; color: rgb(var(--mk-ink)); text-decoration: none;
-}
-.cardTitle:hover { text-decoration: underline; }
-.meta { display: flex; align-items: center; gap: 6px; font-size: .78em; color: rgb(var(--mk-text-2)); white-space: nowrap; overflow: hidden; }
-.metaDot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
-.metaText { overflow: hidden; text-overflow: ellipsis; }
-.cardFoot { display: flex; align-items: center; gap: 6px; }
-.grow { flex: 1; }
-.status {
-  display: flex; align-items: center; gap: 5px; font-size: .76em; font-weight: 500; padding: 2px 7px; border-radius: 999px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; border: 1px solid;
-}
-.statusDot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
-.red { background: rgb(var(--mk-red-bg)); color: rgb(var(--mk-red)); border-color: rgb(var(--mk-red-line)); }
-.red .statusDot { background: rgb(var(--mk-red-dot)); }
-.waitingTone { background: rgb(var(--mk-wait-bg)); color: rgb(var(--mk-wait)); border-color: rgb(var(--mk-wait-line)); }
-.waitingTone .statusDot { background: rgb(var(--mk-wait-dot)); }
-.done { background: rgb(var(--mk-done-bg)); color: rgb(var(--mk-done)); border-color: rgb(var(--mk-done-line)); }
-.done .statusDot { background: rgb(var(--mk-done-dot)); }
-.draft { background: rgb(var(--mk-draft-bg)); color: rgb(var(--mk-draft)); border-color: rgb(var(--mk-draft-line)); }
-.draft .statusDot { background: rgb(var(--mk-draft-dot)); }
-
-.act {
-  flex: none; font-size: .78em; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer; text-decoration: none;
-  background: var(--sp-accent, var(--mk-primary)); color: var(--sp-accent-ink, rgb(var(--mk-ink-2)));
-}
-.act:hover { filter: brightness(.95); }
-button.act { border: 0; font-family: inherit; line-height: inherit; }
-button.act:disabled { cursor: wait; opacity: .7; }
-.open {
-  flex: none; font-size: .78em; font-weight: 500; padding: 4px 10px; border-radius: 6px; cursor: pointer; text-decoration: none;
-  border: 1px solid rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-ink));
-}
-.open:hover { background: rgb(var(--mk-surface)); }
 
 .weekTile { position: absolute; inset: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
 .weekHead { font-weight: 600; font-size: .96em; }
@@ -295,7 +233,6 @@ button.photo:disabled { cursor: wait; }
   .boardPad { padding: 16px; }
   .board { height: auto !important; display: flex; flex-direction: column; gap: 12px; }
   .tile { position: relative; left: auto !important; top: auto !important; width: auto !important; }
-  .cards2 { grid-template-columns: minmax(0, 1fr); }
   .editBtn { display: none; }
 }
 @media (max-width: 760px) {
@@ -734,13 +671,3 @@ div.lobbyPet { cursor: default; }
   .obPanel { padding: 22px 18px; }
   .obStep:not([data-now]) .obLabel { display: none; }
 }
-
-/* My turn / Waiting (2026-11-13 — the Workflow Builder 2a handoff, step 3): the whole card opens the task; Waiting's
-   status is the prototype's calm grey. */
-.card { position: relative; }
-.cardHit { position: absolute; inset: 0; border-radius: inherit; z-index: 0; }
-.card > :not(.cardHit) { position: relative; z-index: 1; pointer-events: none; }
-.card .act, .card .open { pointer-events: auto; }
-.calm { background: rgb(var(--mk-surface-2)); color: rgb(var(--mk-text-3)); border-color: rgb(var(--mk-line)); }
-.calm .statusDot { background: rgb(var(--mk-handle)); }
-.card:hover .cardTitle { text-decoration: underline; }

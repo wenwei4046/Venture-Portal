@@ -10,6 +10,7 @@ import {
 } from '@/lib/marketing/calendar'
 import { linkPlace } from '@/lib/marketing/posts'
 import u from '../ui/page.module.css'
+import SubsMenu from './SubsMenu'
 import s from './calendar.module.css'
 
 // The Calendar (`Calendar.dc.html`): Month / Week / List with ‹ › and Today; the layers on and off; the subsidiaries
@@ -111,18 +112,7 @@ export default function MktCalendar(p: MktCalendarProps) {
           </button>
         ))}
         <span className={u.rule} aria-hidden="true" />
-        <button type="button" className={`${u.chip}${!subs.length ? ` ${u.chipOn}` : ''}`} onClick={() => setSubs([])}>
-          All subsidiaries
-        </button>
-        {p.subs.map(x => {
-          const on = subs.includes(x.id)
-          return (
-            <button key={x.id} type="button" className={`${u.chip}${on ? ` ${u.chipOn}` : ''}`} onClick={() => setSubs(l => (on ? l.filter(i => i !== x.id) : [...l, x.id]))} aria-pressed={on}>
-              <span className={u.chipDot} style={{ background: x.dot }} aria-hidden="true" />
-              <span>{x.name}</span>
-            </button>
-          )
-        })}
+        <SubsMenu subs={p.subs} picked={subs} onPick={setSubs} />
         {who && !mine ? (
           <button type="button" className={`${u.chip} ${u.chipOn}`} onClick={() => setWho(null)} aria-label="Show everybody">
             <span>Only {p.who?.id === who ? p.who.name : nameOf(who)}</span>

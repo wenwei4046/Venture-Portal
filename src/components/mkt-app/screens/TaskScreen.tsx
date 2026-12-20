@@ -8,6 +8,7 @@ import type { FlowValue } from '@/lib/marketing/task-flow-view'
 import type { AppMay } from '@/lib/mkt-app/model'
 import { readOptionListsNow, readTaskNow } from '@/lib/mkt-app/read'
 import { labelOf, missingWords, taskScreenView, workValue, type FieldView } from '@/lib/mkt-app/task-view'
+import CanvasBlock from '@/components/mkt/task/CanvasBlock'
 import { Pill } from '../kit'
 import s from '../mkt-app.module.css'
 
@@ -221,7 +222,9 @@ export default function TaskScreen(p: TaskScreenProps) {
                 <span className={s.fieldsTitle}>{v.stage}</span>
                 {v.fill ? <span className={s.fieldsFill} data-done={v.fill.done ? 'true' : 'false'}>{v.fill.text}</span> : null}
               </div>
-              {v.fields.map(f => (
+              {v.fields.map(f => f.note ? (
+                <CanvasBlock key={f.id} block={f.note.kind} label={f.note.text} body={f.note.body} n={f.note.n} />
+              ) : (
                 <div key={f.id}>
                   <div className={s.fLabel}>{f.label}{f.req ? <span className={s.req}> *</span> : null}</div>
                   {f.edit ? (

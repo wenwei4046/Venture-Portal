@@ -88,6 +88,8 @@ export interface NewTaskInput {
   /** The PIC a stage's 🔗 level asks, when the minutes do not name them (②a-5 — mkt_task_create's p_pic): { name, whatsapp,
    * name2?, whatsapp2? }; null for none. */
   pic?: Record<string, unknown> | null
+  /** Who is told once it is done (2026-12-20 — mkt_task_notify); a recurring task's, once each run is. */
+  notify?: string[]
 }
 
 /** The draft a project was made from, dropped — what fails here leaves it on the list, to discard by hand. */
@@ -157,9 +159,12 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
     ...(pic ? { p_pic: pic } : {}),
   })
   if (error) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
+  const r = (data ?? {}) as { id?: string; track?: string; open?: string }
+  // The task is made whatever this answers: its page says who is told, and changes it.
+  const notify = (Array.isArray(input.notify) ? input.notify : []).filter(isId)
+  if (notify.length && r.id) await db.rpc('mkt_task_notify', { p_project: r.id, p_people: notify })
   await dropDraft(db, input.draft)
   freshen()
-  const r = (data ?? {}) as { id?: string; track?: string; open?: string }
   return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }
 }
 
@@ -1293,9 +1298,10 @@ export async function readMktChat(to: string, last: number): Promise<Done> {
 }
 
 /** Projects (2026-11-17, mig 20261117120000): a project or a task deleted — soft, a product project with its deliverables,
- * a series with its runs — by a manager (Marketing · Manage, asked again by the database). The batch comes back for Undo. */
+ * a series with its runs — by a manager, or a quick or recurring task by whoever opened it (2026-12-20, mig 20261220180000;
+ * the database says whose). The batch comes back for Undo. */
 export async function deleteMktProject(id: string): Promise<Done<{ batch: string; title: string }>> {
-  await requireActionOn('/marketing/projects', 'marketing', 'manage')
+  await requireAnyActionOn(['/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: 'That project is not there any more.' }
   const { data, error } = await (await client()).rpc('mkt_project_delete', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
@@ -1306,7 +1312,7 @@ export async function deleteMktProject(id: string): Promise<Done<{ batch: string
 
 /** Undo: the batch a delete made, put back as it was (within the hour; the page offers it for 6 seconds). */
 export async function restoreMktProject(batch: string): Promise<Done> {
-  await requireActionOn('/marketing/projects', 'marketing', 'manage')
+  await requireAnyActionOn('/marketing/projects', ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(batch)) return { ok: false, reason: 'It can no longer be put back.' }
   const { error } = await (await client()).rpc('mkt_project_restore', { p_batch: batch })
   if (error) return { ok: false, reason: words(error, 'It could not be put back. Please try again.') }
