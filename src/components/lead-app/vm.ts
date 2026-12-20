@@ -2,10 +2,11 @@
 // renderVals): what each screen shows, worked out from Lead View's own data and rules (lib/leads). Pure, tested in
 // vm.test.ts; the screens only draw.
 
+import { CHANNEL_LABEL } from '@/lib/leads/channel'
 import { adLabel } from '@/lib/leads/ads'
 import { handedTo, inboxState } from '@/lib/leads/handoff'
 import { inMessengerOrder, isMediaPlaceholder, mediaFileName, mediaKind, noteOf, phoneStage, receiptOf, unreadLabel, visitShown, type Receipt } from '@/lib/leads/inbox'
-import { outletName, type LeadOutlet } from '@/lib/leads/outlets'
+import { branchCounts, branchMenu, outletName, type BranchMenuRow, type LeadOutlet } from '@/lib/leads/outlets'
 import { formatPhone } from '@/lib/leads/phone'
 import { STAGE_LABEL, lastUpdate, stageOf, type LeadStage } from '@/lib/leads/stage'
 import { dayLabel, officeDayOf, timeOf } from '@/lib/leads/time'
@@ -182,14 +183,16 @@ export function inboxBadge(contacts: LeadContact[], seen: SeenState): string | n
   return n > 0 ? unreadLabel(n) : null
 }
 
-/** The Brands sheet: All brands, then each brand, with its chats. */
-export function brandPills(contacts: LeadContact[], brands: LeadBrand[]): Array<{ id: string; label: string; n: number }> {
+/**
+ * The Branch sheet (2026-12-10 — the user: "所有的brands 都改成branch"): All branches, each brand (its whole brand,
+ * `b:<id>`) with its outlets, No branch — the desktop's Branch menu (lib/leads/outlets.ts › branchMenu), with its chats.
+ */
+export function branchPills(contacts: LeadContact[], brands: LeadBrand[], outlets: LeadOutlet[]): Array<{ id: string; label: string; n: number; kind: BranchMenuRow['kind'] }> {
   const live = contacts.filter(c => !c.blockedAt)
-  return [
-    { id: 'all', label: 'All brands', n: live.length },
-    ...brands.map(b => ({ id: b.id, label: b.name, n: live.filter(c => c.brandId === b.id).length })),
-  ]
+  const counts = branchCounts(live, c => c.outletId, c => c.brandId)
+  return branchMenu(outlets, brands, counts).map(r => ({ id: r.value, label: r.label, n: r.count ?? 0, kind: r.kind }))
 }
+
 
 // ── A chat ──────────────────────────────────────────────────────────────────
 
@@ -215,7 +218,7 @@ export function stripOf(c: LeadContact, brand: string, canEdit: boolean): StripV
 
 /** The chat head's second line: "2990s · Raya sofa promo · Messenger". */
 export function chatSub(c: LeadContact, brand: string): string {
-  return [brand, adLabel(c) || 'Organic', c.channel === 'instagram' ? 'Instagram' : 'Messenger'].join(' · ')
+  return [brand, adLabel(c) || 'Organic', CHANNEL_LABEL[c.channel]].join(' · ')
 }
 
 /** Who sent an automatic reply, before its time: "Sent by Welcome ·". Customer Service's own replies say nothing. */
@@ -248,6 +251,7 @@ export interface BubbleVM {
   buttons: string[]
   quote: { who: string; text: string } | null
   reaction: string | null
+  theirReaction?: string | null
   receipt: Receipt | null
   /** Being sent (shown at once, before the server answers). */
   pending: boolean
@@ -289,6 +293,7 @@ export function wallOf(messages: LeadMessage[], contact: LeadContact | null, now
       buttons: m.buttons?.filter(Boolean) ?? [],
       quote: m.replyToMid ? { who: quoted ? (quoted.direction === 'in' ? 'Customer' : 'You') : 'A message', text: quoted ? previewText(quoted.body) : '' } : null,
       reaction: m.reaction ?? null,
+      ...(m.theirReaction ? { theirReaction: m.theirReaction } : {}),
       receipt: receiptOf(m, contact),
       pending: false,
     })

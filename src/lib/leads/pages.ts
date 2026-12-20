@@ -1,4 +1,5 @@
-import type { LeadBrand } from './types'
+import type { LeadBrand, LeadChannel } from './types'
+import { CHANNEL_LABEL } from './channel'
 import type { Reply, ReplyRules } from './template'
 import type { SpecialDate } from './info'
 import { HALF_HOURS } from './info'
@@ -8,16 +9,16 @@ import { HALF_HOURS } from './info'
  * §7.14; mig 20261102110000). Pure: the screens and their tests share it.
  */
 
-export type PageChannel = 'messenger' | 'instagram'
+export type PageChannel = LeadChannel
 
-/** A connected page (lead_pages): a Facebook Page (Messenger) or an Instagram account. */
+/** A connected page (lead_pages): a Facebook Page (Messenger), an Instagram account or a WhatsApp number. */
 export interface LeadPage {
   id: string
   brandId: string
   channel: PageChannel
-  /** The Page's id, or the Instagram account's. */
+  /** The Page's id, the Instagram account's, or Meta's phone number id. */
   externalId: string
-  /** Instagram: the Facebook Page it is linked to. */
+  /** Instagram: the Facebook Page it is linked to. WhatsApp: its WhatsApp Business Account. */
   pageId: string | null
   name: string
   paused: boolean
@@ -49,7 +50,8 @@ export type PageState = 'receiving' | 'paused' | 'reconnect'
  * token lost it). `managed` null = Meta not asked (no token): nothing is said to be lost.
  */
 export function pageState(p: Pick<LeadPage, 'channel' | 'externalId' | 'paused'>, managed: ManagedPage[] | null): PageState {
-  if (managed && !managed.some(m => (p.channel === 'messenger' ? m.id : m.ig?.id) === p.externalId)) return 'reconnect'
+  // A WhatsApp number is no Page: Meta lists it nowhere here, so nothing is said to be lost.
+  if (p.channel !== 'whatsapp' && managed && !managed.some(m => (p.channel === 'messenger' ? m.id : m.ig?.id) === p.externalId)) return 'reconnect'
   return p.paused ? 'paused' : 'receiving'
 }
 
@@ -57,6 +59,7 @@ export const STATE_LABEL: Record<PageState, string> = { receiving: 'Receiving', 
 
 /** A page's name as Meta has it now, else as kept, else its kind. */
 export function pageName(p: Pick<LeadPage, 'channel' | 'externalId' | 'name'>, managed: ManagedPage[] | null): string {
+  if (p.channel === 'whatsapp') return p.name || `WhatsApp ${p.externalId}`
   const m = managed?.find(x => (p.channel === 'messenger' ? x.id : x.ig?.id) === p.externalId)
   const live = p.channel === 'messenger' ? m?.name : m?.ig ? `@${m.ig.username}` : undefined
   return live || p.name || (p.channel === 'messenger' ? `Facebook Page ${p.externalId}` : `Instagram ${p.externalId}`)
@@ -77,18 +80,23 @@ export const followersLabel = (n: number | null) => (n == null ? '' : `${n >= 10
  * brands' order. A brand with no page of its own that rides on another's ("2990s mini" on the 2990s Page —
  * lead_ingest_messenger routes its customers) gets that page's rows too, so its replies can be set.
  */
-export function routeRows(brands: Pick<LeadBrand, 'id' | 'name'>[], pages: LeadPage[], managed: ManagedPage[] | null): Array<{ brandId: string; brand: string; channels: PageChannel[] }> {
-  const live = pages.filter(p => pageState(p, managed) === 'receiving')
+export function routeRows(brands: Pick<LeadBrand, 'id' | 'name'>[], pages: LeadPage[], managed: ManagedPage[] | null): Array<{ brandId: string; brand: string; channels: RuledChannel[] }> {
+  // WhatsApp has no reply rule yet (2026-12-14): a person answers it.
+  const ruled = pages.filter(p => p.channel !== 'whatsapp')
+  const live = ruled.filter(p => pageState(p, managed) === 'receiving')
   const own = (id: string) => (['messenger', 'instagram'] as const).filter(ch => live.some(p => p.brandId === id && p.channel === ch))
   return brands.flatMap(b => {
-    let channels: PageChannel[] = own(b.id)
-    if (!channels.length && !pages.some(p => p.brandId === b.id)) {
+    let channels: RuledChannel[] = own(b.id)
+    if (!channels.length && !ruled.some(p => p.brandId === b.id)) {
       const parent = brands.find(x => x.id !== b.id && `${x.name} mini`.toLowerCase() === b.name.toLowerCase())
       if (parent) channels = own(parent.id)
     }
     return channels.length ? [{ brandId: b.id, brand: b.name, channels }] : []
   })
 }
+
+/** The channels reply rules answer (WhatsApp is a person's). */
+export type RuledChannel = Exclude<PageChannel, 'whatsapp'>
 
 /** An ad's or a time window's reply, or "Follows page" (no ad rule for that window). */
 export type Slot = Reply | 'follow'
@@ -173,7 +181,7 @@ export function ruleLog(changes: RuleChange[], names: {
     const by = c.actor_name || 'Someone'
     const push = (what: string, k = '') => out.push({ id: `${c.id}${k}`, what, by, at: c.occurred_at })
     if (c.table_name === 'lead_reply_pages') {
-      const page = `${names.brand(row.brand_id)} ${row.channel === 'instagram' ? 'Instagram' : 'Messenger'}`
+      const page = `${names.brand(row.brand_id)} ${CHANNEL_LABEL[row.channel as LeadChannel] ?? 'Messenger'}`
       for (const [col, win] of [['work_reply', 'working hours'], ['after_reply', 'after hours']] as const) {
         if (c.op === 'UPDATE' && !c.changed?.includes(col)) continue
         if (c.op === 'DELETE') continue

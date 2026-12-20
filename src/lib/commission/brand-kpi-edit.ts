@@ -1,7 +1,7 @@
 import { valueKey } from '@/lib/catalogue/keys'
 import type { KpiItemsEdit, KpiTierInput } from '@/lib/catalogue/rule-edits'
 import {
-  brandFabricSeriesOf, EMPTY_FABRIC_SERIES, kpiCodeKey, sofaModuleOf, toUnitTiers,
+  brandFabricSeriesOf, EMPTY_FABRIC_SERIES, isFabricSeriesPool, kpiCodeKey, sofaModuleOf, toUnitTiers,
   type FabricSeriesRow, type KpiItemPool, type KpiUnitTier,
 } from './kpi'
 
@@ -15,6 +15,9 @@ import {
  * tiering"). The draft of one brand's block: a bonus or tiers retyped, an item
  * coming off, an item picked to add. Pure — the component holds the state and
  * `saveKpiItems` sends what `brandKpiEditOf` makes of it: only what changed.
+ * A FABRIC SERIES alone also carries what its upgrade takes off a sofa, and off
+ * one with a corner (2026-12-15): the ERP folds it into the sofa's price, so no
+ * bill says it.
  */
 
 /** A brand's own KPI item as Rules lists it. */
@@ -32,6 +35,9 @@ export interface BrandKpiListed {
   /** What a unit pays below the first tier. */
   amount: number
   tiers: KpiUnitTier[]
+  /** A fabric series alone: RM off a sofa (a bed frame), and off a sofa with a corner; null = none set. */
+  off: number | null
+  cornerOff: number | null
 }
 
 /** One tier as typed: from `minQty` units in a month every unit pays `amount`. */
@@ -57,6 +63,9 @@ export interface BrandKpiAdded {
   name: string
   amount: string
   tiers: TierDraft[]
+  /** A fabric series alone, as typed; blank = nothing off (a corner: as any sofa). */
+  off: string
+  cornerOff: string
 }
 
 export interface BrandKpiDraft {
@@ -64,19 +73,28 @@ export interface BrandKpiDraft {
   amounts: ReadonlyMap<string, string>
   /** Item id → its tiers as typed, once touched. */
   tiers: ReadonlyMap<string, readonly TierDraft[]>
+  /** Item id → what comes off a sofa / one with a corner, as typed. */
+  offs: ReadonlyMap<string, string>
+  cornerOffs: ReadonlyMap<string, string>
   removing: ReadonlySet<string>
   added: readonly BrandKpiAdded[]
 }
 
-export const EMPTY_BRAND_KPI_DRAFT: BrandKpiDraft = { amounts: new Map(), tiers: new Map(), removing: new Set(), added: [] }
+export const EMPTY_BRAND_KPI_DRAFT: BrandKpiDraft = {
+  amounts: new Map(), tiers: new Map(), offs: new Map(), cornerOffs: new Map(), removing: new Set(), added: [],
+}
+
+const stored = (value: number | string | null | undefined): number | null =>
+  value === null || value === undefined ? null : Number(value)
 
 /** A stored item (`comm_kpi_items`) as the block lists it. */
 export function toBrandKpiListed(row: {
   id: string; source?: string | null; product_code?: string | null; erp_product_id?: string | null
   option_pool?: string | null; option_value: string | null; product_name: string | null; kpi_amount: number | string
-  unit_tiers?: unknown
+  unit_tiers?: unknown; cost_amount?: number | string | null; corner_cost_amount?: number | string | null
 }): BrandKpiListed {
   const sku = (row.source ?? (row.option_pool ? 'option' : 'sku')) === 'sku'
+  const fabric = !sku && isFabricSeriesPool(row.option_pool)
   return {
     id: row.id,
     source: sku ? 'sku' : 'option',
@@ -86,6 +104,8 @@ export function toBrandKpiListed(row: {
     name: row.product_name?.trim() || null,
     amount: Number(row.kpi_amount),
     tiers: toUnitTiers(row.unit_tiers),
+    off: fabric ? stored(row.cost_amount) : null,
+    cornerOff: fabric ? stored(row.corner_cost_amount) : null,
   }
 }
 
@@ -115,7 +135,7 @@ export function pickBrandItem(
   const base = pick.source === 'sku'
     ? { source: 'sku' as const, pool: null, value: pick.code.trim(), erpId: pick.erpId }
     : { source: 'option' as const, pool: pick.pool, value: pick.value.trim(), erpId: null }
-  return { ...base, key: `new:${brandKpiKey(base)}`, label: pick.label?.trim() || null, name: '', amount, tiers: [] }
+  return { ...base, key: `new:${brandKpiKey(base)}`, label: pick.label?.trim() || null, name: '', amount, tiers: [], off: '', cornerOff: '' }
 }
 
 /** Stored tiers as the inputs show them. */
@@ -136,6 +156,11 @@ export function bonusDiffers(text: string, saved: number): boolean {
   return !Number.isFinite(n) || Math.abs(n - saved) > 0.0000001
 }
 
+/** Whether what is typed to come off is another amount than the stored one: blank is none set. */
+export function offDiffers(text: string, saved: number | null): boolean {
+  return text.trim() === '' ? saved !== null : saved === null || bonusDiffers(text, saved)
+}
+
 /** Whether the tiers typed are other tiers than the stored ones. */
 export function tiersDiffer(typed: readonly TierDraft[], saved: readonly KpiUnitTier[]): boolean {
   const rows = typedTiers(typed)
@@ -147,10 +172,13 @@ export function tiersDiffer(typed: readonly TierDraft[], saved: readonly KpiUnit
   })
 }
 
-/** Whether a listed item is changed in the draft: its bonus or its tiers. */
+/** Whether a listed item is changed in the draft: its bonus, its tiers or what comes off. */
 export function brandItemEdited(item: BrandKpiListed, draft: BrandKpiDraft): boolean {
   const amount = draft.amounts.get(item.id)
   const tiers = draft.tiers.get(item.id)
+  const off = draft.offs.get(item.id)
+  const cornerOff = draft.cornerOffs.get(item.id)
+  if ((off !== undefined && offDiffers(off, item.off)) || (cornerOff !== undefined && offDiffers(cornerOff, item.cornerOff))) return true
   return (amount !== undefined && bonusDiffers(amount, item.amount)) || (tiers !== undefined && tiersDiffer(tiers, item.tiers))
 }
 
@@ -174,7 +202,10 @@ export function brandKpiEditOf(brandId: string, listed: readonly BrandKpiListed[
   return {
     adds: draft.added.map(a => {
       const name = a.name.trim()
-      const common = { amount: a.amount.trim() || null, brandId, name: name || null, tiers: tierInputs(a.tiers), label: name || a.label || a.value }
+      const common = {
+        amount: a.amount.trim() || null, brandId, name: name || null, tiers: tierInputs(a.tiers), label: name || a.label || a.value,
+        ...(a.off.trim() ? { off: a.off.trim() } : {}), ...(a.cornerOff.trim() ? { cornerOff: a.cornerOff.trim() } : {}),
+      }
       return a.source === 'sku'
         ? { source: 'sku' as const, erpId: a.erpId ?? '', ...common }
         : { source: 'option' as const, optionPool: a.pool ?? '', optionValue: a.value, ...common }
@@ -182,11 +213,15 @@ export function brandKpiEditOf(brandId: string, listed: readonly BrandKpiListed[
     changes: live.filter(item => brandItemEdited(item, draft)).map(item => {
       const amount = draft.amounts.get(item.id)
       const tiers = draft.tiers.get(item.id)
+      const off = draft.offs.get(item.id)
+      const cornerOff = draft.cornerOffs.get(item.id)
       return {
         id: item.id,
         ...(amount !== undefined && bonusDiffers(amount, item.amount) ? { amount: amount.trim() || null } : {}),
         label: brandKpiTitle(item),
         ...(tiers !== undefined && tiersDiffer(tiers, item.tiers) ? { tiers: tierInputs(tiers) } : {}),
+        ...(off !== undefined && offDiffers(off, item.off) ? { off: off.trim() || null } : {}),
+        ...(cornerOff !== undefined && offDiffers(cornerOff, item.cornerOff) ? { cornerOff: cornerOff.trim() || null } : {}),
       }
     }),
     removes: listed.filter(item => draft.removing.has(item.id)).map(item => item.id),

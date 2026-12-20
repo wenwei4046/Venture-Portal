@@ -6,6 +6,7 @@ import { managedPages } from '@/lib/leads/pages-server'
 import { routeRows, ruleLog, type LeadPage } from '@/lib/leads/pages'
 import type { ReplyRules, ReplyTemplate, TemplateStep } from '@/lib/leads/template'
 import RulesView from '../_components/RulesView'
+import { readAdStatuses } from '@/lib/leads/ad-status-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +47,7 @@ export default async function Page() {
   // Each ad's own post and picture (before mig 20261102250000, none: the arrow is not drawn).
   const postOf = new Map((posts.ok ? posts.data : []).map(p => [p.adId, p]))
   const adList = (ads.ok ? ads.data : []).map(a => ({ ...a, ...(postOf.has(a.adId) ? { postUrl: postOf.get(a.adId)!.postUrl, picture: postOf.get(a.adId)!.picture, video: postOf.get(a.adId)!.video } : {}) }))
+  const adStatus = await readAdStatuses(adList.map(a => a.adId))
   const log = changes.ok ? ruleLog(changes.data, {
     brand: id => brands.find(b => b.id === id)?.name ?? 'A brand',
     ad: id => { const a = adList.find(x => x.adId === id); return a ? (a.name || a.headline || `Ad ${id}`) : `Ad ${id}` },
@@ -54,6 +56,6 @@ export default async function Page() {
   }) : []
   return (
     <RulesView rules={rules.ok ? rules.data : fallback} ready={rules.ok} rows={rows} ads={adList} brands={brands.map(b => ({ id: b.id, name: b.name }))}
-      templates={templates} log={log} canEdit={canDo(user, 'leads', 'manage')} outlets={outlets} />
+      templates={templates} log={log} canEdit={canDo(user, 'leads', 'manage')} outlets={outlets} adStatus={adStatus} now={new Date().toISOString()} />
   )
 }

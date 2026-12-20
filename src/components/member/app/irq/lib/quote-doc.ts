@@ -357,12 +357,22 @@ export function factsTable(L, q, b, cell, n) {
   return `<tr><td colspan="${n}" style="padding:0"><table style="width:100%;table-layout:fixed;border-collapse:collapse"><colgroup><col style="width:17%"><col style="width:33%"><col style="width:17%"><col style="width:33%"></colgroup>${rows}</table></td></tr>`;
 }
 
+/**
+ * Total price only (sales tick it on step 5, per quote; the user, 2026-12-10: "我要让sales 自己选, 是option", then of
+ * the first cut, which printed each line's SUM: "不对，是要total sum"): the item table prints no price at all — neither
+ * the unit PRICE nor a line's SUM — and the quotation's only figures are its totals (Discount, extras, TOTAL). Off, the
+ * table is as Quote Settings has it. `sumOnly` keeps its name: drafts saved since #1231 carry it.
+ */
+export function docCols(columns, sumOnly) {
+  return sumOnly ? columns.filter(c => c.key !== "price" && c.key !== "sum") : columns;
+}
+
 // q: { facts: {key: value}, cats: [{name, rows: [{no,item,desc,code,qty,unit,sum}]}], discount, total }
 export function renderDoc(config, q, { excel = false, title = "Quotation" } = {}) {
   const co = config.company;
   const blocks = config.doc.blocks.filter(b => !b.hidden);
   const tb = config.doc.blocks.find(b => b.type === "table");
-  const cols = (tb ? tb.columns : COLUMNS).filter(c => c.show && !(excel && c.key === "photo"));
+  const cols = docCols(tb ? tb.columns : COLUMNS, q.sumOnly).filter(c => c.show && !(excel && c.key === "photo"));
   const n = Math.max(cols.length, 4);
   const font = FONTS[config.doc.font] || FONTS.Georgia;
   const cell = (b, extra = "") => `text-align:${b.align};font-size:${b.size}px;${b.bold ? "font-weight:bold;" : ""}${b.italic ? "font-style:italic;" : ""}${b.underline ? "text-decoration:underline;" : ""}${extra}`;

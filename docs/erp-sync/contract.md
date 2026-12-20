@@ -334,6 +334,25 @@ every order always was. Somebody on the team HR has not matched yet has their
 back-fill) then brings it in. Comm Cal: `.claude/rules/revenue/comm-cal.md` ›
 2990s.
 
+**The report keeps a copy of every 2990 Home order (2026-12-13).** After the
+ingest has answered, the receiver hands each delivery of company 2 to
+`report_erp_keep`, whoever sold it: `report_erp_orders` holds the order, its
+day, place, state, salesperson and lines — no customer name, phone or address,
+no cost, no typed remark. Comm Cal is unchanged: no commission figure reads that
+table, and an error there is logged and never fails the delivery. The report
+(`/report` › 2990 Sales) reads it through `report_erp_read`. Orders delivered
+before that day come in when the ERP sends them again — **UNTESTED**, to be run
+on the ERP's database by whoever keeps it, once the migration and the code are
+live (a document waiting already is not queued twice):
+
+```sql
+INSERT INTO scm.venture_portal_outbox (doc_no, op)
+SELECT so.doc_no, 'BACKFILL' FROM scm.mfg_sales_orders so
+ WHERE so.company_id = 2
+   AND NOT EXISTS (SELECT 1 FROM scm.venture_portal_outbox o
+                    WHERE o.doc_no = so.doc_no AND o.status = 'pending');
+```
+
 ---
 
 ## 4. What the portal does with a delivery

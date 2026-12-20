@@ -6,6 +6,8 @@ import { adIdsOf, nameAdsFromMeta } from '@/lib/member/crm-ad-names-meta'
 import { sendAutoReplies } from '@/lib/member/crm-auto-reply'
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { parseDelivery, signatureValid, verifyHandshake } from '@/lib/whatsapp/webhook'
+import { splitDelivery } from '@/lib/leads/whatsapp'
+import { takeLeadWhatsApp, whatsAppLines } from '@/lib/leads/whatsapp-server'
 
 /**
  * /api/whatsapp/v1/webhook — the WhatsApp Cloud API's Callback URL.
@@ -27,6 +29,10 @@ import { parseDelivery, signatureValid, verifyHandshake } from '@/lib/whatsapp/w
  *   - after the answer, each customer file is copied into the private bucket crm-media and recorded through
  *     crm_media_to_keep / crm_keep_in_media (service role only, mig 20261110140000 — the owner, 2026-11-10: "Yes, copy
  *     on arrival"; Meta keeps a media id 7 days). A copy that fails is logged and retried by the hourly sweep.
+ *   - Lead View's numbers (2026-12-14, mig 20261214200000) never reach the CRM: the delivery is split by the number and
+ *     the WhatsApp Business Account it came to (`lead_whatsapp_lines`), and Lead View's half goes to its own ingest
+ *     (`lead_ingest_whatsapp`, `lead_ingest_whatsapp_status` — service role only, lib/leads/whatsapp-server.ts). Not
+ *     knowing whose a number is (the database did not answer) is a 500: Meta sends it again.
  *   - the path is excluded from the session middleware.
  *   - a delivery that brought customers' messages is pushed to the phones of whoever has those chats once Meta has
  *     its answer (`pushSoon`, mig 20261014030000 wrote the notices beside the messages) — through the outbox's own
@@ -76,12 +82,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'invalid JSON' }, { status: 400 })
   }
 
-  const delivery = parseDelivery(body)
+  // Lead View's numbers first: what is theirs never goes on to the CRM below.
+  const lines = await whatsAppLines(client())
+  if (!lines) return NextResponse.json({ ok: false, error: 'ingest failed' }, { status: 500 })
+  const halves = splitDelivery(body, lines)
+  if (halves.lead) {
+    const taken = await takeLeadWhatsApp(client(), halves.lead, process.env.META_SYSTEM_USER_TOKEN?.trim(), job => after(job))
+    if (!taken.ok) {
+      console.error('lead_ingest_whatsapp failed:', taken.error)
+      return NextResponse.json({ ok: false, error: 'ingest failed' }, { status: 500 })
+    }
+    if (!halves.crm) return NextResponse.json({ ok: true, result: { leadView: taken.messages } })
+  }
+
+  const delivery = parseDelivery(halves.crm)
   const { data, error } = await client().rpc('crm_ingest_whatsapp', {
     p_messages: delivery.messages,
     p_statuses: delivery.statuses,
     p_ignored: delivery.ignored,
-    p_payload: body,
+    p_payload: halves.crm,
   })
   if (error) {
     // Logged by Supabase; Meta retries a 500, which is what a passing outage needs.

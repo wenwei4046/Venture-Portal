@@ -122,6 +122,9 @@ export interface ReconSessionModel {
   can: { edit: boolean; approve: boolean }
 }
 
+/** A phone row has no columns: who the line is with, then its words. */
+const bookWords = (l: { party?: string | null; description: string }) => [l.party, l.description].filter(Boolean).join(' · ')
+
 export function reconSessionModel(read: ReconSessionRead, can: { edit: boolean; approve: boolean }): ReconSessionModel {
   const { session, bank, statementLines } = read
   const monthStart = session.period_month
@@ -129,13 +132,13 @@ export function reconSessionModel(read: ReconSessionRead, can: { edit: boolean; 
   const line = (l: { id: string; date: string; description: string; amount: number }): ReconLine => ({ id: l.id, date: l.date, description: l.description, amount: l.amount })
   const book = (id: string): ReconBookLine | null => {
     const b = read.bookInfo[id]
-    return b ? { id: b.id, date: b.date, entryNo: b.entryNo, description: b.description, amount: b.amount, earlier: b.date < monthStart } : null
+    return b ? { id: b.id, date: b.date, entryNo: b.entryNo, description: bookWords(b), amount: b.amount, earlier: b.date < monthStart } : null
   }
   const matched = statementLines.filter((l) => l.matchKind === 'auto' || l.matchKind === 'manual')
   const ignored = statementLines.filter((l) => l.matchKind === 'ignored')
   const contraS = statementLines.filter((l) => l.matchKind === 'contra')
   const open = statementLines.filter((l) => l.matchKind == null)
-  const bookOpen = read.unmatchedBook.map((b) => ({ ...b, earlier: b.date < monthStart }))
+  const bookOpen = read.unmatchedBook.map((b) => ({ ...b, description: bookWords(b), earlier: b.date < monthStart }))
   const totalIn = r2(statementLines.filter((l) => l.amount > 0).reduce((s, l) => s + l.amount, 0))
   const totalOut = r2(statementLines.filter((l) => l.amount < 0).reduce((s, l) => s + l.amount, 0))
 
@@ -284,7 +287,7 @@ const money = (n: number | null) => (n == null ? '—' : n < 0 ? `(${f2(-n)})` :
 export function reconReportModel(r: ReconReportData): ReconReportView {
   const m = r.model
   const end = dayWords(m.monthEnd)
-  const item = (i: ReconReportItem) => ({ label: i.description || '—', sub: `${dayWords(i.date)}${i.ref ? ` · ${i.ref}` : ''}${i.ignored ? ' · ignored' : ''}`, value: money(i.amount), tone: toneOf(i.amount) })
+  const item = (i: ReconReportItem) => ({ label: bookWords(i) || '—', sub: `${dayWords(i.date)}${i.ref ? ` · ${i.ref}` : ''}${i.ignored ? ' · ignored' : ''}`, value: money(i.amount), tone: toneOf(i.amount) })
   return {
     title: r.bankName,
     sub: [r.accountNumber, `GL ${r.glCode}`, r.sourceFilename, `status ${r.status}`].filter(Boolean).join(' · '),

@@ -146,3 +146,26 @@ describe('By company split P / I', () => {
     expect(document.querySelectorAll('thead th[data-part]').length).toBe(22)
   })
 })
+
+// 2026-12-10 — Settle all: a deal still to settle opens its page with the principal and interest filled in.
+describe('By company Settle all', () => {
+  it('links each deal to its form with Still to settle’s parts', () => {
+    const co: Company[] = [
+      {
+        ...companies[0],
+        deals: [
+          deal({ id: 'f1', side: 'pay', tag: 'BI#35', href: '/fund-in/f1?from=calendar', open: 12795.94, parts: { now: zero, early: zero, bf: zero, settled: zero, open: { p: 10000, i: 2795.94, pen: 0 } } }),
+          deal({ id: 'l1', side: 'collect', href: '/fund-out/l1?from=calendar', open: 400, parts: { now: zero, early: zero, bf: zero, settled: zero, open: { p: 400, i: 0, pen: 0 } } }),
+          deal({ id: 'f2', side: 'pay', tag: 'BI#9', href: '/fund-in/f2', open: 0 }),
+        ],
+      },
+    ]
+    render(<ByCompany companies={co} month="2026-12" monthLong="December 2026" canRecord />)
+    fireEvent.click(screen.getByText('CAR'))
+    const links = screen.getAllByRole('link', { name: 'Settle all' }).map((a) => a.getAttribute('href'))
+    expect(links).toEqual([
+      '/fund-in/f1?from=calendar&settle_p=10000.00&settle_i=2795.94#repay_principal',
+      '/fund-out/l1?from=calendar&settle_p=400.00&settle_i=0.00#repayment-form',
+    ])
+  })
+})

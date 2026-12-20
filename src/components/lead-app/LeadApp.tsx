@@ -13,7 +13,7 @@ import { insertAt } from '@/lib/leads/emoji'
 import { handoffText } from '@/lib/leads/handoff'
 import { phoneStage } from '@/lib/leads/inbox'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
-import type { LeadOutlet } from '@/lib/leads/outlets'
+import { branchLabel, passesBranch, type LeadOutlet } from '@/lib/leads/outlets'
 import { stageOf, type LeadStage } from '@/lib/leads/stage'
 import type { LeadCardFields, LeadConfig, LeadContact, LeadLabel, LeadThread } from '@/lib/leads/types'
 import { createClient } from '@/lib/supabase/client'
@@ -24,6 +24,7 @@ import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { useBackStep } from '@/components/member/app/useBackStep'
 import { cancelVoice, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import type { Screen } from '@/components/me/HubScreen'
 import { MeOverlay } from '@/components/me/MeOverlay'
 import { MePunch } from '@/components/me/MePunch'
@@ -53,7 +54,7 @@ import TabBar, { type TabItem } from './TabBar'
 import { LIVE_ACTIONS, type LeadAppActions } from './live-actions'
 import { Scrim, Toast, lv } from './parts'
 import {
-  brandPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips,
+  branchPills, byLastUpdate, chatSub, inboxBadge, inboxChips, initials, leadRowOf, matchesLead, matchesQuery, passes, rowOf, salesGroup, stageChips,
   stripOf, wallOf, type InboxFilter, type PendingMessage, type SeenState, type Tab,
 } from './vm'
 import s from './lead-app.module.css'
@@ -110,6 +111,8 @@ export interface LeadAppProps {
   canSwitch: boolean
   /** Viewing the portal as this person (read-only). */
   viewingAs: string | null
+  /** A Principal: opening a chat leaves it unread (lib/leads/inbox.ts › readsWithoutSeeing). */
+  keepUnread?: boolean
   /** The server's clock when the page was drawn (the rows' times start from it). */
   now: string
   /** Why the Inbox could not be read, in words. */
@@ -173,7 +176,12 @@ export default function LeadApp(p: LeadAppProps) {
     const t = threads[c.id]?.contact
     return t ? { ...c, outletId: t.outletId, outletBy: t.outletBy, labels: t.labels, blockedAt: t.blockedAt } : c
   }, [threads])
-  const contacts = useMemo(() => p.contacts.map(live), [p.contacts, live])
+  // Chats older than the list's 500 a search found (2026-12-15); the list's own row wins.
+  const [older, setOlder] = useState<LeadContact[]>([])
+  const contacts = useMemo(() => {
+    const have = new Set(p.contacts.map(c => c.id))
+    return [...p.contacts, ...older.filter(c => !have.has(c.id))].map(live)
+  }, [p.contacts, older, live])
 
   // ── The chat ──
   const [chatId, setChatId] = useState<string | null>(p.initialThread?.contact.id ?? null)
@@ -194,11 +202,13 @@ export default function LeadApp(p: LeadAppProps) {
     if (r.data) {
       const t = r.data
       setThreads(m => ({ ...m, [id]: t }))
-      setReadAt(m => ({ ...m, [id]: t.contact.lastAt }))
-      setMarks(m => { if (!m.has(id)) return m; const n = new Set(m); n.delete(id); return n })
+      if (!p.keepUnread) {
+        setReadAt(m => ({ ...m, [id]: t.contact.lastAt }))
+        setMarks(m => { if (!m.has(id)) return m; const n = new Set(m); n.delete(id); return n })
+      }
     }
     return true
-  }, [flash, act])
+  }, [flash, act, p.keepUnread])
   const reload = useCallback((id: string) => { startBusy(async () => { await readNow(id) }) }, [readNow])
 
   const openChat = (id: string) => {
@@ -295,15 +305,25 @@ export default function LeadApp(p: LeadAppProps) {
       router.refresh()
     })
   }
-  const sendMedia = (file: File, caption: string) => {
+  const sendMedia = (picked: File, caption: string) => {
     const id = chatId
     if (!id) return
-    if (file.size > FILE_LIMIT) { flash(TOO_BIG, true); return }
-    const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'voice note' : 'file'
+    const isWa = chatContact?.channel === 'whatsapp'
+    if (!isWa && picked.size > FILE_LIMIT) { flash(TOO_BIG, true); return }
+    const kind = picked.type.startsWith('image/') ? 'photo' : picked.type.startsWith('video/') ? 'video' : picked.type.startsWith('audio/') ? 'voice note' : 'file'
     const mine: PendingMessage = { id: -Date.now(), body: `Sending ${kind}…`, at: new Date().toISOString() }
     setPending(m => ({ ...m, [id]: [...(m[id] ?? []), mine] }))
     if (caption) setDrafts(d => ({ ...d, [id]: '' }))
     startBusy(async () => {
+      const fit = isWa ? await fitForWhatsApp(picked) : { ok: true as const, file: picked }
+      const file = fit.ok ? fit.file : picked
+      const why = !fit.ok ? fit.error : file.size > FILE_LIMIT ? TOO_BIG : null
+      if (why) {
+        flash(why, true)
+        if (caption) setDrafts(d => ({ ...d, [id]: d[id] ? d[id] : caption }))
+        setPending(m => ({ ...m, [id]: (m[id] ?? []).filter(x => x.id !== mine.id) }))
+        return
+      }
       const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'file'
       const path = `chat/${id}/${crypto.randomUUID()}-${name}`
       const mime = file.type || 'application/octet-stream'
@@ -431,22 +451,37 @@ export default function LeadApp(p: LeadAppProps) {
 
   // ── The Inbox ──
   const [filter, setFilter] = useState<InboxFilter>('waiting')
-  const [brand, setBrand] = useState('all')
+  // The Branch sheet (2026-12-10): a brand, one outlet, or the chats with none (lib/leads/outlets.ts › passesBranch).
+  const [brand, setBrand] = useState<string>('all')
   const [searchOpen, setSearchOpen] = useState(false)
   const [q, setQ] = useState('')
   // Worked out again only when what they read changes — never on a key typed in the reply box.
   const listed = useMemo(() => contacts.filter(c => !c.blockedAt), [contacts])
-  const pool = useMemo(() => listed.filter(c => (brand === 'all' || c.brandId === brand) && matchesQuery(c, q)), [listed, brand, q])
+  const pool = useMemo(() => listed.filter(c => passesBranch(brand, c.outletId, c.brandId) && matchesQuery(c, q)), [listed, brand, q])
   const chips = useMemo(() => inboxChips(pool, p.labels, filter, seen), [pool, p.labels, filter, seen])
   const rows = useMemo(() => pool.filter(c => passes(c, filter, seen) || c.id === chatId).map(c => rowOf(c, brandName(c.brandId), seen, now)),
     [pool, filter, seen, chatId, brandName, now])
   const badge = useMemo(() => inboxBadge(contacts, seen), [contacts, seen])
-  const pills = useMemo(() => brandPills(contacts, p.config.brands), [contacts, p.config.brands])
-  const brandLabel = brand === 'all' ? 'All brands' : brands.get(brand)?.name ?? 'All brands'
+  const pills = useMemo(() => branchPills(contacts, p.config.brands, p.outlets), [contacts, p.config.brands, p.outlets])
+  const brandLabel = branchLabel(p.outlets, p.config.brands, brand)
 
   // ── Leads ──
   const [stage, setStage] = useState<LeadStage | 'all'>('all')
   const [lq, setLq] = useState('')
+  // Either search also asks for what the list does not hold.
+  const words = (tab === 'leads' ? lq : q).trim()
+  useEffect(() => {
+    if (words.length < 2) return
+    let live = true
+    const t = setTimeout(() => {
+      void act.readMoreChats(words, null).then(r => {
+        if (!live || !r.ok || !r.data.length) return
+        const got = new Set(r.data.map(c => c.id))
+        setOlder(o => [...r.data, ...o.filter(c => !got.has(c.id))])
+      })
+    }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [words, act])
   const leadPool = useMemo(() => byLastUpdate(listed), [listed])
   const leadChips = useMemo(() => stageChips(leadPool, stage), [leadPool, stage])
   const leadRows = useMemo(() => leadPool.filter(c => matchesLead(c, lq) && (stage === 'all' || stageOf(c) === stage))

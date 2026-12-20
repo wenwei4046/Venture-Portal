@@ -221,3 +221,14 @@ describe('Record fund in with a rate a year', () => {
     expect(within(screen.getByTestId('deal-summary')).getByText(/10\.000% \/yr · 0\.833% \/mo/)).toBeInTheDocument()
   })
 })
+
+// 2026-12-10 — Month-end interest is Finance's (Treasury · Edit), not only the Principal's.
+describe('Month-end interest on Fund IN', () => {
+  it('shows for whoever may run it, and not otherwise', () => {
+    const { unmount } = render(<FundInHub records={[]} month="2026-12" today="2026-12-10" initialCard="all" can={{ edit: true, void: false, amend: false }} canSetDefault canCreate canMonthEnd />)
+    expect(screen.getByRole('button', { name: 'Month-end interest' })).toBeInTheDocument()
+    unmount()
+    render(<FundInHub records={[]} month="2026-12" today="2026-12-10" initialCard="all" can={{ edit: true, void: false, amend: true }} canSetDefault canCreate />)
+    expect(screen.queryByRole('button', { name: 'Month-end interest' })).toBeNull()
+  })
+})

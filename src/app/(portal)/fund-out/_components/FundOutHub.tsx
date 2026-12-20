@@ -25,6 +25,7 @@ export default function FundOutHub({
   can,
   canSetDefault,
   canCreate,
+  canMonthEnd = false,
   canLoanAging,
   canExport,
 }: {
@@ -36,6 +37,8 @@ export default function FundOutHub({
   canSetDefault: boolean
   /** Treasury · Create — Create fund out. */
   canCreate: boolean
+  /** Month-end interest (IIS): Treasury · Edit or Approve (2026-12-10). */
+  canMonthEnd?: boolean
   /** Reports, and the report's page open to this reader. */
   canLoanAging: boolean
   /** Treasury · Export. */
@@ -44,7 +47,7 @@ export default function FundOutHub({
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [contra, setContra] = useState(false)
-  // Month-end interest (IIS, 2026-11-13): Treasury · Approve.
+  // Month-end interest (IIS): Treasury · Edit — Finance runs it (2026-12-10 — the user: "为什么这个动作是principal做而不是finance？" → 2); Approve still may.
   const [iis, setIis] = useState(false)
   return (
     <>
@@ -65,7 +68,7 @@ export default function FundOutHub({
               </HeadButton>
             ) : null}
             {canCreate ? <HeadButton onClick={() => setContra(true)}>Contra</HeadButton> : null}
-            {can.amend ? <HeadButton onClick={() => setIis(true)}>Month-end interest</HeadButton> : null}
+            {canMonthEnd ? <HeadButton onClick={() => setIis(true)}>Month-end interest</HeadButton> : null}
             {canLoanAging ? <HeadButton href="/reports/loan-aging">Loan aging</HeadButton> : null}
             {canExport ? <ExportCSVButton /> : null}
           </>
@@ -93,7 +96,7 @@ export default function FundOutHub({
           today={today}
         />
       ) : null}
-      {can.amend ? (
+      {canMonthEnd ? (
         <IisMonthDialog
           open={iis}
           onClose={() => setIis(false)}

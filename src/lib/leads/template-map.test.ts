@@ -86,3 +86,17 @@ describe('files', () => {
     expect(sizeLabel(300)).toBe('1 KB')
   })
 })
+
+describe('layoutColumns with loops (2026-12-11)', () => {
+  it('a step that leads back does not push the next ones further right', () => {
+    const q = (id: string, to: string[]) => ({ id, kind: 'question', name: id, text: '', buttons: to.map(n => ({ label: n || 'end', next: n })) }) as unknown as Parameters<typeof layoutColumns>[0][number]
+    const steps = [q('a', ['b']), q('b', ['c', 'a']), q('c', ['b', ''])]
+    const at = layoutColumns(steps)
+    expect([at.a.x, at.b.x, at.c.x]).toEqual([NODE.start, NODE.start + NODE.colStep, NODE.start + 2 * NODE.colStep])
+  })
+  it('places with a wide empty band are laid out again', () => {
+    const q = (id: string, x: number) => ({ id, kind: 'message', name: id, text: '', next: '', pos: { x, y: 40 } }) as unknown as Parameters<typeof placesHold>[0][number]
+    expect(placesHold([q('a', 40), q('b', 360)])).toBe(true)
+    expect(placesHold([q('a', 40), q('b', 11560)])).toBe(false)
+  })
+})

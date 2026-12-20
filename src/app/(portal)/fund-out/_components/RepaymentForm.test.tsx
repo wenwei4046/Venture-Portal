@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderToString } from 'react-dom/server'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { inTimeZone } from '@/test/time-zone'
 
 // 2026-10-08: the form's payment date starts on "today" and may not pass it.
@@ -7,7 +8,11 @@ import { inTimeZone } from '@/test/time-zone'
 // office — the field opened on the wrong day, refused today, and disagreed
 // with the browser that drew it again.
 
-vi.mock('../actions', () => ({ recordRepayment: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  recordRepayment: vi.fn(async (_fd: FormData) => undefined),
+  recordLoanRepaymentParts: vi.fn(async (_fd: FormData): Promise<{ ok: true } | { ok: false; reason: string }> => ({ ok: true })),
+}))
+vi.mock('../actions', () => mocks)
 
 import RepaymentForm from './RepaymentForm'
 
@@ -26,5 +31,34 @@ describe('the repayment form, after midnight', () => {
     const date = page.querySelector('input[name="payment_date"]') as HTMLInputElement
     expect(date.getAttribute('value')).toBe('2026-11-01')
     expect(date.getAttribute('max')).toBe('2026-11-01')
+  })
+})
+
+// 2026-12-10 — Settle all: opened from the Repayment Schedule, the interest and the principal are recorded together.
+describe('the repayment form, Settle all', () => {
+  it('starts on Interest + principal with what is still to settle, and records both', async () => {
+    render(<RepaymentForm loanId="loan-1" outstanding={48905.36} settle={{ principal: 48905.36, interest: 6106.51 }} />)
+    expect((document.getElementById('payment_type') as HTMLSelectElement).value).toBe('both')
+    expect((document.getElementById('repayment_interest') as HTMLInputElement).value).toBe('6106.51')
+    expect((document.getElementById('repayment_principal') as HTMLInputElement).value).toBe('48905.36')
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(mocks.recordLoanRepaymentParts).toHaveBeenCalledTimes(1))
+    const fd = mocks.recordLoanRepaymentParts.mock.calls[0][0]
+    expect(fd.get('loan_id')).toBe('loan-1')
+    expect(fd.get('repayment_interest')).toBe('6106.51')
+    expect(fd.get('repayment_principal')).toBe('48905.36')
+    expect(mocks.recordRepayment).not.toHaveBeenCalled()
+    expect(await screen.findByText('Repayment recorded.')).toBeInTheDocument()
+  })
+  it('says why when refused', async () => {
+    mocks.recordLoanRepaymentParts.mockResolvedValueOnce({ ok: false, reason: 'Period closed' })
+    render(<RepaymentForm loanId="loan-1" outstanding={400} settle={{ principal: 400, interest: 0 }} />)
+    fireEvent.submit(document.querySelector('form')!)
+    expect(await screen.findByText('Period closed')).toBeInTheDocument()
+  })
+  it('is a single type, as before, when not opened to settle', () => {
+    render(<RepaymentForm loanId="loan-1" outstanding={400} />)
+    expect((document.getElementById('payment_type') as HTMLSelectElement).value).toBe('interest')
+    expect(document.getElementById('amount')).toBeInTheDocument()
   })
 })

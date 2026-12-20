@@ -35,14 +35,37 @@ export function nodeHeight(s: TemplateStep): number {
  * column stacks its steps 40px apart from the top. A step nothing reaches sits in the first column.
  */
 export function layoutColumns(steps: TemplateStep[]): Record<string, { x: number; y: number }> {
+  // Each step's column = its longest way from the first, NOT counting a line back to a step already on the way
+  // (2026-12-11): counting loops (‹ Back, an option leading to an earlier step) ran round them and pushed 2990s' steps
+  // to column 36 — a map 11,560px wide with nothing on screen.
+  const byId = new Map(steps.map(s => [s.id, s]))
+  const back = new Set<string>()
+  const state: Record<string, 1 | 2> = {}
+  const walk = (id: string) => {
+    state[id] = 1
+    for (const r of mapRows(byId.get(id)!)) {
+      if (!r.to || !byId.has(r.to)) continue
+      if (state[r.to] === 1) back.add(id + '>' + r.to)
+      else if (!state[r.to]) walk(r.to)
+    }
+    state[id] = 2
+  }
+  if (steps[0]) walk(steps[0].id)
   const depth: Record<string, number> = {}
   if (steps[0]) depth[steps[0].id] = 0
   for (let k = 0; k < steps.length; k++) {
+    let moved = false
     for (const s of steps) {
       if (depth[s.id] === undefined) continue
-      for (const r of mapRows(s)) if (r.to && steps.some(x => x.id === r.to)) depth[r.to] = Math.max(depth[r.to] ?? -1, depth[s.id] + 1)
+      for (const r of mapRows(s)) {
+        if (!r.to || !byId.has(r.to) || back.has(s.id + '>' + r.to)) continue
+        if ((depth[r.to] ?? -1) < depth[s.id] + 1) { depth[r.to] = depth[s.id] + 1; moved = true }
+      }
     }
+    if (!moved) break
   }
+  const last = Math.max(0, ...Object.values(depth))
+  for (const s of steps) if (depth[s.id] === undefined) depth[s.id] = last + 1
   const colY: Record<number, number> = {}
   const out: Record<string, { x: number; y: number }> = {}
   for (const s of steps) {
@@ -57,6 +80,9 @@ export function layoutColumns(steps: TemplateStep[]): Record<string, { x: number
 /** Whether the steps' kept places can be drawn as they are: every step placed, no two nodes overlapping. */
 export function placesHold(steps: TemplateStep[]): boolean {
   if (!steps.every(s => s.pos)) return false
+  // A wide empty band between columns is an old layout gone wrong, not somebody's arrangement: lay it out again.
+  const xs = [...new Set(steps.map(s => s.pos!.x))].sort((a, b) => a - b)
+  if (xs.some((x, i) => i > 0 && x - xs[i - 1] > NODE.colStep * 4)) return false
   return steps.every((a, i) => steps.slice(i + 1).every(b => {
     const ax = a.pos!.x, ay = a.pos!.y, bx = b.pos!.x, by = b.pos!.y
     return ax + NODE.w <= bx || bx + NODE.w <= ax || ay + nodeHeight(a) <= by || by + nodeHeight(b) <= ay

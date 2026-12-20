@@ -1,7 +1,7 @@
 import { requirePage, requirePermission } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { HvPage, PageHead } from '@/components/hrv/kit'
-import { NOT_SET_UP, loadDataFiles, loadDataFolders, loadLeadConfig, loadQuickReplies } from '@/lib/leads/server'
+import { NOT_SET_UP, loadDataFiles, loadDataFolders, loadLeadConfig, loadOutlets, loadQuickReplies } from '@/lib/leads/server'
 import DataCenterView from '../_components/DataCenterView'
 
 export const dynamic = 'force-dynamic'
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
 export default async function Page() {
   await requirePage('/leads/knowledge')
   const user = await requirePermission('leads')
-  const [config, files, folders, quick] = await Promise.all([loadLeadConfig(), loadDataFiles(), loadDataFolders(), loadQuickReplies()])
+  const [config, files, folders, quick, outlets] = await Promise.all([loadLeadConfig(), loadDataFiles(), loadDataFolders(), loadQuickReplies(), loadOutlets()])
   if (!config.ok || (!files.ok && files.reason !== NOT_SET_UP)) {
     return (
       <HvPage>
@@ -25,6 +25,6 @@ export default async function Page() {
   }
   return (
     <DataCenterView files={files.ok ? files.data : []} ready={files.ok} folders={folders.ok ? folders.data : []} foldersReady={folders.ok} quick={quick.ok ? quick.data : []} quickReady={quick.ok} today={config.data.today}
-      brands={config.data.brands.map(b => ({ id: b.id, name: b.name }))} canManage={canDo(user, 'leads', 'manage')} />
+      brands={config.data.brands.map(b => ({ id: b.id, name: b.name }))} outlets={outlets.ok ? outlets.data : []} canManage={canDo(user, 'leads', 'manage')} />
   )
 }

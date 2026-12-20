@@ -33,6 +33,8 @@ export interface ReviewBookLine {
   id: string
   date: string
   entryNo: string
+  /** Who it is with, in its own column (lib/recon-party). */
+  party?: string | null
   description: string
   amount: number
 }
@@ -106,7 +108,7 @@ export default function ReconReview({
     : openS
   const filteredB = needleB
     ? visibleBook.filter(l =>
-        `${l.description} ${l.entryNo} ${l.amount} ${l.date}`.toLowerCase().includes(needleB),
+        `${l.party ?? ''} ${l.description} ${l.entryNo} ${l.amount} ${l.date}`.toLowerCase().includes(needleB),
       )
     : visibleBook
 
@@ -370,11 +372,12 @@ export default function ReconReview({
               </span>
             </div>
             <div className="max-h-[440px] overflow-y-auto table-scroll">
-              <table className="w-full text-sm min-w-[420px]">
+              <table className="w-full text-sm min-w-[560px]">
                 <thead className="sticky top-0 bg-surface-2">
                   <tr className="text-[11px] uppercase tracking-wide text-muted font-sans border-b border-hairline">
                     <th className="text-left py-1.5 px-3 font-medium w-20">Date</th>
                     <th className="text-left py-1.5 px-3 font-medium w-36">Entry</th>
+                    <th className="text-left py-1.5 px-3 font-medium w-32">Name</th>
                     <th className="text-left py-1.5 px-3 font-medium">Description</th>
                     <th className="text-right py-1.5 px-3 font-medium w-28">In (RM)</th>
                     <th className="text-right py-1.5 px-3 font-medium w-28">Out (RM)</th>
@@ -393,6 +396,7 @@ export default function ReconReview({
                         {dayjs(l.date).format('D MMM')}
                       </td>
                       <td className="py-1.5 px-3 font-mono text-[11px] text-muted whitespace-nowrap">{l.entryNo}</td>
+                      <td className="py-1.5 px-3 font-serif text-[13.5px] text-ink">{l.party ?? '—'}</td>
                       <td className="py-1.5 px-3 font-serif text-[13.5px] text-ink">{l.description || '—'}</td>
                       <td className="py-1.5 px-3 text-right font-mono tabular text-ledger">
                         {l.amount > 0 ? formatMoneyBare(l.amount) : ''}
@@ -404,7 +408,7 @@ export default function ReconReview({
                   ))}
                   {filteredB.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-4 px-3 text-center font-serif italic text-muted">
+                      <td colSpan={6} className="py-4 px-3 text-center font-serif italic text-muted">
                         {visibleBook.length === 0
                           ? 'Every book line is on the statement ✓'
                           : 'No rows match the filter'}
@@ -475,11 +479,12 @@ export default function ReconReview({
                         ) : (
                           <div className="space-y-0.5">
                             {books.map(b => (
-                              <div key={b.id}>
-                                <span className="font-mono text-[11px] text-muted mr-2">{b.entryNo}</span>
+                              <div key={b.id} className="grid grid-cols-[104px_112px_minmax(0,1fr)_auto] gap-x-2 items-baseline">
+                                <span className="font-mono text-[11px] text-muted">{b.entryNo}</span>
+                                <span className="font-serif text-[14px] text-ink">{b.party ?? '—'}</span>
                                 <span className="font-serif text-[14px] text-graphite">{b.description}</span>
                                 {books.length > 1 ? (
-                                  <span className="font-mono text-[11px] text-graphite ml-2">
+                                  <span className="font-mono text-[11px] text-graphite">
                                     {formatMoneyBare(b.amount)}
                                   </span>
                                 ) : null}
@@ -529,15 +534,16 @@ export default function ReconReview({
                   key={g.id}
                   className="flex items-start justify-between gap-4 border border-hairline rounded-md bg-surface px-3 py-2"
                 >
-                  <div className="space-y-0.5">
+                  <div className="space-y-0.5 flex-1 min-w-0">
                     {books.map(b => (
-                      <div key={b.id} className="text-sm">
-                        <span className="font-mono text-[11px] text-graphite mr-2">
+                      <div key={b.id} className="text-sm grid grid-cols-[48px_104px_112px_minmax(0,1fr)_auto] gap-x-2 items-baseline">
+                        <span className="font-mono text-[11px] text-graphite">
                           {dayjs(b.date).format('D MMM')}
                         </span>
-                        <span className="font-mono text-[11px] text-muted mr-2">{b.entryNo}</span>
+                        <span className="font-mono text-[11px] text-muted">{b.entryNo}</span>
+                        <span className="font-serif text-ink">{b.party ?? '—'}</span>
                         <span className="font-serif text-graphite">{b.description}</span>
-                        <span className="font-mono text-[11px] text-ink ml-2">
+                        <span className="font-mono text-[11px] text-ink">
                           {formatMoneyBare(b.amount)}
                         </span>
                       </div>

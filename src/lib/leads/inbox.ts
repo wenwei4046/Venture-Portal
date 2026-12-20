@@ -90,8 +90,10 @@ export function isVisitDate(value: string): boolean {
  * or one Meta did not list keeps Lead View's own. `counts` is keyed "pageId:psid" (lib/leads/meta-sync.ts).
  */
 export function withMetaUnread(contacts: LeadContact[], counts: Map<string, number>): LeadContact[] {
-  if (!counts.size) return contacts
   return contacts.map(c => {
+    // Opened here by anyone of ours since the customer's last message: read, whatever Messenger still says — Meta
+    // refuses our "seen" on a message request or an old chat and keeps its count (2026-12-15).
+    if (c.read) return c.unread ? { ...c, unread: 0 } : c
     if (c.isTest || c.channel !== 'messenger' || !c.pageId || !c.psid) return c
     const n = counts.get(`${c.pageId}:${c.psid}`)
     return n === undefined ? c : { ...c, unread: n }
@@ -113,6 +115,21 @@ const NOTES: RegExp[] = [
   /^(.{1,80} (?:assigned|unassigned|reassigned) this conversation(?: to .{1,80}?)?).?$/,
   /^(.{1,80} (?:marked this conversation as (?:done|unread|read|spam)|moved this conversation to .{1,40}?)).?$/,
 ]
+/** Meta's line over a chat it made from a comment on a post (2026-12-15), in the Page's language; the note as drawn, else null. */
+const COMMENT_NOTES: RegExp[] = [
+  /^Facebook created this chat because (.{1,120}? commented on your post)/,
+  /^Facebook 创建这个聊天是因为\s*(.{1,120}?评论了你的帖子)/,
+  /^(You are responding to a user comment to a post on your Page)/,
+  /^(你正在回复你的公共主页帖上的用户评论)/,
+]
+export function commentNote(body: string): string | null {
+  for (const re of COMMENT_NOTES) {
+    const hit = re.exec(body.trim())
+    if (hit) return hit[1]
+  }
+  return null
+}
+
 export function noteOf(m: Pick<LeadMessage, 'direction' | 'body'>): string | null {
   if (m.direction !== 'out') return null
   const body = m.body.trim()
@@ -120,7 +137,7 @@ export function noteOf(m: Pick<LeadMessage, 'direction' | 'body'>): string | nul
     const hit = re.exec(body)
     if (hit) return hit[1]
   }
-  return null
+  return commentNote(body)
 }
 
 /**
@@ -145,6 +162,15 @@ export function inMessengerOrder<T extends Pick<LeadMessage, 'direction' | 'body
     .map((m, i) => ({ m, i }))
     .sort((a, b) => sec(a.m) - sec(b.m) || Number(!noteOf(a.m)) - Number(!noteOf(b.m)) || a.i - b.i)
     .map(x => x.m)
+}
+
+/**
+ * A Principal reads a chat without reading it away (2026-12-10 — the user: "我需要设定自己和老板成为principal，点开聊天室
+ * 不会消除"): opening it leaves its unread count, its Unread mark and Messenger's own count as they were, so Customer
+ * Service still sees it waiting. The real account's role — a Principal viewing as somebody is still the Principal.
+ */
+export function readsWithoutSeeing(user: { role: string; actualRole?: string }): boolean {
+  return (user.actualRole ?? user.role) === 'principal'
 }
 
 /** The list's unread badge (mig 20261027160000), as WhatsApp writes it: the number, 99+ past 99. */
@@ -242,4 +268,29 @@ export function bylineOf(m: Pick<LeadMessage, 'sender' | 'byName'>): string {
   if (m.sender === 'campaign') return `Campaign · ${m.byName}`
   if (m.sender === 'page') return `Page · ${m.byName || 'Business Suite'}`
   return `Template · ${m.byName}`
+}
+
+/**
+ * The reply window under the chat's head (2026-12-11 — the user: "会有7天的回复时间限制，我要让客服清楚的卡到目前的时间线，
+ * 然后她能在时间内尽快去f/up"). Messenger lets a person reply for 7 days after the customer's last message (Human Agent,
+ * lib/messenger/send.ts); templates and the AI only for the first 24 hours. `pct` = how much of the 7 days has gone.
+ * tone: ok (more than 2 days left), soon (under 2 days), last (under 24 hours), shut.
+ */
+export const REPLY_DAYS = 7
+export interface ReplyWindow { pct: number; tone: 'ok' | 'soon' | 'last' | 'shut'; left: string; autoOpen: boolean; endsAt: number }
+/** WhatsApp's window is one day (`days` 1): a person too may only send an approved template after it. */
+export function replyWindowOf(lastInAt: string | null | undefined, now: number, days = REPLY_DAYS): ReplyWindow | null {
+  const t = lastInAt ? Date.parse(lastInAt) : NaN
+  if (!Number.isFinite(t)) return null
+  const span = days * 864e5
+  const [soon, last] = days === 1 ? [8 * 36e5, 2 * 36e5] : [2 * 864e5, 864e5]
+  const gone = Math.max(0, now - t)
+  const leftMs = span - gone
+  const pct = Math.min(100, Math.round((gone / span) * 1000) / 10)
+  const autoOpen = gone < 864e5
+  if (leftMs <= 0) return { pct: 100, tone: 'shut', left: 'Closed', autoOpen: false, endsAt: t + span }
+  const h = Math.floor(leftMs / 36e5)
+  const left = h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : h >= 1 ? `${h}h ${Math.floor((leftMs % 36e5) / 6e4)}m left` : `${Math.max(1, Math.floor(leftMs / 6e4))}m left`
+  const tone = leftMs > soon ? 'ok' : leftMs > last ? 'soon' : 'last'
+  return { pct, tone, left, autoOpen, endsAt: t + span }
 }

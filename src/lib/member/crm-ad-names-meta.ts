@@ -406,3 +406,18 @@ export async function metaAdPermalink(adId: string, token: string, fetchImpl: ty
     return null
   }
 }
+
+/** The ad account an ad belongs to (digits only); null when the token cannot see the ad. */
+export async function metaAdAccount(adId: string, token: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
+  if (!AD_ID.test(adId)) return null
+  try {
+    const res = await fetchImpl(`https://graph.facebook.com/${GRAPH_VERSION}/${adId}?fields=account_id`, {
+      headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(6000),
+    })
+    if (!res.ok) return null
+    const id = ((await res.json()) as { account_id?: unknown }).account_id
+    return typeof id === 'string' && /^\d{1,24}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}

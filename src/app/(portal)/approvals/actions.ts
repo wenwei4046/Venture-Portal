@@ -125,6 +125,16 @@ async function performApproval(
     return
   }
 
+  // A new fund source gets its own account (IIS, 2026-11-13) before anything is recorded — the request is still pending
+  // if that refuses, so nothing is left half done (2026-12-11: it used to run after the pool and bank had moved). With
+  // no account picked, ensure_deal_accounts puts it beside the counterparty's "Amount Due to" account.
+  if (approval.request_type === 'new_fund_source' && approval.reference_id) {
+    const { data: src } = await supabase.from('fund_sources').select('source_type').eq('id', approval.reference_id).maybeSingle()
+    if (src && (src as { source_type: string }).source_type !== 'department_pool') {
+      await ensureDealAccounts(supabase, 'fund_source', approval.reference_id)
+    }
+  }
+
   const now = new Date().toISOString()
 
   // Update the approval_request
@@ -336,8 +346,6 @@ async function performApproval(
     // Skip for department_pool source_type because the dept transfer JE above already
     // covers that flow (dept→HV is an equity reclass, not a new liability).
     if (fundSource.source_type !== 'department_pool') {
-      // IIS (2026-11-13): once live, a new fund source gets its own account before its first entry.
-      await ensureDealAccounts(supabase, 'fund_source', fundSource.id)
       const { data: ownAccount } = await supabase.from('fund_sources').select('account_code').eq('id', fundSource.id).maybeSingle()
       const liabilityCode = (ownAccount as { account_code?: string | null } | null)?.account_code ?? fundSource.account_code ?? '4000'
       await postJournalEntry(supabase, {

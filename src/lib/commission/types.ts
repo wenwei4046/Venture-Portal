@@ -59,6 +59,11 @@ export interface SalesLine {
    */
   optionCharge?: number
   /**
+   * Each option's charge, a unit, as Maintenance priced it (`sales_order_lines.cost_detail.charges`, 2026-12-13):
+   * how a charged bed frame special that is a KPI item is found (`KpiLine.optionCharges`). Absent = none.
+   */
+  optionCharges?: readonly { pool: string; value: string; price: number }[]
+  /**
    * The specials the line carries as printed (`parseLineFacts`: the ERP's
    * `raw.variants`, else its `description2` grammar) — how a bed frame's HB
    * Straight or a sofa's Wooden Arm is found as a KPI item. Loaded for bed

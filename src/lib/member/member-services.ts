@@ -122,6 +122,28 @@ export function filterRequests(requests: readonly MemberRequest[], filter: Reque
   return filter === "all" ? [...requests] : requests.filter(r => r.kind === filter);
 }
 
+/**
+ * The list's search box (2026-12-11, the user: "加搜索框"): every word typed must be found,
+ * case aside, in the request's number, its title as the list shows it, who sent it, a
+ * replacement's original and successor, or a waiting list's applicant. Empty = everything.
+ */
+export function searchRequests(
+  requests: readonly MemberRequest[],
+  query: string,
+  facts: Record<string, RequestFacts> | null | undefined,
+): MemberRequest[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...requests];
+  return requests.filter(r => {
+    const f = facts?.[r.id];
+    const hay = [r.requestNo, r.title, requestTitle(r, f), f?.submittedBy, f?.original, f?.successor, str(r.detail.newPerson)]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+}
+
 /** Still to be decided: what Request more information, Reject and the approval act on. */
 export function isOpen(r: MemberRequest): boolean {
   return r.status === "submitted" || r.status === "needs_info" || (r.kind === "waiting" && r.status === "expired");

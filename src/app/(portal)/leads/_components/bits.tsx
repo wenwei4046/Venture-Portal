@@ -11,7 +11,7 @@ export function BrandChip({ brand }: { brand: Pick<LeadBrand, 'name' | 'tone'> |
   )
 }
 
-export const CHANNEL_LABEL: Readonly<Record<LeadChannel, string>> = { messenger: 'Messenger', instagram: 'Instagram' }
+export { CHANNEL_LABEL } from '@/lib/leads/channel'
 
 /** The 1–2 letters an avatar shows. */
 export function initials(name: string): string {

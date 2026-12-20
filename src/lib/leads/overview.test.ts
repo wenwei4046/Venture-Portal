@@ -66,4 +66,11 @@ describe('the rest', () => {
     expect(spendStale(acct(17, '2026-11-17T09:30:00Z'), '2026-11-01', '2026-11-17', '2026-11-17', now)).toBe(false)
     expect(spendStale(acct(17, '2026-11-17T08:30:00Z'), '2026-11-01', '2026-11-17', '2026-11-17', now)).toBe(true)
   })
+  it('never asks Meta again for a hidden account, whose days are not kept', () => {
+    const now = Date.parse('2026-11-17T10:00:00Z')
+    const read = { accountId: '1', name: 'A', outletId: null, fetchedAt: '2026-11-01T08:30:00Z', days: 31 }
+    const hidden = { accountId: '2', name: 'DC', outletId: null, fetchedAt: null, days: 0, hidden: true }
+    expect(spendStale([read, hidden], '2026-10-01', '2026-10-31', '2026-11-17', now)).toBe(false)
+    expect(spendStale([read, { ...hidden, hidden: false }], '2026-10-01', '2026-10-31', '2026-11-17', now)).toBe(true)
+  })
 })

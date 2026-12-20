@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
+import { commentNote } from './inbox'
 
 /**
  * Lead View the same as Messenger (mig 20261028100000): a new conversation's earlier messages, Messenger's own unread
@@ -9,9 +10,9 @@ import { GRAPH_VERSION } from '@/lib/whatsapp/send'
  * never throws — Meta not answering leaves Lead View as it was.
  */
 
-const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
+export const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
 
-async function getJson(url: string, token: string, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
+export async function getJson(url: string, token: string, fetchImpl: typeof fetch): Promise<Record<string, unknown> | null> {
   try {
     const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) })
     if (!res.ok) return null
@@ -75,7 +76,8 @@ export function historyOf(messages: GraphMessage[], pageId: string): HistoryMess
       const a = m.attachments?.data?.[0]
       return {
         mid: m.id,
-        in: m.from?.id !== pageId,
+        // Meta writes "this chat was made from a comment" as the customer's own message.
+        in: m.from?.id !== pageId && !commentNote(m.message ?? ''),
         at: m.created_time as string,
         body: ((m.message ?? '').trim() || wordlessBody(m)).slice(0, 2000),
         mediaUrl: a && !a.generic_template ? metaCdn(a.image_data?.url ?? a.video_data?.url ?? a.file_url) : null,
@@ -88,7 +90,11 @@ export function historyOf(messages: GraphMessage[], pageId: string): HistoryMess
 async function conversationMessages(pageId: string, psid: string, token: string, fetchImpl: typeof fetch): Promise<GraphMessage[] | null> {
   const conv = await getJson(graph(`${encodeURIComponent(pageId)}/conversations?platform=messenger&user_id=${encodeURIComponent(psid)}&fields=id`), token, fetchImpl)
   const id = (conv?.data as Array<{ id?: string }> | undefined)?.[0]?.id
-  if (!id) return null
+  return id ? messagesOf(id, token, fetchImpl) : null
+}
+
+/** A conversation's messages by Meta's id of it (at most 5 pages of 100). Null when Meta did not answer. */
+export async function messagesOf(id: string, token: string, fetchImpl: typeof fetch): Promise<GraphMessage[] | null> {
   const out: GraphMessage[] = []
   let url: string | null = graph(`${encodeURIComponent(id)}/messages?fields=id,from,created_time,message,attachments{mime_type,image_data,video_data,file_url,name,generic_template},shares{name,link}&limit=100`)
   for (let i = 0; url && i < 5; i++) {
@@ -177,6 +183,8 @@ export async function markSeen(o: { pageId: string | null; psid: string | null }
       unreadCache.delete(o.pageId)
       return true
     }
+    // Refused for a message request or an old chat: Messenger keeps its count; Lead View's own read stands.
+    console.warn('Messenger mark_seen refused:', res.status)
     return false
   } catch {
     return false

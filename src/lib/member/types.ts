@@ -404,6 +404,8 @@ export interface QuoteResult {
    */
   kpiAmount?: number;
   kpiItems?: { label: string; qty: number; amount: number }[];
+  /** What those items PAY as KPI, RM (2026-12-13): HB Straight takes its RM 200 charge off and pays RM 50. */
+  kpiPaid?: number;
   /** KPI items the price does not cover, RM — not paid; the whole price is the sale. */
   kpiNotPaid?: number;
   /**

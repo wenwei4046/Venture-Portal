@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { checkLink, openDataFile, readDataNote, removeDataFile, removeDataFolder, saveDataFile, saveDataFolder, saveQuickReplies, setDataFileUntil } from '@/lib/leads/actions'
+import { checkLink, openDataFile, readDataFiles, readDataNote, removeDataFile, removeDataFolder, saveDataFile, saveDataFolder, saveQuickReplies, setDataFileUntil, setDataOutlets } from '@/lib/leads/actions'
+import { textFresh, textKind, textLabel } from '@/lib/leads/file-text'
+import type { LeadOutlet } from '@/lib/leads/outlets'
 import { cleanShortcut, quickProblem, type QuickReply } from '@/lib/leads/quick'
 import type { DataFile } from '@/lib/leads/agent'
 import {
-  CHECK_EVERY, FOLDER_COLORS, NOTE_MAX, checkedLabel, dayMon, dcState, dcTree, extOf, freeName, hostOf, isBrandPlace, isNote, noteFileName, noteProblem, placeOf,
+  CHECK_EVERY, FOLDER_COLORS, NOTE_MAX, outletsOf, checkedLabel, dayMon, dcState, dcTree, extOf, freeName, hostOf, isBrandPlace, isNote, noteFileName, noteProblem, placeOf,
   type CheckEvery, type DataFolder, type FolderColor, type Place,
 } from '@/lib/leads/data-center'
 import { LeadIcon } from '@/components/layout/lead-icons'
@@ -39,8 +41,10 @@ type Tab = 'files' | 'links' | 'short'
 type Ctx = { key: string; x: number; y: number; mode: 'main' | 'move' | 'del' }
 const SHARED = 'shared'
 
-export default function DataCenterView({ files: allFiles, folders, foldersReady, quick, quickReady, brands, today, ready, canManage }: {
+export default function DataCenterView({ files: allFiles, folders, foldersReady, quick, quickReady, brands, outlets = [], today, ready, canManage }: {
   files: DataFile[]
+  /** The brands' outlets (Settings › Brands): a folder or file may be for some of them (mig 20261211130000). */
+  outlets?: LeadOutlet[]
   folders: DataFolder[]
   /** lead_data_folders is there (mig 20261102140000): folders, links' checks, versions. */
   foldersReady: boolean
@@ -94,6 +98,45 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
     document.body.appendChild(a); a.click(); a.remove()
   }
   const [tplOpen, setTplOpen] = useState<{ x: number; y: number } | null>(null)
+  // The AI reads every file as text, read once by the server (2026-12-11): a file just uploaded or replaced is read at
+  // once; any not read yet for its version (those from before, or a read that failed to run) are read when the page
+  // opens, three at a time, and the page shows them as they are read.
+  const reading = useRef(false)
+  const readNow = (ids: string[]) => readDataFiles(ids).then(() => router.refresh(), () => undefined)
+  useEffect(() => {
+    if (!canManage || !ready || reading.current) return
+    const todo = allFiles.filter(f => f.kind === 'file' && f.path && textKind(f) && !textFresh(f) && f.textVer !== undefined).map(f => f.id)
+    if (!todo.length) return
+    reading.current = true
+    void (async () => {
+      for (let i = 0; i < todo.length; i += 3) { const r = await readDataFiles(todo.slice(i, i + 3)).catch(() => null); if (!r || !r.ok) break }
+      reading.current = false
+      router.refresh()
+    })()
+  }, [allFiles, canManage, ready, router])
+  const outletsFor = (brandId: string | null) => (brandId ? outlets.filter(o => o.brandId === brandId) : [])
+  /** OUTLETS: every outlet (none ticked) or some of the brand's; a file with none of its own follows its folder. */
+  const outletPick = (kind: 'folder' | 'file', id: string, brandId: string | null, own: string[], inherited: string[]) => {
+    const list = outletsFor(brandId)
+    const shown = own.length ? own : inherited
+    const set = (next: string[]) => run(() => setDataOutlets(kind, id, next))
+    return (
+      <div className={d.sect}>
+        <span className={d.kicker}>OUTLETS</span>
+        {!brandId ? <span className={d.none}>Shared — every brand’s AI reads it, for every outlet</span> : !list.length ? <span className={d.none}>No outlets yet — add them in Settings › Brands</span> : (
+          <div className={d.used}>
+            <button type="button" className={d.outletChip} data-on={!own.length || undefined} disabled={!can || busy} onClick={() => set([])}>{inherited.length && !own.length ? 'As its folder' : 'All outlets'}</button>
+            {list.map(o => {
+              const on = shown.includes(o.id)
+              return <button key={o.id} type="button" className={d.outletChip} data-on={on || undefined} data-soft={on && !own.length ? '' : undefined} disabled={!can || busy}
+                onClick={() => set(on ? (own.length ? own.filter(x => x !== o.id) : shown.filter(x => x !== o.id)) : [...(own.length ? own : shown), o.id])}>{o.name}</button>
+            })}
+          </div>
+        )}
+        {brandId && list.length ? <span className={d.none}>{shown.length ? `The AI reads ${kind === 'folder' ? 'these files' : 'it'} only in chats of ${shown.map(x => list.find(o => o.id === x)?.name ?? '?').join(', ')}` : `The AI reads ${kind === 'folder' ? 'these files' : 'it'} in every chat of the brand`}</span> : null}
+      </div>
+    )
+  }
 
   // ── Files ──
   const [cur, setCur] = useState<Place | null>(null)
@@ -187,6 +230,7 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
       const r = await saveDataFile(f.id, fileData(f, { path: u.path, mime: file.type, sizeBytes: file.size }))
       if (!r.ok) { setError(r.reason); return }
       router.refresh()
+      void readNow([f.id])
     })
   }
   const openFile = (f: DataFile) => {
@@ -211,6 +255,7 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
       if (!r.ok) { setError(r.reason); return }
       setUp(null); setCur(up.place); setSel(r.data)
       router.refresh()
+      void readNow([r.data])
     })
   }
   // New note (improvement pack C, 2026-11-19): a name and words, kept as a text file in the open folder; editing one
@@ -248,9 +293,14 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
       if (!r.ok) { setNote(n => (n ? { ...n, note: r.reason } : n)); return }
       setNote(null); setCur(note.place); setSel(f ? f.id : (r as { ok: true; data: string }).data)
       router.refresh()
+      void readNow([f ? f.id : (r as { ok: true; data: string }).data])
     })
   }
-  const usedBy = (f: DataFile) => [...new Set((f.usedBy ?? []).map(u => brandName(u.brandId)))].map(n => `AI Agent · ${n}`)
+  // Since 2026-12-11 every brand's AI reads its own folder and Shared without picking; Knowledge may switch one off.
+  const usedBy = (f: DataFile) => {
+    const off = new Set((f.usedBy ?? []).filter(u => u.paused).map(u => u.brandId))
+    return (f.brandId ? [f.brandId] : brands.map(b => b.id)).map(id => `AI Agent · ${brandName(id)}${off.has(id) ? ' (switched off)' : ''}`)
+  }
   const flat: Array<{ place: Place; name: string; depth: number }> = []
   const walkAll = (p: Place | null, depth: number) => { for (const k of t.kids(p)) { flat.push({ place: k.place, name: k.name, depth }); walkAll(k.place, depth + 1) } }
   walkAll(null, 0)
@@ -469,6 +519,7 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
                       <div className={d.kvRow}><span>Folders</span><span>{t.kids(selPlace).length}</span></div>
                       <div className={d.kvRow}><span>Files</span><span>{t.count(selPlace)}</span></div>
                     </div>
+                    {n.folder ? outletPick('folder', n.folder.id, n.brandId, n.folder.outletIds ?? [], n.folder.parentId ? outletsOf({ folderId: n.folder.parentId }, folders) : []) : null}
                   </div>
                 )
               })() : selFile ? (() => {
@@ -505,10 +556,12 @@ export default function DataCenterView({ files: allFiles, folders, foldersReady,
                         )}
                       </div>
                       <div className={d.kvRow}><span>Uploaded by</span><span>{vers[vers.length - 1]?.byName || f.updatedByName || '—'}</span></div>
+                      {(() => { const lb = textLabel(f); return lb.label ? <div className={d.kvRow}><span>AI reads</span><span className={lb.ok ? undefined : d.bad}>{lb.label}</span></div> : null })()}
                     </div>
+                    {outletPick('file', f.id, f.brandId, f.outletIds ?? [], outletsOf({ folderId: f.folderId }, folders))}
                     <div className={d.sect}>
-                      <span className={d.kicker}>USED BY</span>
-                      <div className={d.used}>{used.map(u => <span key={u} className={d.usedChip}>{u}</span>)}{!used.length ? <span className={d.none}>Not used</span> : null}</div>
+                      <span className={d.kicker}>READ BY</span>
+                      <div className={d.used}>{used.map(u => <span key={u} className={d.usedChip}>{u}</span>)}</div>
                     </div>
                     <div className={d.sect2}>
                       <div className={d.verHead}>

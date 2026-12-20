@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { fetchAllRows, fetchByKeys } from '@/lib/paginate'
 import { monthsBefore } from '@/lib/commission/engine'
-import { ownSchemeBrandsOf, toEngineInput } from '@/lib/commission/run-payload'
+import { KPI_PRICE_COLUMNS, ownSchemeBrandsOf, toEngineInput, withKpiPrices } from '@/lib/commission/run-payload'
 import { monthCommissionableValue, needsMonthValue } from '@/lib/commission/director-pay'
 import { carriesInto } from '@/lib/commission/carry'
 import { officeToday } from '@/lib/office-time'
@@ -12,7 +12,7 @@ import { loadCommRatios, loadHalfComms, loadMonthOrders, loadNoComms } from './m
 import { loadBillsByDocNo, loadFeedFloor } from './row-origins'
 import { isOldBillDate } from '@/lib/commission/row-origin'
 import { brandCompaniesWith, namesFabricSeries, readBrandSkuModels, readFabricSeries } from './fabric-series'
-import { isFabricSeriesPool } from '@/lib/commission/kpi'
+import { isFabricSeriesPool, KPI_FABRIC_POOLS } from '@/lib/commission/kpi'
 import { billsWithBrandKpi, readSpecialMoney } from './special-money'
 import type {
   BrandCostRatioRow,
@@ -23,6 +23,7 @@ import type {
   HierarchyRow,
   ItemGroupRow,
   KpiItemRow,
+  KpiPriceRow,
   KpiThresholdRow,
   MarginBandRow,
   OrderShareRow,
@@ -75,7 +76,7 @@ async function readByKeys<T>(
  * kind, a model and a compartment too; what it takes off is what the bill charged for it (its cost and corner cost,
  * 2026-11-13 / 14, are no longer read).
  */
-const KPI_ITEM_COLUMNS = 'source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers'
+const KPI_ITEM_COLUMNS = 'source, product_code, product_name, option_pool, option_value, kpi_amount, brand_id, unit_tiers, cost_amount, corner_cost_amount'
 
 function periodEnd(period: string): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(period)) {
@@ -184,10 +185,10 @@ export async function loadCommissionInput(
   // margin ladder; the brands of what rides on it do not (2026-09-27).
   // source: only the ERP's bills can be old bills topped up (2026-11-07).
   const orderSelect = 'id, order_no, staff_id, order_date, event_date, period_month, order_total, paid_amount, manual_margin_pct, brand_code, source'
-  const [thisMonth, earlier, releases, ranks, itemGroups, kpiItems, kpiThresholds,
+  const [thisMonth, earlier, releases, ranks, itemGroups, kpiItemRows, kpiThresholds,
     marginBands, hierarchy, upsales, currentHierarchyRows,
-    currentKpiItems, currentKpiThresholds, cutover,
-    costRatios, costRatiosByBrand, brandCostRatios, gwp, heads, directorRows, directorPayRows, standingCloses, appliedRuns, brands] = await Promise.all([
+    currentKpiItemRows, currentKpiThresholds, cutover,
+    costRatios, costRatiosByBrand, brandCostRatios, gwp, heads, directorRows, directorPayRows, standingCloses, appliedRuns, brands, kpiPrices] = await Promise.all([
     readRows<SalesOrderRow>('the sales orders', (from, to) =>
       supabase.from('sales_orders').select(orderSelect).eq('batch_id', batchId)
         .eq('cancelled', false).order('id').range(from, to)),
@@ -228,7 +229,7 @@ export async function loadCommissionInput(
     // Upsales and drops the run pays: CONFIRMED ones. A drop or upsell the ERP
     // revealed waits as pending until somebody answers it (2026-09-26).
     readRows<UpsaleRow>("the month's upsales and drops", (from, to) =>
-      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id')
+      supabase.from('comm_upsales').select('id, staff_id, amount, sold_on, original_ref, kind, erp_doc_no, settled_order_id, commission_only')
         .eq('sub_department_id', scheme.sub_department_id).eq('period_month', period)
         .eq('status', 'confirmed')
         .order('id').range(from, to)),
@@ -293,7 +294,14 @@ export async function loadCommissionInput(
     readRows<BrandRow>('the brands', (from, to) =>
       supabase.from('comm_brands').select('id, code, own_scheme, is_active, erp_company_id')
         .eq('scheme_id', scheme.id).order('id').range(from, to)),
+    // Every price a brand's fabric series has had (2026-12-16): a bill takes off the one of its own day.
+    readRows<KpiPriceRow>("the fabric series' prices", (from, to) =>
+      supabase.from('comm_kpi_items').select(KPI_PRICE_COLUMNS)
+        .eq('scheme_id', scheme.id).in('option_pool', [...KPI_FABRIC_POOLS])
+        .order('id').range(from, to)),
   ])
+  const kpiItems = withKpiPrices(kpiItemRows, kpiPrices)
+  const currentKpiItems = withKpiPrices(currentKpiItemRows, kpiPrices)
 
   const releasedOrderNos = releases.filter(row => row.run_id !== options.replayRunId).map(row => row.order_no)
   const releasedSet = new Set(releasedOrderNos)
@@ -343,7 +351,7 @@ export async function loadCommissionInput(
   const [lines, shares, priorRuns, upsaleBillShares, fabrics, halfComms, upsaleBillBrands, specialMoney, noComms, brandSkuModels, commRatios] = await Promise.all([
     readByKeys<SalesLineRow & { order_id: string }>('sales order lines', orderIds, (chunk, from, to) =>
       supabase.from('sales_order_lines')
-        .select('id, order_id, item_group, product_code, product_name, qty, line_amount, brand_code, cost_amount, option_charge_amount, description2, variants:raw->variants')
+        .select('id, order_id, item_group, product_code, product_name, qty, line_amount, brand_code, cost_amount, option_charge_amount, description2, variants:raw->variants, option_charges:cost_detail->charges')
         .in('order_id', chunk).order('id').range(from, to)),
     readByKeys<OrderShareRow>('sales order shares', orderIds, (chunk, from, to) =>
       supabase.from('sales_order_shares').select('order_id, staff_id, share_pct')

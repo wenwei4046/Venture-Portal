@@ -10,13 +10,13 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy policy">
       <p>
         This policy explains how {COMPANY} (&ldquo;we&rdquo;, &ldquo;us&rdquo;), a company in Malaysia, handles the personal
-        data of people who contact us through our Facebook Pages — {BRANDS} — on Messenger, and through our WhatsApp
-        Business number. We follow Malaysia&rsquo;s Personal Data Protection Act 2010.
+        data of people who contact us through our Facebook Pages and Instagram accounts — {BRANDS} — on Messenger and
+        Instagram, and through our WhatsApp Business number. We follow Malaysia&rsquo;s Personal Data Protection Act 2010.
       </p>
 
       <Section title="What we collect">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Your name and profile name as Messenger or WhatsApp shares it with us, and your Messenger ID or WhatsApp phone number.</li>
+          <li>Your name and profile name as Messenger, Instagram or WhatsApp shares it with us, and your Messenger ID, Instagram ID or WhatsApp phone number.</li>
           <li>The messages, photos and files you send us, and our replies.</li>
           <li>If you reached us from one of our ads, which ad it was.</li>
           <li>Details you choose to give us about your enquiry, such as your property, unit size, location, requirements and budget.</li>
@@ -30,18 +30,20 @@ export default function PrivacyPage() {
           <li>To book, confirm and remind you of a showroom visit.</li>
           <li>To pass your enquiry to the member of our sales team who looks after it.</li>
           <li>To understand which of our ads bring enquiries.</li>
+          <li>To help our staff reply: some replies may be drafted or sent by an automated or AI assistant. You can ask for a person at any time.</li>
         </ul>
         <p>
-          We only message you after you have messaged us, within the time Messenger and WhatsApp allow. We do not sell your
+          We only message you after you have messaged us, within the time Messenger, Instagram and WhatsApp allow. We do not sell your
           data, and we do not use it for anything unrelated to your enquiry.
         </p>
       </Section>
 
       <Section title="Who handles it">
         <p>
-          Only our own staff see your conversation. Our service providers process it for us under contract: Meta
-          (Messenger and WhatsApp), Supabase (our database, stored in Singapore) and Vercel (the web hosting of our
-          internal system). We share data with a public authority only when the law requires it.
+          Only our own staff see your conversation, except when Meta reviews our app and checks how it works. Our service
+          providers process it for us under contract: Meta (Messenger, Instagram and WhatsApp), Supabase (our database,
+          stored in Singapore), Vercel (the web hosting of our internal system), Cloudflare (storage of photos and files)
+          and Anthropic (the AI assistant). We share data with a public authority only when the law requires it.
         </p>
       </Section>
 
@@ -73,7 +75,7 @@ export default function PrivacyPage() {
 
       <Section title="Contact us">
         <p>
-          {COMPANY} — email <Mail />, or send us a message on Messenger or WhatsApp.
+          {COMPANY} — email <Mail />, or send us a message on Messenger, Instagram or WhatsApp.
         </p>
       </Section>
     </LegalPage>

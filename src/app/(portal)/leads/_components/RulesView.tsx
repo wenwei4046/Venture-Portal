@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { leadMediaLinks, saveReplyRules, setAdOutlet } from '@/lib/leads/actions'
 import type { LeadAd } from '@/lib/leads/ads'
-import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuleLogLine, type Slot } from '@/lib/leads/pages'
+import { adSlots, replyLabel, withAdSlots, type PageChannel, type RuledChannel, type RuleLogLine, type Slot } from '@/lib/leads/pages'
 import { extOf, isImage } from '@/lib/leads/template-map'
-import { outletCounts, outletName, outletsFor, passesOutlet, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
+import { branchCounts, outletName, outletsFor, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
 import OutletFilter from './ui/OutletFilter'
+import { AD_STATUS_LABEL, adStateOf, statusCounts, type AdStatus } from '@/lib/leads/ad-status'
 import { filesOf, labelOf, walkAnswer, walkFrom, type ReplyRules, type ReplyTemplate, type Walk } from '@/lib/leads/template'
 import RichText from './RichText'
 import s from './rules.module.css'
@@ -24,15 +25,15 @@ import s from './rules.module.css'
 
 type Sel = { kind: 'page'; brandId: string; channel: PageChannel } | { kind: 'ad'; adId: string }
 type Pick = { key: string; follow: boolean; x: number; y: number; outlet?: boolean }
-const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram' }
+const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'Instagram', whatsapp: 'WhatsApp' }
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${seq++}`
 
-export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [] }: {
+export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [], adStatus = {}, now }: {
   rules: ReplyRules
   ready: boolean
   /** routeRows: each brand's receiving channels. */
-  rows: Array<{ brandId: string; brand: string; channels: PageChannel[] }>
+  rows: Array<{ brandId: string; brand: string; channels: RuledChannel[] }>
   ads: LeadAd[]
   brands: Array<{ id: string; name: string }>
   templates: ReplyTemplate[]
@@ -40,6 +41,10 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   canEdit: boolean
   /** Every brand's outlets (v3 § 3; mig 20261110200000) — none before it. */
   outlets?: LeadOutlet[]
+  /** Ads Manager's effective_status by ad id (ad-status-server.ts); an ad not in it is estimated from its last chat. */
+  adStatus?: Record<string, string>
+  /** The server's clock when the page was read. */
+  now?: string
 }) {
   const router = useRouter()
   const [d, setD] = useState<ReplyRules>(rules)
@@ -50,6 +55,8 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const [adF, setAdF] = useState<'all' | 'none' | 'has'>('all')
   // v3 § 3: the All outlets filter (above the outlet column) and each ad's outlet, kept here as it is saved.
   const [adOut, setAdOut] = useState<Filter>('all')
+  // The ad status filter, as Insight › By ad's (2026-12-10 — the user: "这里也需要有筛选广告状态的功能").
+  const [adSt, setAdSt] = useState<AdStatus | 'all'>('all')
   const [outOf, setOutOf] = useState<Record<string, string | null>>(() => Object.fromEntries(ads.map(a => [a.adId, a.outletId ?? null])))
   const [hover, setHover] = useState<string | null>(null)
   const [pick, setPick] = useState<Pick | null>(null)
@@ -77,7 +84,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
       router.refresh()
     })
   }
-  const setPageReply = (brandId: string, channel: PageChannel, w: 'work' | 'after', v: string) => {
+  const setPageReply = (brandId: string, channel: RuledChannel, w: 'work' | 'after', v: string) => {
     const has = d.pages.some(p => p.brandId === brandId && p.channel === channel)
     const pages = has
       ? d.pages.map(p => (p.brandId === brandId && p.channel === channel ? { ...p, [w]: v } : p))
@@ -107,7 +114,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const [newRule, setNewRule] = useState<{ ad: string; w: Slot; a: Slot }>({ ad: '', w: 'cs', a: templates[0]?.id ?? 'cs' })
   const current = (key: string): Slot => {
     const [t, ...rest] = key.split('|')
-    if (t === 'page') return pageReply(rest[0], rest[1] as PageChannel, rest[2] as 'work' | 'after')
+    if (t === 'page') return pageReply(rest[0], rest[1] as RuledChannel, rest[2] as 'work' | 'after')
     if (t === 'new') return rest[0] === 'w' ? newRule.w : newRule.a
     const slots = adSlots(d.ads, rest[0])
     return rest[1] === 'w' ? slots.w : slots.a
@@ -115,15 +122,19 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const choose = (key: string, v: Slot) => {
     setPick(null)
     const [t, ...rest] = key.split('|')
-    if (t === 'page') return setPageReply(rest[0], rest[1] as PageChannel, rest[2] as 'work' | 'after', v as string)
+    if (t === 'page') return setPageReply(rest[0], rest[1] as RuledChannel, rest[2] as 'work' | 'after', v as string)
     if (t === 'new') return setNewRule(n => ({ ...n, [rest[0]]: v }))
     const slots = adSlots(d.ads, rest[0])
     setAd(rest[0], rest[1] === 'w' ? v : slots.w, rest[1] === 'a' ? v : slots.a)
   }
 
   // The outlet picked above the outlet column (All outlets, one, or No outlet): the counts and the list follow it.
-  const counted = adList.filter(a => passesOutlet(adOut, outOf[a.adId])).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
-  const aoCounts = outletCounts(adList, a => outOf[a.adId])
+  const at = now ? new Date(now) : new Date()
+  const stateOf = (a: LeadAd) => adStateOf(adStatus[a.adId], a.lastAt, at)
+  const inBranch = adList.filter(a => passesBranch(adOut, outOf[a.adId], a.brandIds))
+  const stN = statusCounts(inBranch.map(stateOf))
+  const counted = inBranch.filter(a => adSt === 'all' || stateOf(a).status === adSt).map(a => ({ a, has: d.ads.some(r => r.adId === a.adId) }))
+  const aoCounts = branchCounts(adList, a => outOf[a.adId], a => a.brandIds)
   const shown = counted.filter(x => adF === 'all' || (adF === 'has' ? x.has : !x.has))
   const free = adList.filter(a => !d.ads.some(r => r.adId === a.adId))
   const newAd = free.some(a => a.adId === newRule.ad) ? newRule.ad : (free[0]?.adId ?? '')
@@ -202,7 +213,12 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
                 ))}
               </span>
             </span>
-            <OutletFilter size="sm" outlets={outlets} brands={brands} value={adOut} onChange={setAdOut} counts={aoCounts} />
+            <span className={s.titleRow}>
+              <OutletFilter size="sm" outlets={outlets} brands={brands} value={adOut} onChange={setAdOut} counts={aoCounts} />
+              <select className={s.stSelect} value={adSt} onChange={e => setAdSt(e.target.value as AdStatus | 'all')} aria-label="Ad status" title="Meta's status; a ? is estimated from the last chat">
+                {(['all', 'running', 'paused', 'deleted'] as const).map(k => <option key={k} value={k}>{k === 'all' ? 'All status' : AD_STATUS_LABEL[k]} ({stN[k]})</option>)}
+              </select>
+            </span>
             {colHeads}
             <span className={s.addCell}>
               {canEdit ? <button type="button" className={s.addRule} disabled={!free.length} title={free.length ? undefined : 'Every ad already has a rule'} onClick={() => { setNewRule({ ad: '', w: 'cs', a: templates[0]?.id ?? 'cs' }); setAdding(true) }}><LeadIcon name="plus" size={13} />Add</button> : null}
@@ -217,6 +233,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
                 onMouseEnter={() => setHover(a.adId)} onMouseLeave={() => setHover(h => (h === a.adId ? null : h))}>
                 <span className={s.adName}>
                   <span className={s.adTitle}>
+                    {(() => { const st = stateOf(a); return <span className={s.stDot} data-st={st.status} title={`${AD_STATUS_LABEL[st.status]}${st.estimated ? ' (estimated from the last chat)' : ' · Ads Manager'}`} /> })()}
                     <span className={s.adTitleText}>{adLabel(a)}</span>
                     {a.postUrl ? (
                       // The ad as the customer saw it (2026-11-02 — the user: "点小箭头就导入到看该广告"): its Facebook post.

@@ -334,7 +334,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
             <div>
               <h2 style={{ margin: "0", fontSize: "calc(20px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Send a template</h2>
               <p style={{ margin: "4px 0 0", fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)", textWrap: "pretty" }}>WhatsApp-approved messages. Once the customer replies, you can type freely again.</p>
-            </div>
+            </div>{!!(v.tplChips.length) && (<div role="group" aria-label="Template categories" style={{ display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", flex: "none" }}>{v.tplChips.map((g, g_i) => (<span key={g_i} role="button" aria-pressed={g.on} onClick={g.pick} style={{ flex: "none", height: "32px", padding: "0 14px", borderRadius: "16px", display: "flex", alignItems: "center", fontSize: "calc(13px * var(--rv-type, 1))", fontWeight: "650", whiteSpace: "nowrap", cursor: "pointer", border: g.on ? "1px solid var(--crm-rust)" : "1px solid var(--crm-line)", background: g.on ? "var(--crm-rust)" : "#fff", color: g.on ? "#fff" : "var(--crm-ink)" }}>{g.label}</span>))}</div>)}
             {(v.tplList).map((t, t_i) => (<Fragment key={t_i}>
               <div onClick={t.send} style={{ display: "flex", flexDirection: "column", gap: "6px", padding: "12px 14px", borderRadius: "14px", border: "1px solid var(--crm-rule)", cursor: "pointer" }} className={H.hov3}>
                 <strong style={{ fontSize: "calc(14px * var(--rv-type, 1))", fontWeight: "650" }}>{t.name}</strong>

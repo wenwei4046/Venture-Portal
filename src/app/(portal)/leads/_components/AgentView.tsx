@@ -6,11 +6,12 @@ import Link from 'next/link'
 import { addAgentLink, openDataFile, saveAgent, saveAgentPersona, setDataFileUntil, tryAgent } from '@/lib/leads/actions'
 import type { Persona } from '@/lib/leads/ai'
 import {
-  APPROACHES, AVOIDS, BLOCK_PRESETS, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, agentReads, settingsOf,
+  APPROACHES, AVOIDS, BLOCK_PRESETS, GOALS, INSTRUCTIONS, LENGTHS, PHONE_WORDS, SALES_HABITS, TONES, settingsOf,
   type AgentMore, type AgentSettings, type DataFile, type FixedAnswer, type KnowledgePick, type PlaySituation,
 } from '@/lib/leads/agent'
 import { FAQ_CATS, PLAY_CATS, brandRowState, endsWarn, faqCat, knowledgeLog, pbCat, type LogRow } from '@/lib/leads/agent-page'
-import { agentFiles, dayMon, dcState, dcTree, extOf, hostOf, placeOf, readLine, readPlan, READ_LIMITS, READ_STATE_LABEL, type DataFolder, type Place, type ReadLevel, type ReadState } from '@/lib/leads/data-center'
+import { autoReads, dayMon, dcState, dcTree, extOf, folderPath, hostOf, placeOf, type AutoRead, type DataFolder, type Place } from '@/lib/leads/data-center'
+import { textLabel } from '@/lib/leads/file-text'
 import { DEFAULT_LEARN, memoryMeta, moveSource, rateOf, readEntries, type FileQuestion, type LearnSettings, type MemoryLine, type MemorySuggestion } from '@/lib/leads/agent-memory'
 import type { LeadOutlet } from '@/lib/leads/outlets'
 import { INFO_KIND_LABEL, forBrand, infoKind, type LeadInfo } from '@/lib/leads/info'
@@ -44,7 +45,7 @@ const draftOf = (m: AgentMore | undefined, p: Persona | undefined, files: DataFi
   answers: m?.answers ?? [],
   playbook: m?.playbook ?? [],
   // Before mig 20261102140000 there are no picks: show what the agent reads (its folder and Shared) as files picked.
-  knowledge: m?.knowledge ?? agentReads(files, brandId).map(s => ({ kind: s.file.kind === 'link' ? 'link' : 'file', ref: s.file.id, paused: s.paused })),
+  knowledge: m?.knowledge ?? [],
   memory: m?.memory ?? [],
   fileQs: m?.fileQs ?? [],
   sugg: {},
@@ -434,14 +435,18 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
   const brandFor = (id: string | null) => (id ? personas.find(p => p.brandId === id)?.brandName ?? '—' : 'Shared')
   const pickKey = (k: { kind: string; ref: string }) => `${k.kind}:${k.ref}`
   const expired = (f: DataFile) => dcState(f, today).expired
-  const fileRows = d.knowledge.filter(k => (k.kind === 'file' && fileOf(k.ref) && !expired(fileOf(k.ref)!)) || (k.kind === 'folder' && t.get(k.ref)))
-  const linkRows = d.knowledge.filter(k => k.kind === 'link' && fileOf(k.ref))
-  const ended = d.knowledge.filter(k => k.kind === 'file' && fileOf(k.ref) && expired(fileOf(k.ref)!)).map(k => fileOf(k.ref)!)
+  // Since 2026-12-11 (mig 20261211130000) the agent reads every file and link of its brand's folder and Shared without
+  // picking; Knowledge lists them, with how each was read and the outlets it is for, and switches one off (a paused pick).
+  const autos = useMemo(() => autoReads(brandId, files, folders, d.knowledge), [brandId, files, folders, d.knowledge])
+  const fileRows = autos.filter(r => r.file.kind === 'file' && !expired(r.file))
+  const linkRows = autos.filter(r => r.file.kind === 'link')
+  const ended = autos.filter(r => r.file.kind === 'file' && expired(r.file)).map(r => r.file)
   const log = useMemo(() => knowledgeLog(history, brandId, ended.map(f => ({ id: f.id, validUntil: f.validUntil! }))), [history, brandId, ended])
   const nameOf = (r: Pick<LogRow, 'kind' | 'ref'>) => (r.kind === 'folder' ? t.get(r.ref)?.name : fileOf(r.ref)?.kind === 'link' ? hostOf(fileOf(r.ref)?.url ?? '') : fileOf(r.ref)?.name) ?? 'Removed from the Data Center'
-  const toggle = (k: KnowledgePick) => set(x => ({ ...x, knowledge: x.knowledge.map(y => (pickKey(y) === pickKey(k) ? { ...y, paused: !y.paused } : y)) }))
-  const drop = (k: KnowledgePick) => { set(x => ({ ...x, knowledge: x.knowledge.filter(y => pickKey(y) !== pickKey(k)) })); setSel(null) }
-  const cur = fileRows.find(k => pickKey(k) === sel) ?? fileRows[0] ?? null
+  /** Switch a file or link off for this brand's agent, or back on (its own pick, over a folder's). */
+  const toggle = (r: AutoRead) => set(x => ({ ...x, knowledge: [...x.knowledge.filter(y => !(y.ref === r.file.id && y.kind === r.file.kind)), { kind: r.file.kind === 'link' ? 'link' : 'file', ref: r.file.id, paused: !r.off }] }))
+  const cur = fileRows.find(r => r.file.id === sel) ?? fileRows[0] ?? null
+  const outletNames = (ids: string[]) => (ids.length ? ids.map(id => outlets.find(o => o.id === id)?.name ?? 'Another outlet').join(', ') : 'All outlets')
   const openFile = (f: DataFile) => {
     if (!f.path) return
     const w = window.open('', '_blank')
@@ -459,12 +464,9 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
     { k: 'log', l: 'History', icon: 'history', n: '' },
   ]
   const title = CATS.find(c => c.k === cat)!.l
-  const stOf = (k: KnowledgePick) => (k.paused ? { l: 'Paused', t: 'paused' } : { l: 'In use', t: 'on' })
-  // Improvement pack B (2026-11-19): what the AI really reads before a reply — the server's own plan (`readPlan`).
-  const reads = useMemo(() => new Map(readPlan(agentFiles(d.knowledge, files, folders, today)).map(p => [p.file.id, p.state])), [d.knowledge, files, folders, today])
-  const unread = [...reads.values()].filter(s => s !== 'read' && s !== 'link')
-  const readN = [...reads.values()].filter(s => s === 'read').length
-  const unreadIn = (k: KnowledgePick) => (k.kind === 'file' ? [k.ref] : readLine(k, files, folders).at(-1)?.files.map(f => f.id) ?? []).filter(id => { const s = reads.get(id); return s && s !== 'read' && s !== 'link' }).length
+  const stOf = (r: AutoRead) => (r.off ? { l: 'Off', t: 'paused' } : r.file.status === 'paused' ? { l: 'Paused', t: 'paused' } : { l: 'In use', t: 'on' })
+  const readN = fileRows.filter(r => !r.off && r.file.status !== 'paused').length
+  const notRead = fileRows.filter(r => !r.off && r.file.status !== 'paused' && !textLabel(r.file).ok)
 
   return (
     <div className={a.split}>
@@ -472,7 +474,7 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
       <div className={a.col} data-gap="">
         <div className={a.headGrid}>
           <Head icon="book-open" title={title}>
-            {(cat === 'files' || cat === 'links') && !dis ? <button type="button" className={a.addBtn} disabled={!foldersReady} title={foldersReady ? undefined : 'Waiting for the database update'} onClick={() => setPicker(true)}><LeadIcon name="plus" size={14} />{cat === 'links' ? 'Add links' : 'Add files'}</button> : null}
+            {cat === 'links' && !dis ? <button type="button" className={a.addBtn} disabled={!foldersReady} title={foldersReady ? undefined : 'Waiting for the database update'} onClick={() => setPicker(true)}><LeadIcon name="plus" size={14} />{cat === 'links' ? 'Add links' : 'Add files'}</button> : null}
           </Head>
         </div>
         {picker ? (
@@ -491,81 +493,57 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
         {cat === 'files' ? (
           <div className={a.listGrid}>
             <div className={a.listCol}>
-              {unread.length ? (
-                <div className={a.readNote} role="note">
-                  <LeadIcon name="triangle-alert" size={14} />
-                  <span>The AI reads {readN} of {readN + unread.length} files before each reply — at most {READ_LIMITS.files} files and {READ_LIMITS.totalBytes / 1e6} MB, notes and PDFs before pictures. {unread.length} {unread.length === 1 ? 'is' : 'are'} not read; each is marked below.</span>
-                </div>
-              ) : null}
-              <div className={a.th}><span>File</span><span>Folder</span><span>Ends</span><span>Status</span></div>
-              {fileRows.map(k => {
-                const f = k.kind === 'file' ? fileOf(k.ref)! : null, node = k.kind === 'folder' ? t.get(k.ref)! : null
-                const st = stOf(k)
-                // v3 § 5: the folders it also reads, under its name ("Also reads Sofa › 3 seater › Pushback").
-                const line = readLine(k, files, folders)
-                const trail = line.slice(1, k.kind === 'file' ? undefined : -1).map(l => l.name)
-                const nUnread = k.paused ? 0 : unreadIn(k)
-                const fState = f && !k.paused ? reads.get(f.id) : undefined
+              <div className={a.readNote} role="note" data-ok={notRead.length ? undefined : ''}>
+                <LeadIcon name={notRead.length ? 'triangle-alert' : 'info'} size={14} />
+                <span>The AI reads every file in {brandName}’s Data Center folder and Shared — {readN} {readN === 1 ? 'file' : 'files'} now. Upload a file there and the AI reads it; switch one off here.{notRead.length ? ` ${notRead.length} ${notRead.length === 1 ? 'is' : 'are'} not read — each is marked below.` : ''}</span>
+              </div>
+              <div className={a.th}><span>File</span><span>Outlets</span><span>Ends</span><span>Status</span></div>
+              {fileRows.map(r => {
+                const f = r.file, st = stOf(r), lb = textLabel(f), path = folderPath(f, folders)
                 return (
-                  <div key={pickKey(k)} className={a.kRow} role="option" aria-selected={cur ? pickKey(cur) === pickKey(k) : false} onClick={() => setSel(pickKey(k))}>
-                    <span className={a.kName}><span className={a.ext}>{f ? extOf(f.name, f.mime).ext : 'DIR'}</span>
-                      <span className={a.kNames}><span className={a.kTitle}>{f ? f.name : node!.name}</span>{trail.length ? <span className={a.kTrail}>Also reads {trail.join(' › ')}</span> : null}
-                        {fState && fState !== 'read' && fState !== 'link' ? <span className={a.kTrail} data-unread="">{READ_STATE_LABEL[fState]}</span>
-                          : !f && nUnread ? <span className={a.kTrail} data-unread="">{nUnread} {nUnread === 1 ? 'file' : 'files'} not read</span> : null}</span></span>
-                    <span className={a.dim}>{brandFor(f ? f.brandId : node!.brandId)}</span>
-                    <span className={a.dim} data-mid={f?.validUntil ? '' : undefined} data-none={f?.validUntil ? undefined : ''}>{f?.validUntil ? dayMon(f.validUntil) : '—'}</span>
+                  <div key={f.id} className={a.kRow} role="option" aria-selected={cur ? cur.file.id === f.id : false} onClick={() => setSel(f.id)}>
+                    <span className={a.kName}><span className={a.ext}>{extOf(f.name, f.mime).ext}</span>
+                      <span className={a.kNames}><span className={a.kTitle}>{f.name}</span><span className={a.kTrail}>{path || brandName}</span>
+                        {!r.off && lb.label ? <span className={a.kTrail} data-unread={lb.ok ? undefined : ''}>{lb.label}</span> : null}</span></span>
+                    <span className={a.dim}>{outletNames(r.outlets)}</span>
+                    <span className={a.dim} data-mid={f.validUntil ? '' : undefined} data-none={f.validUntil ? undefined : ''}>{f.validUntil ? dayMon(f.validUntil) : '—'}</span>
                     <span className={a.st} data-t={st.t}>{st.l}</span>
                   </div>
                 )
               })}
-              {!fileRows.length ? <div className={a.empty}>No files yet — add folders or files from the Data Center.</div> : null}
+              {!fileRows.length ? <div className={a.empty}>No files yet — upload them in the Data Center, in {brandName}’s folder or Shared.</div> : null}
             </div>
             {cur ? (() => {
-              const f = cur.kind === 'file' ? fileOf(cur.ref)! : null, node = cur.kind === 'folder' ? t.get(cur.ref)! : null
-              const st = stOf(cur), warn = f ? endsWarn(f.validUntil, today) : null
-              const also = f ? [...new Set((f.usedBy ?? []).filter(u => u.brandId !== brandId).map(u => `AI Agent · ${brandFor(u.brandId)}`))] : []
-              const vers = f?.versions ?? []
+              const f = cur.file, st = stOf(cur), warn = endsWarn(f.validUntil, today), lb = textLabel(f)
+              const vers = f.versions ?? []
               return (
                 <div className={a.side}>
                   <div className={a.sTop}>
                     <div className={a.sHead}>
-                      <span className={a.bigExt}>{f ? extOf(f.name, f.mime).ext : 'DIR'}</span>
-                      <div className={a.sTitles}><span className={a.sName}>{f ? f.name : node!.name}</span><span className={a.st} data-t={st.t}>{st.l}</span></div>
+                      <span className={a.bigExt}>{extOf(f.name, f.mime).ext}</span>
+                      <div className={a.sTitles}><span className={a.sName}>{f.name}</span><span className={a.st} data-t={st.t}>{st.l}</span></div>
                     </div>
                     {warn ? <div className={a.warn} data-ended={warn.ended || undefined}><LeadIcon name="clock" size={13} />{warn.text}</div> : null}
                     <div className={a.sBtns}>
-                      {f ? <button type="button" className={a.dark} title="Open file" disabled={busy} onClick={() => openFile(f)}><LeadIcon name="external-link" size={14} />Open</button>
-                        : <Link className={a.dark} href="/leads/knowledge" title="Open in the Data Center"><LeadIcon name="external-link" size={14} />Open</Link>}
-                      <button type="button" className={a.light} disabled={dis} onClick={() => toggle(cur)}>{cur.paused ? 'Resume' : 'Pause'}</button>
-                      <button type="button" className={a.sq} title="Remove from agent" aria-label="Remove from agent" disabled={dis} onClick={() => drop(cur)}><LeadIcon name="trash-2" size={15} /></button>
+                      <button type="button" className={a.dark} title="Open file" disabled={busy} onClick={() => openFile(f)}><LeadIcon name="external-link" size={14} />Open</button>
+                      <button type="button" className={a.light} disabled={dis} onClick={() => toggle(cur)}>{cur.off ? 'Switch on' : 'Switch off'}</button>
+                      <Link className={a.sq} href="/leads/knowledge" title="Edit in the Data Center" aria-label="Edit in the Data Center"><LeadIcon name="folder" size={15} /></Link>
                     </div>
-                  </div>
-                  <div className={a.stats}>
-                    <div className={a.stat}><span>—</span><span>replies · 7 days</span></div>
-                    <div className={a.stat}><span>—</span><span>of AI replies</span></div>
                   </div>
                   <div className={a.sBody}>
-                    <ReadPath line={readLine(cur, files, folders)} brandName={brandFor(f ? f.brandId : node!.brandId)} reads={cur.paused ? undefined : reads} />
-                    <AskedAbout key={pickKey(cur)} pick={cur} d={d} set={set} dis={dis || !memoryReady}
-                      asked={f ? asked[f.id] ?? [] : [...new Set(readLine(cur, files, folders).at(-1)?.files.flatMap(x => asked[x.id] ?? []) ?? [])].slice(0, 3)} />
+                    <div className={a.sSect} data-tight="">
+                      <span className={a.kicker} data-pb="">WHAT THE AI READS</span>
+                      <div className={a.kv}><span>Read</span><span style={lb.ok ? undefined : { color: 'rgb(var(--lv-accent))' }}>{cur.off ? 'Switched off for this agent' : f.status === 'paused' ? 'Paused in the Data Center' : lb.label || 'As it is'}</span></div>
+                      <div className={a.kv}><span>Outlets</span><span>{cur.outlets.length ? `Only in chats of ${outletNames(cur.outlets)}` : 'Every chat of the brand'}</span></div>
+                    </div>
+                    <AskedAbout key={f.id} pick={{ kind: 'file', ref: f.id, paused: cur.off }} d={d} set={set} dis={dis || !memoryReady} asked={asked[f.id] ?? []} />
                     <div className={a.sSect} data-tight="">
                       <span className={a.kicker} data-pb="">DETAILS</span>
-                      {f ? (
-                        <>
-                          <div className={a.kv}><span>Uploaded</span><span>{vers.length ? `${dayMon(vers[vers.length - 1].at)} · ${vers[vers.length - 1].byName || '—'}` : `${dayMon(f.updatedAt)} · ${f.updatedByName || '—'}`}</span></div>
-                          <div className={a.kv}><span>Starts</span><span>{f.validFrom ? dayMon(f.validFrom) : vers.length ? dayMon(vers[vers.length - 1].at) : dayMon(f.updatedAt)}</span></div>
-                          <div className={a.kv}><span>Ends</span><span>{f.validUntil ? dayMon(f.validUntil) : 'No end date'}</span></div>
-                          <div className={a.kv}><span>Folder</span><span>{t.pathOf(placeOf(f))}</span></div>
-                          <div className={a.kv}><span>Version</span><span>v{f.ver}</span></div>
-                        </>
-                      ) : (
-                        <>
-                          <div className={a.kv}><span>Folder</span><span>{t.pathOf(node!.place)}</span></div>
-                          <div className={a.kv}><span>Files</span><span>{t.count(node!.place)} — everything in it, as it changes</span></div>
-                        </>
-                      )}
+                      <div className={a.kv}><span>Uploaded</span><span>{vers.length ? `${dayMon(vers[vers.length - 1].at)} · ${vers[vers.length - 1].byName || '—'}` : `${dayMon(f.updatedAt)} · ${f.updatedByName || '—'}`}</span></div>
+                      <div className={a.kv}><span>Ends</span><span>{f.validUntil ? dayMon(f.validUntil) : 'No end date'}</span></div>
+                      <div className={a.kv}><span>Folder</span><span>{t.pathOf(placeOf(f))}</span></div>
+                      <div className={a.kv}><span>Version</span><span>v{f.ver}</span></div>
                     </div>
-                    {also.length ? <div className={a.sSect}><span className={a.kicker}>ALSO USED IN</span><div className={a.also}>{also.map(x => <span key={x}>{x}</span>)}</div></div> : null}
                   </div>
                 </div>
               )
@@ -575,14 +553,14 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
 
         {cat === 'links' ? (
           <div className={a.listCol} style={{ maxWidth: 'none' }}>
-            {linkRows.map(k => {
-              const f = fileOf(k.ref)!, st = stOf(k)
+            {linkRows.map(r => {
+              const f = r.file, st = stOf(r)
               return (
-                <div key={pickKey(k)} className={a.uRow}>
+                <div key={f.id} className={a.uRow}>
                   <span>{f.url}</span>
                   <span className={a.dim} style={{ color: 'rgb(var(--lv-fg-4))' }}>{brandFor(f.brandId)}</span>
-                  <span className={a.kCell} style={{ color: k.paused ? 'rgb(var(--lv-warn))' : 'rgb(var(--lv-pos))' }}>{st.l}</span>
-                  <span className={a.uAct}><button type="button" className={a.textBtn} disabled={dis} onClick={() => toggle(k)}>{k.paused ? 'Resume' : 'Pause'}</button></span>
+                  <span className={a.kCell} style={{ color: st.t === 'on' ? 'rgb(var(--lv-pos))' : 'rgb(var(--lv-warn))' }}>{st.l}</span>
+                  <span className={a.uAct}><button type="button" className={a.textBtn} disabled={dis} onClick={() => toggle(r)}>{r.off ? 'Switch on' : 'Switch off'}</button></span>
                 </div>
               )
             })}
@@ -638,45 +616,6 @@ function KnowTab({ brandId, brandName, d, set, dis, t, files, folders, foldersRe
             })()}
           </div>
         ) : null}
-      </div>
-    </div>
-  )
-}
-
-/**
- * WHAT THE AI READS · N files (v3 § 5): the brand down to the pick, the files read at each level, the folders beside it
- * not read — and since 2026-11-19 each file the limits or its type keep out, struck through with why (`readPlan`).
- */
-function ReadPath({ line, brandName, reads }: { line: ReadLevel[]; brandName: string; reads?: Map<string, ReadState> }) {
-  if (line.length < 2) return null
-  const off = (id: string) => { const s = reads?.get(id); return s && s !== 'read' && s !== 'link' ? s : null }
-  const n = line.reduce((s, l) => s + l.files.filter(f => !off(f.id)).length, 0)
-  return (
-    <div className={a.sSect}>
-      <span className={a.kicker}>WHAT THE AI READS · {n} {n === 1 ? 'file' : 'files'}</span>
-      <div className={a.path}>
-        {line.map((l, i) => {
-          const last = i === line.length - 1
-          return (
-            <div key={l.place} className={a.pLevel} data-last={last || undefined}>
-              <div className={a.pRail}><span className={a.pDot} /><span className={a.pLine} /></div>
-              <div className={a.pBody}>
-                <span className={a.pName}>{i === 0 ? brandName : l.name}</span>
-                {l.files.map(f => {
-                  const why = off(f.id)
-                  return (
-                    <span key={f.id} style={{ display: 'contents' }}>
-                      <span className={a.pFile} data-unread={why ? '' : undefined}><span className={a.pExt}>{extOf(f.name, f.mime).ext}</span><span className={a.pFileName}>{f.name}</span></span>
-                      {why ? <span className={a.pUnread}>{READ_STATE_LABEL[why]}</span> : null}
-                    </span>
-                  )
-                })}
-                {!l.files.length ? <span className={a.pNone}>No files here</span> : null}
-                {l.skipped.length ? <span className={a.pSkip}><LeadIcon name="circle-minus" size={12} />Not read: {l.skipped.join(', ')}</span> : null}
-              </div>
-            </div>
-          )
-        })}
       </div>
     </div>
   )

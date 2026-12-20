@@ -21,6 +21,7 @@ import {
   commissionNote,
   describeChange,
   earnsDelta,
+  netChangeFor,
   TRAIL_SINCE,
   type ErpChange,
 } from '@/lib/commission/erp-changes'
@@ -482,10 +483,20 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
   // The ERP audit trail (2026-10-13; the user: "任何改动只要一按 save 他的 sales
   // order，我这边都要能 track 到，记录在我们自己的 audit trail 里"). Each drop or
   // upsell says what the ERP changed and when; under them, every save that
-  // moved money on this month's bills and what it meant for commission.
+  // moved money on this month's bills and what it meant for commission. A drop
+  // or an upsell several saves made says what they came to, not the last one
+  // alone (2026-12-10, `netChangeFor`).
   const savedLabel = (c: ErpChange) => officeTime(c.savedAt ?? c.receivedAt).format('D MMM YYYY HH:mm')
   const briefs: Record<string, ChangeBrief> = Object.fromEntries([...pendingAdjustments, ...paidAdjustments].flatMap(a => {
-    const change = a.erpDocNo ? changeFor(a.id, adjustmentChanges.get(a.erpDocNo) ?? []) : null
+    const docChanges = a.erpDocNo ? adjustmentChanges.get(a.erpDocNo) ?? [] : []
+    const net = netChangeFor(a, docChanges)
+    if (net) {
+      return [[a.id, {
+        savedLabel: savedLabel(net.latest), kind: net.kind, statusAfter: net.statusAfter,
+        summary: describeChange(net.before, net.after), saves: net.saves,
+      }]]
+    }
+    const change = a.erpDocNo ? changeFor(a.id, docChanges) : null
     return change
       ? [[a.id, { savedLabel: savedLabel(change), kind: change.kind, statusAfter: change.statusAfter, summary: describeChange(change.before, change.after) }]]
       : []

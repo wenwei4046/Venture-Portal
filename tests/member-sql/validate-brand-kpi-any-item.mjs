@@ -486,6 +486,171 @@ try {
   checks++
   check(await md5Of(SIG.save), MAKES[SIG.save]?.makes, 'and nothing else was touched')
 
+  // ── 20261211235500: a bed frame whose SKU is a KPI item is ONE add-on (the user: TRION (A) (HB STR) is the HB
+  //    Straight frame — "这个应该也是 kpi 扣 RM50 的") ──
+  // The stub above stands (it was made outside the refused migration's transaction): put back the body 20261114230000
+  // made, from its own text — production's since.
+  const made = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.comm_kpi_hits('))
+  await db.exec(made.slice(0, made.indexOf('$function$;') + '$function$;'.length))
+  check(await md5Of(SIG.hits), '13619cdb8dde3e75fc2ffe7ad0900b95', 'comm_kpi_hits stands as production holds it on 2026-12-11')
+  await q(`INSERT INTO comm_kpi_items(scheme_id, source, option_pool, option_value, kpi_amount, effective_from)
+           VALUES ($1, 'option', 'bedframe_specials', 'HB Straight', 50, '2026-08-01')`, [SCHEME])
+  await q(`INSERT INTO erp_products(erp_id, item_code, description, erp_company_id, category, base_model)
+           VALUES ('p-trion', 'TRION (A) (HB STR)-(K)', 'TRION (A) (HB STR) BEDFRAME (6FT) (183X190CM)', 1, 'BEDFRAME', 'TRION (A) (HB STR)')`)
+  await q(`INSERT INTO comm_kpi_items(scheme_id, source, product_code, product_name, erp_product_id, kpi_amount, effective_from)
+           VALUES ($1, 'sku', 'TRION (A) (HB STR)-(K)', 'TRION (A) (HB STR) BEDFRAME (6FT)', 'p-trion', 50, '2026-08-01')`, [SCHEME])
+  const hbStr = await bill('T1', 'AKEMI', ETHAN, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A) (HB STR)-(K)', amount: 0, qty: 2, specials: ['HB Straight'] },
+  ])
+  const hbAlone = await bill('T2', 'AKEMI', ETHAN, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A) (HB STR)-(K)', amount: 0 },
+  ])
+  const plainFrame = await bill('T3', 'AKEMI', SHELDON, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A)-(K)', amount: 0, specials: ['HB Straight'] },
+  ])
+  const others = [...brandBills, ...before]
+  const othersBefore = await hitsOf(others)
+  check(await hitsOf([hbStr]), ['T1 own HB Straight ×2 @50', 'T1 own TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50'],
+    'before: the SKU and its ticked special both counted')
+  const once = await read(migrationFile('20261211235500_kpi_sku_frame_counts_once.sql'))
+  await db.exec(once)
+  checks++
+  check(await hitsOf([hbStr]), ['T1 own TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50'], 'after: the SKU only — one add-on per frame')
+  check(await hitsOf([hbAlone]), ['T2 own TRION (A) (HB STR) BEDFRAME (6FT) ×1 @50'], 'the SKU alone, as before')
+  check(await hitsOf([plainFrame]), ['T3 own HB Straight ×1 @50'], 'a frame whose SKU is no item still counts its special')
+  check(await hitsOf(others), othersBefore, "every other bill — a brand's and the sub-department's — finds what it found before")
+  await assert.rejects(() => db.exec(once), /not the body this migration was written against/, 'run again: refused, nothing swapped twice')
+  checks++
+
+  // ── 20261213160000: each hit with the Maintenance charge it carries (Mr Loo: HB Straight's RM 200 is the KPI
+  //    item's price — no commission on it, its KPI RM 50 alone) ──
+  await db.exec(`ALTER TABLE sales_order_lines ADD COLUMN cost_detail jsonb`)
+  const charges = (...parts) => JSON.stringify({ how: 'price', charges: parts.map(([value, price]) => ({ pool: 'bedframe_specials', value, price })) })
+  const frameOf = async (orderId, detail) => q(`UPDATE sales_order_lines SET cost_detail = $2::jsonb WHERE order_id = $1 AND item_group = 'bedframe'`, [orderId, detail])
+  await frameOf(hbStr, charges(['HB Straight', 200]))
+  await frameOf(hbAlone, charges(['HB Straight', 200])) // 20261211235600: an (HB STR) frame is charged it unticked
+  await frameOf(plainFrame, charges(['HB Straight', 200], ['Front Drawer', 100]))
+  const toWall = await bill('T4', 'AKEMI', SHELDON, [
+    { group: 'mattress', code: 'AK-MATT', amount: 5000 },
+    { group: 'bedframe', code: 'TRION (A)-(K)', amount: 0, specials: ['HB Straight (to wall)'] },
+  ])
+  await frameOf(toWall, JSON.stringify({ charges: [{ pool: 'bedframe_specials', value: 'HB Straight (to wall)', price: 200 }, { pool: 'divan', value: '12"', price: 50 }] }))
+  const unread = await bill('T5', 'AKEMI', SHELDON, [{ group: 'bedframe', code: 'TRION (A)-(K)', amount: 3000, specials: ['HB Straight'] }])
+  await frameOf(unread, JSON.stringify({ charges: 'not a list' }))
+  await db.exec(await read(migrationFile('20261213160000_kpi_hits_charged.sql')))
+  checks++
+  const chargedOf = async orders => (await q(
+    `SELECT o.order_no, coalesce(k.product_name, k.option_value, k.product_code) AS item, h.qty::float AS qty,
+            round(h.unit_amount, 2)::float AS unit, round(h.charge, 2)::float AS charge
+       FROM comm_kpi_hits_charged($1, $2::uuid[], $3) h
+       JOIN sales_orders o ON o.id = h.order_id JOIN comm_kpi_items k ON k.id = h.item_id
+      ORDER BY 1, 2`, [SCHEME, orders, NOV_END])).map(r => `${r.order_no} ${r.item} ×${r.qty} @${r.unit} charge ${r.charge}`)
+  check(await chargedOf([hbStr, hbAlone, plainFrame, toWall, unread]), [
+    'T1 TRION (A) (HB STR) BEDFRAME (6FT) ×2 @50 charge 400',
+    'T2 TRION (A) (HB STR) BEDFRAME (6FT) ×1 @50 charge 200',
+    'T3 HB Straight ×1 @50 charge 200',
+    'T4 HB Straight ×1 @50 charge 200',
+    'T5 HB Straight ×1 @50 charge 0',
+  ], "the frame's SKU carries HB Straight's charge; a ticked special its own (a drawer, a divan are no KPI); a charge list unread is none")
+  check((await chargedOf(others)).filter(r => !r.endsWith(' charge 0')), [], "every other bill's hits carry no charge")
+  check((await chargedOf(others)).map(r => r.replace(/ charge 0$/, '')).sort(), othersBefore.map(r => r.replace(/ (own|brand) /, ' ')).sort(), '…and are the hits comm_kpi_hits finds')
+  check(await one(`SELECT has_function_privilege('anon', 'public.comm_kpi_hits_charged(uuid,uuid[],date)', 'EXECUTE')`), false,
+    'not the publishable key\'s to call')
+
+  // ── 20261215180000: a brand's sofa item pays once a bill (the user: "按照 per bill 去算") ──
+  const onceMigration = await read(migrationFile('20261215180000_brand_kpi_once_a_bill.sql'))
+  // 2990-SO-2612-040's shape: two sofas of two models in one series; two latex sofas; an exchange.
+  const o1 = await bill('O1', '2990S', ETHAN, [
+    sofa('KABBIN-2A(LHF)', 1495, { fabric: 'BROWNIE-02' }), sofa('KABBIN-1A(RHF)', 1495, { fabric: 'BROWNIE-02' }),
+    sofa('TELLUC-2A(LHF)', 1490, { fabric: 'BROWNIE-02' }),
+  ])
+  const o2 = await bill('O2', '2990S', ETHAN, [sofa('QUBBU-1A(LHF)', 3490, latex(500)), sofa('TELLUC-2A(LHF)', 3990, latex(1000))])
+  const o3 = await bill('O3', '2990S', ETHAN, [
+    sofa('TELLUC-2A(LHF)', 1490, { fabric: 'BROWNIE-02' }), sofa('QUBBU-1A(LHF)', -1490, { fabric: 'BROWNIE-02', qty: -1 }),
+  ])
+  const everyBill = (await q('SELECT id FROM sales_orders')).map(r => r.id)
+  const setHits = await hitsOf(everyBill)
+  check(setHits.filter(h => /^O1 /.test(h)), ['O1 brand HOMELY · Sofa fabric ×1 @0', 'O1 brand HOMELY · Sofa fabric ×1 @0'],
+    'before: once per sofa set, so twice on a bill of two sofas')
+  await db.exec(onceMigration)
+  const onceMd5 = await md5Of(SIG.hits)
+  await db.exec(onceMigration)
+  check(await md5Of(SIG.hits), onceMd5, 'run twice it changes nothing more')
+  check(await hitsOf([o1]), ['O1 brand HOMELY · Sofa fabric ×1 @0'], 'two sofas in one series: one unit')
+  check(await hitsOf([o2]), ['O2 brand Upgrade latex seat ×1 @1500'], "two latex sofas: one unit, both upgrades' money off")
+  check(await hitsOf([o3]), [], 'one sold and one taken back: none')
+  check(await hitsOf([b4]), ['B4 brand CNR ×1 @2000'], 'two corner sofas: one unit, both corners off')
+  check((await hitsOf(everyBill)).filter(h => !/^(O|B4)/.test(h)), setHits.filter(h => !/^(O|B4)/.test(h)),
+    "every other bill — the sub-department's own, a brand's SKU and bed frames — finds what it found")
+
+  // ── 20261215210000: a fabric series takes its upgrade price off (the user: "HOMELY - RM250/RM500(corner)") ──
+  // 20261208201500 raised the writer's conflicts as PT409, not 40001.
+  await db.exec((await one(`SELECT pg_get_functiondef($1::regprocedure)`, [SIG.save])).replaceAll("ERRCODE = '40001'", "ERRCODE = 'PT409'"))
+  check([await md5Of(SIG.hits), await md5Of(SIG.save)], ['3742db9522833fc301bdb028b19a1d56', '362291ee2d25b3e8746415dbe730b18c'],
+    'both bodies stand as production holds them on 2026-12-15')
+  // 2990-SO-2611-170's shape: the same two-seater on two lines is two sofas. A corner sofa; one whose corner is whole.
+  const f1 = await bill('F1', '2990S', ETHAN, [sofa('5159-2S', 3065, { fabric: 'BROWNIE-02' }), sofa('5159-2S', 3115, { fabric: 'BROWNIE-02' })])
+  const f2 = await bill('F2', '2990S', ETHAN, [
+    sofa('KABBIN-2A(LHF)', 3490, { fabric: 'BROWNIE-02' }), sofa('KABBIN-CNR', 0, { fabric: 'BROWNIE-02' }), sofa('KABBIN-1B(RHF)', 0, { fabric: 'BROWNIE-02' }),
+  ])
+  await q(`DELETE FROM comm_kpi_items WHERE scheme_id = $1 AND option_value = 'CNR'`, [SCHEME])
+  const all2 = (await q('SELECT id FROM sales_orders')).map(r => r.id)
+  const unmoved = await hitsOf(all2)
+  const offMigration = await read(migrationFile('20261215210000_brand_kpi_fabric_upgrade_off.sql'))
+  await db.exec(offMigration)
+  const offMd5 = [await md5Of(SIG.hits), await md5Of(SIG.save)]
+  await db.exec(offMigration)
+  check([await md5Of(SIG.hits), await md5Of(SIG.save)], offMd5, 'run twice it changes nothing more')
+  check(await hitsOf([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'one sofa: RM 250 off, one bonus')
+  check(await hitsOf([o1]), ['O1 brand HOMELY · Sofa fabric ×1 @500'], 'two sofas: RM 250 off each, one bonus')
+  check(await hitsOf([f1]), ['F1 brand HOMELY · Sofa fabric ×1 @500'], 'the same two-seater on two lines: two sofas')
+  check(await hitsOf([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'a corner sofa: the corner price')
+  check(await hitsOf([o3]), [], 'one sold and one taken back: none')
+  const still = h => !h.includes('HOMELY')
+  check((await hitsOf(all2)).filter(still), unmoved.filter(still), 'every other item finds and takes off what it did')
+  check((await hitsOf([b1])).filter(h => h.includes('EZ')), ['B1 brand EZ · Sofa fabric ×1 @0'], 'a series with no price set takes nothing off')
+
+  // ── 20261215230000: from 16 December HOMELY is RM 290; a bill takes off the price of its own day ──
+  await q(`UPDATE comm_kpi_items SET effective_from = '2026-11-01' WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'HOMELY'`, [SCHEME])
+  const atDecember = orders => hitsOf(orders, '2026-12-31')
+  const f3 = await bill('F3', '2990S', ETHAN, [sofa('5159-2S', 3280, { fabric: 'BROWNIE-02' })])
+  const f4 = await bill('F4', '2990S', ETHAN, [sofa('KABBIN-2A(LHF)', 3280, { fabric: 'BROWNIE-02' }), sofa('KABBIN-CNR', 0, { fabric: 'BROWNIE-02' })])
+  await q(`UPDATE sales_orders SET order_date = '2026-12-16' WHERE id = ANY ($1)`, [[f3, f4]])
+  const settled = await hitsOf(all2)
+  const dayMigration = await read(migrationFile('20261215230000_brand_kpi_fabric_price_by_bill_date.sql'))
+  await db.exec(dayMigration)
+  const dayMd5 = await md5Of(SIG.hits)
+  await db.exec(dayMigration)
+  check(await md5Of(SIG.hits), dayMd5, 'run twice the body stands')
+  check(await one(`SELECT string_agg(cost_amount::float || ' from ' || effective_from || coalesce(' to ' || effective_to, ''), ', ' ORDER BY effective_from)
+                     FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'HOMELY'`, [SCHEME]),
+    '250 from 2026-11-01 to 2026-12-15, 290 from 2026-12-16', 'the old price closes on the 15th, the new begins on the 16th — once')
+  check(await hitsOf(all2), settled, 'a November read moves nothing')
+  check(await atDecember([b9]), ['B9 brand HOMELY · Sofa fabric ×1 @250'], 'an earlier bill paid in December keeps its own day’s price')
+  check(await atDecember([f2]), ['F2 brand HOMELY · Sofa fabric ×1 @500'], 'and its own day’s corner price')
+  check(await atDecember([f3]), ['F3 brand HOMELY · Sofa fabric ×1 @290'], 'a bill of the 16th: RM 290')
+  check(await atDecember([f4]), ['F4 brand HOMELY · Sofa fabric ×1 @390'], 'a corner sofa of the 16th: RM 390')
+
+  // The writer: a price set, kept by a change of bonus, emptied; refused on anything but a brand's fabric series.
+  const homely = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = 'EZ'`, [TAB])
+  const priceOf = value => one(`SELECT coalesce(cost_amount::float::text, '-') || ' / ' || coalesce(corner_cost_amount::float::text, '-')
+                                  FROM comm_kpi_items WHERE scheme_id = $1 AND option_pool = 'sofa_fabric_series' AND option_value = $2 AND effective_to IS NULL`, [TAB, value])
+  check(await save([], [{ id: homely, cost_amount: 125, corner_cost_amount: 250 }]), 1, 'a price and a corner price')
+  check(await priceOf('EZ'), '125 / 250', 'stored')
+  await q(`UPDATE comm_kpi_items SET effective_from = effective_from - 5 WHERE id = $1`, [homely])
+  await save([], [{ id: homely, kpi_amount: 60 }])
+  check(await priceOf('EZ'), '125 / 250', 'a new bonus from today opens a new row that keeps the price')
+  const now = await one(`SELECT id FROM comm_kpi_items WHERE scheme_id = $1 AND option_value = 'EZ' AND effective_to IS NULL`, [TAB])
+  await save([], [{ id: now, corner_cost_amount: 0 }])
+  check(await priceOf('EZ'), '125 / -', '0 = none any more; the other stays')
+  await save([brandOpt('sofa_fabric_series', 'BELONG', { cost_amount: 80, corner_cost_amount: 160 })])
+  check(await priceOf('BELONG'), '80 / 160', 'an item added with its prices')
+  await refused([brandOpt('sofa_specials', 'Latex Seat', { cost_amount: 500 })], [], /fabric series says what comes off/, 'a special takes off what the bill charged')
+  await refused([], [{ id: cnrId, cost_amount: 500 }], /fabric series says what comes off/, "nor a compartment's")
+
   console.log(`PASS: ${checks} brand KPI any-item checks. Production's bodies (md5-checked) + the chain 20261112200000 … 20261114100000 + the real migration 20261114230000 (twice); synthetic surroundings. No live I/O.`)
 } finally {
   await db.close()

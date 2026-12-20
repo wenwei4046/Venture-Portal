@@ -23,6 +23,7 @@ export default function FundInHub({
   can,
   canSetDefault,
   canCreate,
+  canMonthEnd = false,
 }: {
   records: FundRecord[]
   month: string
@@ -32,11 +33,13 @@ export default function FundInHub({
   canSetDefault: boolean
   /** Treasury · Create — Record fund in. */
   canCreate: boolean
+  /** Month-end interest (IIS): Treasury · Edit or Approve (2026-12-10). */
+  canMonthEnd?: boolean
 }) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [contra, setContra] = useState(false)
-  // Month-end interest (IIS, 2026-11-13): Treasury · Approve.
+  // Month-end interest (IIS): Treasury · Edit — Finance runs it (2026-12-10 — the user: "为什么这个动作是principal做而不是finance？" → 2); Approve still may.
   const [iis, setIis] = useState(false)
   return (
     <>
@@ -50,7 +53,7 @@ export default function FundInHub({
         canSetDefault={canSetDefault}
         onWithdraw={withdrawFundSource}
         head={
-          canCreate || can.amend ? (
+          canCreate || canMonthEnd ? (
             <>
               {canCreate ? (
                 <HeadButton primary onClick={() => setCreating(true)}>
@@ -58,7 +61,7 @@ export default function FundInHub({
                 </HeadButton>
               ) : null}
               {canCreate ? <HeadButton onClick={() => setContra(true)}>Contra</HeadButton> : null}
-              {can.amend ? <HeadButton onClick={() => setIis(true)}>Month-end interest</HeadButton> : null}
+              {canMonthEnd ? <HeadButton onClick={() => setIis(true)}>Month-end interest</HeadButton> : null}
             </>
           ) : null
         }
@@ -85,7 +88,7 @@ export default function FundInHub({
           today={today}
         />
       ) : null}
-      {can.amend ? (
+      {canMonthEnd ? (
         <IisMonthDialog
           open={iis}
           onClose={() => setIis(false)}

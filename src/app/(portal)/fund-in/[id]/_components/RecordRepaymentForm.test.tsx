@@ -37,6 +37,14 @@ const box = (id: string) => document.getElementById(id) as HTMLInputElement
 beforeEach(() => vi.clearAllMocks())
 
 describe('Record repayment on a fund source', () => {
+  it('starts from what is still to settle when opened to Settle all (2026-12-10)', () => {
+    form({ settle: { principal: 10000, interest: 2795.94 } })
+    expect(box('repay_principal').value).toBe('10000.00')
+    expect(box('repay_interest').value).toBe('2795.94')
+    expect(screen.getByText('RM 12,795.94')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Settle all')
+  })
+
   it('starts from this month\'s instalment', () => {
     form()
     expect(box('repay_principal').value).toBe('1500.00')

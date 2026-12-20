@@ -50,6 +50,7 @@ import {
   indexBrandKpiItems,
   indexKpiItems,
   kpiAmountOf,
+  kpiChargeOf,
   kpiCodeKey,
   kpiItemLabel,
   kpiUnitPay,
@@ -132,7 +133,7 @@ export interface RevenueSplit {
 }
 
 /** A bill as far as splitting its sales needs it — a part of a shared bill says which part it is. */
-type SplitOrder = Pick<SalesOrder, 'lines' | 'upsale'> & Partial<Pick<SalesOrder, 'staffId' | 'share'>>
+type SplitOrder = Pick<SalesOrder, 'lines' | 'upsale'> & Partial<Pick<SalesOrder, 'staffId' | 'share' | 'orderDate'>>
 
 /**
  * One bill, split (user 2026-09-27): a RM 10,000 bill carrying HB Straight at
@@ -298,7 +299,13 @@ export function marginBase(
       cost = round2(cost + (line.costAmount * (1 - given)) / costDivisorFor(line.productCode, basis, brandCode))
     }
   }
-  if (kpiIndex.size > 0) revenue = coverKpi(revenue, kpiAmountOf(orderKpiHits({ lines }, kpiIndex, group => groupIndex.get(normaliseCode(group)) === true))).main
+  if (kpiIndex.size > 0) {
+    const hits = orderKpiHits({ lines }, kpiIndex, group => groupIndex.get(normaliseCode(group)) === true)
+    const covered = coverKpi(revenue, kpiAmountOf(hits))
+    revenue = covered.main
+    // A KPI item's charge (HB Straight's RM 200, 2026-12-13) is inside what its item took off: not again below.
+    if (covered.covered) charges = round2(charges - kpiChargeOf(hits))
+  }
   // What its bed frames' divan, leg, gap and total height were charged is the customer's
   // price for an option, not the product's (2026-10-05): out of the margin on
   // both sides — it was never in the cost — while the rate is still paid on it.
@@ -1471,7 +1478,9 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
         draft.kpiQty += hit.qty
         if (paysNothing) continue
         draft.kpiRevenue = round2(draft.kpiRevenue + hit.amount)
-        draft.kpiBase = round2(draft.kpiBase + hit.amount)
+        // It PAYS its own amount (`hit.paid`), not what it took off the sales: HB Straight takes its RM 200 charge off
+        // and pays RM 50 (2026-12-13, Mr Loo — on 2026-12-14 HC-SO-2611-302 showed KPI RM 200 paid).
+        draft.kpiBase = round2(draft.kpiBase + hit.paid)
         draft.lines.push({
           component: 'kpi_item',
           sourceOrderId: order.id,
@@ -1479,8 +1488,9 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
           basisAmount: hit.amount,
           rate: null,
           qty: hit.qty,
-          amount: hit.amount,
-          note: `${order.orderNo} · ${kpiItemLabel(hit.item)} × ${hit.qty} @ ${hit.item.kpiAmount}`,
+          amount: hit.paid,
+          note: `${order.orderNo} · ${kpiItemLabel(hit.item)} × ${hit.qty} @ ${hit.item.kpiAmount}`
+            + (hit.paid === hit.amount ? '' : ` · ${hit.amount.toFixed(2)} off its sales`),
         })
       }
 

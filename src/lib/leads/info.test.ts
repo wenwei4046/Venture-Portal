@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HALF_HOURS, cardStatus, forBrand, infoKind, hoursProblem, infoEntries, isLive, resolveTokens, slug, tokenOf, type InfoCard, type LeadInfo } from './info'
+import { HALF_HOURS, cardStatus, forBrand, infoKind, hoursProblem, infoEntries, infoMessage, infoShortcuts, isLive, slug, typedCode, type InfoCard, type LeadInfo } from './info'
 
 const card = (over: Partial<InfoCard> = {}): InfoCard => ({
   id: 'k', catId: 'shop', brandId: 'b1', name: 'KL showroom', code: 'kl', status: 'on', validFrom: null, validUntil: null, note: '',
@@ -8,10 +8,8 @@ const card = (over: Partial<InfoCard> = {}): InfoCard => ({
 const today = '2026-10-22'
 
 describe('a General info card', () => {
-  it('names its fields as tokens', () => {
+  it('makes a shortcut of its name', () => {
     expect(slug('Instal Plan!')).toBe('instal-plan')
-    expect(tokenOf(card(), { key: 'address', label: 'Address' })).toBe('{kl.address}')
-    expect(tokenOf(card({ code: '' , name: 'Mid Valley' }), { key: null, label: 'Delivery time' })).toBe('{mid-valley.delivery-time}')
   })
   it('says where it stands', () => {
     expect(cardStatus(card({ status: 'draft' }), today).label).toBe('Draft')
@@ -35,15 +33,26 @@ describe('the Inbox’s menu and the tokens', () => {
     cards: [card(), card({ id: 'p', brandId: null, code: 'instal', name: 'Instalment', fields: [{ key: null, label: 'Plan', value: '0% 12 months' }], note: 'Min RM 1,000' }),
       card({ id: 'c', brandId: 'b2', code: 'puchong' }), card({ id: 'd', code: 'draft-one', status: 'draft' })],
   }
-  it('offers the brand’s live cards and every brand’s, filled fields only, the note last', () => {
+  it('offers the brand’s live cards and every brand’s, as the message each sends', () => {
     const e = infoEntries(info, 'b1', today)
     expect(e.map(x => x.card.code)).toEqual(['kl', 'instal'])
-    expect(e[0].fields).toEqual([{ label: 'Address', value: 'Jalan Klang Lama', token: '{kl.address}' }])
-    expect(e[1].fields.map(f => f.token)).toEqual(['{instal.plan}', '{instal.notes}'])
+    expect(e[0].fields).toEqual([{ label: 'Address', value: 'Jalan Klang Lama' }])
+    expect(e[1].message).toBe('Instalment\nPlan: 0% 12 months\nMin RM 1,000')
   })
-  it('fills tokens from live cards and leaves the rest as written', () => {
-    expect(resolveTokens('Visit {kl.address} · {instal.plan} · {instal.notes} · {kl.phone} · {draft-one.address}', info, today))
-      .toBe('Visit Jalan Klang Lama · 0% 12 months · Min RM 1,000 · {kl.phone} · {draft-one.address}')
+  it('a message goes exactly as written: no name, no "Notes" (2026-12-14)', () => {
+    const c = card({ name: '您好', fields: [{ key: null, label: '', value: '' }], note: '请问您在找什么尺寸？\n\nhttps://a.my/x ' })
+    expect(infoMessage(c)).toBe('请问您在找什么尺寸？\n\nhttps://a.my/x')
+    expect(infoEntries({ cats: [], cards: [c] }, 'b1', today)[0].message).not.toContain('Notes')
+  })
+  it('a card of pictures alone is offered; an empty one is not; each is a /shortcut', () => {
+    const pic = { path: 'chat/tpl/00000000-0000-0000-0000-000000000001/a.jpg', name: 'a.jpg', mime: 'image/jpeg', size: 1 }
+    const e = infoEntries({ cats: [], cards: [card({ fields: [], files: [pic] }), card({ id: 'z', fields: [] })] }, 'b1', today)
+    expect(e.map(x => [x.message, x.files.length])).toEqual([['', 1]])
+    expect(infoShortcuts(e).map(x => [x.id.startsWith('info:'), x.shortcut])).toEqual([[true, '/kl']])
+  })
+  it('keeps a shortcut to letters, digits and dashes', () => {
+    expect(typedCode('/Christmas Tree!')).toBe('christmas-tree-')
+    expect(typedCode('圣诞')).toBe('')
   })
 })
 

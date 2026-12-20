@@ -10,7 +10,7 @@ import type { SalesCtx } from "./common";
 // the writes Won already goes through: a Phone appointment, its quotation and bank slip, then Won with the amount.
 const net = vi.hoisted(() => ({
   crmWrite: vi.fn(async (name: string, _args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> => {
-    if (name === "crm_add_contact") return { ok: true, data: "c-new" };
+    if (name === "crm_add_contact_on") return { ok: true, data: "c-new" };
     if (name === "crm_book_typed") return { ok: true, data: { id: "v-new", contact_id: "c-new", showroom: "Phone", start_at: new Date().toISOString(), minutes: 60, state: "booked", kind: "other", type_id: "phone" } };
     return { ok: true, data: null };
   }),
@@ -19,20 +19,21 @@ const net = vi.hoisted(() => ({
 vi.mock("@/app/(member)/member/crm-actions", () => ({ crmWrite: net.crmWrite }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ storage: { from: () => ({ upload: net.upload }) } }) }));
 
-import { addedAccount, addedPhone, makeSalesActions, wonApptType } from "../actions";
+import type { SourceBrand } from "@/lib/member/crm-source";
+import { addedAccount, addedPhone, makeSalesActions, viewAccount, wonApptType } from "../actions";
 import { addCustomerVM, addProblem, amountOf, emptyAdd, phoneOk } from "./add-customer";
 import { contactsVM } from "./contacts";
 
 const pdf = (name: string) => new File(["%PDF-1.4"], name, { type: "application/pdf" });
 
-function world(opts: { live?: boolean; editOwn?: boolean; viewingOther?: boolean; forms?: CrmData["forms"] } = {}) {
+function world(opts: { live?: boolean; editOwn?: boolean; viewingOther?: boolean; forms?: CrmData["forms"]; view?: SourceBrand[] | null } = {}) {
   const base = crmDemoData("You");
   const me = base.viewerId ?? "a1";
   let data: CrmData = { ...base, forms: opts.forms, can: { ...base.can, editOwn: opts.editOwn ?? true } };
   let ui: SalesUi = initialSalesUi();
   const toast = vi.fn();
   const setData = (f: CrmData | ((d: CrmData) => CrmData)) => { data = typeof f === "function" ? f(data) : f; };
-  const act = makeSalesActions({ live: opts.live ?? false, me, data: () => data, setData: setData as never, toast });
+  const act = makeSalesActions({ live: opts.live ?? false, me, data: () => data, setData: setData as never, toast, viewBrands: () => opts.view ?? null });
   const set = (f: SalesUi | ((u: SalesUi) => SalesUi)) => { ui = typeof f === "function" ? f(ui) : f; };
   const ctx = (): SalesCtx => ({
     data, me: { id: me } as never, owner: { id: me } as never, viewingOther: !!opts.viewingOther, now: new Date(), live: !!opts.live,
@@ -71,6 +72,29 @@ describe("what Add asks", () => {
     const c = (channel: "whatsapp" | "messenger", accountId: string | null, createdAt: string) => ({ channel, accountId, createdAt });
     expect(addedAccount([c("whatsapp", "111", "2026-11-01"), c("whatsapp", "222", "2026-11-20"), c("messenger", "333", "2026-11-29")])).toBe("222");
     expect(addedAccount([])).toBe("1438056256053876");
+  });
+  // 2026-12-10 — PETER, in IR's view, added a customer right after a DC lead came in: it went onto DC's number (the newest
+  // customer's), so IR's list never showed it, and each try again answered that DC customer ("added") instead of adding one.
+  it("in a view of one brand, the customer goes on that brand's WhatsApp number — not the newest customer's", () => {
+    const c = (channel: "whatsapp" | "messenger", accountId: string | null, createdAt: string) => ({ channel, accountId, createdAt });
+    const dcNewest = [c("whatsapp", "1438056256053876", "2026-12-10T03:32:19Z"), c("whatsapp", "1422533724269131", "2026-12-10T05:41:33Z")];
+    expect(viewAccount(["conts"])).toBe("1438056256053876");
+    expect(viewAccount(["dc"])).toBe("1422533724269131");
+    expect(viewAccount(null)).toBeNull();
+    expect(viewAccount([])).toBeNull();
+    expect(viewAccount(["conts", "dc"])).toBeNull();
+    expect(addedAccount(dcNewest, ["conts"])).toBe("1438056256053876");
+    expect(addedAccount(dcNewest, null)).toBe("1422533724269131");
+  });
+  it("asks the database for the view's number: IR's view sends The Conts', DC's Dream Crafter's, no view none", async () => {
+    for (const [view, account] of [[["conts"], "1438056256053876"], [["dc"], "1422533724269131"], [null, null]] as const) {
+      net.crmWrite.mockClear();
+      const w = world({ live: true, view: view ? [...view] : null });
+      const r = await w.act.addCustomer("peter", "011-2885 8819");
+      expect(r.id).toBe("c-new");
+      expect(net.crmWrite).toHaveBeenCalledWith("crm_add_contact_on", { p_name: "peter", p_phone: "011-2885 8819", p_assign: null, p_account: account });
+      if (account) expect(w.data.customers.find(x => x.id === "c-new")?.accountId).toBe(account);
+    }
   });
   it("a sale is booked as Phone — not when the Principal turned Phone off or made it ask something", () => {
     expect(wonApptType(undefined)?.id).toBe("phone");
@@ -169,8 +193,8 @@ describe("live: the existing writes, in Won's order", () => {
     const r = await w.act.addCustomer("Mr Lim", "0123456789", { amount: 12000, quote: pdf("q.pdf"), slip: pdf("s.pdf") });
     expect(r).toMatchObject({ id: "c-new", won: true });
     const calls = net.crmWrite.mock.calls.map(c => c[0]);
-    expect(calls).toEqual(["crm_add_contact", "crm_book_typed", "crm_set_won_files", "crm_visit_outcome"]);
-    expect(net.crmWrite.mock.calls[0][1]).toEqual({ p_name: "Mr Lim", p_phone: "0123456789", p_assign: null });
+    expect(calls).toEqual(["crm_add_contact_on", "crm_book_typed", "crm_set_won_files", "crm_visit_outcome"]);
+    expect(net.crmWrite.mock.calls[0][1]).toEqual({ p_name: "Mr Lim", p_phone: "0123456789", p_assign: null, p_account: null });
     expect(net.crmWrite.mock.calls[1][1]).toMatchObject({ p_contact: "c-new", p_type: "phone", p_minutes: 60 });
     expect(net.crmWrite.mock.calls[3][1]).toMatchObject({ p_appointment: "v-new", p_came: true, p_outcome: "won", p_amount: 12000 });
     expect(net.upload).toHaveBeenCalledTimes(2);
@@ -268,7 +292,7 @@ describe("Status: New · Follow up · Won · Lost", () => {
     form().cfType[0].pick();
     await form().cfSave!();
     await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
-    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact", "crm_save_details", "crm_set_status"]);
+    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact_on", "crm_save_details", "crm_set_status"]);
     expect(net.crmWrite.mock.calls[2][1]).toEqual({ p_contact: "c-new", p_status: "follow_up", p_reason: null, p_note: null });
     expect(w.data.customers.find(c => c.id === "c-new")?.status).toBe("follow_up");
     expect(w.toast).toHaveBeenCalledWith("Mr Lim added · Follow up");
@@ -298,6 +322,6 @@ describe("Status: New · Follow up · Won · Lost", () => {
     contactsVM(w.ctx()).cfType[0].pick();
     await contactsVM(w.ctx()).cfSave!();
     await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
-    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact", "crm_save_details"]);
+    expect(net.crmWrite.mock.calls.map(c => c[0])).toEqual(["crm_add_contact_on", "crm_save_details"]);
   });
 });

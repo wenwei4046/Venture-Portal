@@ -1,11 +1,19 @@
 'use client'
 
-import { useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { CHANNEL_SHORT } from '@/lib/leads/channel'
+import { useMemo, useState, useTransition, type MouseEvent as ReactMouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { INSIGHT_RANGES, adRowsOf, byReplyOf, dropOf, funnelOf, rate, trendLabel, trendOf, type AdRow, type InsightMore, type InsightRange } from '@/lib/leads/insight'
+import { INSIGHT_RANGES, adRowsOf, byReplyOf, dropOf, funnelOf, funnelPeople, rate, trendLabel, trendOf, type AdRow, type InsightMore, type InsightRange } from '@/lib/leads/insight'
 import type { LeadFlow } from '@/lib/leads/flow'
 import type { LeadContact } from '@/lib/leads/types'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
+import { branchBrand, branchCounts, passesBranch, type LeadOutlet, type OutletFilter as Filter } from '@/lib/leads/outlets'
+import OutletFilter from './ui/OutletFilter'
+import { AD_STATUS_LABEL, adStateOf, statusCounts, type AdState, type AdStatus } from '@/lib/leads/ad-status'
+import { refreshAdStatuses } from '@/lib/leads/ad-status-actions'
+import { formatPhone } from '@/lib/leads/phone'
+import { adLabel } from '@/lib/leads/ads'
+import Link from 'next/link'
 import InsightViews from './InsightViews'
 import s from './insight.module.css'
 
@@ -24,7 +32,7 @@ const WHO_ICON: Record<string, LeadIconName> = { cs: 'headset', template: 'workf
 const fmt = (n: number) => n.toLocaleString('en-US')
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
 
-export default function InsightView({ contacts, onlyTests, range, today, brands, more, flows }: {
+export default function InsightView({ contacts, onlyTests, range, today, brands, more, flows, outlets = [], adStatus = {}, now }: {
   contacts: LeadContact[]
   onlyTests: boolean
   range: { key: InsightRange; from: string; to: string; label: string }
@@ -32,11 +40,29 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
   brands: Array<{ id: string; name: string }>
   more: InsightMore | null
   flows: Array<Pick<LeadFlow, 'id' | 'name' | 'steps'>>
+  /** Every brand's outlets, for the Branch menu. */
+  outlets?: LeadOutlet[]
+  /** Ads Manager's effective_status by ad id (lib/leads/ad-status-server.ts); an ad not in it is estimated. */
+  adStatus?: Record<string, string>
+  /** The server's clock when the page was read, for the 7-day estimate. */
+  now?: string
 }) {
   const router = useRouter()
-  const [brand, setBrand] = useState('all')
-  const [adKey, setAdKey] = useState<string | null>(null)
+  // The Branch menu (2026-12-10): a brand, one outlet, or the chats with none. Replies and template steps carry only a
+  // brand, so an outlet narrows them to its brand.
+  const [branch, setBranch] = useState<Filter>('all')
+  const brand = branchBrand(outlets, branch) ?? (branch === 'all' ? 'all' : '')
+  const [adKey, setAdKeyRaw] = useState<string | null>(null)
+  // A funnel step clicked lists who is in it (2026-12-10 — the user: "我是否能看到是哪5个得到phones").
+  const [stepOpen, setStepOpen] = useState<number | null>(null)
+  // Who replied first: a row clicked lists its chats (2026-12-10 — the user: "我也想看这个template是哪个对话在用").
+  const [whoOpen, setWhoOpen] = useState<string | null>(null)
+  const setAdKey: typeof setAdKeyRaw = v => { setAdKeyRaw(v); setStepOpen(null) }
   const [adQ, setAdQ] = useState('')
+  const [stFilter, setStFilter] = useState<AdStatus | 'all'>('all')
+  // Refresh status (2026-12-10): drops the minute's kept statuses and reads the page again.
+  const [stBusy, startSt] = useTransition()
+  const refreshSt = () => startSt(async () => { await refreshAdStatuses(); router.refresh() })
   const [sort, setSort] = useState<{ k: Col; dir: 1 | -1 }>({ k: 'chats', dir: -1 })
   const [trendOpen, setTrendOpen] = useState(false)
   const [hover, setHover] = useState<number | null>(null)
@@ -46,7 +72,7 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
   const [dOpen, setDOpen] = useState(false)
   const [dQ, setDQ] = useState('')
 
-  const mine = useMemo(() => contacts.filter(c => brand === 'all' || c.brandId === brand), [contacts, brand])
+  const mine = useMemo(() => contacts.filter(c => passesBranch(branch, c.outletId, c.brandId)), [contacts, branch])
   const brandName = (id: string) => brands.find(b => b.id === id)?.name ?? '—'
   const ads = useMemo(() => adRowsOf(mine, brands), [mine, brands])
   const picked = adKey ? ads.find(a => a.key === adKey) ?? null : null
@@ -57,15 +83,27 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
 
   const val = (a: AdRow, k: Col): number | string =>
     k === 'name' ? a.name.toLowerCase() : k === 'brand' ? brandName(a.brandId).toLowerCase() : k === 'rate' ? a.phones / Math.max(1, a.chats) : a[k]
+  // Running / Paused / Deleted (2026-12-10): Meta's word, else estimated from the ad's newest chat (lib/leads/ad-status.ts).
+  const states = useMemo(() => {
+    const last = new Map<string, string>()
+    for (const c of contacts) { const k = c.adId || c.sourceAd; if (k && (!last.has(k) || c.createdAt > last.get(k)!)) last.set(k, c.createdAt) }
+    const at = now ? new Date(now) : new Date()
+    const m = new Map<string, AdState>()
+    for (const a of ads) if (!a.organic) m.set(a.key, adStateOf(adStatus[a.key], last.get(a.key), at))
+    return m
+  }, [contacts, ads, adStatus, now])
   const aql = adQ.trim().toLowerCase()
-  const adRows = ads.filter(a => !aql || `${a.name} ${brandName(a.brandId)}`.toLowerCase().includes(aql))
+  const searched = ads.filter(a => !aql || `${a.name} ${brandName(a.brandId)}`.toLowerCase().includes(aql))
+  const stN = statusCounts(searched.map(a => states.get(a.key)))
+  const adRows = searched.filter(a => stFilter === 'all' || states.get(a.key)?.status === stFilter)
     .sort((a, b) => { const x = val(a, sort.k), y = val(b, sort.k); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir })
   const sortBy = (k: Col) => setSort(o => (o.k === k ? { k, dir: o.dir === 1 ? -1 : 1 } : { k, dir: k === 'name' || k === 'brand' ? 1 : -1 }))
 
   const testOk = (r: { test: boolean }) => onlyTests || !r.test
-  const replies = (more?.replies ?? []).filter(r => (brand === 'all' || r.brandId === brand) && testOk(r))
+  const replies = (more?.replies ?? []).filter(r => (branch === 'none' || brand === 'all' || r.brandId === brand) && testOk(r))
   const byReply = byReplyOf(replies)
-  const steps = (more?.steps ?? []).filter(x => (brand === 'all' || x.brandId === brand) && testOk(x))
+  const byId = useMemo(() => new Map(contacts.map(c => [c.id, c])), [contacts])
+  const steps = (more?.steps ?? []).filter(x => (branch === 'none' || brand === 'all' || x.brandId === brand) && testOk(x))
   const flowStats = flows.map(f => { const d = dropOf(f, steps); return { f, d, chats: d[0]?.n ?? 0, fin: d.length ? d[d.length - 1].pct : 0 } }).sort((a, b) => b.chats - a.chats)
   const cur = flowStats.find(x => x.f.id === flowId) ?? flowStats[0] ?? null
   const dql = dQ.trim().toLowerCase()
@@ -92,10 +130,8 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
     <div className={s.wrap}>
       <div className={s.bar}>
         <InsightViews view="funnel" />
-        <div className={s.brands} role="group" aria-label="Brand">
-          <button type="button" className={s.brand} aria-pressed={brand === 'all'} onClick={() => { setBrand('all'); setAdKey(null) }}>All brands</button>
-          {brands.map(b => <button key={b.id} type="button" className={s.brand} aria-pressed={brand === b.id} onClick={() => { setBrand(b.id); setAdKey(null) }}>{b.name}</button>)}
-        </div>
+        <OutletFilter outlets={outlets} brands={brands} value={branch} onChange={v => { setBranch(v); setAdKey(null) }}
+          counts={branchCounts(contacts, c => c.outletId, c => c.brandId)} />
         <div className={s.gap} />
         <div className={s.rangeBox}>
           {range.key === 'custom' || range.key === 'q' ? (
@@ -133,14 +169,33 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
         ) : null}
         <div className={s.funnel}>
           {funnel.map((f, i) => (
-            <div key={f.label} className={s.step}>
+            <button type="button" key={f.label} className={s.step} aria-pressed={stepOpen === i} disabled={!f.n}
+              title={f.n ? `See the ${f.n} in ${f.label}` : undefined} onClick={() => setStepOpen(o => (o === i ? null : i))}>
               <span className={s.stepL}>{f.label}</span>
               <span className={s.stepN}>{fmt(f.n)}</span>
               <span className={s.track}><span className={s.fill} data-k={i === funnel.length - 1 ? 'last' : i ? 'mid' : undefined} style={{ width: `${Math.max(4, Math.round((f.n / top) * 100))}%` }} /></span>
               <span className={s.stepR}>{f.rate}</span>
-            </div>
+            </button>
           ))}
         </div>
+        {stepOpen !== null && funnel[stepOpen]?.n ? (
+          <div className={s.people}>
+            <div className={s.peopleHead}>
+              <span>{funnel[stepOpen].label} · {fmt(funnel[stepOpen].n)}</span>
+              <button type="button" className={s.peopleX} onClick={() => setStepOpen(null)} aria-label="Close"><LeadIcon name="x" size={13} /></button>
+            </div>
+            {funnelPeople(scoped, stepOpen).map(c => (
+              <div key={c.id} className={s.person}>
+                <span className={s.pName}>{c.name || 'No name'}</span>
+                <span className={s.pPhone}>{c.phone ? formatPhone(c.phone) : '—'}</span>
+                <span className={s.pAd}>{adLabel(c) || `Organic · ${brandName(c.brandId)}`}</span>
+                <span className={s.pDay}>{c.createdAt.slice(0, 10)}</span>
+                <Link className={s.pLink} href={`/leads?c=${c.id}`}>Chat</Link>
+                <Link className={s.pLink} href={`/leads/list?lead=${c.id}`}>Lead</Link>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className={s.trend}>
           <div className={s.trendBar}>
             <button type="button" className={s.trendBtn} onClick={() => { setTrendOpen(o => !o); setHover(null) }}><LeadIcon name="trending-up" size={14} />{trendOpen ? 'Hide trend' : 'Show trend'}</button>
@@ -178,7 +233,18 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
       <div className={s.cols}>
         <section className={s.card}>
           <div className={s.cardHead}>
-            <span className={s.cardTitle}>By ad</span><span className={s.gap} />
+            <span className={s.cardTitle}>By ad</span>
+            <div className={s.stTabs} role="group" aria-label="Ad status">
+              {(['all', 'running', 'paused', 'deleted'] as const).map(k => (
+                <button key={k} type="button" className={s.stTab} aria-pressed={stFilter === k} onClick={() => { setStFilter(k); setAdKey(null) }}>
+                  {k === 'all' ? 'All' : AD_STATUS_LABEL[k]}<span>{stN[k]}</span>
+                </button>
+              ))}
+              <button type="button" className={s.stRefresh} onClick={refreshSt} disabled={stBusy} title="Read the ads' status from Ads Manager now" aria-label="Refresh status">
+                <LeadIcon name="rotate-cw" size={13} /><span>{stBusy ? 'Refreshing…' : 'Refresh status'}</span>
+              </button>
+            </div>
+            <span className={s.gap} />
             <label className={s.search}><LeadIcon name="search" size={15} /><input value={adQ} onChange={e => setAdQ(e.target.value)} placeholder="Search ads" aria-label="Search ads" /></label>
           </div>
           <div className={`${s.adGrid} ${s.adHead}`}>
@@ -193,7 +259,13 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
               const rt = rate(a.phones, a.chats)
               return (
                 <div key={a.key} className={`${s.adGrid} ${s.adRow}`} role="option" aria-selected={adKey === a.key} title="Show only this ad" onClick={() => setAdKey(k => (k === a.key ? null : a.key))}>
-                  <span className={s.adName}><span>{a.channel === 'instagram' ? 'IG' : 'FB'}</span><span>{a.name}</span></span>
+                  <span className={s.adName}>
+                    {/* The status as a dot in front (2026-12-10 — the user: running green, paused yellow, deleted grey). */}
+                    {(() => { const st = states.get(a.key); return (
+                      <span className={s.stDot} data-st={st?.status ?? 'none'} data-est={st?.estimated ? '' : undefined}
+                        title={st ? `${AD_STATUS_LABEL[st.status]}${st.estimated ? ` (estimated — ${st.status === 'running' ? 'a chat came in the last 7 days' : 'no chat in the last 7 days'})` : ' · Ads Manager'}` : 'Organic'} />) })()}
+                    <span>{CHANNEL_SHORT[a.channel]}</span><span>{a.name}</span>
+                  </span>
                   <span className={s.adBrand}>{brandName(a.brandId)}</span>
                   <span className={s.r}>{fmt(a.chats)}</span><span className={s.r}>{fmt(a.phones)}</span>
                   <span className={s.rate} data-good={a.chats && a.phones / a.chats >= 0.4 ? '' : undefined}>{rt === null ? '—' : `${rt}%`}</span>
@@ -211,12 +283,26 @@ export default function InsightView({ contacts, onlyTests, range, today, brands,
             <span className={s.cardTitle}>Who replied first</span>
             {more ? byReply.map(r => (
               <div key={r.key} className={s.who}>
-                <div className={s.whoRow}>
+                <button type="button" className={s.whoRow} aria-expanded={whoOpen === r.key} disabled={!r.chats || !replies.some(x => x.contactId)}
+                  title={r.chats ? `See the ${r.chats} chats` : undefined} onClick={() => setWhoOpen(o => (o === r.key ? null : r.key))}>
                   <LeadIcon name={WHO_ICON[r.key]} size={15} /><span className={s.whoL}>{r.label}</span>
                   <span className={s.whoMeta}>{fmt(r.chats)} chats · {r.speed === 'instant' ? 'Instant' : r.speed}</span>
                   <span className={s.whoRate}>{r.rate === null ? '—' : `${r.rate}%`}</span>
-                </div>
+                </button>
                 <span className={s.whoTrack}><span style={{ width: `${Math.min(100, (r.rate ?? 0) * 2)}%` }} /></span>
+                {whoOpen === r.key ? (
+                  <div className={s.whoList}>
+                    {replies.filter(x => x.by === r.key && x.contactId).map(x => {
+                      const c = byId.get(x.contactId!)
+                      return (
+                        <Link key={x.contactId} className={s.whoItem} href={`/leads?c=${x.contactId}`} title="Open the chat">
+                          <span className={s.whoName}>{c?.name || 'A customer'}{x.phone ? <LeadIcon name="phone" size={12} /> : null}</span>
+                          <span className={s.whoBy}>{x.byName || r.label}</span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                ) : null}
               </div>
             )) : <span className={s.none}>Waiting for the database update</span>}
           </section>

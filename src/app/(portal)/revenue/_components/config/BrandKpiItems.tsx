@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { formatMoneyBare } from '@/lib/utils'
 import { valueKey } from '@/lib/catalogue/keys'
-import { fabricSeriesLabel, kpiItemKind, type KpiItemPool } from '@/lib/commission/kpi'
+import { fabricSeriesLabel, isFabricSeriesPool, kpiItemKind, type KpiItemPool } from '@/lib/commission/kpi'
 import { MAX_KPI_TIERS, validateKpiItems } from '@/lib/catalogue/rule-edits'
 import {
   bonusDiffers,
@@ -15,6 +15,7 @@ import {
   brandKpiTaken,
   brandKpiTitle,
   EMPTY_BRAND_KPI_DRAFT,
+  offDiffers,
   pickBrandItem,
   tierDrafts,
   tiersDiffer,
@@ -81,6 +82,10 @@ const NO_SEARCH: SkuSearch = { query: '', hits: [], total: 0, pending: false, er
  * the item comes off its commissionable sales (the user: "不需要去选它的 cost …
  * HR 那边只需要 set 哪一个 item 是有 KPI，然后它有没有 tiering"). Paid whatever
  * the sub-department's KPI switch says, so the head says *Always paid*.
+ *
+ * A fabric series alone says what comes off a sofa, and off one with a corner
+ * (2026-12-15): the ERP folds its upgrade into the sofa's price, so no bill
+ * says it.
  *
  * One block a brand, each with its own draft and its own Save (2026-11-13).
  * Whoever may not manage the rules reads the list — and sees a brand only once
@@ -206,6 +211,7 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
     setNotice(null)
   }
   const setAmount = (id: string, text: string) => update(d => ({ ...d, amounts: new Map(d.amounts).set(id, text) }))
+  const setOff = (which: 'offs' | 'cornerOffs', id: string, text: string) => update(d => ({ ...d, [which]: new Map(d[which]).set(id, text) }))
   const setTiers = (item: BrandKpiListed, change: (tiers: TierDraft[]) => TierDraft[]) =>
     update(d => ({ ...d, tiers: new Map(d.tiers).set(item.id, change([...(d.tiers.get(item.id) ?? tierDrafts(item.tiers))])) }))
   const setAdded = (key: string, change: (a: BrandKpiAdded) => BrandKpiAdded) =>
@@ -383,6 +389,26 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
       ) : null}
     </span>
   )
+  /** What a fabric series takes off a sofa, and off one with a corner: typed. */
+  const offInputs = (title: string, pool: KpiItemPool | null, off: string, cornerOff: string, edited: [boolean, boolean],
+    onChange: (which: 'offs' | 'cornerOffs', text: string) => void) => (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+      <input value={off} onChange={e => onChange('offs', e.target.value)} disabled={saving} inputMode="decimal" placeholder="0.00"
+        aria-label={`${title} off the sales`} className={`${INPUT} w-20 text-right tabular-nums ${edited[0] ? CHANGED : ''}`} />
+      {pool === 'sofa_fabric_series' ? (
+        <label className="inline-flex items-center gap-1 whitespace-nowrap">
+          <span>Corner</span>
+          <input value={cornerOff} onChange={e => onChange('cornerOffs', e.target.value)} disabled={saving} inputMode="decimal" placeholder="0.00"
+            aria-label={`${title} off the sales of a corner sofa`} className={`${INPUT} w-20 text-right tabular-nums ${edited[1] ? CHANGED : ''}`} />
+        </label>
+      ) : null}
+    </span>
+  )
+  const offText = (item: BrandKpiListed) =>
+    !isFabricSeriesPool(item.pool)
+      ? 'As charged'
+      : [item.off === null ? '—' : formatMoneyBare(item.off), item.cornerOff === null ? null : `Corner ${formatMoneyBare(item.cornerOff)}`]
+          .filter(Boolean).join('  ·  ')
   const tiersText = (tiers: readonly { minQty: number; amount: number }[]) =>
     tiers.length === 0 ? '—' : tiers.map(t => `${t.minQty}+ · ${formatMoneyBare(t.amount)}`).join('  ·  ')
 
@@ -464,6 +490,7 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
                 <th>Item</th>
                 <th>Kind</th>
                 <th className="whitespace-nowrap">Counted</th>
+                <th className="whitespace-nowrap">Off the sales · RM</th>
                 <th className="right">Bonus a unit · RM</th>
                 <th>By the month&apos;s units</th>
                 {canManage ? <th className="w-24 relative"><span className="sr-only">Remove</span></th> : null}
@@ -485,6 +512,12 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
                     </td>
                     <td>{kind.kind}</td>
                     <td className="whitespace-nowrap">{kind.counted}</td>
+                    <td>
+                      {isFabricSeriesPool(a.pool)
+                        ? offInputs(title, a.pool, a.off, a.cornerOff, [true, true], (which, text) =>
+                            setAdded(a.key, row => (which === 'offs' ? { ...row, off: text } : { ...row, cornerOff: text })))
+                        : 'As charged'}
+                    </td>
                     <td className="num">
                       <input
                         value={a.amount}
@@ -511,6 +544,8 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
                 const going = draft.removing.has(item.id)
                 const amount = draft.amounts.get(item.id)
                 const tiers = draft.tiers.get(item.id)
+                const off = draft.offs.get(item.id)
+                const cornerOff = draft.cornerOffs.get(item.id)
                 const kind = kindOf(item)
                 const outOfErp = goneFromErp(item)
                 return (
@@ -528,6 +563,14 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
                     </td>
                     <td className={going ? 'line-through' : undefined}>{kind.kind}</td>
                     <td className="whitespace-nowrap">{kind.counted}</td>
+                    <td className={canManage && !going ? undefined : 'whitespace-nowrap'}>
+                      {!canManage || going || !isFabricSeriesPool(item.pool)
+                        ? <span className={going ? 'line-through' : undefined}>{offText(item)}</span>
+                        : offInputs(title, item.pool, off ?? (item.off === null ? '' : String(item.off)),
+                            cornerOff ?? (item.cornerOff === null ? '' : String(item.cornerOff)),
+                            [off !== undefined && offDiffers(off, item.off), cornerOff !== undefined && offDiffers(cornerOff, item.cornerOff)],
+                            (which, text) => setOff(which, item.id, text))}
+                    </td>
                     <td className="num">
                       {!canManage || going ? (
                         <span className={going ? 'line-through' : undefined}>{formatMoneyBare(item.amount)}</span>
@@ -561,7 +604,7 @@ function BrandKpiBlock({ brand, scheme, items, catalogue, goneSkus, canManage }:
               })}
               {listed.length + draft.added.length === 0 ? (
                 <tr>
-                  <td colSpan={canManage ? 6 : 5} className="text-center text-sm py-6">{brand.name} has no KPI items yet.</td>
+                  <td colSpan={canManage ? 7 : 6} className="text-center text-sm py-6">{brand.name} has no KPI items yet.</td>
                 </tr>
               ) : null}
             </tbody>

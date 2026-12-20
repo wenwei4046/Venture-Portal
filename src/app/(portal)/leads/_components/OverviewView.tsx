@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { LeadIcon } from '@/components/layout/lead-icons'
-import { refreshAdSpend, setAdAccountOutlet } from '@/lib/leads/actions'
+import { refreshAdSpend, setAdAccountHidden, setAdAccountOutlet } from '@/lib/leads/actions'
 import { OVERVIEW_RANGES, SST, daysIn, figuresOf, hasFigures, pct, rm, times, type OverviewData, type OverviewFigures, type OverviewRangeId } from '@/lib/leads/overview'
 import type { LeadOutlet } from '@/lib/leads/outlets'
 import { VISIT_SOURCES } from '@/lib/leads/visits'
@@ -52,7 +52,14 @@ export default function OverviewView({ data, outlets, brands, range, today, canM
     if (!r.ok) setMsg(r.reason)
     router.refresh()
   })
-  const unplaced = data.accounts.filter(a => !a.outletId)
+  const hide = (accountId: string, hidden: boolean) => start(async () => {
+    const r = await setAdAccountHidden(accountId, hidden)
+    if (!r.ok) setMsg(r.reason)
+    router.refresh()
+  })
+  const shown = data.accounts.filter(a => !a.hidden)
+  const hidden = data.accounts.filter(a => a.hidden)
+  const unplaced = shown.filter(a => !a.outletId)
 
   return (
     <div className={s.wrap}>
@@ -93,7 +100,7 @@ export default function OverviewView({ data, outlets, brands, range, today, canM
             <span className={s.accT}>Ad accounts</span>
             <span className={s.note}>The accounts Meta lets Lead View read. Spend follows the outlet each is on.</span>
           </div>
-          {data.accounts.length ? data.accounts.map(a => (
+          {shown.length ? shown.map(a => (
             <div key={a.accountId} className={s.acc}>
               <span>{a.name || 'Ad account'} <span className={s.accId}>act_{a.accountId}</span></span>
               <select value={a.outletId ?? ''} onChange={e => place(a.accountId, e.target.value)} disabled={pending} aria-label={`Outlet of ${a.name}`}>
@@ -104,8 +111,18 @@ export default function OverviewView({ data, outlets, brands, range, today, canM
                 })}
               </select>
               <span className={s.note}>{a.fetchedAt ? `Read ${new Date(a.fetchedAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Not read for this period'}</span>
+              <button type="button" className={s.accHide} onClick={() => hide(a.accountId, true)} disabled={pending} title="Hide this ad account from Lead View — its spend counts nowhere" aria-label={`Hide ${a.name}`}>
+                <LeadIcon name="x" size={14} />
+              </button>
             </div>
           )) : <div className={s.note}>No ad account read yet — press Refresh spend.</div>}
+          {hidden.length ? (
+            <div className={s.note}>
+              Hidden: {hidden.map((a, i) => (
+                <span key={a.accountId}>{i ? ' · ' : ''}{a.name || a.accountId} <button type="button" className={s.accShow} onClick={() => hide(a.accountId, false)} disabled={pending}>Show</button></span>
+              ))}
+            </div>
+          ) : null}
           <div className={s.note}>An account not listed has not been given to the system user (RevTeam CRM) in Business Manager. Spend is Meta’s plus {SST * 100}% SST.</div>
         </section>
       ) : null}

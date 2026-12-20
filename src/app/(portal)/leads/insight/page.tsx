@@ -6,6 +6,7 @@ import { overviewRange, spendStale } from '@/lib/leads/overview'
 import { keepAdSpend } from '@/lib/leads/ad-spend-keep'
 import { NOT_SET_UP, loadFlows, loadInsightMore, loadLeadConfig, loadLeadList, loadOutlets, loadOverview } from '@/lib/leads/server'
 import InsightView from '../_components/InsightView'
+import { readAdStatuses } from '@/lib/leads/ad-status-server'
 import OverviewView from '../_components/OverviewView'
 
 export const dynamic = 'force-dynamic'
@@ -61,7 +62,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   }
 
   const range = insightRange(sp.r, config.data.today, sp.from, sp.to)
-  const [list, more, flows] = await Promise.all([loadLeadList(range.from, range.listTo), loadInsightMore(range.from, range.to), loadFlows()])
+  const [list, more, flows, outlets] = await Promise.all([loadLeadList(range.from, range.listTo), loadInsightMore(range.from, range.to), loadFlows(), loadOutlets()])
   if (!list.ok || (!more.ok && more.reason !== NOT_SET_UP)) {
     return (
       <HvPage>
@@ -70,11 +71,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
       </HvPage>
     )
   }
+  // Each ad's status from Ads Manager (Running / Paused / Deleted; 15 minutes kept) — the ads Meta will not show are estimated on the page.
+  const adStatus = await readAdStatuses(list.data.map(c => c.adId ?? '').filter(Boolean))
   // Only test conversations so far (before Meta is connected): count them, and say so.
   const onlyTests = list.data.length > 0 && list.data.every(c => c.isTest)
   return (
     <InsightView contacts={onlyTests ? list.data : list.data.filter(c => !c.isTest)} onlyTests={onlyTests} range={range} today={config.data.today}
-      brands={brands}
+      brands={brands} outlets={outlets.ok ? outlets.data : []} adStatus={adStatus} now={new Date().toISOString()}
       more={more.ok ? more.data : null} flows={flows.ok ? flows.data.map(f => ({ id: f.id, name: f.name, steps: f.steps })) : []} />
   )
 }

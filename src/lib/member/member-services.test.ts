@@ -10,6 +10,7 @@ import {
   defaultSeat,
   effectiveWhen,
   filterByStatus,
+  searchRequests,
   filterRequests,
   statusGroup,
   foodDaysLine,
@@ -344,5 +345,42 @@ describe('Brand weeks', () => {
     expect(weekBrand('DUNLOP')?.name).toBe('Dunlopillo')
     expect(weekBrand('AKEMI')).toMatchObject({ fg: '189 74 25', bg: '255 240 228' })
     expect(weekBrand('AKEMI FRAGRANCE')).toBeNull()
+  })
+})
+
+describe('Request reviews · the search box', () => {
+  const all = [
+    req({ id: 'c1', kind: 'claim', title: 'Other claim · Penang Outstation', requestNo: 'RQ-2612-029' }),
+    req({ id: 'c2', kind: 'claim', title: 'Food claim · Nov 2026', requestNo: 'RQ-2612-030' }),
+    req({ id: 'w1', kind: 'waiting', requestNo: 'RQ-2610-004', detail: { newPerson: 'Amelia Tan' } }),
+    req({ id: 'p1', kind: 'replacement', requestNo: 'RQ-2611-001' }),
+  ]
+  const facts = requestFactsFromRow({
+    c1: { submittedBy: 'JASON', events: [] },
+    c2: { submittedBy: 'LOUIS', events: [] },
+    p1: { submittedBy: 'ANTHONY', original: 'DARREN ONG', successor: 'RYAN TAN', events: [] },
+  })
+  const ids = (q: string) => searchRequests(all, q, facts).map(r => r.id)
+
+  it('finds by number, title, sender, the people of a replacement and the applicant', () => {
+    expect(ids('')).toEqual(['c1', 'c2', 'w1', 'p1'])
+    expect(ids('   ')).toHaveLength(4)
+    expect(ids('rq-2612-029')).toEqual(['c1'])
+    expect(ids('2612')).toEqual(['c1', 'c2'])
+    expect(ids('penang')).toEqual(['c1'])
+    expect(ids('jason')).toEqual(['c1'])
+    expect(ids('ryan')).toEqual(['p1'])
+    expect(ids('darren')).toEqual(['p1'])
+    expect(ids('amelia')).toEqual(['w1'])
+  })
+
+  it('needs every word, in any order', () => {
+    expect(ids('food louis')).toEqual(['c2'])
+    expect(ids('louis food')).toEqual(['c2'])
+    expect(ids('food jason')).toEqual([])
+  })
+
+  it('works without facts', () => {
+    expect(searchRequests(all, 'penang', null).map(r => r.id)).toEqual(['c1'])
   })
 })

@@ -1,0 +1,106 @@
+/*
+ * The Sales & Marketing Report's own face (2026-12-10, the Claude Design handoff
+ * `design_handoff_sales_marketing_report`): the prototype's "forest" theme exactly as its THEMES.forest sets it,
+ * the design system file's base rules it leans on (organic styles.css: line height, headings, shadow) and the
+ * page's own <style> (focus ring, print). Everything is scoped to the report's root, so no portal page changes.
+ */
+.root {
+  --color-bg: #eeefea;
+  --color-surface: #e1e4db;
+  --color-text: #1c2a1f;
+  --sun: #ffc23d;
+  --sun-light: #ffe39a;
+  --sun-100: #fff6d6;
+  --color-neutral-100: #ffffff;
+  --color-neutral-200: #f1f2ed;
+  --color-neutral-300: #dde0d6;
+  --color-neutral-400: #c0c4b6;
+  --color-neutral-500: #979c8c;
+  --color-neutral-600: #727866;
+  --color-neutral-700: #545947;
+  --color-neutral-800: #363d2e;
+  --color-neutral-900: #1f3a2b;
+  --color-accent: #2f6b3f;
+  --color-accent-100: #eaf3ea;
+  --color-accent-200: #cfe5d1;
+  --color-accent-300: #a3cba8;
+  --color-accent-400: #6fa877;
+  --color-accent-500: #468a53;
+  --color-accent-600: #245533;
+  --color-accent-700: #245533;
+  --color-accent-800: #1a4026;
+  --color-accent-900: #112b1a;
+  --color-accent-2: #8bb04a;
+  --color-accent-2-100: #f2f7e6;
+  --color-accent-2-200: #e0edc4;
+  --color-accent-2-300: #c6dd96;
+  --color-accent-2-400: #a5c763;
+  --color-accent-2-500: #8bb04a;
+  --color-accent-2-600: #6f9236;
+  --color-accent-2-700: #56732a;
+  --color-accent-2-800: #3f5520;
+  --color-accent-2-900: #2a3916;
+  --good: #3b7d3a;
+  --good-d: #c6dd96;
+  --bad: #c4502e;
+  --bad-tint: #fbe4da;
+  --bad-d: #ffb49a;
+  --warn: #c98a0b;
+  --warn-tint: #ffefc7;
+  --warn-ink: #6b4a00;
+  --b1: #2f6b3f;
+  --b2: #8bb04a;
+  --b3: #ffc23d;
+  --b4: #e07a3f;
+  --b5: #7a5230;
+  --on-dark: #ffffff;
+  --shadow-lg: 0 12px 32px color-mix(in srgb, #2e2b25 22%, transparent);
+  --font-heading: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-body: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-heading-weight: 700;
+
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  /* A drawer opening never moves the page sideways (the scrollbar's room is kept). */
+  scrollbar-gutter: stable;
+}
+.root *, .root *::before, .root *::after { box-sizing: border-box; }
+.root h1, .root h2, .root h3, .root h4 {
+  font-family: var(--font-heading);
+  font-weight: var(--font-heading-weight);
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  color: inherit;
+  margin: 0 0 8.8px;
+}
+.root a { color: var(--color-accent); text-underline-offset: 3px; }
+/* The prototype's controls stand on the browser's own button / input defaults (it has no reset); the portal's
+   Tailwind base makes them inherit line height and size instead, which made every pill 3–4px taller. Back to the
+   browser's values — the inline styles set the rest, as on the prototype. */
+.root button, .root input { font-family: inherit; font-size: 13.3333px; line-height: normal; letter-spacing: normal; font-weight: 400; }
+.root button:focus-visible, .root input:focus-visible { outline: 2px solid #c67139; outline-offset: 2px; }
+.root button:disabled { opacity: .6; cursor: progress !important; }
+.root ::selection { background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
+/* The custom period's calendar: the whole pill opens it, in the report's green. */
+.root input[type="date"] { accent-color: var(--color-accent); color-scheme: light; cursor: pointer; }
+.root input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; }
+
+/* The prototype's style-hover, one class per rule (ReportScreens' className="rhN"). */
+.root :global(.rh0):hover { background: var(--color-accent-600) !important; }
+.root :global(.rh1):hover { background: var(--color-neutral-200) !important; }
+.root :global(.rh2):hover { background: var(--color-accent-600) !important; }
+.root :global(.rh3):hover { background: var(--color-accent-700) !important; color: #fff !important; }
+.root :global(.rh4):hover { background: var(--color-accent-100) !important; }
+.root :global(.rh5):hover { background: var(--color-surface) !important; }
+.root :global(.rh6):hover { background: var(--color-accent-700) !important; }
+.root :global(.rh7):hover { background: var(--color-neutral-300) !important; }
+
+@media print {
+  .root [data-print-hide] { display: none !important; }
+}

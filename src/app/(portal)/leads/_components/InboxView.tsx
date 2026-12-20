@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { assignLead, blockLead, draftLeadReply, giveToAi, readRuleOf, leadAgents, leadMediaLinks, markUnread, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
+import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
 import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { outcomeOf } from '@/lib/leads/ai'
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
 import { inboxState, type InboxState } from '@/lib/leads/handoff'
-import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, type Receipt } from '@/lib/leads/inbox'
+import { replyingNow, unreadLabel, mediaKind, isMediaPlaceholder, brandCounts, receiptOf, noteOf, runsOf, inMessengerOrder, mediaFileName, rowStatus, chatSub, bylineOf, replyWindowOf, REPLY_DAYS, type Receipt } from '@/lib/leads/inbox'
 import { EMOJI_GROUPS, insertAt, withRecent } from '@/lib/leads/emoji'
 import { dayLabel, timeOf, whenFull, whenShort } from '@/lib/leads/time'
 import { formatPhone } from '@/lib/leads/phone'
@@ -19,15 +19,19 @@ import { setLeadUnread } from '@/lib/leads/unread-store'
 import PhotoEditor from './PhotoEditor'
 import ForwardDialog from './ForwardDialog'
 import RichText from './RichText'
+import WhatsAppTemplates from './WhatsAppTemplates'
 import { VoiceNote } from '@/components/member/crm/shared/voice-note'
+import { cancelVoice, recTime, startVoice, stopVoice } from '@/components/member/crm/shared/voice'
+import { fitForWhatsApp } from '@/lib/leads/whatsapp-fit'
 import { VOICE_OURS, VOICE_THEIRS } from './voice-palette'
 import { outletCounts, passesOutlet, type LeadOutlet, type OutletFilter } from '@/lib/leads/outlets'
 import { REPLIERS, adGroupMenu, adGroupOf, replierOf, type Replier } from '@/lib/leads/inbox-filters'
 import { previewReplies, previewScope, previewSees, stopped, type TeamMember } from '@/lib/leads/team'
 import type { LeadBrand, LeadConfig, LeadContact, LeadLabel, LeadMessage, LeadThread } from '@/lib/leads/types'
 import { answeringNow, ruleReply, ruleSource, type RuleOf } from '@/lib/leads/rule-of'
-import { infoEntries, type LeadInfo } from '@/lib/leads/info'
-import { LeadIcon } from '@/components/layout/lead-icons'
+import { infoEntries, infoShortcuts, type LeadInfo } from '@/lib/leads/info'
+import { FILES_MAX, type StepFile } from '@/lib/leads/template'
+import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
 import { CHANNEL_LABEL, initials } from './bits'
 import Popover from './ui/Popover'
 import { MenuItem } from './ui/ContextMenu'
@@ -55,17 +59,20 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: 'handed', label: 'Handed' },
 ]
 const LIST_REFRESH_MS = 15_000
+/** lead_inbox hands this many chats; a shorter list is all of them. */
+const LIST_MAX = 500
 /** A message lands as a row or two (the message, a template's answer): read once, a moment after the last. */
 const LIVE_SETTLE_MS = 300
 
 export default function InboxView({
   config,
-  contacts,
+  contacts: listed,
   initialThread,
   initialQuery = '',
   canReply,
   canEdit,
   canManage = false,
+  keepUnread = false,
   csName,
   aiBrands,
   aiConnected,
@@ -85,6 +92,8 @@ export default function InboxView({
   canEdit: boolean
   /** Lead View · Manage: may give a conversation to a CS (mig 20261027150000). */
   canManage?: boolean
+  /** A Principal: opening a chat leaves it unread (lib/leads/inbox.ts › readsWithoutSeeing). */
+  keepUnread?: boolean
   /** Who is signed in — the hand-over's text and the assignee name them. */
   csName: string
   /** Brands whose AI agent is a copilot. */
@@ -117,6 +126,40 @@ export default function InboxView({
   const [outlet, setOutlet] = useState<OutletFilter>('all')
   // Above the columns (2026-12-07): the ad campaign (or the ad, while Meta names no campaign) and who answers now.
   const [adGroup, setAdGroup] = useState<string>('all')
+  // The list holds the newest 500 chats; an ad or campaign picked brings in all of its own (2026-12-10 — the user: Inbox
+  // "All 33" for an ad Insight counts 239 for, "要，改"). Kept while it stays picked; the 500 win where both have a chat.
+  const [adExtra, setAdExtra] = useState<{ key: string; rows: LeadContact[] }>({ key: '', rows: [] })
+  // Older than the 500 (2026-12-15): what a search found, and what "Load older chats" brought; the list's own row wins.
+  const [older, setOlder] = useState<LeadContact[]>([])
+  const [noOlder, setNoOlder] = useState(false)
+  const [loadingOlder, startOlder] = useTransition()
+  const olderFrom = useRef<string | null>(null)
+  const keepOlder = useCallback((rows: LeadContact[]) => setOlder(o => {
+    const got = new Set(rows.map(c => c.id))
+    return [...rows, ...o.filter(c => !got.has(c.id))]
+  }), [])
+  useEffect(() => {
+    const words = query.trim()
+    if (words.length < 2) return
+    let live = true
+    const t = setTimeout(() => { void readMoreChats(words, null).then(r => { if (live && r.ok && r.data.length) keepOlder(r.data) }) }, 300)
+    return () => { live = false; clearTimeout(t) }
+  }, [query, keepOlder])
+  const contacts = useMemo(() => {
+    const extra = [...(adExtra.key === adGroup ? adExtra.rows : []), ...older]
+    if (!extra.length) return listed
+    const have = new Set(listed.map(c => c.id))
+    return [...listed, ...extra.filter(c => !have.has(c.id) && !!have.add(c.id))].sort((a, b) => (b.lastAt > a.lastAt ? 1 : b.lastAt < a.lastAt ? -1 : 0))
+  }, [listed, adExtra, adGroup, older])
+  useEffect(() => {
+    if (adGroup === 'all' || adGroup === 'organic') return
+    const ids = adGroup.startsWith('a:') ? [adGroup.slice(2)] : [...new Set(listed.filter(c => adGroupOf(c).key === adGroup).map(c => c.adId ?? ''))]
+    let live = true
+    void readAdChats(ids).then(r => { if (live && r.ok) setAdExtra({ key: adGroup, rows: r.data }) })
+    return () => { live = false }
+    // listed is left out on purpose: the 15-second refresh must not ask again; a new chat of the ad comes in the 500.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adGroup])
   const [adOpen, setAdOpen] = useState(false)
   const [replier, setReplier] = useState<Replier | 'all'>('all')
   const [replierOpen, setReplierOpen] = useState(false)
@@ -145,6 +188,15 @@ export default function InboxView({
   const labelsOf = (c: LeadContact) => threads[c.id]?.contact.labels ?? c.labels ?? []
   const inScope = (c: LeadContact) => !va || previewSees(va, threads[c.id]?.contact.outletId ?? c.outletId)
   const outletOf = (c: LeadContact) => threads[c.id]?.contact.outletId ?? c.outletId
+  const loadOlder = () => startOlder(async () => {
+    // From the oldest chat reached without a gap: the list's last, or the last one loaded under it.
+    const from = olderFrom.current && olderFrom.current < (listed.at(-1)?.lastAt ?? '') ? olderFrom.current : listed.at(-1)?.lastAt
+    if (!from) return
+    const r = await readMoreChats('', from)
+    if (!r.ok) { setError(r.reason); return }
+    if (r.data.length) { keepOlder(r.data); olderFrom.current = r.data.at(-1)!.lastAt }
+    if (r.data.length < 200) setNoOlder(true)
+  })
   // Every filter but `skip` — each menu counts the chats its own pick would show (2026-12-07).
   const passes = (c: LeadContact, skip?: 'branch' | 'ad' | 'replier') => {
     if (!inScope(c)) return false
@@ -187,11 +239,12 @@ export default function InboxView({
       if (!r.ok) setError(r.reason)
       else if (r.data) {
         setThreads(t => ({ ...t, [id]: r.data! }))
+        if (keepUnread) return
         setReadAt(m => ({ ...m, [id]: r.data!.contact.lastAt }))
         setMarks(m => { if (!m.has(id)) return m; const n = new Set(m); n.delete(id); return n })
       }
     })
-  }, [])
+  }, [keepUnread])
   const pick = (id: string) => {
     setSelected(id)
     setError(null)
@@ -224,7 +277,9 @@ export default function InboxView({
       if (channel) void db.removeChannel(channel)
     }
   }, [router])
-  const lastAt = contacts.find(c => c.id === selected)?.lastAt
+  // On WhatsApp also what the customer did without writing: read it, received it, reacted; or a message Meta refused later.
+  const open = contacts.find(c => c.id === selected)
+  const lastAt = open && (open.channel === 'whatsapp' ? [open.lastAt, open.updatedAt, open.deliveredAt, open.readAt].join('|') : open.lastAt)
   const seen = useRef(lastAt)
   useEffect(() => {
     if (selected && lastAt && seen.current !== lastAt) load(selected)
@@ -232,6 +287,12 @@ export default function InboxView({
   }, [lastAt, selected, load])
 
   const thread = selected ? threads[selected] ?? null : null
+  // A WhatsApp photo just in is still being copied here: the chat is read again until it is, for two minutes.
+  useEffect(() => {
+    if (!thread?.messages.some(m => m.mediaPending && Date.now() - Date.parse(m.at) < 120_000)) return
+    const t = setTimeout(() => load(thread.contact.id), 4000)
+    return () => clearTimeout(t)
+  }, [thread, load])
   // Mark as unread, to answer later: the chat closes (an open chat would read as seen again) and waits with a badge.
   const markLater = (id: string) => {
     startLoading(async () => {
@@ -377,7 +438,7 @@ export default function InboxView({
             <div className={s.empty}>{contacts.length === 0 ? 'No conversations yet' : 'Nothing here'}</div>
           ) : shown.map(c => {
             const st = stateOf(c)
-            const unread = c.id === selected ? 0 : unreadOf(c)
+            const unread = c.id === selected && !keepUnread ? 0 : unreadOf(c)
             const status = rowStatus(c, st)
             const tags = [...labelsOf(c).map(l => l.name), ...(c.isTest ? ['Test'] : [])]
             return (
@@ -402,6 +463,9 @@ export default function InboxView({
               </button>
             )
           })}
+          {listed.length >= LIST_MAX && !noOlder && !q ? (
+            <button type="button" className={s.older} disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Loading…' : 'Load older chats'}</button>
+          ) : null}
         </div>
       </section>
 
@@ -504,9 +568,17 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     requestAnimationFrame(() => { box?.focus(); box?.setSelectionRange(r.caret, r.caret) })
   }
   // "/word" at the end of the reply box: the Data Center's shortcuts it may mean.
-  const qm = useMemo(() => quickMatches(text, quick, contact.brandId), [text, quick, contact.brandId])
+  // General info's shortcuts are offered beside them, with their pictures (2026-12-14).
+  const infoList = useMemo(() => (info ? infoEntries(info, contact.brandId, today) : []), [info, contact.brandId, today])
+  const shortcuts = useMemo(() => [...quick, ...infoShortcuts(infoList)], [quick, infoList])
+  const qm = useMemo(() => quickMatches(text, shortcuts, contact.brandId), [text, shortcuts, contact.brandId])
+  /** Pictures of a General info card waiting to go after the words. */
+  const [attached, setAttached] = useState<StepFile[]>([])
+  const attach = (files: StepFile[]) => setAttached(a => [...a, ...files.filter(f => !a.some(x => x.path === f.path))].slice(0, FILES_MAX))
   const putQuick = (r: QuickReply) => {
     if (!qm) return
+    const card = infoList.find(e => r.id === `info:${e.card.id}`)
+    if (card) { setText(t => insertQuick(t, qm.typed, card.message).slice(0, 2000)); attach(card.files); return }
     setText(t => insertQuick(t, qm.typed, r.body))
     void quickReplyUsed(r.id)
   }
@@ -531,10 +603,12 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const ordered = useMemo(() => inMessengerOrder(thread?.messages ?? []), [thread])
   const runs = useMemo(() => runsOf(ordered, iso => dayLabel(iso)), [ordered])
   const count = thread?.messages.length ?? 0
+  // The customer's last message, for the 7-day reply window under the head.
+  const lastInAt = useMemo(() => (thread?.messages ?? []).reduce<string | null>((a, m) => (m.direction === 'in' && (!a || m.at > a) ? m.at : a), null), [thread])
   const photoPick = useRef<HTMLInputElement>(null)
   const filePick = useRef<HTMLInputElement>(null)
   const [links, setLinks] = useState<Record<string, string>>({})
-  const paths = useMemo(() => (thread?.messages ?? []).map(m => m.mediaPath).filter((x): x is string => !!x), [thread])
+  const paths = useMemo(() => [...(thread?.messages ?? []).map(m => m.mediaPath).filter((x): x is string => !!x), ...attached.map(f => f.path)], [thread, attached])
   useEffect(() => {
     const missing = paths.filter(x => !links[x])
     if (!missing.length) return
@@ -554,23 +628,39 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
   const blockedAt = (thread?.contact ?? contact).blockedAt ?? null
   const botOn = now.kind !== 'cs'
   const state = inboxState({ ...contact, unread: 0 })
+  const isWa = contact.channel === 'whatsapp'
+  // WhatsApp past 24 hours: only an approved template goes (a test chat is only recorded, so it is never shut).
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => { if (!isWa) return; const t = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(t) }, [isWa])
+  const waShut = isWa && !contact.isTest && !!thread && (replyWindowOf(lastInAt, clock, 1)?.tone ?? 'shut') === 'shut'
+  const [tplOpen, setTplOpen] = useState(false)
   const ad = adLabel(contact)
   const manager = adsManagerLink(contact.adAccount ?? '', contact.adId ?? '')
   const first = (contact.name || '').trim().split(/\s+/)[0] || 'the customer'
 
   const send = () => {
     const body = text.trim()
-    if (!body || sending) return
+    if ((!body && !attached.length) || sending) return
     setError(null)
     startSending(async () => {
-      const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id) : await replyToLead(contact.id, body)
-      if (!r.ok) { setError(r.reason); return }
-      if (used) void setDraftOutcome(used.id, outcomeOf(used.reply, body), body)
-      setUsed(null)
-      setReplyingTo(null)
-      setText('')
+      if (body) {
+        const r = replyingTo ? await replyToMessage(contact.id, body, replyingTo.id) : await replyToLead(contact.id, body)
+        if (!r.ok) { setError(r.reason); return }
+        if (used) void setDraftOutcome(used.id, outcomeOf(used.reply, body), body)
+        setUsed(null)
+        setReplyingTo(null)
+        setText('')
+        // Its pictures stay over the box: Messenger would refuse them for the same reason.
+        if (r.data.notSent) { onSent(); setError('Saved but not sent: ' + r.data.notSent); return }
+      }
+      // The words first, then each picture, as a saved reply sends them; one that fails stays to be sent again.
+      for (const f of attached) {
+        const r = await forwardMessage(contact.id, { body: '', mediaPath: f.path, mediaMime: f.mime, mediaUrl: null })
+        if (!r.ok) { onSent(); setError(r.reason); return }
+        setAttached(a => a.filter(x => x.path !== f.path))
+        if (r.data.notSent) { onSent(); setError('Saved but not sent: ' + r.data.notSent); return }
+      }
       onSent()
-      if (r.data.notSent) setError('Saved but not sent: ' + r.data.notSent)
     })
   }
   // A still photo opens the editor first; anything else goes as picked.
@@ -580,23 +670,45 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
     if (editable(file)) setEditing(file)
     else sendFile(file)
   }
-  const sendFile = (file: File | undefined) => {
-    if (!file || sending) return
+  const sendFile = (picked: File | undefined, note = false) => {
+    if (!picked || sending) return
     setError(null)
-    if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
-    const caption = text.trim()
+    if (!isWa && picked.size > FILE_LIMIT) { setError(TOO_BIG); return }
+    const caption = note ? '' : text.trim()
     startSending(async () => {
+      // As the CRM: made into what WhatsApp shows in place before it goes.
+      const fit = isWa ? await fitForWhatsApp(picked) : { ok: true as const, file: picked }
+      if (!fit.ok) { setError(fit.error); return }
+      const file = fit.file
+      if (file.size > FILE_LIMIT) { setError(TOO_BIG); return }
       const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'file'
       const path = `chat/${contact.id}/${crypto.randomUUID()}-${name}`
       const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
       if (up.error) { setError('The file could not be uploaded — 25 MB at most.'); return }
       const r = await sendLeadMedia(contact.id, path, file.type || 'application/octet-stream', caption)
       if (!r.ok) { setError(r.reason); return }
-      setText('')
+      if (!note) setText('')
       setEditing(null)
       onSent()
       if (r.data.notSent) setError('Saved but not sent: ' + r.data.notSent)
     })
+  }
+  // A voice note, as the CRM's: the mic starts it, then Cancel or Send (WhatsApp).
+  const [rec, setRec] = useState<number | null>(null)
+  const [recNow, setRecNow] = useState(0)
+  useEffect(() => { if (rec === null) return; const t = window.setInterval(() => setRecNow(Date.now()), 500); return () => { window.clearInterval(t); cancelVoice() } }, [rec])
+  const record = async () => {
+    setError(null)
+    const why = await startVoice()
+    if (why) { setError(why); return }
+    setRecNow(Date.now())
+    setRec(Date.now())
+  }
+  const endRecord = async (go: boolean) => {
+    const file = go ? await stopVoice() : null
+    if (!go) cancelVoice()
+    setRec(null)
+    if (file) sendFile(file, true)
   }
   const askDraft = () => {
     setError(null)
@@ -627,7 +739,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           <span className={s.whoName}>{contact.name || '—'}</span>
           <span className={s.whoSub}>{chatSub(brand?.name ?? '', CHANNEL_LABEL[contact.channel], ad, dayLabel(contact.createdAt))}</span>
         </div>
-        <RuleChip contact={thread?.contact ?? contact} />
+        {isWa ? null : <RuleChip contact={thread?.contact ?? contact} />}
         <Assignee contact={thread?.contact ?? contact} canManage={canManage} onChanged={onSent} />
         <div className={s.anchor}>
           <button type="button" className={s.more} title="More" aria-label="More" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
@@ -640,7 +752,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                 <button type="button" role="menuitem" className={s.moreItem} onClick={() => { setMenuOpen(false); onMarkUnread() }}>
                   <LeadIcon name="mail" size={16} className={s.moreIcon} />Mark as unread
                 </button>
-                {canReply ? (
+                {canReply && !isWa ? (
                   <button type="button" role="menuitem" className={s.moreItem} title="The customer's next message runs the reply rules again, as a first message does. Nothing is sent now."
                     onClick={() => {
                       setMenuOpen(false)
@@ -686,6 +798,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
         </div>
       </div>
+      <ReplyWindow lastInAt={lastInAt} whatsapp={isWa} />
 
       <div className={s.messages} ref={scroller} data-runs="">
         <div style={{ flex: 1 }} />
@@ -742,13 +855,14 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
                   ) : null}
                 </div>
                 {m.reaction ? <span className={s.reaction} title="The Page's reaction">{m.reaction}</span> : null}
+                {m.theirReaction ? <span className={s.reaction} title="The customer's reaction">{m.theirReaction}</span> : null}
                 {/* Its buttons as the customer sees them: one button each (2026-11-02 — the user: "button能弄成按钮式的吗？"). */}
                 {m.buttons?.length ? <div className={s.buttons}>{m.buttons.map(b => <span key={b} className={s.buttonPill}>{b}</span>)}</div> : null}
                 {m.phoneFound ? <span className={s.found}>Phone found · {formatPhone(m.phoneFound)}</span> : null}
                 {run.last || (out && m.delivery !== 'sent') ? (
                   <span className={s.time}>
                     {timeOf(m.at)}
-                    {out && m.delivery !== 'sent' ? <span className={s.timeWarn}>· {m.delivery === 'recorded' ? 'recorded' : 'not sent'}</span> : null}
+                    {out && m.delivery !== 'sent' ? <span className={s.timeWarn} title={m.error ?? undefined}>· {m.delivery === 'recorded' ? 'recorded' : 'not sent'}</span> : null}
                     <Ticks r={receiptOf(m, thread?.contact ?? contact)} />
                   </span>
                 ) : null}
@@ -798,6 +912,27 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
           ) : null}
           {blockedAt ? <span className={s.composeNote}>Blocked{(thread?.contact ?? contact).blockedBy ? ` by ${(thread?.contact ?? contact).blockedBy}` : ''} — no template or AI answers this chat.</span> : null}
           {used ? <span className={s.composeNote}>From an AI draft — check it before sending.</span> : null}
+          {attached.length ? (
+            <div className={s.attached}>
+              {attached.map(f => (
+                <span key={f.path} className={s.attachedPic} title={f.name}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+                  {links[f.path] ? <img src={links[f.path]} alt={f.name} /> : <LeadIcon name="image" size={18} />}
+                  <button type="button" className={s.attachedX} disabled={sending} title="Remove" aria-label={`Remove ${f.name}`} onClick={() => setAttached(a => a.filter(x => x.path !== f.path))}><LeadIcon name="x" size={11} /></button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {waShut ? (
+            <button type="button" className={s.waTpl} onClick={() => setTplOpen(true)}><LeadIcon name="send" size={16} />Send a template</button>
+          ) : rec !== null ? (
+            <div className={s.composer} role="group" aria-label="Recording a voice note">
+              <LeadIcon name="mic" size={18} />
+              <span className={s.recTime}>{recTime(rec, recNow)}</span>
+              <button type="button" className={s.textBtn} onClick={() => void endRecord(false)}>Cancel</button>
+              <button type="button" className={s.send} title="Send the voice note" aria-label="Send the voice note" onClick={() => void endRecord(true)}><LeadIcon name="arrow-up" size={18} /></button>
+            </div>
+          ) : (
           <div className={s.composer}>
             <Popover open={!!(qm && qm.matches.length)} onClose={() => setText(t => t + ' ')} className={`${s.popUp} ${s.quickMenu}`} label="Shortcuts">
               {(qm?.matches ?? []).slice(0, 6).map(r => (
@@ -810,6 +945,7 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               <button type="button" className={s.tool} title="File" aria-label="File" disabled={sending} onClick={() => filePick.current?.click()}><LeadIcon name="paperclip" size={18} /></button>
               <button type="button" className={s.tool} title="Photo or video" aria-label="Photo or video" disabled={sending} onClick={() => photoPick.current?.click()}><LeadIcon name="image" size={18} /></button>
               <button type="button" className={s.tool} title="Emoji" aria-label="Emoji" disabled={sending} aria-expanded={emojiOpen} onClick={() => setEmojiOpen(o => !o)}><LeadIcon name="smile" size={18} /></button>
+              {isWa ? <button type="button" className={s.tool} title="Voice note" aria-label="Voice note" disabled={sending} onClick={() => void record()}><LeadIcon name="mic" size={18} /></button> : null}
               <input ref={photoPick} type="file" accept="image/*,video/*" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
               <input ref={filePick} type="file" hidden onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
             </div>
@@ -823,14 +959,24 @@ function Chat({ contact, thread, brand, csName, canReply, canManage, canEdit, ai
               }} />
             <button type="button" className={s.infoBtn} title="General info" aria-label="General info" disabled={!info} aria-expanded={infoOpen} onClick={() => setInfoOpen(o => !o)}><LeadIcon name="book-open" size={18} /></button>
             <InfoMenu open={infoOpen} info={info} brandId={contact.brandId} today={today} onClose={() => setInfoOpen(false)}
-              onInsert={(v, whole) => setText(t => (whole ? (t ? t.replace(/\s*$/, '') + '\n\n' : '') + v : t + (t && !/\s$/.test(t) ? ' ' : '') + v))} />
+              onInsert={(v, files) => {
+                if (v) setText(t => ((files ? (t.trim() ? t.replace(/\s*$/, '') + '\n\n' : '') : t + (t && !/\s$/.test(t) ? ' ' : '')) + v).slice(0, 2000))
+                if (files) attach(files)
+                // Back into the reply box, at its end, so Enter sends (2026-12-11 — the user: "点了之后无法发送").
+                window.requestAnimationFrame(() => { const el = replyBox.current; if (!el) return; el.focus(); el.setSelectionRange(el.value.length, el.value.length) })
+              }} />
             {!draft ? (
               <button type="button" className={s.aiPill} onClick={askDraft} disabled={drafting || !aiOn || !aiConnected} title={aiTitle}>
                 <LeadIcon name="sparkles" size={14} />{drafting ? 'Drafting…' : 'AI draft'}
               </button>
             ) : null}
-            <button type="button" className={s.send} title="Send" aria-label="Send" onClick={send} disabled={sending || !text.trim()}><LeadIcon name="arrow-up" size={18} /></button>
+            <button type="button" className={s.send} title="Send" aria-label="Send" onClick={send} disabled={sending || (!text.trim() && !attached.length)}><LeadIcon name="arrow-up" size={18} /></button>
           </div>
+          )}
+          {tplOpen ? (
+            <WhatsAppTemplates contactId={contact.id} firstName={first === 'the customer' ? '' : first} onClose={() => setTplOpen(false)}
+              onSent={notSent => { setTplOpen(false); onSent(); setError(notSent ? 'Saved but not sent: ' + notSent : null) }} />
+          ) : null}
         </div>
       ) : null}
     </>
@@ -905,7 +1051,7 @@ function Assignee({ contact, canManage, onChanged }: { contact: LeadContact; can
       <button type="button" className={s.assignee} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={busy} title="Give this chat to a CS">{body}</button>
       <Popover open={open} onClose={() => setOpen(false)} style={{ top: 38, right: 0 }} label="Give this chat to">
         {agents === null && !error ? <div className={s.moreHead}>Loading…</div> : null}
-        <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>
+        {contact.channel === 'whatsapp' ? null : <MenuItem selected={!!contact.aiOn} disabled={busy || !!contact.aiOn} onSelect={toAi}>✦ AI Agent</MenuItem>}
         {(agents ?? []).map(a => (
           <MenuItem key={a.id} selected={!contact.aiOn && contact.assignedTo === a.id} disabled={busy} onSelect={() => give(a.id)}>{a.name}</MenuItem>
         ))}
@@ -987,40 +1133,141 @@ function EmojiMenu({ open, onClose, onPick }: { open: boolean; onClose: () => vo
   )
 }
 
-/** The composer's General info (the book): a card's head inserts it whole, a line inserts its value. */
+/** The composer's General info (the book): a card inserts its message and pictures; a card still in rows, one row alone too. */
 function InfoMenu({ open, info, brandId, today, onClose, onInsert }: {
   open: boolean
   info: LeadInfo | null
   brandId: string
   today: string
   onClose: () => void
-  onInsert: (value: string, whole: boolean) => void
+  /** `files` given: the whole card (none for one row). */
+  onInsert: (value: string, files?: StepFile[]) => void
 }) {
+  // Messenger's saved replies (2026-12-11 — the user: "general info 能不能像样？"): a search, a category, one row a card —
+  // the row inserts the whole card; ⋯ opens its lines, each inserted alone.
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('')
+  const [lines, setLines] = useState<string | null>(null)
   const entries = info ? infoEntries(info, brandId, today) : []
+  const cats = [...new Map(entries.filter(e => e.cat).map(e => [e.cat!.id, e.cat!])).values()]
+  const needle = q.trim().toLowerCase()
+  const shown = entries.filter(e => (!cat || e.card.catId === cat)
+    && (!needle || [e.card.name, e.card.code, e.message].some(x => (x || '').toLowerCase().includes(needle))))
+  // Each card's first picture, as Messenger's list shows it.
+  const [pics, setPics] = useState<Record<string, string>>({})
+  const wanted = open ? entries.map(e => e.files.find(f => f.mime.startsWith('image/'))?.path).filter((p): p is string => !!p && !pics[p]).join('|') : ''
+  useEffect(() => {
+    if (!wanted) return
+    let live = true
+    void leadMediaLinks(wanted.split('|')).then(r => { if (live && r.ok) setPics(x => ({ ...x, ...r.data })) })
+    return () => { live = false }
+  }, [wanted])
+  const picOf = (e: (typeof entries)[number]) => pics[e.files.find(f => f.mime.startsWith('image/'))?.path ?? '']
   return (
-    <Popover open={open && !!info} onClose={onClose} className={`${s.popUp} ${s.infoPanel}`} style={{ left: 'auto', right: 0 }} label="General info">
-      <div className={s.infoHead}>
-        <span className={s.infoTitle}>General info</span>
-        <span className={s.infoHint}>Insert a card, or one line</span>
-        <a className={s.link} href="/leads/info">Edit in General info ↗</a>
+    <Popover open={open && !!info} onClose={onClose} className={`${s.popUp} ${s.giPanel}`} style={{ left: 'auto', right: 0 }} label="General info">
+      <div className={s.giHead}>
+        <span className={s.giTitle}>General info</span>
+        <a className={s.giAdd} href="/leads/info">+ Add</a>
       </div>
-      <div className={s.infoGrid}>
-        {entries.length === 0 ? <div className={s.empty}>Nothing in use</div> : entries.map(e => (
-          <div key={e.card.id} className={s.infoCard}>
-            <button type="button" className={s.infoCardHead} title="Insert the whole card"
-              onClick={() => { onInsert(e.card.name + '\n' + e.fields.map(f => `${f.label}: ${f.value}`).join('\n'), true); onClose() }}>
-              <span>{e.card.name || e.card.code}</span>
-              <span className={s.infoInsert}><LeadIcon name="plus" size={12} />Insert</span>
-            </button>
-            {e.fields.map(f => (
-              <button key={f.token} type="button" className={s.infoLine} title="Insert this line" onClick={() => { onInsert(f.value, false); onClose() }}>
-                <span className={s.infoLabel}>{f.label}</span>
-                <span className={s.infoValue}>{f.value}</span>
+      <div className={s.giTools}>
+        <label className={s.giSearch}>
+          <LeadIcon name="search" size={15} />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search General info" />
+        </label>
+        {cats.length > 1 ? (
+          <select className={s.giCat} value={cat} onChange={e => setCat(e.target.value)} aria-label="Category">
+            <option value="">All</option>
+            {cats.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        ) : null}
+      </div>
+      <div className={s.giList}>
+        {shown.length === 0 ? <div className={s.giEmpty}>{entries.length ? 'Nothing matches' : 'Nothing in use'}</div> : shown.map(e => (
+          <div key={e.card.id}>
+            <div className={s.giRow}>
+              <button type="button" className={s.giMain} title="Insert" onClick={() => { onInsert(e.message, e.files); onClose() }}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+                <span className={s.giIcon}>{picOf(e) ? <img src={picOf(e)} alt="" /> : <LeadIcon name={giIcon(e.cat?.icon)} size={18} />}</span>
+                <span className={s.giText}>
+                  <span className={s.giName}>{e.card.name || e.card.code}</span>
+                  <span className={s.giBody}><RichText flat text={e.message} /></span>
+                </span>
               </button>
-            ))}
+              {e.fields.length > 1 ? (
+                <button type="button" className={s.giMore} title="Insert one line" aria-label="Insert one line" aria-expanded={lines === e.card.id}
+                  onClick={() => setLines(l => (l === e.card.id ? null : e.card.id))}><LeadIcon name="ellipsis" size={16} /></button>
+              ) : null}
+            </div>
+            {lines === e.card.id ? (
+              <div className={s.giLines}>
+                {e.fields.map((f, i) => (
+                  <button key={i} type="button" className={s.giLine} title="Insert this line" onClick={() => { onInsert(f.value); onClose() }}>
+                    <span className={s.giLineLabel}>{f.label}</span>
+                    <span className={s.giLineValue}><RichText flat text={f.value} /></span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         ))}
       </div>
     </Popover>
+  )
+}
+
+const GI_ICONS = new Set(['folder', 'store', 'tag', 'credit-card', 'truck', 'gift', 'calendar', 'map-pin', 'phone', 'shield-check', 'star', 'sofa', 'bed-double', 'percent', 'clock', 'info'])
+const GI_ALIAS: Record<string, string> = { mapPin: 'map-pin', creditCard: 'credit-card', shieldCheck: 'shield-check' }
+function giIcon(n: string | undefined): LeadIconName {
+  const k = n ? (GI_ALIAS[n] ?? n) : ''
+  return (GI_ICONS.has(k) ? k : 'info') as LeadIconName
+}
+
+/**
+ * Messenger's 7-day reply window as a timeline under the chat's head (2026-12-11 — the user's reference picture: nodes on a
+ * line, the current one glowing; "颜色还是以我们的主色调为主"). A node a day from the customer's last message, the 24-hour one
+ * dashed (templates and the AI stop there); the glow is now, its pill the time left.
+ */
+function ReplyWindow({ lastInAt, whatsapp = false }: { lastInAt: string | null; whatsapp?: boolean }) {
+  const days = whatsapp ? 1 : REPLY_DAYS
+  // Messenger: a node a day. WhatsApp: its one day, a node every six hours.
+  const nodes = whatsapp ? 4 : REPLY_DAYS
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t) }, [])
+  const w = replyWindowOf(lastInAt, now, days)
+  // Keeps its height while the chat loads (2026-12-11 — the user: "点不同的聊天室，会有跳的感觉": the line came in after the
+  // messages and pushed them down).
+  if (!w || !lastInAt) return <div className={s.window} aria-hidden="true"><div className={s.wTrack} /></div>
+  const start = Date.parse(lastInAt)
+  const fmt = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleString('en-GB', { ...o, timeZone: 'Asia/Kuala_Lumpur' })
+  const until = fmt(w.endsAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+  return (
+    <div className={s.window} data-tone={w.tone} title={whatsapp ? "WhatsApp lets you reply for 24 hours after the customer's last message; after that, only an approved template." : `Messenger lets you reply for ${REPLY_DAYS} days after the customer's last message; templates and the AI only for the first 24 hours.`}>
+      <div className={s.wTrack} aria-label={`Reply window: ${w.left}`}>
+        <span className={s.wLine} />
+        <span className={s.wFill} style={{ width: `${w.pct}%` }} />
+        {Array.from({ length: nodes + 1 }, (_, i) => {
+          const at = (i / nodes) * 100
+          const past = at <= w.pct ? '' : undefined
+          return (
+            <span key={i}>
+              <span className={s.wNode} style={{ left: `${at}%` }} data-past={past} data-auto={!whatsapp && i === 1 ? '' : undefined} />
+              <span className={s.wDate} style={{ left: `${at}%` }} data-past={past}>
+                {i === 0 ? 'Last msg' : whatsapp ? `${i * 6}h` : i === 1 ? '24h · auto off' : fmt(start + i * 864e5, { day: 'numeric', month: 'short' })}
+              </span>
+            </span>
+          )
+        })}
+        {w.tone !== 'shut' ? (
+          <>
+            <span className={s.wNow} style={{ left: `${w.pct}%` }} />
+            <span className={s.wPill} style={{ left: `${Math.min(94, Math.max(6, w.pct))}%` }}>{w.left}</span>
+          </>
+        ) : null}
+      </div>
+      <div className={s.wSide}>
+        {w.tone === 'shut' ? <span className={s.wUntil}>{whatsapp ? 'Closed — send a template' : 'Closed — the customer must write first'}</span> : <span className={s.wUntil}>Reply by {until}</span>}
+        {w.tone !== 'shut' && !whatsapp ? <span className={s.wAuto}>{w.autoOpen ? 'Auto replies on' : 'Person only'}</span> : null}
+      </div>
+    </div>
   )
 }

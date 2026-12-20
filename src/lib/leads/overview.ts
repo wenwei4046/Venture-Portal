@@ -11,7 +11,7 @@ export interface OverviewData {
   sales: Array<{ outletId: string; source: VisitSource; orders: number; amount: number }>
   spend: Array<{ outletId: string | null; funnel: number; branding: number }>
   /** Lead View · Manage's only (empty for an Outlet staff): each account's outlet, and the range's days read. */
-  accounts: Array<{ accountId: string; name: string; outletId: string | null; fetchedAt: string | null; days?: number }>
+  accounts: Array<{ accountId: string; name: string; outletId: string | null; fetchedAt: string | null; days?: number; hidden?: boolean }>
 }
 
 /**
@@ -135,5 +135,6 @@ export function spendStale(accounts: OverviewData['accounts'], from: string, to:
   if (accounts.length === 0) return true
   const want = daysIn(from, to)
   const recent = Date.parse(`${to}T00:00:00Z`) >= Date.parse(`${today}T00:00:00Z`) - 2 * 864e5
-  return accounts.some(a => (a.days ?? 0) < want || !a.fetchedAt || (recent && now - Date.parse(a.fetchedAt) > 3600e3))
+  // A hidden account's spend is not kept (mig 20261210100000), so its days never fill — it never makes the range stale.
+  return accounts.filter(a => !a.hidden).some(a => (a.days ?? 0) < want || !a.fetchedAt || (recent && now - Date.parse(a.fetchedAt) > 3600e3))
 }

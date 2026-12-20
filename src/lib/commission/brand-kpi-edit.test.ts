@@ -29,11 +29,11 @@ const FABRIC_ID = '11111111-1111-4111-8111-111111111111'
 const LATEX_ID = '22222222-2222-4222-8222-222222222222'
 const PILLOW_ID = '33333333-3333-4333-8333-333333333333'
 const FABRIC: BrandKpiListed = {
-  id: FABRIC_ID, source: 'option', pool: 'sofa_specials', value: 'Sofa Full Fabric', erpId: null, name: 'Upgrade fabric', amount: 50, tiers: [],
+  id: FABRIC_ID, source: 'option', pool: 'sofa_specials', value: 'Sofa Full Fabric', erpId: null, name: 'Upgrade fabric', amount: 50, tiers: [], off: null, cornerOff: null,
 }
 const LATEX: BrandKpiListed = {
   id: LATEX_ID, source: 'option', pool: 'sofa_specials', value: 'Latex Seat', erpId: null, name: 'Upgrade latex seat', amount: 50,
-  tiers: [{ minQty: 5, amount: 70 }, { minQty: 10, amount: 100 }],
+  tiers: [{ minQty: 5, amount: 70 }, { minQty: 10, amount: 100 }], off: null, cornerOff: null,
 }
 const LISTED = [FABRIC, LATEX]
 const draft = (over: Partial<BrandKpiDraft> = {}): BrandKpiDraft => ({ ...EMPTY_BRAND_KPI_DRAFT, ...over })
@@ -55,7 +55,7 @@ describe("a brand's KPI items as Rules lists them", () => {
     expect(toBrandKpiListed({
       id: PILLOW_ID, source: 'sku', product_code: ' SQUARE PILLOW-M ', erp_product_id: '4711', option_pool: null, option_value: null,
       product_name: 'Square pillow (M)', kpi_amount: 10,
-    })).toEqual({ id: PILLOW_ID, source: 'sku', pool: null, value: 'SQUARE PILLOW-M', erpId: '4711', name: 'Square pillow (M)', amount: 10, tiers: [] })
+    })).toEqual({ id: PILLOW_ID, source: 'sku', pool: null, value: 'SQUARE PILLOW-M', erpId: '4711', name: 'Square pillow (M)', amount: 10, tiers: [], off: null, cornerOff: null })
     expect(toBrandKpiListed({ id: LATEX_ID, source: 'option', option_pool: 'models', option_value: 'Boaat', product_name: null, kpi_amount: 40 }))
       .toMatchObject({ source: 'option', pool: 'models', value: 'Boaat', erpId: null })
     expect(toBrandKpiListed({ id: LATEX_ID, source: 'option', option_pool: 'compartments', option_value: 'CNR', product_name: null, kpi_amount: 30 }))
@@ -137,11 +137,11 @@ describe('the picker — what it offers and what it adds', () => {
   it('adds a pick as the list keys it, with the bonus typed for it, no name of its own and no tiers', () => {
     expect(pickBrandItem({ source: 'sku', code: ' SQUARE PILLOW-M ', erpId: '4711', label: ' Square pillow (M) ' }, '10')).toEqual({
       key: 'new:sku:SQUARE PILLOW-M', source: 'sku', pool: null, value: 'SQUARE PILLOW-M', erpId: '4711', label: 'Square pillow (M)',
-      name: '', amount: '10', tiers: [],
+      name: '', amount: '10', tiers: [], off: '', cornerOff: '',
     })
     expect(pickBrandItem({ source: 'option', pool: 'compartments', value: 'CNR' })).toEqual({
       key: 'new:option:compartments:cnr', source: 'option', pool: 'compartments', value: 'CNR', erpId: null, label: null,
-      name: '', amount: '', tiers: [],
+      name: '', amount: '', tiers: [], off: '', cornerOff: '',
     })
   })
 })
@@ -286,5 +286,24 @@ describe("the brand's catalogue — what the picker lists", () => {
       { compartment: 'CNR', models: 2 },
       { compartment: '1A', models: 1 },
     ])
+  })
+
+  it('a fabric series sends what comes off a sofa, only what changed; nothing else may (2026-12-15)', () => {
+    const HOMELY = toBrandKpiListed({
+      id: LATEX_ID, source: 'option', option_pool: 'sofa_fabric_series', option_value: 'HOMELY', product_name: null, kpi_amount: 50,
+      cost_amount: '250.00', corner_cost_amount: '500.00',
+    })
+    expect([HOMELY.off, HOMELY.cornerOff]).toEqual([250, 500])
+    const plan = (over: Partial<BrandKpiDraft>) => validateKpiItems(brandKpiEditOf(BRAND, [HOMELY], draft(over)))
+    expect(brandKpiChanges([HOMELY], draft({ offs: new Map([[LATEX_ID, '250']]) }))).toBe(0)
+    expect(plan({ offs: new Map([[LATEX_ID, '300']]) }).changes).toEqual([{ id: LATEX_ID, cost_amount: 300 }])
+    // Emptied: none any more.
+    expect(plan({ cornerOffs: new Map([[LATEX_ID, '']]) }).changes).toEqual([{ id: LATEX_ID, corner_cost_amount: 0 }])
+    expect(() => plan({ offs: new Map([[LATEX_ID, '-1']]) })).toThrow(/cannot be negative/)
+    const weave = { ...pickBrandItem({ source: 'option', pool: 'sofa_fabric_series', value: 'WEAVE' }, '50'), off: '125', cornerOff: '250' }
+    expect(plan({ added: [weave] }).adds).toEqual([{
+      source: 'option', option_pool: 'sofa_fabric_series', option_value: 'WEAVE', kpi_amount: 50, brand_id: BRAND, cost_amount: 125, corner_cost_amount: 250,
+    }])
+    expect(() => plan({ added: [{ ...weave, pool: 'sofa_specials' }] })).toThrow(/fabric series says what comes off/)
   })
 })

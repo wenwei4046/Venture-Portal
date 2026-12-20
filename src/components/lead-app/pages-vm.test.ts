@@ -58,7 +58,7 @@ describe("Profile › Lead View's pages", () => {
     const kj = s[0].cards[0]
     expect(kj.brands).toBe('2990s')
     expect(kj.fields.map(f => [f.label, f.href])).toEqual([
-      ['Address', null], ['Opening hours', null], ['Phone', 'tel:0378802990'], ['Google Maps', 'https://maps.app.goo.gl/kj2990'], ['Notes', null],
+      ['Address', null], ['Opening hours', null], ['Phone', 'tel:0378802990'], ['Google Maps', 'https://maps.app.goo.gl/kj2990'], ['', null],
     ])
     expect(s[1].cards[0].brands).toBe('All brands')
   })

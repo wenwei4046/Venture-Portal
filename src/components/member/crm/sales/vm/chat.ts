@@ -40,6 +40,7 @@ import { avatarTint } from "../../shared/palette";
 import { isFbBlocked } from "../../shared/fb-blocked";
 import { LABEL_ICON, labelSheetVM, labelSub, type ChatLabelSheet } from "../../shared/label-sheet";
 import { untoldText, untoldVisits } from "../../shared/visit-untold";
+import { ALL_GROUPS, groupChoices, inGroup, keptGroup } from "../../shared/template-groups";
 
 const RUST = "var(--crm-rust)", INK = "var(--crm-ink)", SUB = "rgb(128 107 96)", BD = "var(--crm-rule)";
 /** Own bubbles (rev 1010 §1.2; was var(--crm-tint-attention)). */
@@ -487,12 +488,16 @@ export function chatVM(ctx: SalesCtx) {
   const hits = slash ? qrs.filter(q => q.shortcut.toLowerCase().includes(sq)) : [];
   const cancelVisit = ui.cancelAsk ? data.visits.find(v => v.id === ui.cancelAsk) : undefined;
   const tpls = ui.templates;
+  // Categories (2026-12-11): All + each category these templates are in; the chip picked filters the list.
+  const tplChoices = tpls ? groupChoices(tpls) : [];
+  const tplGroup = keptGroup(tplChoices, ui.tplGroup);
+  const tplChips = tplChoices.length ? [ALL_GROUPS, ...tplChoices].map(g => ({ label: g === ALL_GROUPS ? "All" : g, on: g === tplGroup, pick: () => patch({ tplGroup: g }) })) : [];
   const tplList = c.channel === "messenger"
     ? [{ name: "Messenger has no templates", text: "After 7 days Messenger allows no message from the Page. Call the customer instead.", send: () => patch({ tpl: false }) }]
     : tpls == null ? [{ name: "Loading…", text: "Reading the templates you may send.", send: () => {} }]
       // rev 1011: the Principal or Director switches templates on in the Control panel (Profile › Cold lead templates).
       : !tpls.length ? [{ name: "No templates switched on", text: "Your Principal or Director switches approved templates on for salespeople. They show here once they do.", send: () => patch({ tpl: false }) }]
-        : tpls.map(t => {
+        : inGroup(tpls, tplGroup).map(t => {
           const params = Array.from({ length: t.params }, (_, i) => (i === 0 ? first : ""));
           return { name: t.label ?? t.name.replace(/_/g, " ").replace(/^\w/, x => x.toUpperCase()), text: t.text.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => params[Number(n) - 1] || "…"),
             // Shows at once, like every send (2026-10-13): the sheet closes and the template is in the chat while it goes.
@@ -638,7 +643,7 @@ export function chatVM(ctx: SalesCtx) {
     reactBar: ["👍", "❤️", "😂", "😮", "😢", "🙏"].map(e => ({ e, bg: muMsg?.myReaction === e ? "var(--crm-field)" : "transparent",
       pick: (ev: MouseEvent) => { ev.stopPropagation(); if (!mu) return; close(); void act.react(mu.msgId, muMsg?.myReaction === e ? "" : e); } })),
     menuItems,
-    tplOpen: ui.tpl, closeTpl: () => patch({ tpl: false }), tplList,
+    tplOpen: ui.tpl, closeTpl: () => patch({ tpl: false }), tplList, tplChips,
     openTpl,
     cancelAskOpen: !!cancelVisit, cancelAskNo: () => patch({ cancelAsk: null }),
     cancelAskText: cancelVisit ? `${roomOf(cancelVisit.showroomId)?.name ?? "Showroom"}, ${dayLabel(new Date(cancelVisit.start))}, ${timeLabel(new Date(cancelVisit.start))}.` : "",

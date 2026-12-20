@@ -1,6 +1,6 @@
 // Lead View (2026-10-16): the shapes the lead_* functions answer (mig 20261016300200) as the screens read them.
 
-export type LeadChannel = 'messenger' | 'instagram'
+export type LeadChannel = 'messenger' | 'instagram' | 'whatsapp'
 export type BrandTone = 'ink' | 'clay' | 'blue' | 'olive' | 'plum'
 export type PhoneState = 'none' | 'detected' | 'confirmed'
 export type Appt = 'unknown' | 'booked' | 'not_booked'
@@ -90,6 +90,8 @@ export interface LeadContact {
   assignedAt?: string | null
   /** The Inbox list only (mig 20261027160000): the customer's messages since the last one that went out to them. */
   unread?: number
+  /** The Inbox list only (mig 20261215120000): one of us opened it since the customer's last message. */
+  read?: boolean
   /** Meta's receipts (mig 20261027190000): every message out at or before them reached / was read by the customer. */
   deliveredAt?: string | null
   readAt?: string | null
@@ -142,10 +144,16 @@ export interface LeadMessage {
   mediaMime?: string | null
   /** A customer's photo / video / voice note / file: Meta's own address (it expires after a while). */
   mediaUrl?: string | null
+  /** WhatsApp's file still being copied here (mig 20261214200000). */
+  mediaPending?: boolean
+  /** Why it did not go, as Meta said it. */
+  error?: string | null
   /** Meta's id of this message, the id of the message it quotes, and the Page's emoji on it (mig 20261027220000). */
   mid?: string | null
   replyToMid?: string | null
   reaction?: string | null
+  /** The customer's emoji on it (WhatsApp, mig 20261214200000). */
+  theirReaction?: string | null
 }
 
 export interface LeadEvent {

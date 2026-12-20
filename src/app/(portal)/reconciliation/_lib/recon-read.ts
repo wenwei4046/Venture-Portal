@@ -1,6 +1,8 @@
 import dayjs from 'dayjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchAllRows } from '@/lib/paginate'
+import type { PermissionHolder } from '@/lib/permissions'
+import { bookLineWords, fetchReconParties, type BookEntryRef } from '@/lib/recon-party'
 import { windowStart } from '@/lib/recon-report'
 import type { ReviewBookLine, ReviewMatchGroup, ReviewStatementLine } from '../[sessionId]/_components/ReconReview'
 
@@ -20,7 +22,7 @@ export interface ReconBank {
   current_balance: number
   gl_account_code: string | null
   is_primary: boolean
-  /** The GL balance on its account code (the trial balance's); 0 without a code. */
+  /** The GL balance on its account code — the trial balance's months added up; 0 without a code. */
   gl: number
 }
 
@@ -38,9 +40,13 @@ export interface ReconSessionRow {
 }
 
 export async function readReconHub(supabase: SupabaseClient): Promise<{ banks: ReconBank[]; sessions: ReconSessionRow[] }> {
-  const [{ data: bankAccounts }, { data: glBalances }, { data: sessions }, { data: lineRows }] = await Promise.all([
+  const [{ data: bankAccounts }, glMonths, { data: sessions }, { data: lineRows }] = await Promise.all([
     supabase.from('bank_accounts').select('id, bank_name, account_number, current_balance, gl_account_code, is_primary').eq('status', 'active').order('is_primary', { ascending: false }),
-    supabase.from('trial_balance').select('account_code, balance'),
+    // One row a month for each account, and close to PostgREST's 1000-row cap
+    // by Dec 2026: read in pages, in an order no two rows share.
+    fetchAllRows<{ account_code: string; balance: number }>((lo, hi) =>
+      supabase.from('trial_balance').select('account_code, balance').order('account_code').order('period_month').range(lo, hi),
+    ),
     supabase.from('bank_recon_sessions').select('id, bank_account_id, period_month, source_filename, status, created_at').order('period_month', { ascending: false }),
     // Every statement line of every session (2026-10-08): each upload adds
     // a month's worth, and past PostgREST's 1000-row cap the counts below
@@ -52,7 +58,9 @@ export async function readReconHub(supabase: SupabaseClient): Promise<{ banks: R
     ),
   ])
 
-  const glMap = new Map(((glBalances ?? []) as Array<{ account_code: string; balance: number }>).map((g) => [g.account_code, Number(g.balance)]))
+  // The balance is every month added up, not the last month read.
+  const glMap = new Map<string, number>()
+  for (const g of glMonths) glMap.set(g.account_code, r2((glMap.get(g.account_code) ?? 0) + Number(g.balance)))
   const banks: ReconBank[] = ((bankAccounts ?? []) as Array<Omit<ReconBank, 'gl'>>).map((b) => ({
     ...b,
     current_balance: Number(b.current_balance),
@@ -112,7 +120,7 @@ export interface ReconSessionRead {
 }
 
 /** One month's session as its review page reads it; null when there is none (or its bank has no GL code). */
-export async function readReconSession(supabase: SupabaseClient, sessionId: string): Promise<ReconSessionRead | null> {
+export async function readReconSession(supabase: SupabaseClient, user: PermissionHolder, sessionId: string): Promise<ReconSessionRead | null> {
   const { data: session } = await supabase
     .from('bank_recon_sessions')
     .select('id, bank_account_id, period_month, source_filename, status, statement_opening, statement_closing')
@@ -186,7 +194,7 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
     fetchAllRows((lo, hi) =>
       supabase
         .from('journal_lines')
-        .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed)')
+        .select('id, entry_id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, is_reversed, reference_type, reference_id)')
         .eq('account_code', bank.gl_account_code)
         .gte('journal_entries.transaction_date', from)
         .lte('journal_entries.transaction_date', to)
@@ -218,7 +226,7 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
     debit: number | null
     credit: number | null
     description: string | null
-    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null }
+    journal_entries: { entry_no: string | null; transaction_date: string; description: string | null } & BookEntryRef
   }>
   // Internal flips (inter-billing dept transfers, same-bank staging): the JE
   // debits AND credits this bank code — no real bank transaction, keep out
@@ -232,13 +240,14 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
   }
   const internalEntries = new Set([...flip.entries()].filter(([, e]) => e.dr && e.cr).map(([id]) => id))
 
+  const parties = await fetchReconParties(supabase, user, bookRows.map((l) => l.journal_entries))
   const allBook = bookRows
     .filter((l) => !internalEntries.has(l.entry_id))
     .map((l) => ({
       id: l.id,
       date: l.journal_entries.transaction_date,
       entryNo: l.journal_entries.entry_no ?? '—',
-      description: `${l.journal_entries.description ?? ''}${l.description ? ` · ${l.description}` : ''}`.trim(),
+      ...bookLineWords(l.journal_entries, l.description, parties),
       amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
     }))
     .filter((l) => l.amount !== 0)
@@ -254,20 +263,22 @@ export async function readReconSession(supabase: SupabaseClient, sessionId: stri
   if (missingIds.length > 0) {
     const { data: extra } = await supabase
       .from('journal_lines')
-      .select('id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description)')
+      .select('id, debit, credit, description, journal_entries!inner(entry_no, transaction_date, description, reference_type, reference_id)')
       .in('id', missingIds)
-    for (const l of (extra ?? []) as unknown as Array<{
+    const extraRows = (extra ?? []) as unknown as Array<{
       id: string
       debit: number | null
       credit: number | null
       description: string | null
-      journal_entries: { entry_no: string | null; transaction_date: string; description: string | null }
-    }>) {
+      journal_entries: { entry_no: string | null; transaction_date: string; description: string | null } & BookEntryRef
+    }>
+    const extraParties = await fetchReconParties(supabase, user, extraRows.map((l) => l.journal_entries))
+    for (const l of extraRows) {
       bookInfoById.set(l.id, {
         id: l.id,
         date: l.journal_entries.transaction_date,
         entryNo: l.journal_entries.entry_no ?? '—',
-        description: `${l.journal_entries.description ?? ''}${l.description ? ` · ${l.description}` : ''}`.trim(),
+        ...bookLineWords(l.journal_entries, l.description, extraParties),
         amount: r2(Number(l.debit ?? 0) - Number(l.credit ?? 0)),
       })
     }

@@ -1,21 +1,27 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { flash } from '@/components/hrv/toast'
 import { LeadIcon, type LeadIconName } from '@/components/layout/lead-icons'
-import { saveInfo } from '@/lib/leads/actions'
-import { FIELD_TYPES, INFO_KIND_LABEL, infoKind, slug, type InfoCard, type InfoCat, type InfoFieldType, type InfoKind, type LeadInfo } from '@/lib/leads/info'
+import { leadMediaLinks, saveInfo } from '@/lib/leads/actions'
+import { INFO_KIND_LABEL, infoBody, infoKind, infoMessage, slug, typedCode, type InfoCard, type InfoCat, type InfoKind, type LeadInfo } from '@/lib/leads/info'
+import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
+import { FILES_MAX, type StepFile } from '@/lib/leads/template'
+import { createClient } from '@/lib/supabase/client'
 import type { LeadBrand } from '@/lib/leads/types'
+import RichText from './RichText'
 import s from './info.module.css'
 
 /**
  * Lead View v2 › General info (2026-11-02, the v2 handoff §7.9; mig 20261102130000): the facts the AI Agent and CS use.
  * Categories (All info first; add, rename, delete — each with its own icon); the list (search, +, Brand and Status
  * dropdowns, group heads under All info; right-click Edit / Duplicate / Delete); the item (Name *, Brand * as several,
- * its status, delete, Save; DETAILS as label · type · value; VALID; USED IN). The status comes from the dates; a card
- * switched off reads Paused. Kept though not drawn (the user's point 2), behind "More" at the foot of the item: its
- * template code `{code.field}` and its notes.
+ * its status, delete, Save; VALID; USED IN). The status comes from the dates; a card switched off reads Paused.
+ *
+ * The item is a saved reply, as Meta Business Suite's (2026-12-14 — the user: "做成跟截图1 一样，容易自定义"): a shortcut, one
+ * message written as the customer reads it, and pictures; under them the bubble it will be, its links working. A card that
+ * still holds label · value rows opens as the message they made (infoMessage) and becomes that message when it is changed.
  */
 
 type Draft = InfoCard & { isNew?: boolean }
@@ -59,7 +65,7 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
   const brandName = (id: string) => brands.find(b => b.id === id)?.name ?? '—'
   const brandLabel = (c: Draft) => { const ids = brandIdsOf(c); return ids.length === 0 ? 'All brands' : ids.length === brands.length ? 'All brands' : ids.map(brandName).join(', ') }
   const ql = q.trim().toLowerCase()
-  const inQ = (c: Draft) => !ql || `${c.name} ${brandLabel(c)} ${c.fields.map(f => `${f.label} ${f.value}`).join(' ')}`.toLowerCase().includes(ql)
+  const inQ = (c: Draft) => !ql || `${c.name} ${brandLabel(c)} ${c.code} ${infoBody(c)}`.toLowerCase().includes(ql)
   const inCat = (c: Draft) => cat === 'All' || c.catId === cat
   const inBrand = (c: Draft) => brandF === 'All' || brandIdsOf(c).length === 0 || brandIdsOf(c).includes(brandF)
   const inSt = (c: Draft) => stF === 'all' || (stF === 'unused' ? c.uses.length === 0 : infoKind(c, today).kind === stF)
@@ -80,8 +86,11 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
   const dirty = (c: Draft) => !!c.isNew || (!!drafts[c.id] && !same(drafts[c.id], saved.find(x => x.id === c.id)))
   const saveCard = (c: Draft) => {
     if (missing(c)) { setError('Add a name and choose a brand'); return }
-    const { isNew: _new, ...clean } = c
+    const { isNew: _new, ...rest } = c
     void _new
+    const clean = { ...rest, code: slug(slug(rest.code || rest.name).slice(0, 40)) }
+    if (!clean.code) { setError('Add a shortcut (letters or digits)'); return }
+    if (saved.some(x => x.id !== c.id && x.code === clean.code)) { setError(`Another item uses /${clean.code}. Change the shortcut.`); return }
     const others = saved.filter(x => x.id !== c.id)
     const at = saved.findIndex(x => x.id === c.id)
     const cards = at < 0 ? [...saved, { ...clean, id: '' }] : [...others.slice(0, at), clean, ...others.slice(at)]
@@ -102,7 +111,7 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
     const catId = cat === 'All' ? cats[0]?.id : cat
     if (!catId) return
     const id = newId()
-    setDrafts(d => ({ ...d, [id]: { id, catId, brandId: null, brandIds: [], name: '', code: '', status: 'on', validFrom: null, validUntil: null, note: '', fields: [{ key: null, label: '', value: '', type: 'text' }], uses: [], isNew: true } }))
+    setDrafts(d => ({ ...d, [id]: { id, catId, brandId: null, brandIds: [], name: '', code: '', status: 'on', validFrom: null, validUntil: null, note: '', fields: [], files: [], uses: [], isNew: true } }))
     setSel(id); setStF('all'); setQ('')
   }
   const duplicate = (c: Draft) => {
@@ -174,7 +183,7 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
       <section className={s.list} aria-label="Info">
         <div className={s.listHead}>
           <div className={s.searchRow}>
-            <div className={s.search}><LeadIcon name="search" size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, address, offer…" aria-label="Search" /></div>
+            <div className={s.search}><LeadIcon name="search" size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, shortcut, message…" aria-label="Search" /></div>
             {canEdit ? <button type="button" className={s.plus} title="Add info" aria-label="Add info" disabled={!ready || !cats.length} onClick={addCard}><LeadIcon name="plus" size={16} /></button> : null}
           </div>
           <div className={s.filters}>
@@ -221,7 +230,7 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
               {cat === 'All' ? <span className={s.groupHead}>{g.c.label.toUpperCase()}</span> : null}
               {g.rows.map(c => {
                 const k = infoKind(c, today)
-                const first = c.fields.find(f => f.value.trim())?.value
+                const first = infoBody(c).split('\n').find(x => x.trim())
                 return (
                   <button key={c.id} type="button" className={s.row} aria-current={cur?.id === c.id} onClick={() => setSel(c.id)}
                     onContextMenu={e => { if (!canEdit) return; e.preventDefault(); setSel(c.id); setRowCtx({ id: c.id, x: Math.min(e.clientX, window.innerWidth - 180), y: Math.min(e.clientY, window.innerHeight - 130) }) }}>
@@ -241,7 +250,8 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
 
       <section className={s.ed} aria-label="Item">
         {cur ? <Editor key={cur.id} card={cur} cat={catOf(cur.catId)} brands={brands} today={today} uses={uses} canEdit={canEdit && ready} dirty={dirty(cur)}
-          missing={missing(cur)} busy={busy} error={error} onEdit={o => edit(cur, o)} onSave={() => saveCard(cur)} onDelete={() => removeCard(cur)} />
+          missing={missing(cur)} busy={busy} error={error} onEdit={o => edit(cur, o)}
+          onFiles={added => setDrafts(d => { const c = d[cur.id] ?? cur; return { ...d, [cur.id]: { ...c, files: [...(c.files ?? []), ...added].slice(0, FILES_MAX) } } })} onSave={() => saveCard(cur)} onDelete={() => removeCard(cur)} />
           : <div className={s.empty}>{ready ? 'Pick an item, or add one with +.' : 'Waiting for the database update.'}</div>}
       </section>
 
@@ -268,7 +278,7 @@ export default function InfoView({ info, ready, brands, today, uses, canEdit }: 
   )
 }
 
-function Editor({ card, cat, brands, today, uses, canEdit, dirty, missing, busy, error, onEdit, onSave, onDelete }: {
+function Editor({ card, cat, brands, today, uses, canEdit, dirty, missing, busy, error, onEdit, onFiles, onSave, onDelete }: {
   card: Draft
   cat: InfoCat | undefined
   brands: LeadBrand[]
@@ -280,20 +290,50 @@ function Editor({ card, cat, brands, today, uses, canEdit, dirty, missing, busy,
   busy: boolean
   error: string
   onEdit: (o: Partial<Draft>) => void
+  /** Pictures just uploaded, added to whatever the item holds by then. */
+  onFiles: (added: StepFile[]) => void
   onSave: () => void
   onDelete: () => void
 }) {
-  const [open, setOpen] = useState<'' | 'brand' | 'status' | 'use' | number>('')
+  const [open, setOpen] = useState<'' | 'brand' | 'status' | 'use'>('')
   const [dates, setDates] = useState(!!(card.validFrom || card.validUntil))
-  const [more, setMore] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [upError, setUpError] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  const message = infoMessage(card)
+  const files = card.files ?? []
+  // Short-lived links to its pictures; one just added is shown from this computer.
+  const [links, setLinks] = useState<Record<string, string>>({})
+  const missingLinks = files.map(f => f.path).filter(p => !links[p]).join('|')
+  useEffect(() => {
+    if (!missingLinks) return
+    let live = true
+    void leadMediaLinks(missingLinks.split('|')).then(r => { if (live && r.ok) setLinks(l => ({ ...r.data, ...l })) })
+    return () => { live = false }
+  }, [missingLinks])
+  const addFiles = async (picked: File[]) => {
+    const take = picked.filter(f => f.size <= FILE_LIMIT).slice(0, FILES_MAX - files.length)
+    setUpError(take.length < picked.length ? (picked.some(f => f.size > FILE_LIMIT) ? TOO_BIG : `${FILES_MAX} pictures at most.`) : '')
+    if (!take.length) return
+    setUploading(true)
+    const added: StepFile[] = []
+    for (const file of take) {
+      const name = file.name.replace(/[\\/]/g, '_').slice(-120) || 'photo'
+      const path = `chat/tpl/${crypto.randomUUID()}/${name}`
+      const up = await createClient().storage.from('lead-media').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false })
+      if (up.error) { setUpError('The picture could not be uploaded. Please try again.'); continue }
+      setLinks(l => ({ ...l, [path]: URL.createObjectURL(file) }))
+      added.push({ path, name, mime: file.type || 'application/octet-stream', size: file.size })
+    }
+    setUploading(false)
+    if (added.length) onFiles(added)
+  }
   const ids = brandIdsOf(card)
   const k = infoKind(card, today)
   const brandL = ids.length === 0 ? (card.isNew ? 'Choose brand *' : 'All brands') : ids.length === brands.length ? 'All brands' : ids.map(id => brands.find(b => b.id === id)?.name ?? '—').join(', ')
-  const setField = (i: number, o: Partial<Draft['fields'][number]>) => onEdit({ fields: card.fields.map((f, j) => (j === i ? { ...f, ...o } : f)) })
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   const dm = (d: string) => `${Number(d.slice(8))} ${MON[Number(d.slice(5, 7)) - 1]}`
   const allUses = uses.flatMap(g => g.opts).filter(o => !card.uses.includes(o))
-  const ph: Partial<Record<InfoFieldType, string>> = { number: '0', tel: '012-345 6789', url: 'https://…' }
   return (
     <div className={s.edIn}>
       <div className={s.edHead}>
@@ -340,37 +380,56 @@ function Editor({ card, cat, brands, today, uses, canEdit, dirty, missing, busy,
         </div>
         {canEdit ? <button type="button" className={s.del} title="Delete" aria-label="Delete" onClick={onDelete}><LeadIcon name="trash-2" size={15} /></button> : null}
         {canEdit ? (
-          <button type="button" className={s.saveBtn} data-on={(dirty && !missing) || undefined} disabled={!dirty || missing || busy}
+          <button type="button" className={s.saveBtn} data-on={(dirty && !missing) || undefined} disabled={!dirty || missing || busy || uploading}
             title={missing ? 'Add a name and choose a brand' : undefined} onClick={onSave}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
         ) : null}
       </div>
       <div className={s.edBody}>
         {error ? <span className={s.error} role="alert">{error}</span> : null}
         <div className={s.sect}>
-          <span className={s.sectKicker}>DETAILS</span>
-          {card.fields.map((f, i) => {
-            const t = f.type ?? 'text'
-            return (
-              <div key={i} className={s.field}>
-                <input className={s.fLabel} value={f.label} placeholder="Label" maxLength={60} disabled={!canEdit} aria-label={`Detail ${i + 1} label`} onChange={e => setField(i, { label: e.target.value })} />
-                <div className={s.typeWrap}>
-                  <button type="button" className={s.typeBtn} disabled={!canEdit} onClick={() => setOpen(o => (o === i ? '' : i))}>{FIELD_TYPES.find(x => x.v === t)?.l}<LeadIcon name="chevron-down" size={12} /></button>
-                  {open === i ? (
-                    <>
-                      <div className={s.catch} onClick={() => setOpen('')} aria-hidden="true" />
-                      <div className={s.typeMenu} role="menu">
-                        {FIELD_TYPES.map(x => <button key={x.v} type="button" role="menuitemradio" aria-checked={t === x.v} className={s.menuItem} onClick={() => { setField(i, { type: x.v }); setOpen('') }}>{x.l}</button>)}
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-                <input className={s.fValue} type={t === 'url' ? 'url' : t} value={f.value} placeholder={ph[t] ?? 'Value'} maxLength={1000} disabled={!canEdit} aria-label={`${f.label || 'Detail'} value`} onChange={e => setField(i, { value: e.target.value })} />
-                {canEdit ? <button type="button" className={s.fX} title="Remove" aria-label="Remove detail" onClick={() => onEdit({ fields: card.fields.filter((_, j) => j !== i) })}><LeadIcon name="x" size={14} /></button> : <span />}
-              </div>
-            )
-          })}
-          {canEdit ? <button type="button" className={s.quiet} onClick={() => onEdit({ fields: [...card.fields, { key: null, label: '', value: '', type: 'text' }] })}><LeadIcon name="plus" size={13} />Add detail</button> : null}
+          <span className={s.sectKicker}>SHORTCUT</span>
+          <div className={s.shortcut}>
+            <span aria-hidden="true">/</span>
+            <input value={card.code} maxLength={40} placeholder={slug(card.name).slice(0, 40) || 'christmas'} disabled={!canEdit} aria-label="Shortcut" onChange={e => onEdit({ code: typedCode(e.target.value) })} />
+          </div>
+          <span className={s.note}>Type /{card.code || slug(card.name).slice(0, 40) || 'christmas'} in the Inbox to insert this message.</span>
         </div>
+        <div className={s.sect}>
+          <span className={s.sectKicker}>MESSAGE</span>
+          <div className={s.msgBox}>
+            <textarea className={s.msgText} rows={10} value={message} maxLength={2000} disabled={!canEdit} aria-label="Message" placeholder="Write the message as the customer will read it. Links work too."
+              onChange={e => onEdit({ note: e.target.value, fields: [] })} />
+            {files.length ? (
+              <div className={s.pics}>
+                {files.map(f => (
+                  <span key={f.path} className={s.pic} title={f.name}>
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+                    {f.mime.startsWith('image/') && links[f.path] ? <img src={links[f.path]} alt={f.name} /> : <LeadIcon name="image" size={18} />}
+                    {canEdit ? <button type="button" className={s.picX} title="Remove" aria-label={`Remove ${f.name}`} onClick={() => onEdit({ files: files.filter(x => x.path !== f.path) })}><LeadIcon name="x" size={11} /></button> : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            <div className={s.msgFoot}>
+              {canEdit ? (
+                <button type="button" className={s.quiet} disabled={uploading || files.length >= FILES_MAX} onClick={() => picker.current?.click()}><LeadIcon name="image" size={16} />{uploading ? 'Uploading…' : 'Add picture'}</button>
+              ) : <span />}
+              <span className={s.count}>{message.length} / 2000</span>
+              <input ref={picker} type="file" accept="image/*" multiple hidden onChange={e => { void addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+            </div>
+          </div>
+          {upError ? <span className={s.error} role="alert">{upError}</span> : null}
+        </div>
+        {message.trim() || files.length ? (
+          <div className={s.sect}>
+            <span className={s.sectKicker}>PREVIEW</span>
+            <div className={s.preview}>
+              {message.trim() ? <div className={s.bubble}><RichText text={message} /></div> : null}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a signed link to a private file */}
+              {files.map(f => (links[f.path] ? <img key={f.path} className={s.previewPic} src={links[f.path]} alt={f.name} /> : null))}
+            </div>
+          </div>
+        ) : null}
         <div className={s.sect}>
           {dates ? (
             <>
@@ -408,18 +467,6 @@ function Editor({ card, cat, brands, today, uses, canEdit, dirty, missing, busy,
                 </>
               ) : null}
             </div>
-          ) : null}
-        </div>
-        <div className={s.sect}>
-          <button type="button" className={s.quiet} onClick={() => setMore(m => !m)} aria-expanded={more}><LeadIcon name={more ? 'chevron-down' : 'chevron-right'} size={13} />More</button>
-          {more ? (
-            <>
-              <span className={s.sectKicker}>TEMPLATE CODE</span>
-              <input className={s.code} value={card.code} maxLength={40} placeholder={slug(card.name) || 'e.g. kl'} disabled={!canEdit} aria-label="Template code" onChange={e => onEdit({ code: e.target.value })} />
-              <span className={s.note}>Reply templates insert a detail as {`{${card.code || slug(card.name) || 'code'}.${slug(card.fields[0]?.label ?? '') || 'detail'}}`}.</span>
-              <span className={s.sectKicker}>NOTES</span>
-              <textarea className={s.textarea} rows={3} value={card.note} maxLength={2000} disabled={!canEdit} aria-label="Notes" onChange={e => onEdit({ note: e.target.value })} />
-            </>
           ) : null}
         </div>
       </div>

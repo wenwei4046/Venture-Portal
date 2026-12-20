@@ -10,6 +10,7 @@ import {
   kindTone,
   lineChanges,
   movesMoney,
+  netChangeFor,
   parseState,
   payableIn,
   settledWord,
@@ -208,6 +209,37 @@ describe('reading the trail', () => {
     expect(changeFor('zz', [status, drop, older])?.id).toBe('c2')
     expect(changeFor('zz', [status])?.id).toBe('c3')
     expect(changeFor('zz', [])).toBeNull()
+  })
+
+  // HC9708 / HC-SO-007843, 27 Nov 2026: TRION added at RM 1,500 (upsell), a
+  // RM 461 transport line, a save that moved nothing, TRION cut to RM 1,039
+  // (drop) — one question, an upsell of RM 1,039. The row read *Drop sales*.
+  it('says what a question\'s saves came to, not the last save alone', () => {
+    const mattress = line({ lineNo: 1, itemCode: 'AKEMI MATT (K)', qty: 1, unitPrice: 5597, amount: 5597 })
+    const trion = (price: number) => line({ lineNo: 2, itemGroup: 'BEDFRAME', itemCode: 'TRION (A) (HB STR)-(K)', qty: 1, unitPrice: price, amount: price })
+    const s0 = state({ total: 5888, commissionable: 5597, lines: [mattress] })
+    const s1 = state({ total: 7388, commissionable: 7097, lines: [mattress, trion(1500)] })
+    const s2 = state({ total: 7849, commissionable: 7097, lines: [mattress, trion(1500)] })
+    const s3 = state({ total: 7388, commissionable: 6636, lines: [mattress, trion(1039)] })
+    const added = change({ id: 'c1', kind: 'upsell', totalBefore: 5888, totalAfter: 7388, before: s0, after: s1, adjustmentId: 'a1', savedAt: '2026-11-27T03:20:33Z' })
+    const transport = change({ id: 'c2', kind: 'changed', totalBefore: 7388, totalAfter: 7849, before: s1, after: s2, adjustmentId: 'a1', savedAt: '2026-11-27T03:20:34Z' })
+    const nothing = change({ id: 'c3', kind: 'changed', totalBefore: 7849, totalAfter: 7849, before: s2, after: s2, adjustmentId: 'a1', savedAt: '2026-11-27T03:20:36Z' })
+    const cut = change({ id: 'c4', kind: 'drop', totalBefore: 7849, totalAfter: 7388, before: s2, after: s3, adjustmentId: 'a1', savedAt: '2026-11-27T03:24:23Z' })
+    const newestFirst = [cut, nothing, transport, added]
+
+    const net = netChangeFor({ id: 'a1', kind: 'upsale', erpReason: 'amount' }, newestFirst)
+    expect(net).toMatchObject({ kind: 'upsell', saves: 3, before: s0, after: s3 })
+    expect(net?.latest.id).toBe('c4')
+    expect(kindLabel(net!.kind)).toBe('Upsell')
+    expect(describeChange(net!.before, net!.after).join(' ')).toContain('TRION (A) (HB STR)-(K)')
+    expect(describeChange(net!.before, net!.after).join(' ')).not.toContain('1,500')
+
+    // A drop by its figure is a drop; a cancellation keeps the status's word.
+    expect(netChangeFor({ id: 'a1', kind: 'drop', erpReason: null }, newestFirst)?.kind).toBe('drop')
+    const cancelled = change({ id: 'c9', kind: 'cancelled', statusAfter: 'CANCELLED', adjustmentId: 'a2' })
+    expect(netChangeFor({ id: 'a2', kind: 'drop', erpReason: 'cancelled' }, [cancelled])).toMatchObject({ kind: 'cancelled', statusAfter: 'CANCELLED', saves: 1 })
+    // No save points at it: the page falls back to changeFor.
+    expect(netChangeFor({ id: 'zz', kind: 'upsale', erpReason: null }, newestFirst)).toBeNull()
   })
 })
 

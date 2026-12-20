@@ -109,9 +109,11 @@ describe('authoritative commission input', () => {
     const saved = await loadCommissionInput('2026-09-01', 'sub-1', db.client)
     expect(saved.input.orders.map(row => [row.id, row.alreadyReleased])).toEqual([['current', true]])
     expect(saved.currentHierarchy).toEqual([])
-    for (const table of ['comm_hierarchy', 'comm_kpi_items', 'comm_kpi_thresholds']) {
+    for (const table of ['comm_hierarchy', 'comm_kpi_thresholds']) {
       expect(db.requests.filter(request => request.table === table)).toHaveLength(1)
     }
+    // The month's items, and (2026-12-16) every price a brand's fabric series has had.
+    expect(db.requests.filter(request => request.table === 'comm_kpi_items')).toHaveLength(2)
     // Open Bill went (2026-10-31): none of its tables is read, its picks included.
     expect(db.requests.filter(request => /open_bill/.test(request.table))).toEqual([])
 

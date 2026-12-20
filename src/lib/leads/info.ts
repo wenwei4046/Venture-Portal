@@ -1,6 +1,10 @@
 // Lead View › General info and Business hours (2026-10-22, the redesign v2 handoff `Basic Info.dc.html`,
 // `Business Hours.dc.html`; mig 20261022230000): the shapes lead_info() / lead_business_hours() answer, a card's
-// status, its tokens `{code.field}`, what the Inbox's menu offers, and the hours' choices. Pure, tested in info.test.ts.
+// status, its message (a saved reply since 2026-12-14), what the Inbox's menu offers, and the hours' choices. Pure,
+// tested in info.test.ts.
+
+import type { QuickReply } from './quick'
+import type { StepFile } from './template'
 
 export interface InfoCat {
   id: string
@@ -21,9 +25,6 @@ export interface InfoField {
 }
 
 export type InfoFieldType = 'text' | 'number' | 'date' | 'time' | 'tel' | 'url'
-export const FIELD_TYPES: ReadonlyArray<{ v: InfoFieldType; l: string }> = [
-  { v: 'text', l: 'Text' }, { v: 'number', l: 'Number' }, { v: 'date', l: 'Date' }, { v: 'time', l: 'Time' }, { v: 'tel', l: 'Phone' }, { v: 'url', l: 'Link' },
-]
 
 export interface InfoCard {
   id: string
@@ -33,12 +34,16 @@ export interface InfoCard {
   /** Its brands (mig 20261102130000); empty = every brand. */
   brandIds?: string[]
   name: string
+  /** Its shortcut: typed as /code in the Inbox's reply box. */
   code: string
   status: 'draft' | 'on' | 'off'
   validFrom: string | null
   validUntil: string | null
+  /** The message. A card from before 2026-12-14 may still hold label · value rows (`fields`) — infoMessage joins them. */
   note: string
   fields: InfoField[]
+  /** Pictures sent after the message (mig 20261214120000). */
+  files?: StepFile[]
   uses: string[]
   updatedByName?: string
   updatedAt?: string
@@ -63,9 +68,24 @@ export function slug(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
-/** `{kl.address}` — what a reply template writes to have the field's value put in at send. */
-export function tokenOf(card: Pick<InfoCard, 'code' | 'name'>, field: Pick<InfoField, 'key' | 'label'>): string {
-  return `{${card.code || slug(card.name)}.${field.key || slug(field.label)}}`
+/** What the shortcut box keeps while typing: letters and digits joined by "-", 40 at most (a "-" may still be last). */
+export function typedCode(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 40)
+}
+
+/** A card's words without its name: the label · value rows of before, then the message — never the word "Notes". */
+export function infoBody(c: Pick<InfoCard, 'fields' | 'note'>): string {
+  const rows = c.fields.filter(f => f.value.trim()).map(f => (f.label.trim() ? `${f.label.trim()}: ${f.value.trim()}` : f.value.trim()))
+  return [...rows, c.note.trim()].filter(Boolean).join('\n')
+}
+
+/**
+ * The message a card sends, exactly as written. A card still holding rows reads as it went out before — its name, then
+ * its rows; the editor opens on this text and saving a change turns the card into that one message.
+ */
+export function infoMessage(c: Pick<InfoCard, 'name' | 'fields' | 'note'>): string {
+  const body = infoBody(c)
+  return c.fields.some(f => f.value.trim()) && c.name.trim() ? `${c.name.trim()}\n${body}` : body
 }
 
 export type CardStatus = { label: string; tone: 'green' | 'amber' | 'red' | 'none'; keys: string[] }
@@ -98,7 +118,10 @@ export function isLive(c: Pick<InfoCard, 'status' | 'validFrom' | 'validUntil'>,
 export interface InfoEntry {
   card: InfoCard
   cat: InfoCat | undefined
-  fields: Array<{ label: string; value: string; token: string }>
+  message: string
+  files: StepFile[]
+  /** The rows of a card from before, each insertable alone. */
+  fields: Array<{ label: string; value: string }>
 }
 
 /** Is a card for this brand? Its brands (empty = every brand), else the one brandId (before mig 20261102130000). */
@@ -107,7 +130,7 @@ export function forBrand(c: Pick<InfoCard, 'brandId' | 'brandIds'>, brandId: str
   return c.brandId === null || c.brandId === brandId
 }
 
-/** What the Inbox's General info menu offers for a conversation's brand: live cards of that brand or every brand, filled fields and the note. */
+/** What the Inbox's General info menu offers for a conversation's brand: live cards of that brand or every brand, with something to send. */
 export function infoEntries(info: LeadInfo, brandId: string | null, today: string): InfoEntry[] {
   const cats = new Map(info.cats.map(c => [c.id, c]))
   return info.cards
@@ -115,23 +138,16 @@ export function infoEntries(info: LeadInfo, brandId: string | null, today: strin
     .map(card => ({
       card,
       cat: cats.get(card.catId),
-      fields: [...card.fields, ...(card.note.trim() ? [{ key: null, label: 'Notes', value: card.note } as InfoField] : [])]
-        .filter(f => f.value.trim())
-        .map(f => ({ label: f.label || 'Field', value: f.value, token: f.label === 'Notes' && !f.key ? `{${card.code}.notes}` : tokenOf(card, f) })),
+      message: infoMessage(card),
+      files: card.files ?? [],
+      fields: card.fields.filter(f => f.value.trim()).map(f => ({ label: f.label, value: f.value })),
     }))
-    .filter(e => e.fields.length > 0)
+    .filter(e => e.message || e.files.length > 0)
 }
 
-/** A reply's tokens filled in from the live cards; one that names nothing live stays as written. */
-export function resolveTokens(text: string, info: LeadInfo, today: string): string {
-  const live = info.cards.filter(c => isLive(c, today))
-  return text.replace(/\{([a-z0-9-]+)\.([a-z0-9-]+)\}/g, (whole, code: string, key: string) => {
-    const card = live.find(c => c.code === code)
-    if (!card) return whole
-    if (key === 'notes') return card.note.trim() ? card.note : whole
-    const f = card.fields.find(x => (x.key || slug(x.label)) === key)
-    return f?.value.trim() ? f.value : whole
-  })
+/** The same cards as the reply box's shortcuts (/code), beside the quick replies; `info:` marks one of these. */
+export function infoShortcuts(entries: InfoEntry[]): QuickReply[] {
+  return entries.filter(e => e.card.code).map(e => ({ id: `info:${e.card.id}`, brandId: null, shortcut: `/${e.card.code}`, body: e.message || e.card.name, used: 0 }))
 }
 
 // ── Business hours ──

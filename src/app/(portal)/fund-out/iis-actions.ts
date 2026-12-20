@@ -3,13 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
-import { requireActionOn } from '@/lib/auth'
+import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { officeToday } from '@/lib/office-time'
 import { monthEndOf, planIisMonth, type IisMonthRow } from '@/lib/iis'
 import { iisLiveFrom, loadIisBook } from '@/lib/iis-data'
 
 // Interest in suspense — the month-end run (2026-11-13, mig 20261113140000; the user's method, memory
-// iis-method-decided): from Fund OUT's or Fund IN's head (Treasury · Approve), a month's entries, one a deal — what
+// iis-method-decided): from Fund OUT's or Fund IN's head (Treasury · Edit, 2026-12-10; Approve before), a month's entries, one a deal — what
 // still goes into suspense by the month's end, and the interest received / paid that month taken out to 5027 / 6000.
 // It posts only what is new, so running a month twice adds nothing. Every answer is in words.
 
@@ -21,7 +21,8 @@ export interface IisMonthPreview {
 
 type Answer<T> = ({ ok: true } & T) | { ok: false; reason: string }
 
-// Treasury · View reads the deals; Treasury · Approve posts the month (Amend terms' cell) — asked in each action.
+// Treasury · View reads the deals; Treasury · Edit posts the month — Finance runs it (2026-12-10 — the user: "为什么这个
+// 动作是principal做而不是finance？" → 2: only this button, every approval stays as it was); Approve still may.
 async function plan(ym: string): Promise<Answer<{ preview: IisMonthPreview; supabase: SupabaseClient }>> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return { ok: false, reason: 'Pick a month.' }
   const supabase = (await createClient()) as unknown as SupabaseClient
@@ -42,7 +43,7 @@ async function plan(ym: string): Promise<Answer<{ preview: IisMonthPreview; supa
 /** What the month's run would post — nothing is written. */
 export async function previewIisMonth(ym: string): Promise<Answer<{ preview: IisMonthPreview }>> {
   await requireActionOn(['/fund-out', '/fund-in'], 'treasury', 'view')
-  await requireActionOn(['/fund-out', '/fund-in'], 'treasury', 'approve')
+  await requireAnyActionOn(['/fund-out', '/fund-in'], ['treasury', 'edit'], ['treasury', 'approve'])
   const p = await plan(ym)
   return p.ok ? { ok: true, preview: p.preview } : p
 }
@@ -50,7 +51,7 @@ export async function previewIisMonth(ym: string): Promise<Answer<{ preview: Iis
 /** Posts the month's run: one journal voucher a deal. */
 export async function postIisMonth(ym: string): Promise<Answer<{ posted: number }>> {
   await requireActionOn(['/fund-out', '/fund-in'], 'treasury', 'view')
-  await requireActionOn(['/fund-out', '/fund-in'], 'treasury', 'approve')
+  await requireAnyActionOn(['/fund-out', '/fund-in'], ['treasury', 'edit'], ['treasury', 'approve'])
   const p = await plan(ym)
   if (!p.ok) return p
   const { preview, supabase } = p

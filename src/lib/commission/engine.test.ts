@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { splitOrdersByShares } from './shares'
 import { toGwpRules, withGwp } from './run-payload'
+import { kpiPaidOf } from './kpi'
 import type { GwpRule } from '@/lib/catalogue/gwp'
 import {
   brandRateOf,
@@ -1202,6 +1203,27 @@ describe('margin base', () => {
     expect(marginPctOf(base)).toBeCloseTo(5_000 / 12_000, 10)
     // The rate is still paid on all of it.
     expect(orderRevenueSplit(o, kpiIndex, groupIndex).main).toBe(12_100)
+  })
+
+  // Mr Loo 2026-12-13: HB Straight's RM 200 is the KPI item's price — no commission on it, the KPI's RM 50
+  // paid alone, and out of the margin once (not as the item's 200 AND again as an option charge).
+  it("takes a KPI item's Maintenance charge off the sales once, and pays only its KPI on it", () => {
+    const items = indexKpiItems([{ source: 'option', optionPool: 'bedframe_specials', optionValue: 'HB Straight', kpiAmount: 50 }])
+    const o = order('1', 'rs', [
+      ['MATTRESS', 'M1', 1, 3_000, 1_500],
+      ['BEDFRAME', 'TRION (A)-(K)', 1, 2_000, 700],
+    ])
+    o.lines[1].specials = ['HB Straight', 'Front Drawer']
+    o.lines[1].optionCharge = 300
+    o.lines[1].optionCharges = [
+      { pool: 'bedframe_specials', value: 'HB Straight', price: 200 },
+      { pool: 'bedframe_specials', value: 'Front Drawer', price: 100 },
+    ]
+    const split = orderRevenueSplit(o, items, groupIndex)
+    // The rate is paid on 5,000 − 200; the KPI pays 50.
+    expect([split.main, split.kpiAmount, kpiPaidOf(split.kpiHits)]).toEqual([4_800, 200, 50])
+    // The margin: 5,000 − the 200 − the drawer's 100, once each.
+    expect(marginBase(o.lines, items, groupIndex).revenue).toBe(4_700)
   })
 
   it('a charge on a line the scheme does not pay on is not taken off anything', () => {
@@ -2494,6 +2516,20 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
       expect(r.warnings).toEqual([])
     })
 
+    // 2026-12-14: HC-SO-2611-302 showed KPI RM 200 paid — HB Straight's charge came off its sales (right) and was
+    // then PAID as its KPI (wrong). It pays its own amount, RM 50.
+    it("pays a charged KPI special its own amount, not the charge it took off the sales", () => {
+      const HBS = { source: 'option' as const, optionPool: 'bedframe_specials' as const, optionValue: 'HB Straight', kpiAmount: 50 }
+      const o = order('1', 'rs', [['MATTRESS', 'M1', 1, 4_800], ['BEDFRAME', 'TRION (A) (HB STR)-(K)', 1, 200]])
+      o.lines[1] = { ...o.lines[1], specials: ['HB Straight'], optionCharge: 200, optionCharges: [{ pool: 'bedframe_specials', value: 'HB Straight', price: 200 }] }
+      const rs = find(run({ ...ITEMS, scheme: { ...NO_MARGIN_PAY, enableKpi: true }, kpiItems: [HBS], hierarchy: TEAM, orders: [o] }).statements, 'rs')
+      expect(rs.productRevenue).toBe(4_800)
+      expect(rs.kpiCommission).toBe(50)
+      expect(rs.lines.find(l => l.component === 'kpi_item')).toMatchObject({
+        sourceOrderId: '1', basisAmount: 200, qty: 1, amount: 50, note: 'SO-1 · HB Straight × 1 @ 50 · 200.00 off its sales',
+      })
+    })
+
     it('is paid whatever the sub-department’s KPI switch says, and is no part of its quantity ladder', () => {
       for (const enableKpi of [false, true]) {
         // Ten latex seats: far past the sub-department's own 10-unit ladder (+20%).
@@ -2589,7 +2625,7 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
         expect(find(r.statements, 'ta').lines.find(l => l.component === 'override')).toMatchObject({ basisAmount: 2_000, amount: 40 })
       })
 
-      it('a compartment: once a sofa set at its corner pieces’ money — a U with two corners one unit, two corner sofas two', () => {
+      it('a compartment: once a bill at its corner pieces’ money — a U with two corners, two corner sofas: one unit', () => {
         const u = rsOf(bill('1', [
           ['SOFA', 'XAMMAR-2A(LHF)', 1, 1_500], ['SOFA', 'XAMMAR-CNR', 1, 1_000], ['SOFA', 'XAMMAR-2A', 1, 1_500],
           ['SOFA', 'XAMMAR-CNR', 1, 1_000], ['SOFA', 'XAMMAR-2A(RHF)', 1, 1_500],
@@ -2597,7 +2633,7 @@ describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
         // 6,500 − both corners' 2,000 = 4,500 at 4% + RM 30.
         expect([u.productRevenue, u.productCommission, u.kpiCommission, u.totalCommission]).toEqual([4_500, 180, 30, 210])
         const two = rsOf(bill('2', [['SOFA', 'KABBIN-2A(LHF)', 2, 6_000], ['SOFA', 'KABBIN-CNR', 2, 2_000], ['SOFA', 'KABBIN-1A(RHF)', 2, 3_000]]))
-        expect([two.productRevenue, two.kpiCommission]).toEqual([9_000, 60])
+        expect([two.productRevenue, two.kpiCommission]).toEqual([9_000, 30])
       })
 
       it('a fabric series pays its bonus and takes nothing off', () => {

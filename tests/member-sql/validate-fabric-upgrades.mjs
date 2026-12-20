@@ -403,4 +403,34 @@ await apply(TWO_SOFAS)
 check((await lines(TWO_SOFAS)).map(l => l.charge), [0, 0, 200], "and the 9028 in KS: nothing, its explanation with it")
 check((await lines(TWO_SOFAS))[0].cost_detail, {}, 'no charge, nothing said')
 
+// ── 20261211235600: an (HB STR) bed frame carries HB Straight (2026-12-13, the user: "(HB STR) 自动当作有 tick HB
+//    Straight"; ticked too, still once) ──
+check(await bodyMd5(CHARGE), '3f97dee2c547c8af6b2a56c88cd8cd90', 'catalogue_line_option_charge stands as production holds it')
+await q(`INSERT INTO erp_maintenance_options (pool, value) VALUES ('bedframe_specials', 'HB Straight'), ('bedframe_specials', 'Right Drawer')`)
+await q(`INSERT INTO catalogue_option_prices (pool, value, price) VALUES ('bedframe_specials', 'HB Straight', 200), ('bedframe_specials', 'Right Drawer', 50)`)
+await q(`INSERT INTO erp_products (erp_id, item_code, category, base_model) VALUES
+           ('TR-K', 'TRION (A) (HB STR)-(K)', 'BEDFRAME', 'TRION (A) (HB STR)'),
+           ('TRN-K', 'TRION (A) NO PIPING (HB STR)-(K)', 'BEDFRAME', 'TRION (A) NO PIPING (HB STR)')`)
+const charged = (code, description2, raw = null, qty = 1) => q(
+  `SELECT amount::float8 AS amount, parts FROM catalogue_line_option_charge(1, $1, 'BEDFRAME', $2, $3::jsonb, $4)`,
+  [code, description2, raw === null ? null : JSON.stringify(raw), qty]).then(r => r[0])
+const HB_PART = { pool: 'bedframe_specials', value: 'HB Straight', price: 200 }
+const DIVAN = { pool: 'bedframe_divan_heights', value: '12"', price: 100 }
+check((await charged('TRION (A) (HB STR)-(K)', 'DIVAN 12" + NO LEG')).amount, 100, 'before: an (HB STR) frame not ticked — the divan alone')
+const hbMig = await migration('20261211235600_hb_str_frame_carries_hb_straight')
+await db.exec(hbMig)
+checks++
+check(await charged('TRION (A) (HB STR)-(K)', 'DIVAN 12" + NO LEG', null, 2), { amount: 600, parts: [DIVAN, HB_PART] },
+  'not ticked: charged HB Straight as if ticked, per frame')
+check(await charged('trion (a) no piping (hb str)-(k)', 'DIVAN 12" + NO LEG'), { amount: 300, parts: [DIVAN, HB_PART] },
+  'the NO PIPING frame too, its code in any case')
+check(await charged('TRION (A) (HB STR)-(K)', 'DIVAN 12" + NO LEG / SPECIAL: HB Straight'), { amount: 300, parts: [DIVAN, HB_PART] },
+  'ticked too: once, never twice')
+check((await charged('TRION (A) (HB STR)-(K)', null, { variants: { specials: ['hb  straight (to wall)', 'Right Drawer'] } })).amount, 250,
+  'ticked in another spelling, a trailing (…) on it: still once, beside its other specials')
+check(await charged('BF-KING', 'DIVAN 12" + NO LEG'), { amount: 100, parts: [DIVAN] }, 'any other frame: as before')
+check((await charged('BF-KING', 'SPECIAL: HB Straight')).amount, 200, 'any other frame ticked: as before')
+await assert.rejects(() => db.exec(hbMig), /not the body this migration was written against/, 'run again: refused, nothing swapped twice')
+checks++
+
 console.log(`fabric upgrades: ${checks} checks passed`)

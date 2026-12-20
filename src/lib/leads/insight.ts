@@ -3,7 +3,7 @@
 
 import { adLabel } from './ads'
 import type { LeadFlow } from './flow'
-import type { LeadBrand, LeadContact } from './types'
+import type { LeadChannel, LeadBrand, LeadContact } from './types'
 
 export interface Tally {
   conversations: number
@@ -73,7 +73,8 @@ export function leadInsight(contacts: LeadContact[], brands: Pick<LeadBrand, 'id
 
 /** lead_insight_more (mig 20261023400000): who answered first, and how far each template's steps got. */
 export interface InsightMore {
-  replies: Array<{ brandId: string; test: boolean; phone: boolean; by: 'cs' | 'template' | 'ai' | null; secs: number | null }>
+  /** contactId / byName since mig 20261210110000: which chat, and the template's or person's name that replied first. */
+  replies: Array<{ brandId: string; test: boolean; phone: boolean; by: 'cs' | 'template' | 'ai' | null; secs: number | null; contactId?: string; byName?: string | null }>
   steps: Array<{ flowId: string; brandId: string; test: boolean; stepId: string; n: number }>
 }
 
@@ -175,21 +176,26 @@ export function phoneInsight(contacts: LeadContact[], brands: Pick<LeadBrand, 'i
   }
 }
 
+/** Who is in each funnel step, in the funnel's order (2026-12-10 — the user: which five got a phone). */
+const FUNNEL_TESTS: ReadonlyArray<(c: LeadContact) => boolean> = [() => true, c => !!c.phone, c => !!c.handedAt, came, c => !!c.closedAt]
+
+/** The customers in funnel step `i`, newest first. */
+export function funnelPeople(rows: LeadContact[], i: number): LeadContact[] {
+  const test = FUNNEL_TESTS[i]
+  if (!test) return []
+  return rows.filter(test).sort((a, b) => (b.createdAt > a.createdAt ? 1 : b.createdAt < a.createdAt ? -1 : 0))
+}
+
 export function funnelOf(rows: LeadContact[]): Array<{ label: string; n: number; rate: string }> {
-  const steps: Array<[string, number]> = [
-    ['Chats', rows.length],
-    ['Got phone', rows.filter(c => c.phone).length],
-    ['Handed to sales', rows.filter(c => c.handedAt).length],
-    ['Came to showroom', rows.filter(came).length],
-    ['Closed', rows.filter(c => c.closedAt).length],
-  ]
+  const labels = ['Chats', 'Got phone', 'Handed to sales', 'Came to showroom', 'Closed']
+  const steps: Array<[string, number]> = labels.map((l, i) => [l, rows.filter(FUNNEL_TESTS[i]).length])
   return steps.map(([label, n], i) => {
     const prev = i ? steps[i - 1][1] : 0
     return { label, n, rate: i === 0 ? 'Started a chat' : prev ? `${rate(n, prev)}% of previous` : '— of previous' }
   })
 }
 
-export interface AdRow { key: string; name: string; brandId: string; channel: 'messenger' | 'instagram'; organic: boolean; chats: number; phones: number; came: number; bought: number }
+export interface AdRow { key: string; name: string; brandId: string; channel: LeadChannel; organic: boolean; chats: number; phones: number; came: number; bought: number }
 
 /** By ad: one row per ad, and one "Organic · <brand>" row per brand for the chats no ad brought. */
 export function adRowsOf(rows: LeadContact[], brands: Pick<LeadBrand, 'id' | 'name'>[]): AdRow[] {
@@ -199,7 +205,7 @@ export function adRowsOf(rows: LeadContact[], brands: Pick<LeadBrand, 'id' | 'na
     const key = organic ? `organic:${c.brandId}` : c.adId || c.sourceAd
     let r = out.get(key)
     if (!r) {
-      r = { key, organic, brandId: c.brandId, channel: c.channel === 'instagram' ? 'instagram' : 'messenger', chats: 0, phones: 0, came: 0, bought: 0,
+      r = { key, organic, brandId: c.brandId, channel: c.channel, chats: 0, phones: 0, came: 0, bought: 0,
         name: organic ? `Organic · ${brands.find(b => b.id === c.brandId)?.name ?? '—'}` : adLabel(c) }
       out.set(key, r)
     }

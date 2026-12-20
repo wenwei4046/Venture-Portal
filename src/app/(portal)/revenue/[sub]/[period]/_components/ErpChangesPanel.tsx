@@ -27,8 +27,10 @@ export interface ChangeBrief {
   savedLabel: string
   kind: ErpChangeKind
   statusAfter: string | null
-  /** What changed, a sentence each — the lines first. */
+  /** What changed, a sentence each — the lines first. Over every save that moved it (2026-12-10). */
   summary: string[]
+  /** How many saves moved it; shown when more than one. */
+  saves?: number
 }
 
 /** One save of the month's ERP audit trail that moved money (2026-10-13). */
@@ -146,7 +148,7 @@ function WhatChanged({ brief }: { brief: ChangeBrief | undefined }) {
   return (
     <>
       <span className={`chip ${kindTone(brief.kind)}`}><span className="dot" />{kindLabel(brief.kind, brief.statusAfter)}</span>
-      <small>Saved {brief.savedLabel}</small>
+      <small>Saved {brief.savedLabel}{brief.saves && brief.saves > 1 ? ` · ${brief.saves} saves` : ''}</small>
       {brief.summary.slice(0, 2).map(line => <small key={line}>{line}</small>)}
       {brief.summary.length > 2 ? <small>+ {brief.summary.length - 2} more on the bill</small> : null}
     </>

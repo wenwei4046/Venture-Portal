@@ -39,7 +39,9 @@ import {
 import {
   EMPTY_FABRIC_SERIES, indexFabricFamilies, indexFabricSeries, isKpiItemPool, isKpiOptionPool, lineKpiFactsOf, toUnitTiers,
   type FabricSeriesRow, type KpiItemPool,
+  isFabricSeriesPool,
 } from './kpi'
+import { valueKey } from '@/lib/catalogue/keys'
 import { isOldBillDate } from './row-origin'
 import { gwpFreeParts, type GwpRule } from '@/lib/catalogue/gwp'
 import type {
@@ -178,6 +180,34 @@ export interface KpiItemRow {
   brand_id?: string | null
   /** A brand's own item alone: `[{min_qty, amount}]` — what a unit pays once the month's units reach a tier. */
   unit_tiers?: unknown
+  /** A brand's own fabric series alone (2026-12-15): what the upgrade takes off a sofa, and off one with a corner. */
+  cost_amount?: Num | null
+  corner_cost_amount?: Num | null
+  /** Every price that series has had (`withKpiPrices`, 2026-12-16): a bill takes off its own day's. */
+  prices?: readonly KpiPriceRow[]
+}
+
+/** The columns of `comm_kpi_items` a `KpiPriceRow` reads, and the pools it is read for. */
+export const KPI_PRICE_COLUMNS = 'brand_id, option_pool, option_value, effective_from, cost_amount, corner_cost_amount'
+
+/** One version of a brand's fabric series, whenever it ran: from which day, at what upgrade price. */
+export interface KpiPriceRow {
+  brand_id: string | null
+  option_pool: string | null
+  option_value: string | null
+  effective_from: string
+  cost_amount: Num | null
+  corner_cost_amount: Num | null
+}
+
+/** Each brand's fabric series item with every price it has had; every other item as it is. */
+export function withKpiPrices(items: readonly KpiItemRow[], prices: readonly KpiPriceRow[]): KpiItemRow[] {
+  const keyOf = (r: Pick<KpiItemRow, 'brand_id' | 'option_pool' | 'option_value'>) => `${r.brand_id}|${r.option_pool}|${valueKey(r.option_value)}`
+  return items.map(item => {
+    if (!item.brand_id || !isFabricSeriesPool(item.option_pool)) return item
+    const own = prices.filter(price => price.brand_id && keyOf(price) === keyOf(item))
+    return own.length > 0 ? { ...item, prices: own } : item
+  })
 }
 
 /** A SKU's own cost ratio (`comm_cost_ratios`, Product List › Costing Setting). */
@@ -290,6 +320,8 @@ export interface SalesLineRow {
   cost_amount: Num
   /** What its bed frame's divan, leg, gap and total height were charged (2026-10-05). Absent in older fixtures. */
   option_charge_amount?: Num
+  /** Each option's charge, a unit (`cost_detail->charges`, 2026-12-13): `{ pool, value, price }[]`. Absent in older fixtures. */
+  option_charges?: unknown
   /** The ERP's option summary and structured variants — where specials are read. */
   description2?: string | null
   variants?: unknown
@@ -408,6 +440,18 @@ function num(v: Num, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback
 }
 
+/** A line's `cost_detail.charges` as the KPI reads them: only well-formed parts charged above nothing (2026-12-13). */
+export function optionChargesOf(v: unknown): { pool: string; value: string; price: number }[] {
+  if (!Array.isArray(v)) return []
+  return v.flatMap(c => {
+    const part = c as { pool?: unknown; value?: unknown; price?: unknown }
+    const price = Number(part.price)
+    return typeof part.pool === 'string' && typeof part.value === 'string' && Number.isFinite(price) && price > 0
+      ? [{ pool: part.pool, value: part.value, price }]
+      : []
+  })
+}
+
 function numOrNull(v: Num): number | null {
   if (v === null || v === undefined || v === '') return null
   const n = typeof v === 'number' ? v : Number(v)
@@ -432,6 +476,12 @@ function one<T>(v: T | T[] | null | undefined): T | null {
 
 // ─── rows → EngineInput ─────────────────────────────────────────────────────
 
+/** A fabric series' upgrade price as the engine reads it: what is not set is absent. */
+function offOf(row: Pick<KpiItemRow, 'cost_amount' | 'corner_cost_amount'>): { off?: number; cornerOff?: number } {
+  const [off, cornerOff] = [numOrNull(row.cost_amount ?? null), numOrNull(row.corner_cost_amount ?? null)]
+  return { ...(off === null ? {} : { off }), ...(cornerOff === null ? {} : { cornerOff }) }
+}
+
 /**
  * KPI item rows as the engine reads them. A row that names neither a code nor
  * a known pool's option cannot be found on any bill and is dropped.
@@ -442,12 +492,17 @@ export function toKpiItems(rows: readonly KpiItemRow[], ownBrands: ReadonlyMap<s
     const label = k.product_name ?? null
     // A brand's own item (2026-11-12): its brand's code and its tiers. One whose brand is not on its own scheme —
     // switched off, or no longer on it — is found on no bill: never read as the sub-department's own.
-    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers'> = {}
+    let brand: Pick<KpiItem, 'brandCode' | 'unitTiers' | 'off' | 'cornerOff' | 'offPrices'> = {}
     if (k.brand_id) {
       const brandCode = ownBrands.get(k.brand_id) ?? ownBrands.get(k.brand_id.toLowerCase())
       if (!brandCode) return []
       const unitTiers = toUnitTiers(k.unit_tiers)
-      brand = { brandCode, ...(unitTiers.length > 0 ? { unitTiers } : {}) }
+      const fabric = isFabricSeriesPool(k.option_pool)
+      const offPrices = fabric ? (k.prices ?? []).map(price => ({ from: price.effective_from, ...offOf(price) })) : []
+      brand = {
+        brandCode, ...(unitTiers.length > 0 ? { unitTiers } : {}),
+        ...(fabric ? offOf(k) : {}), ...(offPrices.length > 0 ? { offPrices } : {}),
+      }
     }
     if ((k.source ?? 'sku') === 'sku') {
       return k.product_code ? [{ source: 'sku', productCode: k.product_code, label, kpiAmount, ...brand }] : []
@@ -700,6 +755,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
         costAmount: numOrNull(l.cost_amount) ?? undefined,
         // Only when there is one: a line without a charge reads exactly as it always has.
         ...(numOrNull(l.option_charge_amount) ? { optionCharge: numOrNull(l.option_charge_amount)! } : {}),
+        ...(optionChargesOf(l.option_charges).length ? { optionCharges: optionChargesOf(l.option_charges) } : {}),
         ...readers.factsOf(l, company),
         ...(specialMoney.has(l.id) ? { specialMoney: specialMoney.get(l.id)! } : {}),
         ...(readers.modelOf(company, l.product_code) ? { model: readers.modelOf(company, l.product_code)! } : {}),
