@@ -7,7 +7,7 @@
 // its stage submits or not, 👁 shown to the PIC or not. Pure.
 
 import { blockLabel, blockOf, type BlockKind } from './blocks'
-import { calKind, calOf, COL_TYPES, FIELD_TYPES, type CalKind, type ColType, type FieldCal, type FieldType } from './tasks'
+import { calOf, COL_TYPES, FIELD_TYPES, type ColType, type FieldCal, type FieldType } from './tasks'
 
 export { COL_TYPES, FIELD_TYPES }
 export type { ColType, FieldType }
