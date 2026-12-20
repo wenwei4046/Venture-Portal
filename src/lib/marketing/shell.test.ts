@@ -51,9 +51,9 @@ describe("Marketing's shell", () => {
   it('lists the rows the viewer’s tabs open, the manager’s tools for a manager only', () => {
     const staff = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
     // Claim under Calendar since 2026-11-05 (the user: "可以做在显眼一点的位置吗？"); it stood at the foot.
-    expect(mktNavRows(staff).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'library', 'rooms'])
-    expect(mktNavRows([...staff, 'mkt.tracking.view']).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'library', 'tracking', 'workflow', 'product', 'minutes', 'replace', 'billing', 'analysis', 'rooms'])
-    expect(mktNavRows(undefined).length).toBe(15)
+    expect(mktNavRows(staff).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'meetings', 'content', 'ideas', 'team', 'library', 'rooms'])
+    expect(mktNavRows([...staff, 'mkt.tracking.view']).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'meetings', 'content', 'ideas', 'team', 'library', 'tracking', 'workflow', 'product', 'minutes', 'replace', 'billing', 'analysis', 'rooms'])
+    expect(mktNavRows(undefined).length).toBe(19)
     // PR ③ (2026-10-29, the mockup's ②): Claim & approve, with the number waiting for them — in its place at the top
     // since 2026-11-05, no longer under the manager's tools.
     const claims = mktNavRows([...staff, 'mkt.claims_approve.view']).find(r => r.key === 'claims')!
@@ -107,6 +107,9 @@ describe("Marketing's shell", () => {
     expect(mktNavActive('/marketing/products', new URLSearchParams('p=x'))).toBe('product')
     expect(mktCrumb('/marketing/products')).toEqual({ emoji: '📦', label: 'Product Builder' })
     expect(mktNavActive('/marketing/library', new URLSearchParams('co=CAR'))).toBe('library')
+    expect([mktNavActive('/marketing/meeting-minutes', null), mktNavActive('/marketing/minutes', null)]).toEqual(['meetings', 'minutes'])
+    expect([mktNavActive('/marketing/ideas', null), mktNavActive('/marketing/team', null), mktNavActive('/marketing/tasks', null)]).toEqual(['ideas', 'team', 'myspace'])
+    expect(mktCrumb('/marketing/content')).toEqual({ emoji: '🎯', label: 'Content Tracker' })
     expect(mktCrumb('/marketing/library')).toEqual({ emoji: '📚', label: 'Library' })
   })
 

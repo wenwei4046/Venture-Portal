@@ -7,11 +7,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { flash } from '@/components/hrv/toast'
 import { careMktPet, saveMktSpace } from '@/lib/marketing/actions'
 import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
-import type { PlateColumn, WeekRow } from '@/lib/marketing/my-space'
+import type { WeekRow } from '@/lib/marketing/my-space'
 import type { MktNotice } from '@/lib/marketing/shell'
+import type { TaskRow, TaskTableData } from '@/lib/marketing/task-table'
 import {
   addedTile, DEFAULT_LAYOUT, DEFAULT_THEME, formOf, knownAfter, levelUpWords, newPiece, PET_NAME_MAX, PET_STATES, petState, pictureProblem,
-  removedTile, ROOM_MAX_PIECES, sameLayout, spacePicturePath, twoAbreast, workoutWords, xpBar, type Pet, type PetState, type PetStats,
+  removedTile, ROOM_MAX_PIECES, sameLayout, spacePicturePath, withoutTaskTiles, workoutWords, xpBar, type Pet, type PetState, type PetStats,
   type PieceKind, type Room, type Space, type SpacePatch, type SpacePicture, type SpaceTheme, type TileKind, type TilePlace,
 } from '@/lib/marketing/space'
 import { createClient } from '@/lib/supabase/client'
@@ -27,16 +28,16 @@ import RoomTile from './RoomTile'
 import SpaceBoard, { type BoardTile } from './SpaceBoard'
 import SpaceCover from './SpaceCover'
 import SpaceDrawer, { type DrawerTab } from './SpaceDrawer'
-import TaskTile from './TaskTile'
+import TaskTable from './TaskTable'
 import TrophiesTile from './TrophiesTile'
 import WeekTile from './WeekTile'
 import s from './myspace.module.css'
 
 // My Space (`My Space.dc.html` → `My Space Bento.dc.html`, ⑦-1 to ⑦-5): the viewer's cover, avatar (and their pet
 // beside it), name, role and status, *✥ Edit layout*, the greeting with what is on their plate, and their board — the
-// room, the pet (its level, XP and energy; fed and worked out), My turn, the chat (the lobby's thread and direct
-// messages), Waiting on others, Delegated by me, the trophies, the lobby (a teammate's pet opens their space), This
-// week, Notes and Photo, laid out as they left it.
+// room, the pet (its level, XP and energy; fed and worked out), the chat (the lobby's thread and direct messages), the
+// trophies, the lobby (a teammate's pet opens their space), This week, Notes and Photo, laid out as they left it. Over
+// the board, the task table (2026-12-20 — it took the place of the My turn, Waiting and Delegated tiles).
 // Above it, an
 // Assignment plan that put them on a project, while it is unread. The first visit of somebody on Marketing's roster
 // opens the pet's setup. What they change is saved as they change it (only that part); what is drawn is theirs from
@@ -55,7 +56,10 @@ export interface MySpaceProps {
   greeting: string
   first: string
   plateLine: string
-  columns: PlateColumn[]
+  /** The task table's three views. */
+  tasks: TaskTableData
+  /** The viewer's finished tasks, the newest first. */
+  done?: TaskRow[]
   week: WeekRow[]
   plans: MktNotice[]
   /** What is on the viewer's plate, for the pet's mood: My turn's cards, those late, a stage just put on it. */
@@ -83,7 +87,8 @@ export interface MySpaceProps {
 
 export default function MySpace(p: MySpaceProps) {
   const router = useRouter()
-  const [space, setSpace] = useState<Space>(p.space)
+  const [opened] = useState<Space>(() => ({ ...p.space, layout: withoutTaskTiles(p.space.layout) }))
+  const [space, setSpace] = useState<Space>(opened)
   const [drawer, setDrawer] = useState<DrawerTab | null>(null)
   const [coverPop, setCoverPop] = useState(false)
   const [sending, setSending] = useState<SpacePicture | null>(null)
@@ -93,8 +98,8 @@ export default function MySpace(p: MySpaceProps) {
   const [stats, setStats] = useState<PetStats | null>(p.petStats)
   const [caring, setCaring] = useState(false)
   // The space as last saved (to put back what a refused save changed) and as now drawn (what a later save sends).
-  const confirmed = useRef<Space>(p.space)
-  const latest = useRef<Space>(p.space)
+  const confirmed = useRef<Space>(opened)
+  const latest = useRef<Space>(opened)
   const timers = useRef(new Map<Later, ReturnType<typeof setTimeout>>())
   const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -169,7 +174,7 @@ export default function MySpace(p: MySpaceProps) {
     void save({ theme })
   }
   const reset = () => {
-    const layout = DEFAULT_LAYOUT.map(t => ({ ...t }))
+    const layout = withoutTaskTiles(DEFAULT_LAYOUT)
     setSpace(cur => ({ ...cur, layout, theme: DEFAULT_THEME }))
     drop('layout')
     void save({ layout, theme: DEFAULT_THEME, tilesKnown: knownAfter(latest.current.tilesKnown) })
@@ -331,12 +336,7 @@ export default function MySpace(p: MySpaceProps) {
   }
 
   // ── Drawn ────────────────────────────────────────────────────────────────────────
-  const col = (key: PlateColumn['key']) => p.columns.find(c => c.key === key) as PlateColumn
   const placeOf = (id: string) => space.layout.find(t => t.id === id)
-  const wide = (id: string) => {
-    const t = placeOf(id)
-    return t ? twoAbreast(t) : false
-  }
   const state = mood ?? petState(p.plate, stats?.energy)
   const pet = p.hasPet ? { species: space.pet.species, level, form: formOf(level), img: space.petPath, state, color: space.pet.color } : null
   const petName = space.pet.name || 'Your pet'
@@ -366,10 +366,6 @@ export default function MySpace(p: MySpaceProps) {
           onExercise={() => void care('workout')} />
       ),
     },
-    // The tile goes red with a late card (the Workflow Builder 2a handoff, step 3).
-    turn: { body: <TaskTile column={col('turn')} wide={wide('turn')} />, red: col('turn').anyRed },
-    waiting: { body: <TaskTile column={col('waiting')} wide={wide('waiting')} />, red: col('waiting').anyRed },
-    delegated: { body: <TaskTile column={col('delegated')} wide={wide('delegated')} /> },
     trophies: { body: <TrophiesTile stats={stats} /> },
     lobby: {
       bare: true,
@@ -424,6 +420,7 @@ export default function MySpace(p: MySpaceProps) {
           <div className={s.greet}>
             {p.greeting}, {p.first} ☀️ <span className={s.greetRest}>— {p.plateLine}</span>
           </div>
+          <TaskTable data={p.tasks} done={p.done} />
           <div className={s.boardPad}>
             <SpaceBoard layout={space.layout} tiles={tiles} editing={drawer === 'layout'} onMove={l => setLayout(l, false)} onPlace={placed}
               onRemove={id => setLayout(removedTile(latest.current.layout, id), true)} />

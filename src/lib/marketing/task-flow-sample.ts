@@ -5,6 +5,7 @@
 // template's own name, its Track ID a placeholder, every field and table empty — no client, no brief, no answers.
 
 import { officeTime } from '@/lib/office-time'
+import { noteBlockOf } from './blocks'
 import { addDays } from './board'
 import {
   ASSIGN_ID, NEXT_ID, addWorkDays, defaultFinish, dueAt, finishFromRow, isWorkDay, levelFromRow, overdueFromRow, step,
@@ -105,6 +106,7 @@ export function sampleTask(draft: PreviewDraft, people: readonly FlowPerson[], n
         return {
           id: str(f.id) || `${k}-${j}`, label: str(f.label) || str(f.name) || 'Field', type: str(f.type) || 'Text', stage: fStage,
           req: f.req === true, pic: f.pic !== false && sec.pic !== false,
+          ...(noteBlockOf(f) ? { block: noteBlockOf(f)! } : {}),
           cols: arr(f.cols).filter(isObj).map((c, ci): FlowCol => ({
             id: str(c.id) || `c${ci}`, name: str(c.name) || 'Column', type: str(c.type) || 'Text', stage: c.stage === undefined ? fStage : at(c.stage),
             req: c.req === true, pic: c.pic !== false, added: false,
@@ -165,6 +167,7 @@ export function sampleStep(task: FlowTask, what: 'submit' | 'approve' | 'changes
   const next: FlowAt = step(stages.map((s, i) => ({ doer: s.doer, levels: s.levels, dueOn: s.dueOn, done: i < before.cur, back: s.back })), before, by, what)
   if (next === before) return task
   const iso = now.toISOString()
+  if (what === 'submit') stages[before.cur].submittedAt = iso
   const today = officeTime(now).format('YYYY-MM-DD')
   const cur = stages[before.cur]
   const log: FlowLog[] = []

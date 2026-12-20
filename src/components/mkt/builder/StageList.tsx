@@ -6,7 +6,7 @@ import { groupLabel, groupTone } from '@/lib/marketing/groups'
 import b from './builder.module.css'
 
 // The builders' stages in order (`Workflow Builder.dc.html`): a card each — ⋮⋮ to drag, its number, its name, its group
-// (a People title), how many fields it fills in, and the facts the builder shows under it — joined by short lines,
+// (a People title), and the facts the builder shows under it — joined by short lines,
 // + Add stage at the end.
 
 export interface StageCardBase {
@@ -21,11 +21,11 @@ const deptStyle = (d: MktGroup): CSSProperties => {
   return { background: `var(--mk-team-${t}-bg)`, color: `var(--mk-team-${t})` }
 }
 
-/** One fact under a card's name: "Who Rachel", "SLA 2d" (mono), "Approval 👤 Rachel → 🔗 PIC". */
-export function Fact({ k, children, mono, missing }: { k: string; children: ReactNode; mono?: boolean; missing?: boolean }) {
+/** One fact under a card's name: "Rachel", "SLA 2d" (mono), "Approval: Rachel → 🔗 PIC". */
+export function Fact({ k, children, mono, missing }: { k?: string; children: ReactNode; mono?: boolean; missing?: boolean }) {
   return (
     <span className={b.wbFact}>
-      <span className={b.wbFactK}>{k}</span>
+      {k ? <span className={b.wbFactK}>{k}</span> : null}
       <span className={`${mono ? b.wbFactMono : b.wbFactV}${missing ? ` ${b.wbMissing}` : ''}`}>{children}</span>
     </span>
   )
@@ -103,9 +103,8 @@ export default function StageList<T extends StageCardBase>({
               <div className={b.wbNameRow}>
                 <span className={b.wbName}>{x.name || 'Untitled stage'}</span>
                 {x.dept ? <span className={b.wbTag} style={deptStyle(x.dept)} title={x.dept}>{groupLabel(x.dept)}</span> : null}
-                {x.form.length ? <span className={`${b.wbTag} ${b.wbForm}`}>📝 {x.form.length} form field{x.form.length === 1 ? '' : 's'}</span> : null}
               </div>
-              <div className={b.wbFacts}>{facts(x, i)}</div>
+              {facts(x, i)}
             </div>
           </div>
           {i < stages.length - 1 ? <div className={b.wbLink} /> : null}

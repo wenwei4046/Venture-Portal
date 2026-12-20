@@ -61,7 +61,7 @@ describe('the Minutes Builder', () => {
     expect(screen.getByText('Used by Reels · 4 open minutes')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Published ✓' })).toHaveProperty('disabled', true)
     expect(screen.getByText('6 fields · 5 required · 5 visible to PIC')).toBeTruthy()
-    expect(screen.getByRole('tab', { name: /Completion rules\s*5 on/ })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Completion rules\s*4 on/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: /Completion rules/ }))
     for (const g of ['Before Complete', 'Linking', 'After Complete']) expect(screen.getByRole('region', { name: g })).toBeTruthy()
     expect(screen.getByRole('switch', { name: 'Every attendee signs' }).getAttribute('aria-checked')).toBe('true')

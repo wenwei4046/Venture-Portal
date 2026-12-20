@@ -15,7 +15,9 @@
 .wbTabs { display: flex; gap: 2px; padding: 3px; background: rgb(var(--mk-surface-3)); border-radius: 8px; margin-left: 12px; }
 .wbTab { height: 30px; padding: 0 14px; border-radius: 6px; display: flex; align-items: center; background: transparent; border: 0; font: inherit; font-size: .92em; white-space: nowrap; color: inherit; }
 .wbTabOn { background: rgb(var(--mk-white)); box-shadow: var(--mk-shadow-seg); font-weight: 600; }
-.wbTabOff { opacity: .45; cursor: not-allowed; }
+.wbTab { cursor: pointer; }
+.wbTabOff { opacity: .65; }
+.wbTabOff:hover { opacity: 1; }
 .wbGrid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
 .wbList { padding: 20px 24px 28px; min-width: 0; }
 .wbStages { display: flex; flex-direction: column; }
@@ -35,7 +37,6 @@
 .wbNameRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wbName { font-size: 1.04em; font-weight: 600; }
 .wbTag { font-size: .75em; padding: 2px 7px; border-radius: 5px; max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wbForm { background: rgb(var(--mk-surface-2)); color: rgb(var(--mk-text-3)); }
 .wbFacts { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .88em; color: rgb(var(--mk-text-2)); align-items: center; }
 .wbFact { display: flex; align-items: center; gap: 6px; }
 .wbFactK { color: rgb(var(--mk-muted)); }
@@ -89,13 +90,6 @@
 .wbBothOn { background: rgb(var(--mk-ink)); border-color: rgb(var(--mk-ink)); color: rgb(var(--mk-cream)); }
 .wbAddLevel { align-self: flex-start; font-size: .86em; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; background: none; border: 0; font-family: inherit; color: inherit; padding: 0; }
 .wbSla { display: flex; align-items: center; gap: 10px; }
-.wbStepper { display: flex; align-items: center; border: 1px solid rgb(var(--mk-line)); border-radius: 8px; height: 34px; }
-.wbStepBtn { width: 30px; height: 32px; display: flex; align-items: center; justify-content: center; cursor: pointer; background: transparent; border: 0; font: inherit; color: inherit; }
-.wbStepBtn:hover { background: rgb(var(--mk-surface-2)); }
-.wbStepN { min-width: 34px; text-align: center; font-family: var(--mk-mono); font-size: 12px; }
-.wbBack { display: flex; flex-wrap: wrap; gap: 6px; }
-.wbBackOpt { height: 28px; padding: 0 10px; border-radius: 7px; display: flex; align-items: center; cursor: pointer; font-size: .86em; border: 1px solid rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-ink)); font-family: inherit; }
-.wbBackOn { border-color: rgb(var(--mk-ink)); background: rgb(var(--mk-ink)); color: rgb(var(--mk-white)); }
 .wbFields { border: 1px solid rgb(var(--mk-line-2)); border-radius: 8px; overflow: hidden; }
 .wbFieldRow { border-bottom: 1px solid rgb(var(--mk-line-4)); }
 .wbFieldNote { background: rgb(var(--mk-note-bg)); }
@@ -116,7 +110,6 @@
 .wbFootV { font-weight: 600; }
 .wbFootRule { width: 1px; height: 16px; background: rgb(var(--mk-line)); }
 .wbWarn { height: 26px; padding: 0 10px; border-radius: 999px; background: rgb(var(--mk-wait-bg)); border: 1px solid rgb(var(--mk-wait-line)); color: rgb(var(--mk-warn-ink)); display: flex; align-items: center; gap: 6px; font-size: .84em; white-space: nowrap; }
-.wbNoWarn { font-size: .86em; color: rgb(var(--mk-done)); }
 
 /* A table field: its columns under it, Edit table */
 .wbTblLine { padding: 0 10px 10px 36px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -189,3 +182,35 @@
 .delYes { border: 0; background: rgb(var(--mk-red)); color: rgb(var(--mk-white)); }
 .delYes:disabled { opacity: .45; cursor: not-allowed; }
 .delNo { border: 1px solid rgb(var(--mk-line)); background: rgb(var(--mk-white)); color: rgb(var(--mk-ink)); }
+
+/* A dropdown or a date in a stage's settings. */
+.pickBox {
+  height: 36px; padding: 0 10px; box-sizing: border-box; border: 1px solid rgb(var(--mk-line)); border-radius: 8px; font: inherit;
+  color: rgb(var(--mk-ink)); background: rgb(var(--mk-white)); cursor: pointer;
+}
+.pickBox:focus-visible { outline: 2px solid var(--mk-primary); outline-offset: -1px; }
+.wbFacts + .wbFacts { margin-top: 4px; }
+
+/* A stage's settings one at a time (2026-12-20): those behind are a line each; Next. */
+.stepLine {
+  display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 0 0 10px; border: 0; border-bottom: 1px solid rgb(var(--mk-line-4));
+  background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.stepLine:hover .stepV { text-decoration: underline; text-underline-offset: 2px; }
+.stepLine:focus-visible, .stepNext:focus-visible { outline: 2px solid rgb(var(--mk-ink)); outline-offset: 2px; }
+.stepK { flex: none; width: 72px; font-size: .86em; color: rgb(var(--mk-muted)); }
+.stepV { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.stepNext {
+  align-self: flex-end; height: 34px; padding: 0 18px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--mk-primary); color: rgb(var(--mk-ink));
+}
+.stepNext:disabled { opacity: .45; cursor: default; }
+
+/* A field's ⚙ settings, its Add; the Canvas template tab. */
+.fieldAddBtn { height: 28px; padding: 0 11px; border: 0; border-radius: 6px; font: inherit; font-size: .86em; font-weight: 600; cursor: pointer; background: rgb(var(--mk-ink)); color: rgb(var(--mk-white)); }
+.fieldAddBtn:disabled { opacity: .4; cursor: default; }
+.fieldGear { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; color: rgb(var(--mk-muted)); }
+.fieldGear:hover, .fieldGear[aria-expanded='true'] { color: rgb(var(--mk-ink)); }
+.fieldSet { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 4px 10px 12px 36px; font-size: .88em; }
+.canvas { display: flex; flex-direction: column; gap: 22px; max-width: 720px; padding: 22px 24px 28px; }
+.canvasTitle { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 1em; font-weight: 600; }

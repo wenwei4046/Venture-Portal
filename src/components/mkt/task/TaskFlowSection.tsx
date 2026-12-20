@@ -2,13 +2,14 @@
 
 import type { ReactNode } from 'react'
 import {
-  fieldDisplay, mayFill, sectionBadges, sectionState, type FlowField, type FlowRow, type FlowSection, type FlowTask, type FlowValue,
+  fieldDisplay, mayFill, noteView, sectionState, type FlowField, type FlowRow, type FlowSection, type FlowTask, type FlowValue,
 } from '@/lib/marketing/task-flow-view'
+import CanvasBlock from './CanvasBlock'
 import TaskFlowTable from './TaskFlowTable'
 import s from './taskflow.module.css'
 
-// One section the focused stage fills in (Task Flow.dc.html): its emoji and title, its badges (🎯 stage, ⭐ Required,
-// 👁 PIC sees), where it stands; its fields — editable only by the current doer before submit (a field missing at submit
+// One section the focused stage fills in (Task Flow.dc.html): its emoji and title, whether the client reads it
+// (its tooltip), where it stands; its fields — editable only by the current doer before submit (a field missing at submit
 // gets a red border) — and its table. Every date is the one date input the marketing pages use.
 
 const STATE = { wait: s.stateWait, ok: s.stateOk, muted: '' }
@@ -27,24 +28,29 @@ export default function TaskFlowSection({ task, sec, me, bad, onValue, onRows, o
   renderField?: (f: FlowField, editable: boolean, bad: boolean) => ReactNode | null
 }) {
   const st = sectionState(task, sec, me)
-  const badges = sectionBadges(task, sec)
   return (
     <div className={`${s.sec}${st.mine ? ` ${s.secMine}` : ''}`} aria-label={sec.title}>
-      <div className={s.secHead}>
+      <div className={s.secHead} title={sec.pic ? 'PIC sees this' : undefined}>
         <span className={s.secEmoji} aria-hidden="true">{sec.emoji}</span>
         <span className={s.secTitle}>{sec.title}</span>
-        {badges.map(b => <span key={b} className={s.badge}>{b}</span>)}
         <span className={s.grow} />
-        <span className={`${s.state} ${STATE[st.tone]}`}>{st.text}</span>
+        {st.text ? <span className={`${s.state} ${STATE[st.tone]}`}>{st.text}</span> : null}
       </div>
-      {sec.fields.filter(f => f.type !== 'Table').map(f => {
+      {sec.fields.map(f => {
+        if (f.type === 'Note') {
+          const b = noteView(task, sec, f)
+          return b ? <CanvasBlock key={f.id} block={b.kind} label={b.text} body={b.body} n={b.n} /> : null
+        }
+        if (f.type === 'Table') {
+          return (
+            <TaskFlowTable key={f.id} task={task} field={f} me={me} showBad={[...bad].some(id => id.startsWith(`${f.id}:`))}
+              onRows={onRows} onAddCol={onAddCol} onDropCol={onDropCol} />
+          )
+        }
         const edit = mayFill(task, me, f.stage)
         const isBad = bad.has(f.id)
         const v = task.values[f.id]
         const own = renderField ? renderField(f, edit, isBad) : null
-        if (f.type === 'Note') {
-          return <div key={f.id} className={s.reqText}>{f.label}</div>
-        }
         return (
           <div key={f.id} className={s.row}>
             <span className={s.fName}>{f.label}{f.req ? <span className={s.star}> *</span> : null}</span>
@@ -73,10 +79,6 @@ export default function TaskFlowSection({ task, sec, me, bad, onValue, onRows, o
           </div>
         )
       })}
-      {sec.fields.filter(f => f.type === 'Table').map(f => (
-        <TaskFlowTable key={f.id} task={task} field={f} me={me} showBad={[...bad].some(id => id.startsWith(`${f.id}:`))}
-          onRows={onRows} onAddCol={onAddCol} onDropCol={onDropCol} />
-      ))}
     </div>
   )
 }

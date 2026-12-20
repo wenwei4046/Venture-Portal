@@ -86,6 +86,7 @@ export default function PreviewTab({ draft, people = [] }: { draft: PreviewDraft
           onApprove={() => decide('approve', me)}
           onChanges={() => decide('changes', me)}
           onReassign={(i, id) => setState(st => ({ ...st, task: { ...st.task, stages: st.task.stages.map((x, j) => (j === i ? { ...x, doer: id } : x)), log: [{ icon: '⇄', text: `MM reassigned ${st.task.stages[i].name} to ${st.task.people.find(p => p.id === id)?.name ?? '—'}`, at: now.toISOString() }, ...st.task.log] } }))}
+          onReassignApprover={(i, lv, from, id) => setState(st => ({ ...st, task: { ...st.task, stages: st.task.stages.map((x, j) => (j === i ? { ...x, levels: x.levels.map((l, k) => (k === lv ? { ids: l.ids.map(v => (v === from ? id : v)), rule: l.rule } : l)) } : x)), log: [{ icon: '⇄', text: `MM reassigned ${st.task.stages[i].name}'s approval to ${st.task.people.find(p => p.id === id)?.name ?? '—'}`, at: now.toISOString() }, ...st.task.log] } }))}
           onNudge={() => setState(st => ({ ...st, task: { ...st.task, log: [{ icon: '🔔', text: `MM nudged ${actors.map(id => st.task.people.find(p => p.id === id)?.name ?? 'PIC').join(' & ')}`, at: now.toISOString() }, ...st.task.log] } }))}
         />
       )}

@@ -9,7 +9,7 @@
 import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
-  | 'myspace' | 'calendar' | 'subs' | 'projects' | 'library'
+  | 'myspace' | 'calendar' | 'subs' | 'projects' | 'meetings' | 'content' | 'ideas' | 'team' | 'library'
   | 'tracking' | 'workflow' | 'product' | 'minutes' | 'replace' | 'billing' | 'pool' | 'analysis'
   | 'claims' | 'rooms' | 'settings'
 
@@ -42,6 +42,13 @@ export const MKT_NAV: readonly MktNavRow[] = [
   { key: 'claims', emoji: '🧾', label: 'Claim', tone: 'cream', href: '/claims' },
   { key: 'subs', emoji: '🏢', label: 'Subsidiaries', tone: 'peach' },
   { key: 'projects', emoji: '📁', label: 'Projects', tone: 'sand', href: '/marketing/projects', count: 'projects' },
+  // Not in the handoff (2026-12-20 — the user: "没有地方去 Track Back Meeting Minutes"): every minutes written, to look back on.
+  { key: 'meetings', emoji: '🗒️', label: 'Meeting Minutes', tone: 'cream', href: '/marketing/meeting-minutes' },
+  // Image Ads, Video Ads and Social Media followed after their tasks are done (2026-12-20).
+  { key: 'content', emoji: '🎯', label: 'Content Tracker', tone: 'mist', href: '/marketing/content' },
+  // Not in the handoff either (2026-12-20, the user's General Question list): ideas kept, and each person's tasks and load.
+  { key: 'ideas', emoji: '💡', label: 'Ideation Bank', tone: 'peach', href: '/marketing/ideas' },
+  { key: 'team', emoji: '👥', label: 'Team Workload', tone: 'sand', href: '/marketing/team' },
   { key: 'library', emoji: '📚', label: 'Library', tone: 'mist', href: '/marketing/library' },
   { key: 'tracking', emoji: '📊', label: 'Tracking Dashboard', tone: 'sand', href: '/marketing/tracking', count: 'tracking', manager: true },
   { key: 'workflow', emoji: '🧩', label: 'Workflow Builder', tone: 'mist', href: '/marketing/workflows', manager: true },
@@ -100,6 +107,8 @@ export function mktNavActive(pathname: string, search: URLSearchParams | null): 
   if (subPage) return `sub:${decodeURIComponent(subPage[1]).toUpperCase()}`
   // New Project is the Projects tab's page.
   if (path === '/marketing/new') return 'projects'
+  // All Task is reached from My Space's task table.
+  if (path === '/marketing/tasks') return 'myspace'
   let best: MktNavRow | null = null
   for (const r of MKT_NAV) {
     if (!r.href || !under(path, r.href)) continue
@@ -112,6 +121,7 @@ export function mktNavActive(pathname: string, search: URLSearchParams | null): 
 export function mktCrumb(pathname: string): { emoji: string; label: string } {
   const path = pathname.split('?')[0]
   if (path === '/marketing/new') return { emoji: '📁', label: 'Projects / New project' }
+  if (path === '/marketing/tasks') return { emoji: '🏠', label: 'My Space / All Task' }
   // Chat review (⑦-3b) is reached from My Space's chat tile.
   if (path === '/marketing/chat-review') return { emoji: '🏠', label: 'My Space / Chat review' }
   // A subsidiary's page names itself once the shell has its list (MktShell); until then, or for no such code, this.

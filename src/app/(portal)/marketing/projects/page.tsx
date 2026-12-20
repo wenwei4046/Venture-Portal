@@ -24,6 +24,7 @@ export default async function MarketingProjectsPage({ searchParams }: {
       project={one(query.p) || null}
       q={one(query.q).slice(0, 60)}
       canDelete={!user.viewingAs && canDo(user, 'marketing', 'manage')}
+      own={!user.viewingAs && (canDo(user, 'marketing', 'create') || canDo(user, 'marketing', 'edit')) ? board.me : null}
     />
   )
 }

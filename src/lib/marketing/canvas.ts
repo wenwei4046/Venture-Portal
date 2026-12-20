@@ -6,7 +6,8 @@
 // (publishing refuses that — `canvasProblems` = mkt_canvas_check). Each section, field and column is ⭐ required before
 // its stage submits or not, 👁 shown to the PIC or not. Pure.
 
-import { calKind, calOf, COL_TYPES, FIELD_TYPES, type CalKind, type ColType, type FieldCal, type FieldType } from './tasks'
+import { blockLabel, blockOf, type BlockKind } from './blocks'
+import { calOf, COL_TYPES, FIELD_TYPES, type ColType, type FieldCal, type FieldType } from './tasks'
 
 export { COL_TYPES, FIELD_TYPES }
 export type { ColType, FieldType }
@@ -34,6 +35,9 @@ export interface CanvasField {
   list?: string
   cols?: CanvasCol[]
   rows?: string[][]
+  /** A Note that is a block of the page (blocks.ts): its words are `label`, what it holds `body`. */
+  block?: BlockKind
+  body?: string
 }
 
 export interface CanvasSection {
@@ -62,7 +66,7 @@ export interface StageRef {
 
 export const EMPTY_CANVAS: WfCanvas = { req: { pic: true }, sections: [] }
 export const CANVAS_MAX_SECTIONS = 40
-export const CANVAS_MAX_FIELDS = 20
+export const CANVAS_MAX_FIELDS = 100
 export const TABLE_MAX_COLS = 12
 export const MAX_OPTIONS = 30
 
@@ -96,6 +100,12 @@ function fieldFromRow(v: unknown): CanvasField | null {
   if (!type) return null
   const f: CanvasField = { id: str(v.id) || canvasId('f'), label: str(v.label), type, stage: sidOf(v.stage), req: type !== 'Note' && v.req === true, pic: v.pic === true }
   if (type === 'Date' && isObj(v.cal)) f.cal = calOf(v.cal)
+  const block = type === 'Note' && isObj(v.block) ? blockOf(v.block.kind) : null
+  if (block && isObj(v.block)) {
+    f.block = block
+    f.label = str(v.block.text)
+    if (str(v.block.body)) f.body = str(v.block.body)
+  }
   if (isChoice(type)) {
     f.opts = Array.isArray(v.opts) ? v.opts.filter((o): o is string => typeof o === 'string') : []
     if (typeof v.list === 'string' && v.list) f.list = v.list
@@ -130,7 +140,8 @@ export function canvasFromRow(v: unknown): WfCanvas {
 /** A field as mkt_workflow_save takes it. */
 function fieldPayload(f: CanvasField): Record<string, unknown> {
   return {
-    id: f.id, label: f.label, type: f.type, stage: f.stage, req: f.type !== 'Note' && f.req, pic: f.pic,
+    id: f.id, label: f.block ? blockLabel(f.block, f.label) : f.label, type: f.type, stage: f.stage, req: f.type !== 'Note' && f.req, pic: f.pic,
+    ...(f.type === 'Note' && f.block ? { block: { kind: f.block, text: f.label, body: f.body ?? '' } } : {}),
     ...(f.type === 'Date' && f.cal ? { cal: { kind: f.cal.kind, pic: f.cal.pic } } : {}),
     ...(isChoice(f.type) ? { opts: f.opts ?? [] } : {}),
     ...(isChoice(f.type) && f.list ? { list: f.list } : {}),
@@ -238,6 +249,10 @@ export function newCanvasCol(stage: string | null, name = 'New column'): CanvasC
 /** A field with a new kind of answer: options for a choice, a calendar mark only on a date, columns only on a table. */
 export function withType(f: CanvasField, type: FieldType, stage: string | null = f.stage): CanvasField {
   const next: CanvasField = { ...f, type }
+  if (type !== 'Note') {
+    delete next.block
+    delete next.body
+  }
   if (!isChoice(type)) {
     delete next.opts
     delete next.list
@@ -272,7 +287,7 @@ export function canvasProblems(stages: readonly StageRef[], c: WfCanvas): string
   if (c.sections.some(s => !s.title.trim())) out.push('A section has no name')
   const named = c.sections.every(s => {
     const labels = s.fields.filter(f => f.type !== 'Note').map(f => f.label.trim())
-    return s.fields.every(f => f.label.trim()) && new Set(labels).size === labels.length
+    return s.fields.every(f => f.block || f.label.trim()) && new Set(labels).size === labels.length
   })
   if (!named) out.push('Each field in a section needs its own name')
   const fields = c.sections.flatMap(s => s.fields)
@@ -289,128 +304,4 @@ export function canvasProblems(stages: readonly StageRef[], c: WfCanvas): string
   })
   if (twice) out.push('An option is there twice')
   return out
-}
-
-/** How many fields and columns a stage fills in. */
-export const stageFillCount = (c: WfCanvas, sid: string) => stageFills(c, sid).length
-
-/** One thing a stage fills in (the Workflow Builder's "🎯 What {stage} fills in", 2026-11-17 handoff §1.3). */
-export interface StageFill {
-  id: string
-  name: string
-  /** The kind's glyph (TYPE_GLYPH). */
-  glyph: string
-  /** Where it sits: its section's title, or the table a column belongs to. */
-  where: string
-  /** ⭐ before submit (a note never). */
-  req: boolean
-  /** 👁 on the PIC's link: the field and its section both shown to them. */
-  pic: boolean
-}
-
-/**
- * What stage `sid` fills in, read off the canvas (the canvas is the only place fields are defined): every field whose
- * stage it is, and every table column whose stage it is in a table another stage owns — the table itself counted once
- * when it is the stage's own. In the canvas's order. The prototype's checklist / video sections have no twin here:
- * a section is a holder of fields, never filled in itself.
- */
-export function stageFills(c: WfCanvas, sid: string): StageFill[] {
-  const out: StageFill[] = []
-  for (const s of c.sections) {
-    const where = s.title.trim() || 'New section'
-    for (const f of s.fields) {
-      if (f.stage === sid) {
-        out.push({ id: f.id, name: f.label.trim() || 'Unnamed field', glyph: TYPE_GLYPH[f.type], where, req: f.req && f.type !== 'Note', pic: f.pic && s.pic })
-        continue
-      }
-      for (const col of f.cols ?? []) {
-        if (col.stage !== sid) continue
-        out.push({ id: `${f.id}:${col.id}`, name: col.name.replace(/ \(.*\)/, '').trim() || 'Unnamed column', glyph: TYPE_GLYPH[col.type], where: f.label.trim() || 'Table', req: col.req, pic: col.pic && s.pic })
-      }
-    }
-  }
-  return out
-}
-
-/** A stage card's "FILLS IN": "3 fields · 2 required", "1 field", or "Nothing to fill". */
-export function fillsText(fills: readonly StageFill[]): string {
-  if (!fills.length) return 'Nothing to fill'
-  const req = fills.filter(f => f.req).length
-  return `${fills.length} field${fills.length === 1 ? '' : 's'}${req ? ` · ${req} required` : ''}`
-}
-
-/** The section the canvas jumps to for a stage ("Who fills what"): its own section, else the first holding its fields. */
-export function stageSectionId(c: WfCanvas, sid: string): string | null {
-  return c.sections.find(s => s.stage === sid)?.id
-    ?? c.sections.find(s => s.fields.some(f => f.stage === sid || (f.cols ?? []).some(col => col.stage === sid)))?.id
-    ?? null
-}
-
-// ── The preview ──────────────────────────────────────────────────────────────────
-
-export interface PreviewCol {
-  name: string
-  /** Filled in at the stage being looked at. */
-  mine: boolean
-}
-
-export interface PreviewSection {
-  id: string
-  emoji: string
-  title: string
-  badges: string[]
-  /** A table's columns, or none. */
-  cols: PreviewCol[] | null
-  /** Shown at full strength: the stage being looked at fills something in it (or it is read by all). */
-  mine: boolean
-  kind: 'req' | 'fields' | 'table'
-}
-
-const shortName = (n: string) => n.replace(/ \(.*\)/, '')
-
-/** The task page as one of the staff sees it at a stage: every section, the ones not theirs to fill in faded. */
-export function staffView(stages: readonly StageRef[], c: WfCanvas, at: string | null, showPic = true): PreviewSection[] {
-  const out: PreviewSection[] = [{ id: 'req', emoji: '📋', title: 'Requirements', badges: ['🔒', ...(showPic && c.req.pic ? ['👁'] : [])], cols: null, mine: true, kind: 'req' }]
-  for (const s of c.sections) {
-    const table = s.fields.find(f => f.type === 'Table')
-    out.push({
-      id: s.id, emoji: s.emoji, title: s.title || 'New section',
-      badges: [s.locked && '🔒', s.req && '⭐', s.stage && `🎯 ${stageNameOf(stages, s.stage)}`, showPic && s.pic && '👁'].filter((b): b is string => !!b),
-      cols: table ? (table.cols ?? []).map(col => ({ name: shortName(col.name), mine: !!at && col.stage === at })) : null,
-      mine: !!at && (s.stage === at || s.fields.some(f => f.stage === at || (f.cols ?? []).some(col => col.stage === at))),
-      kind: table ? 'table' : 'fields',
-    })
-  }
-  return out
-}
-
-export interface PicPreview {
-  sections: { id: string; title: string; cols: string[] | null; kind: 'req' | 'fields' | 'table' }[]
-  calendar: { label: string; kind: CalKind; from: string }[]
-  /** "Hidden: Internal notes, 2 internal columns." — what the link leaves out. */
-  hidden: string
-}
-
-/** The task page as the PIC sees it on the link: only the 👁 sections, fields and columns, and the dates on their calendar. */
-export function picView(c: WfCanvas): PicPreview {
-  const sections: PicPreview['sections'] = []
-  const hiddenSecs: string[] = []
-  let hiddenCols = 0
-  if (c.req.pic) sections.push({ id: 'req', title: 'Requirements', cols: null, kind: 'req' })
-  else hiddenSecs.push('Requirements')
-  for (const s of c.sections) {
-    const title = s.title || 'New section'
-    if (!s.pic) {
-      hiddenSecs.push(title)
-      continue
-    }
-    const table = s.fields.find(f => f.type === 'Table' && f.pic)
-    const allCols = s.fields.flatMap(f => (f.type === 'Table' ? f.cols ?? [] : []))
-    hiddenCols += allCols.filter(col => !col.pic).length
-    sections.push({ id: s.id, title, cols: table ? (table.cols ?? []).filter(col => col.pic).map(col => shortName(col.name)) : null, kind: table ? 'table' : 'fields' })
-  }
-  const calendar = c.sections.flatMap(s => s.fields)
-    .filter(f => f.type === 'Date' && f.cal && f.cal.pic)
-    .map(f => ({ label: calKind(f.cal!.kind).label, kind: f.cal!.kind, from: f.label }))
-  return { sections, calendar, hidden: `Hidden: ${hiddenSecs.length ? `${hiddenSecs.join(', ')}, ` : ''}${hiddenCols} internal column${hiddenCols === 1 ? '' : 's'}.` }
 }

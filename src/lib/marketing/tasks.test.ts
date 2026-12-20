@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, starterStages, workFromRow,
+  formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, slaFor, starterStages, workFromRow,
   type DraftStage, type FormField,
 } from './tasks'
 import { defaultRule, periodText, recurDays, recurPreview, ruleFromRow, rulePayload, ruleText, type RecurRule } from './recur'
@@ -104,23 +104,26 @@ describe('what a stage still needs', () => {
 
 describe('the stage form', () => {
   const ME = { id: 'me', group: 'SOCIAL MEDIA SPECIALIST' }
-  const three = (): DraftStage[] => starterStages(ME, 'boss').map((s, i) => ({ ...s, who: s.who ?? `p${i}` }))
+  const more = (name: string, who: string, patch: Partial<DraftStage> = {}): DraftStage =>
+    ({ key: name, name, dept: '', who, sla: 1, appr: [], back: null, picText: '', form: [], ...patch })
+  const three = (): DraftStage[] => [...starterStages(ME), more('Amend', 'p1', { appr: ['boss'], back: 0 }), more('Publish', 'p2')]
 
-  it('starts from the handoff’s quick template: my first draft, a redesign I approve that comes back to it, the publishing', () => {
-    const s = starterStages(ME, 'boss')
-    expect(s.map(x => [x.name, x.who, x.appr, x.back])).toEqual([['First draft', 'me', [], null], ['Redesign', null, ['boss'], 0], ['Publish', null, [], null]])
-    // Each stage's group is its person's People title (2026-10-24): mine for the first, none until somebody is picked.
-    expect(s.map(x => x.dept)).toEqual(['SOCIAL MEDIA SPECIALIST', '', ''])
-    expect(starterStages(null, null)[0]).toMatchObject({ who: null, dept: '' })
-    expect(stageProblems(s)).toEqual(['A stage has no person'])
+  it('starts with one stage, my first draft (2026-12-20)', () => {
+    const s = starterStages(ME)
+    expect(s.map(x => [x.name, x.who, x.appr, x.back])).toEqual([['First draft', 'me', [], null]])
+    // Each stage's group is its person's People title (2026-10-24): mine, none until somebody is picked.
+    expect(s.map(x => x.dept)).toEqual(['SOCIAL MEDIA SPECIALIST'])
+    expect(starterStages(null)[0]).toMatchObject({ who: null, dept: '' })
+    expect(stageProblems(s)).toEqual([])
+    expect(stageProblems(starterStages(null))).toEqual(['A stage has no person'])
   })
   it('where changes go back to follows a move, and forgets a stage taken out', () => {
     const s = three()
-    const moved = moveStage(s, 0, 2) // First draft to the end: Redesign's "back to First draft" is no longer earlier
-    expect(moved.map(x => [x.name, x.back])).toEqual([['Redesign', null], ['Publish', null], ['First draft', null]])
+    const moved = moveStage(s, 0, 2) // First draft to the end: Amend's "back to First draft" is no longer earlier
+    expect(moved.map(x => [x.name, x.back])).toEqual([['Amend', null], ['Publish', null], ['First draft', null]])
     const kept = moveStage(s, 2, 0) // Publish to the front: Redesign still goes back to First draft, now the second
-    expect(kept.map(x => [x.name, x.back])).toEqual([['Publish', null], ['First draft', null], ['Redesign', 1]])
-    expect(removeStage(s, 0).map(x => [x.name, x.back])).toEqual([['Redesign', null], ['Publish', null]])
+    expect(kept.map(x => [x.name, x.back])).toEqual([['Publish', null], ['First draft', null], ['Amend', 1]])
+    expect(removeStage(s, 0).map(x => [x.name, x.back])).toEqual([['Amend', null], ['Publish', null]])
   })
   it('asks a name for each field, once', () => {
     const s = three()
@@ -146,6 +149,15 @@ describe('the stage form', () => {
     expect(picStages(s)).toBe(2)
     const out = stagesPayload(s)
     expect([out[0].appr, out[0].picText, out[1].appr, 'picText' in out[1], 'picText' in out[2]]).toEqual([['pic'], 'x'.repeat(120), ['boss', 'pic:all'], false, false])
-    expect(starterStages(ME, 'boss').map(x => x.picText)).toEqual(['', '', ''])
+  })
+})
+
+describe('slaFor: the due day picked, its working days worked out (2026-12-20)', () => {
+  it('counts working days after the stage before; a weekend is the Monday after; 1 to 30', () => {
+    expect(slaFor('2026-12-11', [1, 1], 0, '2026-12-14')).toBe(1) // Friday → Monday
+    expect(slaFor('2026-12-11', [1, 1], 1, '2026-12-17')).toBe(3)
+    expect(slaFor('2026-12-11', [1], 0, '2026-12-19')).toBe(6)
+    expect(slaFor('2026-12-11', [1], 0, '2026-12-01')).toBe(1)
+    expect(slaFor('2026-12-11', [1], 0, '2027-12-01')).toBe(30)
   })
 })

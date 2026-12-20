@@ -8,7 +8,7 @@ import {
   renameMktWorkflow, saveMktWorkflow,
 } from '@/lib/marketing/actions'
 import {
-  canvasForStages, duplicateStageSections, ensureStageSections, fillsText, renameStageSection, stageFills, type WfCanvas,
+  canvasForStages, duplicateStageSections, ensureStageSections, renameStageSection, type WfCanvas,
 } from '@/lib/marketing/canvas'
 import { GIF_MAX_BYTES, GIF_TYPES } from '@/lib/marketing/flow'
 import type { OptionLists } from '@/lib/marketing/options'
@@ -22,14 +22,13 @@ import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/client'
 import BuilderFoot from './BuilderFoot'
 import BuilderToast from './BuilderToast'
-import CanvasEditor from './CanvasEditor'
 import CtxMenu, { type CtxItem } from './CtxMenu'
 import EndSettings from './EndSettings'
 import FlowRow from './FlowRow'
-import StageFills from './StageFills'
 import OverdueSettings from './OverdueSettings'
 import PreviewTab from './PreviewTab'
 import PublishReview from './PublishReview'
+import StageCanvas from './StageCanvas'
 import SummaryRow from './SummaryRow'
 import TemplatePicker, { IN_USE_STAYS, type PickTarget, type Renaming } from './TemplatePicker'
 import TemplateSettings, { type Section } from './TemplateSettings'
@@ -45,10 +44,12 @@ import w from './workflows.module.css'
 // left), so Undo has nothing to undo there — and a published template is never deleted (the user's answer 8).
 // Refined by the 2026-11-17 handoff (`docs/design_handoff_workflow_projects/` §1): the flow row scrolls sideways with
 // Done pinned (3a — the user's pick), each card says what it FILLS IN (and the list sits under the settings), "Anyone
-// can assign" replaces "MM assigns", "+ Add stage" ends the summary row, and the Canvas tab is simpler.
+// can assign" replaces "MM assigns", "+ Add stage" ends the summary row. Since 2026-12-20 a card says only its name, who
+// and days; a stage picked shows its settings, then its canvas written like a document, under the row — no right panel
+// and no Canvas tab (StageCanvas.tsx).
 
 type SaveState = { state: 'saved' } | { state: 'saving' } | { state: 'error'; reason: string; stale: boolean }
-type Tab = 'stages' | 'canvas' | 'preview'
+type Tab = 'stages' | 'preview'
 type Sel = number | 'end' | 'overdue'
 type MenuTarget = { type: 'stage'; at: number } | PickTarget
 interface Menu {
@@ -103,16 +104,13 @@ export default function WorkflowBuilder({
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<Tab>('stages')
   const [sel, setSel] = useState<Sel>(0)
-  const [section, setSection] = useState<Section>('basics')
+  const [section, setSection] = useState<Section>('')
   const [pickOpen, setPickOpen] = useState(false)
   const [renaming, setRenaming] = useState<Renaming | null>(null)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [toast, setToast] = useState<{ text: string; undo: (() => void) | null } | null>(null)
   const [pubOpen, setPubOpen] = useState(false)
   const [hidden, setHidden] = useState<string[]>([])
-  // A card's FILLS IN flashes the list under the settings amber for 0.9 s (the 2026-11-17 handoff §1.2).
-  const [flashFills, setFlashFills] = useState(false)
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // What the saves work from: the template open, the draft as typed, the draft as the database has it, its count.
   const selRef = useRef<string | null>(start?.id ?? null)
@@ -201,7 +199,6 @@ export default function WorkflowBuilder({
       if (timer.current) void flush()
       finishPending()
       if (toastTimer.current) clearTimeout(toastTimer.current)
-      if (flashTimer.current) clearTimeout(flashTimer.current)
     }
   }, [flush, finishPending])
 
@@ -231,7 +228,7 @@ export default function WorkflowBuilder({
     setSelId(t?.id ?? null)
     setEdit(e)
     setSel(0)
-    setSection('basics')
+    setSection('')
     setSave({ state: 'saved' })
     setSavedAt(null)
     // Through the router: a URL changed behind its back is put back by the next save's refresh.
@@ -244,8 +241,6 @@ export default function WorkflowBuilder({
   const locked = edit?.locked ?? false
   const run = useMemo(() => asRun(stages, locked), [stages, locked])
   const at = typeof sel === 'number' ? Math.min(sel, Math.max(0, stages.length - 1)) : null
-  // What each stage fills in, read off the canvas (a card's FILLS IN, the list under the settings).
-  const fills = useMemo(() => (edit ? stages.map(s => stageFills(edit.canvas, s.sid)) : []), [edit, stages])
   const teamSet = useMemo(() => new Set(team), [team])
   // Anybody on the team may approve (2026-11-14): the fixup only drops somebody who left.
   const approverSet = useMemo(() => new Set(people.map(p => p.id)), [people])
@@ -435,14 +430,6 @@ export default function WorkflowBuilder({
     restage(moveWfStage(stages, from, to))
     setSel(to)
   }
-  /** A card's FILLS IN: the stage picked, PIC & form open, and the list under it flashed. */
-  const showFills = (i: number) => {
-    setSel(i)
-    setSection('pic')
-    setFlashFills(true)
-    if (flashTimer.current) clearTimeout(flashTimer.current)
-    flashTimer.current = setTimeout(() => setFlashFills(false), 900)
-  }
   const fix = (f: NonNullable<WfFix>) => {
     setSel(f.at)
     setSection(f.section)
@@ -570,7 +557,10 @@ export default function WorkflowBuilder({
   return (
     <div
       ref={boardRef}
-      className={w.board}
+      // Marketing's tokens in any view (2026-12-09): opened in the Principal's view, outside MktShell, every `--mk-*` was
+      // empty — no borders, chips or grounds (the Product Builder's fix of 2026-11-13).
+      className={`mkt-shell ${w.board}`}
+      style={{ background: 'transparent' }}
       onClick={() => {
         if (pickOpen) setPickOpen(false)
         if (menu) setMenu(null)
@@ -603,7 +593,7 @@ export default function WorkflowBuilder({
         {tpl ? <span className={w.draftChip}>Draft v{next}</span> : null}
         {tpl ? saveLabel : null}
         <div className={`${w.seg} ${w.segTabs}`} role="tablist" aria-label="Template">
-          {([['stages', 'Workflow stages'], ['canvas', 'Canvas template'], ['preview', '▶ Preview']] as const).map(([k, label]) => (
+          {([['stages', 'Workflow stages'], ['preview', '▶ Preview']] as const).map(([k, label]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} disabled={!edit}
               className={`${w.segBtn}${tab === k ? ` ${w.segOn}` : ''}`} onClick={() => setTab(k)}>
               <span className={w.stable} data-label={label}><span>{label}</span></span>
@@ -633,22 +623,10 @@ export default function WorkflowBuilder({
 
       {!edit || !tpl ? (
         <div className={w.empty}>{visible.length ? 'Pick a template' : 'No workflows yet — + New category in the picker'}</div>
-      ) : tab === 'canvas' ? (
-        <CanvasEditor
-          title={`${tpl.category} · ${edit.tname.trim() || tpl.tname}`}
-          version={next}
-          stages={stages}
-          canvas={edit.canvas}
-          groups={book.groups}
-          onCanvas={canvas => change({ ...edit, canvas })}
-          lists={lists}
-          onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))}
-          say={text => flash(text)}
-        />
       ) : tab === 'preview' && previewDraft ? (
         <PreviewTab draft={previewDraft} people={people.map(p => ({ id: p.id, first: p.first, group: p.title }))} />
       ) : (
-        <div className={w.stagesGrid}>
+        <div className={w.stagesPage}>
           <div className={w.left}>
             <SummaryRow
               stages={run}
@@ -671,19 +649,13 @@ export default function WorkflowBuilder({
               endOn={sel === 'end'}
               finish={edit.finish}
               groups={book.groups}
-              people={people}
-              fills={fills.map(f => (f.length ? fillsText(f) : null))}
               nameOf={nameOf}
-              onSelect={(i, part) => {
-                if (part === 'fills') return showFills(i)
-                setSel(i)
-                if (part) setSection(part)
-              }}
+              onSelect={setSel}
               onMenu={(x, y, i) => openMenu(x, y, { type: 'stage', at: i })}
               onEnd={() => setSel('end')}
             />
           </div>
-          <div className={w.right}>
+          <div className={w.stageBody}>
             {sel === 'overdue' ? (
               <OverdueSettings cfg={edit.overdue} onChange={overdue => change({ ...edit, overdue })} />
             ) : sel === 'end' ? (
@@ -707,16 +679,27 @@ export default function WorkflowBuilder({
                 startDay={bar.starts[at] ?? 0}
                 groups={book.groups}
                 people={people}
-                fills={fills[at]?.length ?? 0}
+                reqPic={edit.canvas.req.pic}
                 nameOf={nameOf}
                 onSection={setSection}
                 onPatch={p => patchStage(at, p)}
                 onRemove={stages.length > 1 ? () => removeAt(at) : null}
                 onMove={to => move(at, to)}
-                onOpenCanvas={() => setTab('canvas')}
+                onReqPic={pic => change({ ...edit, canvas: { ...edit.canvas, req: { pic } } })}
                 onAddGroup={addGroup}
               />
-              <StageFills name={stages[at].name || 'Untitled stage'} fills={fills[at] ?? []} flash={flashFills} onOpenCanvas={() => setTab('canvas')} />
+              <section className={w.stageCanvas} aria-label={`Canvas · ${stages[at].name || 'Untitled stage'}`} data-testid="stage-canvas">
+                <StageCanvas
+                  key={stages[at].sid}
+                  sid={stages[at].sid}
+                  stages={stages}
+                  canvas={edit.canvas}
+                  onCanvas={canvas => change({ ...edit, canvas })}
+                  lists={lists}
+                  onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))}
+                  say={text => flash(text)}
+                />
+              </section>
               </>
             ) : null}
           </div>

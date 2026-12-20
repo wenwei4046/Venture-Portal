@@ -87,7 +87,6 @@ export default function MinutesPreview({ name, version, fields, rules, attendees
           : { ok: true, text: 'All required fields filled' },
         ...(rules.sign ? [{ ok: signedN === att.length, text: `Every attendee signs · ${signedN} of ${att.length} signed` }] : []),
         ...(rules.pic ? [{ ok: t.approved, text: t.approved ? 'PIC approved on the link' : 'Waiting for PIC sign-off on the link' }] : []),
-        ...(rules.file ? [{ ok: true, text: 'Files to the Library → Minutes on complete' }] : []),
         ...(rules.lock ? [{ ok: true, text: 'Locks after complete' }] : []),
       ]
   const blocked = !pic && checks.some(c => !c.ok)

@@ -27,6 +27,8 @@ export interface NewForm {
   minutes: NewMinutes
   rule: RecurRule
   stages: DraftStage[]
+  /** Who is told once it is done (2026-12-20): staff ids. */
+  notify: string[]
   /** The project it is opened from (④-4c), none for none. */
   source: { id: string; trackId: string; title: string } | null
 }
@@ -127,6 +129,7 @@ export function formFromDraft(data: unknown, blank: NewForm): NewForm {
     minutes: isObj(data.minutes) ? newMinutesFromDraft(data.minutes) : blank.minutes,
     rule: ruleFromRow(data.rule) ?? blank.rule,
     stages: stagesOf(data.stages) ?? blank.stages,
+    notify: Array.isArray(data.notify) ? data.notify.filter((x): x is string => typeof x === 'string').slice(0, 20) : blank.notify,
     source: src,
   }
 }

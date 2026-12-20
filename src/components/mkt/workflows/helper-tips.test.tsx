@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { canvasFromRow } from '@/lib/marketing/canvas'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { DEFAULT_OVERDUE, defaultFinish, PIC_ID, ASSIGN_ID } from '@/lib/marketing/flow'
 import { fixtureTask, NOW } from '@/lib/marketing/task-flow-fixture'
 import { picView, stripView } from '@/lib/marketing/task-flow-view'
-import type { WfCategory, WfPerson, WfStage, WfTemplate } from '@/lib/marketing/workflows'
+import type { WfCategory, WfPerson, WfTemplate } from '@/lib/marketing/workflows'
 
 // 2026-11-13 — the user's decision on the Workflow Builder 2a's screens: every line that explains an option shows only
 // while that option is pointed at or reached by the keyboard ("改成鼠标指向选项才出现") — a tooltip, never a line on the
@@ -14,7 +13,6 @@ const actions = vi.hoisted(() => ({ addMktOption: vi.fn(), removeMktOption: vi.f
 vi.mock('@/lib/marketing/actions', () => actions)
 
 import ApprovalLevel from './ApprovalLevel'
-import CanvasEditor from './CanvasEditor'
 import EndSettings from './EndSettings'
 import OverdueSettings from './OverdueSettings'
 import TemplatePicker from './TemplatePicker'
@@ -65,21 +63,6 @@ describe('helper lines are tooltips', () => {
       onDelete={vi.fn()} onAddTemplate={vi.fn()} onNewCategory={vi.fn()} onRename={vi.fn()} onRenaming={vi.fn()} onMenu={vi.fn()} />)
     gone('Double-click a name to rename · right-click for more')
     expect(tipOn(screen.getByText('Full production'))).toBe('Double-click a name to rename · right-click for more')
-  })
-  it('the canvas: the legend’s words, Requirements, a Note and Free space on hover', () => {
-    const stages: WfStage[] = [{ sid: 'sa', name: 'Script', dept: 'content', who: { mode: 'assign', cands: [] }, sla: 1, appr: [], split: false, back: null, picText: '' }]
-    const canvas = canvasFromRow({ req: { pic: true }, sections: [{ id: 'x', emoji: '🎯', title: 'Script', stage: 'sa', fields: [{ id: 'n', label: 'Keep it short', type: 'Note', stage: 'sa' }] }] })
-    render(<CanvasEditor title="Reels video · Full production" version={1} stages={stages} canvas={canvas} onCanvas={vi.fn()} />)
-    gone('Click any section, table or column to set it up', '🔒 Locked — colleagues can\'t delete', 'Read-only note shown to whoever works on this stage.',
-      'Pulled in automatically from the meeting minutes intake. Read-only for everyone.', 'Always at the bottom 🔒 — the only place colleagues can add their own blocks and tables.')
-    // The head's hint went with the 2026-11-17 handoff (§1.6): not on the page, not on hover.
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    const legend = within(screen.getByLabelText('Legend'))
-    expect(tipOn(legend.getByLabelText('Show on calendar'))).toBe('Show on calendar')
-    expect(tipOn(legend.getByLabelText("Locked — colleagues can't delete"))).toBe("Locked — colleagues can't delete")
-    expect(tipOn(screen.getAllByText('Requirements')[0])).toBe('Pulled in automatically from the meeting minutes intake. Read-only for everyone.')
-    expect(tipOn(screen.getByRole('button', { name: /Keep it short/ }))).toBe('Read-only note shown to whoever works on this stage.')
-    expect(tipOn(screen.getByText('🔒 Free space for colleagues'))).toBe('Always at the bottom 🔒 — the only place colleagues can add their own blocks and tables.')
   })
   it('the task page: the strip’s cards, the celebration, the PIC link’s footer', () => {
     const task = fixtureTask()

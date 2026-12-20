@@ -13,7 +13,7 @@ const actions = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/marketing/actions', () => actions)
 // The task page's own writes since the Workflow Builder 2a (⇄ Reassign, a table's columns and rows).
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => ({}) } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))

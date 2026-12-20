@@ -58,7 +58,8 @@
   margin: 18px 28px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid; display: flex; align-items: center;
   gap: 14px; flex-wrap: wrap; transition: background-color .2s, border-color .2s;
 }
-.bMe { background: rgb(var(--mk-wait-bg)); border-color: rgb(var(--mk-wait-line)); }
+/* The viewer's turn: peach, as the button it asks for — the yellow is a status waiting's (2026-12-20). */
+.bMe { background: rgb(var(--mk-tone-peach)); border-color: var(--mk-primary); }
 .bLate { background: rgb(var(--mk-red-bg)); border-color: rgb(var(--mk-red-line)); }
 .bCalm { background: rgb(var(--mk-surface)); border-color: rgb(var(--mk-line-2)); }
 .bDone { background: rgb(var(--mk-done-bg)); border-color: rgb(var(--mk-done-line)); }
@@ -278,8 +279,6 @@
 .nextText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .nextTitle { font-weight: 600; font-size: .94em; }
 .nextSub { font-size: .82em; color: rgb(var(--mk-muted)); }
-.nextWhen { display: flex; gap: 8px; align-items: flex-start; font-size: .84em; color: rgb(var(--mk-text-2)); }
-.nextWhen span:last-child { text-wrap: pretty; }
 .actHead { display: flex; align-items: center; margin-top: 4px; }
 .actToggle {
   font-size: .82em; color: rgb(var(--mk-brown)); cursor: pointer; text-decoration: underline; text-underline-offset: 2px;
@@ -305,7 +304,14 @@
 }
 .mHead { padding: 16px 18px 6px; display: flex; flex-direction: column; gap: 4px; }
 .mTitle { font-weight: 600; font-size: 1.1em; }
-.mSub { font-size: .88em; color: rgb(var(--mk-muted)); text-wrap: pretty; }
+.mSlots { padding: 8px 18px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.mSlot {
+  display: flex; flex-direction: column; gap: 1px; padding: 7px 12px; border-radius: 9px; border: 1px solid rgb(var(--mk-line));
+  background: rgb(var(--mk-white)); font: inherit; color: rgb(var(--mk-ink)); text-align: left; cursor: pointer;
+}
+.mSlotOn { background: rgb(var(--mk-tone-peach)); border-color: var(--mk-primary); }
+.mSlotK { font-size: .78em; color: rgb(var(--mk-text-2)); }
+.mSlotV { font-size: .92em; font-weight: 600; }
 .mList { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
 .mRow {
   display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; cursor: pointer; background: transparent;
@@ -319,7 +325,6 @@
 .mLoad { font-size: .8em; color: rgb(var(--mk-muted)); }
 .mLoadRed { color: rgb(var(--mk-red)); }
 .mTick { width: 14px; font-size: 12px; }
-.mFoot { padding: 10px 18px 16px; font-size: .82em; color: rgb(var(--mk-muted)); }
 
 /* The toast */
 .toast {

@@ -12,6 +12,10 @@ import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
+import { contentsFromRow, type ContentBook } from './contents'
+import { ideasFromRow, type IdeaBank } from './ideas'
+import { doneFromRow, type DoneRow } from './task-table'
+import { minutesListFromRow, type MinutesList } from './minutes-list'
 import { optionListsFromRow, type OptionLists } from './options'
 import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
@@ -182,6 +186,38 @@ export async function readLibrary(): Promise<Library> {
   const { data, error } = await db.rpc('mkt_library')
   if (error) throw new Error(error.message)
   return libraryFromRow(data)
+}
+
+/** Finished tasks (2026-12-20, mig 20261220180000): the viewer's, or every one in Marketing. */
+export async function readDoneTasks(mine: boolean): Promise<DoneRow[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_done_tasks', { p_mine: mine })
+  if (error) throw new Error(error.message)
+  return doneFromRow(data)
+}
+
+/** The Content Tracker (2026-12-20, mig 20261220240000): every content, and what its form offers. */
+export async function readContents(): Promise<ContentBook> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_contents_list')
+  if (error) throw new Error(error.message)
+  return contentsFromRow(data)
+}
+
+/** The Ideation Bank (2026-12-20, mig 20261220180000): every idea, and the subsidiaries one may be for. */
+export async function readIdeas(): Promise<IdeaBank> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_ideas_list')
+  if (error) throw new Error(error.message)
+  return ideasFromRow(data)
+}
+
+/** Every meeting minutes written (2026-12-20, mig 20261220120000). */
+export async function readMinutesList(): Promise<MinutesList> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_minutes_list')
+  if (error) throw new Error(error.message)
+  return minutesListFromRow(data)
 }
 
 /** A task's files from the Library (⑥-4), newest first. */

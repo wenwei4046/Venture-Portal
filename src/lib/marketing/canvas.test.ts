@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   canvasForStages, canvasFromRow, canvasPayload, canvasProblems, duplicateStageSections, ensureStageSections, fieldFlags, newCanvasSection,
-  fillsText, picView, renameStageSection, stageFillCount, stageFills, stageNameOf, stageSectionId, staffView, withType, type CanvasField, type WfCanvas,
+  renameStageSection, stageNameOf, withType, type CanvasField, type WfCanvas,
 } from './canvas'
 
 // A template's canvas (Workflow Builder 2a, 2026-11-13): the only place fields are defined — every field and table
@@ -57,32 +57,26 @@ describe('the stages change, the canvas follows', () => {
     expect(c.sections[1].fields[1].cols?.map(x => x.stage)).toEqual(['scopy00', 'sedit00'])
     expect(c.sections[1].fields[0].id).not.toBe('f1')
   })
-  it('counts what a stage fills in, and names a stage by its key', () => {
-    expect([stageFillCount(CANVAS, 'sscript'), stageFillCount(CANVAS, 'sedit00'), stageFillCount(CANVAS, 'sfinal0')]).toEqual([2, 1, 1])
+  it('names a stage by its key', () => {
     expect([stageNameOf(STAGES, 'sedit00'), stageNameOf(STAGES, null), stageNameOf(STAGES, 'sgone00')]).toEqual(['Edit', '—', 'Removed stage'])
   })
-  it('lists what a stage fills in — its fields, a column in another stage’s table — with where, ⭐ and 👁 (handoff 2026-11-17 §1.2)', () => {
-    expect(stageFills(CANVAS, 'sscript')).toEqual([
-      { id: 'f1', name: 'Body', glyph: 'Aa', where: 'Script', req: true, pic: true },
-      { id: 'ft', name: 'Shots', glyph: '▤', where: 'Script', req: false, pic: true },
-    ])
-    // The column's "(internal)" is the prototype's note, not its name; 👁 needs the section shown too.
-    expect(stageFills(CANVAS, 'sedit00')).toEqual([{ id: 'ft:k2', name: 'Edit notes', glyph: 'Aa', where: 'Shots', req: false, pic: false }])
-    expect(stageFills(CANVAS, 'sfinal0')).toEqual([{ id: 'fn', name: 'Notes', glyph: 'Aa', where: 'Notes', req: true, pic: false }])
-    expect(stageFills(CANVAS, 'snone00')).toEqual([])
-    const note: WfCanvas = { ...CANVAS, sections: [{ ...CANVAS.sections[1], fields: [field({ id: 'fz', type: 'Note', req: true, stage: 'sfinal0' })] }] }
-    expect(stageFills(note, 'sfinal0')[0].req).toBe(false)
+})
+
+describe('blocks (2026-12-20)', () => {
+  const block = (p: Partial<CanvasField>): CanvasField => field({ type: 'Note', req: false, pic: false, ...p })
+  const sec = (fields: CanvasField[]): WfCanvas => ({ ...CANVAS, sections: [{ ...CANVAS.sections[0], fields }] })
+  it('are notes whose words go whole beside a one-line name — read back as written', () => {
+    const c = sec([block({ id: 'b1', label: 'Line one\nLine two', block: 'callout' }), block({ id: 'b2', label: '', block: 'divider' }),
+      block({ id: 'b3', label: 'More', block: 'toggle', body: 'Inside' })])
+    const sent = (canvasPayload(c).sections as { fields: Record<string, unknown>[] }[])[0].fields
+    expect(sent.map(f => [f.label, f.type, f.req])).toEqual([['Line one Line two', 'Note', false], ['Divider', 'Note', false], ['More', 'Note', false]])
+    expect(sent[0].block).toEqual({ kind: 'callout', text: 'Line one\nLine two', body: '' })
+    expect(canvasFromRow(canvasPayload(c))).toEqual(c)
   })
-  it('a card’s FILLS IN words', () => {
-    expect(fillsText(stageFills(CANVAS, 'sscript'))).toBe('2 fields · 1 required')
-    expect(fillsText(stageFills(CANVAS, 'sedit00'))).toBe('1 field')
-    expect(fillsText([])).toBe('Nothing to fill')
-  })
-  it('the section Who fills what jumps to: the stage’s own, else the first holding its fields', () => {
-    expect(stageSectionId(CANVAS, 'sscript')).toBe('xs')
-    expect(stageSectionId(CANVAS, 'sedit00')).toBe('xs')
-    expect(stageSectionId(CANVAS, 'sfinal0')).toBe('xn')
-    expect(stageSectionId(CANVAS, 'snone00')).toBeNull()
+  it('an empty line never stops publishing; made a field, it is a block no more', () => {
+    expect(canvasProblems(STAGES, sec([block({ label: '', block: 'text' }), block({ id: 'b2', label: '', block: 'text' })]))).toEqual([])
+    const f = withType(block({ label: 'x', block: 'toggle', body: 'y' }), 'Text')
+    expect([f.block, f.body]).toEqual([undefined, undefined])
   })
 })
 
@@ -113,18 +107,5 @@ describe('what publishing refuses', () => {
       'A section has no name', 'Each field in a section needs its own name', 'A field has no stage to fill it in', 'A table column has no name',
       'A table column has no stage to fill it in', 'A choice has no options',
     ])
-  })
-})
-
-describe('the preview', () => {
-  it('staff: the sections a stage fills nothing in faded, its own columns marked', () => {
-    const v = staffView(STAGES, CANVAS, 'sedit00')
-    expect(v.map(s => [s.title, s.mine, s.kind])).toEqual([['Requirements', true, 'req'], ['Script', true, 'table'], ['Notes', false, 'fields']])
-    expect(v[1].cols).toEqual([{ name: 'Shot', mine: false }, { name: 'Edit notes', mine: true }])
-  })
-  it('the PIC: only 👁 sections and columns, and what is hidden', () => {
-    const p = picView(CANVAS)
-    expect(p.sections.map(s => [s.title, s.cols])).toEqual([['Requirements', null], ['Script', ['Shot']]])
-    expect(p.hidden).toBe('Hidden: Notes, 1 internal column.')
   })
 })

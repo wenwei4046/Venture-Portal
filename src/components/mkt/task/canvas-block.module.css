@@ -1,0 +1,16 @@
+/* A canvas's free blocks, read (CanvasBlock.tsx). */
+.text, .h1, .h2 { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.h1 { font-size: 1.3em; font-weight: 600; }
+.h2 { font-size: 1.12em; font-weight: 600; }
+.item { display: flex; gap: 8px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mark { min-width: 16px; flex: none; color: rgb(var(--mk-muted)); }
+.callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: 9px; background: rgb(var(--mk-surface-2)); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.divider { border: 0; border-top: 1px solid rgb(var(--mk-line)); margin: 6px 0; width: 100%; }
+.toggle summary { cursor: pointer; line-height: 1.55; }
+.toggleBody { padding: 4px 0 4px 18px; font-size: 13px; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.tableWrap { overflow-x: auto; }
+.table { border-collapse: collapse; font-size: .92em; }
+.table td { border: 1px solid rgb(var(--mk-line)); padding: 6px 10px; min-width: 90px; vertical-align: top; overflow-wrap: anywhere; }
+.link { display: inline-flex; gap: 6px; max-width: 100%; padding: 8px 12px; border: 1px solid rgb(var(--mk-line)); border-radius: 8px; color: inherit; text-decoration: none; }
+.link:hover { background: rgb(var(--mk-surface-2)); }
+.link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

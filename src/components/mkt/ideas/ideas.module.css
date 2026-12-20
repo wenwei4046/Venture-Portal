@@ -1,0 +1,26 @@
+/* The Ideation Bank (2026-12-20). */
+.list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; margin: 0; padding: 14px; list-style: none; }
+.card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border: 1px solid rgb(var(--mk-line-2)); border-radius: 10px; background: rgb(var(--mk-white)); }
+.title { font-weight: 600; color: rgb(var(--mk-ink)); overflow-wrap: anywhere; }
+.note { max-height: 200px; overflow: auto; font-size: .92em; color: rgb(var(--mk-text-2)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.link { font-size: .88em; color: var(--mk-meet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.by { font-size: .84em; color: rgb(var(--mk-muted)); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: auto; padding-top: 4px; font-size: .86em; }
+.grow { flex: 1; }
+.btn {
+  display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid rgb(var(--mk-line)); border-radius: 7px; font: inherit;
+  color: rgb(var(--mk-ink)); background: rgb(var(--mk-white)); cursor: pointer; text-decoration: none; white-space: nowrap;
+}
+.btn:hover { background: rgb(var(--mk-surface)); }
+.btn:disabled, .primary:disabled { opacity: .45; cursor: not-allowed; }
+.red { color: rgb(var(--mk-red)); border-color: rgb(var(--mk-red-line)); }
+.primary { border: 0; font-family: inherit; cursor: pointer; }
+.form { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.card .form { padding: 0; }
+.input {
+  width: 100%; box-sizing: border-box; padding: 8px 11px; border: 1px solid rgb(var(--mk-line)); border-radius: 8px; font: inherit;
+  color: rgb(var(--mk-ink)); background: rgb(var(--mk-white)); resize: vertical;
+}
+.input:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: -1px; }
+.formFoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .95em; }
+.error { padding: 10px 14px 0; color: rgb(var(--mk-red)); }
