@@ -175,7 +175,8 @@ describe('Invoice’s hub, read', () => {
     const hub = await loadInvoiceHub(client, PERIOD)
     expect(hub.invoices.find((i) => i.id === 'm1')!.party).toEqual({ name: 'Hookka (HK)', kind: 'Subsidiary' })
     expect(hub.companies).toEqual([{ id: 'co-2990', name: '2990', short_code: '2990' }])
-    expect(hub.departments).toEqual([{ id: 'd-fin', name: 'Finance' }])
+    // Bill to offers Venture Office, the internal one, as well (2026-12-21: "Venture 来付").
+    expect(hub.departments).toEqual([{ id: 'd-fin', name: 'Finance' }, { id: 'd-vo', name: 'Venture (Office)' }])
   })
 
   it('lists the month’s credit notes only, with their invoice and party', async () => {

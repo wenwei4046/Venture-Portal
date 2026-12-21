@@ -397,7 +397,9 @@ export async function loadInvoiceHub(supabase: Client, period: string): Promise<
     basis,
     department: await departmentRead,
     companies: companyRows.filter((c) => c.is_active !== false).map((c) => ({ id: c.id, name: c.name, short_code: c.short_code ?? '' })),
-    departments: departmentRows.filter((d) => !d.is_internal).map((d) => ({ id: d.id, name: d.name })),
+    // Bill to's department pools — Venture Office too (2026-12-21): Venture may pay a department, as its payroll
+    // own-share already does.
+    departments: departmentRows.map((d) => ({ id: d.id, name: d.name })),
     categories: accountRows.map((a) => ({ code: a.code, label: a.name, type: a.type as AccountType, parent_code: a.parent_code ?? null })),
     extraModes,
   }
