@@ -77,7 +77,7 @@ export async function loadInvoicePage(supabase: Client, id: string): Promise<Inv
     supabase.from('credit_notes').select('id, credit_note_no, amount, reason, status, created_at').eq('invoice_id', id).order('created_at', { ascending: false }),
     // Every company and department: an invoice keeps its party's name after it goes inactive (or internal).
     supabase.from('companies').select('id, name, short_code, is_active').order('short_code'),
-    supabase.from('departments').select('id, name, is_internal').order('name'),
+    supabase.from('departments').select('id, name').order('name'),
     supabase.from('chart_of_accounts').select('code, name, type, parent_code').eq('is_active', true).order('code'),
     supabase.from('bank_accounts').select('id, bank_name, account_number, is_primary').eq('status', 'active').order('is_primary', { ascending: false }),
     // A consolidated receipt that settled it with others points no invoice_id back; the invoice points at it.
@@ -98,7 +98,7 @@ export async function loadInvoicePage(supabase: Client, id: string): Promise<Inv
 
   // ── The invoice as the hub reads it ──
   const companyRows = (cos ?? []) as Array<{ id: string; name: string; short_code: string | null; is_active: boolean | null }>
-  const departmentRows = (depts ?? []) as Array<{ id: string; name: string; is_internal: boolean | null }>
+  const departmentRows = (depts ?? []) as Array<{ id: string; name: string }>
   const accountRows = (coa ?? []) as Array<{ code: string; name: string; type: string; parent_code: string | null }>
   const extraModes = extraBillingModeOptions(primedRegistryRows())
   const ctx: InvoiceContext = {
@@ -150,7 +150,8 @@ export async function loadInvoicePage(supabase: Client, id: string): Promise<Inv
     companies: companyRows
       .filter((c) => c.is_active !== false || c.id === inv.company_id)
       .map((c) => ({ id: c.id, name: c.name, short_code: c.short_code ?? '' })),
-    departments: departmentRows.filter((d) => !d.is_internal).map((d) => ({ id: d.id, name: d.name })),
+    // Venture Office too, as the hub's Bill to (2026-12-21).
+    departments: departmentRows.map((d) => ({ id: d.id, name: d.name })),
     categories: accountRows.map((a) => ({ code: a.code, label: a.name, type: a.type as AccountType, parent_code: a.parent_code ?? null })),
     extraModes,
   }
