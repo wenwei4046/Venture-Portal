@@ -429,7 +429,9 @@ export default function InvoiceLinesDialog({
     ? issued
       ? locked
         ? 'Money has come in against it: its amounts, who it bills and its month stay as they are. The entry posted at issue is corrected in place.'
-        : 'The entry posted at issue is corrected in place, under the same number; the reason goes on the audit trail.'
+        : bill.kind === 'dept_pool' || editing.initial.billable_to_type === 'dept_pool'
+          ? 'The entry posted at issue is corrected in place, and the department’s cost entry with it; the reason goes on the audit trail.'
+          : 'The entry posted at issue is corrected in place, under the same number; the reason goes on the audit trail.'
       : `Total RM ${money(total)} · nothing posts until it is approved.`
     : several
       ? `Total RM ${money(rowSum)} · one invoice for each company, saved as drafts.`

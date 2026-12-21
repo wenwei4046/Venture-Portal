@@ -59,7 +59,11 @@ function database(invoice: Record<string, unknown> = INVOICE, lines: Array<{ seg
     const result = () => {
       if (table === 'invoices') return { data: invoice, error: null }
       if (table === 'invoice_lines') return { data: lines, error: null }
+      if (table === 'departments') return { data: { name: 'HR' }, error: null }
       if (table === 'chart_of_accounts') {
+        const codes = call.filters.find(([f, col]) => f === 'in' && col === 'code')?.[2] as string[] | undefined
+        if (codes) return { data: codes.map((code) => ({ code, type: code.startsWith('9') ? 'expense' : 'revenue' })), error: null }
+        if (call.filters.some(([f, , val]) => f === 'ilike' && val === 'Inter-billing % HR')) return { data: { code: '9053' }, error: null }
         const code = call.filters.find(([f, col]) => f === 'eq' && col === 'code')?.[2]
         return { data: code ? { code } : null, error: null }
       }
@@ -68,6 +72,7 @@ function database(invoice: Record<string, unknown> = INVOICE, lines: Array<{ seg
     const b = {
       select: () => b,
       eq: (col: string, val: unknown) => (call.filters.push(['eq', col, val]), b),
+      ilike: (col: string, val: unknown) => (call.filters.push(['ilike', col, val]), b),
       in: (col: string, val: unknown) => (call.filters.push(['in', col, val]), b),
       order: () => b,
       single: async () => result(),
@@ -199,11 +204,38 @@ describe('updateIssuedInvoiceFull', () => {
     await expect(updateIssuedInvoiceFull(payload)).rejects.toThrow('a draft is edited normally')
   })
 
-  it('refuses a department recharge, before or after the edit — it posts an expense entry as well', async () => {
-    database({ ...INVOICE, billable_to_type: 'dept_pool', billable_to_department_id: 'dept-mkt' })
-    await expect(updateIssuedInvoiceFull(payload)).rejects.toThrow(/department/i)
-    database()
-    await expect(updateIssuedInvoiceFull({ ...payload, billableType: 'dept_pool', departmentId: 'dept-mkt' })).rejects.toThrow(/department/i)
+  // 2026-12-21 (the user: "帮我改成 issue 后也可以直接换部门").
+  it('bills a department instead: its cost entry goes with the income entry', async () => {
+    mocks.resolveArGlCode.mockResolvedValue('3073')
+    const db = database()
+    await updateIssuedInvoiceFull({ ...payload, billableType: 'dept_pool', departmentId: 'dept-hr', lines: [
+      { description: 'Design', amount: 1500, categoryCode: '5019' },
+      { description: 'Water', amount: 1000, categoryCode: '9091' },
+    ] })
+    expect(mocks.resolveArGlCode).toHaveBeenCalledWith(expect.anything(), { companyId: null, departmentId: 'dept-hr', freetext: null })
+    const args = (db.rpc.mock.calls[0] as unknown as [string, { p_header: Record<string, unknown>; p_journal: { expense: unknown } }])[1]
+    expect(args.p_header).toMatchObject({ billable_to_type: 'dept_pool', billable_to_department_id: 'dept-hr', company_id: null, billable_to_freetext_name: null })
+    expect(args.p_journal.expense).toEqual({
+      lines: [
+        { account_code: '9053', debit: 1500, credit: null, description: 'Inter-billing (HR) — by nature' },
+        { account_code: '9091', debit: 1000, credit: null, description: 'Inter-billing (HR) — by nature' },
+        { account_code: '3073', debit: null, credit: 2500, description: 'AR cleared — inter-billing HV-INV-202610-0013' },
+      ],
+    })
+  })
+
+  it('bills a company in place of a department: no cost entry is sent, the database reverses the old one', async () => {
+    const db = database({ ...INVOICE, billable_to_type: 'dept_pool', billable_to_department_id: 'dept-hr' })
+    await updateIssuedInvoiceFull({ ...payload, billableType: 'subsidiary', companyId: 'co-hc' })
+    const args = (db.rpc.mock.calls[0] as unknown as [string, { p_header: Record<string, unknown>; p_journal: object }])[1]
+    expect(args.p_header).toMatchObject({ billable_to_type: 'subsidiary', company_id: 'co-hc', billable_to_department_id: null })
+    expect(args.p_journal).not.toHaveProperty('expense')
+  })
+
+  it('asks which department', async () => {
+    const db = database()
+    await expect(updateIssuedInvoiceFull({ ...payload, billableType: 'dept_pool' })).rejects.toThrow('Department is required')
+    expect(db.rpc).not.toHaveBeenCalled()
   })
 
   it('refuses a consolidated payroll invoice — one entry per segment', async () => {
