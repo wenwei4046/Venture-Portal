@@ -1,4 +1,5 @@
 import type { MemberBand } from "@/lib/member/types";
+import { penaltyCovers } from "@/lib/commission/penalty-edge";
 
 /**
  * A brand's margin ladder, read straight off `comm_margin_bands` — never a
@@ -7,7 +8,8 @@ import type { MemberBand } from "@/lib/member/types";
  * brand's rows, ranges and bar come from its own bands.
  *
  * How a margin finds its row is the run's rule (`bandFor`): a penalty when the
- * margin is at or under its threshold, the most severe one winning; otherwise
+ * margin is short of the next hundredth above its threshold (`penaltyCovers` —
+ * 32.99% covers everything below 33%), the most severe one winning; otherwise
  * the highest incentive or reference reached. A margin under every reference
  * but above every penalty reads as the LOWEST reference — the prototype's
  * "Low margin 27 – 33%" — because nothing between them changes the pay.
@@ -165,7 +167,7 @@ export function brandLadder(bands: readonly MemberBand[]): Ladder {
 export function rowFor(margin: number | null, ladder: Ladder): LadderRow | null {
   if (margin === null || !ladder.rows.length) return null;
   const penalty = ladder.rows
-    .filter(r => r.kind === "penalty" && margin <= r.threshold + EPS)
+    .filter(r => r.kind === "penalty" && penaltyCovers(margin, r.threshold, 100))
     .sort((a, b) => a.multiplier - b.multiplier || a.threshold - b.threshold)[0];
   if (penalty) return penalty;
   const reached = ladder.rows.filter(r => r.kind !== "penalty" && margin + EPS >= r.threshold).sort((a, b) => b.threshold - a.threshold)[0];

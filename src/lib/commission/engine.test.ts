@@ -2749,7 +2749,8 @@ describe("Fair's new ladder for Akemi and Ergotex, read at or below the user's o
   const cut = (margin: number) => penaltyBandFor(margin, 'AKEMI', NEW_AKEMI)?.commissionMultiplier ?? 1
 
   it.each([
-    [0.40, 1], [0.33, 1], [0.32995, 1], [0.3299, 0.75], [0.31, 0.75], [0.30, 0.75], [0.29995, 0.75],
+    // 2026-12-21 ("改，没到就算 Tier 1"): a band keyed 32.99% covers everything below 33% — 0.32995 is × 0.75, not × 1.
+    [0.40, 1], [0.33, 1], [0.32995, 0.75], [0.3299, 0.75], [0.31, 0.75], [0.30, 0.75], [0.29995, 0.5],
     [0.2999, 0.5], [0.28, 0.5], [0.27, 0.5], [0.2699, 0.25], [0.26, 0.25], [0.25, 0.25], [0.2499, 0], [0.20, 0], [-0.1, 0],
   ])('a %f margin pays × %f', (margin, multiplier) => {
     expect(cut(margin)).toBe(multiplier)
@@ -2772,7 +2773,7 @@ describe("Fair's new ladder for Dunlopillo and Zanotti, read at or below the use
   const cut = (margin: number, brand: string) => penaltyBandFor(margin, brand, BANDS)?.commissionMultiplier ?? 1
 
   it.each([
-    [0.40, 1], [0.33, 1], [0.30, 1], [0.29995, 1], [0.2999, 0.75], [0.28, 0.75], [0.27, 0.75],
+    [0.40, 1], [0.33, 1], [0.30, 1], [0.29995, 0.75], [0.2999, 0.75], [0.28, 0.75], [0.27, 0.75],
     [0.2699, 0.5], [0.26, 0.5], [0.25, 0.5], [0.2499, 0], [0.20, 0], [-0.1, 0],
   ])('a %f margin pays × %f on Dunlopillo and on Zanotti alike', (margin, multiplier) => {
     expect(cut(margin, 'DUNLOP')).toBe(multiplier)
