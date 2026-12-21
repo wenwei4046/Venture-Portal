@@ -53,14 +53,22 @@ export function WonFiles({ v }: { v: WonFilesVM | null }) {
  * 发送邀请给客户" — a sale closed on the phone needs none). `askInvite` answers true (send), false (book only) or null (the
  * question closed: nothing is booked). Mounted once by CrmApp; with no host on screen (a test, a page without the CRM) it
  * answers true, as booking always did.
+ * A change and a cancellation ask too (the owner, 2026-12-21: "也要先问"): `kind` picks the words; the question closed
+ * changes nothing.
  */
-type InviteAsk = { name: string; done: (v: boolean | null) => void };
+export type AskKind = "book" | "move" | "cancel";
+const ASK: Record<AskKind, { title: string; card: string; hint: string; send: string; skip: string }> = {
+  book: { title: "Send invitation to customer?", card: "the appointment card", hint: "Closed the sale on the phone? Book it without sending.", send: "Send invitation", skip: "Book without sending" },
+  move: { title: "Send the change to customer?", card: "the updated appointment card", hint: "Already told them? Change it without sending.", send: "Send update", skip: "Change without sending" },
+  cancel: { title: "Send the cancellation to customer?", card: "the cancelled appointment card", hint: "Already told them? Cancel it without sending.", send: "Send cancellation", skip: "Cancel without sending" },
+};
+type InviteAsk = { name: string; kind: AskKind; done: (v: boolean | null) => void };
 let ask: InviteAsk | null = null, hosts = 0;
 const askSubs = new Set<() => void>();
 const askEmit = () => askSubs.forEach(f => f());
-export function askInvite(name: string): Promise<boolean | null> {
+export function askInvite(name: string, kind: AskKind = "book"): Promise<boolean | null> {
   if (!hosts) return Promise.resolve(true);
-  return new Promise(res => { ask?.done(null); ask = { name, done: v => { ask = null; askEmit(); res(v); } }; askEmit(); });
+  return new Promise(res => { ask?.done(null); ask = { name, kind, done: v => { ask = null; askEmit(); res(v); } }; askEmit(); });
 }
 
 export function InviteAskHost() {
@@ -73,15 +81,16 @@ export function InviteAskHost() {
     return () => window.removeEventListener("keydown", key);
   }, [a]);
   if (!a || typeof document === "undefined") return null;
+  const w = ASK[a.kind];
   const btn: CSSProperties = { font: "inherit", height: "48px", borderRadius: "24px", fontSize: typePx(15), fontWeight: 650, cursor: "pointer" };
   return createPortal(
-    <div onClick={() => a.done(null)} role="dialog" aria-modal="true" aria-label="Send invitation to customer?" data-invite-ask=""
+    <div onClick={() => a.done(null)} role="dialog" aria-modal="true" aria-label={w.title} data-invite-ask=""
       style={{ position: "fixed", inset: 0, zIndex: 2147480001, boxSizing: "border-box", padding: "24px", background: "rgba(42,22,12,.40)", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter, -apple-system, 'Segoe UI', sans-serif", animation: "fadeIn 180ms ease-out" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "100%", maxWidth: "340px", boxSizing: "border-box", background: "#fff", borderRadius: "24px", padding: "22px 18px 18px", display: "flex", flexDirection: "column", gap: "10px", boxShadow: "0 24px 48px rgba(42,22,12,.24)", animation: "popIn 220ms cubic-bezier(.2,.8,.2,1)" }}>
-        <strong style={{ fontSize: typePx(19), color: "var(--crm-ink)", letterSpacing: "-.01em" }}>Send invitation to customer?</strong>
-        <span style={{ fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45 }}>{a.name ? `${a.name} gets` : "The customer gets"} the appointment card in their chat. Closed the sale on the phone? Book it without sending.</span>
-        <button type="button" onClick={() => a.done(true)} style={{ ...btn, marginTop: "6px", border: 0, background: "var(--crm-rust)", color: "#fff" }}>Send invitation</button>
-        <button type="button" onClick={() => a.done(false)} style={{ ...btn, border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }}>Book without sending</button>
+        <strong style={{ fontSize: typePx(19), color: "var(--crm-ink)", letterSpacing: "-.01em" }}>{w.title}</strong>
+        <span style={{ fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45 }}>{a.name ? `${a.name} gets` : "The customer gets"} {w.card} in their chat. {w.hint}</span>
+        <button type="button" onClick={() => a.done(true)} style={{ ...btn, marginTop: "6px", border: 0, background: "var(--crm-rust)", color: "#fff" }}>{w.send}</button>
+        <button type="button" onClick={() => a.done(false)} style={{ ...btn, border: "1px solid var(--crm-line)", background: "#fff", color: "var(--crm-ink)" }}>{w.skip}</button>
       </div>
     </div>,
     document.body,

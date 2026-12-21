@@ -252,6 +252,8 @@ function sales(name, body) {
   if (name === "SalesChat") body = chat(body, "v.cl");
   if (name === "SalesChat") body = once(body, "<span onClick={v.confirmBook}", "<Phone4aRoomRemarks text={v.bookRemarks} /><span onClick={v.confirmBook}", "book remarks");
   if (name === "SalesChat") body = bookModes(body, "v");
+  // Cancelling asks next whether the customer is told (2026-12-21, shared/won-files.tsx › askInvite "cancel"): no promise here.
+  if (name === "SalesChat") body = once(body, "{v.cancelAskText} The customer will be sent a cancellation.", "{v.cancelAskText}", "cancel words");
   // v4 notes/15 (frame 11b): ⋮ › Label opens the Label sheet over the chat (shared/label-sheet-view.tsx).
   if (name === "SalesChat") body = once(body, "<ChatComposer key={v.cmp.key} v={v.cmp} />", "<ChatComposer key={v.cmp.key} v={v.cmp} />\n      <Phone4aLabelSheet s={v.hm.label} />", "chat label sheet");
   if (name === "SalesProfile") body = notifs(profile(body, 3));

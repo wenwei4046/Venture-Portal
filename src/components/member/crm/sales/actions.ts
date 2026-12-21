@@ -22,7 +22,7 @@ import { keepSent } from "../shared/media-cache";
 import { isPrepared, prepareImage } from "../shared/image-prep";
 import { fitVideo, fitVoice, VIDEO_PICK_MAX } from "../shared/video-fit";
 import { dayLabel, timeLabel, windowShut } from "./vm/common";
-import { askInvite } from "../shared/won-files";
+import { askInvite, type AskKind } from "../shared/won-files";
 
 export interface SalesActions {
   openChat(customerId: string): void;
@@ -43,11 +43,12 @@ export interface SalesActions {
   /** Whether the customer is sent the visit card (the owner, 2026-11-19: a sale closed on the phone needs none): left out, the
    * screen asks once Book is pressed (shared/won-files › askInvite); the question closed books nothing. */
   book(customerId: string, roomId: string, start: string, notify?: boolean): Promise<boolean>;
-  moveVisit(visitId: string, roomId: string, start: string): Promise<boolean>;
+  /** A change and a cancellation ask the same way (the owner, 2026-12-21); the question closed changes nothing. */
+  moveVisit(visitId: string, roomId: string, start: string, notify?: boolean): Promise<boolean>;
   /** An appointment online or elsewhere (the owner, 2026-10-24): booked, or a visit changed to one. */
   bookCustom(customerId: string, f: CustomVisit, notify?: boolean): Promise<boolean>;
-  moveCustom(visitId: string, f: CustomVisit): Promise<boolean>;
-  cancelVisit(visitId: string): Promise<boolean>;
+  moveCustom(visitId: string, f: CustomVisit, notify?: boolean): Promise<boolean>;
+  cancelVisit(visitId: string, notify?: boolean): Promise<boolean>;
   outcome(visitId: string, came: boolean, outcome: "follow_up" | "won" | "lost" | "rebooked", extra?: { amount?: number; reason?: string; note?: string }): Promise<boolean>;
   remind(visitId: string): Promise<boolean>;
   /** The unit’s key handed over with a photo (the owner, 2026-10-28; mig 20261028130000): "out" collected before the visit,
@@ -188,6 +189,7 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
   };
   const room = (id: string) => data().rooms.find(r => r.id === id);
   const visit = (id: string) => data().visits.find(v => v.id === id);
+  const askVisit = (id: string, kind: AskKind) => askInvite(data().customers.find(x => x.id === visit(id)?.customerId)?.name ?? "", kind);
   const setVisit = (id: string, f: (v: CrmVisit) => CrmVisit) => setData(d => ({ ...d, visits: d.visits.map(v => (v.id === id ? f(v) : v)) }));
   /** Won's quotation and bank slip into crm-media under the customer's folder, then crm_set_won_files on the visit — what the
    * files become on screen, or null (and why, said) when either did not go. */
@@ -347,7 +349,9 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
       else toast("Booked · the customer was not sent the invitation");
       return true;
     },
-    async moveCustom(visitId, f) {
+    async moveCustom(visitId, f, notify) {
+      const send = notify ?? (await askVisit(visitId, "move"));
+      if (send === null) return false;
       const r = await write("crm_move_typed", { p_appointment: visitId, p_type: f.type.id, p_start: f.start, p_answers: f.answers });
       if (!r.ok) return false;
       const old = visit(visitId);
@@ -356,18 +360,24 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
       const v: CrmVisit = row?.id ? visitFromRow(row) : { ...old, start: f.start, kind: val.kind, typeId: f.type.id, label: val.name, answers: f.answers, link: val.link, place: val.place, remarks: val.remarks };
       const vr = virtualRoom(v);
       setData(d => ({ ...d, visits: d.visits.map(x => (x.id === visitId ? { ...v, showroomId: vr.id } : x)), rooms: [...d.rooms.filter(r => r.id !== vr.id), vr] }));
-      await sendCard(old.customerId, visitCard("Updated", v, vr));
+      if (send) await sendCard(old.customerId, visitCard("Updated", v, vr));
+      else toast("Changed · the customer was not told");
       return true;
     },
-    async moveVisit(visitId, roomId, start) {
+    async moveVisit(visitId, roomId, start, notify) {
+      const send = notify ?? (await askVisit(visitId, "move"));
+      if (send === null) return false;
       if (!(await write("crm_move_appointment", { p_appointment: visitId, p_start: start, p_showroom: roomId })).ok) return false;
       const v = visit(visitId);
       setVisit(visitId, x => ({ ...x, start, showroomId: roomId, kind: undefined, link: undefined, place: undefined }));
       const rm = room(roomId);
-      if (v) await sendCard(v.customerId, { kind: "Updated", start, room: rm?.name ?? "", addr: rm?.address ?? "" });
+      if (!send) toast("Changed · the customer was not told");
+      else if (v) await sendCard(v.customerId, { kind: "Updated", start, room: rm?.name ?? "", addr: rm?.address ?? "" });
       return true;
     },
-    async cancelVisit(visitId) {
+    async cancelVisit(visitId, notify) {
+      const send = notify ?? (await askVisit(visitId, "cancel"));
+      if (send === null) return false;
       if (!(await write("crm_set_appointment_state", { p_appointment: visitId, p_state: "cancelled" })).ok) return false;
       const v = visit(visitId);
       setVisit(visitId, x => ({ ...x, state: "cancelled" }));
@@ -375,7 +385,8 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
         const stillBooked = data().visits.some(x => x.customerId === v.customerId && x.id !== visitId && x.state === "booked");
         if (!stillBooked) patchCustomer(v.customerId, c => (c.status === "appointment" ? { ...c, status: "follow_up" } : c));
         const rm = room(v.showroomId);
-        await sendCard(v.customerId, visitCard("Cancelled", v, rm));
+        if (send) await sendCard(v.customerId, visitCard("Cancelled", v, rm));
+        else toast("Cancelled · the customer was not told");
       }
       return true;
     },
