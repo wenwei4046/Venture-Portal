@@ -7,7 +7,7 @@
  */
 import { createElement, type ChangeEvent, type MouseEvent, type ReactNode } from "react";
 import { customPrefill } from "../../shared/custom-book";
-import type { CrmCustomer, CrmVisit } from "@/lib/member/crm-data";
+import { roomHidden, type CrmCustomer, type CrmVisit } from "@/lib/member/crm-data";
 import { BORDER, gb, day0, DAY, dayLabel, firstName, ini, money, stop, timeLabel, type PEvent, type SalesCtx } from "./common";
 import type { OutcomeAsk } from "../ui";
 import { bookingSkipsForm, contactInfoVM, customerFormVM } from "./customer";
@@ -96,7 +96,7 @@ export function calendarVM(ctx: SalesCtx) {
   });
   const change = (a: Shown) => () => {
     const ri = Math.max(0, data.rooms.filter(r => r.active).findIndex(r => r.id === a.v.showroomId));
-    set(u => ({ ...u, tab: "inbox", chat: a.c.id, book: { customerId: a.c.id, room: ri, day: day0(a.at), slot: timeLabel(a.at), visitId: a.v.id, ...customPrefill(a.v) }, hist: [...u.hist, u.tab].slice(-20) }));
+    set(u => ({ ...u, tab: "inbox", chat: a.c.id, book: { customerId: a.c.id, room: ri, day: day0(a.at), slot: roomHidden(data.rooms.find(r => r.id === a.v.showroomId)) ? null : timeLabel(a.at), visitId: a.v.id, ...customPrefill(a.v) }, hist: [...u.hist, u.tab].slice(-20) }));
   };
 
   // ── The outcome popup ──

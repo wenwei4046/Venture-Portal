@@ -6,7 +6,7 @@
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import { customBookVM, customPrefill } from "../../shared/custom-book";
 import { formV2 } from "./form";
-import { blockHours, type CrmCustomer, type CrmRoom } from "@/lib/member/crm-data";
+import { blockHours, roomHidden, type CrmCustomer, type CrmRoom } from "@/lib/member/crm-data";
 import { roomSlots, slotAt } from "../../sales/vm/chat";
 import { dayLabel, timeLabel } from "../../sales/vm/common";
 import type { DeskCtx, FormSection } from "./ctx";
@@ -69,7 +69,7 @@ export function bookVM(ctx: DeskCtx, c: CrmCustomer | undefined) {
   // As the salesperson's sheet (rev 1010 apptChange): a booked visit opens on its own showroom, day and time.
   const vd = visit ? new Date(visit.start) : null, vDay = vd ? new Date(vd.getFullYear(), vd.getMonth(), vd.getDate()).getTime() : 0;
   const b = ui.book ?? (vd
-    ? { room: Math.max(0, rooms.findIndex(r => r.id === visit!.showroomId)), day: vDay, slot: timeLabel(vd), week: Math.max(0, Math.floor((vDay - T) / (7 * DAY))), ...customPrefill(visit!) }
+    ? { room: Math.max(0, rooms.findIndex(r => r.id === visit!.showroomId)), day: vDay, slot: roomHidden(data.rooms.find(r => r.id === visit!.showroomId)) ? null : timeLabel(vd), week: Math.max(0, Math.floor((vDay - T) / (7 * DAY))), ...customPrefill(visit!) }
     : { room: 0, day: T + DAY, slot: null, week: 0 });
   const room = rooms[b.room] ?? rooms[0];
   const put = (p: Partial<typeof b>) => patch({ book: { ...b, ...p } });

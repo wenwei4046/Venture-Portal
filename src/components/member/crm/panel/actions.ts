@@ -87,6 +87,8 @@ export interface PanelActions extends SalesActions {
   saveRoomDraft?(room: string, draft: Record<string, unknown> | null): Promise<boolean>;
   /** A showroom hands the unit's key over, or not (crm_set_showroom_keys, the owner 2026-10-29). */
   setRoomKeys(id: string, on: boolean): Promise<boolean>;
+  /** Hide a showroom from the sales team, or show it again (the owner, 2026-12-21): `active`, all else as saved. */
+  setRoomHidden(id: string, on: boolean): Promise<boolean>;
   /** The showrooms in this order (crm_set_showroom_order): every list and picker follows it. */
   orderRooms(ids: string[]): Promise<boolean>;
 }
@@ -406,6 +408,11 @@ export function makePanelActions(base: SalesActions, { live, data, setData, sub 
         return { ...d, roomDrafts: next };
       });
       return true;
+    },
+    async setRoomHidden(id, on) {
+      const r = data().rooms.find(x => x.id === id);
+      if (!r || r.deleted || r.virtual) return false;
+      return !!(await api.saveRoom({ ...r, active: !on }));
     },
     async setRoomKeys(id, on) {
       if (!(await write("crm_set_showroom_keys", { p_id: id, p_on: on }))) return false;

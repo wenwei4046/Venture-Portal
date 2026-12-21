@@ -10,7 +10,7 @@ import { autoWord } from "../../shared/auto-word";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent } from "react";
 import { customBookVM, customPrefill } from "../../shared/custom-book";
-import { DEFAULT_QUICK_REPLIES, type CrmChatMessage, type CrmCustomer } from "@/lib/member/crm-data";
+import { DEFAULT_QUICK_REPLIES, roomHidden, type CrmChatMessage, type CrmCustomer } from "@/lib/member/crm-data";
 import { chatStripOf, coldLine, DAY, day0, dayLabel, daySep, gb, msgTime, timeLabel, windowShut } from "../../sales/vm/common";
 import { avatarTint } from "../../shared/palette";
 import { failNote, quietFailure, roomClosed, roomSlots, shownStatus, slotAt, slotBlocked } from "../../sales/vm/chat";
@@ -168,7 +168,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
     const v = nextVisit, d = new Date(v.start), rm = data.rooms.find(r => r.id === v.showroomId);
     const where = [`${(rm?.name ?? "Showroom").replace(/ showroom$/i, "")} · ${dayLabel(d)}, ${timeLabel(d)}`, v.link, v.remarks].filter(Boolean).join(" · ");
     openActions({ title: "Appointment", sub: where, actions: [
-      { label: "Change", primary: true, run: () => patch({ pBook: { customerId: c.id, room: Math.max(0, rooms.findIndex(r => r.id === v.showroomId)), day: day0(d), slot: timeLabel(d), view: "month", visitId: v.id, ...customPrefill(v) } }) },
+      { label: "Change", primary: true, run: () => patch({ pBook: { customerId: c.id, room: Math.max(0, rooms.findIndex(r => r.id === v.showroomId)), day: day0(d), slot: roomHidden(rm) ? null : timeLabel(d), view: "month", visitId: v.id, ...customPrefill(v) } }) },
       { label: "Cancel visit", danger: true, run: () => openActions({ title: "Cancel this visit?", sub: `${where}.`, actions: [
         { label: "Yes, cancel visit", danger: true, run: () => { void oneAtATime(`book:${c.id}`, () => act.cancelVisit(v.id)).then(ok => { if (ok) act.toast(`Visit cancelled for ${c.name}`); }); } },
         { label: "Keep it", run: () => {} },
