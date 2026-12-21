@@ -6,9 +6,10 @@
  * Delete closes it for good — off every booking list, its past visits kept.
  */
 import type { ChangeEvent, SyntheticEvent } from "react";
-import type { CrmBlock, CrmData, CrmRoom } from "@/lib/member/crm-data";
+import { roomHidden, settingsRooms, type CrmBlock, type CrmData, type CrmRoom } from "@/lib/member/crm-data";
 import type { PanelUi, RoomDraft } from "../ui";
 import { draftOf as deskDraftOf, draftFromStore, draftToStore, roomOf } from "../../desk/vm/showrooms";
+import { hideRoomVM } from "../../shared/hide-room";
 import { t12 } from "../../sales/vm/chat";
 import { gb, stop, type PanelCtx } from "./common";
 
@@ -59,7 +60,7 @@ const draftOf = (r: CrmRoom | null, i: number): RoomDraft => ({
 
 export function roomsVM(ctx: PanelCtx) {
   const { ui, set, patch, data, now, act } = ctx;
-  const rooms = data.rooms.filter(r => r.active), ed = ui.rmEdit;
+  const rooms = settingsRooms(data.rooms), ed = ui.rmEdit;
   const setD = (p: Partial<RoomDraft>) => set(u => (u.rmEdit ? { ...u, rmEdit: { ...u.rmEdit, ...p } } : u));
   // A showroom being added shows as one more row, in edit.
   const shown: (CrmRoom | null)[] = [...rooms, ...(ed && ed.id === null ? [null] : [])];
@@ -104,7 +105,7 @@ export function roomsVM(ctx: PanelCtx) {
           rm: () => begin({ blocks: d.blocks.filter(x => x !== b) }) }))],
       addClosure: () => patch({ rmEdit: { ...(mine ? d : draftOf(r, i)), quick: false } }),
       dirty, cancel: () => patch({ rmEdit: null }),
-      save: () => void act.saveRoom({ id: d.id, name: d.name.trim() || "Showroom", address: d.addr.trim(), active: true, slots: d.slots, cap: d.cap, weekly: d.weekly, blocks: d.blocks })
+      save: () => void act.saveRoom({ id: d.id, name: d.name.trim() || "Showroom", address: d.addr.trim(), active: r?.active ?? true, slots: d.slots, cap: d.cap, weekly: d.weekly, blocks: d.blocks })
         .then(async id => { if (!id) return; if ((d.remarks ?? "") !== (saved.remarks ?? "") && !(await act.saveRoomRemarks(id, d.remarks ?? ""))) return; patch({ rmEdit: null }); }),
       // v3 T07: opening hours typed in — All days + Apply to all days, then the days grouped by the same hours; a group opens
       // to its single days. They ARE the weekly slots: a day's hours = its first open hour to the hour after its last.
@@ -312,7 +313,7 @@ const draftKeyOf = (r: CrmRoom | null) => r?.id ?? "new";
 export function roomUnsaved(ui: Pick<PanelUi, "rmEdit">, data: Pick<CrmData, "rooms" | "roomDrafts">): number {
   const ed = ui.rmEdit;
   if (!ed || !ed.quick) return 0;
-  const rooms = data.rooms.filter(r => r.active), r = ed.id ? rooms.find(x => x.id === ed.id) ?? null : null;
+  const rooms = settingsRooms(data.rooms), r = ed.id ? rooms.find(x => x.id === ed.id) ?? null : null;
   const kept = data.roomDrafts?.[draftKeyOf(r)];
   const base = kept ? roomDraftFromStore(kept.draft, r, ed.i) : draftOf(r, ed.i);
   return roomChanges(base, ed).length;
@@ -320,7 +321,7 @@ export function roomUnsaved(ui: Pick<PanelUi, "rmEdit">, data: Pick<CrmData, "ro
 
 export function showroomsPageVM(ctx: PanelCtx) {
   const { ui, set, patch, data, act, now } = ctx;
-  const rooms = data.rooms.filter(r => r.active), ed = ui.rmEdit;
+  const rooms = settingsRooms(data.rooms), ed = ui.rmEdit;
   const keptNew = data.roomDrafts?.new;
   // A showroom being added — or one whose draft is kept — is one more tab.
   const shown: (CrmRoom | null)[] = [...rooms, ...((ed && ed.id === null) || keptNew ? [null] : [])];
@@ -354,7 +355,7 @@ export function showroomsPageVM(ctx: PanelCtx) {
     add: () => (local.length ? patch({ rmLeave: { to: -1 } }) : leave(-1)),
     tabs: shown.map((x, i) => {
       const k = data.roomDrafts?.[draftKeyOf(x)];
-      return { label: names[i], on: i === at, tag: k ? tagOf(k.by) : "",
+      return { label: names[i], on: i === at, hidden: roomHidden(x), tag: k ? tagOf(k.by) : "",
         pick: () => { if (i !== at) { if (local.length) patch({ rmLeave: { to: i } }); else leave(i); } } };
     }),
     banner: kept ? { ini: who ? initialsOf(who) : "", title: `${who ? `${who}’s draft` : "Draft"} · saved ${savedAt(kept.at, now)}`,
@@ -371,13 +372,15 @@ export function showroomsPageVM(ctx: PanelCtx) {
     addClosure: q4.addClosure,
     remarks: d.remarks ?? "", setRemarks: q4.setRemarks,
     canDel: !!r, del: () => patch({ rmDel: at }),
+    // Hidden from the sales team (the owner, 2026-12-21): saved at once, apart from the draft.
+    hide: hideRoomVM(r, data, now, act, act.toast),
     // The bar: unsaved changes (Save draft · Publish), else a kept draft (Discard · Publish), else none.
     bar: local.length ? { kind: "dirty" as const, title: `${plural(local.length, "unsaved change")}`, sub: "Sales see the published version" }
       : kept ? { kind: "draft" as const, title: "Draft saved", sub: `${plural(Math.max(1, notLive.length), "change")} not live` } : null,
     canDraft: !!act.saveRoomDraft,
     saveDraft: () => void saveDraft().then(ok => { if (ok) patch({ rmEdit: null }); }),
     discardDraft: () => void (act.saveRoomDraft ? act.saveRoomDraft(key, null) : Promise.resolve(false)).then(ok => { if (ok) patch({ rmEdit: null }); }),
-    publish: () => void act.saveRoom({ id: r?.id ?? null, name: d.name.trim() || "Showroom", address: d.addr.trim(), active: true, slots: d.slots, cap: d.cap, weekly: d.weekly, blocks: d.blocks })
+    publish: () => void act.saveRoom({ id: r?.id ?? null, name: d.name.trim() || "Showroom", address: d.addr.trim(), active: r?.active ?? true, slots: d.slots, cap: d.cap, weekly: d.weekly, blocks: d.blocks })
       .then(async id => {
         if (!id) return;
         if ((d.remarks ?? "") !== (r?.remarks ?? "") && !(await act.saveRoomRemarks(id, d.remarks ?? ""))) return;

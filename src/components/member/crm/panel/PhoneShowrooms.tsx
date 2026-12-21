@@ -48,6 +48,7 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
           <button key={i} type="button" onClick={t.pick} aria-pressed={t.on} style={{ ...BTN, flex: "none", height: "36px", padding: "0 14px", borderRadius: "18px", display: "flex", alignItems: "center", gap: "6px", fontSize: fs(13), fontWeight: 500, whiteSpace: "nowrap",
             ...(t.on ? { background: "var(--crm-ink)", color: "#fff" } : { border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }) }}>
             {t.label}
+            {t.hidden && <span style={{ height: "20px", padding: "0 6px", borderRadius: "10px", display: "inline-flex", alignItems: "center", fontFamily: TIGHT, fontSize: fs(10), fontWeight: 600, background: "var(--crm-line)", color: "var(--crm-ink)" }}>Hidden</span>}
             {t.tag && <span style={{ height: "20px", padding: "0 6px", borderRadius: "10px", display: "inline-flex", alignItems: "center", fontFamily: TIGHT, fontSize: fs(10), fontWeight: 600, background: "var(--crm-amber)", color: "var(--crm-ink)" }}>{t.tag}</span>}
           </button>
         ))}
@@ -60,6 +61,17 @@ export function PhoneShowrooms({ v }: { v: ShowroomsPageVM }) {
               <div style={{ fontSize: fs(14), fontWeight: 500 }}>{v.banner.title}</div>
               <div style={{ fontSize: fs(13), lineHeight: 1.45 }}>{v.banner.sub}</div>
             </div>
+          </div>
+        )}
+        {v.hide.can && (
+          <div data-room-hide="" style={{ display: "flex", alignItems: "center", gap: "12px", padding: "12px 14px", borderRadius: "14px", border: "1px solid var(--crm-nav-line)" }}>
+            <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
+              <div style={{ fontSize: fs(14), fontWeight: 500 }}>Hide from sales</div>
+              <div style={{ fontSize: fs(12), color: "var(--crm-muted)" }}>{v.hide.sub}</div>
+            </div>
+            <button type="button" role="switch" aria-checked={v.hide.on} aria-label="Hide from sales" onClick={v.hide.toggle} style={{ ...BTN, flex: "none", width: "48px", height: "28px", borderRadius: "14px", position: "relative", background: v.hide.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
+              <span style={{ position: "absolute", top: "3px", left: v.hide.on ? "23px" : "3px", width: "22px", height: "22px", borderRadius: "50%", background: "#fff", transition: "left 150ms" }} />
+            </button>
           </div>
         )}
         <Section>

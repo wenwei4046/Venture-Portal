@@ -17,7 +17,7 @@ import { personInView } from "@/lib/member/crm-view";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent, MouseEvent, PointerEvent as RPointerEvent, WheelEvent } from "react";
 import { customBookVM, customPrefill, type CustomBook } from "../../shared/custom-book";
-import { DEFAULT_QUICK_REPLIES, blockHours, type CrmChatMessage, type CrmCustomer, type CrmRoom, type CrmVisit } from "@/lib/member/crm-data";
+import { DEFAULT_QUICK_REPLIES, blockHours, roomHidden, type CrmChatMessage, type CrmCustomer, type CrmRoom, type CrmVisit } from "@/lib/member/crm-data";
 import { personOf, teamOf, teamName, downlineOf, jobTitle, titleOf, teamAssignees } from "../../shared/people";
 import { BORDER, chatStripOf, coldLine, gb, CHANNEL, day0, DAY, daySep, dayLabel, firstName, ini, msgTime, money, stop, timeLabel, windowShut, type SalesCtx } from "./common";
 import { bookingSkipsForm, customerFormVM, infoRows } from "./customer";
@@ -308,7 +308,7 @@ export function chatVM(ctx: SalesCtx) {
     // An online / elsewhere visit carries its link and the salesperson's remarks here too (2026-10-24).
     apptWhen: nextVisit ? [`${dayLabel(new Date(nextVisit.start))}, ${timeLabel(new Date(nextVisit.start))}`, nextVisit.link, nextVisit.remarks].filter(Boolean).join(" · ") : "",
     apptCal: () => { if (!nextVisit) return; const d = new Date(nextVisit.start); set(u => ({ ...u, hm: null, chat: null, tab: "calendar", calView: "month", calSel: day0(d), calYM: [d.getFullYear(), d.getMonth()] })); },
-    apptChange: () => { if (!nextVisit) return; const d = new Date(nextVisit.start); set(u => ({ ...u, hm: null, book: { customerId: c.id, room: Math.max(0, rooms.findIndex(r => r.id === nextVisit.showroomId)), day: day0(d), slot: timeLabel(d), visitId: nextVisit.id, ...customPrefill(nextVisit) } })); },
+    apptChange: () => { if (!nextVisit) return; const d = new Date(nextVisit.start); set(u => ({ ...u, hm: null, book: { customerId: c.id, room: Math.max(0, rooms.findIndex(r => r.id === nextVisit.showroomId)), day: day0(d), slot: roomHidden(roomOf(nextVisit.showroomId)) ? null : timeLabel(d), visitId: nextVisit.id, ...customPrefill(nextVisit) } })); },
     apptCancel: () => { if (nextVisit) set(u => ({ ...u, hm: null, cancelAsk: nextVisit.id })); },
     apptBook: goBook,
     infoOpen: !!hm.info, edit: () => set(u => ({ ...u, hm: null, cform: { customerId: c.id, edit: true } })), rows: infoRows(c, data),

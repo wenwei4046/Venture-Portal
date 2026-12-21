@@ -5,7 +5,7 @@
  * the bottom bar, the customer form) every time.
  */
 import { headVM } from "./head";
-import { readsAds } from "@/lib/member/crm-data";
+import { readsAds, settingsRooms } from "@/lib/member/crm-data";
 import { upNextAdsOf, upNextBookOf, upNextOpen } from "../../shared/up-next-data";
 import { leaveCalData } from "../../shared/leave-cal-data";
 import { peopleBook } from "../../shared/people-book";
@@ -63,7 +63,7 @@ function profile6(ctx: PanelCtx, house: boolean) {
     groups: [{ title: "Me", rows: [
       { label: "Notifications", icon: "bell" as const, open: () => patch({ nfOpen: true }), n: notifs ? String(notifs) : "", badge: true },
     ] }, { title: "Manage", rows: data.can.manage ? [
-      { label: "Showrooms", icon: "map-pin" as const, open: () => patch({ roomsOpen: true }), n: n(data.rooms.filter(r => r.active).length), badge: false },
+      { label: "Showrooms", icon: "map-pin" as const, open: () => patch({ roomsOpen: true }), n: n(settingsRooms(data.rooms).length), badge: false },
       { label: "Cold lead templates", icon: "message-square-text" as const, open: () => { patch({ tplOpen: true }); void ctx.act.refreshTemplates(); }, n: n((data.templates ?? []).length), badge: false },
       { label: "Ads Performance", icon: "arrow-up-right" as const, open: () => patch({ tab: "ads", lead: null }), n: "", badge: false },
       // IR Quote's settings (the handoff: "CRM → Profile → below Ads performance → Quotation settings").

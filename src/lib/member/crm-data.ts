@@ -251,6 +251,11 @@ export interface CrmRoom {
   /** The sub-department whose list it is on (mig 20261124210000 — "IR 是 IR，DC 是 DC"); none read: the CRM's own (`scope`). */
   sub?: string | null;
 }
+/** Hidden by the Principal (the owner, 2026-12-21): closed but not deleted — in Settings alone; no list or Book visit offers it,
+ * and crm_slot_check refuses it. Its booked visits stay. */
+export const roomHidden = (r: Pick<CrmRoom, "active" | "deleted" | "virtual"> | null | undefined): boolean => !!r && !r.active && !r.deleted && !r.virtual;
+/** The showrooms Settings › Showrooms lists: the open ones and the hidden ones. */
+export const settingsRooms = (rooms: CrmRoom[]): CrmRoom[] => rooms.filter(r => r.active || roomHidden(r));
 
 export interface CrmPrefs { pinned: boolean; muted: boolean; hidden: boolean; blocked: boolean; pinnedMessageId: string | null; /** Marked unread by this person (swipe right › Unread, 2026-10-14); opening the chat takes it off. */ markedUnread?: boolean }
 export interface CrmLabel { id: string; name: string; color: string }

@@ -1780,7 +1780,7 @@ interface RoomsBits {
     grid: { label: string; cells: { on: boolean; toggle: () => void }[] }[]; dirty: boolean;
     hours: { all: { f: string; t: string; apply: (f: number, t: number) => void }; days: { l: string; open: boolean; f: string; t: string; set: (f: number, t: number) => void; toggle: () => void }[] };
     remarks: string; setRemarks: (e: { target: { value: string } }) => void; canDelete: boolean; del: () => void;
-    keys?: { on: boolean; can: boolean; toggle: () => void };
+    hide?: { can: boolean; on: boolean; sub: string; toggle: () => void }; keys?: { on: boolean; can: boolean; toggle: () => void };
     move?: { can: boolean; earlier: () => void; later: () => void; earlierOff: boolean; laterOff: boolean };
     draft?: { when: string; by: string; discard: () => void } | null;
   };
@@ -1818,8 +1818,9 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
       <div style={{ width: "420px", flex: "none", padding: "20px 28px 24px 36px", display: "flex", flexDirection: "column", boxSizing: "border-box", borderRight: "1px solid var(--crm-rule)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <button type="button" onClick={S.pager.prev} disabled={S.pager.prevOff} title="Previous showroom" style={round(S.pager.prevOff)}><Ic name="chevron-left" size={14} /></button>
-          <span style={{ font: "500 14px Inter, sans-serif", fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{S.pager.at} / {S.pager.n}</span>
+          <span style={{ font: "500 14px Inter, sans-serif", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", color: "var(--crm-ink)" }}>{S.pager.at} / {S.pager.n}</span>
           <button type="button" onClick={S.pager.next} disabled={S.pager.nextOff} title="Next showroom" style={round(S.pager.nextOff)}><Ic name="chevron-right" size={14} /></button>
+          {S.hide?.on && <span style={{ height: "20px", padding: "0 8px", borderRadius: "10px", display: "inline-flex", alignItems: "center", font: "600 11px Inter, sans-serif", background: "var(--crm-line)", color: "var(--crm-ink)" }}>Hidden</span>}
           {S.move?.can && (
             <span title="Move this showroom in the list" style={{ marginLeft: "10px", display: "flex", alignItems: "center", gap: "2px", font: "500 11px Inter, sans-serif", color: "var(--crm-muted)" }}>
               Order
@@ -1883,6 +1884,18 @@ export function DeskShowrooms4a({ v }: { v: RoomsBits }) {
             <button type="button" onClick={S.up} aria-label="More" style={{ ...BTN, width: "34px", height: "34px", display: "grid", placeItems: "center", color: "var(--crm-ink-soft)" }}>+</button>
           </div>
         </div>
+        {S.hide?.can && (<>
+          <div style={{ height: "1px", background: "var(--crm-rule)", margin: "18px 0 16px" }} />
+          <div data-room-hide="" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+              <span style={{ font: "500 14px Inter, sans-serif", color: "var(--crm-ink)" }}>Hide from sales</span>
+              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-muted)" }}>{S.hide.sub}</span>
+            </div>
+            <button type="button" role="switch" aria-checked={S.hide.on} aria-label="Hide from sales" onClick={S.hide.toggle} style={{ ...BTN, marginLeft: "auto", width: "40px", height: "22px", borderRadius: "11px", position: "relative", flex: "none", background: S.hide.on ? "var(--crm-rust)" : "var(--crm-line)", transition: "background 150ms" }}>
+              <span style={{ position: "absolute", top: "3px", left: S.hide.on ? "21px" : "3px", width: "16px", height: "16px", borderRadius: "50%", background: "#fff", transition: "left 150ms" }} />
+            </button>
+          </div>
+        </>)}
         {S.keys?.can && (<>
           <div style={{ height: "1px", background: "var(--crm-rule)", margin: "18px 0 16px" }} />
           <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>

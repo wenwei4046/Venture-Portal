@@ -279,7 +279,9 @@ export async function fetchCrmData(opts: { journey?: boolean } = {}): Promise<{ 
       rooms: rooms.map(r => {
         const x = roomX.get(r.id);
         const y = more.roomMore.find(m => m.id === r.id);
-        const r2 = y ? { ...r, remarks: y.remarks ?? "", deleted: !!y.deleted_at, keys: !!y.key_handover, sub_department_id: y.sub_department_id ?? null } : r;
+        const r2 = y ? { ...r, remarks: y.remarks ?? "", deleted: !!y.deleted_at, keys: !!y.key_handover, sub_department_id: y.sub_department_id ?? null }
+          // Not read whether it is deleted: a closed one is kept out of Settings, never taken for a hidden one.
+          : r.active ? r : { ...r, deleted: true };
         return x ? { ...r2, photo_url: x.photo_path ? `/member/crm-room-photo/${encodeURIComponent(r.id)}?v=${encodeURIComponent(x.photo_path)}` : null, map_google: x.map_google, map_waze: x.map_waze } : r2;
       }),
       events: more.journey.length ? [...events, ...more.journey] : events,
@@ -363,7 +365,7 @@ async function desktopRows(db: Db, journey: boolean) {
 /** The showroom's own map links (B4), read by the server — never the browser's; none before the migration. */
 async function roomMapLinks(db: Db, room: string): Promise<{ google?: string | null; waze?: string | null }> {
   try {
-    const { data } = await db.from("crm_showrooms").select("map_google, map_waze").eq("name", room).eq("active", true).limit(1).maybeSingle();
+    const { data } = await db.from("crm_showrooms").select("map_google, map_waze").eq("name", room).is("deleted_at", null).order("active", { ascending: false }).limit(1).maybeSingle();
     const r = data as { map_google: string | null; map_waze: string | null } | null;
     const ok = (u: string | null | undefined) => (u && /^https:\/\//i.test(u) ? u : null);
     return r ? { google: ok(r.map_google), waze: ok(r.map_waze) } : {};

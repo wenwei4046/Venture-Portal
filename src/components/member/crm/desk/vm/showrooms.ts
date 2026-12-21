@@ -5,10 +5,11 @@
  * the Principal sets is what every salesperson's Book visit offers and what crm_slot_check allows — the control
  * panel's settings reach everybody (user 2026-10-13).
  */
-import { blockHours, type CrmBlock, type CrmRoom } from "@/lib/member/crm-data";
+import { blockHours, settingsRooms, type CrmBlock, type CrmRoom } from "@/lib/member/crm-data";
 import { t12 } from "../../sales/vm/chat";
 import type { DeskCtx, SrBlk, SrBlock, SrDraft } from "./ctx";
 import { MON } from "./insight";
+import { hideRoomVM } from "../../shared/hide-room";
 import { apptTypesVM } from "./appt-types";
 import { keyLogVM } from "./key-log";
 
@@ -75,7 +76,7 @@ const fdt = (iso: string) => { const t = new Date(iso); if (Number.isNaN(t.getTi
 
 export function showroomsVM(ctx: DeskCtx, opItem: string) {
   const { ui, set, patch, data, now } = ctx;
-  const rooms = data.rooms.filter(r => r.active);
+  const rooms = settingsRooms(data.rooms);
   const dr = ui.srDraft, en = ui.srEdit;
   const srOpen = ui.stage !== "menu" && opItem === "Showrooms" && !!en && !!dr;
   // 4a's Showrooms is always open to edit, so the first change starts the draft from the showroom on screen (it did nothing
@@ -127,7 +128,7 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
     const results = await Promise.all(targets.map(r => {
       const mine = r.id === en, base = draftOf(r);
       const d: SrDraft = mine ? dr : { ...base, limit: dr.limit, times: [...dr.times], off: { ...dr.off }, blocks: [...dr.blocks], weekDays: [...dr.weekDays] };
-      return ctx.act.saveRoom(roomOf(d)).then(id => !!id).then(ok => ok && mine ? ctx.deskAct.saveShowroomExtras(r.id, { photo: dr.photoFile, removePhoto: !dr.photo && !!r.photo, gmap: dr.manual ? dr.gmap : "", waze: dr.manual ? dr.waze : "" }) : ok)
+      return ctx.act.saveRoom({ ...roomOf(d), active: r.active }).then(id => !!id).then(ok => ok && mine ? ctx.deskAct.saveShowroomExtras(r.id, { photo: dr.photoFile, removePhoto: !dr.photo && !!r.photo, gmap: dr.manual ? dr.gmap : "", waze: dr.manual ? dr.waze : "" }) : ok)
         .then(ok => ok && mine && (dr.remarks ?? "") !== (r.remarks ?? "") ? ctx.deskAct.saveRoomRemarks(r.id, dr.remarks) : ok);
     }));
     if (!results.every(Boolean)) return;
@@ -204,6 +205,8 @@ export function showroomsVM(ctx: DeskCtx, opItem: string) {
     remarks: d4.remarks ?? "", setRemarks: (e: { target: { value: string } }) => edit4({ remarks: e.target.value.slice(0, 1000) }),
     // Delete showroom: asked again on screen; the database refuses it while visits are upcoming and says how many.
     canDelete: en !== "new" && !!curRoom,
+    // Hidden from the sales team (the owner, 2026-12-21): saved at once, as the key switch.
+    hide: hideRoomVM(en === "new" ? null : curRoom, data, now, ctx.act, t => patch({ toast: t })),
     // Key handover (the owner, 2026-10-29): on, a visit here takes the key photos on the phone; saved at once.
     keys: { on: !!curRoom?.keys, can: en !== "new" && !!curRoom,
       toggle: () => { if (!curRoom) return; const on = !curRoom.keys; void ctx.act.setRoomKeys(curRoom.id, on).then(ok => { if (ok) patch({ toast: on ? `${curRoom.name}: the key is handed over with photos` : `${curRoom.name}: no key photos` }); }); } },
