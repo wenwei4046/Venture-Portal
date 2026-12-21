@@ -1273,6 +1273,39 @@ export async function updateDraftInvoiceFull(payload: {
   revalidatePath('/statements')
 }
 
+/** An issued invoice billed to a department: its cost entry's lines — Dr what each line was (payerExpenseSplits), Cr the internal receivable. */
+async function departmentCostLines(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  p: {
+    departmentId: string
+    lines: Array<{ amount: number; category_code: string | null }>
+    total: number
+    arCode: string
+    invoiceNo: string | null
+  },
+): Promise<Array<{ account_code: string; debit: number | null; credit: number | null; description: string }>> {
+  const { data: dept } = await supabase.from('departments').select('name').eq('id', p.departmentId).maybeSingle()
+  if (!dept?.name) throw new Error('Department not found')
+  const { data: fallback } = await supabase
+    .from('chart_of_accounts')
+    .select('code')
+    .eq('type', 'expense')
+    .ilike('name', `Inter-billing % ${dept.name}`)
+    .maybeSingle()
+  if (!fallback?.code) throw new Error(`No expense account named "Inter-billing — ${dept.name}" in the Chart of Accounts`)
+  const codes = [...new Set(p.lines.map((l) => l.category_code).filter((c): c is string => !!c))]
+  const { data: coa, error } = codes.length
+    ? await supabase.from('chart_of_accounts').select('code, type').in('code', codes)
+    : { data: [], error: null }
+  if (error) throw new Error(`Failed to read the accounts: ${error.message}`)
+  const typeOf = new Map((coa ?? []).map((c) => [c.code as string, c.type as string]))
+  const splits = payerExpenseSplits(p.lines, p.total, null, (code) => typeOf.get(code), fallback.code as string)
+  return [
+    ...splits.map((s) => ({ account_code: s.accountCode, debit: s.amount, credit: null, description: `Inter-billing (${dept.name}) — by nature` })),
+    { account_code: p.arCode, debit: null, credit: p.total, description: `AR cleared — inter-billing ${p.invoiceNo ?? ''}`.trim() },
+  ]
+}
+
 // ─── Full ISSUED-invoice edit (Finance, 2026-10-07) ─────────────────────────
 // User: "invoice edit 我要全部都可以改". The same form as a draft's edit, for an
 // invoice that is already issued. Its AR-accrual entry, posted at issue, is
@@ -1281,9 +1314,10 @@ export async function updateDraftInvoiceFull(payload: {
 // the period; approved credit notes cap the total; the entry's month before
 // and after must be open; the entry must balance. This side resolves the
 // entry's accounts exactly as the issue did (the customer's receivable
-// account, each line's revenue account) and refuses the shapes that post more
-// than one entry — a department recharge (inter-billing expense as well) and
-// a consolidated payroll invoice (one entry per segment) — which keep 改
+// account, each line's revenue account). Billed to a department, its cost
+// entry goes with it (2026-12-21 — "issue 后也可以直接换部门"): posted, corrected
+// or reversed by the same call, before any money or credit note. Refused: a
+// consolidated payroll invoice (one entry per segment), which keeps 改
 // account, a credit note, or void and re-issue.
 export async function updateIssuedInvoiceFull(payload: {
   id: string
@@ -1314,14 +1348,12 @@ export async function updateIssuedInvoiceFull(payload: {
   if (!['subsidiary', 'director', 'dept_pool', 'freetext'].includes(payload.billableType)) {
     throw new Error(`Unsupported billable_to_type: ${payload.billableType}`)
   }
-  if (payload.billableType === 'dept_pool') {
-    throw new Error('A department recharge posts an inter-billing expense entry as well — change it with 改 account, a credit note, or void and re-issue')
-  }
   // Not a CreateInvoiceMode, but a generated invoice could still arrive here.
   if ((payload.billingMode as string) === 'payroll_consolidated') {
     throw new Error('A consolidated payroll invoice posts one entry per department — change it with 改 account, a credit note, or void and re-issue')
   }
   if (payload.billableType === 'subsidiary' && !payload.companyId) throw new Error('Subsidiary is required')
+  if (payload.billableType === 'dept_pool' && !payload.departmentId) throw new Error('Department is required')
   if (
     (payload.billableType === 'director' || payload.billableType === 'freetext') &&
     !payload.freetextName?.trim()
@@ -1357,9 +1389,6 @@ export async function updateIssuedInvoiceFull(payload: {
   if (!['issued', 'paid', 'paid_via_netting'].includes(inv.status)) {
     throw new Error(`Invoice ${inv.invoice_no ?? inv.id} is ${inv.status} — a draft is edited normally`)
   }
-  if (inv.billable_to_type === 'dept_pool') {
-    throw new Error('A department recharge posts an inter-billing expense entry as well — change it with 改 account, a credit note, or void and re-issue')
-  }
   const { data: oldLines } = await supabase.from('invoice_lines').select('segment').eq('invoice_id', payload.id)
   if (inv.billing_mode === 'payroll_consolidated' || (oldLines ?? []).some((l) => (l as { segment?: string | null }).segment)) {
     throw new Error('A consolidated payroll invoice posts one entry per department — change it with 改 account, a credit note, or void and re-issue')
@@ -1379,6 +1408,7 @@ export async function updateIssuedInvoiceFull(payload: {
   }))
   const total = r2(lines.reduce((s, l) => s + l.amount, 0))
   const isParty = payload.billableType === 'director' || payload.billableType === 'freetext'
+  const departmentId = payload.billableType === 'dept_pool' ? (payload.departmentId ?? null) : null
   const header = {
     period_month: period,
     billing_mode: payload.billingMode,
@@ -1389,7 +1419,7 @@ export async function updateIssuedInvoiceFull(payload: {
     reference_no: payload.referenceNo.trim() || null,
     billable_to_type: payload.billableType,
     company_id: payload.billableType === 'subsidiary' ? (payload.companyId ?? null) : null,
-    billable_to_department_id: null,
+    billable_to_department_id: departmentId,
     billable_to_freetext_name: isParty ? (payload.freetextName?.trim() ?? null) : null,
     billable_to_freetext_address: freetextAddress.line,
     billable_to_freetext_address_parts: freetextAddress.parts,
@@ -1402,7 +1432,7 @@ export async function updateIssuedInvoiceFull(payload: {
   const jeDate = invoiceJeDate(header.invoice_date, period, officeToday())
   const arCode = await resolveArGlCode(supabase, {
     companyId: header.company_id,
-    departmentId: null,
+    departmentId,
     freetext: header.billable_to_freetext_name,
   })
   const journalLines: Array<{ account_code: string; debit: number | null; credit: number | null; description: string }> = [
@@ -1417,11 +1447,17 @@ export async function updateIssuedInvoiceFull(payload: {
     })
   }
 
+  // The paying department's cost, as the issue posts it: by nature, its own
+  // 905x for the rest; the database gives it the department's segment.
+  const expense = departmentId
+    ? { lines: await departmentCostLines(supabase, { departmentId, lines, total, arCode, invoiceNo: inv.invoice_no }) }
+    : null
+
   const { data, error } = await supabase.rpc('amend_issued_invoice' as never, {
     p_invoice_id: payload.id,
     p_header: header,
     p_lines: lines,
-    p_journal: { transaction_date: jeDate, lines: journalLines },
+    p_journal: { transaction_date: jeDate, lines: journalLines, ...(expense ? { expense } : {}) },
     p_reason: reason,
   } as never)
   if (error) throw new Error(error.message)
