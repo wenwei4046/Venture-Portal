@@ -106,6 +106,14 @@ describe("Fair's Akemi and Ergotex ladder, read to the hundredth (2026-11-27)", 
   it("writes a threshold to the hundredth it was keyed at", () => {
     expect([36, 33.5, 32.99, 27.5, 24.99, 30.004].map(pctText)).toEqual(["36", "33.5", "32.99", "27.5", "24.99", "30"]);
   });
+  // 2026-12-21 — Sally's HC-SO-2612-185 is 32.99403%: paid × 1 by Comm Cal's engine, yet Insight read "Below margin
+  // Tier 1" because the order book rounded it to 32.99 first. The books hand the margin unrounded since mig
+  // 20261221100000; read as it comes, it is the tier it is paid at.
+  it("reads a bill just above a band's edge as the tier it is paid at, not the band its rounding touches", () => {
+    const sally185 = 32.99402795164898;
+    expect(rowFor(sally185, ladder)?.label).toBe("Standard margin");
+    expect(rowFor(Math.round(sally185 * 100) / 100, ladder)?.label).toBe("Below margin Tier 1");
+  });
 });
 
 // 2026-12-01 — Fair's Dunlopillo / Zanotti ladder is the user's own bounds too: "30%-33% margin是100% commission。
