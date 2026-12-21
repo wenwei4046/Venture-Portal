@@ -349,7 +349,7 @@ export default function SalesChat({ v }: { v: ChatVM }) {
           <div onClick={v.stop} style={{ width: "100%", boxSizing: "border-box", padding: "22px 20px 16px", borderRadius: "22px", background: "#fff", boxShadow: "0 12px 32px rgba(42,22,12,.25)", display: "flex", flexDirection: "column", gap: "14px" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", textAlign: "center" }}>
               <h2 style={{ margin: "0", fontSize: "calc(19px * var(--rv-type, 1))", fontWeight: "700", letterSpacing: "-.02em" }}>Cancel this visit?</h2>
-              <p style={{ margin: "0", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45", color: "var(--crm-muted)", textWrap: "pretty" }}>{v.cancelAskText} The customer will be sent a cancellation.</p>
+              <p style={{ margin: "0", fontSize: "calc(14px * var(--rv-type, 1))", lineHeight: "1.45", color: "var(--crm-muted)", textWrap: "pretty" }}>{v.cancelAskText}</p>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
               <span onClick={v.cancelAskYes} style={{ height: "46px", borderRadius: "23px", background: "var(--crm-oxblood)", color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(15px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Cancel visit</span>

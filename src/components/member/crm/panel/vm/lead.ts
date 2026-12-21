@@ -169,7 +169,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
     const where = [`${(rm?.name ?? "Showroom").replace(/ showroom$/i, "")} · ${dayLabel(d)}, ${timeLabel(d)}`, v.link, v.remarks].filter(Boolean).join(" · ");
     openActions({ title: "Appointment", sub: where, actions: [
       { label: "Change", primary: true, run: () => patch({ pBook: { customerId: c.id, room: Math.max(0, rooms.findIndex(r => r.id === v.showroomId)), day: day0(d), slot: timeLabel(d), view: "month", visitId: v.id, ...customPrefill(v) } }) },
-      { label: "Cancel visit", danger: true, run: () => openActions({ title: "Cancel this visit?", sub: `${where}. ${c.name} is told it is cancelled.`, actions: [
+      { label: "Cancel visit", danger: true, run: () => openActions({ title: "Cancel this visit?", sub: `${where}.`, actions: [
         { label: "Yes, cancel visit", danger: true, run: () => { void oneAtATime(`book:${c.id}`, () => act.cancelVisit(v.id)).then(ok => { if (ok) act.toast(`Visit cancelled for ${c.name}`); }); } },
         { label: "Keep it", run: () => {} },
       ] }) },
