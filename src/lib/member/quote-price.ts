@@ -1,4 +1,5 @@
 import type { MemberBand, QuoteResult } from "./types";
+import { penaltyCovers } from "@/lib/commission/penalty-edge";
 
 /**
  * A quote at one selling price, worked out ONE way (2026-10-14). The server's
@@ -22,7 +23,7 @@ export function bandFor(margin: number | null, bands: readonly MemberBand[]) {
   if (margin === null)
     return { label: "Cost pending", tone: "neutral" as const, multiplier: 1 };
   const penalty = bands
-    .filter((b) => b.kind === "penalty" && margin <= b.threshold + 1e-10)
+    .filter((b) => b.kind === "penalty" && penaltyCovers(margin, b.threshold, 100))
     .sort((a, b) => (a.multiplier ?? 1) - (b.multiplier ?? 1))[0];
   const cleared = bands
     .filter((b) => b.kind !== "penalty" && margin + 1e-10 >= b.threshold)

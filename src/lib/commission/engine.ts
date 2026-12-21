@@ -61,6 +61,7 @@ import {
 } from './kpi'
 import { costBasisOf, costDivisorFor, type CostBasis } from './cost-basis'
 import { brandRateOf } from './brand-rates'
+import { penaltyCovers } from './penalty-edge'
 
 export * from './types'
 export { brandRateOf } from './brand-rates'
@@ -372,14 +373,15 @@ export function noSalesCost(lines: SalesLine[], base: MarginBase, groupIndex: Ma
 }
 
 /**
- * Below-margin penalty for one bill. Penalty bands are read as "margin at or
- * BELOW this threshold", and the MOST SEVERE match wins — so with the user's
- * ladder (27% → x0.5, 25% → x0.25, 24% → x0):
+ * Below-margin penalty for one bill. A penalty band covers every margin short
+ * of the next hundredth above its threshold (`penaltyCovers`, 2026-12-21: a
+ * band keyed 32.99% is "below 33%"), and the MOST SEVERE match wins — so with
+ * Akemi's ladder (32.99% → x0.75, 29.99% → x0.5, 26.99% → x0.25, 24.99% → x0):
  *
- *   26% → only the 27% band matches      → x 0.50
- *   25% → the 27% and 25% bands match    → x 0.25
- *   24% → all three match                → x 0
- *   28% → nothing matches                → x 1 (no penalty)
+ *   32.994% → only the 32.99% band covers it → x 0.75
+ *   30%     → the 32.99% band                → x 0.75
+ *   29.995% → the 32.99% and 29.99% bands    → x 0.50
+ *   33%     → nothing covers it              → x 1 (no penalty)
  */
 export function penaltyBandFor(
   marginPct: number,
@@ -390,7 +392,7 @@ export function penaltyBandFor(
   for (const b of bands) {
     if (b.kind !== 'penalty') continue
     if (brandCode !== null && b.brandCode !== brandCode) continue
-    if (marginPct > b.marginPct + 1e-9) continue
+    if (!penaltyCovers(marginPct, b.marginPct)) continue
     if (!worst || b.marginPct < worst.marginPct) worst = b
   }
   return worst
