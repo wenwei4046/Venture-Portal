@@ -56,6 +56,11 @@ export default async function LoanDetailPage({ params, searchParams }: Props) {
   if (!loan) notFound()
 
   const { plan, tone, chip, late, can } = loan
+  // Record repayment's bank (2026-12-22): the money lands in one of the company's banks — the primary first.
+  const { data: bankRows } = can.recordRepayment
+    ? await supabase.from('bank_accounts').select('id, bank_name, account_number, is_primary').eq('status', 'active').order('is_primary', { ascending: false })
+    : { data: [] }
+  const banks = (bankRows ?? []).map((b) => ({ id: b.id as string, label: `${b.bank_name as string} · ${String(b.account_number ?? '').slice(-4)}` }))
   const today = officeToday()
   const isActive = loan.status === 'active'
   const isRepaid = loan.status === 'fully_repaid'
@@ -203,7 +208,13 @@ export default async function LoanDetailPage({ params, searchParams }: Props) {
 
           {can.recordRepayment ? (
             <FullCard n={++n} title="Record repayment">
-              <RepaymentForm loanId={loan.id} outstanding={loan.outstanding} settle={settleOf(sp)} />
+              <RepaymentForm
+                loanId={loan.id}
+                outstanding={loan.outstanding}
+                settle={settleOf(sp)}
+                banks={banks}
+                interestLeft={isRepaid && loan.interestLeft && !loan.interestLeft.waived ? loan.interestLeft.owed : null}
+              />
             </FullCard>
           ) : null}
 

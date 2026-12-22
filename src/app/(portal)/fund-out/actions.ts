@@ -25,6 +25,7 @@ import { amendMonthWords, compoundSent, explainAmendRefusal, openFromSent, princ
 import { loadNewLoanOptions, type NewLoanOptions } from './_lib/new-loan-options'
 import { minPayFromDate } from '@/lib/min-pay'
 import { loanTagOf } from '@/lib/gl-reports'
+import { loanInterestLeft } from '@/lib/loan-interest-left'
 
 type Db = Awaited<ReturnType<typeof createClient>>
 
@@ -332,7 +333,7 @@ export async function recordRepayment(formData: FormData) {
   // Check loan is active and amount doesn't exceed outstanding for principal payments
   const { data: loan, error: loanError } = await supabase
     .from('loans')
-    .select('status, principal, repayment_terms, companies(short_code, name)')
+    .select('*, companies(short_code, name)')
     .eq('id', loanId)
     .single()
 
@@ -342,7 +343,21 @@ export async function recordRepayment(formData: FormData) {
   const loanCo = (Array.isArray(loan.companies) ? loan.companies[0] : loan.companies) as { short_code: string | null; name: string | null } | null
   const loanTag = loanTagOf(loan.repayment_terms as string | null)
   const loanName = [loanCo?.short_code || loanCo?.name, loanTag ? `[${loanTag}]` : null].filter(Boolean).join(' ') || loanId
-  if (loan.status !== 'active') {
+  // A repaid loan still takes the interest it owes (2026-12-22 — the user: The Cont's 10,000, principal repaid, its
+  // 1,600.04 interest received later; "可以，帮我改"): interest up to what is still owed, or a penalty — never principal,
+  // and not once the rest was waived. The database guard says the same (mig 20261222010000).
+  if (loan.status === 'fully_repaid') {
+    if (paymentType === 'principal') throw new Error('This loan is fully repaid — only the interest or penalty still owed can be recorded on it')
+    if ((loan as { interest_waived?: boolean }).interest_waived === true) {
+      throw new Error('This loan’s leftover interest was waived — Undo waive before recording interest on it')
+    }
+    if (paymentType === 'interest') {
+      const left = await loanInterestLeft(supabase, loan as unknown as { id: string } & Record<string, unknown>, officeToday())
+      if (amount > left + 0.005) {
+        throw new Error(left > 0.005 ? `Interest ${amount} exceeds the ${left.toFixed(2)} still owed on this repaid loan` : 'No interest is still owed on this repaid loan')
+      }
+    }
+  } else if (loan.status !== 'active') {
     throw new Error(`Cannot record repayment on ${loan.status} loan`)
   }
 
