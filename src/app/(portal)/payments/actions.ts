@@ -1145,6 +1145,21 @@ export async function createReceiptFromDialog(formData: FormData): Promise<Dialo
     if (formData.get('invoice_id')) return { ok: false, reason: 'An invoice is settled from Invoice.' }
     formData.set('voucher_type', 'receive_payment')
     if (formData.get('return_to')) formData.delete('return_to')
+    // An advance (2026-12-22 — the user: "我想先记录先，到时开单了knock off"): money a customer paid ahead of its
+    // invoices, booked Dr bank / Cr that customer's own AR (so the AR runs negative by what it paid ahead) and knocked
+    // off its invoices later (knock_off_advance, mig 20261222030000). Real money only — never netting.
+    if (formData.get('advance') === '1') {
+      if (formData.get('payment_method') === 'netting') return { ok: false, reason: 'An advance is money received — not a netting.' }
+      const companyId = (formData.get('payee_company_id') as string) || null
+      const name = ((formData.get('payee_name') as string) ?? '').trim()
+      if (!companyId && !name) return { ok: false, reason: 'Say who paid the advance.' }
+      const ar = await resolveArGlCode(await createClient(), { companyId, freetext: companyId ? null : name })
+      formData.set('account_code', ar)
+      formData.set('reference_type', 'customer_advance')
+      formData.set('reference_id', '')
+    } else if (formData.get('reference_type') === 'customer_advance') {
+      formData.set('reference_type', '')
+    }
     const made = await createPaymentVoucherInner(formData)
     return { ok: true, id: made.id, voucherNo: made.voucherNo, submitted: false }
   } catch (err) {
@@ -1945,12 +1960,25 @@ export async function voidPaidReceipt(formData: FormData) {
 
   const { data: v } = await supabase
     .from('payment_vouchers')
-    .select('id, voucher_no, direction, voucher_type, status, amount, bank_account_id, target_pool, invoice_id, payee_name, payment_method, payment_date')
+    .select('id, voucher_no, direction, voucher_type, status, amount, bank_account_id, target_pool, invoice_id, payee_name, payment_method, payment_date, reference_type')
     .eq('id', id)
     .single()
   if (!v) throw new Error('Voucher not found')
   if (v.status !== 'paid') throw new Error(`Only paid vouchers can be reversed (status=${v.status})`)
   if (v.direction !== 'credit') throw new Error('Only incoming receipts (credit) can be reversed here')
+  // An advance with knock-offs standing keeps them (2026-12-22): asked before the bank and the GL are touched — the
+  // database refuses it too (customer_advance_keeps_knock_offs), but only at the last step.
+  if ((v as { reference_type?: string | null }).reference_type === 'customer_advance') {
+    const { data: offs } = await supabase
+      .from('payment_vouchers')
+      .select('voucher_no')
+      .eq('reference_type', 'advance_knock_off')
+      .eq('reference_id', id)
+      .neq('status', 'voided')
+    if ((offs ?? []).length > 0) {
+      throw new Error(`Advance ${v.voucher_no} was knocked off ${(offs ?? []).map((o) => o.voucher_no).join(', ')} — void those first`)
+    }
+  }
 
   const amount = r2(Number(v.amount))
   // Netting settlement never touched the bank (no money moved — the paying

@@ -391,3 +391,17 @@ Read this before changing anything it covers, and again in every full scan of su
   plan), plus a Received into bank picker. Principal is refused; a waived loan refuses until Undo waive. The database
   guard `block_repayment_on_inactive_loan` says the same. Month-end IIS already reads repaid loans, so the interest moves
   from the deal's IIS account into 5027 in that month's run.
+- **Customer advance, knocked off later** (2026-12-22, mig 20261222030000). Create receipt › tick *Advance*: no
+  Category — the receipt goes Dr bank / Cr the customer's own AR (`resolveArGlCode`), `reference_type
+  'customer_advance'`; the AR runs negative by what was paid ahead. The invoice issued later posts Dr AR / Cr revenue
+  as always. On the invoice's page, *Knock off advance* calls `knock_off_advance`: same customer (company, or same
+  name when billed by name), no more than the advance has left nor the invoice still owes (credit notes counted), not
+  before the advance's date, not in a locked month. It writes a paid receipt on the invoice — `payment_method
+  'advance'`, `reference_type 'advance_knock_off'`, `reference_id` = the advance, no bank, **no journal entry** — so
+  every page that sums an invoice's receipts counts it and the invoice turns paid once covered. Void on a knock-off
+  gives the amount back; an advance with knock-offs standing is not voided (checked up front in `voidPaidReceipt`, and
+  by the trigger `customer_advance_keeps_knock_offs`). Advances left are listed on Receipts and on the advance's page.
+  **Pools:** the advance's money sits in the pool chosen when it came in; a knock-off moves its amount from there to
+  the pool(s) a receipt on the invoice would credit (`invoicePoolShares` → `p_pools`; `advance_pool_row`: dept pool
+  out `inter_billing_out`, in `np_in`; Venture Pool `expense_out` / `profit_in`), described `PV <knock-off no>: …` so
+  Void's `reverse_voucher_pool_rows` moves it back. Same pool on both sides moves nothing.

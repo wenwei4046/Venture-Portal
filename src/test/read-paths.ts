@@ -155,6 +155,8 @@ export const NOT_CALLED: readonly string[] = [
 export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   ar_account_code_for: ['chart_of_accounts', 'companies'],
   ar_account_for_invoice: ['chart_of_accounts', 'companies', 'invoices'],
+  // Knock off advance (2026-12-22, mig 20261222030000): the advance, its knock-offs, the invoice, its credit notes, the lock.
+  knock_off_advance: ['credit_notes', 'invoices', 'payment_vouchers', 'period_locks'],
   catalogue_add_combo: ['catalogue_combo_prices', 'catalogue_combos', 'catalogue_live_combos', 'erp_products'],
   catalogue_remove_combos: ['catalogue_combo_prices', 'catalogue_combos'],
   catalogue_save_fabric_upgrades: ['catalogue_fabric_upgrade_series', 'catalogue_fabric_upgrades'],

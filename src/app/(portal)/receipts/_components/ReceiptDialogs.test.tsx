@@ -75,6 +75,7 @@ describe('Create receipt', () => {
     expect(within(dialog()).getByText('Official receipt · HV-OR-202610')).toBeInTheDocument()
     expect(Array.from(dialog().querySelectorAll('label')).map((l) => l.textContent)).toEqual([
       'Received from',
+      'Advance — paid ahead of this customer\'s invoices; knocked off them later (booked on its own AR)',
       'Description',
       'Into bank',
       'Credited to pool',
@@ -87,6 +88,15 @@ describe('Create receipt', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save receipt' })).toHaveAttribute('data-off', 'true')
     expect(screen.getByText('Received from, an amount, a category and a description are needed.')).toBeInTheDocument()
+  })
+
+  // 2026-12-22 — an advance: no Category to choose (it goes on the customer's own AR), sent marked as one.
+  it('ticking Advance takes the Category away and sends the receipt as an advance', async () => {
+    draw()
+    await act(async () => undefined)
+    fireEvent.click(screen.getByRole('checkbox', { name: /Advance/ }))
+    expect(screen.queryByLabelText('Category')).toBeNull()
+    expect(screen.getByText('Received from, an amount and a description are needed.')).toBeInTheDocument()
   })
 
   it('Save receipt sends the receipt the form page sent and says it was received', async () => {

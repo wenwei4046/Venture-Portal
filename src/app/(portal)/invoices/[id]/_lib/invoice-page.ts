@@ -5,6 +5,7 @@ import { billingModeLabel } from '@/lib/invoice-labels'
 import { extraBillingModeOptions, primedRegistryRows } from '@/lib/dept-registry'
 import { invoiceChangeLine, invoiceTrail, type DatedInvoiceChange, type InvoiceChange, type InvoiceTrailStep } from '@/lib/invoice-audit'
 import type { AccountType } from '@/lib/coa'
+import { customerAdvances, invoicePoolShares, type CustomerAdvance } from '@/lib/customer-advance'
 import { toHubInvoice, type HubCreditNoteLine, type HubInvoice, type InvoiceContext, type InvoiceRowIn } from '@/app/(portal)/statements/_lib/invoice-model'
 
 // An invoice's page, read (2026-10-15 — moved out of `/invoices/[id]/page.tsx`
@@ -43,6 +44,10 @@ export interface InvoicePageData {
   departments: Array<{ id: string; name: string }>
   categories: Array<{ code: string; label: string; type: AccountType; parent_code: string | null }>
   extraModes: Array<{ value: string; label: string }>
+  /** The billed customer's advances with money left (2026-12-22), offered while the invoice is still owed. */
+  advances: CustomerAdvance[]
+  /** The pool(s) a receipt on this invoice credits — where a knock-off moves the advance's money. */
+  advancePoolsTo: string[]
 }
 
 /** The invoice's page, or null when the reader may not see it (or it is not there). */
@@ -113,6 +118,18 @@ export async function loadInvoicePage(supabase: Client, id: string): Promise<Inv
   }
   const h = toHubInvoice(inv, ctx)
 
+  // ── The customer's advances, to knock off what it still owes (2026-12-22) ──
+  const billedTo = (inv as unknown as { billable_to_type: string }).billable_to_type
+  const advances =
+    h.status === 'issued' && h.remaining > 0.005 && (billedTo === 'subsidiary' || billedTo === 'freetext')
+      ? await customerAdvances(db, {
+          companyId: billedTo === 'subsidiary' ? ((inv as unknown as { company_id: string | null }).company_id ?? null) : null,
+          name: billedTo === 'freetext' ? ((inv as unknown as { billable_to_freetext_name: string | null }).billable_to_freetext_name ?? null) : null,
+        }).catch(() => [])
+      : []
+  const advancePoolsTo =
+    advances.length > 0 ? await invoicePoolShares(db, id, h.remaining).then((s) => s.map((x) => x.pool), () => []) : []
+
   // ── The trail and the audit log, read off the same changes ──
   const changes = [ownAudit, ...cnAudit]
     .flatMap((r) => (r.error ? [] : ((r.data ?? []) as unknown as Audited[])))
@@ -154,5 +171,7 @@ export async function loadInvoicePage(supabase: Client, id: string): Promise<Inv
     departments: departmentRows.map((d) => ({ id: d.id, name: d.name })),
     categories: accountRows.map((a) => ({ code: a.code, label: a.name, type: a.type as AccountType, parent_code: a.parent_code ?? null })),
     extraModes,
+    advances,
+    advancePoolsTo,
   }
 }
