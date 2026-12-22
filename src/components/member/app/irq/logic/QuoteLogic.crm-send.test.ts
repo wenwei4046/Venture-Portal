@@ -17,7 +17,7 @@ function quote(over: { state?: Record<string, unknown>; reach?: Reach; sent?: { 
   const self: Record<string, unknown> & { state: Record<string, unknown> } = {
     state: { crmId: null, crmPick: null, cust: { att: "Tan Wei Ming" }, ...over.state },
     props: { sendToCrm, crmReach, readOnly: !!over.readOnly, searchCrm: async () => [{ id: "c9", name: "Jason Lee", phone: "016-205 9984" }] },
-    checkReq: () => over.ready ?? true, flash: vi.fn(), saveDraft: vi.fn(), crmCaption: () => "Quotation\nTotal: RM 1.00",
+    checkReq: () => over.ready ?? true, flash: vi.fn(), saveDraft: vi.fn(), keepSent: vi.fn(), crmCaption: () => "Quotation\nTotal: RM 1.00",
     pdfFor: () => Promise.resolve(new Blob(["%PDF"], { type: "application/pdf" })),
     pdfFile: (b: Blob) => new File([b], "Quotation.pdf", { type: "application/pdf" }),
     setState(s: unknown, then?: () => void) { const next = typeof s === "function" ? (s as (x: unknown) => Record<string, unknown>)(self.state) : s; self.state = { ...self.state, ...(next as Record<string, unknown>) }; then?.(); },
@@ -38,6 +38,7 @@ describe("Send to CRM chat", () => {
     expect(b.ok).toBe("Send PDF");
     b.act(); await flush();
     expect(q.sendToCrm).toHaveBeenCalledTimes(1);
+    expect(q.self.keepSent).toHaveBeenCalledTimes(1);
     const [id, file, caption] = q.sendToCrm.mock.calls[0] as unknown as [string, File, string];
     expect(id).toBe("c1"); expect(file.type).toBe("application/pdf"); expect(caption).toContain("Total");
     expect(q.self.state.crmSend).toBeNull();

@@ -91,6 +91,8 @@ describe("the generated IR Quote templates", () => {
   it("put Duplicate on a draft in all three lists", () => {
     const quote = tpls.find(([f]) => f === "QuoteTpl.tsx")![1];
     expect(quote.match(/\?\.\["copy"\]/g)).toHaveLength(3);
+    expect(quote.match(/v\["draftTabs"\]/g)).toHaveLength(3);
+    expect(quote.match(/\?\.\["from"\]/g)!.length).toBeGreaterThanOrEqual(3);
   });
 
   it("read the app's own faces, never a font the page did not load", () => {

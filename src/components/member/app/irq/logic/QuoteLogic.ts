@@ -75,6 +75,10 @@ export function copyLines(old, p, catalog) {
   return [...fresh, ...added];
 }
 
+/** Two kept quotations say the same: whatever order the server gives their keys back in, and whichever step was open. */
+const plain = v => Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, plain(v[k])])) : v;
+const sameQuote = (a, b) => a.total === b.total && JSON.stringify(plain({ ...a.s, step: 0 })) === JSON.stringify(plain({ ...b.s, step: 0 }));
+
 export class QuoteLogic extends DcLogic {
   state = {
     data: null, catalog: null, width: 1440, step: 1, pid: "p0", filter: "all",
@@ -83,16 +87,30 @@ export class QuoteLogic extends DcLogic {
   };
   draftKey() { return "irq.drafts." + ((this.props.user && this.props.user.id) || "me"); }
   drafts() { try { return JSON.parse(irqStorage.getItem(this.draftKey())) || []; } catch (_) { return []; } }
-  saveDraft() {
-    const st = this.state, { total } = this.calc(), p = st.data && st.data.packages.find(x => x.id === st.pid);
-    const id = st.draftId || "d" + Date.now().toString(36);
+  /** Save draft; `sent` (keepSent): quietly, into Done. A Done quotation changed and saved becomes a draft of its own — what was sent stays as sent. */
+  saveDraft({ sent = false, asNew = false } = {}) {
+    const st = this.state, was = !asNew && st.draftId ? this.drafts().find(x => x.id === st.draftId) : null, { total } = this.calc(), p = st.data && st.data.packages.find(x => x.id === st.pid);
+    const id = (!asNew && !(was && was.done && !sent) && st.draftId) || "d" + Date.now().toString(36);
     const d = { id, at: Date.now(), name: st.cust.att || "Unnamed customer", room: p ? [p.groupLabel || p.name, this.lib.versionWord(st.data?.packages, p)].filter(Boolean).join(" · ") : "", total,
       s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null } };
+    if (sent) d.done = d.at;
     const list = [d, ...this.drafts().filter(x => x.id !== id)];
-    if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; }
-    try { irqStorage.setItem(this.draftKey(), JSON.stringify(list)); this.setState({ draftId: id, draftAt: d.at }); this.flash("Draft saved"); } catch (e) { this.flash("Couldn't save: storage is full"); }
+    if (this.props.readOnly) { this.flash("Read-only while viewing as"); return false; }
+    if (was && was.done && sameQuote(was, d)) { if (!sent) this.flash("Already in Done"); return "done"; }
+    try { irqStorage.setItem(this.draftKey(), JSON.stringify(list)); this.setState({ draftId: id, draftAt: d.at }); if (!sent) this.flash("Draft saved"); return sent ? "done" : "draft"; } catch (e) { this.flash("Couldn't save: storage is full"); return false; }
   }
-  openDraft(d) { this.setState({ withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash("Draft opened"); }
+  /**
+   * A quotation that goes out — PDF, Excel, Share, CRM chat — goes to Done by itself, apart from the Drafts still being
+   * made, and can be opened or duplicated from there (2026-12-22). Nothing is written when Done already says the same. An opened draft whose customer was changed
+   * is kept as a new one: the earlier customer's quotation is never written over by itself.
+   */
+  keepSent() {
+    if (this.props.readOnly) return false;
+    const st = this.state, was = st.draftId && this.drafts().find(x => x.id === st.draftId);
+    const other = !!was && ((was.s.crmId && st.crmId && was.s.crmId !== st.crmId) || String(was.name || "").trim().toLowerCase() !== String(st.cust.att || "Unnamed customer").trim().toLowerCase());
+    return this.saveDraft({ sent: true, asNew: other });
+  }
+  openDraft(d) { this.setState({ withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash(d.done ? "Quotation opened" : "Draft opened"); }
   /**
    * Duplicate (2026-12-22): a new quotation from an earlier one, for the same project and unit type. The room type, style,
    * items, discount and the quotation's sections come along; the customer's own details do not. The earlier one is untouched
@@ -106,7 +124,7 @@ export class QuoteLogic extends DcLogic {
     const asked = new Set(((this.cfg && this.cfg.doc.blocks) || []).filter(b => b.type === "facts").flatMap(b => (b.labels || []).filter(f => f.custom).map(f => f.key)));
     const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => !k.startsWith("ci_") && !asked.has(k)));
     this.setState({ withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
-      lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm },
+      lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm, from: d.name },
       cust: { att: "", bill: "", building: old.building || "", unit: "", date: todayIso(), by: this.state.cust.by, ptype: old.ptype || "" },
       step: 1, home: false, draftId: null, draftAt: null, draftsOpen: false, armDraft: null, sheet: null, selOpen: null });
     this.flash("Copied · fill in the new customer");
@@ -473,7 +491,8 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
   }
   async exportPdf() {
     if (!this.checkReq()) return;
-    const save = blob => { this.saveFile(blob, this.fileBase() + ".pdf"); this.flash("PDF downloaded"); };
+    const kept = this.keepSent();
+    const save = blob => { this.saveFile(blob, this.fileBase() + ".pdf"); this.flash(kept ? "PDF downloaded · saved in Done" : "PDF downloaded"); };
     const ready = this.pdfReady();
     if (ready) { save(ready); return; }
     // A phone cannot print the hidden frame (the user, 2026-11-09: "下载成pdf 也是没有的"): it saves the PDF it made, on a press of its own.
@@ -485,6 +504,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
   }
   exportExcel() {
     if (!this.checkReq()) return;
+    this.keepSent();
     const blob = new Blob(["\ufeff" + this.docHtml(true)], { type: "application/vnd.ms-excel" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = this.fileBase() + ".xls";
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -499,6 +519,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
   }
   async share() {
     if (!this.checkReq()) return;
+    this.keepSent();
     const text = this.shareText();
     // A phone shares the quotation itself, as a PDF (the user, 2026-11-09: "分享出去是文字，不是pdf"), the summary beside it.
     if (this.touch() && navigator.canShare) {
@@ -515,7 +536,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       await navigator.clipboard.writeText(text); this.flash("Quote copied — paste it to the customer");
     } catch (e) { /* closed */ }
   }
-  async copy() { if (!this.checkReq()) return; try { await navigator.clipboard.writeText(this.shareText()); this.flash("Copied"); } catch (e) { this.flash("Could not copy"); } }
+  async copy() { if (!this.checkReq()) return; this.keepSent(); try { await navigator.clipboard.writeText(this.shareText()); this.flash("Copied"); } catch (e) { this.flash("Could not copy"); } }
 
   // ── Send to CRM chat (the user, 2026-11-17: "press send, 是否可以直接 select from CRM contact" → "这个要") ──
   // The quotation's PDF goes into the customer's own chat in the CRM (WhatsApp / Messenger), kept there as any file
@@ -557,6 +578,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     const cs = this.state.crmSend;
     if (!cs || cs.step !== "ready") return;
     if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; }
+    this.keepSent();
     this.setState({ crmSend: { ...cs, step: "sending" } });
     const failed = error => { if (this.state.crmSend && this.state.crmSend.c === cs.c) this.setState({ crmSend: { ...cs, step: "error", error } }); };
     let file;
@@ -734,7 +756,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       // Total price only: no price on any line, the quotation's totals alone (sales choose per quote; 2026-12-10).
       sumOnly: { on: !!st.sumOnly, boxBg: st.sumOnly ? "#F5871F" : "#FFFFFF", boxBorder: st.sumOnly ? "#F5871F" : "#C9C9C2",
         toggle: () => this.setState(s => ({ sumOnly: !s.sumOnly })) },
-      saveDraftC: () => { this.saveDraft(); this.setState({ confirm: { title: "Draft saved", sub: "Find it anytime under Quote · Drafts." } }); },
+      saveDraftC: () => { const r = this.saveDraft(); if (!r) return; this.setState({ confirm: r === "done" ? { title: "Already in Done", sub: "This quotation is kept under Quote · Done." } : { title: "Draft saved", sub: "Find it anytime under Quote · Drafts." } }); },
       doPdfC: () => this.exportPdf(), // every device downloads the PDF itself (exportPdf), no print screen
       confirmBox: st.confirm ? { ...st.confirm, ok: st.confirm.ok || "OK", close: () => this.setState({ confirm: null }), act: () => { const run = st.confirm.run; this.setState({ confirm: null }); if (run) run(); } } : false,
       openShare: () => { if (!this.checkReq()) return; if (this.touch() && navigator.canShare && !this.props.sendToCrm) { this.share(); return; } this.setState({ shareOpen: true }); }, // a phone: CRM chat, or the PDF through its own share sheet (2026-11-17)
@@ -744,8 +766,8 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         // A phone shares the PDF through its own sheet (WhatsApp, email … are there), so beside the CRM it needs only that.
         if (this.touch() && navigator.canShare) return [...crm, { label: "Other apps", bg: "#F2F2EF", ink: "#1F1F1C", d: "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13", run: () => { done(); this.share(); } }];
         return [...crm,
-          { label: "WhatsApp", bg: "#E5F7EC", ink: "#1E9E55", d: "M3 21l1.6-4.7A8.5 8.5 0 1 1 7.8 19.6ZM9 8.5c0 3.5 2.5 6.5 6.5 6.5l1-1.5-2-1-1 1c-1.2-.5-2.2-1.5-2.7-2.7l1-1-1-2Z", run: () => { window.open("https://wa.me/?text=" + t(), "_blank"); done(); } },
-          { label: "Email", bg: "#EAF0FB", ink: "#2D5788", d: "M3 5h18v14H3zM3 6l9 7 9-7", run: () => { window.location.href = "mailto:?subject=" + encodeURIComponent("Quotation") + "&body=" + t(); done(); } },
+          { label: "WhatsApp", bg: "#E5F7EC", ink: "#1E9E55", d: "M3 21l1.6-4.7A8.5 8.5 0 1 1 7.8 19.6ZM9 8.5c0 3.5 2.5 6.5 6.5 6.5l1-1.5-2-1-1 1c-1.2-.5-2.2-1.5-2.7-2.7l1-1-1-2Z", run: () => { this.keepSent(); window.open("https://wa.me/?text=" + t(), "_blank"); done(); } },
+          { label: "Email", bg: "#EAF0FB", ink: "#2D5788", d: "M3 5h18v14H3zM3 6l9 7 9-7", run: () => { this.keepSent(); window.location.href = "mailto:?subject=" + encodeURIComponent("Quotation") + "&body=" + t(); done(); } },
           { label: "Telegram", bg: "#E6F3FA", ink: "#2A8BC7", d: "M21 4 3 11l6 2 2 6 3-4 5 4Z", run: () => { window.open("https://t.me/share/url?text=" + t(), "_blank"); done(); } },
           { label: "Copy", bg: "#F2F2EF", ink: "#1F1F1C", d: "M9 9h11v11H9zM5 15H4V4h11v1", run: () => { done(); this.copy(); } },
           { label: "More", bg: "#F2F2EF", ink: "#1F1F1C", d: "M5 12h.01M12 12h.01M19 12h.01", run: () => { done(); this.share(); } }
@@ -839,10 +861,16 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       changeList: changes.map(x => { const im = this.imgFor(x.l); return { img: im, cursor: im ? "zoom-in" : "default", tip: im ? "View picture" : "", view: () => { if (!im) return; const zl = changes.map(y => { const i2 = this.imgFor(y.l); return i2 ? { img: i2, name: title(y.l.name), code: y.l.code || "", delta: signed(y.d), item: null } : null; }).filter(Boolean); this.openZoom(zl, zl.findIndex(z => z.img === im)); }, title: title(x.l.name), note: x.tag + (x.l.code ? ` · ${x.l.code}` : "") + (x.l.qty > 0 ? ` · qty ${x.l.qty}` : ""), delta: signed(x.d), ink: x.d > 0 ? "#1F1F1C" : "#2F6B47" }; }),
       primary,
       draftsOpen: !!st.draftsOpen, toggleDrafts: () => this.setState(s => ({ draftsOpen: !s.draftsOpen, armDraft: null })), saveDraft: () => this.saveDraft(),
-      draftBadge: st.draftId ? "Draft · saved " + new Date(st.draftAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "",
-      ...(() => { const ds = this.drafts(); return { draftCount: ds.length || false, noDrafts: !ds.length,
+      draftBadge: st.draftId ? (this.drafts().some(d => d.id === st.draftId && d.done) ? "Done · saved " : "Draft · saved ") + new Date(st.draftAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "",
+      ...(() => {
+        // Drafts (still being made) and Done (sent out) are two lists (the user, 2026-12-22: "开一个新的叫做done … 这样就可以分开"); a copy says whose it was.
+        const all = this.drafts(), open = all.filter(d => !d.done), sentOnes = all.filter(d => d.done), onDone = st.draftTab === "done", ds = onDone ? sentOnes : open;
+        const from = d => d.s.copied && d.s.copied.from ? "Copied from " + d.s.copied.from : "";
+        const tab = (label, n, on) => ({ label: label + (n ? " " + n : ""), bg: on ? "#FFFFFF" : "transparent", ink: on ? "#111111" : "#6B6B66", sh: on ? "0 1px 3px rgba(20,20,18,.14)" : "none", pick: () => this.setState({ draftTab: label === "Done" ? "done" : "draft", armDraft: null, homeAll: false }) });
+        return { draftCount: open.length || false, noDrafts: !ds.length, noDraftsText: onDone ? "Nothing here yet. A quotation comes here once you download or send it." : "No drafts",
+        draftTabs: [tab("Drafts", open.length, !onDone), tab("Done", sentOnes.length, onDone)],
         newQuote: this._newQuote = () => { this.setState({ draftId: null, draftAt: null, draftsOpen: false, step: 1, cust: { att: "", bill: "", building: "", unit: "", date: todayIso(), by: st.cust.by }, crm: {}, crmId: null, extra: {}, sigs: {}, discount: "", withMood: false, sumOnly: false, copied: null, selOpen: null }); const g = st.data && st.data.groups[0]; if (g) this.load(g.classic || g.build);  },
-        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), meta: [d.room, "Step " + (d.s.step || 1) + "/5", new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delIcon: st.armDraft === d.id ? "Delete?" : "✕", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeDraftN: ds.length + (ds.length === 1 ? " draft" : " drafts"), homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), sub: [d.room, "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
+        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), from: from(d), meta: [d.room, d.done ? "" : "Step " + (d.s.step || 1) + "/5", new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delIcon: st.armDraft === d.id ? "Delete?" : "✕", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeDraftN: open.length + (open.length === 1 ? " draft" : " drafts"), homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), from: from(d), sub: [d.room, d.done ? "" : "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
           open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delLabel: st.armDraft === d.id ? "Delete?" : "Delete",
           remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState(s => ({ armDraft: null, ...(s.draftId === d.id ? { draftId: null, draftAt: null } : {}) })); } })) }; })(),
       exportsDesk: [
