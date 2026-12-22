@@ -32,18 +32,19 @@
 
 /* A reply chip: a dropdown, never click-to-cycle */
 .chip {
-  cursor: pointer; justify-self: start; margin-left: -10px; white-space: nowrap; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px;
+  cursor: pointer; justify-self: start; margin-left: -10px; min-width: 0; max-width: calc(100% + 10px); white-space: nowrap; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 10px;
   border-radius: 9px; border: none; background: rgb(var(--lv-surface)); color: rgb(var(--lv-fg));
   font-family: inherit; font-size: 13px; font-weight: 500; line-height: normal;
 }
 .chip:hover:not(:disabled) { filter: brightness(0.97); }
 .chip:disabled { cursor: default; }
 .chip[data-follow] { background: transparent; color: rgb(var(--lv-fg-3)); }
-.chipIcon { display: flex; }
+.chipIcon { flex: none; display: flex; }
+.chipName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chipIcon[data-k='cs'] { color: rgb(var(--lv-fg-2)); }
 .chipIcon[data-k='ai'] { color: rgb(var(--lv-pos)); }
 .chipIcon[data-k='tpl'] { color: rgb(var(--lv-accent)); }
-.chev { opacity: 0.5; }
+.chev { flex: none; opacity: 0.5; }
 
 .seg { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgb(var(--lv-page)); }
 .segBtn {
@@ -83,19 +84,20 @@
 /* The picker */
 .catcher { position: fixed; inset: 0; z-index: 70; }
 .picker {
-  position: fixed; z-index: 71; width: 240px; display: flex; flex-direction: column; padding: 5px; border-radius: 11px;
+  position: fixed; z-index: 71; width: 300px; display: flex; flex-direction: column; padding: 5px; border-radius: 11px;
   background: rgb(var(--lv-surface)); border: 1px solid rgb(var(--lv-line)); box-shadow: 0 10px 28px rgba(43, 33, 28, 0.16); box-sizing: border-box;
   max-height: calc(100vh - 24px); overflow-y: auto;
 }
 .pickHead { padding: 8px 10px 4px; font-size: 11px; letter-spacing: 0.08em; color: rgb(var(--lv-fg-4)); }
 .pickItem {
-  cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border: none; border-radius: 7px;
+  flex: none; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border: none; border-radius: 7px;
   background: transparent; font-family: inherit; font-size: 13px; font-weight: 400; line-height: normal; color: rgb(var(--lv-fg)); text-align: left;
 }
 .pickItem:hover { background: rgb(var(--lv-surface-sel)); }
 .pickItem[aria-checked='true'] { background: rgb(var(--lv-surface-sel)); font-weight: 600; }
-.pickItem > span { flex: 1; }
-.pickCheck { display: flex; color: rgb(var(--lv-pos)); }
+.pickItem > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* The tick takes its own width only: with the name's flex it took half the row and a long name broke into four lines (2026-12-23). */
+.pickItem > .pickCheck { flex: none; display: flex; color: rgb(var(--lv-pos)); }
 
 /* Add ad rule */
 .backdrop { position: fixed; inset: 0; z-index: 65; background: rgba(43, 33, 28, 0.28); }

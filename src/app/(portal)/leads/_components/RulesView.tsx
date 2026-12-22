@@ -96,7 +96,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   const open = (key: string, follow: boolean, outlet = false) => (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     const r = e.currentTarget.getBoundingClientRect()
-    setPick({ key, follow, outlet, x: Math.min(r.left, window.innerWidth - 250), y: Math.min(r.bottom + 6, window.innerHeight - 320) })
+    setPick({ key, follow, outlet, x: Math.min(r.left, window.innerWidth - 310), y: Math.min(r.bottom + 6, window.innerHeight - 320) })
   }
   /** An ad's outlet, saved at once (lead_set_ad_outlet); the screen follows first and goes back on a refusal. */
   const chooseOutlet = (adId: string, outletId: string | null) => {
@@ -150,7 +150,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
         <span className={s.chipIcon} data-k={isFollow ? undefined : k}>
           <LeadIcon name={isFollow ? 'corner-down-right' : k === 'ai' ? 'sparkles' : k === 'cs' ? 'headset' : 'workflow'} size={15} />
         </span>
-        {replyLabel(shownV, templates)}
+        <span className={s.chipName} title={replyLabel(shownV, templates)}>{replyLabel(shownV, templates)}</span>
         <LeadIcon name="chevron-down" size={13} className={s.chev} />
       </button>
     )
@@ -300,7 +300,7 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
       {pick ? (
         <>
           <div className={s.catcher} onClick={() => setPick(null)} aria-hidden="true" />
-          <div className={s.picker} role="menu" style={{ left: pick.x, top: pick.y }}>
+          <div className={s.picker} role="menu" style={{ left: pick.x, top: pick.y, maxHeight: `calc(100vh - ${Math.max(pick.y, 0) + 12}px)` }}>
             {(() => {
               if (pick.outlet) {
                 const adId = pick.key.split('|')[1]
