@@ -9,6 +9,7 @@ import fm from '@/components/finv/form.module.css'
 import { Select } from '@/components/hrv/select'
 import { flash } from '@/components/hrv/toast'
 import { knockOffAmount, type CustomerAdvance } from '@/lib/customer-advance'
+import { poolLabel } from '@/lib/pools'
 import { knockOffAdvance } from '../actions'
 
 // Knock off advance (2026-12-22 — the user: "到时开单了knock off"): the customer's advance pays this invoice — as much
@@ -19,18 +20,28 @@ import { knockOffAdvance } from '../actions'
 const f2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const day = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
 
+/** Where the advance's money goes: from the pool it came into, to the invoice's. */
+export function poolWords(from: string, to: string[]): string {
+  const others = to.filter((p) => p !== from)
+  if (others.length === 0) return `Pool: stays in ${poolLabel(from)} — the advance came into the invoice’s own pool.`
+  return `Pool: moves from ${poolLabel(from)} to ${others.map(poolLabel).join(' and ')}, the invoice’s pool.`
+}
+
 export default function KnockOffAdvance({
   invoiceId,
   invoiceNo,
   owed,
   advances,
   today,
+  invoicePools = [],
 }: {
   invoiceId: string
   invoiceNo: string
   owed: number
   advances: CustomerAdvance[]
   today: string
+  /** The pool(s) a receipt on this invoice credits — where the knock-off moves the advance's money (2026-12-22). */
+  invoicePools?: string[]
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -119,6 +130,7 @@ export default function KnockOffAdvance({
                 : 'The advance pays the invoice exactly.'}{' '}
             No bank moves and no journal entry — both were booked when the advance came in.
           </Hint>
+          {pick && invoicePools.length > 0 ? <Hint>{poolWords(pick.pool, invoicePools)}</Hint> : null}
           {error ? <Hint danger>{error}</Hint> : problem && amount ? <Hint>{problem}</Hint> : null}
         </DialogForm>
       </FinDialog>

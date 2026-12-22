@@ -12,6 +12,12 @@
 --     still owes; the rest of the invoice is received as usual, the rest of the advance waits for the next invoice.
 --   · Voiding a knock-off (Void on its receipt) gives the amount back to the advance; an advance with knock-offs
 --     standing cannot be voided, nor cut below what was knocked off.
+--   · Pools (the user: "它的receipt会记录去哪里一个什么pool 吗？因为我开单的时候可能还不一样的pool" → "可以，帮我加"):
+--     the advance's money went into the pool chosen when it came in. The knock-off moves its amount from that pool to
+--     the pool(s) the invoice's receipt would have credited (p_pools — the app reads them as a receipt on the invoice
+--     does: its department's pool, or each department's share). Rows are written as any receipt's are, described
+--     'PV <knock-off no>: …', so Void on the knock-off (reverse_voucher_pool_rows) moves them back. A pool the same
+--     as the advance's moves nothing.
 
 -- A knock-off moves no bank, like a netting settle.
 ALTER TABLE public.payment_vouchers DROP CONSTRAINT IF EXISTS voucher_requires_bank;
@@ -20,6 +26,39 @@ ALTER TABLE public.payment_vouchers ADD CONSTRAINT voucher_requires_bank CHECK (
   OR COALESCE(payment_method, '') = ANY (ARRAY['netting', 'advance'])
   OR bank_account_id IS NOT NULL
 );
+
+-- One row on a pool's ledger, as the app's adjustPool writes it: into a department's pool np_in, out of it
+-- inter_billing_out (no approval asked, no sufficiency check — money moving between pools, as a netting settle's
+-- paying side); Venture Pool profit_in / expense_out. reverse_voucher_pool_rows undoes each.
+CREATE OR REPLACE FUNCTION public.advance_pool_row(p_pool text, p_in boolean, p_amount numeric, p_desc text, p_actor uuid)
+RETURNS void
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_dept uuid;
+  v_key  text;
+BEGIN
+  IF p_pool = 'venture_pool' THEN
+    INSERT INTO venture_pool (transaction_type, amount, description, reference_table, created_by)
+    VALUES (CASE WHEN p_in THEN 'profit_in' ELSE 'expense_out' END::hv_fund_txn_type, p_amount, p_desc, 'payment_vouchers', p_actor);
+    RETURN;
+  END IF;
+  IF p_pool LIKE 'dept\_pool\_%' THEN
+    v_key := substr(p_pool, length('dept_pool_') + 1);
+    SELECT id INTO v_dept FROM departments
+     WHERE segment_key = v_key OR lower(replace(name, ' ', '_')) = v_key
+     ORDER BY (segment_key = v_key) DESC NULLS LAST LIMIT 1;
+    IF v_dept IS NULL THEN
+      RAISE EXCEPTION 'No department has the pool %', p_pool USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO dept_pools (department_id, transaction_type, amount, description, created_by)
+    VALUES (v_dept, CASE WHEN p_in THEN 'np_in' ELSE 'inter_billing_out' END::dept_pool_txn_type, p_amount, p_desc, p_actor);
+    RETURN;
+  END IF;
+  RAISE EXCEPTION 'An advance''s money cannot be moved to or from %', p_pool USING ERRCODE = '22023';
+END;
+$$;
 
 -- What an advance has left: its amount less the knock-offs standing against it.
 CREATE OR REPLACE FUNCTION public.customer_advance_left(p_advance uuid)
@@ -35,7 +74,7 @@ AS $$
    WHERE a.id = p_advance AND a.reference_type = 'customer_advance' AND a.status = 'paid'
 $$;
 
-CREATE OR REPLACE FUNCTION public.knock_off_advance(p_invoice_id uuid, p_advance_id uuid, p_amount numeric, p_date date)
+CREATE OR REPLACE FUNCTION public.knock_off_advance(p_invoice_id uuid, p_advance_id uuid, p_amount numeric, p_date date, p_pools jsonb)
 RETURNS uuid
 LANGUAGE plpgsql
 SET search_path = public
@@ -51,6 +90,11 @@ DECLARE
   v_no       text;
   v_seq      bigint;
   v_id       uuid;
+  v_from     text;
+  v_part     jsonb;
+  v_to       text;
+  v_part_amt numeric;
+  v_sum      numeric := 0;
 BEGIN
   IF v_actor IS NULL THEN RAISE EXCEPTION 'Sign in to knock off an advance' USING ERRCODE = '42501'; END IF;
   IF v_amount <= 0 THEN RAISE EXCEPTION 'Enter the amount to knock off' USING ERRCODE = '22023'; END IF;
@@ -98,6 +142,27 @@ BEGIN
     RAISE EXCEPTION '% still owes RM %', v_inv.invoice_no, to_char(GREATEST(v_owed, 0), 'FM999,999,990.00') USING ERRCODE = '22023';
   END IF;
 
+  -- Where the money goes: the invoice's pool(s), adding up to the amount knocked off.
+  IF p_pools IS NULL OR jsonb_typeof(p_pools) <> 'array' OR jsonb_array_length(p_pools) = 0 THEN
+    RAISE EXCEPTION 'Say which pool the invoice''s money goes to' USING ERRCODE = '22023';
+  END IF;
+  FOR v_part IN SELECT * FROM jsonb_array_elements(p_pools) LOOP
+    v_to := v_part->>'pool';
+    v_part_amt := round(COALESCE((v_part->>'amount')::numeric, 0), 2);
+    IF v_to IS NULL OR v_to !~ '^(venture_pool|dept_pool_[a-z0-9_]+)$' OR v_part_amt <= 0 THEN
+      RAISE EXCEPTION 'The invoice''s pool % is not one an advance can go to', COALESCE(v_to, '(none)') USING ERRCODE = '22023';
+    END IF;
+    v_sum := v_sum + v_part_amt;
+  END LOOP;
+  IF abs(v_sum - v_amount) > 0.005 THEN
+    RAISE EXCEPTION 'The pools add up to RM %, not the RM % knocked off', to_char(v_sum, 'FM999,999,990.00'), to_char(v_amount, 'FM999,999,990.00')
+      USING ERRCODE = '22023';
+  END IF;
+  -- Where it came from: the pool the advance was received into.
+  v_from := COALESCE(
+    (SELECT s.pool FROM payment_voucher_sources s WHERE s.voucher_id = v_adv.id ORDER BY s.amount DESC LIMIT 1),
+    v_adv.target_pool, 'venture_pool');
+
   -- The number the app gives a receipt: HV-OR-<office month>-<count + 1> — the next one up if that is taken.
   v_seq := (SELECT count(*) FROM payment_vouchers) + 1;
   LOOP
@@ -117,12 +182,25 @@ BEGIN
     v_actor, now(), v_actor, now(), v_actor
   ) RETURNING id INTO v_id;
 
+  -- The money moves pool to pool (nothing when the invoice's pool is the advance's).
+  FOR v_part IN SELECT * FROM jsonb_array_elements(p_pools) LOOP
+    v_to := v_part->>'pool';
+    v_part_amt := round((v_part->>'amount')::numeric, 2);
+    CONTINUE WHEN v_to = v_from;
+    PERFORM advance_pool_row(v_from, false, v_part_amt,
+      format('PV %s: Knock off advance %s against %s — to %s', v_no, v_adv.voucher_no, v_inv.invoice_no, v_to), v_actor);
+    PERFORM advance_pool_row(v_to, true, v_part_amt,
+      format('PV %s: Knock off advance %s against %s — from %s', v_no, v_adv.voucher_no, v_inv.invoice_no, v_from), v_actor);
+  END LOOP;
+
   RETURN v_id;
 END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.customer_advance_left(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.knock_off_advance(uuid, uuid, numeric, date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.knock_off_advance(uuid, uuid, numeric, date, jsonb) TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.advance_pool_row(text, boolean, numeric, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.advance_pool_row(text, boolean, numeric, text, uuid) TO authenticated;
 
 -- An advance keeps what was knocked off it: not voided while a knock-off stands, not cut below it.
 CREATE OR REPLACE FUNCTION public.customer_advance_keeps_knock_offs()

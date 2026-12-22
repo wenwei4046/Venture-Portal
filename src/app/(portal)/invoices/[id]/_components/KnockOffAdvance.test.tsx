@@ -8,11 +8,11 @@ vi.mock('../actions', () => ({ knockOffAdvance: mocks.knockOffAdvance }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }))
 vi.mock('@/components/hrv/toast', () => ({ flash: vi.fn() }))
 
-import KnockOffAdvance from './KnockOffAdvance'
+import KnockOffAdvance, { poolWords } from './KnockOffAdvance'
 
 const ADV = [
-  { id: 'a1', no: 'HV-OR-202612-0901', date: '2026-12-01', payer: 'Hookka', companyId: 'hk', amount: 5000, used: 0, left: 5000 },
-  { id: 'a2', no: 'HV-OR-202612-0902', date: '2026-12-10', payer: 'Hookka', companyId: 'hk', amount: 1000, used: 0, left: 1000 },
+  { id: 'a1', no: 'HV-OR-202612-0901', date: '2026-12-01', payer: 'Hookka', companyId: 'hk', amount: 5000, used: 0, left: 5000, pool: 'venture_pool' },
+  { id: 'a2', no: 'HV-OR-202612-0902', date: '2026-12-10', payer: 'Hookka', companyId: 'hk', amount: 1000, used: 0, left: 1000, pool: 'dept_pool_hr' },
 ]
 
 beforeEach(() => {
@@ -47,5 +47,19 @@ describe('Knock off advance', () => {
     fireEvent.click(screen.getByRole('button', { name: /Knock off advance/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Knock off' }))
     expect(await screen.findByText('The period of Dec 2026 is locked')).toBeInTheDocument()
+  })
+})
+
+describe('the pool line', () => {
+  it('says where the advance’s money moves', () => {
+    expect(poolWords('venture_pool', ['dept_pool_hr'])).toBe('Pool: moves from Venture Pool to HR, the invoice’s pool.')
+    expect(poolWords('dept_pool_hr', ['dept_pool_hr'])).toBe('Pool: stays in HR — the advance came into the invoice’s own pool.')
+  })
+  it('shows in the dialog for the advance chosen', () => {
+    render(<KnockOffAdvance invoiceId="inv" invoiceNo="HV-INV-1" owed={3000} advances={ADV} today="2026-12-22" invoicePools={['dept_pool_hr']} />)
+    fireEvent.click(screen.getByRole('button', { name: /Knock off advance/ }))
+    expect(screen.getByText('Pool: moves from Venture Pool to HR, the invoice’s pool.')).toBeInTheDocument()
+    fireEvent.change(document.getElementById('ko-advance')!, { target: { value: 'a2' } })
+    expect(screen.getByText(/Pool: stays in HR/)).toBeInTheDocument()
   })
 })

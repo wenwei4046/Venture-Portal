@@ -252,7 +252,7 @@ export default async function InvoicePage({ params }: Props) {
             here={`/invoices/${h.id}`}
           />
           {can.voucher && page.advances.length > 0 ? (
-            <KnockOffAdvance invoiceId={h.id} invoiceNo={no} owed={h.remaining} advances={page.advances} today={today} />
+            <KnockOffAdvance invoiceId={h.id} invoiceNo={no} owed={h.remaining} advances={page.advances} today={today} invoicePools={page.advancePoolsTo} />
           ) : null}
         </aside>
       </div>

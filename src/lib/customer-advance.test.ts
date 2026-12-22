@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { recordingSupabase, type RecordedCall } from '@/test/recording-supabase'
-import { customerAdvances, knockOffAmount } from './customer-advance'
+import { customerAdvances, invoicePoolShares, knockOffAmount } from './customer-advance'
 
 // 2026-12-22 — a customer's advances and what each has left once its knock-offs are taken off.
 
@@ -43,5 +43,42 @@ describe('knockOffAmount', () => {
     expect(knockOffAmount(5000, 3000)).toBe(3000) // the invoice smaller: paid in full, 2,000 stays
     expect(knockOffAmount(2000, 8000)).toBe(2000) // the invoice bigger: 6,000 still to receive
     expect(knockOffAmount(0, 100)).toBe(0)
+  })
+})
+
+describe('the pool an advance came into', () => {
+  it('is its receipt’s target pool, else Venture Pool', async () => {
+    const rows = [
+      { ...ADVANCES[0], target_pool: 'dept_pool_hr' },
+      { ...ADVANCES[1], target_pool: null },
+    ]
+    const r = recordingSupabase((c: RecordedCall) =>
+      c.chain.some((x) => JSON.stringify(x).includes('advance_knock_off')) ? { data: [] } : { data: rows },
+    )
+    const list = await customerAdvances(r.client as unknown as SupabaseClient)
+    expect(list.map((a) => a.pool)).toEqual(['dept_pool_hr', 'venture_pool'])
+  })
+})
+
+describe('invoicePoolShares — where a knock-off puts the money', () => {
+  const inv = (billing_mode: string, lines: object[] = []) =>
+    recordingSupabase((c: RecordedCall) =>
+      c.table === 'invoices' ? { data: { billing_mode, total_amount: 3000 } } : c.table === 'invoice_lines' ? { data: lines } : {},
+    ).client as unknown as SupabaseClient
+  it('an invoice of one department: its pool, the whole amount', async () => {
+    expect(await invoicePoolShares(inv('marketing_project'), 'i', 1200)).toEqual([{ pool: 'dept_pool_marketing', amount: 1200 }])
+  })
+  it('lines of their own departments: each its share of a part', async () => {
+    const lines = [
+      { amount: 2000, segment: 'hr' },
+      { amount: 1000, segment: 'finance' },
+    ]
+    expect(await invoicePoolShares(inv('hr_attribution', lines), 'i', 1500)).toEqual([
+      { pool: 'dept_pool_hr', amount: 1000 },
+      { pool: 'dept_pool_finance', amount: 500 },
+    ])
+  })
+  it('a customer invoice with no department: Venture Pool', async () => {
+    expect(await invoicePoolShares(inv('fixed_split'), 'i', 800)).toEqual([{ pool: 'venture_pool', amount: 800 }])
   })
 })

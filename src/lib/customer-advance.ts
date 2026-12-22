@@ -1,4 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { invoicePoolForBillingMode } from '@/lib/cfo-reports'
+import { extraBillingModeToSegment, extraSegmentToPool, primeDeptRegistryFromDb } from '@/lib/dept-registry'
+import { lineAttributions, receiptShares } from '@/lib/invoice-settlement'
 
 // A customer's advances (2026-12-22 — the user: "如果别的公司多还钱了呢？我想先记录先，到时开单了knock off"): receipts
 // recorded as an advance (reference_type 'customer_advance') and what each has left once its knock-offs
@@ -14,6 +17,8 @@ export interface CustomerAdvance {
   amount: number
   used: number
   left: number
+  /** The pool it was received into — a knock-off moves its amount from here to the invoice's pool. */
+  pool: string
 }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -27,7 +32,7 @@ export async function customerAdvances(
 ): Promise<CustomerAdvance[]> {
   let q = supabase
     .from('payment_vouchers')
-    .select('id, voucher_no, payment_date, amount, payee_name, payee_company_id')
+    .select('id, voucher_no, payment_date, amount, payee_name, payee_company_id, target_pool')
     .eq('reference_type', 'customer_advance')
     .eq('status', 'paid')
     .order('payment_date', { ascending: true })
@@ -63,9 +68,50 @@ export async function customerAdvances(
         amount,
         used: u,
         left: r2(amount - u),
+        pool: advancePool(a),
       }
     })
     .filter((a) => opts.withSpent || a.left > 0.005)
+}
+
+/** The pool an advance came into: its receipt's target pool (a receipt's one source row carries the same pool —
+ *  knock_off_advance reads that; anyone who may open an invoice may not read the sources). */
+function advancePool(a: Row): string {
+  return (a.target_pool as string | null) ?? 'venture_pool'
+}
+
+export interface PoolShare {
+  pool: string
+  amount: number
+}
+
+/**
+ * The pool(s) a receipt of `amount` on this invoice would credit — as Create receipt does it: an invoice whose lines
+ * carry departments of their own (a consolidated payroll invoice among them) gives each department its share;
+ * any other goes to its billing mode's pool (2026-12-22, for Knock off advance).
+ */
+export async function invoicePoolShares(supabase: SupabaseClient, invoiceId: string, amount: number): Promise<PoolShare[]> {
+  const { data: inv, error } = await supabase.from('invoices').select('billing_mode, total_amount').eq('id', invoiceId).maybeSingle()
+  if (error || !inv) throw new Error(`The invoice could not be read${error ? `: ${error.message}` : ''}`)
+  const mode = ((inv as Row).billing_mode as string | null) ?? null
+  const total = r2(Number((inv as Row).total_amount ?? 0))
+  const registry = await primeDeptRegistryFromDb(supabase)
+  if (mode) {
+    const { data: lines } = await supabase.from('invoice_lines').select('amount, segment').eq('invoice_id', invoiceId)
+    const rows = ((lines ?? []) as Row[]).map((l) => ({ amount: Number(l.amount), segment: (l.segment as string | null) ?? null }))
+    if (mode === 'payroll_consolidated' || rows.some((l) => l.segment)) {
+      const groups = lineAttributions(rows, mode, {
+        modeToSegment: extraBillingModeToSegment(registry),
+        segmentToPool: extraSegmentToPool(registry),
+      })
+      if (groups.length > 1 || (mode === 'payroll_consolidated' && groups.length === 1)) {
+        const merged = new Map<string, number>()
+        for (const g of receiptShares(groups, total, amount)) if (g.amount > 0) merged.set(g.pool, r2((merged.get(g.pool) ?? 0) + g.amount))
+        if (merged.size > 0) return [...merged].map(([pool, a]) => ({ pool, amount: a }))
+      }
+    }
+  }
+  return [{ pool: invoicePoolForBillingMode(mode), amount: r2(amount) }]
 }
 
 /** What a knock-off fills with: the advance's rest, or the invoice's, whichever is less. */
