@@ -87,6 +87,12 @@ describe("the generated IR Quote templates", () => {
     expect(quote).toMatch(/"canUse"\][\s\S]{0,300}"use"\][\s\S]{0,600}"useLabel"\]/);
   });
 
+  // The user, 2026-12-22: "we can straight away duplicate previous quotation".
+  it("put Duplicate on a draft in all three lists", () => {
+    const quote = tpls.find(([f]) => f === "QuoteTpl.tsx")![1];
+    expect(quote.match(/\?\.\["copy"\]/g)).toHaveLength(3);
+  });
+
   it("read the app's own faces, never a font the page did not load", () => {
     for (const [f, src] of tpls) expect(/font-family:[^;"]*\b(Manrope|Space Grotesk)\b/.test(src.replace(/var\(--font-[a-z-]+\)/g, "")), f).toBe(false);
   });

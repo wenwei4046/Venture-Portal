@@ -34,6 +34,12 @@ const FILES = [
 const NAV_BTN = '<button style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 8px;border:0;background:transparent;color:#6B6B66">';
 const PATCHES = {
   "IR Quote v10.dc.html": [
+    // Duplicate on every draft (the user, 2026-12-22: "for the same project n unit type, we can straight away duplicate
+    // previous quotation and just amend on customer details n item"): Home's list, the computer's Drafts, the phone's sheet.
+    ['<button onClick="{{ dr.remove }}" aria-label="Delete draft" style="flex:0 0 auto;min-width:30px;', '<button onClick="{{ dr.copy }}" aria-label="Duplicate" title="Duplicate" style="flex:0 0 auto;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:8px;background:transparent;color:#6B6B66" style-hover="background:#F2F2EF"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 9h11v11H9zM5 15H4V4h11v1"></path></svg></button><button onClick="{{ dr.remove }}" aria-label="Delete draft" style="flex:0 0 auto;min-width:30px;'],
+    ['<button onClick="{{ dr.remove }}" aria-label="Delete draft" style="flex:0 0 auto;height:30px;', '<button onClick="{{ dr.copy }}" style="flex:0 0 auto;height:30px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:#111111;font-size:12px;font-weight:650" style-hover="background:#F2F2EF">Duplicate</button><button onClick="{{ dr.remove }}" aria-label="Delete draft" style="flex:0 0 auto;height:30px;'],
+    ['<button onClick="{{ dr.remove }}" style="height:34px;', '<button onClick="{{ dr.copy }}" style="flex:0 0 auto;height:34px;padding:0 8px;border:0;background:transparent;color:#111111;font-size:12.5px;font-weight:650">Duplicate</button><button onClick="{{ dr.remove }}" style="height:34px;'],
+    ["z-index:61;width:340px;", "z-index:61;width:400px;"],
     // Total price only — a tick under Include style moodboard (phone step 5, computer Export): the quotation then prints
     // no price on any line, only its totals (the user, 2026-12-10: "我要让sales 自己选, 是option"). quote-doc.ts › docCols.
     ...[["#FFFFFF", "\n                \n              </div>"], ["#F7F7F5", "\n                <sc-for list=\"{{ exportsDesk }}\""]].map(([bg, after]) => {
