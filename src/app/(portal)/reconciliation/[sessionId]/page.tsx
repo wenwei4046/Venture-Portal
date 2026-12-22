@@ -9,17 +9,22 @@ import { requirePermission, requirePage } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import ReconReview from './_components/ReconReview'
 import { readReconSession } from '../_lib/recon-read'
+import { addedFromQuery } from '@/lib/bank-recon-again'
 
 export const dynamic = 'force-dynamic'
 
 export default async function ReconSessionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ sessionId: string }>
+  /** added / skipped / matched / reopened — a statement uploaded again for this month (2026-12-22). */
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
 }) {
   await requirePage('/reconciliation/[sessionId]')
   const user = await requirePermission('reconciliation')
   const { sessionId } = await params
+  const uploadedAgain = addedFromQuery((await searchParams) ?? {})
   const supabase = (await createClient()) as unknown as SupabaseClient
 
   // The session, its lines, groups and the books — as the Finance phone app reads them (`_lib/recon-read`).
@@ -35,6 +40,11 @@ export default async function ReconSessionPage({
       >
         ← Back to Bank Reconciliation
       </Link>
+      {uploadedAgain ? (
+        <p role="status" className="mt-2 rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-graphite">
+          Statement uploaded again — {uploadedAgain}
+        </p>
+      ) : null}
       <div className="page-head">
         <div>
           <div className="page-eyebrow">

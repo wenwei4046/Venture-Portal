@@ -21,8 +21,12 @@ import {
 import { looksLikeHlb, parseHlbPdf } from '@/lib/bank-recon-pdf'
 import { readPdfPages } from '@/lib/bank-recon-pdf-read'
 import { fetchAllRows } from '@/lib/paginate'
+import { addedQuery, addedWords, newStatementLines } from '@/lib/bank-recon-again'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** A statement saved: its month's id — and, when added to a month that had one, what it added (2026-12-22). */
+type ReconUpload = { id: string; added?: number; skipped?: number; matched?: number; reopened?: boolean }
 
 async function reconClient(): Promise<SupabaseClient> {
   // bank_recon_* postdate database.types.ts — untyped-client convention.
@@ -107,7 +111,7 @@ export async function uploadStatement(formData: FormData): Promise<{ error: stri
   const user = await requireActionOn('/reconciliation', 'reconciliation', 'create')
   const made = await createReconSession(formData, user.id)
   if ('error' in made) return made
-  redirect(`/reconciliation/${made.id}`)
+  redirect(made.added === undefined ? `/reconciliation/${made.id}` : `/reconciliation/${made.id}?${addedQuery(made)}`)
 }
 
 /**
@@ -116,18 +120,18 @@ export async function uploadStatement(formData: FormData): Promise<{ error: stri
  * its id in place of the desktop's redirect (the app opens it itself), every
  * refusal in words.
  */
-export async function uploadStatementInWords(formData: FormData): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+export async function uploadStatementInWords(formData: FormData): Promise<{ ok: true; id: string; note?: string } | { ok: false; reason: string }> {
   const user = await requireActionOn('/reconciliation', 'reconciliation', 'create')
   try {
     const made = await createReconSession(formData, user.id)
-    return 'error' in made ? { ok: false, reason: made.error } : { ok: true, id: made.id }
+    return 'error' in made ? { ok: false, reason: made.error } : { ok: true, id: made.id, ...(made.added === undefined ? {} : { note: addedWords(made) }) }
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'The statement could not be saved.' }
   }
 }
 
 /** Parse the statement, save the month's session and its lines, auto-match them — the session's id, or why not. */
-async function createReconSession(formData: FormData, userId: string): Promise<{ error: string } | { id: string }> {
+async function createReconSession(formData: FormData, userId: string): Promise<{ error: string } | ReconUpload> {
   const supabase = await reconClient()
   // The statement is sent ahead to its sender's own folder since 2026-10-23 (lib/storage/staging.ts — a Server
   // Action's body stops at 4 MB), or comes as the File itself from an older page. Read, never kept: its staged copy
@@ -141,7 +145,7 @@ async function createReconSession(formData: FormData, userId: string): Promise<{
   }
 }
 
-async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, userId: string, file: FormFile | null): Promise<{ error: string } | { id: string }> {
+async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, userId: string, file: FormFile | null): Promise<{ error: string } | ReconUpload> {
   const bankAccountId = (formData.get('bank_account_id') as string) || ''
   const month = (formData.get('period_month') as string) || '' // YYYY-MM
   if (!bankAccountId) return { error: 'Pick a bank' }
@@ -209,8 +213,20 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
     .select('id')
     .single()
   if (sessErr) {
+    // The month already has its reconciliation (2026-12-22 — the user: "我可以upload 两次吗？" → "可以，帮我改"): the
+    // statement is added to it — only the lines it does not have yet; its matches, contras, ignores stay.
     if (sessErr.code === '23505') {
-      return { error: `${bank.bank_name} · ${month} already has a reconciliation — open it below, or delete it to re-upload.` }
+      return addToReconSession(supabase, {
+        bankAccountId,
+        bankName: bank.bank_name as string,
+        glCode: bank.gl_account_code as string,
+        periodMonth,
+        month,
+        fileName: file.name,
+        lines: parsed.lines,
+        opening: statementOpening,
+        closing: statementClosing,
+      })
     }
     return { error: `Failed to create session: ${sessErr.message}` }
   }
@@ -232,32 +248,98 @@ async function reconSessionFrom(supabase: SupabaseClient, formData: FormData, us
   }
 
   // ── Auto-match (amount → name → date; leftovers wait for the user) ──
-  const statementLines: StatementLine[] = (insertedLines ?? []).map(
-    (l: { id: string; txn_date: string; description: string | null; amount: number }) => ({
+  await autoMatchInto(
+    supabase,
+    bank.gl_account_code as string,
+    periodMonth,
+    (insertedLines ?? []).map((l: { id: string; txn_date: string; description: string | null; amount: number }) => ({
       key: l.id,
       date: l.txn_date,
       description: l.description ?? '',
       amount: Number(l.amount),
-    }),
+    })),
   )
-  const bookLines = await loadBookLines(supabase, bank.gl_account_code as string, periodMonth)
-  const result = autoMatch(statementLines, bookLines)
-  if (result.pairs.length > 0) {
-    await supabase.from('bank_recon_matches').insert(
-      result.pairs.map(p => ({
-        statement_line_id: p.statementKey,
-        journal_line_id: p.bookKey,
-        match_group: p.statementKey, // auto pairs are their own group
-      })),
-    )
-    await supabase
-      .from('bank_recon_lines')
-      .update({ match_kind: 'auto' })
-      .in('id', result.pairs.map(p => p.statementKey))
-  }
 
   revalidatePath('/reconciliation')
   return { id: session.id as string }
+}
+
+/** Auto-match statement lines against the book lines no session holds yet — the pairs saved, `auto` on each line. */
+async function autoMatchInto(supabase: SupabaseClient, glCode: string, periodMonth: string, lines: StatementLine[]): Promise<number> {
+  if (lines.length === 0) return 0
+  const bookLines = await loadBookLines(supabase, glCode, periodMonth)
+  const result = autoMatch(lines, bookLines)
+  if (result.pairs.length > 0) {
+    await supabase.from('bank_recon_matches').insert(
+      result.pairs.map(p => ({ statement_line_id: p.statementKey, journal_line_id: p.bookKey, match_group: p.statementKey })),
+    )
+    await supabase.from('bank_recon_lines').update({ match_kind: 'auto' }).in('id', result.pairs.map(p => p.statementKey))
+  }
+  return result.pairs.length
+}
+
+/**
+ * A statement uploaded again for a month that has its reconciliation (2026-12-22): the lines it already has are
+ * skipped — the same day and amount, counted (two identical lines on the statement are two; a first upload part way
+ * through the month had one, the full statement has two, one is added) — and only the new ones are saved and
+ * auto-matched. Everything done on it stays: matches, contras, ignored lines. Its closing balance is the latest
+ * statement's. A month marked done that gains a line left unmatched is opened again, so it is seen.
+ */
+async function addToReconSession(
+  supabase: SupabaseClient,
+  a: {
+    bankAccountId: string
+    bankName: string
+    glCode: string
+    periodMonth: string
+    month: string
+    fileName: string
+    lines: Array<{ date: string; description: string; amount: number }>
+    opening: number | null
+    closing: number | null
+  },
+): Promise<{ error: string } | ReconUpload> {
+  const { data: sess, error: sessErr } = await supabase
+    .from('bank_recon_sessions')
+    .select('id, status, statement_opening, source_filename')
+    .eq('bank_account_id', a.bankAccountId)
+    .eq('period_month', a.periodMonth)
+    .maybeSingle()
+  if (sessErr || !sess) return { error: `${a.bankName} · ${a.month}: its reconciliation could not be read — ${sessErr?.message ?? 'not found'}` }
+  const { data: have, error: haveErr } = await supabase.from('bank_recon_lines').select('txn_date, amount').eq('session_id', sess.id)
+  if (haveErr) return { error: `${a.bankName} · ${a.month}: its statement lines could not be read — ${haveErr.message}` }
+
+  const fresh = newStatementLines((have ?? []) as Array<{ txn_date: string; amount: number }>, a.lines)
+  const skipped = a.lines.length - fresh.length
+  let added: Array<{ id: string; txn_date: string; description: string | null; amount: number }> = []
+  if (fresh.length > 0) {
+    const { data, error } = await supabase
+      .from('bank_recon_lines')
+      .insert(fresh.map(l => ({ session_id: sess.id, txn_date: l.date, description: l.description || null, amount: l.amount })))
+      .select('id, txn_date, description, amount')
+    if (error) return { error: `Failed to add the new statement lines: ${error.message}` }
+    added = (data ?? []) as typeof added
+  }
+  const matched = await autoMatchInto(
+    supabase,
+    a.glCode,
+    a.periodMonth,
+    added.map(l => ({ key: l.id, date: l.txn_date, description: l.description ?? '', amount: Number(l.amount) })),
+  )
+  const reopened = sess.status === 'done' && matched < added.length
+  const files = [sess.source_filename as string | null, a.fileName].filter(Boolean)
+  await supabase
+    .from('bank_recon_sessions')
+    .update({
+      ...(a.closing !== null ? { statement_closing: a.closing } : {}),
+      ...(sess.statement_opening === null && a.opening !== null ? { statement_opening: a.opening } : {}),
+      ...(added.length > 0 ? { source_filename: [...new Set(files)].join(' + ').slice(0, 500) } : {}),
+      ...(reopened ? { status: 'open' } : {}),
+    })
+    .eq('id', sess.id)
+  revalidatePath('/reconciliation')
+  revalidatePath(`/reconciliation/${sess.id}`)
+  return { id: sess.id as string, added: added.length, skipped, matched, reopened }
 }
 
 /** Match N statement lines to M journal lines whose signed totals are EQUAL

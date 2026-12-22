@@ -422,9 +422,9 @@ export default function ReconApp({
         banks={banks}
         defaultMonth={defaultMonth}
         onClose={() => setUploading(false)}
-        onDone={(id) => {
+        onDone={(id, note) => {
           setUploading(false)
-          flash('Statement uploaded and matched')
+          flash(note ? `Statement uploaded again — ${note}` : 'Statement uploaded and matched')
           router.refresh()
           go({ kind: 'record', id, from: step.kind === 'list' ? step.card : null })
         }}
@@ -501,7 +501,7 @@ function ReconUploadSheet({
   banks: Array<{ id: string; label: string }>
   defaultMonth: string
   onClose: () => void
-  onDone: (id: string) => void
+  onDone: (id: string, note?: string) => void
 }) {
   const [bankId, setBankId] = useState('')
   const [month, setMonth] = useState(defaultMonth)
@@ -530,7 +530,7 @@ function ReconUploadSheet({
       await stageInto(fd, 'file', file)
       const res = await uploadStatementInWords(fd)
       if (!res.ok) return setError(res.reason)
-      onDone(res.id)
+      onDone(res.id, res.note)
     } catch {
       setError('That did not go through. Try again.')
     } finally {
