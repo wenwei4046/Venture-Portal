@@ -6,13 +6,13 @@ import { adminClient } from '@/lib/supabase/admin'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 300
 
 const headers = { 'Cache-Control': 'no-store' }
 
 /**
- * Every 10 minutes (vercel.json, 2026-12-23): Lead View's follow-up templates (lib/leads/follow-up-send.ts). The
- * database holds the hours (10 am to 7 pm) and the switch. Same caller as /api/push-flush: Vercel Cron with CRON_SECRET.
+ * Every 5 minutes (vercel.json, 2026-12-23): Lead View's follow-up templates (lib/leads/follow-up-send.ts). The
+ * database holds the days, the times and the switch. Same caller as /api/push-flush: Vercel Cron with CRON_SECRET.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers })
   }
   try {
-    const result = await sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 40_000)
+    const result = await sendLeadFollowUps(adminClient() as unknown as SupabaseClient, token, Date.now() + 240_000)
     if (result.due) console.info('Lead follow-up', JSON.stringify(result))
     return NextResponse.json({ ok: true, ...result }, { headers })
   } catch (e) {

@@ -192,8 +192,8 @@ export function ruleLog(changes: RuleChange[], names: {
       if (c.op === 'DELETE') push(`Removed rule for ${ad}`)
       else if (c.op === 'INSERT' || c.changed?.some(k => k === 'reply' || k === 'at_when' || k === 'ad_id')) push(`${ad} · ${WIN[row.at_when] ?? row.at_when} → ${replyLabel(row.reply, names.templates)}`)
     } else if (c.table_name === 'lead_follow_up') {
-      const f = (c.new_row ?? {}) as { active?: boolean; steps?: Array<{ day: number; flowId: string }> }
-      const days = (f.steps ?? []).map(x => `day ${x.day} ${replyLabel(x.flowId, names.templates)}`).join(', ')
+      const f = (c.new_row ?? {}) as { active?: boolean; steps?: Array<{ day: number; time: string; flowId: string }> }
+      const days = (f.steps ?? []).map(x => `day ${x.day} ${x.time} ${replyLabel(x.flowId, names.templates)}`).join(', ')
       if (c.op !== 'DELETE') push(`${names.brand(row.brand_id)} · follow-up ${f.active ? 'on' : 'off'}${days ? ` → ${days}` : ''}`)
     } else if (c.table_name === 'lead_ad_outlets') {
       // An ad's outlet, as the prototype logs it: "<ad> · outlet → <outlet | No outlet>".

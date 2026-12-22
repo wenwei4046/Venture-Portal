@@ -4,15 +4,15 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { LeadIcon } from '@/components/layout/lead-icons'
 import { saveFollowUp } from '@/lib/leads/actions'
-import { FOLLOW_UP_DAYS, FOLLOW_UP_MAX, followUpProblem, nextDay, sameFollowUp, type FollowUpSetting, type FollowUpStep } from '@/lib/leads/follow-up'
+import { DEFAULT_TIME, FOLLOW_UP_DAYS, FOLLOW_UP_MAX, FOLLOW_UP_TIMES, followUpProblem, nextDay, sameFollowUp, timeLabel, type FollowUpSetting, type FollowUpStep } from '@/lib/leads/follow-up'
 import { filesOf, type ReplyTemplate } from '@/lib/leads/template'
 import { Toggle } from './ui/bits'
 import s from './rules.module.css'
 
 /**
  * Reply rules › Follow-up (2026-12-23 — the user: "D3/D7 是个例子，我可以手动调整天数；并且可以发图片及影片", "还有文件"; mig
- * 20261223040000): a brand's days, each sending one Reply template to a customer who went silent. A brand's changes save
- * together, with its own Save.
+ * 20261223040000; "连发送时间都可以设定"): a brand's days and times, each sending one Reply template to a customer who has
+ * not replied. A brand's changes save together, with its own Save.
  */
 export default function FollowUpCard({ settings, brands, templates, canEdit }: {
   settings: FollowUpSetting[]
@@ -29,7 +29,7 @@ export default function FollowUpCard({ settings, brands, templates, canEdit }: {
           <span className={s.title}>Follow-up</span>
         </button>
         <span className={s.fuNote}>
-          Days after the customer’s last message, 10 am to 7 pm. Stops once they reply or leave a phone number. Messenger allows this for 7 days when the customer came from an ad, 24 hours otherwise.
+          Sent by itself to customers who have not replied. Day 1 is the day they came in. Customers who left a phone number are not sent to. Messenger allows 7 days when the customer came from an ad, 24 hours otherwise.
         </span>
       </div>
       {open ? settings.map(f => (
@@ -47,7 +47,7 @@ function BrandRow({ saved, name, templates, canEdit }: { saved: FollowUpSetting;
   const [busy, start] = useTransition()
   const dirty = !sameFollowUp(d, base)
   const setStep = (i: number, p: Partial<FollowUpStep>) => setD(x => ({ ...x, steps: x.steps.map((st, n) => (n === i ? { ...st, ...p } : st)) }))
-  const add = () => setD(x => { const day = nextDay(x.steps); return day === null ? x : { ...x, steps: [...x.steps, { day, flowId: '' }] } })
+  const add = () => setD(x => { const day = nextDay(x.steps); return day === null ? x : { ...x, steps: [...x.steps, { day, time: x.steps.at(-1)?.time ?? DEFAULT_TIME, flowId: '' }] } })
   const save = () => {
     const why = followUpProblem(d.on, d.steps, templates)
     setError(why ?? '')
@@ -72,6 +72,10 @@ function BrandRow({ saved, name, templates, canEdit }: { saved: FollowUpSetting;
             <span>Day</span>
             <select className={s.stSelect} aria-label={`${name} step ${i + 1} day`} value={st.day} disabled={!canEdit || busy} onChange={e => setStep(i, { day: Number(e.target.value) })}>
               {FOLLOW_UP_DAYS.map(n => <option key={n} value={n} disabled={n !== st.day && d.steps.some(x => x.day === n)}>{n}</option>)}
+            </select>
+            <span>at</span>
+            <select className={s.stSelect} aria-label={`${name} step ${i + 1} time`} value={st.time} disabled={!canEdit || busy} onChange={e => setStep(i, { time: e.target.value })}>
+              {(FOLLOW_UP_TIMES.includes(st.time) ? FOLLOW_UP_TIMES : [st.time, ...FOLLOW_UP_TIMES]).map(t => <option key={t} value={t}>{timeLabel(t)}</option>)}
             </select>
             <select className={`${s.stSelect} ${s.fuTpl}`} aria-label={`${name} step ${i + 1} template`} value={templates.some(t => t.id === st.flowId) ? st.flowId : ''} disabled={!canEdit || busy} onChange={e => setStep(i, { flowId: e.target.value })}>
               <option value="">Choose template</option>

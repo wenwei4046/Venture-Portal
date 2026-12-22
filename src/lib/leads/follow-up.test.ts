@@ -24,10 +24,10 @@ describe('Lead View › Follow-up (mig 20261223040000)', () => {
     const { db, calls } = dbOf(3, () => true)
     expect(await sendLeadFollowUps(db, 'T', Infinity, send)).toEqual({ due: 3, sent: 2, failed: 0 })
     expect(send.mock.calls).toEqual([[db, ['c0'], 'T', { followUp: true }], [db, ['c2'], 'T', { followUp: true }]])
-    expect(calls).toEqual(['lead_follow_up_due', 'lead_follow_up_start c0', 'lead_follow_up_done c0', 'lead_follow_up_start c1', 'lead_follow_up_start c2', 'lead_follow_up_done c2'])
+    expect([...calls].sort()).toEqual(['lead_follow_up_done c0', 'lead_follow_up_done c2', 'lead_follow_up_due', 'lead_follow_up_start c0', 'lead_follow_up_start c1', 'lead_follow_up_start c2'])
   })
-  it('stops after five refusals with nothing sent, and in time', async () => {
-    expect(await sendLeadFollowUps(dbOf(40, () => false).db, 'T', Infinity, async () => 0)).toEqual({ due: 40, sent: 0, failed: 5 })
+  it('stops after five refusals with nothing sent (the four under way finish), and in time', async () => {
+    expect(await sendLeadFollowUps(dbOf(40, () => false).db, 'T', Infinity, async () => 0)).toMatchObject({ due: 40, sent: 0, failed: 9 })
     expect((await sendLeadFollowUps(dbOf(4, () => true).db, 'T', 0, async () => 1)).sent).toBe(0)
   })
   it('goes past 24 hours as a plain message, never with the Human Agent tag', async () => {
@@ -41,7 +41,7 @@ describe('Lead View › Follow-up (mig 20261223040000)', () => {
     expect(await deliver(o, 'SYS', now, f)).toHaveProperty('error')
   })
   it('days and checks', () => {
-    const a = { day: 3, flowId: 't' }
+    const a = { day: 3, time: '12:00', flowId: 't' }
     expect([nextDay([]), nextDay([a]), nextDay([a, { ...a, day: 7 }])]).toEqual([3, 5, 6])
     expect(followUpProblem(true, [], [])).toMatch(/Add a step/)
     expect(followUpProblem(false, [a], [])).toMatch(/Pick a reply template/)

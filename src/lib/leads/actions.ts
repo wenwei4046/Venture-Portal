@@ -487,7 +487,7 @@ export async function saveReplyRules(ads: ReplyRules['ads'], pages: ReplyRules['
 /** Reply rules › Follow-up: a brand's switch and its days (mig 20261223040000). */
 export async function saveFollowUp(brandId: string, on: boolean, steps: FollowUpStep[]) {
   await requireActionOn('/leads/rules', 'leads', 'manage')
-  return call<null>('lead_save_follow_up', { p_brand: brandId, p_on: on, p_steps: steps.map(s => ({ day: s.day, flowId: s.flowId })) }, 'The follow-up was not saved.')
+  return call<null>('lead_save_follow_up', { p_brand: brandId, p_on: on, p_steps: steps.map(s => ({ day: s.day, time: s.time, flowId: s.flowId })) }, 'The follow-up was not saved.')
 }
 
 /** The Step library: an item, new (version 1) or saved as its next version. Returns its id. */
