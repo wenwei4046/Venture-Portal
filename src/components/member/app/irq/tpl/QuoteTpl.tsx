@@ -414,6 +414,11 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                         {"\n                "}
                       </button>
                       {"\n                "}
+                      <button onClick={L_dr_4?.["copy"]} aria-label={"Duplicate"} title={"Duplicate"} style={{"flex":"0 0 auto","display":"grid","placeItems":"center","width":"36px","height":"36px","padding":"0","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-6b6b66)"}} className={"irq-p1"}>
+                        <svg width={"17"} height={"17"} viewBox={"0 0 24 24"} fill={"none"} stroke={"currentColor"} strokeWidth={"1.8"} strokeLinecap={"round"} strokeLinejoin={"round"}>
+                          <path d={"M9 9h11v11H9zM5 15H4V4h11v1"} />
+                        </svg>
+                      </button>
                       <button onClick={L_dr_4?.["remove"]} aria-label={"Delete draft"} style={{"flex":"0 0 auto","minWidth":"30px","height":"30px","padding":"0 6px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-b5b5ae)","fontSize":"12px","fontWeight":"650"}}>
                         {dcText(L_dr_4?.["delIcon"])}
                       </button>
@@ -483,7 +488,7 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                         {"\n                  "}
                         <div onClick={v["toggleDrafts"]} style={{"position":"fixed","inset":"0","zIndex":"60"}} />
                         {"\n                  "}
-                        <div style={{"position":"absolute","right":"0","top":"46px","zIndex":"61","width":"340px","maxWidth":"calc(100vw - 32px)","maxHeight":"420px","overflowY":"auto","padding":"6px","borderRadius":"10px","background":"var(--irq-c-ffffff)","border":"1px solid var(--irq-c-e7e7e2)","boxShadow":"0 14px 36px rgba(20,20,18,.16)","display":"flex","flexDirection":"column","gap":"1px"}}>
+                        <div style={{"position":"absolute","right":"0","top":"46px","zIndex":"61","width":"400px","maxWidth":"calc(100vw - 32px)","maxHeight":"420px","overflowY":"auto","padding":"6px","borderRadius":"10px","background":"var(--irq-c-ffffff)","border":"1px solid var(--irq-c-e7e7e2)","boxShadow":"0 14px 36px rgba(20,20,18,.16)","display":"flex","flexDirection":"column","gap":"1px"}}>
                           {"\n                    "}
                           <div style={{"display":"flex","alignItems":"center","justifyContent":"space-between","gap":"8px","padding":"8px 10px 6px"}}>
                             <span style={{"fontSize":"11px","fontWeight":"700","letterSpacing":".1em","color":"var(--irq-c-97978f)"}}>
@@ -516,6 +521,9 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                                   {"\n                        "}
                                 </button>
                                 {"\n                        "}
+                                <button onClick={L_dr_5?.["copy"]} style={{"flex":"0 0 auto","height":"30px","padding":"0 8px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-111111)","fontSize":"12px","fontWeight":"650"}} className={"irq-p1"}>
+                                  {"Duplicate"}
+                                </button>
                                 <button onClick={L_dr_5?.["remove"]} aria-label={"Delete draft"} style={{"flex":"0 0 auto","height":"30px","padding":"0 8px","border":"0","borderRadius":"8px","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"12px","fontWeight":"650"}}>
                                   {dcText(L_dr_5?.["delLabel"])}
                                 </button>
@@ -2766,6 +2774,9 @@ export function renderQuote(v: DcVals, C: DcComponents) {
                       {"\n              "}
                     </button>
                     {"\n              "}
+                    <button onClick={L_dr_16?.["copy"]} style={{"flex":"0 0 auto","height":"34px","padding":"0 8px","border":"0","background":"transparent","color":"var(--irq-c-111111)","fontSize":"12.5px","fontWeight":"650"}}>
+                      {"Duplicate"}
+                    </button>
                     <button onClick={L_dr_16?.["remove"]} style={{"height":"34px","padding":"0 8px","border":"0","background":"transparent","color":"var(--irq-c-8a2e1c)","fontSize":"12.5px","fontWeight":"650"}}>
                       {dcText(L_dr_16?.["delLabel"])}
                     </button>

@@ -47,6 +47,34 @@ export const sizeStored = typed => { const s = String(typed || "").replace(SQFT,
 export const budgetWithRm = v => { const s = String(v || "").trim(); return !s || /^RM(?![a-z])/i.test(s) ? s.replace(/^RM\s*/i, "RM ") : "RM " + s; };
 const longDate = iso => { const d = new Date(iso + "T00:00:00"); return isNaN(d) ? iso : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 
+/**
+ * An earlier quotation's items on its room type as published now, so each line and the total are today's prices: what was
+ * not changed is the room type's own line; a swap, quantity or added item is made again at the catalogue's price now. A
+ * price the salesperson typed, and an item the catalogue does not have, keep theirs.
+ */
+export function copyLines(old, p, catalog) {
+  const fresh = p.cats.flatMap((c, ci) => c.items.map((it, ii) => ({ id: `${p.id}-${ci}-${ii}`, ci, ...it, orig: { ...it } })));
+  const same = (a, b) => a.name === b.name && (a.code || "") === (b.code || ""), code = v => String(v || "").trim().toUpperCase();
+  const now = l => {
+    const hits = code(l.code) ? ((catalog && catalog.items) || []).filter(c => code(c.code) === code(l.code) && c.cost != null && !c.noPrice) : [];
+    const named = hits.filter(c => c.name === l.name), costs = new Set((named.length ? named : hits).map(c => +c.cost));
+    return costs.size === 1 ? [...costs][0] : l.cost; // two products may share a code: no guessing between their prices
+  };
+  const used = new Set(), added = [];
+  (old || []).forEach(l => {
+    const o = l.orig, add = () => added.push({ ...l, id: "c" + l.id, ci: Math.min(l.ci, p.cats.length - 1), cost: now(l), orig: null });
+    if (!o) { add(); return; }
+    const swapped = !same(l, o), priced = !!(l.adjust || o.adjust) && l.cost !== o.cost;
+    if (!swapped && l.qty === o.qty && l.cost === o.cost) return;
+    const free = x => !used.has(x.id) && same(x.orig, o);
+    const t = fresh.find(x => x.id === l.id && free(x)) || fresh.find(x => x.ci === l.ci && free(x)) || fresh.find(free);
+    if (!t) { if (l.qty > 0) add(); return; } // the room type no longer has the line: what was chosen for it stays
+    used.add(t.id);
+    Object.assign(t, { qty: l.qty }, swapped ? { name: l.name, desc: l.desc, code: l.code, img: l.img, color: l.color, cost: now(l) } : {}, priced ? { cost: l.cost } : {});
+  });
+  return [...fresh, ...added];
+}
+
 export class QuoteLogic extends DcLogic {
   state = {
     data: null, catalog: null, width: 1440, step: 1, pid: "p0", filter: "all",
@@ -59,12 +87,30 @@ export class QuoteLogic extends DcLogic {
     const st = this.state, { total } = this.calc(), p = st.data && st.data.packages.find(x => x.id === st.pid);
     const id = st.draftId || "d" + Date.now().toString(36);
     const d = { id, at: Date.now(), name: st.cust.att || "Unnamed customer", room: p ? [p.groupLabel || p.name, this.lib.versionWord(st.data?.packages, p)].filter(Boolean).join(" · ") : "", total,
-      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly } };
+      s: { step: st.step, pid: st.pid, cust: st.cust, crm: st.crm || {}, crmId: st.crmId || null, crmPick: st.crmPick || null, extra: st.extra, sigs: st.sigs, lines: st.lines, discount: st.discount, styleId: st.styleId || null, room: st.room || null, withMood: !!st.withMood, sumOnly: !!st.sumOnly, copied: st.copied || null } };
     const list = [d, ...this.drafts().filter(x => x.id !== id)];
     if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; }
     try { irqStorage.setItem(this.draftKey(), JSON.stringify(list)); this.setState({ draftId: id, draftAt: d.at }); this.flash("Draft saved"); } catch (e) { this.flash("Couldn't save: storage is full"); }
   }
-  openDraft(d) { this.setState({ withMood: false, sumOnly: false, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash("Draft opened"); }
+  openDraft(d) { this.setState({ withMood: false, sumOnly: false, copied: null, selOpen: null, ...d.s, home: false, draftId: d.id, draftAt: d.at, draftsOpen: false, sheet: null }); this.flash("Draft opened"); }
+  /**
+   * Duplicate (2026-12-22): a new quotation from an earlier one, for the same project and unit type. The room type, style,
+   * items, discount and the quotation's sections come along; the customer's own details do not. The earlier one is untouched
+   * and the copy has no draft until Save draft. `copied` keeps the unit's details, and tells pickCrm to leave the items alone.
+   */
+  duplicateDraft(d) {
+    const s = d.s || {}, p = ((this.state.data || {}).packages || []).find(x => x.id === s.pid);
+    if (!p) { this.setState({ armDraft: null }); this.flash("Can't duplicate: room type removed"); return; }
+    const old = s.cust || {}, crm = {}; ["type", "ptype", "size", "loc"].forEach(k => { if ((s.crm || {})[k]) crm[k] = s.crm[k]; });
+    // Step 1's own answers are the customer's; the quotation's sections (Remarks …) are kept, shown on step 1 to amend.
+    const asked = new Set(((this.cfg && this.cfg.doc.blocks) || []).filter(b => b.type === "facts").flatMap(b => (b.labels || []).filter(f => f.custom).map(f => f.key)));
+    const extra = Object.fromEntries(Object.entries(s.extra || {}).filter(([k]) => !k.startsWith("ci_") && !asked.has(k)));
+    this.setState({ withMood: !!s.withMood, sumOnly: !!s.sumOnly, discount: s.discount || "", styleId: s.styleId || null, room: s.room || null, pid: s.pid,
+      lines: copyLines(s.lines, p, this.state.catalog), extra, sigs: {}, crm, crmId: null, crmPick: null, crmQ: "", crmOpen: false, copied: { crm },
+      cust: { att: "", bill: "", building: old.building || "", unit: "", date: todayIso(), by: this.state.cust.by, ptype: old.ptype || "" },
+      step: 1, home: false, draftId: null, draftAt: null, draftsOpen: false, armDraft: null, sheet: null, selOpen: null });
+    this.flash("Copied · fill in the new customer");
+  }
   rootRef = React.createRef();
   padRef = React.createRef();
   padPt(e) { const c = this.padRef.current, r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -363,7 +409,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       crmPicked: picked ? { name: st.cust.att || picked.name, initials: ini(st.cust.att || picked.name), sub: [picked.phone, picked.usize, picked.uloc].filter(Boolean).join(" · ") } : false,
       crmSearch: !picked, crmQ: st.crmQ || "", crmOpen: !picked && !!st.crmOpen, crmNone: !list.length,
       onCrmQ: e => { const v = e.target.value; this.setState({ crmQ: v, crmOpen: true }); this.searchCrm(v); }, crmFocus: () => this.setState({ crmOpen: true }), crmBlur: () => this.setState({ crmOpen: false }),
-      crmClear: () => this.setState({ crmId: null, crmQ: "", crm: {}, crmOpen: true }),
+      crmClear: () => this.setState({ crmId: null, crmQ: "", crm: { ...((st.copied || {}).crm || {}) }, crmOpen: true }),
       crmResults: list.map(c => ({ name: c.name, initials: ini(c.name), sub: [c.phone, c.usize, c.uloc].filter(Boolean).join(" · "), pick: () => this.pickCrm(c) }))
     };
   }
@@ -374,11 +420,13 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
     this._crmT = setTimeout(() => ask(q).then(hits => { if ((this.state.crmQ || "").trim() === q) this.setState({ crmHits: hits }); }).catch(() => {}), 220);
   }
   pickCrm(c) {
-    const crm = {}; (this.lib.CRM_FIELDS || []).forEach(f => { if (f.id !== "name") crm[f.id] = c[f.id] || ""; });
+    const copied = this.state.copied, kept = (copied && copied.crm) || {}; // a duplicate: the unit's details fill what the CRM leaves empty
+    const crm = {}; (this.lib.CRM_FIELDS || []).forEach(f => { if (f.id !== "name") crm[f.id] = c[f.id] || kept[f.id] || ""; });
     // v10: the CRM's budget keeps one "RM" (it prints as typed), its property type the dropdown's own word (step 2's chips too).
     if (crm.budget) crm.budget = budgetWithRm(crm.budget);
     if (crm.type) crm.type = propertyType(crm.type) || crm.type;
     this.setState(s => ({ crmId: c.id, crmPick: c, crmOpen: false, crmQ: "", crm, cust: { ...s.cust, att: c.name, ptype: propertyType(c.ptype) || s.cust.ptype } }));
+    if (copied) { this.flash("Customer added · items kept"); return; } // the unit size would load its room type over the copied items
     const m = String(c.usize || "").match(/(\d+)\s*R\s*(\d+)/i), data = this.state.data;
     if (m && data) { const k = m[1] + "-" + m[2]; const p = data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k && p.style !== "build"; }) || data.packages.find(p => { const sp = p.spec || {}; return parseInt(sp.beds) + "-" + parseInt(sp.baths) === k; });
       if (p) { this.setState({ room: (p.spec.beds || "?") + "-" + (p.spec.baths || "?") }); this.load(p.id); this.flash(`${c.name} added · ${c.usize} selected in step 2`); return; } }
@@ -793,9 +841,9 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       draftsOpen: !!st.draftsOpen, toggleDrafts: () => this.setState(s => ({ draftsOpen: !s.draftsOpen, armDraft: null })), saveDraft: () => this.saveDraft(),
       draftBadge: st.draftId ? "Draft · saved " + new Date(st.draftAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "",
       ...(() => { const ds = this.drafts(); return { draftCount: ds.length || false, noDrafts: !ds.length,
-        newQuote: this._newQuote = () => { this.setState({ draftId: null, draftAt: null, draftsOpen: false, step: 1, cust: { att: "", bill: "", building: "", unit: "", date: todayIso(), by: st.cust.by }, crm: {}, crmId: null, extra: {}, sigs: {}, discount: "", withMood: false, sumOnly: false, selOpen: null }); const g = st.data && st.data.groups[0]; if (g) this.load(g.classic || g.build);  },
-        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), meta: [d.room, "Step " + (d.s.step || 1) + "/5", new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), delIcon: st.armDraft === d.id ? "Delete?" : "✕", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeDraftN: ds.length + (ds.length === 1 ? " draft" : " drafts"), homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), sub: [d.room, "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
-          open: () => this.openDraft(d), delLabel: st.armDraft === d.id ? "Delete?" : "Delete",
+        newQuote: this._newQuote = () => { this.setState({ draftId: null, draftAt: null, draftsOpen: false, step: 1, cust: { att: "", bill: "", building: "", unit: "", date: todayIso(), by: st.cust.by }, crm: {}, crmId: null, extra: {}, sigs: {}, discount: "", withMood: false, sumOnly: false, copied: null, selOpen: null }); const g = st.data && st.data.groups[0]; if (g) this.load(g.classic || g.build);  },
+        homeList: (st.homeAll ? ds : ds.slice(0, 4)).map(d => ({ name: d.name, total: rm0(d.total || 0), meta: [d.room, "Step " + (d.s.step || 1) + "/5", new Date(d.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })].filter(Boolean).join(" · "), open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delIcon: st.armDraft === d.id ? "Delete?" : "✕", remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState({ armDraft: null }); } })), homeMore: ds.length > 4 ? { label: st.homeAll ? "Show less" : "See all " + ds.length, toggle: () => this.setState(z => ({ homeAll: !z.homeAll })) } : false, homeDraftN: ds.length + (ds.length === 1 ? " draft" : " drafts"), homeHello: "Hi, " + ((this.props.user && this.props.user.name) || "there"), draftList: ds.map(d => ({ ini: String(d.name || "?").split(/\s+/).map(x => x[0]).join("").slice(0, 2).toUpperCase(), room: d.room || "", when: new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), bars: [1, 2, 3, 4, 5].map(k => ({ bg: k <= (d.s.step || 1) ? "#F5871F" : "#E7E7E2" })), delIcon: st.armDraft === d.id ? "Delete?" : "✕", name: d.name, total: rm0(d.total || 0), sub: [d.room, "Step " + (d.s.step || 1), new Date(d.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · "), bg: d.id === st.draftId ? "#FFEBD9" : "transparent",
+          open: () => this.openDraft(d), copy: () => this.duplicateDraft(d), delLabel: st.armDraft === d.id ? "Delete?" : "Delete",
           remove: () => { if (st.armDraft !== d.id) { this.setState({ armDraft: d.id }); return; } irqStorage.setItem(this.draftKey(), JSON.stringify(this.drafts().filter(x => x.id !== d.id))); this.setState(s => ({ armDraft: null, ...(s.draftId === d.id ? { draftId: null, draftAt: null } : {}) })); } })) }; })(),
       exportsDesk: [
         { label: "Save draft", sub: "", d: ICON.doc, run: () => this.saveDraft() },
