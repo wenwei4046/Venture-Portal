@@ -9,7 +9,7 @@ import { crmWrite, fetchMetaAds, importCrmTemplates, refreshCrmTemplates, submit
 import { createClient } from "@/lib/supabase/client";
 import type { MetaAdRow } from "@/lib/member/crm-ad-names-meta";
 import { adToSync } from "@/lib/member/crm-ad-running";
-import type { CrmData, CrmFormTemplate, CrmLeave, CrmRoom, CrmTemplate, CrmTemplateGroup, CrmSettings } from "@/lib/member/crm-data";
+import type { CrmData, CrmFollowUp, CrmFormTemplate, CrmLeave, CrmRoom, CrmTemplate, CrmTemplateGroup, CrmSettings } from "@/lib/member/crm-data";
 import type { SalesActions } from "../sales/actions";
 import { teamOf } from "../shared/people";
 import { newRoomDraftKey } from "@/lib/member/crm-view";
@@ -33,6 +33,8 @@ export interface PanelActions extends SalesActions {
   saveSettings(s: CrmSettings): Promise<boolean>;
   /** Cold lead templates' "Send a template when a form comes in" (crm_save_form_template, CRM · Manage; mig 20261130041254). */
   saveFormTemplate(ft: CrmFormTemplate): Promise<boolean>;
+  /** Cold lead templates' "Follow up by itself" (crm_save_follow_up, CRM · Manage; mig 20261222080000). */
+  saveFollowUp(f: CrmFollowUp): Promise<boolean>;
   /**
    * Cold lead templates' categories (2026-12-11, mig 20261211120000, CRM · Manage): the whole list, in order. A new
    * category comes with an id made here; one left out is taken off every template of the list.
@@ -128,6 +130,13 @@ export function makePanelActions(base: SalesActions, { live, data, setData, sub 
       const s = subNow(), value = { on: ft.on, zh: ft.zh, en: ft.en, other: ft.other };
       if (!(await (s ? write("crm_save_form_template_in", { p_sub: s, p_value: value }) : write("crm_save_form_template", { p_value: value })))) return false;
       const put = (st: CrmSettings | undefined): CrmSettings => ({ ...(st ?? DEFAULT_CRM_SETTINGS), formTemplate: value });
+      setData(d => (s ? { ...d, settingsBySub: { ...(d.settingsBySub ?? {}), [s]: put(d.settingsBySub?.[s]) }, ...(s === d.scope ? { settings: put(d.settings) } : {}) } : { ...d, settings: put(d.settings) }));
+      return true;
+    },
+    async saveFollowUp(f) {
+      const s = subNow(), value = { on: f.on, d3: { ...f.d3 }, d5: { ...f.d5 } };
+      if (!(await (s ? write("crm_save_follow_up_in", { p_sub: s, p_value: value }) : write("crm_save_follow_up", { p_value: value })))) return false;
+      const put = (st: CrmSettings | undefined): CrmSettings => ({ ...(st ?? DEFAULT_CRM_SETTINGS), followUp: value });
       setData(d => (s ? { ...d, settingsBySub: { ...(d.settingsBySub ?? {}), [s]: put(d.settingsBySub?.[s]) }, ...(s === d.scope ? { settings: put(d.settings) } : {}) } : { ...d, settings: put(d.settings) }));
       return true;
     },
