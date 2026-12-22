@@ -2749,4 +2749,103 @@ await db.exec(`
   check((await q(`select has_function_privilege('authenticated', 'public.lead_media_to_keep()', 'execute') a`))[0].a, false, 'still the service role’s alone')
 }
 
+// ── Follow up by itself (mig 20261223040000) ──
+{
+  const run = async f => db.exec((await readFile(new URL(`../../supabase/migrations/${f}.sql`, import.meta.url), 'utf8')).replace(/\r\n/g, '\n'))
+  await db.exec('create or replace function public.audit_row_change() returns trigger language plpgsql as $$ begin return null; end $$')
+  await run('20261223040000_lead_follow_up')
+  await run('20261223040000_lead_follow_up')
+  await as(CS_USER, ALL)
+  const [ba, bb] = (await q('select id from public.lead_brands where deleted_at is null order by sort_order, name limit 2')).map(x => x.id)
+  const PATH = 'chat/tpl/aaaaaaaa-0000-4000-8000-00000000f0f0/sofa.mp4', DOC = 'chat/tpl/aaaaaaaa-0000-4000-8000-00000000f0f1/price.pdf'
+  await q("insert into public.file_objects (bucket_id, name) values ('lead-media', $1), ('lead-media', $2)", [PATH, DOC])
+  const T3 = await saveTpl(null, { name: 'FU three', steps: [{ id: 'a1', kind: 'question', text: 'Still looking?', files: [{ path: PATH, name: 'sofa.mp4', mime: 'video/mp4' }], buttons: [{ label: 'Yes', next: 'a2' }] }, { id: 'a2', kind: 'message', text: 'Great!', next: '' }] })
+  const T7 = await saveTpl(null, { name: 'FU seven', steps: [{ id: 'b1', kind: 'message', text: 'Last offer', files: [{ path: DOC, name: 'price.pdf', mime: 'application/pdf' }], next: '' }] })
+  const save = (brand, on, steps) => q('select public.lead_save_follow_up($1, $2, $3::jsonb)', [brand, on, JSON.stringify(steps)])
+  const setting = async brand => (await q('select public.lead_follow_up_settings() s'))[0].s.find(x => x.brandId === brand)
+  check(await setting(ba), { brandId: ba, on: false, steps: [], sent: 0, replied: 0, failed: 0, lastError: null }, 'off with nothing in it')
+  const S = "select public.lead_save_follow_up($1, $2, $3::jsonb)"
+  await refuses(S, [ba, true, '[]'], /Add a step/, 'on with no step')
+  await refuses(S, [ba, true, JSON.stringify([{ day: 8, flowId: T3 }])], /1 to 7 days/, 'day 8')
+  await refuses(S, [ba, true, JSON.stringify([{ day: 3, flowId: T3 }, { day: 3, flowId: T7 }])], /same day/, 'a day twice')
+  await refuses(S, [ba, true, JSON.stringify([{ day: 3, flowId: 'gone' }])], /Pick a reply template/, 'no such template')
+  await save(ba, true, [{ day: 7, flowId: T7 }, { day: 3, flowId: T3 }])
+  check((await setting(ba)).steps, [{ day: 3, flowId: T3 }, { day: 7, flowId: T7 }], 'any days, kept in order')
+  const since = async () => (await q('select since from public.lead_follow_up where brand_id = $1', [ba]))[0].since
+  const s0 = String(await since()); await save(ba, true, [{ day: 3, flowId: T3 }, { day: 6, flowId: T7 }]); await save(ba, true, [{ day: 3, flowId: T3 }, { day: 7, flowId: T7 }])
+  check(String(await since()), s0, 'changing days while on keeps when it began')
+  await q("update public.lead_follow_up set since = now() - interval '60 days' where brand_id = $1", [ba])
+
+  // Day 0 is noon, 10 days ago in Malaysia; at(d, h) is day d at h o'clock.
+  const day0 = (await q("select ((now() at time zone 'Asia/Kuala_Lumpur')::date - 10)::text d"))[0].d
+  const at = (d, h = 11, m = 0) => new Date(Date.parse(day0 + 'T00:00:00+08:00') + (d * 24 + h) * 3600e3 + m * 60e3).toISOString()
+  let n = 0
+  const msg = (c, dir, when, o = {}) => q('insert into public.lead_messages (contact_id, direction, sender, body, delivery, created_at) values ($1, $2, $3, $4, $5, $6)', [c, dir, dir === 'in' ? 'customer' : 'page', 'x', o.delivery ?? 'sent', when])
+  const lead = async (o = {}) => {
+    const c = (await q("insert into public.lead_contacts (brand_id, channel, external_id, name, page_id, ad_id, is_test) values ($1, $2, $3, 'Mei', '946946021838962', $4, $5) returning id", [o.brand ?? ba, o.channel ?? 'messenger', '99000' + ++n, o.organic ? null : '120210000000009', o.test ?? false]))[0].id
+    await db.exec("begin; set local lead.history = 'on'")
+    await msg(c, 'in', o.in ?? at(0, 12)); if (!o.unanswered) await msg(c, 'out', o.out ?? at(0, 12, 5), { delivery: o.delivery })
+    await db.exec('commit')
+    await q('update public.lead_contacts set last_at = $2 where id = $1', [c, at(0, 12, 5)])
+    return c
+  }
+  const quietMsg = async (c, dir, when) => { await db.exec("begin; set local lead.history = 'on'"); await msg(c, dir, when); await db.exec('commit') }
+  const due = async (c, when) => (await q('select day, flow_id from public.lead_follow_up_due($1, $2)', [when, c])).map(x => [x.day, x.flow_id])
+  const c1 = await lead()
+  check([await due(c1, at(2)), await due(c1, at(3, 9, 59)), await due(c1, at(3, 10)), await due(c1, at(3, 19)), await due(c1, at(4)), await due(c1, at(5))], [[], [], [[3, T3]], [], [[3, T3]], []], 'day 3, or the day after, from 10 am to 7 pm')
+  check([await due(c1, at(7, 11, 30)), await due(c1, at(7, 12))], [[[7, T7]], []], 'day 7 while the 7 days last')
+  const early = await lead({ in: at(0, 9), out: at(0, 9, 5) })
+  check([await due(early, at(6, 16)), await due(early, at(6, 17)), await due(early, at(7, 10))], [[], [[7, T7]], []], 'day 7 the evening before, when the window shuts before 10:30')
+  check(await due(c1, at(6, 17)), [], 'and not early when day 7 itself still holds')
+  check(await due(await lead({ organic: true }), at(3)), [], 'not from an ad: 24 hours, no day 3')
+  for (const [what, o] of [['a test', { test: true }], ['another brand, off', { brand: bb }], ['WhatsApp', { channel: 'whatsapp' }], ['we never answered', { unanswered: true }], ['our answer failed', { delivery: 'failed' }]])
+    check(await due(await lead(o), at(3)), [], 'not due: ' + what)
+  for (const set of ["phone = '0123456789', phone_state = 'detected'", 'appt_at = now()', 'closed_at = now()', 'lost_at = now()', 'blocked_at = now()', 'handed_at = now()', "opt_in = 'out'"]) {
+    const c = await lead(); await q('update public.lead_contacts set ' + set + ' where id = $1', [c]); check(await due(c, at(3)), [], 'not due: ' + set)
+  }
+  const chased = await lead(); await quietMsg(chased, 'out', at(2, 20)); check([await due(chased, at(3)), await due(chased, at(3, 17))], [[], [[3, T3]]], 'one of ours in the last 20 hours: later')
+  const again = await lead(); await quietMsg(again, 'in', at(1, 15)); await quietMsg(again, 'out', at(1, 15, 1)); check([await due(again, at(3)), await due(again, at(4))], [[], [[3, T3]]], 'counted from their last message')
+  const old = await lead({ in: at(-40), out: at(-40, 12) }); await quietMsg(old, 'in', at(0)); await quietMsg(old, 'out', at(0, 12))
+  check(await due(old, at(3)), [], 'an old chat: its 7 days are over')
+  await q("insert into public.lead_events (contact_id, what, actor_name, at) values ($1, 'Came back from the ad Oct', 'Meta', $2)", [old, at(0, 10)])
+  check(await due(old, at(3)), [[3, T3]], 'back from an ad: 7 days again')
+
+  // ── Written, sent, answered ──
+  const start = async (c, day, when) => (await q('select public.lead_follow_up_start($1, $2, $3) r', [c, day, when]))[0].r
+  const done = async (c, day) => (await q('select public.lead_follow_up_done($1, $2) r', [c, day]))[0].r
+  const says = async c => (await q("select body, media_path from public.lead_messages where contact_id = $1 and sender = 'flow' order by id", [c])).map(m => m.media_path ?? m.body)
+  const card = async c => (await q('select flow_state, flow_step, last_dir from public.lead_contacts where id = $1', [c]))[0]
+  check(await start(c1, 7, at(3)), false, 'only the day that is due')
+  check([await start(c1, 3, at(3)), await start(c1, 3, at(3))], [true, false], 'once')
+  check([await says(c1), await card(c1)], [[PATH, 'Still looking?'], { flow_state: 'running', flow_step: 'a1', last_dir: 'out' }], 'the video, then the question, which waits')
+  await q("update public.lead_messages set external_id = 'fu.' || id, delivery = 'sent', created_at = $2 where contact_id = $1 and sender = 'flow'", [c1, at(3)])
+  check([await done(c1, 3), await due(c1, at(4)), await due(c1, at(7, 11, 30))], [true, [], [[7, T7]]], 'sent; day 7 still follows')
+  await q("insert into public.lead_messages (contact_id, direction, sender, body, created_at) values ($1, 'in', 'customer', 'Yes', $2)", [c1, at(3, 15)])
+  check([(await says(c1)).includes('Great!'), await due(c1, at(7, 11, 30))], [true, []], 'the button is answered by the template; written back: no more')
+  check([(await setting(ba)).sent, (await setting(ba)).replied], [1, 1], 'counted')
+
+  const c2 = await lead()
+  await start(c2, 7, at(7, 11, 30))
+  check((await q('select what from public.lead_events where contact_id = $1 order by id desc limit 1', [c2]))[0].what, 'Follow-up handed the customer to Customer Service', 'a template that asks nothing: the reply is for CS')
+  await q("update public.lead_messages set external_id = 'fu2.' || id where contact_id = $1 and sender = 'flow' and media_path is not null", [c2])
+  check(await done(c2, 7), true, 'part of it reached: kept')
+
+  const c3 = await lead()
+  await q("update public.lead_contacts set flow_state = 'stopped', last_dir = 'out', last_text = 'x' where id = $1", [c3])
+  await start(c3, 3, at(3))
+  await q("update public.lead_messages set delivery = 'failed', delivery_error = 'Outside the window' where contact_id = $1 and sender = 'flow'", [c3])
+  check([await done(c3, 3), await says(c3), await card(c3)], [false, [], { flow_state: 'stopped', flow_step: null, last_dir: 'out' }], 'Meta took nothing: the chat is as it was')
+  check([(await setting(ba)).failed, (await setting(ba)).lastError, await due(c3, at(4))], [1, 'Outside the window', []], 'counted as not sent, not tried again')
+
+  await q('update public.lead_flows set deleted_at = now() where id = $1', [T7])
+  check(await due(await lead(), at(7, 11, 30)), [], 'a deleted template sends nothing')
+  await q("update public.lead_follow_up set active = false where brand_id = $1", [ba])
+  check((await q('select * from public.lead_follow_up_due($1)', [at(3)])).length, 0, 'switched off: nobody')
+  await as(CS_USER, ['leads.view'])
+  await refuses(S, [ba, false, '[]'], /Lead View · Manage/, 'saving needs Manage')
+  await as(CS_USER, ALL)
+  for (const [fn, who] of [['lead_follow_up_settings()', true], ['lead_save_follow_up(uuid, boolean, jsonb)', true], ['lead_follow_up_due(timestamptz, uuid)', false], ['lead_follow_up_start(uuid, integer, timestamptz)', false], ['lead_follow_up_done(uuid, integer)', false]])
+    check((await q("select has_function_privilege('authenticated', 'public.' || $1, 'execute') a, has_function_privilege('anon', 'public.' || $1, 'execute') n", [fn]))[0], { a: who, n: false }, fn + ' grants')
+}
+
 console.log(`validate-leads: ${checks} checks passed`)

@@ -116,8 +116,6 @@ export interface CrmChatMessage {
   /** Who of us wrote it (staff id) when the server knows — "Sent by" shows when it is not the customer's own person. */
   by?: string;
   auto?: boolean;
-  /** 3 or 5: the CRM's own follow-up template of that day. */
-  followDay?: number;
   replyTo?: string;
   myReaction?: string;
   /** The customer's reaction to this message (mig 20261025050000). */
@@ -467,19 +465,6 @@ export interface CrmSettings {
   formTemplate?: CrmFormTemplate | null;
   /** Cold lead templates' categories, in order (mig 20261211120000) — each sub-department's own; absent before it. */
   templateGroups?: CrmTemplateGroup[];
-  /** The day 3 and day 5 templates the CRM sends by itself (mig 20261222080000); absent before it. */
-  followUp?: CrmFollowUp | null;
-}
-
-/** Settings › Cold lead templates' "Follow up by itself": a crm_templates id per day and language, null = none. */
-export interface CrmFollowUp { on: boolean; d3: { zh: string | null; en: string | null }; d5: { zh: string | null; en: string | null } }
-
-/** The database's follow_up, read softly: anything but an object is none (off). */
-export function followUpFrom(raw: unknown): CrmFollowUp | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const r = raw as Record<string, unknown>, id = (v: unknown) => (typeof v === "string" && v ? v : null);
-  const day = (v: unknown) => { const d = (v && typeof v === "object" ? v : {}) as Record<string, unknown>; return { zh: id(d.zh), en: id(d.en) }; };
-  return { on: r.on === true, d3: day(r.d3), d5: day(r.d5) };
 }
 
 /** A category the owner puts cold lead templates in (2026-12-11); a template may be in several. */
@@ -520,9 +505,8 @@ export function settingsFrom(raw: unknown): CrmSettings {
   const ownOf = (k: string) => (own && typeof own === "object" ? (own as Record<string, unknown>)[k] : null);
   const ft = formTemplateFrom(r.formTemplate ?? ownOf("formTemplate"));
   const tg = templateGroupsFrom(r.templateGroups ?? ownOf("templateGroups"));
-  const fu = followUpFrom(r.followUp ?? ownOf("followUp"));
   return { ...lines, suggestTemplate: r.suggestTemplate !== false, autoAssign: r.autoAssign !== false, pushMessages: r.pushMessages !== false, reminders: r.reminders !== false, teamAlerts: r.teamAlerts === true, sendAutoReply: r.sendAutoReply !== false,
-    ...(ft ? { formTemplate: ft } : {}), ...(tg ? { templateGroups: tg } : {}), ...(fu ? { followUp: fu } : {}) };
+    ...(ft ? { formTemplate: ft } : {}), ...(tg ? { templateGroups: tg } : {}) };
 }
 
 /**
@@ -623,8 +607,6 @@ export interface CrmMessageRowX extends CrmMessageRow {
   /** A customer's document's own file name, beside its caption (mig 20261027100000). */
   media_name?: string | null;
   card?: CrmCard | null;
-  /** 3 or 5: a follow-up template the CRM sent by itself (mig 20261222080000). */
-  follow_day?: number | null;
 }
 /**
  * Show-up counts a customer ONCE (the owner, 2026-10-27: "appt rate, show up rate 一个客户只记录一次"): of the visits given
@@ -756,7 +738,6 @@ export function chatMessage(row: CrmMessageRowX, channel?: string | null, who?: 
     ...(row.direction === "out" && row.status && row.status !== "received" ? { status: row.status } : {}),
     ...(row.error ? { error: row.error } : {}),
     ...(row.auto ? { auto: true } : {}),
-    ...(row.follow_day ? { followDay: row.follow_day } : {}),
     ...(row.direction === "out" && row.sent_by ? { by: row.sent_by } : {}),
     ...(row.reply_to ? { replyTo: row.reply_to } : {}),
     ...(row.my_reaction ? { myReaction: row.my_reaction } : {}),

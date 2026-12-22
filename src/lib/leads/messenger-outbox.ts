@@ -8,7 +8,7 @@ import { deliver, deliverFile, type Delivered, type Outgoing } from './messenger
  * way (lib/member/crm-auto-reply.ts). Handed the webhook's client (its ingest's job, nothing more): `lead_outbox` and
  * `lead_outbox_done` are the service role's alone. Never throws: a failure is the message's "not sent".
  */
-export async function sendLeadOutbox(client: SupabaseClient, contacts: string[], systemToken: string | undefined): Promise<number> {
+export async function sendLeadOutbox(client: SupabaseClient, contacts: string[], systemToken: string | undefined, as: { followUp?: boolean } = {}): Promise<number> {
   if (!contacts.length) return 0
   const { data, error } = await client.rpc('lead_outbox', { p_contacts: contacts })
   if (error) {
@@ -19,7 +19,7 @@ export async function sendLeadOutbox(client: SupabaseClient, contacts: string[],
   const results: Array<{ id: number; mid?: string; error?: string }> = []
   // One after another: a template's messages must reach the customer in their order.
   for (const row of rows) {
-    const r = row.mediaPath ? await sendFile(client, { ...row, automatic: true }, systemToken) : await deliver({ ...row, automatic: true }, systemToken)
+    const r = row.mediaPath ? await sendFile(client, { ...row, automatic: true, ...as }, systemToken) : await deliver({ ...row, automatic: true, ...as }, systemToken)
     results.push('mid' in r ? { id: row.id, mid: r.mid } : { id: row.id, error: r.error })
   }
   if (results.length) {

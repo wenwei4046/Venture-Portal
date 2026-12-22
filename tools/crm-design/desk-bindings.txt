@@ -147,7 +147,6 @@ cltFLabel
 cltFOpen
 cltFOpts
 cltForm
-cltFollow
 cltGroups
 cltImport
 cltNewT

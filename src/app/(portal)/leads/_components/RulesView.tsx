@@ -11,6 +11,8 @@ import { branchCounts, outletName, outletsFor, passesBranch, type LeadOutlet, ty
 import OutletFilter from './ui/OutletFilter'
 import { AD_STATUS_LABEL, adStateOf, statusCounts, type AdStatus } from '@/lib/leads/ad-status'
 import { filesOf, labelOf, walkAnswer, walkFrom, type ReplyRules, type ReplyTemplate, type Walk } from '@/lib/leads/template'
+import type { FollowUpSetting } from '@/lib/leads/follow-up'
+import FollowUpCard from './FollowUpCard'
 import RichText from './RichText'
 import s from './rules.module.css'
 
@@ -29,7 +31,7 @@ const CH: Record<PageChannel, string> = { messenger: 'Messenger', instagram: 'In
 let seq = 0
 const newId = () => `new-${Date.now().toString(36)}${seq++}`
 
-export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [], adStatus = {}, now }: {
+export default function RulesView({ rules, ready, rows, ads, brands, templates, log, canEdit, outlets = [], adStatus = {}, now, followUp = [] }: {
   rules: ReplyRules
   ready: boolean
   /** routeRows: each brand's receiving channels. */
@@ -45,6 +47,8 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
   adStatus?: Record<string, string>
   /** The server's clock when the page was read. */
   now?: string
+  /** Each brand's follow-up (mig 20261223040000) — none before it. */
+  followUp?: FollowUpSetting[]
 }) {
   const router = useRouter()
   const [d, setD] = useState<ReplyRules>(rules)
@@ -197,6 +201,8 @@ export default function RulesView({ rules, ready, rows, ads, brands, templates, 
           )) : null}
           {pagesOpen && !rows.length ? <div className={s.empty}>No page is receiving messages yet — connect one in Settings.</div> : null}
         </section>
+
+        {followUp.length ? <FollowUpCard settings={followUp} brands={brands} templates={templates} canEdit={canEdit} /> : null}
 
         <section className={s.card} aria-label="Ads">
           <div className={s.adsHead}>

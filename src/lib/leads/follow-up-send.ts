@@ -1,0 +1,30 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { sendLeadOutbox } from './messenger-outbox'
+
+export interface FollowUpRun { due: number; sent: number; failed: number }
+
+/**
+ * Lead View's follow-ups that are due (mig 20261223040000): each written into its chat (`lead_follow_up_start`, which asks
+ * again), sent as the templates' messages go, then closed (`lead_follow_up_done`, which puts the chat back when Meta took
+ * nothing). `until` (ms) stops in time; who is left is due at the next run. Five refusals and nothing sent: stops, so a
+ * Page or token that is down does not use up everybody's step.
+ */
+export async function sendLeadFollowUps(db: SupabaseClient, token: string, until = Infinity, send: typeof sendLeadOutbox = sendLeadOutbox): Promise<FollowUpRun> {
+  const { data, error } = await db.rpc('lead_follow_up_due')
+  if (error) throw new Error(`lead_follow_up_due: ${error.message}`)
+  const rows = (Array.isArray(data) ? data : []) as Array<{ contact_id: string; day: number }>
+  const out: FollowUpRun = { due: rows.length, sent: 0, failed: 0 }
+  for (const row of rows) {
+    if (Date.now() > until || (out.failed >= 5 && !out.sent)) break
+    const started = await db.rpc('lead_follow_up_start', { p_contact: row.contact_id, p_day: row.day })
+    if (started.error) console.error('lead_follow_up_start failed:', started.error.message)
+    if (started.error || started.data !== true) continue
+    await send(db, [row.contact_id], token, { followUp: true })
+    const done = await db.rpc('lead_follow_up_done', { p_contact: row.contact_id, p_day: row.day })
+    if (done.error) console.error('lead_follow_up_done failed:', done.error.message)
+    if (done.data === true) out.sent++
+    else out.failed++
+  }
+  return out
+}
