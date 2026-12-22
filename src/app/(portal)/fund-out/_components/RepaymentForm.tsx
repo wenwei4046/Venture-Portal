@@ -12,6 +12,11 @@ interface Props {
   /** Settle all (2026-12-10) — opened from the Repayment Schedule's By company: what is still to settle, its interest
    *  and principal recorded together (lib/deal-return's settleOf). */
   settle?: { principal: number; interest: number } | null
+  /** A repaid loan's interest still owed (2026-12-22): only Interest / Penalty are offered, the interest filled with it
+   *  and capped at it. Null on an active loan. */
+  interestLeft?: number | null
+  /** The banks the money may land in, the primary first (2026-12-22); none → the server takes the primary. */
+  banks?: ReadonlyArray<{ id: string; label: string }>
 }
 
 /** Interest + principal, recorded together — each its own record, interest first (recordLoanRepaymentParts). */
@@ -24,10 +29,12 @@ const PAYMENT_TYPES: { value: FormType; label: string }[] = [
   { value: 'both', label: 'Interest + principal' },
 ]
 
-export default function RepaymentForm({ loanId, outstanding, settle = null }: Props) {
+export default function RepaymentForm({ loanId, outstanding, settle = null, interestLeft = null, banks = [] }: Props) {
   const [isPending, startTransition] = useTransition()
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-  const [paymentType, setPaymentType] = useState<FormType>(settle ? 'both' : 'interest')
+  const repaid = interestLeft !== null
+  const [paymentType, setPaymentType] = useState<FormType>(settle && !repaid ? 'both' : 'interest')
+  const types = repaid ? PAYMENT_TYPES.filter((t) => t.value === 'interest' || t.value === 'penalty') : PAYMENT_TYPES
 
   const today = officeToday()
 
@@ -64,7 +71,11 @@ export default function RepaymentForm({ loanId, outstanding, settle = null }: Pr
       className="bg-surface border border-hairline rounded-md p-6 max-w-3xl"
     >
       <input type="hidden" name="loan_id" value={loanId} />
-      {settle ? (
+      {repaid ? (
+        <p className="mb-4 text-sm font-serif italic text-graphite" role="status">
+          Principal repaid — record the interest received here: {formatMoney(interestLeft)} is still owed. Use the day it reached the bank.
+        </p>
+      ) : settle ? (
         <p className="mb-4 text-sm font-serif italic text-graphite" role="status">
           Settle all — filled with what is still to settle on the Repayment Schedule: interest {formatMoney(settle.interest)} + principal{' '}
           {formatMoney(settle.principal)}. Check it, then record.
@@ -87,7 +98,7 @@ export default function RepaymentForm({ loanId, outstanding, settle = null }: Pr
             onChange={(e) => setPaymentType(e.target.value as FormType)}
             className="w-full px-3 py-2 bg-paper border border-hairline rounded-md text-sm text-ink focus:outline-none focus:border-accent-border"
           >
-            {PAYMENT_TYPES.map((t) => (
+            {types.map((t) => (
               <option key={t.value} value={t.value}>
                 {t.label}
               </option>
@@ -118,7 +129,9 @@ export default function RepaymentForm({ loanId, outstanding, settle = null }: Pr
                 type="number"
                 step="0.01"
                 min="0.01"
-                max={paymentType === 'principal' ? outstanding : undefined}
+                max={paymentType === 'principal' ? outstanding : repaid && paymentType === 'interest' ? interestLeft : undefined}
+                defaultValue={repaid && paymentType === 'interest' ? interestLeft.toFixed(2) : undefined}
+                key={paymentType}
                 required
                 className="w-full pl-10 pr-3 py-2 bg-paper border border-hairline rounded-md text-sm font-mono tabular font-medium text-ink focus:outline-none focus:border-accent-border"
                 placeholder="0.00"
@@ -128,6 +141,8 @@ export default function RepaymentForm({ loanId, outstanding, settle = null }: Pr
               <p className="font-serif italic text-muted text-xs mt-1.5">
                 Max: {formatMoney(outstanding)} (current outstanding)
               </p>
+            ) : repaid && paymentType === 'interest' ? (
+              <p className="font-serif italic text-muted text-xs mt-1.5">Max: {formatMoney(interestLeft)} (interest still owed)</p>
             ) : null}
           </div>
         )}
@@ -151,6 +166,26 @@ export default function RepaymentForm({ loanId, outstanding, settle = null }: Pr
           />
         </div>
       </div>
+
+      {banks.length > 1 ? (
+        <div className="mb-4 max-w-xs">
+          <label htmlFor="bank_account_id" className="block text-sm font-sans font-medium text-graphite mb-1.5">
+            Received into
+          </label>
+          <select
+            id="bank_account_id"
+            name="bank_account_id"
+            defaultValue={banks[0].id}
+            className="w-full px-3 py-2 bg-paper border border-hairline rounded-md text-sm text-ink focus:outline-none focus:border-accent-border"
+          >
+            {banks.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
 
       <div className="mb-4">
         <label

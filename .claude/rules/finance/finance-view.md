@@ -385,6 +385,12 @@ Read this before changing anything it covers, and again in every full scan of su
 - Read only: no journal entry is changed, and auto-match reads the entries as posted.
 - A payroll voucher gains no name (PAYROLL BY DEPARTMENT).
 
+- **A repaid loan still takes the interest it owes** (2026-12-22, mig 20261222010000). On a `fully_repaid` loan with
+  interest left (the "Principal repaid · RM … interest still to collect" strip), Record repayment shows again with
+  Interest / Penalty only, the interest filled with what is owed and capped at it (`loanInterestLeft`, the page's own
+  plan), plus a Received into bank picker. Principal is refused; a waived loan refuses until Undo waive. The database
+  guard `block_repayment_on_inactive_loan` says the same. Month-end IIS already reads repaid loans, so the interest moves
+  from the deal's IIS account into 5027 in that month's run.
 - **Customer advance, knocked off later** (2026-12-22, mig 20261222030000). Create receipt › tick *Advance*: no
   Category — the receipt goes Dr bank / Cr the customer's own AR (`resolveArGlCode`), `reference_type
   'customer_advance'`; the AR runs negative by what was paid ahead. The invoice issued later posts Dr AR / Cr revenue
