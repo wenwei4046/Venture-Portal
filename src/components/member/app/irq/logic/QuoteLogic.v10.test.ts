@@ -44,7 +44,7 @@ describe("Download PDF", async () => {
     const blob = new Blob(["%PDF"], { type: "application/pdf" });
     const self = {
       saved: [] as string[], states: [] as Record<string, unknown>[],
-      checkReq: () => true, pdfReady: () => null, touch: () => touch, fileBase: () => "Quotation 1R",
+      checkReq: () => true, pdfReady: () => null, keepSent: vi.fn(() => true), touch: () => touch, fileBase: () => "Quotation 1R",
       pdfFor: () => Promise.resolve(blob), flash: () => {},
       saveFile(_b: Blob, name: string) { self.saved.push(name); },
       setState(s: Record<string, unknown>) { self.states.push(s); },
