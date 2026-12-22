@@ -278,6 +278,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'crm_auto_reply_due', 'crm_auto_reply_claim', 'crm_auto_reply_done',
   // An Instant Form lead's template sent at once (mig 20261130041254): the Messenger webhook's service role alone.
   'crm_form_template_due', 'crm_form_template_claim',
+  // The day 3 and day 5 follow-up templates (mig 20261222080000): the scheduler's service role alone.
+  'crm_follow_up_due', 'crm_follow_up_claim',
   // A customer's file kept on arrival (mig 20261110140000): the webhooks' and the hourly sweep's service role alone.
   'crm_media_to_keep', 'crm_keep_in_media',
   // The Product List (mig 20261014100000): a bill and a scheme never open to its key — the costing gaps ask
