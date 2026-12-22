@@ -62,3 +62,24 @@ describe('the repayment form, Settle all', () => {
     expect(document.getElementById('amount')).toBeInTheDocument()
   })
 })
+
+// 2026-12-22 — a fully repaid loan with interest still owed (The Cont's 10,000, RM 1,600.04): Interest / Penalty only,
+// the interest filled with what is owed and capped at it, and the bank it came into.
+describe('the repayment form, on a repaid loan', () => {
+  it('offers only Interest and Penalty, filled with the interest still owed', async () => {
+    const banks = [{ id: 'bank-hl', label: 'Hong Leong Bank · 9248' }, { id: 'bank-al', label: 'Alliance Bank · 9511' }]
+    render(<RepaymentForm loanId="loan-1" outstanding={0} interestLeft={1600.04} banks={banks} />)
+    const type = document.getElementById('payment_type') as HTMLSelectElement
+    expect([...type.options].map((o) => o.value)).toEqual(['interest', 'penalty'])
+    const amount = document.getElementById('amount') as HTMLInputElement
+    expect(amount.value).toBe('1600.04')
+    expect(amount.max).toBe('1600.04')
+    const bank = document.getElementById('bank_account_id') as HTMLSelectElement
+    expect(bank.value).toBe('bank-hl')
+    fireEvent.change(bank, { target: { value: 'bank-al' } })
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(mocks.recordRepayment).toHaveBeenCalled())
+    const fd = mocks.recordRepayment.mock.calls.at(-1)![0]
+    expect([fd.get('payment_type'), fd.get('amount'), fd.get('bank_account_id')]).toEqual(['interest', '1600.04', 'bank-al'])
+  })
+})

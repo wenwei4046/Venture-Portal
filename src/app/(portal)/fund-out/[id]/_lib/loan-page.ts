@@ -290,7 +290,8 @@ export async function loadLoanPage(supabase: Client, user: User, id: string): Pr
       void: canDo(user, 'treasury', 'void'),
       amend: approvesTerms,
       fileTerms,
-      recordRepayment: canDo(user, 'treasury', 'create') && isActive,
+      // A repaid loan with interest still owed takes it in too (2026-12-22): Interest / Penalty only (RepaymentForm).
+      recordRepayment: canDo(user, 'treasury', 'create') && (isActive || (interestLeft !== null && !interestLeft.waived)),
     },
   }
 }

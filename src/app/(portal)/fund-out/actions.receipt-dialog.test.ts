@@ -70,8 +70,8 @@ describe('recordLoanRepaymentFromDialog', () => {
   })
 
   it('a refusal comes back in words', async () => {
-    database({ status: 'fully_repaid', principal: 300000 })
-    expect(await recordLoanRepaymentFromDialog(form(PARTS))).toEqual({ ok: false, reason: 'Cannot record repayment on fully_repaid loan' })
+    database({ status: 'cancelled', principal: 300000 })
+    expect(await recordLoanRepaymentFromDialog(form(PARTS))).toEqual({ ok: false, reason: 'Cannot record repayment on cancelled loan' })
     expect(await recordLoanRepaymentFromDialog(form({ ...PARTS, repayment_interest: '0', repayment_penalty: '0' }))).toEqual({
       ok: false,
       reason: 'Enter at least one of principal / interest / penalty',
