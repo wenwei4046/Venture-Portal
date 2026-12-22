@@ -384,3 +384,14 @@ Read this before changing anything it covers, and again in every full scan of su
 - The names are read for Treasury · View (`canAccessTreasury`); a reader of Reconciliation alone reads the words as posted.
 - Read only: no journal entry is changed, and auto-match reads the entries as posted.
 - A payroll voucher gains no name (PAYROLL BY DEPARTMENT).
+
+- **Customer advance, knocked off later** (2026-12-22, mig 20261222030000). Create receipt › tick *Advance*: no
+  Category — the receipt goes Dr bank / Cr the customer's own AR (`resolveArGlCode`), `reference_type
+  'customer_advance'`; the AR runs negative by what was paid ahead. The invoice issued later posts Dr AR / Cr revenue
+  as always. On the invoice's page, *Knock off advance* calls `knock_off_advance`: same customer (company, or same
+  name when billed by name), no more than the advance has left nor the invoice still owes (credit notes counted), not
+  before the advance's date, not in a locked month. It writes a paid receipt on the invoice — `payment_method
+  'advance'`, `reference_type 'advance_knock_off'`, `reference_id` = the advance, no bank, **no journal entry** — so
+  every page that sums an invoice's receipts counts it and the invoice turns paid once covered. Void on a knock-off
+  gives the amount back; an advance with knock-offs standing is not voided (checked up front in `voidPaidReceipt`, and
+  by the trigger `customer_advance_keeps_knock_offs`). Advances left are listed on Receipts and on the advance's page.

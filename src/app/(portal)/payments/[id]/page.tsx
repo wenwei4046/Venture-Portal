@@ -326,6 +326,26 @@ export default async function PaymentDetailPage({ params }: Props) {
     )
   }
 
+  // An advance and its knock-offs (2026-12-22, mig 20261222030000): what it paid off and what it has left; a
+  // knock-off says which advance paid it.
+  type KnockOffRow = { id: string; voucher_no: string | null; payment_date: string | null; amount: number; invoices: { id: string; invoice_no: string | null } | null }
+  let advanceOffs: KnockOffRow[] = []
+  let paidFromAdvance: { id: string; voucher_no: string | null } | null = null
+  if (canReadTreasury && voucher.reference_type === 'customer_advance') {
+    const { data: offs } = await supabase
+      .from('payment_vouchers')
+      .select('id, voucher_no, payment_date, amount, invoices:invoice_id(id, invoice_no)')
+      .eq('reference_type', 'advance_knock_off')
+      .eq('reference_id', id)
+      .neq('status', 'voided')
+      .order('payment_date')
+    advanceOffs = ((offs ?? []) as unknown as KnockOffRow[]).map((o) => ({ ...o, amount: Number(o.amount) }))
+  } else if (canReadTreasury && voucher.reference_type === 'advance_knock_off' && voucher.reference_id) {
+    const { data: adv } = await supabase.from('payment_vouchers').select('id, voucher_no').eq('id', voucher.reference_id).maybeSingle()
+    paidFromAdvance = (adv as { id: string; voucher_no: string | null } | null) ?? null
+  }
+  const advanceUsed = Math.round(advanceOffs.reduce((t, o) => t + o.amount, 0) * 100) / 100
+
   const chip = STATUS_CHIP[status] ?? { tone: '', side: '', zh: status }
   const statusZh = status === 'paid' ? (isCredit ? '已收' : '已付') : chip.zh
   // The handoff's chip says the status alone: "pending approval", "paid".
@@ -444,6 +464,44 @@ export default async function PaymentDetailPage({ params }: Props) {
               ) : null}
             </dl>
           </Card>
+
+          {voucher.reference_type === 'customer_advance' && canReadTreasury ? (
+            <Card
+              n={++cardNo}
+              fin={en}
+              title="Advance"
+              aside={<span className="font-mono text-xs text-muted">{formatMoney(Math.round((amount - advanceUsed) * 100) / 100)} left</span>}
+            >
+              <p className="font-sans text-sm text-graphite">
+                Paid ahead of this customer&apos;s invoices — knock it off on each invoice&apos;s page (Knock off advance).
+                {status === 'voided' ? '' : ` Knocked off ${formatMoney(advanceUsed)} of ${formatMoney(amount)}.`}
+              </p>
+              {advanceOffs.length > 0 ? (
+                <ul className="mt-2 grid gap-1 text-sm">
+                  {advanceOffs.map((o) => (
+                    <li key={o.id} className="flex justify-between gap-3">
+                      <span>
+                        {o.invoices ? <Link href={`/invoices/${o.invoices.id}`} className="text-accent">{o.invoices.invoice_no ?? 'Invoice'}</Link> : '—'}
+                        <span className="text-muted"> · {o.voucher_no ?? ''} · {o.payment_date ? dayjs(o.payment_date).format('DD MMM YYYY') : '—'}</span>
+                      </span>
+                      <span className="font-mono tabular">{formatMoney(o.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Card>
+          ) : null}
+          {paidFromAdvance ? (
+            <Card n={++cardNo} fin={en} title="Paid from advance">
+              <p className="font-sans text-sm text-graphite">
+                Knocked off advance{' '}
+                <Link href={`/payments/${paidFromAdvance.id}`} className="text-accent">
+                  {paidFromAdvance.voucher_no ?? 'receipt'}
+                </Link>{' '}
+                — no bank moved and no journal entry; Void gives the amount back to the advance.
+              </p>
+            </Card>
+          ) : null}
 
           {/* ── Payment sources (per-pool / per-department breakdown) ── */}
           {sourceRows.length > 0 ? (

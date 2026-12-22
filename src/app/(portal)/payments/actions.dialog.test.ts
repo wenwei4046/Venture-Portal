@@ -217,6 +217,51 @@ describe('createReceiptFromDialog (Receipt’s dialog, D09)', () => {
     expect(db.rpcs.map((r) => r.fn)).toContain('bump_bank_for_paid_credit')
   })
 
+  // 2026-12-22 — an advance: paid ahead of the customer's invoices, booked on that customer's own AR, knocked off later.
+  it('an advance goes on the customer’s own AR, marked an advance, whatever category was sent', async () => {
+    const db = recordingSupabase(
+      (call) => {
+        if (call.table === 'payment_vouchers' && call.op === 'insert') return { data: { id: 'or-adv' } }
+        if (call.table === 'payment_vouchers' && call.op === 'update') return { data: [{ id: 'or-adv' }] }
+        if (call.table === 'payment_vouchers' && call.op === 'select') return { count: 600 }
+        if (call.table === 'bank_accounts') return { data: { gl_account_code: '3000' } }
+        return {}
+      },
+      (fn, args) =>
+        fn === 'ar_account_code_for' ? { data: (args as { p_company_id: string | null }).p_company_id === 'hk' ? '3036' : null }
+        : fn === 'post_journal_entry_as_caller' ? { data: 'je-adv' }
+        : {},
+    )
+    mocks.createClient.mockResolvedValue(db.client)
+    const res = await createReceiptFromDialog(receiptForm({ advance: '1', payee_name: 'Hookka', payee_company_id: 'hk', account_code: '5000', amount: '5000' }))
+    expect(res).toMatchObject({ ok: true, id: 'or-adv' })
+    expect(db.writes('payment_vouchers')[0].values).toMatchObject({ reference_type: 'customer_advance', payee_company_id: 'hk', amount: 5000 })
+    expect(db.writes('payment_voucher_sources')[0].values).toEqual([expect.objectContaining({ amount: 5000, account_code: '3036' })])
+  })
+
+  it('an advance is real money — never a netting, and never from nobody', async () => {
+    const db = database()
+    expect(await createReceiptFromDialog(receiptForm({ advance: '1', payment_method: 'netting' }))).toEqual({ ok: false, reason: 'An advance is money received — not a netting.' })
+    expect(await createReceiptFromDialog(receiptForm({ advance: '1', payee_name: '', payee_company_id: '' }))).toEqual({ ok: false, reason: 'Say who paid the advance.' })
+    expect(db.writes()).toHaveLength(0)
+  })
+
+  it('a receipt not ticked as an advance is never marked one', async () => {
+    const db = recordingSupabase(
+      (call) => {
+        if (call.table === 'payment_vouchers' && call.op === 'insert') return { data: { id: 'or-x' } }
+        if (call.table === 'payment_vouchers' && call.op === 'update') return { data: [{ id: 'or-x' }] }
+        if (call.table === 'payment_vouchers' && call.op === 'select') return { count: 601 }
+        if (call.table === 'bank_accounts') return { data: { gl_account_code: '3000' } }
+        return {}
+      },
+      (fn) => (fn === 'post_journal_entry_as_caller' ? { data: 'je-x' } : {}),
+    )
+    mocks.createClient.mockResolvedValue(db.client)
+    await createReceiptFromDialog(receiptForm({ reference_type: 'customer_advance' }))
+    expect(db.writes('payment_vouchers')[0].values).toMatchObject({ reference_type: null })
+  })
+
   it('makes receipts only — never a payment, never an invoice’s settle', async () => {
     const db = database()
     expect(await createReceiptFromDialog(receiptForm({ direction: 'debit' }))).toEqual({ ok: false, reason: 'Create receipt makes an official receipt.' })

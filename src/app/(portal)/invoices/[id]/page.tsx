@@ -12,6 +12,7 @@ import CopyInvoice from './_components/CopyInvoice'
 import { loadInvoicePage } from './_lib/invoice-page'
 import { readInvoiceFiles } from './_lib/invoice-files'
 import InvoiceFiles from './_components/InvoiceFiles'
+import KnockOffAdvance from './_components/KnockOffAdvance'
 import { PdfExportButton } from '@/components/finv/PdfExport'
 
 // An invoice's full page (2026-10-15, the Finance revamp v2 — D06 of
@@ -250,6 +251,9 @@ export default async function InvoicePage({ params }: Props) {
             listHref={listHref}
             here={`/invoices/${h.id}`}
           />
+          {can.voucher && page.advances.length > 0 ? (
+            <KnockOffAdvance invoiceId={h.id} invoiceNo={no} owed={h.remaining} advances={page.advances} today={today} />
+          ) : null}
         </aside>
       </div>
     </div>
