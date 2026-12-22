@@ -104,7 +104,14 @@
 .x:hover { background: rgb(var(--lv-surface-sel)); color: rgb(var(--lv-accent)); }
 .attachSm { align-self: flex-start; cursor: pointer; display: flex; align-items: center; gap: 5px; padding: 2px 0; font-size: 13px; color: rgb(var(--lv-fg-3)); }
 .attachSm:hover { color: rgb(var(--lv-accent)); }
-.edRow { display: flex; align-items: center; gap: 8px; }
+.edRow { position: relative; display: flex; align-items: center; gap: 8px; }
+.edRow[data-dragging] { opacity: 0.5; }
+.edRow[data-drop]::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; border-radius: 1px; background: rgb(var(--lv-accent)); pointer-events: none; }
+.edRow[data-drop='before']::after { top: -6px; }
+.edRow[data-drop='after']::after { bottom: -6px; }
+.grip { flex: none; width: 18px; height: 30px; margin: 0 -4px 0 -4px; padding: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 6px; background: transparent; color: rgb(var(--lv-fg-4)); cursor: grab; touch-action: none; }
+.grip:hover { color: rgb(var(--lv-fg-2)); background: rgb(var(--lv-surface-sel)); }
+.grip:active { cursor: grabbing; }
 .edInput { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid rgb(var(--lv-line)); border-radius: 8px; font-family: inherit; color: rgb(var(--lv-fg)); background: rgb(var(--lv-surface)); outline: none; font-size: 13px; }
 .edFixed { flex: 1; font-size: 13px; color: rgb(var(--lv-fg-3)); }
 .edArrow { flex: none; color: rgb(var(--lv-fg-4)); }
@@ -119,7 +126,7 @@
 
 /* Kept, not drawn: the step's extras behind "More" */
 .more { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgb(var(--lv-surface-hover)); border: 1px solid rgb(var(--lv-line-2)); }
-.moreToggle { align-self: flex-start; cursor: pointer; display: flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 0; font-family: inherit; font-size: 12px; line-height: normal; color: rgb(var(--lv-fg-3)); }
+.moreToggle { align-self: center; cursor: pointer; display: flex; align-items: center; gap: 4px; border: none; background: transparent; padding: 0; font-family: inherit; font-size: 12px; line-height: normal; color: rgb(var(--lv-fg-3)); }
 .moreToggle:hover { color: rgb(var(--lv-fg)); }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: rgb(var(--lv-fg-3)); }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgb(var(--lv-fg)); }
