@@ -23,6 +23,43 @@ const box = () => screen.getByLabelText('Rename template')
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
+describe('Reply templates › a step’s buttons in the order wanted', () => {
+  const three = () => {
+    const t = tpl('t1', 'CARRES')
+    t.steps = [{ id: 's1', kind: 'question', name: 'Welcome', text: 'Hi', buttons: [
+      { label: 'A', labelZh: '甲', next: 's2' }, { label: 'B', next: '' }, { label: 'C', next: '' }] }, { id: 's2', kind: 'message', name: 'Deals', text: 'x', next: '' }]
+    render(<TemplatesView templates={[t]} rules={{ ads: [], pages: [] }} ads={[]} brands={[]} library={[]} info={null} today="2026-12-23" ready initialId="t1" canEdit />)
+    fireEvent.click(screen.getByText('Welcome'))
+  }
+  const order = () => [1, 2, 3].map(i => (screen.getByLabelText(`Button ${i}`) as HTMLInputElement).value).join('')
+
+  it('dragged by its grip, a button takes its words and where it goes along', () => {
+    three()
+    const grip = screen.getByRole('button', { name: 'Move button 1' })
+    grip.setPointerCapture = vi.fn()
+    ;[1, 2, 3].forEach(i => {
+      const row = screen.getByRole('button', { name: `Move button ${i}` }).parentElement as HTMLElement
+      row.getBoundingClientRect = () => ({ top: i * 40, height: 30 }) as DOMRect
+    })
+    fireEvent.pointerDown(grip, { button: 0, clientY: 55 })
+    fireEvent.pointerMove(grip, { clientY: 140 })
+    expect(order()).toBe('ABC')
+    fireEvent.pointerUp(grip, { clientY: 140 })
+    expect(order()).toBe('BCA')
+    expect((screen.getByLabelText('Button 3 in Chinese') as HTMLInputElement).value).toBe('甲')
+    expect((screen.getByLabelText('A goes to') as HTMLSelectElement).value).toBe('s2')
+  })
+
+  it('↑ and ↓ move it too, and stop at the ends', () => {
+    three()
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move button 3' }), { key: 'ArrowUp' })
+    expect(order()).toBe('ACB')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Move button 2')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move button 1' }), { key: 'ArrowUp' })
+    expect(order()).toBe('ACB')
+  })
+})
+
 describe('Reply templates › bold and italic over the message', () => {
   it('marks the words picked in the box last written in', () => {
     show()

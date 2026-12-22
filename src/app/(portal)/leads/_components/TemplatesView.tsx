@@ -9,7 +9,7 @@ import { infoEntries, type LeadInfo } from '@/lib/leads/info'
 import { createClient } from '@/lib/supabase/client'
 import { wrapMark } from '@/lib/leads/rich'
 import {
-  ALSO_MAX, FILES_MAX, OPTION_MAX, RETRY_PHONE, SAVE_AS, backLabel, doneOf, filesOf, freshId, fromLibrary, hasBack, labelOf, templateProblem, toLibrary, tr, updateFromLibrary, usedBy, walkAnswer, walkFrom,
+  ALSO_MAX, FILES_MAX, OPTION_MAX, RETRY_PHONE, SAVE_AS, backLabel, doneOf, filesOf, freshId, fromLibrary, hasBack, labelOf, moveItem, templateProblem, toLibrary, tr, updateFromLibrary, usedBy, walkAnswer, walkFrom,
   type Lang, type LibraryItem, type ReplyRules, type ReplyTemplate, type StepFile, type StepKind, type TemplateStep, type Walk,
 } from '@/lib/leads/template'
 import { ATTACH_ACCEPT, NODE, STEP_TYPES, edgePath, extOf, inPort, isImage, mapPlaced, mapRows, placeMissing, nodeHeight, rowPort, sizeLabel, typeOf } from '@/lib/leads/template-map'
@@ -535,6 +535,18 @@ function StepEditor({ step, steps, canEdit, setStep, setLocalUrls, urlOf, libByI
   }
   const move = (i: number, by: -1 | 1) => { const list = [...files]; const [f] = list.splice(i, 1); list.splice(i + by, 0, f); setFiles(list) }
   const rows = mapRows(step)
+  // A button moved by its grip: dragged (a line shows where it lands, one change on letting go), or ↑ ↓ on the keyboard.
+  const buttonRows = useRef<Array<HTMLDivElement | null>>([])
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const landsAt = (from: number, y: number) => (step.buttons ?? []).filter((_, j) => {
+    const r = j === from ? null : buttonRows.current[j]?.getBoundingClientRect()
+    return r ? r.top + r.height / 2 < y : false
+  }).length
+  const moveButton = (from: number, to: number) => {
+    const list = step.buttons ?? []
+    const next = moveItem(list, from, to)
+    if (next !== list) set({ buttons: next })
+  }
   return (
     <div className={s.ed} onClick={e => e.stopPropagation()}>
       <div className={s.cardTop}>
@@ -577,7 +589,24 @@ function StepEditor({ step, steps, canEdit, setStep, setLocalUrls, urlOf, libByI
         refEn={text} refZh={textZh} onFocus={k => { lastBox.current = k === 'en' ? 'text' : 'textZh' }}
         onChange={(en, zh) => set({ text: en, textZh: zh })} />
       {rows.map(r => (
-        <div key={String(r.slot)} className={s.edRow}>
+        <div key={String(r.slot)} className={s.edRow} ref={el => { if (typeof r.slot === 'number') buttonRows.current[r.slot] = el }}
+          data-dragging={drag?.from === r.slot || undefined} data-drop={drag && drag.to === r.slot && drag.to !== drag.from ? (drag.to < drag.from ? 'before' : 'after') : undefined}>
+          {r.edit && canEdit && rows.length > 1 ? (
+            <button type="button" className={s.grip} title="Drag to reorder" aria-label={`Move button ${Number(r.slot) + 1}`}
+              onMouseDown={e => e.stopPropagation()}
+              onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ from: Number(r.slot), to: Number(r.slot) }) }}
+              onPointerMove={e => { if (!drag) return; const to = landsAt(drag.from, e.clientY); if (to !== drag.to) setDrag({ ...drag, to }) }}
+              onPointerUp={e => { if (!drag) return; setDrag(null); moveButton(drag.from, landsAt(drag.from, e.clientY)) }}
+              onPointerCancel={() => setDrag(null)}
+              onKeyDown={e => {
+                if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+                e.preventDefault(); e.stopPropagation()
+                const to = Number(r.slot) + (e.key === 'ArrowUp' ? -1 : 1)
+                if (to < 0 || to >= rows.length) return
+                moveButton(Number(r.slot), to)
+                buttonRows.current[to]?.querySelector('button')?.focus()
+              }}><LeadIcon name="grip-vertical" size={14} /></button>
+          ) : null}
           {r.edit ? (() => {
             const b = (step.buttons ?? [])[Number(r.slot)]
             const put = (o: Partial<typeof b>) => set({ buttons: (step.buttons ?? []).map((x, j) => (j === r.slot ? { ...x, ...o } : x)) })
