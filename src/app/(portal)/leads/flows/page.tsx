@@ -29,9 +29,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   // The reader answers description and endMsg only once the migration is applied.
   const ready = rules.ok
   const templates: ReplyTemplate[] = flows.data.map(f => {
-    const extra = f as unknown as { description?: string; endMsg?: string }
+    const extra = f as unknown as { description?: string; endMsg?: string; endMsgZh?: string }
     return {
-      id: f.id, name: f.name, description: extra.description ?? '', endMsg: extra.endMsg ?? '', steps: f.steps as unknown as TemplateStep[],
+      id: f.id, name: f.name, description: extra.description ?? '', endMsg: extra.endMsg ?? '', endMsgZh: extra.endMsgZh ?? '', steps: f.steps as unknown as TemplateStep[],
       brandId: f.brandId, triggerKind: f.triggerKind, triggerValue: f.triggerValue, active: f.active, updatedAt: f.updatedAt,
     }
   })

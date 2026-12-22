@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { useRouter } from 'next/navigation'
 import { flash } from '@/components/hrv/toast'
 import { LeadIcon } from '@/components/layout/lead-icons'
-import { leadMediaLinks, removeTemplate, saveLibraryItem, saveTemplate } from '@/lib/leads/actions'
+import { leadMediaLinks, removeTemplate, renameTemplate, saveLibraryItem, saveTemplate } from '@/lib/leads/actions'
 import { infoEntries, type LeadInfo } from '@/lib/leads/info'
 import { createClient } from '@/lib/supabase/client'
 import { wrapMark } from '@/lib/leads/rich'
@@ -72,6 +72,7 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
   const [railOpen, setRailOpen] = useState(false)
   const [ctx, setCtx] = useState<{ id: string; x: number; y: number } | null>(null)
   const [tplCtx, setTplCtx] = useState<{ t: ReplyTemplate; x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [localUrls, setLocalUrls] = useState<Record<string, string>>({})
 
@@ -136,6 +137,24 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
       if (!r.ok) { setError(r.reason); return }
       setList(l => l.filter(x => x.id !== t.id))
       if (draft.id === t.id) { setDirty(false); const next = list.find(x => x.id !== t.id) ?? null; const d = next ? draftOf(next) : blank(); setDraft(d); setSel(d.steps[0]?.id ?? null) }
+      router.refresh()
+    })
+  }
+  /** A name typed over in the list: saved at once, alone — the open template's other changes keep waiting for Save. */
+  const rename = (id: string, typed: string) => {
+    setRenaming(null)
+    const name = typed.trim()
+    const was = id === draft.id ? draft.name : list.find(x => x.id === id)?.name
+    if (!name || name === was || busy) return
+    if (id.startsWith('new-')) { change(d => ({ ...d, name })); return }
+    setError('')
+    start(async () => {
+      const r = await renameTemplate(id, name)
+      if (!r.ok) { setError(r.reason); return }
+      const named = (d: Draft) => (d.id === id ? { ...d, name } : d)
+      setList(l => l.map(x => (x.id === id ? { ...x, name } : x)))
+      setDraft(named); setPast(p => p.map(named)); setFuture(f => f.map(named))
+      flash(`Renamed to “${name}”`)
       router.refresh()
     })
   }
@@ -225,9 +244,10 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
           {list.map(t => (
             <div key={t.id} className={s.item} role="button" tabIndex={0} aria-current={t.id === draft.id}
               onClick={() => { if (t.id !== draft.id) open(t) }} onKeyDown={e => { if (e.key === 'Enter' && t.id !== draft.id) open(t) }}
-              onContextMenu={e => { if (!canEdit) return; e.preventDefault(); setTplCtx({ t, x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 170) }) }}>
+              onContextMenu={e => { if (!canEdit) return; e.preventDefault(); setTplCtx({ t, x: Math.min(e.clientX, window.innerWidth - 210), y: Math.min(e.clientY, window.innerHeight - 205) }) }}>
               <div className={s.itemTop}>
-                <span className={s.itemName}>{t.id === draft.id ? draft.name : t.name}</span>
+                {renaming === t.id ? <RenameBox name={t.id === draft.id ? draft.name : t.name} onDone={v => rename(t.id, v)} onCancel={() => setRenaming(null)} />
+                  : <span className={s.itemName} title={canEdit ? 'Double-click to rename' : undefined} onDoubleClick={() => { if (canEdit && ready) setRenaming(t.id) }}>{t.id === draft.id ? draft.name : t.name}</span>}
                 <span className={s.itemCount}>{(t.id === draft.id ? draft.steps : t.steps).length} steps</span>
               </div>
               <span className={s.itemUsed}>{usedBy(t.id, rules, brandName, adName)}</span>
@@ -235,7 +255,11 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
           ))}
           {isNew ? (
             <div className={s.item} aria-current>
-              <div className={s.itemTop}><span className={s.itemName}>{draft.name}</span><span className={s.itemCount}>{draft.steps.length} steps</span></div>
+              <div className={s.itemTop}>
+                {renaming === draft.id ? <RenameBox name={draft.name} onDone={v => rename(draft.id, v)} onCancel={() => setRenaming(null)} />
+                  : <span className={s.itemName} title={canEdit ? 'Double-click to rename' : undefined} onDoubleClick={() => { if (canEdit) setRenaming(draft.id) }}>{draft.name}</span>}
+                <span className={s.itemCount}>{draft.steps.length} steps</span>
+              </div>
               <span className={s.itemUsed}>Not saved yet</span>
             </div>
           ) : null}
@@ -289,7 +313,8 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
         <>
           <div className={s.ctxCatch} onClick={() => setTplCtx(null)} onContextMenu={e => { e.preventDefault(); setTplCtx(null) }} aria-hidden="true" />
           <div className={s.ctx} role="menu" style={{ left: tplCtx.x, top: tplCtx.y }}>
-            <button type="button" role="menuitem" className={s.ctxItem} onClick={() => { const t = tplCtx.t; setTplCtx(null); if (t.id !== draft.id) open(t); setSettingsOpen(true) }}><LeadIcon name="pencil" size={14} />Description and closing</button>
+            <button type="button" role="menuitem" className={s.ctxItem} disabled={!ready} onClick={() => { const t = tplCtx.t; setTplCtx(null); setRenaming(t.id) }}><LeadIcon name="pencil" size={14} />Rename</button>
+            <button type="button" role="menuitem" className={s.ctxItem} onClick={() => { const t = tplCtx.t; setTplCtx(null); if (t.id !== draft.id) open(t); setSettingsOpen(true) }}><LeadIcon name="file-text" size={14} />Description and closing</button>
             <button type="button" role="menuitem" className={s.ctxItem} onClick={() => { const t = tplCtx.t; setTplCtx(null); copyTpl(t) }}><LeadIcon name="copy" size={14} />Duplicate</button>
             <button type="button" role="menuitem" className={s.ctxItem} data-tone="rust" onClick={() => { const t = tplCtx.t; setTplCtx(null); removeTpl(t) }}><LeadIcon name="trash-2" size={14} />Delete</button>
           </div>
@@ -307,6 +332,25 @@ export default function TemplatesView({ templates, rules, ads, brands, library, 
         </div>
       </Modal>
     </div>
+  )
+}
+
+/** A template's name typed over in the list: Enter or a click away keeps it, Escape leaves it as it was. */
+function RenameBox({ name, onDone, onCancel }: { name: string; onDone: (v: string) => void; onCancel: () => void }) {
+  const [v, setV] = useState(name)
+  const over = useRef(false)
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { box.current?.focus(); box.current?.select() }, [])
+  const end = (fn: () => void) => { if (over.current) return; over.current = true; fn() }
+  return (
+    <input ref={box} className={s.itemRename} value={v} maxLength={60} aria-label="Rename template" onChange={e => setV(e.target.value)}
+      onClick={e => e.stopPropagation()} onContextMenu={e => e.stopPropagation()} onBlur={() => end(() => onDone(v))}
+      onKeyDown={e => {
+        e.stopPropagation()
+        if (e.nativeEvent.isComposing) return
+        if (e.key === 'Enter') { e.preventDefault(); end(() => onDone(v)) }
+        if (e.key === 'Escape') end(onCancel)
+      }} />
   )
 }
 
@@ -442,6 +486,14 @@ function StepEditor({ step, steps, canEdit, setStep, setLocalUrls, urlOf, libByI
   const textZh = useRef<HTMLTextAreaElement>(null)
   // Bold, italic and General info go into the box last written in.
   const lastBox = useRef<'text' | 'textZh'>('text')
+  const mark = (m: '*' | '_') => {
+    const key = lastBox.current, el = key === 'textZh' ? textZh.current : text.current
+    const v = step[key] ?? ''
+    const r = wrapMark(v, el?.selectionStart ?? v.length, el?.selectionEnd ?? v.length, m)
+    if (r.text.length > 1000) { onFlash('The message is 1,000 characters at most.'); return }
+    set({ [key]: r.text })
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.start, r.end) })
+  }
   const [uploading, setUploading] = useState(false)
   const [more, setMore] = useState(false)
   const lib = step.lib ? libById.get(step.lib.id) ?? null : null
@@ -515,6 +567,12 @@ function StepEditor({ step, steps, canEdit, setStep, setLocalUrls, urlOf, libByI
           <input type="file" multiple accept={ATTACH_ACCEPT} className={s.hidden} disabled={dis || uploading} onChange={e => { void pick(e.target.files); e.target.value = '' }} />
         </label>
       ) : null}
+      {canEdit ? (
+        <div className={s.tools} role="group" aria-label="Text style">
+          <button type="button" className={s.tool} aria-label="Bold" title="Bold: pick the words first. Messenger shows *words* in bold" onMouseDown={e => e.preventDefault()} onClick={() => mark('*')}><b>B</b></button>
+          <button type="button" className={s.tool} aria-label="Italic" title="Italic: pick the words first. Messenger shows _words_ in italic" onMouseDown={e => e.preventDefault()} onClick={() => mark('_')}><i>I</i></button>
+        </div>
+      ) : null}
       <BiText rows={3} en={step.text ?? ''} zh={step.textZh ?? ''} disabled={dis} label="Message" placeholder="Write the message…" placeholderZh="写下消息…"
         refEn={text} refZh={textZh} onFocus={k => { lastBox.current = k === 'en' ? 'text' : 'textZh' }}
         onChange={(en, zh) => set({ text: en, textZh: zh })} />
@@ -570,13 +628,6 @@ function MoreOptions({ step, steps, canEdit, set, setStep, lib, info, today, tex
   const box = () => (lastBox.current === 'textZh' ? { el: textZh.current, key: 'textZh' as const } : { el: text.current, key: 'text' as const })
   const [infoOpen, setInfoOpen] = useState(false)
   const entries = info ? info.cards.flatMap(c => infoEntries({ ...info, cards: [c] }, c.brandId, today)) : []
-  const mark = (m: '*' | '_') => {
-    const { el, key } = box()
-    const v = step[key] ?? ''
-    const r = wrapMark(v, el?.selectionStart ?? v.length, el?.selectionEnd ?? v.length, m)
-    set({ [key]: r.text.slice(0, 1000) })
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.caret, r.caret) })
-  }
   // The message itself, as written: nothing fills a {code.field} in when a template sends (2026-12-14).
   const insert = (words: string) => {
     const { el, key } = box()
@@ -611,8 +662,6 @@ function MoreOptions({ step, steps, canEdit, set, setStep, lib, info, today, tex
         </div>
       ) : null}
       <div className={s.tools}>
-        <button type="button" className={s.tool} disabled={dis} title="Bold — Messenger shows *words* in bold" onMouseDown={e => e.preventDefault()} onClick={() => mark('*')}><b>B</b></button>
-        <button type="button" className={s.tool} disabled={dis} title="Italic — Messenger shows _words_ in italic" onMouseDown={e => e.preventDefault()} onClick={() => mark('_')}><i>I</i></button>
         <button type="button" className={s.tool} disabled={dis || !info} onClick={() => setInfoOpen(o => !o)}><LeadIcon name="book-open" size={12} />General info</button>
         {infoOpen ? (
           <>

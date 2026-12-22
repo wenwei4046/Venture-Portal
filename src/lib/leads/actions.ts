@@ -27,11 +27,11 @@ import { fillTemplate } from '@/lib/whatsapp/send'
 import { KEEP_LIMIT, metaCdnUrl } from './media-keep'
 import { forwardName, isMediaPlaceholder, readsWithoutSeeing } from './inbox'
 import { insightRange, phoneInsight, type PhoneInsight, type PhonePeriod } from './insight'
-import { loadLeadConfig, loadLeadList, loadPages } from './server'
+import { loadFlows, loadLeadConfig, loadLeadList, loadPages } from './server'
 import type { Audience, AudienceCount, CampaignChannel, OptIn } from './campaign'
 import type { FlowStep, FlowTrigger } from './flow'
 import type { BusinessHours, InfoCard, InfoCat, LeadInfo } from './info'
-import type { LibraryItem, ReplyRules, TemplateStep } from './template'
+import type { LibraryItem, ReplyRules, ReplyTemplate, TemplateStep } from './template'
 import type { LeadContact, LeadThread, Appt, LeadCardFields, Shown } from './types'
 import type { LeadOutlet } from './outlets'
 import type { TeamMember, TeamRole } from './team'
@@ -456,6 +456,19 @@ export async function saveLeave(rows: Array<Pick<StaffLeave, 'id' | 'userId' | '
 export async function saveTemplate(templateId: string | null, data: { name: string; description: string; endMsg: string; endMsgZh: string; steps: TemplateStep[] }) {
   await requireActionOn('/leads/flows', 'leads', 'manage')
   return call<string>('lead_save_template', { p_id: templateId, p_data: data }, 'The template was not saved.')
+}
+
+/**
+ * Reply templates: a template's name alone (2026-12-22). Everything else is what the database holds now, read just
+ * before — never the browser's copy, which may be older than a colleague's save.
+ */
+export async function renameTemplate(templateId: string, name: string): Promise<LeadOutcome<string>> {
+  await requireActionOn('/leads/flows', 'leads', 'manage')
+  const flows = await loadFlows()
+  if (!flows.ok) return { ok: false, reason: flows.reason }
+  const now = flows.data.find(f => f.id === templateId) as unknown as Pick<ReplyTemplate, 'description' | 'endMsg' | 'endMsgZh' | 'steps'> | undefined
+  if (!now) return { ok: false, reason: 'That template is gone.' }
+  return saveTemplate(templateId, { name, description: now.description ?? '', endMsg: now.endMsg ?? '', endMsgZh: now.endMsgZh ?? '', steps: now.steps })
 }
 
 /** Reply templates: a template gone (its conversations keep their messages). */
