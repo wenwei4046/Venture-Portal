@@ -51,13 +51,30 @@ export function richPieces(text: string): RichPiece[] {
   return out.flatMap(withLinks)
 }
 
-/** Bold or italic around the selection (or an empty pair at the cursor); the cursor after the marked words. */
-export function wrapMark(text: string, start: number, end: number, mark: '*' | '_'): { text: string; caret: number } {
+const HAN = /\p{Script=Han}/u
+
+/**
+ * Bold or italic around the selection, or an empty pair at the cursor; words already marked lose their marks
+ * (2026-12-22). Each line gets its own marks, since a mark does not cross lines, and a Chinese character right beside
+ * a mark gets a space between — a mark inside a run of characters is not read as one. Hands back what to select next.
+ */
+export function wrapMark(text: string, start: number, end: number, mark: '*' | '_'): { text: string; start: number; end: number } {
   const a = Math.max(0, Math.min(start, end)), b = Math.min(text.length, Math.max(start, end))
   const picked = text.slice(a, b)
-  // Spaces stay outside the marks — Messenger needs the marks to hug the words.
-  const lead = picked.length - picked.trimStart().length, tail = picked.length - picked.trimEnd().length
   const core = picked.trim()
-  const next = text.slice(0, a) + picked.slice(0, lead) + mark + core + mark + picked.slice(picked.length - tail) + text.slice(b)
-  return { text: next, caret: core ? a + lead + core.length + 2 : a + 1 }
+  if (!core) return { text: text.slice(0, b) + mark + mark + text.slice(b), start: b + 1, end: b + 1 }
+  // Spaces stay outside the marks — Messenger needs the marks to hug the words.
+  let from = a + picked.length - picked.trimStart().length, to = from + core.length
+  // The words picked without the marks around them: take the marks in, when the one before opens a pair.
+  const line = text.slice(text.lastIndexOf('\n', from - 1) + 1, from)
+  if (!core.includes(mark) && line.endsWith(mark) && text[to] === mark && (line.split(mark).length - 1) % 2 === 1) { from--; to++ }
+  const lines = text.slice(from, to).split('\n')
+  const marked = (l: string) => l.length > 2 && l.startsWith(mark) && l.endsWith(mark) && !l.slice(1, -1).includes(mark)
+  const off = lines.every(l => !l.trim() || marked(l.trim()))
+  const words = lines.map(l => {
+    const w = l.trim()
+    return w ? l.replace(w, () => (off ? w.slice(1, -1) : mark + w + mark)) : l
+  }).join('\n')
+  const before = !off && HAN.test(text.slice(0, from).slice(-1)) ? ' ' : '', after = !off && HAN.test(text.slice(to, to + 1)) ? ' ' : ''
+  return { text: text.slice(0, from) + before + words + after + text.slice(to), start: from + before.length, end: from + before.length + words.length }
 }

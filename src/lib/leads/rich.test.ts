@@ -24,8 +24,19 @@ describe('bold and italic words (2026-10-29)', () => {
     expect(richPieces('javascript:alert(1) me@www.a.my')).toEqual([{ text: 'javascript:alert(1) me@www.a.my' }])
   })
   it('wraps the selection, spaces outside, or puts a pair at the cursor', () => {
-    expect(wrapMark('Buy now', 0, 3, '*')).toEqual({ text: '*Buy* now', caret: 5 })
-    expect(wrapMark('Buy now', 3, 7, '_')).toEqual({ text: 'Buy _now_', caret: 9 })
-    expect(wrapMark('Hi ', 3, 3, '*')).toEqual({ text: 'Hi **', caret: 4 })
+    expect(wrapMark('Buy now', 0, 3, '*')).toEqual({ text: '*Buy* now', start: 0, end: 5 })
+    expect(wrapMark('Buy now', 3, 7, '_')).toEqual({ text: 'Buy _now_', start: 4, end: 9 })
+    expect(wrapMark('Hi ', 3, 3, '*')).toEqual({ text: 'Hi **', start: 4, end: 4 })
+    // Again on the same words takes the marks off, picked with them or without.
+    expect(wrapMark('*Buy* now', 0, 5, '*')).toEqual({ text: 'Buy now', start: 0, end: 3 })
+    expect(wrapMark('*Buy* now', 1, 4, '*').text).toBe('Buy now')
+    // Words between two marked ones are not marked themselves.
+    expect(wrapMark('*A* or *B*', 4, 6, '*').text).toBe('*A* *or* *B*')
+    // Line by line, blank lines left alone.
+    expect(wrapMark('One\n\nTwo', 0, 8, '*').text).toBe('*One*\n\n*Two*')
+    // Inside Chinese words, a space keeps the mark readable.
+    const zh = wrapMark('我们专卖床垫、床架', 4, 6, '*').text
+    expect(zh).toBe('我们专卖 *床垫*、床架')
+    expect(richPieces(zh)[1]).toEqual({ text: '床垫', bold: true })
   })
 })
