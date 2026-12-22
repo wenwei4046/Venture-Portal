@@ -116,3 +116,57 @@ export async function invoicePoolShares(supabase: SupabaseClient, invoiceId: str
 
 /** What a knock-off fills with: the advance's rest, or the invoice's, whichever is less. */
 export const knockOffAmount = (left: number, owed: number): number => r2(Math.max(0, Math.min(left, owed)))
+
+/**
+ * Bulk knock-off (2026-12-22 — the user, on Settle 6 invoices: "可以bull settle 吗？" → "可以，帮我加"): the advance
+ * goes to the invoices in the order given, each taking what it still owes, until the advance runs out — the last one
+ * it reaches may take only part. Amounts in the invoices' order; 0 for those it does not reach.
+ */
+export function knockOffPlan(left: number, owed: readonly number[]): number[] {
+  let rest = r2(left)
+  return owed.map((o) => {
+    const take = knockOffAmount(rest, o)
+    rest = r2(rest - take)
+    return take
+  })
+}
+
+/** What an issued invoice still owes: its total less approved credit notes and the receipts standing on it. */
+export async function invoiceOwed(supabase: SupabaseClient, invoiceId: string): Promise<{ no: string | null; status: string; owed: number }> {
+  const [{ data: inv, error }, { data: cns }, { data: pvs }] = await Promise.all([
+    supabase.from('invoices').select('invoice_no, status, total_amount').eq('id', invoiceId).maybeSingle(),
+    supabase.from('credit_notes').select('amount').eq('invoice_id', invoiceId).eq('status', 'approved'),
+    supabase.from('payment_vouchers').select('amount').eq('invoice_id', invoiceId).eq('direction', 'credit').neq('status', 'voided'),
+  ])
+  if (error || !inv) throw new Error(`The invoice could not be read${error ? `: ${error.message}` : ''}`)
+  const sum = (rows: unknown) => ((rows ?? []) as Row[]).reduce((t, x) => t + Number(x.amount ?? 0), 0)
+  const row = inv as Row
+  return {
+    no: (row.invoice_no as string | null) ?? null,
+    status: row.status as string,
+    owed: r2(Math.max(0, Number(row.total_amount ?? 0) - sum(cns) - sum(pvs))),
+  }
+}
+
+/** One knock-off: the invoice's pool(s) read as a receipt on it would credit them, then knock_off_advance. */
+export async function knockOffOne(
+  supabase: SupabaseClient,
+  a: { invoiceId: string; advanceId: string; amount: number; date: string },
+): Promise<{ ok: true; voucherId: string } | { ok: false; reason: string }> {
+  const amount = r2(a.amount)
+  let pools: PoolShare[]
+  try {
+    pools = await invoicePoolShares(supabase, a.invoiceId, amount)
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : 'The invoice’s pool could not be read.' }
+  }
+  const { data, error } = await supabase.rpc('knock_off_advance', {
+    p_invoice_id: a.invoiceId,
+    p_advance_id: a.advanceId,
+    p_amount: amount,
+    p_date: a.date,
+    p_pools: pools,
+  })
+  if (error) return { ok: false, reason: error.message }
+  return { ok: true, voucherId: data as string }
+}

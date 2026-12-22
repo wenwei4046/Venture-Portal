@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { recordingSupabase, type RecordedCall } from '@/test/recording-supabase'
-import { customerAdvances, invoicePoolShares, knockOffAmount } from './customer-advance'
+import { customerAdvances, invoicePoolShares, knockOffAmount, knockOffPlan } from './customer-advance'
 
 // 2026-12-22 — a customer's advances and what each has left once its knock-offs are taken off.
 
@@ -80,5 +80,12 @@ describe('invoicePoolShares — where a knock-off puts the money', () => {
   })
   it('a customer invoice with no department: Venture Pool', async () => {
     expect(await invoicePoolShares(inv('fixed_split'), 'i', 800)).toEqual([{ pool: 'venture_pool', amount: 800 }])
+  })
+})
+
+describe('knockOffPlan — one advance over several invoices', () => {
+  it('in order, each what it owes, until the advance runs out', () => {
+    expect(knockOffPlan(3961.7, [320.9, 302.36, 57.44, 318.44, 1588.32, 701.5])).toEqual([320.9, 302.36, 57.44, 318.44, 1588.32, 701.5])
+    expect(knockOffPlan(1000, [600, 600, 600])).toEqual([600, 400, 0])
   })
 })

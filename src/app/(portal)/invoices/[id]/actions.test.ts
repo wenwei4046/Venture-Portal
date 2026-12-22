@@ -8,7 +8,7 @@ vi.mock('@/lib/auth', () => ({ requireActionOn: mocks.requireActionOn }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidatePath }))
 
-import { knockOffAdvance } from './actions'
+import { advancesForInvoices, knockOffAdvance, knockOffAdvanceMany } from './actions'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,5 +52,70 @@ describe('knockOffAdvance', () => {
     expect(await knockOffAdvance({ invoiceId: 'inv-1', advanceId: 'a', amount: 0, date: '2026-12-22' })).toEqual({ ok: false, reason: 'Enter the amount to knock off.' })
     expect(await knockOffAdvance({ invoiceId: 'inv-1', advanceId: 'a', amount: 1, date: '' })).toEqual({ ok: false, reason: 'Enter the knock-off date.' })
     expect(db.rpcs).toEqual([])
+  })
+})
+
+describe('knockOffAdvanceMany — Settle, paid from an advance', () => {
+  const invs: Record<string, { invoice_no: string; status: string; total_amount: number; billing_mode: string }> = {
+    i1: { invoice_no: 'HV-INV-1', status: 'issued', total_amount: 600, billing_mode: 'hr_attribution' },
+    i2: { invoice_no: 'HV-INV-2', status: 'issued', total_amount: 600, billing_mode: 'marketing_project' },
+    i3: { invoice_no: 'HV-INV-3', status: 'issued', total_amount: 600, billing_mode: 'hr_attribution' },
+  }
+  const idOf = (chain: unknown[]) => JSON.stringify(chain).match(/"(i\d)"/)?.[1] ?? ''
+  const database = (fail?: string) =>
+    recordingSupabase(
+      (c) =>
+        c.table === 'invoices' ? { data: invs[idOf(c.chain)] } : c.table === 'invoice_lines' || c.table === 'credit_notes' || c.table === 'payment_vouchers' ? { data: [] } : {},
+      (fn, args) =>
+        fn === 'customer_advance_left'
+          ? { data: 1000 }
+          : fn === 'knock_off_advance'
+            ? (args as { p_invoice_id: string }).p_invoice_id === fail
+              ? { error: { message: 'The period of Dec 2026 is locked' } }
+              : { data: `ko-${(args as { p_invoice_id: string }).p_invoice_id}` }
+            : {},
+    )
+
+  it('knocks the advance off each in turn until it runs out — the last it reaches in part', async () => {
+    const db = database()
+    mocks.createClient.mockResolvedValue(db.client)
+    const res = await knockOffAdvanceMany({ invoiceIds: ['i1', 'i2', 'i3'], advanceId: 'adv', date: '2026-12-22' })
+    expect(res).toEqual({ ok: true, count: 2, total: 1000, left: 0, partNo: 'HV-INV-2' })
+    const calls = db.rpcs.filter((r) => r.fn === 'knock_off_advance').map((r) => r.args as Record<string, unknown>)
+    expect(calls.map((a) => [a.p_invoice_id, a.p_amount])).toEqual([
+      ['i1', 600],
+      ['i2', 400],
+    ])
+    expect(calls[1].p_pools).toEqual([{ pool: 'dept_pool_marketing', amount: 400 }])
+  })
+
+  it('stops at a refusal and says what was done before it', async () => {
+    const db = database('i2')
+    mocks.createClient.mockResolvedValue(db.client)
+    expect(await knockOffAdvanceMany({ invoiceIds: ['i1', 'i2', 'i3'], advanceId: 'adv', date: '2026-12-22' })).toEqual({
+      ok: false,
+      reason: 'HV-INV-2: The period of Dec 2026 is locked 1 invoice was knocked off before it (RM 600.00).',
+    })
+  })
+})
+
+describe('advancesForInvoices', () => {
+  it('none when the invoices are billed to more than one customer', async () => {
+    const db = recordingSupabase((c) =>
+      c.table === 'invoices'
+        ? {
+            data: [
+              { billable_to_type: 'subsidiary', company_id: 'c1', billable_to_freetext_name: null, status: 'issued' },
+              { billable_to_type: 'subsidiary', company_id: 'c2', billable_to_freetext_name: null, status: 'issued' },
+            ],
+          }
+        : {},
+    )
+    mocks.createClient.mockResolvedValue(db.client)
+    expect(await advancesForInvoices(['a', 'b'])).toEqual([])
+  })
+  it('none for a reader who may not knock off', async () => {
+    mocks.requireActionOn.mockRejectedValueOnce(new Error('no'))
+    expect(await advancesForInvoices(['a'])).toEqual([])
   })
 })
