@@ -209,3 +209,17 @@
 .stDot[data-st='paused'] { background: rgb(var(--lv-amber-dot)); }
 .stDot[data-st='deleted'] { background: rgb(var(--lv-fg-4)); }
 .stDot[data-st='none'] { background: transparent; }
+
+/* Follow-up (2026-12-23): a brand a row — switch and name | its days | results and Save. */
+.fuHead { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px 12px; align-items: flex-start; }
+.fuNote { padding-left: 24px; font-size: 12px; line-height: 1.5; color: rgb(var(--lv-fg-3)); }
+.fuBrand { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 16px; align-items: start; padding: 10px 20px; border-top: 1px solid rgb(var(--lv-line-2)); }
+.fuName { display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.fuBrandName { font-family: var(--lv-font-title); font-size: 15px; }
+.fuSteps { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.fuStep { max-width: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgb(var(--lv-fg-2)); }
+.fuTpl { min-width: 0; width: 260px; }
+.fuFiles { white-space: nowrap; font-size: 12px; color: rgb(var(--lv-fg-3)); }
+.fuAdd { cursor: pointer; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: rgb(var(--lv-accent)); }
+.fuError { font-size: 12px; color: rgb(var(--lv-accent)); }
+.fuSide { display: flex; align-items: center; gap: 12px; min-height: 32px; }

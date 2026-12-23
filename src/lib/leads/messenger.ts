@@ -20,6 +20,11 @@ export interface Outgoing {
    * HUMAN_AGENT tag, so an automatic send keeps to the 24-hour window whatever Human Agent's approval (2026-11-14).
    */
   automatic?: boolean
+  /**
+   * A follow-up (mig 20261223040000): the database picked it inside Meta's window — 24 hours, or up to 7 days from the
+   * first message after an ad — so it goes as a plain message, no tag; Meta has the last word.
+   */
+  followUp?: boolean
   /** Meta's id of the message this reply answers (mig 20261027220000); Meta quotes it above the reply. */
   replyToMid?: string | null
   /** A template's photo or file (mig 20261102120000): its object in `lead-media` and its type. */
@@ -59,7 +64,7 @@ export function messageOf(body: string, buttons?: string[] | null): { text: stri
 /** Send one message; answers Meta's id or why not — never throws. */
 export async function deliver(o: Outgoing, systemToken: string | undefined, now: Date = new Date(), fetchImpl: typeof fetch = fetch): Promise<Delivered> {
   if (!o.pageId) return { error: NO_PAGE }
-  const window = messengerWindow(o.lastInAt, now, !o.automatic && HUMAN_AGENT_APPROVED)
+  const window = o.followUp ? 'open' : messengerWindow(o.lastInAt, now, !o.automatic && HUMAN_AGENT_APPROVED)
   if (window === 'shut') return { error: WINDOW_SHUT }
   if (!systemToken) return { error: NOT_CONNECTED }
   const token = await pageToken(o.pageId, systemToken, fetchImpl)
@@ -105,11 +110,11 @@ export function attachmentKind(mime: string): 'image' | 'video' | 'audio' | 'fil
 
 /** Send one photo or file (2026-10-27, mig 20261027140000); Meta's id or why not — never throws. */
 export async function deliverFile(
-  o: Pick<Outgoing, 'pageId' | 'psid' | 'lastInAt' | 'automatic'>, file: Blob, filename: string, mime: string,
+  o: Pick<Outgoing, 'pageId' | 'psid' | 'lastInAt' | 'automatic' | 'followUp'>, file: Blob, filename: string, mime: string,
   systemToken: string | undefined, now: Date = new Date(), fetchImpl: typeof fetch = fetch,
 ): Promise<Delivered> {
   if (!o.pageId) return { error: NO_PAGE }
-  const window = messengerWindow(o.lastInAt, now, !o.automatic && HUMAN_AGENT_APPROVED)
+  const window = o.followUp ? 'open' : messengerWindow(o.lastInAt, now, !o.automatic && HUMAN_AGENT_APPROVED)
   if (window === 'shut') return { error: WINDOW_SHUT }
   if (!systemToken) return { error: NOT_CONNECTED }
   if (file.size > FILE_LIMIT) return { error: TOO_BIG }

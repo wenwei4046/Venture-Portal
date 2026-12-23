@@ -4,5 +4,4 @@
  * an answer of ours — New, Attention and the first reply skip `auto`; the form template is still the template the reply
  * colours count from (reply-groups.ts › replyAnchor).
  */
-/** …or a day 3 / day 5 follow-up template (2026-12-22, mig 20261222080000): "Auto · Day 3". */
-export const autoWord = (m: { kind?: string; followDay?: number }) => (m.followDay ? `Auto · Day ${m.followDay}` : m.kind === "template" ? "Auto · form template" : "Auto-reply");
+export const autoWord = (m: { kind?: string }) => (m.kind === "template" ? "Auto · form template" : "Auto-reply");

@@ -14,6 +14,7 @@ export const AUDIT_MODULES: Readonly<Record<string, { module: string; href: stri
   lead_flows: { module: 'Reply template', href: '/leads/flows' },
   lead_reply_rules: { module: 'Reply rules', href: '/leads/rules' },
   lead_reply_pages: { module: 'Reply rules', href: '/leads/rules' },
+  lead_follow_up: { module: 'Reply rules', href: '/leads/rules' },
   lead_step_library: { module: 'Step library', href: '/leads/library' },
   lead_personas: { module: 'AI Agent', href: '/leads/ai' },
   lead_ai_answers: { module: 'AI Agent', href: '/leads/ai' },

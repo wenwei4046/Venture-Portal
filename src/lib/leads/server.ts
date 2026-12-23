@@ -7,6 +7,7 @@ import type { Campaign, ConsentRow } from './campaign'
 import type { InsightMore } from './insight'
 import type { LeadFlow } from './flow'
 import type { BusinessHours, LeadInfo } from './info'
+import type { FollowUpSetting } from './follow-up'
 import type { LibraryItem, ReplyRules } from './template'
 import type { AgentMore, Correction, DataFile } from './agent'
 import type { DataFolder } from './data-center'
@@ -114,6 +115,11 @@ export function loadHours(): Promise<Read<BusinessHours>> {
 /** Reply rules: by ad, and by page and channel (mig 20261023100010). */
 export function loadReplyRules(): Promise<Read<ReplyRules>> {
   return rpc<ReplyRules>('lead_reply_rules', undefined, 'The reply rules')
+}
+
+/** Reply rules › Follow-up: each brand's days and templates (mig 20261223040000). */
+export function loadFollowUp(): Promise<Read<FollowUpSetting[]>> {
+  return rpc<FollowUpSetting[]>('lead_follow_up_settings', undefined, 'The follow-up')
 }
 
 /** The Step library, with where each item is used. */

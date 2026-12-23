@@ -88,8 +88,6 @@ const CRM_WRITES = [
   "crm_save_form_template", "crm_save_form_template_in",
   // Settings › Cold lead templates › Categories (mig 20261211120000), CRM · Manage: the list, and one template's ticks.
   "crm_save_template_groups", "crm_save_template_groups_in", "crm_set_template_groups",
-  // Settings › Cold lead templates › Follow up by itself (mig 20261222080000), CRM · Manage: the day 3 and day 5 templates.
-  "crm_save_follow_up", "crm_save_follow_up_in",
 ] as const;
 export type CrmWrite = (typeof CRM_WRITES)[number];
 
@@ -207,7 +205,6 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
   "crm_save_settings_in", "crm_save_appt_types_in", "crm_save_showroom_full_in", "crm_save_form_in", "crm_save_template_in",
   "crm_save_form_template", "crm_save_form_template_in",
   "crm_save_template_groups", "crm_save_template_groups_in", "crm_set_template_groups",
-  "crm_save_follow_up", "crm_save_follow_up_in",
 ]);
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",
@@ -246,7 +243,7 @@ export async function fetchCrmData(opts: { journey?: boolean } = {}): Promise<{ 
         .select("id, channel, account_id, external_id, name, phone, ad_source_id, ad_headline, ad_source_url, ad_media, status, lost_reason, lost_note, previous_status, assigned_to, team_id, last_customer_at, unread, created_at, property_type, unit_size, unit_location, requirement, budget, won_amount, details_at, assigned_at, assigned_by, held_reason", withCount ? { count: "exact" } : undefined)
         .order("created_at").order("id").range(from, to), "crm contacts"),
       fetchAllRowsParallel<CrmDataRows["messages"][number]>((from, to, withCount) => db.from("crm_messages")
-        .select("id, contact_id, direction, kind, body, media_id, media_path, media_url, media_mime, auto, sent_by, sent_at, status, error, reply_to, my_reaction, their_reaction, media_name, card, follow_day", withCount ? { count: "exact" } : undefined)
+        .select("id, contact_id, direction, kind, body, media_id, media_path, media_url, media_mime, auto, sent_by, sent_at, status, error, reply_to, my_reaction, their_reaction, media_name, card", withCount ? { count: "exact" } : undefined)
         .order("sent_at").order("id").range(from, to), "crm messages"),
       read<CrmDataRows["visits"]>(db.from("crm_appointments").select("id, contact_id, showroom, start_at, minutes, state, outcome, reminded_at, kind, meeting_link, place, remarks, type_id, answers, key_out_path, key_out_at, key_out_by, key_back_path, key_back_at, key_back_by, won_quote_path, won_quote_name, won_slip_path, won_slip_name")),
       read<CrmDataRows["rooms"]>(db.from("crm_showrooms").select("id, name, active, sort_order, address, slots, cap, weekly, blocks")),
