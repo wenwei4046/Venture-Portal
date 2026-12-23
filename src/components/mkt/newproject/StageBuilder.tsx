@@ -2,8 +2,9 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { longDay } from '@/lib/marketing/board'
+import { ASSIGN_ID, levelText, NEXT_ID, PIC_ID } from '@/lib/marketing/flow'
 import {
-  isPicLevel, MAX_APPROVALS, NEXT_LEVEL, MAX_PIC_TEXT, MAX_STAGES, moveStage, newStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, slaFor, stageDates, stageProblems,
+  asksPic as stageAsksPic, isPicLevel, MAX_APPROVALS, NEXT_LEVEL, MAX_PIC_TEXT, MAX_STAGES, moveStage, newStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, slaFor, stageDates, stageProblems,
   type DraftStage, type FormField,
 } from '@/lib/marketing/tasks'
 import { Select } from '@/components/hrv/select'
@@ -12,6 +13,7 @@ import FieldsEditor from '../builder/FieldsEditor'
 import { personBg, type BuilderPerson } from '../builder/people'
 import StageList, { Fact } from '../builder/StageList'
 import b from '../builder/builder.module.css'
+import PlanLevels from '../plan/PlanLevels'
 import QuickCanvas from './QuickCanvas'
 
 export type { BuilderPerson }
@@ -76,7 +78,9 @@ export default function StageBuilder({
     if (!two) return `${one} (PIC)`
     return `${one} ${a === PIC_BOTH ? 'and' : 'or'} ${pics.name2.trim()} (PIC)`
   }
-  const apprText = (x: DraftStage) => x.appr.map(a => (isPicLevel(a) ? (a === PIC_BOTH && two ? '🔗 Both PICs' : '🔗 PIC') : a === NEXT_LEVEL ? '⏭ Next stage’s person' : `${name(a)}`)).join(' → ')
+  // A template's stage: its levels of one or more people, any one or everyone (2026-12-24).
+  const levelName = (id: string) => (id === PIC_ID ? '🔗 PIC' : id === NEXT_ID ? '⏭ Next stage’s person' : id === ASSIGN_ID ? '⚠ Pick who approves' : `${name(id)}`)
+  const apprText = (x: DraftStage) => x.levels ? x.levels.map(l => (l.picAll && two && l.ids.length === 1 ? '🔗 Both PICs' : levelText(l, levelName))).join(' → ') : x.appr.map(a => (isPicLevel(a) ? (a === PIC_BOTH && two ? '🔗 Both PICs' : '🔗 PIC') : a === NEXT_LEVEL ? '⏭ Next stage’s person' : `${name(a)}`)).join(' → ')
   const upd = (patch: Partial<DraftStage>) => onChange(stages.map((x, i) => (i === at ? { ...x, ...patch } : x)))
   // The first day the stage picked can be due: one working day.
   const minDue = stageDates(start, [...stages.slice(0, at).map(x => x.sla), 1])[at]?.dueOn ?? start
@@ -99,7 +103,10 @@ export default function StageBuilder({
   }
   // Another level: the next manager not on it yet — else the PIC, when they are not.
   const nextLevel = st ? approvers.find(a => !st.appr.includes(a.id))?.id ?? (st.appr.some(isPicLevel) ? undefined : PIC_LEVEL) : undefined
-  const asksPic = !!st && st.appr.some(isPicLevel)
+  const asksPic = !!st && stageAsksPic(st)
+  const approved = !!st && (st.levels ? st.levels.length > 0 : st.appr.length > 0)
+  // Its shortlist first.
+  const offered = st?.cands?.length ? [...people].sort((x, y) => Number(st.cands?.includes(y.id)) - Number(st.cands?.includes(x.id))) : people
 
   const { open, far } = (st && steps[st.key]) || { open: 0, far: 0 }
   const goStep = (to: number) => {
@@ -159,7 +166,7 @@ export default function StageBuilder({
               <>
                 <div className={b.wbFacts}>
                   <Fact missing={!x.who}>{x.who ? name(x.who) : '⚠ Pick a person'}</Fact>
-                  {x.appr.length ? <Fact k="Approval:">{apprText(x)}</Fact> : null}
+                  {(x.levels ?? x.appr).length ? <Fact k="Approval:" missing={x.levels?.some(l => l.ids.includes(ASSIGN_ID))}>{apprText(x)}</Fact> : null}
                 </div>
                 <div className={b.wbFacts}>
                   {dates[i]?.dueOn ? <Fact k="Due">{longDay(dates[i].dueOn)}</Fact> : null}
@@ -219,7 +226,7 @@ export default function StageBuilder({
                     </button>
                     {dd === 'who' ? (
                       <div className={b.wbMenu} onClick={e => e.stopPropagation()}>
-                        {people.map(p => (
+                        {offered.map(p => (
                           <button key={p.id} type="button" className={`${b.wbOpt}${st.who === p.id ? ` ${b.wbOptOn}` : ''}`} onClick={() => pickWho(p.id)}>
                             <span className={b.wbTick}>{st.who === p.id ? '✓' : ''}</span>
                             <span className={b.wbAv} style={{ background: personBg(p) }}>{p.first.charAt(0).toUpperCase()}</span>
@@ -239,7 +246,10 @@ export default function StageBuilder({
                 <>
                 <div className={b.field} style={{ gap: 8 }}>
                   <span className={b.wbQ}>Approval</span>
-                  {(st.appr.length ? st.appr : [null]).map((a, li) => {
+                  {st.levels ? (
+                    <PlanLevels levels={st.levels} editable approvers={approvers} hasNext={at < stages.length - 1} nextName={name(stages[at + 1]?.who ?? null) ?? 'Not picked yet'}
+                      nameOf={id => name(id) ?? '—'} pic={two ? `${pics.name.trim()} and ${pics.name2.trim()}` : pics.name.trim()} two={two} onChange={levels => upd({ levels })} />
+                  ) : (st.appr.length ? st.appr : [null]).map((a, li) => {
                     const key = `appr${li}`
                     const picA = a !== null && isPicLevel(a) ? a : null
                     const pic = picA !== null
@@ -332,10 +342,10 @@ export default function StageBuilder({
                       </div>
                     )
                   })}
-                  {st.appr.length > 0 && st.appr.length < MAX_APPROVALS && nextLevel ? (
+                  {!st.levels && st.appr.length > 0 && st.appr.length < MAX_APPROVALS && nextLevel ? (
                     <button type="button" className={b.wbAddLevel} onClick={() => upd({ appr: [...st.appr, nextLevel] })}>+ Add another approval level</button>
                   ) : null}
-                  {st.appr.length ? (
+                  {approved ? (
                     <label className={b.field}>
                       <span className={b.wbLevelN}>Changes requested, task will move to</span>
                       <Select plain className={b.pickBox} value={st.back ?? ''} onChange={e => upd({ back: e.target.value === '' ? null : Number(e.target.value) })}>
@@ -355,7 +365,7 @@ export default function StageBuilder({
                   </label>
                 ) : null}
                 </>
-              ) : line(2, 'Approval', st.appr.length ? apprText(st) : 'No approval')}
+              ) : line(2, 'Approval', approved ? apprText(st) : 'No approval')}
 
               {open === 3 ? (
                 <div className={b.field}>
@@ -371,7 +381,7 @@ export default function StageBuilder({
               {open === 4 ? (
                 <div className={b.field}>
                   <span className={b.wbQ}>What does this stage fill in?</span>
-                  <FieldsEditor form={st.form} onChange={form => upd({ form })} presetRows={false} stageName={st.name} lists={lists} hasPic={hasPic}
+                  <FieldsEditor form={st.form} onChange={form => upd({ form })} presetRows={!!st.sid} stageName={st.name} lists={lists} hasPic={hasPic}
                     onTyped={f => { typed.current = f }} />
                 </div>
               ) : line(4, 'Fills in', st.form.map(f => f.label).join(', '))}

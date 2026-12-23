@@ -1082,13 +1082,13 @@ One delivery = the WHOLE of one company's record (`src/lib/erp-sync/commission.t
 | Cap | 50,000 order rows a delivery |
 | Cadence | whenever a month closes, a mark or an invoice changes — sent whole when the ERP's digest moved |
 
-`ingest_erp_commission` (mig `20261224100000`, service role only) replaces the company's whole record. It is money, so
+`ingest_erp_commission` (mig `20261224110000`, service role only) replaces the company's whole record. It is money, so
 nothing is skipped: one row it cannot read refuses the delivery (422, with the reason), and so does a delivery with no
 closed month where some are held. Older than the one held → 200 `stale`. 401 · 500 · 503 as Sales Attending. Every
 delivery is logged in `erp_sync_events` (`doc_no = 'commission'`).
 
 ### 14.3 What the ERP side does
 
-Ready to apply, not applied yet (2026-12-24): `houzs-erp-side/04_scm_vp_commission.sql` (the body, digest, state and
+In Houzs-ERP as its PR #6793 (migration `20261224T0500_scm_vp_commission.sql`; 2026-12-24), from `houzs-erp-side/04_scm_vp_commission.sql` (the body, digest, state and
 change marks) and `04_venture-portal-commission.ts.txt` (the sender, with where its three calls go) — the shape of §11.4.
-Until it runs, the page says *Houzs has not sent its commission record yet*.
+Until its first delivery, the page says *Houzs has not sent its commission record yet*.

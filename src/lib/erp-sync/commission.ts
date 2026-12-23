@@ -4,7 +4,7 @@
  * What Houzs Century really paid Houzs Venture on each sales order: every month its Finance has closed ("by SO date"),
  * the marks they put on an order (don't count, next month …) and the invoices the money went out on. A delivery is the
  * WHOLE of one company's record. It is money, so nothing is skipped: one row that cannot be read refuses the delivery
- * with its reason. `ingest_erp_commission` (mig 20261224100000) owns every write.
+ * with its reason. `ingest_erp_commission` (mig 20261224110000) owns every write.
  */
 
 import { isRow, type Row } from './contract'

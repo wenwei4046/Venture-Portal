@@ -14,6 +14,7 @@ const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 import NewProject from './NewProject'
+import { templatePicksFromRow } from '@/lib/marketing/template-pick'
 
 const subs = [
   { id: 'sub-car', code: 'CAR', name: 'Carres', dot: 'x', emoji: '🛋️', client: false, pic: 'Kelvin' },
@@ -668,5 +669,45 @@ describe('a stage’s settings, one at a time (2026-12-20)', () => {
     expect(actions.createMktTask.mock.calls[0][0].stages[0].form).toEqual([
       { label: 'Canva template link', type: 'Text' }, { label: 'Draft notes', type: 'Text', req: false }, { label: 'Size', type: 'Select', opts: ['A4'] },
     ])
+  })
+})
+
+// 2026-12-24 — a quick task starts from a published workflow (mig 20261224100000).
+describe('New Project from a workflow template', () => {
+  const stage = (sid: string, name: string, appr: unknown[] = []) => ({ sid, name, dept: '', who: { mode: 'assign', cands: ['u-ali'] }, sla: 1, appr, back: null, picText: '' })
+  const templates = templatePicksFromRow([
+    { id: 'w1', category: 'Video', name: 'Standard', emoji: '🎬', version: 3, canvas: { sections: [] },
+      stages: ['Scripting', 'Storyboard', 'Shoot', 'Edit', 'Sound', 'Final check', 'Post'].map((n, i) => stage(`s${i}`, n, i === 0 ? [{ ids: ['u-ali', 'u-mei'], rule: 'all' }] : [])) },
+  ])
+  const people = [{ id: 'u-ali', first: 'Ali', hint: '', group: 'VIDEOGRAPHER' }, { id: 'u-mei', first: 'Mei', hint: '', group: 'MARKETING MANAGER' }]
+  const draw = () => render(<NewProject today="2026-12-24" me={null} subs={subs} people={people} approvers={people} holidays={[]} firstSub={null} products={null} templates={templates} />)
+
+  it('lays out its seven stages and creates the task at that version, “everyone approves” kept', async () => {
+    actions.createMktTask.mockResolvedValue({ ok: true, id: 't', track: 'TSK-1', open: 'TSK-1' })
+    draw()
+    pick('Workflow', 'w1')
+    expect(screen.getByText('Ali & Mei')).toBeTruthy()
+    expect(screen.getAllByText('Storyboard').length).toBeGreaterThan(0)
+    fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Sofa video' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Create task/ })) })
+    const sent = actions.createMktTask.mock.calls[0][0]
+    expect(sent.template).toEqual({ id: 'w1', version: 3 })
+    expect(sent.stages).toHaveLength(7)
+    expect(sent.stages[0].appr).toEqual([{ ids: ['u-ali', 'u-mei'], rule: 'all' }])
+  })
+
+  it('asks before replacing stages that were changed', () => {
+    draw()
+    fireEvent.change(screen.getByDisplayValue('First draft'), { target: { value: 'My own' } })
+    pick('Workflow', 'w1')
+    expect(screen.queryByText('Storyboard')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(chosen('Workflow')).toBe('')
+    pick('Workflow', 'w1')
+    fireEvent.click(screen.getByRole('button', { name: 'Replace the stages' }))
+    expect(screen.getAllByText('Storyboard').length).toBeGreaterThan(0)
+    // Untouched since: back to none at once.
+    pick('Workflow', '')
+    expect(screen.queryByText('Storyboard')).toBeNull()
   })
 })

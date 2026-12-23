@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261224100000 — what Houzs Century really paid on each sales order (2026-12-24).
+// Local PostgreSQL regression for 20261224110000 — what Houzs Century really paid on each sales order (2026-12-24).
 // The migration runs VERBATIM (twice) over stand-ins for what it calls. Under test: a delivery replaces the company's
 // whole record and no other's; an older one changes nothing; one that cannot be read, or that lists no closed month
 // where some are held, is refused and changes nothing; and who may read and write. No live I/O.
@@ -27,7 +27,7 @@ await db.exec(`
   CREATE FUNCTION may_read(text) RETURNS boolean LANGUAGE sql STABLE AS 'SELECT may FROM viewer';
   CREATE FUNCTION erp_sync_sub_department() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT '${FAIR}'::uuid $$;
 `)
-const sql = await readFile(new URL('../../supabase/migrations/20261224100000_erp_event_commission.sql', import.meta.url), 'utf8')
+const sql = await readFile(new URL('../../supabase/migrations/20261224110000_erp_event_commission.sql', import.meta.url), 'utf8')
 await db.exec(sql)
 await db.exec(sql)
 check(await one('SELECT count(*)::int FROM audited'), 5, 'every table has its audit line')
