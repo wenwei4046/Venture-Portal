@@ -7,6 +7,8 @@ import { num } from '@/components/finv/form-words'
 import fm from '@/components/finv/form.module.css'
 import { Select } from '@/components/hrv/select'
 import { hubSettleInvoices } from '../invoice-actions'
+import { advancesForInvoices, knockOffAdvanceMany } from '@/app/(portal)/invoices/[id]/actions'
+import { knockOffPlan, type CustomerAdvance } from '@/lib/customer-advance'
 import type { HubInvoice } from '../_lib/invoice-model'
 
 // Settle (2026-10-14, the Finance revamp v2 — D10, the prototype's `settle`
@@ -16,8 +18,15 @@ import type { HubInvoice } from '../_lib/invoice-model'
 // (settleInvoicesConsolidated, its every rule). Ours, kept from Service
 // Billing's settle: one invoice may be settled for PART of what it owes — the
 // amount received starts at the whole balance; less leaves it open.
+// Paid from an advance (2026-12-22 — "可以bull settle 吗？" → "可以，帮我加"): when the payer has an advance with money
+// left, *Paid from* offers it. Then no receipt is made and no bank moves — the advance is knocked off each invoice in
+// turn (knockOffAdvanceMany), each taking what it owes until the advance runs out.
 
-const f2 = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const f2 = (n: number) =>
+  n.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
 const rm = (n: number) => `RM ${f2(n)}`
 const r2 = (n: number) => Math.round(n * 100) / 100
 
@@ -48,6 +57,16 @@ export default function SettleDialog({
   const [amount, setAmount] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [advances, setAdvances] = useState<CustomerAdvance[]>([])
+  const [advanceId, setAdvanceId] = useState('')
+  const advance = advances.find((a) => a.id === advanceId) ?? null
+  const plan = advance
+    ? knockOffPlan(
+        advance.left,
+        invoices.map((i) => i.remaining),
+      )
+    : []
+  const used = r2(plan.reduce((t, x) => t + x, 0))
 
   // Each time it opens: the primary bank, today, the whole balance.
   const ids = asked.map((i) => i.id).join(',')
@@ -58,6 +77,18 @@ export default function SettleDialog({
     setDate(today)
     setAmount(asked.length === 1 ? balance.toFixed(2) : '')
     setError(null)
+    setAdvances([])
+    setAdvanceId('')
+    let live = true
+    advancesForInvoices(asked.map((i) => i.id)).then(
+      (list) => {
+        if (live) setAdvances(list)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids])
 
@@ -66,7 +97,9 @@ export default function SettleDialog({
   }
 
   let problem: string | null = null
-  if (!bankId) problem = 'Pick the bank it came into.'
+  if (advance) {
+    if (!date) problem = 'Pick the knock-off date.'
+  } else if (!bankId) problem = 'Pick the bank it came into.'
   else if (!date) problem = 'Pick the day it was received.'
   else if (single) {
     const got = num(amount)
@@ -78,6 +111,29 @@ export default function SettleDialog({
     if (problem || busy) return
     setBusy(true)
     setError(null)
+    if (advance) {
+      try {
+        const res = await knockOffAdvanceMany({
+          invoiceIds: invoices.map((i) => i.id),
+          advanceId: advance.id,
+          date,
+        })
+        if (!res.ok) {
+          setError(res.reason)
+          return
+        }
+        onSettled(
+          `${res.count} ${res.count === 1 ? 'invoice' : 'invoices'} paid from advance ${advance.no ?? ''} · ${rm(res.total)}` +
+            (res.partNo ? ` (${res.partNo} in part)` : '') +
+            ` · ${rm(res.left)} of the advance left`,
+        )
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'The knock-off could not be written.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     try {
       const res = await hubSettleInvoices({
         invoiceIds: invoices.map((i) => i.id),
@@ -107,7 +163,7 @@ export default function SettleDialog({
       open={open}
       onClose={close}
       title={`Settle ${invoices.length} ${invoices.length === 1 ? 'invoice' : 'invoices'}`}
-      sub={invoices[0] ? `${invoices[0].party.name} · one receipt` : undefined}
+      sub={invoices[0] ? `${invoices[0].party.name} · ${advance ? 'from advance' : 'one receipt'}` : undefined}
       locked={busy}
     >
       <DialogForm
@@ -118,16 +174,16 @@ export default function SettleDialog({
               Cancel
             </DialogButton>
             <DialogButton kind="primary" type="submit" off={!!problem} disabled={busy}>
-              {busy ? 'Settling…' : 'Settle & create receipt'}
+              {busy ? 'Settling…' : advance ? 'Knock off advance' : 'Settle & create receipt'}
             </DialogButton>
           </>
         }
       >
         <div className={fm.summary}>
-          {invoices.map((i) => (
+          {invoices.map((i, k) => (
             <div key={i.id} className={fm.summaryRow}>
               <span className={fm.summaryLabel}>{i.no ?? 'Draft'}</span>
-              <span className={fm.summaryValue}>{f2(i.remaining)}</span>
+              <span className={fm.summaryValue}>{advance && plan[k] < i.remaining - 0.005 ? `${f2(plan[k])} of ${f2(i.remaining)}` : f2(i.remaining)}</span>
             </div>
           ))}
           <div className={fm.summaryTotal}>
@@ -135,23 +191,45 @@ export default function SettleDialog({
             <span className={fm.summaryTotalValue}>{rm(total)}</span>
           </div>
         </div>
-        <Field label="Into bank" htmlFor="settle-bank">
-          <Select id="settle-bank" round={12} className={fm.select} value={bankId} onChange={(e) => setBankId(e.target.value)}>
-            {banks.length === 0 ? <option value="">No active bank account</option> : null}
-            {banks.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.label}
-              </option>
-            ))}
-          </Select>
+        {advances.length > 0 ? (
+          <Field label="Paid from" htmlFor="settle-from">
+            <Select id="settle-from" round={12} className={fm.select} value={advanceId} onChange={(e) => setAdvanceId(e.target.value)}>
+              <option value="">Money received into a bank</option>
+              {advances.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {`Advance ${a.no ?? ''} · ${rm(a.left)} left`}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        {advance ? null : (
+          <Field label="Into bank" htmlFor="settle-bank">
+            <Select id="settle-bank" round={12} className={fm.select} value={bankId} onChange={(e) => setBankId(e.target.value)}>
+              {banks.length === 0 ? <option value="">No active bank account</option> : null}
+              {banks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field label={advance ? 'Knock-off date' : 'Received date'}>
+          <DateField value={date} onChange={setDate} today={today} label={advance ? 'Knock-off date' : 'Received date'} />
         </Field>
-        <Field label="Received date">
-          <DateField value={date} onChange={setDate} today={today} label="Received date" />
-        </Field>
-        {single ? (
+        {single && !advance ? (
           <Field label="Amount received RM" htmlFor="settle-amount">
             <Input id="settle-amount" mono align="right" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
           </Field>
+        ) : null}
+        {advance && !error ? (
+          <Hint>
+            {used >= total - 0.005
+              ? `All ${invoices.length === 1 ? 'of it is' : `${invoices.length} are`} paid from the advance; ${rm(r2(advance.left - used))} of it stays for the next invoice.`
+              : `The advance pays ${rm(used)} and is used up; ${rm(r2(total - used))} is still to receive.`}{' '}
+            No receipt, no bank, no journal entry — each invoice’s pool takes its share from the advance’s.
+          </Hint>
         ) : null}
         {error ? (
           <Hint danger>{error}</Hint>

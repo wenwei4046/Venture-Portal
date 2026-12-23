@@ -6,8 +6,9 @@ import { toHubInvoice, type InvoiceContext, type InvoiceRowIn } from '../_lib/in
 // sheet): one receipt for one payer's invoices, at what each still owes. One
 // invoice may be settled for part of it (Service Billing's part payment, kept).
 
-const mocks = vi.hoisted(() => ({ settle: vi.fn() }))
+const mocks = vi.hoisted(() => ({ settle: vi.fn(), advances: vi.fn(), knockMany: vi.fn() }))
 vi.mock('../invoice-actions', () => ({ hubSettleInvoices: mocks.settle }))
+vi.mock('@/app/(portal)/invoices/[id]/actions', () => ({ advancesForInvoices: mocks.advances, knockOffAdvanceMany: mocks.knockMany }))
 
 import SettleDialog from './SettleDialog'
 
@@ -61,6 +62,7 @@ function draw(invoices = [A, B]) {
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.settle.mockResolvedValue({ ok: true, value: { voucherNo: 'HV-OR-202610-0031', settledCount: 2, total: 4000, isPartial: false } })
+  mocks.advances.mockResolvedValue([])
 })
 
 describe('settling', () => {
@@ -118,5 +120,55 @@ describe('settling', () => {
     rerender(<SettleDialog invoices={[A]} banks={BANKS} today="2026-10-14" onClose={vi.fn()} onSettled={onSettled} />)
     await flush()
     expect(screen.getAllByLabelText('Into bank').at(-1)).toHaveValue('b1')
+  })
+})
+
+// 2026-12-22 — "可以bull settle 吗？" → "可以，帮我加": the payer's advance may pay them, with no receipt and no bank.
+describe('paid from an advance', () => {
+  const ADV = { id: 'adv', no: 'HV-OR-202612-0967', date: '2026-12-16', payer: 'HOUZS Century', companyId: 'co-hc', amount: 3000, used: 0, left: 3000, pool: 'venture_pool' }
+
+  it('with no advance, there is no Paid from', async () => {
+    mocks.advances.mockResolvedValue([])
+    draw()
+    await flush()
+    expect(within(dialog()).queryByLabelText('Paid from')).toBeNull()
+    expect(mocks.advances).toHaveBeenCalledWith(['a', 'b'])
+  })
+
+  beforeEach(() => mocks.advances.mockResolvedValue([ADV]))
+  it('the advance smaller than the invoices: the first paid in full, the next in part, the rest still to receive', async () => {
+    mocks.knockMany.mockResolvedValue({ ok: true, count: 2, total: 3000, left: 0, partNo: 'HV-INV-202610-0009' })
+    const { onSettled } = draw()
+    await flush()
+    fireEvent.change(within(dialog()).getByLabelText('Paid from'), { target: { value: 'adv' } })
+    expect(within(dialog()).queryByLabelText('Into bank')).toBeNull()
+    expect(dialog()).toHaveTextContent('HOUZS Century (HC) · from advance')
+    expect(dialog()).toHaveTextContent('HV-INV-202610-00091,000.00 of 2,000.00')
+    expect(dialog()).toHaveTextContent('The advance pays RM 3,000.00 and is used up; RM 1,000.00 is still to receive.')
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Knock off advance' }))
+    await flush()
+    expect(mocks.settle).not.toHaveBeenCalled()
+    expect(mocks.knockMany).toHaveBeenCalledWith({ invoiceIds: ['a', 'b'], advanceId: 'adv', date: '2026-10-14' })
+    expect(onSettled).toHaveBeenCalledWith(
+      '2 invoices paid from advance HV-OR-202612-0967 · RM 3,000.00 (HV-INV-202610-0009 in part) · RM 0.00 of the advance left',
+    )
+  })
+
+  it('the advance bigger: all paid, the rest of it stays', async () => {
+    mocks.advances.mockResolvedValue([{ ...ADV, amount: 5000, left: 5000 }])
+    draw()
+    await flush()
+    fireEvent.change(within(dialog()).getByLabelText('Paid from'), { target: { value: 'adv' } })
+    expect(dialog()).toHaveTextContent('All 2 are paid from the advance; RM 1,000.00 of it stays for the next invoice.')
+  })
+
+  it('a refusal is said in words', async () => {
+    mocks.knockMany.mockResolvedValue({ ok: false, reason: 'HV-INV-202610-0009: The period of Oct 2026 is locked 1 invoice was knocked off before it (RM 2,000.00).' })
+    draw()
+    await flush()
+    fireEvent.change(within(dialog()).getByLabelText('Paid from'), { target: { value: 'adv' } })
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Knock off advance' }))
+    await flush()
+    expect(within(dialog()).getByRole('alert')).toHaveTextContent('The period of Oct 2026 is locked')
   })
 })
