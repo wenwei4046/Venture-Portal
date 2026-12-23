@@ -153,11 +153,28 @@ describe('loadTally', () => {
   })
 
   it('has nothing to tally with no month or no scheme', async () => {
-    const nothing = { report: { from: null, months: [], apartBills: 0, noPctBills: 0 }, commission: {} }
+    const nothing = { report: { from: null, months: [], apartBills: 0, noPctBills: 0 }, commission: {}, houzs: null }
     const { client, rpcCalls } = facts()
     expect(await loadTally(client, SUB, [], '2026-09-01')).toEqual(nothing)
     expect(await loadTally(client, { id: 'sub-fair', schemeId: null }, PERIODS, '2026-09-01')).toEqual(nothing)
     expect(rpcCalls).toEqual([])
+  })
+
+  it('reads what Houzs paid only for the sales-order view, and lays it beside the bills', async () => {
+    const { client, rpcCalls } = facts()
+    expect((await loadTally(client, SUB, PERIODS, '2026-09-01')).houzs).toBeNull()
+    expect(rpcCalls.some(c => c.fn === 'revenue_houzs_commission')).toBe(false)
+
+    const answers = (data: unknown) => ({
+      ...client,
+      rpc: (fn: string, args: never) => (fn === 'revenue_houzs_commission' ? Promise.resolve({ data, error: null }) : client.rpc(fn, args)),
+    }) as unknown as SupabaseClient
+    const paid = { snapshotAt: null, months: ['2026-09-01'], orders: [{ orderNo: 'HC-SO-1', month: '2026-09-01', paidSen: 100 }], marks: [], invoices: [] }
+    const { houzs } = await loadTally(answers(paid), SUB, PERIODS, '2026-09-01', true)
+    expect(houzs?.rows.find(r => r.orderNo === 'HC-SO-1')).toMatchObject({ state: 'extra', paid: 1 })
+    expect(houzs?.rows.some(r => r.bill !== null)).toBe(true)
+    // Nothing sent yet: the page says so.
+    expect((await loadTally(answers(null), SUB, PERIODS, '2026-09-01', true)).houzs).toBeNull()
   })
 })
 

@@ -58,3 +58,8 @@
   background: rgb(var(--hv-panel));
   font-weight: 500;
 }
+
+/* By sales order: the statuses to filter by, the why under a status, the rest of a long list. */
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.note { font-size: 11px; color: rgb(var(--hv-brown)); margin-top: 4px; overflow-wrap: anywhere; }
+.more { display: flex; justify-content: center; margin-top: 12px; }
