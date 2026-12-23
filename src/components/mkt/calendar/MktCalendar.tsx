@@ -5,22 +5,27 @@ import { useRouter } from 'next/navigation'
 import { addDays, mondayOf, MONTH_SHORT, WEEKDAYS, type MktSub } from '@/lib/marketing/board'
 import {
   ALL_LAYERS, LAYERS, addMonths, listDays, monthCells, monthLabel, monthOf, passes, weekCells, weekLabel,
-  type CalEvent, type CalKind, type CalView, type MonthCell,
+  type CalEvent, type CalKind, type MonthCell,
 } from '@/lib/marketing/calendar'
 import { dayCards, weekNo, type TaskPath } from '@/lib/marketing/calendar-cards'
+import { boardWeeks, isPlanView, planMonth, weeksOf, workOf, type AnyView } from '@/lib/marketing/plan-weeks'
 import { Card } from './CalendarCard'
 import FilterPanel, { type Filters } from './FilterPanel'
 import FoldList from './FoldList'
 import Sea from './Sea'
 import Seg from './Seg'
 import TaskPeek, { type PeekAt } from './TaskPeek'
+import WeekBoard from './WeekBoard'
+import WeekTodo from './WeekTodo'
+import Workload from './Workload'
 import { HUE, Sign, SubLogo } from './signs'
 import s from './glass.module.css'
 
 // The Calendar in InHub's look and motion (the user, 2026-12-23: its calendar and its motion, "一模一样"), on the portal's own
 // dates: glass cards on moving water, a day's shoots in one box, Month / Week / List on a sliding switch, a Filter that
 // grows from its button. Pointing at a card lights the task's other dates and opens its code and whole path; pressing it
-// opens the task. Months outside what the page read are read again (`?d=`).
+// opens the task. To-do, Board and Workload (2026-12-24, InHub's other three views — plan-weeks.ts) stand beside it on the
+// same dates and the same Filter. Months outside what the page read are read again (`?d=`).
 
 export interface MktCalendarProps {
   events: CalEvent[]
@@ -32,33 +37,46 @@ export interface MktCalendarProps {
   /** One person's dates, from the search: their id and first name. */
   who: { id: string; name: string } | null
   people: Record<string, string>
-  view: CalView
+  /** Each stage's working days, by its date's id. */
+  days: Record<string, number>
+  view: AnyView
   day: string
   window: { from: string; to: string }
 }
 
 const NONE: Filters = { layers: ALL_LAYERS, subs: [], who: null, hideDone: false }
+const SHOWS = [{ key: 'todo', label: 'To-do' }, { key: 'board', label: 'Board' }, { key: 'calendar', label: 'Calendar' }, { key: 'workload', label: 'Workload' }] as const
 const VIEWS = [{ key: 'month', label: 'Month' }, { key: 'week', label: 'Week' }, { key: 'list', label: 'List' }] as const
 
 export default function MktCalendar(p: MktCalendarProps) {
   const router = useRouter()
-  const [view, setView] = useState<CalView>(p.view)
+  const [view, setView] = useState<AnyView>(p.view)
   const [cursor, setCursor] = useState(p.day)
   const [f, setF] = useState<Filters>({ ...NONE, who: p.who?.id ?? null })
   const set = (part: Partial<Filters>) => setF(x => ({ ...x, ...part }))
 
   // A month the page did not read: read again around it.
+  const plan = isPlanView(view) ? view : null
+  const month = plan ? planMonth(cursor, p.today) : monthOf(cursor)
+  // The weeks views end on the Sunday after the month, the Board on its neighbours' weeks.
+  const span = useMemo(() => {
+    if (!plan) return { from: month, to: addDays(addMonths(month, 1), -1) }
+    const w = plan === 'board' ? boardWeeks(month).map(r => r.week) : weeksOf(month)
+    return { from: w[0].monday, to: w[w.length - 1].sunday }
+  }, [plan, month])
+  const unread = plan ? span.from < p.window.from || span.to > p.window.to : cursor < p.window.from || cursor > p.window.to
   useEffect(() => {
-    if (cursor < p.window.from || cursor > p.window.to) router.push(`/marketing/calendar?d=${cursor}&view=${view}${p.who ? `&who=${p.who.id}` : ''}`, { scroll: false })
-  }, [cursor, view, p.window.from, p.window.to, p.who, router])
+    if (unread) router.push(`/marketing/calendar?d=${cursor}&view=${view}${p.who ? `&who=${p.who.id}` : ''}`, { scroll: false })
+  }, [unread, cursor, view, p.who, router])
 
-  const month = monthOf(cursor)
   const shown = useMemo(() => p.events.filter(e => passes(e, f) && !(f.hideDone && e.tone === 'done')), [p.events, f])
   const counts = useMemo(() => {
-    const all = p.events.filter(e => e.day.slice(0, 7) === month.slice(0, 7) && passes(e, { ...f, layers: ALL_LAYERS }) && !(f.hideDone && e.tone === 'done'))
+    const all = p.events.filter(e => e.day >= span.from && e.day <= span.to && passes(e, { ...f, layers: ALL_LAYERS }) && !(f.hideDone && e.tone === 'done'))
     return Object.fromEntries(LAYERS.map(l => [l.key, all.filter(e => e.kind === l.key).length])) as Record<CalKind, number>
-  }, [p.events, f, month])
-  const step = (dir: number) => setCursor(c => (view === 'week' ? addDays(c, dir * 7) : addMonths(monthOf(c), dir)))
+  }, [p.events, f, span])
+  // The days each week takes: the work done counts, and so does a layer switched off.
+  const work = useMemo(() => (plan ? workOf(p.events.filter(e => passes(e, { ...f, layers: ALL_LAYERS })), p.days) : []), [plan, p.events, p.days, f])
+  const step = (dir: number) => setCursor(c => (view === 'week' ? addDays(c, dir * 7) : addMonths(plan ? planMonth(c, p.today) : monthOf(c), dir)))
   const nameOf = (id: string) => p.people[id] ?? '—'
 
   const tokens: { key: string; label: string; drop: () => void }[] = [
@@ -69,7 +87,7 @@ export default function MktCalendar(p: MktCalendarProps) {
   ]
 
   const { root, at, fast, keep, letGo, on } = usePeek(p.events)
-  const seen = useMemo(() => p.subs.filter(x => p.events.some(e => e.sub?.id === x.id && e.day.slice(0, 7) === month.slice(0, 7))), [p.subs, p.events, month])
+  const seen = useMemo(() => p.subs.filter(x => p.events.some(e => e.sub?.id === x.id && e.day >= span.from && e.day <= span.to)), [p.subs, p.events, span])
 
   return (
     <div className={s.page} ref={root} {...on}>
@@ -80,8 +98,9 @@ export default function MktCalendar(p: MktCalendarProps) {
           <button type="button" className={s.round} onClick={() => step(1)} aria-label="Next"><Sign of="right" /></button>
           <button type="button" className={s.btn} onClick={() => setCursor(p.today)}>Today</button>
         </div>
-        <Seg label="View" items={VIEWS} value={view} onPick={setView} />
+        <Seg label="Show" items={SHOWS} value={plan ?? 'calendar'} onPick={k => setView(k === 'calendar' ? 'month' : k)} />
         <div className={s.tools}>
+          {plan ? null : <Seg label="View" items={VIEWS} value={view as (typeof VIEWS)[number]['key']} onPick={setView} />}
           <FilterPanel f={f} set={set} me={p.me} subs={p.subs} counts={counts} on={tokens.length} onClear={() => setF(NONE)} />
         </div>
       </div>
@@ -97,13 +116,16 @@ export default function MktCalendar(p: MktCalendarProps) {
         </div>
       ) : null}
 
-      {view === 'list' ? <Agenda key={month} month={month} events={shown} today={p.today} /> : (
+      {plan === 'todo' ? <WeekTodo month={month} today={p.today} events={shown} days={p.days} work={work} nameOf={nameOf} />
+        : plan === 'board' ? <WeekBoard month={month} today={p.today} events={shown} days={p.days} />
+        : plan === 'workload' ? <Workload month={month} work={work} nameOf={nameOf} />
+        : view === 'list' ? <Agenda key={month} month={month} events={shown} today={p.today} /> : (
         <div className={s.scroll}>
           <Grid key={view === 'week' ? mondayOf(cursor) : month} cells={view === 'week' ? weekCells(cursor, shown, p.today) : monthCells(month, shown, p.today)} tall={view === 'week'} />
         </div>
       )}
 
-      <div className={s.legend}>
+      {plan === 'workload' ? null : <div className={s.legend}>
         {seen.map(x => <span key={x.id}><SubLogo sub={x} />{x.name}</span>)}
         <span><i className={`${s.box} ${HUE.stage}`} />Stage due</span>
         <span><i className={`${s.box} ${HUE.post}`} />Post</span>
@@ -112,7 +134,7 @@ export default function MktCalendar(p: MktCalendarProps) {
         <span><i className={`${s.box} ${HUE.ads}`} />Ads & reports</span>
         <span><span className={`${s.ptick} ${s.ptickOn}`}><Sign of="check" /></span>Done</span>
         <span><i className={`${s.box} ${s.boxDash}`} />Not started yet</span>
-      </div>
+      </div>}
       <TaskPeek at={at} fast={fast} paths={p.paths} nameOf={nameOf} onEnter={keep} onLeave={letGo} />
     </div>
   )

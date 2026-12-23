@@ -33,7 +33,7 @@
 }
 .mid { display: flex; align-items: center; gap: 8px; flex: 1 1 0; }
 .bar h2 { margin: 0; min-width: 112px; text-align: center; white-space: nowrap; font-family: inherit; font-size: 1.45em; line-height: 1.25; font-weight: 700; letter-spacing: -.018em; color: inherit; }
-.tools { flex: 1 1 0; display: flex; justify-content: flex-end; }
+.tools { flex: 1 1 0; display: flex; justify-content: flex-end; gap: 8px; }
 .round, .btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none; border: 0; background: rgb(var(--g) / .075); color: inherit; cursor: pointer;
   transition: transform .6s var(--mk-gl-bouncy), background-color .2s ease-out;

@@ -1,6 +1,7 @@
 import { trailTime } from './task'
 import { ruleFromRow, type RecurRule } from './recur'
 import { newMinutesFromDraft, type NewMinutes } from './task-minutes'
+import { refFromRow, templatePartOf, type TemplateRef } from './template-pick'
 import { formFromRow, MAX_PIC_TEXT, stageKey, stagesPayload, TASK_TYPES, type DraftStage, type TaskType } from './tasks'
 
 // New Project kept as a draft while it is typed (mig 20261025211000 — 2026-10-25, the user: "New Project 一有输入就会自动进
@@ -27,6 +28,8 @@ export interface NewForm {
   minutes: NewMinutes
   rule: RecurRule
   stages: DraftStage[]
+  /** The workflow template its stages were laid out by (2026-12-24); null = none. */
+  template: TemplateRef | null
   /** Who is told once it is done (2026-12-20): staff ids. */
   notify: string[]
   /** The project it is opened from (④-4c), none for none. */
@@ -101,6 +104,7 @@ function stagesOf(v: unknown): DraftStage[] | null {
     form: formFromRow(s.form),
     back: Number.isInteger(s.back) && (s.back as number) >= 0 ? (s.back as number) : null,
     picText: str(s.picText).slice(0, MAX_PIC_TEXT),
+    ...templatePartOf(s),
   }))
   // Where changes go back to is always an earlier stage.
   return out.map((s, i) => (s.back != null && s.back >= i ? { ...s, back: null } : s))
@@ -129,6 +133,7 @@ export function formFromDraft(data: unknown, blank: NewForm): NewForm {
     minutes: isObj(data.minutes) ? newMinutesFromDraft(data.minutes) : blank.minutes,
     rule: ruleFromRow(data.rule) ?? blank.rule,
     stages: stagesOf(data.stages) ?? blank.stages,
+    template: refFromRow(data.template),
     notify: Array.isArray(data.notify) ? data.notify.filter((x): x is string => typeof x === 'string').slice(0, 20) : blank.notify,
     source: src,
   }

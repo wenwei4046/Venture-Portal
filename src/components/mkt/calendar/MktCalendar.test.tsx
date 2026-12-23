@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boardFromRow } from '@/lib/marketing/board'
 import { calendarEvents, readWindow } from '@/lib/marketing/calendar'
 import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
+import { stageDays, type AnyView } from '@/lib/marketing/plan-weeks'
 import MktCalendar from './MktCalendar'
 
 const push = vi.fn()
@@ -26,9 +27,9 @@ const board = boardFromRow({
 })
 const events = calendarEvents(board)
 
-const draw = (who: { id: string; name: string } | null = null) => render(
+const draw = (who: { id: string; name: string } | null = null, view: AnyView = 'month') => render(
   <MktCalendar events={events} paths={taskPaths(board, events.map(projectOf))} subs={board.subs} today={board.today} me="mei" who={who}
-    people={{ mei: 'Mei', ali: 'Ali' }} view="month" day="2026-12-16" window={readWindow('2026-12-16')} />,
+    people={{ mei: 'Mei', ali: 'Ali' }} days={stageDays(board)} view={view} day="2026-12-16" window={readWindow('2026-12-16')} />,
 )
 const cards = () => screen.queryAllByRole('link').map(a => a.getAttribute('aria-label'))
 
@@ -97,5 +98,35 @@ describe('the Calendar in InHub’s look', () => {
     expect(screen.getByRole('heading', { level: 3, name: /Dec/ }).textContent).toBe('Tue 15 Dec')
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
     expect(push).toHaveBeenCalledWith('/marketing/calendar?d=2026-07-01&view=list&who=ali', { scroll: false })
+  })
+
+  it('To-do, Board and Workload stand beside the calendar on the same dates and Filter', () => {
+    draw()
+    fireEvent.click(screen.getByRole('radio', { name: 'To-do' }))
+    const now = screen.getByRole('region', { name: 'W2, 14 to 20 Dec' })
+    expect(within(now).getByText('This week')).toBeTruthy()
+    expect(within(now).getAllByRole('link')).toHaveLength(2)
+    expect(screen.queryByRole('radio', { name: 'Month' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Board' }))
+    expect(screen.getByRole('columnheader', { name: 'Editing' })).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Approval' })).toBeTruthy()
+    expect(screen.getByText('This month · Dec 2026')).toBeTruthy()
+    expect(cards()).toHaveLength(4)
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Workload' }))
+    expect(screen.getByRole('rowheader', { name: 'Mei' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: 'By stage' }))
+    expect(screen.getByRole('rowheader', { name: 'Shooting' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Calendar' }))
+    expect(screen.getByRole('radio', { name: 'Month' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('weeks past what was read are read again', () => {
+    draw(null, 'board')
+    expect(push).not.toHaveBeenCalled()
+    for (let i = 0; i < 8; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(push).toHaveBeenLastCalledWith('/marketing/calendar?d=2027-08-01&view=board', { scroll: false })
   })
 })

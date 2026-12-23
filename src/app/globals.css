@@ -8084,6 +8084,9 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-gl-stage: 112 212 229; --mk-gl-stage-d: 8 112 138; --mk-gl-post: 246 146 190; --mk-gl-post-d: 186 40 106;
   --mk-gl-shoot: 243 158 132; --mk-gl-shoot-d: 166 62 34; --mk-gl-meet: 247 211 104; --mk-gl-meet-d: 138 102 0;
   --mk-gl-ads: 188 168 230; --mk-gl-ads-d: 98 70 146;
+  /* The kinds of work on Workload (InHub's STAGE_COLOR), a week's bar, the week it is now. */
+  --mk-gl-k-pre: 227 179 33; --mk-gl-k-shoot: 186 78 51; --mk-gl-k-edit: 107 138 30; --mk-gl-k-design: 123 94 167; --mk-gl-k-approve: 62 110 160;
+  --mk-gl-k-post: 46 139 116; --mk-gl-k-other: 128 142 139; --mk-gl-load: 52 168 83; --mk-gl-warm: linear-gradient(180deg, rgb(255 232 140 / .58), rgb(255 238 170 / .4));
   --mk-gl-smooth: linear(0, .044, .143, .262, .382, .493, .591, .674, .742, .798, .843, .879, .907, .929, .946, .959, .969, .976, .982, .987, .99, .992, .994, .996, .997, .998, 1);
   --mk-gl-snappy: linear(0, .04, .136, .256, .383, .503, .611, .704, .78, .842, .89, .926, .953, .973, .986, .995, 1.001, 1.004, 1.006, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
   --mk-gl-bouncy: linear(0, .054, .18, .338, .5, .647, .772, .87, .942, .992, 1.023, 1.04, 1.046, 1.045, 1.04, 1.033, 1.025, 1.018, 1.012, 1.007, 1.004, 1.001, .999, .998, .998, .998, 1);

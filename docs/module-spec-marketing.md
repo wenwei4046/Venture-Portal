@@ -482,7 +482,7 @@ The user: InHub's calendar, motion and pet (its settings, its food), "一模一�
 |---|---|---|
 | 1 | The Calendar in InHub's look and motion on the portal's dates | Built 2026-12-23, no migration |
 | 1B | Drag a card to another day, undo, *+* on a day, dust over later weeks | Needs a write that moves a stage's day, and answers 68–69 |
-| 2 | A Quick Task starts from a published workflow (its 7–10 stages, approvals, people); InHub's To-do, Board and Workload | |
+| 2 | A Quick Task starts from a published workflow (its 7–10 stages, approvals, people); InHub's To-do, Board and Workload | Built 2026-12-24, mig `20261224100000` |
 | 3 | The pet: InHub's 3D buddies replace My Space's pet entirely (answer 70) — food earned by finished stages, its settings (buddy, colours, background, speed) per person | Needs a migration |
 | 4 | The Content Tracker's contents linked to their task's code; the posted dashboard; each post's figures from Meta | Needs the pages' insights permission checked |
 | 5 | The ads figures (Ads report, Lead View) in InHub's tables | The readers exist |

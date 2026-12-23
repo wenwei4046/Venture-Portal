@@ -5,7 +5,7 @@
 
 import { approverNow, longDay, runsStages, waitsNow, type MktBoard, type MktGroup, type MktPerson } from './board'
 import { blockOf, type NoteBlock } from './blocks'
-import { flowDates, PIC_ID } from './flow'
+import { ASSIGN_ID, flowDates, PIC_ID, type ApprLevel } from './flow'
 import { groupOf, isManagerTitle, type MktTone } from './groups'
 
 export const FIELD_TYPES = ['Text', 'Number', 'Select', 'Multi-select', 'Date', 'Person', 'File', 'Checkbox', 'Table', 'Note'] as const
@@ -143,6 +143,17 @@ export interface DraftStage {
   back: number | null
   /** What the PIC reads of it on the link, when they approve it (②a-5 — a template's *What does PIC see on the link?*). */
   picText: string
+  /** A stage laid out by a workflow template (template-pick.ts, 2026-12-24): its key, which the canvas's columns name… */
+  sid?: string
+  /** …its approval as the template has it — each level one or more people, any one of them or everyone; `appr` unused… */
+  levels?: DraftLevel[]
+  /** …and its shortlist: offered first. */
+  cands?: string[]
+}
+
+/** An approval level of one or more people; `picAll`: both PICs. */
+export interface DraftLevel extends ApprLevel {
+  picAll?: boolean
 }
 
 export const MAX_STAGES = 20
@@ -158,8 +169,10 @@ export const PIC_BOTH = 'pic:all'
 export const isPicLevel = (a: string) => a === PIC_LEVEL || a === PIC_BOTH
 /** ⏭ Whoever does the stage after it approves (2026-11-14 — the user: "有的时候是 next step 的人"); never the last stage's. */
 export const NEXT_LEVEL = 'next'
+/** Whether the PIC approves a stage on the link. */
+export const asksPic = (s: Pick<DraftStage, 'appr' | 'levels'>) => (s.levels ? s.levels.some(l => l.ids.includes(PIC_ID)) : s.appr.some(isPicLevel))
 /** How many of the stages the PIC approves — the builder's foot, "PIC approves 2×". */
-export const picStages = (stages: readonly Pick<DraftStage, 'appr'>[]) => stages.filter(s => s.appr.some(isPicLevel)).length
+export const picStages = (stages: readonly Pick<DraftStage, 'appr' | 'levels'>[]) => stages.filter(asksPic).length
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 
@@ -335,6 +348,11 @@ export function removeStage<T extends Placed>(stages: readonly T[], at: number):
   })
 }
 
+/** A template's stage's levels as they are sent: ⏭ nobody after the last stage; a level left with nobody goes. */
+const levelsOf = (s: DraftStage, last: boolean): DraftLevel[] => (s.levels ?? [])
+  .map(l => ({ ...l, ids: last ? l.ids.filter(id => id !== NEXT_LEVEL) : l.ids }))
+  .filter(l => l.ids.length > 0)
+
 /** What stops the task from being created — the form's footer and hint say it. */
 export function stageProblems(stages: readonly DraftStage[]): string[] {
   const out: string[] = []
@@ -346,12 +364,22 @@ export function stageProblems(stages: readonly DraftStage[]): string[] {
     return s.form.every(f => f.label.trim()) && new Set(named).size === named.length
   })
   if (!fieldsOk) out.push('Each field needs its own name')
+  stages.forEach((s, i) => {
+    const ids = levelsOf(s, i === stages.length - 1).flatMap(l => l.ids)
+    if (ids.includes(ASSIGN_ID)) out.push(`Stage ${i + 1} (${s.name.trim() || 'untitled'}): pick who approves it`)
+    const named = ids.filter(id => id !== ASSIGN_ID)
+    if (new Set(named).size !== named.length) out.push(`Stage ${i + 1} (${s.name.trim() || 'untitled'}): somebody approves on two levels`)
+  })
   if (stages.some(s => s.form.some(f => isChoiceType(f.type) && !f.list && !f.opts?.length))) out.push('A choice has no options')
   return out
 }
 
-/** A quick task's field's settings, only those set (mig 20261220160000). */
+/** A quick task's field's settings, only those set (mig 20261220160000) — and what a template's field carries: its id,
+ * its section, its preset rows, its line of the page (mig 20261224100000). */
 const fieldSettings = (f: FormField): Partial<FormField> => ({
+  ...(f.id ? { id: f.id, ...(f.section ? { section: f.section } : {}), ...(f.sectionTitle ? { sectionTitle: f.sectionTitle } : {}) } : {}),
+  ...(f.type === 'Table' && f.rows?.length ? { rows: f.rows } : {}),
+  ...(f.type === 'Note' && f.block ? { block: f.block } : {}),
   ...(typeof f.req === 'boolean' && f.type !== 'Note' ? { req: f.req } : {}),
   ...(typeof f.pic === 'boolean' ? { pic: f.pic } : {}),
   ...(f.type === 'Date' && f.cal ? { cal: f.cal } : {}),
@@ -360,17 +388,22 @@ const fieldSettings = (f: FormField): Partial<FormField> => ({
 
 /** The stages as mkt_task_create takes them — what the PIC reads only on a stage they approve. */
 export function stagesPayload(stages: readonly DraftStage[]): Record<string, unknown>[] {
+  const sids = new Set(stages.flatMap(s => (s.sid ? [s.sid] : [])))
+  // A column whose stage was taken out is the field's own stage's.
+  const colsOf = (f: FormField) => (f.cols ?? []).map(({ stage, ...c }) => (stage && sids.has(stage) ? { ...c, stage } : c))
   return stages.map((s, i) => {
-    const picText = s.appr.some(isPicLevel) ? s.picText.trim().slice(0, MAX_PIC_TEXT) : ''
+    const picText = asksPic(s) ? s.picText.trim().slice(0, MAX_PIC_TEXT) : ''
     return {
       name: s.name.trim(),
       dept: s.dept,
       who: s.who,
       sla: Math.min(MAX_SLA, Math.max(1, Math.trunc(s.sla))),
-      appr: s.appr.filter(a => a !== NEXT_LEVEL || i < stages.length - 1).slice(0, MAX_APPROVALS),
-      form: s.form.map(f => ({ label: f.label.trim(), type: f.type, ...(f.type === 'Table' ? { cols: f.cols ?? [] } : {}), ...fieldSettings(f) })),
+      appr: s.levels ? levelsOf(s, i === stages.length - 1).slice(0, MAX_APPROVALS)
+        : s.appr.filter(a => a !== NEXT_LEVEL || i < stages.length - 1).slice(0, MAX_APPROVALS),
+      form: s.form.map(f => ({ label: f.label.trim(), type: f.type, ...(f.type === 'Table' ? { cols: colsOf(f) } : {}), ...fieldSettings(f) })),
       back: s.back,
       ...(picText ? { picText } : {}),
+      ...(s.sid ? { sid: s.sid } : {}),
     }
   })
 }

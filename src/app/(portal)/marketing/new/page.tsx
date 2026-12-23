@@ -1,5 +1,5 @@
 import { mayActOn, requireActionOn, requirePage } from '@/lib/auth'
-import { readBoard, readIdeas, readMinutesPicks, readNewDraft, readNewDrafts, readOptionLists, readProductPicks, readTask } from '@/lib/marketing/server'
+import { readBoard, readIdeas, readMinutesPicks, readNewDraft, readNewDrafts, readOptionLists, readProductPicks, readTask, readTemplatePicks } from '@/lib/marketing/server'
 import { ideaBrief } from '@/lib/marketing/ideas'
 import { newProjectKey, opensFrom } from '@/lib/marketing/task'
 import { builderPeople } from '@/lib/marketing/tasks'
@@ -18,7 +18,7 @@ export default async function MarketingNewPage({ searchParams }: { searchParams:
   await requirePage('/marketing/new')
   await requireActionOn('/marketing/new', 'marketing', 'create')
   const sp = await searchParams
-  const [board, manages, source, drafts, draft, minutesPicks, lists, bank] = await Promise.all([
+  const [board, manages, source, drafts, draft, minutesPicks, lists, bank, templates] = await Promise.all([
     readBoard(),
     mayActOn('/marketing/new', 'marketing', 'manage'),
     sp.from ? readTask(sp.from) : null,
@@ -28,6 +28,8 @@ export default async function MarketingNewPage({ searchParams }: { searchParams:
     readMinutesPicks(),
     readOptionLists(),
     sp.idea ? readIdeas() : null,
+    // The workflow templates a task may start from (2026-12-24).
+    readTemplatePicks(),
   ])
   const idea = bank?.ideas.find(i => i.id === sp.idea) ?? null
   // The products on sale, for whoever may start a product project.
@@ -60,6 +62,7 @@ export default async function MarketingNewPage({ searchParams }: { searchParams:
       minutesPicks={minutesPicks}
       team={board.team}
       lists={lists}
+      templates={templates}
       withMinutes={sp.minutes === '1'}
     />
   )

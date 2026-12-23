@@ -24,6 +24,7 @@ import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type Rep
 import { lobbyFromRow, petStatsFromRow, spaceFromRow, visitFromRow, type LobbyPet, type PetStats, type Space, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
+import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
 import { workflowBookFromRow, type WfBook } from './workflows'
 
@@ -113,6 +114,16 @@ export async function readMinutesPicks(): Promise<MinutesPick[]> {
   const { data, error } = await db.rpc('mkt_minutes_picker')
   if (error) throw new Error(error.message)
   return minutesPicksFromRow(data)
+}
+
+/** New Project's workflow templates (mig 20261224100000): the ones published, each at its version running now —
+ * Marketing · Create. None while the database has not the function yet. */
+export async function readTemplatePicks(): Promise<TemplatePick[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_workflow_picker')
+  if (error?.code === 'PGRST202') return []
+  if (error) throw new Error(error.message)
+  return templatePicksFromRow(data)
 }
 
 /** The viewer's New Project drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
