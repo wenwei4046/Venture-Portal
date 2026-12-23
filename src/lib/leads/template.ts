@@ -366,6 +366,22 @@ export interface Walk {
 
 const NUMBERS = /^\s*\d{1,2}((\s*([,，、/&+]|和|及|and)\s*|\s+)\d{1,2})*\s*$/i
 
+const OPTION_WORD = '(?:option|opt|choice|pilihan|方案|选项|選項)'
+const AS_OPTION = new RegExp('^(?:i\\s*(?:want|choose|pick|prefer|like|would like)\\s+|我?(?:想|要|选|選)*\\s*)' + OPTION_WORD + '\\s*[:：#.-]?\\s*(\\d{1,2})(?!\\d)([\\s\\S]*)$', 'i')
+const ANOTHER = new RegExp('(or|and|vs|[&+/,，、和跟或]|还是|還是|' + OPTION_WORD + ')\\s*(?:' + OPTION_WORD + ')?\\s*[:：#.-]?\\s*\\d{1,2}(?!\\d)', 'i')
+/**
+ * A number said as an option — Option 1, 方案一, 1️⃣, 1., 选2, 第二个 — as the number alone; anything else as it came. Twin of
+ * lead_flow_typed (mig 20261223100000): "option 1 or 2?" and "No. 12, Jalan …" stay with Customer Service.
+ */
+export function typedNumber(answer: string): string {
+  const v = normDigits(answer).replace(/[\uFE0F\u20E3*_]/g, '').trim()
+  const m = AS_OPTION.exec(v)
+  if (m) return ANOTHER.test(m[2]) ? answer : m[1]
+  const n = /^(?:我?(?:选择|選擇|选|選)\s*第?|第)\s*(\d{1,2})\s*(?:个|個|号|號|项|項)?(?:方案|选项|選項)?\s*[.。!！]*$/.exec(v)
+    ?? /^(?:[(（]|#|no\.\s*|number\s+|nombor\s+)?\s*(\d{1,2})\s*[.)）、。!！]*$/i.exec(v)
+  return n?.[1] ?? answer
+}
+
 /**
  * Which options an answer picks — twin of lead_flow_question: an option's words, the finish button (a question that
  * takes more than one), else numbers as `shown` (the list last sent) numbers them; one only where it takes one.
@@ -378,7 +394,7 @@ export function answerPicks(s: TemplateStep, answer: string, shown: string[]): {
   if (s.multi && dones.includes(a)) return { picks: [], finish: true }
   const byWords = opts.findIndex(b => saysOption(answer, b))
   if (byWords >= 0) return { picks: [byWords], finish: false }
-  const norm = normDigits(answer)
+  const norm = normDigits(typedNumber(answer))
   if (!NUMBERS.test(norm)) return null
   const picks: number[] = []
   let finish = false
