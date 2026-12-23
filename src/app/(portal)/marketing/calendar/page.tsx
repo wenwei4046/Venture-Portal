@@ -1,6 +1,8 @@
 import { requirePage } from '@/lib/auth'
 import { officeToday } from '@/lib/office-time'
 import { calendarEvents, isView, readWindow } from '@/lib/marketing/calendar'
+import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
+import { isPlanView, stageDays, type AnyView } from '@/lib/marketing/plan-weeks'
 import { readBoard } from '@/lib/marketing/server'
 import MktCalendar from '@/components/mkt/calendar/MktCalendar'
 
@@ -20,18 +22,23 @@ export default async function MarketingCalendarPage({ searchParams }: {
   const day = DAY.test(asked) ? asked : officeToday()
   const window = readWindow(day)
   const board = await readBoard(window)
+  const events = calendarEvents(board)
   const whoId = one(query.who)
+  const shown = one(query.view)
+  const view: AnyView = isView(shown) || isPlanView(shown) ? shown : 'month'
   const person = board.team.find(t => t.id === whoId)
   return (
     <MktCalendar
       key={`${day}|${whoId}`}
-      events={calendarEvents(board)}
+      events={events}
+      paths={taskPaths(board, new Set(events.map(projectOf)))}
       subs={board.subs}
       today={board.today}
       me={board.me}
       who={person ? { id: person.id, name: person.first || person.full } : null}
       people={Object.fromEntries(board.team.map(t => [t.id, t.first || t.full]))}
-      view={isView(one(query.view)) ? (one(query.view) as 'month' | 'week' | 'list') : 'month'}
+      days={stageDays(board)}
+      view={view}
       day={day}
       window={window}
     />

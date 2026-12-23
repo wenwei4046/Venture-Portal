@@ -20,7 +20,7 @@ export default function QuickCanvas({ stages, lists, hasPic, onForm }: {
       {stages.map((x, i) => (
         <section key={x.key} aria-label={x.name || 'Untitled stage'}>
           <h3 className={b.canvasTitle}><span className={b.wbNum}>{i + 1}</span>{x.name || 'Untitled stage'}</h3>
-          <FieldsEditor form={x.form} onChange={form => onForm(i, form)} presetRows={false} stageName={x.name} lists={lists} hasPic={hasPic} />
+          <FieldsEditor form={x.form} onChange={form => onForm(i, form)} presetRows={!!x.sid} stageName={x.name} lists={lists} hasPic={hasPic} />
         </section>
       ))}
     </div>

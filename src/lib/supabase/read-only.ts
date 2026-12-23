@@ -118,6 +118,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_new_drafts', 'mkt_new_draft',
   // New Project's meeting minutes (mig 20261025221000): the templates published — STABLE.
   'mkt_minutes_picker',
+  // New Project's workflow templates (mig 20261224100000): the ones published — STABLE.
+  'mkt_workflow_picker',
   // A Marketing subsidiary's page (mig 20261024005000): its projects' newest trail lines — STABLE.
   'mkt_sub_feed',
   // …and its own key dates (mig 20261025235500) — STABLE.
