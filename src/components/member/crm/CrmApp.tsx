@@ -44,6 +44,7 @@ import { AttachSheetHost } from "./shared/attach-sheet";
 import { ActionSheetHost } from "./shared/action-sheet";
 import { CustomerPickHost } from "./shared/customer-pick";
 import { InviteAskHost } from "./shared/won-files";
+import { WonLaterHost } from "./shared/won-later";
 import { NotifSummaryHost } from "./shared/notif-summary";
 import { answerOnScreen, closeNotices } from "@/components/pwa/notice-screen";
 import { paintStatusBar, topColorOf } from "@/components/pwa/status-bar";
@@ -321,6 +322,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       <ActionSheetHost />
       <CustomerPickHost />
       <InviteAskHost />
+      <WonLaterHost />
       <NotifSummaryHost />
     </div>
   );

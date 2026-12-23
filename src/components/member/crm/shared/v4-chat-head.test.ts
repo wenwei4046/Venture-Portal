@@ -80,7 +80,7 @@ describe("notes/24 §3 · the desktop chat's ⋮ is the phone's + Block", () => 
     const act = { setPref: vi.fn(async () => {}), invite: vi.fn() };
     const patch = vi.fn();
     const people = [P("boss", "boss", null), P("peter", "hod", "boss"), P("ben", "rs", "peter")];
-    const data = { people, customers: [cust("whatsapp", 2, { assignedTo: me.id })], labels: [], customerLabels: {}, shares: [], invites: [], prefs: {},
+    const data = { people, customers: [cust("whatsapp", 2, { assignedTo: me.id })], labels: [], customerLabels: {}, shares: [], invites: [], prefs: {}, visits: [], rooms: [],
       can: { viewAll: manage, editOwn: true, editAll: manage, manage } } as unknown as CrmData;
     return { ctx: { data, me, act, patch, set: vi.fn(), teams: [], directors: [], nameOf: () => "", ui: { chat: "c1", kind: "chat" } } as unknown as DeskCtx, act, patch };
   };
