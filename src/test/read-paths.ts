@@ -494,6 +494,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // A task written with meeting minutes (mig 20261025221000): the templates published, read by Marketing · Create;
   // mkt_task_create made again with them; a task's minutes written by its owner too, completed by the last signature.
   'mkt_minutes_picker',
+  // A task from a workflow template (mig 20261224100000): the templates published, and mkt_task_create naming the
+  // version — both Marketing · Create.
+  'mkt_workflow_picker', 'mkt_task_from_template',
   // Subtasks (mig 20261025101000): split off the stage now and taken back by its owner, delivered by their assignee
   // (files sent under subtask/ first), reviewed by the stage's owner — all Marketing · Edit, the database deciding whose.
   'mkt_subtask_add', 'mkt_subtask_deliver', 'mkt_subtask_review', 'mkt_subtask_remove',

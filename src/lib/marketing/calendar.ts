@@ -48,14 +48,6 @@ export const LAYERS: readonly { key: CalKind; icon: string; label: string }[] = 
   { key: 'ads', icon: '📈', label: 'Ads & reports' },
 ]
 
-export const LEGEND: readonly { tone: CalTone; label: string }[] = [
-  { tone: 'draft', label: 'Draft' },
-  { tone: 'waiting', label: 'In progress / due' },
-  { tone: 'done', label: 'Posted / completed' },
-  { tone: 'red', label: 'Overdue' },
-  { tone: 'meet', label: 'Meeting / shoot' },
-]
-
 /** Every dated thing on the board, in day order. */
 export function calendarEvents(board: MktBoard): CalEvent[] {
   const ix = indexBoard(board)

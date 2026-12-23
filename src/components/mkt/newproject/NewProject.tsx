@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { refOf, stagesOfTemplate, type TemplatePick } from '@/lib/marketing/template-pick'
 import { longDay, type MktPerson, type MktSub } from '@/lib/marketing/board'
 import { addMktClient, createMktTask, dropMktDraft, openMktDraft, saveMktDraft, startMktProduct } from '@/lib/marketing/actions'
 import { billEditOf, billOf, billProblems, type BillEdit } from '@/lib/marketing/billing'
@@ -56,6 +57,9 @@ const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const NO_DRAFTS: DraftRow[] = []
 const NO_PICKS: MinutesPick[] = []
 const NO_TEAM: MktPerson[] = []
+const NO_TEMPLATES: TemplatePick[] = []
+/** The stages without their keys: whether they were changed since they were laid out. */
+const stagesMark = (stages: readonly DraftStage[]) => JSON.stringify(stages.map(x => ({ ...x, key: '' })))
 
 export default function NewProject({
   today,
@@ -76,6 +80,7 @@ export default function NewProject({
   team = NO_TEAM,
   withMinutes = false,
   lists,
+  templates = NO_TEMPLATES,
 }: {
   today: string
   me: string | null
@@ -107,6 +112,8 @@ export default function NewProject({
   withMinutes?: boolean
   /** The shared option lists a stage's choice may take (③d-2). */
   lists?: OptionLists
+  /** The workflow templates a task may start from (2026-12-24): the ones published. */
+  templates?: TemplatePick[]
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -116,7 +123,7 @@ export default function NewProject({
   const [first] = useState(() => {
     const blank: NewForm = {
       sub: firstSub ?? subs[0]?.id ?? '', mode: 'task', product: products?.[0]?.id ?? '', amounts: {}, title: '', type: 'social',
-      req: 'write', brief: '', minutes: NO_MINUTES, rule: defaultRule(today), stages: starterStages(mine),
+      req: 'write', brief: '', minutes: NO_MINUTES, rule: defaultRule(today), stages: starterStages(mine), template: null,
       source: from, notify: [],
     }
     if (withMinutes) {
@@ -136,7 +143,7 @@ export default function NewProject({
   })
   const blank = first.blank
   const [form, setForm] = useState<NewForm>(first.form)
-  const { sub, mode, product, title, type, req, brief, minutes, rule, stages, amounts, source, notify } = form
+  const { sub, mode, product, title, type, req, brief, minutes, rule, stages, amounts, source, notify, template } = form
   // Meeting minutes instead of what is written (②a-3): the template picked.
   const pickOf = useCallback((id: string) => minutesPicks.find(m => m.id === id) ?? null, [minutesPicks])
   const mpick = pickOf(minutes.template)
@@ -307,6 +314,21 @@ export default function NewProject({
     ...f, stages: next,
     minutes: !picStages(f.stages) && picStages(next) > 0 ? { ...f.minutes, pic: picNamed(f.minutes.pic, subOf(f.sub)) } : f.minutes,
   }))
+  // A workflow template (2026-12-24): its stages laid out in place of these — asked first when these were changed.
+  const [swap, setSwap] = useState<string | null>(null)
+  const layOut = (id: string) => {
+    setSwap(null)
+    const t = templates.find(x => x.id === id) ?? null
+    setStages(t ? stagesOfTemplate(t, people) : starterStages(mine))
+    set({ template: t ? refOf(t) : null })
+  }
+  const pickWorkflow = (id: string) => {
+    if (id === (template?.id ?? '')) return setSwap(null)
+    const now = templates.find(x => x.id === template?.id && x.version === template.version)
+    const untouched = template ? !!now && stagesMark(stages) === stagesMark(stagesOfTemplate(now, people)) : stagesMark(stages) === stagesMark(blank.stages)
+    if (untouched) layOut(id)
+    else setSwap(id)
+  }
   const togglePic = () => update(f => ({
     ...f, minutes: { ...f.minutes, pic: f.minutes.pic.on ? { ...f.minutes.pic, on: false } : picFor(f.minutes.pic, subOf(f.sub)) },
   }))
@@ -349,6 +371,7 @@ export default function NewProject({
   // Another draft opened in this one's place — what is typed here kept first, this one put back on the list.
   const openDraft = (row: DraftRow) => {
     if (pending) return
+    setSwap(null)
     setAsking(null)
     start(async () => {
       if (!(await flush())) return say('Not saved — reload before opening another draft')
@@ -384,6 +407,7 @@ export default function NewProject({
   // A draft discarded — one on the list, or the one open: then the form starts again blank.
   const discard = (id: string) => {
     if (pending) return
+    setSwap(null)
     const open = id === draftRef.current.id
     if (open && timer.current) {
       clearTimeout(timer.current)
@@ -443,6 +467,7 @@ export default function NewProject({
           minutes: req === 'minutes' && mpick ? minutesPayload(mpick, minutes) : null,
           pic: picUnderStages ? picPayload(minutes.pic) : null,
           notify: notify.filter(id => team.some(t => t.id === id)),
+          template: template ? { id: template.id, version: template.version } : null,
         })
         if (!r.ok) return r.reason
         doneRef.current = true
@@ -538,6 +563,23 @@ export default function NewProject({
             {MODES.filter(m => m.key !== 'product' || products !== null).map(m => <option key={m.key} value={m.key}>{m.icon} {m.name}</option>)}
           </Select>
         </div>
+        {!isProduct && (templates.length || template) ? (
+          <div className={s.pick}>
+            <div className={s.label}>Workflow</div>
+            <Select plain className={s.select} aria-label="Workflow" value={swap ?? template?.id ?? ''} onChange={e => pickWorkflow(e.target.value)}>
+              <option value="">None</option>
+              {/* The draft's, unpublished since. */}
+              {template && !templates.some(t => t.id === template.id) ? <option value={template.id}>{template.name}</option> : null}
+              {templates.map(t => <option key={t.id} value={t.id}>{t.emoji} {t.category} · {t.name} · {t.stages.length} stage{t.stages.length === 1 ? '' : 's'}</option>)}
+            </Select>
+          </div>
+        ) : null}
+        {swap !== null && !isProduct ? (
+          <span className={s.ask} role="alert">
+            <button type="button" className={s.askYes} onClick={() => layOut(swap)}>Replace the stages</button>
+            <button type="button" className={s.askNo} onClick={() => setSwap(null)}>Keep</button>
+          </span>
+        ) : null}
       </div>
       {adding ? (
         <div className={s.addSub}>
