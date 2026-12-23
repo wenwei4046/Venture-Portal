@@ -341,17 +341,9 @@ day, place, state, salesperson and lines — no customer name, phone or address,
 no cost, no typed remark. Comm Cal is unchanged: no commission figure reads that
 table, and an error there is logged and never fails the delivery. The report
 (`/report` › 2990 Sales) reads it through `report_erp_read`. Orders delivered
-before that day come in when the ERP sends them again — **UNTESTED**, to be run
-on the ERP's database by whoever keeps it, once the migration and the code are
-live (a document waiting already is not queued twice):
-
-```sql
-INSERT INTO scm.venture_portal_outbox (doc_no, op)
-SELECT so.doc_no, 'BACKFILL' FROM scm.mfg_sales_orders so
- WHERE so.company_id = 2
-   AND NOT EXISTS (SELECT 1 FROM scm.venture_portal_outbox o
-                    WHERE o.doc_no = so.doc_no AND o.status = 'pending');
-```
+before that day come in when the ERP sends them again: its migration
+`20261224T0110_scm_vp_resend_2990_orders.sql` queues the 324 it had been answered
+`skipped` for (counted 2026-12-24), behind its live rows.
 
 ---
 
@@ -1049,3 +1041,36 @@ delivery is logged in `erp_sync_events` (`doc_no = 'staff'`).
 As §11.4: one SQL function builds a company's list from `scm.staff` (its job, branch and active flag), its md5 is the
 digest, a statement trigger on the staff table marks a change, and the kick / `*/5` cron posts it to `/staff` when the
 digest moved. Not built on the ERP side yet (2026-11-10) — until it is, Lead View's Team reads People alone.
+
+## 14. Retail prices — what 2990's Home charges (2026-12-24)
+
+> Loo, for Marketing's loop: the retail price is the main thing, with the products' stories and what was really sold.
+
+The catalogue (§9) still carries no price and the Product List still works from its own cost sheets. This is a list of its own,
+for **2990's Home (company 2) alone** and **retail alone**: Loo did not ask for the cost, which sits in the next column there. The ERP
+names each selling column it sends, the receiver keeps only the names below, and no table here has a column for a cost.
+
+```jsonc
+{ "companyId": 2, "snapshotAt": "2026-12-24T01:00:00Z",       // money in sen
+  "products": [ { "id": "mfg-…", "code": "BOAAT-2A(LHF)", "name": "…", "category": "SOFA", "baseModel": "BOAAT", "modelId": "…",
+                  "size": "KING", "onSale": true,              // what the POS lists
+                  "priceSen": 299000,                          // one price, or a sofa module's per seat height:
+                  "seatPrices": [ { "height": "24", "tier": "PRICE_1", "priceSen": 199000 } ] } ],
+  "combos":   [ { "id": "…", "baseModel": "BOAAT", "label": "2A + L", "modules": [["2A(LHF)"],["L(RHF)"]], "tier": "PRICE_1",
+                  "effectiveFrom": "2026-10-01", "pricesSen": { "24": 299000 } } ],   // the POS's sofa sets
+  "fabric":   [ { "on": "sofa", "tier": "PRICE_2", "priceSen": 19000 } ],
+  "extras":   [ { "group": "special", "label": "Latex Seat", "when": "with CNR", "priceSen": 99000 } ] }
+```
+
+| | |
+|---|---|
+| Receiver | `POST https://<portal-host>/api/erp/v1/retail-prices` — the `/sales-orders` sibling, same key |
+| Cadence | the ERP's `*/5` cron, when the list's digest moved; always the whole list |
+| Writes | `ingest_erp_retail_prices` (mig `20261224110000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
+| ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`), `venture-portal-retail.ts` |
+| Read | `report_products_read()` — whoever may read the 2990 orders (`report_scope`) — → 2990 Sales › **Products**: price, units sold, orders, sales, story |
+
+**Units sold** are counted from `report_erp_orders`: a sofa is one whatever its modules (as many as its scarcest module), anything else
+the quantity on its lines, a free gift nothing (`src/lib/report/retail.ts`).
+
+**Not built: which enquiry became which order.** `report_erp_orders` keeps no name, phone or address. Matching by phone waits for Loo's decision.

@@ -81,6 +81,8 @@ export const config = {
     // /api/erp/* is the ERP live feed: a database calling in with a shared
     // secret, no session to refresh and nothing to redirect. It authenticates
     // itself (src/lib/erp-sync/auth.ts) and must never be bounced to /login.
+    // /api/pos/* is the 2990 POS's database, the same kind of caller
+    // (src/lib/pos-sync/stories.ts).
     // /api/whatsapp/* is Meta's WhatsApp webhook, the same kind of caller: it
     // proves itself with Meta's signature (src/lib/whatsapp/webhook.ts), and so
     // does /api/messenger/* — the same Meta app, for our Facebook Pages.
@@ -89,6 +91,6 @@ export const config = {
     // The installable-app files are public too: the browser fetches the
     // manifest without cookies, and the service worker and its offline page
     // must load when nobody is signed in.
-    '/((?!api/erp/|api/whatsapp/|api/messenger/|api/mcp/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/erp/|api/pos/|api/whatsapp/|api/messenger/|api/mcp/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

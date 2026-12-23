@@ -1,6 +1,8 @@
 // 2990 Sales: what 2990's Home sold, from its ERP orders (2026-12-13, the owner: "包含销售量，购买的产品的分析客户喜欢的产品").
 // Pure, and knows nothing of the report's screens: the Marketing View is to show the same figures.
 
+import type { Retail2990 } from './retail'
+
 /** A line as `report_erp_read` hands it: kept fields + the catalogue's category (k), model (m), module (mod), size (sz). */
 export interface ErpLine {
   g: string; c: string; n?: string; q: number; a: number; f?: string; fl?: string; sh?: string
@@ -16,6 +18,8 @@ export interface ErpSales {
   /** Orders the ERP sent before the report kept them: not in the figures until sent again. */
   missing: number
   lastAt: string | null
+  /** The retail prices and product stories; absent until their migration, or when they could not be read. */
+  shop?: Retail2990
 }
 
 /**
