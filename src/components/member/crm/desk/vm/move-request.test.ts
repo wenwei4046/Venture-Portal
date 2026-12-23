@@ -27,7 +27,7 @@ function ctxOf(me: CrmPerson, opts: { chat?: string; kind?: string; invites?: Cr
   const people = [BOSS, PETER, ANNA, BEN];
   const data = {
     people, customers: [customer("own", me.id), customer("annas", "anna"), customer("bens", "ben"), customer("nobody", null)],
-    shares: [], invites: opts.invites ?? [], prefs: {}, events: [], notifRead: [], notifsSeenAt: null, notifDeleted: [],
+    shares: [], invites: opts.invites ?? [], prefs: {}, visits: [], rooms: [], events: [], notifRead: [], notifsSeenAt: null, notifDeleted: [],
     can: { viewAll: true, editOwn: true, editAll: true, manage: true },
   } as unknown as CrmData;
   const ctx = {

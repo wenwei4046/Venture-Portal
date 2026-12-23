@@ -40,6 +40,7 @@ import { avatarTint } from "../../shared/palette";
 import { isFbBlocked } from "../../shared/fb-blocked";
 import { LABEL_ICON, labelSheetVM, labelSub, type ChatLabelSheet } from "../../shared/label-sheet";
 import { untoldText, untoldVisits } from "../../shared/visit-untold";
+import { askWon, WON_ICON, wonVisitOf } from "../../shared/won-later";
 import { ALL_GROUPS, groupChoices, inGroup, keptGroup } from "../../shared/template-groups";
 
 const RUST = "var(--crm-rust)", INK = "var(--crm-ink)", SUB = "rgb(128 107 96)", BD = "var(--crm-rule)";
@@ -163,6 +164,7 @@ export function chatVM(ctx: SalesCtx) {
   const pinned = prefs?.pinnedMessageId ? c.messages.find(m => m.id === prefs.pinnedMessageId) : undefined;
   const booked = data.visits.filter(v => v.customerId === c.id && v.state === "booked").sort((a, b) => a.start.localeCompare(b.start));
   const nextVisit: CrmVisit | undefined = booked[0];
+  const wonVisit = wonVisitOf(c, data, now);
   const rooms = data.rooms.filter(r => r.active);
   const roomOf = (id: string) => data.rooms.find(r => r.id === id);
 
@@ -294,6 +296,8 @@ export function chatVM(ctx: SalesCtx) {
       ...(superior ? [["Move", "M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3", () => setHm({ menu: false, move: true, sel: null }), `Hand over to ${firstName(superior.name)}`, "var(--crm-tint-cold)", "var(--crm-ink-soft)"]] : []),
       ["Customer info", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0", () => setHm({ menu: false, info: true }), "", "var(--crm-tint-follow)", "var(--crm-brown)"],
       ["Appointment", "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", () => setHm({ menu: false, appt: true }), "", "var(--crm-tint-new)", "var(--crm-ink-soft)"],
+      // The customer bought after the visit (2026-12-23): the Calendar no longer lists a visit marked Follow up.
+      ...(wonVisit ? [["Mark as Won", WON_ICON, () => { patch({ hm: null }); askWon({ visitId: wonVisit.id, name: c.name, act }); }, "", "var(--crm-tint-follow)", "var(--crm-brown)"]] : []),
       // Label (notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ["Label", LABEL_ICON, () => setHm({ menu: false, label: "labels", lform: null }), labelSub(data, c.id), "var(--crm-tint-appt)", "var(--crm-text-appt)"],
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30 — a reply typed is kept, not sent).

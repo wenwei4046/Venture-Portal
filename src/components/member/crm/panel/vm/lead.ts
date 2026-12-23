@@ -6,6 +6,7 @@
  * Customer info, Appointment. The database lets the Principal and the
  * Director answer anyone (crm_can_reply).
  */
+import { askWon, WON_ICON, wonVisitOf } from "../../shared/won-later";
 import { autoWord } from "../../shared/auto-word";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent } from "react";
@@ -162,6 +163,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
   // Change (the booking sheet on its showroom, day and time; Book moves it — crm_move_appointment) and Cancel visit
   // (asked again; crm_set_appointment_state), as Mine's chat. No visit booked: Book visit, as before.
   const nextVisit = c ? data.visits.filter(v => v.customerId === c.id && v.state === "booked").sort((a, b) => a.start.localeCompare(b.start))[0] : undefined;
+  const wonVisit = wonVisitOf(c, data, now);
   const appointment = () => {
     if (!c || !nextVisit) { openBook(); return; }
     patch({ pMenu: false });
@@ -329,6 +331,8 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
       ...(ctx.assign === "any" || assignees(ctx, c).length ? [{ label: "Assign to", icon: "M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3", bg: "var(--crm-tint-cold)", fg: "var(--crm-ink-soft)", go: () => patch({ pMenu: false, reSheet: true }) }] : []),
       { label: "Customer info", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0", bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => patch({ pMenu: false, pInfo: true }) },
       { label: "Appointment", icon: "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", bg: "var(--crm-tint-new)", fg: "var(--crm-ink-soft)", go: appointment },
+      // The customer bought after the visit (2026-12-23), as Mine's chat.
+      ...(c && wonVisit ? [{ label: "Mark as Won", icon: WON_ICON, bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => { patch({ pMenu: false }); askWon({ visitId: wonVisit.id, name: c.name, act }); } }] : []),
       // Label (v4 notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ...(c ? [{ label: "Label", icon: LABEL_ICON, sub: labelSub(data, c.id), bg: "var(--crm-tint-appt)", fg: "var(--crm-text-appt)", go: () => patch({ pMenu: false, pLabel: { view: "labels", form: null } }) }] : []),
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30).
