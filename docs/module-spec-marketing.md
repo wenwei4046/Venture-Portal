@@ -476,15 +476,15 @@ Every question of §5 has its answer here; what is built from each says so in `.
 
 The user: InHub's calendar, motion and pet (its settings, its food), "一模一样" in look and function; the content in the portal, not Notion; a task's code tied to its trail; social media performance; Meta's ads figures in InHub's tables — on the portal's foundation. A task has 7 or 10 stages, each different, some approved.
 
-**Already in the portal, so kept**: Track IDs, up to 20 stages a workflow with approvals, the trail (`mkt_events`), the recurring runs, Meta's insights in the Ads report, a pet with levels, XP and energy.
+**Already in the portal, so kept**: Track IDs, up to 20 stages a workflow with approvals, the trail (`mkt_events`), the recurring runs, Meta's insights in the Ads report.
 
 | Phase | Contents | Status |
 |---|---|---|
 | 1 | The Calendar in InHub's look and motion on the portal's dates | Built 2026-12-23, no migration |
 | 1B | Drag a card to another day, undo, *+* on a day, dust over later weeks | Needs a write that moves a stage's day, and answers 68–69 |
 | 2 | A Quick Task starts from a published workflow (its 7–10 stages, approvals, people); InHub's To-do, Board and Workload | |
-| 3 | The pet: InHub's 3D buddies, food earned by finished stages, its settings (buddy, colours, background, speed) per person | Needs a migration, and answer 70 |
+| 3 | The pet: InHub's 3D buddies replace My Space's pet entirely (answer 70) — food earned by finished stages, its settings (buddy, colours, background, speed) per person | Needs a migration |
 | 4 | The Content Tracker's contents linked to their task's code; the posted dashboard; each post's figures from Meta | Needs the pages' insights permission checked |
 | 5 | The ads figures (Ads report, Lead View) in InHub's tables | The readers exist |
 
-**Open questions.** 68. A stage dragged later: do the stages after it move too? 69. Who may drag — the manager, the task's owner, or whoever has the stage? 70. The pet people already have: keep its level and XP under InHub's buddies, or start again? 71. InHub's repository has no licence file: is it the group's own work?
+**Open questions.** 68. A stage dragged later: do the stages after it move too? 69. Who may drag — the manager, the task's owner, or whoever has the stage? 70. The pet people already have: keep its level and XP under InHub's buddies, or start again? **Answered 2026-12-23: replaced entirely by InHub's buddies (settings, feeding and UI as InHub's); the old level and XP are not kept.** 71. InHub's repository has no licence file: is it the group's own work?
