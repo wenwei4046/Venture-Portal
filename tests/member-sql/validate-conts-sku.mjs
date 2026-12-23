@@ -25,7 +25,11 @@ await db.exec(`
     SELECT CASE auth.uid() WHEN '${EDITOR}' THEN 'product_list.edit' = ANY(p) OR 'product_list.view' = ANY(p) WHEN '${SALES}' THEN 'revenue_app.create:own' = ANY(p) ELSE false END $$;
   CREATE FUNCTION public.audit_register(text, text, text, text[], text, p_reason text DEFAULT null) RETURNS void LANGUAGE sql AS $$ SELECT $$;`)
 const sql = await readFile(new URL('../../supabase/migrations/20261223110000_ir_conts_sku.sql', import.meta.url), 'utf8')
-await db.exec(sql); await db.exec(sql)
+const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where]) await db.exec(m)
+// The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
+const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
+check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
 
 const sku = (code, price, over = {}) => ({ code, name: `Name ${code}`, group: 'FURNITURE', subCategory: 'Sofa', groupSort: 30, subSort: 10, model: 'M1', modelName: 'Milan', uom: 'UNIT', active: true, price, photo: null, ...over })
 const sync = async rows => { const run = await one('select conts_sku_sync_start()'); await q('select conts_sku_ingest($1, $2)', [run, JSON.stringify(rows)]); return one('select conts_sku_sync_finish($1)', [run]) }
