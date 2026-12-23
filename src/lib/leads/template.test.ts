@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { answerPicks, asksForPerson, clampSide, doneOf, filesOf, langOf, tr, SIDE_W, fromLibrary, hasBack, normDigits, rowsOf, runsOn, templateProblem, tidy, toLibrary, updateFromLibrary, walkAnswer, walkFrom, type TemplateStep } from './template'
+import typedCases from './typed-number.cases.json'
+import { answerPicks, asksForPerson, clampSide, doneOf, filesOf, langOf, tr, SIDE_W, fromLibrary, hasBack, normDigits, typedNumber, rowsOf, runsOn, templateProblem, tidy, toLibrary, updateFromLibrary, walkAnswer, walkFrom, type TemplateStep } from './template'
 
 // The same template tests/member-sql/validate-leads.mjs runs through the database's runner.
 const steps: TemplateStep[] = [
@@ -138,6 +139,8 @@ describe('several replies to an option; picking more than one (2026-10-29, mig 2
     expect(answerPicks(q, "that's all", shown)).toEqual({ picks: [], finish: true })
     expect(answerPicks(q, '2', ['Bed frame', "That's all"])).toEqual({ picks: [], finish: true })
     expect(answerPicks(q, '123', shown)).toBeNull()
+    expect(answerPicks(q, 'Option 1, mattress specifications!!', shown)).toEqual({ picks: [0], finish: false })
+    for (const [said, n] of typedCases as [string, string | null][]) expect([said, typedNumber(said)]).toEqual([said, n ?? said])
     expect(answerPicks(q, 'can I pay later?', shown)).toBeNull()
     expect(answerPicks(ONE.steps[0], '1,2', ['Sofa', 'Mattress'])).toEqual({ picks: [0], finish: false })
   })

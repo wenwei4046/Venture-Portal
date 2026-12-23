@@ -2385,6 +2385,22 @@ await db.exec(`
   await inMsg('7711003', 'done')
   check((await card(dz)).flow_state, 'done', 'and it finishes')
 
+  // "Option 1" typed is the first button (mig 20261223100000).
+  await db.exec(await f('20261223100000_lead_typed_option.sql'))
+  await db.exec(await f('20261223100000_lead_typed_option.sql'))
+  for (const [said, n] of JSON.parse(await readFile(new URL('../../src/lib/leads/typed-number.cases.json', import.meta.url), 'utf8')))
+    check((await q('select public.lead_flow_typed($1) t', [said]))[0].t, n ?? said, 'typed: ' + said)
+  const optTpl = (await q(`insert into public.lead_flows (name, template, trigger_kind, trigger_value, active, steps) values ('Typed option', 'custom', 'first', '', false, $1::jsonb) returning id`,
+    [JSON.stringify([{ id: 'a', kind: 'question', text: 'Which?', buttons: [{ label: 'Buy 1 Free 1', labelZh: '买一送一', next: 'b' }, { label: 'Buy 3', next: '' }] }, { id: 'b', kind: 'question', text: 'Two beds, one price', buttons: [{ label: 'Book', next: '' }] }])]))[0].id
+  await q(`insert into public.lead_reply_rules (ad_id, at_when, reply) values ('120249999000014', 'any', $1)`, [optTpl])
+  await inMsg('7711014', 'information?', { sourceId: '120249999000014', headline: 'Beds' })
+  const op = await contactOf('7711014')
+  await inMsg('7711014', 'Option 1, mattress specifications information!!')
+  check([(await last(op)).body, (await card(op)).flow_state], ['Two beds, one price', 'running'], '"Option 1, …" goes where the first button goes')
+  await inMsg('7711014', 'Option 5')
+  check((await card(op)).flow_state, 'stopped', 'no fifth button: Customer Service')
+  check((await q(`select has_function_privilege('authenticated', 'public.lead_flow_typed(text)', 'execute') a`))[0].a, false, 'lead_flow_typed is the runner’s alone')
+
   // A tapped option worded "Talk to Person" is that option, not a request for a person (mig 20261112110000).
   check((await q(`select md5(prosrc) m from pg_proc where proname = 'lead_flow_on_message'`))[0].m, '4580c7f5edf30b8ee7a0f67a2994c632', 'the runner here is production’s after 20261111130000')
   await db.exec(await f('20261112110000_lead_option_not_a_person.sql'))
