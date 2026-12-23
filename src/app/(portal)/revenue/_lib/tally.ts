@@ -4,6 +4,7 @@ import {
   addMonths, commissionByMonth, tallyBills, tallyMonthExport, tallyOf,
   type TallyBrand, type TallyClose, type TallyCommission, type TallyMonthExport, type TallyOrder, type TallyReport,
 } from '@/lib/commission/tally'
+import { houzsPaid, type HouzsCommission, type HouzsPaidView } from '@/lib/commission/houzs-paid'
 import { fetchAllRows, fetchAllRowsAsWritten } from '@/lib/paginate'
 import { startRead } from '@/lib/start-read'
 import { loadFeedFloor } from './row-origins'
@@ -64,9 +65,11 @@ interface CloseRow {
 export interface TallyView {
   report: TallyReport
   commission: TallyCommission
+  /** By sales order: every bill beside what Houzs really paid on it. Null = not asked for, or no delivery taken in yet. */
+  houzs: HouzsPaidView | null
 }
 
-const NOTHING: TallyView = { report: { from: null, months: [], apartBills: 0, noPctBills: 0 }, commission: {} }
+const NOTHING: TallyView = { report: { from: null, months: [], apartBills: 0, noPctBills: 0 }, commission: {}, houzs: null }
 
 interface TallyFacts {
   orders: TallyOrder[]
@@ -180,6 +183,13 @@ async function readTally(
 const billsOf = (facts: TallyFacts) =>
   tallyBills(facts.orders, facts.brands, { feedFloor: facts.feedFloor, from: facts.from, closes: facts.closes })
 
+/** What Houzs's closed months paid each order (`revenue_houzs_commission`); null until the ERP has sent it. */
+async function loadHouzsCommission(db: SupabaseClient, subDepartmentId: string): Promise<HouzsCommission | null> {
+  const { data, error } = await db.rpc('revenue_houzs_commission', { p_sub_department_id: subDepartmentId })
+  if (error) throw new Error(`Could not read what Houzs paid: ${error.message}`)
+  return (data as HouzsCommission | null) ?? null
+}
+
 /** The page's Tally: every month's row, and the bills the two sides pay apart. */
 export async function loadTally(
   db: SupabaseClient,
@@ -188,10 +198,20 @@ export async function loadTally(
   periods: readonly string[],
   /** The first month the portal pays; null when it pays every month. */
   firstPaidMonth: string | null,
+  /** The *By sales order* view is the one open: read what Houzs paid too. */
+  byOrder = false,
 ): Promise<TallyView> {
-  const facts = await readTally(db, sub, periods, firstPaidMonth)
+  const [facts, houzs] = await Promise.all([
+    readTally(db, sub, periods, firstPaidMonth),
+    byOrder ? loadHouzsCommission(db, sub.id) : null,
+  ])
   if (!facts) return NOTHING
-  return { report: tallyOf(billsOf(facts), facts.from), commission: facts.commission }
+  const bills = billsOf(facts)
+  return {
+    report: tallyOf(bills, facts.from),
+    commission: facts.commission,
+    houzs: houzs ? houzsPaid(bills, facts.orders, houzs, facts.from) : null,
+  }
 }
 
 export interface TallyMonthView {

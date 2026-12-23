@@ -1,7 +1,7 @@
 # 2990 POS → Venture Portal: product stories (2026-12-24)
 
 Loo asked for the 2990 POS's product stories beside each product's retail price and sales. Prices and sales come from the
-Houzs ERP, where the POS has read and written them since 2026-07-21 (`docs/erp-sync/contract.md` § 14); the stories live only
+Houzs ERP, where the POS has read and written them since 2026-07-21 (`docs/erp-sync/contract.md` § 15); the stories live only
 in the POS's own database, so they have their own feed and their own key.
 
 **There is no brand story.** Neither the POS nor its database has a field for one (checked 2026-12-24); nothing here stands in for it.
@@ -13,7 +13,7 @@ in the POS's own database, so they have their own feed and their own key.
 | Key | `x-sync-secret`. Made inside the POS database's Vault and never shown; the portal keeps its SHA-256 in `pos_feed_state` |
 | Body | `{ snapshotAt, mediaBase, stories: [{ id, modelId, modelName, category, series, price, updatedAt, content }] }` — every live story, each time |
 | `modelId` | the Houzs ERP's product model id, which is how a story finds its product |
-| Stored | `pos_product_stories`, replaced whole (`ingest_pos_product_stories`, mig `20261224110000`) |
+| Stored | `pos_product_stories`, replaced whole (`ingest_pos_product_stories`, mig `20261224120000`) |
 | Read | `report_products_read()` → the report's 2990 Sales screen and Marketing's Analysis |
 
 **What a customer sees, and no more.** A story travels as the POS's own `publicStory` shows it: no draft, no staff name, no

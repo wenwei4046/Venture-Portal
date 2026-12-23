@@ -133,6 +133,18 @@ describe('Comm Cal — Months and Tally', () => {
     expect(nav.push).toHaveBeenCalledWith('/revenue/fair?tab=tally')
   })
 
+  it('By sales order asks the page for its view, and shows it in place of the months (2026-12-24)', () => {
+    const tally = { report, commission: {} }
+    const { rerender } = render(<CommCalBody data={data()} tab="tally" tally={tally} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'By sales order' }))
+    expect(nav.push).toHaveBeenCalledWith('/revenue/fair?tab=tally&view=orders')
+    rerender(<CommCalBody data={data()} tab="tally" tallyView="orders" tally={{ ...tally, houzs: null }} />)
+    expect(screen.getByText('Houzs has not sent its commission record yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Tally by month' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'By month' }))
+    expect(nav.push).toHaveBeenLastCalledWith('/revenue/fair?tab=tally')
+  })
+
   it('shows the Tally in place of the cards and the months, and Months goes back to the bare page', () => {
     render(<CommCalBody data={data()} tab="tally" tally={{ report, commission: { '2026-10-01': { total: 95390.86, closed: 13 } } }} />)
     expect(screen.getByRole('tab', { name: 'Tally' })).toHaveAttribute('aria-selected', 'true')

@@ -1042,7 +1042,50 @@ As §11.4: one SQL function builds a company's list from `scm.staff` (its job, b
 digest, a statement trigger on the staff table marks a change, and the kick / `*/5` cron posts it to `/staff` when the
 digest moved. Not built on the ERP side yet (2026-11-10) — until it is, Lead View's Team reads People alone.
 
-## 14. Retail prices — what 2990's Home charges (2026-12-24)
+## 14. Commission — what Houzs paid on each sales order (2026-12-24)
+
+> The user, of Comm Cal › Tally: "我现在只知道 total figure … 我不知道哪一张 sales order 是已经给了，哪一张 sales order 是没有给的
+> … this is for venture make sure got collect right".
+
+### 14.1 What travels
+
+One delivery = the WHOLE of one company's record (`src/lib/erp-sync/commission.ts`):
+
+```jsonc
+{ "companyId": 1, "snapshotAt": "2026-12-24T08:00:00Z",
+  "months": [                               // every month Event Commission has CLOSED
+    { "month": "2026-10", "closedAt": "2026-11-13T13:30:23Z",
+      "orders": [ { "orderNo": "HC-SO-2610-098", "paidSen": 52500 } ] } ],   // by SO date; minus = taken back
+  "marks": [ { "orderNo": "HC-SO-2610-145", "kind": "exclude", "month": null, "reason": null } ],
+  "invoices": [ { "invoiceNo": "HC-API-2610-082", "month": "2026-10", "amountSen": 30424863, "status": "PAID" } ] }
+```
+
+- `orders`: the close's `paid.so_date` plus its `carried.so_date` lines Finance did not leave out (`leftOutBy`) — the
+  close's OWN figures, **never scaled to the invoice**: September's invoice (233,677.54) and its orders (229,241.10)
+  stand 4,436.44 apart, and the page shows that rather than spreading it over the orders.
+- `marks`: `exclude` · `defer` (its month's pay moves to the next) · `exclude_change` · `keep_paid`.
+
+### 14.2 The endpoint
+
+| | |
+|---|---|
+| Receiver | `POST https://<portal-host>/api/erp/v1/commission` — the `/sales-orders` sibling |
+| Auth | identical to the order feed — `x-sync-secret`, the same key |
+| Cap | 50,000 order rows a delivery |
+| Cadence | whenever a month closes, a mark or an invoice changes — sent whole when the ERP's digest moved |
+
+`ingest_erp_commission` (mig `20261224110000`, service role only) replaces the company's whole record. It is money, so
+nothing is skipped: one row it cannot read refuses the delivery (422, with the reason), and so does a delivery with no
+closed month where some are held. Older than the one held → 200 `stale`. 401 · 500 · 503 as Sales Attending. Every
+delivery is logged in `erp_sync_events` (`doc_no = 'commission'`).
+
+### 14.3 What the ERP side does
+
+In Houzs-ERP as its PR #6793 (migration `20261224T0500_scm_vp_commission.sql`; 2026-12-24), from `houzs-erp-side/04_scm_vp_commission.sql` (the body, digest, state and
+change marks) and `04_venture-portal-commission.ts.txt` (the sender, with where its three calls go) — the shape of §11.4.
+Until its first delivery, the page says *Houzs has not sent its commission record yet*.
+
+## 15. Retail prices — what 2990's Home charges (2026-12-24)
 
 > Loo, for Marketing's loop: the retail price is the main thing, with the products' stories and what was really sold.
 
@@ -1066,7 +1109,7 @@ names each selling column it sends, the receiver keeps only the names below, and
 |---|---|
 | Receiver | `POST https://<portal-host>/api/erp/v1/retail-prices` — the `/sales-orders` sibling, same key |
 | Cadence | the ERP's `*/5` cron, when the list's digest moved; always the whole list |
-| Writes | `ingest_erp_retail_prices` (mig `20261224110000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
+| Writes | `ingest_erp_retail_prices` (mig `20261224120000`): `erp_retail_prices`, `erp_retail_combos`, `erp_retail_deliveries`; RM, a zero is no price, what the list leaves out is deleted. An empty list or another company is refused; an older one answers `stale` |
 | ERP side | `scm.vp_build_retail` (`20261224T0100_scm_vp_retail_prices.sql`), `venture-portal-retail.ts` |
 | Read | `report_products_read()` — whoever may read the 2990 orders (`report_scope`) — → 2990 Sales › **Products**: price, units sold, orders, sales, story |
 

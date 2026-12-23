@@ -1,4 +1,4 @@
-// Local PostgreSQL check of 20261224110000 (2026-12-24 — 2990's Home's retail prices and product stories). The tables and
+// Local PostgreSQL check of 20261224120000 (2026-12-24 — 2990's Home's retail prices and product stories). The tables and
 // functions it calls stand in; the migration runs VERBATIM, twice. Under test: sen become RM and a zero is no price; no
 // cost is kept; another company's list and an empty one are refused; an older one changes nothing and a missing SKU goes;
 // the stories the same; and the reader answers All, Marketing and a showroom's manager alone. No live I/O.
@@ -25,7 +25,7 @@ try {
     INSERT INTO erp_product_models VALUES ('00000000-0000-4000-8000-000000000001', 'Boaat');
     INSERT INTO erp_products VALUES ('a', 1, 'BOAAT-2A', 'SOFA', 'WRONG', 'X', null, null, null), ('b', 2, 'BOAAT-2A', 'SOFA', 'BOAAT', '2A(LHF)', null, null, '00000000-0000-4000-8000-000000000001');
   `)
-  const sql = (await readFile(new URL('../../supabase/migrations/20261224110000_retail_2990_and_stories.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
+  const sql = (await readFile(new URL('../../supabase/migrations/20261224120000_retail_2990_and_stories.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
   await db.exec(sql)
   await db.exec(sql)
 

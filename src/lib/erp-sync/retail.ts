@@ -4,7 +4,7 @@
  * What a 2990's Home customer pays: each SKU's selling price (a sofa module's per seat height), the POS's sofa sets, and
  * the add-ons. Company 2 only, and RETAIL only — Loo asked for the price, not the cost, which sits in the next column over
  * there. So the delivery is rebuilt here from the names below and nothing else reaches the database: a cost sent by mistake
- * is dropped, never stored. `ingest_erp_retail_prices` (mig 20261224110000) owns every write.
+ * is dropped, never stored. `ingest_erp_retail_prices` (mig 20261224120000) owns every write.
  */
 
 import { isRow, type Row } from './contract'

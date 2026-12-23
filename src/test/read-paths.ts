@@ -247,6 +247,8 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
 export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
+  // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.
+  'revenue_houzs_commission',
   // …and the login itself (mig 20261020190000): the portal user, put on the person — Permissions · Create.
   'account_attach_login',
   'adjust_revenue_payroll_commission', 'amend_fund_source', 'amend_fund_source_from', 'amend_issued_invoice', 'amend_loan',
