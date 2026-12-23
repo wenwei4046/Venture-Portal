@@ -131,6 +131,8 @@ export const WHOEVER_MAY: Readonly<Record<string, string>> = {
     'The names behind the ids in the audit log: a name the reader may not read stays a short id.',
   'src/lib/terms-change-request.ts#readTermsChange':
     'A terms change request’s figures (the deal, its terms history, its repayments): a reader the deal is not open to gets the ask in words, the figures left out — only the Principal decides it.',
+  'src/lib/mcp/tools.ts#readTable':
+    'The AI connector’s read: a table picked from ai_connector_catalogue() at run time, for an account with Ultimate full access (agentCaller), under its own session — its row policies answer.',
 }
 
 /** Functions nothing calls (dead code): no session reaches their reads. */
@@ -153,6 +155,8 @@ export const NOT_CALLED: readonly string[] = [
  * INVOKER functions they call) name. Read as the caller.
  */
 export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
+  // What the AI connector may ask for (mig 20261224090000): the database's own catalogue, no table of ours.
+  ai_connector_catalogue: [],
   ar_account_code_for: ['chart_of_accounts', 'companies'],
   ar_account_for_invoice: ['chart_of_accounts', 'companies', 'invoices'],
   // Knock off advance (2026-12-22, mig 20261222030000): the advance, its knock-offs, the invoice, its credit notes, the lock.
