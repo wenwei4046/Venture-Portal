@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { VIEW_AS_COOKIE, VIEW_AS_MIRROR_COOKIE, VIEW_AS_PERSON_COOKIE, VIEW_AS_PERSON_MARK } from "@/lib/view-as";
 import MemberLoginScreen from "@/components/member/MemberLoginScreen";
 import type { ResetLinkState } from "@/components/member/ForgotPasswordForm";
+import { consentReturn } from "@/lib/mcp/consent";
 import { resetEmailProblem, resetSendRefusal, resetSentNote } from "@/lib/password-reset";
 
 export const metadata = { title: "Sign In · HOUZS Venture" };
@@ -12,8 +13,9 @@ export const metadata = { title: "Sign In · HOUZS Venture" };
  * Where a sign-in may return to (2026-10-11): only the phone apps — the HR app
  * sends `?next=/hr-app`, the Finance app (2026-10-15) `?next=/fin-app`, Lead
  * View's (2026-11-28) `?next=/lead-app`, the Marketing app (2026-11-28)
- * `?next=/mkt-app` — anything else is ignored, so the address can never send a
- * signed-in person off the portal.
+ * `?next=/mkt-app` — and the AI connector's approval (2026-12-24,
+ * lib/mcp/consent.ts); anything else is ignored, so the address can never send
+ * a signed-in person off the portal.
  */
 const RETURNS: ReadonlySet<string> = new Set(["/hr-app", "/fin-app", "/lead-app", "/mkt-app"]);
 
@@ -23,7 +25,7 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
   const { error, next } = await searchParams;
-  const back = next && RETURNS.has(next) ? next : null;
+  const back = next && RETURNS.has(next) ? next : consentReturn(next);
 
   async function signIn(form: FormData) {
     "use server";
