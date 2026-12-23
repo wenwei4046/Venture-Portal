@@ -3,16 +3,25 @@
 // (the Drive went 2026-11-09). Set by the screen before its logic mounts (`IrQuoteScreen`).
 import { createClient } from "@/lib/supabase/client";
 import { fileRoute } from "@/lib/storage/browser";
+import type { QuoteSku } from "@/lib/conts/sku";
 
 export const irqEnv: {
   user: { id: string; name: string };
   readOnly: boolean;
   onError: (message: string) => void;
+  /** The Conts ERP's SKUs a quote may pick (Product List › IR SKU Master). */
+  contsSkus: QuoteSku[];
 } = {
   user: { id: "", name: "" },
   readOnly: false,
   onError: () => {},
+  contsSkus: [],
 };
+
+const contsListeners = new Set<() => void>();
+/** An open quote takes the new list at once. */
+export const onContsSkus = (f: () => void) => { contsListeners.add(f); return () => { contsListeners.delete(f); }; };
+export function setContsSkus(skus: QuoteSku[]) { irqEnv.contsSkus = skus; contsListeners.forEach(f => f()); }
 
 const BUCKET = "ir-quote";
 const uploaded = new Map<string, string>();

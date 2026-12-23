@@ -19,9 +19,12 @@ const txt = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const num = (v: unknown): number | null => { if (typeof v === "number") return isFinite(v) ? v : null; const s = txt(v).replace(/[^\d.\-]/g, ""); if (!s) return null; const n = parseFloat(s); return isFinite(n) ? n : null; };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
-export type Src = "b2b" | "excel" | "airbnb" | "manual";
+export type Src = "b2b" | "excel" | "airbnb" | "manual" | "conts";
+/** The sources Quote settings keeps. */
 export const SOURCES: Src[] = ["b2b", "excel", "airbnb", "manual"];
-export const SRC_LABEL: Record<Src, string> = { b2b: "b2b", excel: "Excel price list", airbnb: "Airbnb list", manual: "Manual" };
+/** What a quote picks from: The Conts ERP's SKUs too, switched on in Product List › IR SKU Master and never kept in the settings (lib/conts.ts). */
+export const QUOTE_SOURCES: Src[] = ["conts", ...SOURCES];
+export const SRC_LABEL: Record<Src, string> = { b2b: "b2b", excel: "Excel price list", airbnb: "Airbnb list", manual: "Manual", conts: "The Conts SKU" };
 /** The sources read from an uploaded workbook: their items carry `src`, their categories `kinds[…].src`. */
 export type FileSrc = "excel" | "airbnb";
 export const isFileSrc = (s: unknown): s is FileSrc => s === "excel" || s === "airbnb";
@@ -30,12 +33,12 @@ export const isFileSrc = (s: unknown): s is FileSrc => s === "excel" || s === "a
  * anything else was added by hand in Quote settings — Manual, a source with its own switch (the user, 2026-11-25: "手动也加开关").
  */
 export const srcOf = (it: { src?: string; url?: unknown } | null | undefined): Src =>
-  !it ? "b2b" : isFileSrc(it.src) ? it.src : it.src === "manual" || !it.url ? "manual" : "b2b";
+  !it ? "b2b" : isFileSrc(it.src) || it.src === "conts" ? it.src : it.src === "manual" || !it.url ? "manual" : "b2b";
 /** A category's source: the Excel's own, else Manual when every item in it is, else b2b. */
 export const kindSrc = (catalog: Catalog | null | undefined, k: string): Src => {
   const K = (catalog && catalog.kinds) || {};
   const ks = (K[k] || {}).src;
-  if (isFileSrc(ks)) return ks;
+  if (isFileSrc(ks) || ks === "conts") return ks;
   const its = ((catalog && catalog.items) || []).filter(i => i.kind === k);
   return its.length && its.every(i => srcOf(i) === "manual") ? "manual" : "b2b";
 };

@@ -1,0 +1,54 @@
+/**
+ * IR's SKU Master from The Conts ERP (2026-12-23): the shapes the page, the sync and the quote share. Pure.
+ * The rule for what a quote may offer is the database's alone (conts_sku_list_v, mig 20261223110000).
+ */
+export interface ContsSku {
+  code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
+  active: boolean; gone: boolean; photo_url: string | null; erp_price: number | null; own_price: number | null; price: number | null;
+  is_on: boolean; category: string; own_category: string | null; group_on: boolean; category_on: boolean; model_on: boolean; offered: boolean;
+}
+export type ContsState = "" | "on" | "off" | "offered" | "attention" | "new" | "gone";
+export interface ContsFilter { q?: string; group?: string; category?: string; model?: string; state?: ContsState }
+export interface ContsPage { total: number; rows: ContsSku[] }
+export interface ContsSwitch { key: string; name?: string; on: boolean; skus: number; offered: number; groups?: string[]; categories?: string[] }
+export interface ContsOverview {
+  total: number; on: number; offered: number; /** The ERP's own categories, as its Products page has them. */ groups: ContsSwitch[]; /** The sub-categories, IR's own names among them. */ categories: ContsSwitch[]; models: ContsSwitch[];
+  sync: { startedAt: string | null; finishedAt: string | null; total: number | null; /** No sync finished in 3 hours, though one runs every hour. */ late?: boolean } | null;
+}
+export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null };
+/** A SKU a quote may pick (conts_sku_for_quote). */
+export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; price: number; photo: string | null }
+
+/** Why a SKU that is switched on is still not on the quote; empty when it is offered or simply off. */
+export function heldBack(s: ContsSku): string {
+  if (!s.is_on || s.offered) return "";
+  if (s.gone) return "Gone from the ERP";
+  if (!s.active) return "Inactive in the ERP";
+  if (s.price === null) return "No price";
+  if (!s.group_on) return "Category off";
+  if (!s.category_on) return "Sub-category off";
+  if (!s.model_on) return "Model off";
+  return "";
+}
+
+/** A typed price: a number above 0 with at most 2 decimals, null for a blank (the ERP's price again), or undefined when it is neither. */
+export function typedPrice(raw: string): number | null | undefined {
+  const s = raw.replace(/[,\s]|^RM/gi, "");
+  if (!s) return null;
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(s)) return undefined;
+  const n = Number(s);
+  return n > 0 ? n : undefined;
+}
+
+/** One SKU as the ERP sends it (engine conts/ir-crm/model.ts IrSku), in the shape conts_sku_ingest keeps. Null = not a SKU. */
+export function fromErp(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>, str = (v: unknown) => (typeof v === "string" ? v : "");
+  if (!str(r.code).trim()) return null;
+  const sen = typeof r.sellPriceSen === "number" && Number.isSafeInteger(r.sellPriceSen) && r.sellPriceSen > 0 ? r.sellPriceSen : null;
+  const photo = str(r.photoUrl), place = (v: unknown) => (Number.isSafeInteger(v) ? v : 9999);
+  return {
+    code: str(r.code), name: str(r.name), description: str(r.description), group: str(r.group), subCategory: str(r.subCategory), groupSort: place(r.groupSort), subSort: place(r.subSort), model: str(r.model),
+    modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: sen === null ? null : (sen / 100).toFixed(2), photo: /^https:\/\//.test(photo) ? photo : null,
+  };
+}
