@@ -96,6 +96,25 @@ describe('what Houzs paid on a sales order', () => {
   })
 })
 
+describe('the two calendars apart', () => {
+  const FAIR = { fairDate: '2026-11-29', periodMonth: NOV }
+  it('we paid the team by the fair date, and Houzs has not paid by the SO date yet', () => {
+    // Sold at a November fair, keyed on 1 December.
+    expect(one(order('S1', '2026-12-01', { ...FAIR, releasedMonth: NOV })))
+      .toMatchObject({ carry: 'we_first', state: 'waiting', dueMonth: '2026-12-01', fairDate: '2026-11-29', ours: { state: 'paid', month: NOV } })
+    // Once Houzs pays, it is square.
+    expect(one(order('S1', '2026-12-01', { ...FAIR, releasedMonth: NOV }), { months: [SEP, OCT, NOV, '2026-12-01'], orders: [pays('S1', '2026-12-01', 14_000)] }).carry).toBeNull()
+  })
+
+  it('Houzs has paid and the team is not paid yet', () => {
+    expect(one(order('S1', '2026-11-05'), { orders: [pays('S1', NOV, 14_000)] })).toMatchObject({ carry: 'houzs_first', state: 'paid' })
+  })
+
+  it('under its deposit on both sides: neither pays, nothing is carried or missing', () => {
+    expect(one(order('S1', '2026-10-05', { depositMet: false, reachedOn: null }))).toMatchObject({ state: 'below_deposit', note: 'Neither pays yet', carry: null })
+  })
+})
+
 describe('the commission invoices', () => {
   it('stand beside what their month’s orders add up to; a month with no list says so', () => {
     const v = view([], {

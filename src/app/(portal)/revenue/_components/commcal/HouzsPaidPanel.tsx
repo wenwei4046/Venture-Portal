@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { formatMoney, formatMoneyBare } from '@/lib/utils'
 import { billHref } from '@/lib/commission/workbench-nav'
 import {
-  filterHouzsPaid, HOUZS_PAID_STATES, type HouzsInvoiceMonth, type HouzsPaidRow, type HouzsPaidState, type HouzsPaidView,
+  filterHouzsPaid, HOUZS_CARRIES, HOUZS_PAID_STATES, type HouzsCarry, type HouzsInvoiceMonth, type HouzsPaidFilter, type HouzsPaidRow, type HouzsPaidState, type HouzsPaidView,
 } from '@/lib/commission/houzs-paid'
 import { tallyDay, tallyMonthLong, tallyMonthShort } from '@/lib/commission/tally'
 import { Card, Cards, Chip, GridEmpty, GridHead, GridRow, GridTable, SectHead, btn, hv } from '@/components/hrv/kit'
@@ -17,8 +17,8 @@ import t from './Tally.module.css'
 // really paid Houzs Venture on it — the ERP's own closed months, not the date rule *By month* reads — and, where it paid
 // nothing, why. Under it, each month's invoice beside what its orders add up to. Read-only.
 
-const COLS = 'minmax(136px,1.2fr) minmax(100px,1fr) 104px 92px minmax(108px,.9fr) minmax(108px,.9fr) minmax(128px,1fr) minmax(176px,1.4fr)'
-const MIN = 954
+const COLS = 'minmax(136px,1.2fr) minmax(100px,1fr) 128px 128px minmax(108px,.9fr) minmax(108px,.9fr) minmax(128px,1fr) minmax(176px,1.4fr)'
+const MIN = 1014
 const INVOICE_COLS = 'minmax(128px,1fr) minmax(168px,1.4fr) minmax(116px,1fr) minmax(116px,1fr) minmax(116px,1fr)'
 const INVOICE_MIN = 646
 const PAD = { padding: '11px 12px' }
@@ -35,7 +35,7 @@ function Amount({ value }: { value: number }) {
 }
 
 export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | null; sub: string }) {
-  const [state, setState] = useState<HouzsPaidState | 'all'>('all')
+  const [state, setState] = useState<HouzsPaidFilter>('all')
   const [month, setMonth] = useState('')
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE)
@@ -63,15 +63,17 @@ export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | nu
   const paidRows = inMonth.filter(r => paidIn(r) !== 0)
   const unpaid = of('unpaid')
   const excluded = of('excluded')
-  const waiting = of('waiting')
-  const pick = (next: HouzsPaidState | 'all') => {
+  const carried = (c: HouzsCarry) => inMonth.filter(r => r.carry === c)
+  const weFirst = carried('we_first')
+  const houzsFirst = carried('houzs_first')
+  const pick = (next: HouzsPaidFilter) => {
     setState(next)
     setShown(PAGE)
   }
 
   return (
     <>
-      <Cards label="What Houzs paid" count={4} style={{ marginBottom: 26 }}>
+      <Cards label="What Houzs paid" count={5} style={{ marginBottom: 26 }}>
         <Card label="Houzs paid" value={formatMoney(paidRows.reduce((n, r) => n + paidIn(r), 0))} note={orders(paidRows.length)} icon="receipt" />
         <Card
           label="Not paid, no reason"
@@ -82,7 +84,14 @@ export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | nu
           onClick={() => pick('unpaid')}
         />
         <Card label="Left out by Houzs" value={formatMoney(owed(excluded))} note={orders(excluded.length)} icon="percent" onClick={() => pick('excluded')} />
-        <Card label="Month open" value={formatMoney(owed(waiting))} note={orders(waiting.length)} icon="calendar" onClick={() => pick('waiting')} />
+        <Card label="We paid, Houzs has not" value={formatMoney(owed(weFirst))} note={orders(weFirst.length)} icon="calendar" onClick={() => pick('we_first')} />
+        <Card
+          label="Houzs paid, we have not"
+          value={formatMoney(houzsFirst.reduce((n, r) => n + r.paid, 0))}
+          note={orders(houzsFirst.length)}
+          icon="calendar"
+          onClick={() => pick('houzs_first')}
+        />
       </Cards>
 
       <SectHead title="Sales orders" count={orders(rows.length).toUpperCase()} />
@@ -123,6 +132,14 @@ export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | nu
             </button>
           )
         })}
+        {HOUZS_CARRIES.map(c => {
+          const n = carried(c.carry).length
+          return n === 0 && state !== c.carry ? null : (
+            <button key={c.carry} type="button" className={hv.pill} aria-pressed={state === c.carry} title={c.title} onClick={() => pick(c.carry)}>
+              {c.label} <span className={hv.pillCount}>{n}</span>
+            </button>
+          )
+        })}
       </div>
 
       <div className={t.scroll}>
@@ -133,8 +150,8 @@ export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | nu
             cells={[
               'Sales order',
               'Salesperson',
-              'SO date',
-              { label: <span title="The month Houzs should pay it in: its SO date's, or the month its deposit was reached">Due</span> },
+              { label: <span title="Houzs pays by the SO date: in its month, or the month its deposit was reached">SO date</span> },
+              { label: <span title="We pay the team by the fair date: in the month whose close takes it">Fair date</span> },
               { label: <span title="Sales × its brand's Bill to HC %">Bill to HC</span>, style: RIGHT },
               { label: <span title="Every month's payment added up, what was taken back included">Houzs paid</span>, style: RIGHT },
               { label: <span title="The closed months that paid it">Paid in</span> },
@@ -169,6 +186,13 @@ export default function HouzsPaidPanel({ view, sub }: { view: HouzsPaidView | nu
   )
 }
 
+/** What we do with it for the team: *Paid Oct 2026* · *We pay Dec 2026* · *We hold*. */
+function ourLine({ state, month }: NonNullable<HouzsPaidRow['ours']>): string {
+  if (state === 'below_deposit' || month === null) return 'We hold'
+  if (state === 'open') return `We pay ${tallyMonthShort(month)}`
+  return `${state === 'by_hand' ? 'By hand' : 'We paid'} ${tallyMonthShort(month)}`
+}
+
 function OrderRow({ r, sub, zebra }: { r: HouzsPaidRow; sub: string; zebra: boolean }) {
   const router = useRouter()
   const word = STATE.get(r.state)!
@@ -185,8 +209,14 @@ function OrderRow({ r, sub, zebra }: { r: HouzsPaidRow; sub: string; zebra: bool
         {r.refNo && r.refNo !== r.orderNo ? <div className={t.ref}>{r.refNo}</div> : null}
       </div>
       <span role="cell" style={PAD}>{r.salesperson ?? '—'}</span>
-      <span role="cell" className={`${hv.mono} ${t.day}`} style={PAD}>{r.soDate ? tallyDay(r.soDate) : '—'}</span>
-      <span role="cell" className={`${hv.mono} ${t.day}`} style={PAD}>{r.dueMonth ? tallyMonthShort(r.dueMonth) : '—'}</span>
+      <div role="cell" style={PAD}>
+        <div className={`${hv.mono} ${t.day}`}>{r.soDate ? tallyDay(r.soDate) : '—'}</div>
+        {r.dueMonth ? <div className={t.ref}>Houzs · {tallyMonthShort(r.dueMonth)}</div> : null}
+      </div>
+      <div role="cell" style={PAD}>
+        <div className={`${hv.mono} ${t.day}`}>{r.fairDate ? tallyDay(r.fairDate) : '—'}</div>
+        {r.ours ? <div className={t.ref}>{ourLine(r.ours)}</div> : null}
+      </div>
       <div role="cell" className={hv.right} style={PAD}>
         <div className={hv.mono}>{r.expected === null ? '—' : formatMoneyBare(r.expected)}</div>
         {r.brandName ? <div className={t.brand}>{r.brandName}</div> : null}

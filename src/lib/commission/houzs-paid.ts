@@ -1,4 +1,4 @@
-import { addMonths, countsInTally, monthOf, tallyMonthShort, type TallyBill, type TallyChipTone, type TallyOrder } from './tally'
+import { addMonths, countsInTally, monthOf, tallyMonthShort, type OurState, type TallyBill, type TallyChipTone, type TallyOrder } from './tally'
 
 /**
  * COMM CAL › TALLY › BY SALES ORDER (2026-12-24, the user: "我不知道哪一张 sales order 是已经给了，哪一张 sales order
@@ -33,6 +33,12 @@ export interface HouzsCommission {
 export type HouzsPaidState =
   | 'unpaid' | 'differs' | 'excluded' | 'extra' | 'paid' | 'waiting' | 'below_deposit' | 'no_fair' | 'no_list' | 'no_rate' | 'nothing'
 
+/**
+ * The two calendars apart, order by order — Houzs pays by the SO date, we pay the team by the fair date: `we_first` we
+ * have paid the team and Houzs has paid nothing yet · `houzs_first` Houzs has paid and we have not. Null = neither.
+ */
+export type HouzsCarry = 'we_first' | 'houzs_first'
+
 export interface HouzsPaidRow {
   key: string
   orderNo: string
@@ -44,6 +50,10 @@ export interface HouzsPaidRow {
   bill: { orderId: string; saleMonth: string } | null
   /** The month Houzs should pay it in, by its rule; null when it owes nothing yet. */
   dueMonth: string | null
+  fairDate: string | null
+  /** The month we pay the team in, and whether we have; null when it is not a bill we count. */
+  ours: { state: OurState; month: string | null } | null
+  carry: HouzsCarry | null
   /** Our Bill to HC; null when no % is set, or it is not our bill. */
   expected: number | null
   paid: number
@@ -111,7 +121,7 @@ export function houzsPaid(bills: readonly TallyBill[], orders: readonly TallyOrd
     rows.push({
       key: b.orderId, orderNo: b.orderNo, refNo: b.refNo, salesperson: b.salesperson, soDate: b.soDate, brandName: b.brandName,
       bill: { orderId: b.orderId, saleMonth: b.saleMonth },
-      dueMonth, expected: b.bill, paid: paidSen(b.orderNo) / 100, payments, state, note,
+      dueMonth, fairDate: b.fairDate, ours: { state: b.ours, month: b.ourMonth }, carry: carryOf(b.ours, state, paidSen(b.orderNo)), expected: b.bill, paid: paidSen(b.orderNo) / 100, payments, state, note,
     })
   }
 
@@ -123,7 +133,7 @@ export function houzsPaid(bills: readonly TallyBill[], orders: readonly TallyOrd
     rows.push({
       key: `extra:${no}`, orderNo: no, refNo: o?.refNo ?? null, salesperson: o?.salesperson ?? null, soDate: o ? o.orderDate.slice(0, 10) : null,
       brandName: null, bill: o ? { orderId: o.orderId, saleMonth: at(o.periodMonth) } : null,
-      dueMonth: null, expected: null, paid: paidSen(no) / 100, payments: paymentsOf(no), state: 'extra',
+      dueMonth: null, fairDate: o?.fairDate?.slice(0, 10) ?? null, ours: null, carry: null, expected: null, paid: paidSen(no) / 100, payments: paymentsOf(no), state: 'extra',
       note: !o ? 'Not on Comm Cal' : o.cancelled ? 'Cancelled' : countsInTally(o) ? null : 'Left out on Comm Cal',
     })
   }
@@ -140,6 +150,15 @@ export function houzsPaid(bills: readonly TallyBill[], orders: readonly TallyOrd
     }
   })
   return { snapshotAt: houzs.snapshotAt, rows, months }
+}
+
+/** Houzs has paid nothing on it, and something is owed. */
+const OWED: ReadonlySet<HouzsPaidState> = new Set(['unpaid', 'excluded', 'waiting', 'below_deposit', 'no_fair'])
+
+function carryOf(ours: OurState, state: HouzsPaidState, sen: number): HouzsCarry | null {
+  const wePaid = ours === 'paid' || ours === 'by_hand'
+  if (wePaid) return OWED.has(state) ? 'we_first' : null
+  return sen > 0 ? 'houzs_first' : null
 }
 
 function judge(
@@ -164,7 +183,7 @@ function judge(
   if (listed) return { state: 'differs', note: 'Taken back' }
   if (b.pct === null) return { state: 'no_rate', note: null }
   if (b.houzs === 'no_fair') return { state: 'no_fair', note: null }
-  if (b.houzs === 'below_deposit' || dueMonth === null) return { state: 'below_deposit', note: null }
+  if (b.houzs === 'below_deposit' || dueMonth === null) return { state: 'below_deposit', note: b.ours === 'below_deposit' ? 'Neither pays yet' : null }
   if (Math.abs(b.bill ?? 0) < 0.005) return { state: 'nothing', note: null }
   if (!closed.has(dueMonth)) {
     // Not closed because it is still to come — or a gap in the closes, which is worth asking about.
@@ -189,11 +208,17 @@ export const HOUZS_PAID_STATES: ReadonlyArray<{ state: HouzsPaidState; label: st
   { state: 'nothing', label: 'RM 0', tone: 'plain', title: 'Nothing on it earns commission' },
 ]
 
-/** The rows of a state, matching what was typed: SO number, Ref No. or salesperson. */
-export function filterHouzsPaid(rows: readonly HouzsPaidRow[], state: HouzsPaidState | 'all', month: string, search: string): HouzsPaidRow[] {
+export const HOUZS_CARRIES: ReadonlyArray<{ carry: HouzsCarry; label: string; title: string }> = [
+  { carry: 'we_first', label: 'We paid, Houzs has not', title: 'The team has been paid and Houzs has paid us nothing yet — carried until it does' },
+  { carry: 'houzs_first', label: 'Houzs paid, we have not', title: 'Houzs has paid us and the team is not paid yet — carried until we do' },
+]
+export type HouzsPaidFilter = HouzsPaidState | HouzsCarry | 'all'
+
+/** The rows of a state or a carry, matching what was typed: SO number, Ref No. or salesperson. */
+export function filterHouzsPaid(rows: readonly HouzsPaidRow[], state: HouzsPaidFilter, month: string, search: string): HouzsPaidRow[] {
   const words = search.trim().toLowerCase()
   return rows.filter(r =>
-    (state === 'all' || r.state === state) &&
+    (state === 'all' || r.state === state || r.carry === state) &&
     (month === '' || r.dueMonth === month || r.payments.some(p => p.month === month) || (r.dueMonth === null && r.payments.length === 0 && r.soDate !== null && monthOf(r.soDate) === month)) &&
     (words === '' || [r.orderNo, r.refNo, r.salesperson].some(v => v?.toLowerCase().includes(words))))
 }
