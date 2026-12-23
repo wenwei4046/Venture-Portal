@@ -558,3 +558,10 @@ Read this before changing anything it covers, and again in every full scan of su
 - Links only, no uploads; nothing is made or moved by itself, and no figure is read from Meta.
 
 **FEWER WORDS (2026-12-21).** The task page's crumbs no longer repeat its title; the stage now has no *In stage* / *Due* on its strip (the head says both); New Project's foot has no *PIC approves 0×* nor *No warnings*.
+
+**THE CALENDAR IN INHUB'S LOOK AND MOTION (2026-12-23 — the user, of the in-house social media schedule `inhousemarketinghub/social-media-production-schedule`: "我要它的 calendar，and then 它的 motion … 一模一样它的 UI", "它是 based on ERP 的这个 foundation 的"; no migration).** InHub gives the look and the movement; every date, task, stage, person and permission stays the portal's. The phases after it: `docs/module-spec-marketing.md` §8.
+- **Where**: `components/mkt/calendar/` (`glass.module.css`; `Sea`, `Seg`, `FoldList`, `CalendarCard`, `TaskPeek`, `FilterPanel`), `lib/marketing/motion.ts` (springs, folding), `sea.ts` (the water), `calendar-cards.ts` (colours, signs, a day's cards, `taskPaths`). Colours are `--mk-gl-*` in `globals.css`, never in a component.
+- **It replaces** the handoff's Calendar: the 320px panel (now the preview), *+N more* (every card shows), the layer and subsidiary chips and *Only mine* (now in Filter, each a token to take off). The layers, what they read, `?d=`, `?who=` and red-once-passed are as they were.
+- **A stage's sign is read from its name** (`signOfStage`): a workflow's stages are named by whoever builds it. An approval's sign is a flag, never a tick — a tick says done.
+- **The preview's ticks only show**: a stage is finished on the task's page, by its submission and approvals, never from the Calendar.
+- **Not here yet**: InHub's dragging, *+* on a day, undo and dust over later weeks — moving a stage's day needs a write of its own.

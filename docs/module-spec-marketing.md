@@ -471,3 +471,20 @@ Every question of §5 has its answer here; what is built from each says so in `.
 49. A stage's own File fields — links today; the design draws *Drop the final cut here*. **Answered: uploaded too, links kept** — built (②b-2e).
 50. An outside client's name and address on its invoice — from where? **Answered: Marketing fills them when adding or editing the client** (the draft carries them).
 51. A recurring project billed every month — from when to when? **Answered: from the month it first runs, paused months too, until the manager presses Stop.**
+
+## 8. InHub into Marketing's view (2026-12-23)
+
+The user: InHub's calendar, motion and pet (its settings, its food), "一模一样" in look and function; the content in the portal, not Notion; a task's code tied to its trail; social media performance; Meta's ads figures in InHub's tables — on the portal's foundation. A task has 7 or 10 stages, each different, some approved.
+
+**Already in the portal, so kept**: Track IDs, up to 20 stages a workflow with approvals, the trail (`mkt_events`), the recurring runs, Meta's insights in the Ads report, a pet with levels, XP and energy.
+
+| Phase | Contents | Status |
+|---|---|---|
+| 1 | The Calendar in InHub's look and motion on the portal's dates | Built 2026-12-23, no migration |
+| 1B | Drag a card to another day, undo, *+* on a day, dust over later weeks | Needs a write that moves a stage's day, and answers 68–69 |
+| 2 | A Quick Task starts from a published workflow (its 7–10 stages, approvals, people); InHub's To-do, Board and Workload | |
+| 3 | The pet: InHub's 3D buddies, food earned by finished stages, its settings (buddy, colours, background, speed) per person | Needs a migration, and answer 70 |
+| 4 | The Content Tracker's contents linked to their task's code; the posted dashboard; each post's figures from Meta | Needs the pages' insights permission checked |
+| 5 | The ads figures (Ads report, Lead View) in InHub's tables | The readers exist |
+
+**Open questions.** 68. A stage dragged later: do the stages after it move too? 69. Who may drag — the manager, the task's owner, or whoever has the stage? 70. The pet people already have: keep its level and XP under InHub's buddies, or start again? 71. InHub's repository has no licence file: is it the group's own work?

@@ -1,6 +1,7 @@
 import { requirePage } from '@/lib/auth'
 import { officeToday } from '@/lib/office-time'
 import { calendarEvents, isView, readWindow } from '@/lib/marketing/calendar'
+import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
 import { readBoard } from '@/lib/marketing/server'
 import MktCalendar from '@/components/mkt/calendar/MktCalendar'
 
@@ -20,12 +21,14 @@ export default async function MarketingCalendarPage({ searchParams }: {
   const day = DAY.test(asked) ? asked : officeToday()
   const window = readWindow(day)
   const board = await readBoard(window)
+  const events = calendarEvents(board)
   const whoId = one(query.who)
   const person = board.team.find(t => t.id === whoId)
   return (
     <MktCalendar
       key={`${day}|${whoId}`}
-      events={calendarEvents(board)}
+      events={events}
+      paths={taskPaths(board, new Set(events.map(projectOf)))}
       subs={board.subs}
       today={board.today}
       me={board.me}
