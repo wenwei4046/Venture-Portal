@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { heldBack, typedPrice, type ContsFilter, type ContsOverview, type ContsPage, type ContsPatch, type ContsSku, type ContsState, type ContsSwitch } from '@/lib/conts/sku'
 import { formatIntlDate } from '@/lib/utils'
 import * as server from '../conts-actions'
+import { uploadSkuPhoto } from '@/lib/conts/photo'
 import { watchConts } from '@/lib/conts/watch'
 import FloatingWindow from './FloatingWindow'
 import PageScrolledTable from './PageScrolledTable'
@@ -25,7 +26,7 @@ const STATES: ReadonlyArray<readonly [ContsState, string]> = [
  * own, and the sub-categories under them) and whole models have a switch of their own over their SKUs'. A press saves by itself, but a price does not (the user, 2026-12-23:
  * "价格要confirm and save才行"): typed prices wait in a bar until they are looked over and confirmed together.
  */
-export default function ContsSkuTab({ overview: startOverview, first, initialQuery = '', canEdit, connected, api = server }: {
+export default function ContsSkuTab({ overview: startOverview, first, initialQuery = '', canEdit, connected, api = server, upload = uploadSkuPhoto }: {
   overview: ContsOverview
   first: ContsPage
   initialQuery?: string
@@ -33,6 +34,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   /** The ERP's address and key are set on this server. */
   connected: boolean
   api?: Api
+  upload?: (file: File) => Promise<string>
 }) {
   const [view, setView] = useState<View>('skus')
   const [overview, setOverview] = useState(startOverview)
@@ -139,6 +141,13 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
     if (ok) setTyped(new Map())
   }
   const one = (s: ContsSku, patch: ContsPatch, said: string) => save(() => api.setContsSkus([s.code], null, patch), said)
+
+  /** IR's own photo of a SKU: on the quotation, never sent to the ERP. */
+  const photo = (s: ContsSku, file: File | null) => save(async () => {
+    let at: string | null = null
+    try { at = file && await upload(file) } catch (e) { return { ok: false as const, error: e instanceof Error ? e.message : 'The picture could not be uploaded. Try again.' } }
+    return api.setContsSkus([s.code], null, { photo: at })
+  }, file ? `${s.code} has a new photo.` : `The photo you added to ${s.code} is removed.`)
 
   const pickedCount = allMatching ? page.total : picked.size
   async function bulk(patch: ContsPatch, what: string) {
@@ -268,8 +277,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       <td className={c.td} data-first=""><input type="checkbox" aria-label={`Pick ${s.code}`} disabled={!canEdit} checked={allMatching || picked.has(s.code)}
                         onChange={e => { const next = new Set(allMatching ? page.rows.map(x => x.code) : picked); if (e.target.checked) next.add(s.code); else next.delete(s.code); setAllMatching(false); setPicked(next) }} /></td>
                       <td className={c.td}>
-                        {/* eslint-disable-next-line @next/next/no-img-element -- the ERP's own thumbnail, already small */}
-                        {s.photo_url ? <img src={s.photo_url} alt="" loading="lazy" className={c.skuPhoto} /> : <span className={c.skuPhoto} aria-hidden="true" />}
+                        <Photo sku={s} canEdit={canEdit} disabled={locked} onPick={file => void photo(s, file)} />
                       </td>
                       <td className={`${c.td} ${c.bold}`}>{s.code}{s.own ? <CellChip tone="removing">NO ERP SKU</CellChip> : null}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}</td>
                       <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
@@ -336,6 +344,24 @@ function Switch({ on, label, disabled, onChange }: { on: boolean; label: string;
     <button type="button" role="switch" aria-checked={on} aria-label={label} className={c.switchOnly} disabled={disabled} onClick={() => onChange(!on)}>
       <span className={c.track} aria-hidden="true"><span className={c.knob} /></span>
     </button>
+  )
+}
+
+/** The photo a quotation prints. Pressing it picks another from the computer or phone; Remove goes back to the ERP's. */
+function Photo({ sku, canEdit, disabled, onPick }: { sku: ContsSku; canEdit: boolean; disabled: boolean; onPick: (file: File | null) => void }) {
+  // eslint-disable-next-line @next/next/no-img-element -- the ERP's own thumbnail or one already shrunk
+  const shown = sku.photo_url ? <img src={sku.photo_url} alt="" loading="lazy" className={c.skuPhoto} /> : <span className={c.skuPhoto} aria-hidden="true" />
+  if (!canEdit) return shown
+  return (
+    <span className={c.typed}>
+      <label className={c.photoPick} data-disabled={disabled || undefined}>
+        {shown}
+        <span className={c.cellLink}>{sku.photo_url ? 'Change' : 'Add'}</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" className={c.photoInput} disabled={disabled} aria-label={`Photo of ${sku.code}`}
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) onPick(file) }} />
+      </label>
+      {sku.own_photo && !disabled ? <button type="button" className={c.cellLink} aria-label={`Remove the photo of ${sku.code}`} onClick={() => onPick(null)}>Remove</button> : null}
+    </span>
   )
 }
 

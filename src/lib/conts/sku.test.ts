@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { b2bPhotoUrl } from "@/components/member/app/irq/lib/b2b-photo";
+import { fitWithin } from "./photo";
 import { fromErp, heldBack, typedPrice, type ContsSku } from "./sku";
 
 describe("The Conts SKUs", () => {
@@ -27,5 +28,11 @@ describe("The Conts SKUs", () => {
     expect(heldBack({ ...s, price: null })).toBe("No price");
     expect(heldBack({ ...s, model_on: false })).toBe("Model off");
     expect(heldBack({ ...s, is_on: false })).toBe("");
+  });
+});
+
+describe("a photo added in the CRM", () => {
+  it("is kept at 1000 px on its longer side, and a small one as it is", () => {
+    expect([fitWithin(4000, 3000), fitWithin(900, 1800), fitWithin(400, 300)]).toEqual([[1000, 750], [500, 1000], [400, 300]]);
   });
 });

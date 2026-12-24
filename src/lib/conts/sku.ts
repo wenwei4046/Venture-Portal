@@ -4,7 +4,7 @@
  */
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
-  active: boolean; gone: boolean; photo_url: string | null; erp_price: number | null; own_price: number | null; price: number | null;
+  active: boolean; gone: boolean; /** What is shown: IR's own photo, else the ERP's. */ photo_url: string | null; own_photo: string | null; erp_price: number | null; own_price: number | null; price: number | null;
   /** For the Product List alone: a quote never reads it. */ main_supplier: string; /** IR's own item: the ERP has no SKU for it yet. */ own: boolean;
   is_on: boolean; category: string; own_category: string | null; group_on: boolean; category_on: boolean; model_on: boolean; offered: boolean;
 }
@@ -16,7 +16,7 @@ export interface ContsOverview {
   total: number; on: number; offered: number; /** The ERP's own categories, as its Products page has them. */ groups: ContsSwitch[]; /** IR's own items on the quote's list without a price, by name. */ unpriced: string[]; /** The sub-categories, IR's own names among them. */ categories: ContsSwitch[]; models: ContsSwitch[];
   sync: { startedAt: string | null; finishedAt: string | null; total: number | null; /** No sync finished in 3 hours, though one runs every hour. */ late?: boolean } | null;
 }
-export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null };
+export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null; /** An address uploadSkuPhoto answered; null = the ERP's again. */ photo?: string | null };
 /** A SKU a quote may pick (conts_sku_for_quote). */
 export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; /** Null: IR's own item that still needs one. */ price: number | null; photo: string | null; /** The ERP has no SKU for it yet. */ own?: boolean }
 

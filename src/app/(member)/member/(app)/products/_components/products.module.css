@@ -1314,6 +1314,10 @@
 .confirmTitle { margin: 0; font-size: 18px; }
 .bulkInput { height: 38px; width: 180px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--rv-line-strong); background: var(--rv-white); color: var(--rv-ink); font: inherit; }
 .skuPhoto { display: block; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--rv-sand); }
+.photoPick { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
+.photoPick[data-disabled] { opacity: 0.55; cursor: default; }
+.photoPick:focus-within { outline: 2px solid var(--rv-accent); outline-offset: 2px; border-radius: 8px; }
+.photoInput { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .switchOnly { display: inline-flex; padding: 3px; border: 0; border-radius: 16px; background: transparent; cursor: pointer; }
 .switchOnly:disabled { opacity: 0.55; cursor: default; }
 .switchOnly[aria-checked="true"] .track { background: var(--rv-green); }

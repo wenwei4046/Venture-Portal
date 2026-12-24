@@ -9,7 +9,7 @@ type Api = NonNullable<ComponentProps<typeof ContsSkuTab>['api']>
 afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
-  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, main_supplier: 'HIN LIM FURNITURE', own: false,
+  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, own_photo: null, main_supplier: 'HIN LIM FURNITURE', own: false,
   erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
@@ -131,6 +131,18 @@ it('names the items on the quote that still need a price, and marks those withou
   render(<ContsSkuTab overview={{ ...overview, unpriced: ['PARTITION DOOR'] }} first={{ total: 1, rows: [sku('RN-PARTITION-DOOR', { own: true, is_on: true, own_price: null, price: null })] }} canEdit connected api={{} as Api} />)
   expect(screen.getByRole('alert').textContent).toBe('1 item on the quote still needs a selling price: PARTITION DOOR.')
   expect(screen.getByText('NO ERP SKU')).toBeTruthy()
+})
+it("adds IR's own photo to a SKU, says why when it cannot, and takes it off again", async () => {
+  const api = mount(), upload = vi.fn<(f: File) => Promise<string>>().mockResolvedValueOnce('/files/ir-quote/config/u/a.jpg').mockRejectedValueOnce(new Error('Use a JPG, PNG or WebP.'))
+  cleanup()
+  render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('A1', { own_photo: '/files/x.jpg', photo_url: '/files/x.jpg' })] }} canEdit connected api={api} upload={upload} />)
+  const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
+  fireEvent.change(screen.getByLabelText('Photo of A1'), { target: { files: [file] } })
+  await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(['A1'], null, { photo: '/files/ir-quote/config/u/a.jpg' }))
+  await screen.findByText('A1 has a new photo.')
+  fireEvent.change(screen.getByLabelText('Photo of A1'), { target: { files: [file] } })
+  expect(await screen.findByText('Use a JPG, PNG or WebP.')).toBeTruthy()
+  expect(api.setContsSkus).toHaveBeenCalledTimes(1)
 })
 it('shows each main supplier', () => {
   mount()
