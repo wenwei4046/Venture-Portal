@@ -36,7 +36,8 @@ const without = (id: string): CrmData => ({ ...FULL, customers: FULL.customers.f
 async function openOn(kept: CrmData | null) {
   net.loadSnapshot.mockResolvedValue(kept);
   render(<CrmApp live salesperson="You" onExit={() => {}} open={{ chat: "l2" }} />);
-  await act(async () => {});
+  // Its first look begins once the app's width is measured, just after it is drawn.
+  await act(async () => { await vi.waitFor(() => expect(net.syncCrm).toHaveBeenCalled()); });
 }
 
 describe("a tapped notice opens its chat", () => {

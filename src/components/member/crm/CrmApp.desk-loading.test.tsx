@@ -27,7 +27,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 async function open(desk: boolean) {
   const r = render(<CrmApp live desk={desk} salesperson="You" onExit={() => {}} />);
-  await act(async () => {});
+  // Its first look begins once the app's width is measured, just after it is drawn.
+  await act(async () => { await vi.waitFor(() => expect(net.syncCrm).toHaveBeenCalled()); });
   return r.container;
 }
 

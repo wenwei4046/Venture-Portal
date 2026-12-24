@@ -189,12 +189,14 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
         saveSnapshot(desk ? "desk" : "phone", r.store.data);
       } catch { /* the line dropped: the next look asks again */ } finally { busy = false; }
     };
-    void pull();
+    // The app is drawn as a phone until its width is measured, just after (RevenueApp › useDesk): the first look waits for
+    // that, or a computer read everything twice.
+    const first = setTimeout(() => void pull(), 0);
     const t = setInterval(() => void pull(), 5_000);
     const back = () => void pull();
     document.addEventListener("visibilitychange", back);
     window.addEventListener("focus", back);
-    return () => { stopped = true; clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
+    return () => { stopped = true; clearTimeout(first); clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
   }, [live, refs, desk]);
   // Demo only: whose eyes, after the first paint (the server cannot read the address's ?crmAs).
   // Every chat's newest photos are fetched onto the phone ahead of being opened (shared/media-cache.ts › warmPhotos).

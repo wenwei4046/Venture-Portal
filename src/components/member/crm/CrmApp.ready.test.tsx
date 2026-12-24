@@ -31,7 +31,8 @@ async function openOn(kept: CrmData | null) {
   const onReady = vi.fn();
   net.loadSnapshot.mockResolvedValue(kept);
   render(<CrmApp live salesperson="You" onExit={() => {}} onReady={onReady} />);
-  await act(async () => {});
+  // Its first look begins once the app's width is measured, just after it is drawn.
+  await act(async () => { await vi.waitFor(() => expect(net.syncCrm).toHaveBeenCalled()); });
   return onReady;
 }
 

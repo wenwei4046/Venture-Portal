@@ -43,6 +43,14 @@ describe("the open CRM", () => {
     expect(net.saveSnapshot).toHaveBeenCalledTimes(1);
   });
 
+  it("a computer reads everything once, not once more as the phone it is drawn as before its width is measured", async () => {
+    net.syncCrm.mockResolvedValueOnce(whole).mockResolvedValue(nothing(2));
+    const { rerender } = render(<CrmApp live salesperson="You" onExit={() => {}} />);
+    rerender(<CrmApp live desk salesperson="You" onExit={() => {}} />);
+    await later(0);
+    expect(net.syncCrm.mock.calls).toEqual([[null, { journey: true }]]);
+  });
+
   it("a customer's new message is on screen with the next look, and kept for the next opening", async () => {
     net.syncCrm.mockResolvedValueOnce(whole).mockResolvedValueOnce(said(2, "Is the sofa still on offer")).mockResolvedValue(nothing(3));
     await open();
