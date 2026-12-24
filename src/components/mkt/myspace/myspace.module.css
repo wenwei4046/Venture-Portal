@@ -511,3 +511,4 @@ div.lobbyPet { cursor: default; }
 .chip:hover { background: rgb(var(--mk-surface)); }
 .chip[aria-checked='true'] { border-color: rgb(var(--mk-ink)); background: rgb(var(--mk-ink)); color: rgb(var(--mk-white)); }
 
+@media (prefers-reduced-motion: reduce) { .picImg { animation: none; transform: scaleX(var(--face, 1)); } }

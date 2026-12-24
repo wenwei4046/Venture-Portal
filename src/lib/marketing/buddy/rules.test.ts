@@ -81,7 +81,7 @@ describe('the words', () => {
     expect(new Set(BR.KINDS.flatMap(k => [LINES[k].name, LINES[k].en])).size).toBe(24)
     const seen = new Set<string>()
     for (const k of BR.KINDS) {
-      for (const [e, l] of [...BR.EVENTS.map(x => [x, LINES[k][x]] as const), ...BR.CARES.map(c => [c, LINES[k].care[c]] as const)]) {
+      for (const [e, l] of [...BR.EVENTS.map(x => [x, LINES[k][x] ?? []] as const), ...BR.CARES.map(c => [c, LINES[k].care[c]] as const)]) {
         expect(l.length, `${k} ${e}`).toBeGreaterThan(0)
         for (const s of l) {
           expect(letters(s), `${k} ${e} ${s}`).toBeLessThanOrEqual(e === 'idle' || e === 'chat' ? 11 : 9)

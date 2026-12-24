@@ -146,7 +146,7 @@
 .petCard { border-radius: 14px; background: rgb(var(--mk-white)); border: 1px solid rgb(var(--mk-line-2)); padding: 12px; display: flex; gap: 12px; align-items: center; }
 .petMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .petName { font-weight: 600; font-size: 15px; }
-.careBtn { flex: 1; height: 44px; border-radius: 9px; border: 1px solid rgb(var(--mk-line)); display: flex; align-items: center; justify-content: center; }
+.careBtn { flex: none; height: 44px; border-radius: 9px; border: 1px solid rgb(var(--mk-line)); display: flex; align-items: center; justify-content: center; }
 .careBtn:active:not(:disabled) { background: rgb(var(--mk-surface)); border-color: rgb(var(--mk-field-hover)); }
 .careBtn:disabled { opacity: .55; }
 .petNone { font-size: 13px; color: rgb(var(--mk-muted)); }
@@ -498,4 +498,5 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toast[data-on='true'] { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .push, .sheet, .scrim, .toast, }
+  .push, .sheet, .scrim, .toast { transition: none; }
+}
