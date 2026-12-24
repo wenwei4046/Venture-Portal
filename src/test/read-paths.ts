@@ -587,7 +587,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts are
   // no longer called since the buddies took its place).
   'mkt_pet',
-  // The Working Buddies (mig 20261224140000): one's own choice and the work they see, read by View; the choice and a snack
+  // The Working Buddies (mig 20261224170000): one's own choice and the work they see, read by View; the choice and a snack
   // eaten saved on one's own row by Edit.
   'mkt_buddy', 'mkt_buddy_save',
   // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
@@ -613,7 +613,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // table columns by Marketing · Edit (the doer now); a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
   'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_task_column', 'mkt_stage_option_add', 'mkt_overdue_sweep',
-  // A stage's due day dragged on the Calendar, and that taken back (mig 20261224150000): Marketing · Manage or the task's owner.
+  // A stage's due day dragged on the Calendar, and that taken back (mig 20261224180000): Marketing · Manage or the task's owner.
   'mkt_stage_move', 'mkt_stage_move_undo',
   // A choice's shared option lists (mig 20261025191000): read by Marketing · View, an option added by Marketing · Edit,
   // taken off by Marketing · Manage.

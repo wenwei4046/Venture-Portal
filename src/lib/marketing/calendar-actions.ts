@@ -7,7 +7,7 @@ import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * The Calendar's writes (2026-12-24, mig 20261224150000): a stage's due day moved, the later stages with it, and that move
+ * The Calendar's writes (2026-12-24, mig 20261224180000): a stage's due day moved, the later stages with it, and that move
  * taken back. Marketing's managers or the task's owner — the database asks whose. A refusal answers in words.
  */
 export type Moved = { ok: true; event: number; later: number } | { ok: false; reason: string }

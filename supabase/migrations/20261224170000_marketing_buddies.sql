@@ -1,4 +1,4 @@
--- 20261224140000_marketing_buddies.sql
+-- 20261224170000_marketing_buddies.sql
 -- 2026-12-23 — Marketing: the Working Buddies, InHub's, in place of My Space's pet (the user: "它的那个宠物的那个 setting 本身，
 -- 喂食物啊等等", "一模一样"; "Portal 的 My Space 原本那只宠物全部换掉", level and XP not kept).
 --   mkt_spaces.buddy      what one chose: {on, who (at most 3 of the twelve), talk, care, skip, names, bday} — `bday` one's

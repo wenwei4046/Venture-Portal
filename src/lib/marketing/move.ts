@@ -1,6 +1,6 @@
 // A stage's due day moved on the Calendar by dragging its card (2026-12-24, InHub's js/app.js › the lifted card): which
 // cards one may lift, how early each may land, and what day a place on the page stands for. The database decides again
-// (mig 20261224150000 › mkt_stage_move). Pure.
+// (mig 20261224180000 › mkt_stage_move). Pure.
 
 import { addDays, isSeries, mondayOf, shortDay, weekdayOf, type MktBoard } from './board'
 import type { CalEvent } from './calendar'

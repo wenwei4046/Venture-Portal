@@ -142,8 +142,8 @@ await db.exec(await sql('20261117120000_marketing_project_delete.sql'))
 const mine = await sql('20261220240000_marketing_contents.sql')
 await db.exec(mine)
 await db.exec(mine) // twice: nothing changes, nothing breaks
-// 20261224160000 — a content on its tasks' trails; what the tracker's own tests below read stays as it was.
-const trail = await sql('20261224160000_marketing_content_trail.sql')
+// 20261224190000 — a content on its tasks' trails; what the tracker's own tests below read stays as it was.
+const trail = await sql('20261224190000_marketing_content_trail.sql')
 await db.exec(trail)
 await db.exec(trail)
 
@@ -186,7 +186,7 @@ await no(ad, 1, { title: 'Old page' }, /changed this content since/, 'an older p
 await save(ad, 2, { title: 'Raya ad', status: 'Scaling', stage: 'Ready to Launch', tasks: [] })
 const now2 = (await read())[0]
 check([now2.liveAt, now2.tasks], [now1.liveAt, []], 'the first launch stays; its task unlinked')
-// The task's own trail (20261224160000): linked, its stage and status, taken off — each once, and who did it.
+// The task's own trail (20261224190000): linked, its stage and status, taken off — each once, and who did it.
 check((await peek(`SELECT action, from_to, data ->> 'code' AS code, actor_user FROM public.mkt_events WHERE project_id = $1 AND action LIKE 'content%' ORDER BY id`, [t.id]))
   .map(e => [e.action, e.from_to, e.code, e.actor_user]), [
   ['content linked', null, 'IMG-0001', U.mei],

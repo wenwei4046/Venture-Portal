@@ -1258,7 +1258,7 @@ export async function saveMktSpace(patch: SpacePatch): Promise<Done<{ space: Spa
   return { ok: true, space: spaceFromRow(data) }
 }
 
-/** One's own Working Buddies (2026-12-23, mig 20261224140000): the choice whole — who, their names, when they speak, what
+/** One's own Working Buddies (2026-12-23, mig 20261224170000): the choice whole — who, their names, when they speak, what
  * they remind of, one's birthday — or one snack eaten. Marketing · Edit; the database keeps the login's own row. */
 export async function saveMktBuddy(patch: { set: BuddySet; bday: string } | { eat: string }): Promise<Done<{ buddy: unknown }>> {
   await requireActionOn('/marketing', 'marketing', 'edit')

@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261224150000 (2026-12-24 — a stage's due day dragged on the Calendar): the day moved
+// Local PostgreSQL regression for 20261224180000 (2026-12-24 — a stage's due day dragged on the Calendar): the day moved
 // and the later stages with it by working days, who may, what is refused, the log and who is told, and the move taken back.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -143,7 +143,7 @@ await db.exec(await sql('20261220160000_marketing_quick_field_settings.sql'))
 await db.exec(await sql('20261220200000_marketing_canvas_blocks.sql'))
 const mine = await sql('20261224100000_marketing_task_from_template.sql')
 await db.exec(mine)
-const moves = await sql('20261224150000_marketing_stage_move.sql')
+const moves = await sql('20261224180000_marketing_stage_move.sql')
 await db.exec(moves)
 await db.exec(moves) // twice: nothing changes, nothing breaks
 

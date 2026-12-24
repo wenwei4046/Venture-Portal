@@ -216,7 +216,7 @@ export async function readContents(): Promise<ContentBook> {
   return contentsFromRow(data)
 }
 
-/** The contents made for a task (2026-12-24, mig 20261224160000), for its page. */
+/** The contents made for a task (2026-12-24, mig 20261224190000), for its page. */
 export async function readTaskContents(project: string): Promise<TaskContent[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_task_contents', { p_project: project })
@@ -272,7 +272,7 @@ export async function readTrophies(): Promise<TrophyStats | null> {
   return trophiesFromRow(data)
 }
 
-/** The viewer's own Working Buddies and the work they see (2026-12-23, mig 20261224140000). */
+/** The viewer's own Working Buddies and the work they see (2026-12-23, mig 20261224170000). */
 export async function readBuddy(): Promise<BuddyData> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_buddy')
@@ -298,7 +298,7 @@ export async function readChatReviewLog(): Promise<ChatReviewLog | null> {
   return reviewLogFromRow(data)
 }
 
-/** The lobby (⑦-4, migs 20261025038000 and 20261224140000): Marketing's roster with a login, by their buddies. */
+/** The lobby (⑦-4, migs 20261025038000 and 20261224170000): Marketing's roster with a login, by their buddies. */
 export async function readLobby(): Promise<LobbyMate[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_lobby')

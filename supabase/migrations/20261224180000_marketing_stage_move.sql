@@ -1,4 +1,4 @@
--- 20261224150000_marketing_stage_move.sql
+-- 20261224180000_marketing_stage_move.sql
 -- 2026-12-24 — Marketing: a stage's due day moved on the Calendar, as InHub's cards are dragged (the user: "我要它的 calendar，
 -- and then 它的 motion"; his answers of the same day: the later stages move along, Marketing's managers and the task's owner
 -- may drag).

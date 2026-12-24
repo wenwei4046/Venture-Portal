@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261224140000 (2026-12-23 — the Working Buddies in place of My Space's pet). Marketing's
+// Local PostgreSQL regression for 20261224170000 (2026-12-23 — the Working Buddies in place of My Space's pet). Marketing's
 // migrations up to the lobby run; then this one, twice. What is under test: who may call what; the work the buddies see
 // (the team's stages finished in seven days, one's own open ones); a choice — what it may hold, what is refused; a snack
 // eaten, once, the latest three hundred; the lobby and a visit — which buddies, never a birthday. No live I/O.
@@ -143,7 +143,7 @@ const refusesSys = async (sql, params, pattern, what) => {
 // ── A space before it (its pet kept as it was); then this one, twice ─────────────────────────────────────────
 await asSystem()
 await q(`INSERT INTO public.mkt_spaces (user_id, pet) VALUES ($1, '{"species":"cat","name":"Kopi","color":"original","onboarded":true}'::jsonb)`, [U.mei])
-const mig = await sql('20261224140000_marketing_buddies.sql')
+const mig = await sql('20261224170000_marketing_buddies.sql')
 await db.exec(mig)
 await db.exec(mig)
 

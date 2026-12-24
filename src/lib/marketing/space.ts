@@ -158,7 +158,7 @@ export function trophyShelf(stats: TrophyStats | null): { got: { emoji: string; 
   }
 }
 
-// ── ⑦-4: the lobby and a visit (migs 20261025038000 and 20261224140000) ─────────────
+// ── ⑦-4: the lobby and a visit (migs 20261025038000 and 20261224170000) ─────────────
 /** Whose buddies live somewhere: which (none — sent home, or nobody chosen) and the names they were given. */
 export interface Buddies { who: BuddyKind[]; names: Partial<Record<BuddyKind, string>> }
 export function buddiesFromRow(row: unknown): Buddies {

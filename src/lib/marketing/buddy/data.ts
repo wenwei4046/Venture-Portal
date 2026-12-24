@@ -1,4 +1,4 @@
-// Working Buddy, what the portal keeps and hands over (`mkt_buddy()` / `mkt_buddy_save(patch)`, mig 20261224140000): the
+// Working Buddy, what the portal keeps and hands over (`mkt_buddy()` / `mkt_buddy_save(patch)`, mig 20261224170000): the
 // person's choice, their birthday, the snacks eaten, and the work as the buddies see it — a task is one stage of a
 // project, its kind read from its name as the Workload reads it. Pure.
 
