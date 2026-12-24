@@ -21,7 +21,7 @@ function mount(canEdit = true) {
   const rows = [sku('A1'), sku('A2', { is_on: true, own_price: 88, price: 88, offered: true })]
   const ok = <T,>(data: T) => Promise.resolve({ ok: true as const, data })
   const api = {
-    contsOverview: vi.fn(() => ok(overview)), contsSkuPage: vi.fn<Api['contsSkuPage']>(() => ok({ total: 3, rows })), setContsSkus: vi.fn<Api['setContsSkus']>(() => ok(1)), setContsPrices: vi.fn<Api['setContsPrices']>(r => ok(r.length)), contsVersion: vi.fn<Api['contsVersion']>(() => ok('t1')), switchConts: vi.fn<Api['switchConts']>(() => ok(null)),
+    contsOverview: vi.fn(() => ok(overview)), contsSkuPage: vi.fn<Api['contsSkuPage']>(() => ok({ total: 3, rows })), setContsSkus: vi.fn<Api['setContsSkus']>(() => ok(1)), setContsPrices: vi.fn<Api['setContsPrices']>(r => ok(r.length)), contsVersion: vi.fn<Api['contsVersion']>(() => ok('t1')), switchConts: vi.fn<Api['switchConts']>(() => ok(null)), saveContsOwn: vi.fn<Api['saveContsOwn']>(() => ok('IR-0001')), removeContsOwn: vi.fn<Api['removeContsOwn']>(() => ok(null)),
     startContsSync: vi.fn(() => ok('run')), syncContsPage: vi.fn((_r: string, after: string | null) => ok({ count: 500, next: after ? null : 'A500' })), finishContsSync: vi.fn(() => ok({ total: 1000, gone: 2 })),
   }
   render(<ContsSkuTab overview={overview} first={{ total: 3, rows }} canEdit={canEdit} connected api={api} />)
@@ -143,6 +143,37 @@ it("adds IR's own photo to a SKU, says why when it cannot, and takes it off agai
   fireEvent.change(screen.getByLabelText('Photo of A1'), { target: { files: [file] } })
   expect(await screen.findByText('Use a JPG, PNG or WebP.')).toBeTruthy()
   expect(api.setContsSkus).toHaveBeenCalledTimes(1)
+})
+it('adds an item of its own, and keeps the form with the reason when it is refused', async () => {
+  const api = mount()
+  api.saveContsOwn.mockResolvedValueOnce({ ok: false, error: 'A1 is already on the list. Use another code.' })
+  fireEvent.click(screen.getByRole('button', { name: 'Add item' }))
+  const box = screen.getByRole('dialog'), press = () => fireEvent.click(within(box).getByRole('button', { name: 'Add item' }))
+  press()
+  expect(api.saveContsOwn).not.toHaveBeenCalled()
+  for (const [label, value] of [['Name', 'Shelf'], ['Category', 'Walls'], ['Unit', 'PCS'], ['Selling price (RM)', '1,250']]) fireEvent.change(within(box).getByLabelText(label), { target: { value } })
+  press()
+  expect((await within(box).findByRole('alert')).textContent).toContain('already on the list')
+  press()
+  await screen.findByText(/IR-0001 is added/)
+  expect(api.saveContsOwn).toHaveBeenLastCalledWith({ code: '', name: 'Shelf', description: '', category: 'Walls', uom: 'PCS', price: 1250, on: true }, true)
+  expect(api.contsSkuPage).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'IR-0001' }), 0)
+})
+it('edits and deletes only what was added here', async () => {
+  const api = mount(); cleanup()
+  render(<ContsSkuTab overview={overview} first={{ total: 2, rows: [sku('A1'), sku('IR-0001', { own: true, name: 'Shelf' })] }} canEdit connected api={api} />)
+  expect(screen.queryByRole('button', { name: 'Delete A1' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Edit IR-0001' }))
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Wall shelf' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(api.saveContsOwn).toHaveBeenCalledWith(expect.objectContaining({ code: 'IR-0001', name: 'Wall shelf' }), false))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  cleanup()
+  render(<ContsSkuTab overview={overview} first={{ total: 1, rows: [sku('IR-0001', { own: true })] }} canEdit connected api={api} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Delete IR-0001' }))
+  expect(api.removeContsOwn).not.toHaveBeenCalled()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }))
+  await waitFor(() => expect(api.removeContsOwn).toHaveBeenCalledWith('IR-0001'))
 })
 it('shows each main supplier', () => {
   mount()

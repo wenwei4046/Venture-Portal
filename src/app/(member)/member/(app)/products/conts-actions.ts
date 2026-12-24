@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { requireProductList, requireProductListEdit } from '@/lib/member/product-access'
 import { contsSkuRows } from '@/lib/conts/erp'
-import type { ContsFilter, ContsOverview, ContsPage, ContsPatch } from '@/lib/conts/sku'
+import type { ContsFilter, ContsOverview, ContsOwnItem, ContsPage, ContsPatch } from '@/lib/conts/sku'
 
 /**
  * Product List › IR SKU Master (2026-12-23): The Conts ERP's SKUs as IR sells them. The database asks Product List · View /
@@ -46,6 +46,18 @@ export async function setContsPrices(rows: { code: string; price: number | null 
   await requireProductListEdit()
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > 500) return { ok: false, error: 'Change 1 to 500 prices at a time.' }
   return call('conts_sku_prices', { p_rows: rows }, 'The prices were not saved. Try again.')
+}
+
+/** Adds an item of IR's own, or changes the words of one; its code back. The ERP is never told. */
+export async function saveContsOwn(item: ContsOwnItem, isNew: boolean): Promise<Outcome<string>> {
+  await requireProductListEdit()
+  return call('conts_sku_own_save', { p: item, p_new: isNew }, 'The item was not saved. Try again.')
+}
+
+/** Takes an item of IR's own off the list for good. An ERP SKU is refused. */
+export async function removeContsOwn(code: string): Promise<Outcome<null>> {
+  await requireProductListEdit()
+  return call('conts_sku_own_remove', { p_code: code }, 'The item was not deleted. Try again.')
 }
 
 /** When the list last changed, from the ERP or here: an open page asks this and reads again only when it moved. */

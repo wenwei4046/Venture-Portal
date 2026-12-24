@@ -1,18 +1,19 @@
 'use client'
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { heldBack, typedPrice, type ContsFilter, type ContsOverview, type ContsPage, type ContsPatch, type ContsSku, type ContsState, type ContsSwitch } from '@/lib/conts/sku'
+import { heldBack, typedPrice, type ContsFilter, type ContsOverview, type ContsOwnItem, type ContsPage, type ContsPatch, type ContsSku, type ContsState, type ContsSwitch } from '@/lib/conts/sku'
 import { formatIntlDate } from '@/lib/utils'
 import * as server from '../conts-actions'
 import { uploadSkuPhoto } from '@/lib/conts/photo'
 import { watchConts } from '@/lib/conts/watch'
 import FloatingWindow from './FloatingWindow'
+import OwnItemWindow from './OwnItemWindow'
 import PageScrolledTable from './PageScrolledTable'
 import { useProductDraftGuard } from './ProductWorkspace'
 import { ActionRow, CellChip, Chip, ChipRow, Controls, EditingButtons, FilterPanel, money, Notice, plural, SearchField, SelectField, TableFoot } from './ui'
 import c from './products.module.css'
 
-type Api = Pick<typeof server, 'contsOverview' | 'contsSkuPage' | 'setContsSkus' | 'setContsPrices' | 'contsVersion' | 'switchConts' | 'startContsSync' | 'syncContsPage' | 'finishContsSync'>
+type Api = Pick<typeof server, 'contsOverview' | 'contsSkuPage' | 'setContsSkus' | 'setContsPrices' | 'contsVersion' | 'switchConts' | 'saveContsOwn' | 'removeContsOwn' | 'startContsSync' | 'syncContsPage' | 'finishContsSync'>
 type View = 'skus' | 'category' | 'model'
 
 const STATES: ReadonlyArray<readonly [ContsState, string]> = [
@@ -52,7 +53,11 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   /** Prices typed and not saved yet, by code; a blank takes the typed price away. */
   const [typed, setTyped] = useState<ReadonlyMap<string, { sku: ContsSku; text: string }>>(new Map())
   const [confirming, setConfirming] = useState(false)
-  const titleId = useId()
+  const titleId = useId(), deleteId = useId()
+  /** Add item is open (new), or Edit on one added here. */
+  const [item, setItem] = useState<ContsSku | 'new' | null>(null)
+  const [itemError, setItemError] = useState('')
+  const [deleting, setDeleting] = useState<ContsSku | null>(null)
 
   const read = useCallback(async (f: ContsFilter, upTo = 0) => {
     const mine = ++asked.current
@@ -149,6 +154,24 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
     return api.setContsSkus([s.code], null, { photo: at })
   }, file ? `${s.code} has a new photo.` : `The photo you added to ${s.code} is removed.`)
 
+  async function saveItem(x: ContsOwnItem) {
+    if (busy) return
+    setBusy(true); setItemError('')
+    try {
+      const r = await api.saveContsOwn(x, item === 'new')
+      if (!r.ok) { setItemError(r.error); return }
+      setItem(null)
+      // A new one is shown at once, whatever was being looked at.
+      if (item === 'new') { setView('skus'); setQuery(r.data); show({ q: r.data, group: '', category: '', model: '', state: '' }); const o = await api.contsOverview(); if (o.ok) setOverview(o.data) }
+      else await refresh()
+      setNotice({ tone: 'ok', text: item === 'new' ? `${r.data} is added. Press Add under PHOTO to give it a picture.` : `${r.data} is saved.` })
+    } catch {
+      setItemError('Not saved. Check the connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const pickedCount = allMatching ? page.total : picked.size
   async function bulk(patch: ContsPatch, what: string) {
     const ok = await save(() => api.setContsSkus(allMatching ? null : [...picked], allMatching ? filter : null, patch), n => `${plural(Number(n), 'SKU')} ${what}.`)
@@ -224,6 +247,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
       </FilterPanel>
 
       <ActionRow count={overview.offered.toLocaleString()} rest={`on the quote · ${overview.total.toLocaleString()} SKUs from The Conts ERP${synced ? ` · updates every hour, last ${formatIntlDate(new Date(synced), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kuala_Lumpur' })}` : ''}`}>
+        {canEdit ? <button type="button" className={c.secondary} onClick={() => { setItemError(''); setItem('new') }} disabled={syncing !== null || busy}>Add item</button> : null}
         {canEdit ? (
           <button type="button" className={c.secondary} onClick={() => void sync()} disabled={syncing !== null || busy || !connected}>
             {syncing === null ? 'Update now' : `Updating… ${syncing.toLocaleString()}`}
@@ -279,7 +303,8 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       <td className={c.td}>
                         <Photo sku={s} canEdit={canEdit} disabled={locked} onPick={file => void photo(s, file)} />
                       </td>
-                      <td className={`${c.td} ${c.bold}`}>{s.code}{s.own ? <CellChip tone="removing">NO ERP SKU</CellChip> : null}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}</td>
+                      <td className={`${c.td} ${c.bold}`}>{s.code}{s.own ? <CellChip tone="removing">NO ERP SKU</CellChip> : null}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}
+                        {s.own && canEdit ? <div className={c.ownRow}><button type="button" className={c.cellLink} aria-label={`Edit ${s.code}`} disabled={locked} onClick={() => { setItemError(''); setItem(s) }}>Edit</button><button type="button" className={c.cellLink} aria-label={`Delete ${s.code}`} disabled={locked} onClick={() => setDeleting(s)}>Delete</button></div> : null}</td>
                       <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
                       <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
                       <td className={c.td}><Typed key={`${s.code}:${s.category}`} value={s.category} own={s.own_category !== null} list="ir-sku-categories" label={`IR category of ${s.code}`} disabled={locked}
@@ -312,6 +337,20 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
           <EditingButtons cancelLabel="Discard" onCancel={() => { setTyped(new Map()); setNotice(null) }} saveLabel="Check and save" onSave={review} changes={changes.length} saving={locked} pending={false} />
         </div>
       ) : null}
+      {item ? <OwnItemWindow key={item === 'new' ? 'new' : item.code} sku={item === 'new' ? null : item} categories={overview.categories.filter(x => x.groups?.includes('Price list')).map(x => x.key)}
+        busy={busy} error={itemError} onClose={() => setItem(null)} onSave={x => void saveItem(x)} /> : null}
+      <FloatingWindow open={deleting !== null} layer="combo" labelledBy={deleteId} onDismiss={() => { if (!busy) setDeleting(null) }}>
+        {deleting ? (
+          <>
+            <div className={c.winHead}><h2 id={deleteId} className={c.confirmTitle}>Delete {deleting.code}?</h2></div>
+            <div className={c.winBody}><p className={c.note}>{deleting.name}, its price and photo go for good. Quotations already saved keep the item.</p></div>
+            <div className={c.winFoot}><div className={c.winFootRow}><span className={c.footSpacer} />
+              <EditingButtons cancelLabel="Keep it" onCancel={() => setDeleting(null)} saveLabel="Delete" changes={1} saving={busy}
+                onSave={() => { const { code } = deleting; void save(() => api.removeContsOwn(code), `${code} is deleted.`).then(() => setDeleting(null)) }} />
+            </div></div>
+          </>
+        ) : null}
+      </FloatingWindow>
       <FloatingWindow open={confirming} layer="combo" labelledBy={titleId} onDismiss={() => { if (!busy) setConfirming(false) }}>
         {confirming ? (
           <>

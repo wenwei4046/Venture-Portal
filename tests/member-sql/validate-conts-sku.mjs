@@ -28,8 +28,9 @@ const sql = await readFile(new URL('../../supabase/migrations/20261223110500_ir_
 const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
 const supplier = await readFile(new URL('../../supabase/migrations/20261224130000_ir_conts_sku_supplier.sql', import.meta.url), 'utf8')
 const ownItems = await readFile(new URL('../../supabase/migrations/20261224140000_ir_conts_own_items.sql', import.meta.url), 'utf8')
+const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_ir_conts_own_items_by_hand.sql', import.meta.url), 'utf8')
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos]) await db.exec(m)
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -189,5 +190,23 @@ await reject('select conts_sku_set($1, null, $2)', [['A1'], JSON.stringify({ pho
 await reject('select conts_sku_set(null, $1, $2)', ['{}', JSON.stringify({ photo: PIC })], /Pick the SKUs first/, 'never on every SKU at once')
 await set(['A1'], { photo: null })
 check((await row('A1')).photo_url, 'https://erp.example/p.webp', "taken off: the ERP's again")
+
+// ── Add item, by hand ──
+const save = (item, isNew) => one('select conts_sku_own_save($1, $2)', [JSON.stringify(item), isNew])
+const shelf = { code: '', name: 'Shelf', description: 'Oak', category: 'Walls', uom: 'PCS' }
+check([await save({ ...shelf, price: 88.5, on: true }, true), await save({ ...shelf, name: 'Rack', price: null, on: true }, true)], ['IR-0001', 'IR-0002'], 'a blank code is the next number')
+check((({ name, price, is_on, own, offered, erp_group, category }) => [name, price, is_on, own, offered, erp_group, category])(await row('IR-0001')), ['Shelf', 88.5, true, true, true, 'Price list', 'Walls'], 'on the quote at its price')
+check((await one('select conts_sku_overview()')).unpriced, ['Rack'], 'one with no price is named')
+check(await save({ ...shelf, code: 'my-shelf 2' }, true), 'MY-SHELF 2', 'its own code, in capitals')
+for (const [over, isNew, why, what] of [[{ code: 'a1' }, true, /already on the list/, 'a code in use'], [{ code: 'A;B' }, true, /letters, numbers/, 'a code of odd signs'], [{ name: ' ' }, true, /a name/, 'no name'], [{ category: '' }, true, /a category/, 'no category'], [{ price: 0 }, true, /above 0/, 'a price of 0'], [{ code: 'A1' }, false, /is an ERP SKU/, 'changing an ERP SKU']])
+  await reject('select conts_sku_own_save($1, $2)', [JSON.stringify({ ...shelf, ...over }), isNew], why, what)
+await set(['IR-0001'], { category: 'Typed' }); await save({ ...shelf, code: 'IR-0001', name: 'Wall shelf', category: 'Shelves' }, false)
+check((({ name, price, category }) => [name, price, category])(await row('IR-0001')), ['Wall shelf', 88.5, 'Shelves'], 'changed words, the same price')
+await reject('select conts_sku_own_remove($1)', ['A1'], /Only items added here/, 'an ERP SKU is not deleted')
+await one('select conts_sku_own_remove($1)', ['IR-0001'])
+check(await total({ q: 'IR-0001' }), 0, 'deleted')
+await as(SALES)
+await reject('select conts_sku_own_save($1, true)', [JSON.stringify(shelf)], /Only somebody who may edit/, 'sales add nothing')
+await reject('select conts_sku_own_remove($1)', ['IR-0002'], /Only somebody who may edit/, 'nor delete')
 
 console.log(`conts sku: ${checks} checks passed`)
