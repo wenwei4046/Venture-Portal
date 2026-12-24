@@ -12,10 +12,10 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
-it("keeps the SKUs the ERP answers and takes no price from it", async () => {
+it("keeps the price the ERP answers, never one in the call", async () => {
   expect((await send(['A', 'A', 'GONE'])).status).toBe(200)
   expect(erp.mock.calls[0][0]).toBe('https://api.example/api/conts-ir-crm/skus/lookup')
-  expect(rpc).toHaveBeenCalledWith('conts_sku_push', { p_key: KEY, p_codes: ['A', 'GONE'], p_rows: [expect.objectContaining({ code: 'A', price: null })] })
+  expect(rpc).toHaveBeenCalledWith('conts_sku_push', { p_key: KEY, p_codes: ['A', 'GONE'], p_rows: [expect.objectContaining({ code: 'A', price: '250.00' })] })
 })
 it('refuses a wrong key, no codes and too many, and reads nothing', async () => {
   expect((await send(['A'], 'x'.repeat(40))).status).toBe(401)

@@ -72,6 +72,19 @@ it('follows a price somebody else saved while the page is open, and keeps what i
     expect((screen.getByLabelText('Selling price of A2') as HTMLInputElement).value).toBe('77')
   } finally { vi.useRealTimers() }
 })
+it("follows the ERP's selling price where none is typed, and can go back to it", async () => {
+  const api = mount()
+  api.contsSkuPage.mockResolvedValue({ ok: true, data: { total: 2, rows: [sku('A1', { erp_price: 120, own_price: null, price: 120 }), sku('A2', { erp_price: 90, own_price: 88, price: 88 })] } })
+  fireEvent.click(screen.getByRole('switch', { name: 'A1 on the quote' }))
+  expect(await screen.findByText('From the ERP')).toBeTruthy()
+  expect((screen.getByLabelText('Selling price of A1') as HTMLInputElement).value).toBe('120.00')
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Selling price of A2: use erp price' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Selling price of A2: use erp price' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
+  const box = screen.getByRole('dialog')
+  expect(within(box).getByText('Follows the ERP')).toBeTruthy()
+  expect(within(box).getByText('90.00')).toBeTruthy()
+})
 it('refuses a price of 0 and saves nothing', async () => {
   const api = mount()
   const price = screen.getByLabelText('Selling price of A1')
