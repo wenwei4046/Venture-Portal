@@ -9,7 +9,7 @@ type Api = NonNullable<ComponentProps<typeof ContsSkuTab>['api']>
 afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
-  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null,
+  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, main_supplier: 'HIN LIM FURNITURE',
   erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
@@ -126,6 +126,11 @@ it("has the ERP's categories in its order, their sub-categories under them, each
   expect(within(screen.getByRole('table')).getAllByRole('switch').map(x => x.getAttribute('aria-label'))).toEqual(['Furniture on the quote', 'Sofa on the quote', 'Lighting on the quote', 'Lamp on the quote'])
   fireEvent.click(screen.getByRole('switch', { name: 'Furniture on the quote' }))
   await waitFor(() => expect(api.switchConts).toHaveBeenCalledWith('group', 'Furniture', false))
+})
+it('shows each main supplier', () => {
+  mount()
+  expect(screen.getByText('MAIN SUPPLIER')).toBeTruthy()
+  expect(screen.getAllByText('HIN LIM FURNITURE')).toHaveLength(2)
 })
 it('only reads without Edit', () => {
   mount(false)

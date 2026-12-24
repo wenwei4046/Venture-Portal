@@ -8,9 +8,10 @@ describe("The Conts SKUs", () => {
       .toEqual([1250.5, 88, null, undefined, undefined, undefined, undefined]);
   });
   it("takes the ERP's SKU field by field: no cost gets in, 0 is no price, only an https photo", () => {
-    const r = fromErp({ code: "A1", name: "Sofa", active: true, sellPriceSen: 12_345, costPriceSen: 777, supplier: "X", photoUrl: "javascript:1" });
+    const r = fromErp({ code: "A1", name: "Sofa", active: true, sellPriceSen: 12_345, costPriceSen: 777, supplier: "X", mainSupplier: " HIN LIM ", photoUrl: "javascript:1" });
     expect(r).toMatchObject({ code: "A1", price: "123.45", photo: null, active: true });
-    expect(JSON.stringify(r)).not.toMatch(/777|supplier/);
+    expect(JSON.stringify(r)).not.toMatch(/777|"supplier"/);
+    expect(r?.mainSupplier).toBe("HIN LIM");
     expect(fromErp({ code: "A1", sellPriceSen: 0 })).toMatchObject({ price: null });
     expect([fromErp({ code: " " }), fromErp(null), fromErp("x")]).toEqual([null, null, null]);
   });

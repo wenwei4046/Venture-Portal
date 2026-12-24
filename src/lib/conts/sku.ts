@@ -5,6 +5,7 @@
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
   active: boolean; gone: boolean; photo_url: string | null; erp_price: number | null; own_price: number | null; price: number | null;
+  /** For the Product List alone: a quote never reads it. */ main_supplier: string;
   is_on: boolean; category: string; own_category: string | null; group_on: boolean; category_on: boolean; model_on: boolean; offered: boolean;
 }
 export type ContsState = "" | "on" | "off" | "offered" | "attention" | "new" | "gone";
@@ -47,7 +48,7 @@ export function b2bPhotoOf(code: string): string {
 }
 
 /** One SKU as the ERP sends it (engine conts/ir-crm/model.ts IrSku), in the shape conts_sku_ingest keeps. Null = not a SKU.
- *  Only its selling price is taken, never a cost; a price typed in the CRM goes before it.
+ *  Of prices only the selling one is taken, never a cost; a price typed in the CRM goes before it.
  *  A Hin Lim SKU with no photo in the ERP takes b2b's (the user, 2026-12-24: "图片也一并抓了"). */
 export function fromErp(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -58,5 +59,6 @@ export function fromErp(raw: unknown): Record<string, unknown> | null {
   return {
     code: str(r.code), name: str(r.name), description: str(r.description), group: str(r.group), subCategory: str(r.subCategory), groupSort: place(r.groupSort), subSort: place(r.subSort), model: str(r.model),
     modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: sen === null ? null : (sen / 100).toFixed(2), photo: /^https:\/\//.test(photo) ? photo : b2bPhotoOf(str(r.code)) || null,
+    mainSupplier: str(r.mainSupplier).trim(),
   };
 }
