@@ -142,8 +142,12 @@ await db.exec(await sql('20261117120000_marketing_project_delete.sql'))
 const mine = await sql('20261220240000_marketing_contents.sql')
 await db.exec(mine)
 await db.exec(mine) // twice: nothing changes, nothing breaks
+// 20261224190000 — a content on its tasks' trails; what the tracker's own tests below read stays as it was.
+const trail = await sql('20261224190000_marketing_content_trail.sql')
+await db.exec(trail)
+await db.exec(trail)
 
-for (const [fn, open] of [['mkt_contents_list()', true], ['mkt_content_save(uuid, integer, jsonb)', true], ['mkt_content_delete(uuid)', true], ['mkt_content_words(text, text)', false]])
+for (const [fn, open] of [['mkt_contents_list()', true], ['mkt_content_save(uuid, integer, jsonb)', true], ['mkt_content_delete(uuid)', true], ['mkt_task_contents(uuid)', true], ['mkt_content_words(text, text)', false]])
   check([await peek1(`SELECT has_function_privilege('anon', $1, 'EXECUTE')`, [`public.${fn}`]), await peek1(`SELECT has_function_privilege('authenticated', $1, 'EXECUTE')`, [`public.${fn}`])], [false, open], fn)
 for (const t of ['mkt_contents', 'mkt_content_tasks']) check(await peek1(`SELECT has_table_privilege('authenticated', $1, 'SELECT')`, [`public.${t}`]), false, `${t}: through its functions`)
 
@@ -182,12 +186,27 @@ await no(ad, 1, { title: 'Old page' }, /changed this content since/, 'an older p
 await save(ad, 2, { title: 'Raya ad', status: 'Scaling', stage: 'Ready to Launch', tasks: [] })
 const now2 = (await read())[0]
 check([now2.liveAt, now2.tasks], [now1.liveAt, []], 'the first launch stays; its task unlinked')
+// The task's own trail (20261224190000): linked, its stage and status, taken off — each once, and who did it.
+check((await peek(`SELECT action, from_to, data ->> 'code' AS code, actor_user FROM public.mkt_events WHERE project_id = $1 AND action LIKE 'content%' ORDER BY id`, [t.id]))
+  .map(e => [e.action, e.from_to, e.code, e.actor_user]), [
+  ['content linked', null, 'IMG-0001', U.mei],
+  ['content moved', 'Preparing → Ready to Launch', 'IMG-0001', U.ali],
+  ['content moved', 'Not Launched → Fatigue', 'IMG-0001', U.ali],
+  ['content unlinked', null, 'IMG-0001', U.ali],
+], 'the task’s trail tells the content’s')
+const OF = `SELECT public.mkt_task_contents($1)`
+check(await one(OF, [t.id]), [], 'a content taken off the task is not on its page')
+await save(ad, 3, { title: 'Raya ad', status: 'Scaling', stage: 'Ready to Launch', tasks: [t.id] })
+check((await one(OF, [t.id])).map(c => [c.id, c.kind, c.stage, c.status]), [[ad, 'image', 'Ready to Launch', 'Scaling']], 'linked again, on its page')
+check((await read())[0].tasks.map(x => [x.cur, x.stages, x.stage]), [[0, 1, 'Design']], 'each linked task says its stage')
 await refuses(`SELECT public.mkt_content_delete($1)`, [ad], /Only whoever added/, 'not theirs to delete')
 await as(U.josiah, MANAGER)
 await one(`SELECT public.mkt_content_delete($1)`, [ad])
 check(await read(), [], 'a manager deletes any')
-await no(ad, 3, { title: 'Back' }, /not there/, 'a deleted one takes no change')
+check(await one(OF, [t.id]), [], 'nor on its task')
+await no(ad, 4, { title: 'Back' }, /not there/, 'a deleted one takes no change')
 await as(U.mei, [])
 await refuses(LIST, [], /not open to your account/, 'Marketing · View reads it')
+await refuses(OF, [t.id], /not open to your account/, 'and a task’s')
 
 console.log(`marketing contents: ${checks} checks passed`)

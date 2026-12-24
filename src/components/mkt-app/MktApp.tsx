@@ -18,11 +18,12 @@ import type { ChatList, ChatMessage } from '@/lib/marketing/chat'
 import type { NewTaskInput } from '@/lib/marketing/actions'
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { ProjectScope } from '@/lib/marketing/projects'
-import type { PetStats, Space } from '@/lib/marketing/space'
+import type { Space } from '@/lib/marketing/space'
 import type { SwitchTarget } from '@/lib/view-switch'
 import {
   punchChip, punchRow, QUICK_TITLE_MIN, QUICK_TYPES, quickStage, subCards, todayCount, turnCount, unreadChats, weeklyRule, type MktAppData,
 } from '@/lib/mkt-app/model'
+import BuddyHost from '@/components/mkt/buddy/BuddyHost'
 import { BackStep, useToast } from './kit'
 import TasksTab from './screens/TasksTab'
 import ProjectsTab from './screens/ProjectsTab'
@@ -51,7 +52,6 @@ export interface MktAppActions extends TaskActions {
   refresh: () => void
   createTask: (input: NewTaskInput) => Promise<Done<{ id: string; track: string; open: string }>>
   saveSpace: (patch: { status?: string; room?: Space['room'] }) => Promise<Done<{ space: Space }>>
-  care: (what: 'feed' | 'workout') => Promise<Done<{ pet: PetStats }>>
   send: (to: string, body: string | null, project: string | null) => Promise<Done<{ message: ChatMessage }>>
   read: (to: string, last: number) => Promise<Done>
   noticesRead: (ids?: string[] | null) => Promise<Done>
@@ -337,18 +337,19 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
         <ProjectsTab rows={d.rows} subs={d.subs} path={path} scope={scope} q={q} onPath={setPath} onScope={setScope} onQ={setQ} onOpen={openTask} />
       ) : null}
       {tab === 'space' ? (
-        <SpaceTab me={d.me} space={d.space} pet={d.pet} hasPet={d.hasPet} plate={d.plate} lobby={d.lobby} chat={chat}
+        <SpaceTab me={d.me} space={d.space} trophies={d.trophies} buddy={d.buddy} lobby={d.lobby} chat={chat}
           canEdit={d.may.space} canChat={d.may.space && !!chat.me} visit={visit} onVisit={setVisit}
           onChat={w => push({ k: 'chat', with: w })} say={say}
           actions={{
             saveSpace: actions.saveSpace,
-            care: actions.care,
             wave: async staff => {
               const r = await actions.send(staff, '👋', null)
               return r.ok ? { ok: true } : r
             },
           }} />
       ) : null}
+      {/* The buddies stand on Space alone, with nothing over it. */}
+      {tab === 'space' && d.may.space && !d.viewingAs && !visit && !top && !sheet && !meOpen ? <BuddyHost viewer={d.me.staff ?? 'me'} beat={d} /> : null}
       {tab === 'more' ? (
         <MoreTab me={d.me} avatar={avatar} punch={mine ? punchRow(card) : null} onProfile={mine ? openProfile : null} onPunch={punch}
           tiles={tiles} subs={subs} onSub={d.parts.projects ? code => { setPath({ sub: code, project: null }); setQ(''); setScope('open'); goTab('projects') } : null}

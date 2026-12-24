@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { flash } from '@/components/hrv/toast'
 import { sendMktChat } from '@/lib/marketing/actions'
-import { formOf, PET_STATES, visitLayout, xpBar, type PetState, type Visit } from '@/lib/marketing/space'
-import LobbyTile, { type LobbyEntry } from './LobbyTile'
+import { visitLayout, type LobbyMate, type Visit } from '@/lib/marketing/space'
+import BuddyPics, { buddyNames } from './BuddyPics'
+import BuddyTile from './BuddyTile'
+import LobbyTile from './LobbyTile'
 import NotesTile from './NotesTile'
-import PetNode from './PetNode'
-import PetTile from './PetTile'
 import PhotoTile from './PhotoTile'
 import RoomTile from './RoomTile'
 import SpaceBoard, { type BoardTile } from './SpaceBoard'
@@ -19,28 +19,26 @@ import s from './myspace.module.css'
 
 // A visit to a teammate's space (`My Space Bento.dc.html` › visiting, ⑦-4 — the user's answers 37, 38 and 40): *👀
 // You're visiting Mei's space* with *← Back to mine*, their cover, avatar (the one uploaded on My Space), name, role,
-// status and pet — in their own look — and the visit's board: their room with the pet in it, the pet's tile, the
+// status and buddies — in their own look — and the visit's board: their room with the buddies in it, their tile, the
 // trophies, their Notes and their Photo, the lobby. Nothing on it is the visitor's to change. Somebody who chats (⑦-3)
 // has *💬 Message <name>* — their chat with them, on their own space — and *👋 Wave*, a 👋 sent to them.
 
 export interface VisitSpaceProps {
   visit: Visit
-  /** How their pet feels: their plate and its energy (the page reckons it). */
-  state: PetState
   letter: string
   avatarBg: string
-  lobby: LobbyEntry[]
+  lobby: LobbyMate[]
   /** The visitor's staff id, if they have one. */
   me: string | null
   /** The visitor chats (on the roster, with a login, Marketing · Edit): *💬 Message* and *👋 Wave*. */
   canChat: boolean
-  /** The lobby's last message, over its sender's pet. */
+  /** The lobby's last message, over its sender's. */
   say?: { staff: string; text: string } | null
 }
 
 const nothing = () => {}
 
-export default function VisitSpace({ visit, state, letter, avatarBg, lobby, me, canChat, say = null }: VisitSpaceProps) {
+export default function VisitSpace({ visit, letter, avatarBg, lobby, me, canChat, say = null }: VisitSpaceProps) {
   const router = useRouter()
   const [waving, setWaving] = useState(false)
   const wave = async () => {
@@ -54,20 +52,18 @@ export default function VisitSpace({ visit, state, letter, avatarBg, lobby, me, 
     }
   }
   const sp = visit.space
-  const level = visit.stats ? xpBar(visit.stats.xp).level : 1
-  const pet = sp.pet.onboarded ? { species: sp.pet.species, level, form: formOf(level), img: sp.petPath, state, color: sp.pet.color } : null
-  const petName = sp.pet.name || 'Pet'
+  const { buddies } = visit
   const layout = visitLayout(!!sp.photoPath)
   const room = layout.find(t => t.id === 'room')
   const tiles: Partial<Record<string, BoardTile>> = {
     room: room ? {
       bare: true,
       body: (
-        <RoomTile room={sp.room} place={room} pet={pet} label={`${visit.first}'s room`} canDecorate={false} decorating={false} selected={null}
+        <RoomTile room={sp.room} place={room} buddies={buddies} label={`${visit.first}'s room`} canDecorate={false} decorating={false} selected={null}
           onSelect={nothing} onMovePiece={nothing} onPieceDropped={nothing} onDecorate={nothing} />
       ),
     } : undefined,
-    pet: { body: <PetTile pet={pet} name={petName} stats={pet ? visit.stats : null} canCare={false} caring={false} onFeed={nothing} onExercise={nothing} /> },
+    pet: { body: <BuddyTile buddies={buddies} snacks={null} onChoose={null} /> },
     trophies: { body: <TrophiesTile stats={visit.stats} /> },
     notes: { bare: true, body: <NotesTile text={sp.notes} canEdit={false} placeholder="No notes yet" onChange={nothing} onDone={nothing} /> },
     photo: sp.photoPath ? { bare: true, body: <PhotoTile path={sp.photoPath} canEdit={false} sending={null} onPick={nothing} /> } : undefined,
@@ -88,7 +84,7 @@ export default function VisitSpace({ visit, state, letter, avatarBg, lobby, me, 
           </div>
           <SpaceCover cover={sp.cover} coverPath={sp.coverPath} avatarPath={sp.avatarPath} letter={letter} avatarBg={avatarBg} canEdit={false}
             sending={null} popOpen={false} onPop={nothing} onPreset={nothing} onPick={nothing}
-            pet={pet ? <PetNode species={pet.species} form={pet.form} img={pet.img} size={44} state={pet.state} color={pet.color} /> : null} />
+            pet={buddies.who.length ? <BuddyPics of={buddies} size={58} /> : null} />
           <div className={s.who}>
             <div className={s.whoMain}>
               <div className={s.name}>
@@ -96,7 +92,7 @@ export default function VisitSpace({ visit, state, letter, avatarBg, lobby, me, 
               </div>
               <div className={s.statusLine}>
                 {sp.status ? <span>“{sp.status}”</span> : null}
-                {pet ? <span className={s.petLine}>· {petName} Lv {level} · {PET_STATES[state].bubble || '🙂'} {PET_STATES[state].label}</span> : null}
+                {buddies.who.length ? <span className={s.petLine}>· with {buddyNames(buddies)}</span> : null}
               </div>
             </div>
             {canChat ? (

@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const reads = vi.hoisted(() => ({ task: vi.fn(async () => null), lists: vi.fn(async () => ({})), visit: vi.fn(async () => null) }))
 vi.mock('@/lib/mkt-app/read', () => ({ readTaskNow: reads.task, readOptionListsNow: reads.lists, readVisitNow: reads.visit }))
 vi.mock('@/components/mkt/myspace/chat-read', () => ({ readChatThread: vi.fn(async () => null), readChatListNow: vi.fn(async () => null) }))
+// The Working Buddies stand on Space alone; their own tests are components/mkt/buddy's.
+vi.mock('@/lib/marketing/actions', () => ({ saveMktBuddy: vi.fn() }))
+vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: () => <div data-testid="buddies" /> }))
 vi.mock('@/lib/payment-requests/upload', () => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/components/pwa/PortalPushAsk', () => ({ default: () => null }))
 vi.mock('@/components/layout/view-as-actions', () => ({ stopViewingAsPerson: vi.fn() }))
@@ -17,7 +20,8 @@ vi.mock('@/components/me/MeOverlay', () => ({
 import { boardFromRow } from '@/lib/marketing/board'
 import { calendarEvents } from '@/lib/marketing/calendar'
 import { chatListFromRow } from '@/lib/marketing/chat'
-import { plateColumns, plateOf, weekRows } from '@/lib/marketing/my-space'
+import { buddyFromRow } from '@/lib/marketing/buddy/data'
+import { plateColumns, weekRows } from '@/lib/marketing/my-space'
 import { projectRows } from '@/lib/marketing/projects'
 import { spaceFromRow } from '@/lib/marketing/space'
 import type { MktAppData } from '@/lib/mkt-app/model'
@@ -60,9 +64,8 @@ const data = (over: Partial<MktAppData> = {}): MktAppData => ({
   events: calendarEvents(board),
   notices: [],
   space: spaceFromRow({}),
-  pet: null,
-  hasPet: true,
-  plate: plateOf(columns),
+  trophies: null,
+  buddy: buddyFromRow(null),
   lobby: [],
   chat: chatListFromRow({ me: MEI, lobby: { last: null, unread: false }, dms: [] }),
   chatTasks: [],
@@ -93,7 +96,6 @@ const actions = (): MktAppActions => ({
   refresh: vi.fn(),
   createTask: vi.fn(async () => ({ ok: true as const, id: 'p2', track: 'TSK-CAR-2611-002', open: 'TSK-CAR-2611-002' })),
   saveSpace: vi.fn(async () => ({ ok: true as const, space: spaceFromRow({}) })),
-  care: vi.fn(async () => ({ ok: false as const, reason: 'no pet' })),
   send: vi.fn(async () => ({ ok: false as const, reason: 'not here' })),
   read: done,
   noticesRead: done,

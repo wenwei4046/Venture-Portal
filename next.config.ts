@@ -66,6 +66,8 @@ const nextConfig: NextConfig = {
         source: '/manifest.webmanifest',
         headers: [{ key: 'Content-Type', value: 'application/manifest+json; charset=utf-8' }],
       },
+      // The Working Buddies' bodies and pictures (Marketing, 2026-12-23): 5 MB that never changes under its name.
+      { source: '/buddies/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }] },
       // The guest link's page (2026-10-11, the security review's N4). Its
       // address carries the link's code — the only key a guest needs — so the
       // page sends no Referer (a font or a file it loads would otherwise learn

@@ -584,8 +584,12 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // My Space's own side (migs 20261024007500 and 20261024007600): the caller's own space read by View; saved — only the
   // parts sent — by Edit.
   'mkt_space', 'mkt_space_save',
-  // The pet's levels (mig 20261025037000): the caller's own pet in numbers read by View; fed and worked out by Edit.
-  'mkt_pet', 'mkt_pet_care',
+  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts are
+  // no longer called since the buddies took its place).
+  'mkt_pet',
+  // The Working Buddies (mig 20261224170000): one's own choice and the work they see, read by View; the choice and a snack
+  // eaten saved on one's own row by Edit.
+  'mkt_buddy', 'mkt_buddy_save',
   // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
   'mkt_lobby', 'mkt_space_of',
   // The chat (mig 20261025039000): one's chats and a thread read by View (a direct message only by its two people); a
@@ -609,6 +613,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // table columns by Marketing · Edit (the doer now); a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
   'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_task_column', 'mkt_stage_option_add', 'mkt_overdue_sweep',
+  // A stage's due day dragged on the Calendar, and that taken back (mig 20261224180000): Marketing · Manage or the task's owner.
+  'mkt_stage_move', 'mkt_stage_move_undo',
   // A choice's shared option lists (mig 20261025191000): read by Marketing · View, an option added by Marketing · Edit,
   // taken off by Marketing · Manage.
   'mkt_option_lists', 'mkt_option_add', 'mkt_option_remove',
@@ -617,7 +623,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Finished tasks and the Ideation Bank (mig 20261220180000): read by Marketing · View; an idea written, changed and
   // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
-  'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete',
+  'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete', 'mkt_task_contents',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill

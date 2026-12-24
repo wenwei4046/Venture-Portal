@@ -1,7 +1,7 @@
 // The Marketing app (2026-11-28 — the Claude Design handoff "Marketing View 电话版设计", `Marketing App iOS +
 // Android.dc.html`; .claude/rules/marketing/marketing-app.md): Marketing's view on a phone. What it draws, worked out
 // from the portal's own readers — My Space's plate (lib/marketing/my-space.ts), the Drive (drive.ts), the Calendar
-// (calendar.ts), the pet and the lobby (space.ts), the chat (chat.ts) — in the prototype's words where the portal has
+// (calendar.ts), the lobby (space.ts), the chat (chat.ts) — in the prototype's words where the portal has
 // none of its own. Pure: the app draws what this returns.
 
 import type { MktSub } from '@/lib/marketing/board'
@@ -11,7 +11,8 @@ import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
 import { cardMeta, type ColumnKey, type PlateCard, type PlateColumn, type WeekRow } from '@/lib/marketing/my-space'
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { ProjectRow } from '@/lib/marketing/projects'
-import type { LobbyPet, PetState, PetStats, Space } from '@/lib/marketing/space'
+import type { BuddyData } from '@/lib/marketing/buddy/data'
+import type { LobbyMate, Space, TrophyStats } from '@/lib/marketing/space'
 import type { TodayCard } from '@/lib/me/today'
 import type { ApprovalRead, PaymentRequest } from '@/lib/payment-requests/model'
 import type { HrAppView } from '@/lib/hr-app/model'
@@ -56,7 +57,7 @@ export interface AppMay {
   decide: boolean
   /** Nudge (Marketing · Manage). */
   manage: boolean
-  /** My Space's own side: the status, the wall, the pet, the chat (Marketing · Edit on My Space). */
+  /** My Space's own side: the status, the wall, the buddies, the chat (Marketing · Edit on My Space). */
   space: boolean
 }
 
@@ -87,11 +88,11 @@ export interface MktAppData {
   events: CalEvent[]
   notices: MktNotice[]
   space: Space
-  pet: PetStats | null
-  /** Somebody on Marketing's roster has a pet (not the Principal's shared login). */
-  hasPet: boolean
-  plate: { count: number; red: number; fresh: boolean }
-  lobby: Array<LobbyPet & { state: PetState }>
+  /** This quarter's trophies; null off Marketing's roster. */
+  trophies: TrophyStats | null
+  /** The viewer's Working Buddies, and the work they see. */
+  buddy: BuddyData
+  lobby: LobbyMate[]
   chat: ChatList
   chatTasks: ChatTask[]
   claims: AppClaims | null

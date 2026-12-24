@@ -220,6 +220,7 @@ export const PAGE_TABS = {
   '/marketing/meeting-minutes': ['mkt.projects'],
   '/marketing/tasks': ['mkt.projects'],
   '/marketing/content': ['mkt.projects'],
+  '/marketing/performance': ['mkt.projects'],
   '/marketing/ideas': ['mkt.projects'],
   '/marketing/team': ['mkt.projects'],
   '/marketing/tracking': ['mkt.tracking'],

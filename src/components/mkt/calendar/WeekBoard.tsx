@@ -21,7 +21,7 @@ export default function WeekBoard({ month, today, events, days }: { month: strin
   return (
     <div className={s.box}>
       <Sea />
-      <div className={s.wrap}>
+      <div className={s.wrap} data-wide="">
         <table className={s.mx} style={{ minWidth: 78 + cols.length * 167 }}>
           <thead><tr><th scope="col">Week</th>{cols.map(k => <th key={k.key} scope="col">{k.name}</th>)}</tr></thead>
           <tbody>
@@ -36,7 +36,7 @@ export default function WeekBoard({ month, today, events, days }: { month: strin
                       <td colSpan={cols.length + 1}>{isNow ? `${GROUP[r.group]} · ` : ''}{MONTH_SHORT[+w.month.slice(5, 7) - 1]} {w.month.slice(0, 4)}</td>
                     </tr>
                   )}
-                  <tr className={[now ? s.now : '', r.group === 'this' ? '' : s.other, gone ? s.gone : ''].filter(Boolean).join(' ') || undefined} aria-current={now ? 'date' : undefined}>
+                  <tr className={[now ? s.now : '', r.group === 'this' ? '' : s.other, gone ? s.gone : ''].filter(Boolean).join(' ') || undefined} data-drop="" data-week={w.monday} aria-current={now ? 'date' : undefined}>
                     <th scope="row">W{w.n}<span className={s.range}>{weekRange(w)}</span></th>
                     {cols.map(k => {
                       const l = r.kinds.find(x => x.kind.key === k.key)?.events ?? []

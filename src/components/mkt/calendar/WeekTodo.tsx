@@ -29,7 +29,7 @@ export default function WeekTodo({ month, today, events, days, work, nameOf }: {
 }) {
   const load = workloadOf(month, work, nameOf)
   return (
-    <div className={s.scroll}>
+    <div className={s.scroll} data-wide="">
       <div key={month} className={s.wks} style={{ gridTemplateColumns: `repeat(${load.weeks.length}, minmax(228px, 1fr))` }}>
         {load.weeks.map((w, i) => {
           const list = events.filter(e => inWeek(e, w))
@@ -38,7 +38,7 @@ export default function WeekTodo({ month, today, events, days, work, nameOf }: {
           const now = today >= w.monday && today <= w.sunday
           const over = used > load.cap
           return (
-            <section key={w.monday} className={`${s.wk}${now ? ` ${s.wkNow}` : ''}`} aria-label={`W${w.n}, ${weekRange(w)}`}>
+            <section key={w.monday} data-drop="" data-week={w.monday} className={`${s.wk}${now ? ` ${s.wkNow}` : ''}`} aria-label={`W${w.n}, ${weekRange(w)}`}>
               <Sea />
               <h3>W{w.n}<small>{weekRange(w)}</small>{now ? <span className={s.tagNow}>This week</span> : null}</h3>
               <div className={s.load}><i className={over ? s.over : used >= load.cap * 0.9 ? s.warn : undefined} style={{ width: `${Math.min(100, (used / load.cap) * 100)}%` }} /></div>
