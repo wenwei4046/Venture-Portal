@@ -2401,6 +2401,32 @@ await db.exec(`
   check((await card(op)).flow_state, 'stopped', 'no fifth button: Customer Service')
   check((await q(`select has_function_privilege('authenticated', 'public.lead_flow_typed(text)', 'execute') a`))[0].a, false, 'lead_flow_typed is the runner’s alone')
 
+  // A question sent before its template was changed answers as it was sent (mig 20261224000000).
+  await db.exec(await f('20261224000000_lead_faster_kept_options.sql'))
+  await db.exec(await f('20261224000000_lead_faster_kept_options.sql'))
+  check((await q(`select prosrc from pg_proc where proname = 'lead_flow_question'`))[0].prosrc.split('mig 20261224000000').length - 1, 1, 'swapped once, applying twice changes nothing')
+  const oldTpl = (await q(`insert into public.lead_flows (name, template, trigger_kind, trigger_value, active, steps) values ('Changed since', 'custom', 'first', '', false, $1::jsonb) returning id`,
+    [JSON.stringify([{ id: 'a', kind: 'question', text: 'Which?', buttons: [{ label: 'Promo', next: 'p' }, { label: 'One', next: 'o' }] },
+      ...[['p', 'Both deals'], ['o', 'What size?'], ['d', 'Two beds'], ['e', 'Three beds']].map(([id, text]) => ({ id, kind: 'question', text, buttons: [{ label: 'Book', next: '' }] }))])]))[0].id
+  await q(`insert into public.lead_reply_rules (ad_id, at_when, reply) values ('120249999000015', 'any', $1)`, [oldTpl])
+  const held = async (psid, says, keep) => {
+    await q(`update public.lead_flows set steps = jsonb_set(steps, '{0,buttons}', '[{"label":"Promo","next":"p"},{"label":"One","next":"o"}]') where id = $1`, [oldTpl])
+    await inMsg(psid, 'hi', { sourceId: '120249999000015', headline: 'Beds' })
+    const c = await contactOf(psid)
+    await q(`update public.lead_flows set steps = jsonb_set(steps, '{0,buttons}', '[{"label":"Two","next":"d"},{"label":"Three","next":"e"},{"label":"One","next":"o"}]') where id = $1`, [oldTpl])
+    if (keep) await q(`update public.lead_messages set options = '[{"label":"Two","next":"d"},{"label":"Three","next":"e"},{"label":"One","next":"o"},{"label":"Promo","labelZh":"优惠","next":"p"}]' where contact_id = $1 and buttons is not null`, [c])
+    await inMsg(psid, says)
+    return [(await last(c)).body, (await card(c)).flow_state]
+  }
+  check(await held('7711021', 'Promo', false), ['Which?', 'stopped'], 'without options, as before: an old button is nobody’s')
+  check(await held('7711022', 'Promo', true), ['Both deals', 'running'], 'the old button still leads on')
+  check(await held('7711023', '优惠', true), ['Both deals', 'running'], 'in Chinese too')
+  check(await held('7711024', 'Option 1', true), ['Two beds', 'running'], 'Option 1 counts the kept options')
+  check(await held('7711025', 'Option 2', true), ['Three beds', 'running'], 'and Option 2')
+  const two = await contactOf('7711025')
+  await inMsg('7711025', 'Book')
+  check((await card(two)).flow_state, 'done', 'the next question is the template’s own again')
+
   // A tapped option worded "Talk to Person" is that option, not a request for a person (mig 20261112110000).
   check((await q(`select md5(prosrc) m from pg_proc where proname = 'lead_flow_on_message'`))[0].m, '4580c7f5edf30b8ee7a0f67a2994c632', 'the runner here is production’s after 20261111130000')
   await db.exec(await f('20261112110000_lead_option_not_a_person.sql'))

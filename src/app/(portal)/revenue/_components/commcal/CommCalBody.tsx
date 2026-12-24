@@ -7,6 +7,7 @@ import { revenuePath } from '@/lib/revenue'
 import { formatAgo, ignoreOutcomeNote, matchOutcomeNote } from '@/lib/erp-sync/format'
 import { cancelWarmIntent, warmOnIntent } from '@/lib/nav-warm'
 import type { TallyCommission, TallyReport } from '@/lib/commission/tally'
+import type { HouzsPaidView } from '@/lib/commission/houzs-paid'
 import { Chevron } from '@/components/hrv/icons'
 import { Card, Cards, Chip, GridHead, GridRow, GridTable, SectHead, btn, hv, type ChipTone } from '@/components/hrv/kit'
 import { Drawer, Window } from '@/components/hrv/overlay'
@@ -20,6 +21,7 @@ import type { ErpLinkView } from '../../_lib/erp-link'
 import s from './CommCal.module.css'
 import { Select } from '@/components/hrv/select'
 import TallyPanel from './TallyPanel'
+import HouzsPaidPanel from './HouzsPaidPanel'
 
 // Comm Cal (2026-10-10, the HR revamp handoff): the status strip (ERP
 // receiving · Pays from … · Change · Data source ›), five cards, and the
@@ -34,6 +36,8 @@ import TallyPanel from './TallyPanel'
 // is the one open, so a tab is a navigation, not a client-side switch.
 
 export type CommCalTab = 'months' | 'tally'
+/** The Tally's two views (`&view=`): each month on its two sides · every sales order beside what Houzs paid on it. */
+export type TallyViewKey = 'months' | 'orders'
 
 export interface CommCalMonth {
   period: string
@@ -108,13 +112,15 @@ export default function CommCalBody({
   empty = null,
   tab = 'months',
   tally = null,
+  tallyView = 'months',
 }: {
   data: CommCalData
   empty?: React.ReactNode
   /** The tab the page was asked for (`?tab=`). */
   tab?: CommCalTab
   /** The Tally and what each month pays its salespeople, read only when its tab is the one open. */
-  tally?: { report: TallyReport; commission: TallyCommission } | null
+  tally?: { report: TallyReport; commission: TallyCommission; houzs?: HouzsPaidView | null } | null
+  tallyView?: TallyViewKey
 }) {
   const router = useRouter()
   const now = useNow()
@@ -125,13 +131,14 @@ export default function CommCalBody({
 
   // The tab pressed lights at once; the page behind it arrives with the server's answer.
   const [opening, startOpening] = useTransition()
-  const [target, setTarget] = useState<CommCalTab>(tab)
-  const shownTab = opening ? target : tab
-  function openTab(next: CommCalTab) {
-    if (next === shownTab) return
+  const here = { tab, view: tallyView }
+  const [target, setTarget] = useState<{ tab: CommCalTab; view: TallyViewKey }>(here)
+  const { tab: shownTab, view: shownView } = opening ? target : here
+  function open(next: { tab: CommCalTab; view: TallyViewKey }) {
+    if (next.tab === shownTab && next.view === shownView) return
     setTarget(next)
-    const path = revenuePath(data.sub.slug)
-    startOpening(() => router.push(next === 'tally' ? `${path}?tab=tally` : path))
+    const query = next.tab === 'months' ? '' : next.view === 'orders' ? '?tab=tally&view=orders' : '?tab=tally'
+    startOpening(() => router.push(`${revenuePath(data.sub.slug)}${query}`))
   }
 
   return (
@@ -182,7 +189,7 @@ export default function CommCalBody({
             { key: 'tally', label: 'Tally' },
           ]}
           active={shownTab}
-          onSelect={key => openTab(key === 'tally' ? 'tally' : 'months')}
+          onSelect={key => open({ tab: key === 'tally' ? 'tally' : 'months', view: key === shownTab ? shownView : 'months' })}
           style={{ marginBottom: 20 }}
         />
       )}
@@ -190,7 +197,23 @@ export default function CommCalBody({
       {data.months.length === 0 ? empty : tab === 'tally' && tally ? (
         // Dimmed while the other tab is on its way: the tab already says where the page is going.
         <div className={s.pane} data-opening={opening ? 'true' : undefined} aria-busy={opening}>
-          <TallyPanel report={tally.report} commission={tally.commission} sub={data.sub} canExport={data.canExport ?? false} />
+          {/* What Houzs paid comes on the ERP feed: only its own sub-department has it. */}
+          {feed ? (
+            <Tabs
+              label="Tally view"
+              size="small"
+              items={[
+                { key: 'months', label: 'By month' },
+                { key: 'orders', label: 'By sales order' },
+              ]}
+              active={shownView}
+              onSelect={key => open({ tab: 'tally', view: key === 'orders' ? 'orders' : 'months' })}
+              style={{ marginBottom: 20 }}
+            />
+          ) : null}
+          {feed && tallyView === 'orders'
+            ? <HouzsPaidPanel view={tally.houzs ?? null} sub={data.sub.slug} />
+            : <TallyPanel report={tally.report} commission={tally.commission} sub={data.sub} canExport={data.canExport ?? false} />}
         </div>
       ) : (
         <div className={s.pane} data-opening={opening ? 'true' : undefined} aria-busy={opening}>

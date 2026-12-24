@@ -23,7 +23,7 @@ import s from '../_components/commcal/CommCal.module.css'
 
 interface PageProps {
   params: Promise<{ sub: string }>
-  searchParams: Promise<{ tab?: string | string[] }>
+  searchParams: Promise<{ tab?: string | string[]; view?: string | string[] }>
 }
 
 /** A sub-department with no month yet (the handoff's IR). */
@@ -65,6 +65,7 @@ function monthOnly(period: string): string {
  * `?tab=tally` (2026-11-12) is the same page's second tab — each month's bills
  * as Houzs pays them (deposit reached, by SO date) beside as we pay salespeople
  * (the month whose close released them) — and the only time its bills are read.
+ * `&view=orders` (2026-12-24) lists them one by one beside what Houzs really paid.
  */
 export default async function CommissionCalculationPage({ params, searchParams }: PageProps) {
   await requirePage('/revenue/[sub]')
@@ -72,6 +73,7 @@ export default async function CommissionCalculationPage({ params, searchParams }
   const [{ sub }, query] = await Promise.all([params, searchParams])
   const tab: CommCalTab = query.tab === 'tally' ? 'tally' : 'months'
   const subDept = await requireSubDepartment(sub, 'comm_cal')
+  const byOrder = tab === 'tally' && query.view === 'orders'
   const supabase = (await createClient()) as unknown as SupabaseClient
 
   const thisPeriod = getPeriodMonth()
@@ -110,7 +112,7 @@ export default async function CommissionCalculationPage({ params, searchParams }
     loadDoubleClaims(supabase, subDept.id),
     cutoverRead,
     tab === 'tally' && periods.length > 0
-      ? cutoverRead.then(c => loadTally(supabase, subDept, periods, c?.firstPaidMonth ?? null))
+      ? cutoverRead.then(c => loadTally(supabase, subDept, periods, c?.firstPaidMonth ?? null, byOrder && sync !== null))
       : Promise.resolve(null),
   ])
   const heldByMonth = new Map((sync?.held ?? []).map(h => [h.period, h.count]))
@@ -269,6 +271,7 @@ export default async function CommissionCalculationPage({ params, searchParams }
           }}
           tab={tab}
           tally={tally}
+          tallyView={byOrder ? 'orders' : 'months'}
           empty={rows.length === 0 ? <NoSalesData period={thisPeriod} importHref={canImport ? importHref : null} /> : null}
         />
       ) : (

@@ -90,6 +90,8 @@ export interface NewTaskInput {
   pic?: Record<string, unknown> | null
   /** Who is told once it is done (2026-12-20 — mkt_task_notify); a recurring task's, once each run is. */
   notify?: string[]
+  /** The workflow template it starts from, at the version laid out (2026-12-24 — mkt_task_from_template). */
+  template?: { id: string; version: number } | null
 }
 
 /** The draft a project was made from, dropped — what fails here leaves it on the list, to discard by hand. */
@@ -145,8 +147,11 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   if (minutes?.pic != null && (typeof minutes.pic !== 'object' || Array.isArray(minutes.pic))) return { ok: false, reason: 'Name the PIC, or leave the PIC out.' }
   const pic = input.pic ?? null
   if (pic !== null && (typeof pic !== 'object' || Array.isArray(pic))) return { ok: false, reason: 'Name the PIC, or leave the PIC out.' }
+  // Started from a workflow template (mig 20261224100000): the same task, naming the template's version.
+  const tpl = input.template ?? null
+  if (tpl !== null && (typeof tpl !== 'object' || !isId(tpl.id) || !Number.isInteger(tpl.version))) return { ok: false, reason: 'Pick the workflow again.' }
   const db = await client()
-  const { data, error } = await db.rpc('mkt_task_create', {
+  const task = {
     p_subsidiary: input.sub,
     p_kind: input.kind,
     p_title: String(input.title ?? ''),
@@ -157,7 +162,9 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
     ...(input.from ? { p_source: input.from } : {}),
     ...(minutes ? { p_minutes: minutes } : {}),
     ...(pic ? { p_pic: pic } : {}),
-  })
+  }
+  const { data, error } = tpl ? await db.rpc('mkt_task_from_template', { p_workflow: tpl.id, p_version: tpl.version, ...task })
+    : await db.rpc('mkt_task_create', task)
   if (error) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
   const r = (data ?? {}) as { id?: string; track?: string; open?: string }
   // The task is made whatever this answers: its page says who is told, and changes it.

@@ -12,7 +12,7 @@ const STAGES = [
 const BLANK: NewForm = {
   sub: 'sub-car', mode: 'task', product: 'pr-a', amounts: {}, title: '', type: 'social', req: 'write', brief: '',
   minutes: { template: '', vals: {}, notes: '', sign: false, pic: { on: false, name: '', whatsapp: '', name2: '', whatsapp2: '' } }, rule: defaultRule('2026-10-25'),
-  stages: STAGES, source: null, notify: [],
+  stages: STAGES, template: null, source: null, notify: [],
 }
 
 describe('a draft read back', () => {

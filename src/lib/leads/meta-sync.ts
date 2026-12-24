@@ -1,4 +1,5 @@
 import 'server-only'
+import { after } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
@@ -135,12 +136,41 @@ export async function fillHistory(client: SupabaseClient, contacts: string[], sy
 export type MetaUnread = Map<string, number>
 
 const UNREAD_TTL = 10_000
+/** How old a count may be and still be shown while a new one is read. */
+const UNREAD_KEEP = 10 * 60_000
+/** How long a screen waits for Meta when nothing is kept; after it, Lead View's own counts stand until the next refresh. */
+const UNREAD_WAIT = 400
 const unreadCache = new Map<string, { at: number; counts: Map<string, number> }>()
+const unreadAsking = new Map<string, Promise<Map<string, number> | null>>()
 
-/** One Page's unread counts as Business Suite shows them, kept 10 seconds per server instance. Null when Meta did not answer. */
+/** Lets the server finish the read after the screen has gone out. */
+function finishLater(p: Promise<unknown>) {
+  try { after(p) } catch { /* outside a request */ }
+}
+
+/**
+ * One Page's unread counts as Business Suite shows them, kept per server instance. Meta takes 2-3 seconds to say them, so
+ * no screen waits for it (2026-12-23 — the user: "Lead 的加载速度有点慢"): past 10 seconds the kept ones are shown and new
+ * ones read behind; with none kept, 0.4 s at most. Null when there is nothing to show yet.
+ */
 async function pageUnread(pageId: string, systemToken: string, fetchImpl: typeof fetch, now: number): Promise<Map<string, number> | null> {
   const kept = unreadCache.get(pageId)
   if (kept && now - kept.at < UNREAD_TTL) return kept.counts
+  let asking = unreadAsking.get(pageId)
+  if (!asking) {
+    asking = askUnread(pageId, systemToken, fetchImpl, now).catch(() => null).finally(() => unreadAsking.delete(pageId))
+    unreadAsking.set(pageId, asking)
+  }
+  finishLater(asking)
+  if (kept && now - kept.at < UNREAD_KEEP) return kept.counts
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const first = await Promise.race([asking, new Promise<null>(r => { timer = setTimeout(() => r(null), UNREAD_WAIT) })])
+  clearTimeout(timer)
+  return first
+}
+
+/** The counts from Meta, kept. Null when Meta did not answer. */
+async function askUnread(pageId: string, systemToken: string, fetchImpl: typeof fetch, now: number): Promise<Map<string, number> | null> {
   const token = await pageToken(pageId, systemToken, fetchImpl)
   if (!token) return null
   const counts = new Map<string, number>()
@@ -180,7 +210,9 @@ export async function markSeen(o: { pageId: string | null; psid: string | null }
       body: JSON.stringify({ recipient: { id: o.psid }, sender_action: 'mark_seen' }), signal: AbortSignal.timeout(5000),
     })
     if (res.ok) {
-      unreadCache.delete(o.pageId)
+      // This chat reads 0 at once; the others keep their counts, and all are asked again on the next refresh.
+      const kept = unreadCache.get(o.pageId)
+      if (kept) unreadCache.set(o.pageId, { at: Math.min(kept.at, Date.now() - UNREAD_TTL), counts: new Map(kept.counts).set(o.psid, 0) })
       return true
     }
     // Refused for a message request or an old chat: Messenger keeps its count; Lead View's own read stands.

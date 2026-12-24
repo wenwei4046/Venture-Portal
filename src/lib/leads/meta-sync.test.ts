@@ -63,6 +63,31 @@ describe('Lead View › the same as Messenger (mig 20261028100000)', () => {
     expect((await metaUnread([PAGE], undefined, fetchImpl)).size).toBe(0)
   })
 
+  it('never keeps a screen waiting for Meta: the kept counts at once, new ones read behind', async () => {
+    const P = '555000111'
+    let n = 1
+    let slow = 0
+    const fetchImpl = vi.fn(async () => {
+      const count = n
+      if (slow) await new Promise(r => setTimeout(r, slow))
+      return json({ data: [{ participants: { data: [{ id: '7700' }, { id: P }] }, unread_count: count }] })
+    }) as unknown as typeof fetch
+    slow = 700
+    const t0 = Date.now()
+    expect((await metaUnread([P], 'SYS', fetchImpl, 2_000_000)).size).toBe(0) // nothing kept: 0.4 s, then Lead View's own
+    expect(Date.now() - t0).toBeLessThan(650)
+    await new Promise(r => setTimeout(r, 500))
+    expect((await metaUnread([P], 'SYS', fetchImpl, 2_001_000)).get(`${P}:7700`)).toBe(1) // read behind, kept
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    n = 2
+    slow = 50
+    const both = await Promise.all([metaUnread([P], 'SYS', fetchImpl, 2_030_000), metaUnread([P], 'SYS', fetchImpl, 2_030_000)])
+    expect(both.map(m => m.get(`${P}:7700`))).toEqual([1, 1]) // the kept ones, at once
+    await new Promise(r => setTimeout(r, 150))
+    expect(fetchImpl).toHaveBeenCalledTimes(2) // asked once for both
+    expect((await metaUnread([P], 'SYS', fetchImpl, 2_031_000)).get(`${P}:7700`)).toBe(2)
+  })
+
   it('takes Messenger’s count on a real Messenger conversation only', () => {
     const base = { channel: 'messenger', isTest: false, pageId: PAGE, psid: '7700', unread: 0, lastDir: 'out' } as LeadContact
     const counts = new Map([[`${PAGE}:7700`, 1]])

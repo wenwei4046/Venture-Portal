@@ -131,6 +131,8 @@ export const WHOEVER_MAY: Readonly<Record<string, string>> = {
     'The names behind the ids in the audit log: a name the reader may not read stays a short id.',
   'src/lib/terms-change-request.ts#readTermsChange':
     'A terms change request’s figures (the deal, its terms history, its repayments): a reader the deal is not open to gets the ask in words, the figures left out — only the Principal decides it.',
+  'src/lib/mcp/tools.ts#readTable':
+    'The AI connector’s read: a table picked from ai_connector_catalogue() at run time, for an account with Ultimate full access (agentCaller), under its own session — its row policies answer.',
 }
 
 /** Functions nothing calls (dead code): no session reaches their reads. */
@@ -153,6 +155,8 @@ export const NOT_CALLED: readonly string[] = [
  * INVOKER functions they call) name. Read as the caller.
  */
 export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
+  // What the AI connector may ask for (mig 20261224090000): the database's own catalogue, no table of ours.
+  ai_connector_catalogue: [],
   ar_account_code_for: ['chart_of_accounts', 'companies'],
   ar_account_for_invoice: ['chart_of_accounts', 'companies', 'invoices'],
   // Knock off advance (2026-12-22, mig 20261222030000): the advance, its knock-offs, the invoice, its credit notes, the lock.
@@ -245,6 +249,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'conts_sku_for_quote', 'conts_sku_version',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
+  // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.
+  'revenue_houzs_commission',
   // …and the login itself (mig 20261020190000): the portal user, put on the person — Permissions · Create.
   'account_attach_login',
   'adjust_revenue_payroll_commission', 'amend_fund_source', 'amend_fund_source_from', 'amend_issued_invoice', 'amend_loan',
@@ -492,6 +498,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // A task written with meeting minutes (mig 20261025221000): the templates published, read by Marketing · Create;
   // mkt_task_create made again with them; a task's minutes written by its owner too, completed by the last signature.
   'mkt_minutes_picker',
+  // A task from a workflow template (mig 20261224100000): the templates published, and mkt_task_create naming the
+  // version — both Marketing · Create.
+  'mkt_workflow_picker', 'mkt_task_from_template',
   // Subtasks (mig 20261025101000): split off the stage now and taken back by its owner, delivered by their assignee
   // (files sent under subtask/ first), reviewed by the stage's owner — all Marketing · Edit, the database deciding whose.
   'mkt_subtask_add', 'mkt_subtask_deliver', 'mkt_subtask_review', 'mkt_subtask_remove',

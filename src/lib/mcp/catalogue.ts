@@ -1,0 +1,95 @@
+import { isHiddenField } from './hide'
+
+/** What `ai_connector_catalogue()` answers (mig 20261224090000): names, never a row. */
+export interface CatalogueTable {
+  name: string
+  about: string | null
+  columns: { name: string; type: string }[] | null
+}
+export interface CatalogueFunction {
+  name: string
+  about: string | null
+  returns_rows: boolean
+  args: { name: string | null; type: string; required: boolean }[]
+}
+export interface Catalogue {
+  tables: CatalogueTable[]
+  functions: CatalogueFunction[]
+  enums: Record<string, string[]>
+}
+
+/**
+ * Never offered: who else somebody is (`view_as_*` answers as another person), the readers of NRICs and account numbers,
+ * signatures, the public links' own functions, and the permission helpers, which answer about the caller and say nothing.
+ */
+const KEPT_BACK = /^(view_as_|guest_link|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
+
+/** The catalogue as the agent sees it: what is kept back is not there at all. */
+export function offered(raw: Catalogue): Catalogue {
+  return {
+    tables: raw.tables.filter(t => !KEPT_BACK.test(t.name) && t.columns?.length),
+    // A function with an unnamed argument cannot be called by name.
+    functions: raw.functions.filter(f => !KEPT_BACK.test(f.name) && f.args.every(a => a.name)),
+    enums: raw.enums,
+  }
+}
+
+const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+/** Names (then descriptions, then columns) holding the words asked for, the best first. */
+export function findData(catalogue: Catalogue, query: string, limit = 40) {
+  // "invoices" finds `invoice_lines`.
+  const wanted = words(query).map(w => (w.length > 3 ? w.replace(/s$/, '') : w))
+  const score = (name: string, about: string | null, fields: string[]) =>
+    wanted.reduce((sum, w) => sum + (name.includes(w) ? 5 : 0) + (about?.toLowerCase().includes(w) ? 2 : 0) + (fields.some(f => f.includes(w)) ? 1 : 0), 0)
+  const entries = [
+    ...catalogue.functions.map(f => ({
+      kind: 'report' as const, name: f.name, about: f.about,
+      args: f.args.map(a => `${a.name}${a.required ? '' : '?'}: ${a.type}`),
+      score: score(f.name, f.about, f.args.map(a => a.name ?? '')),
+    })),
+    ...catalogue.tables.map(t => ({
+      kind: 'table' as const, name: t.name, about: t.about,
+      args: undefined,
+      score: score(t.name, t.about, (t.columns ?? []).map(c => c.name)),
+    })),
+  ]
+  const hits = wanted.length ? entries.filter(e => e.score > 0).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)) : entries
+  return {
+    found: hits.length,
+    shown: Math.min(hits.length, limit),
+    items: hits.slice(0, limit).map(({ kind, name, about, args }) => ({ kind, name, about: about?.slice(0, 240) ?? undefined, args })),
+  }
+}
+
+export function describeData(catalogue: Catalogue, name: string) {
+  const table = catalogue.tables.find(t => t.name === name)
+  const functions = catalogue.functions.filter(f => f.name === name)
+  if (!table && functions.length === 0) return null
+  return {
+    table: table && {
+      name: table.name,
+      about: table.about,
+      columns: (table.columns ?? []).map(c => ({
+        ...c,
+        ...(catalogue.enums[c.type] ? { values: catalogue.enums[c.type] } : {}),
+        ...(isHiddenField(c.name) ? { hidden: true } : {}),
+      })),
+    },
+    reports: functions.length ? functions : undefined,
+  }
+}
+
+/**
+ * An argument as PostgREST reads it in an address — a report is always called by GET. By its declared type: an array type
+ * is a PostgreSQL array literal, json stays JSON, everything else is its text.
+ */
+export function encodeArg(value: unknown, type: string): string {
+  if (type.endsWith('[]')) {
+    if (!Array.isArray(value)) throw new Error(`Give a list for a ${type}.`)
+    return `{${value.map(v => (v === null ? 'NULL' : `"${String(v).replace(/(["\\])/g, '\\$1')}"`)).join(',')}}`
+  }
+  if (type === 'json' || type === 'jsonb') return JSON.stringify(value)
+  if (typeof value === 'object') throw new Error(`Give one value for a ${type}.`)
+  return String(value)
+}
