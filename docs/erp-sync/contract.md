@@ -1091,4 +1091,6 @@ delivery is logged in `erp_sync_events` (`doc_no = 'commission'`).
 
 In Houzs-ERP as its PR #6793 (migration `20261224T0500_scm_vp_commission.sql`; 2026-12-24), from `houzs-erp-side/04_scm_vp_commission.sql` (the body, digest, state and
 change marks) and `04_venture-portal-commission.ts.txt` (the sender, with where its three calls go) — the shape of §11.4.
-Until its first delivery, the page says *Houzs has not sent its commission record yet*.
+Until its first delivery, the page says *Houzs has not sent its commission record yet*. Live since 2026-12-24.
+2990 sends an invoice but closes nothing by order: the reader hands over only the invoices of a company with closed
+months (mig `20261224140000`).
