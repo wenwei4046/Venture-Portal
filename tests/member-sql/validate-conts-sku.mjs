@@ -28,7 +28,7 @@ const sql = await readFile(new URL('../../supabase/migrations/20261223110500_ir_
 const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
 const supplier = await readFile(new URL('../../supabase/migrations/20261224130000_ir_conts_sku_supplier.sql', import.meta.url), 'utf8')
 const ownItems = await readFile(new URL('../../supabase/migrations/20261224140000_ir_conts_own_items.sql', import.meta.url), 'utf8')
-const byHand = await readFile(new URL('../../supabase/migrations/20261224160000_ir_conts_own_items_by_hand.sql', import.meta.url), 'utf8')
+const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_ir_conts_own_items_by_hand.sql', import.meta.url), 'utf8')
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
 for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
