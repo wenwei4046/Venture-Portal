@@ -338,4 +338,47 @@ const net = async (pool) => Number((await q(`select coalesce(sum(case when x.tra
 check([await net('hr'), await net('finance'), await net('marketing')], [0, 0, 0], '…so every pool is back where it was')
 check(Number((await q(`select customer_advance_left($1) l`, [hrAdv]))[0].l), 3000, '…and the advance has its 3,000 back')
 
+// ── 20261223110000: Venture (Office)'s cash comes down with the pool (2026-12-23 — the user, on the Daily Bank: its
+// Balance B/F read 2,587.46 over the GL). The Daily Bank and the Dept Pool page read Venture's cash as the GL plus the
+// internal Venture Office department's rows, so a department's rows and Venture Office's must net to nothing: a
+// knock-off moves no bank. ──
+await q(`alter table departments add column is_internal boolean not null default false`)
+await q(`update departments set is_internal = true where name = 'Venture Office'`)
+const cash = async no => Number((await q(`select coalesce(sum(case when transaction_type::text in ('np_in', 'void_in') then amount else -amount end), 0) n
+  from dept_pools where description like $1`, [`% ${no}:%`]))[0].n)
+const jsonPools = (...parts) => JSON.stringify(parts.map(([pool, amount]) => ({ pool, amount })))
+const bAdv = await receipt({ no: 'HV-OR-TEST-0201', amount: 5000, pool: 'venture_pool' })
+const knockNew = async (no, amount, pools, from = bAdv) => (await knock(await invoice({ no, total: amount }), from, amount, '2026-12-22', pools))[0].id
+const old1 = await knockNew('HV-INV-202612-0301', 320.9, jsonPools(['dept_pool_hr', 320.9]))
+const old2 = await knockNew('HV-INV-202612-0302', 1000, jsonPools(['dept_pool_hr', 600], ['dept_pool_marketing', 400]))
+const oldVoid = await knockNew('HV-INV-202612-0303', 50, jsonPools(['dept_pool_hr', 50]))
+await q(`update payment_vouchers set status = 'voided' where id = $1`, [oldVoid])
+await q(`select reverse_voucher_pool_rows($1)`, [await noOf(oldVoid)])
+const [no1, no2, noVoid, noVo, noSplit] = await Promise.all([old1, old2, oldVoid, koVo, koSplit].map(noOf))
+check([await cash(no1), await cash(no2)], [320.9, 1000], 'before: the department went up and Venture (Office) did not come down')
+
+const fix = await readFile(new URL('../../supabase/migrations/20261223110000_advance_knock_off_venture_cash.sql', import.meta.url), 'utf8')
+await db.exec(fix)
+check([await cash(no1), await cash(no2)], [0, 0], 'the knock-offs standing get the offset they missed — one row a department')
+check([await cash(noVoid), await cash(noVo), await cash(noSplit)], [0, 0, 0], 'one voided before stays at nothing; Venture Pool to Venture Office moves no cash')
+const count = async () => Number((await q(`select count(*) n from dept_pools`))[0].n)
+const before = await count()
+await db.exec(fix)
+check(await count(), before, 'run again, it adds nothing')
+
+const fresh = await knockNew('HV-INV-202612-0304', 700, jsonPools(['dept_pool_finance', 700]))
+check(await poolRows(await noOf(fresh)), [['venture_pool', 'expense_out', 700], ['dept_pool_venture_office', 'inter_billing_out', 700], ['dept_pool_finance', 'np_in', 700]],
+  'a new knock-off: Venture Pool and Venture (Office) both give, Finance gets')
+check(await cash(await noOf(fresh)), 0, '…no cash made')
+await q(`update payment_vouchers set status = 'voided' where id = $1`, [fresh])
+check(Number((await q(`select reverse_voucher_pool_rows($1) n`, [await noOf(fresh)]))[0].n), 3, 'Void takes all three back')
+const voNet = async no => Number((await q(`select coalesce(sum(case when x.transaction_type::text in ('np_in', 'void_in') then x.amount else -x.amount end), 0) n
+  from dept_pools x join departments d on d.id = x.department_id where d.is_internal and x.description like $1`, [`% ${no}:%`]))[0].n)
+check(await voNet(await noOf(fresh)), 0, '…Venture (Office)’s too')
+
+// The other way: a department's advance paying Venture's invoice brings Venture (Office) up.
+const finAdv = await receipt({ no: 'HV-OR-TEST-0202', amount: 900, pool: 'dept_pool_finance' })
+const back = await knockNew('HV-INV-202612-0305', 900, jsonPools(['venture_pool', 900]), finAdv)
+check([await voNet(await noOf(back)), await cash(await noOf(back))], [900, 0], 'Finance to Venture: Venture (Office) gets what Finance gives')
+
 console.log(`validate-customer-advance: ${checks} checks passed`)
