@@ -286,11 +286,28 @@ describe('the next click loads it (2026-12-25)', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('a portal tab (?tab=) loads nothing: its page may hold edits behind the tab', async () => {
-    const { reload } = await open('dpl_new', '/settings')
+  const changeTab = async () => {
     fireEvent.click(document.body)
     window.history.pushState(null, '', '/settings?tab=rates')
     await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+  }
+
+  it('another tab of the same page (?tab=): loaded on it', async () => {
+    const { reload } = await open('dpl_new', '/settings')
+    await changeTab()
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('…not when anything was edited on the page, its field gone or not, nor while a Save waits', async () => {
+    const { reload } = await open('dpl_new', '/settings')
+    const save = field('<button>Save all</button>')
+    await changeTab()
+    save.remove()
+    window.history.pushState(null, '', '/settings')
+    const input = field('<input>')
+    fireEvent.input(input, { target: { value: '7.5' } })
+    input.remove()
+    await changeTab()
     expect(reload).not.toHaveBeenCalled()
   })
 

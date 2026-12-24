@@ -88,6 +88,12 @@ export async function readLiveVersion(): Promise<string | null> {
   }
 }
 
+function hasWords(el: Element): boolean {
+  if (!isTypingField(el) || el instanceof HTMLSelectElement) return false
+  const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '')
+  return text.trim() !== ''
+}
+
 /**
  * What a page may still be holding (2026-12-25): the fields somebody typed or picked in and that are still on screen.
  * A search box holds nothing. A field whose form has closed is off the page, and so is what was in it.
@@ -122,13 +128,15 @@ export class EditedFields {
     return this.sinceArrival
   }
 
+  /** Words in a field still on screen — an emptied box (a chat's, its message sent) holds nothing. */
+  words(): boolean {
+    return this.onScreen().some(hasWords)
+  }
+
   /** After a page change: a field still here belongs to the frame around the page (a chat box) — kept while it has words in it. */
   afterPageChange(): void {
     this.sinceArrival = false
-    for (const el of this.onScreen()) {
-      const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '')
-      if (!isTypingField(el) || el instanceof HTMLSelectElement || text.trim() === '') this.fields.delete(el)
-    }
+    for (const el of this.onScreen()) if (!hasWords(el)) this.fields.delete(el)
   }
 }
 
@@ -150,4 +158,11 @@ export function dialogOpen(): boolean {
 export function isWriteAnswer(headers: Headers): boolean {
   const kind = headers.get('x-action-revalidated')
   return !!kind && kind !== '0'
+}
+
+/** A Save or Discard waiting to be pressed: edits made by buttons alone (a switch, a chip) leave no field to see. */
+export function saveWaits(): boolean {
+  return [...document.querySelectorAll('button')].some(
+    (b) => !b.disabled && /^\s*(save|discard)\b/i.test(b.textContent ?? '') && !b.closest('[hidden], [aria-hidden="true"], [inert]'),
+  )
 }

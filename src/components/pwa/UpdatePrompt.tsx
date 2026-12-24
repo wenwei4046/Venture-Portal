@@ -13,6 +13,7 @@ import {
   guardHolds,
   mayReloadOn,
   readLiveVersion,
+  saveWaits,
   updateStep,
   wasBusy,
 } from '@/lib/app-update'
@@ -46,8 +47,9 @@ function triedFor(live: string): boolean {
  * anything for it:
  *   - another page: the click lands, and that page is loaded from the new build;
  *   - an action: once its write has landed and its answer has been seen;
- *   - another screen of the Revenue app (its address changes, its page does
- *     not), or another tab of a phone app (lib/update-moment.ts).
+ *   - another screen of the Revenue app or another tab of a page (the address
+ *     changes, the page does not); another tab of a phone app, another place in
+ *     the CRM (lib/update-moment.ts — neither is in the address).
  * No click is ever swallowed. It is not loaded while the page holds something:
  * a field edited and still on screen (after an action: any field edited since the
  * page was opened), an open window, a `beforeunload` guard, a write on its way. The next click asks again; the bar at the top is only for a
@@ -78,7 +80,7 @@ export default function UpdatePrompt({
   const pathname = usePathname()
   const shownPath = useRef(pathname)
   // Loads the waiting build if the page holds nothing; false when it stays.
-  const take = useRef<() => boolean>(() => false)
+  const take = useRef<(wordsOnly?: boolean) => boolean>(() => false)
   // A page or screen just arrived at: loaded from the new build now, or in a moment — a page left behind takes its
   // guard with it only after the next one is painted, and a write (or the screen's own reads, Server Actions in the
   // Revenue app) may be on its way. Five seconds at most.
@@ -108,10 +110,10 @@ export default function UpdatePrompt({
     let alive = true
     watchWrites()
 
-    take.current = () => {
+    take.current = (wordsOnly = false) => {
       const build = live.current
       if (!build || triedFor(build) || !navigator.onLine) return false
-      if (sendingNow() || edited.current.any() || dialogOpen() || guardHolds()) return false
+      if (sendingNow() || (wordsOnly ? edited.current.words() : edited.current.any()) || dialogOpen() || guardHolds()) return false
       try {
         sessionStorage.setItem(TRIED_KEY, build)
       } catch {
@@ -140,7 +142,7 @@ export default function UpdatePrompt({
       }
       live.current = answer
       waitingSince.current ??= t
-      setWaitingUpdate(() => take.current())
+      setWaitingUpdate((wordsOnly) => take.current(wordsOnly))
       if (t - waitingSince.current >= PROMPT_AFTER_MS || (answer && triedFor(answer))) setReady(true)
       if (step === 'reload') {
         // Shown under a reload too: a page guarding unsaved changes may keep it.
@@ -185,12 +187,20 @@ export default function UpdatePrompt({
     const onClick = () => {
       clickedAt = now()
       if (askedAt.current === null || now() - askedAt.current >= CLICK_CHECK_MS) void ask(0, true)
-      // The Revenue app's screens are its address; its page never changes.
-      if (!live.current || !mayReloadOn(window.location.pathname)) return
-      const from = window.location.href
-      later(() => {
-        if (window.location.href !== from && mayReloadOn(window.location.pathname)) arrived.current()
-      }, 60)
+      if (!live.current) return
+      // The same page under another address: a screen of the Revenue app, or a tab kept in the address (?tab=). Behind a
+      // tab a page may still hold what was edited, so there nothing may have been, nor a Save be waiting.
+      const { href: from, pathname: page } = window.location
+      const free = () => mayReloadOn(page) || (!edited.current.everOnThisPage() && !saveWaits())
+      if (!free()) return
+      let moved = false
+      const look = () => {
+        if (moved || window.location.href === from || window.location.pathname !== page) return
+        moved = true
+        if (free()) arrived.current()
+      }
+      later(look, 60)
+      later(look, 600) // a tab the server draws changes the address once it is drawn
     }
     // A write somebody asked for has landed: its answer stays on screen a moment, and nobody is interrupted.
     let settling = false
@@ -202,7 +212,7 @@ export default function UpdatePrompt({
         later(() => {
           if (left > 0 && (touches !== seen || sendingNow())) return settle(left - 1)
           settling = false
-          if (edited.current.everOnThisPage()) return
+          if (edited.current.everOnThisPage() || saveWaits()) return
           // A refusal is still to be read.
           if (![...document.querySelectorAll('[role="alert"]')].some((el) => el.textContent?.trim())) take.current()
         }, AFTER_WRITE_MS)
