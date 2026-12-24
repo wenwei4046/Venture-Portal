@@ -8,6 +8,9 @@ import { isPrincipalAccount } from "@/lib/view-as";
 import { appClosed, SEND_REFUSED } from "@/lib/member/app-pages";
 import { irqCustomerFilter } from "@/lib/member/irq-customer-search";
 import type { User } from "@/types";
+import { contsConfigured, ContsError, contsFetch } from "@/lib/conts/erp";
+import type { QuoteSku } from "@/lib/conts/sku";
+import type { ConvertQuote } from "@/components/member/app/irq/lib/conts";
 
 /**
  * IR Quote (2026-11-05 — `.design/ir-quote/design_handoff_ir_quote`): the quote flow's and Quotation settings' reads
@@ -48,6 +51,12 @@ export interface IrqBoot {
   liveAt: string | null;
   draft: unknown;
   drafts: unknown[];
+  /** The Conts ERP's SKUs switched on for IR (Product List › IR SKU Master). */
+  contsSkus: QuoteSku[];
+  /** When that list last changed (`freshContsSkus`). */
+  contsAt: string | null;
+  /** Convert to Sales Order is there: The Conts ERP is connected and the caller quotes. */
+  convert: boolean;
   /** The CRM's Customer info form — CRM › Customer form, the active one (its first by sort order). */
   crmFields: IrqCrmField[];
   user: { id: string; name: string };
@@ -74,11 +83,31 @@ async function crmFields(db: SupabaseClient): Promise<IrqCrmField[]> {
   return out;
 }
 
+/** The Conts' SKUs for the quote, null when nothing changed since `seen`. The time is read first: a change in between is read again, never missed. */
+async function contsList(db: SupabaseClient, seen: string | null): Promise<{ at: string | null; skus: QuoteSku[] | null }> {
+  const { data: at, error } = await db.rpc("conts_sku_version");
+  if (!error && seen !== null && at === seen) return { at, skus: null };
+  const list = await db.rpc("conts_sku_for_quote");
+  // The quote still opens on its other sources when this list cannot be read.
+  if (error || list.error) console.error("[irq] conts skus", (error ?? list.error)?.message);
+  return { at: error || list.error ? seen : (at as string | null), skus: list.error || !Array.isArray(list.data) ? null : (list.data as QuoteSku[]) };
+}
+
+/** Asked by an open quote every few seconds: the SKUs again when the ERP or the SKU Master changed one, else null. */
+export async function freshContsSkus(seen: string | null): Promise<Outcome<{ at: string | null; skus: QuoteSku[] | null }>> {
+  try {
+    const { db } = await session("read");
+    return { ok: true, data: await contsList(db, seen) };
+  } catch (e) {
+    return failed(e, "The SKUs could not be read.");
+  }
+}
+
 /** Everything a quote or the settings opens on, in one request. */
 export async function loadIrQuote(): Promise<Outcome<IrqBoot>> {
   try {
     const { db, user } = await session("read");
-    const [main, fields] = await Promise.all([db.rpc("ir_quote_read"), crmFields(db)]);
+    const [main, fields, conts] = await Promise.all([db.rpc("ir_quote_read"), crmFields(db), contsList(db, null)]);
     if (main.error) return { ok: false, error: words(main.error, "The quotation settings could not be read.") };
     const m = (main.data ?? {}) as Partial<IrqBoot> & { liveAt?: string | null };
     return {
@@ -86,6 +115,7 @@ export async function loadIrQuote(): Promise<Outcome<IrqBoot>> {
       data: {
         quote: !!m.quote, edit: !!m.edit, live: m.live ?? null, liveAt: m.liveAt ?? null, draft: m.draft ?? null,
         drafts: Array.isArray(m.drafts) ? m.drafts : [],
+        contsSkus: conts.skus ?? [], contsAt: conts.at, convert: !!m.quote && contsConfigured(),
         crmFields: fields, user: { id: user.id, name: user.name ?? "" },
       },
     };
@@ -116,6 +146,24 @@ export async function saveIrQuoteDraft(id: string, draft: unknown): Promise<Outc
     return error ? { ok: false, error: words(error, "The draft could not be saved.") } : { ok: true, data: null };
   } catch (e) {
     return failed(e, "The draft could not be saved.");
+  }
+}
+
+/**
+ * Convert to Sales Order (2026-12-23): the quotation to The Conts ERP, and the address that opens it there as a filled New
+ * Sales Order. Nothing is raised: the salesperson presses Create under their own account. `docNo` = it is one already.
+ */
+export async function convertIrQuote(quote: ConvertQuote, again: boolean): Promise<{ ok: true; url: string } | { ok: false; error: string; docNo?: string }> {
+  try {
+    const { user } = await session("quote");
+    if (!quote || typeof quote.quoteRef !== "string" || !/^[\w-]{1,64}$/.test(quote.quoteRef) || JSON.stringify(quote).length > 500_000) return { ok: false, error: "This quotation could not be read. Save it and try again." };
+    // A draft's id is unique to its owner alone, so the owner is part of the reference.
+    const r = await contsFetch(`/handoffs${again === true ? "?again=1" : ""}`, { method: "POST", body: { ...quote, quoteRef: `${user.id}:${quote.quoteRef}`, salesperson: user.name ?? "" } });
+    if (typeof r.url !== "string" || !r.url.startsWith("https://")) return { ok: false, error: "The Conts ERP could not answer. Try again." };
+    return { ok: true, url: r.url };
+  } catch (e) {
+    if (e instanceof ContsError && e.status === 409 && typeof e.body.docNo === "string") return { ok: false, error: e.message, docNo: e.body.docNo };
+    return failed(e, "The quotation could not be converted. Try again.");
   }
 }
 

@@ -4,7 +4,9 @@ import { DcLogic } from "../dc";
 import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
 import { productSlug } from "../lib/catalog-import";
-import { srcOf, sourceOn, kindSrc, SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
+import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
+import { addsUp, convertPayload, unmatchedCount, withContsSkus } from "../lib/conts";
+import { irqEnv, onContsSkus } from "../env";
 import { makeQuotePdf } from "../lib/quote-pdf";
 import { irqStorage } from "../storage";
 import seedPackages from "../data/packages.json";
@@ -70,7 +72,7 @@ export function copyLines(old, p, catalog) {
     const t = fresh.find(x => x.id === l.id && free(x)) || fresh.find(x => x.ci === l.ci && free(x)) || fresh.find(free);
     if (!t) { if (l.qty > 0) add(); return; } // the room type no longer has the line: what was chosen for it stays
     used.add(t.id);
-    Object.assign(t, { qty: l.qty }, swapped ? { name: l.name, desc: l.desc, code: l.code, img: l.img, color: l.color, cost: now(l) } : {}, priced ? { cost: l.cost } : {});
+    Object.assign(t, { qty: l.qty }, swapped ? { name: l.name, desc: l.desc, code: l.code, src: l.src, img: l.img, color: l.color, cost: now(l) } : {}, priced ? { cost: l.cost } : {});
   });
   return [...fresh, ...added];
 }
@@ -169,10 +171,11 @@ export class QuoteLogic extends DcLogic {
         const mk = cfg => ({ company: cfg.company, markup: +cfg.markup || 1.3, building: cfg.buildings[0]?.name || "", buildings: cfg.buildings, packages: cfg.packages, groups: lib.deriveGroups(cfg.packages) });
         const data = mk(cfg);
         this.lib = lib; this.cfg = cfg;
-        this.onStore = e => { if (e.key !== key) return; const c2 = lib.load(pj, cj, key); this.cfg = c2; const d2 = mk(c2); this.setState({ data: d2, catalog: c2.catalog, liveAt: Date.now() }); if (this.state.pid && !c2.packages.some(p => p.id === this.state.pid)) this.load((d2.groups[0] || {}).classic, d2); this.flash(this.preview ? "Preview updated from Quote Settings" : "Settings updated"); };
+        this.onStore = e => { if (e.key !== key) return; const c2 = lib.load(pj, cj, key); this.cfg = c2; const d2 = mk(c2); this.setState({ data: d2, catalog: withContsSkus(c2.catalog, irqEnv.contsSkus), liveAt: Date.now() }); if (this.state.pid && !c2.packages.some(p => p.id === this.state.pid)) this.load((d2.groups[0] || {}).classic, d2); this.flash(this.preview ? "Preview updated from Quote Settings" : "Settings updated"); };
         this.offStore = irqStorage.on(this.onStore);
+        this.offConts = onContsSkus(() => { this.setState({ catalog: withContsSkus(this.cfg.catalog, irqEnv.contsSkus) }); this.flash("Prices updated from The Conts"); });
         const first = data.groups.find(g => g.building === this.state.cust.building) || data.groups[0];
-        this.setState({ data, catalog: cfg.catalog });
+        this.setState({ data, catalog: withContsSkus(cfg.catalog, irqEnv.contsSkus) });
         this.load(first.classic || first.build, data);
       })
       .catch(e => { console.error("[irq] price list", e); this.flash("Could not load the price list"); });
@@ -204,7 +207,7 @@ export class QuoteLogic extends DcLogic {
   pdfReady() { const key = this.docHtml(false); return this._pdf && this._pdf.key === key && this._pdf.blob ? this._pdf.blob : null; }
   pdfFile(blob) { return new File([blob], this.fileBase() + ".pdf", { type: "application/pdf" }); }
   saveFile(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
-  componentWillUnmount() { window.removeEventListener("resize", this.onWinResize); clearInterval(this._slideT); window.removeEventListener("keydown", this.onZoomKey); this.ro && this.ro.disconnect(); clearTimeout(this.tt); this.offStore && this.offStore(); clearTimeout(this._crmT); clearTimeout(this._pdfT); clearTimeout(this._csT); }
+  componentWillUnmount() { window.removeEventListener("resize", this.onWinResize); clearInterval(this._slideT); window.removeEventListener("keydown", this.onZoomKey); this.ro && this.ro.disconnect(); clearTimeout(this.tt); this.offStore && this.offStore(); this.offConts && this.offConts(); clearTimeout(this._crmT); clearTimeout(this._pdfT); clearTimeout(this._csT); }
 
   load(pid, data = this.state.data, keep = false) {
     const p = data.packages.find(x => x.id === pid);
@@ -223,7 +226,7 @@ export class QuoteLogic extends DcLogic {
         const changed = l.cost !== l.orig.cost || l.qty !== l.orig.qty || l.code !== l.orig.code || l.name !== l.orig.name;
         if (!changed) return;
         const t = lines.find(x => x.ci === ci && x.orig && okey(x.orig) === okey(l.orig));
-        if (t) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, cost: l.cost, qty: l.qty });
+        if (t) Object.assign(t, { name: l.name, desc: l.desc, code: l.code, src: l.src, cost: l.cost, qty: l.qty });
       });
     }
     this.setState({ pid, lines });
@@ -233,7 +236,7 @@ export class QuoteLogic extends DcLogic {
   bump(id, d) { this.setLine(id, l => ({ ...l, qty: Math.max(0, l.qty + d) })); }
   undo(l) {
     if (!l.orig) this.setState(s => ({ lines: s.lines.filter(x => x.id !== l.id) }));
-    else this.setLine(l.id, x => ({ ...x, img: "", color: null, ...x.orig, orig: x.orig }));
+    else this.setLine(l.id, x => ({ ...x, img: "", color: null, src: undefined, ...x.orig, orig: x.orig }));
   }
   openSheet(sheet) {
     let col = "";
@@ -248,7 +251,7 @@ export class QuoteLogic extends DcLogic {
   }
   applyCollection(col) {
     const plan = this.collectionPlan(col); if (!plan.length) { this.flash("Nothing to change for this collection"); return; }
-    this.setState(s => ({ lines: s.lines.map(l => { const p = plan.find(x => x.id === l.id); return p ? { ...l, name: p.item.name, code: p.item.code || "", desc: p.item.desc || l.desc, cost: +p.item.cost || 0, img: p.item.img || "", color: p.item.color || "" } : l; }), sheet: null }));
+    this.setState(s => ({ lines: s.lines.map(l => { const p = plan.find(x => x.id === l.id); return p ? { ...l, src: undefined, name: p.item.name, code: p.item.code || "", desc: p.item.desc || l.desc, cost: +p.item.cost || 0, img: p.item.img || "", color: p.item.color || "" } : l; }), sheet: null }));
     this.flash(`${plan.length} item${plan.length === 1 ? "" : "s"} switched to ${col.replace(/^.* · /, "")}`);
   }
   openZoom(list, idx) { this.setState({ zoomList: list, zoomIdx: Math.max(0, idx) }); }
@@ -256,7 +259,7 @@ export class QuoteLogic extends DcLogic {
   // data: URLs contain ";" which breaks inline style parsing; serve them as blob: URLs instead.
   u(src) { const s = String(src || ""); if (!s.startsWith("data:")) return s; this._blobs = this._blobs || new Map(); if (this._blobs.has(s)) return this._blobs.get(s);
     try { const [h, b64] = s.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "image/jpeg", bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const url = URL.createObjectURL(new Blob([arr], { type: mime })); this._blobs.set(s, url); return url; } catch (e) { return ""; } }
-  itemFor(l) { const its = (this.state.catalog && this.state.catalog.items) || []; return l.code ? its.find(c => c.code === l.code) : undefined; }
+  itemFor(l) { const its = (this.state.catalog && this.state.catalog.items) || [], mine = l.src === "conts"; return l.code ? its.find(c => c.code === l.code && (c.src === "conts") === mine) : undefined; }
   imgFor(l) { if (l.img) return l.img; const it = this.itemFor(l); return (it && it.img) || ""; }
   colorFor(l) { if (l.color != null) return l.color; const it = this.itemFor(l); return (it && it.color) || ""; }
   // Change item / Add item read one source at a time — b2b or the Excel price list (the user, 2026-11-24: "先选来源，再选品项"):
@@ -264,7 +267,7 @@ export class QuoteLogic extends DcLogic {
   sheetSources(st, pkg) {
     const cat = st.catalog, srcK = k => kindSrc(cat, k);
     if (!cat || !st.sheet) return { list: [], cur: "b2b", home: "b2b" };
-    const list = SOURCES.filter(k => sourceOn(cat, { src: k, url: k === "b2b" ? 1 : "" }) && cat.items.some(it => srcOf(it) === k && it.cost != null && !it.noPrice && !it.paused));
+    const list = QUOTE_SOURCES.filter(k => sourceOn(cat, { src: k, url: k === "b2b" ? 1 : "" }) && cat.items.some(it => srcOf(it) === k && it.cost != null && !it.noPrice && !it.paused));
     let home = "b2b";
     if (st.sheet.mode === "swap") { const l = st.lines.find(x => x.id === st.sheet.id); if (l && l.kind) home = srcK(l.kind); }
     else { const c = pkg && pkg.cats[st.sheet.ci], ks = c ? c.items.map(i => i.kind).filter(Boolean) : []; if (ks.length && ks.every(k => srcK(k) === srcK(ks[0]))) home = srcK(ks[0]); }
@@ -274,8 +277,8 @@ export class QuoteLogic extends DcLogic {
   apply(item) {
     const sh = this.state.sheet;
     if (!sh) return;
-    if (sh.mode === "swap") this.setLine(sh.id, l => ({ ...l, name: item.name, code: item.code || "", desc: item.desc || l.desc, cost: +item.cost || 0, kind: l.kind, img: item.img || "", color: item.color || "" }));
-    else this.setState(s => ({ lines: [...s.lines, { id: "n" + Date.now(), ci: sh.ci, name: item.name, desc: item.desc || "", code: item.code || "", cost: +item.cost || 0, qty: 1, kind: item.kind || null, orig: null, img: item.img || "", color: item.color || "" }] }));
+    if (sh.mode === "swap") this.setLine(sh.id, l => ({ ...l, src: item.src === "conts" ? "conts" : undefined, name: item.name, code: item.code || "", desc: item.desc || l.desc, cost: +item.cost || 0, kind: l.kind, img: item.img || "", color: item.color || "" }));
+    else this.setState(s => ({ lines: [...s.lines, { id: "n" + Date.now(), ci: sh.ci, src: item.src === "conts" ? "conts" : undefined, name: item.name, desc: item.desc || "", code: item.code || "", cost: +item.cost || 0, qty: 1, kind: item.kind || null, orig: null, img: item.img || "", color: item.color || "" }] }));
     if (!this._desk) this.setState({ sheet: null });
     this.flash(sh.mode === "swap" ? `Changed to ${title(item.name)}` : `Added ${title(item.name)}`);
   }
@@ -322,7 +325,7 @@ export class QuoteLogic extends DcLogic {
     return pkg.cats.map((c, ci) => {
       const rows = this.state.lines.filter(l => l.ci === ci && l.qty > 0).map(l => {
         const unit = Math.round(l.cost * m);
-        const ci2 = (l.code && (this.state.catalog?.items || []).find(x => x.code === l.code)) || {}; const clr = this.colorFor(l); return { no: ++n, item: l.name, desc: l.desc || "", code: [l.code, clr].filter(Boolean).join(" / "), photo: this.imgFor(l), qty: l.qty, unit, sum: unit * l.qty, kind: ((this.state.catalog?.kinds || {})[l.kind] || {}).label || "", collection: ci2.collection || "", color: clr, remark: l.remark || "" };
+        const ci2 = (l.code && (this.state.catalog?.items || []).find(x => x.code === l.code && (x.src === "conts") === (l.src === "conts"))) || {}; const clr = this.colorFor(l); return { no: ++n, item: l.name, desc: l.desc || "", code: [l.code, clr].filter(Boolean).join(" / "), photo: this.imgFor(l), qty: l.qty, unit, sum: unit * l.qty, kind: ((this.state.catalog?.kinds || {})[l.kind] || {}).label || "", collection: ci2.collection || "", color: clr, remark: l.remark || "" };
       });
       return { name: c.name, rows };
     }).filter(c => c.rows.length).concat((() => {
@@ -620,6 +623,54 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       ok: sending ? "Sending…" : "Send PDF", op: sending ? 0.6 : 1, act: () => this.crmSendGo() };
   }
 
+  // ── Convert to Sales Order (the user, 2026-12-23: "sales team 做好quotation 之后，他们可以convert to Sales Order (SO), 然后自动跳转到the
+  // conts … 客户资料及品项已经自动填入 … 确认无误后再 create sales order") ── The quotation goes to The Conts and its New Sales
+  // Order opens in a tab, filled; the salesperson signs in there with their own account, and nothing is raised until they
+  // press Create. The quotation goes to Done as any that goes out. One already converted is said first.
+  convertSo() {
+    if (!this.checkReq() || !this.props.convertToSo) return;
+    const { total } = this.calc();
+    if (!(total > 0) || !this.state.lines.some(l => l.qty > 0)) { this.flash("Add items first"); return; }
+    this.setState({ so: { step: "ready", q: this.soPayload("preview") } });
+  }
+  soPayload(ref) {
+    const st = this.state, m = this.calc(), b = (this.cfg && this.cfg.buildings || []).find(x => x.name === st.cust.building);
+    return convertPayload({ ref, lines: st.lines, cats: m.pkg ? m.pkg.cats : [], money: m, items: (st.catalog && st.catalog.items) || [], cust: st.cust,
+      crm: { ...(st.crmPick || {}), ...(st.crm || {}) }, address: [st.cust.unit, st.cust.building, b && b.address].filter(Boolean).join(", "), layout: m.pkg ? this.lib.packageName(st.data && st.data.packages, m.pkg) : "" });
+  }
+  async soGo(again) {
+    const so = this.state.so;
+    if (!so || so.step === "sending") return;
+    if (this.props.readOnly) { this.flash("Read-only while viewing as"); return; }
+    if (!addsUp(so.q)) { this.setState({ so: { ...so, step: "error", error: "This quotation's items, discount and total do not add up. Check the discount, then try again." } }); return; }
+    // The tab opens on the press itself, or a browser blocks it; it gets its address when The Conts answers.
+    const tab = window.open("", "_blank");
+    const was = this.drafts()[0];
+    this.keepSent();
+    const kept = this.drafts()[0], id = kept && (!was || kept.id !== was.id || kept.at !== was.at) ? kept.id : this.state.draftId || (kept && kept.id);
+    this.setState({ so: { ...so, step: "sending" } });
+    let r;
+    try { r = await this.props.convertToSo(this.soPayload(id), !!again); } catch (e) { r = { ok: false, error: "The Conts could not be reached. Check the connection and try again." }; }
+    if (!r.ok) { if (tab) tab.close(); this.setState({ so: { ...so, step: r.docNo ? "already" : "error", docNo: r.docNo, error: r.error } }); return; }
+    if (tab) { tab.opener = null; tab.location.href = r.url; }
+    this.setState({ so: { ...so, step: "done", url: r.url, opened: !!tab } });
+  }
+  soBox() {
+    const so = this.state.so;
+    if (!so) return false;
+    const close = () => this.setState({ so: null }), n = unmatchedCount(so.q), all = so.q.rooms.reduce((a, r) => a + r.lines.length, 0);
+    const base = { title: "Convert to Sales Order", sub: "", pick: false, q: "", onQ: () => {}, hits: [], none: "", note: "", ok: "", act: () => {}, op: 1, closeLabel: "Cancel", close,
+      who: { name: so.q.customer.name, initials: String(so.q.customer.name || "?").split(/\s+/).filter(Boolean).map(x => x[0]).join("").slice(0, 2).toUpperCase(), sub: `${all} item${all === 1 ? "" : "s"} · ${rm(so.q.totalSen / 100)}` } };
+    if (so.step === "already") return { ...base, sub: `This quotation is already sales order ${so.docNo} in The Conts.`, note: "Convert again only if a second sales order is really needed.", ok: "Convert again", act: () => this.soGo(true) };
+    if (so.step === "error") return { ...base, sub: "The quotation was not converted.", note: so.error, ok: "Try again", act: () => this.soGo(), closeLabel: "Close" };
+    if (so.step === "done") return { ...base, sub: so.opened ? "New Sales Order is open in a new tab. Sign in to The Conts if it asks, check it, add the payment, then press Create." : "The sales order is ready to open in The Conts.",
+      ok: so.opened ? "Open again" : "Open The Conts", act: () => window.open(so.url, "_blank", "noopener"), closeLabel: "Close" };
+    const sending = so.step === "sending";
+    return { ...base, sub: "Opens New Sales Order in The Conts with the customer and items filled in. Nothing is saved there until you press Create.",
+      note: this.props.readOnly ? "Read-only while viewing as — nothing is sent." : n ? `${n} item${n === 1 ? " is" : "s are"} not from The Conts SKU list. You pick the matching product there; the quoted price is kept.` : "",
+      ok: sending ? "Opening…" : "Convert", op: sending ? 0.6 : 1, act: () => this.soGo() };
+  }
+
   renderVals() {
     const st = this.state;
     const vp = this.props.viewport ?? "auto";
@@ -684,7 +735,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       // service 只会出现 airbnb items, 不会出现 decoration & linens" — the category "Airbnb Service" was not searched, and the
       // words had to stand together).
       const qWords = q.split(/\s+/).filter(Boolean);
-      const hay = it => (it.name + " " + it.code + " " + (it.collection || "") + " " + ((kinds[it.kind] || {}).label || "")).toLowerCase();
+      const hay = it => (it.name + " " + it.code + " " + (it.collection || "") + " " + (it.src === "conts" ? it.spec : "") + " " + ((kinds[it.kind] || {}).label || "")).toLowerCase();
       const match = it => live(it) && (!qWords.length || qWords.every(w => hay(it).includes(w))) && (!col || it.collection === col) && (!clr || colorsOf(it).includes(clr));
       if (st.sheet.mode === "swap") {
         const l = st.lines.find(x => x.id === st.sheet.id);
@@ -700,7 +751,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       } else {
         const c = pkg.cats[st.sheet.ci];
         const ks = [...new Set(c.items.map(i => i.kind).filter(Boolean))];
-        sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : SS.cur === "airbnb" ? "From the Airbnb list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
+        sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : SS.cur === "airbnb" ? "From the Airbnb list" : SS.cur === "conts" ? "From The Conts SKU list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
         const ownKs = ks.filter(k => st.catalog.items.some(i => i.kind === k && srcOf(i) === SS.cur));
         // A search reads the whole catalogue, whatever its category; with nothing typed, the category's own kinds as before.
         options = st.catalog.items.filter(it => (q || !ownKs.length ? true : ownKs.includes(it.kind)) && it.cost != null && !it.noPrice && match(it)).map(it => ({ ...it, item: it, delta: signed(Math.round(it.cost * m)), ink: "#1F1F1C" }));
@@ -712,7 +763,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       const groups = []; const gi = {};
       // b2b's own grouping (its product page's OPTION list, `group`) where the import read it, else by the name. One product is one option: b2b lists it under a category and every collection, and two products may share a code.
       const pid = o => productSlug(o.url) || o.code;
-      options.forEach(o => { const k = isFileSrc(srcOf(o)) ? "x:" + o.id : o.group ? "g:" + o.group : gk(o.name); /* an Excel row is its own item */ if (gi[k] == null) { gi[k] = groups.length; groups.push({ k, list: [] }); } const list = groups[gi[k]].list, same = list.findIndex(x => pid(x) && pid(x) === pid(o)); if (same < 0) list.push(o); else if (o.cur) list[same] = o; });
+      options.forEach(o => { const k = isFileSrc(srcOf(o)) || srcOf(o) === "conts" ? "x:" + o.id : o.group ? "g:" + o.group : gk(o.name); /* an Excel row is its own item */ if (gi[k] == null) { gi[k] = groups.length; groups.push({ k, list: [] }); } const list = groups[gi[k]].list, same = list.findIndex(x => pid(x) && pid(x) === pid(o)); if (same < 0) list.push(o); else if (o.cur) list[same] = o; });
       const words = n => String(n || "").toUpperCase().replace(lead, "").trim().split(/\s+/);
       const shared = vs => { const a = words(vs[0].name); let i = 0; while (i < a.length && vs.every(v => words(v.name)[i] === a[i])) i++; return i; };
       options = groups.map(g => { const vs = g.list; const selId = (st.vsel || {})[g.k]; const o = vs.find(v => v.id === selId) || vs.find(v => v.cur) || vs[0]; const same = shared(vs);
@@ -720,10 +771,10 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         return { ...o, vars, hasVars: vars.length > 1, varCount: vars.length > 1 ? vars.length + " options" : "", gname: vs.length > 1 ? (o.group ? words(o.name).slice(0, same).join(" ") || o.name : g.k) : o.name }; });
       // A search over the whole catalogue draws its first 150 (a phone stays quick); typing more narrows it.
       if (((st.sheet.mode !== "swap" && q) || SS.cur !== SS.home) && options.length > 150) options = options.slice(0, 150);
-      const zl = options.map(o => { const im = o.img || o.item?.img || imgFor(o.code); return im ? { img: im, name: title(o.name), code: [o.code, o.color].filter(Boolean).join(" · "), delta: o.delta, item: o.item } : null; }).filter(Boolean);
-      options = options.map(o => { const im = o.img || o.item?.img || imgFor(o.code); return {
+      const zl = options.map(o => { const im = o.img || o.item?.img || (o.src === "conts" ? "" : imgFor(o.code)); return im ? { img: im, name: title(o.name), code: [o.code, o.color].filter(Boolean).join(" · "), delta: o.delta, item: o.item } : null; }).filter(Boolean);
+      options = options.map(o => { const im = o.img || o.item?.img || (o.src === "conts" ? "" : imgFor(o.code)); return {
         name: title(o.gname), code: [o.code || "—", o.color].filter(Boolean).join(" · "), img: im, initials: im ? "" : (o.name.match(/\b[A-Z]/g) || []).slice(0, 2).join(""),
-        collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : srcOf(o) === "airbnb" ? [o.nameCn, o.spec].filter(Boolean).join(" · ") : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
+        collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : srcOf(o) === "airbnb" ? [o.nameCn, o.spec].filter(Boolean).join(" · ") : srcOf(o) === "conts" ? o.spec : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
         sample: !!o.sample, delta: o.delta, ink: o.ink, pick: () => this.apply(o.item),
         // A Use (Add) button under the price, the option on show applied (2026-11-11); the one in use reads "Selected" alone.
         canUse: !o.cur, useLabel: st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.apply(o.item); },
@@ -759,10 +810,11 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       saveDraftC: () => { const r = this.saveDraft(); if (!r) return; this.setState({ confirm: r === "done" ? { title: "Already in Done", sub: "This quotation is kept under Quote · Done." } : { title: "Draft saved", sub: "Find it anytime under Quote · Drafts." } }); },
       doPdfC: () => this.exportPdf(), // every device downloads the PDF itself (exportPdf), no print screen
       confirmBox: st.confirm ? { ...st.confirm, ok: st.confirm.ok || "OK", close: () => this.setState({ confirm: null }), act: () => { const run = st.confirm.run; this.setState({ confirm: null }); if (run) run(); } } : false,
-      openShare: () => { if (!this.checkReq()) return; if (this.touch() && navigator.canShare && !this.props.sendToCrm) { this.share(); return; } this.setState({ shareOpen: true }); }, // a phone: CRM chat, or the PDF through its own share sheet (2026-11-17)
-      crmSend: this.crmSendBox(),
+      openShare: () => { if (!this.checkReq()) return; if (this.touch() && navigator.canShare && !this.props.sendToCrm && !this.props.convertToSo) { this.share(); return; } this.setState({ shareOpen: true }); }, // a phone: CRM chat, or the PDF through its own share sheet (2026-11-17)
+      crmSend: this.crmSendBox() || this.soBox(),
       shareSheet: st.shareOpen ? { close: () => this.setState({ shareOpen: false }), apps: (() => { const t = () => encodeURIComponent(this.shareText()), done = () => this.setState({ shareOpen: false });
         const crm = this.props.sendToCrm ? [{ label: "CRM chat", bg: "#FFEBD9", ink: "#D96E0B", d: "M4 5h16v11H8l-4 4zM8 9h8M8 12h5", run: () => { done(); this.sendCrm(); } }] : [];
+        if (this.props.convertToSo) crm.push({ label: "Sales Order", bg: "#F2F2EF", ink: "#1F1F1C", d: ICON.arrowRight, run: () => { done(); this.convertSo(); } });
         // A phone shares the PDF through its own sheet (WhatsApp, email … are there), so beside the CRM it needs only that.
         if (this.touch() && navigator.canShare) return [...crm, { label: "Other apps", bg: "#F2F2EF", ink: "#1F1F1C", d: "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13", run: () => { done(); this.share(); } }];
         return [...crm,
@@ -879,7 +931,8 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         { label: "Excel", sub: "", d: ICON.download, run: () => this.exportExcel() },
         ...(this.props.sendToCrm ? [{ label: "Send to CRM chat", sub: "The PDF, into the customer's chat", d: ICON.chat, run: () => this.sendCrm() }] : []),
         { label: "Share", sub: "WhatsApp or email summary", d: ICON.chat, run: () => this.share() },
-        { label: "Copy text", sub: "", d: ICON.copy, run: () => this.copy() }
+        { label: "Copy text", sub: "", d: ICON.copy, run: () => this.copy() },
+        ...(this.props.convertToSo ? [{ label: "Convert to Sales Order", sub: "Opens in The Conts, filled in", d: ICON.arrowRight, run: () => this.convertSo() }] : [])
       ],
       doPdf: () => this.exportPdf(), doExcel: () => this.exportExcel(), doShare: () => this.share(),
       co: co || { name: "", reg: "", addr: [], phone: "", email: "", terms: [] },

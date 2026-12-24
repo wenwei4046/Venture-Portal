@@ -13,7 +13,7 @@ import c from './products.module.css'
  * Products page does (user 2026-09-27) — and so does Costing Setting.
  */
 export function productTabScroll(tab: ProductTab): 'page' | 'window' {
-  return tab === 'modular' || tab === 'maintenance' || tab === 'costing' ? 'page' : 'window'
+  return tab === 'conts' || tab === 'modular' || tab === 'maintenance' || tab === 'costing' ? 'page' : 'window'
 }
 
 type DraftState = { changes: number; saving: boolean }

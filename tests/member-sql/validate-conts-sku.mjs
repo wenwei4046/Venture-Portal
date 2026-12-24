@@ -1,0 +1,150 @@
+// Local PostgreSQL regression for 20261223110000 (IR's SKU Master from The Conts ERP). The migration runs VERBATIM, twice.
+// Under test: the ERP's price is followed until IR types its own, which no later sync touches and a reset gives back; every
+// SKU starts off; category, model and SKU switches; what a quote may pick; a short sync empties nothing; who may do what.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const q = async (sql, params = []) => (await db.query(sql, params)).rows
+const one = async (sql, params = []) => Object.values((await q(sql, params))[0])[0]
+let checks = 0
+const check = (actual, expected, what) => { assert.deepEqual(actual, expected, what); checks++ }
+const reject = async (sql, params, pattern, what) => { await assert.rejects(() => q(sql, params), pattern, what); checks++ }
+const EDITOR = '00000000-0000-4000-8000-000000000001', SALES = '00000000-0000-4000-8000-000000000002', NOBODY = '00000000-0000-4000-8000-000000000003'
+const as = async user => { await db.exec('RESET ROLE'); await q(`SELECT set_config('request.jwt.claim.sub', $1, false)`, [user]); await db.exec('SET ROLE authenticated') }
+
+await db.exec(`
+  CREATE ROLE authenticated; CREATE ROLE anon;
+  CREATE SCHEMA auth;
+  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  CREATE ROLE service_role;
+  CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_setting('request.jwt.claim.role', true) $$;
+  GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+  CREATE FUNCTION public.has_any_action(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$
+    SELECT CASE auth.uid() WHEN '${EDITOR}' THEN 'product_list.edit' = ANY(p) OR 'product_list.view' = ANY(p) WHEN '${SALES}' THEN 'revenue_app.create:own' = ANY(p) ELSE false END $$;
+  CREATE FUNCTION public.audit_register(text, text, text, text[], text, p_reason text DEFAULT null) RETURNS void LANGUAGE sql AS $$ SELECT $$;`)
+const sql = await readFile(new URL('../../supabase/migrations/20261223110000_ir_conts_sku.sql', import.meta.url), 'utf8')
+const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where]) await db.exec(m)
+// The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
+const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
+check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
+
+const sku = (code, price, over = {}) => ({ code, name: `Name ${code}`, group: 'FURNITURE', subCategory: 'Sofa', groupSort: 30, subSort: 10, model: 'M1', modelName: 'Milan', uom: 'UNIT', active: true, price, photo: null, ...over })
+const sync = async rows => { const run = await one('select conts_sku_sync_start()'); await q('select conts_sku_ingest($1, $2)', [run, JSON.stringify(rows)]); return one('select conts_sku_sync_finish($1)', [run]) }
+const set = (codes, patch, filter = null) => one('select conts_sku_set($1, $2, $3)', [codes, filter && JSON.stringify(filter), JSON.stringify(patch)])
+const row = async code => (await one('select conts_sku_page($1)', [JSON.stringify({ q: code })])).rows[0]
+const total = async p => (await one('select conts_sku_page($1)', [JSON.stringify(p)])).total
+const quote = async () => (await one('select conts_sku_for_quote()')).map(x => `${x.code}:${x.price}`)
+
+await as(EDITOR)
+const LIST = [sku('A1', 100), sku('A2', 200), sku('B1', 0, { subCategory: '', group: 'LIGHTING', groupSort: 20, model: '' }), sku('B2', 50, { subCategory: 'Lamp', model: 'M2', active: false })]
+check(await sync(LIST), { total: 4, gone: 0 }, 'the first sync')
+check(await quote(), [], 'every SKU starts off')
+check((await row('B1')).category, 'LIGHTING', 'no sub-category: the group')
+
+check(await set(null, { on: true }, {}), 4, 'everything the filters keep, at once')
+check(await quote(), ['A1:100', 'A2:200'], 'no price and inactive are not offered')
+check(await total({ state: 'attention' }), 2, 'on but not offered: shown apart')
+
+check(await set(['A1'], { price: 88.5 }), 1, 'a price of its own')
+await sync([sku('A1', 120), sku('A2', 250), ...LIST.slice(2)])
+check(await quote(), ['A1:88.5', 'A2:250'], 'a sync moves the ERP price, never the typed one, nor the switch')
+await set(['A1'], { price: null })
+check(await quote(), ['A1:120', 'A2:250'], 'reset: the ERP price again')
+await reject('select conts_sku_set($1, null, $2)', [['A1'], '{"price":0}'], /above 0/, 'a price of 0')
+await reject('select conts_sku_set(null, $1, $2)', ['{}', '{"price":5}'], /Pick the SKUs/, 'one price over a whole filter')
+
+await set(['A1'], { category: 'Living room' })
+check([(await row('A1')).category, (await row('A1')).is_on], ['Living room', true], 're-categorised, still on')
+await sync(LIST)
+check((await row('A1')).category, 'Living room', 'a sync keeps the category')
+await q(`select conts_sku_switch('category', 'Living room', false)`)
+check(await quote(), ['A2:200'], 'its category off')
+await q(`select conts_sku_switch('category', 'Living room', true)`)
+await q(`select conts_sku_switch('model', 'M1', false)`)
+check(await quote(), [], 'its model off')
+const o = await one('select conts_sku_overview()')
+check(o.models.find(m => m.key === 'M1'), { key: 'M1', name: 'Milan', on: false, skus: 2, offered: 0, groups: ['FURNITURE'], categories: ['Living room', 'Sofa'] }, 'the model in the overview')
+await q(`select conts_sku_switch('model', 'M1', true)`)
+check(await quote(), ['A1:100', 'A2:200'], 'and on again: the SKUs kept their own switches')
+
+check(await total({ q: 'milan a2' }), 1, 'every word typed')
+check(await total({ category: 'Sofa' }), 1, 'by category')
+check(await total({ group: 'LIGHTING' }), 1, 'by the ERP category')
+await q(`select conts_sku_switch('group', 'FURNITURE', false)`)
+check([await quote(), (await one('select conts_sku_overview()')).groups.map(g => [g.key, g.on, g.skus])], [[], [['LIGHTING', true, 1], ['FURNITURE', false, 3]]], 'a whole ERP category off, in the ERP’s order')
+await q(`select conts_sku_switch('group', 'FURNITURE', true)`)
+
+const run = await one('select conts_sku_sync_start()')
+await q('select conts_sku_ingest($1, $2)', [run, JSON.stringify([sku('A1', 100)])])
+await reject('select conts_sku_sync_finish($1)', [run], /only 1 of 4/, 'a short answer empties nothing')
+check(await total({}), 4, 'all four still there')
+check(await sync(LIST.slice(0, 3)), { total: 3, gone: 1 }, 'one gone from the ERP')
+check([await total({ state: 'gone' }), await total({})], [1, 3], 'kept apart')
+check(await sync(LIST), { total: 4, gone: 0 }, 'and back')
+check((await row('B2')).is_on, true, 'with its switch')
+await reject('select conts_sku_ingest($1, $2)', [run, '[]'], /Another update/, 'an older sync is refused')
+
+// The hourly cron: no user, the service role.
+const cron = async on => { await db.exec('RESET ROLE'); await q(`SELECT set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', $1, false)`, [on ? 'service_role' : 'authenticated']); await db.exec(`SET ROLE ${on ? 'service_role' : 'authenticated'}`) }
+await set(['A1'], { price: 77 })
+await cron(true)
+check(await sync([sku('A1', 130), sku('A2', 210), ...LIST.slice(2)]), { total: 4, gone: 0 }, 'the cron syncs by itself')
+await reject('select conts_sku_set($1, null, $2)', [['A1'], '{"on":false}'], /permission denied/, 'and changes no choice')
+await cron(false); await as(EDITOR)
+check(await quote(), ['A1:77', 'A2:210'], 'the ERP price followed, the typed one kept')
+check((await one('select conts_sku_overview()')).sync.late, false, 'a fresh sync is not late')
+await one('select conts_sku_sync_start()')
+await cron(true)
+check(await one('select conts_sku_sync_start()'), null, "somebody's running sync is left alone")
+await db.exec('RESET ROLE'); await q(`update conts_sku_sync set started_at = now() - interval '4 hours', finished_at = now() - interval '5 hours'`)
+await cron(false); await as(EDITOR)
+check((await one('select conts_sku_overview()')).sync.late, true, 'three hours without a sync is said')
+await cron(true)
+check(typeof await one('select conts_sku_sync_start()'), 'string', 'an abandoned one is not waited for')
+await cron(false); await as(EDITOR)
+await set(['A1'], { price: null }); await sync(LIST)
+
+// The ERP tells of a change by itself: no session, its key.
+const KEY = 'the key both sides hold, long enough'
+const erp = async (key, codes, rows) => { await db.exec('RESET ROLE'); await q(`SELECT set_config('request.jwt.claim.sub', '', false)`); await db.exec('SET ROLE anon'); try { return await one('select conts_sku_push($1, $2, $3)', [key, codes, JSON.stringify(rows)]) } finally { await as(EDITOR) } }
+await assert.rejects(() => erp(KEY, ['A1'], []), /Not allowed/); checks++
+await cron(true); await q(`select conts_sku_key(encode(sha256(convert_to($1, 'UTF8')), 'hex'))`, [KEY]); await cron(false); await as(EDITOR)
+await reject('select conts_sku_key($1)', ['x'], /permission denied/, 'nobody signed in sets the key')
+await assert.rejects(() => erp('another key', ['A1'], []), /Not allowed/); checks++
+const before = await one('select conts_sku_version()')
+check(await erp(KEY, ['A1'], [sku('A1', 155)]), 1, 'one price pushed')
+check(await quote(), ['A1:155', 'A2:200'], 'the quote has it at once')
+check(await one('select conts_sku_version()') > before, true, 'and an open screen is told')
+await q('select conts_sku_prices($1)', [JSON.stringify([{ code: 'A1', price: 99 }, { code: 'A2', price: 88 }])])
+await erp(KEY, ['A1'], [sku('A1', 170)])
+check(await quote(), ['A1:99', 'A2:88'], 'prices confirmed together; a push leaves them')
+await reject('select conts_sku_prices($1)', [JSON.stringify([{ code: 'A1', price: 5 }, { code: 'NONE', price: 5 }])], /Nothing was saved/, 'all or none')
+check(await quote(), ['A1:99', 'A2:88'], 'none')
+await q('select conts_sku_prices($1)', [JSON.stringify([{ code: 'A1', price: null }, { code: 'A2', price: null }])])
+check(await quote(), ['A1:170', 'A2:200'], 'both the ERP price again')
+const slow = await one('select conts_sku_sync_start()')
+await erp(KEY, ['A1'], [sku('A1', 180)])
+await q('select conts_sku_ingest($1, $2)', [slow, JSON.stringify(LIST)])
+check(await one('select conts_sku_sync_finish($1)', [slow]), { total: 4, gone: 0 }, 'a push during a full read')
+check(await quote(), ['A1:180', 'A2:200'], 'is not undone by the older page')
+check(await erp(KEY, ['A2'], []), 1, 'a SKU the ERP no longer has')
+check(await quote(), ['A1:180'], 'leaves the quote')
+await sync(LIST)
+check(await quote(), ['A1:100', 'A2:200'], 'the next full read is the truth again')
+
+await as(SALES)
+await reject('select conts_sku_prices($1)', ['[{"code":"A1","price":1}]'], /Only somebody who may edit/, 'sales change no price')
+await reject('select conts_sku_push($1, $2, $3)', [KEY, ['A1'], '[]'], /permission denied/, 'a push is not for the signed in')
+check(await quote(), ['A1:100', 'A2:200'], 'sales read what is offered')
+await reject('select conts_sku_page($1)', ['{}'], /not open/, 'sales read no list')
+await reject('select conts_sku_set($1, null, $2)', [['A1'], '{"on":false}'], /Only somebody who may edit/, 'sales change nothing')
+await reject('select conts_sku_sync_start()', [], /Only somebody who may edit/, 'sales sync nothing')
+await reject('select * from conts_skus', [], /permission denied/, 'no table read')
+await reject('select * from conts_sku_list_v', [], /permission denied/, 'no view read')
+await reject('select conts_sku_matching($1)', ['{}'], /permission denied/, 'no inner function')
+await as(NOBODY)
+check(await quote(), [], 'nobody else reads any')
+console.log(`conts sku: ${checks} checks passed`)

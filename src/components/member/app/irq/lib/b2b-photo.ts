@@ -33,6 +33,15 @@ export function filesPhoto(raw: string | null | undefined): { bucket: string; na
   return { bucket: m[1], name };
 }
 
-/** The address the PDF draws a photo from: this origin's, which hands over its bytes (b2b's or the company's). Any other picture as it is. */
+/** A SKU's photo on The Conts ERP, normalised, or null. `origin` (the server's) is the ERP's own; without it only the shape is asked. */
+export function contsPhotoUrl(raw: string | null | undefined, origin?: string | null): string | null {
+  if (!raw || raw.length > 600) return null;
+  let u: URL;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash || (origin !== undefined && u.origin !== origin)) return null;
+  return /^\/api\/scm\/mfg-products\/[\w%-]+\/photo\/[\w%.-]+$/.test(u.pathname) && !/(^|\/)\.\.?(\/|$)|%2e%2e|%5c/i.test(u.pathname) ? u.toString() : null;
+}
+
+/** The address the PDF draws a photo from: this origin's, which hands over its bytes (b2b's, The Conts' or the company's). Any other picture as it is. */
 export const viaThisOrigin = (src: string) =>
-  b2bPhotoUrl(src) ? "/member/irq-photo?u=" + encodeURIComponent(src) : filesPhoto(src) ? "/member/irq-photo?f=" + encodeURIComponent(src) : src;
+  b2bPhotoUrl(src) || contsPhotoUrl(src) ? "/member/irq-photo?u=" + encodeURIComponent(src) : filesPhoto(src) ? "/member/irq-photo?f=" + encodeURIComponent(src) : src;

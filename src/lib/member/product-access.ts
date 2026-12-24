@@ -63,10 +63,14 @@ export async function requireProductList(): Promise<User> {
 export async function requireProductListEdit(): Promise<User> {
   const user = await getMemberUser();
   if (!user) redirect("/login");
-  if (canDo(user, "product_list", "edit")) return user;
-  if (user.actualRole === "principal") {
-    const account = await getAccountUser();
-    if (account && canDo(account, "product_list", "edit")) return user;
-  }
+  if (await canEditProductList(user)) return user;
   redirect("/member");
+}
+
+/** The same question, answered: a tab that saves as it is pressed draws its switches still for somebody who only reads. */
+export async function canEditProductList(user: User): Promise<boolean> {
+  if (canDo(user, "product_list", "edit")) return true;
+  if (user.actualRole !== "principal") return false;
+  const account = await getAccountUser();
+  return !!account && canDo(account, "product_list", "edit");
 }
