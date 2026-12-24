@@ -1,4 +1,4 @@
-/** One row of `ai_connector_people()` (mig 20261224170000). */
+/** One row of `ai_connector_people()` (mig 20261224200000). */
 export interface ConnectorPerson {
   id: string
   name: string

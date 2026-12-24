@@ -1,4 +1,4 @@
-// The AI connector per person, 20261224170000 (2026-12-24), run VERBATIM on a local PostgreSQL after the catalogue's own
+// The AI connector per person, 20261224200000 (2026-12-24), run VERBATIM on a local PostgreSQL after the catalogue's own
 // migration: who is let in, whose pages are off, what a block and a disconnect take away, and who may do either. No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -51,7 +51,7 @@ await db.exec(`
     ('${GONE}', 'Gone', 'g@x', false, null, '{view_switch}', '{}');
 `)
 await db.exec(await sql('20261224090000_ai_connector_catalogue.sql'))
-const migration = await sql('20261224170000_ai_connector_access.sql')
+const migration = await sql('20261224200000_ai_connector_access.sql')
 await db.exec(migration)
 await db.exec(migration)
 
@@ -104,7 +104,7 @@ await db.exec(`
   insert into auth.oauth_clients values ('${CLIENT}', 'Claude');
   insert into auth.oauth_consents (user_id, client_id) values ('${HR}', '${CLIENT}');
   insert into auth.sessions values ('${S_WEB}', '${HR}', null), ('${S_APP}', '${HR}', '${CLIENT}');
-  insert into access_log values ('${HR}', 'ai_connector'), ('${HR}', 'ai_connector', now() - interval '20 days'), ('${HR}', 'page');
+  insert into access_log values ('${HR}', 'ai_connector', now()), ('${HR}', 'ai_connector', now() - interval '20 days'), ('${HR}', 'page', now());
 `)
 await as(BOSS)
 const row = (await one('select ai_connector_people()')).find(p => p.id === HR)

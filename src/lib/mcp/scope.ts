@@ -12,7 +12,7 @@ import { TAB_DATA } from './page-data'
  * tables and reports its screens read (`TAB_DATA`) — on top of the database's own answer, never instead of it.
  */
 
-/** `ai_connector_mine()`'s answer (mig 20261224170000). */
+/** `ai_connector_mine()`'s answer (mig 20261224200000). */
 export interface Mine {
   allowed: boolean
   /** False once their AI apps were signed out: the key itself lives up to an hour more. */
