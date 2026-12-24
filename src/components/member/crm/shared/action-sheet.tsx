@@ -43,7 +43,7 @@ export function ActionSheetHost() {
       <div onClick={e => e.stopPropagation()} style={{ maxHeight: "88%", boxSizing: "border-box", background: "#fff", borderRadius: "24px 24px 0 0", padding: "10px 18px calc(var(--safe-bottom, 0px) + 18px)", display: "flex", flexDirection: "column", gap: "10px", animation: "sheetUp 320ms cubic-bezier(.2,.8,.2,1)" }}>
         <span style={{ flex: "none", alignSelf: "center", width: "36px", height: "4px", borderRadius: "2px", background: "var(--crm-rule)" }} />
         <strong style={{ flex: "none", fontSize: typePx(18), color: "var(--crm-ink)", marginTop: "4px" }}>{s.title}</strong>
-        {!!s.sub && <span style={{ flex: "none", fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45, marginTop: "-4px" }}>{s.sub}</span>}
+        {!!s.sub && <span style={{ flex: "none", fontSize: typePx(14), color: "var(--crm-muted)", lineHeight: 1.45, marginTop: "-4px", whiteSpace: "pre-line" }}>{s.sub}</span>}
         {!!s.chips?.length && (
           <div role="group" aria-label="Filter" style={{ flex: "none", display: "flex", gap: "6px", overflowX: "auto", scrollbarWidth: "none", marginTop: "2px" }}>
             {s.chips.map((c, i) => (

@@ -33,6 +33,8 @@ import { MessageMenu } from "../shared/msg-menu";
 import { ActionSheetHost } from "../shared/action-sheet";
 import { CustomerPickHost } from "../shared/customer-pick";
 import { InviteAskHost } from "../shared/won-files";
+import { WonLaterHost } from "../shared/won-later";
+import { KeyPhotoHost } from "../shared/key-photo";
 import { inBrand } from "./vm/insight";
 import { sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
 import { addedAccount, viewAccount } from "../sales/actions";
@@ -555,6 +557,9 @@ export default function DeskScreens(p: DeskScreensProps) {
           unasked (found 2026-11-27, with the Calendar's one +). */}
       <CustomerPickHost />
       <InviteAskHost />
+      {/* A visit marked from the chat's ⋮ (2026-12-24): Won / Lost, and the photo of the key — missing here, Mark as Won opened nothing. */}
+      <WonLaterHost />
+      <KeyPhotoHost warn={act.toast} />
     </div>
   );
 }
