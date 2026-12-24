@@ -115,6 +115,8 @@ describe('a task’s page', () => {
     expect(eventText({ id: 9, at: '', actor: 'Rachel', action: 'changes', stage: 1, stageName: 'Redesign', fromTo: 'Rachel', reason: 'Bigger', version: 'v1',
       data: { back: 0, to: 'First draft' } }, page)).toBe('Rachel requested changes on Redesign v1: "Bigger" · back to First draft')
     // Replace Person (④-5): how the person replaced stood there.
+    expect(eventText({ id: 9, at: '', actor: 'Mei', action: 'moved', stage: 1, stageName: 'Edit', fromTo: '17 Dec → 21 Dec', reason: null, version: null, data: null }, page))
+      .toBe('Mei moved Edit: due 17 Dec → 21 Dec')
     const replaced = (role: string, extra = {}) => eventText({ id: 10, at: '', actor: 'Josiah', action: 'replaced', stage: 1, stageName: 'Redesign',
       fromTo: 'Siti → Hafiz', reason: 'Resigned', version: null, data: { role, rec: 3, ...extra } }, page)
     expect([replaced('owner'), replaced('appr'), replaced('subtask', { subtask: 'Thumbnail' })]).toEqual([

@@ -4,7 +4,11 @@ import { boardFromRow } from '@/lib/marketing/board'
 import { calendarEvents, readWindow } from '@/lib/marketing/calendar'
 import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
 import { stageDays, type AnyView } from '@/lib/marketing/plan-weeks'
+import { movableOf } from '@/lib/marketing/move'
 import MktCalendar from './MktCalendar'
+
+const actions = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
+vi.mock('@/lib/marketing/calendar-actions', () => actions)
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
@@ -128,5 +132,91 @@ describe('the Calendar in InHub’s look', () => {
     expect(push).not.toHaveBeenCalled()
     for (let i = 0; i < 8; i++) fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(push).toHaveBeenLastCalledWith('/marketing/calendar?d=2027-08-01&view=board', { scroll: false })
+  })
+})
+
+describe('a card dragged to another day', () => {
+  const board2 = boardFromRow({
+    today: '2026-12-16', me: 'mei', team: [{ id: 'mei', full: 'Mei Ling', first: 'Mei' }], subs: [{ id: 'car', code: 'CAR', name: 'Carres' }],
+    projects: [{ id: 'q1', trackId: 'TSK-CAR-2612-001', kind: 'quick', sub: 'car', title: 'Sofa video', status: 'active', cur: 0, owner: 'mei' }],
+    stages: [
+      { project: 'q1', idx: 0, name: 'Script', owner: 'mei', status: 'accepted', dueOn: '2026-12-17' },
+      { project: 'q1', idx: 1, name: 'Edit', owner: 'mei', status: 'planned', dueOn: '2026-12-22' },
+    ],
+  })
+  const evs = calendarEvents(board2)
+  const show = (may = { manage: false, edit: true }) => render(
+    <MktCalendar events={evs} paths={taskPaths(board2, evs.map(projectOf))} subs={board2.subs} today={board2.today} me="mei" who={null} people={{ mei: 'Mei' }}
+      days={stageDays(board2)} view="month" day="2026-12-16" window={readWindow('2026-12-16')} movable={movableOf(board2, may)} canAdd />,
+  )
+  const cell = (day: string) => document.querySelector<HTMLElement>(`[data-drop][data-day="${day}"]`)!
+  const dayOf = (name: RegExp) => screen.getAllByRole('link', { name }).find(a => !a.closest('[data-leaving]'))?.closest<HTMLElement>('[data-day]')?.dataset.day
+  const under = { now: null as Element | null }
+  const drag = async (name: RegExp, to: string) => {
+    under.now = cell(to)
+    fireEvent.pointerDown(screen.getByRole('link', { name }), { button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: 10, clientY: 10 })
+    fireEvent.pointerMove(window, { pointerId: 1, clientX: 60, clientY: 60 })
+    await act(() => new Promise(r => setTimeout(r, 40)))
+    await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, clientX: 60, clientY: 60 }) })
+    // The click that ends a drag opens nothing for a moment.
+    await act(() => new Promise(r => setTimeout(r, 40)))
+  }
+  beforeEach(() => {
+    actions.moveMktStage.mockReset().mockResolvedValue({ ok: true, event: 7, later: 1 })
+    actions.undoMktMove.mockReset().mockResolvedValue({ ok: true })
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
+    document.elementsFromPoint = () => (under.now ? [under.now] : [])
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('saves the stage on its new day and offers Undo', async () => {
+    show()
+    await drag(/Stage 1 · Script/, '2026-12-18')
+    expect(actions.moveMktStage).toHaveBeenCalledWith('q1', 0, '2026-12-18', '2026-12-17')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo the last move' }))
+    await act(async () => {})
+    expect(actions.undoMktMove).toHaveBeenCalledWith('q1', 7)
+    expect(screen.queryByRole('button', { name: 'Undo the last move' })).toBeNull()
+  })
+
+  it('stands on the new day while the save is on its way, and goes back when it is refused', async () => {
+    let answer: (v: unknown) => void = () => {}
+    actions.moveMktStage.mockReturnValue(new Promise(r => { answer = r }))
+    show()
+    await drag(/Stage 2 · Edit/, '2026-12-24')
+    expect(dayOf(/Stage 2 · Edit/)).toBe('2026-12-24')
+    await act(async () => answer({ ok: false, reason: 'Edit was moved to 23 Dec meanwhile. Look at it again.' }))
+    expect(dayOf(/Stage 2 · Edit/)).toBe('2026-12-22')
+  })
+
+  it('lands nowhere it may not: the past, before the stage in front — nor for somebody else’s task', async () => {
+    const { unmount } = show()
+    await drag(/Stage 1 · Script/, '2026-12-14')
+    await drag(/Stage 2 · Edit/, '2026-12-16')
+    unmount()
+    show({ manage: false, edit: false })
+    await drag(/Stage 1 · Script/, '2026-12-18')
+    expect(actions.moveMktStage).not.toHaveBeenCalled()
+  })
+
+  it('offers a new task due on a working day still to come', () => {
+    show()
+    expect(screen.getByRole('link', { name: 'Add a task due 18 Dec' }).getAttribute('href')).toBe('/marketing/new?day=2026-12-18')
+    expect(screen.queryByRole('link', { name: 'Add a task due 16 Dec' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Add a task due 19 Dec' })).toBeNull()
+  })
+
+  it('covers the later weeks, shows one when pressed, and covers it again', () => {
+    show()
+    fireEvent.click(screen.getByRole('button', { name: /Filter/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Covered' }))
+    expect(screen.queryByRole('link', { name: /Stage 2 · Edit/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Show 21 Dec to 27 Dec, 1 date' }))
+    expect(screen.getByRole('link', { name: /Stage 2 · Edit/ })).toBeTruthy()
+    fireEvent.contextMenu(document.querySelector('[data-mon="2026-12-21"]')!)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cover this week' }))
+    expect(screen.queryByRole('link', { name: /Stage 2 · Edit/ })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Shown' }))
+    expect(screen.getByRole('link', { name: /Stage 2 · Edit/ })).toBeTruthy()
   })
 })

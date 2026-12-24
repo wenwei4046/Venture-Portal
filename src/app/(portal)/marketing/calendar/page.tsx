@@ -1,7 +1,8 @@
-import { requirePage } from '@/lib/auth'
+import { mayActOn, requireAuth, requirePage } from '@/lib/auth'
 import { officeToday } from '@/lib/office-time'
 import { calendarEvents, isView, readWindow } from '@/lib/marketing/calendar'
 import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
+import { movableOf } from '@/lib/marketing/move'
 import { isPlanView, stageDays, type AnyView } from '@/lib/marketing/plan-weeks'
 import { readBoard } from '@/lib/marketing/server'
 import MktCalendar from '@/components/mkt/calendar/MktCalendar'
@@ -16,12 +17,14 @@ export default async function MarketingCalendarPage({ searchParams }: {
   searchParams: Promise<{ d?: string | string[]; view?: string | string[]; who?: string | string[] }>
 }) {
   await requirePage('/marketing/calendar')
+  const user = await requireAuth()
   const query = await searchParams
   const asked = one(query.d)
   // The day it opens on: the one asked for, else the office's today.
   const day = DAY.test(asked) ? asked : officeToday()
   const window = readWindow(day)
-  const board = await readBoard(window)
+  const may = (action: 'create' | 'edit' | 'manage') => (user.viewingAs ? false : mayActOn('/marketing/calendar', 'marketing', action))
+  const [board, create, edit, manage] = await Promise.all([readBoard(window), may('create'), may('edit'), may('manage')])
   const events = calendarEvents(board)
   const whoId = one(query.who)
   const shown = one(query.view)
@@ -41,6 +44,8 @@ export default async function MarketingCalendarPage({ searchParams }: {
       view={view}
       day={day}
       window={window}
+      movable={movableOf(board, { manage, edit: edit || create })}
+      canAdd={create}
     />
   )
 }

@@ -4,7 +4,7 @@ import s from './glass.module.css'
 
 // The Calendar's small drawings: InHub's stage signs (js/look.js › ICONS) and its round logo of two letters.
 
-const PATHS: Record<CardSign | 'check' | 'filter' | 'left' | 'right' | 'open', string[]> = {
+const PATHS: Record<CardSign | 'check' | 'filter' | 'left' | 'right' | 'open' | 'undo', string[]> = {
   list: ['M3 4h10M3 8h10M3 12h6'],
   note: ['M4 2.2h5.4L12.5 5v8.8H4zM9.2 2.4V5.2h3M6.2 8.2h4M6.2 10.8h4'],
   camera: ['M2.5 5.5h2l1-2h5l1 2h2v7h-11z', 'M5.8 9a2.2 2.2 0 104.4 0 2.2 2.2 0 10-4.4 0'],
@@ -22,6 +22,7 @@ const PATHS: Record<CardSign | 'check' | 'filter' | 'left' | 'right' | 'open', s
   left: ['M10 3.5L5.5 8l4.5 4.5'],
   right: ['M6 3.5L10.5 8 6 12.5'],
   open: ['M6 3.5L10.5 8 6 12.5'],
+  undo: ['M5.6 3L2.8 5.8l2.8 2.8M3 5.8h6.4a3.6 3.6 0 010 7.2H6.2'],
 }
 
 export function Sign({ of }: { of: keyof typeof PATHS }) {

@@ -67,7 +67,7 @@ const ACTION: Record<string, string> = {
   'edited after approval': 'Edited after approval', 'started before approval': 'Started before approval',
   'option added': 'Option added', attached: 'Attached from the Library', detached: 'Taken off the task',
   'work started': 'Work started', 'not made': 'Not made', planned: 'Plan saved', replanned: 'Plan changed before it opened', 'plan changed': 'Plan changed',
-  reassigned: 'Reassigned', replaced: 'Replaced',
+  reassigned: 'Reassigned', replaced: 'Replaced', moved: 'Due day moved', 'moved back': 'Due day put back',
   subtask: 'Subtask created', delivered: 'Delivered', 'delivery returned': 'Delivery returned', 'delivery approved': 'Delivery approved',
   'subtask removed': 'Subtask taken back',
   'amount set': 'Amount set', 'billing confirmed': 'Billing confirmed', 'billing withdrawn': 'Billing withdrawn', stopped: 'Stopped',
@@ -82,7 +82,7 @@ const TONE: Record<string, AuditTone> = {
   posted: 'green',
   approved: 'green', completed: 'green', 'pic approved': 'green', 'delivery approved': 'green', 'billing confirmed': 'green',
   changes: 'red', 'pic changes': 'red', 'delivery returned': 'red',
-  submitted: 'amber', 'link sent': 'amber', resent: 'amber', reassigned: 'amber', replaced: 'amber', delivered: 'amber',
+  submitted: 'amber', 'link sent': 'amber', resent: 'amber', reassigned: 'amber', replaced: 'amber', delivered: 'amber', moved: 'amber',
   'billing withdrawn': 'amber', stopped: 'amber',
 }
 /** A subtask's lines: the version is the subtask's own ("Subtitles BM + EN v2"), not its stage's. */
@@ -129,7 +129,7 @@ export function auditRows(log: ProjectLog): AuditRow[] {
         // Opened from another (④-4c — answer 23): from the project it was opened from; on that one's log, to the new one.
         : e.action === 'created' && typeof e.data?.from === 'string' && e.data.from ? `${e.data.from} →`
         : e.action === 'opened project' ? (typeof e.data?.track === 'string' && e.data.track ? `→ ${e.data.track}${typeof e.data.title === 'string' && e.data.title ? ` · ${e.data.title}` : ''}` : NONE)
-        : e.fromTo ?(e.action === 'submitted' ? `${e.actor || NONE} → ${e.fromTo}` : e.action === 'reassigned' || e.action === 'replaced' ? e.fromTo : `→ ${e.fromTo}`) : NONE,
+        : e.fromTo ?(e.action === 'submitted' ? `${e.actor || NONE} → ${e.fromTo}` : ['reassigned', 'replaced', 'moved', 'moved back'].includes(e.action) ? e.fromTo : `→ ${e.fromTo}`) : NONE,
       // A campaign's run period (④-2b): its days, or that it was taken off.
       reason: e.action === 'campaign period' ? periodOf(e.data) ?? 'Taken off'
         // A post's mark (④-2c): its field, and the link it was posted at.

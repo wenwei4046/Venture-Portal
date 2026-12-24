@@ -14,6 +14,7 @@ import type { ProductPick } from '@/lib/marketing/project'
 import {
   defaultRule, DAY_NAMES, ENDS, FREQS, INTERVALS, MONTH_DAYS, periodText, recurPreview, rulePayload, ruleText, type RecurRule,
 } from '@/lib/marketing/recur'
+import { workingDays } from '@/lib/marketing/tracking'
 import { trailTime } from '@/lib/marketing/task'
 import {
   minutesPayload, minutesProblems, minutesTyped, newMinutesDoc, NO_MINUTES, picFor, pickMinutes, picNamed, picOnSubChange, picPayload, picProblems, picWho,
@@ -81,6 +82,7 @@ export default function NewProject({
   withMinutes = false,
   lists,
   templates = NO_TEMPLATES,
+  dueDay = null,
 }: {
   today: string
   me: string | null
@@ -114,6 +116,8 @@ export default function NewProject({
   lists?: OptionLists
   /** The workflow templates a task may start from (2026-12-24): the ones published. */
   templates?: TemplatePick[]
+  /** Opened from a day of the Calendar (its "+", ?day=): the first stage is due then, a recurring task starts then. */
+  dueDay?: string | null
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -125,6 +129,10 @@ export default function NewProject({
       sub: firstSub ?? subs[0]?.id ?? '', mode: 'task', product: products?.[0]?.id ?? '', amounts: {}, title: '', type: 'social',
       req: 'write', brief: '', minutes: NO_MINUTES, rule: defaultRule(today), stages: starterStages(mine), template: null,
       source: from, notify: [],
+    }
+    if (dueDay) {
+      blank.rule = defaultRule(dueDay)
+      blank.stages[0].sla = Math.max(1, Math.min(60, workingDays(today, dueDay)))
     }
     if (withMinutes) {
       blank.req = 'minutes'

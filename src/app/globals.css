@@ -8070,7 +8070,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
      late, the white of a pressed thumb; the water behind it (paper, two waters) and the same at rest; a card's colours —
      its glass (--mk-gl-<kind>) and its edge and sign (-d); Apple's three springs. */
   --mk-gl-ink: 4 50 47; --mk-gl-muted: 82 103 100; --mk-gl-line: 255 184 45; --mk-gl-today: 210 69 42; --mk-gl-late: 199 58 24;
-  --mk-gl-link: 162 60 34; --mk-gl-tick: 31 154 69; --mk-gl-bar: rgb(250 252 251 / .72); --mk-gl-page: 240 245 242;
+  --mk-gl-silver: 243 246 247; --mk-gl-silver-d: 180 190 194; --mk-gl-link: 162 60 34; --mk-gl-tick: 31 154 69; --mk-gl-bar: rgb(250 252 251 / .72); --mk-gl-page: 240 245 242;
   --mk-gl-water-base: 251 252 250; --mk-gl-water-a: 134 212 224; --mk-gl-water-b: 246 170 204; --mk-gl-glow: 255 232 150;
   --mk-gl-scene:
     radial-gradient(44% 46% at 8% 96%, rgb(var(--mk-gl-water-a) / .32), transparent), radial-gradient(50% 50% at 56% 80%, rgb(var(--mk-gl-water-a) / .32), transparent),

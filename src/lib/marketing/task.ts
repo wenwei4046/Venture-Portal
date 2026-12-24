@@ -384,8 +384,8 @@ export const newFromHref = (trackId: string) => `/marketing/new?from=${encodeURI
 
 /** New Project's own for each address — the page stays mounted when only its search changes (the top bar's + New
  * Project from ?from=…), so what it was opened from, for whom and the client form start afresh with a new one. */
-export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string, minutes?: string, idea?: string) =>
-  `${from ?? ''}|${sub ?? ''}|${add ?? ''}|${minutes ?? ''}${idea ? `|${idea}` : ''}`
+export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string, minutes?: string, idea?: string, day?: string | null) =>
+  `${from ?? ''}|${sub ?? ''}|${add ?? ''}|${minutes ?? ''}${idea ? `|${idea}` : ''}${day ? `|day ${day}` : ''}`
 
 export interface RailStage {
   idx: number
@@ -871,6 +871,9 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'replanned': return `${e.actor} changed the plan${planStart(e)}`
     case 'plan changed': return `${e.actor} changed the plan`
     case 'reassigned': return `${e.actor} moved ${stage}: ${e.fromTo ?? '—'}${e.reason ? ` · "${e.reason}"` : ''}`
+    // A stage's due day dragged on the Calendar (2026-12-24), and that taken back.
+    case 'moved': return `${e.actor} moved ${stage}: due ${e.fromTo ?? '—'}`
+    case 'moved back': return `${e.actor} put ${stage} back: due ${e.fromTo ?? '—'}`
     // Replace Person (④-5): one person for another, in a place of theirs.
     case 'replaced': {
       const role = typeof e.data?.role === 'string' ? REPLACED_AS[e.data.role] ?? '' : ''

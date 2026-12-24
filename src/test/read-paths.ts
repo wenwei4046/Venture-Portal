@@ -613,6 +613,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // table columns by Marketing · Edit (the doer now); a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
   'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_task_column', 'mkt_stage_option_add', 'mkt_overdue_sweep',
+  // A stage's due day dragged on the Calendar, and that taken back (mig 20261224150000): Marketing · Manage or the task's owner.
+  'mkt_stage_move', 'mkt_stage_move_undo',
   // A choice's shared option lists (mig 20261025191000): read by Marketing · View, an option added by Marketing · Edit,
   // taken off by Marketing · Manage.
   'mkt_option_lists', 'mkt_option_add', 'mkt_option_remove',
