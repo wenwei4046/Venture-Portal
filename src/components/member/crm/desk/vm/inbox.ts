@@ -18,7 +18,7 @@ import { DIRECTOR_C, DIRECTOR_TEAM, ST, teamColours } from "./tokens";
 import { avatarTint, STATUS } from "../../shared/palette";
 import { adHref } from "../../shared/AdLink";
 import { isNewChat } from "../../shared/new-chat";
-import { saidInChat, snippetAround } from "../../shared/chat-search";
+import { foundLine, holds, saidInChat } from "../../shared/chat-search";
 import { jobTitle, personOf, teamAssignees } from "../../shared/people";
 import { labelsOn } from "./labels";
 import { deskChatMenu } from "./chat-menu";
@@ -112,15 +112,11 @@ export function inboxVM(ctx: DeskCtx) {
       const booked = bookedIds(data.visits);
       const stF = stOk(stSel);
       const cur: [string, (x: ChatRow) => boolean, boolean] = ["", stF, false];
-      const q = (ui.ibQ ?? "").trim().toLowerCase();
-      const hit = (x: ChatRow) => !q || x.name.toLowerCase().includes(q) || x.msg.toLowerCase().includes(q) || (x.ad ?? "").toLowerCase().includes(q) || sourceOf(x.c).label.toLowerCase().includes(q) || !!saidInChat(x.c, q);
-      // Found further back in the chat: the row shows the message that holds the words, not the last one.
-      const preview = (x: ChatRow) => { if (!q || x.msg.toLowerCase().includes(q)) return x.msg; const m = saidInChat(x.c, q); return m ? snippetAround(m.text, q) : x.msg; };
+      const hitBy = (q: string) => (x: ChatRow) => !q || [x.name, x.msg, x.ad, sourceOf(x.c).label].some(t => holds(t, q)) || !!saidInChat(x.c, q);
       // One's own labels (2026-11-02): a filter by one of them, the chats carrying it; the tabs count inside it.
       const lab = ui.ibLabel && (data.labels ?? []).some(l => l.id === ui.ibLabel) ? ui.ibLabel : null;
       const hasLab = (x: ChatRow) => !lab || (data.customerLabels?.[x.id] ?? []).includes(lab);
       const used = (data.labels ?? []).filter(l => shown.some(x => (data.customerLabels?.[x.id] ?? []).includes(l.id)));
-      const rows = [...shown.filter(cur[1]).filter(hasLab).filter(hit)].sort((a, b) => Number(!!pref(b.id)?.pinned) - Number(!!pref(a.id)?.pinned));
       // The team colour of whoever has the chat (the Director's, a team's, else none).
       const dotOf = (x: ChatRow) => { const id = x.ownerId;
         if (id && ctx.directors.some(d => d.id === id)) return DIRECTOR_C[0];
@@ -128,48 +124,56 @@ export function inboxVM(ctx: DeskCtx) {
         return k < 0 ? "var(--crm-faint-2)" : teamColours(k)[0]; };
       const STATUS_DOT: Record<string, string> = { New: STATUS.New.dot, Attention: STATUS.Attention.dot, "Follow up": STATUS["Follow up"].dot, Appointment: STATUS.Appointment.dot,
         Won: STATUS.Won.dot, Lost: STATUS.Lost.dot, "Cold leads": STATUS["Cold leads"].dot, [FB_BLOCKED_CATEGORY]: STATUS.Blocked.dot, [UNREAD]: "var(--crm-rust)", [REPLIED_PICK]: REPLY_MARK.replied.color, [NOREPLY_PICK]: REPLY_MARK.noreply.color };
-      // People: what one person / a whole team matches (ui.whoSel's own rule); a draft is counted before it is applied.
-      const countFor = (who: string[], st: string[]) => all.filter(x => !who.length || who.some(w => match1(w, x)))
-        .filter(stOk(st)).filter(hasLab).filter(hit).length;
       const teamOpts = [...(ctx.directors.length ? [{ key: "dir", val: null as string | null, label: DIRECTOR_TEAM, dot: DIRECTOR_C[0], people: ctx.directors }] : []),
         ...teams.map((t, k) => ({ key: t.id, val: `team:${t.id}` as string | null, label: t.name, dot: teamColours(k)[0], people: t.people }))];
       const visitWord = (t: Date) => `${t.toLocaleDateString("en-GB", { weekday: "short", timeZone: "Asia/Kuala_Lumpur" })} ${t.toLocaleTimeString("en-US", { hour: "numeric", minute: t.getMinutes() ? "2-digit" : undefined, timeZone: "Asia/Kuala_Lumpur" }).toLowerCase()}`;
+      // v4 D5a: People / Status (phone 2c) — each button's badge the number picked, the removable tags, "N chats of M".
+      const filter = {
+        peopleN: whoSel.length, statusN: stSel.length, who: whoSel, st: stSel,
+        teams: teamOpts.map(t => ({ key: t.key, val: t.val, label: t.label, dot: t.dot, n: t.val ? all.filter(x => match1(t.val!, x)).length : all.filter(x => ctx.directors.some(d => d.id === x.ownerId)).length,
+          people: t.people.map(p => ({ id: p.id, label: p.name, n: all.filter(x => x.ownerId === p.id).length })) })),
+        statuses: [{ label: UNREAD, dot: STATUS_DOT[UNREAD], n: shown.filter(isUnread).filter(hasLab).length, hot: true },
+          ...T4.filter(t => t[0] !== "All").map(([label, f, hot]) => ({ label, dot: STATUS_DOT[label] ?? "var(--crm-faint-2)", n: shown.filter(f).filter(hasLab).length, hot })),
+          ...RP.map(label => ({ label, dot: STATUS_DOT[label], n: shown.filter(x => replyPickOk(label, x.c)).filter(hasLab).length, hot: false }))],
+        chips: [...whoSel.map(w => ({ key: w, label: whoName(w), dot: w.startsWith("team:") ? teamColours(teams.findIndex(t => t.id === w.slice(5)))[0] : dotOf({ ownerId: w } as ChatRow), round: true,
+          remove: () => set(u => ({ ...u, whoSel: u.whoSel.filter(x => x !== w) })) })),
+          ...stSel.map(l => ({ key: `st:${l}`, label: l, dot: STATUS_DOT[l] ?? "var(--crm-faint-2)", round: false, remove: () => patch({ inbF: joinPicked(stSel.filter(x => x !== l)) }) }))],
+        totalN: all.length,
+        apply: (who: string[], st: string[]) => patch({ whoSel: who, inbF: joinPicked(st), whoOpen: false }),
+        clear: () => patch({ whoSel: [], inbF: "All", ibLabel: null }),
+      };
+      const rowOf = (x: ChatRow, typed: string) => {
+        const p = pref(x.id), n = x.c.unread, dot = !n && !!p?.markedUnread, [avBg, avFg] = avatarTint(x.name);
+        const u = urgencyOf(x.c, now), visit = data.visits.filter(v => v.customerId === x.id && v.state === "booked" && new Date(v.start) >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
+        const sel = ui.pane === "docked" && ui.chat === x.id;
+        // v4 D5a (phone 2d / 10b): line 1 the time, or the wait when the chat waits (icon + "9 h" in its urgency colour);
+        // no separate urgency line — a booked visit and a cold chat say so before the message.
+        const wait = u.level === "none" || isCold(x) || isBlocked(x) ? null
+          : { text: `${Math.floor(u.waitingMinutes / 60)} h`, icon: u.level === "overdue" ? "triangle-alert" as const : "clock" as const, color: u.level === "soon" ? "var(--crm-text-appt)" : "var(--crm-oxblood)" };
+        return { id: x.id, name: x.name, ini: x.ini, avBg, avFg, ch: x.c.channel, ad: x.ad || sourceOf(x.c).label, msg: isBlocked(x) ? FB_BLOCKED : foundLine(x.c, typed) ?? x.msg, time: x.time, unread: n > 0 ? (n > 99 ? "99+" : String(n)) : "", dot,
+          hot: n > 0 || dot, owner: x.owner, ownerDot: dotOf(x), pinned: !!p?.pinned, muted: !!p?.muted, sel, tags: [...replyTag(x.c, booked), ...labelsOn(data, x.id).map(l => ({ t: l.name, c: l.color }))],
+          wait, visit: visit ? visitWord(new Date(visit.start)) : "", cold: isCold(x), blocked: isBlocked(x),
+          // A blocked chat still says so (shared/fb-blocked.ts) — drawn on line 3 in place of the message, not a line of its own.
+          note: isBlocked(x) ? FB_BLOCKED : "", noteColor: "", noteWeight: 500, noteIcon: null,
+          open: () => patch({ pane: "docked", kind: "chat", chat: x.id, fromTeam: false, menu: false, msgMenu: null, replyTo: null, attachOpen: false, emo: null, ibQ: typed }) };
+      };
+      // The chats a text leaves. The list asks for each letter typed (DeskInboxList4a), so a letter draws the list alone: kept in
+      // ui it drew every page of the desktop again, half a second a letter (2026-12-25).
+      const find = (typed: string) => {
+        const q = typed.trim(), hit = hitBy(q);
+        const rows = shown.filter(cur[1]).filter(hasLab).filter(hit).sort((a, b) => Number(!!pref(b.id)?.pinned) - Number(!!pref(a.id)?.pinned));
+        return {
+          filter: { ...filter, shownN: rows.length,
+            // People: what one person / a whole team matches (ui.whoSel's own rule); a draft is counted before it is applied.
+            count: (who: string[], st: string[]) => all.filter(x => !who.length || who.some(w => match1(w, x))).filter(stOk(st)).filter(hasLab).filter(hit).length },
+          rows: rows.map(x => rowOf(x, typed)),
+        };
+      };
       return {
-        q: ui.ibQ ?? "", setQ: (e: { target: { value: string } }) => patch({ ibQ: e.target.value }),
+        q: ui.ibQ ?? "", keepQ: (q: string) => patch({ ibQ: q }), find, ...find(ui.ibQ ?? ""),
         tabs: T4.map(([label, f, hot]) => ({ label, count: shown.filter(f).filter(hasLab).length, on: label === "All" ? !stSel.length : stSel.includes(label), hot, pick: () => patch({ inbF: label }) })),
         labels: used.map(l => ({ id: l.id, name: l.name, color: l.color, on: l.id === lab, count: shown.filter(cur[1]).filter(x => (data.customerLabels?.[x.id] ?? []).includes(l.id)).length,
           pick: () => patch({ ibLabel: l.id === lab ? null : l.id }) })),
-        // v4 D5a: People / Status (phone 2c) — each button's badge the number picked, the removable tags, "N chats of M".
-        filter: {
-          peopleN: whoSel.length, statusN: stSel.length, who: whoSel, st: stSel,
-          teams: teamOpts.map(t => ({ key: t.key, val: t.val, label: t.label, dot: t.dot, n: t.val ? all.filter(x => match1(t.val!, x)).length : all.filter(x => ctx.directors.some(d => d.id === x.ownerId)).length,
-            people: t.people.map(p => ({ id: p.id, label: p.name, n: all.filter(x => x.ownerId === p.id).length })) })),
-          statuses: [{ label: UNREAD, dot: STATUS_DOT[UNREAD], n: shown.filter(isUnread).filter(hasLab).length, hot: true },
-            ...T4.filter(t => t[0] !== "All").map(([label, f, hot]) => ({ label, dot: STATUS_DOT[label] ?? "var(--crm-faint-2)", n: shown.filter(f).filter(hasLab).length, hot })),
-            ...RP.map(label => ({ label, dot: STATUS_DOT[label], n: shown.filter(x => replyPickOk(label, x.c)).filter(hasLab).length, hot: false }))],
-          chips: [...whoSel.map(w => ({ key: w, label: whoName(w), dot: w.startsWith("team:") ? teamColours(teams.findIndex(t => t.id === w.slice(5)))[0] : dotOf({ ownerId: w } as ChatRow), round: true,
-            remove: () => set(u => ({ ...u, whoSel: u.whoSel.filter(x => x !== w) })) })),
-            ...stSel.map(l => ({ key: `st:${l}`, label: l, dot: STATUS_DOT[l] ?? "var(--crm-faint-2)", round: false, remove: () => patch({ inbF: joinPicked(stSel.filter(x => x !== l)) }) }))],
-          shownN: rows.length, totalN: all.length,
-          count: countFor,
-          apply: (who: string[], st: string[]) => patch({ whoSel: who, inbF: joinPicked(st), whoOpen: false }),
-          clear: () => patch({ whoSel: [], inbF: "All", ibLabel: null }),
-        },
-        rows: rows.map(x => {
-          const p = pref(x.id), n = x.c.unread, dot = !n && !!p?.markedUnread, [avBg, avFg] = avatarTint(x.name);
-          const u = urgencyOf(x.c, now), visit = data.visits.filter(v => v.customerId === x.id && v.state === "booked" && new Date(v.start) >= now).sort((a, b) => a.start.localeCompare(b.start))[0];
-          const sel = ui.pane === "docked" && ui.chat === x.id;
-          // v4 D5a (phone 2d / 10b): line 1 the time, or the wait when the chat waits (icon + "9 h" in its urgency colour);
-          // no separate urgency line — a booked visit and a cold chat say so before the message.
-          const wait = u.level === "none" || isCold(x) || isBlocked(x) ? null
-            : { text: `${Math.floor(u.waitingMinutes / 60)} h`, icon: u.level === "overdue" ? "triangle-alert" as const : "clock" as const, color: u.level === "soon" ? "var(--crm-text-appt)" : "var(--crm-oxblood)" };
-          return { id: x.id, name: x.name, ini: x.ini, avBg, avFg, ch: x.c.channel, ad: x.ad || sourceOf(x.c).label, msg: isBlocked(x) ? FB_BLOCKED : preview(x), time: x.time, unread: n > 0 ? (n > 99 ? "99+" : String(n)) : "", dot,
-            hot: n > 0 || dot, owner: x.owner, ownerDot: dotOf(x), pinned: !!p?.pinned, muted: !!p?.muted, sel, tags: [...replyTag(x.c, booked), ...labelsOn(data, x.id).map(l => ({ t: l.name, c: l.color }))],
-            wait, visit: visit ? visitWord(new Date(visit.start)) : "", cold: isCold(x), blocked: isBlocked(x),
-            // A blocked chat still says so (shared/fb-blocked.ts) — drawn on line 3 in place of the message, not a line of its own.
-            note: isBlocked(x) ? FB_BLOCKED : "", noteColor: "", noteWeight: 500, noteIcon: null,
-            open: () => patch({ pane: "docked", kind: "chat", chat: x.id, fromTeam: false, menu: false, msgMenu: null, replyTo: null, attachOpen: false, emo: null }) };
-        }),
       };
     })(),
     // v2 keeps the Action tab's markup (Organic leads); there is no such tab since 2026-10-13.
