@@ -15,6 +15,7 @@ export default function MktAccountMenu({
   sub,
   personal,
   onWindow,
+  onBuddies = null,
   onClose,
 }: {
   name: string
@@ -22,6 +23,8 @@ export default function MktAccountMenu({
   /** A login a People record names (its password, email and documents are its own). */
   personal: boolean
   onWindow: (w: MktAccountWindow) => void
+  /** Their settings, where the buddies are. */
+  onBuddies?: (() => void) | null
   onClose: () => void
 }) {
   useEffect(() => {
@@ -60,6 +63,12 @@ export default function MktAccountMenu({
             <span>My documents</span>
           </Link>
         </>
+      ) : null}
+      {onBuddies ? (
+        <button type="button" role="menuitem" className={s.menuItem} onClick={() => { onClose(); onBuddies() }}>
+          <span aria-hidden="true">🐾</span>
+          <span>Working Buddy</span>
+        </button>
       ) : null}
       <Link href="/it-support" role="menuitem" className={s.menuItem} onClick={onClose}>
         <span aria-hidden="true">🛟</span>

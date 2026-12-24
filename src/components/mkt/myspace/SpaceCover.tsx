@@ -22,7 +22,7 @@ export interface SpaceCoverProps {
   onPop: (open: boolean) => void
   onPreset: (cover: number) => void
   onPick: (kind: 'cover' | 'avatar') => void
-  /** The pet, sitting beside the avatar (⑦-2). */
+  /** The buddies, beside the avatar. */
   pet?: ReactNode
 }
 

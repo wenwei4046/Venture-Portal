@@ -137,6 +137,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_space',
   // The pet's levels (mig 20261025037000): the caller's own pet in numbers — STABLE.
   'mkt_pet',
+  // The Working Buddies (mig 20261224140000): one's own choice and the work they see — STABLE.
+  'mkt_buddy',
   // The lobby and a visit (mig 20261025038000): the roster's pets, a teammate's space — STABLE.
   'mkt_lobby', 'mkt_space_of',
   // The chat (mig 20261025039000): one's chats, a thread — STABLE.

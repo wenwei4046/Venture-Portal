@@ -21,7 +21,8 @@ import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
 import { productPicksFromRow, productProjectFromRow, type ProductPick, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
-import { lobbyFromRow, petStatsFromRow, spaceFromRow, visitFromRow, type LobbyPet, type PetStats, type Space, type Visit } from './space'
+import { buddyFromRow, type BuddyData } from './buddy/data'
+import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
 import { templatePicksFromRow, type TemplatePick } from './template-pick'
@@ -255,13 +256,20 @@ export async function readSpace(): Promise<Space> {
   return spaceFromRow(data)
 }
 
-/** The viewer's pet in numbers — its XP, energy, snacks, today's workouts and this quarter's trophies (⑦-5, mig
- * 20261025037000); null off Marketing's roster. */
-export async function readPet(): Promise<PetStats | null> {
+/** This quarter's trophies, counted by `mkt_pet()` (⑦-5, mig 20261025037000); null off Marketing's roster. */
+export async function readTrophies(): Promise<TrophyStats | null> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_pet')
   if (error) throw new Error(error.message)
-  return petStatsFromRow(data)
+  return trophiesFromRow(data)
+}
+
+/** The viewer's own Working Buddies and the work they see (2026-12-23, mig 20261224140000). */
+export async function readBuddy(): Promise<BuddyData> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_buddy')
+  if (error) throw new Error(error.message)
+  return buddyFromRow(data)
 }
 
 /** The viewer's chats (⑦-3, mig 20261025039000): the lobby's last message, each teammate's last with them, unread. */
@@ -282,8 +290,8 @@ export async function readChatReviewLog(): Promise<ChatReviewLog | null> {
   return reviewLogFromRow(data)
 }
 
-/** The lobby (⑦-4, mig 20261025038000): the pets of Marketing's roster — those with a login and their pet set up. */
-export async function readLobby(): Promise<LobbyPet[]> {
+/** The lobby (⑦-4, migs 20261025038000 and 20261224140000): Marketing's roster with a login, by their buddies. */
+export async function readLobby(): Promise<LobbyMate[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_lobby')
   if (error) throw new Error(error.message)

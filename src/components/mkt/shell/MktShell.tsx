@@ -18,6 +18,8 @@ import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/compo
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import RouteFreshener from '@/components/layout/RouteFreshener'
 import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
+import BuddyHost from '@/components/mkt/buddy/BuddyHost'
+import { openBuddySettings } from '@/components/mkt/buddy/store'
 import MktSidebar from './MktSidebar'
 import MktTopBar from './MktTopBar'
 import MktAccountMenu, { type MktAccountWindow } from './MktAccountMenu'
@@ -30,6 +32,9 @@ import s from './shell.module.css'
 // keeps (one's claims, the meeting rooms, Change password, IT support) on HR's white sheet. Drawers and windows of the
 // HR kit open over the card (`data-hrv-overlay`). Appearance — the font size, the face, the density — is a cookie,
 // so the server draws it as chosen; the sidebar's fold the same.
+
+/** The builders' own pages: a canvas to the edge. */
+const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 
 type Panel = 'none' | 'notifications' | 'appearance' | 'menu'
 
@@ -72,8 +77,12 @@ export default function MktShell({
     const acting = user.closed?.length ? { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed, '/marketing/new') } : user
     return canDo(acting, 'marketing', 'create')
   }, [user, navUser.tabs])
-  const active = pending ?? mktNavActive(pathname, search)
   const own = mktOwnPage(pathname)
+  // The Working Buddies (2026-12-23): on Marketing's own pages — never over a builder's canvas, nor while viewing as somebody.
+  const buddies = own && !BUILDER.test(pathname) && !user.viewingAs && canDo(user, 'marketing', 'edit')
+  // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
+  const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
+  const active = pending ?? mktNavActive(pathname, search)
   // Finance's own page kept here (the Pool) wears Finance's view as Dept Pool does: `.fin-view` on the frame for the
   // CSS, FinViewProvider for the shared parts — as PortalFrame sets them on Finance's shell.
   const finPage = mktFinancePage(pathname)
@@ -165,6 +174,7 @@ export default function MktShell({
             sub={me ? [me.title, 'Marketing view'].filter(Boolean).join(' · ') : 'Marketing view'}
             personal={personal}
             onWindow={setWin}
+            onBuddies={buddies ? () => openBuddySettings('who') : null}
             onClose={() => setPanel('none')}
           />
         </>
@@ -184,6 +194,7 @@ export default function MktShell({
       <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
       <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
       <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
+      {buddies ? <BuddyHost viewer={user.id} beat={beat} /> : null}
       <Suspense fallback={null}>
         <RouteFreshener />
       </Suspense>

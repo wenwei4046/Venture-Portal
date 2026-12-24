@@ -1,0 +1,127 @@
+/* Working Buddy (InHub's css/app.css, 2026-12-23): the little ones at the bottom right, what they say, the plate, the tab
+   that calls them back — drawn by the engine straight into the page's body, so these are plain class names, all `bd-` —
+   and their menu, message and settings. Colours are `--bd-*` in globals.css. */
+#bd { position: fixed; inset: auto 0 0 0; height: 0; z-index: 44; pointer-events: none; }
+#bd canvas { position: absolute; left: 0; bottom: 0; display: block; pointer-events: none; }
+#bd button, .bd-skin button { font: inherit; color: inherit; }
+.bd-hit { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; background: none; border-radius: 46%; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.bd-hit:active { cursor: grabbing; }
+.bd-hit:focus-visible, .bd-dish:focus-visible, .bd-tab:focus-visible, .bd-ask button:focus-visible, .bd-skin :is(button, select, input):focus-visible { outline: 2.5px solid rgb(var(--bd-link)); outline-offset: 2px; }
+.bd-say {
+  position: absolute; left: 0; bottom: 0; box-sizing: border-box; max-width: min(250px, calc(100vw - 28px)); padding: 7px 13px 8px; border-radius: 17px; background: var(--bd-thumb);
+  box-shadow: var(--bd-float); color: rgb(var(--bd-ink)); font-size: 14px; line-height: 1.45; font-weight: 600; text-wrap: balance; opacity: 0; visibility: hidden;
+  transform-origin: var(--tx, 50%) calc(100% + 8px); transition: opacity .16s ease-out, visibility 0s .16s;
+}
+.bd-say::after { content: ""; position: absolute; left: calc(var(--tx, 50%) - 8px); bottom: -6px; width: 16px; height: 16px; border-radius: 3px 0 6px; background: var(--bd-thumb); transform: rotate(45deg); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.bd-say.show { opacity: 1; visibility: visible; transition: opacity .12s ease-out, visibility 0s; }
+.bd-say small { display: table; margin-bottom: 1px; font-size: 11.5px; font-weight: 600; color: rgb(var(--bd-muted)); }
+.bd-say i { font-style: normal; opacity: 0; }
+.bd-say.side::after { display: none; }
+.bd-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* The page can always be scrolled so far that nobody stands on the last cards. */
+body.has-bd [data-mkt-own]::after { content: ""; display: block; height: 128px; }
+
+/* Asking, counting, and a quiet page for closed eyes. */
+.bd-ask { display: flex; justify-content: center; gap: 6px; margin: 7px 0 2px; }
+#bd .bd-ask button { min-width: 58px; min-height: 30px; padding: 4px 13px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .16); font-size: 13px; font-weight: 650; cursor: pointer; pointer-events: auto; }
+#bd .bd-ask button:first-child:not(:only-child) { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
+.bd-ask button:active { transform: scale(.95); }
+.bd-say.count { text-align: center; padding: 9px 18px 10px; }
+.bd-say.count b { display: block; min-width: 74px; font-size: 26px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.bd-dim { position: fixed; inset: 0; background: var(--bd-dim); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
+#bd.dim .bd-dim { opacity: 1; pointer-events: auto; cursor: pointer; }
+
+/* The plate beside them: the picture is on their canvas, this is where a finger goes. */
+.bd-dish { position: absolute; left: 0; bottom: 0; width: 72px; height: 58px; padding: 0; border: 0; background: none; border-radius: 20px; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.bd-dish[hidden] { display: none; }
+.bd-dish:active { cursor: grabbing; }
+.bd-dish i { position: absolute; right: 3px; top: 9px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: rgb(var(--bd-ink)); color: rgb(var(--bd-white)); font: 700 12px/20px system-ui; text-align: center; }
+.bd-dish i:empty { display: none; }
+
+/* Sent home: a small tab at the edge calls them back. */
+.bd-tab {
+  position: fixed; right: 0; bottom: 26px; z-index: 43; display: grid; place-items: center; width: 34px; height: 48px; padding: 0 0 0 2px; border: 0; border-radius: 18px 0 0 18px;
+  background: var(--bd-glass); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: var(--bd-float); color: rgb(var(--bd-muted)); cursor: pointer;
+  visibility: hidden; transform: translateX(110%); transition: transform .45s cubic-bezier(.32, 1.4, .4, 1), visibility 0s .45s, color .2s;
+}
+.bd-tab.show { visibility: visible; transform: none; transition: transform .5s cubic-bezier(.32, 1.4, .4, 1) .55s, visibility 0s .55s, color .2s; }
+.bd-tab:hover { color: rgb(var(--bd-ink)); }
+.bd-tab svg { width: 20px; height: 20px; fill: currentColor; }
+@media (max-width: 699px) { .bd-tab { bottom: calc(90px + var(--safe-bottom, 0px)); width: 38px; height: 54px; } }
+/* On the Marketing app they stand on its tabs. */
+body:has([data-mkt-app]) #bd { bottom: var(--safe-bottom, 0px); }
+
+/* ── Their menu and what is said when one goes home ── */
+.bd-skin { color: rgb(var(--bd-ink)); font-size: 14px; line-height: 1.4; }
+.bd-menu {
+  position: fixed; z-index: 65; box-sizing: border-box; min-width: 230px; max-width: min(340px, calc(100vw - 24px)); padding: 6px; border-radius: 18px; background: var(--bd-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.9); backdrop-filter: blur(18px) saturate(1.9); box-shadow: var(--bd-float); visibility: hidden; opacity: 0; transform: scale(.5);
+}
+.bd-menu.show { visibility: visible; opacity: 1; transform: none; transition: transform .35s cubic-bezier(.32, 1.4, .4, 1), opacity .12s ease-out; }
+.bd-menu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 36px; padding: 7px 12px; border: 0; border-radius: 12px; background: none; text-align: left; font-weight: 550; cursor: pointer; }
+.bd-menu button:hover, .bd-menu button:focus-visible { background: rgb(var(--bd-ink) / .08); outline: 0; }
+.bd-menu small { flex: none; color: rgb(var(--bd-muted)); font-size: 12px; font-weight: 500; }
+.bd-menu .sep { position: relative; margin-top: 13px; }
+.bd-menu .sep::before { content: ""; position: absolute; left: 12px; right: 12px; top: -7px; height: 1px; background: rgb(var(--bd-ink) / .14); }
+.bd-toast {
+  position: fixed; left: 50%; bottom: calc(26px + var(--safe-bottom, 0px)); z-index: 66; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100vw - 28px);
+  padding: 10px 16px; border-radius: 999px; background: rgb(var(--bd-ink)); color: rgb(var(--bd-white)); font-weight: 600; box-shadow: var(--bd-float); animation: bd-up .35s cubic-bezier(.32, 1.4, .4, 1);
+}
+.bd-toast button { border: 0; background: none; color: rgb(var(--bd-act)); font-weight: 700; cursor: pointer; white-space: nowrap; }
+body:has([data-mkt-app]) .bd-toast { bottom: calc(80px + var(--safe-bottom, 0px)); }
+@keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
+
+/* ── Their settings: InHub's inset groups ── */
+.bd-window { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
+.bd-veil { position: absolute; inset: 0; background: var(--bd-scrim); }
+.bd-sheet {
+  position: relative; display: flex; flex-direction: column; width: min(620px, 100%); max-height: min(820px, calc(100dvh - 32px)); border-radius: 28px; background: var(--bd-sheet); outline: 0; overflow: hidden;
+  -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); box-shadow: var(--bd-float); animation: bd-in .4s cubic-bezier(.32, 1.3, .4, 1);
+}
+@keyframes bd-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+.bd-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px 24px; }
+.bd-head h2 { margin: 0; color: inherit; font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.bd-x { width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgb(var(--bd-soft) / .12); font-size: 20px; line-height: 1; cursor: pointer; }
+.bd-x:hover { background: rgb(var(--bd-soft) / .22); }
+.bd-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 20px; }
+.bd-grp { background: var(--bd-field); border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 .5px rgb(var(--bd-ink) / .08); }
+.bd-foot + .bd-grp { margin-top: 14px; }
+.bd-gr { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; box-sizing: border-box; padding: 7px 12px 7px 16px; font-weight: 500; }
+.bd-gr + .bd-gr::before, .bd-who + .bd-gr::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: rgb(var(--bd-ink) / .17); }
+.bd-foot { margin: 7px 14px 0; font-size: 12px; color: rgb(var(--bd-muted)); }
+.bd-skin select { border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 550; padding: 5px 4px; text-align: right; cursor: pointer; }
+.bd-born { display: flex; gap: 6px; }
+.bd-skin input.bd-sw { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; min-width: 46px; height: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .3); cursor: pointer; transition: background .2s; }
+.bd-sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: rgb(var(--bd-white)); box-shadow: 0 1px 3px rgb(var(--bd-ink) / .3); transition: transform .35s cubic-bezier(.32, 1.4, .4, 1); }
+.bd-skin input.bd-sw:checked { background: rgb(var(--bd-tick)); }
+.bd-sw:checked::after { transform: translateX(18px); }
+.bd-who { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px 12px; }
+.bd-c { position: relative; display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding: 6px 4px 10px; border: 0; border-radius: 18px; background: rgb(var(--bd-soft) / .09); text-align: center; cursor: pointer; transition: background .2s, box-shadow .2s, transform .35s cubic-bezier(.32, 1.4, .4, 1); }
+.bd-c:hover { background: rgb(var(--bd-soft) / .16); }
+.bd-c:active { transform: scale(.96); }
+.bd-c img { width: 100%; max-width: 132px; height: auto; aspect-ratio: 1; display: block; object-fit: contain; transition: transform .5s cubic-bezier(.32, 1.6, .4, 1); }
+.bd-c:hover img { transform: translateY(-4px) scale(1.05); }
+.bd-c b { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
+.bd-c em { margin: -1px 0 2px; font-style: normal; font-size: 12px; font-weight: 600; color: rgb(var(--bd-muted)); }
+.bd-c > i { position: absolute; top: 7px; left: 10px; font-style: normal; font-size: 13px; color: rgb(var(--bd-muted)); }
+.bd-c small { font-size: 11.5px; line-height: 1.3; color: rgb(var(--bd-muted)); }
+.bd-c.on { background: rgb(var(--bd-white) / .8); box-shadow: 0 0 0 2px rgb(var(--bd-on)), 0 10px 22px -14px rgb(var(--bd-ink) / .7); }
+.bd-c.on::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%; background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); font: 700 11px/18px system-ui; }
+.bd-f { width: 34px; height: 34px; object-fit: contain; margin: -6px 8px -6px -4px; vertical-align: middle; display: inline-block; }
+.bd-n { width: min(190px, 60%); box-sizing: border-box; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: right; }
+.bd-n:hover { background: rgb(var(--bd-soft) / .09); }
+.bd-n::placeholder { color: rgb(var(--bd-muted)); opacity: 1; }
+.bd-k { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 14px 16px; }
+.bd-k button { min-height: 32px; padding: 5px 12px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .1); color: rgb(var(--bd-muted)); font-size: 13px; font-weight: 550; cursor: pointer; transition: background .2s, color .2s, transform .35s cubic-bezier(.32, 1.4, .4, 1); }
+.bd-k button:active { transform: scale(.95); }
+.bd-k button.on { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
+@media (max-width: 560px) {
+  .bd-who { grid-template-columns: repeat(3, 1fr); }
+  .bd-window { place-items: end center; padding: 0; }
+  .bd-sheet { width: 100%; max-height: 90dvh; border-radius: 28px 28px 0 0; }
+  .bd-scroll { padding-bottom: calc(24px + var(--safe-bottom, 0px)); }
+  .bd-n { font-size: 16px; }
+}
+@media (pointer: coarse) { #bd .bd-ask button, .bd-k button { min-height: 40px; } .bd-x { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .bd-sheet, .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show, .bd-c, .bd-c img { transition: none; } }
+@media print { #bd, .bd-tab, .bd-skin { display: none; } }

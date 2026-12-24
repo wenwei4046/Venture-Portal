@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addable, addedTile, boardHeight, boardOf, clampPlace, DEFAULT_LAYOUT, DEFAULT_ROOM, DEFAULT_THEME, dragged, energyTone, exerciseTitle, formOf,
-  knownAfter, layoutToRow, levelOf, levelUpWords, lobbyFromRow, lobbySpots, newPiece, NO_PET, nudged, petFromRow, petSize, petState,
-  petStatsFromRow, pictureProblem, readingOrder, removedTile, roomFromRow, roomScale, sameLayout, spaceFromRow, spacePatchOf, spacePicturePath,
-  toFront, trophyShelf, withoutTaskTiles, visitFromRow, visitLayout, workoutWords, xpBar, type TilePlace,
+  addable, addedTile, boardHeight, boardOf, buddiesFromRow, clampPlace, DEFAULT_LAYOUT, DEFAULT_ROOM, DEFAULT_THEME, dragged,
+  knownAfter, layoutToRow, lobbyFromRow, lobbySpots, newPiece, nudged, pictureProblem, readingOrder, removedTile,
+  roomFromRow, roomScale, sameLayout, spaceFromRow, spacePatchOf, spacePicturePath, toFront, trophyShelf, visitFromRow,
+  visitLayout, withoutTaskTiles, type TilePlace,
 } from './space'
 
 // 2026-10-23 — ⑦-1: My Space's own side (`My Space Bento.dc.html`) — the board its owner lays out (the prototype's
@@ -13,7 +13,7 @@ import {
 const t = (id: string, x: number, y: number, w: number, h: number): TilePlace => ({ id, x, y, w, h })
 
 describe('the board as read', () => {
-  it('before the first save: the prototype’s board — the room top left, My turn beside it, the pet and the chat on the right, the lobby and This week at the foot', () => {
+  it('before the first save: the prototype’s board — the room top left, My turn beside it, the buddies and the chat on the right, the lobby and This week at the foot', () => {
     const s = spaceFromRow(null)
     expect(s.saved).toBe(false)
     expect(s.layout).toEqual(DEFAULT_LAYOUT)
@@ -23,7 +23,7 @@ describe('the board as read', () => {
       ['week', 0.5, 546, 0.25, 182],
     ])
     expect([s.theme, s.cover, s.coverPath, s.avatarPath, s.photoPath, s.status, s.notes]).toEqual([DEFAULT_THEME, 0, null, null, null, '', ''])
-    expect([s.room, s.pet, s.petPath]).toEqual([DEFAULT_ROOM, NO_PET, null])
+    expect(s.room).toEqual(DEFAULT_ROOM)
   })
 
   it('a saved board as its owner left it; a kind this page does not draw yet kept as it was', () => {
@@ -38,7 +38,7 @@ describe('the board as read', () => {
     expect([s.theme, s.cover, s.avatarPath, s.photoPath, s.status, s.notes]).toEqual([
       { bg: 'mint', accent: 'blue', corners: 'round' }, 2, 'space/a/me.png', 'mine/b/beach.jpg', 'Shooting', 'Call PIC',
     ])
-    expect([s.room, s.pet]).toEqual([DEFAULT_ROOM, NO_PET])
+    expect(s.room).toEqual(DEFAULT_ROOM)
   })
 
   it('a tile taken off stays off; a kind shipped since the board was saved joins it once, under the rest', () => {
@@ -246,77 +246,24 @@ describe('the room', () => {
   })
 })
 
-describe('the pet', () => {
-  it('never set: a cat with no name yet, not set up; read by its keys', () => {
-    expect(petFromRow({})).toEqual(NO_PET)
-    expect(petFromRow(null)).toEqual(NO_PET)
-    expect(petFromRow({ species: 'dog', name: 'Teh Tarik', color: 'mint', onboarded: true })).toEqual({ species: 'dog', name: 'Teh Tarik', color: 'mint', onboarded: true })
-    expect(petFromRow({ species: 'tiger', name: 'x'.repeat(20), color: '#f00', onboarded: 'yes' })).toEqual({ species: 'cat', name: 'x'.repeat(16), color: 'original', onboarded: false })
+it('a save sends the room as the database takes it', () => {
+  expect(spacePatchOf({ room: { wall: 'sky', floor: 'grass', items: [{ id: 'cactus-9', k: 'cactus', x: 101.2, flip: -1 }] } })).toEqual({
+    room: { wall: 'sky', floor: 'grass', items: [{ id: 'cactus-9', k: 'cactus', x: 96, flip: -1 }] },
   })
-
-  it('looks as its owner’s plate is: hungry, overloaded, a new task, working, asleep', () => {
-    expect(petState({ count: 1, red: 2, fresh: true }, 19)).toBe('hungry')
-    expect(petState({ count: 1, red: 2, fresh: true }, 20)).toBe('overload')
-    expect(petState({ count: 1, red: 2, fresh: true })).toBe('overload')
-    expect(petState({ count: 4, red: 0, fresh: false })).toBe('overload')
-    expect(petState({ count: 1, red: 0, fresh: true })).toBe('newTask')
-    expect(petState({ count: 2, red: 1, fresh: false })).toBe('busy')
-    expect(petState({ count: 0, red: 0, fresh: false })).toBe('sleeping')
-  })
-
-  it('its form by level: 1–2, 3–4, 5–6', () => {
-    expect([1, 2, 3, 4, 5, 6].map(formOf)).toEqual([0, 0, 1, 1, 2, 2])
-  })
-
-  it('a save sends the room, the pet and one’s own animal as the database takes them', () => {
-    expect(spacePatchOf({ room: { wall: 'sky', floor: 'grass', items: [{ id: 'cactus-9', k: 'cactus', x: 101.2, flip: -1 }] } })).toEqual({
-      room: { wall: 'sky', floor: 'grass', items: [{ id: 'cactus-9', k: 'cactus', x: 96, flip: -1 }] },
-    })
-    expect(spacePatchOf({ room: { wall: 'sky', floor: 'grass', items: [] } })).toEqual({ room: { wall: 'sky', floor: 'grass', items: [] } })
-    expect(spacePatchOf({ pet: { species: 'bird', name: 'Kopi', color: 'sky', onboarded: true } })).toEqual({ pet: { species: 'bird', name: 'Kopi', color: 'sky', onboarded: true } })
-    expect(spacePatchOf({ petPath: '' })).toEqual({ petPath: null })
-  })
+  expect(spacePatchOf({ room: { wall: 'sky', floor: 'grass', items: [] } })).toEqual({ room: { wall: 'sky', floor: 'grass', items: [] } })
 })
 
-// 2026-10-24 — ⑦-5: the pet's levels, XP and energy, the trophies (the user's answers 32–34; the database's side:
-// tests/member-sql/validate-marketing-pet.mjs).
-describe('the pet’s levels', () => {
-  it('Lv 1–6 at 0 · 100 · 250 · 450 · 700 · 1000 XP; it grows in the room', () => {
-    expect([0, 99, 100, 249, 250, 450, 699, 700, 999, 1000, 5000].map(levelOf)).toEqual([1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6])
-    expect([0, 1, 3, 6, 9].map(petSize)).toEqual([30, 30, 38, 52, 52])
-  })
-
-  it('the XP bar: how far into its level, its tooltip in words — the last full', () => {
-    expect(xpBar(0)).toEqual({ level: 1, pct: 0, label: '0/100 XP to Lv 2' })
-    expect(xpBar(160)).toEqual({ level: 2, pct: 40, label: '60/150 XP to Lv 3' })
-    expect(xpBar(520)).toEqual({ level: 4, pct: 28, label: '70/250 XP to Lv 5' })
-    expect(xpBar(1040)).toEqual({ level: 6, pct: 100, label: 'Max level' })
-  })
-
-  it('the energy bar red under 20, amber under 50; three workouts a day earn XP', () => {
-    expect([0, 19, 20, 49, 50, 100].map(energyTone)).toEqual(['low', 'low', 'mid', 'mid', 'high', 'high'])
-    expect([0, 2, 3, 5].map(exerciseTitle)).toEqual(['Exercise · 3/3 left today', 'Exercise · 1/3 left today', 'Exercise · 0/3 left today', 'Exercise · 0/3 left today'])
-    expect([workoutWords('Kopi', true), workoutWords('Kopi', false)]).toEqual(['+10 XP · Kopi worked out', '3/3 workouts today. No more XP until tomorrow'])
-  })
-
-  it('a level reached — evolved when its form changes; one’s own animal does not', () => {
-    expect(levelUpWords('Kopi', 'cat', 1, 2, false)).toBe('Kopi reached Lv 2!')
-    expect(levelUpWords('Kopi', 'cat', 2, 3, false)).toBe('Kopi reached Lv 3 and evolved into a Cat!')
-    expect(levelUpWords('Rex', 'dragon', 4, 6, false)).toBe('Rex reached Lv 6 and evolved into a Dragon!')
-    expect(levelUpWords('Bao', 'dog', 2, 3, true)).toBe('Bao reached Lv 3!')
-  })
-
-  it('read from the database — off the roster, none', () => {
-    expect(petStatsFromRow(null)).toBeNull()
-    expect(petStatsFromRow({ xp: 130, energy: 104, snacks: '2', workouts: 1, trophyCount: 1, trophies: [
-      { track: 'TSK-CAR-2610-004', title: 'Price banner', at: '2026-10-24T03:00:00Z' }, { title: 'no track' }, 'x',
-    ] })).toEqual({ xp: 130, energy: 100, snacks: 2, workouts: 1, trophyCount: 1, trophies: [{ track: 'TSK-CAR-2610-004', title: 'Price banner', at: '2026-10-24T03:00:00Z' }] })
-    expect(petStatsFromRow({})).toEqual({ xp: 0, energy: 0, snacks: 0, workouts: 0, trophies: [], trophyCount: 0 })
+// 2026-12-23 — InHub's Working Buddies took the pet's place (user); what a teammate sees of them.
+describe('the buddies in a space', () => {
+  it('those chosen, under their names; none when they are not shown; the tiger before anybody chose', () => {
+    expect(buddiesFromRow({ on: true, who: ['pig', 'rat', 'shrek'], names: { pig: 'Bao' } })).toEqual({ who: ['pig', 'rat'], names: { pig: 'Bao' } })
+    expect(buddiesFromRow({ on: false, who: ['pig'] }).who).toEqual([])
+    expect(buddiesFromRow({}).who).toEqual(['tiger'])
   })
 })
 
 describe('the trophies', () => {
-  const stats = (n: number) => ({ xp: 0, energy: 64, snacks: 3, workouts: 0, trophyCount: n,
+  const stats = (n: number) => ({ trophyCount: n,
     trophies: Array.from({ length: Math.min(6, n) }, (_, i) => ({ track: `TSK-CAR-2610-00${i + 1}`, title: `Story ${i + 1}`, at: '' })) })
   it('one a project finished this quarter, each named by its project; two still to win greyed', () => {
     expect(trophyShelf(null)).toEqual({ got: [], locked: ['🏆', '🥇'], line: '0 projects finished this quarter' })
@@ -338,14 +285,13 @@ describe('the lobby and a visit', () => {
     ])
   })
 
-  it('the lobby’s pets, read by their keys; spread over the floor, every other one a step back', () => {
+  it('the lobby’s people, read by their keys; spread over the floor, every other one a step back', () => {
     expect(lobbyFromRow([
-      { staff: 's1', first: 'Ali', title: 'GRAPHIC DESIGNER', species: 'dog', name: 'Bao', color: 'cocoa', petPath: null, xp: 120, energy: 140 },
-      { staff: 's2', first: '', species: 'tiger', name: 'x'.repeat(20), color: '#f00', petPath: 'space/a/rex.png', xp: '7', energy: -3 },
-      { first: 'Nobody' }, 'x',
+      { staff: 's1', first: 'Ali', title: 'GRAPHIC DESIGNER', buddy: { on: true, who: ['dog'], names: { dog: 'Bao' } } },
+      { staff: 's2', first: '', buddy: { on: true, who: ['ox', 'ox', 'cow'] } }, { first: 'Nobody' }, 'x',
     ])).toEqual([
-      { staff: 's1', first: 'Ali', title: 'GRAPHIC DESIGNER', species: 'dog', name: 'Bao', color: 'cocoa', petPath: null, xp: 120, energy: 100 },
-      { staff: 's2', first: 'Someone', title: null, species: 'cat', name: 'x'.repeat(16), color: 'original', petPath: 'space/a/rex.png', xp: 7, energy: 0 },
+      { staff: 's1', first: 'Ali', title: 'GRAPHIC DESIGNER', buddies: { who: ['dog'], names: { dog: 'Bao' } } },
+      { staff: 's2', first: 'Someone', title: null, buddies: { who: ['ox'], names: {} } },
     ])
     expect(lobbyFromRow(null)).toEqual([])
     expect(lobbySpots(1)).toEqual([{ x: 50, y: 8 }])
@@ -353,16 +299,16 @@ describe('the lobby and a visit', () => {
     expect(lobbySpots(12).map(s => s.x).every(x => x >= 8 && x <= 92)).toBe(true)
   })
 
-  it('a visit, read: whose, their space (the design’s when they never opened My Space), their pet in numbers', () => {
+  it('a visit, read: whose, their space (the design’s when they never opened My Space), their buddies', () => {
     const v = visitFromRow({ staff: 's1', first: 'Mei', full: 'MEI LING TAN', title: 'VIDEOGRAPHER', role: null,
       space: { theme: { bg: 'mint', accent: 'blue', corners: 'round' }, cover: 2, coverPath: null, avatarPath: 'space/a/me.png', status: 'Shooting',
-        notes: 'Call PIC', photoPath: 'space/b/beach.jpg', room: { wall: 'sage', floor: 'tile', items: [] }, pet: { species: 'cat', name: 'Kopi', color: 'original', onboarded: true }, petPath: null },
-      stats: { xp: 130, energy: 49, snacks: 3, workouts: 0, trophies: [], trophyCount: 0 } })
-    expect([v?.first, v?.title, v?.space.theme, v?.space.notes, v?.space.photoPath, v?.space.room.wall, v?.space.pet.name, v?.stats?.xp]).toEqual([
-      'Mei', 'VIDEOGRAPHER', { bg: 'mint', accent: 'blue', corners: 'round' }, 'Call PIC', 'space/b/beach.jpg', 'sage', 'Kopi', 130,
+        notes: 'Call PIC', photoPath: 'space/b/beach.jpg', room: { wall: 'sage', floor: 'tile', items: [] } },
+      buddy: { on: true, who: ['tiger'], names: { tiger: 'Kopi' } }, stats: { trophies: [], trophyCount: 2 } })
+    expect([v?.first, v?.title, v?.space.theme, v?.space.notes, v?.space.photoPath, v?.space.room.wall, v?.buddies.names.tiger, v?.stats?.trophyCount]).toEqual([
+      'Mei', 'VIDEOGRAPHER', { bg: 'mint', accent: 'blue', corners: 'round' }, 'Call PIC', 'space/b/beach.jpg', 'sage', 'Kopi', 2,
     ])
     const never = visitFromRow({ staff: 's2', first: 'SIA', full: 'SIA JOSIAH', space: null, stats: null })
-    expect([never?.space.saved, never?.space.pet.onboarded, never?.space.theme, never?.stats]).toEqual([false, false, DEFAULT_THEME, null])
+    expect([never?.space.saved, never?.space.theme, never?.stats]).toEqual([false, DEFAULT_THEME, null])
     expect([visitFromRow(null), visitFromRow({ first: 'x' })]).toEqual([null, null])
   })
 })

@@ -580,8 +580,12 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // My Space's own side (migs 20261024007500 and 20261024007600): the caller's own space read by View; saved — only the
   // parts sent — by Edit.
   'mkt_space', 'mkt_space_save',
-  // The pet's levels (mig 20261025037000): the caller's own pet in numbers read by View; fed and worked out by Edit.
-  'mkt_pet', 'mkt_pet_care',
+  // The pet's levels (mig 20261025037000): the trophies are counted from it, read by View (its feeding and workouts are
+  // no longer called since the buddies took its place).
+  'mkt_pet',
+  // The Working Buddies (mig 20261224140000): one's own choice and the work they see, read by View; the choice and a snack
+  // eaten saved on one's own row by Edit.
+  'mkt_buddy', 'mkt_buddy_save',
   // The lobby and a visit (mig 20261025038000): the roster's pets, and a teammate's space — both read by View.
   'mkt_lobby', 'mkt_space_of',
   // The chat (mig 20261025039000): one's chats and a thread read by View (a direct message only by its two people); a

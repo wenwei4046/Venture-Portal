@@ -1,14 +1,15 @@
 // My Space's own side (`My Space Bento.dc.html`; ⑦-1, migs 20261024007500 and 20261024007600; ⑦-2, mig
 // 20261024007700; ⑦-5, mig 20261025037000): the board its owner lays out — tiles moved and resized anywhere, added and
 // taken off — the page's background, the accent and the corners, the cover (one of four, or a picture), the avatar, the
-// status, the Notes and Photo tiles; the room (its wall, its floor, its furniture) and the pet's look (its kind or one's
-// own animal, its name, its colour); the pet's level, XP and energy and the trophies (`mkt_pet()` /
-// `mkt_pet_care(what)`). The prototype kept it in the browser; here it is the login's row (`mkt_space()` /
-// `mkt_space_save(patch)`). Pure: the page draws what this returns, and sends what it makes.
+// status, the Notes and Photo tiles; the room (its wall, its floor, its furniture); the trophies (`mkt_pet()`); whose
+// buddies live there (lib/marketing/buddy — they took the pet's place, 2026-12-23). The prototype kept it in the
+// browser; here it is the login's row (`mkt_space()` / `mkt_space_save(patch)`). Pure: the page draws what this
+// returns, and sends what it makes.
 //
 // The board's measures are the prototype's: x and w are fractions of its width, y and h pixels; a column is a quarter
 // (CW), a row 182 px (RW), 12 px between tiles (a tile is drawn 12 px narrower and lower than its place).
 
+import { cleanSet, type BuddyKind } from './buddy/rules'
 import { tidyFileName } from './library'
 
 /** The tiles a board offers — the prototype's, all of them. */
@@ -24,7 +25,7 @@ const MAXH = 2000
 
 export const TILES: Record<TileKind, { emoji: string; label: string; size: [number, number] }> = {
   room: { emoji: '🏠', label: 'Room', size: [2, 2] },
-  pet: { emoji: '🐾', label: 'Pet', size: [1, 1] },
+  pet: { emoji: '🐾', label: 'Buddies', size: [1, 1] },
   turn: { emoji: '👉', label: 'My turn', size: [1, 2] },
   waiting: { emoji: '⏳', label: 'Waiting', size: [1, 1] },
   delegated: { emoji: '📤', label: 'Delegated', size: [1, 1] },
@@ -49,7 +50,7 @@ export const isKind = (id: string): id is TileKind => (KINDS as string[]).includ
 
 const place = (id: TileKind, c: number, r: number, w: number, h: number): TilePlace => ({ id, x: c * CW, y: r * RW, w: w * CW, h: h * RW })
 /** Before the first save: the prototype's DEFAULT_POS — the room top left, two by two; My turn beside it, two rows
- * high; the pet top right, the chat under it, three rows high; Waiting, Delegated and the trophies under the room; the
+ * high; the buddies top right, the chat under it, three rows high; Waiting, Delegated and the trophies under the room; the
  * lobby and This week at the foot. */
 export const DEFAULT_LAYOUT: TilePlace[] = [
   place('room', 0, 0, 2, 2), place('turn', 2, 0, 1, 2), place('pet', 3, 0, 1, 1), place('chat', 3, 1, 1, 3),
@@ -70,7 +71,7 @@ export function withoutTaskTiles(layout: TilePlace[]): TilePlace[] {
 }
 
 /** A teammate's space as a visit draws it (the prototype's VISIT_POS — never their own board, whose task tiles are
- * theirs): the room, the pet and the trophies, the Notes, the lobby across the foot — and, since the user's answer 38,
+ * theirs): the room, the buddies and the trophies, the Notes, the lobby across the foot — and, since the user's answer 38,
  * the Photo beside the Notes when there is one. */
 export function visitLayout(photo: boolean): TilePlace[] {
   return [
@@ -95,7 +96,7 @@ export const ACCENT_NAMES: Record<AccentKey, string> = { orange: 'Orange', walnu
 export const CORNER_NAMES: Record<CornerKey, string> = { square: 'Square', soft: 'Soft', round: 'Round' }
 export const COVERS = 4
 
-// ── ⑦-2: the room and the pet's look (mig 20261024007700) ───────────────────────────
+// ── ⑦-2: the room (mig 20261024007700) ──────────────────────────────────────────────
 export const WALLS = ['peach', 'sage', 'sky', 'blush', 'cream', 'night'] as const
 export const FLOORS = ['oak', 'walnut', 'tile', 'grass', 'carpet'] as const
 export type WallKey = (typeof WALLS)[number]
@@ -125,71 +126,26 @@ export const DEFAULT_ROOM: Room = {
 }
 export const ROOM_MAX_PIECES = 30
 
-export const SPECIES = {
-  cat: { label: 'Cat', forms: ['🐱', '🐈', '🦁'], names: ['Kitten', 'Cat', 'Lion'] },
-  dog: { label: 'Dog', forms: ['🐶', '🐕', '🐺'], names: ['Puppy', 'Dog', 'Wolf'] },
-  bird: { label: 'Bird', forms: ['🐣', '🐦', '🦅'], names: ['Chick', 'Bird', 'Eagle'] },
-  dragon: { label: 'Dragon', forms: ['🥚', '🦎', '🐉'], names: ['Egg', 'Lizard', 'Dragon'] },
-} as const
-export type SpeciesKey = keyof typeof SPECIES
-export const SPECIES_KEYS = Object.keys(SPECIES) as SpeciesKey[]
-export const PET_COLORS = ['original', 'cocoa', 'snow', 'rose', 'mint', 'sky', 'midnight'] as const
-export type PetColor = (typeof PET_COLORS)[number]
-export const PET_COLOR_NAMES: Record<PetColor, string> = {
-  original: 'Original', cocoa: 'Cocoa', snow: 'Snow', rose: 'Rose', mint: 'Mint', sky: 'Sky', midnight: 'Midnight',
-}
-export interface Pet { species: SpeciesKey; name: string; color: PetColor; onboarded: boolean }
-export const NO_PET: Pet = { species: 'cat', name: '', color: 'original', onboarded: false }
-export const NAME_IDEAS = ['Mochi', 'Bao', 'Kopi', 'Sambal', 'Teh Tarik', 'Durian']
-export const PET_NAME_MAX = 16
-/** The pet in the room, by level (px — the prototype's SIZE): it grows. */
-export const PET_SIZE = [30, 34, 38, 42, 46, 52]
-export const formOf = (level: number) => (level <= 2 ? 0 : level <= 4 ? 1 : 2)
-export const FORM_LEVELS = ['Lv 1–2', 'Lv 3–4', 'Lv 5–6']
-
-// ── ⑦-5: the pet's levels, XP and energy; the trophies (mig 20261025037000) ─────────────
-/** The XP each level begins at (the prototype's LEVELS): Lv 1–6. */
-export const LEVELS = [0, 100, 250, 450, 700, 1000]
-export const levelOf = (xp: number) => Math.max(1, LEVELS.filter(x => xp >= x).length)
-export const petSize = (level: number) => PET_SIZE[Math.min(PET_SIZE.length, Math.max(1, level)) - 1]
-/** The XP bar: how far into its level (its tooltip in words); the last level is full. */
-export function xpBar(xp: number): { level: number; pct: number; label: string } {
-  const level = levelOf(xp)
-  const cur = LEVELS[level - 1]
-  const next = LEVELS[level]
-  if (next == null) return { level, pct: 100, label: 'Max level' }
-  return { level, pct: Math.round(((xp - cur) / (next - cur)) * 100), label: `${xp - cur}/${next - cur} XP to Lv ${level + 1}` }
-}
-/** The energy bar's colour: red under 20 (the pet is hungry), amber under 50. */
-export const energyTone = (energy: number): 'low' | 'mid' | 'high' => (energy < 20 ? 'low' : energy < 50 ? 'mid' : 'high')
-/** Workouts a day that earn XP (the office's day). */
-export const WORKOUTS_A_DAY = 3
-export const exerciseTitle = (workouts: number) => `Exercise · ${Math.max(0, WORKOUTS_A_DAY - workouts)}/${WORKOUTS_A_DAY} left today`
-
+// ── ⑦-5: the trophies (mig 20261025037000) ──────────────────────────────────────────
 /** A project finished this quarter where its owner did a stage. */
 export interface Trophy { track: string; title: string; at: string }
-/** `mkt_pet()` / `mkt_pet_care(what)`: the pet in numbers — XP (stages finished, workouts), energy 0–100, snacks to
- * feed, today's workouts — and this quarter's trophies (six listed at most, all counted). */
-export interface PetStats { xp: number; energy: number; snacks: number; workouts: number; trophies: Trophy[]; trophyCount: number }
+/** This quarter's trophies (six listed at most, all counted) — what `mkt_pet()` counts of them. */
+export interface TrophyStats { trophies: Trophy[]; trophyCount: number }
 
-/** What the database hands over; null — off Marketing's roster, no pet. */
-export function petStatsFromRow(row: unknown): PetStats | null {
+/** What the database hands over; null — off Marketing's roster, no trophies. */
+export function trophiesFromRow(row: unknown): TrophyStats | null {
   if (!isObject(row)) return null
-  const whole = (v: unknown) => Math.max(0, Math.round(num(v) ?? 0))
   const trophies: Trophy[] = []
   for (const t of Array.isArray(row.trophies) ? row.trophies : []) {
     if (isObject(t) && typeof t.track === 'string' && t.track) trophies.push({ track: t.track, title: text(t.title), at: text(t.at) })
   }
-  return {
-    xp: whole(row.xp), energy: Math.min(100, whole(row.energy)), snacks: whole(row.snacks), workouts: whole(row.workouts),
-    trophies: trophies.slice(0, TROPHY_SET.length), trophyCount: Math.max(whole(row.trophyCount), trophies.length),
-  }
+  return { trophies: trophies.slice(0, TROPHY_SET.length), trophyCount: Math.max(0, Math.round(num(row.trophyCount) ?? 0), trophies.length) }
 }
 
 /** The trophy shelf (the prototype's): one a project, six at most — each named by its project — then two still to win,
  * greyed. */
 export const TROPHY_SET = ['🏆', '🥇', '🎖️', '🏅', '🥈', '🎗️']
-export function trophyShelf(stats: PetStats | null): { got: { emoji: string; name: string }[]; locked: string[]; line: string } {
+export function trophyShelf(stats: TrophyStats | null): { got: { emoji: string; name: string }[]; locked: string[]; line: string } {
   const n = stats?.trophyCount ?? 0
   const shown = Math.min(TROPHY_SET.length, n)
   return {
@@ -202,51 +158,36 @@ export function trophyShelf(stats: PetStats | null): { got: { emoji: string; nam
   }
 }
 
-/** A level reached — and, its kind's form changed, what it evolved into (one's own animal does not evolve). */
-export function levelUpWords(name: string, species: SpeciesKey, from: number, to: number, ownAnimal: boolean): string {
-  const evolved = !ownAnimal && formOf(to) > formOf(from)
-  return `${name} reached Lv ${to}${evolved ? ` and evolved into a ${SPECIES[species].names[formOf(to)]}!` : '!'}`
-}
-/** A workout done: its XP, or none — three a day earn it. */
-export const workoutWords = (name: string, earned: boolean) =>
-  earned ? `+10 XP · ${name} worked out` : `${WORKOUTS_A_DAY}/${WORKOUTS_A_DAY} workouts today. No more XP until tomorrow`
-
-// ── ⑦-4: the lobby and a visit (mig 20261025038000) ────────────────────────────────
-/** A pet in the lobby (`mkt_lobby()`): somebody on Marketing's roster with a login and their pet set up. */
-export interface LobbyPet {
-  staff: string
-  first: string
-  title: string | null
-  species: SpeciesKey
-  name: string
-  color: PetColor
-  /** One's own animal, in place of the kind's emoji. */
-  petPath: string | null
-  xp: number
-  energy: number
+// ── ⑦-4: the lobby and a visit (migs 20261025038000 and 20261224140000) ─────────────
+/** Whose buddies live somewhere: which (none — sent home, or nobody chosen) and the names they were given. */
+export interface Buddies { who: BuddyKind[]; names: Partial<Record<BuddyKind, string>> }
+export function buddiesFromRow(row: unknown): Buddies {
+  const set = cleanSet(row)
+  return { who: set.on ? set.who : [], names: set.names }
 }
 
-export function lobbyFromRow(row: unknown): LobbyPet[] {
-  const out: LobbyPet[] = []
+/** Somebody in the lobby (`mkt_lobby()`): on Marketing's roster with a login, by their buddies. */
+export interface LobbyMate { staff: string; first: string; title: string | null; buddies: Buddies }
+
+export function lobbyFromRow(row: unknown): LobbyMate[] {
+  const out: LobbyMate[] = []
   for (const x of Array.isArray(row) ? row : []) {
     if (!isObject(x) || typeof x.staff !== 'string' || !x.staff) continue
     out.push({
       staff: x.staff, first: text(x.first) || 'Someone', title: typeof x.title === 'string' && x.title ? x.title : null,
-      species: oneOf(SPECIES_KEYS, x.species, NO_PET.species), name: text(x.name).slice(0, PET_NAME_MAX) || 'Pet',
-      color: oneOf(PET_COLORS, x.color, NO_PET.color), petPath: path(x.petPath),
-      xp: Math.max(0, Math.round(num(x.xp) ?? 0)), energy: Math.min(100, Math.max(0, Math.round(num(x.energy) ?? 0))),
+      buddies: buddiesFromRow(x.buddy),
     })
   }
   return out
 }
 
-/** Where each pet stands when the lobby is drawn (% across, % up): spread over the floor, every other one a step back. */
+/** Where each one's buddies stand when the lobby is drawn (% across, % up): spread over the floor, every other one a step back. */
 export function lobbySpots(n: number): { x: number; y: number }[] {
   return Array.from({ length: n }, (_, i) => ({ x: n <= 1 ? 50 : Math.round(8 + (i * 84) / (n - 1)), y: i % 2 ? 18 : 8 }))
 }
 
 /** A teammate's space for a visit (`mkt_space_of(staff)`): whose, their space as they keep it (the design's when they
- * never opened My Space), their pet in numbers. */
+ * never opened My Space), their buddies, their trophies. */
 export interface Visit {
   staff: string
   first: string
@@ -254,7 +195,8 @@ export interface Visit {
   title: string | null
   role: string | null
   space: Space
-  stats: PetStats | null
+  buddies: Buddies
+  stats: TrophyStats | null
 }
 
 export function visitFromRow(row: unknown): Visit | null {
@@ -262,26 +204,8 @@ export function visitFromRow(row: unknown): Visit | null {
   return {
     staff: row.staff, first: text(row.first) || text(row.full) || 'Someone', full: text(row.full) || text(row.first),
     title: typeof row.title === 'string' && row.title ? row.title : null, role: typeof row.role === 'string' && row.role ? row.role : null,
-    space: spaceFromRow(isObject(row.space) ? row.space : null), stats: petStatsFromRow(row.stats),
+    space: spaceFromRow(isObject(row.space) ? row.space : null), buddies: buddiesFromRow(row.buddy), stats: trophiesFromRow(row.stats),
   }
-}
-
-export type PetState = 'idle' | 'newTask' | 'busy' | 'overload' | 'sleeping' | 'eating' | 'exercising' | 'levelUp' | 'hungry'
-/** Each state's words and the bubble over the pet (the prototype's STATES). */
-export const PET_STATES: Record<PetState, { label: string; bubble: string }> = {
-  idle: { label: 'Chilling', bubble: '' }, newTask: { label: 'New task!', bubble: '❗' }, busy: { label: 'Working', bubble: '💻' },
-  overload: { label: 'Overloaded', bubble: '💦' }, sleeping: { label: 'Sleeping', bubble: '💤' }, eating: { label: 'Eating', bubble: '🍙' },
-  exercising: { label: 'Working out', bubble: '💪' }, levelUp: { label: 'Level up!', bubble: '✨' }, hungry: { label: 'Hungry', bubble: '🍽️' },
-}
-
-/** How the pet looks with what is on its owner's plate (the prototype's myState): hungry under 20 energy, overloaded
- * with two things late or four on the plate, a new stage to accept, working, or asleep with nothing on it. */
-export function petState(plate: { count: number; red: number; fresh: boolean }, energy = 100): PetState {
-  if (energy < 20) return 'hungry'
-  if (plate.red >= 2 || plate.count >= 4) return 'overload'
-  if (plate.fresh) return 'newTask'
-  if (plate.count >= 1) return 'busy'
-  return 'sleeping'
 }
 
 /** The room's furniture as drawn in a tile so big: smaller in a short or narrow room (the prototype's buildRoom). */
@@ -309,9 +233,6 @@ export interface Space {
   /** The kinds the saved board has seen. */
   tilesKnown: string[]
   room: Room
-  pet: Pet
-  /** One's own animal, in place of the four kinds. */
-  petPath: string | null
   /** Saved at least once. */
   saved: boolean
 }
@@ -377,8 +298,6 @@ export function spaceFromRow(row: unknown): Space {
     photoPath: path(r.photoPath),
     tilesKnown: known,
     room: roomFromRow(r.room),
-    pet: petFromRow(r.pet),
-    petPath: path(r.petPath),
     saved,
   }
 }
@@ -398,17 +317,6 @@ export function roomFromRow(v: unknown): Room {
     items.push({ id: x.id, k: x.k as PieceKind, x: Math.min(96, Math.max(4, Math.round(at))), flip: x.flip === -1 ? -1 : 1 })
   }
   return { wall: oneOf(WALLS, v.wall, DEFAULT_ROOM.wall), floor: oneOf(FLOORS, v.floor, DEFAULT_ROOM.floor), items: items.slice(0, ROOM_MAX_PIECES) }
-}
-
-/** A pet as kept — never set (`{}`) is a cat with no name yet, not set up. */
-export function petFromRow(v: unknown): Pet {
-  if (!isObject(v)) return { ...NO_PET }
-  return {
-    species: oneOf(SPECIES_KEYS, v.species, NO_PET.species),
-    name: typeof v.name === 'string' ? v.name.slice(0, PET_NAME_MAX) : '',
-    color: oneOf(PET_COLORS, v.color, NO_PET.color),
-    onboarded: v.onboarded === true,
-  }
 }
 
 const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places
@@ -494,10 +402,8 @@ export interface SpacePatch {
   status?: string
   notes?: string
   room?: Room
-  pet?: Pet
-  petPath?: string | null
 }
-const PATCH_PATHS = ['coverPath', 'avatarPath', 'photoPath', 'petPath'] as const
+const PATCH_PATHS = ['coverPath', 'avatarPath', 'photoPath'] as const
 
 /** Only the parts sent, as `mkt_space_save` takes them — whatever else came in left out (the database checks the rest). */
 export function spacePatchOf(p: SpacePatch): Record<string, unknown> {
@@ -517,18 +423,14 @@ export function spacePatchOf(p: SpacePatch): Record<string, unknown> {
     const r = roomFromRow({ ...p.room, items: Array.isArray(p.room.items) ? p.room.items : [] })
     out.room = { wall: r.wall, floor: r.floor, items: r.items }
   }
-  if (p.pet && typeof p.pet === 'object') {
-    const pet = petFromRow(p.pet)
-    out.pet = { species: pet.species, name: pet.name, color: pet.color, onboarded: pet.onboarded }
-  }
   return out
 }
 
 // ── Pictures ───────────────────────────────────────────────────────────────────────
 /** A space's pictures. One goes up at a time: while it does, every button that picks one waits. */
-export type SpacePicture = 'cover' | 'avatar' | 'photo' | 'pet'
+export type SpacePicture = 'cover' | 'avatar' | 'photo'
 
-/** Every picture of a space — the cover, the avatar, one's own animal and, since ⑦-4, the photo (the user's answer 38:
+/** Every picture of a space — the cover, the avatar and, since ⑦-4, the photo (the user's answer 38:
  * a visitor sees it) — goes to space/<uuid>/<name>, which Marketing sees (mig 20261025038000; a photo kept under mine/
  * stays its owner's alone). */
 export const spacePicturePath = (fileName: string, uuid: string) => `space/${uuid}/${tidyFileName(fileName)}`

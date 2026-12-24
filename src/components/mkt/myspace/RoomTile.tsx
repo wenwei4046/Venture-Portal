@@ -2,34 +2,23 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { officeTime } from '@/lib/office-time'
-import { CATALOG, petSize, roomScale, type PetColor, type PetState, type Room, type SpeciesKey, type TilePlace } from '@/lib/marketing/space'
-import PetNode from './PetNode'
+import { CATALOG, roomScale, type Buddies, type Room, type TilePlace } from '@/lib/marketing/space'
+import BuddyPics from './BuddyPics'
 import s from './myspace.module.css'
 
 // My Space's room (`My Space Bento.dc.html` › the room tile): its wall, a window on the sky (night on a night wall, the
 // evening after six, office time), its floor, the furniture — standing on the floor or hanging on the wall, facing
-// either way — and the pet wandering about. *🎨 Decorate* opens the drawer's Room & pet; while it is open a piece is
+// either way — and its owner's buddies wandering about. *🎨 Decorate* opens the drawer's Room; while it is open a piece is
 // picked and dragged left or right.
-
-export interface RoomPet {
-  species: SpeciesKey
-  /** Its level (1–6): it grows. */
-  level: number
-  form: number
-  img: string | null
-  state: PetState
-  color: PetColor
-}
 
 export interface RoomTileProps {
   room: Room
   place: TilePlace
-  /** Nobody's pet lives in a room whose owner has none. */
-  pet: RoomPet | null
+  buddies: Buddies
   label: string
   /** *🎨 Decorate* — its owner's, while the board is not being laid out. */
   canDecorate: boolean
-  /** The drawer's Room & pet is open: pieces are picked and dragged. */
+  /** The drawer's Room is open: pieces are picked and dragged. */
   decorating: boolean
   selected: string | null
   onSelect: (id: string) => void
@@ -38,7 +27,7 @@ export interface RoomTileProps {
   onDecorate: () => void
 }
 
-/** The pet's walk: every 2.8 s, now and then, a few steps left or right (the prototype's wander). */
+/** Their walk: every 2.8 s, now and then, a few steps left or right (the prototype's wander). */
 function useWander(paused: () => boolean) {
   const [spot, setSpot] = useState({ x: 50, facing: 1 as 1 | -1 })
   useEffect(() => {
@@ -65,6 +54,8 @@ export default function RoomTile(p: RoomTileProps) {
   const night = p.room.wall === 'night'
   const sky = night ? 'night' : hour != null && hour >= 18 ? 'evening' : 'day'
   const scale = roomScale(p.place)
+  const size = Math.round(74 * (scale + 0.1))
+  const half = Math.ceil((size * (1 + (p.buddies.who.length - 1) * 0.78)) / 2) + 4
   const wide = p.place.w >= 0.45
 
   const grab = (id: string, e: ReactPointerEvent) => {
@@ -105,10 +96,10 @@ export default function RoomTile(p: RoomTileProps) {
           </div>
         )
       })}
-      {p.pet ? (
-        <div className={s.roomPet} style={{ left: `${spot.x}%` }}>
-          <PetNode species={p.pet.species} form={p.pet.form} img={p.pet.img} state={p.pet.state} color={p.pet.color}
-            size={Math.round(petSize(p.pet.level) * (scale + 0.15))} facing={spot.facing} />
+      {p.buddies.who.length ? (
+        // Three of them are wide: never half out of the room.
+        <div className={s.roomPet} style={{ left: `clamp(${half}px, ${spot.x}%, calc(100% - ${half}px))` }}>
+          <BuddyPics of={p.buddies} size={size} facing={spot.facing} />
         </div>
       ) : null}
       <span className={s.roomLabel}>🏠 {p.label}</span>

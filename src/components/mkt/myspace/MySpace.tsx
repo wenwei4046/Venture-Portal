@@ -5,23 +5,24 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { flash } from '@/components/hrv/toast'
-import { careMktPet, saveMktSpace } from '@/lib/marketing/actions'
+import { saveMktSpace } from '@/lib/marketing/actions'
 import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
+import { waiting, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { WeekRow } from '@/lib/marketing/my-space'
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { TaskRow, TaskTableData } from '@/lib/marketing/task-table'
 import {
-  addedTile, DEFAULT_LAYOUT, DEFAULT_THEME, formOf, knownAfter, levelUpWords, newPiece, PET_NAME_MAX, PET_STATES, petState, pictureProblem,
-  removedTile, ROOM_MAX_PIECES, sameLayout, spacePicturePath, withoutTaskTiles, workoutWords, xpBar, type Pet, type PetState, type PetStats,
-  type PieceKind, type Room, type Space, type SpacePatch, type SpacePicture, type SpaceTheme, type TileKind, type TilePlace,
+  addedTile, DEFAULT_LAYOUT, DEFAULT_THEME, knownAfter, newPiece, pictureProblem, removedTile, ROOM_MAX_PIECES, sameLayout, spacePicturePath,
+  withoutTaskTiles, type Buddies, type LobbyMate, type PieceKind, type Room, type Space, type SpacePatch, type SpacePicture, type SpaceTheme,
+  type TileKind, type TilePlace, type TrophyStats,
 } from '@/lib/marketing/space'
 import { createClient } from '@/lib/supabase/client'
+import { openBuddySettings, useBuddies } from '@/components/mkt/buddy/store'
+import BuddyPics, { buddyNames } from './BuddyPics'
+import BuddyTile from './BuddyTile'
 import ChatTile from './ChatTile'
-import LobbyTile, { type LobbyEntry } from './LobbyTile'
+import LobbyTile from './LobbyTile'
 import NotesTile from './NotesTile'
-import Onboarding from './Onboarding'
-import PetNode from './PetNode'
-import PetTile from './PetTile'
 import PhotoTile from './PhotoTile'
 import RoomDrawerTab from './RoomDrawerTab'
 import RoomTile from './RoomTile'
@@ -33,19 +34,19 @@ import TrophiesTile from './TrophiesTile'
 import WeekTile from './WeekTile'
 import s from './myspace.module.css'
 
-// My Space (`My Space.dc.html` → `My Space Bento.dc.html`, ⑦-1 to ⑦-5): the viewer's cover, avatar (and their pet
+// My Space (`My Space.dc.html` → `My Space Bento.dc.html`, ⑦-1 to ⑦-5): the viewer's cover, avatar (and their buddies
 // beside it), name, role and status, *✥ Edit layout*, the greeting with what is on their plate, and their board — the
-// room, the pet (its level, XP and energy; fed and worked out), the chat (the lobby's thread and direct messages), the
-// trophies, the lobby (a teammate's pet opens their space), This week, Notes and Photo, laid out as they left it. Over
+// room, the buddies, the chat (the lobby's thread and direct messages), the
+// trophies, the lobby (a teammate's buddies open their space), This week, Notes and Photo, laid out as they left it. Over
 // the board, the task table (2026-12-20 — it took the place of the My turn, Waiting and Delegated tiles).
 // Above it, an
-// Assignment plan that put them on a project, while it is unread. The first visit of somebody on Marketing's roster
-// opens the pet's setup. What they change is saved as they change it (only that part); what is drawn is theirs from
+// Assignment plan that put them on a project, while it is unread. The buddies
+// are chosen in their own settings (components/mkt/buddy). What they change is saved as they change it (only that part); what is drawn is theirs from
 // then on — a page drawn again by the server never takes it back.
 
-const PICTURE_KEY = { cover: 'coverPath', avatar: 'avatarPath', photo: 'photoPath', pet: 'petPath' } as const
+const PICTURE_KEY = { cover: 'coverPath', avatar: 'avatarPath', photo: 'photoPath' } as const
 /** A layout or a room settles, words stop being typed: then it is saved. */
-const SETTLE_MS = { layout: 400, room: 400, pet: 600, status: 700, notes: 800 } as const
+const SETTLE_MS = { layout: 400, room: 400, status: 700, notes: 800 } as const
 type Later = keyof typeof SETTLE_MS
 
 export interface MySpaceProps {
@@ -62,20 +63,16 @@ export interface MySpaceProps {
   done?: TaskRow[]
   week: WeekRow[]
   plans: MktNotice[]
-  /** What is on the viewer's plate, for the pet's mood: My turn's cards, those late, a stage just put on it. */
-  plate: { count: number; red: number; fresh: boolean }
-  /** On Marketing's roster: a pet lives in their room (and its setup opens on the first visit). */
-  hasPet: boolean
   /** Marketing · Edit: the space is laid out and dressed, a stage to accept accepted on its tile. */
   canEdit: boolean
   space: Space
-  /** The pet in numbers (`mkt_pet()`); null off Marketing's roster. */
-  petStats: PetStats | null
-  /** The viewer's id: the level this device last saw is kept under it. */
-  viewer: string
-  /** The lobby's pets, each feeling as its owner's plate is (⑦-4). */
-  lobby: LobbyEntry[]
-  /** The viewer's staff id: their own pet in the lobby is drawn as it is here. */
+  /** This quarter's trophies; null off Marketing's roster. */
+  trophies: TrophyStats | null
+  /** The viewer's buddies as the page read them; this tab's own reading takes over once it has one. */
+  buddy: BuddyData
+  /** The lobby: Marketing's roster by their buddies (⑦-4). */
+  lobby: LobbyMate[]
+  /** The viewer's staff id: their own in the lobby are drawn as they are here. */
   me: string | null
   /** The viewer's chats (⑦-3). */
   chat: ChatList
@@ -93,19 +90,13 @@ export default function MySpace(p: MySpaceProps) {
   const [coverPop, setCoverPop] = useState(false)
   const [sending, setSending] = useState<SpacePicture | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  const [redo, setRedo] = useState(false)
-  const [mood, setMood] = useState<PetState | null>(null)
-  const [stats, setStats] = useState<PetStats | null>(p.petStats)
-  const [caring, setCaring] = useState(false)
   // The space as last saved (to put back what a refused save changed) and as now drawn (what a later save sends).
   const confirmed = useRef<Space>(opened)
   const latest = useRef<Space>(opened)
   const timers = useRef(new Map<Later, ReturnType<typeof setTimeout>>())
-  const moodTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const picking = useRef<SpacePicture | null>(null)
   useEffect(() => { latest.current = space }, [space])
-  useEffect(() => () => { if (moodTimer.current) clearTimeout(moodTimer.current) }, [])
 
   const save = useCallback(async (patch: SpacePatch): Promise<boolean> => {
     const r = await saveMktSpace(patch)
@@ -182,7 +173,6 @@ export default function MySpace(p: MySpaceProps) {
   const closeDrawer = () => {
     flushKey('layout')
     flushKey('room')
-    flushKey('pet')
     setSelected(null)
     setDrawer(null)
   }
@@ -218,80 +208,6 @@ export default function MySpace(p: MySpaceProps) {
     if (!selected) return
     setRoom({ ...latest.current.room, items: latest.current.room.items.filter(i => i.id !== selected) })
     setSelected(null)
-  }
-
-  // ── The pet ──────────────────────────────────────────────────────────────────────
-  const setPet = (patch: Partial<Pet>) => change('pet', { ...latest.current.pet, ...patch })
-  const showMood = (state: PetState, ms: number) => {
-    if (moodTimer.current) clearTimeout(moodTimer.current)
-    setMood(state)
-    moodTimer.current = setTimeout(() => setMood(null), ms)
-  }
-  const clearPetPicture = () => {
-    if (!latest.current.petPath) return
-    setSpace(cur => ({ ...cur, petPath: null }))
-    latest.current = { ...latest.current, petPath: null }
-    void save({ petPath: null })
-  }
-  const finishSetup = async (pet: Pet) => {
-    drop('pet')
-    setSpace(cur => ({ ...cur, pet }))
-    latest.current = { ...latest.current, pet }
-    if (await save({ pet })) {
-      setRedo(false)
-      flash(`Welcome! ${pet.name} moved into your room 🏠`)
-      showMood('levelUp', 2500)
-    }
-  }
-  const redoSetup = () => {
-    closeDrawer()
-    setRedo(true)
-  }
-
-  // ── ⑦-5: its level, fed and worked out ──────────────────────────────────────────────
-  const level = stats ? xpBar(stats.xp).level : 1
-  const hasStats = stats != null
-  // A level reached — here (a workout) or since this device last saw the pet (a stage finished elsewhere) — is
-  // announced once (the prototype's level-up). The level seen is kept in this browser alone: a convenience.
-  const seenLevel = useRef<number | null>(null)
-  useEffect(() => {
-    if (!p.hasPet || !hasStats) return
-    const key = `mkt-pet-level:${p.viewer}`
-    let seen = seenLevel.current
-    try {
-      const kept = Number(window.localStorage.getItem(key))
-      if (Number.isInteger(kept) && kept >= 1) seen = kept
-      window.localStorage.setItem(key, String(level))
-    } catch {
-      // A private window, or storage blocked: this visit's own level-ups only.
-    }
-    seenLevel.current = level
-    const now = latest.current
-    if (seen != null && level > seen && now.pet.onboarded) {
-      showMood('levelUp', 3500)
-      flash(levelUpWords(now.pet.name || 'Your pet', now.pet.species, seen, level, !!now.petPath))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a level reached; the rest is read as it is then
-  }, [level, hasStats, p.hasPet, p.viewer])
-  const care = async (what: 'feed' | 'workout') => {
-    if (caring || !stats) return
-    const before = stats
-    setCaring(true)
-    try {
-      const r = await careMktPet(what)
-      if (!r.ok) {
-        flash(r.reason)
-        return
-      }
-      setStats(r.pet)
-      if (what === 'feed') showMood('eating', 2500)
-      else {
-        showMood('exercising', 3000)
-        flash(workoutWords(latest.current.pet.name || 'Your pet', r.pet.xp > before.xp))
-      }
-    } finally {
-      setCaring(false)
-    }
   }
 
   // ── Pictures ─────────────────────────────────────────────────────────────────────
@@ -337,36 +253,26 @@ export default function MySpace(p: MySpaceProps) {
 
   // ── Drawn ────────────────────────────────────────────────────────────────────────
   const placeOf = (id: string) => space.layout.find(t => t.id === id)
-  const state = mood ?? petState(p.plate, stats?.energy)
-  const pet = p.hasPet ? { species: space.pet.species, level, form: formOf(level), img: space.petPath, state, color: space.pet.color } : null
-  const petName = space.pet.name || 'Your pet'
-  // The lobby: one's own pet as it is here — its look, its level, how it feels this moment — the others as the page read
-  // them; a pet just set up joins it at once.
-  const mine = p.me && pet && space.pet.onboarded ? {
-    staff: p.me, first: p.first, title: p.role, species: space.pet.species, name: petName, color: space.pet.color, petPath: space.petPath,
-    xp: stats?.xp ?? 0, energy: stats?.energy ?? 64, state,
-  } : null
+  const live = useBuddies() ?? p.buddy
+  const buddies: Buddies = { who: live.set.on ? live.set.who : [], names: live.set.names }
   const lastWord = p.chat.lobby.last
   const lobbySay = lastWord ? { staff: lastWord.from, text: messageLine(lastWord) } : null
-  const lobby = [...p.lobby.filter(x => x.staff !== p.me), ...(mine ? [mine] : [])]
+  // The lobby: one's own as they are here this moment, the others as the page read them.
+  const mine = p.me && buddies.who.length ? [{ staff: p.me, first: p.first, title: p.role, buddies }] : []
+  const lobby = [...p.lobby.filter(x => x.staff !== p.me), ...mine]
     .sort((a, b) => a.first.localeCompare(b.first) || a.staff.localeCompare(b.staff))
   const roomPlace = placeOf('room')
   const tiles: Partial<Record<TileKind, BoardTile>> = {
     room: roomPlace ? {
       bare: true,
       body: (
-        <RoomTile room={room} place={roomPlace} pet={pet} label="My room" canDecorate={p.canEdit && drawer !== 'layout'} decorating={drawer === 'room'}
+        <RoomTile room={room} place={roomPlace} buddies={buddies} label="My room" canDecorate={p.canEdit && drawer !== 'layout'} decorating={drawer === 'room'}
           selected={selected} onSelect={setSelected} onMovePiece={movePiece} onPieceDropped={pieceDropped}
           onDecorate={() => { setDrawer('room'); setCoverPop(false) }} />
       ),
     } : undefined,
-    pet: {
-      body: (
-        <PetTile pet={pet} name={petName} stats={stats} canCare={p.canEdit} caring={caring} onFeed={() => void care('feed')}
-          onExercise={() => void care('workout')} />
-      ),
-    },
-    trophies: { body: <TrophiesTile stats={stats} /> },
+    pet: { body: <BuddyTile buddies={buddies} snacks={waiting(live)} onChoose={p.canEdit ? () => openBuddySettings('who') : null} /> },
+    trophies: { body: <TrophiesTile stats={p.trophies} /> },
     lobby: {
       bare: true,
       body: <LobbyTile pets={lobby} me={p.me} home say={lobbySay} onVisit={staff => router.push(`/marketing?visit=${staff}`)} />,
@@ -376,7 +282,6 @@ export default function MySpace(p: MySpaceProps) {
     notes: { bare: true, body: <NotesTile text={space.notes} canEdit={p.canEdit} onChange={t => change('notes', t)} onDone={() => flushKey('notes')} /> },
     photo: { bare: true, body: <PhotoTile path={space.photoPath} canEdit={p.canEdit && !drawer} sending={sending} onPick={() => pick('photo')} /> },
   }
-  const setupOpen = p.hasPet && p.canEdit && (redo || !space.pet.onboarded)
 
   return (
     <div className={s.page} data-bg={space.theme.bg} data-accent={space.theme.accent} data-corners={space.theme.corners}>
@@ -392,7 +297,7 @@ export default function MySpace(p: MySpaceProps) {
           <SpaceCover cover={space.cover} coverPath={space.coverPath} avatarPath={space.avatarPath} letter={p.letter} avatarBg={p.avatarBg}
             canEdit={p.canEdit} sending={sending} popOpen={coverPop} onPop={setCoverPop} onPreset={presetCover}
             onPick={pick}
-            pet={pet ? <PetNode species={pet.species} form={pet.form} img={pet.img} size={44} state={pet.state} color={pet.color} /> : null} />
+            pet={buddies.who.length ? <BuddyPics of={buddies} size={58} /> : null} />
           <div className={s.who}>
             <div className={s.whoMain}>
               <div className={s.name}>
@@ -406,9 +311,7 @@ export default function MySpace(p: MySpaceProps) {
                 ) : space.status ? (
                   <span>“{space.status}”</span>
                 ) : null}
-                {pet ? (
-                  <span className={s.petLine}>· {petName} Lv {level} · {PET_STATES[state].bubble || '🙂'} {PET_STATES[state].label}</span>
-                ) : null}
+                {buddies.who.length ? <span className={s.petLine}>· with {buddyNames(buddies)}</span> : null}
               </div>
             </div>
             {p.canEdit ? (
@@ -427,22 +330,14 @@ export default function MySpace(p: MySpaceProps) {
           </div>
         </div>
         {p.canEdit && drawer ? (
-          <SpaceDrawer tab={drawer} onTab={t => { setDrawer(t); setSelected(null) }} roomLabel={p.hasPet ? '🎨 Room & pet' : '🎨 Room'}
+          <SpaceDrawer tab={drawer} onTab={t => { setDrawer(t); setSelected(null) }}
             layout={space.layout} theme={space.theme} onAdd={k => setLayout([...latest.current.layout, addedTile(latest.current.layout, k)], true)}
             onTheme={setTheme} onReset={reset} onDone={closeDrawer}
             room={
-              <RoomDrawerTab room={room} selected={selected} onRoom={setRoom} onAddPiece={addPiece} onFlip={flipPiece} onRemovePiece={removePiece}
-                pet={p.hasPet ? space.pet : null} petPath={space.petPath} form={formOf(level)} sending={sending}
-                onPet={setPet} onPetName={name => setPet({ name: name.slice(0, PET_NAME_MAX) })} onPetNameDone={() => flushKey('pet')}
-                onPickPet={() => pick('pet')} onClearPet={clearPetPicture} onRedo={redoSetup} />
+              <RoomDrawerTab room={room} selected={selected} onRoom={setRoom} onAddPiece={addPiece} onFlip={flipPiece} onRemovePiece={removePiece} />
             } />
         ) : null}
       </div>
-      {setupOpen ? (
-        <Onboarding pet={space.pet} petPath={space.petPath} redo={redo} cover={space.cover} coverPath={space.coverPath} avatarPath={space.avatarPath}
-          letter={p.letter} avatarBg={p.avatarBg} sending={sending} onPickPet={() => pick('pet')} onUseKind={clearPetPicture}
-          onPreset={presetCover} onPick={pick} onFinish={pet => void finishSetup(pet)} />
-      ) : null}
       {p.canEdit ? <input ref={fileInput} type="file" accept="image/*" hidden onChange={e => void send(e.target.files)} /> : null}
     </div>
   )

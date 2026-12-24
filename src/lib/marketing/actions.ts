@@ -25,7 +25,9 @@ import { productBookFromRow, type ProductBook, type ProductStatus } from './prod
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { workflowBookFromRow, type WfBook, type WfGroup } from './workflows'
-import { petStatsFromRow, spaceFromRow, spacePatchOf, type PetStats, type Space, type SpacePatch } from './space'
+import { choiceToRow } from './buddy/data'
+import type { BuddySet } from './buddy/rules'
+import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
 import { chatMessageFromRow, type ChatMessage } from './chat'
 import { reviewOpenFromRow, type ChatReviewOpen } from './chat-review'
 import {
@@ -1256,16 +1258,16 @@ export async function saveMktSpace(patch: SpacePatch): Promise<Done<{ space: Spa
   return { ok: true, space: spaceFromRow(data) }
 }
 
-/** The viewer's pet fed (a snack, +20 energy) or worked out (−15 energy, +10 XP the first three a day) — ⑦-5, mig
- * 20261025037000. Marketing · Edit; the database asks the roster and the pet set up. */
-export async function careMktPet(what: 'feed' | 'workout'): Promise<Done<{ pet: PetStats }>> {
+/** One's own Working Buddies (2026-12-23, mig 20261224140000): the choice whole — who, their names, when they speak, what
+ * they remind of, one's birthday — or one snack eaten. Marketing · Edit; the database keeps the login's own row. */
+export async function saveMktBuddy(patch: { set: BuddySet; bday: string } | { eat: string }): Promise<Done<{ buddy: unknown }>> {
   await requireActionOn('/marketing', 'marketing', 'edit')
-  const { data, error } = await (await client()).rpc('mkt_pet_care', { p_what: what === 'workout' ? 'workout' : 'feed' })
-  if (error) return { ok: false, reason: words(error, 'Your pet could not be looked after. Please try again.') }
-  const pet = petStatsFromRow(data)
-  if (!pet) return { ok: false, reason: 'Your pet could not be looked after. Please try again.' }
-  revalidatePath('/marketing')
-  return { ok: true, pet }
+  const row = 'eat' in patch ? { eat: String(patch.eat) } : { set: choiceToRow(patch.set, String(patch.bday ?? '')) }
+  const { data, error } = await (await client()).rpc('mkt_buddy_save', { p_patch: row })
+  if (error) return { ok: false, reason: words(error, 'Your buddies could not be saved. Please try again.') }
+  // A snack changes nothing a page draws.
+  if ('set' in row) revalidatePath('/marketing')
+  return { ok: true, buddy: data }
 }
 
 /** A chat message (⑦-3, mig 20261025039000) to the lobby or a teammate — its words and/or a task attached. Marketing ·

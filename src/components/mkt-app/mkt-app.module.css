@@ -144,19 +144,8 @@
 .wallBtn { position: absolute; right: 8px; top: 4px; height: 44px; display: flex; align-items: center; z-index: 60; }
 .wallChip { font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: rgb(var(--mk-white) / .9); }
 .petCard { border-radius: 14px; background: rgb(var(--mk-white)); border: 1px solid rgb(var(--mk-line-2)); padding: 12px; display: flex; gap: 12px; align-items: center; }
-.petFace { width: 60px; flex: none; display: flex; justify-content: center; }
 .petMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
-.petHead { display: flex; align-items: center; gap: 6px; }
 .petName { font-weight: 600; font-size: 15px; }
-.lvPill { font-size: 11.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--mk-primary); color: rgb(var(--mk-ink-2)); }
-.stat { display: flex; align-items: center; gap: 8px; }
-.statLabel { font-size: 11px; color: rgb(var(--mk-muted)); width: 44px; flex: none; }
-.statBar { flex: 1; height: 6px; border-radius: 3px; background: rgb(var(--mk-line-2)); overflow: hidden; }
-.statFill { height: 100%; background: var(--mk-primary); transition: width .4s; }
-.statFill[data-tone='low'] { background: rgb(var(--mk-red-dot)); }
-.statFill[data-tone='mid'] { background: rgb(var(--mk-wait-dot)); }
-.statFill[data-tone='high'] { background: rgb(var(--mk-done-dot)); }
-.care { display: flex; gap: 6px; }
 .careBtn { flex: 1; height: 44px; border-radius: 9px; border: 1px solid rgb(var(--mk-line)); display: flex; align-items: center; justify-content: center; }
 .careBtn:active:not(:disabled) { background: rgb(var(--mk-surface)); border-color: rgb(var(--mk-field-hover)); }
 .careBtn:disabled { opacity: .55; }
@@ -509,5 +498,4 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .toast[data-on='true'] { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 @media (prefers-reduced-motion: reduce) {
-  .push, .sheet, .scrim, .toast, .statFill { transition: none; }
-}
+  .push, .sheet, .scrim, .toast, }
