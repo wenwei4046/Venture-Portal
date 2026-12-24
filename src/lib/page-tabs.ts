@@ -203,6 +203,8 @@ export const PAGE_TABS = {
   '/venture-pool': ['fin.venture_pool', 'pri.venture_pool'],
   // Chart of Account and Departments are Finance's tabs of Settings; the rest the Principal's.
   '/settings': ['fin.chart_of_account', 'pri.settings'],
+  // AI Connector (2026-12-24): whose AI reads the portal, and which pages — Settings' own box, the Principal's.
+  '/ai-connector': ['pri.settings'],
 
   // ── Principal and Department views ──
   '/opex': ['pri.opex'],

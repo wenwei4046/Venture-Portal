@@ -67,6 +67,8 @@ export const SHEET_ROUTE_PREFIXES = [
   '/admin',
   '/it-support',
   '/it-requests',
+  // AI Connector (2026-12-24).
+  '/ai-connector',
 ] as const
 
 function under(pathname: string, prefix: string): boolean {

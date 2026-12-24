@@ -12,6 +12,7 @@
     "lint": "eslint src",
     "test": "vitest",
     "test:watch": "vitest --watch",
+    "ai:pages": "node scripts/ai-pages.mjs",
     "test:ci": "vitest run",
     "test:ui": "vitest --ui",
     "build:check": "next build",

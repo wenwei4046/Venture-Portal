@@ -2,6 +2,7 @@ import { officeToday } from '@/lib/office-time'
 import type { AgentCaller } from './caller'
 import { describeData, encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { hidePrivate, isHiddenField } from './hide'
+import { pageLabel, rowsKeptBack, within } from './scope'
 
 /** What the agent is told when it connects. */
 export const INSTRUCTIONS = `You are connected to the HOUZS Venture Portal as one signed-in person, READ-ONLY. HOUZS Venture Holding is a holding company in Malaysia: an internal bank for its subsidiaries (fund in, loans, statements), shared services billing, payroll and director salary, the Revenue Department's commission and CRM, Marketing, Lead View, Hiring, Attendance and Meeting Rooms.
@@ -13,7 +14,9 @@ How to answer:
 2. describe_data when you need a table's columns, a status's values or a report's arguments.
 3. run_report or read_table.
 
-Good first reports: dashboard_summary (treasury overview), get_hr_cost_summary, hr_dashboard_summary, gl_net_by_account (balances by account before a date), lead_overview, mkt_board, hiring_board, att_month, meeting_rooms_range, payment_requests_for_finance.
+This person may be shown only some of the portal's pages (whoami lists them): what find_data does not find is not open to them here, and the portal's Principal decides it on AI Connector. Say so; do not guess.
+
+Good first reports, where they are open: dashboard_summary (treasury overview), get_hr_cost_summary, hr_dashboard_summary, gl_net_by_account (balances by account before a date), lead_overview, mkt_board, hiring_board, att_month, meeting_rooms_range, payment_requests_for_finance.
 
 Figures: money is Malaysian Ringgit (RM). Never add up a partial list: read_table gives total_rows, and a list that is not complete says so — use a report, or read every page first. Records can be void, draft or cancelled: check the status before counting them. Say which table or report a figure came from. Never guess a figure no call returned.
 
@@ -129,8 +132,9 @@ function whole(args: Args, key: string, fallback: number, min: number, max: numb
   return Math.min(value, max)
 }
 
-// The same for everybody let in (it lists what the `authenticated` role may read), so an instance keeps one for five
-// minutes. It is asked for only after the caller was let in.
+// The whole list is the same for everybody let in (it lists what the `authenticated` role may read), so an instance keeps one for five
+// minutes. It is asked for only after the caller was let in, and handed on as
+// their own pages narrow it.
 let kept: { at: number; catalogue: Catalogue } | null = null
 const KEEP_MS = 5 * 60_000
 
@@ -139,11 +143,11 @@ export function forgetCatalogue(): void {
 }
 
 async function catalogueFor(caller: AgentCaller): Promise<Catalogue> {
-  if (kept && Date.now() - kept.at < KEEP_MS) return kept.catalogue
+  if (kept && Date.now() - kept.at < KEEP_MS) return within(kept.catalogue, caller.scope)
   const { data, error } = await caller.db.rpc('ai_connector_catalogue', undefined, { get: true })
   if (error || !data) throw new ToolProblem(`The portal's list of data could not be read: ${error?.message ?? 'no answer'}`)
   kept = { at: Date.now(), catalogue: offered(data as Catalogue) }
-  return kept.catalogue
+  return within(kept.catalogue, caller.scope)
 }
 
 /** The rows that fit in one answer. */
@@ -182,6 +186,8 @@ async function readTable(caller: AgentCaller, args: Args) {
   // Exact names only: PostgREST would also take an alias here, which would carry a hidden column out under another name.
   const columns = asked?.length ? asked.map(column) : [...known]
   let query = caller.db.from(name).select(columns.map(c => `"${c}"`).join(','), { count: 'exact' })
+  const rows = rowsKeptBack(caller.scope, name)
+  if (rows) query = query.or(rows)
 
   if (args.filters !== undefined && !Array.isArray(args.filters)) throw new ToolProblem('filters is a list.')
   for (const filter of (args.filters ?? []) as Args[]) {
@@ -205,7 +211,11 @@ async function readTable(caller: AgentCaller, args: Args) {
 
   const { data, error, count } = await query.range(offset, offset + limit - 1)
   if (error) throw new ToolProblem(`The portal refused: ${error.message}`)
-  return { table: name, ...page(hidePrivate(data ?? []) as unknown[], offset, count) }
+  return {
+    table: name,
+    ...(rows ? { left_out: 'Payroll vouchers: this account sees payroll by department only.' } : {}),
+    ...page(hidePrivate(data ?? []) as unknown[], offset, count),
+  }
 }
 
 function partOf(value: unknown, path: string): unknown {
@@ -273,7 +283,7 @@ export async function callTool(caller: AgentCaller, name: string, args: Args): P
 
   switch (name) {
     case 'whoami':
-      return { name: caller.name, account_kind: caller.kind, permissions: caller.permissions, access: 'read-only', office_today: officeToday() }
+      return { name: caller.name, account_kind: caller.kind, permissions: caller.permissions, access: 'read-only', pages: caller.scope.tabs?.map(pageLabel) ?? 'every page', office_today: officeToday() }
     case 'find_data':
       return findData(await catalogueFor(caller), text(args, 'query'))
     case 'describe_data': {

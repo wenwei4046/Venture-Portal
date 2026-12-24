@@ -169,6 +169,11 @@ export function finNavSections(data: NavData, opts: FinNavOptions = {}): HrNavSe
       label: 'IT support',
       tone: 'slate',
       items: [link('it-requests', 'IT requests', 'buoy', '/it-requests', viewer => !viewer.viewingAs && canDo(viewer, 'it_requests', 'view'))],
+    } satisfies HrNavSection, {
+      // Whose AI reads the portal (2026-12-24 — the user: "Principal 有多一个 Setting View 是 AI Connector，可以加在左边的 Sidebar").
+      label: 'Setting',
+      tone: 'gold',
+      items: [link('ai-connector', 'AI Connector', 'link', '/ai-connector', viewer => !viewer.viewingAs && canAccessSettings(viewer))],
     } satisfies HrNavSection] : []),
   ]
 }

@@ -1,6 +1,6 @@
 import 'server-only'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { mayConnectAgent } from './consent'
+import { mineFrom, scopeOf, type Scope } from './scope'
 
 /**
  * Whose agent is asking, and the only way it reaches the database (2026-12-24).
@@ -16,6 +16,8 @@ export interface AgentCaller {
   permissions: string[]
   /** The OAuth client the key was given to. */
   clientId: string
+  /** The pages this person's AI reads. */
+  scope: Scope
   db: SupabaseClient
 }
 
@@ -41,7 +43,10 @@ export function bearer(headers: Headers): string | null {
   return headers.get('authorization')?.match(/^Bearer ([^\s]+)$/i)?.[1] ?? null
 }
 
-/** `null`: no valid key (401 — sign in again). `'refused'`: a valid key whose account may not connect an agent (403). */
+/**
+ * `null`: no valid key, or one whose AI app was disconnected (401 — sign in again). `'refused'`: a valid key whose account
+ * is closed, blocked or not let in (403).
+ */
 export async function agentCaller(headers: Headers): Promise<AgentCaller | 'refused' | null> {
   const token = bearer(headers)
   if (!token) return null
@@ -61,12 +66,17 @@ export async function agentCaller(headers: Headers): Promise<AgentCaller | 'refu
   const clientId = claims?.client_id
   if (typeof claims?.sub !== 'string' || claims.role !== 'authenticated' || typeof clientId !== 'string' || !clientId) return null
 
-  // Read fresh on every call, as lib/auth.ts does: a closed account or a permission taken away counts at once.
-  const [{ data: row }, { data: keys }] = await Promise.all([
+  // Read fresh on every call, as lib/auth.ts does: a closed account, a block, a page taken off counts at once.
+  const [{ data: row }, { data: keys }, { data: actions }, { data: tabs }, { data: decided }] = await Promise.all([
     db.from('users').select('id, name, role, is_active').eq('id', claims.sub).maybeSingle(),
     db.rpc('current_permissions', undefined, { get: true }),
+    db.rpc('current_actions', undefined, { get: true }),
+    db.rpc('current_tabs', undefined, { get: true }),
+    db.rpc('ai_connector_mine', undefined, { get: true }),
   ])
   const permissions = Array.isArray(keys) ? (keys as string[]) : []
-  if (!row?.is_active || !mayConnectAgent({ permissions })) return 'refused'
-  return { id: row.id, name: row.name, kind: row.role, permissions, clientId, db }
+  const mine = mineFrom(decided)
+  if (!row?.is_active || !mine.allowed) return 'refused'
+  if (!mine.connected) return null
+  return { id: row.id, name: row.name, kind: row.role, permissions, clientId, scope: scopeOf(mine, { permissions, actions, tabs }), db }
 }

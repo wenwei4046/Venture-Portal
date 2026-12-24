@@ -175,7 +175,9 @@ describe("the Principal's own view", () => {
 
   it('lists Finance’s sidebar with OPEX at Department’s foot — and none of HR’s pages', () => {
     const sections = visibleHrNav(finNavSections(data, { principal: true }), own)
-    expect(sections.map((s) => s.label)).toEqual([null, 'Daily', 'Fund', 'Report', 'Department'])
+    // Setting › AI Connector (2026-12-24).
+    expect(sections.map((s) => s.label)).toEqual([null, 'Daily', 'Fund', 'Report', 'Department', 'Setting'])
+    expect(sections.at(-1)!.items.map((i) => i.href)).toEqual(['/ai-connector'])
     expect(sections.find((s) => s.label === 'Daily')!.items[0].label).toBe('Approvals')
     const dept = sections.find((s) => s.label === 'Department')!.items.map((i) => i.label)
     expect(dept.slice(-2)).toEqual(['Venture Pool', 'OPEX'])
