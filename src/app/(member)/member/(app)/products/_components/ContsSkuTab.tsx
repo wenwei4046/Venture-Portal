@@ -206,7 +206,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
         ) : null}
         {view === 'skus' ? (
           <Controls ruled>
-            <SearchField value={query} onChange={setQuery} placeholder="Search code, name, category or model…" label="Search IR SKUs" />
+            <SearchField value={query} onChange={setQuery} placeholder="Search code, name, category, model or supplier…" label="Search IR SKUs" />
             <SelectField label="Model" value={filter.model ?? ''} onChange={v => show({ ...filter, model: v })}
               options={[['', 'All models'], ...models.map(x => [x.key, x.name && x.name !== x.key ? `${x.key} · ${x.name}` : x.key] as const)]} />
             <SelectField label="Show" value={filter.state ?? ''} onChange={v => show({ ...filter, state: v as ContsState })} options={STATES} />
@@ -257,7 +257,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       onChange={e => { setAllMatching(false); setPicked(e.target.checked ? new Set(page.rows.map(s => s.code)) : new Set()) }} /></th>
                     {['PHOTO', 'PRODUCT CODE', 'DESCRIPTION'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-num="">SELLING PRICE (RM)</th>
-                    {['IR CATEGORY', 'GROUP', 'SUB-CATEGORY', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
+                    {['IR CATEGORY', 'GROUP', 'SUB-CATEGORY', 'MAIN SUPPLIER', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-last="">ON QUOTE</th>
                   </tr>
                 </thead>
@@ -277,6 +277,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                         reset="ERP category" onSave={v => one(s, { category: v || null }, v ? `${s.code} moved to ${v}.` : `${s.code} is back in the ERP’s category.`)} /></td>
                       <td className={c.td}>{s.erp_group || '—'}</td>
                       <td className={c.td}>{s.sub_category || '—'}</td>
+                      <td className={`${c.td} ${c.wrap}`} data-wrap="">{s.main_supplier || '—'}</td>
                       <td className={c.td}>{s.model ? <span title={s.model_name || undefined}>{s.model}</span> : '—'}</td>
                       <td className={c.td}>{s.uom || '—'}</td>
                       <td className={c.td} data-last="">

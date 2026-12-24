@@ -26,7 +26,8 @@ await db.exec(`
   CREATE FUNCTION public.audit_register(text, text, text, text[], text, p_reason text DEFAULT null) RETURNS void LANGUAGE sql AS $$ SELECT $$;`)
 const sql = await readFile(new URL('../../supabase/migrations/20261223110500_ir_conts_sku.sql', import.meta.url), 'utf8')
 const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where]) await db.exec(m)
+const supplier = await readFile(new URL('../../supabase/migrations/20261224130000_ir_conts_sku_supplier.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where, supplier, supplier]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -42,6 +43,12 @@ await as(EDITOR)
 const LIST = [sku('A1', 100), sku('A2', 200), sku('B1', 0, { subCategory: '', group: 'LIGHTING', groupSort: 20, model: '' }), sku('B2', 50, { subCategory: 'Lamp', model: 'M2', active: false })]
 check(await sync(LIST), { total: 4, gone: 0 }, 'the first sync')
 check(await quote(), [], 'every SKU starts off')
+await sync([{ ...LIST[0], mainSupplier: ' HIN LIM ' }, ...LIST.slice(1)])
+check([(await row('A1')).main_supplier, (await row('A2')).main_supplier], ['HIN LIM', ''], 'the main supplier, for the Product List')
+check(await total({ q: 'hin lim' }), 1, 'found by supplier')
+await set(['A1'], { on: true })
+check(JSON.stringify(await one('select conts_sku_for_quote()')).includes('HIN LIM'), false, 'a quote never carries the supplier')
+await set(['A1'], { on: false })
 check((await row('B1')).category, 'LIGHTING', 'no sub-category: the group')
 
 check(await set(null, { on: true }, {}), 4, 'everything the filters keep, at once')
