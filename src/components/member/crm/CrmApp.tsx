@@ -9,8 +9,9 @@
  * behaviour is sales/vm/*.ts; every change is saved first (sales/actions.ts).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { fetchCrmData } from "@/app/(member)/member/crm-actions";
+import { crmChatsOf, syncCrm } from "@/app/(member)/member/crm-actions";
 import { canFromRole, type CrmData, type CrmPerson } from "@/lib/member/crm-data";
+import { nextStore, type CrmStore } from "@/lib/member/crm-sync";
 import { crmDemoData } from "@/lib/member/crm-demo-data";
 import H from "./crm.module.css";
 import { KEYFRAMES } from "./keyframes";
@@ -158,46 +159,44 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     void loadSnapshot(snapKey).then(d => { if (current && d) setData(prev => prev ?? d); });
     return () => { current = false; };
   }, [live, snapKey]);
-  // Live: read once on opening, under the member's own session.
+  // Live: everything is read once on opening, under the member's own session; then, every 5 s while on screen and at once on
+  // coming back, only what changed since (user 2026-10-09: 我發送 receive 但是 crm inbox 收不到 — the screen had read once; 2026-12-25:
+  // it read every chat again each time, 63% of the database's work — lib/member/crm-sync.ts). Never two looks at a time, and
+  // one begun before a change of our own is dropped, so it cannot put back what that change just replaced: nothing it
+  // brought is kept, and the next look asks for it again.
   // `readFresh`: the network's answer has landed — the kept copy above may be older than a chat a tapped notice opens.
   const readFresh = useRef(!live);
   useEffect(() => {
     if (!live) return;
-    let current = true;
-    void fetchCrmData({ journey: desk }).then(r => { if (current) { if (r.ok) { readFresh.current = true; setData(r.data); saveSnapshot(snapKey, r.data); } else setProblem(r.error); } });
-    return () => { current = false; };
-  }, [live, desk]);
-  // Live: new messages arrive without a reload (user 2026-10-09: 我發送 receive 但是 crm inbox 收不到 —
-  // it was saved; the screen had read once). Read again every 5 s while on screen and at once on coming
-  // back; never two reads at a time, and a read begun before one of our own changes is dropped, so it
-  // cannot put back what that change just replaced.
-  useEffect(() => {
-    if (!live) return;
-    // A read that brings back exactly what the last one did changes nothing on screen (user 2026-10-13: "整個畫面要順化
-    // 一點" — every 5 s the whole CRM was drawn again for nothing).
-    let busy = false, stopped = false, lastRead = "";
+    let busy = false, stopped = false, held: CrmStore | null = null;
     const pull = async () => {
-      if (busy || stopped || document.visibilityState !== "visible") return;
+      if (busy || stopped || (held && document.visibilityState !== "visible")) return;
       busy = true;
       const started = Date.now();
       try {
         // The desktop also reads every customer's journey (Chat progress, CRM Desktop rev 1).
-        const r = await fetchCrmData({ journey: desk });
-        if (!stopped && r.ok && started >= (refs.localAt ?? 0)) {
-          readFresh.current = true;
-          const sig = JSON.stringify(r.data);
-          if (sig === lastRead) return;
-          lastRead = sig;
-          setData(prev => keepSending(prev, r.data));
-          saveSnapshot(desk ? "desk" : "phone", r.data);
-        }
-      } finally { busy = false; }
+        const r = await nextStore(held, { sync: syncCrm, chats: crmChatsOf }, { journey: desk, now: started });
+        if (stopped) return;
+        if (!r.ok) { if (!held) setProblem(r.error); return; }
+        if (held && started < (refs.localAt ?? 0)) return;
+        // A look that finds nothing new draws nothing (user 2026-10-13: "整個畫面要順化一點").
+        const same = held?.data === r.store.data;
+        held = r.store;
+        if (same) return;
+        readFresh.current = true;
+        setProblem("");
+        setData(prev => keepSending(prev, r.store.data));
+        saveSnapshot(desk ? "desk" : "phone", r.store.data);
+      } catch { /* the line dropped: the next look asks again */ } finally { busy = false; }
     };
+    // The app is drawn as a phone until its width is measured, just after (RevenueApp › useDesk): the first look waits for
+    // that, or a computer read everything twice.
+    const first = setTimeout(() => void pull(), 0);
     const t = setInterval(() => void pull(), 5_000);
     const back = () => void pull();
     document.addEventListener("visibilitychange", back);
     window.addEventListener("focus", back);
-    return () => { stopped = true; clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
+    return () => { stopped = true; clearTimeout(first); clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
   }, [live, refs, desk]);
   // Demo only: whose eyes, after the first paint (the server cannot read the address's ?crmAs).
   // Every chat's newest photos are fetched onto the phone ahead of being opened (shared/media-cache.ts › warmPhotos).

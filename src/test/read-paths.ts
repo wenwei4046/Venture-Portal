@@ -176,6 +176,11 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
   comm_set_first_paid_month: ['comm_cutovers', 'comm_runs', 'users'],
   commission_order_period_locked: ['comm_order_releases', 'comm_runs'],
   commit_sales_import_batch: ['comm_order_releases', 'comm_runs', 'sales_import_batches', 'sales_orders'],
+  // A CRM screen's look (mig 20261225050500): the rows written since the last one, and whom one sees — under each table's own row policy.
+  crm_contacts_since: ['crm_contacts'],
+  crm_messages_since: ['crm_messages'],
+  crm_events_since: ['crm_events'],
+  crm_contacts_seen: ['crm_contacts'],
   // Today's CRM chat button (mig 20261014120000): one's own chats' unread, under crm_contacts' own row policy.
   crm_my_unread: ['crm_contact_prefs', 'crm_contacts'],
   dashboard_summary: [
@@ -245,6 +250,8 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
  * own action (PR3b). A new rpc must be put here or in INVOKER_READS.
  */
 export const DEFINER_RPCS: ReadonlySet<string> = new Set([
+  // Has anything the CRM shows changed (mig 20261225050500): counts and stamps, for whoever holds CRM · View.
+  'crm_pulse',
   // AI Connector (mig 20261224200000): one's own answer, and the Principal's page — Settings · View / Manage.
   'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect',
   // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
