@@ -191,8 +191,8 @@ export default function UpdatePrompt({
       // The same page under another address: a screen of the Revenue app, or a tab kept in the address (?tab=). Behind a
       // tab a page may still hold what was edited, so there nothing may have been, nor a Save be waiting.
       const { href: from, pathname: page } = window.location
-      const free = () => mayReloadOn(page) || (!edited.current.everOnThisPage() && !saveWaits())
-      if (!free()) return
+      const free = () => mayReloadOn(page) || !edited.current.everOnThisPage()
+      if (!free() || (!mayReloadOn(page) && saveWaits())) return // asked before the click lands: the tab being left
       let moved = false
       const look = () => {
         if (moved || window.location.href === from || window.location.pathname !== page) return
