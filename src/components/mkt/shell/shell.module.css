@@ -7,12 +7,11 @@
   height: 100vh;
   display: flex;
   background: rgb(var(--mk-app));
-  font-size: var(--mk-base, 13px);
-  color: rgb(var(--mk-ink));
   overflow: hidden;
-  line-height: normal;
 }
-.root :where(button) { font: inherit; color: inherit; }
+/* What a page stands on, on this shell and inside another view's (MktPage.tsx). */
+.ground { font-size: var(--mk-base, 13px); color: rgb(var(--mk-ink)); line-height: normal; }
+.ground :where(button) { font: inherit; color: inherit; }
 
 /* ── Sidebar ── */
 .side {
