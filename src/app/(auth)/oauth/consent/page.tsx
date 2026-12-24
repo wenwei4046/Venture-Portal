@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAccountUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { consentPath, isAuthorizationId, isTrustedReturn, mayConnectAgent } from "@/lib/mcp/consent";
+import { consentPath, isAuthorizationId, isTrustedReturn } from "@/lib/mcp/consent";
+import { mineFrom } from "@/lib/mcp/scope";
 import MemberLoginScreen from "@/components/member/MemberLoginScreen";
 import AgentConsentForm, { type ConsentState } from "@/components/member/AgentConsentForm";
 
@@ -11,9 +13,17 @@ function Stopped({ title, intro }: { title: string; intro: string }) {
   return <MemberLoginScreen panel={{ title, intro, body: null }} />;
 }
 
+/** Allowed on Principal's view › AI Connector (Ultimate full access without asking); an answer that did not come is no. */
+async function mayConnect(): Promise<boolean> {
+  if (!(await getAccountUser())) return false;
+  const supabase = (await createClient()) as unknown as SupabaseClient;
+  const { data } = await supabase.rpc("ai_connector_mine");
+  return mineFrom(data).allowed;
+}
+
 /**
  * The AI connector's approval (2026-12-24): Supabase Auth's OAuth server sends the person here with the request's id, and
- * nothing is given until they press Allow — under their own session. Who may, and where the key may go: lib/mcp/consent.ts.
+ * nothing is given until they press Allow — under their own session. Where the key may go: lib/mcp/consent.ts.
  */
 export default async function AgentConsentPage({
   searchParams,
@@ -26,8 +36,8 @@ export default async function AgentConsentPage({
 
   const user = await getAccountUser();
   if (!user) redirect(`/login?next=${encodeURIComponent(consentPath(id))}`);
-  if (!mayConnectAgent(user))
-    return <Stopped title="This account cannot connect an AI agent." intro="Only an account with Ultimate full access can." />;
+  if (!(await mayConnect()))
+    return <Stopped title="This account cannot connect an AI agent yet." intro="Ask the Principal to allow it on AI Connector." />;
 
   const supabase = await createClient();
   const { data: asked, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
@@ -43,7 +53,7 @@ export default async function AgentConsentPage({
   async function decide(form: FormData): Promise<ConsentState | void> {
     "use server";
     // Everything asked again: an action is reachable without its page.
-    if (!isAuthorizationId(id) || !mayConnectAgent(await getAccountUser())) redirect("/login");
+    if (!isAuthorizationId(id) || !(await mayConnect())) redirect("/login");
     const session = await createClient();
     const { data: request } = await session.auth.oauth.getAuthorizationDetails(id);
     const to = request && ("redirect_url" in request ? request.redirect_url : request.redirect_uri);

@@ -31,6 +31,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   // STABLE in the database (2026-10-11):
   // People's invite links not used yet (mig 20261016170000): STABLE, reading only.
   'account_invite_states',
+  // Whether one's own account may connect an AI agent (mig 20261224170000): STABLE.
+  'ai_connector_mine',
   // Sub-departments per person (mig 20261016180000): STABLE — the caller's reach, a person's window.
   'my_sub_department_reach', 'person_sub_department_reach',
   // Fixed assets (mig 20261124100000): STABLE — the classes, the register, the lines, what was posted.

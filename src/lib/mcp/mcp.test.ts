@@ -22,17 +22,21 @@ import { readsOnly } from './caller'
 import { encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { consentPath, consentReturn, isTrustedReturn } from './consent'
 import { hidePrivate, isHiddenField } from './hide'
+import { ownPages } from './scope'
 import { forgetCatalogue } from './tools'
 
 const CATALOGUE: Catalogue = {
   tables: [
     { name: 'loans', about: 'Money lent', columns: [{ name: 'id', type: 'uuid' }, { name: 'principal', type: 'numeric(15,2)' }, { name: 'status', type: 'loan_status' }] },
     { name: 'bank_accounts', about: null, columns: [{ name: 'name', type: 'text' }, { name: 'account_number', type: 'text' }] },
+    { name: 'payment_vouchers', about: null, columns: [{ name: 'id', type: 'uuid' }, { name: 'payee', type: 'text' }] },
+    { name: 'journal_entries', about: null, columns: [{ name: 'id', type: 'uuid' }] },
     { name: 'push_subscriptions', about: null, columns: [{ name: 'endpoint', type: 'text' }] },
   ],
   functions: [
     { name: 'dashboard_summary', about: null, returns_rows: false, args: [] },
     { name: 'gl_net_by_account', about: null, returns_rows: true, args: [{ name: 'p_before', type: 'date', required: true }, { name: 'p_codes', type: 'text[]', required: false }] },
+    { name: 'audit_changes', about: null, returns_rows: true, args: [] },
     { name: 'view_as_person', about: null, returns_rows: false, args: [{ name: 'p_user', type: 'uuid', required: true }] },
     { name: 'staff_private_fields', about: null, returns_rows: true, args: [] },
   ],
@@ -59,6 +63,9 @@ beforeEach(() => {
   answers = {
     users: { body: [{ id: 'u1', name: 'WEI', role: 'principal', is_active: true }] },
     'rpc/current_permissions': { body: ['dashboard', 'view_switch'] },
+    'rpc/current_actions': { body: {} },
+    'rpc/current_tabs': { body: null },
+    'rpc/ai_connector_mine': { body: { allowed: true, connected: true, off: [], whole: [] } },
     'rpc/ai_connector_catalogue': { body: CATALOGUE },
     'rpc/log_data_access': { body: null },
   }
@@ -88,10 +95,17 @@ describe('who gets in', () => {
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(401)
   })
 
-  it('refuses an account without Ultimate full access, and a closed one, on its next call', async () => {
-    answers['rpc/current_permissions'] = { body: ['dashboard', 'treasury'] }
-    expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(403)
-    answers['rpc/current_permissions'] = { body: ['view_switch'] }
+  it('refuses a blocked account, one the answer did not come for, and a closed one, on its next call', async () => {
+    const ping = async () => (await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status
+    answers['rpc/ai_connector_mine'] = { body: { allowed: false, connected: false } }
+    expect(await ping()).toBe(403)
+    answers['rpc/ai_connector_mine'] = { status: 500, body: { message: 'down' } }
+    expect(await ping()).toBe(403)
+    // Disconnected: sign in again.
+    answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: false } }
+    expect(await ping()).toBe(401)
+    answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true } }
+    expect(await ping()).toBe(200)
     answers.users = { body: [{ id: 'u1', name: 'WEI', role: 'principal', is_active: false }] }
     expect((await post({ jsonrpc: '2.0', id: 1, method: 'ping' })).status).toBe(403)
   })
@@ -184,6 +198,58 @@ describe('running a report', () => {
     expect((await call('run_report', { name: 'dashboard_summary' })).value).toMatchObject({ complete: false, parts: { total: 'number', lines: 'a list of 3000' } })
     expect((await call('run_report', { name: 'dashboard_summary', part: 'total' })).value).toMatchObject({ result: 7 })
     expect((await call('run_report', { name: 'dashboard_summary', part: 'lines', limit: 2, offset: 10 })).value).toMatchObject({ total_rows: 3000, next_offset: 12, rows: [{ i: 10 }, { i: 11 }] })
+  })
+})
+
+describe('one person’s pages', () => {
+  // Finance's kind of account: the treasury and its reports, no payroll by person.
+  const finance = (off: string[] = [], keys: string[] = []) => {
+    answers['rpc/current_permissions'] = { body: ['treasury', 'reports', ...keys] }
+    answers['rpc/current_actions'] = { body: { 'treasury.view': 'all', 'reports.view': 'all' } }
+    answers['rpc/current_tabs'] = { body: { ticks: ['fin.payments.view', 'fin.fund_out.view', 'fin.reports.view', 'fin.audit_log.view'], boxes: [], cells: false } }
+    answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true, off, whole: [] } }
+    answers.loans = { body: [], range: '*/0' }
+    answers.payment_vouchers = { body: [], range: '*/0' }
+  }
+
+  it('reads what the pages they open read, and nothing else', async () => {
+    finance()
+    expect((await call('read_table', { table: 'loans' })).failed).toBe(false)
+    expect((await call('run_report', { name: 'gl_net_by_account', args: { p_before: '2026-12-01' } })).text).not.toMatch(/There is no report/)
+    expect((await call('run_report', { name: 'dashboard_summary' })).text).toMatch(/There is no report/)
+    expect((await call('whoami')).value.pages).toEqual(['Payments', 'Fund OUT', 'Reports', 'Audit Log'])
+  })
+
+  it('loses a page taken off, on every tool — and the history of all pages with it', async () => {
+    finance()
+    expect((await call('describe_data', { name: 'audit_changes' })).failed).toBe(false)
+    finance(['fin.payments', 'fin.fund_out', 'fin.reports'])
+    for (const [tool, args] of [['read_table', { table: 'loans' }], ['describe_data', { name: 'loans' }], ['run_report', { name: 'audit_changes' }]] as const)
+      expect((await call(tool, args)).text).toMatch(/There is no/)
+    expect((await call('find_data', { query: 'loan' })).value.found).toBe(0)
+    expect(sent.some(s => s.url.pathname.endsWith('/loans'))).toBe(false)
+  })
+
+  it('takes a page off Ultimate full access too', async () => {
+    answers['rpc/current_tabs'] = { body: { ticks: ['fin.fund_out.view', 'fin.fund_in.view'], boxes: [], cells: false } }
+    answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true, off: ['fin.fund_out'], whole: [] } }
+    expect((await call('read_table', { table: 'loans' })).text).toMatch(/There is no table/)
+  })
+
+  it('never says who a salary voucher pays to somebody who sees payroll by department', async () => {
+    finance()
+    expect((await call('read_table', { table: 'payment_vouchers' })).value.left_out).toMatch(/Payroll vouchers/)
+    expect(sent.at(-1)!.url.searchParams.get('or')).toBe('(reference_type.is.null,reference_type.not.in.(payroll_disbursement,payroll_statutory,payroll_payment_request))')
+    expect((await call('read_table', { table: 'journal_entries' })).text).toMatch(/There is no table/)
+    finance([], ['payroll_payouts'])
+    await call('read_table', { table: 'payment_vouchers' })
+    expect(sent.at(-1)!.url.searchParams.get('or')).toBeNull()
+  })
+
+  it('leaves out a Revenue page of somebody who reaches only some sub-departments: the page narrows it, the tables do not', () => {
+    const holder = { permissions: ['revenue'], actions: { 'revenue.view': 'all' }, tabs: { ticks: ['hr.comm_cal.view', 'hr.rules.view'], boxes: [], cells: false } }
+    expect(ownPages(holder, ['comm_cal'])).toEqual(['hr.comm_cal'])
+    expect(ownPages(holder, [])).toEqual([])
   })
 })
 

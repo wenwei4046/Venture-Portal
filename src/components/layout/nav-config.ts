@@ -516,6 +516,7 @@ function navEntries(data: NavData): NavEntry[] {
         { href: '/settings?tab=companies', label: 'Companies', tab: 'companies', permissionTabs: ['pri.settings'], visible: canAccessSettings },
         { href: '/settings?tab=banks', label: 'Bank Accounts', tab: 'banks', permissionTabs: ['pri.settings'], visible: canAccessSettings },
         { href: '/settings?tab=periods', label: 'Periods', tab: 'periods', permissionTabs: ['pri.settings'], visible: canAccessSettings },
+        { href: '/ai-connector', label: 'AI Connector', visible: (v) => !v.viewingAs && canAccessSettings(v) },
         { href: '/settings?tab=simulator', label: 'Simulator', tab: 'simulator', permissionTabs: ['pri.settings'], visible: canAccessSettings },
       ],
     },

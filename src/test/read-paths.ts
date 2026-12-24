@@ -245,6 +245,8 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
  * own action (PR3b). A new rpc must be put here or in INVOKER_READS.
  */
 export const DEFINER_RPCS: ReadonlySet<string> = new Set([
+  // AI Connector (mig 20261224170000): one's own answer, and the Principal's page — Settings · View / Manage.
+  'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect',
   // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
   'conts_sku_for_quote', 'conts_sku_version',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.

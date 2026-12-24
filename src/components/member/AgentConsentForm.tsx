@@ -31,7 +31,8 @@ export default function AgentConsentForm({
       <div className={s.helpPanel}>
         <strong>{app}</strong> · {sendsTo}
         <br />
-        It can read what your account can read, salaries, customers and chats included, and sends it to the AI provider. NRICs
+        It can read the pages you open that the Principal allows it, salaries, customers and chats among them where you see them, and
+        sends them to the AI provider. NRICs
         and full bank account numbers stay hidden.
       </div>
       <button className={s.submit} type="submit" name="decision" value="allow" disabled={pending}>
