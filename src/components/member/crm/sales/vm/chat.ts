@@ -40,7 +40,8 @@ import { avatarTint } from "../../shared/palette";
 import { isFbBlocked } from "../../shared/fb-blocked";
 import { LABEL_ICON, labelSheetVM, labelSub, type ChatLabelSheet } from "../../shared/label-sheet";
 import { untoldText, untoldVisits } from "../../shared/visit-untold";
-import { askWon, WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
+import { WON_ICON, wonVisitOf } from "../../shared/won-later";
 import { ALL_GROUPS, groupChoices, inGroup, keptGroup } from "../../shared/template-groups";
 
 const RUST = "var(--crm-rust)", INK = "var(--crm-ink)", SUB = "rgb(128 107 96)", BD = "var(--crm-rule)";
@@ -164,7 +165,7 @@ export function chatVM(ctx: SalesCtx) {
   const pinned = prefs?.pinnedMessageId ? c.messages.find(m => m.id === prefs.pinnedMessageId) : undefined;
   const booked = data.visits.filter(v => v.customerId === c.id && v.state === "booked").sort((a, b) => a.start.localeCompare(b.start));
   const nextVisit: CrmVisit | undefined = booked[0];
-  const wonVisit = wonVisitOf(c, data, now);
+  const wonVisit = wonVisitOf(c, data, now), pastVisit = visitToMark(c, data, now);
   const rooms = data.rooms.filter(r => r.active);
   const roomOf = (id: string) => data.rooms.find(r => r.id === id);
 
@@ -286,6 +287,12 @@ export function chatVM(ctx: SalesCtx) {
     else set(u => ({ ...u, hm: null, cform: { customerId: c.id, edit: false } }));
   };
   const firstOpenDay = (ri: number, from: number) => { for (let k = 0; k < 60; k++) { const d = from + k * DAY; if (!roomClosed(rooms[ri], d)) return d; } return from; };
+  // Appointment on a visit that has been marks its result, again if need be (2026-12-24); else the visit booked, or Book visit.
+  const appointment = () => {
+    if (!pastVisit) { setHm({ menu: false, appt: true }); return; }
+    patch({ hm: null });
+    askVisitResult(pastVisit, c, data, act, nextVisit ? { label: "Change or cancel", run: () => patch({ hm: { appt: true } }) } : { label: "Book another appointment", run: goBook });
+  };
   const hmVM = {
     // The ⋮ button has no ring of its own (the composer handoff's header): a tint only while its menu is open.
     open: !!hm.menu, btnBg: hm.menu ? "var(--crm-field)" : "transparent", toggle: () => setHm({ menu: !hm.menu }), close: () => patch({ hm: null }), toast: hm.toast ?? "",
@@ -295,9 +302,9 @@ export function chatVM(ctx: SalesCtx) {
       // Move only when there is somebody to hand over to (rev 1010 §1.5): no upline → no Move. Never by title.
       ...(superior ? [["Move", "M17 3l4 4-4 4M3 7h18M7 21l-4-4 4-4M21 17H3", () => setHm({ menu: false, move: true, sel: null }), `Hand over to ${firstName(superior.name)}`, "var(--crm-tint-cold)", "var(--crm-ink-soft)"]] : []),
       ["Customer info", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0", () => setHm({ menu: false, info: true }), "", "var(--crm-tint-follow)", "var(--crm-brown)"],
-      ["Appointment", "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", () => setHm({ menu: false, appt: true }), "", "var(--crm-tint-new)", "var(--crm-ink-soft)"],
+      ["Appointment", "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", appointment, "", "var(--crm-tint-new)", "var(--crm-ink-soft)"],
       // The customer bought after the visit (2026-12-23): the Calendar no longer lists a visit marked Follow up.
-      ...(wonVisit ? [["Mark as Won", WON_ICON, () => { patch({ hm: null }); askWon({ visitId: wonVisit.id, name: c.name, act }); }, "", "var(--crm-tint-follow)", "var(--crm-brown)"]] : []),
+      ...(wonVisit ? [["Mark as Won", WON_ICON, () => { patch({ hm: null }); markWon(wonVisit, c, data, act); }, "", "var(--crm-tint-follow)", "var(--crm-brown)"]] : []),
       // Label (notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ["Label", LABEL_ICON, () => setHm({ menu: false, label: "labels", lform: null }), labelSub(data, c.id), "var(--crm-tint-appt)", "var(--crm-text-appt)"],
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30 — a reply typed is kept, not sent).

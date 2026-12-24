@@ -22,10 +22,8 @@ describe("which visit a Won goes on", () => {
     expect(wonVisitOf(c, data(v("old", { state: "booked", outcome: null, start: "2026-11-20T02:00:00Z" })), now)?.id).toBe("old");
     expect(wonVisitOf(c, data(v("next", { state: "booked", outcome: null, start: "2026-12-24T02:00:00Z" })), now)).toBeUndefined();
   });
-  it("not before the key is back, where the showroom hands one over", () => {
-    const key = { state: "booked" as const, outcome: null, showroomId: "key" };
-    expect(wonVisitOf(c, data(v("k", key)), now)).toBeUndefined();
-    expect(wonVisitOf(c, data(v("k", { ...key, keyBack: { path: "x", at: "", by: null } })), now)?.id).toBe("k");
+  it("one whose key is still to be photographed too: the photo is asked first (visit-result.test.tsx)", () => {
+    expect(wonVisitOf(c, data(v("k", { state: "booked", outcome: null, showroomId: "key" })), now)?.id).toBe("k");
   });
   it("none for a customer already Won, a No show, a Lost visit or somebody else's", () => {
     expect(wonVisitOf({ ...c, status: "won" }, data(v("a", {})), now)).toBeUndefined();

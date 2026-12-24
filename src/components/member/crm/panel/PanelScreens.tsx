@@ -15,6 +15,7 @@ import { useReadWhenSeen } from "../shared/seen";
 import { useCloseOnOutside } from "../sales/outside";
 import { DOC_ACCEPT, PICKER_AT } from "../shared/attach-sheet";
 import { InAppCamera } from "../shared/in-app-camera";
+import { KeyPhotoHost } from "../shared/key-photo";
 import { Phone4aApplySheet } from "../shared/phone4a";
 
 export default function PanelScreens({ ctx }: { ctx: PanelCtx }) {
@@ -54,5 +55,7 @@ export default function PanelScreens({ ctx }: { ctx: PanelCtx }) {
       {/* The camera inside the app, as WhatsApp's (2026-10-17): what it takes goes into the camera input above. */}
       <InAppCamera inputId="crm-panel-camera" galleryId="crm-panel-photo" warn={ctx.act.toast} />
     </>)}
+    {/* The photo of the key returned, asked before a visit is marked from the chat's ⋮ (2026-12-24). */}
+    <KeyPhotoHost warn={ctx.act.toast} />
   </>);
 }

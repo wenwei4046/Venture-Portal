@@ -6,7 +6,8 @@
  * Customer info, Appointment. The database lets the Principal and the
  * Director answer anyone (crm_can_reply).
  */
-import { askWon, WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
+import { WON_ICON, wonVisitOf } from "../../shared/won-later";
 import { autoWord } from "../../shared/auto-word";
 import { DEFAULT_APPT_TYPES } from "@/lib/member/crm-data";
 import type { ChangeEvent } from "react";
@@ -163,8 +164,14 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
   // Change (the booking sheet on its showroom, day and time; Book moves it — crm_move_appointment) and Cancel visit
   // (asked again; crm_set_appointment_state), as Mine's chat. No visit booked: Book visit, as before.
   const nextVisit = c ? data.visits.filter(v => v.customerId === c.id && v.state === "booked").sort((a, b) => a.start.localeCompare(b.start))[0] : undefined;
-  const wonVisit = wonVisitOf(c, data, now);
+  const wonVisit = wonVisitOf(c, data, now), pastVisit = visitToMark(c, data, now);
+  // A visit that has been: its result, marked again if need be (2026-12-24); what follows is the last choice there.
   const appointment = () => {
+    if (!c || !pastVisit) { bookedVisit(); return; }
+    patch({ pMenu: false });
+    askVisitResult(pastVisit, c, data, act, { label: nextVisit ? "Change or cancel" : "Book another appointment", run: bookedVisit });
+  };
+  const bookedVisit = () => {
     if (!c || !nextVisit) { openBook(); return; }
     patch({ pMenu: false });
     const v = nextVisit, d = new Date(v.start), rm = data.rooms.find(r => r.id === v.showroomId);
@@ -332,7 +339,7 @@ function lxVM(ctx: PanelCtx, c: CrmCustomer | undefined, on: boolean) {
       { label: "Customer info", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0", bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => patch({ pMenu: false, pInfo: true }) },
       { label: "Appointment", icon: "M5 5h14v16H5V5Zm3-3v6m8-6v6M5 11h14", bg: "var(--crm-tint-new)", fg: "var(--crm-ink-soft)", go: appointment },
       // The customer bought after the visit (2026-12-23), as Mine's chat.
-      ...(c && wonVisit ? [{ label: "Mark as Won", icon: WON_ICON, bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => { patch({ pMenu: false }); askWon({ visitId: wonVisit.id, name: c.name, act }); } }] : []),
+      ...(c && wonVisit ? [{ label: "Mark as Won", icon: WON_ICON, bg: "var(--crm-tint-follow)", fg: "var(--crm-brown)", go: () => { patch({ pMenu: false }); markWon(wonVisit, c, data, act); } }] : []),
       // Label (v4 notes/15, frame 11a): the chat’s labels, or "Add a label"; the Label sheet over the chat.
       ...(c ? [{ label: "Label", icon: LABEL_ICON, sub: labelSub(data, c.id), bg: "var(--crm-tint-appt)", fg: "var(--crm-text-appt)", go: () => patch({ pMenu: false, pLabel: { view: "labels", form: null } }) }] : []),
       // A WhatsApp chat past its 24 hours: the template is here, since the bar stays a bar (2026-10-30).

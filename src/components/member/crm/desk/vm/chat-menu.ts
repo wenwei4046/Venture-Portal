@@ -5,7 +5,8 @@
  * Each a 34px tile in its tint, the name 600 14px, a second line 12px muted where it has one.
  */
 import type { DeskCtx } from "./ctx";
-import { askWon, WON_ICON, wonVisitOf } from "../../shared/won-later";
+import { askVisitResult, markWon, visitToMark } from "../../shared/visit-result";
+import { WON_ICON, wonVisitOf } from "../../shared/won-later";
 import { LABEL_ICON, labelSub } from "../../shared/label-sheet";
 
 export interface DeskMenuItem {
@@ -31,15 +32,21 @@ export function deskChatMenu(ctx: DeskCtx, c: DeskCtx["data"]["customers"][numbe
   if (!c) return [];
   const it = (label: string, d: string, bg: string, fg: string, run: () => void, sub = "", extra: Partial<DeskMenuItem> = {}): DeskMenuItem =>
     ({ label, sub: sub || null, d, bg, fg, run, sep: false, danger: false, c: fg, ...extra });
-  const wonVisit = wonVisitOf(c, data, ctx.now);
+  const wonVisit = wonVisitOf(c, data, ctx.now), pastVisit = visitToMark(c, data, ctx.now);
+  const book = () => patch({ menu: false, kind: "book", book: null });
   return [
     ...(o.assign ? [it("Assign to", ICON.assign, "var(--crm-tint-lost)", "var(--crm-ink-soft)", () => patch({ menu: false, kind: "assign" }), o.assignSub)] : []),
     it("Share", ICON.share, "var(--crm-tint-attention)", "var(--crm-rust)", () => patch({ menu: false, kind: "share" }), "Invite a teammate"),
     ...(o.move ? [it("Move", ICON.assign, "var(--crm-tint-cold)", "var(--crm-ink-soft)", () => patch({ menu: false, kind: "move" }), o.moveSub)] : []),
     it("Customer info", ICON.info, "var(--crm-tint-follow)", "var(--crm-brown)", () => patch({ menu: false, kind: "info", infoId: c.id, visit: null, infoFromChat: true, infoAudit: false })),
-    it("Appointment", ICON.appt, "var(--crm-cream)", "var(--crm-ink-soft)", () => patch({ menu: false, kind: "book", book: null })),
+    it("Appointment", ICON.appt, "var(--crm-cream)", "var(--crm-ink-soft)", () => {
+      // A visit that has been: its result, marked again if need be (2026-12-24), as the phone's.
+      if (!pastVisit) { book(); return; }
+      patch({ menu: false });
+      askVisitResult(pastVisit, c, data, act, { label: "Book another appointment", run: book });
+    }),
     // The customer bought after the visit (2026-12-23), as the phone's.
-    ...(wonVisit ? [it("Mark as Won", WON_ICON, "var(--crm-tint-follow)", "var(--crm-brown)", () => { patch({ menu: false }); askWon({ visitId: wonVisit.id, name: c.name, act }); })] : []),
+    ...(wonVisit ? [it("Mark as Won", WON_ICON, "var(--crm-tint-follow)", "var(--crm-brown)", () => { patch({ menu: false }); markWon(wonVisit, c, data, act); })] : []),
     it("Label", LABEL_ICON, "var(--crm-tint-appt)", "var(--crm-text-appt)", () => patch({ menu: false, labPop: { view: "labels", form: null } }), labelSub(data, c.id)),
     // Kept on the desktop past the phone's list (the owner, 2026-11-10, asked whether they should stay reachable: "要"):
     // Mark as unread · Mute · Pin, as before v4 — the Inbox list shows each.
