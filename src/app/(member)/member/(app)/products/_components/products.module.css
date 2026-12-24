@@ -205,6 +205,7 @@
 .searchInput::-webkit-search-cancel-button { display: none; }
 .searchInput::placeholder, .pickerAmountInput::placeholder { color: var(--rv-placeholder); }
 .select {
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -217,6 +218,8 @@
 }
 .selectLabel { font-size: 12.5px; color: var(--rv-sub); }
 .selectControl {
+  min-width: 0;
+  max-width: 360px;
   height: 36px;
   border: 0;
   outline: 0;
@@ -1314,6 +1317,7 @@
 .confirmTitle { margin: 0; font-size: 18px; }
 .bulkInput { height: 38px; width: 180px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--rv-line-strong); background: var(--rv-white); color: var(--rv-ink); font: inherit; }
 .skuPhoto { display: block; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--rv-sand); }
+.ownRow { display: flex; gap: 12px; margin-top: 4px; }
 .photoPick { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; }
 .photoPick[data-disabled] { opacity: 0.55; cursor: default; }
 .photoPick:focus-within { outline: 2px solid var(--rv-accent); outline-offset: 2px; border-radius: 8px; }

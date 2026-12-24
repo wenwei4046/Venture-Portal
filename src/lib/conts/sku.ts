@@ -17,6 +17,8 @@ export interface ContsOverview {
   sync: { startedAt: string | null; finishedAt: string | null; total: number | null; /** No sync finished in 3 hours, though one runs every hour. */ late?: boolean } | null;
 }
 export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null; /** An address uploadSkuPhoto answered; null = the ERP's again. */ photo?: string | null };
+/** An item IR adds itself (conts_sku_own_save). A blank code on a new one is the next IR number; price and on are a new one's alone. */
+export interface ContsOwnItem { code: string; name: string; description: string; category: string; uom: string; price?: number | null; on?: boolean }
 /** A SKU a quote may pick (conts_sku_for_quote). */
 export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; /** Null: IR's own item that still needs one. */ price: number | null; photo: string | null; /** The ERP has no SKU for it yet. */ own?: boolean }
 
