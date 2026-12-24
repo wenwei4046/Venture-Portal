@@ -1,6 +1,7 @@
 /* eslint-disable */
 // @ts-nocheck — ported from the prototype; kept as it is so the documents and prices come out the same.
 import { irqStorage } from "../storage";
+import { per } from "./units";
 // Shared by IR Quote and Quote Settings: the saved configuration and the quotation document.
 export const STORE = "irq.config.v1";
 export const PREVIEW = "irq.preview.v1";
@@ -415,7 +416,7 @@ export function renderDoc(config, q, { excel = false, title = "Quotation" } = {}
       q.cats.forEach(cat => {
         out += `<tr><td colspan="${n}" style="padding:6px;font-weight:bold;letter-spacing:.05em;font-size:${b.size}px;border:1px solid #ccc;background:#F6F5F1">${esc(cat.name)}</td></tr>`;
         cat.rows.forEach(r => {
-          out += `<tr>${cols.map(c => { if (c.key === "photo") return `<td style="padding:4px 6px;border:1px solid #ccc;width:${ps + 8}px;text-align:center;vertical-align:middle">${r.photo ? `<img src="${esc(r.photo)}" alt="" style="display:block;width:${ps}px;height:${ps}px;object-fit:contain;margin:0 auto">` : ""}</td>`; if (c.key === "code") return `<td style="padding:4px 6px;border:1px solid #ccc;font-size:${cs}px">${esc(r.code)}</td>`; const v = c.key === "price" ? money(r.unit) : c.key === "sum" ? money(r.sum) : r[c.key]; return `<td style="padding:4px 6px;border:1px solid #ccc;font-size:${b.size}px;${c.num ? "text-align:right" : ""}">${esc(v)}</td>`; }).join("")}</tr>`;
+          out += `<tr>${cols.map(c => { if (c.key === "photo") return `<td style="padding:4px 6px;border:1px solid #ccc;width:${ps + 8}px;text-align:center;vertical-align:middle">${r.photo ? `<img src="${esc(r.photo)}" alt="" style="display:block;width:${ps}px;height:${ps}px;object-fit:contain;margin:0 auto">` : ""}</td>`; if (c.key === "code") return `<td style="padding:4px 6px;border:1px solid #ccc;font-size:${cs}px">${esc(r.code)}</td>`; const v = c.key === "price" ? money(r.unit) + per(r.per) : c.key === "sum" ? money(r.sum) : r[c.key]; return `<td style="padding:4px 6px;border:1px solid #ccc;font-size:${b.size}px;${c.num ? "text-align:right" : ""}">${esc(v)}</td>`; }).join("")}</tr>`;
         });
       });
     } else if (b.type === "totals") {

@@ -104,6 +104,16 @@ describe("the quotation (renderDoc)", () => {
     expect(html).toContain("TOTAL (RM)");
   });
 
+  // The user, 2026-12-24: "需要单位，比方说RM 7 / sqft".
+  it("prints a price with its unit, the sum without", () => {
+    const rows = [{ no: 1, item: "PLASTER CEILING", desc: "", code: "RN-02", photo: "", qty: 800, unit: 7, per: "sqft", sum: 5600 }, { no: 2, item: "BY HAND", desc: "", code: "", photo: "", qty: 1, unit: 45, sum: 45 }];
+    const html = renderDoc(cfg(), q({ cats: [{ name: "WORKS", rows }] }));
+    expect(html).toContain(">7.00 /\u00a0sqft</td>");
+    expect(html).toContain(">5,600.00</td>");
+    expect(html).toContain(">45.00</td>");
+    expect(renderDoc(cfg(), q({ cats: [{ name: "WORKS", rows }], sumOnly: true }))).not.toContain("sqft");
+  });
+
   it("has a PHOTO column after CODE/COLOUR", () => {
     const keys = COLUMNS.map(c => c.key);
     expect(keys.indexOf("photo")).toBe(keys.indexOf("code") + 1);
