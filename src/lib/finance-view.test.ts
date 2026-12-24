@@ -15,6 +15,11 @@ describe('isFinanceView', () => {
     }
   })
 
+  it('holds Finance’s own page in Marketing’s view, the Pool — never Marketing’s own (2026-12-24)', () => {
+    expect(['/marketing/pool', '/marketing', '/marketing/performance'].map(p => isFinanceView(p, 'principal'))).toEqual([true, false, false])
+    expect(isFinanceView('/marketing/pool', 'hr')).toBe(false)
+  })
+
   it('counts a shared route only for those two roles', () => {
     expect(isFinanceView('/dashboard', 'finance')).toBe(true)
     expect(isFinanceView('/dashboard', 'hr')).toBe(false)

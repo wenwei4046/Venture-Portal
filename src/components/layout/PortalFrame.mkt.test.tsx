@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useEffect } from 'react'
 import { render, screen } from '@testing-library/react'
 import type { User } from '@/types'
 
@@ -7,12 +8,18 @@ import type { User } from '@/types'
 // computer. A phone keeps the portal's phone shell (Marketing's app comes later); HR, Finance and a plain member of
 // staff keep theirs.
 
-vi.mock('next/navigation', () => ({ usePathname: () => '/marketing' }))
+const nav = vi.hoisted(() => ({ path: '/marketing', tops: 0 }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.path }))
 vi.mock('./Sidebar', () => ({ default: () => <aside>sidebar</aside> }))
 vi.mock('./TopBar', () => ({ default: () => <div data-testid="topbar" /> }))
 vi.mock('./BottomTabBar', () => ({ default: () => <nav data-testid="tabbar" /> }))
 vi.mock('./MoreSheet', () => ({ default: () => null }))
-vi.mock('@/components/BackToTop', () => ({ default: () => null }))
+vi.mock('@/components/BackToTop', () => ({
+  default: function Top() {
+    useEffect(() => { nav.tops++ }, [])
+    return null
+  },
+}))
 vi.mock('./useViewAsSync', () => ({ useViewAsSync: () => undefined }))
 vi.mock('@/lib/page-view', () => ({ logPageView: () => undefined }))
 vi.mock('@/lib/selection-store', () => ({ dropSelectionsForPath: () => undefined }))
@@ -26,6 +33,11 @@ vi.mock('./FinSidebar', () => ({ default: () => <aside>fin sidebar</aside> }))
 vi.mock('./HrTopBar', () => ({ default: (p: { viewLabel?: string }) => <div data-testid="hr-topbar">{p.viewLabel}</div> }))
 vi.mock('@/components/finv/Toast', () => ({ FinToastHost: () => null }))
 vi.mock('@/components/pwa/PortalPushAsk', () => ({ default: () => null }))
+// next/font, which only Next's compiler can run.
+vi.mock('@/components/mkt/fonts', () => ({
+  nunito: { variable: '' }, plex: { variable: '' }, playfair: { variable: '' }, dmSerif: { variable: '' }, grotesk: { variable: '' },
+  lookFamily: (f: string) => f,
+}))
 vi.mock('@/components/mkt/shell/MktShell', () => ({
   default: (p: { initialCollapsed: boolean; initialLook: { size: string }; navUser: User; children: React.ReactNode }) => (
     <div data-testid="mkt-shell" data-folded={String(p.initialCollapsed)} data-size={p.initialLook.size} data-tabs={(p.navUser.tabs ?? []).join(' ')}>
@@ -39,6 +51,11 @@ import PortalFrame from './PortalFrame'
 const navData = { revenueSubDepts: [] } as unknown as Parameters<typeof PortalFrame>[0]['navData']
 const person = (role: string, tabs?: string[], extra: Partial<User> = {}) =>
   ({ id: 'u', role, name: 'Someone', email: 'x@y', tabs, ...extra }) as unknown as User
+
+beforeEach(() => {
+  nav.path = '/marketing'
+  nav.tops = 0
+})
 
 describe('PortalFrame and Marketing’s view', () => {
   it('draws Marketing’s shell for a template that opens Marketing’s view, with its fold and Appearance', () => {
@@ -73,5 +90,56 @@ describe('PortalFrame and Marketing’s view', () => {
       expect(screen.queryByTestId('mkt-shell')).toBeNull()
       unmount()
     }
+  })
+})
+
+// 2026-12-24 — the user, of Performance opened in the Principal's view: "should not be like this in principal view".
+// Marketing's tokens live on its shell: on another view's sheet every `--mk-*` is empty, and the page came out bare. It
+// was put right page by page before (the Product and Workflow Builders); now the frame does it for all of them.
+describe('Marketing’s own page in another view', () => {
+  const principal = person('principal', undefined, { permissions: ['view_switch'] } as Partial<User>)
+  const views: [string, User, string][] = [
+    ['the Principal’s', principal, 'fin sidebar'],
+    ['Finance’s', person('finance'), 'fin sidebar'],
+    ['HR’s', person('hr'), 'hr sidebar'],
+    ['the portal’s own', person('staff', ['dept.overview.view']), 'sidebar'],
+  ]
+  it.each(views)('%s view keeps its sidebar and draws the page on Marketing’s card, its Appearance as chosen', (_, user, sidebar) => {
+    nav.path = '/marketing/performance'
+    render(<PortalFrame user={user} navData={navData} mktLook={{ size: 'L', font: 'Nunito', density: 'compact' }}><span>page</span></PortalFrame>)
+    expect(screen.getByText(sidebar)).toBeInTheDocument()
+    const card = screen.getByRole('main')
+    expect(card).toContainElement(screen.getByText('page'))
+    expect(card).toHaveAttribute('data-mkt-own')
+    expect(card).not.toHaveClass('sheet')
+    const ground = card.closest<HTMLElement>('.mkt-shell')
+    expect(ground).toHaveAttribute('data-mkt-shell')
+    expect(ground?.style.getPropertyValue('--mk-base')).toBe('14.5px')
+    expect(ground?.style.fontFamily).toContain('Nunito')
+  })
+
+  it('leaves every other page on its view’s sheet', () => {
+    nav.path = '/claims'
+    render(<PortalFrame user={principal} navData={navData}><span>page</span></PortalFrame>)
+    expect(screen.getByRole('main')).toHaveClass('sheet')
+    expect(document.querySelector('.mkt-shell')).toBeNull()
+  })
+
+  it('draws the Pool, Finance’s own page there, on Finance’s sheet in Finance’s view', () => {
+    nav.path = '/marketing/pool'
+    render(<PortalFrame user={principal} navData={navData}><span>page</span></PortalFrame>)
+    const main = screen.getByRole('main')
+    expect(main).toHaveClass('sheet', 'fin-sheet')
+    expect(main.parentElement).toHaveClass('fin-view')
+    expect(main).not.toHaveAttribute('data-mkt-own')
+  })
+
+  it('Back to top listens to the page’s scroller again when the card takes the sheet’s place', () => {
+    const user = person('staff', ['dept.overview.view'])
+    nav.path = '/claims'
+    const { rerender } = render(<PortalFrame user={user} navData={navData}><span>page</span></PortalFrame>)
+    nav.path = '/marketing/projects'
+    rerender(<PortalFrame user={user} navData={navData}><span>page</span></PortalFrame>)
+    expect(nav.tops).toBe(2)
   })
 })

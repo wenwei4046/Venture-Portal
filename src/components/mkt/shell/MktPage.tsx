@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from 'react'
 import { LOOK_SIZES, type Look } from '@/lib/marketing/look'
+import { BuddiesHere } from '../buddy/here'
 import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
 import s from './shell.module.css'
 
@@ -23,12 +24,15 @@ export function MktCard({ children }: { children: ReactNode }) {
 
 /**
  * Marketing's page inside another view's frame. The ground takes no box (`contents`): the card is laid out by the frame,
- * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it.
+ * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The
+ * Working Buddies stay in Marketing's own view.
  */
 export default function MktPage({ look, children }: { look: Look; children: ReactNode }) {
   return (
     <div className={`${MKT_GROUND} contents`} style={groundStyle(look)} data-mkt-shell="">
-      <MktCard>{children}</MktCard>
+      <BuddiesHere.Provider value={false}>
+        <MktCard>{children}</MktCard>
+      </BuddiesHere.Provider>
     </div>
   )
 }
