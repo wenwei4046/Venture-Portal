@@ -5,6 +5,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { css } from './css'
 import { int, pct, rm } from '@/lib/report/engine'
+import Products2990 from './Products2990'
 import { ERP_CATS, ERP_FROM, erpView, type ErpCat, type ErpSales, type Ranked, type Showroom } from '@/lib/report/erp-sales'
 
 const CARD = 'background:var(--color-neutral-100);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0;'
@@ -150,6 +151,8 @@ export default function Sales2990({ data, from, to, rooms }: { data: ErpSales; f
       <Bars money={by === 'amt'} rows={products.map((p) => (cat === 'all' ? p : { ...p, sub: '' }))} empty="Nothing sold in this category in the period." />
       <span style={css(NOTE)}>% = share of all orders in the period. A sofa’s modules count as one sofa, a dining table with its chairs as one set. Free gifts are left out.</span>
     </section>
+
+    <Products2990 shop={data.shop ?? null} orders={data.orders} from={from} to={to} venue={venue} rooms={rooms} />
 
     <section style={css(TWO)}>
       <div style={css(CARD)}><Head title="Sofa layouts" note="% of sofas" /><Bars rows={v.layouts} empty="No sofas sold in this period." /></div>
