@@ -23,7 +23,7 @@ const SHOWS = [{ key: 'posts', label: 'Posts' }, { key: 'ads', label: 'Ads' }] a
 const CHANNELS = [{ key: 'all', label: 'All' }, { key: 'instagram', label: 'Instagram' }, { key: 'facebook', label: 'Facebook' }] as const
 
 type Props = { range: MonthRange; manage: boolean; refused: string[] } & (
-  | { show: 'posts'; posts: PostRow[]; insights: boolean }
+  | { show: 'posts'; posts: PostRow[] }
   | { show: 'ads'; ads: AdRow[] }
 )
 
@@ -50,7 +50,7 @@ export default function Performance(p: Props) {
           <ul>{p.refused.map(r => <li key={r}>{r}</li>)}</ul>
         </div>
       ) : null}
-      {p.show === 'posts' ? <Posts posts={p.posts.filter(x => channel === 'all' || x.channel === channel)} insights={p.insights} /> : <Ads ads={p.ads} />}
+      {p.show === 'posts' ? <Posts posts={p.posts.filter(x => channel === 'all' || x.channel === channel)} /> : <Ads ads={p.ads} />}
     </div>
   )
 }
@@ -60,7 +60,7 @@ const Kpi = ({ label, n, hint }: { label: string; n: string; hint: string }) => 
 )
 const many = (n: number, word: string) => `${countWords(n)} ${word}${n === 1 ? '' : 's'}`
 
-function Posts({ posts, insights }: { posts: PostRow[]; insights: boolean }) {
+function Posts({ posts }: { posts: PostRow[] }) {
   const groups = useMemo(() => {
     const at = new Map<string, PostRow[]>()
     for (const x of posts) at.set(x.page, [...(at.get(x.page) ?? []), x])
@@ -68,11 +68,13 @@ function Posts({ posts, insights }: { posts: PostRow[]; insights: boolean }) {
   }, [posts])
   const linked = posts.filter(x => x.track || x.code).length
   const best = [...posts].sort((a, b) => (engagementOf(b) ?? -1) - (engagementOf(a) ?? -1))[0]
+  const [views, reach] = [sumOf(posts, x => x.views), sumOf(posts, x => x.reach)]
+  const given = !posts.length || views !== null || reach !== null
   return (
     <>
       <div className={w.capgrid}>
         <Kpi label="Posts" n={countWords(posts.length)} hint={`${linked} with a task or content`} />
-        <Kpi label="Views" n={countWords(sumOf(posts, x => x.views))} hint={insights ? `${countWords(sumOf(posts, x => x.reach))} reached, added up by post` : 'Meta did not give views'} />
+        <Kpi label="Views" n={countWords(views)} hint={given ? `${countWords(reach)} reached, added up by post` : 'Meta did not give views'} />
         <Kpi label="Engagement" n={countWords(sumOf(posts, engagementOf))} hint={best && engagementOf(best) ? `Most: ${best.title}` : 'Likes, comments, shares, saves'} />
       </div>
       {posts.length ? (

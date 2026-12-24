@@ -124,11 +124,27 @@ export function postRows(meta: readonly MetaPost[], known: readonly KnownPost[],
   return rows.sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title))
 }
 
-/** Likes, comments, shares and saves; null when none of them is known. */
-export function engagementOf(p: PostFigures): number | null {
-  const l = [p.likes, p.comments, p.shares, p.saves].filter((n): n is number => n !== null)
-  return l.length ? l.reduce((a, b) => a + b, 0) : null
+/** What Meta did not give: whose; which figures ('' — the posts or the ads themselves); why, in its own words. */
+export interface Refusal { who: string; what: string; why: string }
+/** One line a reason, for everybody it holds for — Meta's words, without the links they end with. */
+export function refusalLines(list: readonly Refusal[]): string[] {
+  const each = new Map<string, Refusal>()
+  for (const r of list) {
+    const why = r.why.replace(/\s*Refer to https?:[\s\S]*$/, '').trim()
+    const had = each.get(`${r.who}|${why}`)
+    each.set(`${r.who}|${why}`, { who: r.who, what: [had?.what, r.what].filter(Boolean).join(', '), why })
+  }
+  const lines = new Map<string, string[]>()
+  for (const r of each.values()) {
+    const tail = `${r.what ? ` · ${r.what}` : ''}: ${r.why}`
+    lines.set(tail, [...(lines.get(tail) ?? []), r.who])
+  }
+  return [...lines].map(([tail, who]) => `${who.join(', ')}${tail}`)
 }
+
+/** Likes, comments, shares and saves; null while the likes are not known — the rest alone would read as a quiet post. */
+export const engagementOf = (p: PostFigures): number | null =>
+  p.likes === null ? null : p.likes + (p.comments ?? 0) + (p.shares ?? 0) + (p.saves ?? 0)
 export const sumOf = (rows: readonly PostRow[], of: (p: PostRow) => number | null) => {
   const l = rows.map(of).filter((n): n is number => n !== null)
   return l.length ? l.reduce((a, b) => a + b, 0) : null

@@ -30,5 +30,5 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     }),
     ...contentPosts(book, at => officeDay(at).format('YYYY-MM-DD')),
   ]
-  return <Performance show="posts" range={range} manage={manage} posts={postRows(meta.posts, known, range.from, range.to)} refused={meta.refused} insights={meta.insights} />
+  return <Performance show="posts" range={range} manage={manage} posts={postRows(meta.posts, known, range.from, range.to)} refused={meta.refused} />
 }

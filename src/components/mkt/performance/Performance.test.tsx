@@ -13,7 +13,7 @@ const range = { month: '2026-12', from: '2026-12-01', to: '2026-12-24', next: fa
 
 describe('Performance', () => {
   it('shows each post with its task, and picks a channel', () => {
-    render(<Performance show="posts" range={range} manage={false} refused={['@carres: Meta refused']} insights={false} posts={[post({}), post({ id: '2', channel: 'instagram', page: '@carres', title: 'Tour', track: null, code: 'SOC-0001', likes: 3, comments: null, shares: null })]} />)
+    render(<Performance show="posts" range={range} manage={false} refused={['@carres: Meta refused']} posts={[post({}),post({ id: '2', channel: 'instagram', page: '@carres', title: 'Tour', track: null, code: 'SOC-0001', likes: 3, comments: null, shares: null })]} />)
     expect(screen.getByRole('link', { name: 'TSK-CAR-2612-001' }).getAttribute('href')).toBe('/marketing/projects/TSK-CAR-2612-001')
     expect(screen.getByText('Meta did not give views')).toBeTruthy()
     expect(screen.getByText('@carres: Meta refused')).toBeTruthy()
@@ -22,6 +22,12 @@ describe('Performance', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Instagram' }))
     expect(screen.queryByText('Raya')).toBeNull()
     expect(screen.getByText('Tour')).toBeTruthy()
+  })
+  it('says views were not given only when no post has them', () => {
+    const { rerender } = render(<Performance show="posts" range={range} manage={false} refused={[]} posts={[post({ views: 40, reach: 30 }), post({ id: '2' })]} />)
+    expect(screen.getByText('30 reached, added up by post')).toBeTruthy()
+    rerender(<Performance show="posts" range={range} manage={false} refused={[]} posts={[]} />)
+    expect(screen.queryByText('Meta did not give views')).toBeNull()
   })
   it('opens a campaign on its ads, for a manager', () => {
     render(<Performance show="ads" range={range} manage refused={[]} ads={[ad('1'), ad('2', { spend: 30, messages: 0 })]} />)

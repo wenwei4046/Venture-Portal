@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contentPosts, contentsFromRow, taskContentsFromRow } from './contents'
-import { adsOf, campaignsOf, costPer, engagementOf, facebookPost, instagramPost, metricsOf, monthBeside, monthRange, postKeys, postRows, totalOf } from './performance'
+import { adsOf, campaignsOf, costPer, engagementOf, facebookPost, instagramPost, metricsOf, monthBeside, monthRange, postKeys, postRows, refusalLines, totalOf } from './performance'
 
 // Performance (2026-12-24): Meta's posts and ads read into rows, a post known by its link.
 
@@ -15,6 +15,24 @@ describe('posts', () => {
     const ig = instagramPost({ id: '9', timestamp: '2026-12-10T02:00:00+0000', caption: 'Hi', media_type: 'VIDEO', media_product_type: 'REELS', permalink: 'https://www.instagram.com/reel/AbC/', like_count: 5, comments_count: 0 }, '@carres')!
     expect([ig.kind, ig.views, ig.likes, ig.comments, engagementOf(ig)]).toEqual(['Reel', null, 5, 0, 5])
     expect(facebookPost({ id: '1_2' }, 'x')).toBeNull()
+  })
+  it('leaves what Meta refused unknown, and never adds up the rest as if it were all', () => {
+    expect(engagementOf(fb('55'))).toBe(15)
+    expect(engagementOf(fb('55', { comments: undefined }))).toBe(12)
+    const quiet = fb('55', { reactions: undefined, comments: undefined, shares: { count: 2 } })
+    expect([quiet.likes, quiet.comments, quiet.shares, engagementOf(quiet)]).toEqual([null, null, 2, null])
+  })
+  it('says a refusal once, for everybody it holds for, without Meta’s links', () => {
+    const why = "(#10) This endpoint requires the 'pages_read_user_content' permission. Refer to https://developers.facebook.com/docs/a and https://developers.facebook.com/docs/b for details."
+    expect(refusalLines([
+      { who: '2990', what: 'likes', why }, { who: '2990', what: 'comments', why }, { who: '2990', what: 'views, reach', why: 'No.' },
+      { who: 'Carres', what: 'likes', why }, { who: 'Carres', what: 'comments', why }, { who: '@carres', what: '', why: 'Meta did not answer.' },
+    ])).toEqual([
+      "2990, Carres · likes, comments: (#10) This endpoint requires the 'pages_read_user_content' permission.",
+      '2990 · views, reach: No.',
+      '@carres: Meta did not answer.',
+    ])
+    expect(refusalLines([])).toEqual([])
   })
   it('knows a post by its link, however it was copied', () => {
     expect(postKeys('https://instagram.com/reel/AbC?igsh=1')).toEqual(['ig:AbC'])
