@@ -30,6 +30,7 @@ await db.exec(`
 const sql = await readFile(new URL('../../supabase/migrations/20261224110000_erp_event_commission.sql', import.meta.url), 'utf8')
 await db.exec(sql)
 await db.exec(sql)
+await db.exec(await readFile(new URL('../../supabase/migrations/20261224160000_tally_invoices_of_closing_companies.sql', import.meta.url), 'utf8'))
 check(await one('SELECT count(*)::int FROM audited'), 5, 'every table has its audit line')
 
 const read = (sub = FAIR) => one('SELECT revenue_houzs_commission($1)', [sub])
@@ -118,6 +119,11 @@ check(relayed.invoices.map(i => [i.invoiceNo, i.month, i.status]),
 check(relayed.marks.map(m => [m.orderNo, m.kind, m.month, m.reason]), [['HC-8', 'defer', '2026-10-01', null], ['HC-9', 'exclude', null, 'Old Bill']], 'its marks')
 check(await one('SELECT scm.vp_commission_digest(1)'), snapshot.digest, 'the digest is the body without its time')
 check(await one('SELECT count(*)::int FROM scm.venture_portal_commission_changes'), 3, 'each source marks a change, a statement at a time')
+
+// A company that never closed by order (2990): its invoice would read as money no order explains.
+check((await ingest({ companyId: 2, snapshotAt: '2026-12-24T06:05:37Z', months: [], marks: [],
+  invoices: [{ invoiceNo: '2990-API', month: '2026-10', amountSen: 1884640, status: 'PAID' }] })).outcome, 'applied', 'a company with an invoice and no close is taken in')
+check((await read()).invoices.map(i => i.invoiceNo), ['API-AUG', 'API-SEP', 'API-OCT'], 'and its invoice stays out of the months')
 
 const may = (role, fn) => one(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, fn])
 for (const role of ['anon', 'authenticated']) check(await may(role, 'ingest_erp_commission(jsonb)'), false, `${role} cannot write`)

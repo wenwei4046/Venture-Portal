@@ -178,6 +178,8 @@ describe('MembersGrid', () => {
     await waitFor(() => expect(actions.removeDirector).toHaveBeenCalledTimes(1))
     expect(Object.fromEntries((actions.removeDirector.mock.calls[0][0] as FormData).entries())).toEqual({ sub_department_id: 'fair', staff_id: 'peter' })
     await waitFor(() => expect(toast.flash).toHaveBeenCalledWith('PETER removed from Reports to'))
+    // The message comes before the removal has settled, and the button is off until it has.
+    await waitFor(() => expect(screen.getByRole('button', { name: '+ Add director' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: '+ Add director' }))
     fireEvent.click(within(screen.getByRole('menu', { name: 'Add a director' })).getByRole('menuitem', { name: /MEI/ }))
     await waitFor(() => expect(actions.addDirector).toHaveBeenCalledTimes(1))
