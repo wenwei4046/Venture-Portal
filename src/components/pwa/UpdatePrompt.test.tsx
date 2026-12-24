@@ -422,6 +422,18 @@ describe('the next click loads it (2026-12-25)', () => {
       expect(reload).toHaveBeenCalledTimes(1)
     })
 
+    it('a tab that reads as it opens, only the open one marked (the Lead app): loaded, and opened again', async () => {
+      answer = read
+      const reload = await openFresh()
+      const bar = field('<nav><button aria-current="page">Inbox</button><button id="ins">Insight</button></nav>')
+      const ins = bar.querySelector('#ins')!
+      ins.addEventListener('click', () => { void sendWatched(); bar.append('…') })
+      fireEvent.click(ins)
+      await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('vp-update-trail')).toContain('Insight')
+    })
+
     it('one that only read: loaded too, its answer seen first', async () => {
       answer = read
       const reload = await openFresh()

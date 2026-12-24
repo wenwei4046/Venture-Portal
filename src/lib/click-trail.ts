@@ -55,8 +55,9 @@ export function handsOver(el: Element): boolean {
   return HANDS_OVER.test(words(el))
 }
 
+/** A tab, or the neighbour of the one marked open: many sets mark only that one (`aria-current`). */
 function isTab(el: Element): boolean {
-  return el.matches(TAB)
+  return el.matches(TAB) || [...(el.parentElement?.children ?? [])].some((other) => other.matches('button') && other.matches(TAB))
 }
 
 function stepOf(el: Element): Step {
