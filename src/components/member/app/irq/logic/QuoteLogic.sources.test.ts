@@ -17,6 +17,22 @@ const catalog = (sources = {}) => ({
 const pkg = { cats: [{ label: "Living", items: [{ kind: "sofa" }] }, { label: "Painting", items: [{ kind: "xl-paint" }] }] };
 const at = (st: Record<string, unknown>) => P.sheetSources.call({}, { lines: [], sheetSrc: null, ...st }, pkg);
 
+// The user, 2026-12-24: "Partiton door 放上quote,提醒我补价格" — listed without a price, and never added at RM 0.
+describe("one of IR's own items with no price yet", () => {
+  it("asks for a price instead of going on the quotation", () => {
+    const applied: unknown[] = [], said: string[] = []; let custom: Record<string, string> = { code: "", name: "", cost: "" };
+    const it2 = { code: "RN-PARTITION-DOOR", name: "PARTITION DOOR", cost: null as number | null, noPrice: true };
+    const self = { apply: (x: unknown) => applied.push(x), flash: (t: string) => said.push(t), setState: (fn: (s: object) => { custom: typeof custom }) => { custom = fn({ custom }).custom; } };
+    const press = (QuoteLogic.prototype as unknown as { applyPriced: (this: object, x: object) => void }).applyPriced;
+    press.call(self, it2);
+    expect(applied).toEqual([]);
+    expect(custom).toEqual({ code: "RN-PARTITION-DOOR", name: "PARTITION DOOR", cost: "" });
+    expect(said[0]).toContain("no price yet");
+    press.call(self, { ...it2, cost: 780, noPrice: false });
+    expect(applied).toHaveLength(1);
+  });
+});
+
 describe("the item sheet's source", () => {
   it("offers Manual — items added by hand — as a source of its own, with its own switch (2026-11-25)", () => {
     const c = catalog() as unknown as { kinds: Record<string, object>; items: object[]; sources: object }; c.kinds["air"] = { label: "Airbnb Service" }; c.items.push({ id: "m1", kind: "air", code: "", name: "Linens Set", cost: 600 });

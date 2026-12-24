@@ -27,7 +27,9 @@ await db.exec(`
 const sql = await readFile(new URL('../../supabase/migrations/20261223110500_ir_conts_sku.sql', import.meta.url), 'utf8')
 const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
 const supplier = await readFile(new URL('../../supabase/migrations/20261224130000_ir_conts_sku_supplier.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier]) await db.exec(m)
+const ownItems = await readFile(new URL('../../supabase/migrations/20261224140000_ir_conts_own_items.sql', import.meta.url), 'utf8')
+const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -154,4 +156,38 @@ await reject('select * from conts_sku_list_v', [], /permission denied/, 'no view
 await reject('select conts_sku_matching($1)', ['{}'], /permission denied/, 'no inner function')
 await as(NOBODY)
 check(await quote(), [], 'nobody else reads any')
+
+// ── IR's own items: on the price list, no SKU in the ERP yet ──
+await as(EDITOR)
+const erpOnes = await quote(), live = (await one('select conts_sku_overview()')).total
+await db.exec("reset role")
+await db.exec("insert into conts_skus (code, name, erp_group, sub_category, uom, run_id, own) values ('OWN-1', 'WAINSCOTING A', 'Price list', 'Walls', 'A', gen_random_uuid(), true), ('OWN-2', 'PARTITION DOOR', 'Price list', 'Walls', 'UNIT', gen_random_uuid(), true)")
+await as(EDITOR)
+check((await one('select conts_sku_overview()')).total, live + 2, 'listed with the others')
+await set(['OWN-1'], { on: true, price: 328.9 }); await set(['OWN-2'], { on: true })
+const sold = await one('select conts_sku_for_quote()')
+check(sold.filter(x => x.own).map(x => [x.name, x.price]), [['PARTITION DOOR', null], ['WAINSCOTING A', 328.9]], 'on the quote, the one with no price as having none')
+check(sold.filter(x => !x.own).map(x => `${x.code}:${x.price}`), erpOnes, 'the ERP SKUs as before')
+check((await one('select conts_sku_overview()')).unpriced, ['PARTITION DOOR'], 'named until it is priced')
+check([(await row('OWN-1')).own, (await row('OWN-2')).offered], [true, false], 'marked, and no price is not offered')
+const still = (await one('select conts_sku_page($1, 0, 200)', ['{}'])).rows.filter(r => !r.own).map(r => sku(r.code, r.erp_price ?? 0))
+check((await sync(still)).gone, 0, 'a sync leaves them alone')
+check([(await row('OWN-1')).gone, (await row('OWN-1')).price], [false, 328.9], 'and their price')
+await sync([...still, sku('OWN-1', 0, { name: 'Works - Wainscoting A' })])
+check([(await row('OWN-1')).own, (await row('OWN-1')).name, (await row('OWN-1')).price, (await row('OWN-1')).is_on], [false, 'Works - Wainscoting A', 328.9, true], 'the ERP opened the SKU: it takes the row over, IR\'s price and switch stay')
+await set(['OWN-2'], { price: 780 })
+check((await one('select conts_sku_overview()')).unpriced, [], 'priced: no longer named')
+// ── IR's own photo ──
+const PIC = '/files/ir-quote/config/11111111-1111-4111-8111-111111111111/a1.jpg'
+await set(['A1'], { photo: PIC, on: true })
+check([(await row('A1')).photo_url, (await row('A1')).own_photo], [PIC, PIC], 'on the list')
+check((await one('select conts_sku_for_quote()')).find(x => x.code === 'A1').photo, PIC, 'and on the quote')
+await set(['A1'], { on: true })
+await sync((await one('select conts_sku_page($1, 0, 200)', ['{}'])).rows.filter(r => !r.own).map(r => sku(r.code, r.erp_price ?? 0, { photo: 'https://erp.example/p.webp' })))
+check((await row('A1')).photo_url, PIC, 'kept by a switch and by a sync')
+await reject('select conts_sku_set($1, null, $2)', [['A1'], JSON.stringify({ photo: 'https://elsewhere.example/x.jpg' })], /could not be used/, 'only a picture uploaded here')
+await reject('select conts_sku_set(null, $1, $2)', ['{}', JSON.stringify({ photo: PIC })], /Pick the SKUs first/, 'never on every SKU at once')
+await set(['A1'], { photo: null })
+check((await row('A1')).photo_url, 'https://erp.example/p.webp', "taken off: the ERP's again")
+
 console.log(`conts sku: ${checks} checks passed`)
