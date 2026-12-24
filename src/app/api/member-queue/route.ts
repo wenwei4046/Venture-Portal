@@ -9,6 +9,7 @@ import { refreshAdStatuses } from '@/lib/member/crm-ad-names-meta'
 import { refreshMessengerBlocked } from '@/lib/messenger/blocked'
 import { keepCustomerMedia } from '@/lib/member/crm-media-keep'
 import { sweepFileObjects } from '@/lib/storage/sweep'
+import { autoSyncConts } from '@/lib/conts/auto-sync'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -112,6 +113,10 @@ export async function GET(request: Request) {
     // Server Action took (2026-10-23) — a day old. Counts only.
     const files = await sweepFileObjects(db).catch(() => null)
     if (files && (files.rowsWithoutFile || files.filesWithoutRow || files.stagedLeft)) console.info('R2 leftovers cleared', files)
+    // IR SKU Master (mig 20261223110500 — the user, 2026-12-23: "应该是自动"): The Conts ERP's SKUs and selling prices, every
+    // hour. Last and best effort: a failure leaves the list as it was. Counts only.
+    const conts = await autoSyncConts(db, 90_000).catch((e: unknown) => { console.error('The Conts SKU sync failed', e instanceof Error ? e.message : 'unknown'); return null })
+    if (conts) console.info('The Conts SKUs synced', conts.total, 'gone', conts.gone)
     if (error || !data || !['complete', 'partial', 'skipped'].includes(data.status)) {
       // Log codes only. Never echo SQL errors, credentials or private rows.
       console.error('Member queue worker failed', error?.code ?? 'invalid_result')

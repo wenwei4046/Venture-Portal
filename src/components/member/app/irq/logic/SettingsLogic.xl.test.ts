@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SettingsLogic } from "./SettingsLogic";
+import { keepSkus, SettingsLogic } from "./SettingsLogic";
 
 // Room types › Import from Excel (2026-11-06, the user, on "1R 1R Build in.xlsx": "为什么我上传后的分类不见了"): the
 // template's CATEGORY stands left of ITEM, and only the columns from ITEM rightwards were read, so all 43 items fell
@@ -65,6 +65,15 @@ describe("Import from Excel", () => {
   it("takes a category written once, on its first row (a merged cell)", async () => {
     const x = await read([HEAD, ["LIVING", "TV CABINET", "", "336103", 1, 519], ["", "SOFA", "", "", 1, 455], ["DINING", "TABLE", "", "", 1, 336]]);
     expect(x.cats.map(c => [c.name, c.items.length])).toEqual([["LIVING", 2], ["DINING", 1]]);
+  });
+
+  it("reads The Conts SKU, and a sheet without that column takes none away", async () => {
+    const x = await read([[...HEAD, "THE CONTS SKU"], ["LIVING", "TV CABINET", "", "336103", 1, 519, " FUR-HLM-336103 "], ["LIVING", "SOFA", "", "", 1, 455, ""], ["LIVING", "MIRROR", "", "", 1, 143, "Mir-Alu 600 BK"]]);
+    const items = x.cats[0].items as { name: string; code: string; sku?: string }[];
+    expect(items.map(i => i.sku)).toEqual(["FUR-HLM-336103", undefined, "Mir-Alu 600 BK"]); // as the ERP writes it
+    const next = [{ items: [{ name: "TV CABINET", code: "336103" }, { name: "TV CABINET", code: "999" }] as { name: string; code: string; sku?: string }[] }];
+    keepSkus(x.cats, next);
+    expect(next[0].items.map(i => i.sku)).toEqual(["FUR-HLM-336103", undefined]);
   });
 
   it("still reads a sheet with no CATEGORY column, a row with a name alone as its heading", async () => {

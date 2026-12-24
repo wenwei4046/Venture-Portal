@@ -2,9 +2,10 @@
 // IR Quote (2026-11-05): reads everything a screen opens on (`loadIrQuote`), hands it to the ported modules, and wires
 // their writes to the server — the link between the prototype's browser storage and the app's tables.
 import { useEffect, useState } from "react";
-import { loadIrQuote, saveIrQuoteConfig, saveIrQuoteDraft, type IrqBoot } from "@/app/(member)/member/ir-quote-actions";
+import { freshContsSkus, loadIrQuote, saveIrQuoteConfig, saveIrQuoteDraft, type IrqBoot } from "@/app/(member)/member/ir-quote-actions";
 import { configureIrqStorage, irqStorage, preloadIrqStorage } from "./storage";
-import { irqEnv, uploadPictures } from "./env";
+import { irqEnv, setContsSkus, uploadPictures } from "./env";
+import { watchConts } from "@/lib/conts/watch";
 
 export const IRQ_LIVE = "irq.config.v1";
 export const IRQ_DRAFT = "irq.preview.v1";
@@ -27,6 +28,7 @@ function wire(boot: IrqBoot, readOnly: boolean, onError: (m: string) => void) {
   irqEnv.user = boot.user;
   irqEnv.readOnly = readOnly;
   irqEnv.onError = onError;
+  irqEnv.contsSkus = boot.contsSkus;
   const dKey = draftsKey(boot.user.id);
   let kept = new Map<string, string>((boot.drafts as Draft[]).filter(d => d?.id).map(d => [d.id, JSON.stringify(d)]));
   preloadIrqStorage({
@@ -63,7 +65,7 @@ function wire(boot: IrqBoot, readOnly: boolean, onError: (m: string) => void) {
 
 /** The preview and the demo: no session, so the handoff's own price list, nothing sent anywhere. */
 const OFFLINE_BOOT: IrqBoot = {
-  quote: true, edit: true, live: null, liveAt: null, draft: null, drafts: [],
+  quote: true, edit: true, live: null, liveAt: null, draft: null, drafts: [], contsSkus: [], contsAt: null, convert: false,
   crmFields: [
     { id: "name", label: "Name", section: "Contact", core: true }, { id: "phone", label: "Phone", section: "Contact" },
     { id: "type", label: "Property type", section: "Property" }, { id: "size", label: "Unit size", section: "Property" },
@@ -79,7 +81,7 @@ export type IrqBootState = { status: "loading" } | { status: "error"; error: str
 export function useIrqBoot(readOnly: boolean, onError: (m: string) => void, offline?: { name: string }): IrqBootState {
   const [state, setState] = useState<IrqBootState>({ status: "loading" });
   useEffect(() => {
-    let live = true;
+    let live = true, stop = () => {};
     if (offline) {
       const boot = { ...OFFLINE_BOOT, user: { id: "preview", name: offline.name } };
       wire(boot, readOnly, onError);
@@ -92,11 +94,18 @@ export function useIrqBoot(readOnly: boolean, onError: (m: string) => void, offl
       if (!r.ok) return setState({ status: "error", error: r.error });
       wire(r.data, readOnly, onError);
       setState({ status: "ready", boot: r.data });
+      stop = watchConts(async seen => {
+        const f = await freshContsSkus(seen);
+        if (!f.ok) return seen;
+        if (live && f.data.skus) setContsSkus(f.data.skus);
+        return f.data.at;
+      }, r.data.contsAt);
     });
     const flush = () => irqStorage.flush();
     window.addEventListener("pagehide", flush);
     return () => {
       live = false;
+      stop();
       window.removeEventListener("pagehide", flush);
       irqStorage.flush();
     };

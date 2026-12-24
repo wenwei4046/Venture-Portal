@@ -84,11 +84,12 @@ export const config = {
     // /api/whatsapp/* is Meta's WhatsApp webhook, the same kind of caller: it
     // proves itself with Meta's signature (src/lib/whatsapp/webhook.ts), and so
     // does /api/messenger/* — the same Meta app, for our Facebook Pages.
+    // /api/conts/* is The Conts ERP's server, with the key both sides hold (src/app/api/conts/skus).
     // /api/mcp/* is the AI connector: an agent with its person's own key, checked by
     // the route, and /.well-known/* tells it where to sign in.
     // The installable-app files are public too: the browser fetches the
     // manifest without cookies, and the service worker and its offline page
     // must load when nobody is signed in.
-    '/((?!api/erp/|api/whatsapp/|api/messenger/|api/mcp/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/erp/|api/conts/|api/whatsapp/|api/messenger/|api/mcp/|.well-known/|_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|offline.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }

@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getMemberUser } from '@/lib/auth'
-import { productListAccess } from '@/lib/member/product-access'
+import { canEditProductList, productListAccess } from '@/lib/member/product-access'
+import { contsConfigured } from '@/lib/conts/erp'
 import { formatIntlDate } from '@/lib/utils'
 import { officeTime } from '@/lib/office-time'
 import { revenuePath } from '@/lib/revenue'
@@ -25,6 +26,8 @@ import {
 } from './load'
 import ProductListTabs, { type ProductTab } from './_components/ProductListTabs'
 import SkuMasterTab from './_components/SkuMasterTab'
+import ContsSkuTab from './_components/ContsSkuTab'
+import { contsOverview, contsSkuPage } from './conts-actions'
 import ModularTab from './_components/ModularTab'
 import MaintenanceTab from './_components/MaintenanceTab'
 import ComboPricingTab from './_components/ComboPricingTab'
@@ -56,10 +59,12 @@ export const metadata = { title: 'Product List · HOUZS Venture' }
  * the ERP has not: a sofa combo added on Combo Pricing (2026-10-08), costed
  * exactly as the ERP's are.
  *
- * Seven tabs — the ERP's own four, the work list, and two settings:
+ * Eight tabs — the ERP's own four, IR's list, the work list, and two settings:
  *
  *   SKU Master          every SKU, and its price (a sofa module's per seat
  *                       height and fabric tier)
+ *   IR SKU Master       The Conts ERP's SKUs: which of them the IR quote offers,
+ *                       in which category and at what price (2026-12-23)
  *   Modular             the models, and what the Revenue calculator may offer
  *                       of each — its SKUs and its option dropdowns
  *   Maintenance         the Bedframe and Sofa option pools and their charges;
@@ -91,7 +96,7 @@ export const metadata = { title: 'Product List · HOUZS Venture' }
 // so a gap older than that is not one anybody can act on.
 const GAP_WINDOW_FROM = '2026-08-01'
 
-const TABS: readonly ProductTab[] = ['sku', 'modular', 'maintenance', 'combos', 'gaps', 'costing', 'gwp']
+const TABS: readonly ProductTab[] = ['sku', 'conts', 'modular', 'maintenance', 'combos', 'gaps', 'costing', 'gwp']
 
 /** 2026-08-01 → "1 Aug 2026", the prototype's way of writing the window. */
 const dayLabel = (iso: string) => formatIntlDate(new Date(`${iso}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en-GB')
@@ -132,6 +137,12 @@ export default async function ProductListPage({
   if (tab === 'sku') {
     const [skus, sofaSizes] = await Promise.all([loadSkus(), loadSofaSizes()])
     body = <SkuMasterTab skus={skus} sofaSizes={sofaSizes} initialQuery={q ?? ''} columnLayouts={columnLayouts} />
+  } else if (tab === 'conts') {
+    const filter = { q: q ?? '' }
+    const [overview, first, canEdit] = await Promise.all([contsOverview(), contsSkuPage(filter, 0), canEditProductList(user)])
+    body = overview.ok && first.ok
+      ? <ContsSkuTab overview={overview.data} first={first.data} initialQuery={q ?? ''} canEdit={canEdit} connected={contsConfigured()} />
+      : <Notice tone="error">{overview.ok ? (first.ok ? '' : first.error) : overview.error}</Notice>
   } else if (tab === 'modular') {
     const [{ models, brands }, maintenance] = await Promise.all([loadModels(), loadMaintenance()])
     body = <ModularTab models={models} brands={brands} options={maintenance.options} />

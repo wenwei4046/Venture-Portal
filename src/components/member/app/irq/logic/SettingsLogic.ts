@@ -35,6 +35,12 @@ const imgFor = code => /^(\d{6}|K\d{5})$/.test(code || "") ? `https://mm.hinlim.
 const num = v => { const n = parseFloat(String(v).replace(/[^\d.]/g, "")); return isNaN(n) ? 0 : n; };
 const cost = p => p.cats.reduce((a, c) => a + c.items.reduce((x, i) => x + quoteDocLib.lineSum(i.cost, i.qty), 0), 0); // whole ringgit a line, as the quote prints (2026-11-11)
 
+/** A sheet without the SKU column takes nothing away: the same item keeps the SKU it had. */
+export function keepSkus(old, next) {
+  const key = i => (i.name + "|" + (i.code || "")).toUpperCase(), had = new Map(old.flatMap(c => c.items).filter(i => i.sku).map(i => [key(i), i.sku]));
+  next.forEach(c => c.items.forEach(i => { if (!i.sku && had.has(key(i))) i.sku = had.get(key(i)); }));
+}
+
 export class SettingsLogic extends DcLogic {
   state = { lib: null, base: null, cfg: null, savedJson: "", tab: "doc", sel: null, drag: null, over: null, arm: "", notice: "", pid: "p0", newUnit: null, kindFilter: "all", srcFilter: "all", catQ: "", newKind: "" };
 
@@ -161,8 +167,8 @@ export class SettingsLogic extends DcLogic {
   loadXlsx() { if (window.XLSX) return Promise.resolve(window.XLSX); return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"; sc.onload = () => res(window.XLSX); sc.onerror = rej; document.head.appendChild(sc); }); }
   async dlTemplate(ep) {
     const lib = quoteDocLib, cfg0 = this.state.cfg, typeOf = c => ((lib.sectionsOf(cfg0).find(s => s.id === lib.sectionOfCat(cfg0, c)) || {}).label || "Furniture");
-    const rows = [["CATEGORY", "ITEM", "DESCRIPTION", "CODE/COLOUR", "QTY", "PRICE", "TYPE"]];
-    (ep.cats || []).forEach(c => { if (!c.items.length) rows.push([c.name, "", "", "", "", "", typeOf(c)]); c.items.forEach(i => rows.push([c.name, i.name, i.desc || "", i.code || "", i.qty ?? 1, i.cost ?? "", typeOf(c)])); });
+    const rows = [["CATEGORY", "ITEM", "DESCRIPTION", "CODE/COLOUR", "QTY", "PRICE", "TYPE", "THE CONTS SKU"]];
+    (ep.cats || []).forEach(c => { if (!c.items.length) rows.push([c.name, "", "", "", "", "", typeOf(c)]); c.items.forEach(i => rows.push([c.name, i.name, i.desc || "", i.code || "", i.qty ?? 1, i.cost ?? "", typeOf(c), i.sku || ""])); });
     if (rows.length === 1) rows.push(["LIVING", "TV CABINET", "", "336103", 1, 519]);
     const fname = [ep.groupLabel || "Room type", this.state.lib?.versionWord(this.state.cfg?.packages, ep)].filter(Boolean).join(" ").replace(/[\\/:*?"<>|]+/g, "-");
     try {
@@ -209,7 +215,7 @@ export class SettingsLogic extends DcLogic {
     const cats = [], catalogItems = this.state.cfg.catalog.items || [], kindOfCode = v => { const k = String(v ?? "").trim().toUpperCase(); if (!k) return null; const found = [...new Set(catalogItems.filter(c => String(c.code || "").trim().toUpperCase() === k).map(c => c.kind).filter(Boolean))]; return found.length === 1 ? found[0] : null; };
     starts.forEach((st0, bi) => {
       const end = bi + 1 < starts.length ? starts[bi + 1] : h.length, col = re => { for (let k = st0; k < end; k++) if (re.test(h[k])) return k; return -1; };
-      const cI = itemCols[bi], cD = col(/^desc/), cC = col(/code|colou?r/), cQ = col(/^qty|quantity/), cP = col(/price|cost|unit/), cK = col(/^categ|^area|^room/), cT = col(/^(type|section)$/);
+      const cI = itemCols[bi], cD = col(/^desc/), cC = col(/code|colou?r/), cQ = col(/^qty|quantity/), cP = col(/price|cost|unit/), cK = col(/^categ|^area|^room/), cT = col(/^(type|section)$/), cS = col(/sku/);
       let cur = null;
       rows.slice(hi + 1).forEach(r => {
         const name = String(r[cI] ?? "").trim().replace(/^[-–•\s]+/, ""); if (!name && !(cK >= 0 && String(r[cK]).trim())) return;
@@ -219,7 +225,7 @@ export class SettingsLogic extends DcLogic {
         if (cK < 0 && name && qty == null && price == null && !(cC >= 0 && String(r[cC]).trim())) { cur = { name: name.toUpperCase(), label: name, items: [] }; cats.push(cur); return; }
         const typ = cT >= 0 ? String(r[cT]).trim().toLowerCase() : ""; const secHit = typ ? quoteDocLib.sectionsOf(this.state.cfg).find(s => s.label.toLowerCase() === typ || (typ.length >= 4 && s.label.toLowerCase().startsWith(typ.slice(0, 4)))) : null; if (cur && secHit) cur.section = secHit.id; // TYPE names a section (2026-11-09)
         if (!name) return; if (!cur) { cur = { name: "ITEMS", label: "Items", items: [] }; cats.push(cur); }
-        cur.items.push({ name: name.toUpperCase(), desc: cD >= 0 ? String(r[cD]).trim() : "", code: cC >= 0 ? String(r[cC]).trim() : "", qty: qty == null ? 1 : qty, cost: price == null ? 0 : price, kind: kindOfCode(cC >= 0 ? r[cC] : "") });
+        cur.items.push({ name: name.toUpperCase(), desc: cD >= 0 ? String(r[cD]).trim() : "", code: cC >= 0 ? String(r[cC]).trim() : "", qty: qty == null ? 1 : qty, cost: price == null ? 0 : price, kind: kindOfCode(cC >= 0 ? r[cC] : ""), ...(cS >= 0 && String(r[cS]).trim() ? { sku: String(r[cS]).trim() } : {}) });
       });
     });
     this.setState({ xl: { pid, cats: cats.filter(c => c.items.length), err: cats.length ? "" : "No items found.", mode: "replace", name: file.name } });
@@ -596,7 +602,8 @@ export class SettingsLogic extends DcLogic {
           rows: c.items.map((it, ii) => {
             const setI = fn => setP(p => fn(p.cats[ci].items[ii]));
             return {
-              name: it.name, desc: it.desc || "", code: it.code || "", kind: it.kind || "", cost: String(it.cost ?? ""),
+              name: it.name, desc: it.desc || "", code: it.code || "", sku: it.sku || "", kind: it.kind || "", cost: String(it.cost ?? ""),
+              onSku: e => { const v = e.target.value; setI(x => { x.sku = v.trim() ? v : undefined; }); }, // its product in The Conts ERP: what Convert to Sales Order fills in (2026-12-23)
               src: it.fixed ? "FIXED" : "B2B", locked: !it.fixed, costBg: it.fixed ? "#FFFFFF" : "#F2F2EF", costBorder: it.fixed ? "#DEDED8" : "transparent",
               ...(() => { const mode = it.adjust ? "adj" : it.fixed ? "fix" : "b2b";
                 const L = { b2b: ["#B5B5AE", "b2b", "Follows the b2b price · click to change"], fix: ["#111111", "fixed", "Fixed price · IR can't change it · click to change"], adj: ["#F5871F", "edit", "IR can edit this price in the quote · click to change"] }[mode];
@@ -758,7 +765,7 @@ export class SettingsLogic extends DcLogic {
           modes: [["replace", "Replace list"], ["append", "Add to list"]].map(([k, label]) => ({ label, bg: x.mode === k ? "#FFFFFF" : "transparent", ink: x.mode === k ? "#111111" : "#6B6B66", pick: () => this.setState(s2 => ({ xl: { ...s2.xl, mode: k } })) })),
           tpl: "data:text/csv;charset=utf-8," + encodeURIComponent("CATEGORY,ITEM,DESCRIPTION,CODE/COLOUR,QTY,PRICE\nLIVING,TV CABINET,,336103,1,519\nLIVING,COFFEE TABLE,,132055,1,323\nDINING,DINING CHAIR,,241655,4,188\nSERVICES,INSTALLATION,,,1,780\n"),
           okBg: n ? "#111111" : "#D2D2CB", close: () => this.setState({ xl: null }), stop: e => e.stopPropagation(),
-          apply: () => { if (!n) return; this.upd(c => { const p = c.packages.find(y => y.id === x.pid); if (!p) return; if (x.mode === "replace") p.cats = JSON.parse(JSON.stringify(x.cats)); else x.cats.forEach(nc => { const ex = p.cats.find(y => y.name === nc.name); if (ex) ex.items.push(...nc.items); else p.cats.push(JSON.parse(JSON.stringify(nc))); }); }); this.setState({ xl: null, notice: "Imported " + n + " items. Press Publish to save." }); } }; })() : false,
+          apply: () => { if (!n) return; this.upd(c => { const p = c.packages.find(y => y.id === x.pid); if (!p) return; keepSkus(p.cats, x.cats); if (x.mode === "replace") p.cats = JSON.parse(JSON.stringify(x.cats)); else x.cats.forEach(nc => { const ex = p.cats.find(y => y.name === nc.name); if (ex) ex.items.push(...nc.items); else p.cats.push(JSON.parse(JSON.stringify(nc))); }); }); this.setState({ xl: null, notice: "Imported " + n + " items. Press Publish to save." }); } }; })() : false,
       tabStyles: st.tab === "styles", tabKinds: st.tab === "kinds", tabCust: st.tab === "cust",
       ...(() => { const ci = cfg.custInfo || lib.defaultCustInfo(), sw = (on, lock) => ({ bg: on ? "#111111" : "#D2D2CB", fill: on ? "#111111" : "#FFFFFF", tick: on ? 1 : 0, x: on ? "18px" : "2px", op: lock ? .45 : 1 });
         const setCI = fn => this.upd(c => { c.custInfo = c.custInfo || lib.defaultCustInfo(); fn(c.custInfo); });

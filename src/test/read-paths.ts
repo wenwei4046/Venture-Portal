@@ -245,8 +245,12 @@ export const INVOKER_READS: Readonly<Record<string, readonly string[]>> = {
  * own action (PR3b). A new rpc must be put here or in INVOKER_READS.
  */
 export const DEFINER_RPCS: ReadonlySet<string> = new Set([
+  // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
+  'conts_sku_for_quote', 'conts_sku_version',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
+  // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.
+  'revenue_houzs_commission',
   // …and the login itself (mig 20261020190000): the portal user, put on the person — Permissions · Create.
   'account_attach_login',
   'adjust_revenue_payroll_commission', 'amend_fund_source', 'amend_fund_source_from', 'amend_issued_invoice', 'amend_loan',
