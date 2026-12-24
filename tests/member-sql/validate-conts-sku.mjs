@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261223110000 (IR's SKU Master from The Conts ERP). The migration runs VERBATIM, twice.
+// Local PostgreSQL regression for 20261223110500 (IR's SKU Master from The Conts ERP). The migration runs VERBATIM, twice.
 // Under test: the ERP's price is followed until IR types its own, which no later sync touches and a reset gives back; every
 // SKU starts off; category, model and SKU switches; what a quote may pick; a short sync empties nothing; who may do what.
 import assert from 'node:assert/strict'
@@ -24,7 +24,7 @@ await db.exec(`
   CREATE FUNCTION public.has_any_action(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT CASE auth.uid() WHEN '${EDITOR}' THEN 'product_list.edit' = ANY(p) OR 'product_list.view' = ANY(p) WHEN '${SALES}' THEN 'revenue_app.create:own' = ANY(p) ELSE false END $$;
   CREATE FUNCTION public.audit_register(text, text, text, text[], text, p_reason text DEFAULT null) RETURNS void LANGUAGE sql AS $$ SELECT $$;`)
-const sql = await readFile(new URL('../../supabase/migrations/20261223110000_ir_conts_sku.sql', import.meta.url), 'utf8')
+const sql = await readFile(new URL('../../supabase/migrations/20261223110500_ir_conts_sku.sql', import.meta.url), 'utf8')
 const where = await readFile(new URL('../../supabase/migrations/20261224010000_ir_conts_sku_where.sql', import.meta.url), 'utf8')
 for (const m of [sql, where, sql, where]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.

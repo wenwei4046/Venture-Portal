@@ -1,6 +1,6 @@
 /**
  * IR's SKU Master from The Conts ERP (2026-12-23): the shapes the page, the sync and the quote share. Pure.
- * The rule for what a quote may offer is the database's alone (conts_sku_list_v, mig 20261223110000).
+ * The rule for what a quote may offer is the database's alone (conts_sku_list_v, mig 20261223110500).
  */
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;

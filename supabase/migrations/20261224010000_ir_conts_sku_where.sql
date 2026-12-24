@@ -1,5 +1,5 @@
 -- IR SKU Master: turning a SKU on, typing a price and a change told by the ERP were all refused by the live database
--- ("UPDATE requires a WHERE clause": the API roles run with safeupdate). The three functions as 20261223110000 wrote them,
+-- ("UPDATE requires a WHERE clause": the API roles run with safeupdate). The three functions as 20261223110500 wrote them,
 -- each now naming the one row of conts_sku_sync. Nothing else changes; grants stay as they are.
 
 create or replace function public.conts_sku_set(p_codes text[], p_filter jsonb, p_patch jsonb)
