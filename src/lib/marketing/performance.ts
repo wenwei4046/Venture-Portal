@@ -71,8 +71,8 @@ export function facebookPost(v: unknown, page: string, figures?: Record<string, 
     id: str(v.id), channel: 'facebook', page, day: dayOf(v.created_time), text: firstLine(v.message), kind: /\/reel\//.test(url) ? 'Reel' : FB_KIND[str(v.status_type)] ?? 'Post', url,
     views: figures?.post_media_view ?? null, reach: figures?.post_total_media_view_unique ?? null,
     likes: total(v.reactions), comments: total(v.comments),
-    // Meta leaves `shares` out of a post nobody shared.
-    shares: isObj(v.shares) ? num(v.shares.count) : total(v.reactions) === null ? null : 0, saves: null,
+    // Meta leaves `shares` out of a post nobody shared; it comes with the post, whatever else is refused.
+    shares: isObj(v.shares) ? num(v.shares.count) : 0, saves: null,
   }
 }
 const IG_KIND: Record<string, string> = { VIDEO: 'Video', IMAGE: 'Photo', CAROUSEL_ALBUM: 'Carousel' }

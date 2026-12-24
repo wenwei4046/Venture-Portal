@@ -21,6 +21,8 @@ describe('posts', () => {
     expect(engagementOf(fb('55', { comments: undefined }))).toBe(12)
     const quiet = fb('55', { reactions: undefined, comments: undefined, shares: { count: 2 } })
     expect([quiet.likes, quiet.comments, quiet.shares, engagementOf(quiet)]).toEqual([null, null, 2, null])
+    // Nobody shared it: 0, not unknown.
+    expect(fb('55', { reactions: undefined }).shares).toBe(0)
   })
   it('says a refusal once, for everybody it holds for, without Meta’s links', () => {
     const why = "(#10) This endpoint requires the 'pages_read_user_content' permission. Refer to https://developers.facebook.com/docs/a and https://developers.facebook.com/docs/b for details."
