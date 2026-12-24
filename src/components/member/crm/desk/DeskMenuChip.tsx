@@ -60,6 +60,8 @@ const pill = (on: boolean, h: number): CSSProperties => ({ ...BTN, height: `${h}
 const pickRow = (on: boolean): CSSProperties => ({ ...BTN, minHeight: "34px", padding: "6px 8px", borderRadius: "7px", display: "flex", alignItems: "center", gap: "10px",
   background: on ? "var(--crm-sel)" : "transparent", color: "var(--crm-ink)" });
 const COUNT: CSSProperties = { flex: "none", font: "400 12px Inter, sans-serif", color: "var(--crm-faint)", fontVariantNumeric: "tabular-nums" };
+/** A picker's list: the one part of it that scrolls. */
+const PICKS: CSSProperties = { flex: "1 1 auto", minHeight: 0, overflow: "auto", overscrollBehavior: "contain", boxSizing: "border-box", padding: "0 20px 14px", display: "flex", flexDirection: "column", gap: "10px" };
 const TICK: CSSProperties = { flex: "none", width: "16px", display: "flex", color: "var(--crm-rust)" };
 
 /** D5a's filter: People / Status buttons, the tags, the result line; each button opens its own picker (People: teams and people; Status: statuses; 2026-11-11). */
@@ -103,14 +105,16 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
         <Btn sec="people" label="People" n={f.peopleN} /><Btn sec="status" label="Status" n={f.statusN} />
         {d && (<>
           <div onClick={() => setDraft(null)} style={{ position: "fixed", inset: 0, zIndex: 59 }} />
-          <div role="dialog" aria-label={d.sec === "people" ? "Filter by people" : "Filter by status"} style={{ position: "fixed", top: `${at?.top ?? 0}px`, left: `${at?.left ?? 0}px`, zIndex: 60, width: `${POP_W}px`, maxWidth: "calc(100vw - 24px)", maxHeight: `${at?.maxH ?? 620}px`, overflow: "auto", boxSizing: "border-box", padding: "18px 20px 20px",
-            background: "#fff", borderRadius: "16px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div style={{ display: "flex", alignItems: "center" }}>
+          <div role="dialog" aria-label={d.sec === "people" ? "Filter by people" : "Filter by status"} style={{ position: "fixed", top: `${at?.top ?? 0}px`, left: `${at?.left ?? 0}px`, zIndex: 60, width: `${POP_W}px`, maxWidth: "calc(100vw - 24px)", maxHeight: `${at?.maxH ?? 620}px`, overflow: "hidden", boxSizing: "border-box",
+            background: "#fff", borderRadius: "16px", boxShadow: "0 16px 36px rgba(42,22,12,.16)", display: "flex", flexDirection: "column" }}>
+            {/* The title and the buttons stand still and only the list between them scrolls, as the phone's sheet (the owner,
+                2026-12-25: "show chat 本身还是 lock 在下面" — Show N chats was under thirty names). */}
+            <div style={{ flex: "none", display: "flex", alignItems: "center", padding: "18px 20px 8px" }}>
               <span style={{ font: `500 20px ${TIGHT}`, letterSpacing: "-0.01em", color: "var(--crm-ink)" }}>{d.sec === "people" ? "People" : "Status"}</span>
               <button type="button" onClick={() => setDraft(d.sec === "people" ? { ...d, who: [] } : { ...d, st: [] })} style={{ ...BTN, marginLeft: "auto", font: "500 14px Inter, sans-serif", color: "var(--crm-rust)" }}>Clear</button>
             </div>
-            {d.sec === "people" && <div data-ib-sec="people" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              <span style={{ marginTop: "-10px", font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Pick a whole team or its people</span>
+            {d.sec === "people" && <div data-ib-sec="people" style={PICKS}>
+              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Pick a whole team or its people</span>
               {/* Grouped by team (the owner, 2026-11-16: "Team Anthony" then Anthony, Lawrence … one a row): the team's row
                   picks the whole team, a person's row that person. A picked team ticks its people too; picking one of
                   them then narrows the team to them (the team goes, the person stays). */}
@@ -137,8 +141,8 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
                   ); })}
               </div>
             </div>}
-            {d.sec === "status" && <div data-ib-sec="status" style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              <span style={{ marginTop: "-10px", font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Pick one or more</span>
+            {d.sec === "status" && <div data-ib-sec="status" style={PICKS}>
+              <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-faint)" }}>Pick one or more</span>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
                 {f.statuses.map(s => { const on = d.st.includes(s.label);
                   return <button key={s.label} type="button" aria-pressed={on} onClick={() => setDraft({ ...d, st: tg(d.st, s.label) })} style={pill(on, 38)}>
@@ -146,7 +150,7 @@ export function InboxFilter({ f }: { f: InboxFilterBits }) {
                     {on && <span style={{ display: "flex", color: "var(--crm-rust)" }}><Ic name="check" size={13} /></span>}</button>; })}
               </div>
             </div>}
-            <div style={{ display: "flex", gap: "8px", paddingTop: "4px" }}>
+            <div style={{ flex: "none", display: "flex", gap: "8px", padding: "14px 20px 20px", borderTop: "1px solid var(--crm-rule)" }}>
               <button type="button" onClick={() => setDraft(null)} style={{ ...BTN, flex: 1, height: "44px", borderRadius: "22px", textAlign: "center", font: "500 14px Inter, sans-serif", border: "1px solid var(--crm-line)", color: "var(--crm-ink)" }}>Cancel</button>
               <button type="button" onClick={() => { f.apply(d.who, d.st); setDraft(null); }} style={{ ...BTN, flex: 1.6, height: "44px", borderRadius: "22px", textAlign: "center", font: "500 14px Inter, sans-serif", background: "var(--crm-rust)", color: "#fff" }}>
                 {(() => { const n = f.count(d.who, d.st); return `Show ${n} chat${n === 1 ? "" : "s"}`; })()}</button>

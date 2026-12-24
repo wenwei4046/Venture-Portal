@@ -12,7 +12,7 @@ import { labelSheetVM } from "../../shared/label-sheet";
 import { BORDER, CHANNEL, dayLabel, firstName, ini, INK, isCold, lastChat, lastReal, STATUS_LABEL, stop, timeLabel, urgencyOf, type PEvent, type SalesCtx } from "./common";
 import type { InboxFilter } from "../ui";
 import { isNewChat } from "../../shared/new-chat";
-import { saidInChat } from "../../shared/chat-search";
+import { foundLine, saidInChat } from "../../shared/chat-search";
 import { mediaWord } from "../../shared/chat-media";
 import { leaderAssignees } from "./chat";
 import { STATUS, avatarTint } from "../../shared/palette";
@@ -187,7 +187,7 @@ export function inboxVM(ctx: SalesCtx) {
       avBg: avatarTint(c.name)[0], avFg: avatarTint(c.name)[1], nameW: c.unread || marked(c) ? 600 : 500, whenC: c.unread || marked(c) ? "var(--crm-rust)" : "var(--crm-faint)",
       chanIc: (c.channel === "whatsapp" ? "phone" : "message-circle") as "phone" | "message-circle",
       urgW: u.level === "soon" ? 500 : 600, urgIc: (u.level === "overdue" ? "triangle-alert" : "clock") as "triangle-alert" | "clock",
-      name: c.name, ini: ini(c.name), ad: c.ad, preview: previewOf(c), when: lastChat(new Date(lastAt(c)).toISOString(), now),
+      name: c.name, ini: ini(c.name), ad: c.ad, preview: foundLine(c, q) ?? previewOf(c), when: lastChat(new Date(lastAt(c)).toISOString(), now),
       // A chat marked unread shows the badge as a dot, as WhatsApp's.
       unread: c.unread || (marked(c) ? "\u00a0" : 0), chanName: sourceOf(c).label, chanFg: ch.fg, chanIcon: ch.icon, cold,
       ownerTag: shared ? firstName(nameOf(c.assignedTo)) : "", ownerC: shared ? ownerColor.get(c.assignedTo!)! : "var(--crm-muted)",
