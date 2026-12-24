@@ -223,6 +223,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
       </ActionRow>
       {connected && overview.sync?.late ? <Notice tone="error">The hourly update has not come through for over 3 hours. New and changed SKUs may be missing. Press Update now.</Notice> : null}
       {!connected ? <Notice tone="error">The Conts ERP is not connected yet, so the list cannot update.</Notice> : null}
+      {overview.unpriced?.length ? <Notice tone="error">{plural(overview.unpriced.length, 'item')} on the quote still {overview.unpriced.length === 1 ? 'needs' : 'need'} a selling price: {overview.unpriced.slice(0, 8).join(', ')}{overview.unpriced.length > 8 ? '…' : ''}.</Notice> : null}
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
 
       {view !== 'skus' ? (
@@ -270,7 +271,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                         {/* eslint-disable-next-line @next/next/no-img-element -- the ERP's own thumbnail, already small */}
                         {s.photo_url ? <img src={s.photo_url} alt="" loading="lazy" className={c.skuPhoto} /> : <span className={c.skuPhoto} aria-hidden="true" />}
                       </td>
-                      <td className={`${c.td} ${c.bold}`}>{s.code}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}</td>
+                      <td className={`${c.td} ${c.bold}`}>{s.code}{s.own ? <CellChip tone="removing">NO ERP SKU</CellChip> : null}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}</td>
                       <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
                       <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
                       <td className={c.td}><Typed key={`${s.code}:${s.category}`} value={s.category} own={s.own_category !== null} list="ir-sku-categories" label={`IR category of ${s.code}`} disabled={locked}

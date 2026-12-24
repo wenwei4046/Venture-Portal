@@ -36,6 +36,13 @@ describe("a quotation as The Conts takes it", () => {
     expect(addsUp(q)).toBe(true);
     expect(addsUp({ ...q, totalSen: 1 })).toBe(false);
   });
+  it("counts IR's own item as one The Conts has no SKU for, and sends its code for the day there is one", () => {
+    const own = { ...SKU, code: "RN-OWN", name: "Wainscoting", price: 260, own: true };
+    const q = make({ items: withContsSkus(catalog, [own]).items!, lines: [{ ci: 0, name: "Wainscoting", code: "RN-OWN", cost: 260, qty: 1, src: "conts" }] });
+    expect(q.rooms[0].lines[0]).toMatchObject({ code: "RN-OWN", noSku: true, source: "conts" });
+    expect(unmatchedCount({ ...q, rooms: q.rooms.slice(0, 1) })).toBe(1);
+    expect(withContsSkus(catalog, [{ ...own, price: null }]).items!.at(-1)).toMatchObject({ cost: null, noPrice: true });
+  });
   it("sends our own codes alone: a b2b item that shares a code is left to be matched", () => {
     const q = make(), [sofa, b2b] = q.rooms[0].lines;
     expect(sofa).toMatchObject({ code: "123456", source: "conts", uom: "UNIT" });

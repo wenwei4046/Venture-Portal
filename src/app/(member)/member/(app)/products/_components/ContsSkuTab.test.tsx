@@ -9,11 +9,11 @@ type Api = NonNullable<ComponentProps<typeof ContsSkuTab>['api']>
 afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
-  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, main_supplier: 'HIN LIM FURNITURE',
+  code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null, main_supplier: 'HIN LIM FURNITURE', own: false,
   erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
-  total: 3, on: 1, offered: 1, sync: null,
+  total: 3, on: 1, offered: 1, unpriced: [], sync: null,
   groups: [{ key: 'Furniture', on: true, skus: 3, offered: 1 }, { key: 'Lighting', on: true, skus: 1, offered: 0 }],
   categories: [{ key: 'Lamp', on: true, skus: 1, offered: 0, groups: ['Lighting'] }, { key: 'Sofa', on: true, skus: 3, offered: 1, groups: ['Furniture'] }], models: [{ key: 'M1', name: 'Milan', on: true, skus: 3, offered: 1, groups: ['Furniture'], categories: ['Sofa'] }],
 }
@@ -126,6 +126,11 @@ it("has the ERP's categories in its order, their sub-categories under them, each
   expect(within(screen.getByRole('table')).getAllByRole('switch').map(x => x.getAttribute('aria-label'))).toEqual(['Furniture on the quote', 'Sofa on the quote', 'Lighting on the quote', 'Lamp on the quote'])
   fireEvent.click(screen.getByRole('switch', { name: 'Furniture on the quote' }))
   await waitFor(() => expect(api.switchConts).toHaveBeenCalledWith('group', 'Furniture', false))
+})
+it('names the items on the quote that still need a price, and marks those without an ERP SKU', () => {
+  render(<ContsSkuTab overview={{ ...overview, unpriced: ['PARTITION DOOR'] }} first={{ total: 1, rows: [sku('RN-PARTITION-DOOR', { own: true, is_on: true, own_price: null, price: null })] }} canEdit connected api={{} as Api} />)
+  expect(screen.getByRole('alert').textContent).toBe('1 item on the quote still needs a selling price: PARTITION DOOR.')
+  expect(screen.getByText('NO ERP SKU')).toBeTruthy()
 })
 it('shows each main supplier', () => {
   mount()

@@ -274,6 +274,11 @@ export class QuoteLogic extends DcLogic {
     const cur = list.includes(st.sheetSrc) ? st.sheetSrc : list.includes(home) ? home : list[0] || "b2b";
     return { list, cur, home };
   }
+  applyPriced(it) {
+    if (!it.noPrice) return this.apply(it);
+    this.setState(s => ({ custom: { ...s.custom, code: it.code || "", name: it.name } }));
+    this.flash(`${it.name} has no price yet. Type one under "Not listed?"`);
+  }
   apply(item) {
     const sh = this.state.sheet;
     if (!sh) return;
@@ -737,13 +742,17 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       const qWords = q.split(/\s+/).filter(Boolean);
       const hay = it => (it.name + " " + it.code + " " + (it.collection || "") + " " + (it.src === "conts" ? it.spec : "") + " " + ((kinds[it.kind] || {}).label || "")).toLowerCase();
       const match = it => live(it) && (!qWords.length || qWords.every(w => hay(it).includes(w))) && (!col || it.collection === col) && (!clr || colorsOf(it).includes(clr));
+      // One of IR's own items that still needs a price is listed as such (the user, 2026-12-24: "Partiton door 放上quote,提醒我补价格");
+      // pressing it asks for one in "Not listed?" below: nothing goes on a quotation at RM 0.
+      const listed = it => (it.cost != null && !it.noPrice) || (srcOf(it) === "conts" && it.noPrice);
       if (st.sheet.mode === "swap") {
         const l = st.lines.find(x => x.id === st.sheet.id);
         const base = l.orig || l, k = kinds[l.kind] || {};
         const baseImg = this.imgFor(base) || imgFor(base.code);
         sheet = { eyebrow: "CHANGE ITEM", title: title(l.orig ? l.orig.name : l.name), sub: `${k.label || "Item"} · ${rm0(base.cost * m)}`, url: k.url || "", img: baseImg, zoom: e => { e.stopPropagation(); this.openZoom([{ img: baseImg, name: title(base.name), code: base.code || "", delta: rm0(base.cost * m), item: null }], 0); } };
         // Its own kind on its own source; the other source lists everything it has (a search narrows it).
-        options = st.catalog.items.filter(it => (SS.cur !== SS.home || it.kind === l.kind) && it.cost != null && !it.noPrice && match(it)).map(it => {
+        options = st.catalog.items.filter(it => (SS.cur !== SS.home || it.kind === l.kind) && listed(it) && match(it)).map(it => {
+          if (it.noPrice) return { ...it, item: it, cur: false, delta: "No price yet", ink: "#A3371A" };
           const dd = (quoteDocLib.unitPrice(it.cost) - quoteDocLib.unitPrice(base.cost)) * (l.qty || 1);
           const cur = it.code === l.code && it.name === l.name;
           return { ...it, item: it, cur, delta: cur ? "Selected" : dd === 0 ? "Same price" : signed(dd), ink: cur ? "#2F6B47" : dd > 0 ? "#1F1F1C" : "#2F6B47" };
@@ -754,7 +763,7 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
         sheet = SS.cur !== "b2b" ? { eyebrow: "ADD ITEM", title: c.label, sub: SS.cur === "excel" ? "From the Excel price list" : SS.cur === "airbnb" ? "From the Airbnb list" : SS.cur === "conts" ? "From The Conts SKU list" : "Added by hand in Quote settings", url: "" } : { eyebrow: "ADD ITEM", title: c.label, sub: "Priced at cost × " + m, url: (kinds[ks[0]] || {}).url || "https://www.b2bfurnituresupply.com" };
         const ownKs = ks.filter(k => st.catalog.items.some(i => i.kind === k && srcOf(i) === SS.cur));
         // A search reads the whole catalogue, whatever its category; with nothing typed, the category's own kinds as before.
-        options = st.catalog.items.filter(it => (q || !ownKs.length ? true : ownKs.includes(it.kind)) && it.cost != null && !it.noPrice && match(it)).map(it => ({ ...it, item: it, delta: signed(Math.round(it.cost * m)), ink: "#1F1F1C" }));
+        options = st.catalog.items.filter(it => (q || !ownKs.length ? true : ownKs.includes(it.kind)) && listed(it) && match(it)).map(it => it.noPrice ? { ...it, item: it, delta: "No price yet", ink: "#A3371A" } : { ...it, item: it, delta: signed(Math.round(it.cost * m)), ink: "#1F1F1C" });
       }
       const VAR = /\s*\(#\)|\s+\d{2,4}\/\d{2,5}(?:\/\d{1,5})*$|\b(?:LEFT|RIGHT|LHF|RHF|LHS|RHS|LH|RH|REVERSIBLE)(?:\s+(?:FACING|HAND|ARM|CHAISE|SIDE))?\b/gi;
       const lead = /^[\d\/\s-]{6,}(?=[A-Z])/i;
@@ -775,9 +784,9 @@ ${co.terms.map(t => `<tr><td colspan="${cols}" style="padding:1px 6px;font-size:
       options = options.map(o => { const im = o.img || o.item?.img || (o.src === "conts" ? "" : imgFor(o.code)); return {
         name: title(o.gname), code: [o.code || "—", o.color].filter(Boolean).join(" · "), img: im, initials: im ? "" : (o.name.match(/\b[A-Z]/g) || []).slice(0, 2).join(""),
         collection: srcOf(o) === "excel" ? [o.nameCn, o.unit].filter(Boolean).join(" · ") : srcOf(o) === "airbnb" ? [o.nameCn, o.spec].filter(Boolean).join(" · ") : srcOf(o) === "conts" ? o.spec : o.collection || "", vars: o.vars, hasVars: o.hasVars, varCount: o.varCount,
-        sample: !!o.sample, delta: o.delta, ink: o.ink, pick: () => this.apply(o.item),
+        sample: !!o.sample, delta: o.delta, ink: o.ink, pick: () => this.applyPriced(o.item),
         // A Use (Add) button under the price, the option on show applied (2026-11-11); the one in use reads "Selected" alone.
-        canUse: !o.cur, useLabel: st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.apply(o.item); },
+        canUse: !o.cur, useLabel: o.noPrice ? "Type price" : st.sheet?.mode === "swap" ? "Use" : "Add", use: e => { e.stopPropagation(); this.applyPriced(o.item); },
         zoomTitle: im ? "View larger" : "", zoomCursor: im ? "zoom-in" : "inherit",
         zoom: e => { if (!im) return; e.stopPropagation(); this.openZoom(zl, zl.findIndex(z => z.img === im)); }
       }; });
