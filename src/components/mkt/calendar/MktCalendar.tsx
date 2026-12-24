@@ -1,17 +1,23 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { addDays, mondayOf, MONTH_SHORT, WEEKDAYS, type MktSub } from '@/lib/marketing/board'
+import { addDays, mondayOf, MONTH_SHORT, type MktSub } from '@/lib/marketing/board'
 import {
   ALL_LAYERS, LAYERS, addMonths, listDays, monthCells, monthLabel, monthOf, passes, weekCells, weekLabel,
-  type CalEvent, type CalKind, type MonthCell,
+  type CalEvent, type CalKind,
 } from '@/lib/marketing/calendar'
-import { dayCards, weekNo, type TaskPath } from '@/lib/marketing/calendar-cards'
+import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
+import { dayCards, projectOf, stageName, stageOf, type TaskPath } from '@/lib/marketing/calendar-cards'
+import { dayAt, movedWords, refusal, withMoves, type Movable } from '@/lib/marketing/move'
 import { boardWeeks, isPlanView, planMonth, weeksOf, workOf, type AnyView } from '@/lib/marketing/plan-weeks'
+import { FLASH_LONG, flash } from '@/components/hrv/toast'
+import type { Dash as DashData } from '@/lib/marketing/dash'
 import { Card } from './CalendarCard'
+import Dash from './Dash'
 import FilterPanel, { type Filters } from './FilterPanel'
 import FoldList from './FoldList'
+import MonthGrid from './MonthGrid'
 import Sea from './Sea'
 import Seg from './Seg'
 import TaskPeek, { type PeekAt } from './TaskPeek'
@@ -19,6 +25,8 @@ import WeekBoard from './WeekBoard'
 import WeekTodo from './WeekTodo'
 import Workload from './Workload'
 import { HUE, Sign, SubLogo } from './signs'
+import { dragging, useCardDrag } from './useCardDrag'
+import { useCover } from './useCover'
 import s from './glass.module.css'
 
 // The Calendar in InHub's look and motion (the user, 2026-12-23: its calendar and its motion, "一模一样"), on the portal's own
@@ -26,6 +34,8 @@ import s from './glass.module.css'
 // grows from its button. Pointing at a card lights the task's other dates and opens its code and whole path; pressing it
 // opens the task. To-do, Board and Workload (2026-12-24, InHub's other three views — plan-weeks.ts) stand beside it on the
 // same dates and the same Filter. Months outside what the page read are read again (`?d=`).
+// A stage's card is dragged to another day (2026-12-24, `movable` — Marketing's managers and the task's owner): the later
+// stages move along by working days, and Undo — the button, or Ctrl/⌘ Z — takes it back.
 
 export interface MktCalendarProps {
   events: CalEvent[]
@@ -42,7 +52,16 @@ export interface MktCalendarProps {
   view: AnyView
   day: string
   window: { from: string; to: string }
+  /** The cards the viewer may drag, by event id. */
+  movable?: Record<string, Movable>
+  /** Whether a day's "+" is offered. */
+  canAdd?: boolean
+  /** This month so far (InHub's dashboard); null when the page read other months. */
+  dash?: DashData | null
 }
+
+interface Move { project: string; event: number; name: string }
+const NO_MOVES: Record<string, Movable> = {}
 
 const NONE: Filters = { layers: ALL_LAYERS, subs: [], who: null, hideDone: false }
 const SHOWS = [{ key: 'todo', label: 'To-do' }, { key: 'board', label: 'Board' }, { key: 'calendar', label: 'Calendar' }, { key: 'workload', label: 'Workload' }] as const
@@ -54,6 +73,8 @@ export default function MktCalendar(p: MktCalendarProps) {
   const [cursor, setCursor] = useState(p.day)
   const [f, setF] = useState<Filters>({ ...NONE, who: p.who?.id ?? null })
   const set = (part: Partial<Filters>) => setF(x => ({ ...x, ...part }))
+  const cover = useCover(p.today)
+  const { events, undo, canUndo, drag } = useMoves(p.events, p.movable ?? NO_MOVES, p.today)
 
   // A month the page did not read: read again around it.
   const plan = isPlanView(view) ? view : null
@@ -69,13 +90,13 @@ export default function MktCalendar(p: MktCalendarProps) {
     if (unread) router.push(`/marketing/calendar?d=${cursor}&view=${view}${p.who ? `&who=${p.who.id}` : ''}`, { scroll: false })
   }, [unread, cursor, view, p.who, router])
 
-  const shown = useMemo(() => p.events.filter(e => passes(e, f) && !(f.hideDone && e.tone === 'done')), [p.events, f])
+  const shown = useMemo(() => events.filter(e => passes(e, f) && !(f.hideDone && e.tone === 'done')), [events, f])
   const counts = useMemo(() => {
-    const all = p.events.filter(e => e.day >= span.from && e.day <= span.to && passes(e, { ...f, layers: ALL_LAYERS }) && !(f.hideDone && e.tone === 'done'))
+    const all = events.filter(e => e.day >= span.from && e.day <= span.to && passes(e, { ...f, layers: ALL_LAYERS }) && !(f.hideDone && e.tone === 'done'))
     return Object.fromEntries(LAYERS.map(l => [l.key, all.filter(e => e.kind === l.key).length])) as Record<CalKind, number>
-  }, [p.events, f, span])
+  }, [events, f, span])
   // The days each week takes: the work done counts, and so does a layer switched off.
-  const work = useMemo(() => (plan ? workOf(p.events.filter(e => passes(e, { ...f, layers: ALL_LAYERS })), p.days) : []), [plan, p.events, p.days, f])
+  const work = useMemo(() => (plan ? workOf(events.filter(e => passes(e, { ...f, layers: ALL_LAYERS })), p.days) : []), [plan, events, p.days, f])
   const step = (dir: number) => setCursor(c => (view === 'week' ? addDays(c, dir * 7) : addMonths(plan ? planMonth(c, p.today) : monthOf(c), dir)))
   const nameOf = (id: string) => p.people[id] ?? '—'
 
@@ -86,12 +107,14 @@ export default function MktCalendar(p: MktCalendarProps) {
     ...(f.hideDone ? [{ key: 'done', label: 'Done hidden', drop: () => set({ hideDone: false }) }] : []),
   ]
 
-  const { root, at, fast, keep, letGo, on } = usePeek(p.events)
-  const seen = useMemo(() => p.subs.filter(x => p.events.some(e => e.sub?.id === x.id && e.day >= span.from && e.day <= span.to)), [p.subs, p.events, span])
+  const { root, at, fast, keep, letGo, on } = usePeek(events)
+  useCardDrag(root, drag)
+  const seen = useMemo(() => p.subs.filter(x => events.some(e => e.sub?.id === x.id && e.day >= span.from && e.day <= span.to)), [p.subs, events, span])
 
   return (
     <div className={s.page} ref={root} {...on}>
-      <div className={s.bar}>
+      {p.dash ? <Dash data={p.dash} /> : null}
+      <div className={s.bar} data-bar="">
         <div className={s.mid}>
           <button type="button" className={s.round} onClick={() => step(-1)} aria-label="Previous"><Sign of="left" /></button>
           <h2 aria-live="polite">{view === 'week' ? weekLabel(cursor) : <span aria-label={monthLabel(month)}>{MONTH_SHORT[+month.slice(5, 7) - 1]} {month.slice(0, 4)}</span>}</h2>
@@ -100,8 +123,9 @@ export default function MktCalendar(p: MktCalendarProps) {
         </div>
         <Seg label="Show" items={SHOWS} value={plan ?? 'calendar'} onPick={k => setView(k === 'calendar' ? 'month' : k)} />
         <div className={s.tools}>
+          {canUndo ? <button type="button" className={s.round} onClick={undo} aria-label="Undo the last move" title="Undo"><Sign of="undo" /></button> : null}
           {plan ? null : <Seg label="View" items={VIEWS} value={view as (typeof VIEWS)[number]['key']} onPick={setView} />}
-          <FilterPanel f={f} set={set} me={p.me} subs={p.subs} counts={counts} on={tokens.length} onClear={() => setF(NONE)} />
+          <FilterPanel f={f} set={set} me={p.me} subs={p.subs} counts={counts} on={tokens.length} onClear={() => setF(NONE)} cover={cover} />
         </div>
       </div>
       {tokens.length ? (
@@ -120,8 +144,15 @@ export default function MktCalendar(p: MktCalendarProps) {
         : plan === 'board' ? <WeekBoard month={month} today={p.today} events={shown} days={p.days} />
         : plan === 'workload' ? <Workload month={month} work={work} nameOf={nameOf} />
         : view === 'list' ? <Agenda key={month} month={month} events={shown} today={p.today} /> : (
-        <div className={s.scroll}>
-          <Grid key={view === 'week' ? mondayOf(cursor) : month} cells={view === 'week' ? weekCells(cursor, shown, p.today) : monthCells(month, shown, p.today)} tall={view === 'week'} />
+        <div className={s.scroll} data-wide="">
+          <MonthGrid
+            key={view === 'week' ? mondayOf(cursor) : month}
+            cells={view === 'week' ? weekCells(cursor, shown, p.today) : monthCells(month, shown, p.today)}
+            tall={view === 'week'}
+            today={p.today}
+            canAdd={p.canAdd === true}
+            cover={cover}
+          />
         </div>
       )}
 
@@ -136,31 +167,6 @@ export default function MktCalendar(p: MktCalendarProps) {
         <span><i className={`${s.box} ${s.boxDash}`} />Not started yet</span>
       </div>}
       <TaskPeek at={at} fast={fast} paths={p.paths} nameOf={nameOf} onEnter={keep} onLeave={letGo} />
-    </div>
-  )
-}
-
-function Grid({ cells, tall }: { cells: MonthCell[]; tall: boolean }) {
-  const weeks = Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7))
-  return (
-    <div className={`${s.cal}${tall ? ` ${s.tall}` : ''}`}>
-      <Sea />
-      <div className={s.days} aria-hidden="true">{WEEKDAYS.map(w => <span key={w}>{w}</span>)}</div>
-      {weeks.map(week => (
-        <div key={week[0].day} className={s.week}>
-          {week.map((c, i) => (
-            <div key={c.day} data-day={c.day} className={`${s.cd}${i > 4 ? ` ${s.we}` : ''}${c.out ? ` ${s.oth}` : ''}`}>
-              <div className={s.dn}>
-                {i ? null : <small>W{weekNo(c.day)}</small>}
-                <span className={c.today ? s.now : undefined} aria-current={c.today ? 'date' : undefined}>
-                  {c.n === 1 ? `1 ${MONTH_SHORT[+c.day.slice(5, 7) - 1]}` : c.n}
-                </span>
-              </div>
-              <Day day={c.day} events={c.events} />
-            </div>
-          ))}
-        </div>
-      ))}
     </div>
   )
 }
@@ -180,7 +186,7 @@ function Agenda({ month, events, today }: { month: string; events: CalEvent[]; t
         lines={days.map(d => ({
           key: d.day,
           node: (
-            <section className={`${s.ag}${d.today ? ` ${s.agNow}` : ''}`}>
+            <section className={`${s.ag}${d.today ? ` ${s.agNow}` : ''}`} data-drop="" data-day={d.day}>
               <h3>{d.today ? 'Today' : d.wd} <small>{d.today ? `${d.wd} ${d.label}` : d.label}</small></h3>
               <Day day={d.day} events={d.events} />
             </section>
@@ -191,11 +197,79 @@ function Agenda({ month, events, today }: { month: string; events: CalEvent[]; t
   )
 }
 
+/** The cards dragged: on their new days at once, saved behind it, taken back where the save is refused. */
+function useMoves(read: CalEvent[], movable: Record<string, Movable>, today: string) {
+  const [moved, setMoved] = useState<Record<string, string>>({})
+  const [done, setDone] = useState<Move[]>([])
+  const [pending, start] = useTransition()
+  const events = useMemo(() => withMoves(read, moved), [read, moved])
+  const of = (id: string) => events.find(e => e.id === id)
+
+  const save = (e: CalEvent, day: string) => {
+    const name = stageName(e)
+    const project = projectOf(e)
+    setMoved(m => ({ ...m, [e.id]: day }))
+    start(async () => {
+      const r = await moveMktStage(project, stageOf(e) ?? 0, day, e.day).catch(() => ({ ok: false as const, reason: 'It could not be moved. Please try again.' }))
+      start(() => {
+        setMoved(m => Object.fromEntries(Object.entries(m).filter(([id]) => id !== e.id)))
+        if (r.ok) setDone(l => [...l.slice(-19), { project, event: r.event, name }])
+      })
+      flash(r.ok ? movedWords(name, day, r.later) : r.reason, r.ok ? 3200 : FLASH_LONG)
+    })
+  }
+  const undo = useCallback(() => {
+    const last = done[done.length - 1]
+    if (!last || pending) return
+    setDone(l => l.slice(0, -1))
+    start(async () => {
+      const r = await undoMktMove(last.project, last.event).catch(() => ({ ok: false as const, reason: 'It could not be taken back. Please try again.' }))
+      flash(r.ok ? `${last.name} is back on its day` : r.reason, r.ok ? 2200 : FLASH_LONG)
+    })
+  }, [done, pending])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z' || !done.length) return
+      if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return
+      e.preventDefault()
+      undo()
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [done.length, undo])
+
+  const land = (id: string, place: DOMStringMap) => {
+    const e = of(id)
+    return e ? dayAt({ day: place.day, week: place.week }, e.day, today) : null
+  }
+  return {
+    events, undo, canUndo: done.length > 0,
+    drag: {
+      // One save of a card at a time: the next asks the day the last one left it on.
+      may: (id: string) => !!movable[id] && !moved[id] && !pending,
+      check: (id: string, place: DOMStringMap) => {
+        const day = land(id, place)
+        if (!day || day === of(id)?.day) return ''
+        return refusal(movable[id], day, today)
+      },
+      drop: (id: string, place: DOMStringMap) => {
+        const e = of(id)
+        const day = land(id, place)
+        if (e && day) save(e, day)
+      },
+      refused: (why: string) => flash(why, 3200),
+    },
+  }
+}
+
 /** Pointing at a card: its task's other dates light up at once, one after the other; its preview 150 ms later, and 350 ms
  * after leaving both it goes. By the keyboard's focus as well; never by touch, which opens the task. */
 function usePeek(events: CalEvent[]) {
   const root = useRef<HTMLDivElement>(null)
   const timer = useRef(0)
+  // Where the pointer was last pressed or let go: a card that comes up under it there (dropped, or a week uncovered) opens
+  // no preview until the pointer moves.
+  const rest = useRef<{ x: number; y: number } | null>(null)
   const [at, setAt] = useState<PeekAt | null>(null)
   const [fast, setFast] = useState(false)
 
@@ -248,9 +322,17 @@ function usePeek(events: CalEvent[]) {
   return {
     root, at, fast, keep, letGo,
     on: {
+      // A held card shows no preview, nor does the one it was lifted from.
+      onPointerDown: (e: React.PointerEvent) => {
+        rest.current = { x: e.clientX, y: e.clientY }
+        hide(true)
+      },
+      onPointerUp: (e: React.PointerEvent) => {
+        rest.current = { x: e.clientX, y: e.clientY }
+      },
       onPointerOver: (e: React.PointerEvent) => {
         const el = card(e.target)
-        if (el && e.pointerType !== 'touch' && !(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) show(el)
+        if (el && !dragging() && !rest.current && e.pointerType !== 'touch' && !(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) show(el)
       },
       onPointerOut: (e: React.PointerEvent) => {
         const el = card(e.target)
@@ -265,6 +347,12 @@ function usePeek(events: CalEvent[]) {
       },
       // The light inside the glass sits under the pointer.
       onPointerMove: (e: React.PointerEvent) => {
+        const r0 = rest.current
+        if (r0 && !e.buttons && !dragging() && Math.hypot(e.clientX - r0.x, e.clientY - r0.y) > 6) {
+          rest.current = null
+          const el = card(e.target)
+          if (el && e.pointerType !== 'touch') show(el)
+        }
         const g = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-glass]') : null
         if (!g || e.pointerType === 'touch') return
         const r = g.getBoundingClientRect()

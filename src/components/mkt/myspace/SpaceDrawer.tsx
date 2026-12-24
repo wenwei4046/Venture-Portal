@@ -7,7 +7,7 @@ import {
 import s from './myspace.module.css'
 
 // Edit layout's drawer (`My Space Bento.dc.html`): its two tabs — **✥ Layout**: *Add a tile* (the kinds not on the
-// board), *Page background*, *Accent*, *Tile corners*, *Reset layout and theme*; **🎨 Room & pet** (RoomDrawerTab) —
+// board), *Page background*, *Accent*, *Tile corners*, *Reset layout and theme*; **🎨 Room** (RoomDrawerTab) —
 // and *Done*.
 
 export type DrawerTab = 'layout' | 'room'
@@ -15,9 +15,8 @@ export type DrawerTab = 'layout' | 'room'
 export interface SpaceDrawerProps {
   tab: DrawerTab
   onTab: (tab: DrawerTab) => void
-  /** The Room & pet tab's content, and its name (🎨 Room & pet, or 🎨 Room for a space with no pet). */
+  /** The Room tab's content. */
   room: ReactNode
-  roomLabel: string
   layout: TilePlace[]
   theme: SpaceTheme
   onAdd: (kind: TileKind) => void
@@ -29,7 +28,7 @@ export interface SpaceDrawerProps {
 export default function SpaceDrawer(p: SpaceDrawerProps) {
   const add = addable(p.layout)
   const { theme } = p
-  const tabs: [DrawerTab, string][] = [['layout', '✥ Layout'], ['room', p.roomLabel]]
+  const tabs: [DrawerTab, string][] = [['layout', '✥ Layout'], ['room', '🎨 Room']]
   return (
     <aside className={s.drawer} aria-label="Edit layout">
       <div className={s.tabs} role="tablist" aria-label="Edit layout">

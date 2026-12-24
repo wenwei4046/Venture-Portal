@@ -8,11 +8,10 @@ import { indexBoard, isSeries, type MktBoard } from '@/lib/marketing/board'
 import { calendarEvents } from '@/lib/marketing/calendar'
 import type { ChatTask } from '@/lib/marketing/chat'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
-import { plateColumns, plateOf, weekRows } from '@/lib/marketing/my-space'
+import { plateColumns, weekRows } from '@/lib/marketing/my-space'
 import { projectRows } from '@/lib/marketing/projects'
-import { readBoard, readChatList, readLobby, readNotices, readPet, readSpace } from '@/lib/marketing/server'
+import { readBoard, readBuddy, readChatList, readLobby, readNotices, readSpace, readTrophies } from '@/lib/marketing/server'
 import { initialOf, mktShellFromRow } from '@/lib/marketing/shell'
-import { petState, type LobbyPet } from '@/lib/marketing/space'
 import { officeToday } from '@/lib/office-time'
 import { opensPage } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
@@ -22,7 +21,7 @@ import { startRead } from '@/lib/start-read'
 import { createClient } from '@/lib/supabase/server'
 import type { AppClaims, AppMay, AppParts, MktAppData } from './model'
 
-// The Marketing app's reads (2026-11-28): My Space's — the board, the notices, the space, the pet, the lobby, the chat —
+// The Marketing app's reads (2026-11-28): My Space's — the board, the notices, the space, the buddies, the trophies, the lobby, the chat —
 // the sidebar's counts and one's own claims, every one under the viewer's own session and side by side, as the desktop's
 // pages read them. Each part asks its page's tab (lib/page-tabs.ts) and its cell; a part closed to the viewer is simply
 // empty and the app still draws. A task, a visit and a chat's thread are read from the browser when they are opened —
@@ -68,11 +67,6 @@ export function chatTasksOf(board: MktBoard): ChatTask[] {
     .map(p => ({ id: p.id, track: p.trackId, title: p.title }))
 }
 
-/** Each pet in the lobby, feeling as its owner's plate and its energy make it (My Space's lobbyOf). */
-function lobbyOf(board: MktBoard, pets: LobbyPet[], now: Date) {
-  return pets.map(p => ({ ...p, state: petState(plateOf(plateColumns(board, p.staff, now)), p.energy) }))
-}
-
 /** One's own claims, and — for a holder of Claim & approve — the department's, as the Claim page reads them. */
 async function readClaims(approve: boolean, create: boolean): Promise<AppClaims> {
   const db = await client()
@@ -94,8 +88,9 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
   const personalRead = startRead(user.viewingAs ? Promise.resolve(false) : loginIsPersonal())
   const notices = startRead(readNotices(30))
   const space = startRead(readSpace())
-  const pet = startRead(readPet())
-  const pets = startRead(readLobby())
+  const trophies = startRead(readTrophies())
+  const buddy = startRead(readBuddy())
+  const mates = startRead(readLobby())
   const chat = startRead(readChatList())
   const shell = startRead((async () => {
     const { data, error } = await (await client()).rpc('mkt_shell')
@@ -135,11 +130,9 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
     events: calendarEvents(board),
     notices: await notices,
     space: await space,
-    pet: await pet,
-    // A pet lives in the room of somebody on Marketing's roster (not the Principal's shared login — question 37).
-    hasPet: !!me,
-    plate: plateOf(columns),
-    lobby: lobbyOf(board, await pets, now),
+    trophies: await trophies,
+    buddy: await buddy,
+    lobby: await mates,
     chat: await chat,
     chatTasks: chatTasksOf(board),
     claims: claimsRead ? await claimsRead : null,

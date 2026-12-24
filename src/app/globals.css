@@ -7996,8 +7996,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-sp-cover-2: linear-gradient(135deg, oklch(0.38 0.06 280), oklch(0.52 0.09 320));
   --mk-sp-cover-3: linear-gradient(135deg, oklch(0.92 0.06 95), oklch(0.85 0.08 55));
   --mk-sp-notes: 255 249 222;
-  /* ⑦-2 — the room's walls, its floors (two tones each), the window's frame and skies, the line under the wall, and the
-     pet's colour swatches (its colour itself is a filter on the pet, in myspace.module.css). */
+  /* ⑦-2 — the room's walls, its floors (two tones each), the window's frame and skies, the line under the wall. */
   --mk-room-peach: #f3dcc8; --mk-room-sage: #dfe6d3; --mk-room-sky: #d9e6f0; --mk-room-blush: #f1d9df; --mk-room-cream: #efe6d8;
   --mk-room-night: #2f2b3d;
   --mk-floor-oak: #e9cfa8; --mk-floor-oak-2: #dcbd92; --mk-floor-walnut: #b98a62; --mk-floor-walnut-2: #a57650;
@@ -8008,10 +8007,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-on-ink: 246 238 230;
   --mk-sky-day: linear-gradient(#fbe3b0, #cfe4f2); --mk-sky-evening: linear-gradient(#f5a97f, #6f6aa8);
   --mk-sky-night: linear-gradient(#2c3a66, #56679c);
-  --mk-pet-original: linear-gradient(135deg, #f2c48d, #d99a5b); --mk-pet-cocoa: linear-gradient(135deg, #9a6a48, #5e3b25);
-  --mk-pet-snow: linear-gradient(135deg, #ffffff, #d9d9d9); --mk-pet-rose: linear-gradient(135deg, #f6b6cf, #e07aa3);
-  --mk-pet-mint: linear-gradient(135deg, #b8ecd0, #6cc79a); --mk-pet-sky: linear-gradient(135deg, #bfe0fb, #6faee6);
-  --mk-pet-midnight: linear-gradient(135deg, #5b5f99, #2b2d52);
+
   --mk-today-ink: 246 238 230;
   --mk-shadow-sm: 0 1px 2px rgb(51 36 27 / .04);
   --mk-shadow-seg: 0 1px 2px rgb(51 36 27 / .14);
@@ -8074,7 +8070,8 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
      late, the white of a pressed thumb; the water behind it (paper, two waters) and the same at rest; a card's colours —
      its glass (--mk-gl-<kind>) and its edge and sign (-d); Apple's three springs. */
   --mk-gl-ink: 4 50 47; --mk-gl-muted: 82 103 100; --mk-gl-line: 255 184 45; --mk-gl-today: 210 69 42; --mk-gl-late: 199 58 24;
-  --mk-gl-link: 162 60 34; --mk-gl-tick: 31 154 69; --mk-gl-bar: rgb(250 252 251 / .72); --mk-gl-page: 240 245 242;
+  --mk-gl-dash-1: 11 95 88; --mk-gl-dash-2: 77 163 152; --mk-gl-dash-3: 134 191 181; --mk-gl-ok: 27 127 58;
+  --mk-gl-silver: 243 246 247; --mk-gl-silver-d: 180 190 194; --mk-gl-link: 162 60 34; --mk-gl-tick: 31 154 69; --mk-gl-bar: rgb(250 252 251 / .72); --mk-gl-page: 240 245 242;
   --mk-gl-water-base: 251 252 250; --mk-gl-water-a: 134 212 224; --mk-gl-water-b: 246 170 204; --mk-gl-glow: 255 232 150;
   --mk-gl-scene:
     radial-gradient(44% 46% at 8% 96%, rgb(var(--mk-gl-water-a) / .32), transparent), radial-gradient(50% 50% at 56% 80%, rgb(var(--mk-gl-water-a) / .32), transparent),
@@ -8091,6 +8088,15 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-gl-snappy: linear(0, .04, .136, .256, .383, .503, .611, .704, .78, .842, .89, .926, .953, .973, .986, .995, 1.001, 1.004, 1.006, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
   --mk-gl-bouncy: linear(0, .054, .18, .338, .5, .647, .772, .87, .942, .992, 1.023, 1.04, 1.046, 1.045, 1.04, 1.033, 1.025, 1.018, 1.012, 1.007, 1.004, 1.001, .999, .998, .998, .998, 1);
   background: rgb(var(--mk-app));
+}
+/* Working Buddy (2026-12-23, InHub's): the little ones, their plate and their settings stand in the page's body, outside
+   Marketing's shell, in InHub's light colours whatever the theme. Channels. */
+#bd, .bd-tab, .bd-skin {
+  color-scheme: light;
+  --bd-ink: 4 50 47; --bd-muted: 82 103 100; --bd-link: 162 60 34; --bd-soft: 120 140 136; --bd-white: 255 255 255; --bd-on: 15 118 110; --bd-tick: 31 154 69;
+  --bd-act: 255 210 122; --bd-thumb: rgb(255 255 255); --bd-field: rgb(255 255 255 / .78); --bd-sheet: rgb(238 246 243 / .96); --bd-scrim: rgb(4 50 47 / .28);
+  --bd-dim: rgb(6 26 26 / .62); --bd-glass: linear-gradient(168deg, rgb(255 255 255 / .9), rgb(255 255 255 / .78));
+  --bd-float: 0 0 0 .5px rgb(4 50 47 / .14), 0 2px 6px rgb(4 50 47 / .08), 0 24px 44px -18px rgb(4 50 47 / .38);
 }
 /* The PIC's link, /t/<code> (⑤-1, `PIC Link.dc.html`): the client-facing page in the handoff's own cooler palette,
    drawn light whatever the theme. Channels, as Marketing's. */

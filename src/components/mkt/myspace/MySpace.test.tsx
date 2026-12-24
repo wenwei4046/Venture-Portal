@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { DEFAULT_LAYOUT, DEFAULT_THEME, KINDS, spaceFromRow, withoutTaskTiles, type PetStats, type Space } from '@/lib/marketing/space'
+import { DEFAULT_LAYOUT, DEFAULT_THEME, KINDS, spaceFromRow, withoutTaskTiles, type LobbyMate, type Space } from '@/lib/marketing/space'
+import { buddyFromRow } from '@/lib/marketing/buddy/data'
 import { chatListFromRow } from '@/lib/marketing/chat'
 
 // 2026-10-23 — ⑦-1: My Space's own side (`My Space Bento.dc.html`): the board laid out by its owner (Edit layout — the
@@ -9,7 +10,7 @@ import { chatListFromRow } from '@/lib/marketing/chat'
 // who may not change it sees. The reckoning is lib/marketing/space.test.ts's; the database's
 // tests/member-sql/validate-marketing-spaces.mjs.
 
-const actions = vi.hoisted(() => ({ saveMktSpace: vi.fn(), acceptMktStage: vi.fn(), careMktPet: vi.fn() }))
+const actions = vi.hoisted(() => ({ saveMktSpace: vi.fn(), acceptMktStage: vi.fn(), saveMktBuddy: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => actions)
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -25,11 +26,9 @@ const props = (over: Partial<MySpaceProps> = {}): MySpaceProps => ({
   name: 'Mei Ling', role: 'Videographer', letter: 'M', avatarBg: 'var(--mk-team-content-bg)', greeting: 'Good morning', first: 'Mei',
   plateLine: 'your plate is clear',
   tasks: { mine: [], assigned: [], pending: [] },
-  week: [], plans: [], plate: { count: 0, red: 0, fresh: false }, hasPet: false, canEdit: true, space: spaceFromRow(null), petStats: null,
-  viewer: 'viewer-1', lobby: [], me: null, chat: chatListFromRow(null), chatWith: null, chatTasks: [], ...over,
+  week: [], plans: [], canEdit: true, space: spaceFromRow(null), trophies: null,
+  buddy: buddyFromRow({ set: { on: true, who: ['tiger', 'pig'], names: { pig: 'Bao' } }, first: 'MEI', tasks: [] }), lobby: [], me: null, chat: chatListFromRow(null), chatWith: null, chatTasks: [], ...over,
 })
-/** A pet in numbers, as `mkt_pet()` gives it. */
-const stats = (over: Partial<PetStats> = {}): PetStats => ({ xp: 0, energy: 64, snacks: 3, workouts: 0, trophies: [], trophyCount: 0, ...over })
 /** What the database answers a save: the space with what was sent. */
 const answer = (patch: Record<string, unknown>, base: Space = spaceFromRow(null)) =>
   ({ ok: true, space: { ...base, ...patch, saved: true } })
@@ -313,220 +312,69 @@ describe('the room', () => {
   })
 })
 
-describe('the pet', () => {
-  const settled = spaceFromRow({ layout: [], pet: { species: 'dog', name: 'Bao', color: 'mint', onboarded: true } })
-
-  it('lives in the room and beside the avatar; its mood is its owner’s plate', () => {
-    const { rerender } = render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats() })} />)
-    expect(screen.getByText('· Bao Lv 1 · 💤 Sleeping')).toBeTruthy()
-    expect(document.querySelectorAll('[data-state="sleeping"]')).toHaveLength(3) // the room's, the avatar's, its tile's
-    expect(document.querySelector('[data-state="sleeping"]')?.getAttribute('data-color')).toBe('mint')
-    expect(document.querySelector('[data-state="sleeping"]')?.textContent).toBe('🐶')
-    rerender(<MySpace {...props({ hasPet: true, space: settled, petStats: stats(), plate: { count: 1, red: 0, fresh: false } })} />)
-    expect(screen.getByText('· Bao Lv 1 · 💻 Working')).toBeTruthy()
-    rerender(<MySpace {...props({ hasPet: true, space: settled, petStats: stats(), plate: { count: 1, red: 0, fresh: true } })} />)
-    expect(screen.getByText('· Bao Lv 1 · ❗ New task!')).toBeTruthy()
-    rerender(<MySpace {...props({ hasPet: true, space: settled, petStats: stats(), plate: { count: 2, red: 2, fresh: false } })} />)
-    expect(screen.getByText('· Bao Lv 1 · 💦 Overloaded')).toBeTruthy()
-  })
-
-  it('nobody’s pet in the room of somebody not on Marketing’s roster — and no setup', () => {
-    render(<MySpace {...props({ hasPet: false })} />)
-    expect(document.querySelector('[data-state]')).toBeNull()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.queryByText(/Lv 1/)).toBeNull()
-    expect(within(tile('pet') as HTMLElement).getByText('🐾 No pet')).toBeTruthy()
-    expect(within(tile('pet') as HTMLElement).queryByRole('button')).toBeNull()
-    expect(within(tile('trophies') as HTMLElement).getByText('0 projects finished this quarter')).toBeTruthy()
-  })
-
-  it('the drawer’s Your pet: its name kept once typed, its kind, its colour; Redo pet setup opens the setup again', async () => {
-    render(<MySpace {...props({ hasPet: true, space: settled })} />)
-    fireEvent.click(screen.getByRole('button', { name: /Decorate/ }))
-    const drawer = screen.getByRole('complementary', { name: 'Edit layout' })
-    expect(within(drawer).getByRole('tab', { name: '🎨 Room & pet' })).toBeTruthy()
-    fireEvent.change(within(drawer).getByRole('textbox', { name: "Pet's name" }), { target: { value: 'Bao Bao' } })
-    fireEvent.click(within(drawer).getByRole('radio', { name: 'Rose' }))
-    await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalled(), { timeout: 2000 })
-    expect(actions.saveMktSpace).toHaveBeenCalledTimes(1)
-    expect(actions.saveMktSpace.mock.calls[0][0]).toEqual({ pet: { species: 'dog', name: 'Bao Bao', color: 'rose', onboarded: true } })
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Redo pet setup' }))
-    expect(screen.queryByRole('complementary', { name: 'Edit layout' })).toBeNull()
-    expect(screen.getByRole('dialog', { name: 'Choose your pet' })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /Dog/ }).getAttribute('aria-checked')).toBe('true')
-  })
-
-  it('one’s own animal: sent under space/ (teammates see the pet), saved, then drawn', async () => {
-    render(<MySpace {...props({ hasPet: true, space: settled })} />)
-    fireEvent.click(screen.getByRole('button', { name: /Decorate/ }))
-    fireEvent.click(screen.getByRole('button', { name: '⬆ Upload your animal' }))
-    fireEvent.change(document.querySelector('input[type=file]') as HTMLInputElement, { target: { files: [new File(['png'], 'Rex.png', { type: 'image/png' })] } })
-    await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalled())
-    const path = bucket.upload.mock.calls[0][0] as string
-    expect(path).toMatch(/^space\/[0-9a-f-]{36}\/Rex\.png$/)
-    expect(actions.saveMktSpace).toHaveBeenCalledWith({ petPath: path })
-    await waitFor(() => expect(document.querySelector(`img[src="/files/marketing/${path}"]`)).toBeTruthy())
-  })
-})
-
-describe('the first visit’s setup', () => {
-  const next = () => fireEvent.click(screen.getByRole('button', { name: /Continue →|Finish →/ }))
-
-  it('the pet, its name, its colour (required), the cover and the photo (skipped) — then Finish', async () => {
-    render(<MySpace {...props({ hasPet: true })} />)
-    expect(screen.getByRole('dialog', { name: 'Choose your pet' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Continue →' }).getAttribute('aria-disabled')).toBe('true')
-    next()
-    expect(screen.getByRole('dialog', { name: 'Choose your pet' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('radio', { name: /Cat/ }))
-    next()
-    expect(screen.getByRole('dialog', { name: 'Name your pet' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Kopi' }))
-    expect((screen.getByRole('textbox', { name: "Pet's name" }) as HTMLInputElement).value).toBe('Kopi')
-    next()
-    next()
-    expect(screen.getByRole('alert').textContent).toBe('Pick a colour to continue.')
-    fireEvent.click(screen.getByRole('radio', { name: /Midnight/ }))
-    next()
-    expect(screen.getByRole('dialog', { name: 'Set a cover image' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
-    expect(screen.getByRole('dialog', { name: 'Add a profile photo' })).toBeTruthy()
-    next()
-    await waitFor(() => expect(actions.saveMktSpace).toHaveBeenCalledWith({ pet: { species: 'cat', name: 'Kopi', color: 'midnight', onboarded: true } }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(flash).toHaveBeenCalledWith('Welcome! Kopi moved into your room 🏠')
-    expect(screen.getByText(/· Kopi Lv 1 ·/)).toBeTruthy()
-  })
-
-  it('← Back keeps what was chosen; someone who may only look is never asked', () => {
-    const { unmount } = render(<MySpace {...props({ hasPet: true })} />)
-    fireEvent.click(screen.getByRole('radio', { name: /Bird/ }))
-    next()
-    fireEvent.click(screen.getByRole('button', { name: '← Back' }))
-    expect(screen.getByRole('radio', { name: /Bird/ }).getAttribute('aria-checked')).toBe('true')
-    unmount()
-    render(<MySpace {...props({ hasPet: true, canEdit: false })} />)
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-})
-
-// 2026-10-24 — ⑦-5: the pet's level, XP and energy (fed and worked out — the database's, `mkt_pet_care`), a level
-// reached, the trophies (the user's answers 32–34).
-describe('the pet’s tile and the trophies', () => {
-  const settled = spaceFromRow({ layout: [], pet: { species: 'dog', name: 'Bao', color: 'mint', onboarded: true } })
-  const meter = (name: string) => within(tile('pet') as HTMLElement).getByRole('progressbar', { name })
-  const shelf = { trophyCount: 2, trophies: [
-    { track: 'TSK-CAR-2610-004', title: 'Price banner', at: '2026-10-24T03:00:00Z' }, { track: 'MKT-CAR-2610-001', title: 'Post pack', at: '2026-10-20T03:00:00Z' },
-  ] }
-
-  it('its name and level, XP to the next level, its energy, how it feels; the trophies by project', () => {
-    render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 160, energy: 15, snacks: 2, workouts: 1, ...shelf }) })} />)
+// 2026-12-23 — InHub's Working Buddies in the pet's place (user): their own tests are components/mkt/buddy's.
+describe('the buddies and the trophies', () => {
+  it('beside the avatar, in the room and on their own tile, by name; Choose opens their settings', () => {
+    const opened = vi.fn()
+    window.addEventListener('mkt:buddy-settings', opened)
+    render(<MySpace {...props({ trophies: { trophyCount: 1, trophies: [{ track: 'TSK-CAR-2610-004', title: 'Price banner', at: '' }] } })} />)
+    expect(screen.getByText('· with 大猫 · Bao')).toBeTruthy()
+    expect([...(tile('room') as HTMLElement).querySelectorAll('img')].map(i => i.getAttribute('src'))).toEqual(['/buddies/tiger.webp', '/buddies/pig.webp'])
     const pet = within(tile('pet') as HTMLElement)
-    expect([pet.getByText('Bao'), pet.getByText('Lv 2')].every(Boolean)).toBe(true)
-    expect([meter('XP').getAttribute('aria-valuenow'), meter('XP').getAttribute('aria-valuetext'), meter('XP').title]).toEqual(['40', '60/150 XP to Lv 3', '60/150 XP to Lv 3'])
-    expect([meter('Energy').getAttribute('aria-valuenow'), (meter('Energy').firstElementChild as HTMLElement).dataset.tone]).toEqual(['15', 'low'])
-    // Under 20 energy it is hungry, whatever is on the plate.
-    expect(pet.getByText('🍽️ Hungry')).toBeTruthy()
-    expect(screen.getByText('· Bao Lv 2 · 🍽️ Hungry')).toBeTruthy()
-    expect(pet.getByRole('button', { name: 'Feed · 2 snacks' }).textContent).toBe('🍙 2')
-    expect(pet.getByRole('button', { name: 'Exercise · 2/3 left today' })).toBeTruthy()
-    const trophies = within(tile('trophies') as HTMLElement)
-    expect(trophies.getAllByRole('img').map(i => [i.textContent, i.getAttribute('aria-label')])).toEqual([
-      ['🏆', 'TSK-CAR-2610-004 · Price banner'], ['🥇', 'MKT-CAR-2610-001 · Post pack'],
-    ])
-    expect(trophies.getByText('2 projects finished this quarter')).toBeTruthy()
+    expect(pet.getByText('大猫 · Bao')).toBeTruthy()
+    expect(pet.getByText('The plate is empty')).toBeTruthy()
+    fireEvent.click(pet.getByRole('button', { name: 'Choose' }))
+    expect(opened).toHaveBeenCalledTimes(1)
+    window.removeEventListener('mkt:buddy-settings', opened)
+    expect(within(tile('trophies') as HTMLElement).getByRole('img', { name: 'TSK-CAR-2610-004 · Price banner' })).toBeTruthy()
   })
 
-  it('fed: a snack for its energy — it eats; worked out: its XP said; a refusal said, nothing changed', async () => {
-    render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 160, energy: 15, snacks: 2, workouts: 1 }) })} />)
-    actions.careMktPet.mockResolvedValueOnce({ ok: true, pet: stats({ xp: 160, energy: 35, snacks: 1, workouts: 1 }) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Feed · 2 snacks' })) })
-    expect(actions.careMktPet).toHaveBeenCalledWith('feed')
-    expect([meter('Energy').getAttribute('aria-valuenow'), (meter('Energy').firstElementChild as HTMLElement).dataset.tone]).toEqual(['35', 'mid'])
-    expect(screen.getByRole('button', { name: 'Feed · 1 snack' })).toBeTruthy()
-    expect(document.querySelectorAll('[data-state="eating"]')).toHaveLength(3)
-
-    actions.careMktPet.mockResolvedValueOnce({ ok: true, pet: stats({ xp: 170, energy: 20, snacks: 1, workouts: 2 }) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Exercise · 2/3 left today' })) })
-    expect(actions.careMktPet).toHaveBeenLastCalledWith('workout')
-    expect(flash).toHaveBeenLastCalledWith('+10 XP · Bao worked out')
-    expect(document.querySelectorAll('[data-state="exercising"]')).toHaveLength(3)
-    expect(screen.getByRole('button', { name: 'Exercise · 1/3 left today' })).toBeTruthy()
-
-    actions.careMktPet.mockResolvedValueOnce({ ok: false, reason: 'Bao is too tired — feed it first.' })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Exercise · 1/3 left today' })) })
-    expect(flash).toHaveBeenLastCalledWith('Bao is too tired — feed it first.')
-    expect(meter('XP').getAttribute('aria-valuetext')).toBe('70/150 XP to Lv 3')
-  })
-
-  it('a fourth workout today: no XP, said so', async () => {
-    render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 160, energy: 80, workouts: 3 }) })} />)
-    actions.careMktPet.mockResolvedValueOnce({ ok: true, pet: stats({ xp: 160, energy: 65, workouts: 4 }) })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Exercise · 0/3 left today' })) })
-    expect(flash).toHaveBeenLastCalledWith('3/3 workouts today. No more XP until tomorrow')
-  })
-
-  it('a level reached since this device last saw it: announced once — it grows, it evolves', () => {
-    window.localStorage.setItem('mkt-pet-level:viewer-1', '2')
-    const { rerender } = render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 250 }) })} />)
-    expect(flash).toHaveBeenCalledWith('Bao reached Lv 3 and evolved into a Dog!')
-    expect(document.querySelectorAll('[data-state="levelUp"]')).toHaveLength(3)
-    expect(window.localStorage.getItem('mkt-pet-level:viewer-1')).toBe('3')
-    const room = document.querySelector<HTMLElement>('[data-room]') as HTMLElement
-    expect((room.querySelector('[data-state] span') as HTMLElement).style.fontSize).toBe('44px') // Lv 3: 38 px, the room at full scale
-    rerender(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 260 }) })} />)
-    expect(flash).toHaveBeenCalledTimes(1)
-  })
-
-  it('the first time this device sees the pet: its level kept, nothing announced; someone who may only look cannot feed it', () => {
-    render(<MySpace {...props({ hasPet: true, space: settled, canEdit: false, petStats: stats({ xp: 1040 }) })} />)
-    expect(flash).not.toHaveBeenCalled()
-    expect(window.localStorage.getItem('mkt-pet-level:viewer-1')).toBe('6')
-    expect(meter('XP').getAttribute('aria-valuetext')).toBe('Max level')
+  it('finished work counted on the plate; not shown: nobody in the room; someone who may only look cannot choose', () => {
+    const work = [{ p: 'p1', i: 0, title: 'Reel', stage: 'Editing', due: null, days: 1, doneAt: new Date().toISOString(), mine: true }]
+    const { unmount } = render(<MySpace {...props({ canEdit: false, buddy: buddyFromRow({ set: {}, tasks: work }) })} />)
+    expect(within(tile('pet') as HTMLElement).getByText('🍰 1 snack on the plate')).toBeTruthy()
     expect(within(tile('pet') as HTMLElement).queryByRole('button')).toBeNull()
-    const room = document.querySelector<HTMLElement>('[data-room]') as HTMLElement
-    expect((room.querySelector('[data-state] span') as HTMLElement).style.fontSize).toBe('60px') // Lv 6: 52 px
+    unmount()
+    render(<MySpace {...props({ buddy: buddyFromRow({ set: { on: false } }) })} />)
+    expect(within(tile('pet') as HTMLElement).getByText('🐾 No buddies here')).toBeTruthy()
+    expect((tile('room') as HTMLElement).querySelectorAll('img')).toHaveLength(0)
   })
 })
 
-// 2026-10-24 — ⑦-4: the lobby on one's own board (the user's answer 37): the roster's pets, one's own as it is here;
-// a teammate's opens their space.
 describe('the lobby', () => {
   const MEI = '00000000-0000-4000-8000-000000000012', ALI = '00000000-0000-4000-8000-000000000013'
-  const settled = spaceFromRow({ layout: [], pet: { species: 'dog', name: 'Bao', color: 'mint', onboarded: true } })
-  const ali = { staff: ALI, first: 'Ali', title: 'GRAPHIC DESIGNER', species: 'cat' as const, name: 'Kopi', color: 'original' as const, petPath: null, xp: 260, energy: 80, state: 'busy' as const }
+  const ali: LobbyMate = { staff: ALI, first: 'Ali', title: 'GRAPHIC DESIGNER', buddies: { who: ['rat'], names: { rat: 'Kopi' } } }
   const lobby = () => within(tile('lobby') as HTMLElement)
 
-  it('the roster’s pets by name — one’s own as it is here, “(you)”, going nowhere; a teammate’s opens their space', () => {
-    render(<MySpace {...props({ hasPet: true, space: settled, petStats: stats({ xp: 40 }), me: MEI, first: 'Mei',
-      lobby: [ali, { ...ali, staff: MEI, first: 'Mei', name: 'Old name', xp: 0, state: 'sleeping' }] })} />)
+  it('the roster’s buddies by their owner’s name — one’s own as they are here, “(you)”, going nowhere; a teammate’s open their space', () => {
+    render(<MySpace {...props({ me: MEI, first: 'Mei', lobby: [ali, { ...ali, staff: MEI, first: 'Mei', buddies: { who: ['ox'], names: {} } }] })} />)
     expect(lobby().getByText('🏛️ Lobby · 2')).toBeTruthy()
     expect(lobby().getAllByText(/^(Ali|Mei \(you\))$/).map(e => e.textContent)).toEqual(['Ali', 'Mei (you)'])
-    expect(lobby().getByTitle('Kopi · Lv 3 · Working')).toBeTruthy()
-    expect(lobby().getByTitle('Bao · Lv 1 · Sleeping')).toBeTruthy() // one's own: its name and level as here
+    expect(lobby().getByTitle('Kopi')).toBeTruthy()
+    expect(lobby().getByTitle('大猫 · Bao')).toBeTruthy()
     expect(lobby().getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual(["Visit Ali's space"])
     fireEvent.click(lobby().getByRole('button', { name: "Visit Ali's space" }))
     expect(router.push).toHaveBeenCalledWith(`/marketing?visit=${ALI}`)
   })
 
-  it('somebody with no pet sees everybody else’s; an empty lobby says so', () => {
+  it('somebody off the roster sees everybody else’s; an empty lobby says so', () => {
     const { unmount } = render(<MySpace {...props({ lobby: [ali] })} />)
     expect(lobby().getByText('🏛️ Lobby · 1')).toBeTruthy()
     expect(lobby().getByRole('button', { name: "Visit Ali's space" })).toBeTruthy()
     unmount()
     render(<MySpace {...props()} />)
-    expect(lobby().getByText('No pets yet')).toBeTruthy()
+    expect(lobby().getByText('Nobody here yet')).toBeTruthy()
   })
 })
 
-// 2026-10-24 — ⑦-3: the chat on one's own board, and the lobby's last message over its sender's pet.
+// 2026-10-24 — ⑦-3: the chat on one's own board, and the lobby's last message over its sender's buddies.
 describe('the chat', () => {
   const MEI = '00000000-0000-4000-8000-000000000012', ALI = '00000000-0000-4000-8000-000000000013'
-  const ali = { staff: ALI, first: 'Ali', title: null, species: 'cat' as const, name: 'Kopi', color: 'original' as const, petPath: null, xp: 0, energy: 64, state: 'busy' as const }
+  const ali: LobbyMate = { staff: ALI, first: 'Ali', title: null, buddies: { who: ['rat'], names: {} } }
   const chat = chatListFromRow({ me: MEI, lobby: { last: { id: 4, from: ALI, first: 'Ali', body: 'Who has the moodboard?', at: '2026-10-24T01:12:00Z' }, unread: true },
     dms: [{ staff: ALI, first: 'Ali', title: 'GRAPHIC DESIGNER', last: null, unread: false }] })
 
-  it('the chat tile — its tabs, the teammates to message; the lobby’s last word over its sender’s pet', () => {
+  it('the chat tile — its tabs, the teammates to message; the lobby’s last word over its sender’s buddies', () => {
     render(<MySpace {...props({ me: MEI, chat, lobby: [ali] })} />)
     const tileChat = within(tile('chat') as HTMLElement)
     expect(tileChat.getAllByRole('tab').map(t => t.textContent)).toEqual(['💬 My chats', '🏛️ Lobby'])

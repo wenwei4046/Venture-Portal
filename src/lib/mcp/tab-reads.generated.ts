@@ -749,6 +749,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'audit_overview',
   ],
   'pri.settings': [
+    'audit_changes',
     'bank_accounts',
     'base_rate_history',
     'department_modes',
@@ -756,11 +757,13 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'fund_sources',
     'period_locks',
     'rent_splits',
+    'team_directory',
     'treasury_config',
     'utility_splits',
   ],
   'mkt.overview': [
     'mkt_board',
+    'mkt_buddy',
     'mkt_chat_list',
     'mkt_chat_thread',
     'mkt_done_tasks',
@@ -794,8 +797,10 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_project',
     'mkt_project_log',
     'mkt_sub_feed',
+    'mkt_task_contents',
     'mkt_task_library',
     'mkt_workflow_picker',
+    'report_read',
   ],
   'mkt.tracking': [
     'mkt_billing',

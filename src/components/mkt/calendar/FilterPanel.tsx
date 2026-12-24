@@ -15,7 +15,7 @@ const LAYER_HUE: Record<CalKind, CardHue> = { post: 'post', due: 'stage', meet: 
 
 export interface Filters { layers: Record<CalKind, boolean>; subs: string[]; who: string | null; hideDone: boolean }
 
-export default function FilterPanel({ f, set, me, subs, counts, on, onClear }: {
+export default function FilterPanel({ f, set, me, subs, counts, on, onClear, cover }: {
   f: Filters
   set: (part: Partial<Filters>) => void
   me: string | null
@@ -24,6 +24,8 @@ export default function FilterPanel({ f, set, me, subs, counts, on, onClear }: {
   /** How many filters are on. */
   on: number
   onClear: () => void
+  /** The later weeks under dust: how the month is drawn, not a filter. */
+  cover: { on: boolean; turn: (on: boolean) => void }
 }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
@@ -82,6 +84,10 @@ export default function FilterPanel({ f, set, me, subs, counts, on, onClear }: {
         <div className={s.frow}>
           <span className={s.flabel}>Status</span>
           <Seg label="Status" items={[{ key: 'all', label: 'All' }, { key: 'open', label: 'Hide done' }]} value={f.hideDone ? 'open' : 'all'} onPick={k => set({ hideDone: k === 'open' })} />
+        </div>
+        <div className={s.frow}>
+          <span className={s.flabel}>Later weeks</span>
+          <Seg label="Later weeks" items={[{ key: 'show', label: 'Shown' }, { key: 'cover', label: 'Covered' }]} value={cover.on ? 'cover' : 'show'} onPick={k => cover.turn(k === 'cover')} />
         </div>
       </div>
     </div>

@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic'
  * one opened by ?draft=<id>. From the Meeting Minutes page (?minutes=1) the task is written with
  * meeting minutes (②a-3): the templates published offered. From the Ideation Bank (?idea=<id>): the idea's words to start
  * with, for its subsidiary; the idea stays there. */
-export default async function MarketingNewPage({ searchParams }: { searchParams: Promise<{ sub?: string; add?: string; from?: string; draft?: string; minutes?: string; idea?: string }> }) {
+export default async function MarketingNewPage({ searchParams }: { searchParams: Promise<{ sub?: string; add?: string; from?: string; draft?: string; minutes?: string; idea?: string; day?: string }> }) {
   await requirePage('/marketing/new')
   await requireActionOn('/marketing/new', 'marketing', 'create')
   const sp = await searchParams
@@ -42,10 +42,13 @@ export default async function MarketingNewPage({ searchParams }: { searchParams:
   const firstSub = sp.sub ? board.subs.find(x => x.code === sp.sub?.toUpperCase())?.id ?? null
     : from && board.subs.some(x => x.id === from.sub) ? from.sub
       : idea && board.subs.some(x => x.id === idea.sub) ? idea.sub : null
+  // A day of the Calendar still to come (its "+").
+  const dueDay = typeof sp.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(sp.day) && sp.day > board.today ? sp.day : null
   return (
     <NewProject
-      key={newProjectKey(from?.id, sp.sub, sp.add, sp.minutes, idea?.id)}
+      key={newProjectKey(from?.id, sp.sub, sp.add, sp.minutes, idea?.id, dueDay)}
       today={board.today}
+      dueDay={dueDay}
       me={board.me}
       subs={board.subs}
       people={people}

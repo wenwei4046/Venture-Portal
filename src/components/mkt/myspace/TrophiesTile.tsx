@@ -1,10 +1,10 @@
-import { trophyShelf, type PetStats } from '@/lib/marketing/space'
+import { trophyShelf, type TrophyStats } from '@/lib/marketing/space'
 import s from './myspace.module.css'
 
 // The trophies (`My Space Bento.dc.html` › the trophies tile, ⑦-5 — the user's answer 34): one a project finished this
 // quarter where its owner did any stage, six at most, each named by its project; two still to win, greyed; how many.
 
-export default function TrophiesTile({ stats }: { stats: PetStats | null }) {
+export default function TrophiesTile({ stats }: { stats: TrophyStats | null }) {
   const shelf = trophyShelf(stats)
   return (
     <div className={s.trophies}>

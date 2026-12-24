@@ -46,6 +46,7 @@
     "react-dom": "^19.0.0",
     "recharts": "^2.15.0",
     "server-only": "^0.0.1",
+    "three": "0.188.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
@@ -55,6 +56,7 @@
     "@types/node": "^20",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-react": "^6.0.1",
     "@vitest/ui": "^4.1.4",
     "autoprefixer": "^10.0.1",

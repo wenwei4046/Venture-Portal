@@ -6,7 +6,7 @@ import { setViewAs } from '@/components/layout/view-as-actions'
 import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import { changeMyPassword } from '@/lib/account/actions'
 import {
-  careMktPet, createMktTask, decideMktStage, nudgeMkt, readMktChat, reviewMktSubtask, saveMktSpace, saveMktWork, sendMktChat, submitMktStage,
+  createMktTask, decideMktStage, nudgeMkt, readMktChat, reviewMktSubtask, saveMktSpace, saveMktWork, sendMktChat, submitMktStage,
 } from '@/lib/marketing/actions'
 import type { MktAppData } from '@/lib/mkt-app/model'
 import { approveRequests, cancelRequest, openNewRequest, openRequestFile, saveRequest, sendBackRequests } from '@/lib/payment-requests/actions'
@@ -42,7 +42,6 @@ export default function MktAppLive({ data, platform }: { data: MktAppData; platf
     nudge: nudgeMkt,
     createTask: createMktTask,
     saveSpace: saveMktSpace,
-    care: careMktPet,
     send: sendMktChat,
     read: readMktChat,
     noticesRead: readNotices,

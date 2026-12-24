@@ -5,9 +5,8 @@ import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
 import { indexBoard, isSeries, type MktBoard } from '@/lib/marketing/board'
 import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
-import { plateColumns, plateLine, plateOf, weekRows } from '@/lib/marketing/my-space'
-import { readBoard, readChatList, readDoneTasks, readLobby, readNotices, readPet, readSpace, readVisit } from '@/lib/marketing/server'
-import { petState, type LobbyPet } from '@/lib/marketing/space'
+import { plateColumns, plateLine, weekRows } from '@/lib/marketing/my-space'
+import { readBoard, readChatList, readDoneTasks, readBuddy, readLobby, readNotices, readSpace, readTrophies, readVisit } from '@/lib/marketing/server'
 import { taskTable } from '@/lib/marketing/task-table'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { initialOf } from '@/lib/marketing/shell'
@@ -18,12 +17,7 @@ export const dynamic = 'force-dynamic'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Each pet in the lobby, feeling as its owner's plate and its energy make it (⑦-4). */
-function lobbyOf(board: MktBoard, pets: LobbyPet[], now: Date) {
-  return pets.map(p => ({ ...p, state: petState(plateOf(plateColumns(board, p.staff, now)), p.energy) }))
-}
-
-/** The lobby's last message, over its sender's pet (⑦-3). */
+/** The lobby's last message, over its sender's buddies (⑦-3). */
 const sayOf = (chat: ChatList) => (chat.lobby.last ? { staff: chat.lobby.last.from, text: messageLine(chat.lobby.last) } : null)
 
 /** What a chat message may carry: the board's tasks — never a series' pattern — the latest first. */
@@ -36,8 +30,8 @@ function chatTasks(board: MktBoard): ChatTask[] {
 }
 
 /** My Space — Marketing's first page (2026-10-23, the handoff's `My Space.dc.html`; its own side, laid out by its
- * owner, `My Space Bento.dc.html`, ⑦-1; its pet's level and the trophies, ⑦-5). `?visit=<staff>` opens a teammate's
- * space instead (⑦-4 — the lobby's pets lead there); `?chat=<staff>` opens one's chat with them (⑦-3 — a visit's
+ * owner, `My Space Bento.dc.html`, ⑦-1; its trophies, ⑦-5; its buddies, 2026-12-23). `?visit=<staff>` opens a teammate's
+ * space instead (⑦-4 — the lobby's buddies lead there); `?chat=<staff>` opens one's chat with them (⑦-3 — a visit's
  * *💬 Message*). */
 export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<{ visit?: string; chat?: string }> }) {
   await requirePage('/marketing')
@@ -50,17 +44,16 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
   const now = new Date()
 
   if (visitId) {
-    const [board, pets, visit, chat] = await Promise.all([readBoard(), readLobby(), readVisit(visitId), readChatList()])
+    const [board, mates, visit, chat] = await Promise.all([readBoard(), readLobby(), readVisit(visitId), readChatList()])
     if (visitId === board.me) redirect('/marketing')
     // Nobody to visit: off Marketing's roster, or without a login.
     if (!visit) notFound()
     return (
       <VisitSpace
         visit={visit}
-        state={petState(plateOf(plateColumns(board, visit.staff, now)), visit.stats?.energy ?? 100)}
         letter={initialOf(visit.first)}
         avatarBg={toneBg(groupTone(visit.title))}
-        lobby={lobbyOf(board, pets, now)}
+        lobby={mates}
         me={board.me}
         canChat={canEdit && !!chat.me}
         say={sayOf(chat)}
@@ -70,8 +63,9 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
 
   const notices = startRead(readNotices(10))
   const space = startRead(readSpace())
-  const pet = startRead(readPet())
-  const pets = startRead(readLobby())
+  const trophies = startRead(readTrophies())
+  const buddy = startRead(readBuddy())
+  const mates = startRead(readLobby())
   const chatRead = startRead(readChatList())
   const done = startRead(readDoneTasks(true))
   const board = await readBoard()
@@ -95,14 +89,11 @@ export default async function MarketingMySpacePage({ searchParams }: { searchPar
       done={await done}
       week={weekRows(columns, board.today)}
       plans={plans}
-      plate={plateOf(columns)}
-      // A pet lives in the room of somebody on Marketing's roster (not the Principal's shared login — question 37).
-      hasPet={!!me}
       canEdit={canEdit}
       space={await space}
-      petStats={await pet}
-      viewer={user.id}
-      lobby={lobbyOf(board, await pets, now)}
+      trophies={await trophies}
+      buddy={await buddy}
+      lobby={await mates}
       me={board.me}
       chat={chat}
       chatWith={chatWith}
