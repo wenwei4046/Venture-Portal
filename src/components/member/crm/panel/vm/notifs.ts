@@ -10,6 +10,7 @@ import { day0, DAY, gb, type PanelCtx } from "./common";
 import { openSummary } from "../../shared/notif-summary";
 import { downlineOf } from "../../shared/people";
 import { summaryFor } from "../../shared/notif-summary-data";
+import { kept } from "../../shared/kept";
 
 type Kind = "assign" | "move" | "share" | "won" | "lost" | "overdue" | "adsetup";
 const K: Record<Kind, [string, string, string, string]> = {
@@ -24,8 +25,8 @@ const K: Record<Kind, [string, string, string, string]> = {
 
 export interface PanelNotif { key: string; kind: Kind; at: string; who: string; text: string; lead: string; tail: string; extra: string; /** The customer it is about: a tap opens that chat. */ customerId?: string; /** An ad with no split yet: a tap opens Assignment. */ adId?: string }
 
-/** The last 14 days of it, newest first. */
-export function panelNotifs(ctx: PanelCtx): PanelNotif[] {
+/** The last 14 days of it, newest first — kept until the data changes: the bell's count and every list of them read it. */
+export const panelNotifs = kept((c: PanelCtx) => [c.now, c.nameOf, c.me.id], (ctx): readonly PanelNotif[] => {
   const { data, now, nameOf } = ctx, since = now.getTime() - 14 * DAY;
   const cust = (id: string) => data.customers.find(c => c.id === id)?.name ?? "A customer";
   const out: PanelNotif[] = [];
@@ -81,7 +82,7 @@ export function panelNotifs(ctx: PanelCtx): PanelNotif[] {
   // Deleted on the computer (CRM Desktop rev 1, B3): gone from their phone too — they are the same person's.
   const gone = new Set(data.notifDeleted ?? []);
   return out.filter(n => !gone.has(n.key)).sort((a, b) => b.at.localeCompare(a.at));
-}
+});
 
 export function notifsVM(ctx: PanelCtx) {
   const { ui, patch, data, act, now } = ctx;

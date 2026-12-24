@@ -17,6 +17,7 @@ import { DIRECTOR_C, DIRECTOR_TEAM, ST, ST_META, teamColours } from "./tokens";
 import { STATUS } from "../../shared/palette";
 import { CHANNEL_COLOUR, CHANNEL_TINT } from "../../shared/palette";
 import { rangeLine } from "./frame4a";
+import { openVM } from "./open";
 import { adsReportParam } from "@/lib/member/crm-ads-report";
 import { adBrandOf, inSource, type SourcePick } from "@/lib/member/crm-source";
 import type { CrmData } from "@/lib/member/crm-data";
@@ -253,16 +254,10 @@ export function insightVM(ctx0: DeskCtx) {
   const insAdCols = [IW.name ? `${IW.name}px` : "minmax(220px, 1.6fr)", ...IH.slice(1).map(([k]) => (IW[k] ? `${IW[k]}px` : "minmax(72px, 1fr)"))].join(" ");
   const insAdMinW = Math.max(820, 40 + (IW.name ?? 220) + IH.slice(1).reduce((n, [k]) => n + (IW[k] ?? 72) + 12, 0));
   const lt = adPerf.reduce((a, x) => a + x._n, 0), at = adPerf.reduce((a, x) => a + Number(x.appt), 0);
-  const mayUp = upNextOpen(ctx0.data, ctx0.me.id), upOn = ctx.ui.tab === "insight" && ctx.ui.insTab === "upnext" && mayUp;
-  // Team activity, Insight's fourth tab as on the phone (the owner, 2026-11-09: "刚刚在手机版增加的 team activity 功能也增加到电脑端").
-  const actOn = ctx.ui.tab === "insight" && ctx.ui.insTab === "activity" && mayUp;
+  const mayUp = upNextOpen(ctx0.data, ctx0.me.id);
   return {
-    // Overview (2026-11-17) is Insight's first tab and where it opens; Team performance is a tab of its own beside it.
-    kInsight: ctx.ui.tab === "insight" && ctx.ui.insTab !== "ads" && (ctx.ui.insTab ?? "overview") !== "overview" && !upOn && !actOn,
-    kInsAct: actOn,
-    // Up next (docs/design_handoff_crm_up_next): the Principal, the Director and whoever has a downline; never a salesperson.
-    kUpNext: upOn,
-    upNextProps: upOn ? deskUpNextProps(ctx0) : null,
+    // Which of Insight's tabs is open: open.ts. Up next: the Principal, the Director and whoever has a downline; never a salesperson.
+    upNextProps: openVM(ctx0).kUpNext ? deskUpNextProps(ctx0) : null,
     insTabs: ([["overview", "Overview"], ["team", "Team performance"], ["ads", "Ads performance"], ...(mayUp ? [["upnext", "Up next"] as const, ["activity", "Team activity"] as const] : [])] as const).map(([k, label]) => ({ label, on: (ctx.ui.insTab ?? "overview") === k, pick: () => ctx.patch({ insTab: k }) })),
     hero, heroStats, teams: teamsOut, leadStatus,
     // 4a (frame 01): the hero's six figures, the teams with their people (opened in place), all seven statuses.
@@ -385,7 +380,6 @@ export function clistVM(ctx: DeskCtx) {
         open: () => key.startsWith("st:") ? patch({ kind: "chat", chat: x.id, fromList: true }) : patch({ kind: "info", infoId: x.id, infoFromChat: false }) }; }),
     clistHead: { title: stLabel[key] ?? key, sub: stLabel[key] ? "Leads by status · tap to open the chat" : `${(ui.clistIds && ui.clistSub) || name} · tap a customer for their info` },
     backStatusLabel: `${stLabel[key] ?? ""} · all chats`, backToStatus: () => patch({ kind: "clist", fromList: false }),
-    chatFromList: ui.kind === "chat" && ui.pane === "overlay" && ui.fromList && key.startsWith("st:"),
     // Opened from the chat, back is that chat (the owner, 2026-11-04: "点击后返回到聊天室"); from Leads, back is Leads.
     infoBack: !!ui.infoId && ui.kind === "info" && !ui.visit,
     infoBackLabel: ui.infoFromChat && ui.chat ? "Back to chat" : adAppts ? "Back to the ad's appointments" : adReply ? (key.startsWith(AD_REPLIED) ? "Back to who replied" : key.startsWith(AD_WON) ? "Back to the ad's won" : "Back to who has not replied") : adList ? "Back to the ad's leads" : `${key} · all customers`,

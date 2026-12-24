@@ -250,7 +250,7 @@ export function assignV2VM(ctx: DeskCtx, opItem: string, as: ReturnType<typeof a
     adList4,
     saveOne4: as.saveAd, saveAll4: as.applyAll,
     adList: frame.isAdsOp, adGrid: false, adOverview: !as.adOpen, adNone: frame.isAdsOp && inSheet && !as.adOpen, adNoneW: frame.sheetW + 304,
-    listMin: frame.isAdsOp ? 240 : 0, splitFlex: `0 1 ${frame.sheetW}px`,
+    splitFlex: `0 1 ${frame.sheetW}px`,
     attn, hasAttn: attn.length > 0, adByTeam2, adLeadsTotal: totL,
     adTeams,
     applyChk: ui.applyChk, toggleApplyChk: () => patch({ applyChk: !ui.applyChk }), applyChkLabel: `Also apply to all ${shownN || ads.length}${noun} ads`,

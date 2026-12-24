@@ -125,7 +125,7 @@ export function frameVM(ctx: DeskCtx) {
     ? { ...base, position: "absolute", top: 0, right: 0, bottom: 0, borderLeft: "1px solid var(--crm-rule)", boxShadow: "-16px 0 40px rgba(42,22,12,.16)", zIndex: 4 }
     : { ...base, flex: `0 0 ${paneW}px`, minWidth: 0, position: "relative", overflow: ibOn ? "visible" : "hidden", borderLeft: isWide ? 0 : "1px solid var(--crm-rule)" };
 
-  const L = lists(ctx), B = badges(ctx);
+  const L = lists(ctx);
   const empties: Record<string, [string, string, string]> = {
     inbox: ["Pick a chat to read and reply", "It opens here; the list stays where it is", "M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-6.4A8 8 0 1 1 21 12Z"],
     assignment: ["Pick a section", "Its editors open here", "M6 3v6a6 6 0 0 0 6 6h6m0 0-3-3m3 3-3 3M6 21v-6"],
@@ -159,9 +159,10 @@ export function frameVM(ctx: DeskCtx) {
   const opIdx = ui.pick ?? SECTION_PICK[tab] ?? 0;
   const opItem = (L[tab] ?? [])[opIdx] ?? ["", "", ""];
   const sc = SHEET_COPY[tab] ?? ["", "", ""];
-  const sheetRows = (L[tab] ?? []).map(([title, sub, ic], i) => ({ title, sub, d: PHONE_IC[title] ?? LI[ic], badge: B[title] || null, bg: SOLID[i % 5], fg: "var(--crm-page)",
+  // The right menu's rows, worked out only while it is open (4a's Assignment and Settings have tabs instead): their counts read every alert.
+  const rowsOfSheet = () => { const B = badges(ctx); return (L[tab] ?? []).map(([title, sub, ic], i) => ({ title, sub, d: PHONE_IC[title] ?? LI[ic], badge: B[title] || null, bg: SOLID[i % 5], fg: "var(--crm-page)",
     tint: ["var(--crm-tint-attention)", "var(--crm-tint-cold)", "var(--crm-tint-new)", "var(--crm-tint-follow)", "var(--crm-field)"][i % 5], bt: i ? "1px solid var(--crm-field)" : "0",
-    pick: () => patch({ pick: i, stage: "op", adLog: false, mwtLog: false, actDraft: null, sendFor: null, awChat: null, ad: null, ftEdit: null, cpSel: null, frmOpen: false, cltEdit: null }) }));
+    pick: () => patch({ pick: i, stage: "op", adLog: false, mwtLog: false, actDraft: null, sendFor: null, awChat: null, ad: null, ftEdit: null, cpSel: null, frmOpen: false, cltEdit: null }) })); };
 
   const closePane = () => {
     if (sheetMode) {
@@ -221,7 +222,7 @@ export function frameVM(ctx: DeskCtx) {
     emptyText: em[0], emptyHint: em[1], emptyIcon: em[2],
     kChat: kind === "chat", kAlerts: kind === "alerts", kSection: kind === "section", kInfo: kind === "info", kClist: kind === "clist", kMetrics: kind === "metrics", kTeam: kind === "team", kAssign: kind === "assign", kPartner: kind === "partner",
     closePane,
-    sheetMode, sheetOpen: sheetMode && stage === "menu", sheetTitle: sc[0], sheetSub: sc[1], sheetRows,
+    sheetMode, sheetOpen: sheetMode && stage === "menu", sheetTitle: sc[0], sheetSub: sc[1], get sheetRows() { return rowsOfSheet(); },
     opKicker: sc[0].toUpperCase(), opTitle: tab === "forms" ? "Forms" : opItem[0], opChip: sc[2], opSub: opItem[1], openSheet: () => patch({ stage: "menu" }),
     showKicker: tab !== "showrooms" && tab !== "forms", // The section pill ("All assignment ⌄") is gone (the owner, 2026-10-13): the right menu already switches sections.
     showOpChip: false,

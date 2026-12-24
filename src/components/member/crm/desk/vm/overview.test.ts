@@ -9,6 +9,7 @@ import type { DeskCtx, DeskUi } from "./ctx";
 import { initialDeskUi } from "./ctx";
 import { deskOverviewVM } from "./overview";
 import { insightVM } from "./insight";
+import { openVM } from "./open";
 import { metaKey } from "../../shared/insight-overview";
 
 const AD = "120210000000001", AD2 = "120210000000002";
@@ -24,7 +25,7 @@ function vm(over: Partial<DeskUi> = {}) {
   let ui: DeskUi = { ...initialDeskUi(), stage: "op", tab: "insight", insPer: "month", ...over };
   const patch = (p: Partial<DeskUi>) => { ui = { ...ui, ...p }; };
   const ctx = () => ({ ui, data, now: new Date(2026, 10, 17, 12), nameOf: (x: string) => x, act: {}, deskAct: {}, set: () => {}, patch, teams, directors: [], me: { id: "boss", name: "Boss" } } as unknown as DeskCtx);
-  return { run: () => deskOverviewVM(ctx()), ins: () => insightVM(ctx()), ui: () => ui };
+  return { run: () => deskOverviewVM(ctx()), ins: () => insightVM(ctx()), open: () => openVM(ctx()), ui: () => ui };
 }
 
 describe("Insight › Overview on the desktop", () => {
@@ -34,7 +35,7 @@ describe("Insight › Overview on the desktop", () => {
     const tabs = s.ins().insTabs;
     expect(tabs[0]).toMatchObject({ label: "Overview", on: true });
     expect(tabs.map(t => t.label).slice(0, 3)).toEqual(["Overview", "Team performance", "Ads performance"]);
-    expect(s.ins().kInsight).toBe(false); // Team performance's body stays away while Overview shows
+    expect(s.open().kInsight).toBe(false); // Team performance's body stays away while Overview shows
   });
   it("follows the brand picked at the top", () => {
     expect(vm().run().tiles.find(t => t.label === "Leads")!.value).toBe("3");

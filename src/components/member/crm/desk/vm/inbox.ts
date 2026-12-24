@@ -88,7 +88,7 @@ export function inboxVM(ctx: DeskCtx) {
       remove: () => set(u => ({ ...u, whoSel: u.whoSel.filter(x => x !== w) })) }; });
 
   return {
-    kList: ui.tab === "inbox", chats, filters, showWho: true,
+    chats, filters, showWho: true,
     // 4a's Inbox list (frame 02): Everyone ▾, search, the eight status tabs Mine and Team share, the rows.
     list4: (() => {
       const isCold = (x: ChatRow) => x.key === "Cold";
@@ -200,7 +200,6 @@ export function teamPaneVM(ctx: DeskCtx) {
     pChats: rows.filter(x => x.ownerId === ui.person).map(x => { const c = chip(x.key);
       return { ini: x.ini, name: x.name, time: x.time, ad: x.ad, msg: x.msg, status: x.status, stBg: c[0], stFg: c[1], open: () => patch({ kind: "chat", chat: x.id, fromTeam: true }) }; }),
     pNoChats: !!ui.person && !rows.some(x => x.ownerId === ui.person), backToTeam: () => patch({ person: null }),
-    chatFromTeam: ui.kind === "chat" && ui.pane === "overlay" && ui.fromTeam && !!ui.person,
     backPersonLabel: `${person?.name ?? ""} · their leads`, backToPerson: () => patch({ kind: "team", fromTeam: false }),
     teamHead: { title: person?.name ?? (isDir ? DIRECTOR_TEAM : t?.name ?? ""), sub: person ? `${isDir ? DIRECTOR_TEAM : t?.name ?? ""} · their leads` : `${isDir ? "Own customers" : t?.who ?? ""} · its people this period` },
   };
@@ -281,6 +280,10 @@ export async function sendTo(ctx: DeskCtx, customerId: string, staffId: string, 
   return true;
 }
 
+/** An alert already read, one by one or all at once; the invitations waiting for oneself. */
+const alertRead = (data: DeskCtx["data"]) => (n: PanelNotif) => data.notifRead.includes(n.key) || (!!data.notifsSeenAt && n.at <= data.notifsSeenAt);
+const invitesTo = (ctx: DeskCtx) => ctx.data.invites.filter(i => i.to === ctx.me.id && i.state === "pending");
+
 /**
  * CRM alerts (the header's button, frame 1d): Move · Share · Won · Lost · Overdue 9 h+, newest first — the panel's own
  * notifications (`panelNotifs`), so an alert read here is read on the phone and on Settings › Notifications too
@@ -289,8 +292,7 @@ export async function sendTo(ctx: DeskCtx, customerId: string, staffId: string, 
  */
 export function alertsVM(ctx: DeskCtx) {
   const { data, patch, now } = ctx, pc = panelLike(ctx), act = pc.act;
-  const all = panelNotifs(pc);
-  const isRead = (n: PanelNotif) => data.notifRead.includes(n.key) || (!!data.notifsSeenAt && n.at <= data.notifsSeenAt);
+  const all = panelNotifs(pc), isRead = alertRead(data);
   const unread = all.filter(n => !isRead(n)), read = all.filter(isRead);
   // All · Unread · Read, on All (the owner, 2026-10-16: "Notification 要有一個 all，看過的要能看回去").
   const tab = ctx.ui.alR ?? "all", list = (tab === "read" ? read : tab === "unread" ? unread : all).slice(0, 60);
@@ -315,7 +317,7 @@ export function alertsVM(ctx: DeskCtx) {
   // Invitations to me (2026-10-23 — a Move is a request on the computer too, so whoever it asks answers it here): Mine ›
   // Notifications' own cards (sales/vm/notifs.ts), Accept · Decline through crm_answer_invite. Unread until answered,
   // never under Read; once answered the database's event (moved / declined, shared / declined) is the alert.
-  const invites = (tab === "read" ? [] : data.invites.filter(i => i.to === ctx.me.id && i.state === "pending"))
+  const invites = (tab === "read" ? [] : invitesTo(ctx))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(i => {
       const from = ctx.nameOf(i.from), c = data.customers.find(x => x.id === i.customerId), [kind, color] = KIND[i.kind];
       return { key: i.id, kind, color, time: when(i.createdAt),
@@ -323,7 +325,7 @@ export function alertsVM(ctx: DeskCtx) {
         sub: [i.customerName || c?.name, c ? CHANNEL[c.channel].name : ""].filter(Boolean).join(" · "),
         accept: () => void act.answerInvite(i.id, true), decline: () => void act.answerInvite(i.id, false) };
     });
-  const waiting = data.invites.filter(i => i.to === ctx.me.id && i.state === "pending").length;
+  const waiting = invitesTo(ctx).length;
   return {
     alerts: rows, alertsUnread: unread.length + waiting,
     alertsP: { rows, tab, invites,
@@ -333,8 +335,11 @@ export function alertsVM(ctx: DeskCtx) {
   };
 }
 
-/** CRM alerts' badge: the alerts not read yet (rev 1 drew the design's sample 7; v2 first counted every alert). */
-export const alertsUnreadN = (ctx: DeskCtx) => alertsVM(ctx).alertsUnread;
+/** CRM alerts' badge, on every page: the alerts not read yet (`alertsVM`'s own count, without its rows). */
+export function alertsUnreadN(ctx: DeskCtx): number {
+  const isRead = alertRead(ctx.data);
+  return panelNotifs(panelLike(ctx)).filter(n => !isRead(n)).length + invitesTo(ctx).length;
+}
 
 /**
  * Whose direct superior a Move asks — crm_invite's own rule: whoever has the customer, when one may move another's

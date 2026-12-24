@@ -148,13 +148,12 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
   const forms = data.forms?.length ? data.forms : [{ id: "ci", name: "Customer info", sections: BASE_FORM, base: true }];
   const curF = forms.find(x => x.id === ui.frmCur) ?? forms[0];
   const fs = ui.frmDraft ?? (ui.frmIsNew ? [] : curF.sections);
-  const fOn = ui.frmOpen && opItem === "Forms";
   const sumOf = (ss: FormSection[]) => { const a = ss.reduce((n, x) => n + x.fields.length, 0), r = ss.reduce((n, x) => n + x.fields.filter(fl => fl.req).length, 0);
     return `${a}${a === 1 ? " field · " : " fields · "}${r} required · ${ss.length}${ss.length === 1 ? " section" : " sections"}`; };
   const upd = (fn: (d: FormSection[]) => void) => set(u => { const d: FormSection[] = JSON.parse(JSON.stringify(u.frmDraft ?? curF.sections)); fn(d); return { ...u, frmDraft: d }; });
   const isBase = !ui.frmIsNew && !!curF.base, fName = ui.frmName ?? curF.name, oi = ui.frmOptIn, exp = ui.frmExp;
   const frm = {
-    frmOpen: fOn, frmCards: forms.map(x => ({ name: x.name, sum: sumOf(x.sections), isBase: !!x.base, notBase: !x.base,
+    frmCards: forms.map(x => ({ name: x.name, sum: sumOf(x.sections), isBase: !!x.base, notBase: !x.base,
       open: () => patch({ stage: "op", frmOpen: true, frmCur: x.id, frmIsNew: false, frmName: null, cltEdit: null, cltDraft: null, frmDraft: null, frmExp: null, frmOptIn: {} }) })),
     frmNew: () => patch({ stage: "op", frmOpen: true, frmCur: null, frmIsNew: true, frmName: "New form", cltEdit: null, cltDraft: null, frmDraft: [{ id: `s${Date.now()}`, title: "Section 1", fields: [] }], frmExp: null, frmOptIn: {} }),
     frmTitle: fName, frmIsBase: isBase, frmNotBase: !isBase, frmCanRm: !isBase && !ui.frmIsNew,
@@ -188,57 +187,6 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
           del: () => upd(d => { d[si].fields.splice(fi, 1); }), canDel: !fl.locked, noDel: !!fl.locked }; }) })),
   };
 
-  // ── Notifications (H4): the phone's events (same read state), plus To assign; Select → read / delete (30 s Undo).
-  const base = panelNotifs(panelLike(ctx));
-  const TY: Record<string, [string, string, string]> = {
-    "To assign": ["var(--crm-rust)", "var(--crm-tint-attention)", "M16 3h5v5M8 3H3v5M12 22v-8.3a4 4 0 0 0-1.17-2.87L3 3M15 9l6-6"], Overdue: ["var(--crm-oxblood)", "var(--crm-tint-attention)", "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"],
-    Move: ["var(--crm-ink-soft)", "var(--crm-tint-cold)", "M5 12h14M13 6l6 6-6 6"], Assign: ["var(--crm-muted)", "var(--crm-tint-cold)", "M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM19 8v6M16 11h6"],
-    Share: ["var(--crm-ink-soft)", "var(--crm-tint-new)", "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"], Appointment: ["var(--crm-brown)", "var(--crm-tint-appt)", "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"],
-    Won: ["var(--crm-brown)", "var(--crm-tint-follow)", "M20 6 9 17l-5-5"], Lost: ["var(--crm-muted)", "var(--crm-rule-soft)", "M18 6 6 18M6 6l12 12"], General: ["var(--crm-ink)", "var(--crm-field)", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"],
-  };
-  const typeOf: Record<string, string> = { move: "Move", share: "Share", won: "Won", lost: "Lost", overdue: "Overdue" };
-  type N = { key: string; at: string; type: string; who: string; rest: string; sub: string; cust: string | null; adId?: string };
-  // An Assign alert (2026-10-23: a customer CRM · Manage handed on at once) is the `assigned` event listed below — once.
-  const list0: N[] = base.filter(n => n.kind !== "assign" && n.kind !== "adsetup").map(n => ({ key: n.key, at: n.at, type: typeOf[n.kind], who: n.kind === "overdue" ? n.who : n.lead, rest: n.kind === "overdue" ? `${n.text} a reply` : `was ${n.kind === "move" ? "moved" : n.kind === "share" ? "shared" : `marked as ${n.kind}`}`,
-    sub: [n.who, n.extra].filter(Boolean).join(" · "), cust: data.customers.find(c => c.name === (n.kind === "overdue" ? n.who : n.lead))?.id ?? null }));
-  for (const e of data.events) {
-    const k = e.kind as string, c = data.customers.find(x => x.id === e.customerId);
-    if (k === "assigned") list0.push({ key: `e${e.id}`, at: e.at, type: "Assign", who: e.actor ? ctx.nameOf(e.actor) : "System", rest: `assigned ${c?.name ?? "a customer"} to ${ctx.nameOf(String(e.data.to ?? e.owner ?? ""))}`, sub: c?.ad ?? "", cust: e.customerId });
-    if (k === "appt_booked") list0.push({ key: `e${e.id}`, at: e.at, type: "Appointment", who: c?.name ?? "A customer", rest: "booked a showroom visit", sub: String(e.data.room ?? ""), cust: e.customerId });
-  }
-  // To assign: a new organic lead, and a new ad with no split yet (worked out, never stored).
-  for (const c of data.customers.filter(x => !x.assignedTo && !x.teamId && !x.held)) list0.push({ key: `a${c.id}`, at: c.createdAt, type: "To assign", who: c.name, rest: "is a new organic lead waiting to be assigned", sub: `${c.ad} · ${c.channel === "whatsapp" ? "WhatsApp" : "Messenger"}`, cust: c.id });
-  const adIds = [...new Set(data.customers.map(c => c.adId).filter((x): x is string => !!x))].filter(a => !data.adRules.some(r => r.adId === a));
-  for (const a of adIds) { const cs = data.customers.filter(c => c.adId === a).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
-    list0.push({ key: `ad${a}`, at: cs[0].createdAt, type: "To assign", who: cs[0].ad, rest: "is a new ad with no team split yet", sub: `${cs.length} leads so far · they go to the Revenue Director`, cust: null, adId: a }); }
-  const deleted = new Set(data.notifDeleted ?? []);
-  const NL = list0.filter(n => !deleted.has(n.key) && !(ui.undo?.kind === "delete" && ui.undo.ids?.includes(n.key))).sort((a, b) => b.at.localeCompare(a.at));
-  const isRead = (n: N) => data.notifRead.includes(n.key) || (!!data.notifsSeenAt && n.at <= data.notifsSeenAt);
-  // All · Unread · Read, on All (the owner, 2026-10-16: "Notification 要有一個 all，看過的要能看回去").
-  const tabK = ui.ntfTab ?? "all", inTab = NL.filter(n => tabK === "all" || (tabK === "unread" ? !isRead(n) : isRead(n)));
-  const CAT: [string, string, string[] | null][] = [["all", "All", null], ["toassign", "To assign", ["To assign"]], ["overdue", "Overdue", ["Overdue"]], ["move", "Move", ["Move"]], ["assign", "Assign", ["Assign"]],
-    ["share", "Share", ["Share"]], ["appts", "Appointments", ["Appointment"]], ["results", "Results", ["Won", "Lost"]], ["general", "General", ["General"]]];
-  const inCat = (n: N, c: string) => { const x = CAT.find(q => q[0] === c); return !x?.[2] || x[2].includes(n.type); };
-  const cat = ui.ntfCat, shown = inTab.filter(n => inCat(n, cat)), unreadN = NL.filter(n => !isRead(n)).length;
-  const T = new Date(ctx.now.getFullYear(), ctx.now.getMonth(), ctx.now.getDate()).getTime();
-  const pickd = ui.ntfPick, selMode = ui.ntfSel;
-  const groups = [["Today", (n: N) => new Date(n.at).getTime() >= T], ["Earlier", (n: N) => new Date(n.at).getTime() < T]] as const;
-  const ntfGroups = groups.map(([g, f2]) => ({ label: g.toUpperCase(), items: shown.filter(f2).map(n => { const u = !isRead(n), pk = !!pickd[n.key], ty = TY[n.type];
-    const openChat = () => { if (u) act.readNotifs([n.key]); if (n.cust) patch({ tab: "inbox", pane: "docked", kind: "chat", chat: n.cust, whoSel: [] }); };
-    return { cols: selMode ? "20px 10px 46px minmax(0, 1fr) auto" : "10px 46px minmax(0, 1fr) auto",
-      click: selMode ? () => set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })) : openChat,
-      who: n.who, rest: n.rest, sub: n.sub, time: new Date(n.at).getTime() >= T ? new Date(n.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }) : new Date(n.at).toLocaleDateString("en-MY", { weekday: "short" }),
-      type: n.type, unread: u, bg: selMode && pk ? "var(--crm-cream-nav)" : "#fff", dotC: u ? "var(--crm-rust)" : "transparent", sel: selMode, nosel: !selMode, pk, cbBg: pk ? "var(--crm-rust)" : "#fff", cbBd: pk ? "var(--crm-rust)" : "var(--crm-faint-2)",
-      pickT: (e: { stopPropagation(): void }) => { e.stopPropagation(); set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })); },
-      icFg: ty[0], icBg: ty[1], ic: ty[2], tip: n.cust ? "Open chat" : u ? "Mark as read" : "Mark as unread",
-      goAs: n.type === "To assign", goAsLabel: "Assign now",
-      openAs: (e: { stopPropagation(): void }) => { e.stopPropagation(); if (u) act.readNotifs([n.key]);
-        patch(n.adId ? { tab: "assignment", pane: "wideEmpty", pick: 1, stage: "op", ad: n.adId, adSt: "all", sendFor: null, awChat: null } : { tab: "assignment", pane: "wideEmpty", pick: 0, stage: "op", sendFor: n.cust, awChat: null }); },
-      goCp: ["Move", "Assign", "Share"].includes(n.type), cust: n.who,
-      open: (e: { stopPropagation(): void }) => { if (!["Move", "Assign", "Share"].includes(n.type)) return; e.stopPropagation(); if (u) act.readNotifs([n.key]);
-        patch({ tab: "assignment", pane: "wideEmpty", pick: 4, stage: "op", cpSel: n.cust, awChat: null, sendFor: null, cpF: "All", cpP: null, cpMine: false, cpT: "This month" }); },
-      toggle: () => { if (u) act.readNotifs([n.key]); } }; }) })).filter(g => g.items.length);
-  const ids = shown.map(n => n.key), nP = ids.filter(x => pickd[x]).length, allP = ids.length > 0 && nP === ids.length;
   // ── General (frame 10): the rules the CRM runs on. Reply soon · Urgent · Overdue, Suggest a template and Auto-assign
   // are stored (mig 20261018100000, the owner: "可以，照这三项做") and editable with CRM · Manage; the rest stay locked
   // (set by Meta or by each phone). The draft lives in DeskSettings4a; Save sends the five together (crm_save_settings).
@@ -316,6 +264,71 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
     cltFOpts: [["all", "All statuses"], ["Approved", "Approved"], ["In review", "In review"], ["Draft", "Draft"], ["Rejected", "Rejected"]].map(([k, label]) => ({ label, dot: DOT[k], n: String(tpls.filter(t => k === "all" || t.status === k).length),
       bg: k === f ? "var(--crm-tint-attention)" : "transparent", fg: k === f ? "var(--crm-rust)" : "var(--crm-ink)", pick: () => patch({ cltF: k, cltFOpen: false }) })),
     ...frm,
+    urgency: (id: string) => { const c = data.customers.find(x => x.id === id); return c ? urgencyOf(c, ctx.now) : null; },
+  };
+}
+
+/**
+ * Settings › Notifications: a page of its own to work out (pages.ts), read only while it is open — it goes through every
+ * event of the CRM, and the lists beside it (Assignment, Showrooms, Forms) paid for it on every click.
+ */
+export function notificationsVM(ctx: DeskCtx) {
+  const { ui, set, patch, data, act } = ctx;
+  // ── Notifications (H4): the phone's events (same read state), plus To assign; Select → read / delete (30 s Undo).
+  const base = panelNotifs(panelLike(ctx));
+  const TY: Record<string, [string, string, string]> = {
+    "To assign": ["var(--crm-rust)", "var(--crm-tint-attention)", "M16 3h5v5M8 3H3v5M12 22v-8.3a4 4 0 0 0-1.17-2.87L3 3M15 9l6-6"], Overdue: ["var(--crm-oxblood)", "var(--crm-tint-attention)", "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"],
+    Move: ["var(--crm-ink-soft)", "var(--crm-tint-cold)", "M5 12h14M13 6l6 6-6 6"], Assign: ["var(--crm-muted)", "var(--crm-tint-cold)", "M15 19a6 6 0 0 0-12 0M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM19 8v6M16 11h6"],
+    Share: ["var(--crm-ink-soft)", "var(--crm-tint-new)", "M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13"], Appointment: ["var(--crm-brown)", "var(--crm-tint-appt)", "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"],
+    Won: ["var(--crm-brown)", "var(--crm-tint-follow)", "M20 6 9 17l-5-5"], Lost: ["var(--crm-muted)", "var(--crm-rule-soft)", "M18 6 6 18M6 6l12 12"], General: ["var(--crm-ink)", "var(--crm-field)", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"],
+  };
+  const typeOf: Record<string, string> = { move: "Move", share: "Share", won: "Won", lost: "Lost", overdue: "Overdue" };
+  type N = { key: string; at: string; type: string; who: string; rest: string; sub: string; cust: string | null; adId?: string };
+  // An Assign alert (2026-10-23: a customer CRM · Manage handed on at once) is the `assigned` event listed below — once.
+  const list0: N[] = base.filter(n => n.kind !== "assign" && n.kind !== "adsetup").map(n => ({ key: n.key, at: n.at, type: typeOf[n.kind], who: n.kind === "overdue" ? n.who : n.lead, rest: n.kind === "overdue" ? `${n.text} a reply` : `was ${n.kind === "move" ? "moved" : n.kind === "share" ? "shared" : `marked as ${n.kind}`}`,
+    sub: [n.who, n.extra].filter(Boolean).join(" · "), cust: data.customers.find(c => c.name === (n.kind === "overdue" ? n.who : n.lead))?.id ?? null }));
+  // The last 30 days of them (the phone's are 14): the CRM reads every event since 2026-12-25, and all of them were listed, back to October.
+  const since = ctx.now.getTime() - 30 * 86_400_000;
+  for (const e of data.events) {
+    if (new Date(e.at).getTime() < since) continue;
+    const k = e.kind as string, c = data.customers.find(x => x.id === e.customerId);
+    if (k === "assigned") list0.push({ key: `e${e.id}`, at: e.at, type: "Assign", who: e.actor ? ctx.nameOf(e.actor) : "System", rest: `assigned ${c?.name ?? "a customer"} to ${ctx.nameOf(String(e.data.to ?? e.owner ?? ""))}`, sub: c?.ad ?? "", cust: e.customerId });
+    if (k === "appt_booked") list0.push({ key: `e${e.id}`, at: e.at, type: "Appointment", who: c?.name ?? "A customer", rest: "booked a showroom visit", sub: String(e.data.room ?? ""), cust: e.customerId });
+  }
+  // To assign: a new organic lead, and a new ad with no split yet (worked out, never stored).
+  for (const c of data.customers.filter(x => !x.assignedTo && !x.teamId && !x.held)) list0.push({ key: `a${c.id}`, at: c.createdAt, type: "To assign", who: c.name, rest: "is a new organic lead waiting to be assigned", sub: `${c.ad} · ${c.channel === "whatsapp" ? "WhatsApp" : "Messenger"}`, cust: c.id });
+  const adIds = [...new Set(data.customers.map(c => c.adId).filter((x): x is string => !!x))].filter(a => !data.adRules.some(r => r.adId === a));
+  for (const a of adIds) { const cs = data.customers.filter(c => c.adId === a).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+    list0.push({ key: `ad${a}`, at: cs[0].createdAt, type: "To assign", who: cs[0].ad, rest: "is a new ad with no team split yet", sub: `${cs.length} leads so far · they go to the Revenue Director`, cust: null, adId: a }); }
+  const deleted = new Set(data.notifDeleted ?? []);
+  const NL = list0.filter(n => !deleted.has(n.key) && !(ui.undo?.kind === "delete" && ui.undo.ids?.includes(n.key))).sort((a, b) => b.at.localeCompare(a.at));
+  const isRead = (n: N) => data.notifRead.includes(n.key) || (!!data.notifsSeenAt && n.at <= data.notifsSeenAt);
+  // All · Unread · Read, on All (the owner, 2026-10-16: "Notification 要有一個 all，看過的要能看回去").
+  const tabK = ui.ntfTab ?? "all", inTab = NL.filter(n => tabK === "all" || (tabK === "unread" ? !isRead(n) : isRead(n)));
+  const CAT: [string, string, string[] | null][] = [["all", "All", null], ["toassign", "To assign", ["To assign"]], ["overdue", "Overdue", ["Overdue"]], ["move", "Move", ["Move"]], ["assign", "Assign", ["Assign"]],
+    ["share", "Share", ["Share"]], ["appts", "Appointments", ["Appointment"]], ["results", "Results", ["Won", "Lost"]], ["general", "General", ["General"]]];
+  const inCat = (n: N, c: string) => { const x = CAT.find(q => q[0] === c); return !x?.[2] || x[2].includes(n.type); };
+  const cat = ui.ntfCat, shown = inTab.filter(n => inCat(n, cat)), unreadN = NL.filter(n => !isRead(n)).length;
+  const T = new Date(ctx.now.getFullYear(), ctx.now.getMonth(), ctx.now.getDate()).getTime();
+  const pickd = ui.ntfPick, selMode = ui.ntfSel;
+  const groups = [["Today", (n: N) => new Date(n.at).getTime() >= T], ["Earlier", (n: N) => new Date(n.at).getTime() < T]] as const;
+  const ntfGroups = groups.map(([g, f2]) => ({ label: g.toUpperCase(), items: shown.filter(f2).map(n => { const u = !isRead(n), pk = !!pickd[n.key], ty = TY[n.type];
+    const openChat = () => { if (u) act.readNotifs([n.key]); if (n.cust) patch({ tab: "inbox", pane: "docked", kind: "chat", chat: n.cust, whoSel: [] }); };
+    return { cols: selMode ? "20px 10px 46px minmax(0, 1fr) auto" : "10px 46px minmax(0, 1fr) auto",
+      click: selMode ? () => set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })) : openChat,
+      who: n.who, rest: n.rest, sub: n.sub, time: new Date(n.at).getTime() >= T ? new Date(n.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }) : new Date(n.at).toLocaleDateString("en-MY", { weekday: "short" }),
+      type: n.type, unread: u, bg: selMode && pk ? "var(--crm-cream-nav)" : "#fff", dotC: u ? "var(--crm-rust)" : "transparent", sel: selMode, nosel: !selMode, pk, cbBg: pk ? "var(--crm-rust)" : "#fff", cbBd: pk ? "var(--crm-rust)" : "var(--crm-faint-2)",
+      pickT: (e: { stopPropagation(): void }) => { e.stopPropagation(); set(s => ({ ...s, ntfPick: { ...s.ntfPick, [n.key]: !s.ntfPick[n.key] } })); },
+      icFg: ty[0], icBg: ty[1], ic: ty[2], tip: n.cust ? "Open chat" : u ? "Mark as read" : "Mark as unread",
+      goAs: n.type === "To assign", goAsLabel: "Assign now",
+      openAs: (e: { stopPropagation(): void }) => { e.stopPropagation(); if (u) act.readNotifs([n.key]);
+        patch(n.adId ? { tab: "assignment", pane: "wideEmpty", pick: 1, stage: "op", ad: n.adId, adSt: "all", sendFor: null, awChat: null } : { tab: "assignment", pane: "wideEmpty", pick: 0, stage: "op", sendFor: n.cust, awChat: null }); },
+      goCp: ["Move", "Assign", "Share"].includes(n.type), cust: n.who,
+      open: (e: { stopPropagation(): void }) => { if (!["Move", "Assign", "Share"].includes(n.type)) return; e.stopPropagation(); if (u) act.readNotifs([n.key]);
+        patch({ tab: "assignment", pane: "wideEmpty", pick: 4, stage: "op", cpSel: n.cust, awChat: null, sendFor: null, cpF: "All", cpP: null, cpMine: false, cpT: "This month" }); },
+      toggle: () => { if (u) act.readNotifs([n.key]); } }; }) })).filter(g => g.items.length);
+  const ids = shown.map(n => n.key), nP = ids.filter(x => pickd[x]).length, allP = ids.length > 0 && nP === ids.length;
+  return {
     ntfCats: CAT.map(([k, label]) => { const o = cat === k, n = inTab.filter(x => inCat(x, k)).length;
       return { label, n: String(n), hasN: true, bg: o ? "#fff" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fg: o ? "var(--crm-ink)" : "var(--crm-muted)", fw: o ? 700 : 600,
         nbg: o ? "var(--crm-rust)" : n ? "var(--crm-rule)" : "transparent", nfg: o ? "#fff" : n ? "var(--crm-ink-soft)" : "var(--crm-faint)", pick: () => patch({ ntfCat: k }) }; }),
@@ -332,6 +345,5 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
     ntfMarkAll: () => { const k = NL.filter(n => !isRead(n)).map(n => n.key); if (k.length) act.readNotifs(k, true); },
     ntfTabs: ([["all", "All", 0], ["unread", "Unread", unreadN], ["read", "Read", 0]] as const).map(([k, label, n]) => { const o = tabK === k;
       return { label, n: String(n), hasN: n > 0, bg: o ? "#fff" : "transparent", sh: o ? "0 1px 3px rgba(42,22,12,.14)" : "none", fw: o ? 700 : 600, fg: o ? "var(--crm-ink)" : "var(--crm-muted)", pick: () => patch({ ntfTab: k }) }; }),
-    urgency: (id: string) => { const c = data.customers.find(x => x.id === id); return c ? urgencyOf(c, ctx.now) : null; },
   };
 }

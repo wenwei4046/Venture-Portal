@@ -168,8 +168,12 @@ const TAB_WORDS: Record<string, string> = { "Ads to teams": "Ad split", "Full ti
  */
 const rpTabs = (v: HeadBits): F4Tab[] => (v.reports?.cat === "overview" && v.reports.overview ? v.reports.overview.bys : []);
 
-/** Each page's head (frames 01–11): its tabs, its line and its one primary button — each bound to what the page already does. */
-export function heads4a(ctx: DeskCtx, v: HeadBits): Partial<Record<DeskTab, Omit<F4Head, "title">>> {
+/**
+ * Each page's head (frames 01–11): its tabs, its line and its one primary button — each bound to what the page already does,
+ * and read only while that page is open (2026-12-25): a head reads its page, which is then worked out (pages.ts).
+ */
+type Head = Omit<F4Head, "title">;
+export function heads4a(ctx: DeskCtx, v: HeadBits): Partial<Record<DeskTab, Head>> {
   const n = (k: number, one: string, many: string) => `${k.toLocaleString("en-MY")} ${k === 1 ? one : many}`;
   return {
     // v2 frames 01 / 01b: Team performance | Ads performance under the title; Export PDF.
@@ -177,32 +181,32 @@ export function heads4a(ctx: DeskCtx, v: HeadBits): Partial<Record<DeskTab, Omit
     // dates in grey, Export PDF — so switching tabs moves nothing. The "vs … ×" chip is gone (the figures still compare).
     // Up next and Team activity read this period (Team activity's own Today / Week / Month / Custom went); Ads
     // performance adds "+ Compare" (D2a), its own third filter gone.
-    insight: { tabs: v.periodOpts, seg: true, subTabs: v.insTabs, sub: v.insightSub, cmp: v.insCmp ?? null, cta: { label: "Export PDF", icon: "file-text", act: v.insightPdf }, picker: v.insPicker ? { tab: "Custom", ...v.insPicker } : null },
+    get insight(): Head { return { tabs: v.periodOpts, seg: true, subTabs: v.insTabs, sub: v.insightSub, cmp: v.insCmp ?? null, cta: { label: "Export PDF", icon: "file-text", act: v.insightPdf }, picker: v.insPicker ? { tab: "Custom", ...v.insPicker } : null }; },
     // v2 frames 02 / 03 (the owner: "做手动新增客户"): New chat and Add customer — one sheet, a customer added by hand.
-    inbox: { tabs: [], sub: "", cta: ctx.data.can.editOwn ? { label: "New chat", icon: "plus", act: () => ctx.patch({ addCust: "chat" }) } : null },
-    people: { tabs: [], sub: n(v.ppCount, "customer", "customers"), cta: ctx.data.can.editOwn ? { label: "Add customer", icon: "user-plus", act: () => ctx.patch({ addCust: "contact" }) } : null },
-    calendar: { tabs: v.calViews, sub: v.calTitle, cta: { label: "Book a visit", icon: "calendar", act: () => ctx.patch({ bookPick: !ctx.ui.bookPick }) } },
+    get inbox(): Head { return { tabs: [], sub: "", cta: ctx.data.can.editOwn ? { label: "New chat", icon: "plus", act: () => ctx.patch({ addCust: "chat" }) } : null }; },
+    get people(): Head { return { tabs: [], sub: n(v.ppCount, "customer", "customers"), cta: ctx.data.can.editOwn ? { label: "Add customer", icon: "user-plus", act: () => ctx.patch({ addCust: "contact" }) } : null }; },
+    get calendar(): Head { return { tabs: v.calViews, sub: v.calTitle, cta: { label: "Book a visit", icon: "calendar", act: () => ctx.patch({ bookPick: !ctx.ui.bookPick }) } }; },
     // v2 (frame 05, note 02): no period tabs (the range button under the title does it); Export is the head's primary, its
     // menu Excel / CSV / PDF report as before.
-    adsperf: { tabs: [], sub: "", cta: { label: "Export", icon: null, act: v.apToggleDl, menu: { open: v.apDlOpen, close: v.apToggleDl, items: v.apDl } } },
+    get adsperf(): Head { return { tabs: [], sub: "", cta: { label: "Export", icon: null, act: v.apToggleDl, menu: { open: v.apDlOpen, close: v.apToggleDl, items: v.apDl } } }; },
     // v2 (frames 06b / 06c): Assignment's five sections are the second row of tabs.
-    assignment: { tabs: [], subPad: "10px 0", subTabs: v.listCards.map(c => ({ label: TAB_WORDS[c.title] ?? c.title, on: c.title === v.opItem, pick: c.pick })), sub: "", cta: v.opItem === "Ads to teams" && v.addAd?.canAdd ? { label: "Add ad", icon: "plus", act: v.addAd.show } : null },
+    get assignment(): Head { return { tabs: [], subPad: "10px 0", subTabs: v.listCards.map(c => ({ label: TAB_WORDS[c.title] ?? c.title, on: c.title === v.opItem, pick: c.pick })), sub: "", cta: v.opItem === "Ads to teams" && v.addAd?.canAdd ? { label: "Add ad", icon: "plus", act: v.addAd.show } : null }; },
     // Showrooms and Appointment types (2026-10-24: "在電腦端有個控制面板，可以放在showroom 那邊"), each saved by the head's Save.
     // …and Key log (2026-10-29: "在 showroom 要有一个表单，去记录 member 借还钥匙的情况"), read only, no Save.
-    showrooms: { tabs: [], subTabs: ([["rooms", "Showrooms"], ["types", "Appointment types"], ["keys", "Key log"]] as const).map(([k, label]) => ({ label, on: v.srPage === k, pick: () => ctx.patch({ srPage: k }) })),
+    get showrooms(): Head { return { tabs: [], subTabs: ([["rooms", "Showrooms"], ["types", "Appointment types"], ["keys", "Key log"]] as const).map(([k, label]) => ({ label, on: v.srPage === k, pick: () => ctx.patch({ srPage: k }) })),
       sub: v.srPage === "rooms" ? n(v.showroomCount, "showroom", "showrooms") : "", cta: v.srPage === "keys" ? null : { label: "Save", icon: "check", act: v.srPage === "types" ? v.at.save : v.sr4.save },
       // Save as draft (2026-11-03): the showroom's changes kept, not live until Save.
-      alt: v.srPage === "rooms" && v.sr4.draftable ? { label: "Save as draft", act: v.sr4.saveDraft } : null },
-    forms: { tabs: [], sub: v.cfSummary, cta: { label: "Publish", icon: "check", act: v.cfSave } },
-    channels: { tabs: [], sub: "", cta: { label: "Add a number", icon: "plus", act: () => window.open("https://business.facebook.com/wa/manage/phone-numbers/", "_blank", "noopener") } },
+      alt: v.srPage === "rooms" && v.sr4.draftable ? { label: "Save as draft", act: v.sr4.saveDraft } : null }; },
+    get forms(): Head { return { tabs: [], sub: v.cfSummary, cta: { label: "Publish", icon: "check", act: v.cfSave } }; },
+    get channels(): Head { return { tabs: [], sub: "", cta: { label: "Add a number", icon: "plus", act: () => window.open("https://business.facebook.com/wa/manage/phone-numbers/", "_blank", "noopener") } }; },
     // Settings: General · Booking link · Cold lead templates · Notifications (the owner, 2026-11-08: Reply library deleted).
-    settings: { tabs: v.listCards.map(c => ({ label: c.title, on: c.title === v.opItem, pick: c.pick })), sub: "", cta: null },
-    auditlog: { tabs: [], sub: n(v.auCount, "change", "changes"), cta: { label: "Export CSV", icon: "download", act: v.auditCsv } },
+    get settings(): Head { return { tabs: v.listCards.map(c => ({ label: c.title, on: c.title === v.opItem, pick: c.pick })), sub: "", cta: null }; },
+    get auditlog(): Head { return { tabs: [], sub: n(v.auCount, "change", "changes"), cta: { label: "Export CSV", icon: "download", act: v.auditCsv } }; },
     // Reports (2026-10-23): its categories as the head's tabs, Export CSV of the one on screen.
     // v2 frame 12: the categories are the second row of tabs; Ads performance is frame 05's body and its Export menu.
-    reports: { tabs: rpTabs(v), subTabs: v.reports?.cats ?? [], sub: "", cta: v.reports?.cats.find(c => c.on)?.label === "Ads performance"
+    get reports(): Head { return { tabs: rpTabs(v), subTabs: v.reports?.cats ?? [], sub: "", cta: v.reports?.cats.find(c => c.on)?.label === "Ads performance"
       ? { label: "Export", icon: "download", act: v.apToggleDl, menu: { open: v.apDlOpen, close: v.apToggleDl, items: v.apDl } }
-      : v.reports?.canCsv ? { label: "Export", icon: "download", act: v.reports.csv } : null },
-    workspace: { tabs: rpTabs(v), subTabs: v.reports?.cats ?? [], sub: "", cta: null },
+      : v.reports?.canCsv ? { label: "Export", icon: "download", act: v.reports.csv } : null }; },
+    get workspace(): Head { return { tabs: rpTabs(v), subTabs: v.reports?.cats ?? [], sub: "", cta: null }; },
   };
 }

@@ -10,6 +10,8 @@ import { initials, teamNameOf } from "./data";
 import { DIRECTOR_C, DIRECTOR_TEAM, teamColours } from "./tokens";
 import type { AuditLine } from "../../shared/audit-timeline";
 import { customerLog } from "../../shared/customer-audit";
+import { eventsOf } from "../../shared/kept";
+import { openVM } from "./open";
 
 /** A journey step's dot (notes/24 §5): green for a reply, a visit, a show-up, a win; oxblood for a loss; ink for the rest. */
 
@@ -30,7 +32,7 @@ export interface CpEvent { at: string; who: string | null; kind: string; text: s
 export function journey(ctx: DeskCtx, c: CrmCustomer): CpEvent[] {
   const { data, me, nameOf } = ctx, out: CpEvent[] = [];
   out.push({ at: c.createdAt, who: null, kind: "reply", text: `Came in from ${c.ad}`, st: "New", note: null, mine: false });
-  for (const e of data.events.filter(x => x.customerId === c.id)) {
+  for (const e of eventsOf(data.events, c.id)) {
     const k = e.kind as string, to = String(e.data.to ?? e.owner ?? ""), mine = e.actor === me.id;
     const add = (kind: string, text: string, st: string | null = null, note: string | null = null) => out.push({ at: e.at, who: e.actor, kind, text, st, note, mine });
     if (k === "assigned") add("assign", `Assigned the chat to ${nameOf(to)}`);
@@ -51,6 +53,62 @@ export function journey(ctx: DeskCtx, c: CrmCustomer): CpEvent[] {
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** A chat with its journey, where it stands, whom it was shared with and who had it before. */
+function rowOf(ctx: DeskCtx, c: CrmCustomer) {
+  const { data } = ctx, ev = journey(ctx, c); let cur = "New"; ev.forEach(e => { if (e.st) cur = e.st; });
+  if (c.status === "won") cur = "Won"; else if (c.status === "lost") cur = "Lost";
+  const sh = data.shares.filter(s => s.customerId === c.id).map(s => s.staffId), was = eventsOf(data.events, c.id).filter(e => e.kind === "moved" && e.data.from).map(e => String(e.data.from));
+  return { c, ev, cur, last: ev[ev.length - 1], sh, was };
+}
+type ProgressRow = ReturnType<typeof rowOf>;
+
+const SH: Record<string, string> = { "Follow up": "F/up", Appointment: "Appt", "Won / Lost": "Won/Lost" };
+const dShort = (iso: string) => new Date(iso).toLocaleDateString("en-MY", { day: "numeric", month: "short" });
+/** The five steps of a journey, each with the day it was first reached. */
+function strip(r: ProgressRow, compact: boolean) {
+  const firstAt: Record<string, string> = {}; r.ev.forEach(e => { if (e.st && !firstAt[e.st]) firstAt[e.st] = dShort(e.at); });
+  if (r.cur === "Won" && !firstAt.Won) firstAt.Won = dShort(r.last.at); if (r.cur === "Lost" && !firstAt.Lost) firstAt.Lost = dShort(r.last.at);
+  const end = r.cur === "Lost" ? "Lost" : "Won", st = ["New", "Follow up", "Appointment", "Visit", end], got = st.map(k => !!firstAt[k]);
+  return st.map((k, i) => { const on = got[i], isCur = k === r.cur, col = SC[k][1], lb = k === "Won" && !on ? "Won / Lost" : k;
+    return { label: compact ? SH[lb] ?? lb : lb, date: firstAt[k] ?? "—", dot: on ? col : "#fff", ring: on ? col : "var(--crm-line)", size: isCur ? 14 : 10, lab: on ? "var(--crm-ink)" : "var(--crm-faint)", w: isCur ? 700 : 500,
+      lL: i === 0 ? "transparent" : on ? "var(--crm-faint-2)" : "var(--crm-rule)", lR: i === 4 ? "transparent" : got[i + 1] ? "var(--crm-faint-2)" : "var(--crm-rule)" }; });
+}
+
+/** A journey as the timeline draws it, the newest first: the day once, the time, who, the words. */
+function evRows({ me, nameOf }: DeskCtx, r: ProgressRow, gap: string) {
+  return r.ev.slice().reverse().map((e, i, R) => { const k = KD[e.kind] ?? KD.status, showD = !i || dShort(R[i - 1].at) !== dShort(e.at);
+    return { date: showD ? dShort(e.at) : "", time: new Date(e.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }), who: e.who ? (e.who === me.id ? "You" : nameOf(e.who)) : "",
+      text: e.text, fg: k[0], bg: k[1], d: k[2], hasSt: !!e.st, st: e.st ?? "", stbg: e.st ? SC[e.st][0] : "#fff", stfg: e.st ? SC[e.st][1] : "#000",
+      hasNote: !!e.note, note: e.note ?? "", line: i === R.length - 1 ? "transparent" : "var(--crm-rule)", pt: showD && i ? gap : "0" }; });
+}
+
+/** One chat's log — Inbox's last column and Customer info, whatever page is open: that chat's alone, never the table's. */
+export function chatLogVM(ctx: DeskCtx) {
+  const { ui, data, now, nameOf } = ctx;
+  // Inbox's fourth column (v2): the open chat's journey — its five steps, a rail of dots when shut, the timeline.
+  const one = (id: string | null) => { const c = id ? data.customers.find(x => x.id === id) : undefined; return c && rowOf(ctx, c); }, teamOf = (pid: string) => teamNameOf(ctx, pid);
+  const ibR = one(ui.chat);
+  const ibSteps = ibR ? strip(ibR, true) : ["New", "F/up", "Appt", "Visit", "Won/Lost"].map(l => ({ label: l, date: "—", dot: "#fff", ring: "var(--crm-line)", size: 10, lab: "var(--crm-faint)", w: 500, lL: "var(--crm-rule)", lR: "var(--crm-rule)" }));
+  const ibCp = { has: !!ibR, none: !ibR, status: ibR?.cur ?? "", sbg: ibR ? SC[ibR.cur][0] : "#fff", sfg: ibR ? SC[ibR.cur][1] : "#000",
+    owner: ibR ? `${ibR.c.assignedTo ? nameOf(ibR.c.assignedTo) : "No one yet"}${ibR.c.assignedTo && teamOf(ibR.c.assignedTo) ? ` · ${teamOf(ibR.c.assignedTo)}` : ""}` : "",
+    steps: ibSteps.map((s, i) => ({ ...s, lL: i === 0 ? "transparent" : s.lL, lR: i === 4 ? "transparent" : s.lR })),
+    rail: ibSteps.map((s, i) => ({ dot: s.dot, ring: s.ring, size: s.size, tip: `${s.label} · ${s.date}`, gap: i === 4 ? "transparent" : "var(--crm-rule)" })),
+    ev: ibR ? evRows(ctx, ibR, "12px") : [],
+    // 4a's per-chat Audit log (frames 02b / 02c): the same journey, newest first, as a timeline — what, the detail, who.
+    audit4: ibR ? auditOf(ibR) : [] };
+  // v4 notes/24 §5: one audit-log format everywhere — the D4b timeline (shared/audit-timeline.tsx), oldest first so the
+  // newest is at the bottom; the dot ink for assignment / move / edit, green for reply / appointment / show-up / won,
+  // oxblood for lost; the detail says what, then who.
+  // ONE log per customer (the owner, 2026-11-10): the whole story from shared/customer-audit.ts — who it went to, from whom,
+  // each holder's first reply and how long it took — the same lines Team activity's drawer and Reports draw.
+  function auditOf(r: ProgressRow): AuditLine[] { return customerLog({ data, customer: r.c, nameOf, now }); }
+  // The same Audit log under Customer info wherever it opens on its own — Insight's lists, the Calendar (the owner,
+  // 2026-11-09: "能不能看到 audit log?").
+  const infoR = one(ui.infoId);
+  const infoAudit = infoR ? auditOf(infoR) : [];
+  return { ibCp, infoAudit, infoAuditOpen: !!ui.infoAudit };
+}
+
 export function chatProgressVM(ctx: DeskCtx, opItem: string) {
   const { ui, set, patch, data, now, me, nameOf, teams } = ctx;
   const T = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), DAY = 86_400_000;
@@ -59,10 +117,7 @@ export function chatProgressVM(ctx: DeskCtx, opItem: string) {
   const isoOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const TR = ui.cpT, cF = tOf(ui.cpFrom) ?? mA, cT = tOf(ui.cpTo) ?? T;
   const [d0, d1] = TR === "Today" ? [T, T] : TR === "This week" ? [wkA, wkA + 6 * DAY] : TR === "Custom" ? [Math.min(cF, cT), Math.max(cF, cT)] : [mA, new Date(now.getFullYear(), now.getMonth() + 1, 0).getTime()];
-  const rows = data.customers.map(c => { const ev = journey(ctx, c); let cur = "New"; ev.forEach(e => { if (e.st) cur = e.st; });
-    if (c.status === "won") cur = "Won"; else if (c.status === "lost") cur = "Lost";
-    const sh = data.shares.filter(s => s.customerId === c.id).map(s => s.staffId), was = data.events.filter(e => e.customerId === c.id && e.kind === "moved" && e.data.from).map(e => String(e.data.from));
-    return { c, ev, cur, last: ev[ev.length - 1], sh, was }; });
+  const rows = data.customers.map(c => rowOf(ctx, c));
   const teamOf = (pid: string) => teamNameOf(ctx, pid);
   const inv = (r: (typeof rows)[number], p: string) => r.c.assignedTo === p || r.sh.includes(p) || r.was.includes(p);
   const inT = (r: (typeof rows)[number]) => r.ev.some(e => { const t = new Date(e.at).getTime(); return t >= d0 && t < d1 + DAY; });
@@ -73,46 +128,12 @@ export function chatProgressVM(ctx: DeskCtx, opItem: string) {
   const f = ui.cpF;
   const list = rows.filter(r => hasP(r) && (f === "All" || r.cur === f)).sort(ui.cpSort === "Status" ? (a, b) => ORD.indexOf(a.cur) - ORD.indexOf(b.cur) : (a, b) => b.last.at.localeCompare(a.last.at));
   const sel = ui.cpSel ? rows.find(r => r.c.id === ui.cpSel) : undefined;
-  const open = !!sel && opItem === "Chat progress" && !ui.awChat;
-  const SH: Record<string, string> = { "Follow up": "F/up", Appointment: "Appt", "Won / Lost": "Won/Lost" };
-  const dShort = (iso: string) => new Date(iso).toLocaleDateString("en-MY", { day: "numeric", month: "short" });
-  const strip = (r: (typeof rows)[number], compact: boolean) => { const firstAt: Record<string, string> = {}; r.ev.forEach(e => { if (e.st && !firstAt[e.st]) firstAt[e.st] = dShort(e.at); });
-    if (r.cur === "Won" && !firstAt.Won) firstAt.Won = dShort(r.last.at); if (r.cur === "Lost" && !firstAt.Lost) firstAt.Lost = dShort(r.last.at);
-    const end = r.cur === "Lost" ? "Lost" : "Won", st = ["New", "Follow up", "Appointment", "Visit", end], got = st.map(k => !!firstAt[k]);
-    return st.map((k, i) => { const on = got[i], isCur = k === r.cur, col = SC[k][1], lb = k === "Won" && !on ? "Won / Lost" : k;
-      return { label: compact ? SH[lb] ?? lb : lb, date: firstAt[k] ?? "—", dot: on ? col : "#fff", ring: on ? col : "var(--crm-line)", size: isCur ? 14 : 10, lab: on ? "var(--crm-ink)" : "var(--crm-faint)", w: isCur ? 700 : 500,
-        lL: i === 0 ? "transparent" : on ? "var(--crm-faint-2)" : "var(--crm-rule)", lR: i === 4 ? "transparent" : got[i + 1] ? "var(--crm-faint-2)" : "var(--crm-rule)" }; }); };
+  const open = openVM(ctx, opItem).cpOpen;
   const people = [...new Set(rows.flatMap(r => [r.c.assignedTo, ...r.sh, ...r.was]).filter((x): x is string => !!x))];
   const teamList = [...(ctx.directors.length ? [{ name: DIRECTOR_TEAM, c: DIRECTOR_C }] : []), ...teams.map((t, k) => ({ name: t.name, c: teamColours(k) }))];
   const colourOf = (name: string | null) => teamList.find(t => t.name === name)?.c ?? (["var(--crm-muted)", "var(--crm-field)"] as [string, string]);
   const cmp = open;
-  // Inbox's fourth column (v2): the open chat's journey — its five steps, a rail of dots when shut, the timeline.
-  const ibR = ui.chat ? rows.find(r => r.c.id === ui.chat) : undefined;
-  const ibSteps = ibR ? strip(ibR, true) : ["New", "F/up", "Appt", "Visit", "Won/Lost"].map(l => ({ label: l, date: "—", dot: "#fff", ring: "var(--crm-line)", size: 10, lab: "var(--crm-faint)", w: 500, lL: "var(--crm-rule)", lR: "var(--crm-rule)" }));
-  const evRows = (r: (typeof rows)[number], gap: string) => r.ev.slice().reverse().map((e, i, R) => { const k = KD[e.kind] ?? KD.status, showD = !i || dShort(R[i - 1].at) !== dShort(e.at);
-    return { date: showD ? dShort(e.at) : "", time: new Date(e.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }), who: e.who ? (e.who === me.id ? "You" : nameOf(e.who)) : "",
-      text: e.text, fg: k[0], bg: k[1], d: k[2], hasSt: !!e.st, st: e.st ?? "", stbg: e.st ? SC[e.st][0] : "#fff", stfg: e.st ? SC[e.st][1] : "#000",
-      hasNote: !!e.note, note: e.note ?? "", line: i === R.length - 1 ? "transparent" : "var(--crm-rule)", pt: showD && i ? gap : "0" }; });
-  const ibCp = { has: !!ibR, none: !ibR, status: ibR?.cur ?? "", sbg: ibR ? SC[ibR.cur][0] : "#fff", sfg: ibR ? SC[ibR.cur][1] : "#000",
-    owner: ibR ? `${ibR.c.assignedTo ? nameOf(ibR.c.assignedTo) : "No one yet"}${ibR.c.assignedTo && teamOf(ibR.c.assignedTo) ? ` · ${teamOf(ibR.c.assignedTo)}` : ""}` : "",
-    steps: ibSteps.map((s, i) => ({ ...s, lL: i === 0 ? "transparent" : s.lL, lR: i === 4 ? "transparent" : s.lR })),
-    rail: ibSteps.map((s, i) => ({ dot: s.dot, ring: s.ring, size: s.size, tip: `${s.label} · ${s.date}`, gap: i === 4 ? "transparent" : "var(--crm-rule)" })),
-    ev: ibR ? evRows(ibR, "12px") : [],
-    // 4a's per-chat Audit log (frames 02b / 02c): the same journey, newest first, as a timeline — what, the detail, who.
-    audit4: ibR ? auditOf(ibR) : [] };
-  // v4 notes/24 §5: one audit-log format everywhere — the D4b timeline (shared/audit-timeline.tsx), oldest first so the
-  // newest is at the bottom; the dot ink for assignment / move / edit, green for reply / appointment / show-up / won,
-  // oxblood for lost; the detail says what, then who.
-  // ONE log per customer (the owner, 2026-11-10): the whole story from shared/customer-audit.ts — who it went to, from whom,
-  // each holder's first reply and how long it took — the same lines Team activity's drawer and Reports draw.
-  function auditOf(r: (typeof rows)[number]): AuditLine[] { return customerLog({ data, customer: r.c, nameOf, now }); }
-  // The same Audit log under Customer info wherever it opens on its own — Insight's lists, the Calendar (the owner,
-  // 2026-11-09: "能不能看到 audit log?").
-  const infoR = ui.infoId ? rows.find(r => r.c.id === ui.infoId) : undefined;
-  const infoAudit = infoR ? auditOf(infoR) : [];
   return {
-    ibCp, infoAudit, infoAuditOpen: !!ui.infoAudit,
-    cpOpen: open, isCpOp: opItem === "Chat progress",
     cpChips: ["All", ...ORD].map(k => { const on = f === k, pr = rows.filter(hasP), n = k === "All" ? pr.length : pr.filter(r => r.cur === k).length;
       return { label: k, n, bg: on ? "var(--crm-ink)" : "#fff", fg: on ? "#fff" : "var(--crm-ink)", bd: on ? "var(--crm-ink)" : "var(--crm-line)", nfg: on ? "var(--crm-rule)" : "var(--crm-muted)", pick: () => patch({ cpF: k }) }; }),
     cpTimes: ["Today", "This week", "This month", "Custom"].map(k => { const on = TR === k; return { label: k, bg: on ? "#fff" : "transparent", fg: on ? "var(--crm-ink)" : "var(--crm-muted)", sh: on ? "0 1px 2px rgba(42,22,12,.12)" : "none", pick: () => patch({ cpT: k }) }; }),
@@ -141,9 +162,6 @@ export function chatProgressVM(ctx: DeskCtx, opItem: string) {
     cpClose: () => patch({ cpSel: null }), cpOpenChat: () => { if (sel) patch({ awChat: sel.c.id, sendFor: null, stage: "op" }); },
     cpName: sel?.c.name ?? "", cpSub: sel ? `${sel.c.ad} · ${sel.c.assignedTo ? nameOf(sel.c.assignedTo) : "No one yet"}` : "", cpStatus: sel?.cur ?? "",
     cpSbg: sel ? SC[sel.cur][0] : "#fff", cpSfg: sel ? SC[sel.cur][1] : "#000", cpSteps: sel ? strip(sel, false) : [],
-    cpEv: sel ? sel.ev.slice().reverse().map((e, i, R) => { const k = KD[e.kind] ?? KD.status, showD = !i || dShort(R[i - 1].at) !== dShort(e.at);
-      return { date: showD ? dShort(e.at) : "", time: new Date(e.at).toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" }), who: e.who ? (e.who === me.id ? "You" : nameOf(e.who)) : "",
-        text: e.text, fg: k[0], bg: k[1], d: k[2], hasSt: !!e.st, st: e.st ?? "", stbg: e.st ? SC[e.st][0] : "#fff", stfg: e.st ? SC[e.st][1] : "#000",
-        hasNote: !!e.note, note: e.note ?? "", line: i === R.length - 1 ? "transparent" : "var(--crm-rule)", pt: showD && i ? "14px" : "0" }; }) : [],
+    cpEv: sel ? evRows(ctx, sel, "14px") : [],
   };
 }

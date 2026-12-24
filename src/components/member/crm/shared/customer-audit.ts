@@ -16,6 +16,7 @@
  */
 import type { CrmCustomer, CrmData, CrmEvent } from "@/lib/member/crm-data";
 import { auditWhen, type AuditLine, type AuditTone } from "./audit-timeline";
+import { eventsOf } from "./kept";
 
 /** An `assigned` row as Team activity reads it (fetchCrmAssignedSince) — the same facts as the event. */
 export interface AssignedLike { at: string; actor: string | null; data: { to?: string | null; from?: string | null } | null }
@@ -40,7 +41,7 @@ export interface CustomerLogIn {
 
 export function customerLog(x: CustomerLogIn): AuditLine[] {
   const { data, customer: c, nameOf, now } = x;
-  const evs = data.events.filter(e => e.customerId === c.id);
+  const evs = eventsOf(data.events, c.id);
   // Every hand-over, once: the events' and Team activity's rows, by their moment and whom it went to.
   const seen = new Set<string>(), given: AssignedLike[] = [];
   for (const r of [...evs.filter(e => e.kind === "assigned").map(e => ({ at: e.at, actor: e.actor, data: { to: String(e.data.to ?? e.owner ?? "") || null, from: e.data.from != null ? String(e.data.from) : null } })), ...(x.assigned ?? [])]) {

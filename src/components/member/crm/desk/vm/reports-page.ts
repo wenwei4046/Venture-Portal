@@ -180,7 +180,6 @@ export function reportsVM(ctx: DeskCtx) {
 
   const alertsN = alertsUnreadN(ctx);
   return {
-    kReports: ui.tab === "reports" || ui.tab === "workspace",
     rpNeed: ui.tab === "reports" ? rpNeed : [],
     reports: {
       cat, cats: RP_CATS.map(([k, label]) => ({ label, on: k === cat, pick: () => patch({ rpCat: k, rpPick: null, rpLead: null }) })),

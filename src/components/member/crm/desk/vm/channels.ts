@@ -151,7 +151,6 @@ export function channelsVM(ctx: DeskCtx) {
     } else if (tab === "ads") { toast("Ads are changed in Ads Manager until Meta approves ads_management"); open(ADS_MANAGER); }
   };
   return {
-    kCh: ui.tab === "channels",
     chTabs: TABS.map(([k, label]) => ({ label, on: k === tab, off: k !== tab, dot: ui.chDirty[k] ? "var(--crm-brown)" : "transparent", pick: () => patch({ chTab: k, chNew: null, chNewOpen: false }) })),
     chCan: can, chRo: !can,
     // The banner: Meta's state first (read, or why not), then read-only — the states the design did not draw.

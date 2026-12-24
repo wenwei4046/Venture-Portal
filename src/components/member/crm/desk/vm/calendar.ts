@@ -104,7 +104,6 @@ export function calendarVM(ctx: DeskCtx) {
   const n0 = sel[0] ? ctx.nameOf(sel[0]) : "";
   const label = (t: number) => new Date(t).toLocaleDateString("en-MY", { day: "numeric", month: "numeric" });
   return {
-    kCal: ui.tab === "calendar",
     rangeLabel: r[0] === r[1] ? fmt(r[0]) : `${fmt(r[0])} – ${fmt(r[1])}`, rangeOpen: ui.rangeOpen, toggleRange: () => set(u => ({ ...u, rangeOpen: !u.rangeOpen })),
     rangeOpts: P.map(([l, rr, hint]) => ({ label: l, hint, bg: same(rr) ? "var(--crm-tint-attention)" : "transparent", fg: same(rr) ? "var(--crm-rust)" : "var(--crm-ink)", pick: () => patch({ calRange: rr, rangeOpen: false }) })),
     rangeFrom: iso(r[0]), rangeTo: iso(r[1]),

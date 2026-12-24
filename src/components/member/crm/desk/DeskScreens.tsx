@@ -356,14 +356,15 @@ export default function DeskScreens(p: DeskScreensProps) {
   // Ads Performance reads Ads Manager's figures for the range on screen (and the compare range) — spend, cost per lead …
   // (2026-10-22, the owner: "做花费和每个名单成本"); each range and ad once (ui.apMeta), CRM · Manage, the server's token.
   // …and Assignment's Ad performance tab, for the ad open there (2026-10-23).
-  const needs = [...((v.apNeed ?? []) as { key: string; since: string; until: string; ids: string[] }[]), ...(ui.tab === "assignment" && ui.adPane === "perf" ? v.adMetaNeed ?? [] : []),
+  // …on Ads Performance, on Insight › Overview, and on Reports › Ads performance, which draws the same table (2026-10-23).
+  const adsOn = ui.tab === "adsperf" || (ui.tab === "insight" && (ui.insTab === "ads" || !!v.overview)) || (ui.tab === "reports" && (ui.rpCat === "ads" || ((v.rpNeed as unknown[] | undefined)?.length ?? 0) > 0)) || (ui.tab === "assignment" && ui.adPane === "perf");
+  // Read on those pages only: reading it works Ads Performance out (vm/pages.ts), which no other page needs.
+  const needs = !adsOn ? [] : [...((v.apNeed ?? []) as { key: string; since: string; until: string; ids: string[] }[]), ...(ui.tab === "assignment" && ui.adPane === "perf" ? v.adMetaNeed ?? [] : []),
     // Reports › Overview's Meta columns (2026-11-11): Spend, Impressions … for the period on screen.
-    ...((v.rpNeed ?? []) as { key: string; since: string; until: string; ids: string[] }[]),
+    ...((ui.tab === "reports" ? v.rpNeed : []) as { key: string; since: string; until: string; ids: string[] }[]),
     // Insight › Overview's spend and fee (2026-11-17): the period, the one before, and the months the fee is read on.
     ...(v.overview?.need ?? [])];
   const apNeedKey = JSON.stringify(needs);
-  // …on Ads Performance, on Insight › Overview, and on Reports › Ads performance, which draws the same table (2026-10-23).
-  const adsOn = ui.tab === "adsperf" || (ui.tab === "insight" && (ui.insTab === "ads" || !!v.overview)) || (ui.tab === "reports" && (ui.rpCat === "ads" || ((v.rpNeed as unknown[] | undefined)?.length ?? 0) > 0)) || (ui.tab === "assignment" && ui.adPane === "perf");
   const asked = useRef(new Set<string>());
   // Old first, then new (2026-11-26, the owner: "先看到之前的记录再跳真正的数据"): a range the server answered from an older read
   // (`stale`, while it reads Meta again) is asked once more a few seconds on, and the new figures laid over the old.
@@ -484,7 +485,7 @@ export default function DeskScreens(p: DeskScreensProps) {
   }, [adsOn, live, data.can.manage, data.can.viewAll, ui.tab]);
 
   // …and its chart, the same figures day by day for the range on screen (2026-10-23; ui.apDaily), each range and ad once.
-  const dayNeed = v.apDayNeed as { key: string; since: string; until: string; ids: string[] } | null | undefined;
+  const dayNeed = adsOn ? v.apDayNeed as { key: string; since: string; until: string; ids: string[] } | null | undefined : null;
   const dayNeedKey = JSON.stringify(dayNeed ?? null);
   const askedDays = useRef(new Set<string>());
   useEffect(() => {
@@ -502,18 +503,19 @@ export default function DeskScreens(p: DeskScreensProps) {
   // Entering Ads to teams opens its first ad, Full time its first team (v2) — once per entering, not after a close.
   const seeded = useRef("");
   const seedKey = `${ui.tab}:${ui.pick}:${ui.stage}`;
+  const onAssign = ui.tab === "assignment", adSeed = onAssign ? v.adSeed : null, ftSeed = onAssign ? v.ftSeed : null, openAdById = onAssign ? v.openAdById : null;
   useEffect(() => {
     if (seeded.current === seedKey) return;
-    if (v.adSeed) { seeded.current = seedKey; v.openAdById(v.adSeed); }
-    else if (v.ftSeed) { seeded.current = seedKey; v.ftSeed(); }
-  }, [seedKey, v.adSeed, v.ftSeed, v.openAdById, patch]);
+    if (adSeed) { seeded.current = seedKey; openAdById?.(adSeed); }
+    else if (ftSeed) { seeded.current = seedKey; ftSeed(); }
+  }, [seedKey, adSeed, ftSeed, openAdById, patch]);
 
   // An ad the place brought back (a refresh, Back) has no draft — load its saved split, or Save would write the default
   // even one (2026-10-24); again once the read brings a rule it lacked.
-  const reloadAdDraft = v.reloadAdDraft;
+  const adDraftWant = ui.ad ? v.adDraftWant : null, reloadAdDraft = ui.ad ? v.reloadAdDraft : null;
   useEffect(() => {
-    if (ui.ad && v.adDraftWant && ui.adDraftFor !== v.adDraftWant) reloadAdDraft(ui.ad);
-  }, [ui.ad, ui.adDraftFor, v.adDraftWant, reloadAdDraft]);
+    if (ui.ad && adDraftWant && ui.adDraftFor !== adDraftWant) reloadAdDraft?.(ui.ad);
+  }, [ui.ad, ui.adDraftFor, adDraftWant, reloadAdDraft]);
 
   // The prototype's keyboard: ↑ ↓ walk the number fields of the open editor; Esc closes the menu, then the pane.
   const closeRef = useRef(v.closePane);
@@ -549,7 +551,7 @@ export default function DeskScreens(p: DeskScreensProps) {
         </div>
       )}
       {/* Save and apply to all's window (2026-10-24): over the split editor, drawn as the Add customer window. */}
-      {v.applyWin && <DeskApplyAds v={v.applyWin} />}
+      {ui.applyPick && v.applyWin && <DeskApplyAds v={v.applyWin} />}
       {/* The phone's photo / video / document viewer and the message dialogs (Forward, Info, Starred), shared. */}
       <MediaViewer />
       <MessageMenu />
