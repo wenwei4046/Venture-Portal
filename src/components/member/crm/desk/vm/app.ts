@@ -28,7 +28,7 @@ import { formPageVM } from "./formpage";
 import { auditVM } from "./audit";
 import { channelsVM } from "./channels";
 import { showroomsVM } from "./showrooms";
-import { settingsVM } from "./settings";
+import { notificationsVM, settingsVM } from "./settings";
 import { adsPerfVM } from "./adsperf";
 import { reportsVM } from "./reports-page";
 import { chatLogVM, chatProgressVM } from "./chatprogress";
@@ -101,6 +101,7 @@ function made(ctx: DeskCtx, page: PageOf) {
   const awC = ui.awChat ? data.customers.find(c => c.id === ui.awChat) : undefined;
   const pp = page("people", () => peopleVM(ctx)), cal = page("calendar", () => calendarVM(ctx));
   const v2 = page("assignV2", () => assignV2VM(ctx, op, as, { sheetW: fr.sheetW, isAdsOp: fr.isAdsOp, isFtOp: fr.isFtOp, isMwtOp: fr.isMwtOp, sheetMode: fr.sheetMode, perfW: fr.perfW }));
+  const sets = page("settings", () => settingsVM(ctx, op));
   const insAds = ui.tab === "insight" && ui.insTab === "ads";
   const undoOn = !!ui.undo && ui.undo.until > ctx.now.getTime();
   const out = lay(
@@ -108,7 +109,7 @@ function made(ctx: DeskCtx, page: PageOf) {
     page("inbox", () => inboxVM(ctx)), page("assignTo", () => assignVM(ctx)), page("alerts", () => alertsVM(ctx)),
     cal, as,
     v2,
-    page("showrooms", () => showroomsVM(ctx, op)), page("settings", () => settingsVM(ctx, op)),
+    page("showrooms", () => showroomsVM(ctx, op)), sets, page("notifications", () => notificationsVM(ctx)),
     pp, page("rail", () => railVM(ctx, pp, cal)),
     page("forms", () => formPageVM(ctx)), page("audit", () => auditVM(ctx)), page("channels", () => channelsVM(ctx)),
     ads, page("reports", () => reportsVM(ctx)),
@@ -142,6 +143,8 @@ function made(ctx: DeskCtx, page: PageOf) {
     get insCmp() { return insAds ? ads.insCmp : insightCompareVM(ctx); }, get insightSub() { return (insAds && ads.insightSub) || ins.insightSub; },
     // Ads to teams' "Add ad": its window, and the button in that page's head.
     get addAd() { return ui.addAdOpen || ui.tab === "assignment" ? v2.addAd : undefined; },
+    // A template's editor, beside Settings › Cold lead templates.
+    get cltOpen() { return op === "Cold lead templates" && sets.cltOpen; },
     // …and the counts the heads of Contacts and Showrooms say.
     ppCount: data.customers.length, showroomCount: data.rooms.filter(r => !r.virtual).length,
     // 4a's chat head (frame 02): the avatar in the customer's tint and, for a chat, the wait in oxblood ("Attention ·
