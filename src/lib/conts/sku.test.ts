@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { b2bPhotoUrl } from "@/components/member/app/irq/lib/b2b-photo";
 import { fromErp, heldBack, typedPrice, type ContsSku } from "./sku";
 
 describe("The Conts SKUs", () => {
@@ -12,6 +13,13 @@ describe("The Conts SKUs", () => {
     expect(JSON.stringify(r)).not.toMatch(/777|supplier/);
     expect(fromErp({ code: "A1", sellPriceSen: 0 })).toMatchObject({ price: null });
     expect([fromErp({ code: " " }), fromErp(null), fromErp("x")]).toEqual([null, null, null]);
+  });
+  it("shows b2b's photo of a Hin Lim SKU the ERP has none of, and only then", () => {
+    const photo = (code: string, photoUrl: string | null = null) => fromErp({ code, photoUrl })?.photo;
+    expect(photo("FUR-HLM-151037")).toBe("https://mm.hinlim.com/cache/b2bfs/product/151037/151037-550x500.jpg");
+    expect(b2bPhotoUrl(photo("FUR-HLM-151037") as string)).not.toBeNull(); // the quotation's PDF may draw it
+    expect(photo("FUR-HLM-151037", "https://erp.example/a.webp")).toBe("https://erp.example/a.webp");
+    expect([photo("CUS-DOOR"), photo("ACC-HKA-LONGPILLOW"), photo("FUR-HLM-1409498-1409496")]).toEqual([null, null, null]);
   });
   it("says why a SKU switched on is held back", () => {
     const s = { is_on: true, offered: false, gone: false, group_on: true, active: true, price: 5, category_on: true, model_on: true } as ContsSku;
