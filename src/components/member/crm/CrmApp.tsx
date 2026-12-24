@@ -314,6 +314,17 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     setPanelUi(u => ({ ...u, ...snap.panel, ...(u.lead !== snap.panel.lead ? LEAD_LEFT : {}) }));
   }, "crmNav", beforeBack);
   usePhoneUpdate(live ? navFrame : null, ui, panelUi);
+  // …and the chat that was open over that tab, once the customers are read: a step of its own, so Back leads to the list.
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (!stood || reopened.current || !data) return;
+    const id = stood.chat ?? stood.lead;
+    if (id && !data.customers.some(c => c.id === id) && !readFresh.current) return; // the kept copy may lack it
+    reopened.current = true;
+    if (!id || !data.customers.some(c => c.id === id)) return;
+    if (stood.chat) { setUi(u => ({ ...u, chat: id })); if (!stood.viewing) act.openChat(id); }
+    else setPanelUi(u => ({ ...u, lead: id }));
+  }, [stood, data, act]);
 
   const shell = (body: React.ReactNode, extra = "") => (
     // data-revenue-app: the portal's display serif stays off the CRM's headings (globals.css).

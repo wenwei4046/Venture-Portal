@@ -30,14 +30,15 @@ describe("a new release in the phone's CRM", () => {
     expect(phonePlaceAfterUpdate()).toBeNull();
   });
 
-  it("waits a chat out, and is loaded back on the list", async () => {
+  it("is loaded as a chat opens, and opens it again over its tab; a sheet is waited out", async () => {
     const v = render(<Phone ui={mine()} />);
-    v.rerender(<Phone ui={mine({ chat: "c1" })} />);
+    v.rerender(<Phone ui={mine({ chat: "c1", book: {} as SalesUi["book"] })} />);
     await wait(5_000);
     expect(take).not.toHaveBeenCalled();
-    v.rerender(<Phone ui={mine()} />);
+    v.rerender(<Phone ui={mine({ chat: "c1" })} />);
     await wait(1_000);
     expect(take).toHaveBeenCalledTimes(1);
+    expect(phonePlaceAfterUpdate()).toMatchObject({ tab: "inbox", chat: "c1", lead: null });
   });
 
   it("never over a message not sent, a recording, or the Team side's own draft", async () => {

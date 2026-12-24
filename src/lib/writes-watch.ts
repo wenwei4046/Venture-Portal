@@ -7,11 +7,29 @@ import { isWriteAnswer } from './app-update'
  */
 
 let sending = 0
+let sent = 0
+let reading = 0
+let written = 0
 let watching = false
 const landed = new Set<() => void>()
 
 export function sendingNow(): boolean {
   return sending > 0
+}
+
+/** How many have been sent since the page loaded: did a click send anything? */
+export function sentCount(): number {
+  return sent
+}
+
+/** How many of them have come back saying they changed something. */
+export function writtenCount(): number {
+  return written
+}
+
+/** Anything at all on its way, a file being fetched included. */
+export function busyNow(): boolean {
+  return sending > 0 || reading > 0
 }
 
 /** Called when a Server Action has changed something. */
@@ -32,13 +50,24 @@ export function watchWrites(): void {
   const send = window.fetch
   window.fetch = function watched(input: RequestInfo | URL, init?: RequestInit) {
     const method = methodOf(input, init)
-    if (method === 'GET' || method === 'HEAD') return send.call(window, input, init)
+    if (method === 'GET' || method === 'HEAD') {
+      const got = send.call(window, input, init)
+      reading += 1
+      const end = () => {
+        reading -= 1
+      }
+      got.then(end, end)
+      return got
+    }
     sending += 1
+    sent += 1
     const answer = send.call(window, input, init)
     answer.then(
       (res) => {
         sending -= 1
-        if (isWriteAnswer(res.headers)) for (const listener of landed) listener()
+        if (!isWriteAnswer(res.headers)) return
+        written += 1
+        for (const listener of landed) listener()
       },
       () => {
         sending -= 1

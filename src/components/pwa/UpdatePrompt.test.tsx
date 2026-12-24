@@ -5,7 +5,6 @@ let path = '/member'
 vi.mock('next/navigation', () => ({ usePathname: () => path }))
 
 import { PROMPT_AFTER_MS } from '@/lib/app-update'
-import { tabAfterUpdate, updateOnTab } from '@/lib/update-moment'
 import UpdatePrompt from './UpdatePrompt'
 
 const MIN = 60_000
@@ -311,20 +310,82 @@ describe('the next click loads it (2026-12-25)', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('a phone app changing tab: loaded, and it opens on that tab — not while something is unsent', async () => {
-    const { reload } = await open('dpl_new', '/hr-app')
-    expect(updateOnTab('hr', 'people', true)).toBe(false)
-    expect(updateOnTab('hr', 'people')).toBe(true)
-    expect(reload).toHaveBeenCalledTimes(1)
-    expect(tabAfterUpdate('mkt')).toBeNull()
-    expect(tabAfterUpdate('hr')).toBe('people')
-    expect(tabAfterUpdate('hr')).toBeNull()
-  })
+  describe('any other click, on any page', () => {
+    /** A page whose tab and row live in memory only. */
+    const page = () => {
+      const host = document.createElement('div')
+      host.innerHTML = '<nav><button role="tab" id="a">Calendar</button><button role="tab" id="b">Loans 12</button></nav><p id="on"></p><ul><li>Acme <button id="open">Details</button></li><li>Bee <button>Details</button></li></ul><button id="del">Delete</button><button id="idle">Refresh figures</button><button id="exp">Export PDF</button>'
+      document.body.appendChild(host)
+      const say = (id: string, text: string) => host.querySelector(id)!.addEventListener('click', () => { host.querySelector('#on')!.textContent += text })
+      say('#a', 'calendar '); say('#b', 'loans '); say('#open', 'acme '); say('#del', 'Sure? '); say('#exp', 'exporting ')
+      for (const b of host.querySelectorAll('button')) (b as unknown as Record<string, unknown>).__reactFiber$x = {}
+      return host
+    }
+    const click = async (host: Element, id: string, ms = 900) => {
+      fireEvent.click(host.querySelector(id)!)
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+    }
 
-  it('no new build: a tab is just a tab, and nothing is kept', async () => {
-    await open('dpl_old', '/hr-app')
-    expect(updateOnTab('hr', 'people')).toBe(false)
-    expect(tabAfterUpdate('hr')).toBeNull()
+    it('loads it, and what the clicks had opened is opened again — once', async () => {
+      const readLive = vi.fn().mockResolvedValueOnce('dpl_old').mockResolvedValue('dpl_new')
+      path = '/repayment-schedule'
+      window.history.replaceState(null, '', path)
+      const reload = vi.fn()
+      const v = render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+      await act(async () => {})
+      const host = page()
+      await click(host, '#a')
+      await click(host, '#b')
+      expect(reload).not.toHaveBeenCalled() // no release yet
+      clock += 2 * MIN
+      await click(host, '#open')
+      expect(reload).toHaveBeenCalledTimes(1)
+      v.unmount(); host.remove()
+      // Loaded again: the page at its start, a count moved meanwhile.
+      const fresh = page()
+      fresh.querySelector('#b')!.textContent = 'Loans 13'
+      render(<UpdatePrompt built="dpl_new" readLive={vi.fn().mockResolvedValue('dpl_new')} reload={reload} now={now} />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+      expect(fresh.querySelector('#on')!.textContent).toBe('loans acme ') // not the tab left before it
+      expect(sessionStorage.getItem('vp-update-trail')).toBeNull()
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('a button that changes nothing on screen: loaded', async () => {
+      const { reload } = await open('dpl_new', '/opex')
+      await click(page(), '#idle')
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
+    it('not in the middle of a Delete, nor on an Export; the next tab loads it', async () => {
+      const { reload } = await open('dpl_new', '/opex')
+      const host = page()
+      await click(host, '#exp', 5_000)
+      await click(host, '#del', 5_000)
+      await click(host, '#idle', 5_000)
+      expect(reload).not.toHaveBeenCalled()
+      await click(host, '#a')
+      expect(reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('vp-update-trail')).not.toContain('Delete')
+    })
+
+    it('not while a field was edited, a signature drawn, or a menu open', async () => {
+      const { reload } = await open('dpl_new', '/opex')
+      const host = page()
+      const menu = field('<div role="menu"></div>')
+      await click(host, '#idle', 5_000)
+      menu.remove()
+      fireEvent.pointerDown(field('<canvas></canvas>'))
+      await click(host, '#idle', 5_000)
+      expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('a search holds nothing', async () => {
+      const { reload } = await open('dpl_new', '/opex')
+      fireEvent.input(field('<input placeholder="Search by name">'), { target: { value: 'acme' } })
+      await click(page(), '#idle')
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('after an action', () => {
@@ -361,12 +422,14 @@ describe('the next click loads it (2026-12-25)', () => {
       expect(reload).toHaveBeenCalledTimes(1)
     })
 
-    it('an action that only read changes nothing', async () => {
+    it('one that only read: loaded too, its answer seen first', async () => {
       answer = read
       const reload = await openFresh()
       await press()
-      await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
       expect(reload).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000) })
+      expect(reload).toHaveBeenCalledTimes(1)
     })
 
     it('not while another field on the page is edited', async () => {

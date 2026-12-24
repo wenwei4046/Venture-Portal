@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import { noticeUrl, openTarget, type Notice, type NoticeRef } from '@/lib/push/notices'
-import { tabAfterUpdate, updateOnTab } from '@/lib/update-moment'
 import { PUSH_WORDS, popUpNeedsTurningOn, pushState, turnPushOff, turnPushOn, type PushState, type PushTrouble } from '@/components/pwa/push-client'
 import PopUpGuide from '@/components/pwa/PopUpGuide'
 import PushAsk from '@/components/pwa/PushAsk'
@@ -271,16 +270,10 @@ export default function HrApp({ data: d, actions }: { data: HrAppData; actions: 
   }
   const pop = () => setStack(st => st.slice(0, -1))
   const goTab = (t: Tab) => {
-    // A new release is loaded as the tab changes, and the app opens on that tab.
-    if (t !== tab && updateOnTab('hr', t, busy)) return
     setTab(t)
     setStack([])
     setSheet(null)
   }
-  useEffect(() => {
-    const t = tabAfterUpdate('hr')
-    if (TABS.some(([k]) => k === t)) setTab(t as Tab)
-  }, [])
   const openSheet = (sh: SheetK, f: Form = {}) => {
     setSheet(sh)
     setForm(f)

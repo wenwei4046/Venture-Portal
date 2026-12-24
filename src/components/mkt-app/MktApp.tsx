@@ -10,7 +10,6 @@ import { MeOverlay } from '@/components/me/MeOverlay'
 import { useClock, useMe } from '@/components/me/useMe'
 import type { ChangePassword } from '@/components/account/use-change-password'
 import { todayCard } from '@/lib/me/today'
-import { tabAfterUpdate, updateOnTab } from '@/lib/update-moment'
 import { officeToday } from '@/lib/office-time'
 import { fileRoute } from '@/lib/storage/browser'
 import { openTarget } from '@/lib/push/notices'
@@ -177,8 +176,6 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     setSheet(null)
   }
   const goTab = (t: Tab) => {
-    // A new release is loaded as the tab changes, and the app opens on that tab.
-    if (t !== tab && updateOnTab('mkt', t, creating || quick.title.trim() !== '')) return
     // Out of a visit straight to Tasks: the visit's step first, then the tab's.
     if (t === 'tasks' && tab !== 'tasks' && visit) {
       landed(() => setTab('tasks'))
@@ -188,10 +185,6 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     setTab(t)
     setVisit(null)
   }
-  useEffect(() => {
-    const t = tabAfterUpdate('mkt')
-    if (t === 'projects' || t === 'space' || t === 'more') setTab(t)
-  }, [])
   const openTask = (key: string) => push({ k: 'task', key })
 
   // A tapped push (lib/push/notices.ts › pushUrl → the start → `?open=task:` / `claim:`), or one's own request decided

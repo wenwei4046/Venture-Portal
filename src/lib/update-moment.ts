@@ -1,7 +1,6 @@
 /**
- * A new release waiting for its moment (2026-12-25): `components/pwa/UpdatePrompt` puts the way to load it here, and a
- * phone app whose tabs live in memory — not in the address — takes it as a tab is changed: `if (updateOnTab('hr', t))
- * return`. The page is loaded again and the app opens on that tab (`tabAfterUpdate`).
+ * A new release waiting for its moment (2026-12-25): `components/pwa/UpdatePrompt` puts the way to load it here, for an app
+ * that keeps its own place and says itself when it changes — the CRM (components/member/crm/shared/update-place.ts).
  */
 
 const KEY = 'vp-update-tab'
@@ -22,21 +21,21 @@ export function updateHere(): boolean {
   return take?.(true) ?? false
 }
 
-/** Changing to `tab`: true when the new release is being loaded instead, and the app will open on `tab`. `holding`: the app knows of words not sent yet. */
-export function updateOnTab(app: string, tab: string, holding = false, wordsOnly = false): boolean {
-  if (!take || holding) return false
+/** Standing at `tab` (the app's own words for its place): true when the new release is being loaded, and the app will open there. */
+export function updateOnPlace(app: string, tab: string): boolean {
+  if (!take) return false
   try {
     sessionStorage.setItem(KEY, JSON.stringify({ app, tab, at: Date.now() }))
   } catch {
     return false // The tab could not be kept: the app would open somewhere else.
   }
-  if (take(wordsOnly)) return true
+  if (take(true)) return true
   sessionStorage.removeItem(KEY)
   return false
 }
 
-/** The tab `app` was changing to when it was loaded again — once. */
-export function tabAfterUpdate(app: string): string | null {
+/** The place `app` stood at when it was loaded again — once. */
+export function placeAfterUpdate(app: string): string | null {
   try {
     const raw = sessionStorage.getItem(KEY)
     if (!raw) return null

@@ -533,13 +533,12 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
 
 **Nobody presses anything for a new version.** The next thing a person does loads it (`components/pwa/UpdatePrompt.tsx`, `lib/app-update.ts`):
 - **Another page:** the click lands and that page is loaded from the new build.
+- **Any other click, on every page:** another tab, a row opened, a button. What the click opened is opened again after the load, kept in the address or not.
 - **An action:** three seconds after its write has landed, so its answer is seen.
-- **Another tab of the same page:** loaded on that tab — not once anything on the page was edited, nor while a Save or Discard waits.
-- **The CRM:** another tab, or a chat left for its list on a phone; any other place on a computer. It opens where it was. Not over a draft, a recording or an Undo.
-- **The Revenue app:** another screen. **The HR, Marketing and Lead apps:** another tab, and the app opens on that tab.
-- **No click is swallowed**, and nothing reloads while a person only looks.
+- **The CRM:** another tab, screen or chat. It opens where it was.
+- **No click is lost**, and nothing reloads while a person only looks.
 
-**It waits while the page holds something:** an edited field still on screen (after an action: any field edited since the page was opened), an open window, a `beforeunload` guard, a write on its way, a refusal on screen after an action. The next page asks again.
+**It waits while the page holds something:** a field edited since the page was opened, a Save or Discard waiting, an open window or menu, a `beforeunload` guard, a signature drawn, a camera on, a write on its way, a refusal still to be read, a chat draft, a recording or an Undo. The next click asks again.
 
 **The pill** is only for a copy that has waited ten minutes like that. It drops in at the top centre (`calc(safe-area-top + 10px)`, `z-index: 90`): **A new version is ready.** · **Update** · **×**.
 - **Update** reloads. **×** hides the pill until the app next comes back to the screen.

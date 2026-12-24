@@ -104,7 +104,7 @@ export class EditedFields {
 
   note(target: EventTarget | null): void {
     if (!(target instanceof Element)) return
-    if (target instanceof HTMLInputElement && target.type === 'search') return
+    if (target instanceof HTMLInputElement && (target.type === 'search' || /^\s*(search|find|filter)\b/i.test(target.placeholder || target.getAttribute('aria-label') || ''))) return
     if (target.closest('[role="search"]')) return
     this.fields.add(target)
     this.sinceArrival = true
@@ -113,6 +113,11 @@ export class EditedFields {
   private onScreen(): Element[] {
     for (const el of this.fields) if (!el.isConnected) this.fields.delete(el)
     return [...this.fields]
+  }
+
+  /** Work no field shows: a signature drawn, a card dragged. */
+  noteDrawn(): void {
+    this.sinceArrival = true
   }
 
   /** Anything edited on the page being looked at. */
@@ -165,4 +170,19 @@ export function saveWaits(): boolean {
   return [...document.querySelectorAll('button')].some(
     (b) => !b.disabled && /^\s*(save|discard)\b/i.test(b.textContent ?? '') && !b.closest('[hidden], [aria-hidden="true"], [inert]'),
   )
+}
+
+/** A menu open, a camera on, something playing: not the moment. */
+export function inTheMiddle(): boolean {
+  const shut = '[hidden], [aria-hidden="true"], [inert]'
+  if ([...document.querySelectorAll('[role="menu"], [role="listbox"]')].some((el) => !el.closest(shut))) return true
+  return [...document.querySelectorAll('video, audio')].some((m) => {
+    const media = m as HTMLMediaElement
+    return !!media.srcObject || (!media.paused && !media.ended && !media.muted)
+  })
+}
+
+/** Inside the CRM, which says itself when it may be loaded again (components/member/crm/shared/update-place.ts). */
+export function inCrm(): boolean {
+  return mayReloadOn(window.location.pathname) && new URLSearchParams(window.location.search).get('view') === 'crm'
 }

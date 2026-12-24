@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useRouter } from 'next/navigation'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { Campaign } from '@/lib/leads/campaign'
-import { tabAfterUpdate, updateOnTab } from '@/lib/update-moment'
 import { copyText } from '@/lib/leads/clipboard'
 import type { BusinessHours, LeadInfo } from '@/lib/leads/info'
 import type { PhoneInsight, PhonePeriod } from '@/lib/leads/insight'
@@ -589,18 +588,7 @@ export default function LeadApp(p: LeadAppProps) {
     ...(p.open.campaigns ? [{ id: 'campaigns' as const, label: 'Campaigns', icon: 'megaphone' as const }] : []),
     { id: 'profile', label: 'Profile', icon: 'userRound' },
   ]
-  const pickTab = (t: Tab) => {
-    // A new release is loaded as the tab changes, and the app opens on that tab — not over a reply not sent yet.
-    const unsent = Object.values(drafts).some(text => text.trim() !== '') || Object.values(pending).some(list => list.length > 0)
-    if (t !== tab && updateOnTab('lead', t, unsent)) return
-    setTab(t); setSearchOpen(false); setQ('')
-  }
-  useEffect(() => {
-    const t = tabAfterUpdate('lead')
-    if (tabs.some(x => x.id === t)) setTab(t as Tab)
-    // Only on opening.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const pickTab = (t: Tab) => { setTab(t); setSearchOpen(false); setQ('') }
   // The phone's status bar in the colour under it: the wash's top on Profile, else white (Me's pages too; the camera
   // holds its own).
   const root = useRef<HTMLDivElement | null>(null)
