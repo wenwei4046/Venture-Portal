@@ -20,6 +20,9 @@ vi.mock('../fonts', () => ({
   lookFamily: () => 'inherit',
 }))
 vi.mock('./useMktShell', () => ({ useMktShell: () => ({ data: null, reload: () => undefined }) }))
+// The buddies' host calls Server Actions; what it does is its own test's.
+vi.mock('../buddy/BuddyHost', () => ({ default: () => null }))
+vi.mock('../buddy/store', () => ({ openBuddySettings: () => undefined }))
 vi.mock('./MktSidebar', () => ({ default: () => <aside /> }))
 vi.mock('./MktTopBar', () => ({ default: () => <header /> }))
 vi.mock('./MktAccountMenu', () => ({ default: () => null }))
