@@ -841,6 +841,8 @@ export function linesFromRow(raw: Record<string, { role: CrmRole; uplineId: stri
   return out;
 }
 
+export const eventFromRow = (e: CrmEventRow): CrmEvent => ({ id: e.id, kind: e.kind, customerId: e.contact_id, actor: e.actor, owner: e.owner, data: e.data ?? {}, at: e.at });
+
 export function crmDataFromRows(rows: CrmDataRows): CrmData {
   const adNames: NonNullable<CrmData["adNames"]> = {};
   for (const a of rows.adNames ?? []) if (a.name?.trim()) adNames[a.ad_source_id] = { name: a.name.trim(), source: a.source === "meta" ? "meta" : "manual", ...(a.meta_status ? { status: a.meta_status, statusAt: a.status_at ?? null } : {}), ...(a.added_at ? { added: true } : {}), ...(a.starts_at || a.ends_at ? { startAt: a.starts_at ?? null, endAt: a.ends_at ?? null } : {}), ...(a.page_id ? { pageId: a.page_id, pageName: a.page_name ?? null } : {}), ...(a.hidden_at ? { hidden: true } : {}) };
@@ -886,7 +888,7 @@ export function crmDataFromRows(rows: CrmDataRows): CrmData {
     autoRepliesOf: Object.fromEntries(rows.autoReplies.filter(r => r.staff_id && r.staff_id !== rows.people.me).map(r => [r.staff_id!, autoReplySet(r.settings)])),
     invites: rows.invites.map(i => ({ id: i.id, kind: i.kind, customerId: i.contact_id, customerName: i.contact_name, from: i.from_staff, to: i.to_staff, state: i.state, createdAt: i.created_at, decidedAt: i.decided_at })),
     shares: rows.shares.map(s => ({ customerId: s.contact_id, staffId: s.staff_id, invitedBy: s.invited_by, joinedAt: s.joined_at })),
-    events: rows.events.map(e => ({ id: e.id, kind: e.kind, customerId: e.contact_id, actor: e.actor, owner: e.owner, data: e.data ?? {}, at: e.at })),
+    events: rows.events.map(eventFromRow),
     notifsSeenAt: rows.staffPrefs[0]?.notifs_seen_at ?? null,
     notifRead: rows.staffPrefs[0]?.notif_read ?? [],
     notifDeleted: rows.staffPrefs[0]?.notif_deleted ?? [],

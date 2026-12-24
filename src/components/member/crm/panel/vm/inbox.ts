@@ -63,7 +63,7 @@ export { isNewChat } from "../../shared/new-chat";
 import { mediaWord } from "../../shared/chat-media";
 import { isNewChat } from "../../shared/new-chat";
 import { STATUS, avatarTint } from "../../shared/palette";
-import { saidInChat } from "../../shared/chat-search";
+import { foundLine, saidInChat } from "../../shared/chat-search";
 import { FB_BLOCKED, FB_BLOCKED_CATEGORY, isFbBlocked } from "../../shared/fb-blocked";
 import { viewSwapBtn } from "../../shared/view-swap";
 import { bookedIds, NOREPLY_PICK, REPLIED_PICK, REPLY_MARK, replyPickOk, replyTag } from "../../shared/reply-groups";
@@ -247,7 +247,7 @@ export function teamListVM(ctx: PanelCtx, all: Row[], chipDefs: [string, string,
         tags: [...replyTag(r.c, booked), ...labelsOf(r.c).map(l => ({ t: l.name, c: l.color }))],
         who: r.who, wc: r.wc, toAssign: r.toAssign, ad: r.c.ad,
         stShow: stMany, st: catOf(k).t, stDot: catOf(k).dot,
-        preview: r.preview, unread: r.unread || (dot ? "\u00a0" : ""), cold, visit: visitShort(data.visits, r.c.id, now),
+        preview: foundLine(r.c, q) ?? r.preview, unread: r.unread || (dot ? "\u00a0" : ""), cold, visit: visitShort(data.visits, r.c.id, now),
         open: r.open, down: r.down, move: r.move, up: r.up, cancel: r.cancel, guard: r.guard, noMenu: r.noMenu,
       };
     }),

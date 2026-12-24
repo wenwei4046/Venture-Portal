@@ -422,14 +422,17 @@ export function DeskInsight4a({ v }: { v: InsightBits }) {
 interface WhoOpt { head?: boolean; sel?: boolean; label: string; n?: number; color?: string; isGroup?: boolean; isPerson?: boolean; avBg?: string; avFg?: string; ini?: string; pick?: () => void }
 interface InboxListBits {
   brandOpts?: { label: string; title: string; n: number; on: boolean; pick: () => void }[];
-  list4: {
-    q: string; setQ: (e: { target: { value: string } }) => void;
+  list4: InboxFound & {
+    /** The search as the screen keeps it, handing it a new one, and what any text leaves. */
+    q: string; keepQ: (q: string) => void; find: (q: string) => InboxFound;
     labels?: { id: string; name: string; color: string; on: boolean; count: number; pick: () => void }[];
-    filter: InboxFilterBits;
-    rows: { id: string; name: string; ini: string; avBg: string; avFg: string; ch: "whatsapp" | "messenger"; ad: string; msg: string; time: string; unread: string; dot: boolean; hot: boolean;
-      owner: string; ownerDot: string; pinned: boolean; muted: boolean; sel: boolean; open: () => void; tags?: { t: string; c: string }[];
-      wait: { text: string; icon: "clock" | "triangle-alert"; color: string } | null; visit: string; cold: boolean; blocked: boolean }[];
   };
+}
+interface InboxFound {
+  filter: InboxFilterBits;
+  rows: { id: string; name: string; ini: string; avBg: string; avFg: string; ch: "whatsapp" | "messenger"; ad: string; msg: string; time: string; unread: string; dot: boolean; hot: boolean;
+    owner: string; ownerDot: string; pinned: boolean; muted: boolean; sel: boolean; open: () => void; tags?: { t: string; c: string }[];
+    wait: { text: string; icon: "clock" | "triangle-alert"; color: string } | null; visit: string; cold: boolean; blocked: boolean }[];
 }
 
 /**
@@ -441,6 +444,13 @@ interface InboxListBits {
 export function DeskInboxList4a({ v }: { v: InboxListBits }) {
   const L = v.list4;
   const brand = v.brandOpts ?? [];
+  // What is typed is the list's own, so a letter draws this list and no other page (vm/inbox.ts › find). The screen is handed
+  // it with the chat opened, or as the list goes for another page — so it is still there on coming back.
+  const [q, setQ] = useState(L.q);
+  const { filter, rows } = q === L.q ? L : L.find(q);
+  const leave = useRef(() => {});
+  leave.current = () => { if (q !== L.q) L.keepQ(q); };
+  useEffect(() => () => leave.current(), []);
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <div style={{ flex: "none", display: "flex", flexDirection: "column", gap: "10px", padding: "14px 16px 12px", borderBottom: "1px solid var(--crm-rule)" }}>
@@ -448,13 +458,13 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
           <label style={{ flex: 1, minWidth: 0, height: "36px", padding: "0 12px", borderRadius: "9px", display: "flex", alignItems: "center", gap: "8px", font: "400 13.5px Inter, sans-serif",
             background: "var(--crm-field)", color: "var(--crm-faint)", boxSizing: "border-box" }}>
             <Ic name="search" size={14} />
-            <input value={L.q} onChange={L.setQ} placeholder="Search" aria-label="Search chats" style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", font: "inherit", color: "var(--crm-ink)", padding: 0 }} />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name or message" aria-label="Search chats" style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", font: "inherit", color: "var(--crm-ink)", padding: 0 }} />
           </label>
           {/* The brand (notes/24 §2): All brands · The Conts · Dream Crafter, as Insight's — the CRM's own (DeskScreens › inBrand). */}
           {brand.length > 0 && <MenuChip aria="Brand" label={brand.find(o => o.on)?.title ?? "All brands"} maxW={150} menuW={220}
             opts={brand.map(o => ({ label: o.title, on: o.on, pick: o.pick, n: o.n || undefined }))} />}
         </div>
-        <InboxFilter f={L.filter} />
+        <InboxFilter f={filter} />
         {/* One's own labels (2026-11-02): a chip each label in use, a click filters to it, again clears. */}
         {!!L.labels?.length && (
           <div aria-label="Labels" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -469,7 +479,7 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
         )}
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: "auto" }} data-inbox-list="">
-        {L.rows.map(r => (
+        {rows.map(r => (
           <button key={r.id} type="button" onClick={r.open} aria-current={r.sel ? "true" : undefined} data-inbox-row="" style={{ ...BTN, width: "100%", display: "flex", gap: "12px", padding: "12px 16px",
             borderBottom: "1px solid var(--crm-rule-soft)", background: r.sel ? "var(--crm-field)" : "transparent", color: "var(--crm-ink)" }} className={r.sel ? undefined : "crm4a-row"}>
             <span style={{ flex: "none", position: "relative", width: "40px", height: "40px" }}>
@@ -514,7 +524,7 @@ export function DeskInboxList4a({ v }: { v: InboxListBits }) {
             </span>
           </button>
         ))}
-        {!L.rows.length && <div style={{ padding: "40px 18px", textAlign: "center", font: "400 13px Inter, sans-serif", color: "var(--crm-muted)" }}>No chats here</div>}
+        {!rows.length && <div style={{ padding: "40px 18px", textAlign: "center", font: "400 13px Inter, sans-serif", color: "var(--crm-muted)" }}>No chats here</div>}
       </div>
     </div>
   );

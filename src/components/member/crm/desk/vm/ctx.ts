@@ -100,7 +100,7 @@ export interface DeskUi {
   whoSel: string[];
   whoOpen: boolean;
   inbF: string;
-  /** 4a's Inbox search (frame 02): a name, a message or an ad. */
+  /** 4a's Inbox search (frame 02): a name, a message or an ad — as the list last handed it; what is being typed is the list's own (DeskInboxList4a). */
   ibQ: string;
   /** Labels (2026-11-02): the Inbox's label filter (one's own label id), Customer info's new label and its edit mode. */
   ibLabel?: string | null; labNew?: string; labEdit?: boolean;

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CrmChatMessage, CrmCustomer, CrmData, CrmPerson } from "@/lib/member/crm-data";
 import type { DeskCtx } from "../desk/vm/ctx";
 import { inboxVM } from "../desk/vm/inbox";
-import { saidInChat, snippetAround } from "./chat-search";
+import { foundLine, holds, saidInChat, snippetAround } from "./chat-search";
 
 const msg = (id: string, from: "lead" | "me", text: string, at: string): CrmChatMessage => ({ id, from, kind: "text", text, at });
 
@@ -23,6 +23,61 @@ describe("saidInChat / snippetAround", () => {
     expect(s).toContain("年尾拿钥匙");
     expect(s.startsWith("…") && s.endsWith("…")).toBe(true);
     expect(snippetAround("short words", "words")).toBe("short words");
+  });
+});
+
+// The owner again, 2026-12-25: "不单单要能够 search 名字，另外还要能够 search 聊天的内容". On production "i'm" typed on a computer
+// found 114 of the 133 chats that say it: the other 19 were typed on an iPhone (I’m).
+describe("what is typed and what was written are the same words", () => {
+  it("a computer's straight quotes and an iPhone's curly ones, both ways", () => {
+    expect(holds("Hi there! I’m your consultant", "i'm your")).toBe(true);
+    expect(holds("Hi there! I'm your consultant", "I’m your")).toBe(true);
+    expect(holds("He said “dual key”", '"dual key"')).toBe(true);
+  });
+  it("WhatsApp's marks, hidden characters and line breaks do not part them", () => {
+    expect(holds("Learn more about *Dual Key* now", "about dual key")).toBe(true);
+    expect(holds("Learn more about Dual Key now", "*dual key*")).toBe(true);
+    expect(holds("Could you\nprovide me some photo", "could you provide")).toBe(true);
+    expect(holds("floor\u200b plan", "Floor  Plan ")).toBe(true);
+    expect(holds("see houzs_plan.pdf", "houzs_plan")).toBe(true);
+  });
+  it("every sign typed is that sign, never a pattern", () => {
+    expect(holds("RM 2,500 (nett)?", "2,500 (nett)?")).toBe(true);
+    expect(holds("RM 25000", "2.500")).toBe(false);
+    for (const q of ["(", "[", "\\", "+", "?", "a|b", "$", "^", "{2}", "/", "-"]) expect(() => holds("plain words", q)).not.toThrow();
+    expect(holds("plain words", ".*")).toBe(false);
+  });
+  it("only blanks or marks typed look for nothing", () => {
+    expect(holds("anything", "  ")).toBe(false);
+    expect(saidInChat({ messages: [msg("1", "lead", "*hi*", "2026-10-25T01:00:00Z")] }, " * ")).toBeNull();
+  });
+});
+
+describe("foundLine — the row says why it is in the list", () => {
+  const chat = (name: string, messages: CrmChatMessage[]) => ({ name, messages });
+  it("the newest message holding the words, and whose it is", () => {
+    const c = chat("Ruxin", [msg("1", "me", "Could you provide the floor plan?", "2026-12-08T01:00:00Z"), msg("2", "lead", "Sent", "2026-12-08T02:00:00Z")]);
+    expect(foundLine(c, "could you provide")).toBe("You: Could you provide the floor plan?");
+    expect(foundLine(c, "sent")).toBe("Sent");
+    expect(foundLine(c, "sofa")).toBeNull();
+    expect(foundLine(c, "")).toBeNull();
+  });
+  it("found by its name, a row keeps its last message", () => {
+    expect(foundLine(chat("Sam Chai", [msg("1", "me", "Hi Sam, thanks for the form", "2026-12-08T01:00:00Z"), msg("2", "lead", "ok", "2026-12-08T02:00:00Z")]), "sam")).toBeNull();
+  });
+  it("a document is found by its name", () => {
+    const doc = { ...msg("1", "me", "", "2026-12-08T01:00:00Z"), kind: "document", media: { kind: "file", url: "/x", name: "Skyline Embassy.pdf" } } as CrmChatMessage;
+    expect(foundLine(chat("A", [doc]), "skyline")).toBe("You: 📄 Skyline Embassy.pdf");
+  });
+  it("words far into a long message stand near the line's start — a row shows its first 20 or 40 letters only", () => {
+    const line = foundLine(chat("A", [msg("1", "lead", `${"我们目前还在考虑装修的预算和时间".repeat(4)}钥匙还没有拿回${"之后再联络".repeat(20)}`, "2026-12-08T01:00:00Z")]), "钥匙")!;
+    expect(line.startsWith("…")).toBe(true);
+    expect(line.indexOf("钥匙")).toBeLessThanOrEqual(13);
+  });
+  it("never shows half an emoji at a cut", () => {
+    const line = foundLine(chat("A", [msg("1", "lead", `${"😊".repeat(20)} dual key ${"😊".repeat(60)}`, "2026-12-08T01:00:00Z")]), "dual key")!;
+    expect(line).toContain("dual key");
+    expect(line.isWellFormed()).toBe(true);
   });
 });
 
@@ -53,5 +108,14 @@ describe("the desktop Inbox's search reads the whole chat", () => {
   it("a name still finds it, showing the last message as before", () => {
     const rows = inboxVM(ctxWith("vivi")).list4.rows;
     expect(rows.map(r => [r.name, r.msg])).toEqual([["vivi", "空空"]]);
+  });
+  it("any text can be asked of the list without the screen, and opening what it found keeps the text", () => {
+    const ctx = ctxWith(""), L = inboxVM(ctx).list4;
+    expect(L.rows).toHaveLength(2);
+    const found = L.find("钥匙");
+    expect(found.rows.map(r => r.name)).toEqual(["Wah Leong"]);
+    expect([found.filter.shownN, found.filter.totalN, found.filter.count([], [])]).toEqual([1, 2, 1]);
+    found.rows[0].open();
+    expect(ctx.patch).toHaveBeenCalledWith(expect.objectContaining({ chat: "wah", ibQ: "钥匙" }));
   });
 });

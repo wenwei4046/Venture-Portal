@@ -30,6 +30,10 @@
 .root.root.root :global(.crm4a-row):focus-visible, .root.root.root :global(.crm4a-nav):focus-visible, .root.root.root :global(.crm4a-outline):focus-visible,
 .root.root.root :global(.crm4a-primary):focus-visible, .root.root.root :global(.crm4a-metric):focus-visible { outline: 2px solid var(--crm-rust) !important; outline-offset: 2px !important; }
 
+/* An Inbox row off screen skips its layout and paint, as on the phone (crm.module.css): a search's first letters, and
+   clearing it, draw every chat again (2026-12-25). 60px is a row's three lines; its padding and rule come on top. */
+.root.root.root [data-inbox-row] { content-visibility: auto; contain-intrinsic-size: auto 60px; }
+
 /* A Contacts column header shows its hide (×) only under the pointer (frame 03 draws none). */
 .root.root.root :global(.crm4a-th) :global(.crm4a-th-x) { opacity: 0 !important; }
 .root.root.root :global(.crm4a-th):hover :global(.crm4a-th-x) { opacity: 1 !important; }
