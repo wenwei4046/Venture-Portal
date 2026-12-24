@@ -84,6 +84,7 @@ export default function AiConnectorView({ people, address, canEdit }: { people: 
         <input className={`${hv.input} ${s.search}`} type="search" aria-label="Find a person" placeholder="Find a person" value={query} onChange={e => setQuery(e.target.value)} />
       </div>
 
+      <div className={s.people}>
       <GridTable label="People and their AI" style={{ minWidth: 900 }}>
         <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Pages', '']} />
         {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
@@ -104,7 +105,7 @@ export default function AiConnectorView({ people, address, canEdit }: { people: 
                 ) : '—'}
               </span>
               <span className={s.figure}>{p.last_asked ? when(p.last_asked) : '—'}</span>
-              <span>{p.off.length ? `${p.off.length} off` : 'As their own'}</span>
+              <span>{p.off.length ? `${p.off.length} off` : p.allowed ? 'As their own' : '—'}</span>
               <span className={s.actions}>
                 <button type="button" className={btn('outline')} aria-label={`Pages · ${p.name}`} onClick={() => setOpen(p.id)}>Pages</button>
                 {canEdit ? (
@@ -117,6 +118,7 @@ export default function AiConnectorView({ people, address, canEdit }: { people: 
           )
         })}
       </GridTable>
+      </div>
 
       {person ? <PagesWindow key={person.id} person={person} canEdit={canEdit} onClose={() => setOpen(null)} /> : null}
     </>
