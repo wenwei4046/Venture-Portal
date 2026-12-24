@@ -7,6 +7,7 @@ import { liveAds, liveSpend } from './live-spend'
 import type { ReportData, ReportViewer } from './model'
 import { SHEET_ONLY } from './spend-merge'
 import type { ErpSales } from './erp-sales'
+import type { Retail2990 } from './retail'
 
 /** How far back the report reads: the custom calendar's floor (the database refuses more than 400 days). */
 export const READ_DAYS = 400
@@ -21,7 +22,9 @@ export async function readReport(who: { name: string; title: string }): Promise<
   const from = new Date(Date.parse(officeToday() + 'T00:00:00Z') - READ_DAYS * 86400000).toISOString().slice(0, 10)
   // 2990's Home's ERP orders beside it: a showroom's manager gets that showroom's alone; refused for
   // anybody else's branch and missing until its migration — nothing of it is then shown.
-  const [{ data, error }, erp] = await Promise.all([supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from })])
+  const [{ data, error }, erp, shop] = await Promise.all([
+    supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from }), supabase.rpc('report_products_read'),
+  ])
   if (error) {
     const denied = error.code === '42501'
     return {
@@ -49,6 +52,6 @@ export async function readReport(who: { name: string; title: string }): Promise<
   // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
   for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true
   raw.sheetInq = live.inq
-  const report = withErp(toReportData(raw, Date.now()), erp.error ? null : (erp.data as ErpSales))
+  const report = withErp(toReportData(raw, Date.now()), erp.error ? null : { ...(erp.data as ErpSales), shop: shop.error ? undefined : (shop.data as Retail2990) })
   return { ok: true, data: report, viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }, !!report.erp) }
 }
