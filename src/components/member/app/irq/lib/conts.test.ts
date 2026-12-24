@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addsUp, convertPayload, unmatchedCount, withContsSkus } from "./conts";
+import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "./conts";
 import { kindSrc, srcOf, type Catalog } from "./price-list";
 import { contsPhotoUrl, viaThisOrigin } from "./b2b-photo";
 
@@ -35,6 +35,22 @@ describe("a quotation as The Conts takes it", () => {
     expect(q.totalSen).toBe(382_970);
     expect(addsUp(q)).toBe(true);
     expect(addsUp({ ...q, totalSen: 1 })).toBe(false);
+  });
+  it("counts IR's own item as one The Conts has no SKU for, and sends its code for the day there is one", () => {
+    const own = { ...SKU, code: "RN-OWN", name: "Wainscoting", price: 260, own: true };
+    const q = make({ items: withContsSkus(catalog, [own]).items!, lines: [{ ci: 0, name: "Wainscoting", code: "RN-OWN", cost: 260, qty: 1, src: "conts" }] });
+    expect(q.rooms[0].lines[0]).toMatchObject({ code: "RN-OWN", noSku: true, source: "conts" });
+    expect(unmatchedCount({ ...q, rooms: q.rooms.slice(0, 1) })).toBe(1);
+    expect(withContsSkus(catalog, [{ ...own, price: null }]).items!.at(-1)).toMatchObject({ cost: null, noPrice: true });
+  });
+  it("keeps the ERP's description of a SKU, which names its supplier, off the quotation and the order's remarks", () => {
+    const hlm = { ...SKU, code: "FUR-HLM-336103", name: "TV cabinet", description: "Size: W1800 Hin Lim code: 336103" }, own = { ...SKU, code: "RN-OWN", name: "Wainscoting", description: "Incl. paint finish", own: true };
+    const line = { ci: 0, code: hlm.code, name: hlm.name, desc: hlm.description, cost: 1200, qty: 1, src: "conts" };
+    const q = make({ items: withContsSkus(catalog, [hlm, own]).items!, lines: [line, { ...line, code: own.code, name: own.name, desc: own.description }] });
+    expect(q.rooms[0].lines.map(l => l.description)).toEqual(["", "Incl. paint finish"]);
+    expect(withContsSkus(catalog, [hlm, own]).items!.slice(-2).map(i => i.desc)).toEqual(["", "Incl. paint finish"]);
+    expect([customerDesc(line), customerDesc({ desc: "56 INCH" })]).toEqual(["", "56 INCH"]);
+    expect(JSON.stringify(q)).not.toMatch(/Hin Lim/);
   });
   it("sends our own codes alone: a b2b item that shares a code is left to be matched", () => {
     const q = make(), [sofa, b2b] = q.rooms[0].lines;
