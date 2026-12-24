@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { addsUp, convertPayload, unmatchedCount, withContsSkus } from "./conts";
+import { kindSrc, srcOf, type Catalog } from "./price-list";
+import { contsPhotoUrl, viaThisOrigin } from "./b2b-photo";
+
+const SKU = { code: "123456", name: "Milan sofa", description: "Grey", category: "Living", model: "Milan", uom: "UNIT", price: 1200, photo: null };
+const catalog: Catalog = {
+  items: [{ id: "b1", kind: "sofa", code: "123456", name: "B2B SOFA", cost: 900, url: "https://b2b/x" } as never, { id: "x1", src: "excel", kind: "xl", code: "PNT-1", name: "Paint", unit: "SQFT", cost: 5 }],
+  kinds: { sofa: { label: "Sofa" }, xl: { label: "Paint", src: "excel" } },
+};
+
+describe("The Conts SKUs on the quote", () => {
+  it("stand beside the b2b and Excel items, which are not touched, and leave the settings' own catalogue as it was", () => {
+    const before = JSON.stringify(catalog), all = withContsSkus(catalog, [SKU]);
+    expect(JSON.stringify(catalog)).toBe(before);
+    expect(all.items!.map(srcOf)).toEqual(["b2b", "excel", "conts"]);
+    expect(all.items![2]).toMatchObject({ code: "123456", cost: 1200, kind: "ct:Living" });
+    expect(kindSrc(all, "ct:Living")).toBe("conts");
+    expect(withContsSkus(all, [SKU]).items).toHaveLength(3);
+    expect(withContsSkus(catalog, [])).toBe(catalog);
+  });
+});
+
+describe("a quotation as The Conts takes it", () => {
+  const items = withContsSkus(catalog, [SKU]).items!;
+  const make = (over: object = {}) => convertPayload({
+    ref: "d1", cats: [{ name: "LIVING" }, { name: "SERVICES" }], items, cust: { att: "Lim", building: "Vista", unit: "A-1", date: "2026-12-23" }, crm: { phone: "0123", size: "1,200 sqft", type: "Condominium" },
+    lines: [{ ci: 0, name: "Milan sofa", code: "123456", cost: 1200, qty: 2, src: "conts" }, { ci: 0, name: "B2B SOFA", code: "123456", cost: 900, qty: 1 },
+      { ci: 1, name: "Paint", code: "PNT-1", cost: 5, qty: 100 }, { ci: 1, name: "Taken off", cost: 50, qty: 0 }],
+    money: { disc: 100, total: 3829.7, xrows: [{ item: "Lift charge", price: 150, qty: 1 }], xTitle: "OTHERS", adjust: [{ label: "Rebate", amount: -50 }, { label: "Handling", amount: 29.7 }] }, ...over,
+  });
+  it("comes to the quotation's own total, discounts and added charges included", () => {
+    const q = make();
+    expect(q.discountSen).toBe(15_000);
+    expect(q.totalSen).toBe(382_970);
+    expect(addsUp(q)).toBe(true);
+    expect(addsUp({ ...q, totalSen: 1 })).toBe(false);
+  });
+  it("sends our own codes alone: a b2b item that shares a code is left to be matched", () => {
+    const q = make(), [sofa, b2b] = q.rooms[0].lines;
+    expect(sofa).toMatchObject({ code: "123456", source: "conts", uom: "UNIT" });
+    expect(b2b).toMatchObject({ code: "", source: "b2b", description: "Supplier code 123456" });
+    expect(q.rooms[1].lines.map(l => l.code)).toEqual(["PNT-1"]);
+    expect(unmatchedCount(q)).toBe(3);
+  });
+  it("sends the SKU a room type's item names, until the item is swapped", () => {
+    const orig = { name: "PAINTING- LIVING TV", code: "", sku: "RN-PAINTING" }, line = { ci: 0, name: orig.name, code: "", cost: 500, qty: 1, orig };
+    const q = make({ lines: [line, { ...line, name: "Wallpaper" }, { ...line, code: "Z9" }] });
+    expect(q.rooms[0].lines.map(l => [l.code, l.name, l.unitPriceSen])).toEqual([["RN-PAINTING", "PAINTING- LIVING TV", 50_000], ["", "Wallpaper", 50_000], ["", "PAINTING- LIVING TV", 50_000]]);
+  });
+  it("carries the customer", () => {
+    expect(make().customer).toEqual({ name: "Lim", phone: "0123", email: "", building: "Vista", unitNo: "A-1", address: "", propertyType: "Condominium", builtUpSqft: "1200" });
+  });
+});
+
+it("hands over only the connected ERP's product photos", () => {
+  const ok = "https://api.erp.example/api/scm/mfg-products/p1/photo/mfg-product-photos%2Fp1%2Fa.jpg";
+  expect(contsPhotoUrl(ok, "https://api.erp.example")).toBe(ok);
+  expect(viaThisOrigin(ok)).toMatch(/^\/member\/irq-photo\?u=/);
+  for (const bad of [ok.replace("api.erp", "evil"), "https://api.erp.example/api/users", ok + "?x=1", "https://api.erp.example/api/scm/mfg-products/p1/photo/%2e%2e%2fsecret"])
+    expect(contsPhotoUrl(bad, "https://api.erp.example"), bad).toBeNull();
+  expect(contsPhotoUrl(ok, null)).toBeNull();
+});

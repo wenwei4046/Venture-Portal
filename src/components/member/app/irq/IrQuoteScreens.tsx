@@ -15,7 +15,7 @@ import { renderQuote } from "./tpl/QuoteTpl";
 import { renderSettings } from "./tpl/SettingsTpl";
 import { renderSettingsMobile } from "./tpl/SettingsMobileTpl";
 import { CRM_CUSTOMERS } from "./lib/quote-doc";
-import { searchIrQuoteCustomers, type IrqCrmCustomer } from "@/app/(member)/member/ir-quote-actions";
+import { convertIrQuote, searchIrQuoteCustomers, type IrqCrmCustomer } from "@/app/(member)/member/ir-quote-actions";
 import { crmReplyWindow, sendCrmMedia } from "@/app/(member)/member/crm-actions";
 import { mediaPath } from "@/lib/member/crm-media";
 import { createClient } from "@/lib/supabase/client";
@@ -127,6 +127,8 @@ export function IrQuoteScreen(p: {
         ? async (id: string) => { const c = CRM_CUSTOMERS.find(x => x.id === id); return { ok: true, name: c?.name ?? "", phone: c?.phone ?? "", channel: "whatsapp", window: "open" }; }
         : crmReach,
       sendToCrm: p.offline ? async () => { await new Promise(r => setTimeout(r, 600)); return { ok: true }; } : sendQuoteToCrm,
+      // Convert to Sales Order: only where The Conts ERP is connected, and never from the settings preview.
+      convertToSo: boot.boot.convert && !p.preview ? convertIrQuote : undefined,
       showItemPrices: false, markup: 1.3, viewport: "auto",
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

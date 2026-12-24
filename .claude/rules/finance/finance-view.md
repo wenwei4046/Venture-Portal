@@ -405,3 +405,7 @@ Read this before changing anything it covers, and again in every full scan of su
   the pool(s) a receipt on the invoice would credit (`invoicePoolShares` → `p_pools`; `advance_pool_row`: dept pool
   out `inter_billing_out`, in `np_in`; Venture Pool `expense_out` / `profit_in`), described `PV <knock-off no>: …` so
   Void's `reverse_voucher_pool_rows` moves it back. Same pool on both sides moves nothing.
+  **Venture's cash (2026-12-23, mig 20261223110000):** the Daily Bank and Dept Pool read Venture's cash as the GL plus the
+  internal Venture Office department's `dept_pools` rows, never `venture_pool` — so every Venture Pool row a knock-off
+  writes has a Venture Office one beside it (*Venture (Office) cash offset — knock off advance …*), as a netting
+  settle's does. Without it both pages read over the bank by what went to a department.

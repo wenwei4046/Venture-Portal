@@ -2230,6 +2230,7 @@ export function renderSettings(v: DcVals, C: DcComponents) {
                                       {"\n                            "}
                                       <span style={{"padding":"6px 4px"}}>
                                         <input value={dcValue(L_r_1f?.["code"])} onChange={L_r_1f?.["onCode"]} style={{"width":"100%","boxSizing":"border-box","height":"34px","padding":"0 8px","borderRadius":"8px","border":"1px solid var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontFamily":"var(--font-mono),Menlo,monospace","fontSize":"12.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
+                                        <input value={dcValue(L_r_1f?.["sku"])} onChange={L_r_1f?.["onSku"]} aria-label={"The Conts SKU"} title={"Its product in The Conts ERP. Convert to Sales Order fills it in."} placeholder={"The Conts SKU"} style={{"width":"100%","boxSizing":"border-box","height":"28px","marginTop":"4px","padding":"0 8px","borderRadius":"8px","border":"1px dashed var(--irq-c-deded8)","background":"var(--irq-c-ffffff)","fontFamily":"var(--font-mono),Menlo,monospace","fontSize":"11.5px","color":"var(--irq-c-1f1f1c)","outline":"none"}} />
                                       </span>
                                       {"\n                            "}
                                       <span style={{"padding":"6px 4px"}}>

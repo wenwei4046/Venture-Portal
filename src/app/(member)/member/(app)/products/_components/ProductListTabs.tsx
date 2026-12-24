@@ -6,7 +6,7 @@ import { useProductDraftState } from './ProductWorkspace'
 import { plural } from './ui'
 import c from './products.module.css'
 
-export type ProductTab = 'sku' | 'modular' | 'maintenance' | 'combos' | 'gaps' | 'costing' | 'gwp'
+export type ProductTab = 'sku' | 'conts' | 'modular' | 'maintenance' | 'combos' | 'gaps' | 'costing' | 'gwp'
 
 /**
  * Add-on / KPI Items was the seventh until 2026-10-08: which items count as
@@ -15,6 +15,8 @@ export type ProductTab = 'sku' | 'modular' | 'maintenance' | 'combos' | 'gaps' |
  */
 export const PRODUCT_TABS: ReadonlyArray<{ key: ProductTab; label: string }> = [
   { key: 'sku', label: 'SKU Master' },
+  // IR's own list, from The Conts ERP (2026-12-23): what the IR quote may offer.
+  { key: 'conts', label: 'IR SKU Master' },
   { key: 'modular', label: 'Modular' },
   { key: 'maintenance', label: 'Maintenance' },
   { key: 'combos', label: 'Combo Pricing' },
