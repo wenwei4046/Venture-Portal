@@ -31,7 +31,7 @@ export function heldBack(s: ContsSku): string {
   return "";
 }
 
-/** A typed price: a number above 0 with at most 2 decimals, null for a blank (the ERP's price again), or undefined when it is neither. */
+/** A typed price: a number above 0 with at most 2 decimals, null for a blank (no price), or undefined when it is neither. */
 export function typedPrice(raw: string): number | null | undefined {
   const s = raw.replace(/[,\s]|^RM/gi, "");
   if (!s) return null;
@@ -40,15 +40,15 @@ export function typedPrice(raw: string): number | null | undefined {
   return n > 0 ? n : undefined;
 }
 
-/** One SKU as the ERP sends it (engine conts/ir-crm/model.ts IrSku), in the shape conts_sku_ingest keeps. Null = not a SKU. */
+/** One SKU as the ERP sends it (engine conts/ir-crm/model.ts IrSku), in the shape conts_sku_ingest keeps. Null = not a SKU.
+ *  Its price is never taken: selling prices are typed in the CRM alone (the user, 2026-12-24). */
 export function fromErp(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>, str = (v: unknown) => (typeof v === "string" ? v : "");
   if (!str(r.code).trim()) return null;
-  const sen = typeof r.sellPriceSen === "number" && Number.isSafeInteger(r.sellPriceSen) && r.sellPriceSen > 0 ? r.sellPriceSen : null;
   const photo = str(r.photoUrl), place = (v: unknown) => (Number.isSafeInteger(v) ? v : 9999);
   return {
     code: str(r.code), name: str(r.name), description: str(r.description), group: str(r.group), subCategory: str(r.subCategory), groupSort: place(r.groupSort), subSort: place(r.subSort), model: str(r.model),
-    modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: sen === null ? null : (sen / 100).toFixed(2), photo: /^https:\/\//.test(photo) ? photo : null,
+    modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: null, photo: /^https:\/\//.test(photo) ? photo : null,
   };
 }

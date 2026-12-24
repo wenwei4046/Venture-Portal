@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 const sku = (code: string, over: Partial<ContsSku> = {}): ContsSku => ({
   code, name: `Name ${code}`, description: '', erp_group: 'FURNITURE', sub_category: 'Sofa', model: 'M1', model_name: 'Milan', uom: 'UNIT', active: true, gone: false, photo_url: null,
-  erp_price: 100, own_price: null, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
+  erp_price: null, own_price: 100, price: 100, is_on: false, category: 'Sofa', own_category: null, group_on: true, category_on: true, model_on: true, offered: false, ...over,
 })
 const overview: ContsOverview = {
   total: 3, on: 1, offered: 1, sync: null,
@@ -33,14 +33,14 @@ it('switches one SKU; typed prices wait, are confirmed together, then saved', as
   fireEvent.click(screen.getByRole('switch', { name: 'A1 on the quote' }))
   await waitFor(() => expect(api.setContsSkus).toHaveBeenCalledWith(['A1'], null, { on: true }))
   await screen.findByText('A1 is on.')
-  const price = screen.getByLabelText('IR price of A1')
+  const price = screen.getByLabelText('Selling price of A1')
   fireEvent.change(price, { target: { value: '1,250.5' } }); fireEvent.blur(price)
-  fireEvent.click(screen.getByRole('button', { name: 'IR price of A2: ERP price' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Selling price of A2: remove' }))
   expect(screen.getByText('2 prices not saved yet')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
   const box = screen.getByRole('dialog')
   expect(within(box).getByText('1,250.50')).toBeTruthy()
-  expect(within(box).getByText('Follows the ERP')).toBeTruthy()
+  expect(within(box).getByText('No price, so not on the quote')).toBeTruthy()
   expect(api.setContsPrices).not.toHaveBeenCalled()
   fireEvent.click(within(box).getByRole('button', { name: 'Go back' }))
   expect(api.setContsPrices).not.toHaveBeenCalled()
@@ -52,29 +52,29 @@ it('switches one SKU; typed prices wait, are confirmed together, then saved', as
 })
 it('throws typed prices away, and drops one typed back as it was', () => {
   mount()
-  const price = screen.getByLabelText('IR price of A1') as HTMLInputElement
+  const price = screen.getByLabelText('Selling price of A1') as HTMLInputElement
   fireEvent.change(price, { target: { value: '5' } })
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
   expect(price.value).toBe('100.00')
   fireEvent.change(price, { target: { value: '100' } })
   expect(screen.queryByText(/not saved yet/)).toBeNull()
 })
-it('follows a price the ERP changed while the page is open, and keeps what is being typed', async () => {
+it('follows a price somebody else saved while the page is open, and keeps what is being typed', async () => {
   vi.useFakeTimers()
   try {
     const api = mount()
     await vi.advanceTimersByTimeAsync(0)
-    fireEvent.change(screen.getByLabelText('IR price of A2'), { target: { value: '77' } })
+    fireEvent.change(screen.getByLabelText('Selling price of A2'), { target: { value: '77' } })
     api.contsVersion.mockResolvedValue({ ok: true, data: 't2' })
-    api.contsSkuPage.mockResolvedValue({ ok: true, data: { total: 2, rows: [sku('A1', { erp_price: 140, price: 140 }), sku('A2', { own_price: 88, price: 88 })] } })
+    api.contsSkuPage.mockResolvedValue({ ok: true, data: { total: 2, rows: [sku('A1', { own_price: 140, price: 140 }), sku('A2', { own_price: 88, price: 88 })] } })
     await act(() => vi.advanceTimersByTimeAsync(10_000))
-    expect((screen.getByLabelText('IR price of A1') as HTMLInputElement).value).toBe('140.00')
-    expect((screen.getByLabelText('IR price of A2') as HTMLInputElement).value).toBe('77')
+    expect((screen.getByLabelText('Selling price of A1') as HTMLInputElement).value).toBe('140.00')
+    expect((screen.getByLabelText('Selling price of A2') as HTMLInputElement).value).toBe('77')
   } finally { vi.useRealTimers() }
 })
 it('refuses a price of 0 and saves nothing', async () => {
   const api = mount()
-  const price = screen.getByLabelText('IR price of A1')
+  const price = screen.getByLabelText('Selling price of A1')
   fireEvent.change(price, { target: { value: '0' } }); fireEvent.blur(price)
   fireEvent.click(screen.getByRole('button', { name: 'Check and save' }))
   expect((await screen.findByRole('alert')).textContent).toContain('above 0')

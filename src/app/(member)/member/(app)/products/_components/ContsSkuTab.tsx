@@ -21,7 +21,7 @@ const STATES: ReadonlyArray<readonly [ContsState, string]> = [
 /**
  * IR SKU Master (2026-12-23 — the user: "在 IR CRM 的 product list 里像 Fair view 一样会有 SKU Master：资料的细分 … 及品项的分类, modular
  * 让我开关"). The Conts ERP's SKUs, a page at a time from the database (there are about 18,000): each is switched on for the
- * IR quote, filed under a category of IR's own and priced — the ERP's price unless one is typed here. The list updates by itself every hour; Update now is for a change that cannot wait. Whole categories (the ERP's
+ * IR quote, filed under a category of IR's own and given its selling price here (the user, 2026-12-24: "我只抓erp 的sku, 售价我在crm 后续手动增加"; no price comes from the ERP). The list updates by itself every hour; Update now is for a change that cannot wait. Whole categories (the ERP's
  * own, and the sub-categories under them) and whole models have a switch of their own over their SKUs'. A press saves by itself, but a price does not (the user, 2026-12-23:
  * "价格要confirm and save才行"): typed prices wait in a bar until they are looked over and confirmed together.
  */
@@ -47,7 +47,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [category, setCategory] = useState('')
   const asked = useRef(0)
-  /** Prices typed and not saved yet, by code; a blank gives the SKU back the ERP's price. */
+  /** Prices typed and not saved yet, by code; a blank takes the SKU's price away. */
   const [typed, setTyped] = useState<ReadonlyMap<string, { sku: ContsSku; text: string }>>(new Map())
   const [confirming, setConfirming] = useState(false)
   const titleId = useId()
@@ -221,7 +221,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
           </button>
         ) : null}
       </ActionRow>
-      {connected && overview.sync?.late ? <Notice tone="error">The hourly update has not come through for over 3 hours. Prices may be out of date. Press Update now.</Notice> : null}
+      {connected && overview.sync?.late ? <Notice tone="error">The hourly update has not come through for over 3 hours. New and changed SKUs may be missing. Press Update now.</Notice> : null}
       {!connected ? <Notice tone="error">The Conts ERP is not connected yet, so the list cannot update.</Notice> : null}
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
 
@@ -255,10 +255,9 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                   <tr>
                     <th className={c.th} data-first=""><input type="checkbox" aria-label="Pick every SKU shown" disabled={!canEdit || !page.rows.length} checked={allMatching || allShown}
                       onChange={e => { setAllMatching(false); setPicked(e.target.checked ? new Set(page.rows.map(s => s.code)) : new Set()) }} /></th>
-                    {['PHOTO', 'PRODUCT CODE', 'DESCRIPTION', 'IR CATEGORY'].map(h => <th key={h} className={c.th}>{h}</th>)}
-                    <th className={c.th} data-num="">IR PRICE (RM)</th>
-                    <th className={c.th} data-num="">ERP PRICE (RM)</th>
-                    {['GROUP', 'SUB-CATEGORY', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
+                    {['PHOTO', 'PRODUCT CODE', 'DESCRIPTION'].map(h => <th key={h} className={c.th}>{h}</th>)}
+                    <th className={c.th} data-num="">SELLING PRICE (RM)</th>
+                    {['IR CATEGORY', 'GROUP', 'SUB-CATEGORY', 'MODEL', 'UNIT'].map(h => <th key={h} className={c.th}>{h}</th>)}
                     <th className={c.th} data-last="">ON QUOTE</th>
                   </tr>
                 </thead>
@@ -273,10 +272,9 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
                       </td>
                       <td className={`${c.td} ${c.bold}`}>{s.code}{s.gone ? <CellChip tone="removing">GONE FROM ERP</CellChip> : !s.active ? <CellChip>INACTIVE</CellChip> : null}</td>
                       <td className={`${c.td} ${c.wrap} ${c.skuName}`} data-wrap="">{s.name}{s.description && s.description !== s.name ? <div className={c.sub}>{s.description}</div> : null}</td>
+                      <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
                       <td className={c.td}><Typed key={`${s.code}:${s.category}`} value={s.category} own={s.own_category !== null} list="ir-sku-categories" label={`IR category of ${s.code}`} disabled={locked}
                         reset="ERP category" onSave={v => one(s, { category: v || null }, v ? `${s.code} moved to ${v}.` : `${s.code} is back in the ERP’s category.`)} /></td>
-                      <td className={c.td} data-num=""><Price sku={s} text={typed.get(s.code)?.text} disabled={locked} onType={text => typePrice(s, text)} /></td>
-                      <td className={c.td} data-num="">{money(s.erp_price)}</td>
                       <td className={c.td}>{s.erp_group || '—'}</td>
                       <td className={c.td}>{s.sub_category || '—'}</td>
                       <td className={c.td}>{s.model ? <span title={s.model_name || undefined}>{s.model}</span> : '—'}</td>
@@ -293,7 +291,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
             {page.rows.length === 0 ? <p className={c.empty}>{overview.total === 0 ? 'No SKUs yet. They come in with the next hourly update, or press Update now.' : 'No SKUs match these filters.'}</p> : null}
             <TableFoot shown={`${page.rows.length.toLocaleString()} of ${page.total.toLocaleString()} SKUs shown`}
               more={page.rows.length < page.total ? 'Show 50 more' : undefined} onMore={() => void read(filter, page.rows.length + 50)}
-              note="The IR price follows the ERP until you type your own and save it." />
+              note="Type the selling price here. A SKU without one is not offered on the quote." />
           </div>
         </>
       )}
@@ -311,12 +309,12 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
             <div className={c.winBody}>
               <p className={c.note}>Prices in RM. IR quotes use them as soon as they are saved.</p>
               <table className={c.table}>
-                <thead><tr><th className={c.th}>PRODUCT CODE</th><th className={c.th}>DESCRIPTION</th><th className={c.th} data-num="">ERP PRICE</th><th className={c.th} data-num="">IR NOW</th><th className={c.th} data-num="">IR NEW</th></tr></thead>
+                <thead><tr><th className={c.th}>PRODUCT CODE</th><th className={c.th}>DESCRIPTION</th><th className={c.th} data-num="">NOW</th><th className={c.th} data-num="">NEW</th></tr></thead>
                 <tbody>{changes.map(({ sku, price }) => (
                   <tr key={sku.code} className={c.row}>
                     <td className={`${c.td} ${c.bold}`}>{sku.code}</td><td className={`${c.td} ${c.wrap}`} data-wrap="">{sku.name}</td>
-                    <td className={c.td} data-num="">{money(sku.erp_price)}</td><td className={c.td} data-num="">{money(sku.price)}</td>
-                    <td className={`${c.td} ${c.bold}`} data-num="">{money(price ?? sku.erp_price)}{price === null ? <div className={c.sub}>Follows the ERP</div> : null}</td>
+                    <td className={c.td} data-num="">{money(sku.price)}</td>
+                    <td className={`${c.td} ${c.bold}`} data-num="">{money(price ?? null)}{price === null ? <div className={c.sub}>No price, so not on the quote</div> : null}</td>
                   </tr>
                 ))}</tbody>
               </table>
@@ -339,18 +337,18 @@ function Switch({ on, label, disabled, onChange }: { on: boolean; label: string;
   )
 }
 
-/** The IR price: what is typed waits for Check and save. Escape or Undo puts it back. */
+/** The selling price: what is typed waits for Check and save. Escape or Undo puts it back. */
 function Price({ sku, text, disabled, onType }: { sku: ContsSku; text: string | undefined; disabled: boolean; onType: (text: string | null) => void }) {
-  const now = sku.price === null ? '' : money(sku.price), label = `IR price of ${sku.code}`
+  const now = sku.price === null ? '' : money(sku.price), label = `Selling price of ${sku.code}`
   const price = text === undefined ? undefined : typedPrice(text)
   return (
     <span className={c.typed}>
       <input className={c.cellInput} value={text ?? now} inputMode="decimal" maxLength={14} aria-label={label} disabled={disabled} data-edited={sku.own_price !== null || text !== undefined || undefined}
-        aria-invalid={(text !== undefined && price === undefined) || undefined} placeholder={sku.erp_price === null ? 'No price' : money(sku.erp_price)}
+        aria-invalid={(text !== undefined && price === undefined) || undefined} placeholder="No price"
         onChange={e => onType(e.target.value)} onBlur={() => { if (text !== undefined && price !== undefined && price === (price === null ? sku.own_price : sku.price)) onType(null) }}
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') onType(null) }} />
       {disabled ? null : text !== undefined ? <button type="button" className={c.cellLink} aria-label={`${label}: undo`} onClick={() => onType(null)}>Undo</button>
-        : sku.own_price !== null ? <button type="button" className={c.cellLink} aria-label={`${label}: ERP price`} onClick={() => onType('')}>ERP price</button> : null}
+        : sku.own_price !== null ? <button type="button" className={c.cellLink} aria-label={`${label}: remove`} onClick={() => onType('')}>Remove</button> : null}
     </span>
   )
 }

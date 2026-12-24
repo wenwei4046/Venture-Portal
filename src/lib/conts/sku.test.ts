@@ -6,11 +6,10 @@ describe("The Conts SKUs", () => {
     expect([typedPrice("1,250.50"), typedPrice("RM 88"), typedPrice(" "), typedPrice("0"), typedPrice("-5"), typedPrice("1.234"), typedPrice("abc")])
       .toEqual([1250.5, 88, null, undefined, undefined, undefined, undefined]);
   });
-  it("takes the ERP's SKU field by field: no cost gets in, 0 is no price, only an https photo", () => {
+  it("takes the ERP's SKU field by field: no price or cost gets in, only an https photo", () => {
     const r = fromErp({ code: "A1", name: "Sofa", active: true, sellPriceSen: 12_345, costPriceSen: 777, supplier: "X", photoUrl: "javascript:1" });
-    expect(r).toMatchObject({ code: "A1", price: "123.45", photo: null, active: true });
-    expect(JSON.stringify(r)).not.toMatch(/777|supplier/);
-    expect(fromErp({ code: "A1", sellPriceSen: 0 })).toMatchObject({ price: null });
+    expect(r).toMatchObject({ code: "A1", price: null, photo: null, active: true });
+    expect(JSON.stringify(r)).not.toMatch(/777|supplier|123/);
     expect([fromErp({ code: " " }), fromErp(null), fromErp("x")]).toEqual([null, null, null]);
   });
   it("says why a SKU switched on is held back", () => {
