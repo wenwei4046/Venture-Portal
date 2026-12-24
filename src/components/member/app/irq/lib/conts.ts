@@ -5,6 +5,10 @@
 import type { QuoteSku } from "@/lib/conts/sku";
 import { isFileSrc, srcOf, type Catalog, type CatItem } from "./price-list";
 
+/** What a line says of itself to the customer. The ERP's description of a SKU stays out of the quotation, its Excel and the order's
+ *  remarks: it names the supplier's codes and quotations (the user, 2026-12-24). Those of IR's own items, b2b and Excel go. */
+export const customerDesc = (l: { src?: string; desc?: string }, sold?: { own?: boolean } | null) => (l.src === "conts" && !sold?.own ? "" : l.desc || "");
+
 export const contsKind = (category: string) => "ct:" + category;
 
 export function withContsSkus<T extends Catalog>(catalog: T, skus: readonly QuoteSku[]): T {
@@ -13,7 +17,7 @@ export function withContsSkus<T extends Catalog>(catalog: T, skus: readonly Quot
   const items: CatItem[] = skus.map(s => {
     const kind = contsKind(s.category);
     kinds[kind] = kinds[kind] || { label: s.category, url: "", src: "conts" };
-    return { id: "ct:" + s.code, src: "conts", kind, kindLocked: true, code: s.code, name: s.name, desc: s.description, spec: [s.model, s.uom].filter(Boolean).join(" · "),
+    return { id: "ct:" + s.code, src: "conts", kind, kindLocked: true, code: s.code, name: s.name, desc: s.own ? s.description : "", spec: [s.model, s.uom].filter(Boolean).join(" · "),
       unit: s.uom, cost: s.price === null ? null : Number(s.price), noPrice: s.price === null, own: !!s.own, sample: false, img: s.photo || "", paused: false };
   });
   return { ...catalog, items: [...(catalog.items || []).filter(i => i.src !== "conts"), ...items], kinds };
@@ -46,7 +50,8 @@ export function convertPayload(q: { ref: string; lines: Line[]; cats: { name: st
     const it = l.src === "conts" ? undefined : q.items.find(i => i.name === l.name && (i.code || "") === (l.code || "") && i.src !== "conts");
     const source = l.src === "conts" ? "conts" : it ? srcOf(it) : "manual", sku = packageSku(l), ours = !!sku || source === "conts" || isFileSrc(source);
     const sold = source === "conts" ? q.items.find(i => i.src === "conts" && i.code === l.code) : it, unit = sold?.unit;
-    put(q.cats[l.ci]?.name ?? "", { code: sku || (ours ? l.code || "" : ""), name: l.name, description: [l.desc, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
+    const said = customerDesc(l, sold);
+    put(q.cats[l.ci]?.name ?? "", { code: sku || (ours ? l.code || "" : ""), name: l.name, description: [said, !ours && l.code ? `Supplier code ${l.code}` : ""].filter(Boolean).join("\n"),
       qty: l.qty, uom: unit || "", unitPriceSen: sen(Math.round(Number(l.cost) || 0)), source, ...(source === "conts" && sold?.own ? { noSku: true as const } : {}) });
   }
   let less = sen(q.money.disc);

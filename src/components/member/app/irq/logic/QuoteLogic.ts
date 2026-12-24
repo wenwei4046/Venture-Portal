@@ -5,7 +5,7 @@ import React from "react";
 import * as quoteDocLib from "../lib/quote-doc";
 import { productSlug } from "../lib/catalog-import";
 import { srcOf, sourceOn, kindSrc, QUOTE_SOURCES, SRC_LABEL, isFileSrc } from "../lib/price-list";
-import { addsUp, convertPayload, unmatchedCount, withContsSkus } from "../lib/conts";
+import { addsUp, convertPayload, customerDesc, unmatchedCount, withContsSkus } from "../lib/conts";
 import { irqEnv, onContsSkus } from "../env";
 import { makeQuotePdf } from "../lib/quote-pdf";
 import { irqStorage } from "../storage";
@@ -282,7 +282,7 @@ export class QuoteLogic extends DcLogic {
   apply(item) {
     const sh = this.state.sheet;
     if (!sh) return;
-    if (sh.mode === "swap") this.setLine(sh.id, l => ({ ...l, src: item.src === "conts" ? "conts" : undefined, name: item.name, code: item.code || "", desc: item.desc || l.desc, cost: +item.cost || 0, kind: l.kind, img: item.img || "", color: item.color || "" }));
+    if (sh.mode === "swap") this.setLine(sh.id, l => ({ ...l, src: item.src === "conts" ? "conts" : undefined, name: item.name, code: item.code || "", desc: item.src === "conts" ? item.desc || "" : item.desc || l.desc, cost: +item.cost || 0, kind: l.kind, img: item.img || "", color: item.color || "" }));
     else this.setState(s => ({ lines: [...s.lines, { id: "n" + Date.now(), ci: sh.ci, src: item.src === "conts" ? "conts" : undefined, name: item.name, desc: item.desc || "", code: item.code || "", cost: +item.cost || 0, qty: 1, kind: item.kind || null, orig: null, img: item.img || "", color: item.color || "" }] }));
     if (!this._desk) this.setState({ sheet: null });
     this.flash(sh.mode === "swap" ? `Changed to ${title(item.name)}` : `Added ${title(item.name)}`);
@@ -330,7 +330,7 @@ export class QuoteLogic extends DcLogic {
     return pkg.cats.map((c, ci) => {
       const rows = this.state.lines.filter(l => l.ci === ci && l.qty > 0).map(l => {
         const unit = Math.round(l.cost * m);
-        const ci2 = (l.code && (this.state.catalog?.items || []).find(x => x.code === l.code && (x.src === "conts") === (l.src === "conts"))) || {}; const clr = this.colorFor(l); return { no: ++n, item: l.name, desc: l.desc || "", code: [l.code, clr].filter(Boolean).join(" / "), photo: this.imgFor(l), qty: l.qty, unit, sum: unit * l.qty, kind: ((this.state.catalog?.kinds || {})[l.kind] || {}).label || "", collection: ci2.collection || "", color: clr, remark: l.remark || "" };
+        const ci2 = (l.code && (this.state.catalog?.items || []).find(x => x.code === l.code && (x.src === "conts") === (l.src === "conts"))) || {}; const clr = this.colorFor(l); return { no: ++n, item: l.name, desc: customerDesc(l, ci2), code: [l.code, clr].filter(Boolean).join(" / "), photo: this.imgFor(l), qty: l.qty, unit, sum: unit * l.qty, kind: ((this.state.catalog?.kinds || {})[l.kind] || {}).label || "", collection: ci2.collection || "", color: clr, remark: l.remark || "" };
       });
       return { name: c.name, rows };
     }).filter(c => c.rows.length).concat((() => {
