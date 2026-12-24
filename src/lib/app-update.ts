@@ -165,11 +165,19 @@ export function isWriteAnswer(headers: Headers): boolean {
   return !!kind && kind !== '0'
 }
 
-/** A Save or Discard waiting to be pressed: edits made by buttons alone (a switch, a chip) leave no field to see. */
-export function saveWaits(): boolean {
-  return [...document.querySelectorAll('button')].some(
-    (b) => !b.disabled && /^\s*(save|discard)\b/i.test(b.textContent ?? '') && !b.closest('[hidden], [aria-hidden="true"], [inert]'),
-  )
+/** The Save and Discard buttons that can be pressed now, by their words. */
+export function savesOpen(): string[] {
+  return [...document.querySelectorAll('button')]
+    .filter((b) => !b.disabled && /^\s*(save|discard)\b/i.test(b.textContent ?? '') && !b.closest('[hidden], [aria-hidden="true"], [inert]'))
+    .map((b) => (b.textContent ?? '').trim())
+}
+
+/**
+ * Does a Save or Discard wait to be pressed? Edits made by buttons alone (a switch, a chip) leave no field to see, only a
+ * Save that opened up. One that could be pressed before anything was touched (Settings › Treasury's always can) says nothing.
+ */
+export function saveWaits(standing: readonly string[]): boolean {
+  return savesOpen().some((words) => !standing.includes(words))
 }
 
 /** A menu open, a camera on, something playing: not the moment. */

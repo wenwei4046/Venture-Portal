@@ -299,7 +299,11 @@ describe('the next click loads it (2026-12-25)', () => {
 
   it('…not when anything was edited on the page, its field gone or not, nor while a Save waits', async () => {
     const { reload } = await open('dpl_new', '/settings')
-    const save = field('<button>Save all</button>')
+    const save = field('<button disabled>Save all</button>') as unknown as HTMLButtonElement
+    const chip = field('<button>Weekly</button>')
+    chip.addEventListener('click', () => { save.disabled = false })
+    fireEvent.click(chip)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000) })
     await changeTab()
     save.remove()
     window.history.pushState(null, '', '/settings')
@@ -378,6 +382,13 @@ describe('the next click loads it (2026-12-25)', () => {
       fireEvent.pointerDown(field('<canvas></canvas>'))
       await click(host, '#idle', 5_000)
       expect(reload).not.toHaveBeenCalled()
+    })
+
+    it('a Save that can always be pressed (Settings › Treasury) holds nothing', async () => {
+      const { reload } = await open('dpl_new', '/settings')
+      field('<button>Save Treasury</button>')
+      await click(page(), '#idle')
+      expect(reload).toHaveBeenCalledTimes(1)
     })
 
     it('a search holds nothing', async () => {

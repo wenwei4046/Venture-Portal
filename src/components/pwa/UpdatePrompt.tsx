@@ -16,6 +16,7 @@ import {
   mayReloadOn,
   readLiveVersion,
   saveWaits,
+  savesOpen,
   updateStep,
   wasBusy,
 } from '@/lib/app-update'
@@ -91,6 +92,8 @@ export default function UpdatePrompt({
   const waitingSince = useRef<number | null>(null)
   const edited = useRef(new EditedFields())
   const trail = useRef(new ClickTrail())
+  // The Saves that stood open before the first click on this page, or on this tab of it (null: not clicked yet).
+  const standing = useRef<string[] | null>(null)
   const pathname = usePathname()
   const shownPath = useRef(pathname)
   // Loads the waiting build if the page holds nothing; false when it stays.
@@ -117,6 +120,7 @@ export default function UpdatePrompt({
     shownPath.current = pathname
     edited.current.afterPageChange()
     trail.current.clear()
+    standing.current = null
     arrived.current()
   }, [pathname])
 
@@ -214,16 +218,17 @@ export default function UpdatePrompt({
         if (!live.current || left || (el && handsOver(el))) return
         const look = (looks: number) => {
           if (mine !== clicks || inCrm()) return
-          if (edited.current.everOnThisPage() || trail.current.broken || saveWaits() || inTheMiddle()) return
+          if (edited.current.everOnThisPage() || trail.current.broken || saveWaits(standing.current ?? []) || inTheMiddle()) return
           if (refusalShown()) return
           if ((busyNow() || !take.current()) && looks > 0) later(() => look(looks - 1), 200)
         }
         // It sent something: its answer is seen first.
         if (sent) later(() => look(25), AFTER_WRITE_MS)
-        else look(10)
+        else look(25)
       })
     }
     const onClick = (event: MouseEvent) => {
+      if (standing.current === null && !edited.current.everOnThisPage()) standing.current = savesOpen()
       afterClick(event.target)
       clickedAt = now()
       if (askedAt.current === null || now() - askedAt.current >= CLICK_CHECK_MS) void ask(0, true)
@@ -232,12 +237,13 @@ export default function UpdatePrompt({
       // tab a page may still hold what was edited, so there nothing may have been, nor a Save be waiting.
       const { href: from, pathname: page } = window.location
       const free = () => mayReloadOn(page) || !edited.current.everOnThisPage()
-      if (!free() || (!mayReloadOn(page) && saveWaits())) return // asked before the click lands: the tab being left
+      if (!free() || (!mayReloadOn(page) && saveWaits(standing.current ?? []))) return // asked before the click lands: the tab being left
       let moved = false
       const look = () => {
         if (moved || window.location.href === from || window.location.pathname !== page) return
         moved = true
         trail.current.clear() // the address holds the place now
+        standing.current = null
         if (free()) arrived.current()
       }
       later(look, 60)
@@ -255,7 +261,7 @@ export default function UpdatePrompt({
         later(() => {
           if (left > 0 && (touches !== seen || sendingNow())) return settle(left - 1)
           settling = false
-          if (edited.current.everOnThisPage() || saveWaits()) return
+          if (edited.current.everOnThisPage() || saveWaits(standing.current ?? [])) return
           if (!trail.current.broken && !refusalShown()) take.current()
         }, AFTER_WRITE_MS)
       }
