@@ -27,6 +27,8 @@ export const FINANCE_VIEW_PREFIXES = [
   '/ba',
   '/repayment-schedule',
   '/dept-pool',
+  // Finance's own Marketing page (2026-10-28), as Marketing's shell draws it (2026-12-24).
+  '/marketing/pool',
   '/venture-pool',
   '/reports',
   '/reconciliation',

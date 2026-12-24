@@ -30,6 +30,8 @@ import { ToastHost } from '@/components/hrv/toast'
 import { FinToastHost } from '@/components/finv/Toast'
 import PortalPushAsk from '@/components/pwa/PortalPushAsk'
 import MktShell from '@/components/mkt/shell/MktShell'
+import MktPage from '@/components/mkt/shell/MktPage'
+import { mktOwnPage } from '@/lib/marketing/nav'
 import { isMarketingView } from '@/lib/marketing-view'
 import { DEFAULT_LOOK, type Look } from '@/lib/marketing/look'
 
@@ -94,6 +96,9 @@ export default function PortalFrame({
   // and an account whose template opens Marketing's view (lib/marketing-view.ts) — on a computer; a phone keeps the
   // portal's phone shell until Marketing's app is made.
   const mkt = !lead && isMarketingView(user) && !phone
+  // …and its pages opened in any other view — a notice, a shared link, a tab whose view was switched elsewhere — keep
+  // that view's sidebar and bar and stand on Marketing's own card (2026-12-24): on the sheet its tokens are empty.
+  const mktPage = !lead && !mkt && mktOwnPage(pathname ?? '')
   const finShell = !hr && !lead && !mkt && isFinanceShell(user) && !phone
   const principalShell = finShell && isPrincipalView(user)
   const mainRef = useRef<HTMLElement>(null)
@@ -184,9 +189,13 @@ export default function PortalFrame({
               </div>
             </div>
             <div className={`hrv-frame${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
-              <main ref={mainRef} className={`sheet-theme sheet hrv-sheet${finShell ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>
-                {finShell ? <div ref={surfaceRef}>{children}</div> : children}
-              </main>
+              {mktPage ? (
+                <MktPage look={mktLook}>{children}</MktPage>
+              ) : (
+                <main ref={mainRef} className={`sheet-theme sheet hrv-sheet${finShell ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>
+                  {finShell ? <div ref={surfaceRef}>{children}</div> : children}
+                </main>
+              )}
               {finShell ? null : <ToastHost />}
             </div>
           </div>
@@ -221,6 +230,11 @@ export default function PortalFrame({
           {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
           <TopBar user={user} fin={fin} />
         </div>
+        {mktPage ? (
+          <div className="hrv-frame md:!pt-2.5" data-hrv-overlay="">
+            <MktPage look={mktLook}>{children}</MktPage>
+          </div>
+        ) : (
         <main ref={mainRef} className="flex-1 overflow-y-auto print:overflow-visible">
           {/* pb on mobile clears the 54px tab bar + the home-indicator inset,
               so the last row of a ledger is never parked under the chrome.
@@ -238,6 +252,7 @@ export default function PortalFrame({
           {fin ? <FinScrollMemory root={surfaceRef} view={pathname ?? ''} /> : null}
           {fin && isFinanceDetailRoute(pathname) ? <FinSwipeBack main={mainRef} sheet={surfaceRef} /> : null}
         </main>
+        )}
       </div>
 
       <BottomTabBar
@@ -256,7 +271,8 @@ export default function PortalFrame({
       />
       {push ? <PortalPushAsk /> : null}
 
-      <BackToTop />
+      {/* It listens to the scroller it finds as it is drawn: Marketing's card is another one. */}
+      <BackToTop key={mktPage ? 'mkt' : 'portal'} />
       {/* The revamped pages flash a line after a save wherever they are opened. */}
       <ToastHost fixed />
       {/* A page answered from the router's memory is read again behind itself (2026-10-08). */}

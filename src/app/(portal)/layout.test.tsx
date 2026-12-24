@@ -38,6 +38,7 @@ type FrameProps = {
   user: { id: string; personalLogin?: boolean }
   navData: { revenueSubDepts: unknown[]; revenueSub?: string | null; deptPoolDepts?: Array<{ label: string }> }
   hrNavCollapsed?: boolean
+  mktLook?: { size: string }
   phone?: boolean
 }
 const frameFor = async () => ((await PortalLayout({ children: null })) as ReactElement<FrameProps>).props
@@ -101,6 +102,15 @@ describe('the sidebar’s data', () => {
     mocks.requireAuth.mockResolvedValue(withActions({ id: 'p', role: 'principal', permissions: ['treasury'] }))
     expect((await frameFor()).hrNavCollapsed).toBe(false)
     delete jar.values['vp-hr-nav']
+  })
+
+  it('hands every view Marketing’s Appearance: its pages open in any of them (2026-12-24)', async () => {
+    jar.values['vp-mkt-look'] = JSON.stringify({ size: 'XL', font: 'Inter', density: 'comfortable' })
+    for (const role of ['principal', 'finance', 'hr', 'marketing']) {
+      mocks.requireAuth.mockResolvedValue(withActions({ id: role, role, permissions: ['treasury'] }))
+      expect((await frameFor()).mktLook?.size, role).toBe('XL')
+    }
+    delete jar.values['vp-mkt-look']
   })
 
   it('tells the shell when it is a phone', async () => {

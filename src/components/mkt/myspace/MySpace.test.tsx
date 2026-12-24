@@ -20,6 +20,7 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 const flash = vi.hoisted(() => vi.fn())
 vi.mock('@/components/hrv/toast', () => ({ flash }))
 
+import { BuddiesHere } from '../buddy/here'
 import MySpace, { type MySpaceProps } from './MySpace'
 
 const props = (over: Partial<MySpaceProps> = {}): MySpaceProps => ({
@@ -327,6 +328,13 @@ describe('the buddies and the trophies', () => {
     expect(opened).toHaveBeenCalledTimes(1)
     window.removeEventListener('mkt:buddy-settings', opened)
     expect(within(tile('trophies') as HTMLElement).getByRole('img', { name: 'TSK-CAR-2610-004 · Price banner' })).toBeTruthy()
+  })
+
+  it('no Choose where no buddies stand — another view’s shell, where nothing would open their settings (2026-12-24)', () => {
+    render(<BuddiesHere.Provider value={false}><MySpace {...props()} /></BuddiesHere.Provider>)
+    const pet = within(tile('pet') as HTMLElement)
+    expect(pet.getByText('大猫 · Bao')).toBeTruthy()
+    expect(pet.queryByRole('button', { name: 'Choose' })).toBeNull()
   })
 
   it('finished work counted on the plate; not shown: nobody in the room; someone who may only look cannot choose', () => {

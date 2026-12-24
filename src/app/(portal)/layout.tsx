@@ -56,7 +56,7 @@ export default async function PortalLayout({
     navData = { ...navData, deptPoolDepts: statementDepts(primedRegistryRows()) }
   }
   const personalLogin = await personal
-  // Marketing's shell (2026-10-23) keeps its own fold and Appearance.
+  // Marketing's shell (2026-10-23) keeps its own fold and Appearance — the Appearance on its pages in any view.
   const mkt = isMarketingView(user)
 
   return (
@@ -66,7 +66,7 @@ export default async function PortalLayout({
       // HR's sidebar and Finance's (2026-10-14; the Principal's own view's since 2026-10-17) fold alike, on the one cookie.
       hrNavCollapsed={(isHrView(user.role) || isFinanceShell(user)) && jar.get(HR_NAV_COOKIE)?.value === 'collapsed'}
       mktNavCollapsed={mkt && jar.get(MKT_NAV_COOKIE)?.value === 'collapsed'}
-      mktLook={mkt ? lookFromCookie(jar.get(MKT_LOOK_COOKIE)?.value) : undefined}
+      mktLook={lookFromCookie(jar.get(MKT_LOOK_COOKIE)?.value)}
       phone={phone}
     >
       {children}

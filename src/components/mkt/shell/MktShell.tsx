@@ -7,7 +7,7 @@ import { writeCookie } from '@/lib/hr-view'
 import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
-import { densityOf, lookToCookie, LOOK_SIZES, type Look } from '@/lib/marketing/look'
+import { densityOf, lookToCookie, type Look } from '@/lib/marketing/look'
 import { mktCrumb, mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, type MktNavKey } from '@/lib/marketing/nav'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { changeViews } from '@/lib/marketing/change-view'
@@ -17,12 +17,12 @@ import { FinViewProvider } from '@/components/layout/fin-view'
 import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/components/layout/AccountMenu'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import RouteFreshener from '@/components/layout/RouteFreshener'
-import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
 import BuddyHost from '@/components/mkt/buddy/BuddyHost'
 import { openBuddySettings } from '@/components/mkt/buddy/store'
 import MktSidebar from './MktSidebar'
 import MktTopBar from './MktTopBar'
 import MktAccountMenu, { type MktAccountWindow } from './MktAccountMenu'
+import { groundStyle, MKT_GROUND, MktCard } from './MktPage'
 import { AppearancePanel, NoticesPanel } from './MktPanels'
 import { useMktShell } from './useMktShell'
 import s from './shell.module.css'
@@ -114,16 +114,10 @@ export default function MktShell({
   const toggle = (p: Panel) => setPanel(cur => (cur === p ? 'none' : p))
   const d = densityOf(look.density)
 
-  const style = {
-    '--mk-base': `${LOOK_SIZES[look.size]}px`,
-    '--mk-row-h': `${d.rowH}px`,
-    '--mk-sub-h': `${d.subH}px`,
-    '--mk-tile': `${d.tileS}px`,
-    fontFamily: lookFamily(look.font),
-  } as CSSProperties
+  const style = { ...groundStyle(look), '--mk-row-h': `${d.rowH}px`, '--mk-sub-h': `${d.subH}px`, '--mk-tile': `${d.tileS}px` } as CSSProperties
 
   return (
-    <div className={`mkt-shell ${s.root} ${nunito.variable} ${plex.variable} ${playfair.variable} ${dmSerif.variable} ${grotesk.variable} print:h-auto print:overflow-visible`} style={style} data-mkt-shell="">
+    <div className={`${MKT_GROUND} ${s.root} print:h-auto print:overflow-visible`} style={style} data-mkt-shell="">
       <div className="print:hidden contents">
         <MktSidebar
           rows={rows}
@@ -158,7 +152,7 @@ export default function MktShell({
         <FinViewProvider value={finPage}>
           <div className={`${s.frame}${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
             {own ? (
-              <main className={`${s.content} route-surface page-enter print:p-0`} data-mkt-own="">{children}</main>
+              <MktCard>{children}</MktCard>
             ) : (
               <main className={`sheet-theme sheet hrv-sheet${finPage ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>{children}</main>
             )}

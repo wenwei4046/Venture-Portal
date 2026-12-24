@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { flash } from '@/components/hrv/toast'
 import { saveMktSpace } from '@/lib/marketing/actions'
@@ -17,6 +17,7 @@ import {
   type TileKind, type TilePlace, type TrophyStats,
 } from '@/lib/marketing/space'
 import { createClient } from '@/lib/supabase/client'
+import { BuddiesHere } from '@/components/mkt/buddy/here'
 import { openBuddySettings, useBuddies } from '@/components/mkt/buddy/store'
 import BuddyPics, { buddyNames } from './BuddyPics'
 import BuddyTile from './BuddyTile'
@@ -254,6 +255,7 @@ export default function MySpace(p: MySpaceProps) {
   // ── Drawn ────────────────────────────────────────────────────────────────────────
   const placeOf = (id: string) => space.layout.find(t => t.id === id)
   const live = useBuddies() ?? p.buddy
+  const buddiesHere = useContext(BuddiesHere)
   const buddies: Buddies = { who: live.set.on ? live.set.who : [], names: live.set.names }
   const lastWord = p.chat.lobby.last
   const lobbySay = lastWord ? { staff: lastWord.from, text: messageLine(lastWord) } : null
@@ -271,7 +273,7 @@ export default function MySpace(p: MySpaceProps) {
           onDecorate={() => { setDrawer('room'); setCoverPop(false) }} />
       ),
     } : undefined,
-    pet: { body: <BuddyTile buddies={buddies} snacks={waiting(live)} onChoose={p.canEdit ? () => openBuddySettings('who') : null} /> },
+    pet: { body: <BuddyTile buddies={buddies} snacks={waiting(live)} onChoose={p.canEdit && buddiesHere ? () => openBuddySettings('who') : null} /> },
     trophies: { body: <TrophiesTile stats={p.trophies} /> },
     lobby: {
       bare: true,
