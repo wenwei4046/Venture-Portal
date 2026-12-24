@@ -46,8 +46,14 @@ jobs:
   sql:
     # Each SQL check is its own package (PGlite only) — the app's install is
     # not needed here.
-    name: SQL checks (member + Revenue payroll)
+    # The member checks run in six shares side by side (one after another they took 36 minutes); the first share also
+    # runs the payroll checks. Every check is in exactly one share: tests/member-sql/run-share.mjs.
+    name: SQL checks (${{ matrix.share }}/6)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Checkout
@@ -65,9 +71,10 @@ jobs:
       - name: Verify member database permissions and workflows
         run: |
           npm ci --prefix tests/member-sql
-          npm test --prefix tests/member-sql
+          node tests/member-sql/run-share.mjs ${{ matrix.share }}/6
 
       - name: Verify Revenue payroll SQL integration
+        if: matrix.share == 1
         run: |
           npm ci --prefix tests/revenue-payroll-sql
           npm test --prefix tests/revenue-payroll-sql

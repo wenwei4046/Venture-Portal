@@ -30,7 +30,7 @@ await db.exec(`
 const sql = await readFile(new URL('../../supabase/migrations/20261224110000_erp_event_commission.sql', import.meta.url), 'utf8')
 await db.exec(sql)
 await db.exec(sql)
-await db.exec(await readFile(new URL('../../supabase/migrations/20261224140000_tally_invoices_of_closing_companies.sql', import.meta.url), 'utf8'))
+await db.exec(await readFile(new URL('../../supabase/migrations/20261224160000_tally_invoices_of_closing_companies.sql', import.meta.url), 'utf8'))
 check(await one('SELECT count(*)::int FROM audited'), 5, 'every table has its audit line')
 
 const read = (sub = FAIR) => one('SELECT revenue_houzs_commission($1)', [sub])
