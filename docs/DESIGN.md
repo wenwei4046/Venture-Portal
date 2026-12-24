@@ -529,18 +529,23 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
   - Inside a page the same warm is `WarmLink`.
 - **Motion here is feedback, never decoration.** Under reduced motion the line appears without travelling and everything else lands at its end state.
 
-### Update prompt (2026-10-06 — every surface)
+### Update prompt (2026-10-06 — every surface; by itself since 2026-12-25)
 
-**The pill.** When a release lands while the portal or an app is open, an ink pill drops in at the top centre (`calc(safe-area-top + 10px)`, `z-index: 90`): **A new version is ready.** · **Update** · **×**.
+**Nobody presses anything for a new version.** The next thing a person does loads it (`components/pwa/UpdatePrompt.tsx`, `lib/app-update.ts`):
+- **Another page:** the click lands and that page is loaded from the new build.
+- **An action:** three seconds after its write has landed, so its answer is seen.
+- **The Revenue app:** another screen. **The HR, Marketing and Lead apps:** another tab, and the app opens on that tab.
+- **No click is swallowed**, and nothing reloads while a person only looks.
+
+**It waits while the page holds something:** an edited field still on screen (after an action: any field edited since the page was opened), an open window, a `beforeunload` guard, a write on its way, a refusal on screen after an action. The next page asks again.
+
+**The pill** is only for a copy that has waited ten minutes like that. It drops in at the top centre (`calc(safe-area-top + 10px)`, `z-index: 90`): **A new version is ready.** · **Update** · **×**.
 - **Update** reloads. **×** hides the pill until the app next comes back to the screen.
 - The pill is `--ink` with `--paper` text, and Update is the pill turned inside out, so dark mode inverts it for free.
 - It drops 8px and fades in over 220 ms. It has `role="status"` and is never printed.
 
-**When it shows** (`components/pwa/UpdatePrompt.tsx`, `lib/app-update.ts`). The app asks which build is live on load, on every return to the screen, when the network comes back, and every five minutes in view — a HEAD to `/sw.js`, whose `X-App-Version` is the build's name.
-- **It never reloads by itself while somebody is looking.**
-- **The Revenue app** reloads by itself only when it comes back after 30+ minutes away — and not if the focus was in a field or something was typed in the ten minutes before leaving. Then it only offers.
-- **The portal is only ever offered the new build.** A page like HR › Payroll holds edits until *Save all*.
-- **A page that guards unsaved changes** (`beforeunload`) still asks before any reload.
+**When it asks which build is live:** on load, on every return to the screen, when the network comes back, every five minutes in view, and on a click when the last answer is over a minute old — a HEAD to `/sw.js`, whose `X-App-Version` is the build's name.
+- **The Revenue app** also reloads when it comes back after 30+ minutes away — not if the focus was in a field or something was typed in the ten minutes before leaving.
 
 ### The phone's own navigation bar (2026-10-10 — every bottom bar)
 
@@ -1910,6 +1915,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.327** · 2026-12-25 · **A new version loads itself on the next click** (the user: "它不需要按 refresh，只需要当用户 click 下一个界面、触碰到一个 action 的时候，就自动 update") — another page, or the moment after a write; the pill only after ten minutes held by unsaved work → Update prompt
 - **v4.326** · 2026-12-24 · **Marketing's pages look the same in every view** (the user, of Performance in the Principal's view: "should not be like this in principal view") — opened outside Marketing's view they stand on Marketing's own white card inside that view's sidebar and bar → Marketing's view — its shell and first pages › In another view
 - **v4.325** · 2026-12-24 · **AI Connector** — the Principal's Setting › AI Connector: whose AI reads the portal, Allow / Block, and a tick per page of theirs → The Principal's own view
 - **v4.324** · 2026-12-24 · **InHub's dashboard above Marketing's Calendar; Performance, Meta's posts and ads in InHub's glass table; a task's contents on its page** → Marketing's view — its shell and first pages › Calendar › Dashboard, Performance

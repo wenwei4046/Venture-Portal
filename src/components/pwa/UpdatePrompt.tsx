@@ -1,7 +1,23 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { CHECK_EVERY_MS, CHECK_GAP_MS, mayReloadOn, readLiveVersion, updateStep, wasBusy } from '@/lib/app-update'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import {
+  AFTER_WRITE_MS,
+  CHECK_EVERY_MS,
+  CHECK_GAP_MS,
+  CLICK_CHECK_MS,
+  EditedFields,
+  PROMPT_AFTER_MS,
+  dialogOpen,
+  guardHolds,
+  mayReloadOn,
+  readLiveVersion,
+  updateStep,
+  wasBusy,
+} from '@/lib/app-update'
+import { setWaitingUpdate } from '@/lib/update-moment'
+import { onWriteLanded, sendingNow, watchWrites } from '@/lib/writes-watch'
 
 // Module-level, so the defaults below are the same function on every render
 // and the effect keeps its listeners and its timer.
@@ -9,20 +25,36 @@ function reloadPage() {
   window.location.reload()
 }
 
+/** The build this tab was last loaded again for: if that did not bring it, it is not tried by itself again. */
+const TRIED_KEY = 'vp-update-tried'
+function triedFor(live: string): boolean {
+  try {
+    return sessionStorage.getItem(TRIED_KEY) === live
+  } catch {
+    return true // Nothing can be remembered, so nothing would stop a loop.
+  }
+}
+
 /**
- * "A new version is ready" (2026-10-06), mounted once in the root layout so the
- * portal, the member app and the installed app on a phone all hear about a
- * release. It asks the server which build is live (lib/app-update.ts) when the
- * page loads, every time the app comes back to the screen, when the network
- * returns, and every five minutes while it is in view.
+ * A release reaching an app that is already open (2026-10-06; by itself since
+ * 2026-12-25), mounted once in the root layout for the portal and every app. It
+ * asks the server which build is live (lib/app-update.ts) when the page loads,
+ * on every return to the screen, when the network comes back, every five
+ * minutes in view, and on a click when the last answer is over a minute old.
  *
- * A newer build is OFFERED — the bar at the top, Update reloads. In the Revenue
- * app only, after thirty minutes or more away with nothing half-typed, it simply
- * loads it on return, so a salesperson reopening the phone in the morning never
- * meets yesterday's build. The portal is only ever offered it: its pages can
- * hold edits nobody has saved (lib/app-update.ts › mayReloadOn). Nothing reloads
- * by itself while it is on screen, and a page that guards unsaved changes
- * (`beforeunload`) still asks first.
+ * A newer build is then loaded by what the person does next — nobody presses
+ * anything for it:
+ *   - another page: the click lands, and that page is loaded from the new build;
+ *   - an action: once its write has landed and its answer has been seen;
+ *   - another screen of the Revenue app (its address changes, its page does
+ *     not), or another tab of a phone app (lib/update-moment.ts).
+ * No click is ever swallowed. It is not loaded while the page holds something:
+ * a field edited and still on screen (after an action: any field edited since the
+ * page was opened), an open window, a `beforeunload` guard, a write on its way. The next click asks again; the bar at the top is only for a
+ * copy that has gone ten minutes like that.
+ *
+ * After thirty minutes away the Revenue app still loads it on return
+ * (lib/app-update.ts › mayReloadOn).
  */
 export default function UpdatePrompt({
   built = process.env.NEXT_PUBLIC_APP_VERSION ?? '',
@@ -40,22 +72,78 @@ export default function UpdatePrompt({
   const hiddenAt = useRef<number | null>(null)
   const lastInputAt = useRef<number | null>(null)
   const askedAt = useRef<number | null>(null)
+  const live = useRef<string | null>(null)
+  const waitingSince = useRef<number | null>(null)
+  const edited = useRef(new EditedFields())
+  const pathname = usePathname()
+  const shownPath = useRef(pathname)
+  // Loads the waiting build if the page holds nothing; false when it stays.
+  const take = useRef<() => boolean>(() => false)
+  // The page just arrived at waits for a write still on its way.
+  const arrival = useRef<number | undefined>(undefined)
+
+  // Another page is on screen: before it is painted, it is loaded from the new build.
+  useLayoutEffect(() => {
+    if (shownPath.current === pathname) return
+    shownPath.current = pathname
+    edited.current.afterPageChange()
+    window.clearInterval(arrival.current)
+    if (take.current() || !live.current) return
+    // Again in a moment: the page just left takes its guard with it only after this one is painted, and a write
+    // may still be on its way. Five seconds at most.
+    let looks = 0
+    arrival.current = window.setInterval(() => {
+      looks += 1
+      if (sendingNow() && looks < 25) return
+      window.clearInterval(arrival.current)
+      take.current()
+    }, 200)
+  }, [pathname])
 
   useEffect(() => {
     if (!built) return
     let alive = true
+    watchWrites()
+
+    take.current = () => {
+      const build = live.current
+      if (!build || triedFor(build) || !navigator.onLine) return false
+      if (sendingNow() || edited.current.any() || dialogOpen() || guardHolds()) return false
+      try {
+        sessionStorage.setItem(TRIED_KEY, build)
+      } catch {
+        return false
+      }
+      reload()
+      return true
+    }
 
     const ask = async (awayMs: number, busy: boolean) => {
       const t = now()
       if (askedAt.current !== null && t - askedAt.current < CHECK_GAP_MS && awayMs === 0) return
       askedAt.current = t
-      const live = await readLive()
+      const answer = await readLive()
       if (!alive) return
-      const step = updateStep({ built, live, awayMs, busy, mayReload: mayReloadOn(window.location.pathname) })
-      if (step === 'none') return
-      // Shown under a reload too: a page guarding unsaved changes may keep it.
-      setReady(true)
-      if (step === 'reload') reload()
+      const step = updateStep({ built, live: answer, awayMs, busy, mayReload: mayReloadOn(window.location.pathname) })
+      if (step === 'none') {
+        // The server answered with this very build (a release taken back): nothing waits any more.
+        if (answer === built) {
+          live.current = null
+          waitingSince.current = null
+          setWaitingUpdate(null)
+          setReady(false)
+        }
+        return
+      }
+      live.current = answer
+      waitingSince.current ??= t
+      setWaitingUpdate(() => take.current())
+      if (t - waitingSince.current >= PROMPT_AFTER_MS || (answer && triedFor(answer))) setReady(true)
+      if (step === 'reload') {
+        // Shown under a reload too: a page guarding unsaved changes may keep it.
+        setReady(true)
+        reload()
+      }
     }
 
     const onVisibility = () => {
@@ -74,9 +162,51 @@ export default function UpdatePrompt({
     const onPageShow = (event: PageTransitionEvent) => {
       if (event.persisted) onVisibility()
     }
-    const onInput = () => {
+    const onInput = (event: Event) => {
       lastInputAt.current = now()
+      edited.current.note(event.target)
     }
+    let clickedAt = -Infinity
+    let touches = 0
+    const onTouch = () => {
+      touches += 1
+    }
+    const timers = new Set<number>()
+    const later = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        timers.delete(id)
+        fn()
+      }, ms)
+      timers.add(id)
+    }
+    const onClick = () => {
+      clickedAt = now()
+      if (askedAt.current === null || now() - askedAt.current >= CLICK_CHECK_MS) void ask(0, true)
+      // The Revenue app's screens are its address; its page never changes.
+      if (!live.current || !mayReloadOn(window.location.pathname)) return
+      const from = window.location.href
+      later(() => {
+        if (window.location.href !== from && mayReloadOn(window.location.pathname)) take.current()
+      }, 60)
+    }
+    // A write somebody asked for has landed: its answer stays on screen a moment, and nobody is interrupted.
+    let settling = false
+    const afterWrite = () => {
+      if (!live.current || settling || now() - clickedAt > 30_000) return
+      settling = true
+      const settle = (left: number) => {
+        const seen = touches
+        later(() => {
+          if (left > 0 && (touches !== seen || sendingNow())) return settle(left - 1)
+          settling = false
+          if (edited.current.everOnThisPage()) return
+          // A refusal is still to be read.
+          if (![...document.querySelectorAll('[role="alert"]')].some((el) => el.textContent?.trim())) take.current()
+        }, AFTER_WRITE_MS)
+      }
+      settle(5)
+    }
+    const offWrites = onWriteLanded(afterWrite)
     const onOnline = () => void ask(0, true)
     const tick = window.setInterval(() => {
       if (document.visibilityState === 'visible') void ask(0, true)
@@ -88,8 +218,19 @@ export default function UpdatePrompt({
     document.addEventListener('input', onInput, true)
     document.addEventListener('change', onInput, true)
     window.addEventListener('online', onOnline)
+    window.addEventListener('click', onClick, true)
+    window.addEventListener('pointerdown', onTouch, true)
+    window.addEventListener('keydown', onTouch, true)
     return () => {
       alive = false
+      take.current = () => false
+      setWaitingUpdate(null)
+      offWrites()
+      for (const id of timers) window.clearTimeout(id)
+      window.clearInterval(arrival.current)
+      window.removeEventListener('click', onClick, true)
+      window.removeEventListener('pointerdown', onTouch, true)
+      window.removeEventListener('keydown', onTouch, true)
       window.clearInterval(tick)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pageshow', onPageShow)

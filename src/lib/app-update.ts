@@ -15,6 +15,12 @@ export const AWAY_RELOAD_MS = 30 * 60_000
 export const TYPING_GRACE_MS = 10 * 60_000
 /** While the app is in view, it asks again this often. */
 export const CHECK_EVERY_MS = 5 * 60_000
+/** A click asks too, when the last answer is older than this. */
+export const CLICK_CHECK_MS = 60_000
+/** A write's answer (a toast, the row that moved) stays this long before the page is loaded again. */
+export const AFTER_WRITE_MS = 3_000
+/** The pill is only for a copy no click has been able to update for this long. */
+export const PROMPT_AFTER_MS = 10 * 60_000
 /** Two reasons to ask arriving together (a return fires more than one event) make one question. */
 export const CHECK_GAP_MS = 10_000
 
@@ -80,4 +86,68 @@ export async function readLiveVersion(): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+/**
+ * What a page may still be holding (2026-12-25): the fields somebody typed or picked in and that are still on screen.
+ * A search box holds nothing. A field whose form has closed is off the page, and so is what was in it.
+ */
+export class EditedFields {
+  private fields = new Set<Element>()
+  private sinceArrival = false
+
+  note(target: EventTarget | null): void {
+    if (!(target instanceof Element)) return
+    if (target instanceof HTMLInputElement && target.type === 'search') return
+    if (target.closest('[role="search"]')) return
+    this.fields.add(target)
+    this.sinceArrival = true
+  }
+
+  private onScreen(): Element[] {
+    for (const el of this.fields) if (!el.isConnected) this.fields.delete(el)
+    return [...this.fields]
+  }
+
+  /** Anything edited on the page being looked at. */
+  any(): boolean {
+    return this.onScreen().length > 0
+  }
+
+  /**
+   * Anything edited since this page was arrived at, its field on screen or not: HR › Payroll's window closes and what
+   * was typed in it waits in the page for *Save all*.
+   */
+  everOnThisPage(): boolean {
+    return this.sinceArrival
+  }
+
+  /** After a page change: a field still here belongs to the frame around the page (a chat box) — kept while it has words in it. */
+  afterPageChange(): void {
+    this.sinceArrival = false
+    for (const el of this.onScreen()) {
+      const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? '')
+      if (!isTypingField(el) || el instanceof HTMLSelectElement || text.trim() === '') this.fields.delete(el)
+    }
+  }
+}
+
+/** Would the page ask before it is left? Its own `beforeunload` guard answers, without leaving. */
+export function guardHolds(): boolean {
+  const probe = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(probe)
+  return probe.defaultPrevented
+}
+
+/** A window open over the page: somebody is in the middle of something. */
+export function dialogOpen(): boolean {
+  return [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], dialog[open]')].some(
+    (el) => !el.closest('[hidden], [aria-hidden="true"], [inert]'),
+  )
+}
+
+/** Did this Server Action's answer say it changed something? Every write revalidates or sets a cookie; a read does neither. */
+export function isWriteAnswer(headers: Headers): boolean {
+  const kind = headers.get('x-action-revalidated')
+  return !!kind && kind !== '0'
 }
