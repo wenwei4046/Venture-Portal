@@ -79,25 +79,28 @@ export default function UpdatePrompt({
   const shownPath = useRef(pathname)
   // Loads the waiting build if the page holds nothing; false when it stays.
   const take = useRef<() => boolean>(() => false)
-  // The page just arrived at waits for a write still on its way.
-  const arrival = useRef<number | undefined>(undefined)
+  // A page or screen just arrived at: loaded from the new build now, or in a moment — a page left behind takes its
+  // guard with it only after the next one is painted, and a write (or the screen's own reads, Server Actions in the
+  // Revenue app) may be on its way. Five seconds at most.
+  const looking = useRef<number | undefined>(undefined)
+  const arrived = useRef(() => {
+    window.clearInterval(looking.current)
+    if (take.current() || !live.current) return
+    let looks = 0
+    looking.current = window.setInterval(() => {
+      looks += 1
+      if (sendingNow() && looks < 25) return
+      window.clearInterval(looking.current)
+      take.current()
+    }, 200)
+  })
 
   // Another page is on screen: before it is painted, it is loaded from the new build.
   useLayoutEffect(() => {
     if (shownPath.current === pathname) return
     shownPath.current = pathname
     edited.current.afterPageChange()
-    window.clearInterval(arrival.current)
-    if (take.current() || !live.current) return
-    // Again in a moment: the page just left takes its guard with it only after this one is painted, and a write
-    // may still be on its way. Five seconds at most.
-    let looks = 0
-    arrival.current = window.setInterval(() => {
-      looks += 1
-      if (sendingNow() && looks < 25) return
-      window.clearInterval(arrival.current)
-      take.current()
-    }, 200)
+    arrived.current()
   }, [pathname])
 
   useEffect(() => {
@@ -186,7 +189,7 @@ export default function UpdatePrompt({
       if (!live.current || !mayReloadOn(window.location.pathname)) return
       const from = window.location.href
       later(() => {
-        if (window.location.href !== from && mayReloadOn(window.location.pathname)) take.current()
+        if (window.location.href !== from && mayReloadOn(window.location.pathname)) arrived.current()
       }, 60)
     }
     // A write somebody asked for has landed: its answer stays on screen a moment, and nobody is interrupted.
@@ -227,7 +230,7 @@ export default function UpdatePrompt({
       setWaitingUpdate(null)
       offWrites()
       for (const id of timers) window.clearTimeout(id)
-      window.clearInterval(arrival.current)
+      window.clearInterval(looking.current)
       window.removeEventListener('click', onClick, true)
       window.removeEventListener('pointerdown', onTouch, true)
       window.removeEventListener('keydown', onTouch, true)

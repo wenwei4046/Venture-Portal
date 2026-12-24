@@ -382,6 +382,21 @@ describe('the next click loads it (2026-12-25)', () => {
       expect(reload).not.toHaveBeenCalled()
     })
 
+    it('a Revenue app screen that starts by reading (Server Actions) is loaded once its reads are in', async () => {
+      let finish = () => {}
+      answer = () => new Promise(resolve => { finish = () => resolve(new Response('')) })
+      const reload = await openFresh()
+      window.history.replaceState(null, '', '/member?page=today')
+      fireEvent.click(document.body)
+      window.history.pushState(null, '', '/member?page=insight')
+      void sendWatched()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+      expect(reload).not.toHaveBeenCalled()
+      finish()
+      await act(async () => { await vi.advanceTimersByTimeAsync(400) })
+      expect(reload).toHaveBeenCalledTimes(1)
+    })
+
     it('another page while a write is on its way waits for it', async () => {
       let finish = () => {}
       answer = () => new Promise(resolve => { finish = () => resolve(new Response('')) })
