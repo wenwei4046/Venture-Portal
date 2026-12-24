@@ -9,7 +9,7 @@
 import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
-  | 'myspace' | 'calendar' | 'subs' | 'projects' | 'meetings' | 'content' | 'ideas' | 'team' | 'library'
+  | 'myspace' | 'calendar' | 'subs' | 'projects' | 'meetings' | 'content' | 'performance' | 'ideas' | 'team' | 'library'
   | 'tracking' | 'workflow' | 'product' | 'minutes' | 'replace' | 'billing' | 'pool' | 'analysis'
   | 'claims' | 'rooms' | 'settings'
 
@@ -46,6 +46,8 @@ export const MKT_NAV: readonly MktNavRow[] = [
   { key: 'meetings', emoji: '🗒️', label: 'Meeting Minutes', tone: 'cream', href: '/marketing/meeting-minutes' },
   // Image Ads, Video Ads and Social Media followed after their tasks are done (2026-12-20).
   { key: 'content', emoji: '🎯', label: 'Content Tracker', tone: 'mist', href: '/marketing/content' },
+  // The brands' posts and ads as Meta counts them (2026-12-24, InHub into Marketing's view).
+  { key: 'performance', emoji: '📣', label: 'Performance', tone: 'peach', href: '/marketing/performance' },
   // Not in the handoff either (2026-12-20, the user's General Question list): ideas kept, and each person's tasks and load.
   { key: 'ideas', emoji: '💡', label: 'Ideation Bank', tone: 'peach', href: '/marketing/ideas' },
   { key: 'team', emoji: '👥', label: 'Team Workload', tone: 'sand', href: '/marketing/team' },

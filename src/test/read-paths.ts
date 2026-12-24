@@ -623,7 +623,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Finished tasks and the Ideation Bank (mig 20261220180000): read by Marketing · View; an idea written, changed and
   // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
-  'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete',
+  'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete', 'mkt_task_contents',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill

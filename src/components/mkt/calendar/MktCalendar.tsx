@@ -12,7 +12,9 @@ import { dayCards, projectOf, stageName, stageOf, type TaskPath } from '@/lib/ma
 import { dayAt, movedWords, refusal, withMoves, type Movable } from '@/lib/marketing/move'
 import { boardWeeks, isPlanView, planMonth, weeksOf, workOf, type AnyView } from '@/lib/marketing/plan-weeks'
 import { FLASH_LONG, flash } from '@/components/hrv/toast'
+import type { Dash as DashData } from '@/lib/marketing/dash'
 import { Card } from './CalendarCard'
+import Dash from './Dash'
 import FilterPanel, { type Filters } from './FilterPanel'
 import FoldList from './FoldList'
 import MonthGrid from './MonthGrid'
@@ -54,6 +56,8 @@ export interface MktCalendarProps {
   movable?: Record<string, Movable>
   /** Whether a day's "+" is offered. */
   canAdd?: boolean
+  /** This month so far (InHub's dashboard); null when the page read other months. */
+  dash?: DashData | null
 }
 
 interface Move { project: string; event: number; name: string }
@@ -109,6 +113,7 @@ export default function MktCalendar(p: MktCalendarProps) {
 
   return (
     <div className={s.page} ref={root} {...on}>
+      {p.dash ? <Dash data={p.dash} /> : null}
       <div className={s.bar} data-bar="">
         <div className={s.mid}>
           <button type="button" className={s.round} onClick={() => step(-1)} aria-label="Previous"><Sign of="left" /></button>

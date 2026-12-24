@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 import { mayActOn, requireAuth, requirePage } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
-import { readAdsPage, readBoard, readOptionLists, readProductProject, readTask, readTaskFiles } from '@/lib/marketing/server'
+import { readAdsPage, readBoard, readOptionLists, readProductProject, readTask, readTaskContents, readTaskFiles } from '@/lib/marketing/server'
 import { builderPeople } from '@/lib/marketing/tasks'
 import { boardLoads } from '@/lib/marketing/task-flow-page'
 import TaskPage from '@/components/mkt/task/TaskPage'
@@ -42,18 +42,19 @@ export default async function MarketingProjectPage({ params, searchParams }: {
     const shared = page.stages.some(st => st.form.some(f => !!f.list))
     // Its Ads report (2026-10-25): an Ads task's or series' — never a deliverable's or a run's.
     const adsOn = page.project.qType === 'ads' && (page.project.kind === 'quick' || (page.project.kind === 'recurring' && !page.project.series))
-    const [files, board, lists, ads] = await Promise.all([
+    const [files, board, lists, ads, contents] = await Promise.all([
       page.project.kind === 'recurring' && !page.project.series ? [] : readTaskFiles(page.project.id),
       // The board for the split's roster, or for a manager's reassign modal ("{n} active" — Workflow Builder 2a).
       splits || can.manage ? readBoard() : null,
       shared ? readOptionLists() : {},
       adsOn ? readAdsPage(page.project.id) : null,
+      readTaskContents(page.project.id),
     ])
     const loads = can.manage && board ? boardLoads(board) : undefined
     const splitPeople = splits && board
       ? builderPeople(board).people.filter(p => p.id !== page.me && board.team.some(t => t.id === p.id && !!t.user))
       : []
-    return <TaskPage key={page.project.id} initial={page} can={can} files={files} splitPeople={splitPeople} lists={lists} ads={ads} loads={loads} />
+    return <TaskPage key={page.project.id} initial={page} can={can} files={files} splitPeople={splitPeople} lists={lists} ads={ads} contents={contents} loads={loads} />
   }
   const product = await readProductProject(page?.project.id ?? key)
   if (!product) notFound()

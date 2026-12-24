@@ -756,6 +756,8 @@ function parentFromRow(v: unknown): TaskProject['parentProject'] {
 /** How a replaced person stood in the place (④-5) — doing a stage says nothing more. */
 const REPLACED_AS: Record<string, string> = { cand: ' as a 🔓 candidate', appr: ' as approver', subtask: ' on a subtask', project: ' as the owner', series: ' in the plan' }
 
+/** "SOC-0003 "Raya reel"" — a content on its task's trail. */
+const contentName = (e: TaskEvent) => `${typeof e.data?.code === 'string' ? e.data.code : 'a content'}${typeof e.data?.title === 'string' ? ` "${e.data.title}"` : ''}`
 /** A subtask's line names the subtask (its trail data keeps the title it had). */
 const subTitle = (e: TaskEvent) => (typeof e.data?.title === 'string' ? e.data.title : 'a subtask')
 
@@ -934,6 +936,10 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     // A post marked posted, or the mark taken back (④-2c — answer 15).
     case 'posted': return `${e.actor} marked ${typeof e.data?.field === 'string' ? e.data.field : 'the post'} posted`
     case 'unposted': return `${e.actor} took back ${typeof e.data?.field === 'string' ? e.data.field : 'the post'}’s posted mark`
+    // A content made for the task (2026-12-24): linked, each step it takes, taken off.
+    case 'content linked': return `${e.actor} linked ${contentName(e)}`
+    case 'content unlinked': return `${e.actor} took ${contentName(e)} off the task`
+    case 'content moved': return `${e.actor} moved ${contentName(e)}: ${e.fromTo ?? '—'}`
     // A record of the formal log corrected (④-3b — answer 19): the correction is a record of its own.
     case 'correction': return `${e.actor} added a correction to the log: “${e.reason ?? ''}”`
     // Its Ads report (2026-10-25 — the user's answer 57).

@@ -12,7 +12,7 @@ import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
-import { contentsFromRow, type ContentBook } from './contents'
+import { contentsFromRow, type ContentBook, taskContentsFromRow, type TaskContent } from './contents'
 import { ideasFromRow, type IdeaBank } from './ideas'
 import { doneFromRow, type DoneRow } from './task-table'
 import { minutesListFromRow, type MinutesList } from './minutes-list'
@@ -214,6 +214,14 @@ export async function readContents(): Promise<ContentBook> {
   const { data, error } = await db.rpc('mkt_contents_list')
   if (error) throw new Error(error.message)
   return contentsFromRow(data)
+}
+
+/** The contents made for a task (2026-12-24, mig 20261224160000), for its page. */
+export async function readTaskContents(project: string): Promise<TaskContent[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_task_contents', { p_project: project })
+  if (error) throw new Error(error.message)
+  return taskContentsFromRow(data)
 }
 
 /** The Ideation Bank (2026-12-20, mig 20261220180000): every idea, and the subsidiaries one may be for. */

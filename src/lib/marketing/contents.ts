@@ -28,7 +28,7 @@ export const CONTENT_KINDS: Record<ContentKind, {
 }
 export const KINDS = Object.keys(CONTENT_KINDS) as ContentKind[]
 
-export interface ContentTask { id: string; track: string; title: string; status: string; sub: string | null }
+export interface ContentTask { id: string; track: string; title: string; status: string; sub: string | null; /** Where it is: "3 of 7 · Edit"; '' when not said. */ at: string }
 export interface Content {
   id: string
   code: string
@@ -66,15 +66,34 @@ export type ContentDraft = Pick<Content, 'kind' | 'title' | 'sub' | 'campaign' |
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const objs = (v: unknown) => (Array.isArray(v) ? v.filter(isObj) : [])
-const taskOf = (t: Record<string, unknown>): ContentTask => ({ id: str(t.id), track: str(t.track), title: str(t.title), status: str(t.status), sub: str(t.sub) || null })
+const atWords = (t: Record<string, unknown>) => (typeof t.cur === 'number' && typeof t.stages === 'number' && t.stages > 0 && str(t.status) === 'active'
+  ? [`${Math.min(t.cur + 1, t.stages)} of ${t.stages}`, str(t.stage)].filter(Boolean).join(' · ') : '')
+const taskOf = (t: Record<string, unknown>): ContentTask => ({ id: str(t.id), track: str(t.track), title: str(t.title), status: str(t.status), sub: str(t.sub) || null, at: atWords(t) })
 export const isKind = (v: unknown): v is ContentKind => v === 'image' || v === 'video' || v === 'social'
+
+const codeOf = (kind: ContentKind, no: unknown) => `${CONTENT_KINDS[kind].code}-${String(no ?? '').padStart(4, '0')}`
+
+/** A content on its task's page (mkt_task_contents). */
+export interface TaskContent { id: string; code: string; title: string; overall: string; day: string; postLink: string }
+export function taskContentsFromRow(v: unknown): TaskContent[] {
+  return objs(v).flatMap(c => (str(c.id) && isKind(c.kind) ? [{
+    id: str(c.id), code: codeOf(c.kind, c.no), title: str(c.title), overall: overallOf({ kind: c.kind, stage: str(c.stage), status: str(c.status) }),
+    day: str(c.day).slice(0, 10), postLink: /^https?:\/\//i.test(str(c.postLink)) ? str(c.postLink) : '',
+  }] : []))
+}
+
+/** The contents that are out, each by its link — Performance finds them among Meta's posts. `dayOf`: a moment's office day. */
+export const contentPosts = (book: ContentBook, dayOf: (at: string) => string) => book.contents.filter(c => c.postLink).map(c => ({
+  url: c.postLink, day: c.day || (c.liveAt ? dayOf(c.liveAt) : c.made), title: c.title, track: c.tasks[0]?.track ?? null, code: c.code,
+  brand: book.subs.find(x => x.id === c.sub)?.name ?? '',
+}))
 
 /** mkt_contents_list(), as the page draws it. */
 export function contentsFromRow(v: unknown): ContentBook {
   const o = isObj(v) ? v : {}
   return {
     contents: objs(o.contents).flatMap(c => (str(c.id) && isKind(c.kind) ? [{
-      id: str(c.id), kind: c.kind, code: `${CONTENT_KINDS[c.kind].code}-${String(c.no ?? '').padStart(4, '0')}`, title: str(c.title),
+      id: str(c.id), kind: c.kind, code: codeOf(c.kind, c.no), title: str(c.title),
       sub: str(c.sub) || null, campaign: str(c.campaign), owner: str(c.owner) || null, ownerName: str(c.ownerName), brief: str(c.brief),
       refs: str(c.refs), script: str(c.script), stage: str(c.stage), status: str(c.status), files: str(c.files), day: str(c.day).slice(0, 10),
       postLink: /^https?:\/\//i.test(str(c.postLink)) ? str(c.postLink) : '', liveAt: str(c.liveAt), made: str(c.made).slice(0, 10),

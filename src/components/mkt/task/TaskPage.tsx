@@ -25,10 +25,12 @@ import ChoiceField from './ChoiceField'
 import NotifyDone from './NotifyDone'
 import nd from './notify-done.module.css'
 import StageFiles from './StageFiles'
+import TaskContents from './TaskContents'
 import TaskLibrary from './TaskLibrary'
 import TaskMinutes from './TaskMinutes'
 import TaskPicLink from './TaskPicLink'
 import TaskPosts from './TaskPosts'
+import type { TaskContent } from '@/lib/marketing/contents'
 import TaskFlow from './TaskFlow'
 import TaskSubtasks from './TaskSubtasks'
 import s from './task.module.css'
@@ -49,7 +51,7 @@ const splitFieldId = (id: string): [number, string] => {
   return [Number(id.slice(0, k)), id.slice(k + 1)]
 }
 
-export default function TaskPage({ initial, can, files = [], splitPeople = [], lists: initialLists = {}, ads = null, loads }: {
+export default function TaskPage({ initial, can, files = [], splitPeople = [], lists: initialLists = {}, ads = null, contents = [], loads }: {
   initial: MktTaskPage
   can: TaskViewer
   files?: TaskFile[]
@@ -59,6 +61,8 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
   lists?: OptionLists
   /** Its Ads report (2026-10-25) — a quick task's or a series' (never a run's). */
   ads?: AdsPage | null
+  /** The contents made for it (the Content Tracker's). */
+  contents?: TaskContent[]
   /** Each person's open tasks now — read for a manager, for the reassign modal's "{n} active". */
   loads?: Record<string, number>
 }) {
@@ -596,6 +600,8 @@ export default function TaskPage({ initial, can, files = [], splitPeople = [], l
           )}
 
           <TaskPosts page={page} can={can} onPage={fresh} say={say} />
+
+          <TaskContents contents={contents} />
 
           {/* 📈 Its Ads report (2026-10-25 — the user's answer 57): the CRM's ads it reads, published to the PIC's link. */}
           {ads ? <AdsReport project={page.project.id} title={page.project.title} initial={ads} edit={can.edit} say={say} /> : null}
