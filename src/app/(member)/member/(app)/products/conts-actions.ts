@@ -8,7 +8,7 @@ import type { ContsFilter, ContsOverview, ContsPage, ContsPatch } from '@/lib/co
 
 /**
  * Product List › IR SKU Master (2026-12-23): The Conts ERP's SKUs as IR sells them. The database asks Product List · View /
- * Edit again in every function (mig 20261223110000). A sync is pulled a page at a time by the browser, so no single request
+ * Edit again in every function (mig 20261223110500). A sync is pulled a page at a time by the browser, so no single request
  * runs long: start, each page, finish; the hourly cron runs the same by itself (lib/conts/auto-sync.ts). It writes the mirror alone — never a switch, a category or a typed price.
  */
 type Outcome<T> = { ok: true; data: T } | { ok: false; error: string }

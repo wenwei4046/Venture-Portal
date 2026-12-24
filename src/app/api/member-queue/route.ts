@@ -113,7 +113,7 @@ export async function GET(request: Request) {
     // Server Action took (2026-10-23) — a day old. Counts only.
     const files = await sweepFileObjects(db).catch(() => null)
     if (files && (files.rowsWithoutFile || files.filesWithoutRow || files.stagedLeft)) console.info('R2 leftovers cleared', files)
-    // IR SKU Master (mig 20261223110000 — the user, 2026-12-23: "应该是自动"): The Conts ERP's SKUs and selling prices, every
+    // IR SKU Master (mig 20261223110500 — the user, 2026-12-23: "应该是自动"): The Conts ERP's SKUs and selling prices, every
     // hour. Last and best effort: a failure leaves the list as it was. Counts only.
     const conts = await autoSyncConts(db, 90_000).catch((e: unknown) => { console.error('The Conts SKU sync failed', e instanceof Error ? e.message : 'unknown'); return null })
     if (conts) console.info('The Conts SKUs synced', conts.total, 'gone', conts.gone)

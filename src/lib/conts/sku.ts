@@ -1,6 +1,6 @@
 /**
  * IR's SKU Master from The Conts ERP (2026-12-23): the shapes the page, the sync and the quote share. Pure.
- * The rule for what a quote may offer is the database's alone (conts_sku_list_v, mig 20261223110000).
+ * The rule for what a quote may offer is the database's alone (conts_sku_list_v, mig 20261223110500).
  */
 export interface ContsSku {
   code: string; name: string; description: string; erp_group: string; sub_category: string; model: string; model_name: string; uom: string;
@@ -40,8 +40,15 @@ export function typedPrice(raw: string): number | null | undefined {
   return n > 0 ? n : undefined;
 }
 
+/** b2b's own photo of a Hin Lim SKU: its code there is what follows -HLM- (FUR-HLM-336103 is b2b's 336103). Empty for any other SKU. */
+export function b2bPhotoOf(code: string): string {
+  const b2b = /-HLM-(\d{5,8})$/.exec(code.trim())?.[1];
+  return b2b ? `https://mm.hinlim.com/cache/b2bfs/product/${b2b}/${b2b}-550x500.jpg` : "";
+}
+
 /** One SKU as the ERP sends it (engine conts/ir-crm/model.ts IrSku), in the shape conts_sku_ingest keeps. Null = not a SKU.
- *  Only its selling price is taken, never a cost; a price typed in the CRM goes before it. */
+ *  Only its selling price is taken, never a cost; a price typed in the CRM goes before it.
+ *  A Hin Lim SKU with no photo in the ERP takes b2b's (the user, 2026-12-24: "图片也一并抓了"). */
 export function fromErp(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>, str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -50,6 +57,6 @@ export function fromErp(raw: unknown): Record<string, unknown> | null {
   const photo = str(r.photoUrl), place = (v: unknown) => (Number.isSafeInteger(v) ? v : 9999);
   return {
     code: str(r.code), name: str(r.name), description: str(r.description), group: str(r.group), subCategory: str(r.subCategory), groupSort: place(r.groupSort), subSort: place(r.subSort), model: str(r.model),
-    modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: sen === null ? null : (sen / 100).toFixed(2), photo: /^https:\/\//.test(photo) ? photo : null,
+    modelName: str(r.modelName), uom: str(r.uom), active: r.active === true, price: sen === null ? null : (sen / 100).toFixed(2), photo: /^https:\/\//.test(photo) ? photo : b2bPhotoOf(str(r.code)) || null,
   };
 }
