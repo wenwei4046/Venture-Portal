@@ -148,13 +148,12 @@ export function settingsVM(ctx: DeskCtx, opItem: string) {
   const forms = data.forms?.length ? data.forms : [{ id: "ci", name: "Customer info", sections: BASE_FORM, base: true }];
   const curF = forms.find(x => x.id === ui.frmCur) ?? forms[0];
   const fs = ui.frmDraft ?? (ui.frmIsNew ? [] : curF.sections);
-  const fOn = ui.frmOpen && opItem === "Forms";
   const sumOf = (ss: FormSection[]) => { const a = ss.reduce((n, x) => n + x.fields.length, 0), r = ss.reduce((n, x) => n + x.fields.filter(fl => fl.req).length, 0);
     return `${a}${a === 1 ? " field · " : " fields · "}${r} required · ${ss.length}${ss.length === 1 ? " section" : " sections"}`; };
   const upd = (fn: (d: FormSection[]) => void) => set(u => { const d: FormSection[] = JSON.parse(JSON.stringify(u.frmDraft ?? curF.sections)); fn(d); return { ...u, frmDraft: d }; });
   const isBase = !ui.frmIsNew && !!curF.base, fName = ui.frmName ?? curF.name, oi = ui.frmOptIn, exp = ui.frmExp;
   const frm = {
-    frmOpen: fOn, frmCards: forms.map(x => ({ name: x.name, sum: sumOf(x.sections), isBase: !!x.base, notBase: !x.base,
+    frmCards: forms.map(x => ({ name: x.name, sum: sumOf(x.sections), isBase: !!x.base, notBase: !x.base,
       open: () => patch({ stage: "op", frmOpen: true, frmCur: x.id, frmIsNew: false, frmName: null, cltEdit: null, cltDraft: null, frmDraft: null, frmExp: null, frmOptIn: {} }) })),
     frmNew: () => patch({ stage: "op", frmOpen: true, frmCur: null, frmIsNew: true, frmName: "New form", cltEdit: null, cltDraft: null, frmDraft: [{ id: `s${Date.now()}`, title: "Section 1", fields: [] }], frmExp: null, frmOptIn: {} }),
     frmTitle: fName, frmIsBase: isBase, frmNotBase: !isBase, frmCanRm: !isBase && !ui.frmIsNew,

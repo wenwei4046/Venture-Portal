@@ -9,6 +9,7 @@ import { DIRECTOR_TEAM, teamColours } from "./tokens";
 import type { DeskCtx } from "./ctx";
 import { mediaWord } from "../../shared/chat-media";
 import { FB_BLOCKED_CATEGORY, isFbBlocked } from "../../shared/fb-blocked";
+import { kept } from "../../shared/kept";
 
 export const initials = (name: string) => name.trim().split(/\s+/).map(w => w[0] ?? "").join("").slice(0, 2).toUpperCase() || "?";
 export const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
@@ -32,7 +33,8 @@ export function teamNameOf(ctx: DeskCtx, staffId: string | null | undefined): st
   return ctx.teams.find(t => t.id === staffId || t.people.some(p => p.id === staffId))?.name ?? null;
 }
 
-export function chatRows(ctx: DeskCtx): ChatRow[] {
+/** Every chat, the last one written in first — kept until the data changes: most pages read it. */
+export const chatRows = kept((c: DeskCtx) => [c.now, c.nameOf, c.teams, c.directors], (ctx): readonly ChatRow[] => {
   const { data, now, nameOf } = ctx;
   return data.customers.map(c => {
     const u = urgencyOf(c, now), last = lastReal(c);
@@ -53,7 +55,7 @@ export function chatRows(ctx: DeskCtx): ChatRow[] {
       last: new Date(last?.at ?? c.createdAt).getTime(),
     };
   }).sort((a, b) => b.last - a.last);
-}
+});
 
 /** One visit (the prototype's VISITS row), with the customer, salesperson and showroom it names. */
 export interface VisitRow {

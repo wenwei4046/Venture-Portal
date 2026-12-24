@@ -12,7 +12,7 @@ import type { calendarVM } from "./calendar";
 
 type People = ReturnType<typeof peopleVM>;
 type Analysis = ReturnType<typeof calendarAnalysisVM>;
-type Cal = Pick<ReturnType<typeof calendarVM>, "calStats" | "calBarBy" | "calTeamBars">;
+type Cal = Pick<ReturnType<typeof calendarVM>, "calAn" | "calStats" | "calBarBy" | "calTeamBars">;
 
 export interface RailChart {
   title: string; sum: string; empty: boolean;
@@ -21,16 +21,15 @@ export interface RailChart {
   rows: { label: string; n: number; pct: string; w: number; color: string; on: boolean; pick?: () => void }[];
 }
 
-export function railVM(ctx: DeskCtx, pp: People, calAn: Analysis, cal?: Cal) {
+export function railVM(ctx: DeskCtx, pp: People, cal: Cal) {
   const { ui, patch } = ctx;
   const page = ui.tab === "people" ? "people" : null;
   const people = page === "people", open = !!page && ui.rail;
   const chart: RailChart | null = !page ? null : people
     ? { title: pp.ppChartTitle, sum: pp.ppChartSum, empty: !pp.ppPieHas, bys: pp.ppBys.map(o => ({ label: o.label, on: o.on, pick: o.pick })), pie: pp.ppPie,
       rows: pp.ppBars.map(b => ({ label: b.label, n: b.n, pct: b.pct, w: b.w, color: b.color, on: b.on, pick: b.label === "Not filled yet" ? undefined : b.pick })) }
-    : { title: calAn.title, sum: calAn.sum, empty: calAn.empty, bys: calAn.bys, pie: calAn.pie, rows: calAn.rows.map(r => ({ ...r, on: false })) };
+    : { ...cal.calAn, rows: cal.calAn.rows.map(r => ({ ...r, on: false })) };
   return {
-    railOn: !!page,
     // The Calendar's dark figures band (Leads … Not reminded, By team / By showroom) lives in the rail too, so the month
     // has the page to itself (the owner, 2026-10-15: "可以把標識處放到右邊（可收開式）").
     calRail: true,

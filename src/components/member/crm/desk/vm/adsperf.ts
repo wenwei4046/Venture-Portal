@@ -534,9 +534,7 @@ export function adsPerfVM(ctx: DeskCtx) {
       pick: cmp && ui.insCmpPick ? { value: { a: ca, b: cb }, apply: (r: { a: number; b: number }) => patch({ apCmp: true, apCmpMode: "custom", apCF: isoOf(r.a), apCT: isoOf(r.b), insCmpPick: false }),
         cancel: () => patch({ insCmpPick: false }) } : null } : null,
     // v4 notes/20: the head reads its dates as every Insight tab does ("1–10 Nov", D2a), so switching tabs changes no width.
-    ...(onIns && ui.insTab === "ads" ? { insightSub: insightDates({ a: ra, b: rb }) } : {}),
-    // Insight › Ads performance (v2 frame 01b) is this page's body under Insight's head.
-    kAdsPerf: ui.tab === "adsperf" || (ui.tab === "insight" && ui.insTab === "ads") || (ui.tab === "reports" && ui.rpCat === "ads"),
+    insightSub: onIns && ui.insTab === "ads" ? insightDates({ a: ra, b: rb }) : undefined,
     // 4a (frame 05): the head's tabs, the table's rows with their channel and Meta's headline, the total under an ink rule.
     ap4: {
       tabs: ([["Today", 4], ["This week", 5], ["This month", 0], ["Custom", "custom"]] as const).map(([label, k]) => ({ label, on: ui.apRange === k,
