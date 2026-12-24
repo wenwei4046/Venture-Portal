@@ -52,6 +52,7 @@ import { paintStatusBar, topColorOf } from "@/components/pwa/status-bar";
 import { crmChatTag } from "@/lib/push/notices";
 import { setUrgencyThresholds } from "@/lib/member/crm";
 import { useNavHistory, type NavFrame } from "./shared/nav-history";
+import { phonePlaceAfterUpdate, usePhoneUpdate } from "./shared/update-place";
 import { CHAT_LEFT, LEAD_LEFT, navFrameOf, type NavSnap } from "./shared/nav-frame";
 import { useKeepInboxScroll } from "./shared/inbox-scroll";
 import type { CrmViewSwap } from "./shared/view-swap";
@@ -86,14 +87,16 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   useSwipeToClose();
   const [problem, setProblem] = useState("");
   const [now, setNow] = useState(() => new Date());
-  const [ui, setUi] = useState<SalesUi>(initialSalesUi);
-  const [viewing, setViewing] = useState<string | null>(null);
+  // Loaded again for a new release (shared/update-place.ts): the phone opens on the tab it stood on.
+  const [stood] = useState(() => (live && !desk ? phonePlaceAfterUpdate() : null));
+  const [ui, setUi] = useState<SalesUi>(() => ({ ...initialSalesUi(), ...(stood ? { tab: stood.tab } : {}) }));
+  const [viewing, setViewing] = useState<string | null>(stood?.viewing ?? null);
   // The Principal and the Director: the Control panel, or (the Director) their own CRM.
-  const [panelUi, setPanelUi] = useState<PanelUi>(initialPanelUi);
+  const [panelUi, setPanelUi] = useState<PanelUi>(() => ({ ...initialPanelUi(), ...(stood ? { tab: stood.ptab } : {}) }));
   // Team (the Control panel) or Mine (one's own CRM): null until chosen — the Director opens on Team, a leader on Mine.
-  const [hodMode, setHodMode] = useState<"panel" | "crm" | null>(null);
+  const [hodMode, setHodMode] = useState<"panel" | "crm" | null>(stood?.hodMode ?? null);
   // View as somebody who leads: their Team side (the Control panel as they see it), or null for their CRM.
-  const [teamAs, setTeamAs] = useState<string | null>(null);
+  const [teamAs, setTeamAs] = useState<string | null>(stood?.teamAs ?? null);
   const [slotCounts, setSlotCounts] = useState<Record<string, number>>({});
   // One's recent emoji in this visit, one list for Mine's chat and the Team side's (neither saves over the other's picks).
   const [recentList, setRecentList] = useState<string[] | null>(null);
@@ -309,6 +312,18 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     setUi(u => ({ ...u, ...snap.sales, ...(u.chat !== snap.sales.chat ? CHAT_LEFT : {}) }));
     setPanelUi(u => ({ ...u, ...snap.panel, ...(u.lead !== snap.panel.lead ? LEAD_LEFT : {}) }));
   }, "crmNav", beforeBack);
+  usePhoneUpdate(live ? navFrame : null, ui, panelUi);
+  // …and the chat that was open over that tab, once the customers are read: a step of its own, so Back leads to the list.
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (!stood || reopened.current || !data) return;
+    const id = stood.chat ?? stood.lead;
+    if (id && !data.customers.some(c => c.id === id) && !readFresh.current) return; // the kept copy may lack it
+    reopened.current = true;
+    if (!id || !data.customers.some(c => c.id === id)) return;
+    if (stood.chat) { setUi(u => ({ ...u, chat: id })); if (!stood.viewing) act.openChat(id); }
+    else setPanelUi(u => ({ ...u, lead: id }));
+  }, [stood, data, act]);
 
   const shell = (body: React.ReactNode, extra = "") => (
     // data-revenue-app: the portal's display serif stays off the CRM's headings (globals.css).

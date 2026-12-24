@@ -24,7 +24,8 @@ import { deskVM } from "./vm/app";
 import { titleData, titleName, titleTeams } from "./vm/names";
 import { initialDeskUi, type DeskActions, type DeskApp as DeskAppFrame, type DeskUi, type DeskViewAs } from "./vm/ctx";
 import { historyRows } from "./vm/history";
-import { useDeskPlace, withSavedPlace, withSavedPrefs, useDeskPrefs } from "./nav";
+import { placeOf, useDeskPlace, withSavedPlace, withSavedPrefs, useDeskPrefs } from "./nav";
+import { useDeskUpdate } from "../shared/update-place";
 import { ViewAsList, type ViewAsPerson } from "./ViewAsList";
 import { useFollowNewest } from "../shared/stick";
 import { useReadWhenSeen } from "../shared/seen";
@@ -71,6 +72,8 @@ export default function DeskScreens(p: DeskScreensProps) {
   // A refresh opens where this tab was; Back steps through the clicks (./nav.ts, user 2026-10-13).
   const [ui, setUi] = useState<DeskUi>(() => withSavedPrefs(withSavedPlace(initialDeskUi())));
   useDeskPlace(ui, setUi);
+  // A new release is loaded as one moves about; the refresh opens on this same place.
+  useDeskUpdate(JSON.stringify(placeOf(ui)), ui);
   // Columns, chart tiles and cards set up once stay for the next visit (./nav.ts, the owner 2026-10-29).
   useDeskPrefs(ui);
   // A chat opens on its newest message and follows the next ones, as on the phone (the owner, 2026-10-14: "電腦版打開聊天時
