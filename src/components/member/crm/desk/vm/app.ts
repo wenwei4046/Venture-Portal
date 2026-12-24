@@ -64,12 +64,12 @@ function learn(ctx: DeskCtx) {
   names.forEach((v, k) => NAMES.set(k, v));
 }
 
-/** What the screen draws, the open page worked out and no other. `opened` hears which pages were (app.pages.test.tsx). */
+/** What the screen draws, the open page worked out and no other. `opened` hears which pages were (DeskScreens.pages.test.tsx). */
 export function deskVM(ctx: DeskCtx, opened?: (page: string, readFor: string) => void) {
   if (!NAMES.size) learn(ctx);
   return made(ctx, whenRead(NAMES, opened));
 }
-/** The same, every page worked out at once — what the one above must always show (app.pages.test.tsx). */
+/** The same, every page worked out at once — what the one above must always show (DeskScreens.pages.test.tsx). */
 export const deskVMAtOnce = (ctx: DeskCtx) => made(ctx, atOnce);
 
 function made(ctx: DeskCtx, page: PageOf) {
@@ -107,14 +107,11 @@ function made(ctx: DeskCtx, page: PageOf) {
   const out = lay(
     fr, ins, clist, team, info,
     page("inbox", () => inboxVM(ctx)), page("assignTo", () => assignVM(ctx)), page("alerts", () => alertsVM(ctx)),
-    cal, as,
-    v2,
+    cal, as, v2,
     page("showrooms", () => showroomsVM(ctx, op)), sets, page("notifications", () => notificationsVM(ctx)),
     pp, page("rail", () => railVM(ctx, pp, cal)),
     page("forms", () => formPageVM(ctx)), page("audit", () => auditVM(ctx)), page("channels", () => channelsVM(ctx)),
     ads, page("reports", () => reportsVM(ctx)),
-    // Workspace (2026-10-27): one's own Weekly / Monthly reports (DeskWorkspace.tsx, vm/workspace-report.ts).
-    // Closed deals (2026-11-20): the phone Profile's page, under REPORTS (DeskDeals.tsx, vm/deals.ts).
     // Calendar and Assignment › People (docs/design_handoff_crm): one leave record, one Pause, one Lock (shared/leave-cal*).
     page("leaveCal", () => ({ leaveCal: leaveCalData({ data, me: ctx.me, now: ctx.now, act: ctx.act, teams: ctx.teams, directors: ctx.directors,
       // Book appt (the owner, 2026-11-19): a customer picked opens their Appointment sheet beside the calendar.
@@ -126,13 +123,14 @@ function made(ctx: DeskCtx, page: PageOf) {
       period: ui.tab === "insight" ? activityPeriod(ui, ctx.now) : undefined,
       roleOf: (id: string) => { const p = data.people.find(x => x.id === id); return p ? jobTitle(p) : ""; },
       openChat: (id: string) => patch({ tab: "inbox", pane: "docked", kind: "chat", chat: id, ibListW: null, ibInfoW: null, ibCpW: null, ibCp: null }) } })),
+    // Workspace (2026-10-27): one's own Weekly / Monthly reports (DeskWorkspace.tsx, vm/workspace-report.ts).
     page("workspace", () => ({ workspace: { customers: data.customers, visits: data.visits, adNames: data.adNames ?? {}, nameOf: ctx.nameOf, now: ctx.now, live: ctx.live,
       teams: ctx.teams.map(t => ({ id: t.id, name: t.name, people: t.people.map(p => p.id) })), view: data.view } })),
     page("chatProgress", () => chatProgressVM(ctx, op)), page("chatLog", () => chatLogVM(ctx)), page("chatMenu", () => chatMenuVM(ctx, chat)),
     page("panes", () => ({ book: bookVM(ctx, cur), note: noteVM(ctx, cur), cform: customerFormVM(ctx, data.customers.find(c => c.id === (ui.infoId ?? ui.chat ?? ""))) })), page("history", () => ({ history: historyVM(ctx) })),
     openVM(ctx, op),
     {
-    // Closed deals and Overview: null unless they are the page on screen.
+    // Closed deals (2026-11-20): the phone Profile's page, under REPORTS (DeskDeals.tsx, vm/deals.ts) — null while it is not open.
     deals: deskDealsVM(ctx),
     kWorkspace: false, // My reports left Reports (2026-11-09); a stored "workspace" tab shows Reports
     // Insight › Overview (2026-11-17): ads + team on one page, Insight's first tab (DeskOverview.tsx, vm/overview.ts).

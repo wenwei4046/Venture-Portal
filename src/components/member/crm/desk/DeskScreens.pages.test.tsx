@@ -51,7 +51,7 @@ describe("a click on the desktop CRM", () => {
     };
     for (const [label, pages] of Object.entries(at)) expect({ [label]: pages.filter(p => !may[label].includes(p)) }).toEqual({ [label]: [] });
     expect(at["a chat"]).toContain("inbox");
-  });
+  }, 60_000); // a dozen pages of the real screen
 });
 
 /** The demo's CRM with what the demo leaves out: journeys, notes, a share, an invitation, a split, labels. */

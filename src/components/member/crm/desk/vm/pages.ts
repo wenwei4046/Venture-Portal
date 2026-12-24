@@ -28,7 +28,7 @@ type Sometimes<T> = { [K in keyof T]-?: Record<never, never> extends Pick<T, K> 
  */
 export type PageOf = <T extends Layer>(name: string, make: () => T, ...missed: [Sometimes<T>] extends [never] ? [] : [aNameGivenOnlySometimes: Sometimes<T>]) => T;
 
-/** Every page worked out at once: what the screen must show, whichever way it is worked out (app.pages.test.tsx). */
+/** Every page worked out at once: what the screen must show, whichever way it is worked out (DeskScreens.pages.test.tsx). */
 export const atOnce = ((_name: string, make: () => Layer) => make()) as PageOf;
 
 /** The names each page gives, learnt by working every one of them out once (app.ts: on a CRM without customers, a few ms). */
