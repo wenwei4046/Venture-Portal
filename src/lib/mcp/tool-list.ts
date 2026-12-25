@@ -1,0 +1,77 @@
+import type { User, UserRole } from '@/types'
+import type { Catalogue } from './catalogue'
+import { READ_ON } from './page-data'
+import { readerOf, type Access } from './reader'
+import { pageLabel } from './scope'
+import { opensFor, type PortalTool } from './tool'
+
+/** Every tool as AI Connector lists it (2026-12-25): what it answers, on which pages, and whose AI has it. Pure. */
+
+export interface ToolRow {
+  name: string
+  title: string
+  /** The view it is listed under; the five general ones are Everyone's. */
+  area: string
+  about: string
+  pages: string[]
+  asks: Array<{ name: string; about: string; needed: boolean }>
+  /** The people let in whose AI has it, by id. */
+  who: string[]
+  /** How often each person asked it since the usage was read from. */
+  asked: Array<{ person: string; times: number }>
+}
+
+/** A report or a table with no tool of its own: `run_report` / `read_table` reach it. */
+export interface DataRow {
+  kind: 'report' | 'table'
+  name: string
+  about: string | null
+  pages: string[]
+  asked: number
+}
+
+/** One row of `ai_connector_persons()`: somebody let in, as the database answers them. */
+export interface LetIn extends Omit<Access, 'mine'> { id: string; kind: UserRole }
+/** One row of `ai_connector_usage()`. */
+export interface Usage { user_id: string; tool: string; subject: string | null; asked: number; last: string }
+
+type General = Readonly<{ name: string; title: string; description: string; inputSchema: { properties: object; required?: readonly string[] } }>
+
+const pageNames = (tabs: readonly string[]) => [...new Set(tabs.map(pageLabel))]
+
+export function toolRows(toolkit: readonly PortalTool[], general: readonly General[], people: readonly LetIn[], usage: readonly Usage[]): ToolRow[] {
+  const readers = people.map(p => {
+    const row: Omit<User, 'permissions'> = { id: p.id, email: '', name: '', role: p.kind, is_active: true, created_at: '', updated_at: '' }
+    const { scope, user } = readerOf(row, { ...p, mine: p })
+    return { id: p.id, pages: scope.pages, user }
+  })
+  const asked = (name: string) => usage.filter(u => u.tool === name).reduce<ToolRow['asked']>((all, u) => {
+    const had = all.find(a => a.person === u.user_id)
+    if (had) had.times += u.asked
+    else all.push({ person: u.user_id, times: u.asked })
+    return all
+  }, []).sort((a, b) => b.times - a.times)
+  const asksOf = (properties: object, required: readonly string[]) =>
+    Object.entries(properties).map(([name, p]) => ({ name, about: String((p as { description?: string }).description ?? ''), needed: required.includes(name) }))
+  return [
+    ...general.map(t => ({
+      name: t.name, title: t.title, area: 'Everyone', about: t.description, pages: [],
+      asks: asksOf(t.inputSchema.properties, t.inputSchema.required ?? []), who: people.map(p => p.id), asked: asked(t.name),
+    })),
+    ...toolkit.map(t => ({
+      name: t.name, title: t.title, area: t.area as string, about: t.about, pages: pageNames(t.tabs),
+      asks: Object.entries(t.input).map(([name, f]) => ({ name, about: String(f.schema.description ?? ''), needed: f.required })),
+      who: readers.filter(r => opensFor(t, r)).map(r => r.id), asked: asked(t.name),
+    })),
+  ]
+}
+
+/** The reports and tables the general tools reach, each with the pages that read it. */
+export function dataRows(catalogue: Catalogue, usage: readonly Usage[]): DataRow[] {
+  const row = (kind: DataRow['kind'], general: string) => ({ name, about }: { name: string; about: string | null }): DataRow => ({
+    kind, name, about: about?.startsWith('Read on ') ? null : about, pages: [...(READ_ON.get(name) ?? [])],
+    asked: usage.filter(u => u.tool === general && u.subject === name).reduce((n, u) => n + u.asked, 0),
+  })
+  const reports = [...new Map(catalogue.functions.map(f => [f.name, f])).values()]
+  return [...reports.map(row('report', 'run_report')), ...catalogue.tables.map(row('table', 'read_table'))]
+}

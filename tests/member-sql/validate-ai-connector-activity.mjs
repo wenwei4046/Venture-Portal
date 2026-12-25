@@ -46,7 +46,8 @@ await db.exec(`
   create function current_permissions() returns text[] language plpgsql stable security definer as $$ begin return (select keys from public.users where id = auth.uid()); end $$;
   create function current_actions() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
   create function current_tabs() returns jsonb language sql stable as $$ select null::jsonb $$;
-  create function my_sub_department_reach() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+  create function current_sensitive_fields() returns text[] language plpgsql stable security definer as $$ begin return (select case role when 'hr' then array['bank', 'nric'] else '{}'::text[] end from public.users where id = auth.uid()); end $$;
+  create function my_sub_department_reach() returns jsonb language plpgsql stable security definer as $$ begin return (select jsonb_build_object('crm', jsonb_build_array(id)) from public.users where id = auth.uid()); end $$;
   insert into users values
     ('${BOSS}', 'Boss', 'b@x', 'principal', true, null, '{view_switch,settings}', '{settings.view,settings.manage}'),
     ('${HR}', 'Hana', 'h@x', 'hr', true, null, '{hr_costing}', '{hr_costing.view}'),
@@ -101,6 +102,7 @@ for (const who of [HR, SELLER]) {
   await as(who)
   check(await code('select ai_connector_activity()'), '42501', 'not open to them')
   check(await code('select ai_connector_usage(now())'), '42501', 'nor how often')
+  check(await code('select ai_connector_persons()'), '42501', 'nor what anybody opens')
 }
 await as(BOSS)
 const act = async (args = '') => one(`select ai_connector_activity(${args})`)
@@ -108,9 +110,10 @@ const all = await act()
 check([all.more, all.rows.map(r => [r.tool, r.subject, r.outcome])],
   [false, [['read_table', 'loans', 'refused'], ['find_data', 'cash flow', 'empty'], ['payroll_month', null, 'ok'], ['whoami', null, null]]],
   'the AIs’ questions and no page view, newest first')
-check(all.rows[0], { ...all.rows[0], user_id: HR, args: '{"table":"loans"}', note: 'There is no table loans.', ms: 12, rows: null }, 'with the words the AI was told')
+check(all.rows[0], { ...all.rows[0], user_id: HR, person: 'Hana', args: '{"table":"loans"}', note: 'There is no table loans.', ms: 12, rows: null }, 'with the words the AI was told')
 check((await act(`p_outcome => 'unanswered'`)).rows.map(r => r.tool), ['read_table', 'find_data'], 'those that got no answer')
 check((await act(`p_search => 'CASH'`)).rows.map(r => r.tool), ['find_data'], 'by a word')
+check((await act(`p_search => 'Payroll month'`)).rows.map(r => r.tool), ['payroll_month'], 'a tool by its title')
 check((await act(`p_user => '${SELLER}'`)).rows, [], 'one person’s')
 check((await act(`p_from => (now() at time zone 'Asia/Kuala_Lumpur')::date`)).rows.length, 3, "today, by the office's day")
 check((await act(`p_to => ((now() at time zone 'Asia/Kuala_Lumpur')::date - 1)`)).rows.map(r => r.tool), ['whoami'], 'until yesterday')
@@ -126,13 +129,18 @@ check([page1.more, page1.rows.length, page2.more, page2.rows.length, new Set([..
 check((await one(`select ai_connector_usage(now() - interval '1 day')`)).map(r => [r.user_id, r.tool, r.subject, r.asked]).sort(),
   [[HR, 'find_data', null, 1], [HR, 'payroll_month', null, 1], [HR, 'read_table', 'loans', 1]], 'how often each was asked')
 
+// Who is let in, each answered as THEM: what a tool's own gate asks is here too.
+check((await one('select ai_connector_persons()')).map(p => [p.id, p.kind, p.permissions, p.sensitive, p.reach]),
+  [[BOSS, 'principal', ['view_switch', 'settings'], [], { crm: [BOSS] }], [HR, 'hr', ['hr_costing'], ['bank', 'nric'], { crm: [HR] }]], 'the two let in, and nobody else')
+check(await one('select auth.uid()'), BOSS, 'and the reader is still themselves')
+
 const hana = (await one('select ai_connector_people()')).find(p => p.id === HR)
 check(hana.apps.map(a => [a.name, a.since.slice(0, 10), a.last_asked !== null]), [['Claude', '2026-12-24', true]], 'the app signed in, not a consent whose app never came')
 check([hana.asked_today, hana.asked_week, hana.asked_total >= 8, hana.unanswered_week], [3, 3, true, 2], "today's, the week's, and the ones without an answer")
 await db.query('select ai_connector_disconnect($1)', [HR])
 check((await one('select ai_connector_people()')).find(p => p.id === HR).apps, [], 'signed out: no app')
 await db.exec('reset role; set role anon')
-for (const text of [`select ai_connector_asked('whoami', '', '{}')`, `select ai_connector_answered('${first}', 'ok')`, 'select ai_connector_activity()', 'select ai_connector_people()', 'select ai_connector_usage(now())'])
+for (const text of [`select ai_connector_asked('whoami', '', '{}')`, `select ai_connector_answered('${first}', 'ok')`, 'select ai_connector_activity()', 'select ai_connector_people()', 'select ai_connector_persons()', 'select ai_connector_usage(now())'])
   check(await code(text), '42501', 'a stranger, nothing')
 
 console.log(`AI connector activity: ${checks} checks passed`)

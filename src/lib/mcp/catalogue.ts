@@ -25,12 +25,19 @@ export interface Catalogue {
  */
 const KEPT_BACK = /^(view_as_|guest_link|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
 
-/** The catalogue as the agent sees it: what is kept back is not there at all. */
-export function offered(raw: Catalogue): Catalogue {
+/**
+ * The catalogue as the agent sees it: what is kept back is not there at all. `reports`: the functions the pages ask, the
+ * only ones offered; `readOn`: the pages that read a name, said where the database describes nothing.
+ */
+export function offered(raw: Catalogue, reports: ReadonlySet<string>, readOn: ReadonlyMap<string, readonly string[]>): Catalogue {
+  const said = <T extends { name: string; about: string | null }>(x: T): T => {
+    const pages = readOn.get(x.name)
+    return x.about || !pages?.length ? x : { ...x, about: `Read on ${pages.join(', ')}.` }
+  }
   return {
-    tables: raw.tables.filter(t => !KEPT_BACK.test(t.name) && t.columns?.length),
+    tables: raw.tables.filter(t => !KEPT_BACK.test(t.name) && t.columns?.length).map(said),
     // A function with an unnamed argument cannot be called by name.
-    functions: raw.functions.filter(f => !KEPT_BACK.test(f.name) && f.args.every(a => a.name)),
+    functions: raw.functions.filter(f => !KEPT_BACK.test(f.name) && reports.has(f.name) && f.args.every(a => a.name)).map(said),
     enums: raw.enums,
   }
 }

@@ -10,6 +10,9 @@
 --                                                        all-time's and the unanswered                 (Settings · View)
 --   ai_connector_activity(…)                             the questions, newest first                   (Settings · View)
 --   ai_connector_usage(from)                             how often each person asked each tool         (Settings · View)
+--   ai_connector_person(user)                            + the sensitive fields and the sub-departments they reach,
+--                                                        which some pages' own gates ask               (Settings · View)
+--   ai_connector_persons()                               the same of everybody let in, at once: who has which tool
 
 CREATE INDEX IF NOT EXISTS access_log_ai_connector_newest ON public.access_log (created_at DESC, id DESC) WHERE resource_type = 'ai_connector';
 
@@ -134,7 +137,10 @@ BEGIN
               OR (p_outcome = 'unanswered' AND g.metadata ->> 'outcome' IN ('empty', 'refused', 'failed')))
          AND (p_from IS NULL OR g.created_at >= p_from::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
          AND (p_to IS NULL OR g.created_at < (p_to + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur')
-         AND (v_search IS NULL OR strpos(lower(concat_ws(' ', g.action, g.resource_id, g.metadata ->> 'args', g.metadata ->> 'note')), lower(v_search)) > 0)
+         -- "Cash flow" is cash_flow too: a tool is asked for by its title.
+         AND (v_search IS NULL OR EXISTS (
+               SELECT 1 FROM unnest(ARRAY[lower(v_search), replace(lower(v_search), ' ', '_')]) w
+                WHERE strpos(lower(concat_ws(' ', g.action, g.resource_id, g.metadata ->> 'args', g.metadata ->> 'note')), w) > 0))
          AND (p_before IS NULL OR (g.created_at, g.id) < (p_before, coalesce(p_before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
        ORDER BY g.created_at DESC, g.id DESC
        LIMIT v_limit + 1),
@@ -143,7 +149,10 @@ BEGIN
       'more', (SELECT count(*) FROM hits) > v_limit,
       'rows', coalesce((
         SELECT jsonb_agg(jsonb_build_object(
-                 'id', k.id, 'at', k.created_at, 'user_id', k.user_id, 'tool', k.action, 'subject', nullif(k.resource_id, ''),
+                 'id', k.id, 'at', k.created_at, 'user_id', k.user_id,
+                 -- Named here: somebody who has left is not among ai_connector_people().
+                 'person', (SELECT coalesce(s.employee_name, u.name) FROM public.users u LEFT JOIN public.hr_staff_costs s ON s.user_id = u.id WHERE u.id = k.user_id LIMIT 1),
+                 'tool', k.action, 'subject', nullif(k.resource_id, ''),
                  'args', k.metadata ->> 'args', 'outcome', k.metadata ->> 'outcome', 'rows', (k.metadata ->> 'rows')::integer,
                  'ms', (k.metadata ->> 'ms')::integer, 'note', k.metadata ->> 'note')
                ORDER BY k.created_at DESC, k.id DESC)
@@ -174,9 +183,70 @@ BEGIN
 END
 $fn$;
 
+-- Production's body (20261224200000) with two answers more: some pages' gates ask them, and a tool opens as its page does.
+CREATE OR REPLACE FUNCTION public.ai_connector_person(p_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_sub    text := current_setting('request.jwt.claim.sub', true);
+  v_claims text := current_setting('request.jwt.claims', true);
+  v_out    jsonb;
+BEGIN
+  IF public.has_any_action(ARRAY['settings.view']) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Not open to your account' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = p_user AND u.is_active) THEN
+    RAISE EXCEPTION 'That account is gone or switched off' USING ERRCODE = 'P0002';
+  END IF;
+  BEGIN
+    PERFORM set_config('request.jwt.claim.sub', p_user::text, true);
+    PERFORM set_config('request.jwt.claims', jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+    v_out := public.ai_connector_mine() || jsonb_build_object(
+      'permissions', to_jsonb(public.current_permissions()),
+      'actions', public.current_actions(),
+      'tabs', public.current_tabs(),
+      'sensitive', to_jsonb(public.current_sensitive_fields()),
+      'reach', public.my_sub_department_reach());
+    PERFORM set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    PERFORM set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    PERFORM set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+    RAISE;
+  END;
+  RETURN v_out;
+END
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.ai_connector_persons()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+DECLARE
+  v_user public.users%ROWTYPE;
+  v_out  jsonb := '[]'::jsonb;
+BEGIN
+  IF public.has_any_action(ARRAY['settings.view']) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Not open to your account' USING ERRCODE = '42501';
+  END IF;
+  FOR v_user IN
+    SELECT u.* FROM public.users u LEFT JOIN public.ai_connector_access a ON a.user_id = u.id
+     WHERE u.is_active AND coalesce(a.allowed, public.ai_connector_default(u.id)) ORDER BY u.id
+  LOOP
+    v_out := v_out || jsonb_build_array(public.ai_connector_person(v_user.id) || jsonb_build_object('id', v_user.id, 'kind', v_user.role));
+  END LOOP;
+  RETURN v_out;
+END
+$fn$;
+
 REVOKE ALL ON FUNCTION public.ai_connector_asked(text, text, text), public.ai_connector_answered(uuid, text, integer, integer, text),
-  public.ai_connector_people(), public.ai_connector_usage(timestamptz),
+  public.ai_connector_people(), public.ai_connector_person(uuid), public.ai_connector_persons(), public.ai_connector_usage(timestamptz),
   public.ai_connector_activity(uuid, text, text, text, date, date, timestamptz, uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.ai_connector_asked(text, text, text), public.ai_connector_answered(uuid, text, integer, integer, text),
-  public.ai_connector_people(), public.ai_connector_usage(timestamptz),
+  public.ai_connector_people(), public.ai_connector_person(uuid), public.ai_connector_persons(), public.ai_connector_usage(timestamptz),
   public.ai_connector_activity(uuid, text, text, text, date, date, timestamptz, uuid, integer) TO authenticated;

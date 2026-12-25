@@ -4,6 +4,7 @@ import type { AgentCaller } from './caller'
 import { describeData, encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { hidePrivate, isHiddenField } from './hide'
 import { definitionOf, openTool, openTools, runNamed } from './named'
+import { READ_ON, REPORTS } from './page-data'
 import { pageLabel, rowsKeptBack, within } from './scope'
 import { AREAS, ToolProblem, type PortalTool } from './tool'
 
@@ -151,7 +152,7 @@ async function catalogueFor(caller: AgentCaller): Promise<Catalogue> {
   if (kept && Date.now() - kept.at < KEEP_MS) return within(kept.catalogue, caller.scope)
   const { data, error } = await caller.db.rpc('ai_connector_catalogue', undefined, { get: true })
   if (error || !data) throw new ToolProblem(`The portal's list of data could not be read: ${error?.message ?? 'no answer'}`)
-  kept = { at: Date.now(), catalogue: offered(data as Catalogue) }
+  kept = { at: Date.now(), catalogue: offered(data as Catalogue, REPORTS, READ_ON) }
   return within(kept.catalogue, caller.scope)
 }
 

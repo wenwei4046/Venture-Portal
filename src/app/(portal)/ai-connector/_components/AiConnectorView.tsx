@@ -1,54 +1,59 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
-import { Chip, GridEmpty, GridHead, GridRow, GridTable, btn, hv, type ChipTone } from '@/components/hrv/kit'
+import { useState, useTransition } from 'react'
+import { btn } from '@/components/hrv/kit'
+import { Tabs, useTabParam } from '@/components/hrv/tabs'
 import { flash } from '@/components/hrv/toast'
 import { StatCard, StatCards } from '@/components/sheet/StatCard'
-import { officeDay } from '@/lib/office-time'
-import { inOrder, stateOf, type ConnectorPerson, type ConnectorState } from '@/lib/mcp/people'
-import { setConnectorAllowed } from '../actions'
-import PagesWindow from './PagesWindow'
+import { EVERYTHING, type ActivityFilter, type ActivityPage, type AskedLine } from '@/lib/mcp/activity'
+import type { WithoutTool } from '@/lib/mcp/coverage'
+import { stateOf, type ConnectorPerson } from '@/lib/mcp/people'
+import type { ToolRow } from '@/lib/mcp/tool-list'
+import { loadConnectorActivity } from '../actions'
+import ActivityTab from './ActivityTab'
+import PeopleTab from './PeopleTab'
+import ToolsTab from './ToolsTab'
 import s from './ai-connector.module.css'
 
-const STATE: Record<ConnectorState, { label: string; tone: ChipTone }> = {
-  connected: { label: 'Connected', tone: 'ledger' },
-  allowed: { label: 'Allowed', tone: 'info' },
-  blocked: { label: 'Blocked', tone: 'danger' },
-  none: { label: 'Not allowed', tone: 'plain' },
-}
-const FILTERS = [['all', 'All'], ['connected', 'Connected'], ['allowed', 'Allowed'], ['blocked', 'Blocked'], ['none', 'Not allowed']] as const
-const COLS = 'minmax(200px, 1.6fr) 120px minmax(140px, 1fr) 130px 110px 170px'
-const when = (at: string) => officeDay(at).format('D MMM YYYY')
+const TABS = ['people', 'activity', 'tools'] as const
 
-/** Everybody's AI: who is linked, when it last asked, which pages it reads — and Block (2026-12-24). */
-export default function AiConnectorView({ people, address, canEdit }: { people: ConnectorPerson[]; address: string; canEdit: boolean }) {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
-  const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [, start] = useTransition()
+/** Everybody's AI: who is linked, what each asked, and every tool it could ask (2026-12-25). */
+export default function AiConnectorView({ people, activity, tools, without, address, canEdit }: {
+  people: ConnectorPerson[]
+  activity: ActivityPage
+  tools: ToolRow[]
+  without: WithoutTool[]
+  address: string
+  canEdit: boolean
+}) {
+  const [tab, go] = useTabParam(TABS, 'people')
+  const [filter, setFilter] = useState<ActivityFilter>(EVERYTHING)
+  const [page, setPage] = useState(activity)
+  const [toolsOf, setToolsOf] = useState<string | null>(null)
+  const [loading, start] = useTransition()
 
-  const count = (state: ConnectorState) => people.filter(p => stateOf(p) === state).length
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return inOrder(people).filter(p =>
-      (filter === 'all' || stateOf(p) === filter) &&
-      (!q || [p.name, p.email, p.title, p.department].some(v => v?.toLowerCase().includes(q))))
-  }, [people, filter, query])
-  const person = people.find(p => p.id === open)
+  const sum = (of: (p: ConnectorPerson) => number) => people.reduce((n, p) => n + of(p), 0)
+  const connected = people.filter(p => stateOf(p) === 'connected').length
+  const unanswered = sum(p => p.unanswered_week)
 
-  function decide(p: ConnectorPerson) {
-    setBusy(p.id)
+  /** The questions a filter finds — or, `after` a line, the older ones under it. */
+  function load(next: ActivityFilter, after: AskedLine | null = null) {
+    setFilter(next)
     start(async () => {
       try {
-        const r = await setConnectorAllowed(p.id, !p.allowed)
-        flash(r.ok ? `${p.name} · ${p.allowed ? 'blocked' : 'allowed'}` : r.reason)
+        const r = await loadConnectorActivity(next, after && { at: after.at, id: after.id })
+        if (!r.ok) return flash(r.reason)
+        setPage(had => ({ more: r.more, lines: after ? [...had.lines, ...r.lines] : r.lines }))
       } catch {
-        flash('That did not go through. Try again.')
-      } finally {
-        setBusy(null)
+        flash('The questions could not be read. Try again.')
       }
     })
+  }
+
+  function open(next: (typeof TABS)[number]) {
+    go(next)
+    // The page itself may be minutes old by now.
+    if (next === 'activity' && tab !== 'activity') load(filter)
   }
 
   async function copy() {
@@ -63,10 +68,10 @@ export default function AiConnectorView({ people, address, canEdit }: { people: 
   return (
     <>
       <StatCards label="AI Connector">
-        <StatCard label="Connected" value={count('connected')} icon="check" tone="primary" />
-        <StatCard label="Allowed, not connected" value={count('allowed')} icon="people" />
-        <StatCard label="Blocked" value={count('blocked')} icon="alert" />
-        <StatCard label="Questions, 7 days" value={people.reduce((n, p) => n + p.asked_week, 0)} icon="chart" />
+        <StatCard label="Connected" value={connected} note={`of ${people.filter(p => p.allowed).length} allowed`} icon="check" tone="primary" />
+        <StatCard label="Questions today" value={sum(p => p.asked_today)} icon="chart" />
+        <StatCard label="Questions, 7 days" value={sum(p => p.asked_week)} icon="chart" />
+        <StatCard label="Without an answer, 7 days" value={unanswered} icon="alert" tone={unanswered ? 'alert' : 'default'} />
       </StatCards>
 
       <div className={s.link}>
@@ -75,52 +80,21 @@ export default function AiConnectorView({ people, address, canEdit }: { people: 
         <button type="button" className={btn('outline')} onClick={copy}>Copy</button>
       </div>
 
-      <div className={s.bar}>
-        <div className={s.filters} role="group" aria-label="Show">
-          {FILTERS.map(([key, label]) => (
-            <button key={key} type="button" aria-pressed={filter === key} className={s.filter} onClick={() => setFilter(key)}>{label}</button>
-          ))}
-        </div>
-        <input className={`${hv.input} ${s.search}`} type="search" aria-label="Find a person" placeholder="Find a person" value={query} onChange={e => setQuery(e.target.value)} />
-      </div>
-
-      <div className={s.people}>
-      <GridTable label="People and their AI" style={{ minWidth: 900 }}>
-        <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Pages', '']} />
-        {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
-          const state = STATE[stateOf(p)]
-          return (
-            <GridRow key={p.id} cols={COLS} zebra={i % 2 === 1}>
-              <span className={s.person}>
-                <span className={s.name}>{p.name}</span>
-                <span className={s.sub}>{[p.title, p.department].filter(Boolean).join(' · ') || p.email}</span>
-              </span>
-              <span><Chip tone={state.tone}>{state.label}</Chip></span>
-              <span className={s.person}>
-                {p.apps.length ? (
-                  <>
-                    <span>{[...new Set(p.apps.map(a => a.name))].join(', ')}</span>
-                    <span className={s.sub}>since {when(p.apps[0].since)}</span>
-                  </>
-                ) : '—'}
-              </span>
-              <span className={s.figure}>{p.last_asked ? when(p.last_asked) : '—'}</span>
-              <span>{p.off.length ? `${p.off.length} off` : p.allowed ? 'As their own' : '—'}</span>
-              <span className={s.actions}>
-                <button type="button" className={btn('outline')} aria-label={`Pages · ${p.name}`} onClick={() => setOpen(p.id)}>Pages</button>
-                {canEdit ? (
-                  <button type="button" className={btn(p.allowed ? 'danger' : 'outline')} aria-label={`${p.allowed ? 'Block' : 'Allow'} · ${p.name}`} disabled={busy !== null} onClick={() => decide(p)}>
-                    {busy === p.id ? '…' : p.allowed ? 'Block' : 'Allow'}
-                  </button>
-                ) : null}
-              </span>
-            </GridRow>
-          )
-        })}
-      </GridTable>
-      </div>
-
-      {person ? <PagesWindow key={person.id} person={person} canEdit={canEdit} onClose={() => setOpen(null)} /> : null}
+      <Tabs
+        label="AI Connector"
+        active={tab}
+        onSelect={key => open(key as (typeof TABS)[number])}
+        items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.length }]}
+      />
+      {tab === 'people' ? (
+        <PeopleTab
+          people={people} tools={tools} canEdit={canEdit}
+          onActivity={id => { go('activity'); load({ ...EVERYTHING, person: id }) }}
+          onTools={id => { setToolsOf(id); go('tools') }}
+        />
+      ) : null}
+      {tab === 'activity' ? <ActivityTab people={people} page={page} filter={filter} loading={loading} onLoad={load} /> : null}
+      {tab === 'tools' ? <ToolsTab people={people} tools={tools} without={without} person={toolsOf} onPerson={setToolsOf} /> : null}
     </>
   )
 }

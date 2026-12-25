@@ -1,12 +1,9 @@
 import 'server-only'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { actionsFromJson } from '@/lib/permission-actions'
-import { isSensitiveField } from '@/lib/permission-matrix'
-import { closedBoxes, storedTabsFrom } from '@/lib/page-tabs'
-import { reachFromJson } from '@/lib/sub-department-reach'
 import type { User } from '@/types'
 import { arrayLiteral } from './catalogue'
-import { heldBoxes, mineFrom, scopeOf, type Scope } from './scope'
+import { readerOf } from './reader'
+import { mineFrom, type Scope } from './scope'
 
 /**
  * Whose agent is asking, and the only way it reaches the database (2026-12-24).
@@ -122,27 +119,13 @@ export async function callerOf(session: SupabaseClient, { uid, clientId, origin 
     db.rpc('my_sub_department_reach'),
     db.rpc('ai_connector_mine'),
   ])
-  const permissions = Array.isArray(keys) ? (keys as string[]) : []
   const mine = mineFrom(decided)
   if (!row?.is_active || !mine.allowed) return 'refused'
   if (!mine.connected) return null
 
-  const holder = { permissions, actions, tabs }
-  const scope = scopeOf(mine, holder)
-  const boxes = heldBoxes(holder)
-  const user: User = {
-    ...(row as Omit<User, 'permissions'>),
-    permissions,
-    actions: actionsFromJson(actions),
-    sensitive: (Array.isArray(fields) ? fields : []).filter(isSensitiveField),
-    reach: reachFromJson(reach),
-    // A page taken off its AI is a page the readers find shut.
-    tabs: scope.pages ? boxes.filter(box => scope.pages!.includes(box.slice(0, box.lastIndexOf('.')))) : boxes,
-    closed: closedBoxes(storedTabsFrom(tabs)),
-    canSwitchView: permissions.includes('view_switch'),
-  }
+  const { scope, user } = readerOf(row as Omit<User, 'permissions'>, { mine: decided, permissions: keys, actions, tabs, sensitive: fields, reach })
   return {
-    id: user.id, name: user.name, kind: user.role, permissions, user, clientId, scope, origin, db,
+    id: user.id, name: user.name, kind: user.role, permissions: user.permissions, user, clientId, scope, origin, db,
     asked: async (tool, subject, args) => {
       const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_args: args.slice(0, 1000) })
       return error || typeof data !== 'string' ? null : data

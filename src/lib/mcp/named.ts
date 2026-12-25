@@ -11,6 +11,9 @@ const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false 
 
 export const toolByName: ReadonlyMap<string, PortalTool> = new Map(TOOLKIT.map(t => [t.name, t]))
 
+/** The pages a tool answers for. */
+export const pagesWithTools: ReadonlySet<string> = new Set(TOOLKIT.flatMap(t => t.tabs))
+
 /** The tools this person's AI has. */
 export const openTools = (caller: Pick<AgentCaller, 'scope' | 'user'>): PortalTool[] =>
   TOOLKIT.filter(t => opensFor(t, { pages: caller.scope.pages, user: caller.user }))

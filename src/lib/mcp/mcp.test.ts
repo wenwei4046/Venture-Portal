@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('server-only', () => ({}))
+// The five general tools alone: the portal's own functions as tools are named.test.ts's and toolkit.test.ts's.
+vi.mock('./toolkit', () => ({ TOOLKIT: [] }))
 const auth = vi.hoisted(() => ({ claims: null as Record<string, unknown> | null }))
 vi.mock('@supabase/supabase-js', async (real) => {
   const actual = await real<typeof import('@supabase/supabase-js')>()
@@ -22,7 +24,8 @@ import { readsOnly } from './caller'
 import { encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { consentPath, consentReturn, isTrustedReturn } from './consent'
 import { hidePrivate, isHiddenField } from './hide'
-import { ownPages } from './scope'
+import { READ_ON, REPORTS } from './page-data'
+import { dataPages, heldPages } from './scope'
 import { forgetCatalogue } from './tools'
 
 const CATALOGUE: Catalogue = {
@@ -39,6 +42,7 @@ const CATALOGUE: Catalogue = {
     { name: 'audit_changes', about: null, returns_rows: true, args: [] },
     { name: 'view_as_person', about: null, returns_rows: false, args: [{ name: 'p_user', type: 'uuid', required: true }] },
     { name: 'staff_private_fields', about: null, returns_rows: true, args: [] },
+    { name: 'venue_key', about: 'The matching key for a venue name', returns_rows: false, args: [{ name: 'p_name', type: 'text', required: true }] },
   ],
   enums: { loan_status: ['active', 'closed'] },
 }
@@ -67,7 +71,8 @@ beforeEach(() => {
     'rpc/current_tabs': { body: null },
     'rpc/ai_connector_mine': { body: { allowed: true, connected: true, off: [], whole: [] } },
     'rpc/ai_connector_catalogue': { body: CATALOGUE },
-    'rpc/log_data_access': { body: null },
+    'rpc/ai_connector_asked': { body: 'line-1' },
+    'rpc/ai_connector_answered': { body: null },
   }
 })
 
@@ -126,33 +131,43 @@ describe('the protocol', () => {
 })
 
 describe('it only reads', () => {
-  it('sends nothing but GET, and the one POST that writes the access log — under the person’s own key', async () => {
+  it('sends nothing but GET, and the two POSTs that write a question down — under the person’s own key', async () => {
     answers.loans = { body: [], range: '*/0' }
     answers['rpc/dashboard_summary'] = { body: { pool: 1 } }
     await call('read_table', { table: 'loans' })
     await call('run_report', { name: 'dashboard_summary' })
-    const posts = sent.filter(s => s.method !== 'GET')
-    expect(posts.map(s => s.url.pathname)).toEqual(['/rest/v1/rpc/log_data_access', '/rest/v1/rpc/log_data_access'])
-    expect(JSON.parse(posts[0].body!)).toMatchObject({ p_resource_type: 'ai_connector', p_resource_id: 'loans', p_action: 'read_table', p_metadata: { client_id: 'claude' } })
+    // The second is sent after the answer.
+    await vi.waitFor(() => expect(sent.filter(s => s.method !== 'GET')).toHaveLength(4))
+    const posts = sent.filter(s => s.method !== 'GET').map(s => ({ fn: s.url.pathname.split('/').at(-1), body: JSON.parse(s.body!) }))
+    expect(posts.map(p => p.fn).sort()).toEqual(['ai_connector_answered', 'ai_connector_answered', 'ai_connector_asked', 'ai_connector_asked'])
+    expect(posts[0]).toEqual({ fn: 'ai_connector_asked', body: { p_tool: 'read_table', p_subject: 'loans', p_args: '{"table":"loans"}' } })
+    // How it came out, and never the answer itself.
+    expect(posts.filter(p => p.fn === 'ai_connector_answered').map(p => [p.body.p_id, p.body.p_outcome, p.body.p_rows, p.body.p_note])).toEqual([['line-1', 'empty', 0, null], ['line-1', 'ok', null, null]])
     expect(sent.every(s => s.headers.get('authorization') === 'Bearer key')).toBe(true)
   })
 
   it('refuses to send any other write', async () => {
     const guarded = readsOnly(network as typeof fetch)
-    for (const [method, path] of [['POST', 'loans'], ['PATCH', 'loans'], ['DELETE', 'loans'], ['POST', 'rpc/amend_loan']])
+    for (const [method, path] of [['POST', 'loans'], ['PATCH', 'loans'], ['DELETE', 'loans'], ['POST', 'rpc/amend_loan'], ['POST', 'rpc/log_data_access']])
       await expect(guarded(`https://db.example.test/rest/v1/${path}`, { method })).rejects.toThrow('only reads')
     expect(sent).toEqual([])
   })
 
   it('reads nothing when the access log cannot be written', async () => {
-    answers['rpc/log_data_access'] = { status: 500, body: { message: 'down' } }
+    answers['rpc/ai_connector_asked'] = { status: 500, body: { message: 'down' } }
     expect((await call('read_table', { table: 'loans' })).failed).toBe(true)
     expect(sent.some(s => s.url.pathname.endsWith('/loans'))).toBe(false)
   })
 
+  it('writes down why a question got no answer, in the words the AI was told', async () => {
+    const { text } = await call('read_table', { table: 'nothing' })
+    await vi.waitFor(() => expect(sent.at(-1)!.url.pathname).toMatch(/ai_connector_answered$/))
+    expect(JSON.parse(sent.at(-1)!.body!)).toMatchObject({ p_outcome: 'refused', p_note: text })
+  })
+
   it('never reaches for the service role', () => {
-    const files = readdirSync(join(process.cwd(), 'src/lib/mcp')).filter(f => !f.includes('.test.')).map(f => join('src/lib/mcp', f))
-    for (const file of [...files, 'src/app/api/mcp/v1/route.ts']) expect(readFileSync(join(process.cwd(), file), 'utf8')).not.toMatch(/supabase\/admin|SERVICE_ROLE/)
+    const files = readdirSync(join(process.cwd(), 'src/lib/mcp'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.includes('.test.')).map(f => join('src/lib/mcp', f))
+    for (const file of [...files, 'src/app/api/mcp/v1/route.ts']) expect(readFileSync(join(process.cwd(), file), 'utf8'), file).not.toMatch(/['"]@\/lib\/supabase\/admin['"]|SERVICE_ROLE/)
   })
 })
 
@@ -190,7 +205,8 @@ describe('running a report', () => {
 
   it('says what it takes when the arguments are wrong, and hides the ones kept back', async () => {
     expect((await call('run_report', { name: 'gl_net_by_account' })).text).toBe('gl_net_by_account takes (p_before: date, p_codes?: text[]).')
-    for (const name of ['view_as_person', 'staff_private_fields']) expect((await call('run_report', { name })).text).toMatch(/There is no report/)
+    // …and the database's own helpers, which no page of the portal asks.
+    for (const name of ['view_as_person', 'staff_private_fields', 'venue_key']) expect((await call('run_report', { name })).text).toMatch(/There is no report/)
   })
 
   it('outlines an answer too large to send, and hands over a part', async () => {
@@ -248,8 +264,10 @@ describe('one person’s pages', () => {
 
   it('leaves out a Revenue page of somebody who reaches only some sub-departments: the page narrows it, the tables do not', () => {
     const holder = { permissions: ['revenue'], actions: { 'revenue.view': 'all' }, tabs: { ticks: ['hr.comm_cal.view', 'hr.rules.view'], boxes: [], cells: false } }
-    expect(ownPages(holder, ['comm_cal'])).toEqual(['hr.comm_cal'])
-    expect(ownPages(holder, [])).toEqual([])
+    expect(dataPages(holder, ['comm_cal'])).toEqual(['hr.comm_cal'])
+    expect(dataPages(holder, [])).toEqual([])
+    // Its tools narrow as the page does, so the page itself stays theirs.
+    expect(heldPages(holder)).toEqual(['hr.comm_cal', 'hr.rules'])
   })
 })
 
@@ -265,8 +283,11 @@ describe('what is hidden', () => {
 })
 
 it('finds data by plain words, singular or plural', () => {
-  expect(findData(offered(CATALOGUE), 'Loans').items.map(i => i.name)).toEqual(['loans'])
-  expect(findData(offered(CATALOGUE), 'principal').items[0]).toMatchObject({ kind: 'table', name: 'loans' })
+  const shown = offered(CATALOGUE, REPORTS, READ_ON)
+  expect(findData(shown, 'Loans').items[0].name).toBe('loans')
+  expect(findData(shown, 'principal').items[0]).toMatchObject({ kind: 'table', name: 'loans' })
+  // What the database says nothing about is described by the pages that read it.
+  expect(findData(shown, 'gl_net').items[0].about).toMatch(/^Read on .*Trial Balance|^Read on .*Reports/)
 })
 
 describe('the approval', () => {
