@@ -198,7 +198,7 @@ function OrderRow({ o, stage, claims, sub, zebra, tick }: { o: ContsOrder; stage
         <div role="cell" className={hv.right} style={{ ...PAD, gridColumn: 'span 2' }}>
           <div className={hv.mono}><Amount value={o.open} /></div>
           <Chip soft tone="danger" style={{ marginTop: 4 }}>To give back</Chip>
-          {o.note || o.takenOut ? <div className={t.note}>{o.takenOut ? 'Not counted by hand' : o.note}</div> : null}
+          <div className={t.note}>{o.takenOut ? 'Not counted by hand' : o.counts ? 'Its total went down' : o.note}</div>
         </div>
       ) : <><Half half={first} /><Half half={last} last /></>}
     </GridRow>

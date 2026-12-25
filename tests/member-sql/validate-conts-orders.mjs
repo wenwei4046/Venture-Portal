@@ -309,6 +309,16 @@ edit('SO-10', { paid: '1000', balance: '99000' }); edit('SO-3', { paid: '100000'
 check(await root(`SELECT doc_no, first_paid_on, fully_paid_on FROM conts_orders WHERE doc_no IN ('SO-10', 'SO-3') ORDER BY 1`), [{ doc_no: 'SO-10', first_paid_on: null, fully_paid_on: null }, { doc_no: 'SO-3', first_paid_on: null, fully_paid_on: null }], 'paid before the ERP kept payments: no day is made up')
 check([(await claimRows(IR))['SO-10'], (await claimRows(IR))['SO-3']], [['first', 5000, 0], ['full', 10000, 0]], 'and still to claim')
 
+// Down after the first claim: less than was claimed, once it is paid off, is given back; and given to the other company, all of it is.
+edit('SO-6', { total: '40000.00', paid: '40000.00', balance: '0.00', variations: [{ no: 'VO-9', on: '2026-12-05', amount: '-60000.00' }], payments: [{ on: '2026-11-06', amount: '30000' }, { on: '2026-12-06', amount: '10000' }] }); await sync()
+check((await claimRows(IR))['SO-6'], ['back', -1000, 5000], '10% of RM 40,000 is RM 4,000: RM 1,000 too much was claimed')
+const less = await save(['SO-6'], -1000, { invoice: 'CN-1' })
+check((await claimRows(IR))['SO-6'], [null, 0, 4000], 'given back, and settled')
+await one('SELECT conts_claim_cancel($1)', [less])
+edit('SO-6', { side: 'dream_crafter' }); await sync()
+check([(await claimRows(IR))['SO-6'], (await claimRows(DC))['SO-6'], (await one('SELECT conts_orders_overview($1)', [IR])).orders.find(o => o.docNo === 'SO-6').orderId], [['back', -5000, 5000], ['full', 4000, 0], null], 'the other company’s now: given back to one, claimed from the other')
+edit('SO-6', o => ({ ...pay({ ...o, side: 'conts', total: '120000.00', variations: [] }, ['2026-11-06', 30000], ['2026-11-20', 40000], ['2026-12-02', 50000]) })); await sync()
+
 // ── Who somebody is ──────────────────────────────────────────────────────────
 const decide = (erpId, staff, notOurs = false) => one('SELECT conts_salesperson_decide($1, $2, $3)', [erpId, staff, notOurs])
 await signIn(VIEWER); await refused(() => decide('e-ben', BEN), '42501', 'a reader matches nobody'); await signIn(EDITOR)
@@ -339,14 +349,15 @@ await refused(() => terms(0.12, 0.5, '2026-09-01'), '42501', 'Revenue · Edit ch
 await signIn(MANAGER)
 await refused(() => terms(1.2, 0.5, '2026-09-01'), '22023', 'a share above 100%')
 await terms(0.12, 0.25, '2026-11-01')
-check([await state('SO-1'), await state('SO-10'), (await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [null, null, ['balance', 9400, 5000], ['balance', 2000, 10000]], 'a later first day: earlier orders leave; a new share settles in the last claim')
+check([await state('SO-1'), await state('SO-10'), (await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [null, null, ['balance', 7000, 5000], [null, 0, 10000]], 'a later first day: earlier orders leave; an order keeps the share it was first claimed at')
+check([(await claimRows(IR))['SO-3'], (await claimRows(IR))['SO-5']], [['full', 12000, 0], [null, 0, 0]], 'one not claimed yet is billed at the new share')
 await terms(0.10, 0.5, '2026-09-01'); await signIn(EDITOR); await sync()
 check([(await bill('SO-1')).total, (await claimRows(IR))['SO-7']], [90000, [null, 0, 10000]], 'as before')
 
 // ── What the page reads ──────────────────────────────────────────────────────
 const page = await one('SELECT conts_orders_overview($1)', [IR])
 check([page.feed.side, page.feed.company, page.feed.billPct, page.feed.updatedByName, page.sync.unnamed, page.people.map(p => p.name)], ['conts', 'The Cont Sdn Bhd', 0.1, 'Principal', 4, ['Outsider', 'Ada', 'Ben Ooi', 'Cyrus', 'Zoe']], 'the feed, the last sync, who sells there')
-check(page.claims.map(c => [c.invoiceNo, c.total, Boolean(c.cancelledAt), c.byName, c.lines.length]), [['INV-2', 7000, true, 'HR', 1], ['INV-1', 15000, false, 'HR', 2]], 'the claims, the one taken back too')
+check(page.claims.map(c => [c.invoiceNo, c.total, Boolean(c.cancelledAt), c.byName, c.lines.length]), [['CN-1', -1000, true, 'HR', 1], ['INV-2', 7000, true, 'HR', 1], ['INV-1', 15000, false, 'HR', 2]], 'the claims, those taken back too')
 check([page.orders.every(o => o.counts), page.orders.find(o => o.docNo === 'SO-6').orderId === await billId('SO-6'), page.orders.some(o => o.docNo === 'SO-2')], [true, true, false], 'IR’s orders alone, each with its bill')
 await signIn(VIEWER); check((await one('SELECT conts_orders_overview($1)', [DC])).orders.map(o => o.docNo).sort(), ['SO-11', 'SO-2'], 'a reader reads DC’s')
 await signIn(EDITOR); check(await one('SELECT conts_orders_overview($1)', [FAIR]), null, 'Fair has none')

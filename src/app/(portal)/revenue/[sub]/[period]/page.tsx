@@ -380,7 +380,9 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
   const oldBillIds = new Set((workbench?.orders ?? []).filter(meta => meta.oldBill).map(meta => meta.orderId))
   const sales = orders.filter(o => !oldBillIds.has(o.orderId))
 
-  const linesWithoutCost = orders.reduce((a, o) => a + o.linesWithoutCost, 0)
+  // An order of The Conts ERP carries no cost and waits for none (2026-12-26).
+  const contsFed = await contsFedRead
+  const linesWithoutCost = contsFed ? 0 : orders.reduce((a, o) => a + o.linesWithoutCost, 0)
 
   const unmatched = sales.filter(o => !o.staffId)
   const total = sales.reduce((a, o) => a + o.orderTotal, 0)
@@ -562,7 +564,6 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
       returnTo={`${revenuePath(subDept.slug, period)}?view=sellers`} period={period} />
   )
   const sellersWaiting = sellerChecks.checks.filter(isWaiting).length
-  const contsFed = await contsFedRead
 
   const monthHeader = (
       <div key="month-head" className="page-head">

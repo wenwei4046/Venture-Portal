@@ -70,9 +70,12 @@ export interface ClaimHalf { amount: number; state: 'claimed' | 'due' | 'waiting
 export function claimHalves(o: ContsOrder, claims: ContsClaim[]): { first: ClaimHalf; last: ClaimHalf } {
   let lines: Array<ContsClaimLine & { on: string; invoiceNo: string | null }> = []
   for (const c of [...claims].filter(c => !c.cancelledAt).sort((a, b) => a.on.localeCompare(b.on))) {
-    for (const l of c.lines) if (l.docNo === o.docNo) lines = l.part === 'back' ? [] : [...lines, { ...l, on: c.on, invoiceNo: c.invoiceNo }]
+    for (const l of c.lines) if (l.docNo === o.docNo) lines = [...lines, { ...l, on: c.on, invoiceNo: c.invoiceNo }]
+    // All of it given back: the order starts over.
+    if (addUp(lines.map(l => l.amount)) === 0) lines = []
   }
-  const full = lines.find(l => l.part === 'full'), first = lines.find(l => l.part === 'first') ?? full, last = lines.findLast(l => l.part === 'balance') ?? full
+  // Its total went down after the first claim: what was given back is its last part.
+  const full = lines.find(l => l.part === 'full'), first = lines.find(l => l.part === 'first') ?? full, last = lines.findLast(l => l.part === 'balance' || l.part === 'back') ?? full
   const firstAmount = first && first !== full ? first.amount : o.first
   const settled = o.claimed > 0 && o.claimed >= o.whole
   return {

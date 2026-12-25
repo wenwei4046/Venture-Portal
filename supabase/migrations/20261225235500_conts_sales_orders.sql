@@ -493,23 +493,25 @@ end $function$;
 -- ── What may be claimed ─────────────────────────────────────────────────────
 -- Of each order: the first part once anything is paid on it, the rest once it is paid in full (both at once when it is paid at
 -- once). Between the two nothing more is due, so an order is claimed twice at most; the last claim is the whole less what was
--- claimed, whatever variations came between. An order that no longer counts — cancelled, gone, another company's, or taken out
+-- claimed, whatever variations came between. The share is the one it was first claimed at: a change of the terms is for orders not
+-- claimed yet. An order that no longer counts — cancelled, gone, another company's, or taken out
 -- by hand (Don't count this bill · Not counted) — gives back what was claimed (a minus).
 create or replace function public.conts_claim_rows(p_sub_department_id uuid)
 returns table (doc_no text, counts boolean, sales numeric, bill_pct numeric, claimed numeric, whole numeric, first_part numeric, due numeric, open_amount numeric, part text)
 language sql stable security definer set search_path to 'public'
 as $function$
   with c as (
-    select l.doc_no, sum(l.amount) as claimed from conts_claim_lines l join conts_claims k on k.id = l.claim_id and k.cancelled_at is null
+    select l.doc_no, sum(l.amount) as claimed, (array_agg(l.bill_pct order by k.created_at, k.id))[1] as pct from conts_claim_lines l join conts_claims k on k.id = l.claim_id and k.cancelled_at is null
      where k.sub_department_id = p_sub_department_id group by l.doc_no
   ), o as (
-    select o.doc_no, o.total, o.paid, o.balance, f.bill_pct, coalesce(c.claimed, 0) as claimed,
-           round(o.total * f.bill_pct, 2) as whole, round(o.total * f.bill_pct * f.first_part, 2) as first_part,
+    select o.doc_no, o.total, o.paid, o.balance, t.pct as bill_pct, coalesce(c.claimed, 0) as claimed,
+           round(o.total * t.pct, 2) as whole, round(o.total * t.pct * f.first_part, 2) as first_part,
            -- What the ERP says now: a bill held as it was paid is claimed, or given back, on that.
            (o.side = f.side and conts_order_why_out(o, f, s.staff_id) is null and b.excluded_reason is null) as counts
       from conts_order_feeds f join conts_orders o on o.side = f.side or exists (select 1 from c where c.doc_no = o.doc_no)
       join conts_salespeople s on s.erp_id = o.erp_salesperson_id
       left join c on c.doc_no = o.doc_no
+      cross join lateral (select case when coalesce(c.claimed, 0) <> 0 then c.pct else f.bill_pct end as pct) t
       left join sales_orders b on b.order_no = o.doc_no and b.source = 'conts_erp'
      where f.sub_department_id = p_sub_department_id
   ), d as (
@@ -543,8 +545,8 @@ begin
                             from conts_salespeople s left join hr_staff_costs h on h.id = s.staff_id where s.orders > 0 or s.staff_id is not null), '[]'::jsonb),
       'orders', coalesce((select jsonb_agg(jsonb_build_object('docNo', o.doc_no, 'date', o.so_date, 'status', o.status, 'customer', o.customer, 'project', o.project_name,
                                                               'salesperson', coalesce(h.employee_name, s.name), 'total', o.total, 'paid', o.paid, 'balance', o.balance,
-                                                              'firstPaidOn', o.first_paid_on, 'fullyPaidOn', o.fully_paid_on, 'state', o.bill_state, 'note', o.bill_note,
-                                                              'companyGuessed', o.side_from = 'default', 'orderId', b.id, 'month', coalesce(b.period_month, date_trunc('month', o.so_date)::date), 'counts', r.counts, 'takenOut', coalesce(b.cancelled and b.excluded_reason is not null, false),
+                                                              'firstPaidOn', o.first_paid_on, 'fullyPaidOn', o.fully_paid_on, 'state', o.bill_state, 'note', case when o.side = f.side then o.bill_note else 'Another company’s now' end,
+                                                              'companyGuessed', o.side_from = 'default', 'orderId', case when o.side = f.side then b.id end, 'month', coalesce(b.period_month, date_trunc('month', o.so_date)::date), 'counts', r.counts, 'takenOut', coalesce(b.cancelled and b.excluded_reason is not null, false),
                                                               'claimed', r.claimed, 'whole', r.whole, 'first', r.first_part, 'open', r.open_amount, 'part', r.part)
                                           order by o.so_date desc, o.doc_no desc)
                             from conts_claim_rows(p_sub_department_id) r join conts_orders o on o.doc_no = r.doc_no
@@ -591,17 +593,21 @@ end $function$;
 create or replace function public.conts_feed_save(p_sub_department_id uuid, p_bill_pct numeric, p_first_part numeric, p_from_date date)
 returns void language plpgsql security definer set search_path to 'public'
 as $function$
-declare v_side text; r record;
+declare v_side text; v_was date; r record;
 begin
   if not coalesce(has_any_action(array['revenue.manage']), false) then raise exception 'Changing what is billed needs Revenue · Manage.' using errcode = '42501'; end if;
   if p_bill_pct is null or p_first_part is null or p_from_date is null or p_bill_pct not between 0 and 1 or p_first_part not between 0 and 1 then
     raise exception 'A share is between 0%% and 100%%.' using errcode = '22023';
   end if;
   perform conts_orders_alone();
+  select from_date into v_was from conts_order_feeds where sub_department_id = p_sub_department_id;
   update conts_order_feeds set bill_pct = p_bill_pct, first_part = p_first_part, from_date = p_from_date, updated_by = auth.uid(), updated_by_name = conts_actor_name(), updated_at = now()
    where sub_department_id = p_sub_department_id returning side into v_side;
   if not found then raise exception 'The Conts ERP does not feed this sub-department.' using errcode = '22023'; end if;
-  for r in select doc_no from conts_orders where side = v_side order by doc_no loop perform conts_order_bill(r.doc_no); end loop;
+  -- A later first day: the orders before it leave. An earlier one: the next sync brings what it opens to.
+  for r in select doc_no from conts_orders where side = v_side and so_date >= least(v_was, p_from_date) and so_date < greatest(v_was, p_from_date) order by doc_no loop
+    perform conts_order_bill(r.doc_no);
+  end loop;
 end $function$;
 
 -- Records what was billed for the orders named, at the figures of now. p_total is what the page showed: anything else means
