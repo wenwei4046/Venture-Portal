@@ -128,6 +128,11 @@ export async function commitSalesImport(input: CommitInput): Promise<CommitResul
     )
   }
 
+  // IR's and DC's months come from The Conts ERP (2026-12-25): a file would keep its orders out.
+  const { data: contsFed, error: contsError } = await supabase.rpc('conts_feeds', { p_sub_department_id: input.subDepartmentId })
+  if (contsError) throw new Error(`Could not check where this sub-department's sales come from: ${contsError.message}`)
+  if (contsFed) throw new Error('This sub-department reads its orders from The Conts ERP. There is nothing to import.')
+
   // A month the ERP feeds live is not replaced by a file: the import would
   // supersede the live batch and every later delivery would be held.
   const { data: liveBatch, error: liveError } = await supabase

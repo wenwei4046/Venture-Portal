@@ -90,6 +90,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
     total, commissionable, split, excluded, charged, paid, required, depositMet,
     margin, manualMargin, cost, backPersonName,
   } = await readBill(supabase, subDept, period, orderId, back)
+  const conts = order.source === 'conts_erp' ? order.raw?.conts ?? {} : null
 
   const backLabel = !back
     ? null
@@ -308,7 +309,8 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           <span className="rule" aria-hidden />
         </div>
         <dl className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label="Venue">
+          {/* An order of The Conts ERP is a renovation: a project, and no fair. */}
+          {conts ? <Fact label="Project">{[conts.projectCode, conts.project].filter(Boolean).join(' · ') || '—'}</Fact> : <><Fact label="Venue">
             {order.venue ? (
               <Link
                 href={`${revenuePath(subDept.slug, period, 'orders')}?venue=${encodeURIComponent(venueKey(order.venue) ?? '')}`}
@@ -323,7 +325,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           <Fact label="Organiser">
             {organiser ?? <span>not recorded</span>}
           </Fact>
-          <Fact label="Warehouse">{order.location ?? '—'}</Fact>
+          <Fact label="Warehouse">{order.location ?? '—'}</Fact></>}
           <Fact label="Brand">
             {order.brand_code ?? (
               <span className="chip danger">
@@ -344,7 +346,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
               <span className="font-mono text-xs"> · {order.debtor_code}</span>
             ) : null}
           </Fact>
-          <Fact label="Event day">{formatDate(order.event_date)}</Fact>
+          <Fact label={conts ? 'Order date' : 'Event day'}>{formatDate(order.event_date)}</Fact>
           <Fact label="ERP status">
             {order.erp_status ?? '—'}
             {order.synced_at ? (

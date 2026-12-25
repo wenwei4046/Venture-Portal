@@ -129,6 +129,8 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'comm_venues',
     'commission_order_period_locked',
     'commission_payroll_closed',
+    'conts_feeds',
+    'conts_orders_overview',
     'erp_fabrics',
     'erp_feed_closed_months',
     'erp_feed_settings',

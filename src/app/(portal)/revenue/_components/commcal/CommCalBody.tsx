@@ -12,7 +12,7 @@ import { Chevron } from '@/components/hrv/icons'
 import { Card, Cards, Chip, GridHead, GridRow, GridTable, SectHead, btn, hv, type ChipTone } from '@/components/hrv/kit'
 import { Drawer, Window } from '@/components/hrv/overlay'
 import { Tabs } from '@/components/hrv/tabs'
-import { flash } from '@/components/hrv/toast'
+import { FLASH_LONG, flash } from '@/components/hrv/toast'
 import { clearFirstPaidMonth, setFirstPaidMonth } from '../../cutover-actions'
 import { linkErpKey, setErpFeedWindow, unlinkErpKey } from '../../link-actions'
 import { ignoreErpAgent, matchErpSalesperson, replayHeldErpEvents, unignoreErpAgent, type MatchOutcome } from '../../sync-actions'
@@ -20,8 +20,15 @@ import type { ErpSyncPanelData } from '../../_lib/erp-sync-panel'
 import type { ErpLinkView } from '../../_lib/erp-link'
 import s from './CommCal.module.css'
 import { Select } from '@/components/hrv/select'
+import { orderCount, percent, syncLate } from '@/lib/commission/conts-orders'
+import { updateContsOrders } from '../../conts-actions'
+import type { ContsView } from '../../_lib/conts-orders'
 import TallyPanel from './TallyPanel'
 import HouzsPaidPanel from './HouzsPaidPanel'
+import ContsClaims from './ContsClaims'
+import ContsMonths from './ContsMonths'
+import ContsSourceDrawer from './ContsSourceDrawer'
+import { runChip } from './run-chip'
 
 // Comm Cal (2026-10-10, the HR revamp handoff): the status strip (ERP
 // receiving · Pays from … · Change · Data source ›), five cards, and the
@@ -34,8 +41,12 @@ import HouzsPaidPanel from './HouzsPaidPanel'
 // months) and Tally (`TallyPanel` — what Houzs pays beside what we pay). The tab
 // is the page's `?tab=`: the Tally's bills are read by the server only when it
 // is the one open, so a tab is a navigation, not a client-side switch.
+//
+// IR and DC are fed by The Conts ERP (2026-12-25): the strip says when it was
+// last read, the months show what was sold and collected, and in the Tally's
+// place stands Claims — what The Conts and Dream Crafter are billed.
 
-export type CommCalTab = 'months' | 'tally'
+export type CommCalTab = 'months' | 'tally' | 'claims'
 /** The Tally's two views (`&view=`): each month on its two sides · every sales order beside what Houzs paid on it. */
 export type TallyViewKey = 'months' | 'orders'
 
@@ -48,6 +59,8 @@ export interface CommCalMonth {
   run: { status: string; total: number } | null
   claims: number
   source: { tone: ChipTone; text: string; file: string | null }
+  /** A month The Conts ERP feeds: its orders that count, their sales, what was paid of them, the share billed, and how many are held. */
+  conts?: { orders: number; sales: number; collected: number; share: number; held: number }
 }
 
 export interface CommCalCard {
@@ -58,6 +71,8 @@ export interface CommCalCard {
   tone: 'default' | 'primary' | 'alert' | 'danger'
   href?: string
   noteLink?: boolean
+  /** Opens the Data source drawer instead of a page. */
+  opensSource?: boolean
 }
 
 export interface CommCalData {
@@ -69,6 +84,8 @@ export interface CommCalData {
   settledRange: string | null
   link: ErpLinkView | null
   sync: ErpSyncPanelData | null
+  /** The Conts ERP's orders, claims and salespeople: IR and DC. */
+  conts?: ContsView | null
   canManage: boolean
   canEdit: boolean
   /** Revenue · Export: the Tally offers a month's workbook only to whoever may take it out. */
@@ -101,12 +118,6 @@ function useNow(): number {
   return now
 }
 
-function runChip(run: CommCalMonth['run']) {
-  if (!run) return <Chip tone="run">not computed</Chip>
-  const tone: ChipTone = run.status === 'computed' ? 'runOn' : run.status === 'applied' || run.status === 'locked' ? 'ledger' : run.status === 'draft' ? 'alert' : 'run'
-  return <Chip tone={tone}>{run.status}</Chip>
-}
-
 export default function CommCalBody({
   data,
   empty = null,
@@ -128,6 +139,7 @@ export default function CommCalBody({
   const [paysOpen, setPaysOpen] = useState(false)
   const feed = data.link && data.sync ? { link: data.link, sync: data.sync } : null
   const erpState = !feed ? null : !feed.link.linked ? 'off' : feed.sync.lastEventAt ? 'on' : 'waiting'
+  const conts = data.conts ?? null
 
   // The tab pressed lights at once; the page behind it arrives with the server's answer.
   const [opening, startOpening] = useTransition()
@@ -137,7 +149,7 @@ export default function CommCalBody({
   function open(next: { tab: CommCalTab; view: TallyViewKey }) {
     if (next.tab === shownTab && next.view === shownView) return
     setTarget(next)
-    const query = next.tab === 'months' ? '' : next.view === 'orders' ? '?tab=tally&view=orders' : '?tab=tally'
+    const query = next.tab === 'months' ? '' : next.tab === 'claims' ? '?tab=claims' : next.view === 'orders' ? '?tab=tally&view=orders' : '?tab=tally'
     startOpening(() => router.push(`${revenuePath(data.sub.slug)}${query}`))
   }
 
@@ -156,7 +168,7 @@ export default function CommCalBody({
                   : 'paste its key under Data source'}
             </span>
           </div>
-        ) : null}
+        ) : conts ? <ContsStatus view={conts} now={now} canEdit={data.canEdit} /> : null}
         <div className={s.pays}>
           <span className={s.strong}>{data.cutover ? `Pays from ${monthName(data.cutover.firstPaidMonth)}` : 'Pays every month'}</span>
           {/* Who set the first paid month and when; no line explaining "Pays every month" (2026-10-12). */}
@@ -171,7 +183,7 @@ export default function CommCalBody({
             </button>
           ) : null}
         </div>
-        {feed ? (
+        {feed || conts ? (
           <button type="button" className={s.source} data-open={sourceOpen ? 'true' : 'false'} onClick={() => setSourceOpen(o => !o)} aria-expanded={sourceOpen}>
             Data source
             <span className={s.sourceChev}>
@@ -186,15 +198,21 @@ export default function CommCalBody({
           label="Commission Calculation"
           items={[
             { key: 'months', label: 'Months', count: data.months.length },
-            { key: 'tally', label: 'Tally' },
+            conts
+              ? { key: 'claims', label: 'Claims', count: conts.orders.filter(o => o.open !== 0).length || null }
+              : { key: 'tally', label: 'Tally' },
           ]}
           active={shownTab}
-          onSelect={key => open({ tab: key === 'tally' ? 'tally' : 'months', view: key === shownTab ? shownView : 'months' })}
+          onSelect={key => open({ tab: key === 'tally' || key === 'claims' ? key : 'months', view: key === shownTab ? shownView : 'months' })}
           style={{ marginBottom: 20 }}
         />
       )}
 
-      {data.months.length === 0 ? empty : tab === 'tally' && tally ? (
+      {data.months.length === 0 ? empty : tab === 'claims' && conts ? (
+        <div className={s.pane} data-opening={opening ? 'true' : undefined} aria-busy={opening}>
+          <ContsClaims view={conts} sub={data.sub} canEdit={data.canEdit} />
+        </div>
+      ) : tab === 'tally' && tally ? (
         // Dimmed while the other tab is on its way: the tab already says where the page is going.
         <div className={s.pane} data-opening={opening ? 'true' : undefined} aria-busy={opening}>
           {/* What Houzs paid comes on the ERP feed: only its own sub-department has it. */}
@@ -227,13 +245,13 @@ export default function CommCalBody({
                 icon={c.icon}
                 tone={c.tone}
                 noteLink={c.noteLink}
-                onClick={c.href ? () => router.push(c.href!) : undefined}
+                onClick={c.opensSource ? () => setSourceOpen(true) : c.href ? () => router.push(c.href!) : undefined}
               />
             ))}
           </Cards>
 
           <SectHead title="Months with sales data" count={PERIODS(data.months.length)} />
-          <GridTable label="Months with sales data">
+          {conts ? <ContsMonths months={data.months} share={percent(conts.feed.billPct)} onHeld={() => setSourceOpen(true)} /> : <GridTable label="Months with sales data">
             <GridHead
               cols={COLS}
               cellStyle={{ padding: '13px 14px' }}
@@ -249,13 +267,45 @@ export default function CommCalBody({
             {data.months.map((m, i) => (
               <MonthRow key={m.period} m={m} zebra={i % 2 === 1} />
             ))}
-          </GridTable>
+          </GridTable>}
         </div>
       )}
 
       {feed ? <DataSourceDrawer open={sourceOpen} onClose={() => setSourceOpen(false)} data={data} link={feed.link} sync={feed.sync} now={now} /> : null}
+      {conts ? <ContsSourceDrawer open={sourceOpen} onClose={() => setSourceOpen(false)} sub={data.sub} view={conts} now={now} canEdit={data.canEdit} canManage={data.canManage} /> : null}
       <PaysFromWindow open={paysOpen} onClose={() => setPaysOpen(false)} data={data} />
     </>
+  )
+}
+
+/** The strip's first cell for IR and DC: when The Conts ERP was last read, and reading it now. */
+function ContsStatus({ view, now, canEdit }: { view: ContsView; now: number; canEdit: boolean }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const { sync, connected } = view
+  const late = syncLate(sync, now)
+  return (
+    <div className={s.erp}>
+      <span className={s.dot} data-state={!connected ? 'off' : late ? 'waiting' : 'on'} aria-hidden="true" />
+      <span className={s.strong}>The Conts ERP</span>
+      <span className={s.quiet} title={sync.error ?? undefined}>
+        {!connected ? 'not connected' : sync.finishedAt ? `updated ${formatAgo(sync.finishedAt, now)}` : 'nothing read yet'}
+      </span>
+      {connected && canEdit ? (
+        <button
+          type="button"
+          className={s.change}
+          disabled={pending}
+          onClick={() => start(async () => {
+            const r = await updateContsOrders()
+            router.refresh()
+            flash(!r.ok ? r.reason : r.data === null ? 'An update is running already' : r.data.changed + r.data.gone === 0 ? 'Up to date' : `${orderCount(r.data.changed + r.data.gone)} changed`, r.ok ? undefined : FLASH_LONG)
+          })}
+        >
+          {pending || sync.running ? 'Updating…' : 'Update now'}
+        </button>
+      ) : null}
+    </div>
   )
 }
 

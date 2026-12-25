@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => nav, useSearchParams: () =>
 vi.mock('../../cutover-actions', () => ({ setFirstPaidMonth: vi.fn(), clearFirstPaidMonth: vi.fn() }))
 vi.mock('../../link-actions', () => ({ linkErpKey: vi.fn(), setErpFeedWindow: vi.fn(), unlinkErpKey: vi.fn() }))
 vi.mock('../../sync-actions', () => ({ ignoreErpAgent: vi.fn(), matchErpSalesperson: vi.fn(), replayHeldErpEvents: vi.fn(), unignoreErpAgent: vi.fn() }))
+vi.mock('../../conts-actions', () => ({ updateContsOrders: vi.fn(), answerContsSalesperson: vi.fn(), saveContsTerms: vi.fn(), recordContsClaim: vi.fn(), takeBackContsClaim: vi.fn() }))
 vi.mock('@/lib/nav-warm', () => ({ warmOnIntent: vi.fn(), cancelWarmIntent: vi.fn() }))
 
 import CommCalBody, { type CommCalData } from './CommCalBody'

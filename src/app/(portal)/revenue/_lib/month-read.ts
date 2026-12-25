@@ -84,6 +84,9 @@ export async function readCommissionMonth(supabase: SupabaseClient, subDept: Sub
       .maybeSingle(),
   ).then(({ data }) => data as BatchRow | null)
 
+  // IR's and DC's months come from The Conts ERP by themselves (2026-12-26): there is no file to import, and no cost to wait for.
+  const contsFedRead = once(supabase.rpc('conts_feeds', { p_sub_department_id: subDept.id })).then(({ data }) => data === true)
+
   // One RPC for the whole month rather than a select per fact. The LINES in
   // particular cannot be read from the page: a Fair month has ~1,700 of them
   // and PostgREST hands back the first thousand without saying so, which is
@@ -304,7 +307,8 @@ export async function readCommissionMonth(supabase: SupabaseClient, subDept: Sub
   const oldBillIds = new Set((workbench?.orders ?? []).filter(meta => meta.oldBill).map(meta => meta.orderId))
   const sales = orders.filter(o => !oldBillIds.has(o.orderId))
 
-  const linesWithoutCost = orders.reduce((a, o) => a + o.linesWithoutCost, 0)
+  const contsFed = await contsFedRead
+  const linesWithoutCost = contsFed ? 0 : orders.reduce((a, o) => a + o.linesWithoutCost, 0)
 
   const unmatched = sales.filter(o => !o.staffId)
   const total = sales.reduce((a, o) => a + o.orderTotal, 0)
@@ -368,7 +372,7 @@ export async function readCommissionMonth(supabase: SupabaseClient, subDept: Sub
   const sellersWaiting = sellerChecks.checks.filter(isWaiting).length
 
   return {
-    batchRow, run, scheme, statements, feedMonth, payrollClosed, inPayroll, settledBefore, earlierLocks,
+    batchRow, contsFed, run, scheme, statements, feedMonth, payrollClosed, inPayroll, settledBefore, earlierLocks,
     monthOrders, orders, sales, unmatched, total, commissionableTotal, linesWithoutCost, exhibitionRows,
     workbench, closes, brandMenu, shareTeam,
     paidAdjustments, pendingAdjustments, adjustmentBills, adjustmentChanges, adjustmentShares, monthTrail,

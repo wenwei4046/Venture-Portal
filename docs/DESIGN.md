@@ -1174,6 +1174,21 @@ Comm Cal's **Data source** drawer (`DataSourceDrawer`, `revenue/_components/comm
 
 No test button: the ERP's own page proves the key.
 
+### The Conts ERP on IR and DC (v4.329, 2026-12-26 — Revenue › Comm Cal)
+
+The front page of a sub-department The Conts ERP feeds: Fair's page with its own strip, cards, months and a Claims tab (`ContsMonths`, `ContsClaims`, `ContsSourceDrawer`, `_components/commcal/`).
+
+- **Strip** — a dot (green; amber once half an hour passed without an update; grey, not connected), *The Conts ERP · updated 3 min ago · Update now*; why the last one failed is its tooltip.
+- **Cards** — *Total sales* (primary) · *December sales* · *Collected* (its % of total sales) · *To claim now* (amber while anything is; opens Claims) · *Salespeople to match* (red while any; opens Data source).
+- **Months** — Month · Orders · Total sales · Collected · 10% of sales · Run · Commission, a *Total* row; a red *1 held* under the month opens Data source. No *Import sales orders*.
+- **Claims** (`?tab=claims`, with how many orders are due)
+  - Cards: *To claim now* · *Waiting for payment* · *Claimed* · *10% of total sales*, each picking its filter.
+  - The toolbar: a search box and the page's one accent button, *Claim 12 orders · RM 45,000.00* — the ticked ones (*Clear 3 ticked* beside it), else everything listed that is due.
+  - Pills *To claim · Waiting for payment · Claimed · All*; a row ticks, or opens its bill. **First payment** and **Last payment** each hold an amount over a soft chip: *Claim now* (amber; the day it was paid its tooltip) · *Claimed · 31 Oct* (green; the invoice its tooltip) · *Not paid yet* / *Not paid in full*. An order that no longer counts: the amount in red, *To give back*, and why.
+  - *Record a claim* (a 440px window): the parts and the total, Claimed on, Invoice no., Note. **Claims** under the orders lists them; a row opens its orders in a drawer, *Take back* in its foot.
+- **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team* (*Change* opens the same card in the row's place), *Not ours*, *Held*, *To pay by hand*.
+- A month and a bill of it wear a *The Conts ERP* chip and a *Project* fact in the venue's place.
+
 ### Rules (v3.20, 2026-10-10)
 
 `revenue/_components/rules/` — a side list grouped *Pay structure · Item rules · Headcount · Policy*; a section opens with its title alone.
@@ -1919,6 +1934,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.329** · 2026-12-26 · **IR and DC read The Conts ERP's sales orders** (the user: "那边开的 sales order 可以直接 link 过来这里 … 这样我才能 track 到 total sales order 的 amount") — the front page's strip, cards and months, and a Claims tab: 10% of the total sales in two parts. No new component or token → The Conts ERP on IR and DC
 - **v4.328** · 2026-12-26 · **AI Connector says who asked what, and lists every tool** (the user: "要确保每个 function 本身都 list 出来 … 我要能够知道是谁有 connected，同时他的 activity 是怎样") — People · Activity · Tools, each question with how it came out, Excel of both → The Principal's own view › Setting › AI Connector
 - **v4.327** · 2026-12-25 · **A new version loads itself on the next click** (the user: "它不需要按 refresh，只需要当用户 click 下一个界面、触碰到一个 action 的时候，就自动 update") — another page, or the moment after a write; the pill only after ten minutes held by unsaved work → Update prompt
 - **v4.326** · 2026-12-24 · **Marketing's pages look the same in every view** (the user, of Performance in the Principal's view: "should not be like this in principal view") — opened outside Marketing's view they stand on Marketing's own white card inside that view's sidebar and bar → Marketing's view — its shell and first pages › In another view

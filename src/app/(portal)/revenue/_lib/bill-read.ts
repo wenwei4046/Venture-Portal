@@ -167,7 +167,8 @@ export async function readBill(
     agent_name: string
     staff_id: string | null
     synced_at: string | null
-    raw: { payments?: PaymentRow[] } | null
+    /** `conts`: what The Conts ERP says of its order (2026-12-26). */
+    raw: { payments?: PaymentRow[]; conts?: { project?: string; projectCode?: string; brand?: string } } | null
     source: string
     ref_no: string | null
     paper_no: string | null

@@ -34,13 +34,14 @@ export const DEPARTMENT: readonly PortalTool[] = [
     input: { sub_department: SUB },
     async run(a, ctx) {
       const [{ readCommCal }, sub, db] = await Promise.all([import('@/app/(portal)/revenue/_lib/comm-cal-read'), subDepartment('comm_cal', a.sub_department), session()])
-      const { months, sync, doubleClaims, cutover } = await readCommCal(db, sub)
+      const { months, sync, conts, doubleClaims, cutover } = await readCommCal(db, sub)
       return {
         sub_department: sub.name,
         ...said({ portal_pays_from: cutover?.firstPaidMonth?.slice(0, 7) }),
         possible_double_claims_open: doubleClaims.unavailable ? 'Could not be checked' : doubleClaims.groups.filter(g => !g.dismissed).length,
         months: months.map(m => said({
-          month: m.period.slice(0, 7), orders: m.orders, orders_naming_nobody: m.unmatched || null, double_claims_open: m.claims || null, source: m.source.text, file: m.source.file,
+          month: m.period.slice(0, 7), orders: m.conts?.orders ?? m.orders, orders_naming_nobody: m.unmatched || null, double_claims_open: m.claims || null, source: m.source.text, file: m.source.file,
+          ...(m.conts ? { total_sales: r2(m.conts.sales), collected: r2(m.conts.collected), venture_bills: r2(m.conts.share), orders_held: m.conts.held || null } : {}),
         })),
         erp_feed: sync ? said({
           last_delivery: moment(sync.lastEventAt),
@@ -48,7 +49,8 @@ export const DEPARTMENT: readonly PortalTool[] = [
           names_matched_to_nobody: sync.unmatched.map(u => ({ name: u.agentName, orders: u.orders, sales_value: r2(u.total) })),
           names_ignored: sync.ignored.map(u => said({ name: u.agentName, orders: u.orders, why: u.note })),
           latest: sync.events.slice(0, 8).map(e => said({ at: moment(e.receivedAt), order: e.docNo, status: e.status, message: e.message, warnings: e.warnings })),
-        }) : 'The ERP does not feed this sub-department.',
+        }) : conts ? said({ from: 'The Conts ERP', last_read: moment(conts.sync.finishedAt), problem: conts.sync.error, salespeople_to_match: conts.people.filter(p => !p.staffId && !p.notOurs && p.orders > 0).map(p => ({ name: p.name, orders: p.orders })) })
+          : 'The ERP does not feed this sub-department.',
         ...onPortal(ctx, revenuePath(sub.slug)),
       }
     },
@@ -121,6 +123,51 @@ export const DEPARTMENT: readonly PortalTool[] = [
           should_pay: r.expected === null ? null : r2(r.expected), paid: r2(r.paid), paid_in: r.payments.map(p => `${p.month.slice(0, 7)}: ${r2(p.amount)}`),
           carried: HOUZS_CARRIES.find(c => c.carry === r.carry)?.label,
         })),
+      }
+    },
+  }),
+  listTool({
+    name: 'conts_sales_orders',
+    title: 'The Conts ERP’s sales orders',
+    area: 'Revenue',
+    about: 'What the Revenue team sold for The Conts (IR) or Dream Crafter (DC), order by order: its total, what the customer has paid, and what Venture bills on it in two parts, at the first payment and at the last — to claim now, waiting for the customer, or claimed. With the totals and the claims recorded.',
+    also: 'the conts dream crafter ir dc renovation total sales collected commission claim first payment last payment balance invoice billing',
+    pages: [COMM_CAL_PAGE],
+    may: opensRevenue,
+    input: {
+      state: choice('due (to claim now, or to give back), waiting (for the customer’s payment), claimed (something was claimed on it), all.', ['due', 'waiting', 'claimed', 'all'], 'all'),
+      month: optionalMonth('Only the orders of this month, YYYY-MM.'),
+      search: text('An order number, a customer, a salesperson or a project.'),
+      sub_department: text('IR (The Conts) or DC (Dream Crafter). IR when left out.'),
+    },
+    async run(a, ctx) {
+      const [{ loadContsView }, { claimHalves, claimStage, CLAIM_FILTERS, contsTotals }, sub, db] = await Promise.all([
+        import('@/app/(portal)/revenue/_lib/conts-orders'), import('@/lib/commission/conts-orders'), subDepartment('comm_cal', a.sub_department ?? 'IR'), session(),
+      ])
+      const conts = await loadContsView(db, sub.id, false)
+      if (!conts) throw new ToolProblem(`${sub.name}’s orders do not come from The Conts ERP. IR’s and DC’s do.`)
+      const { has } = CLAIM_FILTERS.find(f => f.key === a.state)!
+      const orders = conts.orders.filter(o => {
+        const stage = claimStage(o)
+        return (stage ? has(o, stage) : a.state === 'all') && (!a.month || o.month.slice(0, 7) === a.month) && finds(a.search, o.docNo, o.customer, o.salesperson, o.project)
+      })
+      const t = contsTotals(orders)
+      const half = (h: ReturnType<typeof claimHalves>['first']) => said({ bills: r2(h.amount), standing: { due: 'to claim now', claimed: 'claimed', waiting: 'not paid by the customer yet' }[h.state], [h.state === 'claimed' ? 'claimed_on' : 'paid_on']: h.on, invoice: h.invoiceNo })
+      return {
+        sub_department: sub.name,
+        ...said({ billed_to: conts.feed.company, last_read: moment(conts.sync.finishedAt), problem: conts.sync.error }),
+        venture_bills_pct: pct(conts.feed.billPct), of_it_at_the_first_payment_pct: pct(conts.feed.firstPart), orders_from: conts.feed.fromDate,
+        orders: t.orders, total_sales: r2(t.sales), collected: r2(t.collected), venture_bills: r2(t.share), to_claim_now: r2(t.due), waiting_for_payment: r2(t.later), claimed: r2(t.claimed),
+        ...said({ to_give_back: t.back || null, claims: conts.claims.filter(c => !c.cancelledAt).map(c => said({ on: c.on, invoice: c.invoiceNo, amount: r2(c.total), orders: c.lines.length, by: c.byName })) }),
+        ...onPortal(ctx, revenuePath(sub.slug), { tab: 'claims' }),
+        rows: orders.map(o => {
+          const { first, last } = claimHalves(o, conts.claims)
+          return said({
+            order: o.docNo, date: o.date, salesperson: o.salesperson, customer: o.customer, project: o.project, total_sales: r2(o.total), collected: r2(o.paid),
+            ...(o.open < 0 ? { to_give_back: r2(o.open) } : o.counts || o.claimed !== 0 ? { first_payment: half(first), last_payment: half(last) } : {}),
+            not_counted_because: o.counts ? null : o.takenOut ? 'Not counted by hand' : o.note, note: o.counts ? o.note : null,
+          })
+        }),
       }
     },
   }),

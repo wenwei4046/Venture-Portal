@@ -81,7 +81,7 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
   const supabase = (await createClient()) as unknown as SupabaseClient
 
   const {
-    batchRow, run, scheme, statements, feedMonth, payrollClosed, inPayroll, settledBefore, earlierLocks,
+    batchRow, contsFed, run, scheme, statements, feedMonth, payrollClosed, inPayroll, settledBefore, earlierLocks,
     monthOrders, orders, sales, unmatched, total, commissionableTotal, linesWithoutCost, exhibitionRows,
     workbench, closes, brandMenu, shareTeam,
     paidAdjustments, pendingAdjustments, adjustmentBills, adjustmentChanges, adjustmentShares, monthTrail,
@@ -251,7 +251,8 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
               firstPaidLabel={feedMonth.firstPaidMonth ? label(feedMonth.firstPaidMonth) : null}
             />
           ) : null}
-          {batchRow?.source !== 'erp_sync' ? (
+          {contsFed ? <span className="chip ledger"><span className="dot" />The Conts ERP</span> : null}
+          {batchRow?.source !== 'erp_sync' && !contsFed ? (
             <Link
               href={revenuePath(subDept.slug, period, 'import')}
               className="bg-surface hover:bg-surface-2 border border-hairline text-ink font-serif italic text-sm px-4 py-2 rounded-control transition-colors"
