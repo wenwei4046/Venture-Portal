@@ -36,7 +36,13 @@ vi.mock('@/lib/member/server', () => ({
     return ok({ membershipId: FAIR, schemeId: 's', department: 'Fair', from, through: until, asOf: '', live: true, team: score({ sales: 15000, orders: 3, marginRevenue: 10000, marginCost: 6123.45 }), people: [jason], kpi: { enabled: false, threshold: null } })
   },
   loadDepartmentOrderBook: async () => { asked.push('whole book'); return ok(book) },
+  loadMemberRequestHistory: async () => ok([]),
+  loadMemberWaitingQueue: async () => ok([]),
 }))
+vi.mock('@/lib/member/share-server', () => ({
+  loadShareRequests: async (c?: { staffId: string }) => { asked.push(`shares${whom(c)}`); return ok([{ orderNo: 'HC-SO-2612-001', owner: { name: 'LUCAS' }, parts: [{ name: 'JASON', answer: null }], status: 'partner', createdAt: '2026-12-20T02:00:00Z', note: 'We sold it together' }]) },
+}))
+vi.mock('@/lib/member/not-mine-server', () => ({ loadNotMineRequests: async (c?: { staffId: string }) => { asked.push(`not mine${whom(c)}`); return ok([]) } }))
 vi.mock('@/lib/member/kpi-summary-server', () => {
   const kpi = { schemeId: 's', period: '2026-12', asOf: '2026-12-26T00:00:00Z', enabled: true, items: [{ productCode: 'M1', label: 'Mattress', quantity: 1 }], total: 1, threshold: null, hit: null }
   return { loadMemberKpiSummary: async () => ok(kpi), loadMemberTeamKpiSummary: async () => ok(kpi) }
@@ -100,6 +106,15 @@ describe('the Revenue app’s tools', () => {
       await expect(ask(MEMBER, name, { person: 'JASON' })).rejects.toThrow('A member’s app shows their own')
       await expect(ask(PRINCIPAL, name)).rejects.toThrow('Name whose')
     }
+  })
+
+  it('read a member their own requests about a bill, and a Principal the one they view’s', async () => {
+    const requests = { ...MEMBER, tabs: ['rev.requests.view'] } as unknown as User
+    expect(await ask(requests, 'revenue_requests')).toMatchObject({ who: 'LUCAS', share_a_bill: [{ order: 'HC-SO-2612-001', from: 'LUCAS', with: 'JASON', reason: 'We sold it together' }] })
+    expect(asked).toEqual(['shares', 'not mine'])
+    asked.length = 0
+    await ask(PRINCIPAL, 'revenue_requests', { person: 'jason' })
+    expect(asked).toEqual(['shares as jason', 'not mine as jason'])
   })
 
   it('rank the Arena, and work a championship out month by month, never twelve of them', async () => {

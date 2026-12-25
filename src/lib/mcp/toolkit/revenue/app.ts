@@ -399,7 +399,7 @@ export const REVENUE_APP: readonly PortalTool[] = [
       const queues = open.track ? await loadMemberWaitingQueue(who.context && { staffId: who.context.staffId }) : null
       const lists = queues?.ok ? queues.data : []
       const history = a.number && sent.length === 1 ? await loadMemberRequestHistory(sent[0].id) : null
-      const asked = who.context && !a.number && open.requests ? await billRequests(who.context) : {}
+      const asked = !a.number && open.requests ? await billRequests(who.context) : {}
       return {
         who: who.name,
         ...said({
@@ -566,8 +566,8 @@ export const REVENUE_APP: readonly PortalTool[] = [
   }),
 ]
 
-/** A viewed person's requests about their bills — to share one, and that one is not theirs. */
-async function billRequests(context: MemberReadContext) {
+/** Their requests about their bills — to share one, and that one is not theirs. */
+async function billRequests(context: MemberReadContext | undefined) {
   const [{ loadShareRequests }, { loadNotMineRequests }, { shareStatus }, { notMineStatus }] = await Promise.all([
     import('@/lib/member/share-server'), import('@/lib/member/not-mine-server'), import('@/lib/member/share-requests'), import('@/lib/member/not-mine-requests'),
   ])
