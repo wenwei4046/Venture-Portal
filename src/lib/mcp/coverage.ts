@@ -1,4 +1,3 @@
-import { PAGE_TABS } from '@/lib/page-tabs'
 import { pageLabel } from './scope'
 
 /**
@@ -15,15 +14,15 @@ export const SENDS_ON: ReadonlySet<string> = new Set([
   '/revenue', '/revenue/products', '/team/permissions', '/team/roles',
 ])
 
-/** By route (lib/page-tabs.ts). */
-export const PAGES_WITHOUT: Readonly<Record<string, string>> = {
-  '/reports': 'A menu: each report has a tool of its own.',
-  '/reconciliation/journal': 'The older ledger page, the last fifty entries: general_ledger gives them for any days.',
-  '/billing/requests': 'Nothing is sent to this queue any more.',
-  '/approvals/payroll-run/[id]': 'An older page: a payroll no longer comes to Approvals as one run. approval_request and HR’s payroll tools have it.',
-  '/approvals/payroll-run/[id]/director-report': 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.',
-  '/director-salary/[directorId]': 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.',
-  '/marketing/chat-review': 'Opening two colleagues’ private chat is written down under the name of whoever opened it: a person’s to do, never an AI’s.',
+/** By route (lib/page-tabs.ts), each by the name it goes by on the portal. */
+export const PAGES_WITHOUT: Readonly<Record<string, { page: string; why: string }>> = {
+  '/reports': { page: 'Reports', why: 'A menu: each report has a tool of its own.' },
+  '/reconciliation/journal': { page: 'Journal', why: 'The older ledger page, the last fifty entries: general_ledger gives them for any days.' },
+  '/billing/requests': { page: 'Request Generate Invoice', why: 'Nothing is sent to this queue any more.' },
+  '/approvals/payroll-run/[id]': { page: 'Payroll run', why: 'An older page: a payroll no longer comes to Approvals as one run. approval_request and HR’s payroll tools have it.' },
+  '/approvals/payroll-run/[id]/director-report': { page: 'Payroll run · Directors', why: 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.' },
+  '/director-salary/[directorId]': { page: 'Director Salary · One director', why: 'Reads the payouts of the salary engine before this one: director_salary has the Directors’ month.' },
+  '/marketing/chat-review': { page: 'Chat review', why: 'Opening two colleagues’ private chat is written down under the name of whoever opened it: a person’s to do, never an AI’s.' },
 }
 
 /** By tab, for one with no page of the portal's: the Revenue app's, and what is no page at all. */
@@ -42,7 +41,7 @@ export interface WithoutTool { page: string; where: string; why: string }
 export function withoutTool(): WithoutTool[] {
   return [
     { page: 'Every form and button', where: '', why: 'An AI only reads here: it creates, changes, approves and sends nothing.' },
-    ...Object.entries(PAGES_WITHOUT).map(([route, why]) => ({ page: pageLabel((PAGE_TABS as Readonly<Record<string, readonly string[]>>)[route]?.[0] ?? route), where: route, why })),
+    ...Object.entries(PAGES_WITHOUT).map(([where, w]) => ({ ...w, where })),
     ...Object.entries(TABS_WITHOUT).map(([tab, why]) => ({ page: pageLabel(tab), where: '', why })),
   ]
 }
