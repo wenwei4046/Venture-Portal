@@ -156,6 +156,11 @@ begin
   end if;
 end $function$;
 
+-- One writer of these orders at a time: a sync, an answer and a claim never cross.
+create or replace function public.conts_orders_alone()
+returns void language sql volatile security definer set search_path to 'public'
+as $function$ select pg_advisory_xact_lock(hashtext('conts_orders')) $function$;
+
 create or replace function public.conts_actor_name()
 returns text language sql stable security definer set search_path to 'public'
 as $function$ select coalesce(nullif(btrim(u.name), ''), u.email) from users u where u.id = auth.uid() $function$;
@@ -163,12 +168,14 @@ as $function$ select coalesce(nullif(btrim(u.name), ''), u.email) from users u w
 -- ── One order's bill ────────────────────────────────────────────────────────
 -- Makes the order a bill of its month (its SO date's), or takes it out. Every rule of when a bill may be written is the
 -- portal's own: a month whose run has paid is never touched (held, and tried again at each sync), nor one imported from a file.
+-- Cancelled, on hold or gone from the ERP: the bill stays, not counted, as the Houzs feed keeps one. Not ours to keep (nobody of
+-- ours sold it, dated before the feed starts): it leaves the portal, bill and mirror both, unless something was claimed on it.
 create or replace function public.conts_order_bill(p_doc text)
 returns text language plpgsql security definer set search_path to 'public'
 as $function$
 declare
   o conts_orders%rowtype; f conts_order_feeds%rowtype; b sales_orders%rowtype;
-  v_found boolean; v_old_sub uuid; v_old_batch uuid; v_staff uuid; v_name text; v_why text; v_state text := 'written'; v_note text;
+  v_found boolean; v_old_sub uuid; v_old_batch uuid; v_staff uuid; v_name text; v_why text; v_ours boolean; v_state text := 'written'; v_note text;
   v_month date; v_try date; v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; v_batch uuid; v_source text; v_id uuid;
 begin
   select * into o from conts_orders where doc_no = p_doc for update;
@@ -184,13 +191,18 @@ begin
 
   -- Why it does not count, if it does not: the Houzs feed's own rule (a cancelled order, a draft and a hold earn nothing).
   v_why := case when f.sub_department_id is null then 'No sub-department takes this company’s orders'
-                when o.gone then 'No longer one of our people’s in the ERP'
                 when v_staff is null then 'Its salesperson is not on the Revenue team'
-                when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
-                when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
-                when upper(o.status) = 'DRAFT' then 'A draft in the ERP'
                 when o.so_date < f.from_date then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY') end;
+  v_ours := v_why is null;
+  v_why := coalesce(v_why, case when o.gone then 'No longer one of our people’s in the ERP'
+                                when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
+                                when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
+                                when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end);
   if not v_found and v_why is not null then
+    if not v_ours and not exists (select 1 from conts_claim_lines l where l.doc_no = p_doc) then
+      delete from conts_orders where doc_no = p_doc;
+      return null;
+    end if;
     update conts_orders set bill_state = 'out', bill_note = v_why where doc_no = p_doc and (bill_state, bill_note) is distinct from ('out', v_why);
     return 'out';
   end if;
@@ -212,6 +224,14 @@ begin
       v_state := 'held';
       v_note := 'Changed in the ERP after its commission was given in ' || to_char(b.period_month, 'FMMonth YYYY') || coalesce(': ' || lower(left(v_why, 1)) || substr(v_why, 2), '');
     end if;
+  elsif v_found and not v_ours then
+    delete from sales_orders where id = b.id;
+    perform erp_sync_refresh_batch(v_old_batch);
+    if not exists (select 1 from conts_claim_lines l where l.doc_no = p_doc) then
+      delete from conts_orders where doc_no = p_doc;
+      return null;
+    end if;
+    v_state := 'out'; v_note := v_why;
   elsif v_found and v_why is not null then
     update sales_orders set cancelled = true, erp_status = case when o.gone then 'DELETED' else upper(o.status) end, erp_on_hold = o.on_hold, synced_at = now()
      where id = b.id;
@@ -283,6 +303,38 @@ begin
   return v_state;
 end $function$;
 
+-- "Count this bill again" (sales_order_exclusions_apply) gives a bill back as if the ERP had said nothing against it. For one of
+-- these the ERP may have, meanwhile: asked again.
+create or replace function public.conts_bill_counted_again()
+returns trigger language plpgsql security definer set search_path to 'public'
+as $function$
+declare v_doc text;
+begin
+  select order_no into v_doc from sales_orders where id = old.order_id and source = 'conts_erp';
+  if found then perform conts_order_bill(v_doc); end if;
+  return null;
+end $function$;
+create or replace trigger sales_order_exclusions_conts after delete on public.sales_order_exclusions for each row execute function public.conts_bill_counted_again();
+
+-- A month read from this ERP is this ERP's: no file replaces it, and only a sub-department it feeds has one.
+create or replace function public.guard_conts_batch()
+returns trigger language plpgsql set search_path to 'public'
+as $function$
+begin
+  if tg_op = 'UPDATE' then
+    if old.status = 'committed' and new.status <> old.status then
+      raise exception '% is read from The Conts ERP. A file cannot take its place.', to_char(old.period_month, 'FMMonth YYYY') using errcode = '23514';
+    end if;
+  elsif not conts_feeds(new.sub_department_id) then
+    raise exception 'The Conts ERP does not feed this sub-department.' using errcode = '23514';
+  end if;
+  return new;
+end $function$;
+create or replace function public.conts_feeds(p_sub_department_id uuid)
+returns boolean language sql stable security definer set search_path to 'public'
+as $function$ select exists (select 1 from conts_order_feeds where sub_department_id = p_sub_department_id) $function$;
+create or replace trigger sales_import_batches_conts before insert or update of status on public.sales_import_batches for each row when (new.source = 'conts_erp') execute function public.guard_conts_batch();
+
 -- What a bill's own page reads of it: the payments, in the shape the Houzs feed keeps them, and its project.
 create or replace function public.conts_order_raw(o public.conts_orders)
 returns jsonb language sql stable set search_path to 'public'
@@ -348,6 +400,7 @@ declare r record; v_n integer := 0; v_state text; v_changed boolean; v_undated n
 begin
   perform conts_orders_may(p_key);
   perform conts_orders_running(p_run);
+  perform conts_orders_alone();
   for r in
     select btrim(x ->> 'docNo') as doc_no, (x ->> 'date')::date as so_date, coalesce(nullif(btrim(x ->> 'status'), ''), 'CONFIRMED') as status, coalesce((x ->> 'onHold')::boolean, false) as on_hold,
            x ->> 'side' as side, coalesce(x ->> 'sideFrom', 'default') as side_from, coalesce(x ->> 'brand', '') as brand, btrim(x ->> 'salespersonId') as sp,
@@ -358,6 +411,8 @@ begin
       from jsonb_array_elements(p_rows) x
      order by 1
   loop
+    -- Dated before the feed starts, and never kept: not kept now.
+    if not exists (select 1 from conts_orders where doc_no = r.doc_no) and exists (select 1 from conts_order_feeds where side = r.side and r.so_date < from_date) then continue; end if;
     -- Money the ERP counts but dates no day for was paid before it kept payments: it comes first.
     v_undated := greatest(r.paid - coalesce((select sum((p ->> 'amount')::numeric) from jsonb_array_elements(r.payments) p), 0), 0);
     v_first := case when r.paid > 0 and v_undated < 0.005 then (select min((p ->> 'on')::date) from jsonb_array_elements(r.payments) p) end;
@@ -400,6 +455,7 @@ begin
   perform conts_orders_may(p_key);
   perform conts_orders_running(p_run);
   select count(*) into v_had from conts_orders o join conts_salespeople s on s.erp_id = o.erp_salesperson_id and s.staff_id is not null where not o.gone;
+  perform conts_orders_alone();
   if v_had >= 6 and coalesce(array_length(p_docs, 1), 0) < v_had / 2.0 then
     raise exception 'The ERP answered only % of % orders. Nothing was taken out.', coalesce(array_length(p_docs, 1), 0), v_had using errcode = '22023';
   end if;
@@ -495,6 +551,7 @@ begin
       select 1 from hr_staff_costs h join departments d on d.id = h.department_id and d.payroll_source = 'commission' where h.id = p_staff_id)) then
     raise exception 'Pick somebody of the Revenue department.' using errcode = '22023';
   end if;
+  perform conts_orders_alone();
   update conts_salespeople set staff_id = p_staff_id, not_ours = coalesce(p_not_ours, false), matched_by = case when p_staff_id is not null then 'hand' end,
          decided_by = auth.uid(), decided_by_name = conts_actor_name(), decided_at = now()
    where erp_id = p_erp_id;
@@ -518,6 +575,7 @@ begin
   if p_bill_pct is null or p_first_part is null or p_from_date is null or p_bill_pct not between 0 and 1 or p_first_part not between 0 and 1 then
     raise exception 'A share is between 0%% and 100%%.' using errcode = '22023';
   end if;
+  perform conts_orders_alone();
   update conts_order_feeds set bill_pct = p_bill_pct, first_part = p_first_part, from_date = p_from_date, updated_by = auth.uid(), updated_by_name = conts_actor_name(), updated_at = now()
    where sub_department_id = p_sub_department_id returning side into v_side;
   if not found then raise exception 'The Conts ERP does not feed this sub-department.' using errcode = '22023'; end if;
@@ -534,9 +592,9 @@ begin
   PERFORM public.tab_write_guard(ARRAY['/revenue/[sub]'], ARRAY['revenue.edit']);
   if not coalesce(has_any_action(array['revenue.edit']), false) then raise exception 'Recording a claim needs Revenue · Edit.' using errcode = '42501'; end if;
   if coalesce(array_length(p_docs, 1), 0) = 0 or p_claimed_on is null then raise exception 'Pick the orders and the day they were billed.' using errcode = '22023'; end if;
-  -- One at a time a sub-department: two people pressing together would record the same orders twice.
-  perform 1 from conts_order_feeds where sub_department_id = p_sub_department_id for update;
-  if not found then raise exception 'The Conts ERP does not feed this sub-department.' using errcode = '22023'; end if;
+  -- One at a time: two people pressing together would record the same orders twice.
+  perform conts_orders_alone();
+  if not conts_feeds(p_sub_department_id) then raise exception 'The Conts ERP does not feed this sub-department.' using errcode = '22023'; end if;
   select count(*), coalesce(sum(r.open_amount), 0) into v_n, v_sum from conts_claim_rows(p_sub_department_id) r where r.doc_no = any (p_docs) and r.part is not null;
   if v_n <> (select count(distinct d) from unnest(p_docs) d) or v_sum is distinct from round(p_total, 2) then
     raise exception 'These orders changed since you opened the page. Check the figures and try again.' using errcode = 'PT409';
@@ -555,6 +613,7 @@ as $function$
 begin
   PERFORM public.tab_write_guard(ARRAY['/revenue/[sub]'], ARRAY['revenue.edit']);
   if not coalesce(has_any_action(array['revenue.edit']), false) then raise exception 'Taking a claim back needs Revenue · Edit.' using errcode = '42501'; end if;
+  perform conts_orders_alone();
   update conts_claims set cancelled_at = now(), cancelled_by = auth.uid(), cancelled_by_name = conts_actor_name() where id = p_claim_id and cancelled_at is null;
   if not found then raise exception 'That claim is already taken back.' using errcode = '22023'; end if;
 end $function$;
@@ -574,10 +633,13 @@ SELECT pg_temp.tab_guard('public.conts_claim_save(uuid, text[], numeric, date, t
 SELECT pg_temp.tab_guard('public.conts_claim_cancel(uuid)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 
 -- ── Who may call what ───────────────────────────────────────────────────────
-revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
+revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
   public.conts_claim_rows(uuid) from public, anon, authenticated;
-grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
+grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
   public.conts_claim_rows(uuid) to service_role;
+-- The batch guard runs as whoever writes the batch, and asks this one question.
+revoke all on function public.conts_feeds(uuid), public.guard_conts_batch() from public, anon;
+grant execute on function public.conts_feeds(uuid), public.guard_conts_batch() to authenticated, service_role;
 -- The sync: a signed-in person, or the scheduler with the ERP's key and no session (as conts_sku_push).
 revoke all on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text) from public;
 grant execute on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text) to anon, authenticated;
