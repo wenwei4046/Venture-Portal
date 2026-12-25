@@ -483,12 +483,14 @@ function lockedBatchOf(b: LockedBatch, receipts: boolean): HubBatch {
   }
 }
 
-/** The ledger's reads, all started together (VoucherLedger's, 2026-10-08), then built. */
+/** The ledger's reads, all started together (VoucherLedger's, 2026-10-08), then built. `payInto` false: for a list
+ *  that names no bank account (the AI connector's), whose accounts are not read. */
 export async function loadHubLedger(
   supabase: SupabaseClient,
   user: User,
   direction: 'debit' | 'credit',
   params: LedgerParams,
+  { payInto = true }: { payInto?: boolean } = {},
 ): Promise<HubLedger> {
   const seesPayroll = canSeePayrollPayouts(user)
   const byPerson = listsPayrollByPerson(user)
@@ -531,7 +533,7 @@ export async function loadHubLedger(
   const extras = await extrasRead
   // Pay into (2026-11-09): a payment's, through its reader — never a receipt's.
   const seesBank = sees(user, 'bank')
-  const payees = receipts
+  const payees = receipts || !payInto
     ? undefined
     : new Map([...(await readVoucherPayees(supabase, vouchers.map((v) => v.id)))].map(([id, p]) => [id, payeeAsSeen(p, seesBank)] as const))
 

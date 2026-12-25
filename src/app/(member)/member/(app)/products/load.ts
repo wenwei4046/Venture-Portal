@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
+import { officeTime } from '@/lib/office-time'
 import { priceGridOf, type PriceCell } from '@/lib/catalogue/pricing'
 import { calcCategoryOf, defaultGift, isRiderModel, needsBrandPick, sellsUnderBrand, skuOptionLabel } from '@/lib/catalogue/options'
 import { normaliseComboModules } from '@/lib/catalogue/combos'
@@ -686,6 +687,13 @@ export interface CostingGap {
   reason: GapReason
   erp_product_id: string | null
 }
+
+// The portal keeps Fair from 2026-08-01 (`erp_feed_settings.min_order_date`),
+// so a gap older than that is not one anybody can act on.
+const GAP_WINDOW_FROM = '2026-08-01'
+
+/** The days Costing gaps looks at: to the 1st of next month on the office's calendar (UTC's month runs eight hours behind on the 1st). */
+export const costingGapWindow = () => ({ from: GAP_WINDOW_FROM, to: officeTime().startOf('month').add(1, 'month').format('YYYY-MM-DD') })
 
 /**
  * The codes sold in the window that nothing could price, worth-first. Through

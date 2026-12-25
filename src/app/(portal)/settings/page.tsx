@@ -3,7 +3,6 @@ import { requirePermission, requirePage } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { seesAllSettings } from '@/lib/surfaces'
 import { createClient } from '@/lib/supabase/server'
-import { fetchAllRows } from '@/lib/paginate'
 import type { TreasuryConfig, Company } from '@/types'
 import type { AccountType, CashFlowCategory } from '@/lib/coa'
 import TreasuryConfigSection from './_components/TreasuryConfigSection'
@@ -15,8 +14,7 @@ import BankAccountsSection from './_components/BankAccountsSection'
 import CompaniesSection from './_components/CompaniesSection'
 import DepartmentsSection from './_components/DepartmentsSection'
 import { loadDepartmentModes } from '@/lib/department-mode-server'
-import { departmentRowsRead } from './_lib/departments-read'
-import { accountRowsRead } from './_lib/accounts-read'
+import { readSettings } from './_lib/settings-read'
 import AccountsSection from './_components/AccountsSection'
 import PeriodsSection from './_components/PeriodsSection'
 import SettingsTabs, { type SettingsTab } from './_components/SettingsTabs'
@@ -65,33 +63,8 @@ export default async function SettingsPage({ searchParams }: Props) {
 
   const supabase = await createClient()
 
-  const [
-    { data: treasuryRows },
-    { data: companyRows },
-    { data: rentRows },
-    { data: utilityRows },
-    { data: directorRows },
-    { data: fundSourceRows },
-    { data: latestBaseRate },
-    { data: bankAccountRows },
-    { data: periodLockRows },
-    { data: accountRows },
-    { data: departmentRows },
-  ] = await Promise.all([
-    supabase.from('treasury_config').select('*'),
-    supabase.from('companies').select('*').order('short_code'),
-    supabase.from('rent_splits').select('id, company_id, is_hv_share, split_pct'),
-    supabase.from('utility_splits').select('id, company_id, is_hv_share, split_pct'),
-    supabase.from('directors').select('id, code, name, weightage, min_payout').eq('status', 'active').order('code'),
-    fetchAllRows((lo, hi) => supabase.from('fund_sources').select('amount, cost_rate').eq('status', 'active').order('id', { ascending: true }).range(lo, hi)).then((data) => ({ data })),
-    supabase.from('base_rate_history').select('weighted_cost, op_margin, base_rate').order('approved_at', { ascending: false }).limit(1).maybeSingle(),
-    supabase.from('bank_accounts').select('*').order('is_primary', { ascending: false }),
-    supabase.from('period_locks').select('period_month, is_locked, closed_at, notes').order('period_month', { ascending: false }),
-    // The chart, as the Finance phone app reads it (`_lib/accounts-read`).
-    accountRowsRead(supabase),
-    // The registry's rows, as the Finance phone app reads them (`_lib/departments-read`).
-    departmentRowsRead(supabase),
-  ])
+  const { treasuryRows, companyRows, rentRows, utilityRows, directorRows, fundSourceRows, latestBaseRate, bankAccountRows, periodLockRows, accountRows, departmentRows } =
+    await readSettings(supabase)
   // Cost center / centralized (2026-09-30). The rest of Settings must not fail
   // because of it, so a failed read leaves the Mode column blank.
   const departmentModes =

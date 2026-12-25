@@ -7,6 +7,7 @@
 import { withoutHiddenAds } from "@/lib/member/crm-data";
 import type { CrmCustomer } from "@/lib/member/crm-data";
 import { ALL, crmFigures, fmt } from "./adsperf";
+import { MON, prevRange } from "./figures";
 import { columnSizer } from "./columns";
 import { inRange, numbersOf, pct, periodRange } from "../../panel/vm/common";
 import { isCold, urgencyOf } from "../../sales/vm/common";
@@ -72,7 +73,7 @@ export function inBrand(d: CrmData, src: SourcePick | null | undefined): CrmData
 }
 export const INSIGHT_SOURCES: [SourcePick, string][] = [["all", "All"], ["conts", "The Conts"], ["dc", "Dream Crafter"]];
 
-export const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export { MON, prevRange };
 
 /** The period Insight shows, as the phone's panel works it out, and its name ("October", "This week"). */
 export function insightRange(ctx: DeskCtx) {
@@ -95,14 +96,6 @@ export function replied24(c: CrmCustomer): boolean {
   return !!reply && new Date(reply.at).getTime() - t0 <= 24 * 3600_000;
 }
 
-/** The period before: a whole month the month before, otherwise the same number of days just before (v2's deltas). */
-export function prevRange(r: { a: number; b: number }): { a: number; b: number } {
-  const a = new Date(r.a), b = new Date(r.b);
-  const wholeMonth = a.getDate() === 1 && new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1).getDate() === 1 && a.getMonth() === b.getMonth();
-  if (wholeMonth) return { a: new Date(a.getFullYear(), a.getMonth() - 1, 1).getTime(), b: new Date(a.getFullYear(), a.getMonth(), 0).getTime() };
-  const days = Math.round((r.b - r.a) / 86_400_000) + 1;
-  return { a: new Date(a.getFullYear(), a.getMonth(), a.getDate() - days).getTime(), b: new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1).getTime() };
-}
 /**
  * What Insight compares with (2026-11-17, the owner: "在 custom 做 compare 时间"): on Custom, the range picked under
  * Compare with; otherwise, and on Custom with none picked, the period before (prevRange).

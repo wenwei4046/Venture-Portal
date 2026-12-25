@@ -58,6 +58,10 @@ export const GUARDS: Readonly<Record<string, Gate>> = {
   // 2026-12-17 — Bank Reconciliation's book lines name who they are with: read for the treasury's readers only.
   'src/lib/recon-party.ts#fetchReconParties':
     { wants: ['treasury.view'], text: 'canAccessTreasury(user) — Treasury · View, the loans, vouchers and borrowings behind a book line' },
+  // 2026-12-25 — the roster for the AI connector's people tools, which import it as they run: the staff table where
+  // the People page reads it, the directory otherwise.
+  'src/app/(portal)/team/people/_lib/roster-read.ts#readPeople':
+    { wants: ['team.view:own'], text: 'readsStaffTable(user) — can(user, team)' },
   'src/app/(portal)/marketing/pool/page.tsx#MarketingPoolPage':
     { wants: ['service_role'], text: 'every read goes through adminClient(), once Marketing pool · View is held on its page — Marketing’s segment only' },
   'src/app/(portal)/marketing/pool/actions.ts#openMarketingPoolRow':
@@ -129,10 +133,15 @@ export const DYNAMIC_TABLES: Readonly<Record<string, readonly string[]>> = {
 export const WHOEVER_MAY: Readonly<Record<string, string>> = {
   'src/app/(portal)/audit-log/_lib/ref-labels.ts#loadRefLabels':
     'The names behind the ids in the audit log: a name the reader may not read stays a short id.',
+  'src/app/(portal)/audit-log/_lib/ref-labels.ts#findRecords':
+    'A record of the audit log by its number or name: one the reader may not read is not found.',
   'src/lib/terms-change-request.ts#readTermsChange':
     'A terms change request’s figures (the deal, its terms history, its repayments): a reader the deal is not open to gets the ask in words, the figures left out — only the Principal decides it.',
   'src/lib/mcp/tools.ts#readTable':
     'The AI connector’s read: a table picked from ai_connector_catalogue() at run time, for an account with Ultimate full access (agentCaller), under its own session — its row policies answer.',
+  // The connector's named tools (2026-12-25) import their page's reader as they run, which the scan does not follow.
+  'src/lib/mcp/toolkit/finance.ts#run':
+    'A tool of the AI connector: run only once its page’s tab and that page’s own gate have both let the person in (namedFor, lib/mcp/named.ts), under their own session.',
 }
 
 /** Functions nothing calls (dead code): no session reaches their reads. */
@@ -254,6 +263,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'crm_pulse',
   // AI Connector (mig 20261224200000): one's own answer, and the Principal's page — Settings · View / Manage.
   'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect',
+  // …the questions people's AIs asked, and an AI's own two (mig 20261225200000): Settings · View; an AI app's key alone.
+  'ai_connector_persons', 'ai_connector_activity', 'ai_connector_usage', 'ai_connector_asked', 'ai_connector_answered',
+  // Which brands' leads the caller's CRM shows (mig 20261117160000): their own ticks.
+  'crm_my_brands',
   // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
   'conts_sku_for_quote', 'conts_sku_version',
   // The Conts ERP's sales orders (2026-12-26): the sync (the ERP's own key, asked first), what IR's and DC's page reads, and its answers.

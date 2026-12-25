@@ -1,3 +1,5 @@
+import { PERMISSION_TABS } from '@/lib/permission-tabs'
+import { READS_WHILE_VIEWING_AS } from '@/lib/supabase/read-only'
 import { TAB_READS } from './tab-reads.generated'
 
 /**
@@ -42,3 +44,26 @@ const APP_READS: Readonly<Record<string, readonly string[]>> = {
 }
 
 export const TAB_DATA: Readonly<Record<string, readonly string[]>> = { ...TAB_READS, ...APP_READS }
+
+/** The pages that read a table or a report, by the pages' names. */
+export const READ_ON: ReadonlyMap<string, readonly string[]> = PERMISSION_TABS.reduce((map, t) => {
+  for (const name of TAB_DATA[t.id] ?? []) map.set(name, [...new Set([...(map.get(name) ?? []), t.label])])
+  return map
+}, new Map<string, string[]>())
+
+/** Asked by a screen in the browser, by a phone face alone, or by nobody yet and still an answer: no list above has them. */
+const ALSO_REPORTS = [
+  'att_me', 'att_me_today', 'att_my_org', 'att_my_team', 'comm_kpi_hits', 'contract_reviews', 'conts_sku_overview', 'conts_sku_page', 'crm_appt_types_read',
+  'crm_partner_day', 'crm_partner_get', 'crm_partner_links_read', 'crm_partner_list', 'crm_showroom_drafts_read', 'crm_slot_counts', 'customer_advance_left',
+  'get_current_base_rate', 'get_director_payout_summary', 'iis_posted', 'invoice_attachments_of', 'lead_agents', 'lead_ai_context', 'lead_ai_try_context',
+  'lead_outbox', 'member_income_context', 'member_principal_arena_booth_history', 'member_principal_memo_receipts', 'member_quote_context',
+  'my_documents', 'my_memos', 'my_payslips', 'my_record', 'notifications_mine', 'payment_request_headcount',
+  'payment_requests_for_pv', 'payroll_batch_commission_split', 'payroll_month_status', 'payroll_other_cost_by_segment', 'probation_reviews',
+  'revenue_fair_calendar_gaps', 'revenue_venue_register', 'voucher_payees',
+]
+
+/**
+ * The functions the portal's own pages ask. The rest are the database's helpers — a key made of a name, a rate looked up
+ * mid-sum — which answer nobody's question, so an AI is not offered them (2026-12-25: 200 of 460 were).
+ */
+export const REPORTS: ReadonlySet<string> = new Set([...READS_WHILE_VIEWING_AS, ...Object.values(TAB_DATA).flat(), ...ALSO_REPORTS])

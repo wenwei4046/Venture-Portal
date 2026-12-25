@@ -30,6 +30,10 @@ describe('what each tab lets an AI read', () => {
     expect(gone, 'run: npm run ai:pages').toEqual([])
   })
 
+  it('opens nothing by the page that lists every tool: a tool opens by its own page', () => {
+    expect(scanned['pri.settings'].filter(n => /^(crm_|lead_|mkt_|member_|hiring_|att_|journal_|gl_|loans$|invoices$)/.test(n))).toEqual([])
+  })
+
   it.skipIf(process.env.AI_PAGES === 'write')('has every tab, or says why not', () => {
     expect(PERMISSION_TABS.filter(t => !TAB_DATA[t.id] && !NOTHING_TO_READ.has(t.id)).map(t => t.id), 'run: npm run ai:pages').toEqual([])
   })

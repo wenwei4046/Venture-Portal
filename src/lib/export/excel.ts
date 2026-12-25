@@ -30,6 +30,17 @@ const DEFAULT_NUMBER_FORMAT = '#,##0.00;(#,##0.00);—'
  * are left untouched. `null` values render as blank cells.
  */
 export function buildXlsxBuffer(args: BuildXlsxArgs): Buffer {
+  return buildXlsxWorkbook([args])
+}
+
+/** The same, a sheet each, in their order. */
+export function buildXlsxWorkbook(sheets: readonly BuildXlsxArgs[]): Buffer {
+  const wb = XLSX.utils.book_new()
+  for (const args of sheets) XLSX.utils.book_append_sheet(wb, sheetOf(args), args.sheetName.slice(0, 31))
+  return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
+}
+
+function sheetOf(args: BuildXlsxArgs): XLSX.WorkSheet {
   const numberFormat = args.numberFormat ?? DEFAULT_NUMBER_FORMAT
 
   // 1. Interleave section title rows into the data rows.
@@ -67,9 +78,5 @@ export function buildXlsxBuffer(args: BuildXlsxArgs): Buffer {
     }
   }
 
-  // 5. Build the workbook + serialize to buffer.
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, sheet, args.sheetName.slice(0, 31))
-  const out = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer
-  return out
+  return sheet
 }

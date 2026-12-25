@@ -65,6 +65,15 @@ export function claimStage(o: ContsOrder): ClaimStage | null {
   return o.claimed > 0 && o.claimed >= o.whole ? 'claimed' : 'waiting'
 }
 
+export type ClaimFilter = 'due' | 'waiting' | 'claimed' | 'all'
+/** The lists an order stands in. Claimed: whatever something was claimed on, as its card counts — one whose first payment's half was claimed and whose last is waited for is in both. */
+export const CLAIM_FILTERS: ReadonlyArray<{ key: ClaimFilter; label: string; has: (o: ContsOrder, stage: ClaimStage) => boolean }> = [
+  { key: 'due', label: 'To claim', has: (_, stage) => stage === 'due' || stage === 'back' },
+  { key: 'waiting', label: 'Waiting for payment', has: (_, stage) => stage === 'waiting' },
+  { key: 'claimed', label: 'Claimed', has: o => o.claimed !== 0 },
+  { key: 'all', label: 'All', has: () => true },
+]
+
 export interface ClaimHalf { amount: number; state: 'claimed' | 'due' | 'waiting'; /** The day the money came, or the day it was claimed. */ on: string | null; invoiceNo: string | null }
 /**
  * An order's two parts as the page draws them: the first payment's, and the last payment's. What was claimed stands as it was

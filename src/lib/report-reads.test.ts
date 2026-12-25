@@ -8,6 +8,10 @@ import { fetchInterBillingElimination } from './consolidation'
 import { primeDeptRegistry } from './dept-registry'
 import { fetchDeptOutstanding } from './dept-receipt-payment'
 import { fetchRnpInvoiceEvents } from './monthly-rnp'
+import { readBalanceSheet, readCashFlowStatement, readPnlStatement } from '@/app/(portal)/reports/_lib/statement-reads'
+import { actionsFromKeys } from './permission-actions'
+import { statementOf } from './mcp/toolkit/shape'
+import type { User } from '@/types'
 
 // How the finance reports READ (2026-10-08). Each sequential PostgREST round
 // trip costs ~35–40 ms in production, so these tests pin down not only what a
@@ -141,6 +145,9 @@ function pocketPostgrest(
         range = [lo, hi]
         req.range = [lo, hi]
         return builder
+      },
+      maybeSingle(): Promise<Answer> {
+        return builder.then((a) => ({ ...a, data: (a.data as Row[] | null)?.[0] ?? null }))
       },
       then<A = Answer, B = never>(
         onOk?: ((v: Answer) => A | PromiseLike<A>) | null,
@@ -289,6 +296,16 @@ describe('fetchAllJournalLines — the whole ledger in two round trips', () => {
       want.map((l) => `${l.entry_id}:${l.account_code}:${l.debit}:${l.credit}`),
     )
     expect(got[0]).toMatchObject({ date: '2026-05-01', entry_no: 'JE-00000', segment: 'corporate', ref_type: null })
+  })
+
+  it('reads some days’ lines alone when no others count, both ends in', async () => {
+    const { tables } = smallLedger()
+    const db = pocketPostgrest(tables)
+    const got = await fetchAllJournalLines(db.client, { from: '2026-05-28', to: '2026-06-01' })
+    const all = await fetchAllJournalLines(pocketPostgrest(tables).client)
+    expect([...new Set(got.map((l) => l.date))].sort()).toEqual(['2026-05-28', '2026-06-01'])
+    expect(got).toEqual(all.filter((l) => l.date >= '2026-05-28' && l.date <= '2026-06-01'))
+    expect(db.log).toHaveLength(1)
   })
 
   it('keeps its own error message', async () => {
@@ -779,6 +796,24 @@ describe('salary lines by department', () => {
     const b = buildCashFlow(asDepartment, coa, filter, new Set(['3010']))
     expect([b.netChange, b.closingCash, b.check, b.operating.current]).toEqual([a.netChange, a.closingCash, a.check, a.operating.current])
     expect(JSON.stringify(b)).not.toMatch(NAMES)
+  })
+
+  it('the statements’ totals alone (the AI connector): the same figures, no voucher or invoice read behind them', async () => {
+    const user = { permissions: ['reports', 'dept_reports'], actions: actionsFromKeys(['reports', 'dept_reports']) } as unknown as User
+    const ask = { period: '2026-10', compare: '2026-09', segment: '' }
+    const books = () => pocketPostgrest(payrollBooks(), { rpc: { bank_gl_codes: ['3010'] } })
+    const moved: Record<string, string> = {}
+    for (const [name, read] of Object.entries({ pnl: readPnlStatement, cash: readCashFlowStatement, sheet: readBalanceSheet })) {
+      const db = books()
+      const totals = await read(db.client as never, user, { ...ask, totalsOnly: true })
+      const whole = await read(books().client as never, user, ask)
+      expect(statementOf(totals.blocks, true)).toEqual(statementOf(whole.blocks, true))
+      expect(db.log.map((r) => r.table)).not.toContain('payment_vouchers')
+      moved[name] = JSON.stringify(statementOf(totals.blocks, true))
+    }
+    expect(moved.pnl).toContain('900')
+    expect(moved.cash).toContain('-13200.75')
+    expect(moved.sheet).toContain('13200.75')
   })
 })
 

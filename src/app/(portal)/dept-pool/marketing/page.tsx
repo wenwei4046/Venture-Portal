@@ -8,6 +8,7 @@ import { formatMoney, getPeriodMonth } from '@/lib/utils'
 import DeptPoolTabs from '../_components/DeptPoolTabs'
 import HistoryTable from '../_components/HistoryTable'
 import MarketingPnlView from '../_components/MarketingPnlView'
+import { readDeptNp, readPoolBalance } from '../_lib/dept-read'
 import { readsEveryPool } from '@/lib/surfaces'
 
 interface Props {
@@ -40,35 +41,9 @@ export default async function MarketingDeptPoolPage({ searchParams }: Props) {
   const period = getPeriodMonth()
 
   // ── Overview-only data ─────────────────────────────────────────────────────
-  // Compute NP (calculate_dept_np returns a single-row set)
-  const { data: npData } = activeTab === 'overview'
-    ? await supabase.rpc('calculate_dept_np', {
-        p_dept_id: marketing.id,
-        p_period: period,
-      })
-    : { data: null }
-  const npRow = ((npData ?? []) as unknown as Array<{
-    out_revenue: number | string
-    out_staff_cost: number | string
-    out_expenses: number | string
-    out_net_profit: number | string
-  }>)[0]
+  const np = activeTab === 'overview' ? await readDeptNp(supabase, marketing.id, period) : { revenue: 0, staff_cost: 0, expenses: 0, net_profit: 0 }
 
-  const np = {
-    revenue: Number(npRow?.out_revenue ?? 0),
-    staff_cost: Number(npRow?.out_staff_cost ?? 0),
-    expenses: Number(npRow?.out_expenses ?? 0),
-    net_profit: Number(npRow?.out_net_profit ?? 0),
-  }
-
-  // Running balance from the view
-  const { data: balanceRow } = await supabase
-    .from('dept_pool_balances')
-    .select('balance')
-    .eq('department_id', marketing.id)
-    .maybeSingle()
-
-  const balance = Number(balanceRow?.balance ?? 0)
+  const balance = await readPoolBalance(supabase, marketing.id)
 
   return (
     <div>

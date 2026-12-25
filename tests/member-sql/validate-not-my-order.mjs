@@ -411,4 +411,12 @@ await hr()
 await refuses(`SELECT public.revenue_not_mine_decide($1, true, NULL)`, [late.id], /Oct 2026 is in payroll/, 'a paid month refuses approve')
 check(await bill(B.LATELOCK), { cancelled: false, excluded_reason: null }, '…and nothing changed')
 
+// A member's AI asks with nothing given (2026-12-26): a GET cannot say NULL.
+await asSystem()
+const byDefault = (await readFile(new URL('20261226003000_own_requests_for_an_ai.sql', migrations), 'utf8')).replace(/\r\n/g, '\n')
+for (let i = 0; i < 2; i++) await db.exec(byDefault)
+check(await one(`SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.member_not_mine_requests(uuid,uuid)'::regprocedure`), '5606750b66fcc48dc96a6470d08b2b80', 'the body stays production’s')
+await member(U.SHAWN)
+check(await one(`SELECT public.member_not_mine_requests()`), await mine(), 'nothing given: one’s own, as the app reads them')
+
 console.log(`validate-not-my-order: ${checks} checks passed`)

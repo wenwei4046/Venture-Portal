@@ -15,7 +15,8 @@
  * its first reply is our first message that is not an auto-reply inside it.
  */
 import type { CrmCustomer, CrmData, CrmEvent } from "@/lib/member/crm-data";
-import { auditWhen, type AuditLine, type AuditTone } from "./audit-timeline";
+import type { AuditLine, AuditTone } from "./audit-timeline";
+import { auditWhen } from "./audit-when";
 import { eventsOf } from "./kept";
 
 /** An `assigned` row as Team activity reads it (fetchCrmAssignedSince) — the same facts as the event. */

@@ -52,7 +52,9 @@ export function scanWriteSites(): WriteSite[] {
     if (!importers.has(target)) importers.set(target, [])
     importers.get(target)!.push({ from, names })
   }
-  for (const { path, text } of sources) {
+  for (const { path, file, text } of sources) {
+    // An AI's tools (2026-12-25) take the reads out of a file of actions; no screen of AI Connector offers its writes.
+    if (file.startsWith('lib/mcp/')) continue
     for (const m of text.matchAll(/\b(?:import|export)\s+(type\s+)?([\w$*\s,{}]*?)\s*from\s*['"]([^'"]+)['"]/g)) {
       if (m[1]) continue
       const named = /\{([^}]*)\}/.exec(m[2])

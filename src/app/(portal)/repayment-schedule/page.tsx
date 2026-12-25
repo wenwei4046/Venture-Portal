@@ -5,13 +5,12 @@ import { requirePermission, requirePage } from '@/lib/auth'
 import { formatMoney } from '@/lib/utils'
 import { canDo } from '@/lib/permission-actions'
 import { StatCard, StatCards } from '@/components/sheet/StatCard'
-import ScheduleView, { type SchedRow, type CompoundRow, type MinInterestRow } from './_components/ScheduleView'
+import ScheduleView, { type CompoundRow } from './_components/ScheduleView'
 import MonthNav from './_components/MonthNav'
 import ExportMenu from './_components/ExportMenu'
 import { loadRepaymentSchedule } from './_lib/schedule-data'
-import { scheduleList, type ListDeal } from '@/lib/schedule-list'
+import { monthFigures, monthLists } from './_lib/month-lists'
 import { byCompany, historyOf } from '@/lib/schedule-by-company'
-import type { NoTermRow } from './_components/ScheduleView'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +28,7 @@ export default async function RepaymentSchedulePage({
   const supabase = await createClient()
 
   const { month } = await searchParams
+  const schedule = await loadRepaymentSchedule(supabase, month)
   const {
     currentYM,
     isCurrentMonth,
@@ -42,10 +42,9 @@ export default async function RepaymentSchedulePage({
     repayCompound,
     repayNoTerm,
     events,
-    arrears,
     deals,
     window,
-  } = await loadRepaymentSchedule(supabase, month)
+  } = schedule
   const monthLabel = dayjs(`${currentYM}-01`).format('MMM YYYY')
 
   const sumCompound = (rows: CompoundRow[]) => ({
@@ -61,17 +60,7 @@ export default async function RepaymentSchedulePage({
   const repayNoTermOutstanding = r2(repayNoTerm.reduce((s, r) => s + r.outstanding, 0))
   const repayNoTermInterest = r2(repayNoTerm.reduce((s, r) => s + r.monthlyInterest, 0))
 
-  // ── The cards: the month's scheduled cash, what is done, what is short.
-  const sumDue = (rows: SchedRow[]) => r2(rows.reduce((t, r) => t + r.totalDue, 0))
-  const toCollect = sumDue(collectRows)
-  const toPay = sumDue(repayRows)
-  const collected = sumDue(collectRows.filter((r) => r.done))
-  const paid = sumDue(repayRows.filter((r) => r.done))
-  const shortOf = (kind: 'collect' | 'pay') =>
-    r2(events.filter((e) => e.kind === kind && e.date <= today && (e.status === 'overdue' || e.status === 'partial')).reduce((t, e) => t + e.outstanding, 0))
-  const shortCollect = shortOf('collect')
-  const shortPay = shortOf('pay')
-  const netMonth = r2(toCollect - toPay)
+  const { toCollect, toPay, collected, paid, shortCollect, shortPay, netMonth } = monthFigures(schedule)
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
   // The cards (2026-10-09, the handoff): the calendar's read the month's
@@ -85,29 +74,7 @@ export default async function RepaymentSchedulePage({
     <StatCard key="pay" tone="danger" label="To pay" value={formatMoney(toPay)} icon="send" note={payNote} />,
     <StatCard key="net" tone="primary" label="Net this month" value={formatMoney(netMonth)} icon="swap" note={netMonth >= 0 ? 'Collect more than we pay' : 'Pay more than we collect'} />,
   ]
-  // We collect / We pay a month at a time (2026-11-04): one row an instalment, read off the calendar's entries; a
-  // compounding or no-fixed-term deal whose plan has no row this month stands on the month's last day.
-  const listOf = (
-    kind: 'collect' | 'pay',
-    rowsBy: { rows: SchedRow[]; min: MinInterestRow[]; compound: CompoundRow[]; noTerm: NoTermRow[] },
-  ) => {
-    const deals = new Map<string, ListDeal>()
-    for (const r of [...rowsBy.min, ...rowsBy.compound, ...rowsBy.noTerm]) deals.set(r.key, { counterparty: r.counterparty, detail: r.detail, source: 'source' in r ? r.source : null })
-    for (const r of rowsBy.rows) deals.set(r.key, { counterparty: r.counterparty, detail: r.detail, source: r.source ?? null, pending: r.pending })
-    return scheduleList({
-      entries: [...arrears, ...events].filter((e) => e.kind === kind),
-      deals,
-      compounding: new Set(rowsBy.compound.map((r) => r.key)),
-      extras: [
-        ...rowsBy.compound.map((r) => ({ id: r.key, interest: r.thisMonthInterest, received: r.received ?? 0 })),
-        ...rowsBy.noTerm.map((r) => ({ id: r.key, interest: r.monthlyInterest, received: r.received ?? 0 })),
-      ],
-      month: currentYM,
-      today,
-    })
-  }
-  const collectList = listOf('collect', { rows: collectRows, min: collectMin, compound: collectCompound, noTerm: collectNoTerm })
-  const payList = listOf('pay', { rows: repayRows, min: repayMin, compound: repayCompound, noTerm: repayNoTerm })
+  const { collectList, payList } = monthLists(schedule)
 
   // By company (2026-11-13): the month's companies, both sides each, and the six months to this one.
   const companies = byCompany({ facts: deals, collectList, payList, month: currentYM })

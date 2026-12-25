@@ -2,6 +2,7 @@ import { officeTime } from '@/lib/office-time'
 import { requirePermission, requirePage } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import LedgerRow from '@/components/LedgerRow'
+import { accessLog, formatResource } from '../_lib/access-read'
 
 interface Props {
   searchParams: Promise<{ resource?: string; page?: string }>
@@ -21,24 +22,7 @@ export default async function AuditAccessPage({ searchParams }: Props) {
   const page = Math.max(1, parseInt(rawPage ?? '1', 10))
   const offset = (page - 1) * PAGE_SIZE
 
-  let query = supabase
-    .from('access_log')
-    .select('*', { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .range(offset, offset + PAGE_SIZE - 1)
-
-  // Page views arrived on 2026-09-01 and outnumber everything else by an order
-  // of magnitude, so the default view is the one this page was built for — the
-  // privileged reads. 'page' and 'all' are a click away, and neither is hidden.
-  if (resource === 'page') {
-    query = query.eq('resource_type', 'page')
-  } else if (resource && resource !== 'all') {
-    query = query.eq('resource_type', resource)
-  } else if (!resource) {
-    query = query.neq('resource_type', 'page')
-  }
-
-  const { data: logs, count } = await query
+  const { data: logs, count } = await accessLog(supabase, resource).range(offset, offset + PAGE_SIZE - 1)
   const totalPages = Math.ceil((count ?? 0) / PAGE_SIZE)
 
   const resourceTypes = [
@@ -170,14 +154,4 @@ export default async function AuditAccessPage({ searchParams }: Props) {
       )}
     </div>
   )
-}
-
-function formatResource(type: string): string {
-  const labels: Record<string, string> = {
-    director_payouts: 'Director Payouts',
-    director_salary_print: 'Director Print',
-    hr_staff_costs: 'HR Staff Costs',
-    page: 'Page',
-  }
-  return labels[type] ?? type
 }

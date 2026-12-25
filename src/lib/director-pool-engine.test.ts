@@ -4,6 +4,8 @@ import {
   allowStatTopUpBase,
   hrPayout,
   hrPayoutTotal,
+  advanceAdded,
+  standingAt,
   billingAccum,
   savingAccum,
   allowStatAccum,
@@ -362,6 +364,30 @@ describe('billing-deduct-adv display adjustment', () => {
     // True debt after Mar = −7603.12; Apr surplus 740.63 offsets, no re-collect.
     expect(wlApr.advanceOffset).toBe(740.63)
     expect(r2(wlApr.accumulated + billingDeductAdjustment('WL', 'm3', results))).toBe(-6862.49)
+  })
+})
+
+describe('standingAt — one answer for the Flow view, the printed report and the AI tool (2026-12-25)', () => {
+  const feb = mkMonth('m1', '2026-02-01', { salary: 40000, kpi: 0, allowance: 0 })
+  const mar = mkMonth('m2', '2026-03-01', { salary: 75000, kpi: 0, allowance: 0 }, { billingDeductAdv: true })
+  const inputs: DirectorInputMap = { m2_WL: { savingWithdrawal: 100 } }
+  const results = calcAll(settings, directors, [feb, mar], inputs)
+  const wlMar = results[1].dirRes.find((d) => d.id === 'WL')!
+
+  it('gives the advance after billing deducts, the billing after contras and the saving after withdrawals', () => {
+    const contra = [{ directorId: 'WL', amount: 500, fromMonthId: 'm2' }]
+    // Feb's billing 2,018.75 less the contra; March's went whole to the advance. Saving 425.00 + 796.88 − 100.
+    expect(standingAt(wlMar, 'm2', results, inputs, contra, settings)).toEqual({ advance: -7603.12, billing: 1518.75, saving: 1121.88 })
+  })
+
+  it('never shows a billing below zero', () => {
+    const contra = [{ directorId: 'WL', amount: 5000, fromMonthId: 'm2' }]
+    expect(standingAt(wlMar, 'm2', results, inputs, contra, settings).billing).toBe(0)
+  })
+
+  it('advanceAdded is the shortfall and the keyed statutory, less what the surplus paid', () => {
+    expect(advanceAdded(wlMar)).toBe(3044.53)
+    expect(advanceAdded({ advThisMonth: 0, advStatAmount: 1000, allowStatAmount: 0, statFromSurplus: 740.63 })).toBe(259.37)
   })
 })
 

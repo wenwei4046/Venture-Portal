@@ -4,10 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { requirePermission, requirePage } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { getPeriodMonth } from '@/lib/utils'
-import { fetchAllRows } from '@/lib/paginate'
 import CreatePeriodButton from './_components/CreatePeriodButton'
 import ImportInfotechEntryButton from './_components/ImportInfotechEntryButton'
 import PeriodPicker from './_components/PeriodPicker'
+import { readPayrollMonths } from './_lib/months-read'
 
 function formatPeriodLabel(period: string): string {
   return new Date(period + 'T00:00:00Z').toLocaleString('en-US', {
@@ -26,25 +26,10 @@ export default async function PayrollLandingPage() {
 
   // All periods that have payroll rows, newest first — the user picks which
   // month to view; nothing is locked to the current month.
-  // Every row, in 1000-row pages (2026-10-08): September added 56, and past
-  // PostgREST's 1000-row cap whole months would drop off this list — the
-  // current one too, and with it the jump into its grid. Only counted by
-  // month, so the pages' order will do; a failed read still lists none.
-  const allRows = await fetchAllRows((lo, hi) =>
-    supabase.from('hr_monthly_payroll').select('period_month, status').order('id').range(lo, hi),
-  ).catch(() => null)
-
-  const byPeriod = new Map<string, { count: number; drafts: number }>()
-  for (const r of allRows ?? []) {
-    const entry = byPeriod.get(r.period_month) ?? { count: 0, drafts: 0 }
-    entry.count++
-    if (r.status === 'draft') entry.drafts++
-    byPeriod.set(r.period_month, entry)
-  }
-  const periods = [...byPeriod.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1))
+  const periods = await readPayrollMonths(supabase)
 
   // Current month already has rows → jump straight into its grid.
-  if (byPeriod.has(thisPeriod)) {
+  if (periods.some(([period]) => period === thisPeriod)) {
     redirect(`/hr-costing/payroll/${thisPeriod}`)
   }
 

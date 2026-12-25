@@ -11,11 +11,12 @@
  */
 import type { DeskCtx, HistRow } from "./ctx";
 import { arrayDrag } from "./columns";
-import { MON } from "./insight";
+import { MON } from "./figures";
 import { officeStamp } from "@/lib/member/crm-data";
 import { brandOf } from "@/lib/member/crm-source";
 import { personInView } from "@/lib/member/crm-view";
-import { auditWhen, type AuditLine, type AuditTone } from "../../shared/audit-timeline";
+import type { AuditLine, AuditTone } from "../../shared/audit-timeline";
+import { auditWhen } from "../../shared/audit-when";
 
 const DAY = 86_400_000;
 const CAT: Record<string, [string, string, string]> = { chat: ["Chat flow", "var(--crm-rust)", "var(--crm-tint-attention)"], marketing: ["Marketing", "var(--crm-ink-soft)", "var(--crm-tint-cold)"], management: ["Management", "var(--crm-ink-soft)", "var(--crm-tint-new)"] };

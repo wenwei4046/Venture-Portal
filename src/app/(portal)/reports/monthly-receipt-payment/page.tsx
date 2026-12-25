@@ -12,16 +12,7 @@ import { canDo } from '@/lib/permission-actions'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { requirePermission, requirePage } from '@/lib/auth'
-import { fetchAllJournalLines, fetchCoaAccounts } from '@/lib/gl-reports'
-import { buildMonthlyCashFlowSides, buildSideMatrixRows } from '@/lib/cash-flow-custom'
-import {
-  fetchInterBillingCashFlow,
-  interBillTransferAccount,
-  payrollCustodyAccount,
-} from '@/lib/inter-billing-cash-flow'
-import { readReportLayout, type ReportLayout } from '@/lib/report-layouts'
-import { monthColumns, type MatrixRow } from '@/lib/monthly-matrix'
-import { buildRnpMatrixRows, fetchRnpInvoiceEvents } from '@/lib/monthly-rnp'
+import { loadMonthlyReceiptPayment } from '@/lib/monthly-statements'
 import { segmentFilterFor } from '../_components/report-segments'
 import { extraReportSegments, primedRegistryRows } from '@/lib/dept-registry'
 import SheetReport from '../_components/SheetReport'
@@ -61,53 +52,15 @@ export default async function MonthlyReceiptPaymentPage({ searchParams }: Props)
   // The period's months start where the financial year does (2026-11-24, lib/fiscal-year).
   const nowYM = officeMonth()
   const range = reportRange({ from: params.from, period }, nowYM)
-  const buildFrom = range.buildFrom
 
-  const consolidated = !segment
-  // The bridge starts beside the journal read with the bank codes still
-  // pending (2026-10-08), and is not read where its lines are dropped.
-  const bankCodesRead = Promise.resolve(supabase.rpc('bank_gl_codes' as never)).then(
-    ({ data: banks }) => new Set((banks ?? []) as unknown as string[]),
-  )
-  const [lines, accounts, bankCodes, ib, inSaved, outSaved, events, { data: companyRows }] =
-    await Promise.all([
-      fetchAllJournalLines(supabase),
-      fetchCoaAccounts(supabase),
-      bankCodesRead,
-      consolidated ? null : fetchInterBillingCashFlow(supabase, bankCodesRead),
-      readReportLayout(supabase, 'cash_flow_in'),
-      readReportLayout(supabase, 'cash_flow_out'),
-      // Every event, paged past PostgREST's cap (lib/monthly-rnp.ts).
-      fetchRnpInvoiceEvents(supabase, segment ? { p_segment: segment } : {}),
-      supabase.from('companies').select('id, name, short_code'),
-    ])
-  const ibLines = ib ? ib.lines : []
-
-  const data = buildMonthlyCashFlowSides(
-    [...lines, ...ibLines],
-    [...accounts, interBillTransferAccount, payrollCustodyAccount],
-    bankCodes,
-    { year, throughMonth, segment: segmentFilterFor(segment), ...(buildFrom ? { from: buildFrom } : {}) },
-  )
-
-  const { months, accPeriod } = monthColumns(year, throughMonth, buildFrom)
-  const companyLabelById = new Map<string, string>(
-    ((companyRows ?? []) as Array<{ id: string; name: string; short_code: string | null }>).map(
-      (c) => [c.id, c.short_code ?? c.name],
-    ),
-  )
-
-  const rnpRows = buildRnpMatrixRows({ events, companyLabelById, months, accPeriod })
-
-  const nCols = data.columns.length
-  const rows: MatrixRow[] = [
-    ...buildSideMatrixRows(data.inflow, inSaved as ReportLayout | null, nCols, 'in', '流入合计 · Total money in', data.inflowTotalByCol),
-    ...buildSideMatrixRows(data.outflow, outSaved as ReportLayout | null, nCols, 'out', '流出合计 · Total money out', data.outflowTotalByCol),
-    { key: 'NET_CHANGE', label: 'Net change in cash', depth: 0, kind: 'subtotal', tone: 'auto', emphasis: 'strong', values: data.netChangeByCol },
-    { key: 'OPENING_CASH', label: 'Opening cash', depth: 0, kind: 'subtotal', tone: 'ledger', values: data.openingByCol },
-    { key: 'CLOSING_CASH', label: 'Closing cash', depth: 0, kind: 'subtotal', tone: 'ledger', emphasis: 'strong', values: data.closingByCol },
-    ...rnpRows,
-  ]
+  const { data, rows } = await loadMonthlyReceiptPayment(supabase, {
+    year,
+    throughMonth,
+    segment: segmentFilterFor(segment),
+    consolidated: !segment,
+    segmentKey: segment,
+    ...(range.buildFrom ? { from: range.buildFrom } : {}),
+  })
 
   // The page (2026-10-09, the user's Claude Design handoff): the period From –
   // To, the two views and the exports in the head, the cards, one control row,

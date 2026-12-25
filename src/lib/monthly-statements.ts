@@ -5,7 +5,8 @@ import { buildCustomPnlRows, buildPnlAccounts, defaultPnlLayout } from '@/lib/pn
 import { buildMonthlyCashFlowSides, buildSideMatrixRows } from '@/lib/cash-flow-custom'
 import { fetchInterBillingCashFlow, interBillTransferAccount, payrollCustodyAccount } from '@/lib/inter-billing-cash-flow'
 import { readReportLayout, type ReportLayout } from '@/lib/report-layouts'
-import type { MatrixRow } from '@/lib/monthly-matrix'
+import { monthColumns, type MatrixRow } from '@/lib/monthly-matrix'
+import { buildRnpMatrixRows, fetchRnpInvoiceEvents } from '@/lib/monthly-rnp'
 
 // The month-by-month P&L and Cash Flow as Reports reads them — lifted out of
 // the two report pages on 2026-10-09 so a department's own page under Dept
@@ -82,4 +83,24 @@ export async function loadMonthlyCashFlow(supabase: SupabaseClient, { year, thro
     { key: 'CLOSING_CASH', label: 'Closing cash', depth: 0, kind: 'subtotal', tone: 'ledger', emphasis: 'strong', values: data.closingByCol },
   ]
   return { data, rows }
+}
+
+/**
+ * Receipt & Payment, month by month: the Cash Flow's own rows and, under them, what the invoices have still to bring in
+ * (lib/monthly-rnp). `segmentKey` is the segment as the page names it — the invoice events are asked for by that.
+ */
+export async function loadMonthlyReceiptPayment(supabase: SupabaseClient, { segmentKey, ...args }: MonthlyStatementArgs & { segmentKey: string }) {
+  const [{ data, rows }, events, { data: companyRows }] = await Promise.all([
+    loadMonthlyCashFlow(supabase, args),
+    // Every event, paged past PostgREST's cap (lib/monthly-rnp.ts).
+    fetchRnpInvoiceEvents(supabase, segmentKey ? { p_segment: segmentKey } : {}),
+    supabase.from('companies').select('id, name, short_code'),
+  ])
+  const { months, accPeriod } = monthColumns(args.year, args.throughMonth, args.from)
+  const companyLabelById = new Map<string, string>(
+    ((companyRows ?? []) as Array<{ id: string; name: string; short_code: string | null }>).map(
+      (c) => [c.id, c.short_code ?? c.name],
+    ),
+  )
+  return { data, rows: [...rows, ...buildRnpMatrixRows({ events, companyLabelById, months, accPeriod })] }
 }

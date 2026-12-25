@@ -1,4 +1,4 @@
-/** One row of `ai_connector_people()` (mig 20261224200000). */
+/** One row of `ai_connector_people()` (mig 20261225200000). */
 export interface ConnectorPerson {
   id: string
   name: string
@@ -11,9 +11,15 @@ export interface ConnectorPerson {
   decided: boolean
   /** Tabs taken off. */
   off: string[]
-  apps: Array<{ name: string; since: string }>
+  /** The AI apps signed in as them. */
+  apps: Array<{ name: string; since: string; last_asked: string | null }>
+  first_asked: string | null
   last_asked: string | null
+  asked_today: number
   asked_week: number
+  asked_total: number
+  /** Of the week's: nothing found, not open to them, or the portal's own fault. */
+  unanswered_week: number
 }
 
 /** A page their AI can be given, and the other pages of theirs that read some of the same data. */

@@ -371,6 +371,32 @@ export function closeDrift(close: SalespersonClose, live: WorkbenchPerson | null
   }
 }
 
+/** One row of the month's salesperson table. */
+export interface SalespersonRow {
+  staffId: string
+  /** The live calculation's person; null for somebody closed who has since left the month. */
+  person: WorkbenchPerson | null
+  /** What the row shows — the close's figures once closed. */
+  figures: SalespersonFigures
+  close: SalespersonClose | undefined
+  /** Closed, and the live month has moved since. */
+  drift: CloseDrift | null
+}
+
+/** Everybody on the month's table, by name: what was locked for whoever is closed, else what the month says now. */
+export function salespersonRows(people: readonly WorkbenchPerson[], closedById: ReadonlyMap<string, SalespersonClose>): SalespersonRow[] {
+  const live = people.map(person => {
+    const close = closedById.get(person.staffId)
+    return { staffId: person.staffId, person, close,
+      figures: close ? close.summary : salespersonFigures(person),
+      drift: close ? closeDrift(close, person) : null }
+  })
+  const onMonth = new Set(live.map(r => r.staffId))
+  const gone = [...closedById.values()].filter(close => !onMonth.has(close.staffId))
+    .map(close => ({ staffId: close.staffId, person: null, close, figures: close.summary, drift: closeDrift(close, null) }))
+  return [...live, ...gone].sort((a, b) => a.figures.name.localeCompare(b.figures.name))
+}
+
 // ─── Closing several at once ────────────────────────────────────────────────
 
 /** What a tick selection asks for: who would close, who would reopen. */

@@ -7,18 +7,7 @@ import { formatMoney, getPeriodMonth } from '@/lib/utils'
 import OpexTrendChart from './_components/OpexTrendChart'
 import LedgerRow from '@/components/LedgerRow'
 import { canDo } from '@/lib/permission-actions'
-
-interface PayrollRow {
-  basic_salary: number | string
-  statutory_allowance: number | string
-  non_statutory_allowance: number | string
-  commission_amount: number | string
-  epf_er: number | string
-  socso_er: number | string
-  eis_er: number | string
-  period_month: string
-  employee_name: string | null
-}
+import { readDeptOpex, readOpexDepartments } from './_lib/opex-read'
 
 interface Props {
   searchParams: Promise<{ dept?: string }>
@@ -34,12 +23,7 @@ export default async function OpexPage({ searchParams }: Props) {
   // (2026-10-17), so a reader short of All sees none. Venture Office is the
   // internal pool dept — no payroll, excluded like the dashboard does.
   if (!canDo(user, 'opex', 'view')) notFound()
-  const { data: deptRows } = await supabase
-    .from('departments')
-    .select('id, name')
-    .neq('name', 'Venture Office')
-    .order('name')
-  const allDepts = (deptRows ?? []) as { id: string; name: string }[]
+  const allDepts = await readOpexDepartments(supabase)
   const { dept: deptParam } = await searchParams
   const deptId = allDepts.some((d) => d.id === deptParam) ? (deptParam as string) : allDepts[0]?.id ?? null
   if (!deptId) notFound()
@@ -52,60 +36,11 @@ export default async function OpexPage({ searchParams }: Props) {
   if (!dept) notFound()
 
   const period = getPeriodMonth()
-  const trendStart = dayjs(period).subtract(11, 'month').startOf('month').format('YYYY-MM-DD')
-
-  // RPC bypasses RLS with its own check (Opex · View).
-  // See migration 20260101000172_get_dept_opex_rows.sql.
-  const { data: rowsRaw } = await supabase.rpc('get_dept_opex_rows', {
-    p_dept_id: deptId,
-    p_period_start: trendStart,
-    p_period_end: period,
-  })
-
-  const rows = (rowsRaw ?? []) as unknown as PayrollRow[]
-
-  const trendMap = new Map<string, number>()
-  for (let i = 0; i < 12; i++) {
-    const m = dayjs(period).subtract(11 - i, 'month').format('YYYY-MM-01')
-    trendMap.set(m, 0)
-  }
-  for (const r of rows) {
-    const total =
-      Number(r.basic_salary) +
-      Number(r.statutory_allowance) +
-      Number(r.non_statutory_allowance) +
-      Number(r.commission_amount) +
-      Number(r.epf_er) +
-      Number(r.socso_er) +
-      Number(r.eis_er)
-    const k = r.period_month
-    if (trendMap.has(k)) trendMap.set(k, (trendMap.get(k) ?? 0) + total)
-  }
-  const trend = Array.from(trendMap.entries()).map(([m, v]) => ({
+  const { trend: months, currentRows, monthOpex } = await readDeptOpex(supabase, deptId, period)
+  const trend = months.map(([m, v]) => ({
     month: dayjs(m).format('MMM'),
     opex: Math.round(v),
   }))
-
-  // Current month per-employee table
-  const currentRows = rows
-    .filter((r) => r.period_month === period)
-    .map((r) => {
-      const basic = Number(r.basic_salary)
-      const kpi = Number(r.commission_amount)
-      const allowance = Number(r.statutory_allowance) + Number(r.non_statutory_allowance)
-      const erStat = Number(r.epf_er) + Number(r.socso_er) + Number(r.eis_er)
-      return {
-        name: r.employee_name ?? '—',
-        basic,
-        kpi,
-        allowance,
-        erStat,
-        total: basic + kpi + allowance + erStat,
-      }
-    })
-    .sort((a, b) => b.total - a.total)
-
-  const monthOpex = currentRows.reduce((s, r) => s + r.total, 0)
 
   return (
     <div>

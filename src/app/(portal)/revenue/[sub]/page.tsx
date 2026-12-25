@@ -5,22 +5,17 @@ import { createClient } from '@/lib/supabase/server'
 import { formatDate, formatMoney, getPeriodMonth } from '@/lib/utils'
 import { revenuePath } from '@/lib/revenue'
 import { canDo } from '@/lib/permission-actions'
+import { contsTotals, orderCount, percent, unanswered } from '@/lib/commission/conts-orders'
 import { HvPage, PageHead, btn, hv } from '@/components/hrv/kit'
 import { requireSubDepartment } from '../_lib/sub-departments'
 import { headers } from 'next/headers'
-import { loadErpSyncPanelData } from '../_lib/erp-sync-panel'
+import { readCommCal } from '../_lib/comm-cal-read'
 import { loadErpLinkView, receiverUrlFor } from '../_lib/erp-link'
-import { loadClosedMonthsOrNone, loadCutoverOrNone, settledByHand } from '../_lib/erp-feed-month'
-import { loadDoubleClaims } from '../_lib/double-claims'
+import { settledByHand } from '../_lib/erp-feed-month'
+import { label } from '../_lib/month-read'
 import { loadSwitcherData } from '../_lib/switcher'
-import { loadTally } from '../_lib/tally'
-import { loadContsView } from '../_lib/conts-orders'
-import { contsByMonth, contsTotals, orderCount, percent, unanswered } from '@/lib/commission/conts-orders'
-import { openClaimsByMonth } from '@/lib/commission/double-claims'
-import { formatAgo } from '@/lib/erp-sync/format'
-import { startRead } from '@/lib/start-read'
 import SubDeptSwitcher from '../_components/SubDeptSwitcher'
-import CommCalBody, { type CommCalCard, type CommCalMonth, type CommCalTab } from '../_components/commcal/CommCalBody'
+import CommCalBody, { type CommCalCard, type CommCalTab } from '../_components/commcal/CommCalBody'
 import s from '../_components/commcal/CommCal.module.css'
 
 interface PageProps {
@@ -48,9 +43,6 @@ function NoSalesData({ period, importHref, conts = false }: { period: string; im
   )
 }
 
-function label(period: string): string {
-  return new Date(period + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
 function monthOnly(period: string): string {
   return new Date(period + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
 }
@@ -69,37 +61,24 @@ function monthOnly(period: string): string {
  * (the month whose close released them) — and the only time its bills are read.
  * `&view=orders` (2026-12-24) lists them one by one beside what Houzs really paid.
  *
- * IR and DC are fed by The Conts ERP (2026-12-25, `loadContsView`): their months show what our team sold there and what was
- * collected, and `?tab=claims` stands in the Tally's place.
+ * IR and DC are fed by The Conts ERP (2026-12-26): their months show what our team sold there and what was collected, and
+ * `?tab=claims` stands in the Tally's place.
  */
 export default async function CommissionCalculationPage({ params, searchParams }: PageProps) {
   await requirePage('/revenue/[sub]')
   const user = await requirePermission('revenue')
   const [{ sub }, query] = await Promise.all([params, searchParams])
   const subDept = await requireSubDepartment(sub, 'comm_cal')
+  const byOrder = query.tab === 'tally' && query.view === 'orders'
   const supabase = (await createClient()) as unknown as SupabaseClient
 
   const thisPeriod = getPeriodMonth()
 
-  const syncRead = startRead(loadErpSyncPanelData(supabase, subDept.id))
-  const [{ data: batches }, { data: runs }, sync, switcher, conts] = await Promise.all([
-    supabase
-      .from('sales_import_batches')
-      .select('id, period_month, file_name, source, last_synced_at, order_count, out_of_period_count, cancelled_count, unmatched_agent_count, created_at')
-      .eq('sub_department_id', subDept.id)
-      .eq('status', 'committed')
-      .order('period_month', { ascending: false }),
-    supabase
-      .from('comm_runs')
-      .select('period_month, status, total_commission, staff_count')
-      .eq('sub_department_id', subDept.id),
-    syncRead,
+  const [{ rows, runByPeriod, sync, conts, contsMonths, doubleClaims, cutover, tally, months }, switcher] = await Promise.all([
+    readCommCal(supabase, subDept, { tally: query.tab === 'tally', byOrder, canEdit: canDo(user, 'revenue', 'edit') }),
     loadSwitcherData(user, subDept, 'comm_cal'),
-    // Only where the Houzs ERP feeds nothing: not on Fair.
-    syncRead.then(houzs => (houzs ? null : loadContsView(supabase, subDept.id, canDo(user, 'revenue', 'edit')))),
   ])
   const tab: CommCalTab = conts ? (query.tab === 'claims' ? 'claims' : 'months') : query.tab === 'tally' ? 'tally' : 'months'
-  const byOrder = tab === 'tally' && query.view === 'orders'
   // The link belongs to the programme the ERP feed belongs to (Fair), which is
   // what a non-null sync panel says. The receiver address the ERP must send to
   // is this very host.
@@ -108,69 +87,6 @@ export default async function CommissionCalculationPage({ params, searchParams }
     const h = await headers()
     link = await loadErpLinkView(supabase, subDept.id, receiverUrlFor(h.get('x-forwarded-host') ?? h.get('host')))
   }
-
-  // Months closed to the feed, what it has held for each, and the bills that
-  // may be claimed twice (2026-09-26) — each month says so in its own row.
-  // The Tally reads its months' bills beside them, from the first month the
-  // portal pays — only when its tab is the one open.
-  const cutoverRead = startRead(loadCutoverOrNone(supabase, subDept.id))
-  const periods = ((batches ?? []) as Array<{ period_month: string }>).map(b => b.period_month)
-  const [closedMonths, doubleClaims, cutover, tally] = await Promise.all([
-    sync ? loadClosedMonthsOrNone(supabase, subDept.id) : Promise.resolve(new Map<string, never>()),
-    loadDoubleClaims(supabase, subDept.id),
-    cutoverRead,
-    tab === 'tally' && periods.length > 0
-      ? cutoverRead.then(c => loadTally(supabase, subDept, periods, c?.firstPaidMonth ?? null, byOrder && sync !== null))
-      : Promise.resolve(null),
-  ])
-  const heldByMonth = new Map((sync?.held ?? []).map(h => [h.period, h.count]))
-  const claimsByMonth = openClaimsByMonth(doubleClaims.groups)
-
-  const runByPeriod = new Map(
-    ((runs ?? []) as Array<{ period_month: string; status: string; total_commission: number | string; staff_count: number }>)
-      .map(r => [r.period_month, r]),
-  )
-
-  const rows = (batches ?? []) as Array<{
-    id: string
-    period_month: string
-    file_name: string
-    source: string
-    last_synced_at: string | null
-    order_count: number
-    unmatched_agent_count: number
-    created_at: string
-  }>
-
-  const contsMonths = contsByMonth(conts?.orders ?? [])
-  const months: CommCalMonth[] = rows.map(b => {
-    const run = runByPeriod.get(b.period_month)
-    const sold = contsMonths.get(b.period_month)
-    const held = heldByMonth.get(b.period_month)
-    const file = b.source === 'erp_sync' ? null : b.file_name
-    // A month's source is a state — a word on a wash — with the file it came
-    // from on a line of its own.
-    const source: CommCalMonth['source'] = settledByHand(b.period_month, cutover)
-      ? { tone: 'info', text: `Settled by hand${held ? ` · ${held} held` : ''}`, file }
-      : closedMonths.has(b.period_month)
-        ? { tone: 'alert', text: `ERP closed${held ? ` · ${held} held` : ''}`, file }
-        : b.source === 'erp_sync'
-          ? { tone: 'ledger', text: `ERP live · ${formatAgo(b.last_synced_at)}`, file: null }
-          : { tone: 'info', text: 'Imported file', file }
-    return {
-      period: b.period_month,
-      label: label(b.period_month),
-      href: revenuePath(subDept.slug, b.period_month),
-      orders: b.order_count,
-      unmatched: b.unmatched_agent_count,
-      run: run ? { status: run.status, total: Number(run.total_commission) } : null,
-      claims: claimsByMonth.get(b.period_month) ?? 0,
-      source,
-      conts: conts
-        ? { orders: sold?.orders ?? 0, sales: sold?.sales ?? 0, collected: sold?.collected ?? 0, share: sold?.share ?? 0, held: conts.orders.filter(o => o.state === 'held' && o.month === b.period_month).length }
-        : undefined,
-    }
-  })
 
   // The cards, from what the page has already read — nothing is queried for
   // them. Rows come newest first; a paper claimed twice counts once, however

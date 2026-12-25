@@ -7,24 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { formatMoney } from '@/lib/utils'
 import LedgerRow from '@/components/LedgerRow'
 import MarkExecutedButton from '../_components/MarkExecutedButton'
-
-interface DeptSummaryRow {
-  department_id?: string
-  staff_count?: number
-  total_basic?: number
-  total_statutory?: number
-  total_allowance?: number
-  total_ctc?: number
-}
-
-interface SubmissionRow {
-  id: string
-  period_month: string
-  submitted_at: string
-  submitted_by_name: string | null
-  execution_state: string
-  dept_summaries: Record<string, DeptSummaryRow> | null
-}
+import { readHrSubmissions } from '../_lib/dept-read'
 
 function executionLabel(state: string): { text: string; className: string } {
   switch (state) {
@@ -44,8 +27,7 @@ export default async function PastMonthSubmissionsPage() {
   const user = await requirePermission('dept_pool')
   const supabase = await createClient()
 
-  const { data: raw } = await supabase.rpc('get_hr_cost_submissions_list')
-  const submissions = ((raw ?? []) as unknown) as SubmissionRow[]
+  const submissions = await readHrSubmissions(supabase)
 
   return (
     <div>

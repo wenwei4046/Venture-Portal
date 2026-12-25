@@ -13,7 +13,7 @@
 import type { MetaFig } from "@/lib/member/crm-ad-names-meta";
 import type { CrmCustomer, CrmData } from "@/lib/member/crm-data";
 import { BRAND_LABEL, adPageInSource, brandOf, sourceOf, type SourceBrand, type SourcePick } from "@/lib/member/crm-source";
-import { adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/adsperf";
+import { adDay, feeFixedOf, feeMonths, isoOf, monthFee, noAdRepeats } from "../desk/vm/figures";
 import { inRange, numbersOf } from "../panel/vm/common";
 import { replyGroups } from "./reply-groups";
 export { replyGroups, templateReplies } from "./reply-groups";

@@ -4,10 +4,10 @@ import { getMemberUser } from '@/lib/auth'
 import { canEditProductList, productListAccess } from '@/lib/member/product-access'
 import { contsConfigured } from '@/lib/conts/erp'
 import { formatIntlDate } from '@/lib/utils'
-import { officeTime } from '@/lib/office-time'
 import { revenuePath } from '@/lib/revenue'
 import { listSubDepartments } from '@/app/(portal)/revenue/_lib/sub-departments'
 import {
+  costingGapWindow,
   loadBrandDivisors,
   loadCombos,
   loadCostRatioBrands,
@@ -92,10 +92,6 @@ export const metadata = { title: 'Product List · HOUZS Venture' }
  * anybody else is sent back to the app, before anything is read.
  */
 
-// The portal keeps Fair from 2026-08-01 (`erp_feed_settings.min_order_date`),
-// so a gap older than that is not one anybody can act on.
-const GAP_WINDOW_FROM = '2026-08-01'
-
 const TABS: readonly ProductTab[] = ['sku', 'conts', 'modular', 'maintenance', 'combos', 'gaps', 'costing', 'gwp']
 
 /** 2026-08-01 → "1 Aug 2026", the prototype's way of writing the window. */
@@ -117,10 +113,6 @@ export default async function ProductListPage({
 
   const { tab: asked, q, sub: subAsked } = await searchParams
   const tab: ProductTab = (TABS as readonly string[]).includes(asked ?? '') ? (asked as ProductTab) : 'sku'
-
-  // The 1st of next month on the office's calendar (UTC's month runs eight
-  // hours behind on the 1st).
-  const gapToIso = officeTime().startOf('month').add(1, 'month').format('YYYY-MM-DD')
 
   const [status, subDepts] = await Promise.all([loadMirrorStatus(), listSubDepartments()])
 
@@ -184,11 +176,12 @@ export default async function ProductListPage({
     const [entries, skus] = await Promise.all([loadGwp(), loadSkus()])
     body = <GwpTab entries={entries} skus={skus.map(toPickSku)} />
   } else {
+    const { from: gapFrom, to: gapTo } = costingGapWindow()
     body = (
       <CostingGapsSection
-        gaps={await loadCostingGaps(GAP_WINDOW_FROM, gapToIso)}
-        from={dayLabel(GAP_WINDOW_FROM)}
-        to={dayLabel(gapToIso)}
+        gaps={await loadCostingGaps(gapFrom, gapTo)}
+        from={dayLabel(gapFrom)}
+        to={dayLabel(gapTo)}
         columnLayouts={columnLayouts}
       />
     )

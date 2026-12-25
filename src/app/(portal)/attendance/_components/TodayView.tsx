@@ -6,12 +6,21 @@ import { Button } from '@/components/ds/Button'
 import { DsSelect, TextField } from '@/components/ds/Field'
 import { Toast, useFlash } from '@/components/ds/Overlay'
 import { remindNotIn } from '@/lib/attendance/actions'
-import { assignmentFor, dayInfo, fromMin, indexMonth, policyOn, scheduleDay, shortDay, toMin, type Ctx, type DayInfo } from '@/lib/attendance/engine'
+import { indexMonth, type Ctx } from '@/lib/attendance/engine'
 import { remindWords } from '@/lib/attendance/files'
+import { todayLanes, type LaneKey } from '@/lib/attendance/today'
 import type { AttConfig, AttLedger, AttMonth, AttPerson } from '@/lib/attendance/types'
 import { Avatar, HoverButton } from './bits'
 import { downloadCsv } from './codes'
 import PersonCalendar from './PersonCalendar'
+
+/** Each lane's bar, and the ink of the time at the right of its rows. */
+const LOOK: Record<LaneKey, { bar: string; right: string }> = {
+  in: { bar: 'var(--ds-success)', right: 'var(--ds-ink)' },
+  late: { bar: 'var(--ds-warning)', right: 'var(--ds-warning)' },
+  not_in: { bar: 'var(--ds-danger)', right: 'var(--ds-ink-3)' },
+  leave: { bar: 'rgb(var(--tone-slate-deep))', right: 'var(--ds-ink-2)' },
+}
 
 /**
  * HR › Attendance › Today (the handoff's `isToday`, lanes layout): four lanes —
@@ -28,65 +37,9 @@ export default function TodayView({ config, month, ledger }: { config: AttConfig
   const [toast, flash] = useFlash()
 
   const q = query.trim().toLowerCase()
-  const leaveCodes = useMemo(() => new Set(config.leaveTypes.map(t => t.code)), [config.leaveTypes])
-  // The people who clock today — and the fixed-hours people (No clock-in) on the day they are on leave
-  // (2026-10-15 — the user: "只在请假时显示").
-  const tp = config.people
-    .map(p => ({ p, mode: assignmentFor(p, today, config.assignments)?.mode }))
-    .filter(x => (x.mode === 'clock' || x.mode === 'no_clock') && (dept === 'all' || x.p.departmentId === dept)
-      && (!q || `${x.p.name}${x.p.title ?? ''}`.toLowerCase().includes(q)))
-    .map(x => ({ p: x.p, d: dayInfo(x.p, today, ctx, idx), fixed: x.mode === 'no_clock' }))
-    .filter(x => !x.fixed || leaveCodes.has(x.d.code))
-  const total = tp.length
+  const { total, status, lanes } = todayLanes(ctx, p => (dept === 'all' || p.departmentId === dept) && (!q || `${p.name}${p.title ?? ''}`.toLowerCase().includes(q)), idx)
   const [reminding, startRemind] = useTransition()
-
-  // The company default's schedule names the day: "Office 9–6, 5 min grace".
-  const company = config.assignments.filter(a => a.level === 'company' && a.from <= today).sort((a, b) => (a.from < b.from ? 1 : -1))[0]
-  const companySchedule = company?.scheduleId ? config.schedules.find(s => s.id === company.scheduleId) ?? null : null
-  const sd = scheduleDay(companySchedule, today)
-  const grace = policyOn(today, config.policies)?.graceMin ?? 5
-  const by = sd?.start ? fromMin(toMin(sd.start) + grace) : null
-  const status = [shortDay(today), `as of ${config.now}`, companySchedule ? `${companySchedule.name}, ${grace} min grace` : null].filter(Boolean).join(' · ')
-
-  const leaveName = (code: string) => config.leaveTypes.find(t => t.code === code)?.name ?? code
-  const span = (p: AttPerson) => {
-    const l = month.leave.find(x => x.staffId === p.id && x.status === 'approved' && x.from <= today && x.to >= today)
-    if (!l) return ''
-    const a = l.from.split('-').map(Number)
-    const b = l.to.split('-').map(Number)
-    const mon = shortDay(l.to).split(' ')[2]
-    return l.from === l.to ? `${a[2]} ${mon}` : `${a[2]}–${b[2]} ${mon}`
-  }
-  const startOf = (d: DayInfo) => d.sday?.start ?? null
-
-  type Row = { p: AttPerson; right: string; rightColor: string; sub: string }
-  const lanes: Array<{ label: string; bar: string; note: string; rows: Row[] }> = [
-    {
-      label: 'Clocked in',
-      bar: 'var(--ds-success)',
-      note: by ? `On time, by ${by}` : 'On time',
-      rows: tp.filter(x => x.d.code === 'P' || x.d.code === 'I').map(x => ({ p: x.p, right: x.d.in ?? '—', rightColor: 'var(--ds-ink)', sub: x.d.place ?? '—' })),
-    },
-    {
-      label: 'Late',
-      bar: 'var(--ds-warning)',
-      note: by ? `In after ${by}` : 'In late',
-      rows: tp.filter(x => x.d.code === 'L').map(x => ({ p: x.p, right: x.d.in ?? '—', rightColor: 'var(--ds-warning)', sub: [`${x.d.lateMin} min after ${startOf(x.d) ?? ''}`.trim(), x.p.title].filter(Boolean).join(' · ') })),
-    },
-    {
-      label: 'Not in yet',
-      bar: 'var(--ds-danger)',
-      note: 'No punch, no leave',
-      rows: tp.filter(x => x.d.code === '·' || x.d.code === 'A').map(x => ({ p: x.p, right: '—', rightColor: 'var(--ds-ink-3)', sub: [x.p.title, startOf(x.d) ? `starts ${startOf(x.d)}` : null].filter(Boolean).join(' · ') })),
-    },
-    {
-      label: 'On leave',
-      bar: 'rgb(var(--tone-slate-deep))',
-      note: 'Approved',
-      rows: tp.filter(x => leaveCodes.has(x.d.code)).map(x => ({ p: x.p, right: x.d.code, rightColor: 'var(--ds-ink-2)', sub: [leaveName(x.d.code), span(x.p)].filter(Boolean).join(' · ') })),
-    },
-  ]
-  const notIn = lanes[2].rows
+  const notIn = lanes.find(l => l.key === 'not_in')!.rows
 
   // Not in yet › Remind all (the handoff's lane action; 2026-10-15, the user: "现在就做").
   const remindAll = () =>
@@ -118,7 +71,7 @@ export default function TodayView({ config, month, ledger }: { config: AttConfig
           {lanes.map(l => (
             <div key={l.label} style={{ border: '1px solid var(--ds-border)', borderRadius: 12, background: 'var(--ds-surface)', boxShadow: '0 3px 12px rgb(90 62 43 / .055)', overflow: 'hidden' }}>
               <div style={{ padding: '14px 16px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <span style={{ width: 23, height: 3, borderRadius: 2, background: l.bar }} />
+                <span style={{ width: 23, height: 3, borderRadius: 2, background: LOOK[l.key].bar }} />
                 <span style={{ fontSize: 10.5, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--ds-ink-3)', marginTop: 4 }}>{l.label}</span>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 28, lineHeight: 1 }}>{l.rows.length}</span>
@@ -137,7 +90,7 @@ export default function TodayView({ config, month, ledger }: { config: AttConfig
                     <span style={{ fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.p.name}</span>
                     <span style={{ fontSize: 11.5, color: 'var(--ds-ink-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.sub}</span>
                   </span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: r.rightColor }}>{r.right}</span>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: LOOK[l.key].right }}>{r.right}</span>
                 </HoverButton>
               ))}
               {l.rows.length === 0 ? <div style={{ padding: '12px 16px', borderTop: '1px solid var(--ds-border)', fontSize: 12.5, color: 'var(--ds-ink-3)' }}>Nobody</div> : null}
