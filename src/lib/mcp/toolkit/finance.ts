@@ -198,7 +198,7 @@ async function vouchersOf(a: { status: HubCardKey; search: string | undefined; m
   const word = (status: string) => statusWord(status, ledger.receipts)
   const outside = ledger.receipts ? 'outside_a_receipt' : 'outside_a_voucher'
   const batches = ledger.batches.filter(b => inDays(b.latest) && (finds(a.search, b.name, b.statusText) || membersHit(b.key).length > 0))
-  const rows = a.status === 'payroll'
+  const rows: Array<Record<string, unknown> & { amount?: number; status?: string }> = a.status === 'payroll'
     ? batches.map(b => ({ batch: b.name, date: b.latest, vouchers: b.count, amount: r2(b.total), status: b.statusText, ...(batches.length <= 3 ? { parts: b.members.map(part) } : { parts: 'Name one batch in search for its parts.' }) }))
     : ledger.rows
         .filter(r => r.cards.includes(a.status) && inDays(r.date) && (finds(a.search, r.no, r.name, r.desc, r.cat, r.pool) || membersHit(r.batch).length > 0))
@@ -212,7 +212,7 @@ async function vouchersOf(a: { status: HubCardKey; search: string | undefined; m
     // Receipt's headline counts the receipts alone; its list the loans repaid and the funds in as well.
     this_month: { month: ctx.month, [ledger.receipts ? 'received_on_receipts' : 'paid']: r2(ledger.hero.amount) },
     all_time: Object.fromEntries(ledger.cards.map(c => [c.key === 'payroll' ? 'payroll_batches' : c.key, said({ count: c.count, [outside]: c.other || null, amount: r2(c.amount) })])),
-    listed: { count: rows.length, amount: sum(rows, r => r.amount as number), by_status: Object.fromEntries([...new Set(rows.map(r => String(r.status)))].map(st => [st, sum(rows.filter(r => r.status === st), r => r.amount as number)])) },
+    listed: { count: rows.length, amount: sum(rows, r => r.amount), by_status: Object.fromEntries([...new Set(rows.map(r => String(r.status)))].map(st => [st, sum(rows.filter(r => r.status === st), r => r.amount)])) },
     ...onPortal(ctx, page, { status: a.status === 'all' ? undefined : a.status, q: a.search }, wholeCard && canDo(ctx.user, 'treasury', 'export') ? { path: '/payments/export', params: { direction: side } } : undefined),
     rows,
   }
