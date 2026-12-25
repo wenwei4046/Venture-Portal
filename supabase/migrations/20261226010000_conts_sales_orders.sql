@@ -101,6 +101,8 @@ create table if not exists public.conts_order_sync (
   finished_at timestamptz,
   failed_at timestamptz,
   error text,
+  -- What a read that saw too little of what is here answered: the same again is believed (conts_orders_finish).
+  short_read text,
   orders integer,
   -- Orders in the ERP that name no salesperson: nobody can say whose they are.
   unnamed integer
@@ -169,18 +171,37 @@ create or replace function public.conts_actor_name()
 returns text language sql stable security definer set search_path to 'public'
 as $function$ select coalesce(nullif(btrim(u.name), ''), u.email) from users u where u.id = auth.uid() $function$;
 
--- Why an order does not count; null when it does. The Houzs feed's own rule for the ERP's side of it (a cancelled order, a draft
--- and a hold earn nothing). The bill and the claim ask the same.
-create or replace function public.conts_order_why_out(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
-returns text language sql stable set search_path to 'public'
+-- Was somebody on the Revenue team on a day: in the department (until their last day, once they leave), or holding a position in
+-- it then, for somebody who has moved to another department since.
+create or replace function public.conts_ours_on(p_staff_id uuid, p_day date)
+returns boolean language sql stable security definer set search_path to 'public'
+as $function$
+  select exists (select 1 from hr_staff_costs h join departments d on d.id = h.department_id
+                  where h.id = p_staff_id and (h.status = 'active' or h.resignation_date is not null) and p_day <= coalesce(h.resignation_date, p_day)
+                    and (d.payroll_source = 'commission' or exists (select 1 from comm_hierarchy p where p.staff_id = h.id and p_day between p.effective_from and coalesce(p.effective_to, p_day))))
+$function$;
+
+-- Why an order is not ours to keep; null when it is. One something is claimed on stays, whatever first day is set later.
+create or replace function public.conts_order_not_ours(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
+returns text language sql stable security definer set search_path to 'public'
 as $function$
   select case when f.sub_department_id is null then 'No sub-department takes this company’s orders'
               when p_staff_id is null then 'Its salesperson is not on the Revenue team'
-              when o.so_date < f.from_date then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY')
-              when o.gone then 'No longer one of our people’s in the ERP'
-              when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
-              when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
-              when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end
+              when not conts_ours_on(p_staff_id, o.so_date) then 'Its salesperson was not on the Revenue team that day'
+              when o.so_date < f.from_date and not exists (select 1 from conts_claim_lines l join conts_claims k on k.id = l.claim_id and k.cancelled_at is null where l.doc_no = o.doc_no)
+                then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY') end
+$function$;
+
+-- Why an order does not count; null when it does. The ERP's side of it is the Houzs feed's own rule: a cancelled order, a draft and
+-- a hold earn nothing. The bill and the claim ask the same.
+create or replace function public.conts_order_why_out(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
+returns text language sql stable security definer set search_path to 'public'
+as $function$
+  select coalesce(conts_order_not_ours(o, f, p_staff_id),
+    case when o.gone then 'No longer one of our people’s in the ERP'
+         when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
+         when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
+         when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end)
 $function$;
 
 -- ── One order's bill ────────────────────────────────────────────────────────
@@ -194,7 +215,7 @@ as $function$
 declare
   o conts_orders%rowtype; f conts_order_feeds%rowtype; b sales_orders%rowtype;
   v_found boolean; v_old_sub uuid; v_old_batch uuid; v_staff uuid; v_name text; v_why text; v_ours boolean; v_state text := 'written'; v_note text;
-  v_month date; v_try date; v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; v_batch uuid; v_source text; v_id uuid;
+  v_month date; v_try date; v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; v_batch uuid; v_source text; v_id uuid; v_table text; v_row jsonb; v_answers jsonb := '{}'::jsonb;
 begin
   select * into o from conts_orders where doc_no = p_doc for update;
   if not found then return null; end if;
@@ -208,7 +229,7 @@ begin
   end if;
 
   v_why := conts_order_why_out(o, f, v_staff);
-  v_ours := f.sub_department_id is not null and v_staff is not null and o.so_date >= f.from_date;
+  v_ours := conts_order_not_ours(o, f, v_staff) is null;
   if not v_found and v_why is not null then
     if not v_ours and not exists (select 1 from conts_claim_lines l where l.doc_no = p_doc) then
       delete from conts_orders where doc_no = p_doc;
@@ -253,8 +274,13 @@ begin
     perform erp_sync_refresh_batch(b.batch_id);
     v_state := 'out'; v_note := v_why;
   else
-    -- Another company now: a bill never changes sub-department, so it leaves one and is written new in the other.
+    -- Another company now: a bill never changes sub-department, so it leaves one and is written new in the other. What HR said of
+    -- it goes with it: whose it is, half or no commission, not counted.
     if v_found and v_old_sub <> f.sub_department_id then
+      foreach v_table in array array['sales_order_reassignments', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_exclusions'] loop
+        execute format('select to_jsonb(x) from public.%I x where x.order_id = $1', v_table) into v_row using b.id;
+        if v_row is not null then v_answers := v_answers || jsonb_build_object(v_table, v_row); end if;
+      end loop;
       delete from sales_orders where id = b.id;
       perform erp_sync_refresh_batch(v_old_batch);
       v_found := false;
@@ -277,6 +303,12 @@ begin
       end if;
     end if;
 
+    -- Its month was settled by hand before it came (Pays from): it stands there, no run pays it, and somebody must know.
+    if not v_found and v_state = 'written' and erp_feed_month_closed(f.sub_department_id, v_month)
+       and exists (select 1 from comm_cutovers k where k.sub_department_id = f.sub_department_id and k.set_at < o.first_seen_at) and o.first_seen_at < o.so_date + interval '62 days' then
+      v_note := to_char(v_month, 'FMMonth YYYY') || ' was settled by hand: its commission is not paid here';
+    end if;
+
     if v_state = 'written' then
       select id, source into v_batch, v_source from sales_import_batches where sub_department_id = f.sub_department_id and period_month = v_month and status = 'committed';
       if v_batch is null then
@@ -288,6 +320,8 @@ begin
         v_state := 'held'; v_note := to_char(v_month, 'FMMonth YYYY') || ' was imported from a file';
       else
         if v_found then
+          -- Said when it came, and still so.
+          if v_note is null and o.bill_note like '% was settled by hand: %' and v_month = b.period_month then v_note := o.bill_note; end if;
           update sales_orders set batch_id = v_batch, period_month = v_month, order_date = o.so_date, event_date = o.so_date, customer_name = nullif(o.customer, ''),
                  agent_name = v_name, agent_key = 'CONTS ' || upper(v_name), staff_id = v_staff, location = nullif(o.project_name, ''), brand_code = f.brand_code,
                  order_total = o.total, balance = o.balance, cancelled = false, erp_status = upper(o.status), erp_on_hold = false, synced_at = now(),
@@ -309,6 +343,11 @@ begin
         union all
         select v_id, 1 + v.n::integer, 'RENOVATION', coalesce(nullif(v.x ->> 'no', ''), 'VARIATION'), 'Variation order', 1, (v.x ->> 'amount')::numeric, (v.x ->> 'amount')::numeric, f.brand_code, 'manual'
           from jsonb_array_elements(o.variations) with ordinality as v(x, n);
+        foreach v_table in array array['sales_order_reassignments', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_exclusions'] loop
+          if v_answers ? v_table then
+            execute format('insert into public.%1$I select (jsonb_populate_record(null::public.%1$I, $1)).*', v_table) using v_answers -> v_table || jsonb_build_object('order_id', v_id);
+          end if;
+        end loop;
         perform erp_sync_refresh_batch(v_batch);
         if v_found and v_old_batch <> v_batch then perform erp_sync_refresh_batch(v_old_batch); end if;
       end if;
@@ -359,6 +398,16 @@ as $function$
                             from jsonb_array_elements(o.payments) p), '[]'::jsonb))
 $function$;
 
+-- One order the portal cannot place must not stop the others.
+create or replace function public.conts_order_try(p_doc text)
+returns void language plpgsql security definer set search_path to 'public'
+as $function$
+begin
+  perform conts_order_bill(p_doc);
+exception when others then
+  update conts_orders set bill_state = 'held', bill_note = left(sqlerrm, 200) where doc_no = p_doc;
+end $function$;
+
 -- ── A sync: start → people → ingest (a page at a time) → finish, or stop ────
 -- Null when one is already running. Answers whose orders to ask for by email: the Revenue department's own people.
 create or replace function public.conts_orders_start(p_key text)
@@ -396,7 +445,7 @@ begin
             join hr_staff_costs h on true
             join departments d on d.id = h.department_id and d.payroll_source = 'commission'
             left join users u on u.id = h.user_id
-           where c.staff_id is null and not c.not_ours and c.decided_at is null and c.email is not null
+           where c.staff_id is null and not c.not_ours and c.decided_at is null and c.email is not null and (h.status = 'active' or h.resignation_date is not null)
              and c.email in (lower(btrim(h.email)), lower(btrim(u.email)))
            order by c.erp_id, (lower(btrim(u.email)) = c.email) desc nulls last, (h.status = 'active') desc, h.created_at, h.id) m
    where s.erp_id = m.erp_id;
@@ -404,11 +453,11 @@ begin
   return coalesce((select jsonb_agg(erp_id order by erp_id) from conts_salespeople where staff_id is not null), '[]'::jsonb);
 end $function$;
 
--- A page of their orders. Only what changed is written; an order whose bill is held is tried again. Answers how many moved.
+-- A page of their orders. Only what changed is written. Answers how many moved.
 create or replace function public.conts_orders_ingest(p_run uuid, p_rows jsonb, p_key text)
 returns integer language plpgsql security definer set search_path to 'public'
 as $function$
-declare r record; v_n integer := 0; v_state text; v_changed boolean; v_undated numeric; v_first date; v_full date;
+declare r record; v_n integer := 0; v_undated numeric; v_first date; v_full date;
 begin
   perform conts_orders_may(p_key);
   perform conts_orders_running(p_run);
@@ -423,8 +472,9 @@ begin
       from jsonb_array_elements(p_rows) x
      order by 1
   loop
-    -- Dated before the feed starts, and never kept: not kept now.
-    if not exists (select 1 from conts_orders where doc_no = r.doc_no) and exists (select 1 from conts_order_feeds where side = r.side and r.so_date < from_date) then continue; end if;
+    -- Not ours to keep (conts_order_not_ours' rule), and never kept: not kept now.
+    if not exists (select 1 from conts_orders where doc_no = r.doc_no)
+       and not exists (select 1 from conts_order_feeds f join conts_salespeople s on s.erp_id = r.sp where f.side = r.side and r.so_date >= f.from_date and conts_ours_on(s.staff_id, r.so_date)) then continue; end if;
     -- Money the ERP counts but dates no day for was paid before it kept payments: it comes first.
     v_undated := greatest(r.paid - coalesce((select sum((p ->> 'amount')::numeric) from jsonb_array_elements(r.payments) p), 0), 0);
     v_first := case when r.paid > 0 and v_undated < 0.005 then (select min((p ->> 'on')::date) from jsonb_array_elements(r.payments) p) end;
@@ -442,42 +492,43 @@ begin
      where (o.so_date, o.status, o.on_hold, o.side, o.side_from, o.brand, o.erp_salesperson_id, o.customer, o.project_code, o.project_name, o.total, o.paid, o.balance, o.payments, o.variations, o.plan, o.gone)
            is distinct from (excluded.so_date, excluded.status, excluded.on_hold, excluded.side, excluded.side_from, excluded.brand, excluded.erp_salesperson_id, excluded.customer,
                              excluded.project_code, excluded.project_name, excluded.total, excluded.paid, excluded.balance, excluded.payments, excluded.variations, excluded.plan, false);
-    v_changed := found;
-    select bill_state into v_state from conts_orders where doc_no = r.doc_no;
-    if v_changed or v_state = 'held' then
-      -- One order the portal cannot place must not stop the others.
-      begin
-        perform conts_order_bill(r.doc_no);
-      exception when others then
-        update conts_orders set bill_state = 'held', bill_note = left(sqlerrm, 200) where doc_no = r.doc_no;
-      end;
+    if found then
+      perform conts_order_try(r.doc_no);
+      v_n := v_n + 1;
     end if;
-    if v_changed then v_n := v_n + 1; end if;
   end loop;
   return v_n;
 end $function$;
 
--- p_docs: every order this run read. One of the same people's that it did not is gone from the ERP, or somebody else's now.
--- A run that read under half of what is here empties nothing.
+-- p_docs: every order this run read. One of the same people's that it did not is gone from the ERP, or somebody else's now. A run
+-- that saw under half of what is here takes nothing out and says so ('short'); the same answer a second time is believed. Then
+-- every order that is held is tried again (its month may be open now), and one whose salesperson has left since is looked at.
 create or replace function public.conts_orders_finish(p_run uuid, p_docs text[], p_key text)
 returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
-declare v_had integer; v_gone integer := 0; r record;
+declare v_had integer; v_seen integer; v_gone integer := 0; r record; v_read text := md5(coalesce((select string_agg(d, ',' order by d) from unnest(p_docs) d), '')); v_said text;
 begin
   perform conts_orders_may(p_key);
   perform conts_orders_running(p_run);
-  select count(*) into v_had from conts_orders o join conts_salespeople s on s.erp_id = o.erp_salesperson_id and s.staff_id is not null where not o.gone;
   perform conts_orders_alone();
-  if v_had >= 6 and coalesce(array_length(p_docs, 1), 0) < v_had / 2.0 then
-    raise exception 'The ERP answered only % of % orders. Nothing was taken out.', coalesce(array_length(p_docs, 1), 0), v_had using errcode = '22023';
+  select count(*), count(*) filter (where o.doc_no = any (p_docs)) into v_had, v_seen
+    from conts_orders o join conts_salespeople s on s.erp_id = o.erp_salesperson_id and s.staff_id is not null where not o.gone;
+  if v_had >= 6 and v_seen < v_had / 2.0 and v_read is distinct from (select y.short_read from conts_order_sync y) then
+    v_said := format('The Conts ERP answered only %s of %s orders. Nothing was taken out.', v_seen, v_had);
+    update conts_order_sync set running = false, failed_at = clock_timestamp(), error = v_said, short_read = v_read where id and run_id = p_run;
+    return jsonb_build_object('short', v_said);
   end if;
   for r in select o.doc_no from conts_orders o join conts_salespeople s on s.erp_id = o.erp_salesperson_id and s.staff_id is not null
             where not o.gone and o.doc_no <> all (coalesce(p_docs, '{}')) order by o.doc_no loop
     update conts_orders set gone = true, changed_at = clock_timestamp() where doc_no = r.doc_no;
-    perform conts_order_bill(r.doc_no);
+    perform conts_order_try(r.doc_no);
     v_gone := v_gone + 1;
   end loop;
-  update conts_order_sync set running = false, finished_at = clock_timestamp(), failed_at = null, error = null, orders = coalesce(array_length(p_docs, 1), 0) where id and run_id = p_run;
+  for r in select o.doc_no from conts_orders o join conts_salespeople s on s.erp_id = o.erp_salesperson_id
+            where o.bill_state = 'held' or (o.bill_state = 'written' and s.staff_id is not null and not conts_ours_on(s.staff_id, o.so_date)) order by o.doc_no loop
+    perform conts_order_try(r.doc_no);
+  end loop;
+  update conts_order_sync set running = false, finished_at = clock_timestamp(), failed_at = null, error = null, short_read = null, orders = coalesce(array_length(p_docs, 1), 0) where id and run_id = p_run;
   return jsonb_build_object('orders', coalesce(array_length(p_docs, 1), 0), 'gone', v_gone, 'held', (select count(*) from conts_orders where bill_state = 'held' and not gone));
 end $function$;
 
@@ -494,8 +545,8 @@ end $function$;
 -- Of each order: the first part once anything is paid on it, the rest once it is paid in full (both at once when it is paid at
 -- once). Between the two nothing more is due, so an order is claimed twice at most; the last claim is the whole less what was
 -- claimed, whatever variations came between. The share is the one it was first claimed at: a change of the terms is for orders not
--- claimed yet. An order that no longer counts — cancelled, gone, another company's, or taken out
--- by hand (Don't count this bill · Not counted) — gives back what was claimed (a minus).
+-- claimed yet. A hold stops an order's claims where they are. An order that no longer counts — cancelled, gone, another company's,
+-- or taken out by hand (Don't count this bill · Not counted) — gives back what was claimed (a minus).
 create or replace function public.conts_claim_rows(p_sub_department_id uuid)
 returns table (doc_no text, counts boolean, sales numeric, bill_pct numeric, claimed numeric, whole numeric, first_part numeric, due numeric, open_amount numeric, part text)
 language sql stable security definer set search_path to 'public'
@@ -507,7 +558,8 @@ as $function$
     select o.doc_no, o.total, o.paid, o.balance, t.pct as bill_pct, coalesce(c.claimed, 0) as claimed,
            round(o.total * t.pct, 2) as whole, round(o.total * t.pct * f.first_part, 2) as first_part,
            -- What the ERP says now: a bill held as it was paid is claimed, or given back, on that.
-           (o.side = f.side and conts_order_why_out(o, f, s.staff_id) is null and b.excluded_reason is null) as counts
+           (o.side = f.side and conts_order_why_out(o, f, s.staff_id) is null and b.excluded_reason is null) as counts,
+           (o.side = f.side and conts_order_not_ours(o, f, s.staff_id) is null and b.excluded_reason is null and not o.gone and upper(o.status) <> 'CANCELLED') as stands
       from conts_order_feeds f join conts_orders o on o.side = f.side or exists (select 1 from c where c.doc_no = o.doc_no)
       join conts_salespeople s on s.erp_id = o.erp_salesperson_id
       left join c on c.doc_no = o.doc_no
@@ -515,9 +567,10 @@ as $function$
       left join sales_orders b on b.order_no = o.doc_no and b.source = 'conts_erp'
      where f.sub_department_id = p_sub_department_id
   ), d as (
-    select o.*, case when not o.counts then 0
+    select o.*, case when not o.stands then 0
+                     when not o.counts then o.claimed
                      when o.total > 0 and o.balance < 0.005 then o.whole
-                     when o.claimed <> 0 then o.claimed
+                     when o.claimed > 0 then o.claimed
                      when o.paid > 0.005 and o.total > 0 then o.first_part
                      else 0 end as due
       from o
@@ -659,9 +712,9 @@ SELECT pg_temp.tab_guard('public.conts_claim_save(uuid, text[], numeric, date, t
 SELECT pg_temp.tab_guard('public.conts_claim_cancel(uuid)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 
 -- ── Who may call what ───────────────────────────────────────────────────────
-revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid),
+revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid), public.conts_order_not_ours(public.conts_orders, public.conts_order_feeds, uuid), public.conts_ours_on(uuid, date), public.conts_order_try(text),
   public.conts_claim_rows(uuid) from public, anon, authenticated;
-grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid),
+grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid), public.conts_order_not_ours(public.conts_orders, public.conts_order_feeds, uuid), public.conts_ours_on(uuid, date), public.conts_order_try(text),
   public.conts_claim_rows(uuid) to service_role;
 -- The batch guard runs as whoever writes the batch, and asks this one question.
 revoke all on function public.conts_feeds(uuid), public.guard_conts_batch() from public, anon;

@@ -66,7 +66,9 @@ export async function syncContsOrders(db: SupabaseClient, key: string, { budgetM
         after = typeof page.next === 'string' && page.next !== '' && page.next !== after ? page.next : null
       }
     }
-    const done = (await call('conts_orders_finish', { p_run: run, p_docs: docs })) as { orders: number; gone: number; held: number }
+    const done = (await call('conts_orders_finish', { p_run: run, p_docs: docs })) as { orders: number; gone: number; held: number } | { short: string }
+    // The database took nothing out, closed the run and kept why; the same answer next time is believed.
+    if ('short' in done) throw new ContsError(done.short)
     return { ...done, changed }
   } catch (e) {
     const why = e instanceof Error ? e.message : 'It did not finish'

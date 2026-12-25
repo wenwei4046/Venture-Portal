@@ -1,6 +1,6 @@
 /**
  * The Conts ERP's sales orders on Commission Calculation (2026-12-25), as the sync hands them to the database. Pure.
- * What may be kept, which bill it becomes and what may be claimed on it are the database's rules (mig 20261225235500).
+ * What may be kept, which bill it becomes and what may be claimed on it are the database's rules (mig 20261226010000).
  */
 
 /** Somebody the ERP names on its orders. An email is there only when the portal asked for it. */

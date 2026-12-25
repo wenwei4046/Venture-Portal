@@ -6,7 +6,8 @@ import type { StaffOptionView } from './erp-sync-panel'
 
 /**
  * What The Conts ERP brings a sub-department (2026-12-25): its orders, claims, salespeople and last update, for IR's and DC's
- * Commission Calculation. Null for a sub-department it does not feed (Fair), and for whoever may not read it.
+ * Commission Calculation. Null for a sub-department it does not feed, and for whoever may not read it. Fair never asks: its page
+ * opens whatever happens to this one.
  */
 export interface ContsView extends ContsOverview {
   /** The portal holds the ERP's address and key. */ connected: boolean
@@ -16,8 +17,7 @@ export interface ContsView extends ContsOverview {
 
 export async function loadContsView(supabase: SupabaseClient, subDepartmentId: string, canEdit: boolean): Promise<ContsView | null> {
   const { data, error } = await supabase.rpc('conts_orders_overview', { p_sub_department_id: subDepartmentId })
-  // Fair's page asks too, and must open whatever happens to this.
-  if (error) { console.error('[conts orders] overview', error.code, error.message); return null }
+  if (error) throw new Error(`Could not read The Conts ERP's orders: ${error.message}`)
   const overview = contsOverviewFrom(data)
   if (!overview) return null
   const { data: rows } = canEdit

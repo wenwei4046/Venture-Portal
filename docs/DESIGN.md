@@ -1171,7 +1171,7 @@ Comm Cal's **Data source** drawer (`DataSourceDrawer`, `revenue/_components/comm
 
 No test button: the ERP's own page proves the key.
 
-### The Conts ERP on IR and DC (v4.325, 2026-12-26 — Revenue › Comm Cal)
+### The Conts ERP on IR and DC (v4.328, 2026-12-26 — Revenue › Comm Cal)
 
 The front page of a sub-department The Conts ERP feeds: Fair's page with its own strip, cards, months and a Claims tab (`ContsMonths`, `ContsClaims`, `ContsSourceDrawer`, `_components/commcal/`).
 
@@ -1183,7 +1183,7 @@ The front page of a sub-department The Conts ERP feeds: Fair's page with its own
   - The toolbar: a search box and the page's one accent button, *Claim 12 orders · RM 45,000.00* — the ticked ones, else everything listed that is due.
   - Pills *To claim · Waiting for payment · Claimed · All*; a row ticks, or opens its bill. **First payment** and **Last payment** each hold an amount over a soft chip: *Claim now* (amber; the day it was paid its tooltip) · *Claimed · 31 Oct* (green; the invoice its tooltip) · *Not paid yet* / *Not paid in full*. An order that no longer counts: the amount in red, *To give back*, and why.
   - *Record a claim* (a 440px window): the parts and the total, Claimed on, Invoice no., Note. **Claims** under the orders lists them; a row opens its orders in a drawer, *Take back* in its foot.
-- **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team*, *Not ours*, *Held*.
+- **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team* (*Change* opens the same card in the row's place), *Not ours*, *Held*, *To pay by hand*.
 - A month and a bill of it wear a *The Conts ERP* chip and a *Project* fact in the venue's place.
 
 ### Rules (v3.20, 2026-10-10)
@@ -1931,10 +1931,10 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.329** · 2026-12-26 · **IR and DC read The Conts ERP's sales orders** (the user: "那边开的 sales order 可以直接 link 过来这里 … 这样我才能 track 到 total sales order 的 amount") — the front page's strip, cards and months, and a Claims tab: 10% of the total sales in two parts. No new component or token → The Conts ERP on IR and DC
 - **v4.327** · 2026-12-25 · **A new version loads itself on the next click** (the user: "它不需要按 refresh，只需要当用户 click 下一个界面、触碰到一个 action 的时候，就自动 update") — another page, or the moment after a write; the pill only after ten minutes held by unsaved work → Update prompt
 - **v4.326** · 2026-12-24 · **Marketing's pages look the same in every view** (the user, of Performance in the Principal's view: "should not be like this in principal view") — opened outside Marketing's view they stand on Marketing's own white card inside that view's sidebar and bar → Marketing's view — its shell and first pages › In another view
 - **v4.325** · 2026-12-24 · **AI Connector** — the Principal's Setting › AI Connector: whose AI reads the portal, Allow / Block, and a tick per page of theirs → The Principal's own view
-- **v4.325** · 2026-12-26 · **IR and DC read The Conts ERP's sales orders** (the user: "那边开的 sales order 可以直接 link 过来这里 … 这样我才能 track 到 total sales order 的 amount") — the front page's strip, cards and months, and a Claims tab: 10% of the total sales in two parts. No new component or token → The Conts ERP on IR and DC
 - **v4.324** · 2026-12-24 · **InHub's dashboard above Marketing's Calendar; Performance, Meta's posts and ads in InHub's glass table; a task's contents on its page** → Marketing's view — its shell and first pages › Calendar › Dashboard, Performance
 - **v4.323** · 2026-12-24 · **A stage is dragged to another day on Marketing's Calendar** (InHub's lifted card), Undo, a day's *+*, silver dust over the later weeks → Marketing's view — its shell and first pages › Calendar › Dragging
 - **v4.322** · 2026-12-24 · **InHub's Working Buddies take My Space's pet's place** (the user: "Portal 的 My Space 原本那只宠物全部换掉，换成 InHub 的 buddies") — twelve 3D figurines, up to three at the bottom right of Marketing's pages, fed by finished stages; their settings; the pet's levels, XP, energy, food, workouts and first-visit setup are gone → Marketing's view — its shell and first pages › My Space › Working Buddy

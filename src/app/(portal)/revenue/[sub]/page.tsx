@@ -81,6 +81,7 @@ export default async function CommissionCalculationPage({ params, searchParams }
 
   const thisPeriod = getPeriodMonth()
 
+  const syncRead = startRead(loadErpSyncPanelData(supabase, subDept.id))
   const [{ data: batches }, { data: runs }, sync, switcher, conts] = await Promise.all([
     supabase
       .from('sales_import_batches')
@@ -92,9 +93,10 @@ export default async function CommissionCalculationPage({ params, searchParams }
       .from('comm_runs')
       .select('period_month, status, total_commission, staff_count')
       .eq('sub_department_id', subDept.id),
-    loadErpSyncPanelData(supabase, subDept.id),
+    syncRead,
     loadSwitcherData(user, subDept, 'comm_cal'),
-    loadContsView(supabase, subDept.id, canDo(user, 'revenue', 'edit')),
+    // Only where the Houzs ERP feeds nothing: not on Fair.
+    syncRead.then(houzs => (houzs ? null : loadContsView(supabase, subDept.id, canDo(user, 'revenue', 'edit')))),
   ])
   const tab: CommCalTab = conts ? (query.tab === 'claims' ? 'claims' : 'months') : query.tab === 'tally' ? 'tally' : 'months'
   const byOrder = tab === 'tally' && query.view === 'orders'

@@ -1,7 +1,7 @@
 /**
  * The Conts ERP's orders on IR's and DC's Commission Calculation (2026-12-25): what conts_orders_overview answers, and what the
  * page adds up of it. Pure. Which orders count, and what may be claimed on each, are the database's answers (conts_claim_rows,
- * mig 20261225235500); nothing here decides either.
+ * mig 20261226010000); nothing here decides either.
  */
 export type ClaimPart = 'first' | 'balance' | 'full' | 'back'
 export interface ContsFeed { side: 'conts' | 'dream_crafter'; company: string | null; billPct: number; firstPart: number; fromDate: string; updatedAt: string; updatedByName: string | null }
@@ -58,7 +58,8 @@ export type ClaimStage = 'due' | 'back' | 'waiting' | 'claimed'
 export function claimStage(o: ContsOrder): ClaimStage | null {
   if (o.open > 0) return 'due'
   if (o.open < 0) return 'back'
-  if (!o.counts) return null
+  // On hold after a claim: it stands where it was, neither due nor given back.
+  if (!o.counts) return o.claimed > 0 ? 'waiting' : null
   return o.claimed > 0 && o.claimed >= o.whole ? 'claimed' : 'waiting'
 }
 
@@ -76,8 +77,15 @@ export function claimHalves(o: ContsOrder, claims: ContsClaim[]): { first: Claim
   }
   // Its total went down after the first claim: what was given back is its last part.
   const full = lines.find(l => l.part === 'full'), first = lines.find(l => l.part === 'first') ?? full, last = lines.findLast(l => l.part === 'balance' || l.part === 'back') ?? full
-  const firstAmount = first && first !== full ? first.amount : o.first
   const settled = o.claimed > 0 && o.claimed >= o.whole
+  // Claimed, and more to come: what was claimed so far, and the rest of the whole, which is what the next claim records.
+  if (o.claimed > 0 && !settled) {
+    return {
+      first: { amount: o.claimed, state: 'claimed', on: first?.on ?? null, invoiceNo: first?.invoiceNo ?? null },
+      last: { amount: addUp([o.whole, -o.claimed]), state: o.open > 0 ? 'due' : 'waiting', on: o.fullyPaidOn, invoiceNo: null },
+    }
+  }
+  const firstAmount = first && first !== full ? first.amount : o.first
   return {
     first: first ? { amount: firstAmount, state: 'claimed', on: first.on, invoiceNo: first.invoiceNo } : { amount: firstAmount, state: o.part === 'first' || o.part === 'full' ? 'due' : 'waiting', on: o.firstPaidOn, invoiceNo: null },
     last: settled && last ? { amount: addUp([o.whole, -firstAmount]), state: 'claimed', on: last.on, invoiceNo: last.invoiceNo } : { amount: addUp([o.whole, -firstAmount]), state: o.part === 'balance' || o.part === 'full' ? 'due' : 'waiting', on: o.fullyPaidOn, invoiceNo: null },

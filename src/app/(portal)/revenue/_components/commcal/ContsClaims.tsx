@@ -58,8 +58,9 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
   const found = rows.filter(({ o }) => { const text = `${o.docNo} ${o.customer} ${o.salesperson} ${o.project}`.toLowerCase(); return words.every(w => text.includes(w)) })
   const list = found.filter(r => FILTERS.find(f => f.key === filter)!.stages.includes(r.stage))
   const due = list.filter(r => r.o.open !== 0).map(r => r.o)
-  // The ticked ones, or with none ticked everything listed that is due.
-  const picked = due.some(o => ticked.has(o.docNo)) ? due.filter(o => ticked.has(o.docNo)) : due
+  // The ticked ones, listed or not; with none ticked, everything listed that is due. Never more than was ticked: another PC may
+  // have claimed them since.
+  const picked = ticked.size > 0 ? rows.flatMap(r => (r.o.open !== 0 && ticked.has(r.o.docNo) ? [r.o] : [])) : due
   const total = addUp(picked.map(o => o.open))
   const claims = view.claims
   const live = claims.filter(c => !c.cancelledAt)
@@ -85,6 +86,7 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
           type="search" className={hv.input} style={{ flex: '1 1 200px', minWidth: 0 }} placeholder="Order, customer or salesperson" aria-label="Search sales orders"
           value={search} onChange={e => { setSearch(e.target.value); setShown(PAGE) }}
         />
+        {ticked.size > 0 ? <button type="button" className={hv.linkBtn} style={{ fontSize: 12.5 }} onClick={() => setTicked(new Set())}>Clear {ticked.size} ticked</button> : null}
         {canEdit && picked.length > 0 ? (
           <button type="button" className={btn('primary')} style={{ padding: '8px 16px' }} onClick={() => setClaiming(true)}>
             Claim {orders(picked.length)} · {formatMoney(total)}
@@ -186,6 +188,7 @@ function OrderRow({ o, stage, claims, sub, zebra, tick }: { o: ContsOrder; stage
       <div role="cell" style={PAD}>
         <div className={`${hv.mono} ${t.doc}`}>{o.docNo}</div>
         {o.customer ? <div className={t.brand} style={{ whiteSpace: 'normal' }}>{o.customer}</div> : null}
+        {stage === 'waiting' && !o.counts && o.note ? <div className={t.note}>{o.note}</div> : null}
       </div>
       <span role="cell" style={PAD}>{o.salesperson}</span>
       <span role="cell" className={`${hv.mono} ${t.day}`} style={PAD}>{formatDate(o.date)}</span>
@@ -247,7 +250,7 @@ function ClaimWindow({ orders: picked, total, sub, onClose, onDone }: { orders: 
         {error ? <p className={s.dsError} role="alert">{error}</p> : null}
         <div className={s.formFoot}>
           <button type="button" className={btn('outline')} onClick={onClose}>Cancel</button>
-          <button type="submit" className={btn('primary')} style={{ padding: '8px 16px' }} disabled={pending}>{pending ? 'Saving…' : 'Record claim'}</button>
+          <button type="submit" className={btn('primary')} style={{ padding: '8px 16px' }} disabled={pending || picked.length === 0}>{pending ? 'Saving…' : 'Record claim'}</button>
         </div>
       </form>
     </Window>
@@ -296,7 +299,7 @@ function ClaimDrawer({ claim, orders: all, canEdit, onClose }: { claim: ContsCla
           {claim.lines.map(l => (
             <div key={l.docNo} className={s.dsListRow}>
               <span>
-                <b>{l.docNo}</b> <span className={hv.cardNote}>{customers.get(l.docNo) ?? ''}</span>
+                <b>{l.docNo}</b> <span className={s.quiet}>{customers.get(l.docNo) ?? ''}</span>
                 <div className={s.dsId}>{CLAIM_PART_WORD[l.part]} · {percent(l.billPct)} of {formatMoneyBare(l.sales)}</div>
               </span>
               <span className={hv.mono}><Amount value={l.amount} /></span>

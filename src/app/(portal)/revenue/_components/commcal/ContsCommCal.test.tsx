@@ -120,6 +120,19 @@ describe('Claims', () => {
     await waitFor(() => expect(act.recordContsClaim).toHaveBeenCalledWith('sub-ir', ['SO-1', 'SO-2'], 10000, '2026-12-26', 'INV-2', ''))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
+  it('never claims an order that was not ticked, though another PC claimed the ticked one meanwhile', async () => {
+    act.recordContsClaim.mockResolvedValue({ ok: false, reason: 'These orders changed since you opened the page. Check the figures and try again.' })
+    const { rerender } = show('claims')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Tick SO-1' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Claim 1 order · RM 5,000\.00/ }))
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form')!)
+    await screen.findByRole('alert')
+    rerender(<CommCalBody data={data({ conts: view({ orders: view().orders.map(o => (o.docNo === 'SO-1' ? { ...o, open: 0, part: null, claimed: 5000 } : o)) }) })} tab="claims" />)
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record claim' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^Claim \d/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 ticked' }))
+    expect(screen.getByRole('button', { name: /^Claim 2 orders/ })).toBeInTheDocument()
+  })
   it('keeps the window open with the reason when the figures moved', async () => {
     act.recordContsClaim.mockResolvedValue({ ok: false, reason: 'These orders changed since you opened the page. Check the figures and try again.' })
     show('claims')
@@ -170,7 +183,20 @@ describe('Data source › The Conts ERP', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'Not ours' }))
     await waitFor(() => expect(act.answerContsSalesperson).toHaveBeenLastCalledWith('e-ben', null, true))
   })
-  it('changes the terms for whoever may manage Revenue, and nobody else', async () => {
+  it('changes who somebody of ours is in one step, their bills left where they are until then', async () => {
+    act.answerContsSalesperson.mockResolvedValue({ ok: true, data: null })
+    const drawer = open()
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Change: Ada' }))
+    expect(act.answerContsSalesperson).not.toHaveBeenCalled()
+    expect(within(drawer).getByLabelText('Who is Ada')).toHaveValue('s-ada')
+    fireEvent.change(within(drawer).getByLabelText('Who is Ada'), { target: { value: '00000000-0000-4000-8000-000000000001' } })
+    fireEvent.submit(within(drawer).getByLabelText('Who is Ada').closest('form')!)
+    await waitFor(() => expect(act.answerContsSalesperson.mock.calls).toEqual([['e-ada', '00000000-0000-4000-8000-000000000001', false]]))
+  })
+  it('names what came in after its month was settled by hand', () => {
+    expect(open({ conts: view({ orders: [order('SO-9', { note: 'November 2026 was settled by hand: its commission is not paid here' })] }) })).toHaveTextContent('To pay by hand · 1SO-9 ADA · November 2026 was settled by hand')
+  })
+  it('changes the terms for whoever may manage Revenue', async () => {
     act.saveContsTerms.mockResolvedValue({ ok: true, data: null })
     const drawer = open()
     fireEvent.click(within(drawer).getByRole('button', { name: 'Change', hidden: false }))

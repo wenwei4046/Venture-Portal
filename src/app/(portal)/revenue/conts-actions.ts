@@ -10,7 +10,7 @@ import { refuseWhileViewingAs } from '@/lib/view-as-person'
 
 /**
  * IR's and DC's Commission Calculation › The Conts ERP (2026-12-25): read the orders now, say who a salesperson of theirs is,
- * change what is billed, record what was claimed. Every rule is the database's (mig 20261225235500), asked under the caller's
+ * change what is billed, record what was claimed. Every rule is the database's (mig 20261226010000), asked under the caller's
  * own session: Revenue · Edit on this page's tab, and Revenue · Manage for the terms. A refusal is RETURNED: production hands
  * the browser only a digest of what an action throws.
  */

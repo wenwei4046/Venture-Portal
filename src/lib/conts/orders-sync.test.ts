@@ -58,6 +58,9 @@ describe('reading The Conts ERP’s orders', () => {
     for (const db of [quiet, late, odd]) expect([db.calls().includes('conts_orders_finish'), db.calls().at(-1)]).toEqual([false, 'conts_orders_stop'])
     expect(quiet.sent('conts_orders_stop')).toEqual([{ p_run: 'r1', p_error: 'The Conts ERP did not answer. Try again.', p_key: 'k' }])
   })
+  it('says so when the ERP answered too little, and takes nothing out', async () => {
+    await expect(syncContsOrders(base({ conts_orders_finish: { short: 'The Conts ERP answered only 1 of 7 orders. Nothing was taken out.' } }).client, 'k', { ask: erp() })).rejects.toThrow('only 1 of 7 orders')
+  })
   it('shows a refusal in the database’s words, and hides anything else', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const no = (code: string, message: string) => base({ conts_orders_start: Object.assign(new Error(message), { code }) }).client

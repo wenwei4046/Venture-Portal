@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
 import { formatAgo } from '@/lib/erp-sync/format'
@@ -26,10 +26,14 @@ export default function ContsSourceDrawer({ open, onClose, sub, view, now, canEd
   const router = useRouter()
   const [pending, start] = useTransition()
   const [terms, setTerms] = useState(false)
+  /** Somebody of ours whose answer is being changed: the bills they have stay while it is. */
+  const [asking, setAsking] = useState<string | null>(null)
   const [error, setError] = useState('')
   const { feed, sync } = view
   const ask = unanswered(view.people), ours = view.people.filter(p => p.staffId), others = view.people.filter(p => p.notOurs)
   const held = view.orders.filter(o => o.state === 'held')
+  // Came in after its month was settled by hand (Pays from): no run pays it.
+  const byHand = view.orders.filter(o => o.state === 'written' && o.note?.includes('was settled by hand'))
 
   function act(run: () => Promise<ContsOutcome<unknown>>, done: string, after?: () => void) {
     setError('')
@@ -41,7 +45,39 @@ export default function ContsSourceDrawer({ open, onClose, sub, view, now, canEd
       flash(done)
     })
   }
-  const answer = (p: ContsPerson, staffId: string | null, notOurs: boolean, done: string) => act(() => answerContsSalesperson(p.erpId, staffId, notOurs), done)
+  const answer = (p: ContsPerson, staffId: string | null, notOurs: boolean, done: string) => act(() => answerContsSalesperson(p.erpId, staffId, notOurs), done, () => setAsking(null))
+  const question = (p: ContsPerson) => (
+    <form
+      key={p.erpId}
+      className={s.dsCard}
+      action={fd => {
+        const id = String(fd.get('staff_id') ?? '')
+        answer(p, id, false, `${p.name} is ${view.staff.find(x => x.id === id)?.name ?? 'ours'}`)
+      }}
+    >
+      <div className={s.dsRow} style={{ fontSize: 12.5 }}>
+        <b style={{ fontWeight: 500 }}>{p.name}</b>
+        <span className={s.dsMono}>{orders(p.orders)}</span>
+      </div>
+      {canEdit ? (
+        <div className={s.dsInline}>
+          <Select name="staff_id" required defaultValue={p.staffId ?? view.suggested[p.erpId] ?? ''} style={{ flex: 1, minWidth: 0 }} aria-label={`Who is ${p.name}`}>
+            <option value="">Pick somebody…</option>
+            {/* Somebody who has left is no longer on the list, and still theirs until it is changed. */}
+            {p.staffId && !view.staff.some(x => x.id === p.staffId) ? <option value={p.staffId}>{p.staffName}</option> : null}
+            {view.staff.map(x => <option key={x.id} value={x.id}>{x.name}{x.code ? ` · ${x.code}` : ''}</option>)}
+          </Select>
+          <button type="submit" className={btn('primary')} disabled={pending} style={{ padding: '7px 12px', fontSize: 12.5 }}>Match</button>
+          <button
+            type="button" className={btn('danger')} disabled={pending} style={{ padding: '6px 10px', fontSize: 12.5 }}
+            onClick={() => { if (!p.staffId || window.confirm(`${p.name} is not ours? Their ${orders(p.orders)} leave the portal.`)) answer(p, null, true, `${p.name} is not ours`) }}
+          >
+            Not ours
+          </button>
+        </div>
+      ) : null}
+    </form>
+  )
 
   return (
     <Drawer open={open} onClose={onClose} width={440} eyebrow={sub.name} eyebrowStyle={{ letterSpacing: '.18em' }} title="Data source" titleStyle={{ fontSize: 18, marginTop: 4 }}>
@@ -106,37 +142,11 @@ export default function ContsSourceDrawer({ open, onClose, sub, view, now, canEd
           <>
             <div className={s.dsRule} />
             <div className={s.dsSub}>Who are they? · {ask.length}</div>
-            {ask.map(p => (
-              <form
-                key={p.erpId}
-                className={s.dsCard}
-                action={fd => {
-                  const id = String(fd.get('staff_id') ?? '')
-                  answer(p, id, false, `${p.name} is ${view.staff.find(x => x.id === id)?.name ?? 'ours'}`)
-                }}
-              >
-                <div className={s.dsRow} style={{ fontSize: 12.5 }}>
-                  <b style={{ fontWeight: 500 }}>{p.name}</b>
-                  <span className={s.dsMono}>{orders(p.orders)}</span>
-                </div>
-                {canEdit ? (
-                  <div className={s.dsInline}>
-                    <Select name="staff_id" required defaultValue={view.suggested[p.erpId] ?? ''} style={{ flex: 1, minWidth: 0 }} aria-label={`Who is ${p.name}`}>
-                      <option value="">Pick somebody…</option>
-                      {view.staff.map(x => <option key={x.id} value={x.id}>{x.name}{x.code ? ` · ${x.code}` : ''}</option>)}
-                    </Select>
-                    <button type="submit" className={btn('primary')} disabled={pending} style={{ padding: '7px 12px', fontSize: 12.5 }}>Match</button>
-                    <button type="button" className={btn('danger')} disabled={pending} style={{ padding: '6px 10px', fontSize: 12.5 }} onClick={() => answer(p, null, true, `${p.name} is not ours`)}>Not ours</button>
-                  </div>
-                ) : null}
-              </form>
-            ))}
+            {ask.map(question)}
           </>
         ) : null}
 
-        <People title="Our team" people={ours} canEdit={canEdit} pending={pending} undo="Change" onUndo={p => {
-          if (window.confirm(`Ask again who ${p.name} is? Their ${orders(p.orders)} leave the portal until somebody answers.`)) answer(p, null, false, `${p.name} waits for an answer`)
-        }} />
+        <People title="Our team" people={ours} canEdit={canEdit} pending={pending} undo="Change" onUndo={p => setAsking(was => (was === p.erpId ? null : p.erpId))} open={p => (asking === p.erpId ? question(p) : null)} />
         <People title="Not ours" people={others} canEdit={canEdit} pending={pending} undo="Put back" onUndo={p => answer(p, null, false, `${p.name} waits for an answer`)} />
         {sync.unnamed > 0 ? <div className={s.dsListRow}><span>No salesperson in the ERP</span><span className={s.dsMono}>{orders(sync.unnamed)}</span></div> : null}
 
@@ -151,24 +161,35 @@ export default function ContsSourceDrawer({ open, onClose, sub, view, now, canEd
             ))}
           </>
         ) : null}
+        {byHand.length > 0 ? (
+          <>
+            <div className={s.dsRule} />
+            <div className={s.dsSub}>To pay by hand · {byHand.length}</div>
+            {byHand.map(o => (
+              <div key={o.docNo} className={s.dsListRow}>
+                <span><b>{o.docNo}</b> {o.salesperson} · {o.note}</span>
+              </div>
+            ))}
+          </>
+        ) : null}
       </div>
     </Drawer>
   )
 }
 
-function People({ title, people, canEdit, pending, undo, onUndo }: { title: string; people: ContsPerson[]; canEdit: boolean; pending: boolean; undo: string; onUndo: (p: ContsPerson) => void }) {
+function People({ title, people, canEdit, pending, undo, onUndo, open }: { title: string; people: ContsPerson[]; canEdit: boolean; pending: boolean; undo: string; onUndo: (p: ContsPerson) => void; /** What a row opens under itself. */ open?: (p: ContsPerson) => ReactNode }) {
   if (people.length === 0) return null
   return (
     <>
       <div className={s.dsRule} />
       <div className={s.dsSub}>{title} · {people.length}</div>
       <div>
-        {people.map(p => (
+        {people.map(p => open?.(p) ?? (
           <div key={p.erpId} className={s.dsListRow} title={p.matchedBy === 'email' ? 'The same email' : p.decidedByName ? `By ${p.decidedByName}` : undefined}>
             <span>
               <b>{p.staffName ?? p.name}</b>
               {p.staffName && p.staffName.toUpperCase() !== p.name.toUpperCase() ? <span className={s.dsId}> {p.name}</span> : null}
-              {canEdit ? <>{' '}<button type="button" className={s.putBack} disabled={pending} aria-label={`${undo}: ${p.name}`} onClick={() => onUndo(p)}>{undo}</button></> : null}
+              {canEdit ? <>{' '}<button type="button" className={hv.linkBtn} style={{ fontSize: 11.5, color: 'rgb(var(--hv-brown))' }} disabled={pending} aria-label={`${undo}: ${p.name}`} onClick={() => onUndo(p)}>{undo}</button></> : null}
             </span>
             <span className={s.dsMono}>{orders(p.orders)}</span>
           </div>

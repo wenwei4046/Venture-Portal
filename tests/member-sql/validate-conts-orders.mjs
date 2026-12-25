@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261225235500 (The Conts ERP's sales orders on Commission Calculation). The migration runs
+// Local PostgreSQL regression for 20261226010000 (The Conts ERP's sales orders on Commission Calculation). The migration runs
 // VERBATIM, twice, over production's own month locks, batch / order / line guards, manual exclusion, ignored agents and moves
 // (cut from the migrations that hold them, md5-checked against production, 2026-12-26) and stand-ins for the permissions.
 // Under test: only our people's orders are kept; The Conts' are IR's bills and Dream Crafter's DC's; what the ERP changes is
@@ -24,7 +24,7 @@ const live = {
   '20260905010000_erp_live_sync': { erp_sync_refresh_batch: '4cfbe35751c9235139941174b4782470' },
   '20260927020000_bills_not_counted_by_hand': { sales_order_excluded_by_hand: '7216ddf2b362a0254079edc04d69f217', sales_orders_apply_manual_exclusion: 'd710c06b20487cbebe24cdd9d4711d1e', sales_order_exclusions_apply: '184f8f92c12bc9f51e0d6781865f6989' },
   '20260919030000_ignored_agents': { erp_sync_agent_ignored: '7ca880e4f7894848713d3553c9c7179b', sales_orders_apply_ignored_agent: '88456e3f3ba78a7a4bcf0692e81179c4' },
-  '20261012170000_move_a_bill_to_another_salesperson': { sales_orders_keep_reassignment: '48ef4003af12569d354a4c870f704898' },
+  '20261012170000_move_a_bill_to_another_salesperson': { sales_orders_keep_reassignment: '48ef4003af12569d354a4c870f704898', sales_order_reassignments_apply: '72df69f45f06a0fe8a29c10991c3782a' },
 }
 const production = {}
 for (const [file, names] of Object.entries(live)) {
@@ -48,7 +48,10 @@ await db.exec(`
   CREATE TABLE users (id uuid PRIMARY KEY, name text, email text);
   CREATE TABLE departments (id uuid PRIMARY KEY, name text, payroll_source text NOT NULL DEFAULT 'imported');
   CREATE TABLE companies (id uuid PRIMARY KEY, name text);
-  CREATE TABLE hr_staff_costs (id uuid PRIMARY KEY, employee_name text, email text, user_id uuid, department_id uuid, status text NOT NULL DEFAULT 'active', created_at timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE hr_staff_costs (id uuid PRIMARY KEY, employee_name text, email text, user_id uuid, department_id uuid, status text NOT NULL DEFAULT 'active', resignation_date date, created_at timestamptz NOT NULL DEFAULT now());
+  CREATE TABLE comm_hierarchy (staff_id uuid, effective_from date, effective_to date);
+  CREATE TABLE comm_cutovers (sub_department_id uuid PRIMARY KEY, first_paid_month date, set_at timestamptz);
+  CREATE FUNCTION erp_feed_month_closed(uuid, date) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT EXISTS (SELECT 1 FROM comm_cutovers WHERE sub_department_id = $1 AND $2 < first_paid_month) $$;
   CREATE TABLE comm_sub_departments (id uuid PRIMARY KEY, name text, department_id uuid);
   CREATE TABLE comm_schemes (id uuid PRIMARY KEY, sub_department_id uuid, is_active boolean NOT NULL DEFAULT true, effective_from date, effective_to date);
   CREATE TABLE comm_brands (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), scheme_id uuid NOT NULL, code text NOT NULL, name text NOT NULL, own_scheme boolean NOT NULL DEFAULT false, note text, UNIQUE (scheme_id, code));
@@ -71,7 +74,10 @@ await db.exec(`
   CREATE TABLE sales_order_lines (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES sales_orders ON DELETE CASCADE, line_no int NOT NULL, item_group text NOT NULL, product_code text NOT NULL,
     product_name text, qty numeric NOT NULL DEFAULT 0, unit_price numeric NOT NULL DEFAULT 0, line_amount numeric NOT NULL DEFAULT 0, brand_code text, cost_source text);
   CREATE TABLE sales_order_exclusions (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, note text);
-  CREATE TABLE sales_order_reassignments (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, staff_id uuid);
+  CREATE TABLE sales_order_reassignments (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, staff_id uuid, from_staff_id uuid);
+  CREATE TABLE comm_agent_aliases (agent_key text, erp_salesperson_id text, staff_id uuid);
+  CREATE TABLE sales_order_half_comm (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, note text);
+  CREATE TABLE sales_order_no_comm (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, note text);
   CREATE FUNCTION erp_sync_sub_department() RETURNS uuid LANGUAGE sql AS $$ SELECT '${FAIR}'::uuid $$;
   -- What each login may: the actions of its title.
   CREATE FUNCTION has_any_action(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -93,6 +99,7 @@ await db.exec(`
   CREATE TRIGGER sales_orders_ignored_agent BEFORE INSERT OR UPDATE ON sales_orders FOR EACH ROW EXECUTE FUNCTION sales_orders_apply_ignored_agent();
   CREATE TRIGGER sales_orders_manual_exclusion BEFORE INSERT OR UPDATE ON sales_orders FOR EACH ROW EXECUTE FUNCTION sales_orders_apply_manual_exclusion();
   CREATE TRIGGER sales_orders_reassigned BEFORE UPDATE OF staff_id ON sales_orders FOR EACH ROW EXECUTE FUNCTION sales_orders_keep_reassignment();
+  CREATE TRIGGER sales_order_reassignments_apply AFTER INSERT OR DELETE OR UPDATE ON sales_order_reassignments FOR EACH ROW EXECUTE FUNCTION sales_order_reassignments_apply();
   CREATE TRIGGER sales_order_exclusions_apply AFTER INSERT OR DELETE ON sales_order_exclusions FOR EACH ROW EXECUTE FUNCTION sales_order_exclusions_apply();
   INSERT INTO users VALUES ('${EDITOR}', 'HR', 'hr@x.my'), ('${MANAGER}', 'Principal', 'p@x.my'), ('${VIEWER}', 'Looks', 'v@x.my'), ('${CYRUS_LOGIN}', 'CYRUS', 'Shared@x.my');
   INSERT INTO departments VALUES ('${REV}', 'Revenue Department', 'commission'), ('${FIN}', 'Finance', 'imported');
@@ -109,7 +116,7 @@ await db.exec(`
 const fair = () => q(`SELECT o.*, b.order_count, b.last_synced_at FROM sales_orders o JOIN sales_import_batches b ON b.id = o.batch_id WHERE o.source = 'erp_sync'`)
 const fairBefore = await fair()
 
-const sql = await migration('20261225235500_conts_sales_orders')
+const sql = await migration('20261226010000_conts_sales_orders')
 await db.exec(sql)
 await db.exec(sql)
 
@@ -123,7 +130,8 @@ check((await q('SELECT table_name FROM audit_tables ORDER BY 1')).map(r => r.tab
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = await q(`SELECT proname, prosrc, prosecdef, proconfig FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname LIKE '%conts\\_%'`)
 check(bodies.length >= 18, true, 'the functions are read')
-check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(?:if .* then\s+|else\s+)?(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
+const writes = bodies.flatMap(b => [...b.prosrc.replace(/--[^\n]*/g, '').matchAll(/(?:^|;|\bthen|\belse|\bloop|\bbegin)\s+((?:update|delete)\s[^;]*)/gi)].map(m => [b.proname, /\swhere\s/i.test(m[1])]))
+check([writes.length > 20, writes.filter(([, named]) => !named)], [true, []], 'every update names its rows')
 check(bodies.filter(b => !b.proconfig?.some(c => c.startsWith('search_path='))).map(b => b.proname), [], 'every function fixes its search path')
 const may = role => q(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE '%conts\\_%' AND has_function_privilege($1, p.oid, 'EXECUTE') ORDER BY 1`, [role]).then(r => r.map(x => x.proname))
 const SYNC = ['conts_orders_finish', 'conts_orders_ingest', 'conts_orders_people', 'conts_orders_start', 'conts_orders_stop']
@@ -217,8 +225,10 @@ ERP.push(row('SO-3', { date: '2026-11-02' }))
 check([(await sync()).changed, (await bill('SO-3')).cancelled], [1, false], 'there again')
 for (const n of [4, 5, 6, 7]) ERP.push(row(`SO-${n}`, { date: '2026-11-05', customer: `C${n}` }))
 await sync()
-await refused(() => sync(ERP.slice(0, 1)), /only 1 of 7/, 'a short answer takes nothing out')
-check((await root('SELECT count(*)::int AS n FROM conts_orders WHERE gone')), [{ n: 0 }], 'nothing is gone')
+check([(await sync(ERP.slice(0, 1))).short, await root('SELECT count(*)::int AS n FROM conts_orders WHERE gone'), (await one('SELECT conts_orders_overview($1)', [IR])).sync.error],
+  ['The Conts ERP answered only 1 of 7 orders. Nothing was taken out.', [{ n: 0 }], 'The Conts ERP answered only 1 of 7 orders. Nothing was taken out.'], 'a short answer takes nothing out, and is said')
+check([(await sync(ERP.slice(0, 1))).gone, (await sync()).changed], [6, 6], 'the same answer again is believed; and back when they are')
+await as(null, 'anon'); await one('SELECT conts_orders_start($1)', [KEY]); await as(EDITOR)
 await as(null, 'anon')
 check(await one('SELECT conts_orders_start($1)', [KEY]), null, 'a run cut short is waited for…')
 const cut = (await root('SELECT run_id FROM conts_order_sync'))[0].run_id
@@ -249,7 +259,12 @@ check([(await bill('SO-1')).cancelled, await state('SO-1')], [false, ['held', 'C
 check((await claimRows(IR))['SO-1'], [null, 0, 0], 'but nothing is claimed on it: the ERP cancelled it')
 edit('SO-1', { status: 'CONFIRMED', paid: '60000.00', balance: '30000.00' }); await sync()
 check([(await bill('SO-1')).balance, await state('SO-1')], [30000, ['written', null]], 'money that comes in after the close is followed on the bill')
-await root(`DELETE FROM comm_order_releases WHERE order_no = 'SO-1'`)
+const whole = ERP
+ERP = ERP.filter(o => o.docNo !== 'SO-1'); await sync()
+check([(await bill('SO-1')).cancelled, (await state('SO-1'))[0]], [false, 'held'], 'gone from the ERP after its commission was given: held')
+await root(`DELETE FROM comm_order_releases WHERE order_no = 'SO-1'`); await sync()
+check([(await bill('SO-1')).cancelled, await state('SO-1')], [true, ['out', 'No longer one of our people’s in the ERP']], 'reopened: it no longer counts, though the ERP says nothing of it any more')
+ERP = whole
 edit('SO-1', { paid: '40000.00', balance: '50000.00' }); await sync()
 const months = []; for (let d = new Date(Date.UTC(2026, 8, 1)); d.getTime() <= Date.now() + 9 * 3600e3; d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 10))
 for (const m of months) await root(`INSERT INTO comm_runs (sub_department_id, period_month, status) VALUES ($1, $2, 'locked')`, [DC, m])
@@ -258,6 +273,15 @@ check([await bill('SO-11'), (await state('SO-11'))[0]], [null, 'held'], 'every m
 await root(`DELETE FROM comm_runs WHERE sub_department_id = $1 AND period_month >= '2026-10-01'`, [DC]); await sync()
 check((await bill('SO-11')).month, '2026-10-01', 'and lands once one opens')
 await root(`DELETE FROM comm_runs WHERE sub_department_id = $1`, [DC])
+
+await root(`INSERT INTO comm_cutovers VALUES ($1, '2026-12-01', now() - interval '1 minute')`, [IR])
+const today = await one(`SELECT (now() - interval '20 days')::date::text`)
+await root(`UPDATE comm_cutovers SET first_paid_month = date_trunc('month', now() + interval '1 month') WHERE sub_department_id = $1`, [IR])
+ERP.push(row('SO-12', { date: today })); await sync()
+check([(await bill('SO-12')).month, /was settled by hand: its commission is not paid here$/.test((await state('SO-12'))[1])], [`${today.slice(0, 7)}-01`, true], 'an order that comes in after its month was settled by hand stays there, and is said')
+edit('SO-12', { customer: 'AGAIN' }); await sync()
+check(/was settled by hand/.test((await state('SO-12'))[1]), true, 'and still is, after a change')
+await root('DELETE FROM comm_cutovers WHERE sub_department_id = $1', [IR]); ERP = ERP.filter(o => o.docNo !== 'SO-12'); await sync()
 
 // ── HR's own answers on a bill ───────────────────────────────────────────────
 const billId = async docNo => (await root(`SELECT id FROM sales_orders WHERE order_no = $1 AND source = 'conts_erp'`, [docNo]))[0].id
@@ -274,6 +298,13 @@ check((await bill('SO-4')).cancelled, false, 'counted again')
 await root('INSERT INTO sales_order_reassignments VALUES ($1, $2)', [await billId('SO-5'), ZOE])
 edit('SO-5', { customer: 'NEW NAME' }); await sync()
 check((await bill('SO-5')).staff_id, ZOE, 'moved to somebody else by hand: a sync keeps it theirs')
+await root('INSERT INTO sales_order_exclusions VALUES ($1, $2)', [await billId('SO-5'), 'a duplicate'])
+await root('INSERT INTO sales_order_half_comm VALUES ($1, $2)', [await billId('SO-5'), 'half'])
+edit('SO-5', { side: 'dream_crafter' }); await sync()
+check([await bill('SO-5').then(b => [b.sub, b.staff_id, b.cancelled]), await root('SELECT note FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-5')]), await root('SELECT note FROM sales_order_half_comm WHERE order_id = $1', [await billId('SO-5')])],
+  [['DC', ZOE, true], [{ note: 'a duplicate' }], [{ note: 'half' }]], 'the other company’s now: what HR said of it goes with it')
+await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-5')]); await root('DELETE FROM sales_order_half_comm WHERE order_id = $1', [await billId('SO-5')])
+edit('SO-5', { side: 'conts' }); await sync()
 
 // ── 10%, in two parts ────────────────────────────────────────────────────────
 ERP = ERP.map(o => (['SO-6', 'SO-7', 'SO-10'].includes(o.docNo) ? { ...o, total: '100000.00', balance: '100000.00' } : o)); await sync()
@@ -295,7 +326,9 @@ edit('SO-6', o => pay(o, ['2026-11-06', 30000], ['2026-11-20', 40000], ['2026-12
 check((await claimRows(IR))['SO-6'], ['balance', 7000, 5000], 'the last payment in: the whole of 10% of RM 120,000, less what was claimed')
 check(await root(`SELECT first_paid_on::text, fully_paid_on::text FROM conts_orders WHERE doc_no = 'SO-6'`), [{ first_paid_on: '2026-11-06', fully_paid_on: '2026-12-02' }], 'the days of both')
 const second = await save(['SO-6'], 7000, { invoice: ' INV-2 ' })
-edit('SO-6', { status: 'CANCELLED' }); await sync()
+edit('SO-6', { onHold: true }); await sync()
+check([(await claimRows(IR))['SO-6'], (await bill('SO-6')).cancelled], [[null, 0, 12000], true], 'on hold: it does not count, and nothing is asked for or given back')
+edit('SO-6', { onHold: false, status: 'CANCELLED' }); await sync()
 check((await claimRows(IR))['SO-6'], ['back', -12000, 12000], 'cancelled after it was claimed: to give back')
 await one('SELECT conts_claim_cancel($1)', [second])
 check((await claimRows(IR))['SO-6'], ['back', -5000, 5000], 'a claim taken back is not counted')
@@ -304,6 +337,11 @@ edit('SO-6', { status: 'CONFIRMED' }); await sync()
 check((await claimRows(IR))['SO-6'], ['balance', 7000, 5000], 'counting again, due again')
 await root('INSERT INTO sales_order_exclusions VALUES ($1, null)', [await billId('SO-7')])
 check((await claimRows(IR))['SO-7'], ['back', -10000, 10000], 'taken out by hand: given back too')
+const once = await save(['SO-1'], 4500), given = (edit('SO-1', { status: 'CANCELLED' }), await sync(), await save(['SO-1'], -4500))
+edit('SO-1', { status: 'CONFIRMED' }); await sync(); await one('SELECT conts_claim_cancel($1)', [once])
+check((await claimRows(IR))['SO-1'], ['balance', 9000, -4500], 'the first claim taken back while what was given back stands: both are due again')
+await one('SELECT conts_claim_cancel($1)', [given])
+check((await claimRows(IR))['SO-1'], ['first', 4500, 0], 'and as at first without either')
 await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-7')])
 edit('SO-10', { paid: '1000', balance: '99000' }); edit('SO-3', { paid: '100000', balance: '0' }); await sync()
 check(await root(`SELECT doc_no, first_paid_on, fully_paid_on FROM conts_orders WHERE doc_no IN ('SO-10', 'SO-3') ORDER BY 1`), [{ doc_no: 'SO-10', first_paid_on: null, fully_paid_on: null }, { doc_no: 'SO-3', first_paid_on: null, fully_paid_on: null }], 'paid before the ERP kept payments: no day is made up')
@@ -337,19 +375,32 @@ check([await state('SO-20'), await bill('SO-20')], [null, null], 'not ours: thei
 await sync()
 check(await state('SO-20'), null, 'and stay away')
 await decide('e-ada', null, true)
-check([await state('SO-1'), (await claimRows(IR))['SO-6'], await bill('SO-6'), Object.keys(await claimRows(IR)).sort()], [null, ['back', -5000, 5000], null, ['SO-6', 'SO-7']], 'somebody whose orders were claimed: those stay, to give back; the rest leave')
+check([await state('SO-4'), (await claimRows(IR))['SO-6'], await bill('SO-6'), Object.keys(await claimRows(IR)).sort()], [null, ['back', -5000, 5000], null, ['SO-1', 'SO-6', 'SO-7']], 'somebody whose orders were ever claimed: those stay, to give back; the rest leave')
 await sync()
 check((await root(`SELECT staff_id FROM conts_salespeople WHERE erp_id = 'e-ada'`)), [{ staff_id: null }], 'an answer given by hand is not undone by the email')
 await decide('e-ada', ADA); await sync()
 check([(await bill('SO-6')).sub, (await claimRows(IR))['SO-6']], ['IR', ['balance', 7000, 5000]], 'ours again: everything back')
+
+// Only while they are on the team: a leaver's orders of their own days stay, one dated after does not come; and so for a move.
+ERP.push(row('SO-21', { salespersonId: 'e-zoe', date: '2026-11-15' }), row('SO-22', { salespersonId: 'e-zoe', date: '2026-12-10' })); await sync()
+check([Boolean(await bill('SO-21')), Boolean(await bill('SO-22'))], [true, true], 'both ours')
+await root(`UPDATE hr_staff_costs SET status = 'inactive', resignation_date = '2026-11-30' WHERE id = $1`, [ZOE]); await sync()
+check([Boolean(await bill('SO-21')), await state('SO-22')], [true, null], 'they left on 30 November: the order of 10 December is not ours')
+await root(`UPDATE hr_staff_costs SET status = 'active', resignation_date = null, department_id = $2 WHERE id = $1`, [ZOE, FIN]); await sync()
+check([await state('SO-21'), await state('SO-22')], [null, null], 'in another department, never on the team by its record: none')
+await root(`INSERT INTO comm_hierarchy VALUES ($1, '2026-09-01', '2026-11-30')`, [ZOE]); await sync()
+check([Boolean(await bill('SO-21')), await state('SO-22')], [true, null], 'moved to Finance on 30 November: ours until then')
+await root(`UPDATE hr_staff_costs SET department_id = $2 WHERE id = $1`, [ZOE, REV]); ERP = ERP.filter(o => !['SO-21', 'SO-22'].includes(o.docNo)); await sync()
 
 // ── The terms ────────────────────────────────────────────────────────────────
 const terms = (pct, part, from, sub = IR) => one('SELECT conts_feed_save($1, $2, $3, $4)', [sub, pct, part, from])
 await refused(() => terms(0.12, 0.5, '2026-09-01'), '42501', 'Revenue · Edit changes no terms')
 await signIn(MANAGER)
 await refused(() => terms(1.2, 0.5, '2026-09-01'), '22023', 'a share above 100%')
-await terms(0.12, 0.25, '2026-11-01')
-check([await state('SO-1'), await state('SO-10'), (await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [null, null, ['balance', 7000, 5000], [null, 0, 10000]], 'a later first day: earlier orders leave; an order keeps the share it was first claimed at')
+await terms(0.12, 0.25, '2026-12-01')
+check([await state('SO-4'), await state('SO-10'), (await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7'], (await bill('SO-7')).cancelled], [null, null, ['balance', 7000, 5000], [null, 0, 10000], false],
+  'a later first day: earlier orders leave, never one something is claimed on, which keeps the share it was first claimed at')
+await terms(0.12, 0.25, '2026-11-01'); await signIn(EDITOR); await sync(); await signIn(MANAGER)
 check([(await claimRows(IR))['SO-3'], (await claimRows(IR))['SO-5']], [['full', 12000, 0], [null, 0, 0]], 'one not claimed yet is billed at the new share')
 await terms(0.10, 0.5, '2026-09-01'); await signIn(EDITOR); await sync()
 check([(await bill('SO-1')).total, (await claimRows(IR))['SO-7']], [90000, [null, 0, 10000]], 'as before')
@@ -357,7 +408,7 @@ check([(await bill('SO-1')).total, (await claimRows(IR))['SO-7']], [90000, [null
 // ── What the page reads ──────────────────────────────────────────────────────
 const page = await one('SELECT conts_orders_overview($1)', [IR])
 check([page.feed.side, page.feed.company, page.feed.billPct, page.feed.updatedByName, page.sync.unnamed, page.people.map(p => p.name)], ['conts', 'The Cont Sdn Bhd', 0.1, 'Principal', 4, ['Outsider', 'Ada', 'Ben Ooi', 'Cyrus', 'Zoe']], 'the feed, the last sync, who sells there')
-check(page.claims.map(c => [c.invoiceNo, c.total, Boolean(c.cancelledAt), c.byName, c.lines.length]), [['CN-1', -1000, true, 'HR', 1], ['INV-2', 7000, true, 'HR', 1], ['INV-1', 15000, false, 'HR', 2]], 'the claims, those taken back too')
+check([page.claims.filter(c => !c.cancelledAt).map(c => [c.invoiceNo, c.total, c.byName, c.lines.length]), page.claims.filter(c => c.cancelledAt).map(c => c.total).sort((a, b) => a - b)], [[['INV-1', 15000, 'HR', 2]], [-4500, -1000, 4500, 7000]], 'the claims, and apart from them those taken back')
 check([page.orders.every(o => o.counts), page.orders.find(o => o.docNo === 'SO-6').orderId === await billId('SO-6'), page.orders.some(o => o.docNo === 'SO-2')], [true, true, false], 'IR’s orders alone, each with its bill')
 await signIn(VIEWER); check((await one('SELECT conts_orders_overview($1)', [DC])).orders.map(o => o.docNo).sort(), ['SO-11', 'SO-2'], 'a reader reads DC’s')
 await signIn(EDITOR); check(await one('SELECT conts_orders_overview($1)', [FAIR]), null, 'Fair has none')
@@ -367,9 +418,10 @@ await signIn(EDITOR)
 // ── The month is the ERP's, and Fair is Fair's ───────────────────────────────
 await refused(() => root(`UPDATE sales_import_batches SET status = 'superseded' WHERE source = 'conts_erp' AND period_month = '2026-11-01'`), '23514', 'a file cannot take a month’s place')
 await refused(() => root(`INSERT INTO sales_import_batches (sub_department_id, period_month, file_name, source, status) VALUES ($1, '2026-12-01', 'x', 'conts_erp', 'committed')`, [FAIR]), '23514', 'nor does this ERP feed Fair')
-await root(`INSERT INTO sales_import_batches (sub_department_id, period_month, file_name, source, status) VALUES ($1, '2026-12-01', 'by hand.xlsx', 'file', 'committed')`, [IR])
-ERP.push(row('SO-30', { date: '2026-12-03' }))
-check([(await sync()).held, await bill('SO-30'), await state('SO-30')], [1, null, ['held', 'December 2026 was imported from a file']], 'nor does it write into a month somebody imported')
+await root(`INSERT INTO sales_import_batches (sub_department_id, period_month, file_name, source, status) VALUES ($1, '2026-08-01', 'by hand.xlsx', 'file', 'committed')`, [IR])
+await signIn(MANAGER); await terms(0.10, 0.5, '2026-08-01'); await signIn(EDITOR)
+ERP.push(row('SO-30', { date: '2026-08-03' }))
+check([(await sync()).held, await bill('SO-30'), await state('SO-30')], [2, null, ['held', 'August 2026 was imported from a file']], 'nor does it write into a month somebody imported: both of its orders wait')
 await db.exec('RESET ROLE')
 check(await fair(), fairBefore, 'Fair’s bills and months are exactly as they were')
 

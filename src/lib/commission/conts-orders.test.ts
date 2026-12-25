@@ -54,6 +54,14 @@ describe('an order’s two parts', () => {
     expect(claimHalves(DONE, [claim('2026-11-30', [['D', 'balance', 5000]]), claim('2026-10-31', [['D', 'first', 5000]])])).toMatchObject({ first: { state: 'claimed', on: '2026-10-31' }, last: { amount: 5000, state: 'claimed', on: '2026-11-30' } })
     expect(claimHalves(DONE, [claim('2026-11-30', [['D', 'full', 10000]])])).toMatchObject({ first: { amount: 5000, state: 'claimed', on: '2026-11-30' }, last: { amount: 5000, state: 'claimed', on: '2026-11-30' } })
   })
+  it('claimed in full, then a variation paid too: the rest is what the next claim records', () => {
+    const more = order({ docNo: 'D', total: 120000, paid: 120000, balance: 0, whole: 12000, first: 6000, claimed: 10000, open: 2000, part: 'balance' })
+    expect(claimHalves(more, [claim('2026-10-31', [['D', 'full', 10000]])])).toMatchObject({ first: { amount: 10000, state: 'claimed', on: '2026-10-31' }, last: { amount: 2000, state: 'due' } })
+  })
+  it('on hold after its first claim: it waits, nothing due and nothing back', () => {
+    const held = order({ docNo: 'B', counts: false, state: 'out', note: 'On hold in the ERP', paid: 30000, claimed: 5000 })
+    expect([claimStage(held), claimHalves(held, [claim('2026-10-31', [['B', 'first', 5000]])])]).toMatchObject(['waiting', { first: { amount: 5000, state: 'claimed' }, last: { amount: 5000, state: 'waiting' } }])
+  })
   it('its total went down after the first claim: the last part is what was given back', () => {
     const less = order({ docNo: 'C', total: 40000, paid: 40000, balance: 0, whole: 4000, first: 2000, claimed: 4000 })
     expect(claimHalves(less, [claim('2026-10-31', [['C', 'first', 5000]]), claim('2026-12-31', [['C', 'back', -1000]])])).toMatchObject({ first: { amount: 5000, state: 'claimed', on: '2026-10-31' }, last: { amount: -1000, state: 'claimed', on: '2026-12-31' } })
