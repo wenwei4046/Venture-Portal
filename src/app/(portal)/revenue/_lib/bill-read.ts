@@ -7,6 +7,7 @@ import { isOwnSchemeBill, ownSchemeCodes } from '@/lib/commission/brand-rates'
 import {
   classifyLine,
   costBasisOf,
+  depositWait,
   EMPTY_KPI_INDEX,
   indexKpiItems,
   marginBase as marginBaseOf,
@@ -136,7 +137,7 @@ export async function readBill(
       // is ambiguous to PostgREST (PGRST201) and the page read no order.
       // `ref_no` / `paper_no` are computed fields (20261003170000): the ERP's
       // Ref No. and the paper number the double-claim check reads from it.
-      'id, order_no, order_date, event_date, period_month, customer_name, debtor_code, venue, location, brand_code, order_total, paid_amount, balance, manual_margin_pct, cancelled, excluded_reason, erp_status, erp_on_hold, erp_salesperson_id, sequence_in_day, agent_name, staff_id, synced_at, raw, source, ref_no, paper_no, hr_staff_costs!sales_orders_staff_id_fkey (employee_name, employee_code), '
+      'id, order_no, order_date, event_date, period_month, customer_name, debtor_code, venue, location, brand_code, order_total, paid_amount, balance, deposit_needed, deposit_reached, manual_margin_pct, cancelled, excluded_reason, erp_status, erp_on_hold, erp_salesperson_id, sequence_in_day, agent_name, staff_id, synced_at, raw, source, ref_no, paper_no, hr_staff_costs!sales_orders_staff_id_fkey (employee_name, employee_code), '
       // The fair the bill itself was placed at, for its organiser (2026-11-13: two organisers may stand at one
       // place on the same days, so the place and the day no longer say which).
       + 'comm_venue_events (erp_organiser_text, comm_organisers (name))',
@@ -158,6 +159,8 @@ export async function readBill(
     order_total: number | string
     paid_amount: number | string | null
     balance: number | string | null
+    deposit_needed: number | string | null
+    deposit_reached: boolean | null
     manual_margin_pct: number | string | null
     cancelled: boolean
     excluded_reason: string | null
@@ -414,8 +417,11 @@ export async function readBill(
 
   const total = Number(order.order_total)
   const paid = Number(order.paid_amount ?? 0)
-  const required = depositPct === null ? null : Math.round(total * depositPct * 100) / 100
-  const depositMet = required === null ? true : paid + 0.005 >= required
+  // The deposit gate: the first payment of the order's own terms where its ERP has them (The Conts ERP), else the scheme's share.
+  const own = order.deposit_reached !== null
+  const required = own ? (order.deposit_needed === null ? null : Number(order.deposit_needed)) : depositPct === null ? null : Math.round(total * depositPct * 100) / 100
+  const depositMet = own ? order.deposit_reached === true : required === null ? true : paid + 0.005 >= required
+  const deposit = depositMet ? null : depositWait(required, paid)
 
   const payments = Array.isArray(order.raw?.payments) ? order.raw.payments : []
 
@@ -427,7 +433,7 @@ export async function readBill(
     order, paper, holders, moved, organiser, payments, changes, trail,
     byHand, noComm, commRatio, ownScheme,
     lines, classed, hitsByLine, gwpParts, unknownGroups, goodsLines, baseMissing,
-    total, commissionable, split, excluded, charged, paid, required, depositMet,
+    total, commissionable, split, excluded, charged, paid, required, depositMet, deposit,
     margin, manualMargin, cost,
     backPersonName: (backPersonData as { employee_name: string } | null)?.employee_name ?? null,
   }

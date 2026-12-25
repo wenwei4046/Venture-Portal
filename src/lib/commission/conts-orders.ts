@@ -1,15 +1,18 @@
 /**
  * The Conts ERP's orders on IR's and DC's Commission Calculation (2026-12-25): what conts_orders_overview answers, and what the
  * page adds up of it. Pure. Which orders count, and what may be claimed on each, are the database's answers (conts_claim_rows,
- * mig 20261226010000); nothing here decides either.
+ * migs 20261226010000, 20261226030100); nothing here decides either.
  */
 export type ClaimPart = 'first' | 'balance' | 'full' | 'back'
+/** The batches an order's payment terms set in the ERP, and the first of them: what finance confirmed on it, and what waits for finance. */
+export interface ContsBatches { count: number; received: number; first: { label: string; amount: number; paid: number; waiting: number } }
 export interface ContsFeed { side: 'conts' | 'dream_crafter'; company: string | null; billPct: number; firstPart: number; fromDate: string; updatedAt: string; updatedByName: string | null }
 export interface ContsSync { running: boolean; finishedAt: string | null; failedAt: string | null; error: string | null; orders: number | null; unnamed: number }
 export interface ContsPerson { erpId: string; name: string; active: boolean; orders: number; staffId: string | null; staffName: string | null; matchedBy: 'email' | 'hand' | null; notOurs: boolean; decidedByName: string | null }
 export interface ContsOrder {
   docNo: string; date: string; status: string; customer: string; project: string; salesperson: string; total: number; paid: number; balance: number
-  firstPaidOn: string | null; fullyPaidOn: string | null
+  /** Null: the ERP has no payment terms for it. */ batches: ContsBatches | null
+  /** The day the money came to the first batch, and to the total. */ firstPaidOn: string | null; fullyPaidOn: string | null
   /** A bill of its month · waiting (its month is paid or was imported) · not counted, with why in `note`. */
   state: 'written' | 'held' | 'out'; note: string | null
   /** Nothing in the ERP names its company: it is The Conts' by the ERP's own rule. */ companyGuessed: boolean
@@ -38,6 +41,7 @@ export interface ContsTotals {
   orders: number; sales: number; collected: number
   /** The share of every order that counts. */ share: number
   claimed: number; due: number; dueOrders: number; /** On orders that no longer count, below nothing. */ back: number; backOrders: number; /** Of the share, still to come: the customers have not paid it yet. */ later: number
+  /** Orders nothing can be claimed on yet because the ERP has no payment terms for them: somebody has to set them there. */ noTerms: number
 }
 export function contsTotals(orders: ContsOrder[]): ContsTotals {
   const ours = orders.filter(o => o.counts), due = orders.filter(o => o.open > 0), back = orders.filter(o => o.open < 0)
@@ -45,6 +49,7 @@ export function contsTotals(orders: ContsOrder[]): ContsTotals {
   return {
     orders: ours.length, sales: sum(ours, o => o.total), collected: sum(ours, o => o.paid), share, claimed: sum(orders, o => o.claimed),
     due: sum(due, o => o.open), dueOrders: due.length, back: sum(back, o => o.open), backOrders: back.length, later: addUp([share, ...ours.map(o => -o.claimed), ...ours.map(o => -o.open)]),
+    noTerms: ours.filter(o => !o.batches && o.claimed === 0 && o.open === 0).length,
   }
 }
 
@@ -102,6 +107,16 @@ export function claimHalves(o: ContsOrder, claims: ContsClaim[]): { first: Claim
     last: settled && last ? { amount: addUp([o.whole, -firstAmount]), state: 'claimed', on: last.on, invoiceNo: last.invoiceNo } : { amount: addUp([o.whole, -firstAmount]), state: o.part === 'balance' || o.part === 'full' ? 'due' : 'waiting', on: o.fullyPaidOn, invoiceNo: null },
   }
 }
+
+/** Why a part is not to be claimed yet. The ERP's terms decide the first (2026-12-26 — the user: "the frist follow by erp batch payment only consider"). */
+export function firstWaitsFor({ batches: b }: ContsOrder): string {
+  if (!b) return 'No payment terms'
+  const { amount, paid, waiting } = b.first
+  // Short by under a ringgit is in: the ERP's own allowance.
+  if (waiting > 0 && paid + waiting > amount - 1) return 'Finance to confirm'
+  return paid + waiting > 0 ? 'Part paid' : 'Not paid yet'
+}
+export const lastWaitsFor = ({ batches: b }: ContsOrder) => (b ? `${b.received} of ${b.count} paid` : 'Not paid in full')
 
 export const CLAIM_PART_WORD: Record<ClaimPart, string> = { first: 'First payment', balance: 'Last payment', full: 'Both payments', back: 'Given back' }
 

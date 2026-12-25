@@ -1,6 +1,6 @@
 /**
  * The Conts ERP's sales orders on Commission Calculation (2026-12-25), as the sync hands them to the database. Pure.
- * What may be kept, which bill it becomes and what may be claimed on it are the database's rules (mig 20261226010000).
+ * What may be kept, which bill it becomes and what may be claimed on it are the database's rules (migs 20261226010000, 20261226030100).
  */
 
 /** Somebody the ERP names on its orders. An email is there only when the portal asked for it. */
@@ -38,7 +38,8 @@ export function orderFromErp(raw: unknown): Record<string, unknown> | null {
     // A payment with no day still counts in what was paid; it only names no day.
     payments: money(o.payments).flatMap(({ on, amount }) => (on ? [{ on, amount }] : [])),
     variations: money(o.variations),
-    plan: list(o.plan).map(p => ({ seq: Number(p.seq) || 0, label: str(p.label), bp: Number(p.bp) || 0 })),
+    // The batches its payment terms set: what each comes to, what finance has confirmed on it, what still waits for finance.
+    plan: list(o.plan).map(p => ({ seq: Number(p.seq) || 0, label: str(p.label), bp: Number(p.bp) || 0, amount: ringgit(p.sen), paid: ringgit(p.paidSen), waiting: ringgit(p.waitingSen), received: p.received === true })),
     updatedAt: str(o.updatedAt) || null,
   }
 }

@@ -6,7 +6,7 @@ import { formatDate, formatMoney, formatMoneyBare } from '@/lib/utils'
 import { officeToday } from '@/lib/office-time'
 import { billHref } from '@/lib/commission/workbench-nav'
 import {
-  addUp, claimHalves, claimStage, CLAIM_FILTERS, CLAIM_PART_WORD, contsTotals, orderCount as orders, percent, type ClaimFilter, type ClaimHalf, type ClaimStage, type ContsClaim, type ContsOrder,
+  addUp, claimHalves, claimStage, CLAIM_FILTERS, CLAIM_PART_WORD, contsTotals, firstWaitsFor, lastWaitsFor, orderCount as orders, percent, type ClaimFilter, type ClaimHalf, type ClaimStage, type ContsClaim, type ContsOrder,
 } from '@/lib/commission/conts-orders'
 import { Card, Cards, Chip, Facts, GridEmpty, GridHead, GridRow, GridTable, SectHead, btn, hv } from '@/components/hrv/kit'
 import { Drawer, Window } from '@/components/hrv/overlay'
@@ -17,9 +17,10 @@ import s from './CommCal.module.css'
 import t from './Tally.module.css'
 
 // Comm Cal › Claims (2026-12-25, the user: "是 10% of the total sales。到时会分为两期去 claim：1. First payment 收到后，我们就会
-// claim 他 total revenue 50% 的 10% · 2. 最后一个 payment 从 customer 那边收完之后，我们就会 claim 他 balance 50%"). Each order with
-// its two parts, what may be claimed now, and what was claimed already. What is due is the database's answer (conts_claim_rows);
-// recording a claim keeps it, and is refused when the figures moved since the page was opened.
+// claim 他 total revenue 50% 的 10% · 2. 最后一个 payment 从 customer 那边收完之后，我们就会 claim 他 balance 50%"; and of the first,
+// 2026-12-26: "follow by erp batch payment only"). Each order with its two parts: what may be claimed now, what was claimed already,
+// or what it waits for. What is due is the database's answer (conts_claim_rows); recording a claim keeps it, and is refused when the
+// figures moved since the page was opened.
 
 const COLS = '38px minmax(140px,1.3fr) minmax(104px,1fr) 104px 118px 118px minmax(132px,1fr) minmax(132px,1fr)'
 const MIN = 936
@@ -68,7 +69,7 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
           note={totals.backOrders > 0 ? `${orders(totals.dueOrders)} · ${formatMoney(totals.back)} to give back` : orders(totals.dueOrders)}
           onClick={() => setFilter('due')}
         />
-        <Card label="Waiting for payment" value={formatMoney(totals.later)} note="Not paid by the customers yet" icon="calendar" onClick={() => setFilter('waiting')} />
+        <Card label="Waiting for payment" value={formatMoney(totals.later)} note={totals.noTerms > 0 ? `${orders(totals.noTerms)} with no payment terms` : 'Not paid by the customers yet'} icon="calendar" onClick={() => setFilter('waiting')} />
         <Card label="Claimed" value={formatMoney(totals.claimed)} note={`${live.length} claim${live.length === 1 ? '' : 's'}`} icon="percent" onClick={() => setFilter('claimed')} />
         <Card label={`${percent(view.feed.billPct)} of total sales`} value={formatMoney(totals.share)} note={`of ${formatMoney(totals.sales)}`} icon="percent" onClick={() => setFilter('all')} />
       </Cards>
@@ -153,23 +154,25 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
   )
 }
 
-const HALF_WORD: Record<ClaimHalf['state'], { tone: 'alert' | 'ledger' | 'plain'; first: string; last: string }> = {
-  due: { tone: 'alert', first: 'Claim now', last: 'Claim now' },
-  claimed: { tone: 'ledger', first: 'Claimed', last: 'Claimed' },
-  waiting: { tone: 'plain', first: 'Not paid yet', last: 'Not paid in full' },
-}
+const HALF_TONE = { due: 'alert', claimed: 'ledger', waiting: 'plain' } as const
 
-function Half({ half, last = false }: { half: ClaimHalf; last?: boolean }) {
-  const word = HALF_WORD[half.state]
+/** `waits`: why it is not to be claimed yet, and `hint` how much that is. */
+function Half({ half, waits, hint }: { half: ClaimHalf; waits: string; hint?: string }) {
+  const word = half.state === 'waiting' ? waits : half.state === 'due' ? 'Claim now' : 'Claimed'
   return (
     <div role="cell" className={hv.right} style={PAD}>
       <div className={hv.mono}><Amount value={half.amount} /></div>
-      <Chip soft tone={word.tone} title={half.on ? `${half.state === 'claimed' ? 'Claimed' : 'Paid'} ${formatDate(half.on)}${half.invoiceNo ? ` · ${half.invoiceNo}` : ''}` : undefined} style={{ marginTop: 4 }}>
-        {last ? word.last : word.first}{half.state === 'claimed' && half.on ? ` · ${formatDate(half.on).slice(0, 6)}` : ''}
+      <Chip soft tone={HALF_TONE[half.state]} title={half.on ? `${half.state === 'claimed' ? 'Claimed' : 'Paid'} ${formatDate(half.on)}${half.invoiceNo ? ` · ${half.invoiceNo}` : ''}` : hint} style={{ marginTop: 4 }}>
+        {word}{half.state === 'claimed' && half.on ? ` · ${formatDate(half.on).slice(0, 6)}` : ''}
       </Chip>
     </div>
   )
 }
+
+/** The ERP's first batch in figures: "1ST PAYMENT RM 30,000.00 · RM 12,000.00 paid · RM 5,000.00 for finance to confirm". */
+const firstHint = ({ batches }: ContsOrder) => (batches
+  ? [`${batches.first.label} ${formatMoney(batches.first.amount)}`, `${formatMoney(batches.first.paid)} paid`, ...(batches.first.waiting > 0 ? [`${formatMoney(batches.first.waiting)} for finance to confirm`] : [])].join(' · ')
+  : undefined)
 
 function OrderRow({ o, stage, claims, sub, zebra, tick }: { o: ContsOrder; stage: ClaimStage; claims: ContsClaim[]; sub: string; zebra: boolean; tick: { on: boolean; toggle: () => void } | null }) {
   const router = useRouter()
@@ -196,7 +199,7 @@ function OrderRow({ o, stage, claims, sub, zebra, tick }: { o: ContsOrder; stage
           <Chip soft tone="danger" style={{ marginTop: 4 }}>To give back</Chip>
           <div className={t.note}>{o.takenOut ? 'Not counted by hand' : o.counts ? 'Its total went down' : o.note}</div>
         </div>
-      ) : <><Half half={first} /><Half half={last} last /></>}
+      ) : <><Half half={first} waits={firstWaitsFor(o)} hint={firstHint(o)} /><Half half={last} waits={lastWaitsFor(o)} /></>}
     </GridRow>
   )
 }

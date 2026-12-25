@@ -12,6 +12,7 @@ import {
   computeGroupRevenue,
   computeOverrides,
   depositRequired,
+  depositWait,
   indexItemGroups,
   indexKpiItems,
   isDepositMet,
@@ -314,6 +315,36 @@ describe('deposit gate', () => {
       orders: [order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000]], { alreadyReleased: true })],
     })
     expect(r.statements.find(s => s.staffId === 'rs' && s.totalCommission > 0)).toBeUndefined()
+  })
+
+  // The user, 2026-12-26, of The Conts' and Dream Crafter's orders: "only when pay the first bacth payment set in erp , then only payout".
+  describe('an order that waits for the first payment of its own terms', () => {
+    const own = (needed: number | null, reached: boolean, paidAmount: number, pct: number | null = null) => run({
+      scheme: { ...SCHEME, depositThresholdPct: pct },
+      orders: [{ ...order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000]], { paidAmount }), ownDeposit: { needed, reached } }],
+    })
+    it('pays nothing until its ERP says that payment is in, however much is recorded', () => {
+      for (const [needed, paid] of [[3_000, 1_000], [3_000, 3_000], [null, 8_000]] as const) {
+        const r = own(needed, false, paid)
+        expect(r.statements.find(s => s.staffId === 'rs' && s.totalCommission > 0)).toBeUndefined()
+        // With no terms to go by, all of it is what it waits for.
+        expect(r.deferred).toMatchObject([{ orderNo: 'SO-1', paidAmount: paid, requiredAmount: needed ?? 10_000, productRevenue: 10_000 }])
+      }
+    })
+    it('pays in full once it does, whatever share the scheme asks', () => {
+      for (const pct of [null, 0.5]) expect([find(own(3_000, true, 3_000, pct).statements, 'rs').productCommission, own(3_000, true, 3_000, pct).deferred]).toEqual([500, []])
+      expect(own(3_000, false, 9_000, 0.5).deferred).toHaveLength(1)
+    })
+    it('pays in the month it came in, after its own', () => {
+      const late = { ...order('1', 'rs', [['MATTRESS', 'M1', 1, 10_000]], { date: '2026-07-20', paidAmount: 3_000 }), ownDeposit: { needed: 3_000, reached: true } }
+      expect(find(run({ periodMonth: '2026-08-01', scheme: { ...SCHEME, depositThresholdPct: null }, orders: [late] }).statements, 'rs').lines[0].note).toMatch(/carried from 2026-07/)
+    })
+  })
+
+  it('says what a bill waits for: the money, the terms, or finance', () => {
+    expect(depositWait(3_000, 1_000.5)).toEqual({ needed: 3_000, short: 1_999.5, note: null })
+    expect(depositWait(3_000, 3_000)).toEqual({ needed: 3_000, short: 0, note: 'Finance to confirm' })
+    expect(depositWait(null, 8_000)).toEqual({ needed: null, short: null, note: 'No payment terms' })
   })
 
   it('disables the gate when no threshold is configured', () => {

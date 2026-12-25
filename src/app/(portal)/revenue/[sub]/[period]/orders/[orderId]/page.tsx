@@ -87,7 +87,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
     order, paper, holders, moved, organiser, payments, changes, trail,
     byHand, noComm, commRatio, ownScheme,
     lines, classed, hitsByLine, gwpParts, unknownGroups, goodsLines, baseMissing,
-    total, commissionable, split, excluded, charged, paid, required, depositMet,
+    total, commissionable, split, excluded, charged, paid, required, deposit,
     margin, manualMargin, cost, backPersonName,
   } = await readBill(supabase, subDept, period, orderId, back)
   const conts = order.source === 'conts_erp' ? order.raw?.conts ?? {} : null
@@ -213,13 +213,13 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           value={formatMoney(paid)}
           icon="wallet"
           note={
-            required === null
-              ? 'No deposit gate on this scheme'
-              : depositMet
-                ? `Clears the ${formatMoney(required)} gate`
-                : `${formatMoney(required)} needed before it pays`
+            deposit
+              ? deposit.note ?? `${formatMoney(deposit.needed ?? 0)} needed before it pays`
+              : required === null
+                ? order.deposit_reached === null ? 'No deposit gate on this scheme' : 'Paid in full'
+                : `Clears the ${formatMoney(required)} gate`
           }
-          tone={depositMet ? undefined : 'danger'}
+          tone={deposit ? 'danger' : undefined}
         />
         <StatCard
           label="Margin"

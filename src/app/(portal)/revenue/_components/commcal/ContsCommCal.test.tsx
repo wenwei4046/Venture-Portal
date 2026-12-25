@@ -20,7 +20,7 @@ import type { ContsOrder } from '@/lib/commission/conts-orders'
 import type { ContsView } from '../../_lib/conts-orders'
 
 const order = (docNo: string, over: Partial<ContsOrder> = {}): ContsOrder => ({
-  docNo, date: '2026-11-08', status: 'CONFIRMED', customer: `CUSTOMER ${docNo}`, project: '', salesperson: 'ADA', total: 100000, paid: 0, balance: 100000, firstPaidOn: null, fullyPaidOn: null,
+  docNo, date: '2026-11-08', status: 'CONFIRMED', customer: `CUSTOMER ${docNo}`, project: '', salesperson: 'ADA', total: 100000, paid: 0, balance: 100000, batches: { count: 4, received: 0, first: { label: '1ST PAYMENT', amount: 30000, paid: 0, waiting: 0 } }, firstPaidOn: null, fullyPaidOn: null,
   state: 'written', note: null, companyGuessed: false, orderId: `bill-${docNo}`, month: '2026-11-01', counts: true, takenOut: false, claimed: 0, whole: 10000, first: 5000, open: 0, part: null, ...over,
 })
 const view = (over: Partial<ContsView> = {}): ContsView => ({
@@ -32,7 +32,7 @@ const view = (over: Partial<ContsView> = {}): ContsView => ({
     { erpId: 'e-out', name: 'Outsider', active: true, orders: 9, staffId: null, staffName: null, matchedBy: null, notOurs: true, decidedByName: 'HR' },
   ],
   orders: [
-    order('SO-1', { paid: 30000, balance: 70000, firstPaidOn: '2026-11-10', open: 5000, part: 'first' }),
+    order('SO-1', { paid: 30000, balance: 70000, batches: { count: 4, received: 1, first: { label: '1ST PAYMENT', amount: 30000, paid: 30000, waiting: 0 } }, firstPaidOn: '2026-11-10', open: 5000, part: 'first' }),
     order('SO-2', { paid: 100000, balance: 0, firstPaidOn: '2026-11-10', fullyPaidOn: '2026-12-02', claimed: 5000, open: 5000, part: 'balance' }),
     order('SO-3'),
     order('SO-4', { counts: false, state: 'out', note: 'Cancelled in the ERP', claimed: 5000, open: -5000, part: 'back' }),
@@ -98,15 +98,25 @@ describe('Claims', () => {
     show('claims')
     const rows = within(table()).getAllByRole('row').slice(1, -1).map(r => r.textContent)
     expect(rows).toHaveLength(3)
-    expect(rows[0]).toMatch(/SO-1.*100,000\.0030,000\.0030%5,000\.00Claim now5,000\.00Not paid in full/)
+    expect(rows[0]).toMatch(/SO-1.*100,000\.0030,000\.0030%5,000\.00Claim now5,000\.001 of 4 paid/)
     expect(rows[1]).toMatch(/SO-2.*5,000\.00Claimed · 30 Nov5,000\.00Claim now/)
     expect(within(table()).getAllByText('Claim now')[0]).toHaveAttribute('title', 'Paid 10 Nov 2026')
     expect(rows[2]).toMatch(/SO-4.*\(5,000\.00\)To give backCancelled in the ERP/)
     fireEvent.click(screen.getByRole('button', { name: /Waiting for payment 1$/ }))
-    expect(within(table()).getAllByRole('row').slice(1, -1).map(r => r.textContent)).toEqual([expect.stringMatching(/SO-3.*Not paid yet.*Not paid in full/)])
+    expect(within(table()).getAllByRole('row').slice(1, -1).map(r => r.textContent)).toEqual([expect.stringMatching(/SO-3.*Not paid yet.*0 of 4 paid/)])
     // Claimed: every order with something claimed on it, as the card's figure adds up.
     fireEvent.click(screen.getByRole('button', { name: /^Claimed 2$/ }))
     expect(within(table()).getAllByRole('row').slice(1, -1).map(r => /SO-\d/.exec(r.textContent!)![0])).toEqual(['SO-2', 'SO-4'])
+  })
+  it('says what an order waits for: its terms, its money, or the ERP’s finance', () => {
+    const first = (paid: number, waiting: number) => ({ count: 4, received: 0, first: { label: '1ST PAYMENT', amount: 30000, paid, waiting } })
+    show('claims', { conts: view({ orders: [order('SO-5', { batches: null, paid: 8386 }), order('SO-6', { batches: first(12000, 0), paid: 12000 }), order('SO-7', { batches: first(12000, 18000), paid: 30000 })] }) })
+    const chip = (no: string, word: string) => within(within(table()).getByRole('row', { name: new RegExp(no) })).getByText(word)
+    expect(chip('SO-5', 'No payment terms')).toBeInTheDocument()
+    expect(chip('SO-6', 'Part paid')).toHaveAttribute('title', '1ST PAYMENT RM 30,000.00 · RM 12,000.00 paid')
+    expect(chip('SO-7', 'Finance to confirm')).toHaveAttribute('title', '1ST PAYMENT RM 30,000.00 · RM 12,000.00 paid · RM 18,000.00 for finance to confirm')
+    expect(screen.getByText('1 order with no payment terms')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Claim \d/ })).toBeNull()
   })
   it('claims everything due, or only what is ticked, at the figures shown', async () => {
     act.recordContsClaim.mockResolvedValue({ ok: true, data: 'c2' })

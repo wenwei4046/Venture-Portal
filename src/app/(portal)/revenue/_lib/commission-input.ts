@@ -184,7 +184,8 @@ export async function loadCommissionInput(
   // brand_code: the brand the bill was written under — it alone picks the
   // margin ladder; the brands of what rides on it do not (2026-09-27).
   // source: only the ERP's bills can be old bills topped up (2026-11-07).
-  const orderSelect = 'id, order_no, staff_id, order_date, event_date, period_month, order_total, paid_amount, manual_margin_pct, brand_code, source'
+  // deposit_needed / deposit_reached: the first payment of an order's own terms (2026-12-26, The Conts ERP's).
+  const orderSelect = 'id, order_no, staff_id, order_date, event_date, period_month, order_total, paid_amount, deposit_needed, deposit_reached, manual_margin_pct, brand_code, source'
   const [thisMonth, earlier, releases, ranks, itemGroups, kpiItemRows, kpiThresholds,
     marginBands, hierarchy, upsales, currentHierarchyRows,
     currentKpiItemRows, currentKpiThresholds, cutover,

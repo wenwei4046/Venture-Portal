@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { formatMoney } from '@/lib/utils'
 import type { BillCountAction } from '@/lib/commission/bill-exclusion'
+import type { DepositWait } from '@/lib/commission/engine'
 import { brandOutcomeMessage, type BillBrandAction, type BrandOption } from '@/lib/commission/bill-brand'
 import { OWN_SCHEME_LABEL } from '@/lib/commission/brand-rates'
 import { billShareAction, holdersOf, type BillShareAction } from '@/lib/commission/bill-share'
@@ -53,8 +54,8 @@ export interface BillRow {
   /** The part of the bill that earns commission (every shared part added back). */
   commissionable: number
   paidAmount: number
-  /** The deposit the gate still asks for; null once it is met. */
-  depositShort: number | null
+  /** What the bill waits for before it pays anything; null once that is in. */
+  deposit: DepositWait | null
   marginPct: number | null
   marginValue: number | null
   marginKeyed: boolean
@@ -300,7 +301,7 @@ export default function AllBillsTable({ rows, team, commissionNote, initialShowE
       case 'category': return r.categories.join(', ') || '—'
       case 'sales': return money(r.orderTotal)
       case 'commissionable': return <>{money(r.commissionable)}<NoCommission amount={r.orderTotal - r.commissionable} /></>
-      case 'paid': return <>{money(r.paidAmount)}{r.depositShort !== null && <small className="text-danger">needs {money(r.depositShort)}</small>}</>
+      case 'paid': return <>{money(r.paidAmount)}{r.deposit && <small className="text-danger">{r.deposit.note ?? `needs ${money(r.deposit.needed ?? 0)}`}</small>}</>
       case 'margin': return r.ownScheme
         ? <>—<small className={s.muted}>{OWN_SCHEME_LABEL}</small></>
         : r.noSales

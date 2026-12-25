@@ -132,6 +132,19 @@ describe('a shared bill through the engine', () => {
   })
 })
 
+describe('a shared bill that waits for its own first payment', () => {
+  const shares = [{ orderId: 'o1', staffId: 'a', pct: 1 / 3 }, { orderId: 'o1', staffId: 'b', pct: 1 / 3 }]
+  it('shares what it waits for as it shares its total, to the sen; the answer is one for all', () => {
+    const parts = splitOrdersByShares([bill({ ownDeposit: { needed: 1_000.01, reached: false } })], shares)
+    expect(parts.map(p => [p.ownDeposit!.needed, p.ownDeposit!.reached])).toEqual([[333.33, false], [333.34, false], [333.34, false]])
+    expect(parts.reduce((s, p) => s + (p.ownDeposit!.needed ?? 0), 0)).toBeCloseTo(1_000.01, 2)
+  })
+  it('with no terms, every part says so', () => {
+    expect(splitOrdersByShares([bill({ ownDeposit: { needed: null, reached: false } })], shares).map(p => p.ownDeposit)).toEqual(Array(3).fill({ needed: null, reached: false }))
+    expect(splitOrdersByShares([bill()], shares).every(p => p.ownDeposit === undefined)).toBe(true)
+  })
+})
+
 describe('ownerPart', () => {
   it('keeps what nobody else holds', () => {
     expect(ownerPart([])).toBe(1)

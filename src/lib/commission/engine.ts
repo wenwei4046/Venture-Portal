@@ -183,10 +183,27 @@ export function depositRequired(orderTotal: number, thresholdPct: number | null)
   return round2(orderTotal * thresholdPct)
 }
 
-export function isDepositMet(order: SalesOrder, thresholdPct: number | null): boolean {
-  if (thresholdPct === null) return true
+/** An order with payment terms of its own (`OwnDeposit`) waits for the first of them, whatever share the scheme asks. */
+export function isDepositMet(order: Pick<SalesOrder, 'orderTotal' | 'paidAmount' | 'ownDeposit'>, thresholdPct: number | null): boolean {
   if (order.orderTotal <= 0) return true
+  if (order.ownDeposit) return order.ownDeposit.reached
+  if (thresholdPct === null) return true
   return order.paidAmount + 0.005 >= depositRequired(order.orderTotal, thresholdPct)
+}
+
+export interface DepositWait {
+  /** What must be in, and how much of it is still to come. Null: its ERP has not said how much. */
+  needed: number | null
+  short: number | null
+  /** Why it waits, when money is not the reason. */
+  note: 'No payment terms' | 'Finance to confirm' | null
+}
+
+/** What a bill that is not cleared waits for, as every screen says it. */
+export function depositWait(needed: number | null, paid: number): DepositWait {
+  if (needed === null) return { needed, short: null, note: 'No payment terms' }
+  const short = Math.max(0, round2(needed - paid))
+  return { needed, short, note: short === 0 ? 'Finance to confirm' : null }
 }
 
 // ─── KPI threshold ladder ───────────────────────────────────────────────────
@@ -1157,7 +1174,8 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
           orderDate: order.orderDate,
           orderTotal: order.orderTotal,
           paidAmount: order.paidAmount,
-          requiredAmount: depositRequired(order.orderTotal, scheme.depositThresholdPct),
+          // With no terms to go by, it waits for all of it.
+          requiredAmount: order.ownDeposit ? order.ownDeposit.needed ?? order.orderTotal : depositRequired(order.orderTotal, scheme.depositThresholdPct),
           productRevenue: opr,
         })
         continue

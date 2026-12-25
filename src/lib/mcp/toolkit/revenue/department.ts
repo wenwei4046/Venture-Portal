@@ -141,7 +141,7 @@ export const DEPARTMENT: readonly PortalTool[] = [
       sub_department: text('IR (The Conts) or DC (Dream Crafter). IR when left out.'),
     },
     async run(a, ctx) {
-      const [{ loadContsView }, { claimHalves, claimStage, CLAIM_FILTERS, contsTotals }, sub, db] = await Promise.all([
+      const [{ loadContsView }, { claimHalves, claimStage, CLAIM_FILTERS, contsTotals, firstWaitsFor, lastWaitsFor }, sub, db] = await Promise.all([
         import('@/app/(portal)/revenue/_lib/conts-orders'), import('@/lib/commission/conts-orders'), subDepartment('comm_cal', a.sub_department ?? 'IR'), session(),
       ])
       const conts = await loadContsView(db, sub.id, false)
@@ -152,7 +152,7 @@ export const DEPARTMENT: readonly PortalTool[] = [
         return (stage ? has(o, stage) : a.state === 'all') && (!a.month || o.month.slice(0, 7) === a.month) && finds(a.search, o.docNo, o.customer, o.salesperson, o.project)
       })
       const t = contsTotals(orders)
-      const half = (h: ReturnType<typeof claimHalves>['first']) => said({ bills: r2(h.amount), standing: { due: 'to claim now', claimed: 'claimed', waiting: 'not paid by the customer yet' }[h.state], [h.state === 'claimed' ? 'claimed_on' : 'paid_on']: h.on, invoice: h.invoiceNo })
+      const half = (h: ReturnType<typeof claimHalves>['first'], waits: string) => said({ bills: r2(h.amount), standing: { due: 'to claim now', claimed: 'claimed', waiting: waits.toLowerCase() }[h.state], [h.state === 'claimed' ? 'claimed_on' : 'paid_on']: h.on, invoice: h.invoiceNo })
       return {
         sub_department: sub.name,
         ...said({ billed_to: conts.feed.company, last_read: moment(conts.sync.finishedAt), problem: conts.sync.error }),
@@ -164,7 +164,7 @@ export const DEPARTMENT: readonly PortalTool[] = [
           const { first, last } = claimHalves(o, conts.claims)
           return said({
             order: o.docNo, date: o.date, salesperson: o.salesperson, customer: o.customer, project: o.project, total_sales: r2(o.total), collected: r2(o.paid),
-            ...(o.open < 0 ? { to_give_back: r2(o.open) } : o.counts || o.claimed !== 0 ? { first_payment: half(first), last_payment: half(last) } : {}),
+            ...(o.open < 0 ? { to_give_back: r2(o.open) } : o.counts || o.claimed !== 0 ? { first_payment: half(first, firstWaitsFor(o)), last_payment: half(last, lastWaitsFor(o)) } : {}),
             not_counted_because: o.counts ? null : o.takenOut ? 'Not counted by hand' : o.note, note: o.counts ? o.note : null,
           })
         }),

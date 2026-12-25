@@ -107,6 +107,16 @@ export interface SalesLine {
   gwpFree?: number
 }
 
+/**
+ * The first payment of an order's own terms, as its ERP says it (2026-12-26 — the user: "only when pay the first bacth payment set
+ * in erp , then only payout"). `reached` is that ERP's answer, never worked out here: money its finance has not confirmed is not in.
+ */
+export interface OwnDeposit {
+  /** What it comes to. Null while the ERP has no terms for the order: it then waits for all of it. */
+  needed: number | null
+  reached: boolean
+}
+
 export interface SalesOrder {
   id: string
   orderNo: string
@@ -124,6 +134,8 @@ export interface SalesOrder {
   orderTotal: number
   /** Collected so far = orderTotal − ERP `BALANCE`. */
   paidAmount: number
+  /** What it waits for by its own ERP's payment terms (2026-12-26, The Conts ERP's orders). Absent: the scheme's share of its total. */
+  ownDeposit?: OwnDeposit
   /** True when an earlier applied run already paid this order's commission.
    *  Guards the carry-forward path against double-paying. */
   alreadyReleased?: boolean
