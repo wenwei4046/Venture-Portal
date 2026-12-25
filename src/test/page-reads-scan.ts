@@ -17,8 +17,8 @@ interface File { decls: Map<string, Decl>; imports: Map<string, { from: string; 
 const WRITE_OPS = new Set(['insert', 'update', 'upsert', 'delete'])
 const WRITE_GATE = /^require\w*On$/
 
-/** Who is signed in is every page's question, not what a page shows. */
-const NOT_FOLLOWED = /^src\/lib\/(auth\.ts|supabase\/)/
+/** Who is signed in is every page's question, not what a page shows; and AI Connector lists every tool, report and table by name, and reads none of them (2026-12-26). */
+const NOT_FOLLOWED = /^src\/lib\/(auth\.ts|supabase\/|mcp\/)/
 
 export function pageReads(pages: readonly string[], functions: ReadonlySet<string>, root: string = process.cwd()): Map<string, PageReads> {
   const rel = (p: string) => relative(root, p).replace(/\\/g, '/')
