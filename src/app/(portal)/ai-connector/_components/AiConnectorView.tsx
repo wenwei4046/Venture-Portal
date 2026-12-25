@@ -95,7 +95,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
         label="AI Connector"
         active={tab}
         onSelect={key => open(key as Tab)}
-        items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'permission', label: 'Permission' }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.length }]}
+        items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'permission', label: 'Permission' }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.filter(t => t.on).length }]}
       />
       {tab === 'people' ? (
         <PeopleTab
@@ -107,7 +107,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
       ) : null}
       {tab === 'permission' ? <PermissionTab people={people} tools={tools} person={permissionOf} canEdit={canEdit} onPerson={setPermissionOf} /> : null}
       {tab === 'activity' ? <ActivityTab people={people} page={page} filter={filter} loading={loading} onLoad={load} /> : null}
-      {tab === 'tools' ? <ToolsTab people={people} tools={tools} without={without} person={toolsOf} onPerson={setToolsOf} /> : null}
+      {tab === 'tools' ? <ToolsTab people={people} tools={tools} without={without} person={toolsOf} canEdit={canEdit} onPerson={setToolsOf} /> : null}
     </>
   )
 }

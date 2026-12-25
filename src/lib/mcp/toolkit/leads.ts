@@ -249,7 +249,7 @@ export const LEADS: readonly PortalTool[] = [
     name: 'lead_customers',
     title: 'Leads',
     area: 'Lead View',
-    about: 'The Leads page: everybody who wrote to the brands, the newest update first, counted by status and by outlet. Its days go by a lead\'s last update; with came_in, by the day they first wrote. A status is No phone yet, Not handed yet, then what Customer Service marked: Handed, Contacted, Appointment, Came, Closed or Lost. needs_follow_up: handed over a day ago or more and not contacted since.',
+    about: 'Everybody who wrote to the brands, the newest update first, counted by status and by outlet. Its days go by a lead\'s last update; with came_in, by the day they first wrote. A status is No phone yet, Not handed yet, then what Customer Service marked: Handed, Contacted, Appointment, Came, Closed or Lost. needs_follow_up: handed over a day ago or more and not contacted since.',
     also: 'enquiries list new leads today phone numbers by stage by brand by outlet search customer salesperson handed over follow up',
     pages: ['/leads/list'],
     may: opens,

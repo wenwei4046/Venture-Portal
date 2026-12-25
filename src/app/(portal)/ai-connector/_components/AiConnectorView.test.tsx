@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn() }))
+const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn(), tools: vi.fn() }))
 vi.mock('../actions', () => ({
   setConnectorAllowed: m.allowed, loadConnectorPages: m.load, setConnectorPages: m.pages, disconnectConnector: m.disconnect,
-  loadConnectorActivity: m.activity, loadConnectorData: m.data,
+  loadConnectorActivity: m.activity, loadConnectorData: m.data, setConnectorTools: m.tools,
 }))
 // Next syncs useSearchParams with the browser's own history; here the test does.
 const nav = vi.hoisted(() => ({ heard: new Set<() => void>() }))
@@ -31,11 +31,12 @@ const PEOPLE = [
   person({ id: 'c', name: 'Cat', decided: true }),
 ]
 const line = (over: Partial<AskedLine>): AskedLine => ({ id: 'l1', at: '2026-12-25T06:30:00Z', person: 'Bob', what: 'Profit & Loss', detail: 'month 2026-11', outcome: 'ok', rows: null, note: null, ...over })
-const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', pages: [], tabs: [], asks: [], who: ['b'], asked: [], ...over })
+const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', brief: 'The account', on: true, raw: false, pages: [], tabs: [], asks: [], who: ['b'], asked: [], ...over })
 const TOOLS = [
   tool({}),
-  tool({ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'What was earned and spent in a month.', pages: ['Reports'], tabs: ['fin.reports'], asks: [{ name: 'month', about: 'YYYY-MM.', needed: false }], asked: [{ person: 'b', times: 9 }] }),
-  tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month of payroll.', pages: ['HR Costing'], tabs: ['hr.payroll', 'hr.payment'], who: [] }),
+  tool({ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'What was earned and spent in a month.', brief: 'What was earned and spent in a month', raw: true, pages: ['Reports'], tabs: ['fin.reports'], asks: [{ name: 'month', about: 'YYYY-MM.', needed: false }], asked: [{ person: 'b', times: 9 }] }),
+  tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month of payroll.', brief: 'One month of payroll', on: false, raw: true, pages: ['HR Costing'], tabs: ['hr.payroll', 'hr.payment'], who: [] }),
+  tool({ name: 'read_table', title: 'Read a table', area: 'General', brief: 'Rows of one table' }),
 ]
 const show = (canEdit = true) => render(
   <AiConnectorView
@@ -52,6 +53,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/ai-connector')
   m.allowed.mockResolvedValue({ ok: true })
   m.pages.mockResolvedValue({ ok: true })
+  m.tools.mockResolvedValue({ ok: true })
   m.activity.mockResolvedValue({ ok: true, more: false, lines: [line({ id: 'l3', what: 'Payroll' })] })
   m.data.mockResolvedValue({ ok: true, rows: [{ kind: 'report', name: 'mkt_board', about: null, pages: ['Projects'], asked: 3 }, { kind: 'table', name: 'loans', about: null, pages: ['Fund OUT'], asked: 0 }] })
   m.load.mockResolvedValue({ ok: true, off: ['hr.payroll'], pages: [{ id: 'hr.payroll', also: ['hr.payment'] }, { id: 'hr.payment', also: ['hr.payroll'] }, { id: 'hr.documentation', also: [] }] })
@@ -62,7 +64,7 @@ describe('who is connected', () => {
     show()
     expect(screen.getByText('https://portal.test/api/mcp/v1')).toBeTruthy()
     expect(rows('People and their AI')).toEqual([
-      expect.stringMatching(/Bob.*Connected.*Claudesince 20 Dec 2026.*25 Dec · 14:30604 today2 tools1 page off/), expect.stringMatching(/Cat.*Blocked/), expect.stringMatching(/Ann.*Not allowed/),
+      expect.stringMatching(/Bob.*Connected.*Claudesince 20 Dec 2026.*25 Dec · 14:30604 today3 tools1 page off/), expect.stringMatching(/Cat.*Blocked/), expect.stringMatching(/Ann.*Not allowed/),
     ])
     expect(screen.getByRole('group', { name: 'No answer, 7 days' }).textContent).toContain('7')
   })
@@ -96,7 +98,7 @@ describe('what each may do', () => {
     await open()
     expect(m.load).toHaveBeenCalledWith('b')
     expect(pages()).toEqual(['Payroll: Off', 'Payment: Read', 'Documentation: Read'])
-    expect(screen.getByRole('region', { name: 'HR view' }).textContent).toMatch(/Payroll1 tool · still on Payment.*DocumentationData only/)
+    expect(screen.getByRole('region', { name: 'HR view' }).textContent).toMatch(/PayrollData only · still on Payment.*DocumentationData only/)
     // Only whoever is let in has anything to set.
     expect(within(screen.getByRole('combobox', { name: 'Whose AI' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Bob'])
   })
@@ -176,24 +178,59 @@ describe('what they asked', () => {
 })
 
 describe('every tool', () => {
-  it('is listed by its view with whose AI has it, the pages with none and why', () => {
+  const area = (name: string) => screen.getByRole('region', { name })
+  const switches = () => screen.queryAllByRole('switch').map(x => `${x.getAttribute('aria-label')}: ${x.getAttribute('aria-checked') === 'true' ? 'On' : 'Off'}`)
+
+  it('is a line under its view: what it gives, its page, whose AI has it and how often — the rest in its drawer', () => {
     show()
     tab(/^Tools/)
-    expect(rows('Tools')).toEqual([expect.stringMatching(/Who is connected/), expect.stringMatching(/^Profit & Lossprofit_and_lossReportsAll 19$/), expect.stringMatching(/Payroll.*Nobody yet/)])
-    expect(screen.queryByRole('table', { name: 'Pages with no tool' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Pages with no tool · 1' }))
-    expect(rows('Pages with no tool')).toEqual([expect.stringMatching(/Dept Pool.*Reads through the service role/)])
+    expect(area('Finance').textContent).toBe('Finance1 toolProfit & LossWhat was earned and spent in a monthReports · Everyone allowed · 9 in 30 daysOn')
+    expect(area('HR').textContent).toMatch(/PayrollOne month of payrollHR Costing · Nobody yet · data still in Read a tableOff$/)
+    expect(screen.getByRole('tab', { name: /^Tools/ }).textContent).toMatch(/3$/)
     fireEvent.click(screen.getByRole('button', { name: 'Finance 1' }))
-    expect(rows('Tools')).toHaveLength(1)
-    fireEvent.click(within(screen.getByRole('table', { name: 'Tools' })).getAllByRole('row')[1])
+    expect(screen.queryByRole('region', { name: 'HR' })).toBeNull()
+    fireEvent.click(within(area('Finance')).getByRole('button'))
     expect(screen.getByRole('dialog').textContent).toMatch(/What was earned and spent.*monthYYYY-MM\..*Bob9 in 30 days/)
   })
 
-  it('narrows to one person’s from their row', () => {
+  it('goes off for everybody at a press, and back on; with raw reading off too, off is off', async () => {
+    show()
+    tab(/^Tools/)
+    fireEvent.click(screen.getByRole('switch', { name: 'Read a table' }))
+    await waitFor(() => expect(m.tools).toHaveBeenCalledWith(['read_table'], []))
+    expect(area('HR').textContent).not.toContain('still in')
+    fireEvent.click(screen.getByRole('switch', { name: 'Payroll' }))
+    await waitFor(() => expect(m.tools).toHaveBeenLastCalledWith([], ['payroll_month']))
+    expect(switches()).toEqual(['Who is connected: On', 'Profit & Loss: On', 'Payroll: On', 'Read a table: Off'])
+  })
+
+  it('goes back when it is refused, and is only shown to whoever may not change it', async () => {
+    m.tools.mockResolvedValue({ ok: false, reason: 'Not open to your account' })
+    const { unmount } = show()
+    tab(/^Tools/)
+    fireEvent.click(screen.getByRole('switch', { name: 'Profit & Loss' }))
+    expect(switches()).toContain('Profit & Loss: Off')
+    await waitFor(() => expect(switches()).toContain('Profit & Loss: On'))
+    unmount()
+    show(false)
+    expect(screen.getAllByRole('switch').every(x => (x as HTMLButtonElement).disabled)).toBe(true)
+  })
+
+  it('narrows to one person’s from their row: what their AI has, with nothing to press — a press is for everybody', () => {
     show()
     fireEvent.click(screen.getByRole('button', { name: 'Tools · Bob' }))
     act(() => nav.heard.forEach(l => l()))
-    expect(rows('Tools')).toHaveLength(2)
+    expect(screen.queryByRole('region', { name: 'HR' })).toBeNull()
+    expect(area('Finance').textContent).toContain('Profit & Loss')
+    expect(switches()).toEqual([])
+  })
+
+  it('lists the pages with none, and why', () => {
+    show()
+    tab(/^Tools/)
+    expect(screen.queryByRole('table', { name: 'Pages with no tool' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Pages with no tool · 1' }))
+    expect(rows('Pages with no tool')).toEqual([expect.stringMatching(/Dept Pool.*Reads through the service role/)])
   })
 
   it('reads the reports and tables only once they are asked for', async () => {

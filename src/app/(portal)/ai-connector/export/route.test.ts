@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   m.key.mockResolvedValue({ id: 'u' })
   m.people.mockResolvedValue([{ id: 'b', name: 'Bob' }])
-  m.tools.mockResolvedValue([{ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'A month.', pages: ['Reports'], asks: [{ name: 'month', about: '', needed: false }], who: ['b'], asked: [{ person: 'b', times: 9 }] }])
+  m.tools.mockResolvedValue([{ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'A month.', on: false, pages: ['Reports'], asks: [{ name: 'month', about: '', needed: false }], who: ['b'], asked: [{ person: 'b', times: 9 }] }])
   m.data.mockResolvedValue([{ kind: 'table', name: 'loans', about: null, pages: ['Fund OUT'], asked: 2 }])
 })
 
@@ -37,7 +37,7 @@ describe("AI Connector's downloads", () => {
   it('hands over every tool, what has none, and the reports and tables', async () => {
     const book = await sheets(await get('list=tools'))
     expect(Object.keys(book)).toEqual(['Tools', 'Pages with no tool', 'Reports', 'Tables'])
-    expect(book.Tools[1]).toEqual(['Finance', 'Profit & Loss', 'profit_and_loss', 'A month.', 'month (optional)', 'Reports', 'Bob', 9])
+    expect(book.Tools[1]).toEqual(['Finance', 'Profit & Loss', 'profit_and_loss', 'Off', 'A month.', 'month (optional)', 'Reports', 'Bob', 9])
     expect(book.Tables[1]).toEqual(['loans', undefined, 'Fund OUT', 2])
   })
 

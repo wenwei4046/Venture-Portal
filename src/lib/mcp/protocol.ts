@@ -1,6 +1,6 @@
 import type { AgentCaller } from './caller'
 import { ToolProblem } from './tool'
-import { INSTRUCTIONS, callTool, isTool, toolsFor } from './tools'
+import { INSTRUCTIONS, callTool, isTool, offWords, toolsFor } from './tools'
 
 /**
  * The Model Context Protocol's messages, as much of it as a read-only connector needs (2026-12-24): one JSON-RPC message
@@ -45,7 +45,7 @@ export async function handleMessage(message: unknown, caller: AgentCaller): Prom
       return answer(id, { tools: toolsFor(caller) })
     case 'tools/call': {
       const name = params.name
-      if (typeof name !== 'string' || !isTool(caller, name)) return refusal(id, -32602, `Unknown tool: ${String(name)}`)
+      if (typeof name !== 'string' || !isTool(caller, name)) return refusal(id, -32602, offWords(caller, String(name)) ?? `Unknown tool: ${String(name)}`)
       try {
         const result = await callTool(caller, name, isObject(params.arguments) ? params.arguments : {})
         return answer(id, { content: [{ type: 'text', text: JSON.stringify(result) }] })

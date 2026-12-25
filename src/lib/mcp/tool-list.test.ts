@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Catalogue } from './catalogue'
 import { tool, needText } from './tool'
-import { dataRows, toolRows, type LetIn, type Usage } from './tool-list'
+import { briefOf, dataRows, toolRows, type LetIn, type Usage } from './tool-list'
 
 const kit = [
   tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month.', pages: ['/hr-costing'], input: { month: needText('YYYY-MM') }, run: async () => null }),
@@ -18,7 +18,7 @@ const usage: Usage[] = [
 ]
 
 describe('the list of tools', () => {
-  const rows = toolRows(kit, general, people, usage)
+  const rows = toolRows(kit, general, people, usage, ['pay_by_person', 'gone_since'])
   const row = (name: string) => rows.find(r => r.name === name)!
 
   it('says whose AI has each: by their page, less what was taken off, and by the page’s own gate', () => {
@@ -27,12 +27,22 @@ describe('the list of tools', () => {
     expect(row('run_report').who).toEqual(['hana', 'harry', 'without', 'boss'])
   })
 
+  it('says which are off for everybody, and whether the tables still hold what it reads', () => {
+    expect(rows.map(r => [r.name, r.on, r.raw])).toEqual([['payroll_month', true, true], ['pay_by_person', false, true], ['run_report', true, false]])
+  })
+
   it('says what it is asked with, its pages, and who asked it most', () => {
     expect(row('payroll_month')).toMatchObject({ area: 'HR', asks: [{ name: 'month', about: 'YYYY-MM', needed: true }], asked: [{ person: 'hana', times: 5 }, { person: 'harry', times: 3 }] })
     expect(row('payroll_month').pages).toEqual(['HR Costing'])
     // Its two reports, added up.
     expect(row('run_report')).toMatchObject({ area: 'General', asked: [{ person: 'boss', times: 3 }] })
   })
+})
+
+it('says in one line what it answers', () => {
+  expect(briefOf('The Cash Flow of a month, direct method: money in, money out. By account.')).toBe('The Cash Flow of a month, direct method')
+  expect(briefOf('The loans given — to whom, at what rate.')).toBe('The loans given')
+  expect(briefOf('Payment vouchers (HV-PV-1.2), newest first.')).toBe('Payment vouchers (HV-PV-1.2), newest first')
 })
 
 it('lists the reports and tables beside the tools, once each, with the pages that read them', () => {

@@ -58,12 +58,12 @@ export async function GET(req: Request): Promise<Response> {
     buffer: buildXlsxWorkbook([
       {
         sheetName: 'Tools', numberFormat: COUNT,
-        headerRow: ['View', 'Tool', 'Name', 'Answers', 'Asked with', 'Pages', 'Whose AI has it', 'Asked, 30 days'],
+        headerRow: ['View', 'Tool', 'Name', 'On or off', 'Answers', 'Asked with', 'Pages', 'Whose AI has it', 'Asked, 30 days'],
         rows: tools.map(t => [
-          t.area, t.title, t.name, t.about, t.asks.map(a => (a.needed ? a.name : `${a.name} (optional)`)).join(', '), t.pages.join(', '),
+          t.area, t.title, t.name, t.on ? 'On' : 'Off', t.about, t.asks.map(a => (a.needed ? a.name : `${a.name} (optional)`)).join(', '), t.pages.join(', '),
           t.who.map(id => names.get(id) ?? '—').join(', '), t.asked.reduce((n, a) => n + a.times, 0),
         ]),
-        columnWidths: [12, 32, 30, 100, 40, 40, 60, 15],
+        columnWidths: [12, 32, 30, 10, 100, 40, 40, 60, 15],
       },
       { sheetName: 'Pages with no tool', headerRow: ['Page', 'Address', 'Why'], rows: withoutTool().map(w => [w.page, w.where, w.why]), columnWidths: [32, 40, 90] },
       list('report', 'Reports'),
