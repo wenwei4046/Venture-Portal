@@ -3,9 +3,7 @@ import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { formatMoney } from '@/lib/utils'
 import { SheetIcon } from '@/components/sheet/SheetIcon'
-import { foldPayrollPoolRows, poolRowVoucherNo, type PayrollVoucherLike } from '@/lib/payroll-vouchers'
-
-type Filter = 'all' | 'in' | 'out'
+import { isPoolIn, readPoolHistory, type PoolHistoryFilter as Filter } from '../_lib/dept-read'
 
 interface Props {
   deptId: string
@@ -25,42 +23,7 @@ const FILTER_LABELS: Record<Filter, string> = {
 export default async function HistoryTable({ deptId, filter = 'all', seesPayroll }: Props) {
   const supabase = await createClient()
 
-  let query = supabase
-    .from('dept_pools')
-    .select('id, transaction_type, amount, description, created_at, period_month')
-    .eq('department_id', deptId)
-    .order('created_at', { ascending: false })
-    .limit(200)
-
-  // *_in adds to the balance, *_out subtracts (void_* = void reversals,
-  // jv_* = manual-JV bank movements; both balance-only, see mig 20260612060000).
-  // Cast: void_*/jv_* (migs 20260611010000/20260612060000) are not yet in the
-  // generated database.types.ts enum union.
-  if (filter === 'in') query = query.in('transaction_type', ['np_in', 'void_in', 'jv_in'] as never[])
-  if (filter === 'out') query = query.in('transaction_type', ['expense_out', 'inter_billing_out', 'void_out', 'jv_out'] as never[])
-
-  const { data } = await query
-  const rows = data ?? []
-
-  // Without Payroll payouts (2026-10-05): the HR pool's ledger names each
-  // person paid — "PV HV-PV-…: Payroll disbursement Aug 2026 — <person>". The
-  // voucher behind each row says whether it is payroll's; those rows fold here,
-  // on the server, into one line per batch per day. Nothing per person is sent.
-  let shown: ReturnType<typeof foldPayrollPoolRows<(typeof rows)[number]>> = rows
-  if (!seesPayroll && rows.length > 0) {
-    const numbers = [...new Set(rows.map((r) => poolRowVoucherNo(r.description)).filter((n): n is string => n !== null))]
-    const { data: vouchers } = numbers.length > 0
-      ? await supabase
-          .from('payment_vouchers')
-          .select('voucher_no, reference_type, description, status, amount, payment_date, created_at')
-          .in('voucher_no', numbers)
-      : { data: [] as Array<PayrollVoucherLike & { voucher_no: string | null }> }
-    const byNo = new Map<string, PayrollVoucherLike>()
-    for (const v of (vouchers ?? []) as Array<PayrollVoucherLike & { voucher_no: string | null }>) {
-      if (v.voucher_no) byNo.set(v.voucher_no, v)
-    }
-    shown = foldPayrollPoolRows(rows, byNo)
-  }
+  const shown = await readPoolHistory(supabase, { deptId, filter, seesPayroll })
 
   return (
     <div>
@@ -105,7 +68,7 @@ export default async function HistoryTable({ deptId, filter = 'all', seesPayroll
             </thead>
             <tbody>
               {shown.map((row) => {
-                const isIn = ['np_in', 'void_in', 'jv_in'].includes(row.transaction_type as string)
+                const isIn = isPoolIn(row.transaction_type as string)
                 const signed = isIn ? Number(row.amount) : -Number(row.amount)
                 const locked = 'locked' in row && row.locked
                 return (

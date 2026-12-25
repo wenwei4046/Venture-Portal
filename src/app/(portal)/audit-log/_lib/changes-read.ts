@@ -33,7 +33,8 @@ export interface AuditRead {
   saves: Save[]
 }
 
-export async function readAuditChanges(supabase: SupabaseClient, filters: ChangeFilters): Promise<AuditRead> {
+/** `size`: how many records in one read, at most 499 — the page's own unless an AI looks for words in them. */
+export async function readAuditChanges(supabase: SupabaseClient, filters: ChangeFilters, size: number = AUDIT_PAGE): Promise<AuditRead> {
   const range = officeDayRange(filters.from, filters.to)
 
   const linesRead = supabase
@@ -51,7 +52,7 @@ export async function readAuditChanges(supabase: SupabaseClient, filters: Change
         p_to: range.to,
         p_row: filters.row,
         p_before: filters.before,
-        p_limit: AUDIT_PAGE + 1,
+        p_limit: size + 1,
       })
       .then(r => r)
 
@@ -68,8 +69,8 @@ export async function readAuditChanges(supabase: SupabaseClient, filters: Change
   if (changesRes.error) throw new Error(`Could not read the changes: ${changesRes.error.message}`)
 
   const all = (changesRes.data ?? []) as AuditChange[]
-  const rows = all.slice(0, AUDIT_PAGE)
-  const more = all.length > AUDIT_PAGE
+  const rows = all.slice(0, size)
+  const more = all.length > size
   const refs = await loadRefLabels(supabase, rows)
   const saves = groupSaves(rows, byTable, refs)
   const overview = (overviewRes.data ?? { saves_today: 0, changes_week: 0, people_week: 0, last_at: null, actors: [] }) as AuditOverview

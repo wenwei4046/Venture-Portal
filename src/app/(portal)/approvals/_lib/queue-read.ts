@@ -156,19 +156,22 @@ export async function readApprovalQueue(supabase: Client, user: User) {
  * Every request decided since `since` (2026-10-15, the Finance phone app's
  * *Decided · 30 days* list — the desktop card's figure, so the list holds what
  * the card counts): newest first, read in pages, each at its live amount, with
- * who sent it.
+ * who sent it. `until` (an instant, left out of the list) ends an earlier
+ * period — the AI connector's decided_approvals.
  */
-export async function readDecidedSince(supabase: Client, since: string) {
+export async function readDecidedSince(supabase: Client, since: string, until?: string) {
   const rows = await fetchAllRows<ApprovalRequestRow>(
-    (from, to) =>
-      supabase
+    (from, to) => {
+      const decided = supabase
         .from('approval_requests')
         .select('id, request_type, description, amount, reference_id, reference_table, submitted_by, group_id, created_at, approved_at, status')
         .neq('status', 'pending')
         .gte('approved_at', since)
+      return (until ? decided.lt('approved_at', until) : decided)
         .order('approved_at', { ascending: false })
         .order('id')
-        .range(from, to),
+        .range(from, to)
+    },
     'readDecidedSince',
   )
   const submitterIds = uniq(rows.map((r) => r.submitted_by))

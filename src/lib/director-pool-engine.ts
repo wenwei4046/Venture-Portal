@@ -634,6 +634,38 @@ export function billingDeductAdjustment(
   return r2(adj)
 }
 
+/**
+ * The advance a month adds to the debt: the shortfall against the fixed salary
+ * and the keyed statutory, less what the Vr KPI surplus covered.
+ */
+export function advanceAdded(
+  d: Pick<DirectorMonthResult, 'advThisMonth' | 'advStatAmount' | 'allowStatAmount' | 'statFromSurplus'>,
+): number {
+  return r2(Math.abs(d.advThisMonth) + d.advStatAmount + d.allowStatAmount - d.statFromSurplus)
+}
+
+/**
+ * What stands for a director at the end of a month: the advance still owed
+ * (negative), the 25% billing + statutory left after contras, and the saving.
+ * One answer for the Flow view, the printed report and the AI connector's tool.
+ */
+export function standingAt(
+  d: Pick<DirectorMonthResult, 'id' | 'accumulated'>,
+  uptoMonthId: string,
+  results: MonthResult[],
+  dirInputs: DirectorInputMap,
+  contra: DpContraEvent[],
+  settings: DpSettings,
+): { advance: number; billing: number; saving: number } {
+  return {
+    advance: r2(d.accumulated + billingDeductAdjustment(d.id, uptoMonthId, results)),
+    billing: r2(
+      Math.max(0, billingAccum(d.id, uptoMonthId, results, dirInputs, settings) - contraOffset(d.id, uptoMonthId, results, contra)),
+    ),
+    saving: savingAccum(d.id, uptoMonthId, results, dirInputs),
+  }
+}
+
 // ── Contra computation (pure part of the ⚡ button) ─────────────────────────
 
 export interface ContraResult {

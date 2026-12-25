@@ -4,17 +4,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useMemo, useState, useTransition } from 'react'
 import type { CostingGap } from '../load'
 import ColumnTable, { type TableColumn } from './ColumnTable'
+import { REASONS } from './gap-reasons'
 import { productTabHref } from './ProductListTabs'
 import { useProductDraftState } from './ProductWorkspace'
 import { ActionRow, categoryLabel, Controls, FilterPanel, Heading, money, SearchField, SelectField, TableFoot } from './ui'
 import c from './products.module.css'
-
-const REASONS: Record<string, string> = {
-  not_in_sku_master: 'Missing from SKU Master',
-  unpriced: 'Price needed',
-  no_height: 'Seat size not matched',
-  error: 'Pricing error',
-}
 
 const LIMIT_STEP = 200
 

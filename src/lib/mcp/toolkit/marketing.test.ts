@@ -1,0 +1,312 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { User } from '@/types'
+import { hidePrivate } from '../hide'
+import { asAgent } from '../session'
+import { opensFor, readInput } from '../tool'
+import { MARKETING } from './marketing'
+
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/marketing/performance-server', () => ({
+  readPosts: async () => ({
+    posts: [
+      { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'Photo', url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
+      { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'Reel', url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
+    ],
+    refused: ['@carres · views, reach: (#10) Application does not have permission'],
+  }),
+  readAds: async () => ({ ads: [
+    { id: 'a1', name: 'Raya video', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 120.5, impressions: 9000, reach: 5000, clicks: 60, messages: 12 },
+    { id: 'a2', name: 'Raya image', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 30, impressions: 1000, reach: 900, clicks: 0, messages: 0 },
+  ], refused: [] }),
+}))
+
+/** One month of Marketing as the database answers it: production has no minutes, products, files or Ads reports to try yet. */
+const CODE = 'c0dec0dec0dec0dec0dec0dec0dec0de'
+const [TASK, PRODUCT, RUN, SERIES] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444']
+const team = [
+  { id: 'mei', user: 'u1', full: 'TAN MEI LING', first: 'Mei', title: 'MARKETING MANAGER', capacity: 5 },
+  { id: 'ali', user: 'u2', full: 'ALI BIN ABU', first: 'Ali', title: 'GRAPHIC DESIGNER', capacity: 1 },
+]
+const carres = { id: 'car', code: 'CAR', name: 'Carres', client: false, pic: 'Jason' }
+const acme = { id: 'acm', code: 'ACME', name: 'Acme', client: true, pic: 'Kelvin Tan', whatsapp: '0123456789' }
+const stage = (project: string, idx: number, over: object) => ({ project, idx, name: `Stage ${idx + 1}`, dept: 'GRAPHIC DESIGNER', owner: 'ali', appr: [], sla: 2, status: 'planned', ...over })
+const draft = stage(TASK, 0, { name: 'Draft', status: 'done', startsOn: '2026-12-08', dueOn: '2026-12-10', doneAt: '2026-12-09T03:00:00Z' })
+const art = stage(TASK, 1, { name: 'Final art', status: 'review', startsOn: '2026-12-11', dueOn: '2026-12-22', submittedAt: '2026-12-21T02:00:00Z', enteredAt: '2026-12-10T02:00:00Z', ver: 2, appr: [{ ids: ['mei'], rule: 'any' }] })
+const task = { id: TASK, trackId: 'TSK-CAR-2612-009', kind: 'quick', sub: 'car', title: 'Raya visual', status: 'active', owner: 'mei', cur: 1, qType: 'ads', startsOn: '2026-12-08', dueOn: '2026-12-22', createdAt: '2026-12-08T01:00:00Z', updatedAt: '2026-12-21T02:00:00Z' }
+const launch = { id: PRODUCT, trackId: 'MKT-ACME-2612-001', kind: 'product', sub: 'acm', title: 'Acme · Launch pack', status: 'active', owner: 'mei', pic: 'Kelvin Tan', createdAt: '2026-12-01T01:00:00Z', updatedAt: '2026-12-20T01:00:00Z', campaign: { from: '2026-12-24', until: '2026-12-30' } }
+const post = { id: 'd1', trackId: 'MKT-ACME-2612-001-D01', kind: 'deliverable', sub: 'acm', title: 'Image post 1/2', status: 'active', parent: PRODUCT, cur: 0, dueOn: '2027-01-08', createdAt: '2026-12-20T01:00:00Z', updatedAt: '2026-12-20T01:00:00Z' }
+const kickoff = {
+  id: 'min-1', title: 'Kickoff', intake: true, status: 'completed', locked: true, rev: 3, notes: 'Before Raya', completedAt: '2026-12-03T04:00:00Z', completedBy: 'Kelvin Tan (PIC)', signed: { mei: { at: '2026-12-02T04:00:00Z' } },
+  vals: { 'Meeting date': '2026-12-02', Attendees: ['mei', 'ali'], Decisions: 'Go with blue', 'Action items': { rows: [['Book the venue', 'ali'], ['', '']] }, 'Campaign period': { from: '2026-12-24', to: '2026-12-30' } },
+  template: { id: 'mt', version: 1, name: 'Kickoff', rules: { sign: true, pic: true }, fields: [
+    { id: 't', name: 'Kickoff', type: 'Title' }, { id: 'a', name: 'Attendees', type: 'People', lock: true, req: true }, { id: 'd', name: 'Meeting date', type: 'Date', req: true }, { id: 'e', name: 'Decisions', type: 'Long text' },
+    { id: 'i', name: 'Action items', type: 'Table', cols: [{ name: 'What', type: 'Text' }, { name: 'Who', type: 'Person' }] }, { id: 'c', name: 'Campaign period', type: 'Campaign period' }, { id: 's', name: 'Signatures', type: 'Signature' },
+  ] },
+}
+const reminder = { at: '2026-12-23T01:00:00Z', actor: 'Overdue reminder', action: 'overdue' }
+
+const ANSWERS: Record<string, unknown> = {
+  mkt_board: {
+    today: '2026-12-25', me: 'mei', team, subs: [carres, acme], projects: [task, launch, post], stages: [draft, art, stage('d1', 0, { name: 'Design', status: 'accepted', dueOn: '2026-12-31', enteredAt: '2026-12-24T02:00:00Z' })],
+    subtasks: [{ id: 'st1', project: 'd1', stage: 0, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-28', status: 'ready' }], holidays: [{ day: '2026-12-25', name: 'Christmas Day' }],
+    dates: [{ project: TASK, stage: 1, field: 'Post day', kind: 'post', day: '2026-12-26', pic: true }], ads: [{ project: TASK, every: '2w', startsOn: '2026-11-23', lastNo: null, published: [1] }],
+  },
+  mkt_project: ({ p_key }: { p_key: string }) => (p_key === RUN || p_key === 'RCR-CAR-2612-001-R02' ? {
+    today: '2026-12-25', me: 'mei', team, sub: carres, project: { ...task, id: RUN, trackId: 'RCR-CAR-2612-001-R02', kind: 'recurring', series: SERIES, run: 2, title: 'Weekly report' }, stages: [draft], events: [],
+    series: { id: SERIES, trackId: 'RCR-CAR-2612-001', title: 'Weekly report', status: 'active', recur: { rule: { freq: 'weekly', every: 1, days: [1], start: '2026-12-07', endMode: 'never' } }, runs: [
+      { id: 'r1', run: 1, trackId: 'RCR-CAR-2612-001-R01', status: 'done', startsOn: '2026-12-07' }, { id: RUN, run: 2, trackId: 'RCR-CAR-2612-001-R02', status: 'active', startsOn: '2026-12-14', stage: 'accepted' }] },
+  } : p_key === TASK || p_key === 'TSK-CAR-2612-009' ? {
+    today: '2026-12-25', me: 'mei', team, sub: carres,
+    project: { ...task, brief: 'A3 and A4', picLink: { pic: 'Jason', whatsapp: '0123456789', link: CODE }, posted: {}, free: [{ id: 'f1', type: 'check', text: 'Ask for the logo', done: true, by: 'Mei' }] },
+    stages: [
+      { ...draft, spec: { form: [{ label: 'Key visual', type: 'File' }, { label: 'Sizes', type: 'Table', cols: [{ name: 'Size', type: 'Text' }, { name: 'By', type: 'Person' }] }, { label: 'Checked', type: 'Checkbox' }, { label: 'Where', type: 'Multi-select', opts: ['LRT'] }] },
+        work: { vals: { 'Key visual': 'https://drive.google.com/file/d/OPENTOALL/view', Sizes: { rows: [['A3', 'ali'], ['', '']] }, Checked: true, Where: ['Showroom', 'LRT'] }, notes: 'Blue version', links: [{ url: 'https://www.dropbox.com/s/OPENTOALL', label: 'Mood board' }],
+          files: [{ path: `stage/${TASK}/kv.png`, name: 'kv.png', size: 5, mime: 'image/png', field: 'Key visual', by: 'Ali', at: '2026-12-09T02:00:00Z' }] } },
+      art,
+    ],
+    subtasks: [{ id: 's1', project: TASK, stage: 1, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-20', status: 'ready', delivery: { v: 1, files: [{ path: 'subtask/x/thumb.png', name: 'thumb.png' }], links: [], note: 'Two sizes' } }],
+    events: [
+      { id: 1, at: '2026-12-08T01:00:00Z', actor: 'Mei', action: 'created', data: { kind: 'quick', stages: 2 } }, { id: 2, at: '2026-12-21T02:00:00Z', actor: 'Ali', action: 'submitted', stage: 1, stageName: 'Final art', version: 'v2', fromTo: 'Mei' },
+      { id: 3, ...reminder }, { id: 4, ...reminder },
+    ],
+  } : null),
+  mkt_product_project: ({ p_key }: { p_key: string }) => (p_key === PRODUCT || p_key === launch.trackId ? {
+    today: '2026-12-25', me: 'mei', team, sub: acme, minutes: [kickoff], trail: [{ ...reminder }, { at: '2026-12-01T01:00:00Z', actor: 'Mei', action: 'created', reason: '' }],
+    project: { id: PRODUCT, track: launch.trackId, title: launch.title, status: 'active', owner: 'mei', ownerName: 'Mei', pic: 'Kelvin Tan', whatsapp: '0123456789', link: CODE, linkSentAt: '2026-12-02T05:00:00Z', createdAt: launch.createdAt, campaign: launch.campaign,
+      picReply: { decision: 'approved', name: 'Kelvin Tan', at: '2026-12-03T04:00:00Z', pic: 1 }, product: { id: 'p', version: 2, name: 'Launch pack', kind: 'one', note: '2 image post' } },
+    deliverables: [{ id: 'd1', trackId: post.trackId, title: post.title, status: 'active', stages: 1, done: 0, startsOn: '2026-12-21', stage: { idx: 0, name: 'Design', status: 'accepted', owner: 'ali', dueOn: '2026-12-31' } }, { id: 'd2', trackId: 'MKT-ACME-2612-001-D02', title: 'Image post 2/2', status: 'done', stages: 1, done: 1 }],
+    bill: { amount: '5000.00', confirmed: 0 },
+  } : null),
+  mkt_task_library: [{ id: 'l1', name: 'Logo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 10, folder: 'Brandbook', by: 'Mei', at: '2026-12-01T01:00:00Z' }],
+  mkt_task_contents: [{ id: 'c1', kind: 'social', no: 3, title: 'Raya reel', stage: 'Planning', status: 'Not Scheduled' }],
+  mkt_search: { projects: [{ trackId: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick', status: 'active' }], people: [] },
+  mkt_project_log: { track: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick', rows: [{ id: 1, at: '2026-12-08T01:00:00Z', actor: 'Mei', action: 'created', data: { kind: 'quick' } }, { id: 3, ...reminder }] },
+  mkt_done_tasks: [
+    { id: 'x1', trackId: 'TSK-CAR-2611-001', title: 'Bunting', sub: 'Carres', closed: true, day: '2026-11-20', who: 'TAN MEI LING', mine: true },
+    { id: 'x2', trackId: 'TSK-CAR-2611-002', title: 'Standee', sub: 'Carres', closed: true, day: '2026-11-21', who: 'ALI BIN ABU', mine: false },
+  ],
+  mkt_minutes_list: { rows: [{ id: 'min-1', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
+  mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
+  mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
+  mkt_library: {
+    today: '2026-12-25', subs: [carres, acme], types: [{ id: 't1', name: 'Brandbook', cat: 'Brand' }, { id: 't2', name: 'Raw footage', cat: 'Video', link: true }],
+    folders: [{ id: 'f1', sub: 'car', type: 't1', at: '2026-12-01T01:00:00Z' }, { id: 'f2', sub: 'car', type: 't2', url: 'https://drive.google.com/drive/folders/OPENTOALL' }],
+    files: [{ id: 'l1', folder: 'f1', name: 'Logo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 2048, mime: 'image/png', by: 'Mei', at: '2026-12-01T01:00:00Z' }],
+    trash: [{ kind: 'file', id: 'b1', name: 'Old logo', sub: 'car', type: 't1', by: 'Ali', at: '2026-12-20T01:00:00Z' }], shares: [{ kind: 'file', id: 'l1', code: CODE, expiry: 'never', expires: null }],
+  },
+  mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
+    reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
+  mkt_billing: { today: '2026-12-25', month: '2026-12-01', now: '2026-12-01', subs: [{ ...acme, bill: null }], open: [{ month: '2026-11-01', due: 2 }], lines: [
+    { project: PRODUCT, track: launch.trackId, title: launch.title, sub: 'acm', status: 'done', product: 'Launch pack', kind: 'one', doneAt: '2026-12-20T01:00:00Z', amount: '5000.00', bill: { id: 'b', amount: '5000.00', words: 'Launch pack', by: 'Mei', at: '2026-12-21T01:00:00Z', invoice: { no: 'HV-INV-202612-0050', status: 'draft' } } },
+    { project: 'p2', track: 'MKT-ACME-2612-002', title: 'Acme · Social', sub: 'acm', status: 'active', product: 'Social', kind: 'recurring', from: '2026-10-01', amount: '1200.50' },
+  ] },
+  mkt_bill_import_preview: { month: '2026-12-01', lines: [], typed: [{ id: 't', no: 'HV-INV-202612-0044', status: 'issued', total: '14166.05', party: 'Carres', code: 'CARRES', words: 'Marketing Service' }] },
+  mkt_products: { products: [{ id: 'p', code: 'PRD-26001', name: 'Launch pack', kind: 'one', price: '5000', cost: '2000', status: 'active', version: 2, changed: false, live: 1, intake: 'mt', account: '5019', groups: [{ name: 'Social', items: [{ name: 'Image post', qty: 2, price: '500', workflow: 'w1' }] }] }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard' }], minutes: [{ id: 'mt', name: 'Kickoff' }], accounts: [{ code: '5019', name: 'Design Income' }] },
+  mkt_quote_book: { today: '2026-12-25', items: [{ id: 'q1', cat: 'Video', name: 'Reel', price: 800, cost: 200, days: 5, extra: { col: 'Instagram' } }, { id: 'q2', cat: 'Video', name: '' }], columns: [{ id: 'col', name: 'Platform', kind: 'text' }], clients: [{ id: 'car', code: 'CAR', name: 'Carres' }], people: [{ id: 'ali', name: 'Ali', full: 'ALI BIN ABU' }],
+    quotes: [{ id: 'qt', no: 'QT-2612-001', sub: 'car', date: '2026-12-10', valid: 30, discount: 10, status: 'sent', lines: [{ key: 'k', kind: 'item', item: 'q1', name: 'Reel', cat: 'Video', list: 800, cost: 200, qty: 2 }], history: [{ seq: 1, kind: 'sent', rev: 3, at: '2026-12-10', total: 1440, snap: {} }] }] },
+  mkt_workflows: { categories: [], groups: [{ key: 'design', name: 'Design' }], workflows: [{ id: 'w1', action: 'Image post', tname: 'Standard', version: 1, changed: true, live: 1, promise: 3, draft: [{ sid: 'a', name: 'Design' }, { sid: 'b', name: 'Check' }], pubStages: [{ sid: 'a', name: 'Design', dept: 'design', sla: 4, who: { mode: 'assign' }, appr: [{ ids: ['mei', 'pic'], rule: 'all' }] }], pubPromise: 3, publishedAt: '2026-12-01T01:00:00Z', publishedBy: 'Mei' }] },
+  mkt_minutes_templates: { folders: [], templates: [{ id: 'mt', name: 'Kickoff', version: 1, changed: false, fields: kickoff.template.fields, rules: kickoff.template.rules, published: { name: 'Kickoff', fields: kickoff.template.fields, rules: kickoff.template.rules }, usedBy: ['Launch pack'], open: 0 }] },
+  mkt_option_lists: { Locations: ['Showroom', 'LRT'] },
+  mkt_notices: [{ id: 'n1', title: 'Ali submitted Final art v2 for your approval', body: 'Raya visual', at: '2026-12-21T02:00:00Z', read: false }, { id: 'n2', title: 'Old', at: '2026-12-01T02:00:00Z', read: true }],
+  mkt_space: { notes: 'Call Kelvin', status: 'On leave Monday' },
+  mkt_pet: { trophies: [{ track: 'TSK-CAR-2611-001', title: 'Bunting', at: '2026-11-20' }], trophyCount: 1 },
+  mkt_new_drafts: [{ id: 'dr', title: 'New standee', sub: 'car', updatedAt: '2026-12-24T09:00:00Z' }],
+  mkt_replace_people: [{ id: 'ali', full: 'ALI BIN ABU', first: 'Ali', places: 1 }, { id: 'gone', full: 'SITI', first: 'Siti', places: 1 }],
+  mkt_replace_places: { person: { id: 'gone', full: 'SITI', first: 'Siti' }, places: [{ key: 'k', grp: 'hand', role: 'owner', ref: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', stage: 'Final art', idx: 1, status: 'accepted', due: '2026-12-22', late: true }] },
+  mkt_sub_feed: [{ id: 9, ...reminder, project: { id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick' } }, { id: 8, at: '2026-12-21T02:00:00Z', actor: 'Ali', action: 'submitted', stage: 1, stageName: 'Final art', version: 'v2', fromTo: 'Mei', project: { id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick' } }],
+  mkt_key_dates: [{ id: 'k1', day: '2026-01-15', name: 'Anniversary', yearly: true }],
+  mkt_client_bill: { name: 'Acme Sdn Bhd', phone: '03-1234567' },
+}
+
+let missing: string[] = []
+const db = { rpc: async (fn: string, args: Record<string, unknown> = {}) => {
+  if (!(fn in ANSWERS)) missing.push(fn)
+  const answer = ANSWERS[fn]
+  return { data: typeof answer === 'function' ? answer(args) : answer ?? null, error: null }
+} } as unknown as SupabaseClient
+
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.pool.view']
+const MANAGER = { id: 'u1', name: 'Mei', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['marketing', 'marketing_pool'], tabs: TABS,
+  actions: Object.fromEntries(['marketing.view', 'marketing.create', 'marketing.edit', 'marketing.approve', 'marketing.manage', 'marketing_pool.view', 'marketing_pool.export'].map(a => [a, 'all'])) } as User
+const STAFF = { ...MANAGER, id: 'u2', name: 'Ali', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all' }, tabs: TABS.slice(0, 3) } as User
+
+async function ask(name: string, given: Record<string, unknown> = {}, user: User = MANAGER): Promise<Record<string, unknown>> {
+  const tool = MARKETING.find(t => t.name === name)!
+  const ctx = { db, user, today: '2026-12-25', month: '2026-12', link: (path: string) => `https://portal.test${path}` }
+  return hidePrivate(await asAgent({ db, user }, () => tool.run(readInput(tool, given) as never, ctx))) as Record<string, unknown>
+}
+const names = (user: User) => MARKETING.filter(t => opensFor(t, { pages: null, user })).map(t => t.name)
+
+beforeEach(() => {
+  missing = []
+  vi.setSystemTime(new Date('2026-12-25T03:00:00Z'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  expect(missing).toEqual([])
+})
+
+describe('whose Marketing tools they are', () => {
+  it('gives the manager’s to managers, the pool to its holders, none to anybody outside', () => {
+    const managers = ['marketing_tracking', 'marketing_handover', 'marketing_billing', 'marketing_products', 'marketing_quotations', 'marketing_builders', 'marketing_pool']
+    expect(names(MANAGER)).toHaveLength(MARKETING.length)
+    expect(names(STAFF)).toEqual(names(MANAGER).filter(n => !managers.includes(n)))
+    expect(names({ ...STAFF, permissions: ['treasury'], actions: { 'treasury.view': 'all' } })).toEqual([])
+  })
+
+  it('keeps what the ads cost to managers, and a client’s billing and WhatsApp too', async () => {
+    await expect(ask('marketing_performance', { show: 'ads' }, STAFF)).rejects.toThrow('managers only')
+    expect(await ask('marketing_subsidiary', { subsidiary: 'Acme' })).toMatchObject({ pic: [{ name: 'Kelvin Tan', whatsapp: '0123456789' }], billing_details: ['Acme Sdn Bhd', '03-1234567'] })
+    const staff = await ask('marketing_subsidiary', { subsidiary: 'Acme' }, STAFF)
+    expect(staff.pic).toEqual([{ name: 'Kelvin Tan' }])
+    expect(staff).not.toHaveProperty('billing_details')
+  })
+
+  it('shows Finance’s typed invoices to whoever reads Finance’s Invoices, and says so to the rest', async () => {
+    const finance = { ...MANAGER, permissions: [...MANAGER.permissions, 'billing'], tabs: [...TABS, 'fin.invoice.view'] } as User
+    const { PAGE_TABS } = await import('@/lib/page-tabs')
+    finance.tabs = [...TABS, `${PAGE_TABS['/statements'][0]}.view`]
+    expect(await ask('marketing_billing', {}, finance)).toMatchObject({ invoices_typed_by_finance: { total: 14166.05, invoices: [{ invoice: 'HV-INV-202612-0044', party: 'Carres', amount: 14166.05 }] } })
+    const without = await ask('marketing_billing')
+    expect(without).not.toHaveProperty('invoices_typed_by_finance')
+    expect(without.note).toContain('Finance')
+  })
+})
+
+describe('tasks and dates', () => {
+  it('lists what runs by its own page’s reckoning, and one person’s as anybody reads it', async () => {
+    expect(await ask('marketing_tasks')).toMatchObject({ counts: { running: 3, late: 1, waiting_for_approval: 2 }, rows: [
+      { track_id: 'TSK-CAR-2612-009', status: 'Needs your approval', doing_it: 'ALI BIN ABU', due: '2026-12-22', days_late: 3 }, { track_id: 'MKT-ACME-2612-001-D01', subtask_of: 'Image post 1/2' }, { track_id: 'MKT-ACME-2612-001-D01', stage: 'Stage 1/1 · Design' }] })
+    // Ali has the design in hand; the art he handed in waits for Mei, by name and not "you".
+    expect((await ask('marketing_tasks', { person: 'ali' })).rows).toMatchObject([{ track_id: 'MKT-ACME-2612-001-D01', status: 'In progress' }])
+    expect((await ask('marketing_tasks', { person: 'Ali', show: 'waiting_on_others' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', status: 'Waiting for Mei' }])
+    expect((await ask('marketing_tasks', { person: 'me', status: 'waiting_for_approval' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', status: 'Needs your approval' }])
+    expect((await ask('marketing_tasks', { from: '2026-12-29', to: '2026-12-31' })).rows).toHaveLength(1)
+  })
+
+  it('tells finished tasks by who opened them', async () => {
+    expect((await ask('marketing_tasks', { show: 'done' })).rows).toHaveLength(2)
+    expect((await ask('marketing_tasks', { show: 'done', person: 'me' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2611-001', finished: '2026-11-20' }])
+    expect((await ask('marketing_tasks', { show: 'done', person: 'Ali' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2611-002', opened_by: 'ALI BIN ABU' }])
+  })
+
+  it('names who or what it could not tell apart, and never guesses', async () => {
+    await expect(ask('marketing_tasks', { person: 'Siti' })).rejects.toThrow('There is no person on Marketing\'s team Siti. It is one of: TAN MEI LING, ALI BIN ABU.')
+    await expect(ask('marketing_projects', { subsidiary: 'c' })).rejects.toThrow('Which subsidiary or client is c: Carres, Acme?')
+    expect(await ask('marketing_projects', { subsidiary: 'Carres Sdn Bhd' })).toMatchObject({ subsidiary: 'Carres', counts: { open: 1, late: 1 } })
+  })
+
+  it('lays the calendar out by day, and the month by who is overloaded', async () => {
+    const all = await ask('marketing_calendar')
+    expect(all.rows).toMatchObject([
+      { day: '2026-12-07', kind: 'Report day', status: 'Published' }, { day: '2026-12-10', what: 'Stage 1 · Draft', status: 'Completed' }, { day: '2026-12-21', what: 'Report #2 · 7 – 20 Dec', status: 'Overdue' },
+      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' }, { day: '2026-12-31', status: 'Due' }])
+    expect(all).toMatchObject({ counts: { dates: 6, done: 2, overdue: 2 }, public_holidays: [{ name: 'Christmas Day' }] })
+    expect((await ask('marketing_calendar', { kind: 'posts', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
+    expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'ALI BIN ABU', days: 6 }] } })
+  })
+
+  it('says how full each person is, and what is late, for the team and the manager', async () => {
+    expect((await ask('marketing_team')).people).toMatchObject([{ person: 'ALI BIN ABU', tasks_now: 2, can_take: 1, load: 'Over capacity', overdue: 1 }, { person: 'TAN MEI LING', load: 'Free' }])
+    expect(await ask('marketing_tracking', { state: 'overdue' })).toMatchObject({ counts: { ongoing: 2, overdue: 1 }, by_person: [{ person: 'ALI BIN ABU', finished_on_time_percent: 100 }], rows: [{ track_id: 'TSK-CAR-2612-009', why: 'Final art overdue 3 days' }] })
+    expect(await ask('marketing_handover', { person: 'Siti' })).toMatchObject({ places: 1, stands_in: [{ where: 'In Siti’s hands now', places: [{ what: 'Raya visual — Stage 2 Final art', late: true }] }] })
+  })
+})
+
+describe('one project', () => {
+  it('tells a task stage by stage: who, when, what was filled in, and what happened without the daily reminders', async () => {
+    const one = await ask('marketing_project', { project: 'raya visual', whole_log: true })
+    expect(one).toMatchObject({
+      track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for Mei', owner: 'TAN MEI LING', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
+      stages: [
+        { stage: 1, name: 'Draft', state: 'Done', finished: '2026-12-09 11:00', notes: 'Blue version', links: ['Mood board (Dropbox)'],
+          answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'ALI BIN ABU' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Where', answer: 'Showroom, LRT' }] },
+        { stage: 2, state: 'Waiting for approval', approval: 'Mei', days_late: 3, version: 2 },
+      ],
+      subtasks: [{ subtask: 'Thumbnail', stage: 'Final art', due: '2026-12-20', status: 'Delivered, waiting for its review', delivered: ['thumb.png'] }],
+      library_files: ['Logo (Brandbook)'], contents: [{ id: 'SOC-0003' }], late_reminders_sent: 2, formal_log: { records: 1 },
+      trail: ['2026-12-21 10:00 Ali submitted Final art v2 → Mei', '2026-12-08 09:00 Mei created quick task "Raya visual" · 2 stages'],
+    })
+    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ repeats: { rule: 'Every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
+  })
+
+  it('tells a product project: its product, the PIC’s answer, its deliverables, its amount, its minutes in full', async () => {
+    const minutes = { title: 'Kickoff', attended: ['TAN MEI LING', 'ALI BIN ABU'], signed_by: ['TAN MEI LING'], meeting_notes: 'Before Raya', written: [
+      { field: 'Meeting date', answer: '2026-12-02' }, { field: 'Decisions', answer: 'Go with blue' }, { field: 'Action items', answer: [{ What: 'Book the venue', Who: 'ALI BIN ABU' }] }, { field: 'Campaign period', answer: '2026-12-24 to 2026-12-30' }] }
+    expect(await ask('marketing_project', { project: 'mkt-acme-2612-001' })).toMatchObject({
+      status: 'In progress', pic: 'Kelvin Tan', product: { name: 'Launch pack', sold: 'Once' }, pic_answer: { answer: 'Approved', by: 'Kelvin Tan' }, deliverables_done: '1 of 2', billing: { amount: 5000 }, minutes: [minutes],
+      deliverables: [{ status: 'Stage 1 of 1 · Design · Ali', due: '2026-12-31' }, { status: 'Done' }],
+    })
+    expect(await ask('marketing_minutes', { search: 'blue' })).toMatchObject({ in_full: { ...minutes, status: 'Completed' }, rows: [{ day: '2026-12-02', attended: ['Mei', 'Ali'] }] })
+  })
+})
+
+describe('what is kept', () => {
+  it('names files and says a guest link is out, never the link', async () => {
+    expect((await ask('marketing_library')).rows).toMatchObject([{ file: 'Logo', type: 'PNG', size: '2 KB', folder: 'Brandbook', subsidiary: 'Carres', guest_link: 'Never expires' }])
+    expect((await ask('marketing_library', { show: 'folders' })).rows).toMatchObject([{ folder: 'Brandbook', files: 1 }, { folder: 'Raw footage', kept_on: 'Google Drive' }])
+    expect((await ask('marketing_library', { show: 'dustbin' })).rows).toMatchObject([{ name: 'Old logo', from: 'Carres / Brandbook', deleted_for_good_in_days: 55 }])
+  })
+
+  it('lists ideas and contents, a content’s script once it is the only one', async () => {
+    expect((await ask('marketing_ideas', { subsidiary: 'CAR' })).rows).toMatchObject([{ idea: 'Sofa in the rain', subsidiary: 'Carres', by: 'Ali' }])
+    expect(await ask('marketing_contents', { stage: 'winning' })).toMatchObject({ counts: { 'Video Ads': { total: 1, by_stage: { Winning: 1 } } }, in_full: { script: 'SCENE 1' }, rows: [{ id: 'VID-0007', stage: 'Winning', launch_date: '2026-12-18', tasks: ['TSK-CAR-2612-009 · Raya visual · 2 of 2 · Final art'] }] })
+  })
+
+  it('puts an Ads report’s figures against their targets, and says which report is due', async () => {
+    expect((await ask('marketing_ads')).reports).toMatchObject([{ track_id: 'TSK-CAR-2612-009', reports: 'Every 2 weeks', sent: 1, overdue: ['#2 (7 – 20 Dec), due 2026-12-21'] }])
+    expect(await ask('marketing_ads', { project: 'TSK-CAR-2612-009' })).toMatchObject({ targets: { cost_per_lead_at_most: 20 }, report: [
+      { no: 3, state: 'Running' }, { no: 2, state: 'Due, not sent yet' }, { no: 1, state: 'Sent', figures: [{ figure: 'Spend', value: 1000, unit: 'RM' }, { figure: 'Cost per lead', value: 25, against: 'Target RM 20 · above' }] }] })
+    await expect(ask('marketing_ads', { project: 'MKT-ACME-2612-001-D01' })).rejects.toThrow('There is no project')
+  })
+
+  it('leaves what Meta would not say out, with Meta’s own words for it', async () => {
+    const posts = await ask('marketing_performance')
+    expect(posts).toMatchObject({ not_read_from_meta: ['@carres · views, reach: (#10) Application does not have permission'], totals: { posts: 2, views: 900, likes: 40, engagement: 45 }, by_page: [{ page: 'Carres' }, { page: '@carres' }] })
+    expect((posts.rows as object[])[0]).not.toHaveProperty('views')
+    expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({ totals: { ads: 2, spend: 150.5 }, by_campaign: [{ campaign: 'Raya', spend: 150.5, conversations: 12, cost_per_conversation: 12.54 }] })
+    await expect(ask('marketing_performance', { month: '2027-01' })).rejects.toThrow('still to come')
+  })
+
+  it('answers the person’s own space', async () => {
+    expect(await ask('my_marketing_space')).toMatchObject({ my_turn: [{ track_id: 'TSK-CAR-2612-009', status: '3d overdue · Needs your approval' }], unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_notes: 'Call Kelvin', my_drafts: [{ title: 'New standee', for: 'Carres' }] })
+  })
+})
+
+describe('the manager’s money and templates', () => {
+  it('says what a month bills, line by line, confirmed or not', async () => {
+    expect(await ask('marketing_billing', { month: '2026-12' })).toMatchObject({ to_confirm: 1200.5, confirmed: 5000, other_months_to_confirm: [{ month: '2026-11', lines: 2 }], clients: [{ client: 'Acme', billing_details_missing: true, lines: [
+      { state: 'Confirmed', amount: 5000, billed: 'One-time · done 20 Dec', invoice: 'On HV-INV-202612-0050 · Draft' }, { state: 'To confirm', amount: 1200.5, billed: 'Monthly · from Oct 2026' }] }] })
+    expect(await ask('marketing_billing', { subsidiary: 'Carres' })).toMatchObject({ subsidiary: 'Carres', to_confirm: 0, clients: [] })
+    await expect(ask('marketing_billing', { month: '2027-01' })).rejects.toThrow('still to come')
+  })
+
+  it('prices what Marketing sells and what it quoted', async () => {
+    expect(await ask('marketing_products')).toMatchObject({ counts: { packages: 1, items: 1 }, rows: [
+      { package: 'Launch pack', price: 5000, margin_percent: 60, includes: [{ category: 'Social', items: [{ item: 'Image post', quantity: 2, workflow: 'Image post · Standard' }] }], meeting_minutes_template: 'Kickoff', revenue_account: '5019 · Design Income' },
+      { item: 'Reel', margin_percent: 75, more: ['Platform: Instagram'] }] })
+    expect(await ask('marketing_quotations')).toMatchObject({ counts: { total: 1440 }, in_full: { lines: [{ line: 'Reel', quoted: 1600 }] }, rows: [{ number: 'QT-2612-001', client: 'Carres', valid_until: '2027-01-09', total: 1440, margin_percent: 72 }] })
+    expect((await ask('marketing_quotations')).in_full).toMatchObject({ pdf: 'https://portal.test/marketing/products/pdf?q=qt&v=3' })
+  })
+
+  it('reads the templates at the version running, not the draft', async () => {
+    expect(await ask('marketing_builders')).toMatchObject({ option_lists: { Locations: ['Showroom', 'LRT'] }, rows: [
+      { workflow: 'Image post · Standard', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'TAN MEI LING & PIC' }] },
+      { minutes_template: 'Kickoff', used_by_products: ['Launch pack'], rules: ['Every attendee signs', 'PIC signs off on the link'] }] })
+  })
+
+  it('sends the pool’s reader to the page: its ledger is not theirs to read', async () => {
+    const pool = await ask('marketing_pool', { statement: 'profit_and_loss', from: '2026-09', to: '2026-11' })
+    expect(pool).toMatchObject({ open_in_portal: 'https://portal.test/marketing/pool?view=pnl&period=2026-11&from=2026-09', download: { excel: 'https://portal.test/marketing/pool/export?view=pnl&format=xlsx&period=2026-11&from=2026-09' } })
+    expect(await ask('marketing_pool', {}, { ...MANAGER, actions: { ...MANAGER.actions, 'marketing_pool.export': undefined } } as unknown as User)).not.toHaveProperty('download')
+  })
+})
+
+it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
+  const asked: Array<[string, Record<string, unknown>?]> = [
+    ...MARKETING.filter(t => t.name !== 'marketing_project').map((t): [string] => [t.name]), ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
+    ['marketing_library', { show: 'folders' }], ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
+  ]
+  for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)
+})

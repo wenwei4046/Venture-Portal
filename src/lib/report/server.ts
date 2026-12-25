@@ -16,27 +16,47 @@ export type ReportRead =
   | { ok: true; data: ReportData; viewer: ReportViewer }
   | { ok: false; reason: string; denied: boolean }
 
-/** The report as the signed-in person may see it — the database decides which branches (`report_scope`). */
-export async function readReport(who: { name: string; title: string }): Promise<ReportRead> {
+const refused = (error: { code: string }) => {
+  const denied = error.code === '42501'
+  return {
+    ok: false as const,
+    denied,
+    reason: denied
+      ? 'The report shows the branches you lead or manage — none is yours yet.'
+      : error.code === 'PGRST202' || error.code === '42883'
+        ? 'The report’s database is not set up yet.'
+        : 'The report could not be read. Try again in a moment.',
+  }
+}
+
+/**
+ * 2990's Home alone, for a question that needs no leads (lib/mcp/toolkit/revenue): its orders from a day on, the retail
+ * prices and stories when they are wanted, and the report's branches — off one day's leads, none of Meta's. One read after
+ * another, as `readReport` from a day on.
+ */
+export async function readShop(since: string, prices: boolean): Promise<{ ok: true; erp: ErpSales | null; branches: { name: string; color: string; type: string }[] } | { ok: false; reason: string }> {
   const supabase = (await createClient()) as unknown as SupabaseClient
-  const from = new Date(Date.parse(officeToday() + 'T00:00:00Z') - READ_DAYS * 86400000).toISOString().slice(0, 10)
+  const { data, error } = await supabase.rpc('report_read', { p_from: officeToday() })
+  if (error) return refused(error)
+  const erp = await supabase.rpc('report_erp_read', { p_from: since })
+  const shop = prices && !erp.error ? await supabase.rpc('report_products_read') : null
+  return { ok: true, erp: erp.error ? null : { ...(erp.data as ErpSales), shop: !shop || shop.error ? undefined : (shop.data as Retail2990) }, branches: (data as RawReport).branches }
+}
+
+/**
+ * The report as the signed-in person may see it — the database decides which branches (`report_scope`). The screen holds
+ * the whole 400 days, so a period switches without asking again; `since` is for a question about some days (the AI
+ * connector): from that day on, the two heavy reads one after the other, no products.
+ */
+export async function readReport(who: { name: string; title: string }, since?: string): Promise<ReportRead> {
+  const supabase = (await createClient()) as unknown as SupabaseClient
+  const from = since ?? new Date(Date.parse(officeToday() + 'T00:00:00Z') - READ_DAYS * 86400000).toISOString().slice(0, 10)
+  const leads = () => supabase.rpc('report_read', { p_from: from })
   // 2990's Home's ERP orders beside it: a showroom's manager gets that showroom's alone; refused for
   // anybody else's branch and missing until its migration — nothing of it is then shown.
-  const [{ data, error }, erp, shop] = await Promise.all([
-    supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from }), supabase.rpc('report_products_read'),
-  ])
-  if (error) {
-    const denied = error.code === '42501'
-    return {
-      ok: false,
-      denied,
-      reason: denied
-        ? 'The report shows the branches you lead or manage — none is yours yet.'
-        : error.code === 'PGRST202' || error.code === '42883'
-          ? 'The report’s database is not set up yet.'
-          : 'The report could not be read. Try again in a moment.',
-    }
-  }
+  const orders = () => supabase.rpc('report_erp_read', { p_from: from })
+  const [{ data, error }, erp, shop] = since ? [await leads(), await orders(), null] : await Promise.all([leads(), orders(), supabase.rpc('report_products_read')])
+  if (error) return refused(error)
   const raw = data as RawReport
   // Ad spend as Meta has it now (2026-12-10, the owner: the CRM's way, read when the report opens) for the accounts of the
   // branches the database let this person read; what Meta does not answer in time keeps the database's figures.
@@ -52,6 +72,6 @@ export async function readReport(who: { name: string; title: string }): Promise<
   // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
   for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true
   raw.sheetInq = live.inq
-  const report = withErp(toReportData(raw, Date.now()), erp.error ? null : { ...(erp.data as ErpSales), shop: shop.error ? undefined : (shop.data as Retail2990) })
+  const report = withErp(toReportData(raw, Date.now()), erp.error ? null : { ...(erp.data as ErpSales), shop: !shop || shop.error ? undefined : (shop.data as Retail2990) })
   return { ok: true, data: report, viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }, !!report.erp) }
 }

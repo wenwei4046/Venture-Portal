@@ -92,8 +92,8 @@ export interface BrandStat {
  * margin, target or Arena (the user: "i want can view, then mention no count in sales target (arena)").
  */
 const sold = (o: MemberBookOrder) => o.commissionOnly !== true;
-const counted = (book: MemberOrderBook | null) => (book?.orders ?? []).filter(o => o.cleared && sold(o));
-const waiting = (book: MemberOrderBook | null) => (book?.orders ?? []).filter(o => !o.cleared && sold(o));
+export const counted = (book: MemberOrderBook | null) => (book?.orders ?? []).filter(o => o.cleared && sold(o));
+export const waiting = (book: MemberOrderBook | null) => (book?.orders ?? []).filter(o => !o.cleared && sold(o));
 
 /** What an old bill says of itself, on its row and its sheet. */
 export const OLD_BILL_PILL = "Commission only";

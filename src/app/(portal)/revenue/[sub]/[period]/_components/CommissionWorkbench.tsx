@@ -3,8 +3,8 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { buildCommissionWorkbench, type CommissionOrderRow, type OverrideOrderRow, type WorkbenchPerson } from '@/lib/commission/workbench'
-import { closeDrift, nextOpenPerson, noMarginNote, salespersonFigures, type CloseDrift, type SalespersonClose, type SalespersonFigures } from '@/lib/commission/closes'
+import { buildCommissionWorkbench, type CommissionOrderRow, type OverrideOrderRow } from '@/lib/commission/workbench'
+import { closeDrift, nextOpenPerson, noMarginNote, salespersonFigures, salespersonRows, type SalespersonClose, type SalespersonFigures } from '@/lib/commission/closes'
 import { unpricedBills, unpricedByStaff } from '@/lib/commission/unpriced'
 import { depositRequired } from '@/lib/commission/engine'
 import { billCountAction, type BillCountAction } from '@/lib/commission/bill-exclusion'
@@ -31,7 +31,7 @@ import BillShareNotice from '../orders/_components/BillShareNotice'
 import BillMoveNotice from '../orders/_components/BillMoveNotice'
 import { billMoveAction, movedNote, type BillMoveAction } from '@/lib/commission/bill-move'
 import { billBrandAction, brandOutcomeMessage, pickableBrands, type BrandOption } from '@/lib/commission/bill-brand'
-import { closeVerdicts, ORIGIN_TONE, rowOrigin, type RowOrigin } from '@/lib/commission/row-origin'
+import { ledgerOrigins, ORIGIN_TONE, type RowOrigin } from '@/lib/commission/row-origin'
 import { OWN_SCHEME_LABEL } from '@/lib/commission/brand-rates'
 import { billShareAction, sharePct, type BillShareAction, type ShareCandidate, type ShareHolder } from '@/lib/commission/bill-share'
 import { useBillMenu } from '../orders/_components/useBillMenu'
@@ -221,17 +221,6 @@ export interface CloseFacts {
 }
 
 /** One line of the list of salespeople: live, or as it stood when closed. */
-interface ListRow {
-  staffId: string
-  /** The live calculation's person; null for somebody closed who has since left the month. */
-  person: WorkbenchPerson | null
-  /** What the row shows — the close's figures once closed. */
-  figures: SalespersonFigures
-  close: SalespersonClose | undefined
-  /** Closed, and the live month has moved since. */
-  drift: CloseDrift | null
-}
-
 export default function CommissionWorkbench({ data, sub, period, runStatus, savedTotals, monthStats, exhibitions = [], canExport = false, monthOverview, payroll, switches, notCounted = [], lockedPeriods = [], brandMenu = null, closes: closeFacts, shareTeam, reviews }: Props) {
   const router = useRouter()
   // Where the workbench stands is the URL's (2026-09-27, lib/commission/
@@ -398,18 +387,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   const closeBlocked = closeFacts?.unavailable
     ?? (data.input.hierarchy.length === 0 ? `No team ranks are effective in ${monthLabel} — set them before closing anybody.`
       : drafting ? 'A close locks the month as saved — reset the preview first.' : null)
-  const listRows: ListRow[] = useMemo(() => {
-    const live = board.people.map(person => {
-      const close = closer.closedById.get(person.staffId)
-      return { staffId: person.staffId, person, close,
-        figures: close ? close.summary : salespersonFigures(person),
-        drift: close ? closeDrift(close, person) : null }
-    })
-    const onMonth = new Set(live.map(r => r.staffId))
-    const gone = [...closer.closedById.values()].filter(close => !onMonth.has(close.staffId))
-      .map(close => ({ staffId: close.staffId, person: null, close, figures: close.summary, drift: closeDrift(close, null) }))
-    return [...live, ...gone].sort((a, b) => a.figures.name.localeCompare(b.figures.name))
-  }, [board, closer.closedById])
+  const listRows = useMemo(() => salespersonRows(board.people, closer.closedById), [board, closer.closedById])
   const listTotal = sum(listRows, r => r.figures.total)
   const selectedClose = selected ? closer.closedById.get(selected.staffId) : undefined
   // A director's terms here (Rules › Directors, 2026-09-27): the note above
@@ -551,28 +529,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   // Where a row came from when it is not the month's own bill (2026-10-12,
   // `row-origin.ts`): the Status column says why, and a row this month pays is
   // drawn in the other-month colour.
-  const verdictOf = useMemo(() => closeVerdicts(data.carriedCloses ?? []), [data.carriedCloses])
-  const saleMonths = useMemo(() => new Map(data.orders.map(o => [o.orderId, o.saleMonth ?? null])), [data.orders])
-  // An old bill topped up (2026-11-07): Top up deposit · Mar 2026 bill · Junie.
-  const oldBills = useMemo(() => new Map(data.orders.flatMap(o => o.oldBill ? [[o.orderId, o.oldBill] as const] : [])), [data.orders])
-  function originOf(row: CommissionOrderRow | OverrideOrderRow): RowOrigin | null {
-    const fact = row.upsale ? data.upsales?.[row.orderId] : undefined
-    return rowOrigin(row, period, {
-      upsale: fact ? { kind: fact.kind, originalPeriod: fact.originalPeriod, reason: fact.reason ?? null } : null,
-      saleMonth: saleMonths.get(row.orderId) ?? null,
-      // The close of a carried bill's own month, for its own salesperson —
-      // on Overriding, the downline whose bill it is.
-      closed: !row.upsale && row.periodMonth < period ? verdictOf(row.staffId, row.periodMonth, row.orderId) : null,
-      // A bill of this month its salesperson's close did not take: the next
-      // open month pays it (`carry.ts`).
-      afterClose: !row.upsale && row.periodMonth === period && cameAfterClose(row.staffId, row.orderId),
-      oldBill: row.upsale ? null : oldBills.get(row.orderId) ?? null,
-    })
-  }
-  function cameAfterClose(staffId: string, orderId: string): boolean {
-    const close = closer.closedById.get(staffId)
-    return !!close && !close.summary.bills.some(bill => bill.id === orderId)
-  }
+  const originOf = useMemo(() => ledgerOrigins(period, data, closer.closedById), [period, data, closer.closedById])
 
   // Right-click a bill on a ledger (2026-09-27): All bills' menu — open it, or
   // *Don't count this bill*, which takes it out of the month for good (until

@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { requirePayrollPayouts, requirePage } from '@/lib/auth'
 import { raisesForSignOff } from '@/lib/surfaces'
-import { fetchAllRows } from '@/lib/paginate'
 import { formatMoney, formatMoneyBare, formatIntlDate } from '@/lib/utils'
 import { OFFICE_TZ } from '@/lib/office-clock'
 import RequestReleaseButton from './_components/RequestReleaseButton'
+import { readInvoicePayoutPool } from './_lib/invoice-pool-read'
 
 export default async function InvoicePoolPage() {
   await requirePage('/invoice-pool')
@@ -12,28 +12,7 @@ export default async function InvoicePoolPage() {
   const user = await requirePayrollPayouts('treasury')
   const supabase = await createClient()
 
-  const { data: transactions } = await supabase
-    .from('invoice_payout_pool')
-    .select('*, directors(code, name)')
-    .order('created_at', { ascending: false })
-    .limit(100)
-
-  // Calculate balance — over every pool row, in 1000-row pages (2026-10-08):
-  // past PostgREST's cap an unranged read would short the balance silently.
-  // A failed read still shows the empty pool it always did.
-  const allTxns = await fetchAllRows((lo, hi) =>
-    supabase.from('invoice_payout_pool').select('transaction_type, amount').order('id').range(lo, hi),
-  ).catch(() => null)
-
-  let balance = 0
-  for (const t of allTxns ?? []) {
-    const amt = Number(t.amount)
-    if (t.transaction_type === 'accumulate') {
-      balance += amt
-    } else {
-      balance -= amt
-    }
-  }
+  const { transactions, balance } = await readInvoicePayoutPool(supabase)
 
   return (
     <div>

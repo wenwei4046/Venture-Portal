@@ -35,6 +35,8 @@ export interface StatementAsk {
   compare: string
   /** The segment asked for ('' = all segments, consolidated). */
   segment: string
+  /** The accounts' totals and no line behind them (the AI connector): what only the lines need is not read. */
+  totalsOnly?: boolean
 }
 
 /** The P&L for a month (the income statement's read). */
@@ -43,19 +45,23 @@ export async function readPnlStatement(supabase: Client, user: User, ask: Statem
 
   // Consolidated = the true all-segments view (no segment picked).
   const consolidated = !segment
+  const current = monthPeriod(ask.period)
+  const previous = monthPeriod(ask.compare || ask.period)
+  // A P&L counts the lines of its own months alone.
+  const days = current.from < previous.from ? { from: current.from, to: previous.to } : { from: previous.from, to: current.to }
   const [rawLines, accounts, glRefs, elim] = await Promise.all([
-    fetchAllJournalLines(supabase),
+    fetchAllJournalLines(supabase, ask.totalsOnly ? days : undefined),
     fetchCoaAccounts(supabase),
     // Salary lines by department for whoever reads payroll that way (2026-10-13).
-    fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
+    ask.totalsOnly ? null : fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
     consolidated ? fetchInterBillingElimination(supabase) : Promise.resolve(null),
   ])
-  let lines = applyGlRefs(rawLines, glRefs)
+  let lines = glRefs ? applyGlRefs(rawLines, glRefs) : rawLines
   if (elim) lines = eliminateInterBilling(lines, elim)
 
   const pnl = buildPnl(lines, accounts, {
-    current: monthPeriod(ask.period),
-    previous: monthPeriod(ask.compare || ask.period),
+    current,
+    previous,
     segment: segmentFilterFor(segment),
   })
   return { pnl, blocks: pnlBlocks(pnl), segment }
@@ -86,7 +92,7 @@ export async function readCashFlowStatement(supabase: Client, user: User, ask: S
     fetchAllJournalLines(supabase),
     fetchCoaAccounts(supabase),
     // Salary lines by department for whoever reads payroll that way (2026-10-13).
-    fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
+    ask.totalsOnly ? null : fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
     bankCodesRead,
     // Fold inter-billing settles (dept_pools-only, no GL) in as synthetic
     // transfer lines so each segment's closing cash ties to its Dept Pool.
@@ -96,7 +102,7 @@ export async function readCashFlowStatement(supabase: Client, user: User, ask: S
     readReportLayout(supabase, 'cash_flow_in'),
     readReportLayout(supabase, 'cash_flow_out'),
   ])
-  const lines = [...applyGlRefs(rawLines, glRefs), ...(ib ? ib.lines : [])]
+  const lines = [...(glRefs ? applyGlRefs(rawLines, glRefs) : rawLines), ...(ib ? ib.lines : [])]
 
   const cf = buildCashFlow(
     lines,
@@ -122,9 +128,9 @@ export async function readBalanceSheet(supabase: Client, user: User, ask: Statem
     fetchAllJournalLines(supabase),
     fetchCoaAccounts(supabase),
     // Salary lines by department for whoever reads payroll that way (2026-10-13).
-    fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
+    ask.totalsOnly ? null : fetchGlRefs(supabase, { payrollByPerson: listsPayrollByPerson(user), loans: fetchLoanRefs(supabase, user) }),
   ])
-  const lines = applyGlRefs(rawLines, glRefs)
+  const lines = glRefs ? applyGlRefs(rawLines, glRefs) : rawLines
 
   const bs = buildBalanceSheet(lines, accounts, {
     current: monthPeriod(ask.period),

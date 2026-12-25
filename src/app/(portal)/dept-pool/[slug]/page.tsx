@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import dayjs from 'dayjs'
-import { officeDayStart } from '@/lib/office-time'
 import { notFound } from 'next/navigation'
 import { requirePermission, requirePage } from '@/lib/auth'
 import { listsPayrollByPerson } from '@/lib/roles'
@@ -9,6 +8,7 @@ import { formatMoney, getPeriodMonth } from '@/lib/utils'
 import DeptPoolTabs from '../_components/DeptPoolTabs'
 import HistoryTable from '../_components/HistoryTable'
 import DeptPnlView from '../_components/DeptPnlView'
+import { readPoolBalance, readPoolMonth } from '../_lib/dept-read'
 import { readsEveryPool } from '@/lib/surfaces'
 
 // Slug → dept name. Director (the special director payout pool) is intentionally
@@ -49,36 +49,10 @@ export default async function DeptPoolDetailPage({ params, searchParams }: Props
 
   const period = getPeriodMonth()
 
-  // Balance from the view
-  const { data: balanceRow } = await supabase
-    .from('dept_pool_balances')
-    .select('balance')
-    .eq('department_id', dept.id)
-    .maybeSingle()
-  const balance = Number(balanceRow?.balance ?? 0)
+  const balance = await readPoolBalance(supabase, dept.id)
 
   // This-month In / Out for Overview tab
-  let monthIn = 0
-  let monthOut = 0
-  if (activeTab === 'overview') {
-    const periodStart = dayjs(period).startOf('month').format('YYYY-MM-DD')
-    const nextMonthStart = dayjs(period).add(1, 'month').startOf('month').format('YYYY-MM-DD')
-    const { data: monthRows } = await supabase
-      .from('dept_pools')
-      .select('transaction_type, amount')
-      .eq('department_id', dept.id)
-      // By the office's calendar: a bare date is UTC midnight to the database.
-      .gte('created_at', officeDayStart(periodStart))
-      .lt('created_at', officeDayStart(nextMonthStart))
-    for (const r of monthRows ?? []) {
-      if (r.transaction_type === 'np_in') monthIn += Number(r.amount)
-      else if (r.transaction_type === 'expense_out' || r.transaction_type === 'inter_billing_out') {
-        // 'inter_billing_out' (mig 255) is the paying-side mirror of an
-        // inter-billing settlement — folded into Out alongside expense_out.
-        monthOut += Number(r.amount)
-      }
-    }
-  }
+  const { monthIn, monthOut } = activeTab === 'overview' ? await readPoolMonth(supabase, dept.id, period) : { monthIn: 0, monthOut: 0 }
 
   return (
     <div>

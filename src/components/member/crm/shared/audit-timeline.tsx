@@ -39,12 +39,7 @@ const body: CSSProperties = { display: "flex", flexDirection: "column", gap: 3, 
 const titleStyle: CSSProperties = { font: "600 14.5px var(--font-inter, Inter), sans-serif", color: "var(--crm-ink)", overflowWrap: "anywhere" };
 const detailStyle: CSSProperties = { font: "400 13px/1.4 var(--font-inter, Inter), sans-serif", color: "var(--crm-muted)", overflowWrap: "anywhere" };
 
-/** Day + month in the timeline's words ("8 Nov"), and the 24-hour time ("8:40"), in the office's clock (UTC+8). */
-export function auditWhen(iso: string): { date: string; time: string } {
-  const d = new Date(new Date(iso).getTime() + 8 * 3_600_000);
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return { date: `${d.getUTCDate()} ${months[d.getUTCMonth()]}`, time: `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}` };
-}
+export { auditWhen } from "./audit-when";
 
 export function AuditTimeline({ lines, empty = "Nothing yet", style }: { lines: AuditLine[]; empty?: ReactNode; style?: CSSProperties }) {
   if (!lines.length) return <div style={{ ...detailStyle, padding: "6px 0" }}>{empty}</div>;
