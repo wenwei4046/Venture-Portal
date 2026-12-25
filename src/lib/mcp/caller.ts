@@ -144,7 +144,7 @@ export async function callerOf(session: SupabaseClient, { uid, clientId, origin 
   return {
     id: user.id, name: user.name, kind: user.role, permissions, user, clientId, scope, origin, db,
     asked: async (tool, subject, args) => {
-      const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_client: clientId, p_args: args.slice(0, 1000) })
+      const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_args: args.slice(0, 1000) })
       return error || typeof data !== 'string' ? null : data
     },
     answered: async (id, outcome, { rows, ms, note }) => {
