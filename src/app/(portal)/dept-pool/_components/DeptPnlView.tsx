@@ -1,14 +1,8 @@
 import dayjs from 'dayjs'
-import { officeDayStart, officeTime } from '@/lib/office-time'
+import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { formatMoney } from '@/lib/utils'
-
-// Each dept has one canonical billing_mode for revenue it issues outward.
-const BILLING_MODE: Record<string, string> = {
-  HR: 'hr_attribution',
-  Finance: 'finance_attribution',
-  'Director Office': 'director_office_attribution',
-}
+import { BILLING_LABEL, readDeptPnl } from '../_lib/dept-read'
 
 interface Props {
   deptId: string
@@ -18,73 +12,7 @@ interface Props {
 
 export default async function DeptPnlView({ deptId, deptName, period }: Props) {
   const supabase = await createClient()
-  const monthStart = dayjs(period).startOf('month').format('YYYY-MM-DD')
-  const nextMonth = dayjs(period).add(1, 'month').startOf('month').format('YYYY-MM-DD')
-
-  const billingMode = BILLING_MODE[deptName]
-
-  const [
-    { data: revenueRows },
-    { data: settledExpenseRows },
-    { data: pendingInvoiceRows },
-    { data: directExpenseRows },
-  ] = await Promise.all([
-    // Revenue: invoices this dept issued this period (any billable_to_type).
-    billingMode
-      ? supabase
-          .from('invoices')
-          .select('total_amount')
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          .eq('billing_mode', billingMode as any)
-          .eq('period_month', period)
-          .in('status', ['issued', 'paid'])
-      : Promise.resolve({ data: [] as { total_amount: string | number }[], error: null }),
-
-    // Settled inter-billing (already in dept_pools after netting settlement).
-    supabase
-      .from('dept_pools')
-      .select('amount, description, created_at')
-      .eq('department_id', deptId)
-      .eq('transaction_type', 'inter_billing_out')
-      .gte('created_at', officeDayStart(monthStart))
-      .lt('created_at', officeDayStart(nextMonth))
-      .order('created_at', { ascending: false }),
-
-    // Pending inter-billing: invoices billed TO this dept that haven't been
-    // settled yet (status='issued'). These represent accrued obligations —
-    // show them so the dept sees the full picture before Finance settles.
-    supabase
-      .from('invoices')
-      .select('id, invoice_no, billing_mode, total_amount, period_month, created_at')
-      .eq('billable_to_department_id', deptId)
-      .eq('billable_to_type', 'dept_pool')
-      .eq('period_month', period)
-      .eq('status', 'issued')
-      .order('created_at', { ascending: false }),
-
-    // Direct expenses (expense_out rows, e.g. vendor payments from this pool).
-    supabase
-      .from('dept_pools')
-      .select('amount')
-      .eq('department_id', deptId)
-      .eq('transaction_type', 'expense_out')
-      .gte('created_at', officeDayStart(monthStart))
-      .lt('created_at', officeDayStart(nextMonth)),
-  ])
-
-  const revenue = (revenueRows ?? []).reduce((s, r) => s + Number(r.total_amount), 0)
-  const settledIb = (settledExpenseRows ?? []).reduce((s, r) => s + Number(r.amount), 0)
-  const pendingIb = (pendingInvoiceRows ?? []).reduce((s, r) => s + Number(r.total_amount), 0)
-  const directExp = (directExpenseRows ?? []).reduce((s, r) => s + Number(r.amount), 0)
-  const totalExpenses = settledIb + pendingIb + directExp
-  const net = revenue - totalExpenses
-
-  const BILLING_LABEL: Record<string, string> = {
-    marketing_project: 'Marketing',
-    hr_attribution: 'HR',
-    finance_attribution: 'Finance',
-    director_office_attribution: 'Director Office',
-  }
+  const { revenue, settledIb, pendingIb, net, pendingInvoiceRows, settledExpenseRows } = await readDeptPnl(supabase, { deptId, deptName, period })
 
   return (
     <div className="space-y-10">
@@ -105,7 +33,7 @@ export default async function DeptPnlView({ deptId, deptName, period }: Props) {
       </div>
 
       {/* Pending invoices table */}
-      {(pendingInvoiceRows ?? []).length > 0 ? (
+      {pendingInvoiceRows.length > 0 ? (
         <section>
           <h2 className="font-serif text-xl text-ink mb-4">Pending charges (not yet settled)</h2>
           <div className="overflow-x-auto">
@@ -119,7 +47,7 @@ export default async function DeptPnlView({ deptId, deptName, period }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {(pendingInvoiceRows ?? []).map((r) => (
+                {pendingInvoiceRows.map((r) => (
                   <tr key={r.id} className="border-b border-hairline last:border-0">
                     <td className="py-3 pr-4 font-mono text-xs text-graphite">
                       {r.invoice_no ?? '—'}
@@ -164,7 +92,7 @@ export default async function DeptPnlView({ deptId, deptName, period }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {(settledExpenseRows ?? []).map((r, i) => (
+                {settledExpenseRows.map((r, i) => (
                   <tr key={i} className="border-b border-hairline last:border-0">
                     <td className="py-3 pr-4 font-mono text-xs text-muted">
                       {officeTime(r.created_at).format('D MMM YYYY')}

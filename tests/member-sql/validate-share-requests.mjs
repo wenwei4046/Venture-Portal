@@ -512,4 +512,14 @@ await refuses(`SELECT public.member_share_requests($1, $2)`, [S.BEN, FAIR], /Pri
 await asSystem()
 check(await one(`SELECT count(*)::int FROM public.sales_order_share_request_events`), 16, 'every step is on the trail')
 
+// ── A member's AI asks with nothing given (2026-12-26): a GET cannot say NULL ──
+const listBody = () => one(`SELECT md5(prosrc) FROM pg_proc WHERE oid = 'public.member_share_requests(uuid,uuid)'::regprocedure`)
+const listBodyBefore = await listBody()
+const byDefault = (await readFile(new URL('20261226003000_own_requests_for_an_ai.sql', migrations), 'utf8')).replace(/\r\n/g, '\n')
+for (let i = 0; i < 2; i++) await db.exec(byDefault)
+check(await listBody(), listBodyBefore, 'the body is not touched')
+check(await one(`SELECT has_function_privilege('anon', 'public.member_share_requests(uuid,uuid)', 'EXECUTE')`), false, '…nor who may call it')
+await member(U.LUCAS)
+check(await one(`SELECT public.member_share_requests()`), mine, 'nothing given: one’s own, as the app reads them')
+
 console.log(`PASS: ${checks} share-request SQL checks. Production's bodies verbatim; the three migrations verbatim, twice. No live database connection.`)

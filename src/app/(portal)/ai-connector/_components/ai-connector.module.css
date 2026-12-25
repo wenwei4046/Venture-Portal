@@ -1,4 +1,4 @@
-/* AI Connector (2026-12-24): the link, the people, one person's pages. */
+/* AI Connector (2026-12-24): the link, the people, what each asked, every tool, one person's pages. */
 .link { display: flex; align-items: center; gap: 12px; margin: 18px 0; padding: 12px 14px; border: 1px solid rgb(var(--hv-frame)); border-radius: 10px; background: rgb(255 255 255); }
 .linkLabel { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: rgb(var(--hv-brown)); white-space: nowrap; }
 .address { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono), monospace; font-size: 12.5px; user-select: all; }
@@ -9,12 +9,23 @@
 .filter[aria-pressed='true'] { background: rgb(var(--hv-peach)); border-color: rgb(var(--hv-accent)); }
 .search { width: 220px; }
 
-.people [role='row'] > span:not([role]) { padding: 9px 14px; min-width: 0; }
-.person { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.grid [role='row'] > span:not([role]) { padding: 9px 14px; min-width: 0; }
+.person { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .name { font-weight: 500; }
 .sub { font-size: 11.5px; color: rgb(var(--hv-brown)); }
 .figure { font-family: var(--font-mono), monospace; font-size: 12px; }
 .actions { display: flex; justify-content: flex-end; gap: 6px; }
+.asked { font-size: 12px; line-height: 1.4; color: rgb(var(--hv-body-2)); overflow-wrap: anywhere; }
+.about { font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.code { font-family: var(--font-mono), monospace; font-size: 11.5px; color: rgb(var(--hv-brown)); overflow-wrap: anywhere; }
+.more { display: flex; justify-content: center; margin-top: 12px; }
+.without { margin-top: 28px; }
+
+.answer { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.asks { margin: 8px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.asks dt, .asks dd { margin: 0; }
+.who { list-style: none; margin: 6px 0 0; padding: 0; }
+.who li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgb(var(--hv-hairline)); font-size: 13px; }
 
 .winHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid rgb(var(--hv-hairline)); }
 .winTitle { margin-top: 4px; font-size: 18px; font-weight: 500; }

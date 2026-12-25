@@ -23,6 +23,9 @@ const ROUTE_ASKS_ITS_KEY: Record<string, string> = {
   'app/(portal)/reconciliation/fixed-assets/_components/FixedAssetsView.tsx': "the schedule's Excel asks Reconciliation's own key",
   'components/layout/fin-nav.ts': "the sidebar's match — it names the route to leave it out, it links no file",
   // ④-3b — the user's answer 18: "all of Marketing may export a trail"; the matrix's Marketing row has no Export cell.
+  // 2026-12-25 — AI Connector: what the AIs asked and the list of tools, for whoever reads the page (Settings has no Export cell).
+  'app/(portal)/ai-connector/_components/ActivityTab.tsx': "its Excel asks Settings · View, as the page does",
+  'app/(portal)/ai-connector/_components/ToolsTab.tsx': "its Excel asks Settings · View, as the page does",
   'components/mkt/audit/AuditLog.tsx': "the formal log's files ask Marketing · View on the project's page (marketing-view.md › THE FORMAL LOG EXPORTED)",
 }
 

@@ -7,7 +7,7 @@ import type { CrmCustomer, CrmPerson, CrmVisit } from "@/lib/member/crm-data";
 import { STATUS_LABEL, isCold, lastChat, lastReal, urgencyOf } from "../../sales/vm/common";
 import { DIRECTOR_TEAM, teamColours } from "./tokens";
 import type { DeskCtx } from "./ctx";
-import { mediaWord } from "../../shared/chat-media";
+import { mediaWord } from "../../shared/media-word";
 import { FB_BLOCKED_CATEGORY, isFbBlocked } from "../../shared/fb-blocked";
 import { kept } from "../../shared/kept";
 

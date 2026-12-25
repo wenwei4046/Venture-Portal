@@ -63,18 +63,22 @@ export interface CoaAccount {
  *
  *  The pages go out together (2026-10-08, `fetchAllRowsParallel`): one after
  *  another they were five round trips in a row (66–95 ms each in production)
- *  in front of every GL statement. */
-export async function fetchAllJournalLines(supabase: SupabaseClient): Promise<GlLine[]> {
+ *  in front of every GL statement.
+ *
+ *  `days`: the lines of those days alone, for what counts no others. */
+export async function fetchAllJournalLines(supabase: SupabaseClient, days?: Period): Promise<GlLine[]> {
   const rows = await fetchAllRowsParallel(
-    (from, to, withCount) =>
-      supabase
+    (from, to, withCount) => {
+      const read = supabase
         .from('journal_lines')
         .select(
           'account_code, debit, credit, description, entry_id, journal_entries!inner(transaction_date, entry_no, description, segment, reference_type, reference_id, is_reversed)',
           withCount ? { count: 'exact' } : undefined,
         )
+      return (days ? read.gte('journal_entries.transaction_date', days.from).lte('journal_entries.transaction_date', days.to) : read)
         .order('id', { ascending: true })
-        .range(from, to),
+        .range(from, to)
+    },
     'fetchAllJournalLines',
   )
   const out: GlLine[] = []

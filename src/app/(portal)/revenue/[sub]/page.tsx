@@ -8,17 +8,13 @@ import { canDo } from '@/lib/permission-actions'
 import { HvPage, PageHead, btn, hv } from '@/components/hrv/kit'
 import { requireSubDepartment } from '../_lib/sub-departments'
 import { headers } from 'next/headers'
-import { loadErpSyncPanelData } from '../_lib/erp-sync-panel'
+import { readCommCal } from '../_lib/comm-cal-read'
 import { loadErpLinkView, receiverUrlFor } from '../_lib/erp-link'
-import { loadClosedMonthsOrNone, loadCutoverOrNone, settledByHand } from '../_lib/erp-feed-month'
-import { loadDoubleClaims } from '../_lib/double-claims'
+import { settledByHand } from '../_lib/erp-feed-month'
+import { label } from '../_lib/month-read'
 import { loadSwitcherData } from '../_lib/switcher'
-import { loadTally } from '../_lib/tally'
-import { openClaimsByMonth } from '@/lib/commission/double-claims'
-import { formatAgo } from '@/lib/erp-sync/format'
-import { startRead } from '@/lib/start-read'
 import SubDeptSwitcher from '../_components/SubDeptSwitcher'
-import CommCalBody, { type CommCalCard, type CommCalMonth, type CommCalTab } from '../_components/commcal/CommCalBody'
+import CommCalBody, { type CommCalCard, type CommCalTab } from '../_components/commcal/CommCalBody'
 import s from '../_components/commcal/CommCal.module.css'
 
 interface PageProps {
@@ -46,9 +42,6 @@ function NoSalesData({ period, importHref }: { period: string; importHref: strin
   )
 }
 
-function label(period: string): string {
-  return new Date(period + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
 function monthOnly(period: string): string {
   return new Date(period + 'T00:00:00Z').toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
 }
@@ -78,18 +71,8 @@ export default async function CommissionCalculationPage({ params, searchParams }
 
   const thisPeriod = getPeriodMonth()
 
-  const [{ data: batches }, { data: runs }, sync, switcher] = await Promise.all([
-    supabase
-      .from('sales_import_batches')
-      .select('id, period_month, file_name, source, last_synced_at, order_count, out_of_period_count, cancelled_count, unmatched_agent_count, created_at')
-      .eq('sub_department_id', subDept.id)
-      .eq('status', 'committed')
-      .order('period_month', { ascending: false }),
-    supabase
-      .from('comm_runs')
-      .select('period_month, status, total_commission, staff_count')
-      .eq('sub_department_id', subDept.id),
-    loadErpSyncPanelData(supabase, subDept.id),
+  const [{ rows, runByPeriod, sync, doubleClaims, cutover, tally, months }, switcher] = await Promise.all([
+    readCommCal(supabase, subDept, { tally: tab === 'tally', byOrder }),
     loadSwitcherData(user, subDept, 'comm_cal'),
   ])
   // The link belongs to the programme the ERP feed belongs to (Fair), which is
@@ -100,64 +83,6 @@ export default async function CommissionCalculationPage({ params, searchParams }
     const h = await headers()
     link = await loadErpLinkView(supabase, subDept.id, receiverUrlFor(h.get('x-forwarded-host') ?? h.get('host')))
   }
-
-  // Months closed to the feed, what it has held for each, and the bills that
-  // may be claimed twice (2026-09-26) — each month says so in its own row.
-  // The Tally reads its months' bills beside them, from the first month the
-  // portal pays — only when its tab is the one open.
-  const cutoverRead = startRead(loadCutoverOrNone(supabase, subDept.id))
-  const periods = ((batches ?? []) as Array<{ period_month: string }>).map(b => b.period_month)
-  const [closedMonths, doubleClaims, cutover, tally] = await Promise.all([
-    sync ? loadClosedMonthsOrNone(supabase, subDept.id) : Promise.resolve(new Map<string, never>()),
-    loadDoubleClaims(supabase, subDept.id),
-    cutoverRead,
-    tab === 'tally' && periods.length > 0
-      ? cutoverRead.then(c => loadTally(supabase, subDept, periods, c?.firstPaidMonth ?? null, byOrder && sync !== null))
-      : Promise.resolve(null),
-  ])
-  const heldByMonth = new Map((sync?.held ?? []).map(h => [h.period, h.count]))
-  const claimsByMonth = openClaimsByMonth(doubleClaims.groups)
-
-  const runByPeriod = new Map(
-    ((runs ?? []) as Array<{ period_month: string; status: string; total_commission: number | string; staff_count: number }>)
-      .map(r => [r.period_month, r]),
-  )
-
-  const rows = (batches ?? []) as Array<{
-    id: string
-    period_month: string
-    file_name: string
-    source: string
-    last_synced_at: string | null
-    order_count: number
-    unmatched_agent_count: number
-    created_at: string
-  }>
-
-  const months: CommCalMonth[] = rows.map(b => {
-    const run = runByPeriod.get(b.period_month)
-    const held = heldByMonth.get(b.period_month)
-    const file = b.source === 'erp_sync' ? null : b.file_name
-    // A month's source is a state — a word on a wash — with the file it came
-    // from on a line of its own.
-    const source: CommCalMonth['source'] = settledByHand(b.period_month, cutover)
-      ? { tone: 'info', text: `Settled by hand${held ? ` · ${held} held` : ''}`, file }
-      : closedMonths.has(b.period_month)
-        ? { tone: 'alert', text: `ERP closed${held ? ` · ${held} held` : ''}`, file }
-        : b.source === 'erp_sync'
-          ? { tone: 'ledger', text: `ERP live · ${formatAgo(b.last_synced_at)}`, file: null }
-          : { tone: 'info', text: 'Imported file', file }
-    return {
-      period: b.period_month,
-      label: label(b.period_month),
-      href: revenuePath(subDept.slug, b.period_month),
-      orders: b.order_count,
-      unmatched: b.unmatched_agent_count,
-      run: run ? { status: run.status, total: Number(run.total_commission) } : null,
-      claims: claimsByMonth.get(b.period_month) ?? 0,
-      source,
-    }
-  })
 
   // The cards, from what the page has already read — nothing is queried for
   // them. Rows come newest first; a paper claimed twice counts once, however

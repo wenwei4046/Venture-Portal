@@ -20,6 +20,8 @@ import {
   billingRow,
   hrPayout,
   hrPayoutTotal,
+  advanceAdded,
+  standingAt,
   billingAccum,
   savingAccum,
   allowStatAccum,
@@ -1034,16 +1036,13 @@ function FlowView(p: DashProps) {
   const totalHRPayout = hrPayout(d)
   // Advance added this month: statutory covered by the Vr KPI surplus never
   // becomes debt.
-  const totalAdvBox = r2(Math.abs(d.advThisMonth) + d.advStatAmount + d.allowStatAmount - d.statFromSurplus)
+  const totalAdvBox = advanceAdded(d)
   // Net exceed actually reaching the payout — after the debt offset and the
   // statutory paid from the surplus (user 2026-07-31: show the net, 外面的人
   // 才看得懂).
   const netExceed = r2(d.vrKpi - d.advanceOffset - d.statFromSurplus)
 
-  const advAdj = billingDeductAdjustment(d.id, m.id, results)
-  const accumAdvAdj = r2(d.accumulated + advAdj)
-  const accumBill = r2(Math.max(0, billingAccum(d.id, m.id, results, dirInputs, settings) - contraOffset(d.id, m.id, results, contra)))
-  const accumSave = savingAccum(d.id, m.id, results, dirInputs)
+  const { advance: accumAdvAdj, billing: accumBill, saving: accumSave } = standingAt(d, m.id, results, dirInputs, contra, settings)
 
   // Card sub-notes show THIS MONTH's events only (user ruling 2026-07-31,
   // matching the Saving card) — the card VALUE stays accumulated as-of.

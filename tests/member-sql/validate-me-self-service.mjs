@@ -187,7 +187,9 @@ await q(`delete from public.att_holidays where day = $1`, [workDay])
 await as(SHARED_USER, [])
 check((await q(`select public.att_me_today() t`))[0].t.me, false, 'a login no People record names: nothing to punch')
 await as(ANN_USER, [])
-const al = (await q(`select public.att_create_request($1, 'leave', 'AL', $2::date + 7, $2::date + 8, 2, null, '{}'::jsonb, 'Family trip', false) r`, [S.ann, today]))[0].r
+// In a week, or a week ago where that is already next year's: the ledger read below is this year's (red on every branch from 25 December 2026).
+const leaveFrom = (await q(`select (case when extract(year from $1::date + 8) = extract(year from $1::date) then $1::date + 7 else $1::date - 8 end)::text d`, [today]))[0].d
+const al = (await q(`select public.att_create_request($1, 'leave', 'AL', $2::date, $2::date + 1, 2, null, '{}'::jsonb, 'Family trip', false) r`, [S.ann, leaveFrom]))[0].r
 check(/^LV-\d{4}-\d{3}$/.test(al.ref), true, 'Ann sends her own leave')
 const me = (await q(`select public.att_me() m`))[0].m
 check(me.me.id, S.ann, 'att_me is Ann')

@@ -1,5 +1,6 @@
 import type { AgentCaller } from './caller'
-import { INSTRUCTIONS, TOOLS, ToolProblem, callTool } from './tools'
+import { ToolProblem } from './tool'
+import { INSTRUCTIONS, callTool, isTool, toolsFor } from './tools'
 
 /**
  * The Model Context Protocol's messages, as much of it as a read-only connector needs (2026-12-24): one JSON-RPC message
@@ -35,16 +36,16 @@ export async function handleMessage(message: unknown, caller: AgentCaller): Prom
       return answer(id, {
         protocolVersion: VERSIONS.find(v => v === params.protocolVersion) ?? VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: 'houzs-venture-portal', title: 'HOUZS Venture Portal', version: '1.0.0' },
+        serverInfo: { name: 'houzs-venture-portal', title: 'HOUZS Venture Portal', version: '2.0.0' },
         instructions: INSTRUCTIONS,
       })
     case 'ping':
       return answer(id, {})
     case 'tools/list':
-      return answer(id, { tools: TOOLS })
+      return answer(id, { tools: toolsFor(caller) })
     case 'tools/call': {
       const name = params.name
-      if (typeof name !== 'string' || !TOOLS.some(t => t.name === name)) return refusal(id, -32602, `Unknown tool: ${String(name)}`)
+      if (typeof name !== 'string' || !isTool(caller, name)) return refusal(id, -32602, `Unknown tool: ${String(name)}`)
       try {
         const result = await callTool(caller, name, isObject(params.arguments) ? params.arguments : {})
         return answer(id, { content: [{ type: 'text', text: JSON.stringify(result) }] })

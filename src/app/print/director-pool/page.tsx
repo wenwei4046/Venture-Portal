@@ -20,9 +20,8 @@ import {
   showAllowStat,
   hrPayout,
   hrPayoutTotal,
-  billingAccum,
-  savingAccum,
-  billingDeductAdjustment,
+  advanceAdded,
+  standingAt,
   contraOffset,
   type MonthResult,
   type DirectorMonthResult,
@@ -166,16 +165,11 @@ export default async function DirectorPoolPrintPage({ searchParams }: Props) {
           const billingVal = r2(statSalVal + statAlVal)
           const total25 = m.fullPayout ? 0 : r2(d.salKpiBillInv + statSalVal + d.allowBillInv + statAlVal)
           const totalHRPayout = hrPayout(d)
-          const totalAdvBox = r2(Math.abs(d.advThisMonth) + d.advStatAmount + d.allowStatAmount - d.statFromSurplus)
+          const totalAdvBox = advanceAdded(d)
           // Net exceed reaching the payout (after offset + surplus-paid statutory).
           const netExceed = r2(d.vrKpi - d.advanceOffset - d.statFromSurplus)
 
-          const advAdj = billingDeductAdjustment(d.id, m.id, results)
-          const adjAccum = r2(d.accumulated + advAdj)
-          const accumBill = r2(
-            Math.max(0, billingAccum(d.id, m.id, results, data.dirInputs, data.settings) - contraOffset(d.id, m.id, results, data.contra)),
-          )
-          const accumSave = savingAccum(d.id, m.id, results, data.dirInputs)
+          const { advance: adjAccum, billing: accumBill, saving: accumSave } = standingAt(d, m.id, results, data.dirInputs, data.contra, data.settings)
           // Card sub-notes show THIS MONTH's events only, synced with the Flow
           // screen (user ruling 2026-07-31; were cumulative-to-date). The card
           // VALUES stay accumulated as-of.

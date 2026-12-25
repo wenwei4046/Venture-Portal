@@ -1,0 +1,1105 @@
+import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
+import type { MinutesField } from '@/lib/marketing/minutes'
+import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
+import type { SubProjectRow } from '@/lib/marketing/subsidiary'
+import type { MktTaskPage } from '@/lib/marketing/task'
+import type { TaskRow } from '@/lib/marketing/task-table'
+import type { FormField, StageWork } from '@/lib/marketing/tasks'
+import type { TrackTask } from '@/lib/marketing/tracking'
+import { officeDay, officeTime } from '@/lib/office-time'
+import { opensPage } from '@/lib/page-tabs'
+import { canDo } from '@/lib/permission-actions'
+import { can } from '@/lib/permissions'
+import type { User } from '@/types'
+import { ToolProblem, choice, flag, listTool, month, needText, optionalDay, optionalMonth, text, tool, type PortalTool, type ToolContext } from '../tool'
+import { finds, onPortal, r2, said, sum } from './shape'
+
+/** Marketing's pages as tools (2026-12-25): each runs its page's own reader (lib/marketing/server.ts) and the model the page draws from. */
+
+// ── Who ─────────────────────────────────────────────────────────────────────
+
+const reads = (user: User) => canDo(user, 'marketing', 'view')
+/** The manager's pages: Marketing · Manage. */
+const manages = (user: User) => canDo(user, 'marketing', 'manage')
+
+// ── What the answers share ──────────────────────────────────────────────────
+
+const server = () => import('@/lib/marketing/server')
+
+const PERSON = text('Somebody on Marketing\'s team, by name — or "me", for the person asking.')
+const SUBSIDIARY = text('A subsidiary or client, by its name or code: Carres, 2990, HOUZS Century …')
+
+const minute = (at: string | null | undefined) => (at ? officeTime(at).format('YYYY-MM-DD HH:mm') : null)
+const dayOf = (at: string | null | undefined) => (at ? officeDay(at).format('YYYY-MM-DD') : null)
+/** A long text's start: the rest is read on the page. */
+const cut = (words: string | null | undefined, max = 1500) => (words && words.length > max ? `${words.slice(0, max)}…` : words || null)
+/** The portal's own words without their signs: "🔗 PIC" is PIC. */
+const plain = (words: string) => words.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/gu, '').trim()
+const amount = (n: number | null | undefined) => (n === null || n === undefined ? null : r2(n))
+/** The portal writes a dash for nothing. */
+const some = (words: string | null | undefined) => (words && words !== '—' ? words : null)
+
+/** The one a name stands for: said whole, by some of its words, or inside what was asked ("Carres Sdn Bhd"). */
+function named<T>(asked: string, all: readonly T[], names: (x: T) => readonly string[], what: string): T {
+  const wanted = asked.trim().toLowerCase()
+  const by = (fits: (name: string) => boolean) => all.filter(x => names(x).some(n => n && fits(n.toLowerCase())))
+  const whole = by(n => n === wanted)
+  const partly = whole.length ? whole : all.filter(x => finds(asked, ...names(x)))
+  const found = partly.length ? partly : by(n => n.length > 3 && wanted.includes(n))
+  if (found.length === 1) return found[0]
+  const list = (found.length ? found : all).map(x => names(x)[0]).join(', ')
+  throw new ToolProblem(found.length ? `Which ${what} is ${asked}: ${list}?` : `There is no ${what} ${asked}. It is one of: ${list || 'none yet'}.`)
+}
+
+function personOf(board: MktBoard, asked: string): MktPerson {
+  if (!/^(me|mine|myself)$/i.test(asked)) return named(asked, board.team, p => [p.full, p.first], 'person on Marketing\'s team')
+  const me = board.team.find(p => p.id === board.me)
+  if (!me) throw new ToolProblem('This login is nobody on Marketing\'s team, so nothing there is its own. Name a person instead, or ask for everybody.')
+  return me
+}
+const subOf = (board: MktBoard, asked: string): MktSub => named(asked, board.subs, s => [s.name, s.code], 'subsidiary or client')
+/** For a list that knows its subsidiaries by name alone: the board knows their codes too. */
+const askedSub = async (asked: string | undefined) => (asked ? subOf(await (await server()).readBoard(), asked) : null)
+
+const nameIn = (team: readonly MktPerson[]) => (id: string) => {
+  const p = team.find(x => x.id === id)
+  return p ? p.full || p.first : 'somebody who left'
+}
+
+/** A table as somebody filled it in: a row's cells by their columns, the empty ones left out; a person picked in one, by name. */
+function tableOf(team: readonly MktPerson[], cols: readonly string[], rows: readonly (readonly string[])[], most = 100): Record<string, string | number>[] {
+  const nameOf = nameIn(team)
+  const filled = rows.filter(r => r.some(c => c?.trim()))
+  const row = (r: readonly string[]) => Object.fromEntries(r.flatMap((c, i): [string, string][] => (c?.trim() ? [[cols[i] || `Column ${i + 1}`, team.some(p => p.id === c) ? nameOf(c) : c]] : [])))
+  return [...filled.slice(0, most).map(row), ...(filled.length > most ? [{ rows_not_listed: filled.length - most }] : [])]
+}
+
+/** The newest lines of a trail. The daily reminder of a late stage is counted, not told: a late task has little else on it. */
+function trailOf(lines: readonly { at: string; action: string; text: string }[]) {
+  const kept = lines.filter(l => l.action !== 'overdue')
+  return {
+    trail: kept.slice(0, 20).map(l => `${minute(l.at)} ${l.text}`),
+    ...(kept.length > 20 ? { trail_lines_in_all: kept.length } : {}),
+    ...(lines.length > kept.length ? { late_reminders_sent: lines.length - kept.length } : {}),
+  }
+}
+
+// ── One project ─────────────────────────────────────────────────────────────
+
+/** A product project's own Track ID (MKT-CAR-2610-007), as its page tells it from a task's. */
+const PRODUCT_TRACK = /^MKT-[A-Z0-9]{2,6}-\d{4}-\d{3}$/
+
+/** A project said by its title: the search's, else one whose title holds the words in any order. */
+async function trackOf(ctx: ToolContext, asked: string): Promise<string> {
+  const { mktSearchFromRow } = await import('@/lib/marketing/shell')
+  const { data, error } = await ctx.db.rpc('mkt_search', { p_q: asked.slice(0, 60) })
+  if (error) throw new Error(error.message)
+  let hits: readonly { trackId: string; title: string }[] = mktSearchFromRow(data).projects
+  if (!hits.length) hits = (await (await server()).readBoard()).projects.filter(p => finds(asked, p.title))
+  const same = hits.filter(h => h.title.trim().toLowerCase() === asked.toLowerCase())
+  const found = same.length ? same : hits
+  if (found.length === 1) return found[0].trackId
+  throw new ToolProblem(found.length ? `Which project: ${found.slice(0, 20).map(h => `${h.trackId} ${h.title}`).join('; ')}? Give its Track ID.`
+    : `No project is called ${asked}. marketing_projects lists them with their Track IDs.`)
+}
+
+type Opened = { task: MktTaskPage; product: null } | { task: null; product: ProductProjectPage }
+/** A project as its page opens it: by its Track ID or its id — here by its title too. */
+async function openProject(ctx: ToolContext, asked: string): Promise<Opened> {
+  const { readProductProject, readTask } = await server()
+  const key = /^(MKT|TSK|RCR)-/i.test(asked) ? asked.toUpperCase() : /^[0-9a-f-]{36}$/i.test(asked) ? asked : await trackOf(ctx, asked)
+  const task = PRODUCT_TRACK.test(key) ? null : await readTask(key)
+  if (task && task.project.kind !== 'product') return { task, product: null }
+  const product = await readProductProject(task?.project.id ?? key)
+  if (!product) throw new ToolProblem(`There is no project ${asked}. marketing_projects lists them with their Track IDs.`)
+  return { task: null, product }
+}
+
+/** A meeting minutes, field by field, as it was written. */
+async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: string) {
+  const [{ tableAnswer }, { attendeesOf, isPeriod, minutesMissing, unsignedOf }] = await Promise.all([import('@/lib/marketing/minutes'), import('@/lib/marketing/project')])
+  const nameOf = nameIn(team)
+  const { fields } = doc.template
+  const answerOf = (f: MinutesField) => {
+    const v = doc.vals[f.name]
+    if (f.type === 'Table') {
+      const { cols, rows } = tableAnswer(f, v)
+      return tableOf(team, cols, rows)
+    }
+    if (Array.isArray(v)) return v.map(nameOf).join(', ')
+    if (isPeriod(v)) return [v.from, v.to].filter(Boolean).join(' to ')
+    return typeof v === 'object' ? tableOf(team, v.cols ?? [], v.rows) : cut(v, 4000)
+  }
+  // Who attended and signed stands apart; the project is the one it is on.
+  const written = fields.filter(f => !['Title', 'Signature', 'Project link'].includes(f.type) && !(f.type === 'People' && f.lock)).flatMap(f => {
+    const answer = answerOf(f)
+    return answer?.length ? [{ field: f.name, answer }] : []
+  })
+  return said({
+    title: doc.title, status, template: `${doc.template.name} v${doc.template.version}`,
+    attended: attendeesOf(fields, doc.vals).map(nameOf), signed_by: Object.keys(doc.signed).map(nameOf), waiting_to_sign: unsignedOf(doc).map(nameOf),
+    written, meeting_notes: cut(doc.notes, 4000), still_empty: doc.status === 'completed' ? [] : minutesMissing(fields, doc.vals),
+    completed: minute(doc.completedAt), completed_by: doc.completedBy,
+  })
+}
+const MINUTES_STATE: Record<MinutesDoc['status'], string> = { draft: 'Draft', sent: 'Sent to the PIC', completed: 'Completed' }
+
+/** A look, no action: what the page would let the viewer press is not the answer's business. */
+const LOOKS = { edit: false, approve: false, manage: false }
+
+async function taskAnswer(page: MktTaskPage) {
+  const [{ readTaskContents, readTaskFiles }, { eventText, extraColsOf, seriesView, subtaskView, taskView }, { tableRows }, { answerWords }, { lateDays }, { linkHost }, { picNames }, { minutesState }] = await Promise.all([
+    server(), import('@/lib/marketing/task'), import('@/lib/marketing/tasks'), import('@/lib/marketing/options'), import('@/lib/marketing/flow'),
+    import('@/lib/marketing/library'), import('@/lib/marketing/clients'), import('@/lib/marketing/task-minutes'),
+  ])
+  const { project: p, team } = page
+  const now = new Date()
+  const nameOf = nameIn(team)
+  // Where a link leads, never the address: some open a file to whoever holds them.
+  const linkWords = (l: { url: string; label: string }) => (l.label ? `${l.label} (${linkHost(l.url)})` : linkHost(l.url))
+  const pattern = p.kind === 'recurring' && !p.series
+  const [files, contents] = await Promise.all([pattern ? [] : readTaskFiles(p.id), readTaskContents(p.id)])
+  const view = taskView(page, LOOKS)
+  const meta = (k: string) => some(plain(view.meta.find(m => m.k === k)?.v ?? ''))
+
+  const answerOf = (f: FormField, work: StageWork) => {
+    const v = work.vals[f.label]
+    if (f.type === 'Table') return tableOf(team, [...(f.cols ?? []), ...extraColsOf(p, f)].map(c => c.name), tableRows(v))
+    if (f.type === 'File') return [...work.files.filter(x => x.field === f.label).map(x => x.name), ...(typeof v === 'string' && v.trim() ? [linkWords({ url: v, label: '' })] : [])].join(', ')
+    return typeof v === 'boolean' ? (v ? 'Yes' : '') : cut(answerWords(v))
+  }
+  const answersOf = (form: readonly FormField[], work: StageWork) => form.filter(f => f.type !== 'Note').flatMap(f => {
+    const answer = answerOf(f, work)
+    return answer?.length ? [{ field: f.label, answer }] : []
+  })
+  const stages = page.stages.map((s, i) => {
+    const rail = view.rail[i]
+    const work = view.work.find(w => w.idx === s.idx)
+    const state = rail.state === 'done' ? 'Done' : rail.state === 'next' ? 'Not started' : s.status === 'review' ? 'Waiting for approval' : s.status === 'changes' ? 'Changes requested' : 'In progress'
+    return said({
+      stage: s.idx + 1, name: s.name, state, doing_it: s.owner ? nameOf(s.owner) : plain(rail.who), approval: s.levels.length ? plain(rail.appr) : 'None', starts: s.startsOn, due: s.dueOn, working_days: s.sla,
+      days_late: rail.state === 'next' ? null : lateDays(s.dueOn, s.doneAt ? new Date(s.doneAt) : now) || null,
+      handed_in: minute(s.submittedAt), version: s.ver || null, finished: minute(s.doneAt),
+      changes_asked: s.changes && rail.state === 'current' ? said({ by: s.changes.by, reason: s.changes.reason, from_stage: s.changes.from }) : null,
+      ...(work ? {
+        answers: answersOf(work.form, work.work), notes: cut(work.work.notes),
+        files: work.work.files.filter(f => !f.field).map(f => f.name), links: work.work.links.map(linkWords),
+      } : {}),
+    })
+  })
+  const subtasks = page.stages.flatMap((s, i) => (subtaskView({ ...page, me: null, project: { ...p, cur: i } }, LOOKS)?.rows ?? []).map(t => said({
+    subtask: t.title, stage: s.name, doing_it: t.who, due: page.subtasks.find(x => x.id === t.id)?.dueOn, status: t.status === 'ready' ? 'Delivered, waiting for its review' : t.label,
+    why_returned: t.returned, delivered: t.delivery ? [...t.delivery.files.map(f => f.name), ...t.delivery.links.map(linkWords)] : [], delivery_note: cut(t.delivery?.note),
+  })))
+  const series = seriesView(page)
+  // The runs around today: a daily task has hundreds.
+  const runs = [...(page.series?.runs ?? [])].sort((a, b) => a.run - b.run)
+  const ahead = runs.findIndex(r => (r.startsOn ?? '') > page.today)
+  const near = runs.slice(Math.max(0, (ahead < 0 ? runs.length : ahead) - 10)).slice(0, 20)
+
+  return said({
+    track_id: p.trackId, title: p.title, kind: meta('Type'), subsidiary: page.sub?.name, status: plain(view.status), note: some(view.banner?.text), now_with: meta('Now with'), owner: p.owner ? nameOf(p.owner) : meta('Owner'),
+    pic: picNames(p.pic, p.pic2), part_of: p.parentProject ? `${p.parentProject.trackId} ${p.parentProject.title}` : null, opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
+    workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: p.dueOn, finished: dayOf(p.doneAt),
+    what_to_do: page.minutes ? null : cut(p.brief, 4000), stages, subtasks,
+    repeats: series ? said({
+      track_id: series.trackId, rule: series.rule, period: series.period, status: series.status, runs_in_all: runs.length,
+      runs: near.map(r => said({ run: r.run, track_id: r.trackId, opens: r.startsOn, due: r.dueOn, status: series.runs.find(x => x.id === r.id)?.status })),
+    }) : null,
+    library_files: files.map(f => `${f.name} (${f.folder})`), contents: contents.map(c => said({ id: c.code, title: c.title, stage: c.overall, day: c.day, post_link: c.postLink })),
+    posted: Object.entries(p.posted).map(([k, m]) => ({ post: k.slice(k.indexOf(':') + 1), by: m.name, at: minute(m.at), link: m.link })),
+    free_space: cut(p.free.filter(b => b.type !== 'divider' && b.text.trim()).map(b => (b.type === 'check' ? `${b.done ? '[done]' : '[to do]'} ${b.text}` : b.text)).join('\n'), 4000),
+    minutes: page.minutes ? await minutesOf(page.minutes, team, minutesState(page.minutes, nameOf, p.picMinutes).label) : null,
+    ...trailOf(page.events.filter(e => e.action !== 'free').map(e => ({ at: e.at, action: e.action, text: plain(eventText(e, page)) })).reverse()),
+  })
+}
+
+async function productAnswer(page: ProductProjectPage) {
+  const [{ bothWaiting, campaignLine, deliverableProgress, deliverableState, productEventText, productStatus, runsLine }, { projectBillWords }, { picNames }] = await Promise.all([
+    import('@/lib/marketing/project'), import('@/lib/marketing/billing'), import('@/lib/marketing/clients'),
+  ])
+  const p = page.project
+  const made = deliverableProgress(page.deliverables)
+  return said({
+    track_id: p.track, title: p.title, kind: 'Product project', subsidiary: page.sub?.name, status: productStatus(p.status).label, owner: p.ownerName, pic: picNames(p.pic, p.pic2),
+    product: p.product ? said({ name: p.product.name, version: p.product.version, sold: p.product.kind === 'recurring' ? 'Every month' : 'Once', includes: p.product.note }) : null,
+    opened: dayOf(p.createdAt), opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
+    sent_to_pic: minute(p.linkSentAt), waiting_for: bothWaiting(page),
+    pic_answer: p.picReply ? said({ answer: p.picReply.decision === 'approved' ? 'Approved' : 'Asked for changes', by: p.picReply.name, reason: p.picReply.reason, at: minute(p.picReply.at) }) : null,
+    started_before_approval: p.override ? said({ by: p.override.by, reason: p.override.reason, at: minute(p.override.at) }) : null,
+    campaign: p.campaign ? { from: p.campaign.from, until: p.campaign.until, now: campaignLine(p.campaign, page.today).text } : null,
+    monthly_work: p.runs ? runsLine(p.runs, p.status === 'paused') : null,
+    deliverables_done: made.all ? `${made.done} of ${made.all}` : null,
+    deliverables: page.deliverables.slice(0, 80).map(d => said({
+      track_id: d.trackId, title: d.title, status: deliverableState(d, page.team, page.today).label, starts: d.startsOn, due: d.stage?.dueOn ?? d.dueOn, finished: dayOf(d.doneAt),
+    })),
+    deliverables_not_listed: Math.max(0, page.deliverables.length - 80) || null,
+    // The database hands the amount to a manager alone.
+    billing: page.bill && p.product ? said({ amount: page.bill.amount, when: projectBillWords(p.product.kind, page.bill, p.status) }) : null,
+    minutes: await Promise.all(page.minutes.map(m => minutesOf(m, page.team, MINUTES_STATE[m.status]))),
+    ...trailOf(page.trail.map(e => ({ at: e.at, action: e.action, text: plain(productEventText(e, p.product)) }))),
+  })
+}
+
+/** The page's Formal log, newest first, a line a record. */
+async function formalLog(ctx: ToolContext, project: string) {
+  const { auditRows, projectLogFromRow } = await import('@/lib/marketing/audit')
+  const { data, error } = await ctx.db.rpc('mkt_project_log', { p_project: project })
+  if (error) throw new Error(error.message)
+  const log = projectLogFromRow(data)
+  const reminders = new Set(log?.rows.filter(e => e.action === 'overdue').map(e => e.id))
+  const rows = (log ? auditRows(log) : []).filter(r => !reminders.has(r.id)).reverse()
+  return { records: rows.length, newest: rows.slice(0, 200).map(r => [`#${r.no}`, minute(r.at), r.actor, r.action, r.stage, r.fromTo, r.reason, r.version].filter(some).join(' · ')) }
+}
+
+/** A project as the lists say it. */
+function projectRowsOf(board: MktBoard, lateDays: (due: string, now: Date) => number, picNames: (pic: string | null, pic2?: string | null) => string) {
+  const now = new Date()
+  const byId = new Map(board.projects.map(p => [p.id, p]))
+  return (r: SubProjectRow) => {
+    const p = byId.get(r.id)
+    const parent = r.parent ? byId.get(r.parent) : undefined
+    return said({
+      track_id: r.trackId, title: r.title, kind: r.kindLabel, subsidiary: r.sub?.name, status: r.label, stage: some(r.stage), now_with: some(r.who), owner: some(r.owner),
+      due: r.due, days_late: r.label.startsWith('Overdue') && r.due ? lateDays(r.due, now) || null : null, stages_done: r.total ? `${r.done} of ${r.total}` : null,
+      starts: p?.startsOn, project_due: p?.dueOn !== r.due ? p?.dueOn : null, finished: dayOf(p?.doneAt), pic: picNames(p?.pic ?? null),
+      campaign: p?.campaign ? `${p.campaign.from} to ${p.campaign.until}` : null, part_of: parent ? `${parent.trackId} ${parent.title}` : null,
+    })
+  }
+}
+
+// ── Tasks, the calendar, projects ───────────────────────────────────────────
+
+const TASK_STATES = {
+  late: (r: TaskRow) => r.late > 0,
+  waiting_for_approval: (r: TaskRow) => r.tone === 'waiting',
+  changes_requested: (r: TaskRow) => r.tone === 'red',
+  in_progress: (r: TaskRow) => r.tone === 'progress',
+  not_started: (r: TaskRow) => r.tone === 'draft',
+}
+/** All Task's own lists of one person. */
+const LIST_OF = { running: 'mine', given_out: 'assigned', waiting_on_others: 'pending' } as const
+
+const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'meet', ads_and_reports: 'ads' } as const
+
+const WORK: readonly PortalTool[] = [
+  listTool({
+    name: 'marketing_tasks',
+    title: 'All Task',
+    area: 'Marketing',
+    about: 'Marketing\'s tasks running now, the longest due first: the stage each is at, who is doing it, who it waits for, its due date and how many days late it is. For one person: what is on them, what they gave out, what they wait on. Finished tasks with show = done.',
+    also: 'my tasks to do todo task assigned pending overdue late deadline approval changes finished completed who is doing what between two dates',
+    pages: ['/marketing/tasks'],
+    may: reads,
+    input: {
+      show: choice('running: every task on now; with a person, what is on them (to do or to approve). given_out: what the person gave to others. waiting_on_others: what the person is on and somebody else has now. done: finished tasks, the latest first.',
+        ['running', 'given_out', 'waiting_on_others', 'done'], 'running'),
+      person: PERSON,
+      subsidiary: SUBSIDIARY,
+      status: choice('Only the tasks in this state.', ['any', 'late', 'waiting_for_approval', 'changes_requested', 'in_progress', 'not_started'], 'any'),
+      from: optionalDay('Due on this day or later (done: finished).'),
+      to: optionalDay('Due on this day or earlier (done: finished).'),
+      search: text('Words in the task, its stage, its Track ID or who does it.'),
+    },
+    async run(a, ctx) {
+      const [{ readBoard, readDoneTasks }, { findTasks, runningTasks, sortTasks, taskTable }] = await Promise.all([server(), import('@/lib/marketing/task-table')])
+      const done = a.show === 'done'
+      const [board, finished] = await Promise.all([readBoard(), done ? readDoneTasks(false) : []])
+      const asked = a.person ?? (a.show === 'given_out' || a.show === 'waiting_on_others' ? 'me' : undefined)
+      const person = asked ? personOf(board, asked) : null
+      const mine = !!person && person.id === board.me
+      const now = new Date()
+      let rows: TaskRow[]
+      if (a.show === 'done') rows = finished.filter(r => !person || (mine ? r.mine : r.status === 'Done' && r.assignee?.name === person.full))
+      else {
+        // Somebody else's list is said as anybody reads it: "Needs your approval" would be theirs, not the asker's.
+        rows = runningTasks(person && !mine ? { ...board, me: null } : board, now)
+        if (person) {
+          const theirs = new Set(taskTable({ ...board, me: person.id }, now)[LIST_OF[a.show]].map(r => r.key))
+          rows = rows.filter(r => theirs.has(r.key))
+        }
+      }
+      const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
+      const kept = findTasks(rows, a.search ?? '', sub?.name ?? '').filter(r => (!a.from || (r.due ?? '') >= a.from) && (!a.to || (!!r.due && r.due <= a.to)))
+      return {
+        today: board.today, ...said({ person: person?.full, subsidiary: sub?.name }),
+        ...(done ? {} : { counts: { running: kept.length, ...Object.fromEntries(Object.entries(TASK_STATES).map(([k, is]) => [k, kept.filter(is).length])) } }),
+        rows: sortTasks(a.status === 'any' || done ? kept : kept.filter(TASK_STATES[a.status]), 'due', done).map(r => said({
+          track_id: r.trackId, task: r.title, ...(r.key.startsWith('sub:') ? { subtask_of: r.detail } : { stage: done && r.detail === r.trackId ? null : r.detail }), subsidiary: some(r.project), status: r.status,
+          ...(done ? { opened_by: r.assignee?.name, finished: r.due } : { doing_it: r.assignee?.name ?? 'Nobody yet', due: r.due, days_late: r.late || null }),
+        })),
+        ...onPortal(ctx, '/marketing/tasks', { view: a.show === 'done' ? 'done' : mine ? LIST_OF[a.show] : 'project' }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_calendar',
+    title: 'Calendar',
+    area: 'Marketing',
+    about: 'What is on Marketing\'s calendar between two days, day by day: stage due dates, the runs a recurring task will open, posts, shoot days, meetings, ads going live or ending and Ads report days — each with whose it is and whether it is done or overdue.',
+    also: 'schedule deadlines due this week next week post day posting shoot meeting event holiday',
+    pages: ['/marketing/calendar'],
+    may: reads,
+    input: {
+      from: optionalDay('First day. The first of this month when left out.'),
+      to: optionalDay('Last day, at most 400 days on. The end of that month when left out.'),
+      kind: choice('Only this kind of date.', ['all', 'stages', 'posts', 'shoots_and_meetings', 'ads_and_reports'], 'all'),
+      person: PERSON,
+      subsidiary: SUBSIDIARY,
+      open_only: flag('Leave out what is done.'),
+      search: text('Words in the task, its stage or its Track ID.'),
+    },
+    async run(a, ctx) {
+      const [{ readBoard }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween }] = await Promise.all([server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board')])
+      const from = a.from ?? `${(a.to ?? ctx.today).slice(0, 7)}-01`
+      const to = a.to ?? addDays(addMonths(from, 1), -1)
+      if (from > to) throw new ToolProblem('from is after to.')
+      if (daysBetween(from, to) > 400) throw new ToolProblem('The calendar answers 400 days at a time. Ask for a shorter period.')
+      const board = await readBoard({ from, to })
+      const person = a.person ? personOf(board, a.person) : null
+      const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
+      const layers = a.kind === 'all' ? ALL_LAYERS : { post: false, due: false, meet: false, ads: false, [CALENDAR_KINDS[a.kind]]: true }
+      const dates = calendarEvents(board).filter(e => e.day >= from && e.day <= to && passes(e, { layers, subs: sub ? [sub.id] : [], who: person?.id ?? null })
+        && finds(a.search, e.title, e.line2, e.trackId, e.who, e.sub?.name))
+      const holidays = board.holidays.filter(h => h.day >= from && h.day <= to)
+      const nameOf = nameIn(board.team)
+      return {
+        from, to, ...said({ person: person?.full, subsidiary: sub?.name }),
+        counts: { dates: dates.length, done: dates.filter(e => e.tone === 'done').length, overdue: dates.filter(e => e.tone === 'red').length },
+        ...(holidays.length ? { public_holidays: holidays } : {}),
+        rows: dates.filter(e => !a.open_only || e.tone !== 'done').map(e => said({
+          day: e.day, task: e.title, what: e.line2, kind: e.kindLabel, subsidiary: e.sub?.name, who: e.people.map(nameOf).join(', '), status: e.label.replace(` · ${e.who}`, ''), track_id: e.trackId, post_link: e.postLink,
+        })),
+        ...onPortal(ctx, '/marketing/calendar', { d: from, view: 'list', who: person?.id }),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_month',
+    title: 'Calendar · Dashboard & Workload',
+    area: 'Marketing',
+    about: 'Marketing\'s month at a glance: how many of this month\'s posts are out, what needs attention and why, and the workload — the working days a month\'s stages take, week by week, by person and by kind of work, against the days those people have.',
+    also: 'workload capacity overloaded busy busiest who is overloaded posts progress needs attention at risk',
+    pages: ['/marketing/calendar'],
+    may: reads,
+    input: { month: month('The month whose workload is asked, YYYY-MM. This month when left out.') },
+    async run(a, ctx) {
+      const [{ readBoard }, { calendarEvents, readWindow }, { projectOf, taskPaths }, { DASH_STATES, DASH_WORDS, dashOf }, { stageDays, WEEK_DAYS, weekRange, workloadOf, workOf }] = await Promise.all([
+        server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/calendar-cards'), import('@/lib/marketing/dash'), import('@/lib/marketing/plan-weeks'),
+      ])
+      const first = `${a.month}-01`
+      const board = await readBoard(readWindow(first))
+      const events = calendarEvents(board)
+      const dash = a.month === ctx.month ? dashOf(events, taskPaths(board, new Set(events.map(projectOf))), board.today) : null
+      const load = workloadOf(first, workOf(events, stageDays(board)), nameIn(board.team))
+      const byWeek = (cells: readonly { days: number }[]) => Object.fromEntries(cells.flatMap((c, i) => (c.days ? [[weekRange(load.weeks[i]), c.days]] : [])))
+      return {
+        ...(dash ? {
+          posts_this_month: Object.fromEntries(DASH_STATES.map(s => [DASH_WORDS[s].toLowerCase().replace(/ /g, '_'), dash.posts.filter(p => p.state === s).length])),
+          posts_by_subsidiary: dash.rows.map(r => ({ subsidiary: r.sub?.name ?? 'None', posts: r.posts.map(p => said({ track_id: p.track, title: p.title, state: DASH_WORDS[p.state], day: p.day, late: p.late || null })) })),
+          needs_attention: dash.alerts.map(x => said({ track_id: x.track, title: x.title, subsidiary: x.sub?.name, late: x.late || null, why: x.words })),
+        } : {}),
+        workload: {
+          month: a.month, working_days_of_work: load.total, working_days_they_have: load.people ? load.room : 0, people_with_work: load.people, days_a_person_has_a_week: WEEK_DAYS,
+          by_week: load.weeks.map((w, i) => ({ week: weekRange(w), days: load.byWeek[i].days, stages: load.byWeek[i].tasks })),
+          by_person: load.persons.map(p => said({
+            person: p.name, days: p.total.days, stages: p.total.tasks, days_by_week: byWeek(p.cells),
+            over_their_days_in: p.key ? p.cells.flatMap((c, i) => (c.days > WEEK_DAYS ? [weekRange(load.weeks[i])] : [])) : [],
+          })),
+          by_kind_of_work: load.kinds.filter(k => k.total.days).map(k => ({ kind: k.name, days: k.total.days, stages: k.total.tasks, share_percent: k.share })),
+        },
+        ...onPortal(ctx, '/marketing/calendar', { d: first, view: 'workload' }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_projects',
+    title: 'Projects',
+    area: 'Marketing',
+    about: 'Marketing\'s projects, quick tasks, recurring runs and deliverables: status, the stage each is at and with whom, its owner, PIC, dates and how many of its stages are done. Open ones by default; by subsidiary, person or words.',
+    also: 'project list status pic progress open done paused campaign deliverable quick task recurring job',
+    pages: ['/marketing/projects'],
+    may: reads,
+    input: {
+      show: choice('open, done (the last 60 days) or all.', ['open', 'done', 'all'], 'open'),
+      subsidiary: SUBSIDIARY,
+      person: text('Somebody on Marketing\'s team, by name or "me": the projects they own, or whose stage now is theirs.'),
+      late: flag('Only the ones past their due date.'),
+      search: text('Words in the title or the Track ID.'),
+    },
+    async run(a, ctx) {
+      const [{ readBoard }, { subProjects }, { indexBoard }, { picNames }, { lateDays }] = await Promise.all([
+        server(), import('@/lib/marketing/subsidiary'), import('@/lib/marketing/board'), import('@/lib/marketing/clients'), import('@/lib/marketing/flow'),
+      ])
+      const board = await readBoard()
+      const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
+      const person = a.person ? personOf(board, a.person) : null
+      const ix = indexBoard(board)
+      const theirs = person && new Set(board.projects.filter(p => p.owner === person.id || ix.stagesOf(p.id).some(s => s.idx === p.cur && s.owner === person.id)).map(p => p.id))
+      const all = (sub ? [sub] : board.subs).flatMap(s => subProjects(board, s.id)).filter(r => (!theirs || theirs.has(r.id)) && finds(a.search, r.trackId, r.title))
+        .sort((x, y) => Number(y.open) - Number(x.open) || y.updatedAt.localeCompare(x.updatedAt))
+      const late = (r: SubProjectRow) => r.label.startsWith('Overdue')
+      return {
+        ...said({ subsidiary: sub?.name, person: person?.full }),
+        counts: { open: all.filter(r => r.open).length, late: all.filter(late).length, done_or_cancelled: all.filter(r => !r.open).length },
+        ...(a.show === 'open' ? {} : { note: 'Finished ones are here for 60 days; marketing_tasks with show = done has every finished task.' }),
+        rows: all.filter(r => (a.show === 'all' || r.open === (a.show === 'open')) && (!a.late || late(r))).map(projectRowsOf(board, lateDays, picNames)),
+        ...onPortal(ctx, '/marketing/projects', { sub: sub?.code, q: a.search }),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_project',
+    title: 'Project',
+    area: 'Marketing',
+    about: 'One project, task, recurring task or deliverable, whole: every stage with who does it, who approves it, its dates and what was filled in, the subtasks, files by name, its meeting minutes, the PIC\'s answer, a product project\'s deliverables, and what happened on it.',
+    also: 'task detail stage stages progress who approved history audit trail formal log minutes requirements brief files deliverables track id',
+    pages: ['/marketing/projects/[id]'],
+    may: reads,
+    input: {
+      project: needText('Its Track ID (TSK-CAR-2612-001), or its title.'),
+      whole_log: flag('Its formal log too: up to 200 records, the newest first.'),
+    },
+    async run(a, ctx) {
+      const { task, product } = await openProject(ctx, a.project)
+      const { auditExportHref, NO_AUDIT_FILTER } = await import('@/lib/marketing/audit')
+      const [id, track] = task ? [task.project.id, task.project.trackId] : [product.project.id, product.project.track]
+      const [answer, log] = await Promise.all([task ? taskAnswer(task) : productAnswer(product), a.whole_log ? formalLog(ctx, id) : null])
+      return {
+        ...answer, ...(log ? { formal_log: log } : {}),
+        ...onPortal(ctx, `/marketing/projects/${encodeURIComponent(track)}`),
+        formal_log_files: { pdf: ctx.link(auditExportHref(id, 'pdf', NO_AUDIT_FILTER)), csv: ctx.link(auditExportHref(id, 'csv', NO_AUDIT_FILTER)) },
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_subsidiary',
+    title: 'Subsidiaries',
+    area: 'Marketing',
+    about: 'A subsidiary or client as Marketing works for it: its open projects, what is overdue, campaigns and where they overlap, posts and shoots this month, key dates, what comes next and what happened lately. Without a name: every one of them with how much is open and late.',
+    also: 'client company clients list key dates campaign campaigns overlap activity feed pic contact brand',
+    pages: ['/marketing/subsidiaries/[code]'],
+    may: reads,
+    input: { subsidiary: text('Its name or code: Carres, 2990, HOUZS Century … All of them, a line each, when left out.') },
+    async run(a, ctx) {
+      const [{ readBoard, readClientBill, readSubFeed, readSubKeyDates }, { calendarEvents, readWindow }, { addDays }, { picNames }, { lateDays }] = await Promise.all([
+        server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board'), import('@/lib/marketing/clients'), import('@/lib/marketing/flow'),
+      ])
+      const board = await readBoard(readWindow(ctx.today))
+      const kindOf = (s: MktSub) => (s.client ? 'Marketing\'s own client' : 'Group company')
+      if (!a.subsidiary) {
+        const [{ driveLevel }, { projectRows }] = await Promise.all([import('@/lib/marketing/drive'), import('@/lib/marketing/projects')])
+        const level = driveLevel(projectRows(board), board.subs, { sub: null, project: null }, 'open', '')
+        return {
+          subsidiaries: level.subFolders.map(f => said({ subsidiary: f.sub.name, code: f.sub.code, kind: kindOf(f.sub), open: f.items, late_or_sent_back: f.late, pic: picNames(f.sub.pic, f.sub.pic2) })),
+          ...onPortal(ctx, '/marketing/projects'),
+        }
+      }
+      const sub = subOf(board, a.subsidiary)
+      const manager = manages(ctx.user)
+      const [{ campaignOverlaps, feedLine, overlapNote, subCampaigns, subProjects, subStats }, { keyDateRows }, { libSchedule }, { billPartyLines }, feed, keys, bill] = await Promise.all([
+        import('@/lib/marketing/subsidiary'), import('@/lib/marketing/key-dates'), import('@/lib/marketing/library'), import('@/lib/marketing/billing'),
+        readSubFeed(sub.id, 50), readSubKeyDates(sub.id), manager && sub.client ? readClientBill(sub.id) : null,
+      ])
+      const events = calendarEvents(board).filter(e => e.sub?.id === sub.id)
+      const projects = subProjects(board, sub.id)
+      const open = projects.filter(r => r.open)
+      const campaigns = subCampaigns(board, sub.id)
+      const holidays = board.holidays.filter(h => h.day >= board.today && h.day <= addDays(board.today, 60))
+      const pics = [{ name: sub.pic, whatsapp: sub.whatsapp }, { name: sub.pic2, whatsapp: sub.whatsapp2 }].filter(x => x.name)
+      return {
+        subsidiary: sub.name, code: sub.code, kind: kindOf(sub),
+        // The number is on Edit, the manager's.
+        ...(pics.length ? { pic: pics.map(x => (manager ? said(x) : { name: x.name })) } : {}),
+        now: subStats(board, sub.id, events).map(s => said({ what: s.key === 'overdue' ? 'Stages overdue' : s.key === 'posts' || s.key === 'shoots' ? `${s.label} this month` : s.label, count: s.value, note: s.sub })),
+        ...said({
+          open_projects: open.slice(0, 40).map(projectRowsOf(board, lateDays, picNames)).map(r => said({ ...r, subsidiary: null })), more_open: open.length > 40 ? open.length - 40 : null, done_in_60_days: projects.length - open.length,
+          campaigns: campaigns.map(c => ({ track_id: c.trackId, campaign: c.short, from: c.from, until: c.until, running: c.live })), campaign_overlaps: campaigns.length > 1 ? overlapNote(campaignOverlaps(campaigns)) : null,
+          key_dates: keyDateRows(keys, board.today).map(k => said({ day: k.next ?? k.key.day, name: k.key.name, every_year: k.key.yearly || null, passed: k.next ? null : true })), public_holidays_ahead: holidays,
+          coming_up: libSchedule(events, sub.id, board.today, 12).map(s => said({ day: s.day, what: s.title, track_id: s.trackId })),
+          recent_activity: feed.filter(e => e.action !== 'overdue').slice(0, 15).map(e => `${minute(e.at)} ${e.project.track}: ${plain(feedLine(e).text)}`),
+          billing_details: billPartyLines(bill),
+        }),
+        ...onPortal(ctx, `/marketing/subsidiaries/${encodeURIComponent(sub.code)}`),
+      }
+    },
+  }),
+]
+
+// ── The team ────────────────────────────────────────────────────────────────
+
+const STATE_WORDS: Record<TrackTask['tone'], string> = { red: 'Overdue', waiting: 'Waiting for an approval', risk: 'At risk', ok: 'On track' }
+const TRACK_STATES = { all: 'All', needs_you: 'attention', overdue: 'red', at_risk: 'risk', on_track: 'ok' } as const
+const trackRow = (nameOf: (id: string) => string) => (t: TrackTask) => said({
+  track_id: t.trackId, task: t.title, subsidiary: t.sub?.name, stage: `Stage ${t.cur + 1}/${t.stages.length} · ${t.stageName}`, doing_it: t.owner ? nameOf(t.owner) : null, state: STATE_WORDS[t.tone], why: t.why, due: t.due, days_on_stage: t.days,
+})
+
+const TEAM: readonly PortalTool[] = [
+  tool({
+    name: 'marketing_team',
+    title: 'Team Workload',
+    area: 'Marketing',
+    about: 'Who in Marketing is on what now and how full each person is: tasks against the number they can take at once, free, has room, full or over capacity — and each task with its stage, due date and how long it has been there.',
+    also: 'staff people members capacity load overloaded busy free who has room junior senior workload',
+    pages: ['/marketing/team'],
+    may: reads,
+    input: { person: PERSON },
+    async run(a, ctx) {
+      const [{ readBoard }, { NO_FILTER, peopleCards, trackTasks }] = await Promise.all([server(), import('@/lib/marketing/tracking')])
+      const board = await readBoard()
+      const one = a.person ? personOf(board, a.person) : null
+      const tasks = trackTasks(board, new Date())
+      const people = peopleCards(board, tasks, tasks, NO_FILTER).filter(p => !one || p.id === one.id)
+      const listed = !!one || tasks.length <= 60
+      const nameOf = nameIn(board.team)
+      return {
+        people: people.map(p => said({
+          person: nameOf(p.id), role: p.role, tasks_now: p.load.length, can_take: p.capacity, load: p.loadTone === 'some' ? 'Has room' : p.loadLabel, overdue: p.red || null,
+          tasks: listed ? p.load.map(trackRow(nameOf)).map(t => said({ ...t, doing_it: null })) : [],
+        })),
+        ...(listed ? {} : { note: 'Name a person for their tasks.' }),
+        ...onPortal(ctx, '/marketing/team'),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_tracking',
+    title: 'Tracking Dashboard',
+    area: 'Marketing',
+    about: 'The manager\'s dashboard over all of Marketing\'s running work: how many tasks are overdue, waiting for an approval, at risk or on track and why; each person\'s load, how much they finish on time and their days a stage; each workflow\'s slowest stage.',
+    also: 'manager overview on time rate performance of staff bottleneck slowest stage overdue at risk needs you kpi',
+    pages: ['/marketing/tracking'],
+    may: manages,
+    input: {
+      state: choice('Only the tasks in this state. needs_you: overdue or waiting for an approval.', ['all', 'needs_you', 'overdue', 'at_risk', 'on_track'], 'all'),
+      person: PERSON,
+      subsidiary: SUBSIDIARY,
+      period: choice('The days the on-time and days-a-stage figures are counted over.', ['this_month', 'this_week'], 'this_month'),
+      from: optionalDay('…or their first day, with to.'),
+      to: optionalDay('…and their last day.'),
+    },
+    async run(a, ctx) {
+      const [{ readBoard }, { countPool, filterTasks, flowLanes, peopleCards, periodRange, trackCounts, trackTasks }] = await Promise.all([server(), import('@/lib/marketing/tracking')])
+      if (!!a.from !== !!a.to || (a.from && a.to && a.from > a.to)) throw new ToolProblem('Give both from and to, from first.')
+      const board = await readBoard()
+      const person = a.person ? personOf(board, a.person) : null
+      const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
+      const period = a.from && a.to ? { kind: 'custom' as const, from: a.from, to: a.to } : { kind: a.period === 'this_week' ? 'week' as const : 'month' as const }
+      const f = { period, sub: sub?.id ?? 'All', flow: 'All', person: person?.id ?? 'All', status: TRACK_STATES[a.state] }
+      const tasks = trackTasks(board, new Date())
+      const [pool, shown] = [countPool(tasks, f), filterTasks(tasks, f)]
+      const n = trackCounts(pool)
+      const nameOf = nameIn(board.team)
+      return {
+        ...said({ person: person?.full, subsidiary: sub?.name }),
+        counts: { ongoing: n.All, needs_you: n.attention, overdue: n.red, at_risk: n.risk, on_track: n.ok },
+        figures_over: periodRange(period, board.today),
+        by_person: peopleCards(board, pool, shown, f).map(p => said({
+          person: nameOf(p.id), tasks_now: p.load.length, can_take: p.capacity, load: p.loadLabel, overdue: p.red, waiting_or_at_risk: p.waiting, finished_on_time_percent: p.onTime, days_a_stage: p.avgDays,
+        })),
+        by_workflow: flowLanes(shown).map(l => said({
+          workflow: l.name, tasks: l.count, overdue: l.red, way_through_percent: l.pct, slowest_stage: l.columns.filter(c => c.slow).map(c => `${c.name} (${c.avg} days)`)[0],
+        })),
+        rows: shown.map(trackRow(nameOf)),
+        ...onPortal(ctx, '/marketing/tracking'),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_handover',
+    title: 'Replace Person',
+    area: 'Marketing',
+    about: 'Everywhere a person stands in Marketing\'s work, for when they leave or hand over: workflow templates, recurring tasks, stages to come, what is in their hands, approvals and projects they own. Without a name: who stands in how many places. It only tells; replacing them is done on the page.',
+    also: 'resign resigned leave take over transfer reassign replacement what does somebody hold',
+    pages: ['/marketing/replace'],
+    may: manages,
+    input: { person: text('By name, somebody who left included.') },
+    async run(a, ctx) {
+      const [{ readBoard, readReplaceCounts, readReplacePlaces }, { placeWords, REPLACE_GROUPS, replaceWho }] = await Promise.all([server(), import('@/lib/marketing/replace')])
+      const [board, counts] = await Promise.all([readBoard(), readReplaceCounts()])
+      const who = replaceWho(board.team, counts)
+      if (!a.person) {
+        return { people: who.filter(p => p.places).map(p => said({ person: p.full, title: p.title, places: p.places })), standing_nowhere: who.filter(p => !p.places).map(p => p.full), ...onPortal(ctx, '/marketing/replace') }
+      }
+      const one = named(a.person, who, p => [p.full, p.first], 'person in Marketing')
+      const places = (await readReplacePlaces(one.id))?.places ?? []
+      const nameOf = nameIn(board.team)
+      return {
+        ...said({ person: one.full, title: one.title }), places: places.length,
+        stands_in: REPLACE_GROUPS.flatMap(g => {
+          const here = places.filter(p => p.grp === g.key)
+          const words = here.slice(0, 100).map(p => placeWords(p, nameOf))
+          return here.length ? [{ where: g.title(one.first), count: here.length, places: words.map(w => said({ what: plain(w.title), how: plain(w.detail), when: w.meta, late: w.red || null })) }] : []
+        }),
+        ...onPortal(ctx, '/marketing/replace', { p: one.id }),
+      }
+    },
+  }),
+  tool({
+    name: 'my_marketing_space',
+    title: 'My Space',
+    area: 'Marketing',
+    about: 'The first page of the person asking, theirs alone: what is their turn, what they gave out, what they wait on, the dates of this week, their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
+    also: 'my space my turn my work my notices notifications my notes drafts what should i do today',
+    pages: ['/marketing'],
+    may: user => can(user, 'marketing'),
+    async run(_a, ctx) {
+      const [{ readBoard, readNewDrafts, readNotices, readSpace, readTrophies }, { plateColumns, weekRows }] = await Promise.all([server(), import('@/lib/marketing/my-space')])
+      const [board, notices, space, trophies, drafts] = await Promise.all([
+        readBoard(), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
+      ])
+      const columns = plateColumns(board, board.me, new Date())
+      const cards = (key: 'turn' | 'delegated' | 'waiting') => (columns.find(c => c.key === key)?.cards ?? []).map(c => said({
+        track_id: c.trackId, title: c.title, subtask_of: c.parent, subsidiary: c.sub?.name, stage: c.stage, due: c.due, status: c.label, with: c.nowWith ?? c.assignee,
+      }))
+      const me = board.team.find(p => p.id === board.me)
+      return {
+        person: me?.full ?? ctx.user.name,
+        ...(me ? { my_turn: cards('turn'), given_out: cards('delegated'), waiting_on_others: cards('waiting'), this_week: weekRows(columns, board.today).map(w => said({ when: w.when, title: w.title, track_id: w.trackId, late: w.red || null })) }
+          : { note: 'This login is nobody on Marketing\'s team, so no task is its own.' }),
+        ...said({
+          unread_notices: notices.filter(n => !n.read).map(n => said({ at: minute(n.at), notice: n.title, more: n.body })), finished_this_quarter: trophies?.trophyCount, some_of_them: trophies?.trophies.map(t => `${t.track} ${t.title}`),
+          my_status: space.status, my_notes: space.notes, my_drafts: drafts.map(d => said({ title: d.title || 'Untitled', for: board.subs.find(s => s.id === d.sub)?.name, kept: minute(d.updatedAt) })),
+        }),
+        ...onPortal(ctx, '/marketing'),
+      }
+    },
+  }),
+]
+
+// ── What is written and kept ────────────────────────────────────────────────
+
+const UNITS = { rm: 'RM', rm2: 'RM', pct: '%', x: 'times', n: null }
+
+const KEPT: readonly PortalTool[] = [
+  listTool({
+    name: 'marketing_minutes',
+    title: 'Meeting Minutes',
+    area: 'Marketing',
+    about: 'The meeting minutes written in Marketing, the newest meeting first: day, title, project, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes).',
+    also: 'meeting minutes notes of meeting decisions action items attendees signed pic approved mom',
+    pages: ['/marketing/meeting-minutes'],
+    may: reads,
+    input: {
+      search: text('Words anywhere in the minutes, its title, its project, its Track ID or who was there.'),
+      subsidiary: SUBSIDIARY,
+      from: optionalDay('Meetings on this day or later.'),
+      to: optionalDay('Meetings on this day or earlier.'),
+    },
+    async run(a, ctx) {
+      const [{ readMinutesList }, { findMinutes, sortMinutes }] = await Promise.all([server(), import('@/lib/marketing/minutes-list')])
+      const [list, sub] = await Promise.all([readMinutesList(), askedSub(a.subsidiary)])
+      const rows = sortMinutes(findMinutes(list.rows, a.search ?? '', sub?.id ?? '').filter(r => (!a.from || r.day >= a.from) && (!a.to || r.day <= a.to)), 'day')
+      let whole = null
+      if (rows.length === 1) {
+        const { task, product } = await openProject(ctx, rows[0].href.split('/').pop() ?? rows[0].trackId)
+        const doc = task ? task.minutes : product.minutes.find(m => m.id === rows[0].id)
+        whole = doc ? await minutesOf(doc, task?.team ?? product?.team ?? [], rows[0].status) : null
+      }
+      return {
+        ...said({ subsidiary: sub?.name }), ...(whole ? { in_full: whole } : {}),
+        rows: rows.map(r => said({ day: r.day, title: r.title, status: r.status, subsidiary: some(r.project), task: r.task, track_id: r.trackId, attended: r.attendees })),
+        ...onPortal(ctx, '/marketing/meeting-minutes'),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_ideas',
+    title: 'Ideation Bank',
+    area: 'Marketing',
+    about: 'The ideas Marketing keeps for later, the newest first: the idea, its note and reference link, the subsidiary it is for, who wrote it and when.',
+    also: 'idea ideas inspiration brainstorm concept reference',
+    pages: ['/marketing/ideas'],
+    may: reads,
+    input: { search: text('Words in the idea, its note or who wrote it.'), subsidiary: SUBSIDIARY },
+    async run(a, ctx) {
+      const [{ readIdeas }, { findIdeas }] = await Promise.all([server(), import('@/lib/marketing/ideas')])
+      const [bank, sub] = await Promise.all([readIdeas(), askedSub(a.subsidiary)])
+      return {
+        ...said({ subsidiary: sub?.name }),
+        rows: findIdeas(bank.ideas, a.search ?? '', sub?.id ?? '').map(i => said({ idea: i.title, note: cut(i.note, 1000), link: i.link, subsidiary: bank.subs.find(s => s.id === i.sub)?.name, by: i.by, day: i.day })),
+        ...onPortal(ctx, '/marketing/ideas'),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_contents',
+    title: 'Content Tracker',
+    area: 'Marketing',
+    about: 'The contents Marketing follows after their tasks are done — image ads, video ads and social media posts: the stage each is at (preparing, shooting, ready, testing, winning, published …), its campaign, owner, launch or publish day and tasks. When one is left, its brief and script too.',
+    also: 'content image ads video ads social media creative winning scaling fatigue published script campaign reels',
+    pages: ['/marketing/content'],
+    may: reads,
+    input: {
+      kind: choice('Only this kind.', ['all', 'image_ads', 'video_ads', 'social_media'], 'all'),
+      month: optionalMonth('Launched, published or (without a day) added in this month, YYYY-MM.'),
+      subsidiary: SUBSIDIARY,
+      stage: text('The stage or status it is at: Pending Review, Ready to Launch, Winning, Published …'),
+      search: text('Words in its title, ID (SOC-0003), campaign or owner.'),
+    },
+    async run(a, ctx) {
+      const [{ readContents }, { CONTENT_KINDS, countContents, findContents, KINDS, NO_FILTER, overallOf }] = await Promise.all([server(), import('@/lib/marketing/contents')])
+      const [book, sub] = await Promise.all([readContents(), askedSub(a.subsidiary)])
+      const kinds = KINDS.filter(k => a.kind === 'all' || a.kind.startsWith(k))
+      const found = findContents(book.contents, { ...NO_FILTER, q: a.search ?? '', month: a.month ?? '', sub: sub?.id ?? '' }).filter(c => kinds.includes(c.kind))
+      const rows = found.filter(c => !a.stage || overallOf(c).toLowerCase() === a.stage.toLowerCase())
+      const one = rows.length === 1 ? rows[0] : null
+      return {
+        ...said({ subsidiary: sub?.name }),
+        counts: Object.fromEntries(kinds.map(k => {
+          const n = countContents(k, found.filter(c => c.kind === k))
+          return [CONTENT_KINDS[k].label, { total: n.total, in_production: n.production, ready: n.ready, ...(n.overall.length ? { by_stage: Object.fromEntries(n.overall) } : {}) }]
+        })),
+        ...(one ? { in_full: said({ id: one.code, title: one.title, brief: cut(one.brief, 6000), references: cut(one.refs, 3000), script: cut(one.script, 12000) }) } : {}),
+        rows: rows.map(c => said({
+          id: c.code, title: c.title, kind: CONTENT_KINDS[c.kind].label, stage: overallOf(c), subsidiary: book.subs.find(s => s.id === c.sub)?.name, campaign: c.campaign, owner: c.ownerName,
+          [CONTENT_KINDS[c.kind].dayLabel.toLowerCase().replace(/ /g, '_')]: c.day, went_out: minute(c.liveAt), post_link: c.postLink, added: c.made, tasks: c.tasks.map(t => [t.track, t.title, t.at].filter(Boolean).join(' · ')),
+        })),
+        ...onPortal(ctx, '/marketing/content'),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_library',
+    title: 'Library',
+    area: 'Marketing',
+    about: 'What Marketing\'s Library holds, by name: each subsidiary\'s folders, the files in them with size, who sent them and when, folders kept elsewhere, and the Dustbin. Names only: a file is opened on the page.',
+    also: 'files folders logo brand assets photos videos documents where is the file drive dustbin deleted storage',
+    pages: ['/marketing/library'],
+    may: reads,
+    input: {
+      show: choice('files, folders, or what is in the dustbin.', ['files', 'folders', 'dustbin'], 'files'),
+      subsidiary: SUBSIDIARY,
+      category: choice('Only this category.', ['all', 'Brand', 'Product', 'Photo', 'Video', 'Content', 'Minutes'], 'all'),
+      search: text('Words in the file\'s or folder\'s name.'),
+    },
+    async run(a, ctx) {
+      const [{ readLibrary }, { binRows, extOf, folderTiles, libIndex, linkHost, shareEnds, shareOf, sizeLabel }] = await Promise.all([server(), import('@/lib/marketing/library')])
+      const lib = await readLibrary()
+      const sub = a.subsidiary ? named(a.subsidiary, lib.subs, s => [s.name, s.code], 'subsidiary or client') : null
+      const ix = libIndex(lib)
+      // That a guest link is out, and until when — never the link: whoever holds it opens the file.
+      const guest = (kind: 'file' | 'folder', id: string) => {
+        const share = shareOf(lib, kind, id)
+        return share ? shareEnds(share.expires) : null
+      }
+      const files = lib.files.filter(f => (!sub || ix.subOf(f) === sub.id) && (a.category === 'all' || ix.catOf(f) === a.category))
+      const folders = (sub ? [sub] : lib.subs).flatMap(s => folderTiles(lib, s.id).map(t => ({ ...t, sub: s }))).filter(t => a.category === 'all' || t.type.cat === a.category)
+      const bin = binRows(lib, Date.now()).filter(t => !sub || t.sub === sub.id)
+      const where = (id: string) => ix.type(ix.folder(id)?.type ?? '')?.name
+      const rows = a.show === 'files' ? files.filter(f => finds(a.search, f.name, where(f.folder), ix.sub(ix.subOf(f))?.name)).map(f => said({
+        file: f.name, type: extOf(f.path), size: sizeLabel(f.size), folder: where(f.folder), category: ix.catOf(f), subsidiary: ix.sub(ix.subOf(f))?.name, sent_by: f.by, sent: dayOf(f.at), guest_link: guest('file', f.id),
+      })) : a.show === 'folders' ? folders.filter(t => finds(a.search, t.type.name, t.sub.name)).map(t => said({
+        folder: t.type.name, subsidiary: t.sub.name, category: t.type.cat, ...(t.type.link ? { kept_on: linkHost(t.folder.url) } : { files: t.n, updated: dayOf(t.folder.at) }), guest_link: guest('folder', t.folder.id),
+      })) : bin.filter(t => finds(a.search, t.name, t.from)).map(t => said({ what: t.kind, name: t.name, from: t.from, put_there_by: t.by, put_there: dayOf(t.at), deleted_for_good_in_days: t.left }))
+      return {
+        ...said({ subsidiary: sub?.name }), counts: { files: files.length, folders: folders.length, in_the_dustbin: bin.length }, kinds_of_folder: lib.types.map(t => t.name), rows,
+        ...onPortal(ctx, '/marketing/library', { co: sub?.code, bin: a.show === 'dustbin' ? '1' : undefined, cat: a.category === 'all' ? undefined : a.category }),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_ads',
+    title: 'Ads report',
+    area: 'Marketing',
+    about: 'The Ads reports Marketing sends a client\'s PIC. Without a project: every one with how often it reports, how many are out and which is due or overdue. With one: its targets and each report\'s figures against them (spend, leads, cost per lead, appointments, won, ROAS …).',
+    also: 'ads advertising report facebook meta campaign spend leads cost per lead cpl roas appointments target budget',
+    pages: ['/marketing/projects/[id]'],
+    may: reads,
+    input: { project: text('The project\'s Track ID or title. Every Ads report when left out.') },
+    async run(a, ctx) {
+      const [{ readAdsPage, readBoard }, { adsReportPdfUrl, adsRows, EVERY_WORDS, figureOf, reportCards, reportDays, reportRange }] = await Promise.all([server(), import('@/lib/marketing/ads')])
+      if (!a.project) {
+        const board = await readBoard()
+        return {
+          reports: board.ads.map(plan => {
+            const p = board.projects.find(x => x.id === plan.project)
+            const out = new Set(plan.published)
+            const days = reportDays(plan.every, plan.startsOn, plan.lastNo, board.today)
+            const late = days.filter(d => !out.has(d.no) && d.day < board.today)
+            const next = days.find(d => !out.has(d.no) && d.day >= board.today)
+            return said({
+              track_id: p?.trackId, title: p?.title, subsidiary: board.subs.find(s => s.id === p?.sub)?.name, reports: EVERY_WORDS[plan.every], first_day: plan.startsOn, sent: plan.published.length,
+              overdue: late.map(d => `#${d.no} (${reportRange(d)}), due ${d.day}`), next: next ? `#${next.no} (${reportRange(next)}), due ${next.day}` : null,
+            })
+          }),
+          ...onPortal(ctx, '/marketing/projects'),
+        }
+      }
+      const { task, product } = await openProject(ctx, a.project)
+      const [track, title] = task ? [task.project.trackId, task.project.title] : [product.project.track, product.project.title]
+      // A product project has one, or an Ads task — a recurring one's is its series', not its runs'.
+      const id = product ? product.project.id : task.project.qType === 'ads' && task.project.kind !== 'deliverable' ? task.project.series ?? task.project.id : null
+      const page = id ? await readAdsPage(id) : null
+      if (!id || !page?.setup) throw new ToolProblem(`No Ads report is set up on ${track} ${title}. Without a project this tool lists every one there is.`)
+      const { setup } = page
+      return {
+        track_id: track, title, ...said({ subsidiary: page.project?.sub }), reports: EVERY_WORDS[setup.every], first_day: setup.startsOn, ...(setup.lastNo ? { last_report: setup.lastNo } : {}), ads_followed: setup.ads.length,
+        targets: said({ budget: setup.targets.budget, cost_per_lead_at_most: setup.targets.cpl, roas_at_least: setup.targets.roas, appointment_rate_percent_at_least: setup.targets.apptRate }),
+        sent: page.reports.length,
+        // The newest fourteen of its reports: the one running, those due, those sent.
+        report: adsRows(setup, page.reports, page.today).slice(0, 14).map(({ report, ...period }) => said({
+          no: period.no, from: period.from, until: period.until, state: report ? 'Sent' : period.due ? 'Due, not sent yet' : 'Running',
+          ...(report ? {
+            figures: reportCards(report, setup.figures).map(c => said({ figure: c.label, value: amount(report.values[c.key]), unit: UNITS[figureOf(c.key).fmt], against: c.sub })),
+            note: cut(report.note), sent_by: report.by, sent: minute(report.updatedAt ?? report.at), pdf: ctx.link(adsReportPdfUrl(id, period.no)),
+          } : {}),
+        })),
+        ...onPortal(ctx, `/marketing/projects/${encodeURIComponent(track)}`),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_performance',
+    title: 'Performance',
+    area: 'Marketing',
+    about: 'How a month\'s Facebook and Instagram posts of the brands did, as Meta counts them: views, reach, likes, comments, shares, saves, and the task or content that made each. show = ads: every ad\'s spend, impressions, clicks and conversations by campaign (Marketing\'s managers only).',
+    also: 'inhub social media insights engagement reach views likes followers instagram facebook post performance ad spend campaign cost per message',
+    pages: ['/marketing/performance'],
+    may: reads,
+    input: {
+      month: month(),
+      show: choice('posts, or ads (the managers\').', ['posts', 'ads'], 'posts'),
+      channel: choice('Only the posts of this channel.', ['all', 'facebook', 'instagram'], 'all'),
+      search: text('Words in the post, the Page, the ad or its campaign.'),
+    },
+    async run(a, ctx) {
+      if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come.`)
+      const [{ campaignsOf, costPer, engagementOf, monthRange, sumOf, totalOf }, { mayActOn }] = await Promise.all([import('@/lib/marketing/performance'), import('@/lib/auth')])
+      const range = monthRange(a.month, ctx.today)
+      const cost = (spend: number, n: number) => amount(costPer(spend, n))
+      // What Meta would not say, in its own words: those figures are missing below, never nought.
+      const missing = (refused: string[]) => (refused.length ? { not_read_from_meta: refused } : {})
+      if (a.show === 'ads') {
+        if (!(await mayActOn('/marketing/performance', 'marketing', 'manage'))) throw new ToolProblem('What the ads cost is shown to Marketing\'s managers only. Ask for the posts.')
+        const { readAds } = await import('@/lib/marketing/performance-server')
+        const { ads, refused } = await readAds(range.from, range.to)
+        const kept = ads.filter(x => finds(a.search, x.name, x.campaign, x.accountName))
+        const figures = (t: { spend: number; impressions: number; clicks: number; messages: number }) => said({
+          spend: r2(t.spend), impressions: t.impressions, link_clicks: t.clicks, conversations: t.messages, cost_per_click: cost(t.spend, t.clicks), cost_per_conversation: cost(t.spend, t.messages),
+        })
+        const campaigns = campaignsOf(kept)
+        return {
+          month: range.month, from: range.from, to: range.to, ...missing(refused), totals: { ads: kept.length, ...figures(totalOf(kept)) },
+          by_campaign: campaigns.map(c => ({ campaign: c.name, account: c.accountName, ads: c.ads.length, ...figures(c.total) })),
+          rows: campaigns.flatMap(c => c.ads).map(x => ({ ad: x.name, campaign: x.campaign, account: x.accountName, reach: x.reach, ...figures(x) })),
+          ...onPortal(ctx, '/marketing/performance', { m: range.month, show: 'ads' }),
+        }
+      }
+      const { readMonthPosts } = await import('@/app/(portal)/marketing/performance/_lib/posts-read')
+      const { posts, refused } = await readMonthPosts(range)
+      const kept = posts.filter(x => (a.channel === 'all' || x.channel === a.channel) && finds(a.search, x.title, x.page, x.track, x.code))
+      const figures = (l: typeof kept) => said({
+        posts: l.length, views: sumOf(l, x => x.views), reach_added_up_by_post: sumOf(l, x => x.reach), likes: sumOf(l, x => x.likes), comments: sumOf(l, x => x.comments), shares: sumOf(l, x => x.shares), saves: sumOf(l, x => x.saves),
+        engagement: sumOf(l, engagementOf),
+      })
+      return {
+        month: range.month, from: range.from, to: range.to, ...missing(refused), totals: figures(kept),
+        by_page: [...new Set(kept.map(x => x.page))].map(page => ({ page: page || 'No subsidiary', ...figures(kept.filter(x => x.page === page)) })).sort((x, y) => (y.engagement ?? 0) - (x.engagement ?? 0)),
+        rows: kept.map(x => said({
+          day: x.day, post: x.title, page: x.page, channel: x.channel, kind: x.kind, views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, engagement: engagementOf(x),
+          track_id: x.track, content: x.code, link: x.url, no_figures_from_meta: x.read ? null : true,
+        })),
+        ...onPortal(ctx, '/marketing/performance', { m: range.month }),
+      }
+    },
+  }),
+]
+
+// ── The manager's money and templates ───────────────────────────────────────
+
+const MANAGER: readonly PortalTool[] = [
+  tool({
+    name: 'marketing_billing',
+    title: 'Billing',
+    area: 'Marketing',
+    about: 'What Marketing bills its subsidiaries and clients for a month: each project\'s line and amount by client, confirmed by the manager or still to confirm, and the invoice Finance put it on. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
+    also: 'marketing bill charge invoice what did we bill how much month subsidiary client fee confirmed',
+    pages: ['/marketing/billing'],
+    may: manages,
+    input: { month: month(), subsidiary: SUBSIDIARY },
+    async run(a, ctx) {
+      if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come: Marketing bills a month once it is here.`)
+      const [{ readBilling }, { billingTotals, billMissing, clientLines, invoiceWords, lineWhen }] = await Promise.all([server(), import('@/lib/marketing/billing')])
+      const [page, sub] = await Promise.all([readBilling(`${a.month}-01`), askedSub(a.subsidiary)])
+      if (!page) throw new ToolProblem(`Marketing's billing of ${a.month} could not be read.`)
+      const shown = sub ? { ...page, lines: page.lines.filter(l => l.sub === sub.id) } : page
+      const t = billingTotals(shown)
+      const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
+      return {
+        month: a.month, ...said({ subsidiary: sub?.name }), to_confirm: r2(t.due), lines_to_confirm: t.dueLines, confirmed: r2(t.confirmed), lines_confirmed: t.confirmedLines,
+        clients: clientLines(shown).map(g => said({
+          client: g.sub.name, to_confirm: r2(g.due), confirmed: r2(g.confirmed), billing_details_missing: billMissing(g.sub) || null,
+          lines: g.lines.map(l => said({
+            track_id: l.track, project: l.title, product: l.product, billed: lineWhen(l), amount: l.bill ? l.bill.amount : l.amount, state: l.bill ? 'Confirmed' : l.amount === null ? 'No amount set' : 'To confirm',
+            words: l.bill?.words, confirmed_by: l.bill?.by, confirmed: minute(l.bill?.at), invoice: l.bill?.invoice ? invoiceWords(l.bill.invoice) : null,
+          })),
+        })),
+        ...said({ other_months_to_confirm: page.open.map(o => ({ month: o.month.slice(0, 7), lines: o.due })) }),
+        ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
+          : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
+        ...onPortal(ctx, '/marketing/billing', { m: a.month }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_products',
+    title: 'Product Builder',
+    area: 'Marketing',
+    about: 'What Marketing sells and at what price: the packages (what each includes, price, cost, margin, version, how many projects run on it) and the Product List of single items (price, cost, margin, days).',
+    also: 'product price price list package packages cost margin rate card services what do we sell',
+    pages: ['/marketing/products'],
+    may: manages,
+    input: {
+      show: choice('Both, the packages, or the Product List\'s single items.', ['all', 'packages', 'items'], 'all'),
+      status: choice('Only the packages at this status.', ['any', 'active', 'draft', 'retired'], 'any'),
+      search: text('Words in the name, code, description or what it includes.'),
+    },
+    async run(a, ctx) {
+      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog')])
+      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'packages' ? null : readQuoteBook()])
+      const packages = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(i => i.name))))
+      const items = (a.status === 'any' ? quotes?.items ?? [] : []).filter(i => i.name.trim() && finds(a.search, i.name, i.cat, i.desc))
+      return {
+        counts: { packages: packages.length, items: items.length },
+        rows: [
+          ...packages.map(p => said({
+            package: p.name || 'Unnamed', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
+            includes: p.groups.map(g => ({ category: g.name, items: g.items.map(i => said({
+              item: i.name, quantity: i.qty, unit_price: i.price, workflow: book?.workflows.filter(w => w.id === i.workflow).map(w => `${w.action} · ${w.tname}`)[0],
+            })) })),
+            version: p.version || 'Never published', changes_not_published: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
+            meeting_minutes_template: book?.minutes.find(m => m.id === p.intake)?.name, revenue_account: p.account && book ? accountLabel(p.account, book.accounts) : null,
+          })),
+          ...items.map(i => said({
+            item: i.name, catalogue: i.cat, price: i.price, cost: i.cost, margin_percent: itemMargin(i.price, i.cost), working_days: i.days, description: cut(i.desc, 500), remarks: cut(i.remarks, 300), for_the_team_only: i.internal || null,
+            more: extrasOf(i, quotes?.columns ?? [], () => true).map(x => `${x.name}: ${x.text}`),
+          })),
+        ],
+        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? undefined : 'products' }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_quotations',
+    title: 'Quotations',
+    area: 'Marketing',
+    about: 'Marketing\'s quotations: number, client, date, valid until, status (draft, sent, accepted), total, cost and margin. When one is left it comes in full: each line, the versions sent, the tasks it became, and its PDF.',
+    also: 'quotation quote quotes proposal price offered sent accepted expired client total',
+    pages: ['/marketing/products'],
+    may: manages,
+    input: {
+      search: text('Its number (QT-2611-001), client or a product on it.'),
+      status: choice('Only this status.', ['any', 'draft', 'sent', 'accepted'], 'any'),
+      archived: choice('The archived ones: listed with the rest, left out, or alone.', ['with', 'without', 'only'], 'with'),
+    },
+    async run(a, ctx) {
+      const [{ readQuoteBook }, { addDays, coreOf, includedOf, lastSent, lineCalc, quoteStatusLabel, quoteTotals, termOf }] = await Promise.all([server(), import('@/lib/marketing/quotes')])
+      const book = await readQuoteBook()
+      const clientOf = (q: { other: boolean; client: string; sub: string | null }) => (q.other ? q.client.trim() : book.clients.find(c => c.id === q.sub)?.name ?? '')
+      const quotes = book.quotes.filter(q => (a.archived === 'with' || (a.archived === 'only') === !!q.archivedAt) && (a.status === 'any' || q.status === a.status) && finds(a.search, q.no, clientOf(q), ...q.lines.map(l => l.name)))
+        .map(q => ({ q, client: clientOf(q), t: quoteTotals(coreOf(q, clientOf(q))) }))
+      const people = new Map(book.people.map(p => [p.id, p.full || p.name]))
+      const one = quotes.length === 1 ? quotes[0] : null
+      const sent = one ? lastSent(one.q) : null
+      return {
+        counts: { quotations: quotes.length, total: sum(quotes, x => x.t.total), accepted: sum(quotes.filter(x => x.q.status === 'accepted'), x => x.t.total) },
+        ...(one ? { in_full: said({
+          lines: one.q.lines.map(l => ({ l, c: lineCalc(l) })).map(({ l, c }) => said({
+            line: l.name, includes: includedOf(l), term: termOf(l), list_price: r2(c.listTotal), quoted: r2(c.amount), cost: amount(c.cost), est_delivery: l.eta, remark: l.remark,
+          })),
+          note: cut(one.q.note), versions: one.q.history.map(h => said({ version: h.rev, what: h.kind === 'accepted' ? 'Accepted' : 'Sent', on: h.at, total: h.total })),
+          tasks: (one.q.tasks ?? []).map(t => said({ task: t.name, from: t.from, who: t.who ? people.get(t.who) : null, starts: t.start, due: t.due, track_id: t.track })),
+          pdf: ctx.link(`/marketing/products/pdf?q=${encodeURIComponent(one.q.id)}${sent && one.q.status !== 'draft' ? `&v=${sent.rev}` : ''}`),
+        }) } : {}),
+        rows: quotes.map(({ q, client, t }) => said({
+          number: q.no, client, contact: q.contact, date: q.date, valid_until: q.date ? addDays(q.date, q.valid) : null, status: quoteStatusLabel(q.status), accepted: q.acceptedOn, products: q.lines.map(l => l.name).join(', '),
+          total: r2(t.total), a_month: t.monthly ? r2(t.monthly) : null, discount_percent: t.disc || null, cost: t.hasCost ? r2(t.cost) : null, margin_percent: t.margin, version_sent: lastSent(q)?.rev, tasks_assigned: q.assignedOn, archived: dayOf(q.archivedAt),
+        })),
+        ...onPortal(ctx, '/marketing/products', one ? { q: one.q.id } : { tab: 'quotes' }),
+      }
+    },
+  }),
+  listTool({
+    name: 'marketing_builders',
+    title: 'Workflow & Minutes Builder',
+    area: 'Marketing',
+    about: 'The templates Marketing\'s work starts from: each workflow\'s stages with who does and who approves them and how many working days they take, its version and the tasks running on it; each meeting minutes template\'s fields and rules; and the shared option lists.',
+    also: 'workflow template templates sop process stages approval builder minutes template fields option list locations',
+    pages: ['/marketing/workflows', '/marketing/minutes'],
+    may: manages,
+    input: { kind: choice('Both, or one of them.', ['all', 'workflow', 'minutes'], 'all'), search: text('Words in the template\'s name, category, stages or fields.') },
+    async run(a, ctx) {
+      const [{ readBoard, readMinutesTemplates, readOptionLists, readWorkflows }, { apprSummary, asRun, groupNameOf, totalDays, wfWarnings, whoSummary }, { countChanges, RULES }, { overdueSummary }] = await Promise.all([
+        server(), import('@/lib/marketing/workflows'), import('@/lib/marketing/minutes'), import('@/lib/marketing/flow'),
+      ])
+      const [flows, forms, board, lists] = await Promise.all([a.kind === 'minutes' ? null : readWorkflows(), a.kind === 'workflow' ? null : readMinutesTemplates(), readBoard(), readOptionLists()])
+      const nameOf = nameIn(board.team)
+      const workflows = (flows?.templates ?? []).map(t => {
+        // The version running; the draft while there is none.
+        const now = t.published ?? { stages: t.draft, promise: t.promise }
+        const stages = asRun(now.stages, t.locked)
+        const draftOnly = !t.published || !t.changed
+        return { find: [t.category, t.tname, ...stages.map(s => s.name)], row: said({
+          workflow: `${t.category} · ${t.tname}`, version: t.version || 'Never published', running_now: t.live, working_days: totalDays(stages), promised_days: now.promise, locked: t.locked || null,
+          stages: stages.map((s, i) => said({
+            stage: i + 1, name: s.name, group: some(groupNameOf(flows?.groups ?? [], s.dept)), who: plain(whoSummary(s, i, t.locked, nameOf)), working_days: s.sla, approval: plain(apprSummary(s.appr, nameOf)), changes_go_back_to: s.back === null ? null : stages[s.back]?.name,
+            filled_in: draftOnly ? t.canvas.sections.flatMap(x => x.fields).filter(f => f.stage === s.sid && f.type !== 'Note').map(f => `${f.label} (${f.type})`) : [],
+          })),
+          when_late: plain(overdueSummary(t.overdue)), warnings: wfWarnings(now.stages, t.locked, now.promise).map(w => plain(w.text)), draft_not_published: t.version > 0 && t.changed ? `${t.draft.length} stages` : null,
+          published: dayOf(t.publishedAt), published_by: t.publishedBy,
+        }) }
+      })
+      const minutes = (forms?.templates ?? []).map(t => {
+        const now = t.published ?? { name: t.name, fields: t.fields, rules: t.rules }
+        return { find: [now.name, ...now.fields.map(f => f.name)], row: said({
+          minutes_template: now.name, version: t.version || 'Never published', open_minutes: t.open, used_by_products: t.usedBy, folder: forms?.folders.find(f => f.id === t.folder)?.name,
+          fields: now.fields.map(f => said({ field: f.name, type: f.type, required: f.req || null, pic_sees: f.pic || null, columns: f.cols?.map(c => c.name) ?? [], hint: f.help })), rules: RULES.filter(r => now.rules[r.key]).map(r => r.name),
+          changes_not_published: countChanges({ name: t.name, fields: t.fields, rules: t.rules }, t.published) || null, published: dayOf(t.publishedAt), published_by: t.publishedBy,
+        }) }
+      })
+      return {
+        counts: { workflows: workflows.length, minutes_templates: minutes.length }, option_lists: lists,
+        rows: [...workflows, ...minutes].filter(t => finds(a.search, ...t.find)).map(t => t.row),
+        ...onPortal(ctx, a.kind === 'minutes' ? '/marketing/minutes' : '/marketing/workflows'),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_pool',
+    title: 'Pool',
+    area: 'Marketing',
+    about: 'Marketing\'s own Cash Flow and Profit & Loss: where they open, and their Excel and PDF for the months asked. The figures themselves are read on the page, not here.',
+    also: 'marketing department pool cash flow profit and loss p&l pnl balance statement excel pdf',
+    pages: ['/marketing/pool'],
+    may: user => canDo(user, 'marketing_pool', 'view'),
+    input: {
+      statement: choice('Which of the two.', ['cash_flow', 'profit_and_loss'], 'cash_flow'),
+      from: optionalMonth('First month, YYYY-MM. The first of the financial year when left out.'),
+      to: month('Last month, YYYY-MM. This month when left out.'),
+    },
+    async run(a, ctx) {
+      const [{ statementHref, statementPeriod }, { MARKETING_POOL, marketingPoolExport }] = await Promise.all([import('@/lib/dept-statements'), import('@/lib/marketing/pool')])
+      if (a.from && a.from > a.to) throw new ToolProblem('from is after to.')
+      const { view, range, kept } = statementPeriod({ view: a.statement === 'profit_and_loss' ? 'pnl' : 'cash-flow', period: a.to, from: a.from }, ctx.month)
+      return {
+        statement: `Marketing · ${view === 'pnl' ? 'Profit & Loss' : 'Cash Flow'}`, from: range.from, to: range.to,
+        figures: 'Open the page or its files for the figures. The page reads the ledger with the portal\'s own key, because the ledger is closed to Marketing\'s accounts, and the AI connector reads only with the person\'s own.',
+        otherwise: 'Somebody whose AI has Finance\'s statements gets the same figures from profit_and_loss and cash_flow with department Marketing.',
+        open_in_portal: ctx.link(statementHref(MARKETING_POOL.path, view, kept)),
+        ...(canDo(ctx.user, 'marketing_pool', 'export') ? { download: { excel: ctx.link(marketingPoolExport(view, 'xlsx', range)), pdf: ctx.link(marketingPoolExport(view, 'pdf', range)) } } : {}),
+      }
+    },
+  }),
+]
+
+/** Marketing's invoices of a month Finance typed by hand, none of Marketing's lines on them: as Finance's Invoices lists them. */
+async function typedByFinance(ctx: ToolContext, asked: string, sub: { name: string; code: string } | null) {
+  const { marketingLinesFromRow } = await import('@/app/(portal)/statements/_lib/marketing-lines')
+  const { data, error } = await ctx.db.rpc('mkt_bill_import_preview', { p_month: `${asked}-01` })
+  if (error) throw new Error(error.message)
+  const typed = (marketingLinesFromRow(data)?.typed ?? []).filter(t => !sub || t.code === sub.code || finds(sub.name, t.party, t.words))
+  return { total: sum(typed, t => t.total), invoices: typed.map(t => said({ invoice: t.no, party: t.party, words: t.words, amount: t.total, status: t.status })) }
+}
+
+export const MARKETING: readonly PortalTool[] = [...WORK, ...TEAM, ...KEPT, ...MANAGER]

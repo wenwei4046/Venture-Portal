@@ -30,12 +30,7 @@ export const NO_MEDIA = {
   tDisp: "flex", tFloat: "none" as "none" | "right", tML: "0", tMB: "0", pShow: "block",
 };
 
-/** A message with no words, named in a chat list as the chat names it (it read "Attachment", or nothing). */
-export function mediaWord(m: Pick<CrmChatMessage, "media"> & { call?: CrmChatMessage["call"] }): string {
-  if (m.call) return "📞 Missed call";
-  const k = m.media?.kind;
-  return k === "image" ? "📷 Photo" : k === "video" ? "🎥 Video" : k === "audio" ? "🎤 Voice message" : k === "file" ? `📄 ${m.media?.name ?? "Document"}` : "Attachment";
-}
+export { mediaWord } from "./media-word";
 
 /**
  * A text message as WhatsApp lays it out (the owner, 2026-10-14: "時間放在訊息的右邊，就不會顯得大"): the words run inline

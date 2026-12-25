@@ -4,41 +4,15 @@
  * names them as `owner`), else whoever holds it now — with the amount, the day, the visit it was won at and its quotation
  * and bank slip (mig 20261119230000). Read from what the CRM already reads; nothing new is asked of the database.
  */
-import type { CrmData, CrmVisit } from "@/lib/member/crm-data";
 import type { DealsVM } from "../../shared/closed-deals";
 import { openViewer } from "../../shared/viewer";
+import { allClosedDeals, closedDeals, tookOf, type ClosedDeal } from "./deals-figures";
 
-export interface ClosedDeal {
-  customerId: string;
-  name: string;
-  amount: number | null;
-  /** When it was won: the journey's status event to won, else the Won visit's start. */
-  at: string;
-  visit: CrmVisit | null;
-  /** The customer's first contact (their chat's start) — how long the deal took (the owner, 2026-11-23). */
-  firstAt?: string;
-  /** Unit size and where the lead came from, for the desktop's table (2026-11-23). */
-  unit?: string; ad?: string;
-}
+export { allClosedDeals, closedDeals, tookOf };
+export type { ClosedDeal };
 
 export type DealPeriod = "today" | "week" | "month" | "3m" | "year" | "all" | "custom";
 export const DEAL_PERIODS: [DealPeriod, string][] = [["month", "This month"], ["3m", "3 months"], ["year", "This year"], ["all", "All"]];
-
-export function closedDeals(data: Pick<CrmData, "customers" | "visits" | "events">, ownerId: string): ClosedDeal[] {
-  const out: ClosedDeal[] = [];
-  for (const c of data.customers) {
-    if (c.status !== "won") continue;
-    const ev = data.events
-      .filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won")))
-      .sort((a, b) => b.at.localeCompare(a.at))[0];
-    if ((ev?.owner ?? c.assignedTo) !== ownerId) continue;
-    const visit = data.visits.filter(v => v.customerId === c.id && v.outcome === "won").sort((a, b) => b.start.localeCompare(a.start))[0] ?? null;
-    const at = ev?.at ?? visit?.start;
-    if (!at) continue;
-    out.push({ customerId: c.id, name: c.name, amount: c.wonAmount, at, visit, firstAt: c.createdAt, unit: c.details?.size || "", ad: c.ad || "" });
-  }
-  return out.sort((a, b) => b.at.localeCompare(a.at));
-}
 
 /** The deals inside a period ending now: this calendar month, the last three months with this one, this year, or all. */
 export function dealsIn<D extends { at: string }>(deals: D[], period: DealPeriod, now: Date, range?: { a: number; b: number } | null): D[] {
@@ -54,13 +28,6 @@ export function dealsIn<D extends { at: string }>(deals: D[], period: DealPeriod
     : period === "month" ? new Date(y, m, 1) : period === "3m" ? new Date(y, m - 2, 1) : new Date(y, 0, 1);
   return deals.filter(d => new Date(d.at).getTime() >= from.getTime());
 }
-/** How long a deal took, first contact to won: "Same day", "1 day", "18 days". */
-export function tookOf(firstAt: string | undefined, at: string): string {
-  if (!firstAt) return "";
-  const a = new Date(firstAt), b = new Date(at);
-  const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() - new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) / 86_400_000);
-  return days <= 0 ? "Same day" : days === 1 ? "1 day" : `${days} days`;
-}
 
 /** Month by month, newest first: "November 2026", its deals and their total. */
 export function dealsByMonth(deals: ClosedDeal[]): { key: string; label: string; deals: ClosedDeal[]; total: number }[] {
@@ -73,16 +40,6 @@ export function dealsByMonth(deals: ClosedDeal[]): { key: string; label: string;
     key, label: new Date(`${key}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }),
     deals: ds, total: ds.reduce((s, d) => s + (d.amount ?? 0), 0),
   }));
-}
-
-/** Every Won customer the CRM reads, each credited to its seller (the Team side's Closed deals, 2026-11-20). */
-export function allClosedDeals(data: Pick<CrmData, "customers" | "visits" | "events">): (ClosedDeal & { seller: string | null })[] {
-  const sellers = new Set<string | null>();
-  for (const c of data.customers) if (c.status === "won") {
-    const ev = data.events.filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won"))).sort((a, b) => b.at.localeCompare(a.at))[0];
-    sellers.add(ev?.owner ?? c.assignedTo);
-  }
-  return [...sellers].flatMap(s => (s ? closedDeals(data, s).map(d => ({ ...d, seller: s })) : [])).sort((a, b) => b.at.localeCompare(a.at));
 }
 
 const IMAGE = /\.(jpe?g|png|webp|heic|gif)$/i, PDF = /\.pdf$/i;

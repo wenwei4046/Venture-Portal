@@ -16,7 +16,7 @@ const NO_STORE = { 'Cache-Control': 'no-store' }
 const BODY_LIMIT = 100_000
 
 export async function POST(request: Request) {
-  const caller = await agentCaller(request.headers)
+  const caller = await agentCaller(request)
   if (caller === null) {
     // What tells the agent where to sign in (RFC 9728).
     const metadata = `${new URL(request.url).origin}/.well-known/oauth-protected-resource/api/mcp/v1`

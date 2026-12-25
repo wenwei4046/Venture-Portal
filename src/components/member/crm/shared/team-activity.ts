@@ -19,7 +19,7 @@ import { addDays, dowOf } from "./people-book";
 import { officeStamp } from "./leave-cal-data";
 import type { AuditLine } from "./audit-timeline";
 import { customerLog } from "./customer-audit";
-import { noAdRepeats } from "../desk/vm/adsperf";
+import { noAdRepeats } from "../desk/vm/figures";
 
 export interface AssignedRow { contact_id: string; actor: string | null; data: { to?: string | null; from?: string | null } | null; at: string }
 export type Period = "Today" | "Week" | "Month" | "Custom";

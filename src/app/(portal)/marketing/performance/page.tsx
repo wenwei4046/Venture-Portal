@@ -1,11 +1,9 @@
 import { mayActOn, requirePage } from '@/lib/auth'
-import { officeDay, officeToday } from '@/lib/office-time'
-import { indexBoard } from '@/lib/marketing/board'
-import { contentPosts } from '@/lib/marketing/contents'
-import { monthRange, postRows, type KnownPost } from '@/lib/marketing/performance'
-import { readAds, readPosts } from '@/lib/marketing/performance-server'
-import { readBoard, readContents } from '@/lib/marketing/server'
+import { officeToday } from '@/lib/office-time'
+import { monthRange } from '@/lib/marketing/performance'
+import { readAds } from '@/lib/marketing/performance-server'
 import Performance from '@/components/mkt/performance/Performance'
+import { readMonthPosts } from './_lib/posts-read'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,14 +19,6 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
     const { ads, refused } = await readAds(range.from, range.to)
     return <Performance show="ads" range={range} manage ads={ads} refused={refused} />
   }
-  const [board, book, meta] = await Promise.all([readBoard(range), readContents(), readPosts(range.from, range.to)])
-  const ix = indexBoard(board)
-  const known: KnownPost[] = [
-    ...board.dates.flatMap(d => {
-      const p = d.posted?.link ? board.projects.find(x => x.id === d.project) : undefined
-      return p && d.posted ? [{ url: d.posted.link, day: d.day, title: p.title, track: p.trackId, code: null, brand: ix.sub(p.sub)?.name ?? '' }] : []
-    }),
-    ...contentPosts(book, at => officeDay(at).format('YYYY-MM-DD')),
-  ]
-  return <Performance show="posts" range={range} manage={manage} posts={postRows(meta.posts, known, range.from, range.to)} refused={meta.refused} />
+  const { posts, refused } = await readMonthPosts(range)
+  return <Performance show="posts" range={range} manage={manage} posts={posts} refused={refused} />
 }

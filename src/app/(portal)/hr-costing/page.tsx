@@ -10,25 +10,7 @@ import MarkExecutedButton from '../dept-pool/_components/MarkExecutedButton'
 import LedgerRow from '@/components/LedgerRow'
 import { StatCard, StatCards } from '@/components/sheet/StatCard'
 import DepartmentModeCard from '@/components/department/DepartmentModeCard'
-
-interface DeptSummary {
-  department_id: string
-  staff_count: number
-  total_basic: number
-  total_statutory: number
-  total_allowance: number
-  total_ctc: number
-}
-
-interface LiveDeptRow {
-  department_id: string | null
-  department_name: string | null
-  staff_count: number | null
-  total_basic: number | null
-  total_statutory: number | null
-  total_allowance: number | null
-  total_ctc: number | null
-}
+import { readHrCosting, submissionTotals, type DeptSummary } from './_lib/costing-read'
 
 export default async function HRCostingPage() {
   await requirePage('/hr-costing')
@@ -39,49 +21,7 @@ export default async function HRCostingPage() {
 
   const currentPeriod = getPeriodMonth()
 
-  // Live aggregate via Phase 1 RPC — shows what WOULD be snapshotted right now
-  const { data: liveRows } = await supabase.rpc('get_hr_cost_summary')
-
-  // Submission history (last 12 periods)
-  const { data: submissions } = await supabase
-    .from('hr_cost_submissions')
-    .select('id, period_month, submitted_at, submitted_by, dept_summaries, execution_state')
-    .order('period_month', { ascending: false })
-    .limit(12)
-
-  const submissionList = submissions ?? []
-  const currentSubmission = submissionList.find(
-    (s) => s.period_month === currentPeriod
-  )
-
-  // Submitter name lookup
-  const submitterIds = Array.from(new Set(submissionList.map((s) => s.submitted_by)))
-  const { data: submitterUsers } = submitterIds.length
-    ? await supabase.from('users').select('id, name').in('id', submitterIds)
-    : { data: [] }
-  const submitterName = new Map(
-    (submitterUsers ?? []).map((u) => [u.id, u.name as string])
-  )
-
-  const liveRowList = (liveRows ?? []) as LiveDeptRow[]
-
-  const liveTotals = liveRowList.reduce(
-    (acc, row) => {
-      acc.staff_count += Number(row.staff_count ?? 0)
-      acc.total_basic += Number(row.total_basic ?? 0)
-      acc.total_statutory += Number(row.total_statutory ?? 0)
-      acc.total_allowance += Number(row.total_allowance ?? 0)
-      acc.total_ctc += Number(row.total_ctc ?? 0)
-      return acc
-    },
-    {
-      staff_count: 0,
-      total_basic: 0,
-      total_statutory: 0,
-      total_allowance: 0,
-      total_ctc: 0,
-    }
-  )
+  const { liveRowList, liveTotals, submissionList, currentSubmission, submitterName } = await readHrCosting(supabase, currentPeriod)
 
   // The submission is raised in HR Costing; executing it is Treasury's (2026-10-08, PR2).
   const canSubmit = canDo(user, 'hr_costing', 'create')
@@ -241,14 +181,7 @@ export default async function HRCostingPage() {
                     string,
                     DeptSummary
                   >
-                  const totalBasic = Object.values(summaries).reduce(
-                    (acc, d) => acc + Number(d.total_basic ?? 0),
-                    0
-                  )
-                  const totalCtc = Object.values(summaries).reduce(
-                    (acc, d) => acc + Number(d.total_ctc ?? 0),
-                    0
-                  )
+                  const { totalBasic, totalCtc } = submissionTotals(summaries)
                   const state = s.execution_state ?? 'approved_for_execution'
                   return (
                     <LedgerRow key={s.id}>

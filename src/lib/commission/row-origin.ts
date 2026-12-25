@@ -231,3 +231,38 @@ export function closeVerdicts(closes: readonly CloseBills[]): (staffId: string, 
     return close.bills.has(orderId) ? 'counted' : 'absent'
   }
 }
+
+/** What a month's ledgers know of their rows from other months (the workbench's own data will do). */
+export interface LedgerFacts {
+  orders: readonly { orderId: string; saleMonth?: string | null; oldBill?: OldBill | null }[]
+  upsales?: Readonly<Record<string, { kind: 'upsale' | 'drop'; originalPeriod: string | null; reason?: AdjustmentReason | null }>>
+  carriedCloses?: readonly CloseBills[]
+}
+
+/** Asks where a ledger's row came from, everything the month knows of it read once. */
+export function ledgerOrigins(
+  period: string, facts: LedgerFacts, closedById: ReadonlyMap<string, { summary: { bills: readonly { id: string }[] } }>,
+): (row: OriginRow & { orderId: string; staffId: string }) => RowOrigin | null {
+  const verdictOf = closeVerdicts(facts.carriedCloses ?? [])
+  const saleMonths = new Map(facts.orders.map(o => [o.orderId, o.saleMonth ?? null]))
+  // An old bill topped up (2026-11-07): Top up deposit · Mar 2026 bill · Junie.
+  const oldBills = new Map(facts.orders.flatMap(o => o.oldBill ? [[o.orderId, o.oldBill] as const] : []))
+  const cameAfterClose = (staffId: string, orderId: string) => {
+    const close = closedById.get(staffId)
+    return !!close && !close.summary.bills.some(bill => bill.id === orderId)
+  }
+  return row => {
+    const fact = row.upsale ? facts.upsales?.[row.orderId] : undefined
+    return rowOrigin(row, period, {
+      upsale: fact ? { kind: fact.kind, originalPeriod: fact.originalPeriod, reason: fact.reason ?? null } : null,
+      saleMonth: saleMonths.get(row.orderId) ?? null,
+      // The close of a carried bill's own month, for its own salesperson —
+      // on Overriding, the downline whose bill it is.
+      closed: !row.upsale && row.periodMonth < period ? verdictOf(row.staffId, row.periodMonth, row.orderId) : null,
+      // A bill of this month its salesperson's close did not take: the next
+      // open month pays it (`carry.ts`).
+      afterClose: !row.upsale && row.periodMonth === period && cameAfterClose(row.staffId, row.orderId),
+      oldBill: row.upsale ? null : oldBills.get(row.orderId) ?? null,
+    })
+  }
+}
