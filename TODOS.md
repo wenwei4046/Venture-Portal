@@ -6,6 +6,56 @@ history (`git log -p -- TODOS.md`).
 
 ---
 
+## Found — while every page got a tool of the AI connector (2026-12-26)
+
+Seen while the tools were checked against the pages; the tools say them as the
+pages do, or point to the page that has it right. None is fixed: the owner picks.
+
+**Money**
+- **Receipt's headline is short of the loan money.** *Total received · <month>*
+  adds only `paid` rows (`hub-ledger.ts` › `heroAmount`), and a loan repayment
+  or a fund in is `received` (`lib/receipt-extras.ts`): December 2026 left out
+  RM 225,601.22. The list under it has them.
+- **Loan Aging lists nothing late for a deal without a fixed schedule**
+  (compounding, no fixed term): their balance alone. Repayment Schedule and the
+  Overview do count them late.
+- **Repayment Schedule › By company** shows *Principal repaid early* that nobody
+  repaid, for compounding deals: the month's opening is taken as 0.
+- **Fund Summary disagrees with the Overview:** its Venture Pool figure, *Loans
+  Outstanding* (the original principal, not what is still owed), and *Dept Pool
+  (Marketing)*, which is every department's pool.
+- **OPEX and Statements' payroll basis differ for November 2026** (Revenue most,
+  Marketing and IT a little). Why was not looked into.
+
+**Approvals**
+- The queue lists salary vouchers to every queue reader; the request's own page
+  refuses them. And `resolveLiveApprovalAmounts` puts every id in one `.in()`.
+- A request rejected by voiding its voucher is in neither list (21 of them).
+
+**CRM and Lead View** (Kaiyee's code)
+- Lead View's ad spend is read from Meta only when somebody with Manage opens
+  Performance Overview: it stood at 10 December on the 26th.
+- Lead View › Insight › *Where customers drop off* matches a step by its exact
+  English words: one with `{name}`, or sent in Chinese, counts 0.
+- Lead View › Leads stops at 5,000 without saying so (December had 5,005).
+- Two templates only a follow-up sends read *Not used yet*; the audit logs of
+  Lead View (rules by ad number, steps) and of the CRM (appointments with no
+  time or showroom) show raw data.
+- Showroom visits from the Google Sheet sync: 26 of 500 have garbled Chinese.
+
+**Marketing**
+- Tracking's on-time figure and *Waiting for PIC* use the UTC day; My Space's
+  count beside its name probably misses approvals.
+
+**Revenue**
+- Comm Cal's front card reads *Not computed* though people are paid by closes; a
+  September `comm_runs` row is left over from before them.
+- `[period]/export/route.ts` keeps its own copy of where a bill came from
+  (`lib/commission/row-origin.ts` has it now).
+
+**HR**
+- Director Salary › Submission prints double brackets.
+
 ## Owed — Supabase Storage's old copies, after the move to R2 (2026-10-23)
 
 Every bucket's files moved to Cloudflare R2 on 2026-10-23 (#633, #635, #638;
