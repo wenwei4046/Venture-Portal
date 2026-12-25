@@ -23,7 +23,7 @@ import { GET as metadata } from '@/app/.well-known/oauth-protected-resource/[[..
 import { readsOnly } from './caller'
 import { encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { consentPath, consentReturn, isTrustedReturn } from './consent'
-import { LINK_CODES, hidePrivate, isHiddenField } from './hide'
+import { LINK_CODES, hideInText, hidePrivate, isHiddenField } from './hide'
 import { READ_ON, REPORTS } from './page-data'
 import { dataPages, heldPages } from './scope'
 import { forgetCatalogue } from './tools'
@@ -299,6 +299,23 @@ describe('what is hidden', () => {
   it('goes by the name, spelled either way, at any depth — and an NRIC by its shape', () => {
     expect(hidePrivate({ a: [{ nric: '900101-14-5555', bankAccountNo: '512345678901', bank_account_no_2: null, link_code: 'abc' }], remark: 'IC 900101-14-5555 ok' }))
       .toEqual({ a: [{ nric: '[hidden]', bankAccountNo: '••••8901', bank_account_no_2: null, link_code: '[hidden]' }], remark: 'IC [hidden] ok' })
+  })
+
+  it('knows an NRIC typed without its dashes, and leaves phones, ids and document numbers alone', () => {
+    expect(hideInText('Pay ALI BIN ABU 900101145555 (Jan)')).toBe('Pay ALI BIN ABU [hidden] (Jan)')
+    for (const said of ['601112345678', '60123456789', 'HV-PV-202612-0914', '120212345678901234', '202612251430', 'a6196308-b17a-4fa2-a408-298ae132a083', '512345678901'])
+      expect(hideInText(said), said).toBe(said)
+  })
+
+  it('takes out a password somebody typed in a remark', () => {
+    expect(hideInText('Mail s5315@x.my\nPassword: Abc123! · door on the left')).toBe('Mail s5315@x.my\nPassword: [hidden] · door on the left')
+    expect(hideInText('the password was changed; 密码：8888')).toBe('the password was changed; 密码：[hidden]')
+  })
+
+  it('hides the values of a row that is about a private field', () => {
+    expect(hidePrivate({ changes: [{ key: 'bank_account_no', field: 'Bank account no', from: '512345678901', to: '' }, { key: 'contact_number', field: 'Phone', from: '012', to: '013' }] }))
+      .toEqual({ changes: [{ key: 'bank_account_no', field: 'Bank account no', from: '[hidden]', to: '' }, { key: 'contact_number', field: 'Phone', from: '012', to: '013' }] })
+    expect(hidePrivate({ config_key: 'director_pin_hash', config_value: 0, description: '3f9a' })).toEqual({ config_key: 'director_pin_hash', config_value: 0, description: '[hidden]' })
   })
 
   it('takes out a public link’s code where a report calls it by a harmless name', () => {

@@ -2,7 +2,7 @@ import { after } from 'next/server'
 import { officeToday } from '@/lib/office-time'
 import type { AgentCaller } from './caller'
 import { describeData, encodeArg, findData, offered, type Catalogue } from './catalogue'
-import { LINK_CODES, hidePrivate, isHiddenField } from './hide'
+import { LINK_CODES, hideInText, hidePrivate, isHiddenField } from './hide'
 import { definitionOf, openTool, openTools, runNamed } from './named'
 import { READ_ON, REPORTS } from './page-data'
 import { pageLabel, rowsKeptBack, within } from './scope'
@@ -391,7 +391,9 @@ async function answered(caller: AgentCaller, asked: string, given: Args): Promis
     const empty = countOf(answer, 'total_rows') === 0 || countOf(answer, 'found') === 0
     afterwards(caller.answered(line, empty ? 'empty' : 'ok', { rows: countOf(answer, 'returned') ?? countOf(answer, 'shown'), ms: Date.now() - started }))
     return answer
-  } catch (problem) {
+  } catch (thrown) {
+    // The choices a refusal names are the portal's own words: payees, customers.
+    const problem = thrown instanceof ToolProblem ? new ToolProblem(hideInText(thrown.message)) : thrown
     const refused = problem instanceof ToolProblem
     afterwards(caller.answered(line, refused ? 'refused' : 'failed', { ms: Date.now() - started, note: refused ? problem.message : 'The portal could not answer it.' }))
     throw problem

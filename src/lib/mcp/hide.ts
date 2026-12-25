@@ -3,8 +3,8 @@
  * that open something, and all but the last four digits of a bank account. Everything the agent reads leaves the portal
  * for the AI provider, so these are taken out here, on top of what the database already keeps back.
  *
- * By the field's NAME, spelled either way (`bank_account_no`, `bankAccountNo`), at any depth; and an NRIC by its shape,
- * wherever it stands in a text.
+ * By the field's NAME, spelled either way (`bank_account_no`, `bankAccountNo`), at any depth; and wherever it stands in a
+ * text, an NRIC by its shape and a password by the word before it.
  */
 
 export const HIDDEN = '[hidden]'
@@ -15,6 +15,15 @@ const IDENTITY_OR_KEY =
   /nric|passport|^ic(no|number)?$|password|secret|token|apikey|p256dh|^auth$|^endpoint$|pinhash|^pin$|signature|sha256|keyhash|(link|link2|cal|cal2|guest)code$/
 const ACCOUNT_NUMBER = /account(no|number)2?$|^accno$/
 const NRIC_SHAPE = /\b\d{6}-\d{2}-\d{4}\b/g
+/**
+ * An NRIC typed without its dashes: twelve digits that open on a day (a payee's name on a real voucher held one, 2026-12-26).
+ * Not a mobile's, 601…, which looks the same — so one of somebody born in the last months of 1960 is not caught.
+ */
+const NRIC_UNDASHED = /(?<![\d-])(?!601)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{6}(?!\d)/g
+/** "Password: abc123" in a remark. */
+const PASSWORD_SAID = /((?:\b(?:password|passcode|pwd|pw)|密码|密碼)\s*(?:is\b|[:：=])\s*)\S+/gi
+/** What a row about one field calls that field by: `{ key: 'bank_account_no', from, to }`, `{ config_key: 'director_pin_hash', … }`. */
+const NAMES_A_FIELD = ['key', 'field', 'column', 'column_name', 'config_key', 'label'] as const
 
 /** A column whose value is hidden, wholly or in part — it may not be filtered or sorted by either. */
 export function isHiddenField(name: string): boolean {
@@ -42,12 +51,16 @@ export const LINK_CODES: Readonly<Record<string, ReadonlySet<string>>> = {
   crm_partner_links_read: new Set(['code']),
 }
 
+/** A text with what is private taken out of it. */
+export const hideInText = (text: string): string => text.replace(NRIC_SHAPE, HIDDEN).replace(NRIC_UNDASHED, HIDDEN).replace(PASSWORD_SAID, `$1${HIDDEN}`)
+
 /** `also`: the fields hidden in this one answer besides (`LINK_CODES`). */
 export function hidePrivate(value: unknown, also?: ReadonlySet<string>): unknown {
-  if (typeof value === 'string') return value.replace(NRIC_SHAPE, HIDDEN)
+  if (typeof value === 'string') return hideInText(value)
   if (Array.isArray(value)) return value.map(v => hidePrivate(v, also))
   if (value === null || typeof value !== 'object') return value
-  return Object.fromEntries(
-    Object.entries(value).map(([name, v]) => [name, isHiddenField(name) ? hideField(name, v) : also?.has(name) && v !== null ? HIDDEN : hidePrivate(v, also)]),
-  )
+  const row = value as Record<string, unknown>
+  const aboutPrivate = NAMES_A_FIELD.some(k => typeof row[k] === 'string' && isHiddenField(row[k]))
+  const hidden = (name: string, v: unknown) => v !== null && (also?.has(name) || (aboutPrivate && typeof v === 'string' && v !== '' && !(NAMES_A_FIELD as readonly string[]).includes(name)))
+  return Object.fromEntries(Object.entries(row).map(([name, v]) => [name, isHiddenField(name) ? hideField(name, v) : hidden(name, v) ? HIDDEN : hidePrivate(v, also)]))
 }

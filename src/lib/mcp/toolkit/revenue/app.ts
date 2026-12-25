@@ -400,7 +400,7 @@ export const REVENUE_APP: readonly PortalTool[] = [
         who: who.name,
         ...said({
           waiting_list: lists.filter(q => q.rows.length).map(q => ({ sub_department: q.name, in_the_queue: q.rows.length, their_own: q.rows.filter(r => r.mine).map(r => `#${r.position} ${r.name}`) })),
-          history: history?.ok ? requestDetailVM(sent[0], history.data, { nameOf, readOnly: true, queues: lists }).log.map(e => said({ what: e.what, who: e.who, when: e.when, note: e.note })) : null,
+          history: history?.ok ? requestDetailVM(sent[0], history.data, { nameOf, readOnly: true, queues: lists }).log.map(e => said({ what: e.what, who: e.who === 'You' ? who.name : e.who, when: e.when, note: e.note })) : null,
         }),
         ...asked,
         ...inTheApp(ctx, who, { page: 'account', view: open.requests ? 'requests' : 'track' }),
@@ -490,12 +490,13 @@ export const REVENUE_APP: readonly PortalTool[] = [
       const mine = tabs.has('rev.tests') ? await fetchTests() : null
       const [all, toMark] = writes ? [await fetchAdminTests(), await fetchToMark()] : [null, null]
       if (mine && !mine.ok && !all?.ok) throw new ToolProblem(mine.error)
+      const nothing = !(mine?.ok && mine.data.length) && !(all?.ok && all.data.length)
       return {
-        ...(mine?.ok && !mine.data.length && !(all?.ok && all.data.length) ? { note: 'There is no test yet.' } : {}),
-        ...(mine?.ok ? { to_take: mine.data.map(t => said({
+        ...(nothing ? { note: 'There is no test yet.' } : {}),
+        ...(mine?.ok && !nothing ? { to_take: mine.data.map(t => said({
           test: t.title, about: t.intro, draft: t.published ? null : true, questions: t.questions, points: t.points, attempts: t.attempts, best: t.best, last: t.last, out_of: t.lastTotal, last_waits_for_a_mark: t.lastPending || null, last_on: moment(t.lastAt),
         })) } : {}),
-        ...(all?.ok ? { written: all.data.map(t => said({ test: t.title, published: t.published, questions: t.questions, points: t.points, people: t.people, attempts: t.attempts, to_mark: t.toMark || null, written_by: t.byName, changed_on: moment(t.updatedAt) })) } : {}),
+        ...(all?.ok && !nothing ? { written: all.data.map(t => said({ test: t.title, published: t.published, questions: t.questions, points: t.points, people: t.people, attempts: t.attempts, to_mark: t.toMark || null, written_by: t.byName, changed_on: moment(t.updatedAt) })) } : {}),
         ...(toMark?.ok ? said({ waiting_for_a_mark: toMark.data.map(m => ({ test: m.title, name: m.name, handed_in: moment(m.at), score_so_far: `${m.score} of ${m.total}` })) }) : {}),
         ...link,
       }
@@ -505,18 +506,20 @@ export const REVENUE_APP: readonly PortalTool[] = [
     name: 'revenue_library',
     title: 'Revenue app · Library',
     area: 'Revenue',
-    about: 'The training files and links the IR team finds in the Revenue app’s Library, by category: title, kind, note, who added it and when, and whether this person has opened it. The files themselves open in the app.',
+    about: 'The training files and links the IR team finds in the Revenue app’s Library, by category: title, kind, note, who added it and when, and whether this person has opened it. The files and links themselves open in the app.',
     also: 'training material document pdf video link guide library ir',
     tabs: ['rev.library'],
     may: inApp('member_portal'),
     input: { search: text('Words in the category, the title or the note.') },
     async run(a, ctx) {
       const [{ fetchLibrary }, { safeLink }] = await Promise.all([import('@/app/(member)/member/training-actions'), import('@/lib/rev-training/model')])
+      // The site alone: a shared drive's whole address opens it for anybody who has it.
+      const host = (url: string | null) => { const link = safeLink(url); return link ? new URL(link).hostname : null }
       const rows = got(await fetchLibrary()).flatMap(c => c.items.map(i => ({ c, i }))).filter(({ c, i }) => finds(a.search, c.name, i.title, i.note, i.fileName))
       return {
         not_opened_yet: rows.filter(({ i }) => !i.seen).length,
         ...onPortal(ctx, '/member', { page: 'account', view: 'library' }),
-        rows: rows.map(({ c, i }) => said({ category: c.name, title: i.title, kind: i.kind, file: i.fileName === i.title ? null : i.fileName, link: i.kind === 'link' ? safeLink(i.url) : null, note: i.note, added_by: i.byName, added_on: moment(i.createdAt), opened: i.seen })),
+        rows: rows.map(({ c, i }) => said({ category: c.name, title: i.title, kind: i.kind, file: i.fileName === i.title ? null : i.fileName, on: i.kind === 'link' ? host(i.url) : null, note: i.note, added_by: i.byName, added_on: moment(i.createdAt), opened: i.seen })),
       }
     },
   }),
@@ -524,10 +527,11 @@ export const REVENUE_APP: readonly PortalTool[] = [
     name: 'quote_products',
     title: 'Revenue app · Quote’s products',
     area: 'Revenue',
-    about: 'What a Revenue member may put in a quote: each SKU with its brand, category, size, whether it may be given free, and a sofa’s seat heights and fabric tiers. When the search comes down to a few models: the options they take and what each charges the customer. No cost and no margin: the Quote works those out in the app.',
+    about: 'What a Revenue member may put in a quote: each SKU with its brand, category, size, whether it may be given free, and a sofa’s seat heights and fabric tiers. When the search comes down to a few models: the options they take and what each charges the customer. No cost and no margin: the Quote works those out in the app. The Product List’s own tools are products and product_settings.',
     also: 'quote product sofa mattress bed frame sku size seat height fabric tier divan leg height special option charge free gift',
     tabs: ['rev.quote'],
-    may: inApp('member_quote'),
+    // The members' alone: a Principal's catalogue comes with the whole app's data (4 s), and the Product List tells them more.
+    may: user => user.permissions.includes('member_quote'),
     input: {
       search: text('Words in the product’s name, code, brand or size.'),
       category: text('Words of its category: sofa, mattress, bed frame, accessory.'),
