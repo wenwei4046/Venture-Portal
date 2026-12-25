@@ -95,11 +95,15 @@ export function splitOrdersByShares(
       parts: [{ staffId: order.staffId, pct: 1 - given }, ...mine.map(s => ({ staffId: s.staffId, pct: s.pct }))],
       wholeTotal: order.orderTotal,
     }
+    // What its own ERP waits for is shared as its total is; whether it is in is one answer for every part.
+    const own = order.ownDeposit, needed = own?.needed ?? null
+    const waitsFor = (amount: number) => (own && needed !== null ? { ownDeposit: { ...own, needed: round2(amount) } } : {})
     const parts: SalesOrder[] = mine.map(s => ({
       ...order,
       staffId: s.staffId,
       orderTotal: round2(order.orderTotal * s.pct),
       paidAmount: round2(order.paidAmount * s.pct),
+      ...waitsFor((needed ?? 0) * s.pct),
       lines: order.lines.map(l => scaleLine(l, s.pct)),
       share,
     }))
@@ -108,6 +112,7 @@ export function splitOrdersByShares(
       ...order,
       orderTotal: round2(order.orderTotal - parts.reduce((a, p) => a + p.orderTotal, 0)),
       paidAmount: round2(order.paidAmount - parts.reduce((a, p) => a + p.paidAmount, 0)),
+      ...waitsFor((needed ?? 0) - parts.reduce((a, p) => a + (p.ownDeposit?.needed ?? 0), 0)),
       lines: order.lines.map((l, i) => remainderLine(l, parts.map(p => p.lines[i]))),
       share,
     })

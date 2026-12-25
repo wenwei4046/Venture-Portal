@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { buildCommissionWorkbench, type CommissionOrderRow, type OverrideOrderRow } from '@/lib/commission/workbench'
 import { closeDrift, nextOpenPerson, noMarginNote, salespersonFigures, salespersonRows, type SalespersonClose, type SalespersonFigures } from '@/lib/commission/closes'
 import { unpricedBills, unpricedByStaff } from '@/lib/commission/unpriced'
-import { depositRequired } from '@/lib/commission/engine'
+import { depositRequired, depositWait } from '@/lib/commission/engine'
 import { billCountAction, type BillCountAction } from '@/lib/commission/bill-exclusion'
 import {
   billHref, readWorkbenchLocation, sameWorkbenchView, workbenchSearch,
@@ -433,15 +433,12 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   // is held once per holder, each on their part — the parts add back to it.
   const threshold = effectiveInput.scheme.depositThresholdPct
   const held = board.personalRows.filter(r => r.status === 'deposit_pending')
-  const depositOf = (row: CommissionOrderRow) => {
-    const required = depositRequired(row.orderTotal, threshold)
-    return { required, short: Math.max(0, Math.round((required - row.paidAmount) * 100) / 100) }
-  }
+  const depositOf = (row: CommissionOrderRow) => depositWait(row.ownDeposit ? row.ownDeposit.needed : depositRequired(row.orderTotal, threshold), row.paidAmount)
   const heldTotals = {
     bills: new Set(held.map(r => r.orderId)).size,
     sales: sum(held, r => r.orderTotal),
     paid: sum(held, r => r.paidAmount),
-    short: sum(held, r => depositOf(r).short),
+    short: sum(held, r => depositOf(r).short ?? 0),
   }
   const personHeld = held.filter(r => r.staffId === personId)
   const personNotCounted = personId ? notCounted.filter(b => b.staffId === personId) : []
@@ -856,7 +853,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
             <th title={SALES_VALUE_HINT}>Sales value</th><th title={COMMISSIONABLE_HINT}>Commissionable value</th>
             <th>Paid</th><th title={DEPOSIT_HINT}>Deposit needed</th><th className={s.stickyTotal}>Still to collect</th></tr></thead>
           <tbody>{filtered.map(row => {
-            const { required, short } = depositOf(row)
+            const { needed, short, note } = depositOf(row)
             return <tr key={row.key} onContextMenu={event => billMenu.onRowContextMenu(event, row)}
               onDoubleClick={event => billMenu.onRowDoubleClick(event, rowHref(row))} onMouseDown={billMenu.onRowMouseDown}>
               <td className={s.stickyFirst}>{billCell(row, <>
@@ -869,11 +866,11 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
               <td className={s.numeric}>{money(row.orderTotal)}</td>
               <td className={s.numeric}>{money(row.commissionableValue)}<NoCommission amount={row.orderTotal - row.commissionableValue} /></td>
               <td className={s.numeric}>{money(row.paidAmount)}<small className={s.muted}>{pct(row.orderTotal > 0 ? row.paidAmount / row.orderTotal : null)} of the bill</small></td>
-              <td className={s.numeric}>{money(required)}<small className={s.muted}>{pct(threshold)} of the bill</small></td>
-              <td className={s.stickyTotal}>{money(short)}</td>
+              <td className={s.numeric}>{needed === null ? '—' : <>{money(needed)}<small className={s.muted}>{pct(row.orderTotal > 0 ? needed / row.orderTotal : null)} of the bill</small></>}</td>
+              <td className={s.stickyTotal}>{short === null ? '—' : money(short)}{note && <small className={s.muted}>{note}</small>}</td>
             </tr>
           })}</tbody>
-          <tfoot><tr><td className={s.stickyFirst}>Visible subtotal</td><td colSpan={withPerson ? 8 : 7}>{filtered.length} sales orders</td><td className={s.stickyTotal}>{money(sum(filtered, r => depositOf(r).short))}</td></tr></tfoot>
+          <tfoot><tr><td className={s.stickyFirst}>Visible subtotal</td><td colSpan={withPerson ? 8 : 7}>{filtered.length} sales orders</td><td className={s.stickyTotal}>{money(sum(filtered, r => depositOf(r).short ?? 0))}</td></tr></tfoot>
         </table>
         {!filtered.length && <div className={s.empty}>{rows.length ? 'No sales orders match this view.' : 'Every bill has met its deposit.'}</div>}
       </div>
@@ -1092,7 +1089,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         </div>
       </div>}
       <div className={s.footerTotal}>{view === 'deposit'
-        ? <><span>Still to collect · {personHeld.length} {personHeld.length === 1 ? 'bill' : 'bills'} below deposit</span><strong>{money(sum(personHeld, r => depositOf(r).short))}</strong></>
+        ? <><span>Still to collect · {personHeld.length} {personHeld.length === 1 ? 'bill' : 'bills'} below deposit</span><strong>{money(sum(personHeld, r => depositOf(r).short ?? 0))}</strong></>
         : <><span>{view === 'personal' ? 'Personal commission' : 'Overriding commission'} · all included orders</span><strong>{money(view === 'personal' ? selected.personalTotal : selected.overrideTotal)}</strong></>}</div>
       {/* The salary this month comes to — and, from its pencil, the pay lines
           HR adds to it (2026-09-27). Keyed so one person's unsaved lines never

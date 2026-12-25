@@ -206,6 +206,8 @@ function billRow(o: MemberBookOrder, ladders: Map<string, Ladder>, bands: readon
 }
 
 const stillDue = (o: MemberBookOrder) => Math.max(0, (o.depositNeeded ?? 0) - o.paid);
+/** What a bill not cleared yet waits for besides money: The Conts' orders, by the terms their ERP keeps (2026-12-26). */
+const waitsFor = (o: MemberBookOrder) => (o.depositNeeded === null ? "No payment terms" : "Deposit to confirm");
 
 // ── Insight › main ─────────────────────────────────────────────────────────
 export interface InsightCardVM { right: string; rightAccent: boolean; amount: string; bar: number | null; sub: string }
@@ -532,7 +534,7 @@ export function billsView(input: InsightInput): BillsVM {
     const gift = noSalesBill(o);
     // A bill of a brand on its own scheme (2990s): no margin to read — it says so, in no tier's colour.
     const own = ownSchemeBill(o);
-    const pill = !o.cleared ? (due > 0 ? `Due ${rm(due)}` : "Deposit due") : own ? OWN_SCHEME_PILL : gift ? "No sales" : o.margin === null ? "Cost pending" : `${o.margin.toFixed(1)}%`;
+    const pill = !o.cleared ? (due > 0 ? `Due ${rm(due)}` : waitsFor(o)) : own ? OWN_SCHEME_PILL : gift ? "No sales" : o.margin === null ? "Cost pending" : `${o.margin.toFixed(1)}%`;
     const ink = !o.cleared ? TONES.warn.ink : own ? TONES.neutral.ink
       : o.margin === null && !gift ? TONES.warn.ink : TONES[band?.tone ?? (gift ? "bad" : "neutral")].ink;
     // The whole bill, and what of it is the reader's sales — a part, a margin cut (the user: "Sales Order 那边会显示完整
@@ -638,7 +640,7 @@ export function orderSheet(input: InsightInput, orderId: string): OrderSheetVM |
     // Everybody's bills (2026-10-25): whose it is, first.
     cust: input.whole ? `${sellerOf(o)} · ${o.customer || "Walk-in"}` : o.customer || "Walk-in",
     where: [group?.title, o.venue || null].filter(Boolean).join(" · "),
-    status: old && o.cleared ? OLD_BILL_PILL : o.cleared ? "Deposit cleared" : due > 0 ? `Deposit due ${rm(due)}` : "Deposit due",
+    status: old && o.cleared ? OLD_BILL_PILL : o.cleared ? "Deposit cleared" : due > 0 ? `Deposit due ${rm(due)}` : waitsFor(o),
     statusTone: old && o.cleared ? "neutral" : o.cleared ? "good" : "warn",
     amt: rm(o.total),
     margin: o.margin === null ? "—" : `${o.margin.toFixed(1)}%`,

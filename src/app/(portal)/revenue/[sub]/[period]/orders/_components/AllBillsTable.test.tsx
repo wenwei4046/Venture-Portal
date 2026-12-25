@@ -26,7 +26,7 @@ function bill(extra: Partial<BillRow> = {}): BillRow {
     orderDate: '2026-09-07', eventDate: '2026-09-07', sequenceInDay: 1, customerName: 'Sarida',
     venue: 'SETIA SPICE CONVENTION CENTRE', venueHref: '/revenue/fair/2026-09-01/orders?venue=setia', venuePlace: null,
     eventName: null, organizer: null, location: null, brands: ['AKEMI'], categories: [],
-    orderTotal: 4500, commissionable: 4500, paidAmount: 4500, depositShort: null,
+    orderTotal: 4500, commissionable: 4500, paidAmount: 4500, deposit: null,
     marginPct: 0.4, marginValue: 1800, marginKeyed: false, status: 'Included', cancelled: false,
     exclusionDetail: null, countAction: { kind: 'exclude' }, brandAction: null,
     staff: { id: 's-1', name: 'ANTHONY', code: 'HV008', href: '/revenue/fair/2026-09-01/orders?staff=s-1' },
@@ -53,6 +53,20 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.excludeOrder.mockResolvedValue({ orderNo: 'HC-SO-013493', changed: true })
   mocks.includeOrder.mockResolvedValue({ orderNo: 'HC-SO-013493', changed: true, counts: true, stillOut: null })
+})
+
+describe('AllBillsTable — what a bill waits for', () => {
+  it('says how much, or why when it is not the money', () => {
+    table([
+      bill({ orderId: 'a', orderNo: 'SO-A', paidAmount: 100, deposit: { needed: 1350, short: 1250, note: null } }),
+      bill({ orderId: 'b', orderNo: 'SO-B', paidAmount: 100, deposit: { needed: null, short: null, note: 'No payment terms' } }),
+      bill({ orderId: 'c', orderNo: 'SO-C', deposit: { needed: 1350, short: 0, note: 'Finance to confirm' } }),
+    ])
+    const paid = (no: string) => screen.getByRole('row', { name: new RegExp(no) })
+    expect(paid('SO-A')).toHaveTextContent('RM 100.00needs RM 1,350.00')
+    expect(paid('SO-B')).toHaveTextContent('RM 100.00No payment terms')
+    expect(paid('SO-C')).toHaveTextContent('RM 4,500.00Finance to confirm')
+  })
 })
 
 describe('AllBillsTable — the bill menu', () => {

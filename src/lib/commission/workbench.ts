@@ -3,7 +3,7 @@ import {
   indexKpiItems, isDepositMet, marginBase, noSalesCost, orderRevenueSplit, ownSchemesOf, round2,
 } from './engine'
 import { kpiItemLabel, kpiSourceOf, kpiUnitPay, type KpiHit } from './kpi'
-import type { BillShare, EngineInput, EngineResult, MarginSource, SalesOrder, Statement } from './types'
+import type { BillShare, EngineInput, EngineResult, MarginSource, OwnDeposit, SalesOrder, Statement } from './types'
 
 /** Display metadata only; financial facts always come from EngineInput. */
 export interface WorkbenchPersonMeta {
@@ -97,6 +97,8 @@ export interface CommissionOrderRow {
    */
   commissionableValue: number
   paidAmount: number
+  /** The first payment of the order's own terms (2026-12-26, `SalesOrder.ownDeposit`). Absent: the scheme's share decides. */
+  ownDeposit?: OwnDeposit
   /** Original assigned share of revenue, retained when a row is excluded. */
   productRevenue: number
   marginRevenue: number
@@ -393,7 +395,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       ...(order.commRatio ? { commRatio: order.commRatio.ratio } : {}),
       orderTotal: order.orderTotal,
       commissionableValue: orderCommissionableValue(order, groupIndex),
-      paidAmount: order.paidAmount,
+      paidAmount: order.paidAmount, ...(order.ownDeposit ? { ownDeposit: order.ownDeposit } : {}),
       productRevenue, marginRevenue: ownBrand ? 0 : base.revenue,
       marginCost: noSales && typeof giftCost === 'number' ? giftCost : margin.source === 'none' ? null : margin.cost,
       marginPct: margin.pct, marginSource: margin.source, ...(noSales ? { noSales: true } : {}),
