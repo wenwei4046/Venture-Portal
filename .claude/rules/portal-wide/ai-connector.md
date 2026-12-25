@@ -47,7 +47,7 @@ paths:
 - **Nothing a tool imports may be a screen's own code** — a 'use client' file, a module of hooks (`test/server-graph.ts`; the same test). Vitest runs it without a word; Next refuses the build, or calls a function that is not there. Put the pure half in a `.ts` beside it.
 - **AI Connector lists every tool and opens nothing by them:** the scans that say what a page reads and which writes it offers stop at `lib/mcp/` (`test/page-reads-scan.ts`, `test/write-pages-scan.ts`) — else Settings' box would open everything.
 - **Few words:** an AI app may carry every tool's definition in each conversation — `about` in one to three sentences, 600 characters at most.
-- **An AI app may keep the list of tools it got when it was connected** (Claude's phone and desktop apps; the web app and Claude Code ask again): `run_report` takes any tool's name, `find_data` finds them first, `whoami` lists them. For the new ones to show by name there: remove the connector and add it again.
+- **An AI app may keep the list of tools it got when it was connected** (Claude's phone and desktop apps; the web app and Claude Code ask again): `run_report` takes any tool's name, `find_data` finds them first, `whoami` lists them. For the new ones to show by name there: Claude › Settings › Connectors › ⋯ › Refresh tools list — never remove and add again.
 - **Try one on the real data**, read-only and written down nowhere: `lib/mcp/live.test.ts` (its head says how) — ONE run at a time, never a loop: production's database is small, and at midnight on 26 Dec 2026 our runs side by side took it down for 50 seconds. So a question waits its turn too: three at once in one server, four of one person's and eight of everybody's in the database (`lib/mcp/turns.ts`, `ai_connector_asked` › PT429).
 - **Figures that do not add up are not given:** a cash report whose receipts and payments do not come to its net is refused (`addsUp`, `toolkit/finance.ts`) — one came back so once, on a busy PC, and never again.
 - **What each AI asked:** `ai_connector_asked` writes the question under an AI app's key alone, `ai_connector_answered` how it came out — answered with how many rows, nothing found, not open to them (in the words the AI was told), the portal's error. Never the answer itself. Read back by `ai_connector_activity` / `_usage` / `_people`, on Settings · View.
@@ -55,3 +55,10 @@ paths:
 - **The apps shown are the ones signed in** (`auth.sessions`), not consents: one whose app never came for its key is no connection.
 - **Writes are still not built**: the owner's to decide.
 - Tests: `lib/mcp/{named,toolkit,tool-list,activity}.test.ts`, `ai-connector/_components/AiConnectorView.test.tsx`, `ai-connector/export/route.test.ts`, `tests/member-sql/validate-ai-connector-activity.mjs`.
+
+**EACH TOOL ON OR OFF FOR EVERYBODY'S AI (2026-12-26 — the owner, with the 2990 POS's own Tools page: "do like this also can"; mig `20261226020000`):**
+- **Permission is one person's, Tools is everybody's.** A tool off is in nobody's list and answers to nobody by its name (`run_report` too); an app that still has it is told the Principal turned it off. The five general ones have their switch as well.
+- **What is stored is the names that are off** (`ai_connector_switch.tools_off`, one row), so a new tool is on. `ai_connector_tools(off, on)` moves only the ones pressed — two people on the same page do not undo each other; `ai_connector_mine()` hands them to the connector at every message.
+- **Off takes the tool, not the rows:** *Read a table* and *Run a report* still reach what its page reads, and the line says so (*data still in …*). To shut the rows: the page Off on Permission, or those two Off.
+- **One person's list has nothing to press**: a press there would be everybody's.
+- Presses are saved as they come, together while one is on its way (`_components/useSaved.ts`, Permission's too).

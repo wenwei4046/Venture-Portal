@@ -130,6 +130,15 @@ describe('the protocol', () => {
   })
 })
 
+it('leaves out a tool that is off for everybody, and says so to an app that still asks for it', async () => {
+  answers['rpc/ai_connector_mine'] = { body: { allowed: true, connected: true, off: [], whole: [], tools_off: ['read_table'] } }
+  const { result } = await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json()
+  expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['whoami', 'find_data', 'describe_data', 'run_report'])
+  const asked = await (await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'read_table', arguments: { table: 'loans' } } })).json()
+  expect(asked.error.message).toMatch(/^read_table is turned off for every AI/)
+  expect(sent.some(s => s.url.pathname.endsWith('/loans'))).toBe(false)
+})
+
 describe('it only reads', () => {
   it('sends nothing but GET, and the two POSTs that write a question down — under the person’s own key', async () => {
     answers.loans = { body: [], range: '*/0' }

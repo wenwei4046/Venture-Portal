@@ -69,7 +69,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools,
           <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Questions, 7 days', 'Tools', '']} />
           {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
             const state = STATE[stateOf(p)]
-            const has = tools.filter(t => t.who.includes(p.id)).length
+            const has = tools.filter(t => t.on && t.who.includes(p.id)).length
             return (
               <GridRow key={p.id} cols={COLS} zebra={i % 2 === 1}>
                 <span className={s.person}>

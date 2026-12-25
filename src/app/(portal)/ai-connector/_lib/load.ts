@@ -36,10 +36,10 @@ export async function loadActivity(filter: ActivityFilter, after?: { at: string;
   return { more: page.more, lines: page.rows.map(r => lineOf(r, TITLES)) }
 }
 
-/** Every tool, and whose AI has it. */
+/** Every tool, on or off, and whose AI has it. */
 export async function loadTools(): Promise<ToolRow[]> {
-  const [people, usage] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince()])
-  return toolRows(TOOLKIT, TOOLS, people, usage)
+  const [people, usage, off] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince(), ask<string[]>('ai_connector_tools')])
+  return toolRows(TOOLKIT, TOOLS, people, usage, off)
 }
 
 /** The reports and tables the general tools reach. Answers only somebody whose own AI is let in. */

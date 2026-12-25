@@ -6,16 +6,18 @@ import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { TAB_BY_ID } from '@/lib/permission-tabs'
 import { filterFrom, isUuid, type ActivityFilter, type ActivityPage } from '@/lib/mcp/activity'
-import { pagesWithTools } from '@/lib/mcp/named'
+import { pagesWithTools, toolByName } from '@/lib/mcp/named'
 import { alsoReadOn, dataPages, heldPages, mineFrom, type Holder } from '@/lib/mcp/scope'
 import type { ConnectorPage } from '@/lib/mcp/people'
 import type { DataRow } from '@/lib/mcp/tool-list'
+import { TOOLS } from '@/lib/mcp/tools'
 import { loadActivity, loadData } from './_lib/load'
 
 type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
 const STALE = { ok: false, reason: 'Reload the page and try again.' } as const
 const areTabs = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 300 && v.every(t => typeof t === 'string' && TAB_BY_ID.has(t))
+const areTools = (v: unknown): v is string[] => Array.isArray(v) && v.length <= 1000 && v.every(n => toolByName.has(n) || TOOLS.some(t => t.name === n))
 
 async function db(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient
@@ -70,6 +72,16 @@ export async function setConnectorPages(userId: string, close: string[], open: s
   await requireActionOn('/ai-connector', 'settings', 'manage')
   if (!isUuid(userId) || !areTabs(close) || !areTabs(open)) return STALE
   const { error } = await (await db()).rpc('ai_connector_set', { p_user: userId, p_close: close, p_open: open })
+  if (error) return { ok: false, reason: error.message }
+  revalidatePath('/ai-connector')
+  return { ok: true }
+}
+
+/** Tools off, or on again, for everybody's AI: the ones that moved. */
+export async function setConnectorTools(off: string[], on: string[]): Promise<Result> {
+  await requireActionOn('/ai-connector', 'settings', 'manage')
+  if (!areTools(off) || !areTools(on)) return STALE
+  const { error } = await (await db()).rpc('ai_connector_tools', { p_off: off, p_on: on })
   if (error) return { ok: false, reason: error.message }
   revalidatePath('/ai-connector')
   return { ok: true }

@@ -20,6 +20,8 @@ export interface Mine {
   connected: boolean
   /** Tabs taken off. */
   off: string[]
+  /** Tools off for everybody's AI. */
+  toolsOff: string[]
   /** The Revenue areas they reach every sub-department of. */
   whole: string[]
 }
@@ -29,7 +31,7 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string =>
 /** Anything but a clear yes is no. */
 export function mineFrom(raw: unknown): Mine {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  return { allowed: r.allowed === true, connected: r.connected === true, off: strings(r.off), whole: strings(r.whole) }
+  return { allowed: r.allowed === true, connected: r.connected === true, off: strings(r.off), toolsOff: strings(r.tools_off), whole: strings(r.whole) }
 }
 
 export interface Holder { permissions: readonly string[]; actions: unknown; tabs: unknown }
