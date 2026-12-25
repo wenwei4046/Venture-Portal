@@ -20,7 +20,7 @@ import type { ErpSyncPanelData } from '../../_lib/erp-sync-panel'
 import type { ErpLinkView } from '../../_lib/erp-link'
 import s from './CommCal.module.css'
 import { Select } from '@/components/hrv/select'
-import { percent, syncLate } from '@/lib/commission/conts-orders'
+import { orderCount, percent, syncLate } from '@/lib/commission/conts-orders'
 import { updateContsOrders } from '../../conts-actions'
 import type { ContsView } from '../../_lib/conts-orders'
 import TallyPanel from './TallyPanel'
@@ -299,7 +299,7 @@ function ContsStatus({ view, now, canEdit }: { view: ContsView; now: number; can
           onClick={() => start(async () => {
             const r = await updateContsOrders()
             router.refresh()
-            flash(!r.ok ? r.reason : r.data === null ? 'An update is running already' : r.data.changed + r.data.gone === 0 ? 'Up to date' : `${r.data.changed + r.data.gone} orders changed`, r.ok ? undefined : FLASH_LONG)
+            flash(!r.ok ? r.reason : r.data === null ? 'An update is running already' : r.data.changed + r.data.gone === 0 ? 'Up to date' : `${orderCount(r.data.changed + r.data.gone)} changed`, r.ok ? undefined : FLASH_LONG)
           })}
         >
           {pending || sync.running ? 'Updating…' : 'Update now'}

@@ -70,14 +70,14 @@ describe('IR’s months, from The Conts ERP', () => {
     expect([screen.getByRole('dialog').textContent?.includes('The Conts ERP'), nav.push.mock.calls.length]).toEqual([true, 0])
   })
   it('are read again with Update now, and say what came of it', async () => {
-    act.updateContsOrders.mockResolvedValueOnce({ ok: true, data: { orders: 4, changed: 2, gone: 0, held: 0 } }).mockResolvedValueOnce({ ok: true, data: null }).mockResolvedValueOnce({ ok: false, reason: 'The Conts ERP did not answer. Try again.' })
+    act.updateContsOrders.mockResolvedValueOnce({ ok: true, data: { orders: 4, changed: 2, gone: 0, held: 0 } }).mockResolvedValueOnce({ ok: true, data: { orders: 4, changed: 0, gone: 1, held: 0 } }).mockResolvedValueOnce({ ok: true, data: null }).mockResolvedValueOnce({ ok: false, reason: 'The Conts ERP did not answer. Try again.' })
     show()
-    for (const [said, ms] of [['2 orders changed', undefined], ['An update is running already', undefined], ['The Conts ERP did not answer. Try again.', 8000]] as const) {
+    for (const [said, ms] of [['2 orders changed', undefined], ['1 order changed', undefined], ['An update is running already', undefined], ['The Conts ERP did not answer. Try again.', 8000]] as const) {
       fireEvent.click(screen.getByRole('button', { name: 'Update now' }))
       await waitFor(() => expect(toast.flash).toHaveBeenLastCalledWith(said, ms))
       await screen.findByRole('button', { name: 'Update now' })
     }
-    expect(nav.refresh).toHaveBeenCalledTimes(3)
+    expect(nav.refresh).toHaveBeenCalledTimes(4)
   })
   it('say when the ERP has not answered for a while, and offer no update to a reader', () => {
     show('months', { canEdit: false, conts: view({ sync: { ...view().sync, finishedAt: new Date(Date.now() - 2 * 3600_000).toISOString(), error: 'The Conts ERP did not answer.' } }) })
