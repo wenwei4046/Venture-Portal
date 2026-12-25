@@ -7,7 +7,6 @@ import { officeTime } from '@/lib/office-time'
 import { inOrder, stateOf, type ConnectorPerson, type ConnectorState } from '@/lib/mcp/people'
 import type { ToolRow } from '@/lib/mcp/tool-list'
 import { setConnectorAllowed } from '../actions'
-import PagesWindow from './PagesWindow'
 import s from './ai-connector.module.css'
 
 const STATE: Record<ConnectorState, { label: string; tone: ChipTone }> = {
@@ -17,19 +16,19 @@ const STATE: Record<ConnectorState, { label: string; tone: ChipTone }> = {
   none: { label: 'Not allowed', tone: 'plain' },
 }
 const FILTERS = [['all', 'All'], ['connected', 'Connected'], ['allowed', 'Allowed'], ['blocked', 'Blocked'], ['none', 'Not allowed']] as const
-const COLS = 'minmax(190px, 1.5fr) 120px minmax(150px, 1fr) 130px 120px 110px 240px'
+const COLS = 'minmax(190px, 1.5fr) 120px minmax(150px, 1fr) 130px 120px 110px 270px'
 
 /** Everybody: linked or not, when their AI last asked and how much, what it has — and Block. */
-export default function PeopleTab({ people, tools, canEdit, onActivity, onTools }: {
+export default function PeopleTab({ people, tools, canEdit, onActivity, onTools, onPermission }: {
   people: ConnectorPerson[]
   tools: ToolRow[]
   canEdit: boolean
   onActivity: (person: string) => void
   onTools: (person: string) => void
+  onPermission: (person: string) => void
 }) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all')
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [, start] = useTransition()
 
@@ -39,7 +38,6 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
       (filter === 'all' || stateOf(p) === filter) &&
       (!q || [p.name, p.email, p.title, p.department].some(v => v?.toLowerCase().includes(q))))
   }, [people, filter, query])
-  const person = people.find(p => p.id === open)
 
   function decide(p: ConnectorPerson) {
     setBusy(p.id)
@@ -67,7 +65,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
       </div>
 
       <div className={s.grid}>
-        <GridTable label="People and their AI" style={{ minWidth: 1060 }}>
+        <GridTable label="People and their AI" style={{ minWidth: 1090 }}>
           <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Questions, 7 days', 'Tools', '']} />
           {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
             const state = STATE[stateOf(p)]
@@ -102,7 +100,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
                 </span>
                 <span className={s.actions}>
                   {p.asked_total ? <button type="button" className={btn('outline')} aria-label={`Activity · ${p.name}`} onClick={() => onActivity(p.id)}>Activity</button> : null}
-                  <button type="button" className={btn('outline')} aria-label={`Pages · ${p.name}`} onClick={() => setOpen(p.id)}>Pages</button>
+                  {p.allowed ? <button type="button" className={btn('outline')} aria-label={`Permission · ${p.name}`} onClick={() => onPermission(p.id)}>Permission</button> : null}
                   {canEdit ? (
                     <button type="button" className={btn(p.allowed ? 'danger' : 'outline')} aria-label={`${p.allowed ? 'Block' : 'Allow'} · ${p.name}`} disabled={busy !== null} onClick={() => decide(p)}>
                       {busy === p.id ? '…' : p.allowed ? 'Block' : 'Allow'}
@@ -114,8 +112,6 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
           })}
         </GridTable>
       </div>
-
-      {person ? <PagesWindow key={person.id} person={person} canEdit={canEdit} onClose={() => setOpen(null)} /> : null}
     </>
   )
 }
