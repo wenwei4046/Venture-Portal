@@ -15,14 +15,16 @@ export const toolByName: ReadonlyMap<string, PortalTool> = new Map(TOOLKIT.map(t
 /** The pages a tool answers for. */
 export const pagesWithTools: ReadonlySet<string> = new Set(TOOLKIT.flatMap(t => t.tabs))
 
+type Whose = Pick<AgentCaller, 'scope' | 'user' | 'off'>
+const isOpen = (caller: Whose, t: PortalTool) => !caller.off.has(t.name) && opensFor(t, { pages: caller.scope.pages, user: caller.user })
+
 /** The tools this person's AI has. */
-export const openTools = (caller: Pick<AgentCaller, 'scope' | 'user'>): PortalTool[] =>
-  TOOLKIT.filter(t => opensFor(t, { pages: caller.scope.pages, user: caller.user }))
+export const openTools = (caller: Whose): PortalTool[] => TOOLKIT.filter(t => isOpen(caller, t))
 
 /** One of theirs by its name; null when there is none, or it is not open to them. */
-export const openTool = (caller: Pick<AgentCaller, 'scope' | 'user'>, name: string): PortalTool | null => {
+export const openTool = (caller: Whose, name: string): PortalTool | null => {
   const found = toolByName.get(name)
-  return found && opensFor(found, { pages: caller.scope.pages, user: caller.user }) ? found : null
+  return found && isOpen(caller, found) ? found : null
 }
 
 /** A tool as the protocol lists it. */

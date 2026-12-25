@@ -26,6 +26,8 @@ export interface AgentCaller {
   clientId: string
   /** The pages this person's AI reads. */
   scope: Scope
+  /** The tools off for everybody's AI, by name. */
+  off: ReadonlySet<string>
   /** The portal's own address, for the links an answer carries. */
   origin: string
   /** Their session: reads only, a function too. */
@@ -125,7 +127,7 @@ export async function callerOf(session: SupabaseClient, { uid, clientId, origin 
 
   const { scope, user } = readerOf(row as Omit<User, 'permissions'>, { mine: decided, permissions: keys, actions, tabs, sensitive: fields, reach })
   return {
-    id: user.id, name: user.name, kind: String(row.role), permissions: user.permissions, user, clientId, scope, origin, db,
+    id: user.id, name: user.name, kind: String(row.role), permissions: user.permissions, user, clientId, scope, off: new Set(mine.toolsOff), origin, db,
     asked: async (tool, subject, args) => {
       const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_args: args.slice(0, 1000) })
       if (error?.code === 'PT429') return 'busy'

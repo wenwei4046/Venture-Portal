@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { btn, hv } from '@/components/hrv/kit'
 import { Select } from '@/components/hrv/select'
 import { flash } from '@/components/hrv/toast'
@@ -8,9 +8,12 @@ import { inOrder, type ConnectorPage, type ConnectorPerson } from '@/lib/mcp/peo
 import type { ToolRow } from '@/lib/mcp/tool-list'
 import { PERMISSION_TABS, TAB_BY_ID, TAB_VIEWS } from '@/lib/permission-tabs'
 import { disconnectConnector, loadConnectorPages, setConnectorPages } from '../actions'
+import { useSaved } from './useSaved'
 import s from './ai-connector.module.css'
 
 const LEVELS = [['off', 'Off'], ['read', 'Read']] as const
+type Level = (typeof LEVELS)[number][0]
+const at = (moved: Array<[string, Level]>, level: Level) => moved.filter(([, l]) => l === level).map(([id]) => id)
 const labelOf = (id: string) => TAB_BY_ID.get(id)?.label ?? id
 const refused = 'That did not go through. Try again.'
 
@@ -38,15 +41,11 @@ export default function PermissionTab({ people, tools, person, canEdit, onPerson
 /** `children`: whose they are, picked in the same line. */
 function Pages({ who, tools, canEdit, children }: { who: ConnectorPerson; tools: ToolRow[]; canEdit: boolean; children: ReactNode }) {
   const [pages, setPages] = useState<ConnectorPage[] | null>(null)
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [onlyOn, setOnlyOn] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  // What the database has, what is wanted, and whether one is on its way: presses meanwhile go together in the next.
-  const saved = useRef<ReadonlySet<string>>(new Set())
-  const wanted = useRef<ReadonlySet<string>>(new Set())
-  const sending = useRef(false)
+  const { shown, start, put } = useSaved<Level>(moved => setConnectorPages(who.id, at(moved, 'off'), at(moved, 'read')))
 
   useEffect(() => {
     let gone = false
@@ -54,43 +53,10 @@ function Pages({ who, tools, canEdit, children }: { who: ConnectorPerson; tools:
       if (gone) return
       if (!r.ok) return setError(r.reason)
       setPages(r.pages)
-      saved.current = wanted.current = new Set(r.off)
-      setOff(wanted.current)
+      start(new Map(r.pages.map(({ id }) => [id, r.off.includes(id) ? 'off' : 'read'])))
     }, () => { if (!gone) setError('Their pages could not be read. Try again.') })
-    // A press still on its way holds the tab open.
-    const hold = (e: BeforeUnloadEvent) => { if (sending.current) e.preventDefault() }
-    window.addEventListener('beforeunload', hold)
-    return () => { gone = true; window.removeEventListener('beforeunload', hold) }
-  }, [who.id])
-
-  async function send() {
-    if (sending.current) return
-    sending.current = true
-    try {
-      while (true) {
-        const next = wanted.current
-        const close = [...next].filter(id => !saved.current.has(id)), open = [...saved.current].filter(id => !next.has(id))
-        if (!close.length && !open.length) return
-        const r = await setConnectorPages(who.id, close, open).catch(() => ({ ok: false as const, reason: refused }))
-        if (!r.ok) {
-          wanted.current = saved.current
-          setOff(saved.current)
-          return flash(r.reason)
-        }
-        saved.current = next
-      }
-    } finally {
-      sending.current = false
-    }
-  }
-
-  function put(ids: readonly string[], on: boolean) {
-    const next = new Set(wanted.current)
-    for (const id of ids) if (on) next.delete(id); else next.add(id)
-    wanted.current = next
-    setOff(next)
-    void send()
-  }
+    return () => { gone = true }
+  }, [who.id, start])
 
   async function disconnect() {
     setLeaving(true)
@@ -104,16 +70,16 @@ function Pages({ who, tools, canEdit, children }: { who: ConnectorPerson; tools:
     const words = query.trim().toLowerCase()
     return TAB_VIEWS.map(v => ({
       ...v,
-      ids: PERMISSION_TABS.filter(t => t.view === v.id && own.has(t.id) && (!onlyOn || !off.has(t.id)) && (!words || `${v.label} ${t.label}`.toLowerCase().includes(words))).map(t => t.id),
+      ids: PERMISSION_TABS.filter(t => t.view === v.id && own.has(t.id) && (!onlyOn || shown.get(t.id) !== 'off') && (!words || `${v.label} ${t.label}`.toLowerCase().includes(words))).map(t => t.id),
     })).filter(v => v.ids.length)
-  }, [own, query, onlyOn, off])
+  }, [own, query, onlyOn, shown])
 
   return (
     <>
       <div className={s.bar}>
         <div className={s.filters}>
           {children}
-          <span className={s.count} aria-busy={!pages && !error}>{pages ? `${pages.filter(p => !off.has(p.id)).length} of ${pages.length} pages on` : error ? null : 'Loading…'}</span>
+          <span className={s.count} aria-busy={!pages && !error}>{pages ? `${pages.filter(p => shown.get(p.id) !== 'off').length} of ${pages.length} pages on` : error ? null : 'Loading…'}</span>
         </div>
         <div className={s.filters}>
           <label className={s.onlyOn}><input type="checkbox" checked={onlyOn} onChange={e => setOnlyOn(e.target.checked)} />Only what is on</label>
@@ -129,15 +95,15 @@ function Pages({ who, tools, canEdit, children }: { who: ConnectorPerson; tools:
             <span className={s.linkLabel}>{v.label}</span>
             {canEdit ? (
               <span className={s.filters}>
-                <button type="button" className={btn('outline')} onClick={() => put(v.ids, false)}>All off</button>
-                <button type="button" className={btn('outline')} onClick={() => put(v.ids, true)}>All Read</button>
+                <button type="button" className={btn('outline')} onClick={() => put(v.ids, 'off')}>All off</button>
+                <button type="button" className={btn('outline')} onClick={() => put(v.ids, 'read')}>All Read</button>
               </span>
             ) : null}
           </div>
           {v.ids.map(id => {
-            const level = off.has(id) ? 'off' : 'read'
-            const n = tools.filter(t => t.tabs.includes(id)).length
-            const still = level === 'off' ? (own.get(id)?.also ?? []).filter(x => !off.has(x)) : []
+            const level = shown.get(id)
+            const n = tools.filter(t => t.on && t.tabs.includes(id)).length
+            const still = level === 'off' ? (own.get(id)?.also ?? []).filter(x => shown.get(x) !== 'off') : []
             return (
               <div key={id} className={s.moduleRow}>
                 <span className={s.person}>
@@ -149,7 +115,7 @@ function Pages({ who, tools, canEdit, children }: { who: ConnectorPerson; tools:
                 </span>
                 <span className={s.levels} role="radiogroup" aria-label={labelOf(id)}>
                   {LEVELS.map(([key, name]) => (
-                    <button key={key} type="button" role="radio" aria-checked={level === key} disabled={!canEdit} className={s.level} onClick={() => put([id], key === 'read')}>{name}</button>
+                    <button key={key} type="button" role="radio" aria-checked={level === key} disabled={!canEdit} className={s.level} onClick={() => put([id], key)}>{name}</button>
                   ))}
                 </span>
               </div>

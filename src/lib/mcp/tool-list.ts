@@ -1,6 +1,6 @@
 import type { User, UserRole } from '@/types'
 import type { Catalogue } from './catalogue'
-import { READ_ON } from './page-data'
+import { READ_ON, TAB_DATA } from './page-data'
 import { readerOf, type Access } from './reader'
 import { pageLabel } from './scope'
 import { opensFor, type PortalTool } from './tool'
@@ -13,6 +13,12 @@ export interface ToolRow {
   /** The view it is listed under; the five that reach what has no tool of its own are General. */
   area: string
   about: string
+  /** The same in one line, for the list. */
+  brief: string
+  /** On for everybody whose pages open it. */
+  on: boolean
+  /** The rows behind it are in the tables its pages read: off, Read a table still reaches them. */
+  raw: boolean
   pages: string[]
   /** The tabs that open it. */
   tabs: string[]
@@ -39,9 +45,12 @@ export interface Usage { user_id: string; tool: string; subject: string | null; 
 
 type General = Readonly<{ name: string; title: string; description: string; inputSchema: { properties: object; required?: readonly string[] } }>
 
+/** The first clause of what the AI is told. */
+export const briefOf = (about: string): string => about.split(/[.:;](?=\s|$)| — /)[0].replace(/\s*\([^)]*$/, '').trim()
+
 const pageNames = (tabs: readonly string[]) => [...new Set(tabs.map(pageLabel))]
 
-export function toolRows(toolkit: readonly PortalTool[], general: readonly General[], people: readonly LetIn[], usage: readonly Usage[]): ToolRow[] {
+export function toolRows(toolkit: readonly PortalTool[], general: readonly General[], people: readonly LetIn[], usage: readonly Usage[], off: readonly string[] = []): ToolRow[] {
   const readers = people.map(p => {
     const row: Omit<User, 'permissions'> = { id: p.id, email: '', name: '', role: p.kind, is_active: true, created_at: '', updated_at: '' }
     const { scope, user } = readerOf(row, { ...p, mine: p })
@@ -57,12 +66,12 @@ export function toolRows(toolkit: readonly PortalTool[], general: readonly Gener
     Object.entries(properties).map(([name, p]) => ({ name, about: String((p as { description?: string }).description ?? ''), needed: required.includes(name) }))
   return [
     ...toolkit.map(t => ({
-      name: t.name, title: t.title, area: t.area as string, about: t.about, pages: pageNames(t.tabs), tabs: [...t.tabs],
+      name: t.name, title: t.title, area: t.area as string, about: t.about, brief: briefOf(t.about), on: !off.includes(t.name), raw: t.tabs.some(id => TAB_DATA[id]?.length), pages: pageNames(t.tabs), tabs: [...t.tabs],
       asks: Object.entries(t.input).map(([name, f]) => ({ name, about: String(f.schema.description ?? ''), needed: f.required })),
       who: readers.filter(r => opensFor(t, r)).map(r => r.id), asked: asked(t.name),
     })),
     ...general.map(t => ({
-      name: t.name, title: t.title, area: 'General', about: t.description, pages: [], tabs: [],
+      name: t.name, title: t.title, area: 'General', about: t.description, brief: briefOf(t.description), on: !off.includes(t.name), raw: false, pages: [], tabs: [],
       asks: asksOf(t.inputSchema.properties, t.inputSchema.required ?? []), who: people.map(p => p.id), asked: asked(t.name),
     })),
   ]

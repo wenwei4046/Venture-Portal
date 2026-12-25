@@ -28,7 +28,7 @@ Days are the office's (UTC+8). Fields shown as [hidden] are kept back on purpose
 
 const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
 
-/** What reaches everything that has no tool of its own (2026-12-24). Everybody let in has these five. */
+/** What reaches everything that has no tool of its own (2026-12-24). Everybody let in has these five, those that are on. */
 export const TOOLS = [
   {
     name: 'whoami',
@@ -115,9 +115,13 @@ export const TOOLS = [
 ] as const
 
 /** Every tool this person's AI has, as the protocol lists them: the portal's functions, then the five that reach the rest. */
-export const toolsFor = (caller: AgentCaller) => [...openTools(caller).map(definitionOf), ...TOOLS]
+export const toolsFor = (caller: AgentCaller) => [...openTools(caller).map(definitionOf), ...TOOLS.filter(t => !caller.off.has(t.name))]
 
-export const isTool = (caller: AgentCaller, name: string): boolean => TOOLS.some(t => t.name === name) || openTool(caller, name) !== null
+export const isTool = (caller: AgentCaller, name: string): boolean => (!caller.off.has(name) && TOOLS.some(t => t.name === name)) || openTool(caller, name) !== null
+
+/** What is said of one that is off, to an app that still has it in its list. */
+export const offWords = (caller: AgentCaller, name: string): string | null =>
+  caller.off.has(name) ? `${name} is turned off for every AI. The portal's Principal decides it on AI Connector.` : null
 
 type Args = Record<string, unknown>
 const OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'in', 'is'])
@@ -337,7 +341,10 @@ async function answerTo(caller: AgentCaller, name: string, args: Args): Promise<
 
 /** A tool asked for through run_report is that tool: an AI app that keeps an old list of tools reaches every one this way. */
 function asItself(caller: AgentCaller, name: string, args: Args): { name: string; args: Args } {
-  const wanted = name === 'run_report' && typeof args.name === 'string' ? openTool(caller, args.name.trim()) : null
+  const byName = name === 'run_report' && typeof args.name === 'string' ? args.name.trim() : ''
+  const off = offWords(caller, byName)
+  if (off) throw new ToolProblem(off)
+  const wanted = openTool(caller, byName)
   if (!wanted) return { name, args }
   const { args: given, part, limit, offset } = args
   if (given !== undefined && given !== null && (typeof given !== 'object' || Array.isArray(given))) throw new ToolProblem('args is an object of argument names and values.')

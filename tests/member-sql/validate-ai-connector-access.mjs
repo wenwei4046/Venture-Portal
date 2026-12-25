@@ -5,7 +5,8 @@ import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 
 const db = new PGlite()
-const sql = name => readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8')
+// A Windows checkout's line ends are not the migration's.
+const sql = async name => (await readFile(new URL(`../../supabase/migrations/${name}`, import.meta.url), 'utf8')).replace(/\r/g, '')
 let checks = 0
 const check = (actual, expected, what) => { assert.deepEqual(actual, expected, what); checks++ }
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -54,13 +55,17 @@ await db.exec(await sql('20261224090000_ai_connector_catalogue.sql'))
 const migration = await sql('20261224200000_ai_connector_access.sql')
 await db.exec(migration)
 await db.exec(migration)
+// Each tool on or off for everybody (2026-12-26).
+const switches = await sql('20261226020000_ai_connector_tools_off.sql')
+await db.exec(switches)
+await db.exec(switches)
 
 const mine = () => one('select ai_connector_mine()')
 await as(BOSS)
 check((await mine()).allowed, true, 'Ultimate full access is let in with nothing said')
 check((await mine()).whole, ['comm_cal'], 'the areas whose every active sub-department is reached, and no other')
 await as(HR)
-check(await mine(), { allowed: false, connected: true, off: [], whole: ['comm_cal'] }, 'nobody else is')
+check(await mine(), { allowed: false, connected: true, off: [], tools_off: [], whole: ['comm_cal'] }, 'nobody else is')
 check(await code('select ai_connector_catalogue()'), '42501', 'nor reads the catalogue')
 await as(GONE)
 check((await mine()).allowed, false, 'a closed account is not, whatever it held')
@@ -73,6 +78,9 @@ for (const [who, name] of [[HR, 'HR'], [SELLER, 'a seller']]) {
   check(await code('select ai_connector_disconnect($1)', [BOSS]), '42501', 'nor signs anybody out')
   check(await code('select ai_connector_default($1)', [BOSS]), '42501', 'nor asks the helper')
   check(await code('select * from ai_connector_access'), '42501', 'nor reads the table')
+  check(await code('select ai_connector_tools()'), '42501', 'nor asks which tools are off')
+  check(await code("select ai_connector_tools('{read_table}')"), '42501', 'nor turns one off')
+  check(await code('select * from ai_connector_switch'), '42501', 'nor reads where that is kept')
 }
 
 await as(BOSS)
@@ -97,6 +105,15 @@ check([(await mine()).allowed, (await mine()).off], [true, ['fin.fund_in']], 'cl
 const person = await one('select ai_connector_person($1)', [HR])
 check([person.permissions, person.actions, person.off], [['hr_costing'], { 'hr_costing.view': 'all' }, ['hr.payroll', 'hr.people']], 'a person is answered as themselves')
 check(await one('select auth.uid()'), BOSS, 'and the caller is the caller again')
+
+// A tool off is off for everybody's AI. Two people turn different ones from the same screen: both stay.
+check(await one('select ai_connector_tools()'), [], 'every tool is on to begin with')
+await db.query("select ai_connector_tools('{read_table,payroll_month}')")
+check(await one("select ai_connector_tools('{payroll_month}', '{read_table}')"), ['payroll_month'], 'off, less what was turned on again')
+check(await code("select ai_connector_tools('{x;y}')"), '22023', 'only names')
+check(await code('select ai_connector_tools(array[null]::text[])'), '22023', 'and no blank')
+for (const who of [HR, BOSS]) { await as(who); check((await mine()).tools_off, ['payroll_month'], 'everybody’s AI is told') }
+check(await owner('select updated_by from ai_connector_switch'), BOSS, 'and who did it is kept')
 
 // Connected on the web and through an app.
 await db.exec('reset role')
@@ -124,9 +141,10 @@ await db.exec(`insert into auth.oauth_consents (user_id, client_id) values ('${H
 await as(BOSS)
 await db.query('select ai_connector_set($1, false)', [HR])
 await as(HR, S_APP)
-check(await mine(), { allowed: false, connected: false, off: ['hr.payroll', 'hr.people'], whole: ['comm_cal'] }, 'blocked: out, signed out, and the pages remembered')
+check(await mine(), { allowed: false, connected: false, off: ['hr.payroll', 'hr.people'], tools_off: ['payroll_month'], whole: ['comm_cal'] }, 'blocked: out, signed out, and the pages remembered')
 check(await owner('select count(*)::int from auth.oauth_consents where revoked_at is null'), 0, 'no link left')
 await db.exec('reset role; set role anon')
 check(await code('select ai_connector_mine()'), '42501', 'a stranger asks nothing')
+check(await code('select ai_connector_tools()'), '42501', 'of the tools neither')
 
 console.log(`AI connector access: ${checks} checks passed`)

@@ -31,7 +31,7 @@ type Sent = { method: string; url: URL }
 let sent: Sent[] = []
 let log: Array<{ tool?: string; outcome?: string; rows?: number; note?: string }> = []
 
-async function caller(over: { pages?: string[] | null; user?: Partial<User> } = {}): Promise<AgentCaller> {
+async function caller(over: { pages?: string[] | null; user?: Partial<User>; off?: string[] } = {}): Promise<AgentCaller> {
   const { getsOnly, readsOnly } = await import('./caller')
   const { createClient } = await import('@supabase/supabase-js')
   const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -44,7 +44,7 @@ async function caller(over: { pages?: string[] | null; user?: Partial<User> } = 
   const user = { id: 'u1', name: 'WEI', email: '', role: 'finance', is_active: true, permissions: ['reports'], tabs: (pages ?? ['fin.reports']).map(p => `${p}.view`), created_at: '', updated_at: '', ...over.user } as User
   return {
     id: 'u1', name: 'WEI', kind: 'finance', permissions: user.permissions, user, clientId: 'claude', origin: 'https://portal.test',
-    scope: { pages, tabs: pages, payroll: false, history: false }, db: db as never,
+    scope: { pages, tabs: pages, payroll: false, history: false }, off: new Set(over.off), db: db as never,
     asked: async tool => { log.push({ tool }); return { line: 'line' } },
     answered: async (_id, outcome, facts) => { log.push({ outcome, rows: facts.rows, note: facts.note }) },
   }
@@ -73,6 +73,17 @@ describe('a function of the portal as a tool', () => {
     expect(await names(without)).not.toContain('company_page')
     await expect(call(without, 'company_page', { company: 'HK' })).rejects.toThrow('There is no tool company_page')
     expect(sent).toEqual([])
+  })
+
+  it('is nobody’s once it is off for everybody — not listed, not by its name, and the app is told why', async () => {
+    const c = await caller({ off: ['company_page', 'read_table'] })
+    const listed = await names(c)
+    expect(listed.filter(n => c.off.has(n))).toEqual([])
+    expect(listed).toEqual(expect.arrayContaining(['long_list', 'run_report']))
+    await expect(call(c, 'run_report', { name: 'company_page', args: { company: 'HK' } })).rejects.toThrow('company_page is turned off for every AI')
+    expect((await import('./tools')).isTool(c, 'read_table')).toBe(false)
+    expect(sent).toEqual([])
+    expect(await call(c, 'whoami')).toMatchObject({ tools: { Finance: ['long_list', 'asks_back'] } })
   })
 
   it('is reached by its name through run_report too, for an app that keeps an old list', async () => {
