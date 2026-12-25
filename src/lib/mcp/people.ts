@@ -1,3 +1,5 @@
+import type { Level } from './level'
+
 /** One row of `ai_connector_people()` (mig 20261225200000). */
 export interface ConnectorPerson {
   id: string
@@ -11,6 +13,8 @@ export interface ConnectorPerson {
   decided: boolean
   /** Tabs taken off. */
   off: string[]
+  /** The pages their AI may change something on. */
+  changes: Readonly<Record<string, Level>>
   /** The AI apps signed in as them. */
   apps: Array<{ name: string; since: string; last_asked: string | null }>
   first_asked: string | null

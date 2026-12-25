@@ -44,7 +44,7 @@ async function caller(over: { pages?: string[] | null; user?: Partial<User>; off
   const user = { id: 'u1', name: 'WEI', email: '', role: 'finance', is_active: true, permissions: ['reports'], tabs: (pages ?? ['fin.reports']).map(p => `${p}.view`), created_at: '', updated_at: '', ...over.user } as User
   return {
     id: 'u1', name: 'WEI', kind: 'finance', permissions: user.permissions, user, clientId: 'claude', origin: 'https://portal.test',
-    scope: { pages, tabs: pages, payroll: false, history: false }, off: new Set(over.off), db: db as never,
+    scope: { pages, tabs: pages, payroll: false, history: false }, off: new Set(over.off), levels: {}, desk: {} as never, db: db as never, writes: () => { throw new Error('A tool only reads.') },
     asked: async tool => { log.push({ tool }); return { line: 'line' } },
     answered: async (_id, outcome, facts) => { log.push({ outcome, rows: facts.rows, note: facts.note }) },
   }

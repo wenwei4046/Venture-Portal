@@ -44,8 +44,8 @@ export function useSaved<V extends string>(save: (moved: Array<[id: string, valu
     }
   }
 
-  function put(ids: readonly string[], value: V) {
-    wanted.current = new Map([...wanted.current, ...ids.map((id): [string, V] => [id, value])])
+  function put(ids: readonly string[], value: V | ((id: string) => V)) {
+    wanted.current = new Map([...wanted.current, ...ids.map((id): [string, V] => [id, typeof value === 'function' ? value(id) : value])])
     setShown(wanted.current)
     void send()
   }

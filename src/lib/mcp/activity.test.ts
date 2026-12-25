@@ -37,6 +37,20 @@ describe('a question in words', () => {
   })
 })
 
+describe('a change', () => {
+  const came = (over: Partial<AskedRow>) => outcomeOf(lineOf(row({ outcome: 'ok', ...over }), new Map([['confirm_change', 'Make a change']])))
+
+  it('says where it stands, not that the asking was answered', () => {
+    expect([came({ tool: 'book_room', change: 'waiting' }), came({ tool: 'book_room', change: 'failed' }), came({ tool: 'book_room' })]).toEqual(['Waiting', 'Not done', 'Answered'])
+  })
+
+  it('names what was said yes to by its first line, never by its key', () => {
+    const args = JSON.stringify({ change_id: '00000000-0000-4000-8000-000000000001', change: 'Book Boardroom\nWhen: Mon 28 Dec 2026' })
+    expect(lineOf(row({ tool: 'confirm_change', args, outcome: 'ok' }), new Map([['confirm_change', 'Make a change']]))).toMatchObject({ what: 'Make a change', detail: 'Book Boardroom', change: 'done' })
+    expect([came({ tool: 'cancel_change' }), came({ tool: 'confirm_change', outcome: 'refused' })]).toEqual(['Dropped', 'Not answered'])
+  })
+})
+
 describe('the filter', () => {
   beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-24T17:30:00Z') }))
   afterEach(() => vi.useRealTimers())

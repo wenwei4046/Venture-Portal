@@ -40,7 +40,7 @@ export interface WithoutTool { page: string; where: string; why: string }
 
 export function withoutTool(): WithoutTool[] {
   return [
-    { page: 'Every form and button', where: '', why: 'An AI only reads here: it creates, changes, approves and sends nothing.' },
+    { page: 'Every other form and button', where: '', why: 'An AI changes only what is marked Changes or High-risk in the list.' },
     ...Object.entries(PAGES_WITHOUT).map(([where, w]) => ({ ...w, where })),
     ...Object.entries(TABS_WITHOUT).map(([tab, why]) => ({ page: pageLabel(tab), where: '', why })),
   ]

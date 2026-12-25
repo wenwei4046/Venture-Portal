@@ -22,8 +22,15 @@ export function isAuthorizationId(id: unknown): id is string {
 
 export const consentPath = (id: string) => `/oauth/consent?authorization_id=${id}`
 
-/** The sign-in's `?next=` when it is the consent page, exactly as `consentPath` writes it; null for anything else. */
+const CHANGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const isChangeId = (id: unknown): id is string => typeof id === 'string' && CHANGE_ID.test(id)
+/** Where a person says yes to what their AI asked to change. */
+export const changePath = (id: string | null) => (id ? `/ai/changes?id=${id}` : '/ai/changes')
+
+/** The sign-in's `?next=` when it is one of the connector's two pages, exactly as written above; null for anything else. */
 export function consentReturn(next: string | undefined): string | null {
-  const id = next?.startsWith(consentPath('')) ? next.slice(consentPath('').length) : null
-  return isAuthorizationId(id) ? consentPath(id) : null
+  const after = (path: string) => (next?.startsWith(path) ? next.slice(path.length) : null)
+  const asked = after(consentPath('')), change = after(`${changePath(null)}?id=`)
+  if (isAuthorizationId(asked)) return consentPath(asked)
+  return isChangeId(change) ? changePath(change) : next === changePath(null) ? next : null
 }

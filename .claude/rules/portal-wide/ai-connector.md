@@ -5,6 +5,7 @@ paths:
   - "src/app/.well-known/**"
   - "src/app/*/oauth/**"
   - "src/app/*/ai-connector/**"
+  - "src/app/*/ai/changes/**"
   - "src/test/tab-reads.ts"
   - "src/test/page-reads-scan.ts"
   - "src/test/server-graph.ts"
@@ -13,19 +14,18 @@ paths:
   - "tests/member-sql/validate-ai-connector*.mjs"
 ---
 
-# The AI connector — an AI agent reads the portal (MCP)
+# The AI connector — a person's AI reads the portal, and changes what was opened to it (MCP)
 
-**AN AI AGENT READS THE PORTAL AS THE PERSON WHO CONNECTED IT, AND WRITES NOTHING (2026-12-24 — the owner: "i want build a ai connecter, for venture portal that can have a mcp to let duet connet, to read and access all the fucntion by using ai agent"):**
+**AN AI AGENT READS THE PORTAL AS THE PERSON WHO CONNECTED IT, AND BY ITSELF WRITES NOTHING (2026-12-24; since 2026-12-26 it may ask for a change: A PERSON'S AI CHANGES WHAT THE PRINCIPAL OPENED, below — the owner: "i want build a ai connecter, for venture portal that can have a mcp to let duet connet, to read and access all the fucntion by using ai agent"):**
 - **The address:** `https://erp.houzsventure.com/api/mcp/v1`, a remote MCP server (Streamable HTTP, one JSON answer a message, no session, no stream). Duet is read as Claude's Duet, which reaches MCP servers through the person's Claude connectors (said to the owner; another agent is a host in `TRUSTED_HOSTS`, `lib/mcp/consent.ts`).
 - **Signing in** is Supabase Auth's own OAuth 2.1 server (beta): the 401 names `/.well-known/oauth-protected-resource/api/mcp/v1`, that names `<project>.supabase.co/auth/v1`, which sends the person to **`/oauth/consent`**. Needs, on the Supabase dashboard: Authentication › OAuth Server on, Authorization Path `/oauth/consent`, dynamic registration on, Site URL the portal's. Turning the OAuth Server off turns the connector off.
 - **Who:** whoever the Principal allows on AI Connector, and Ultimate full access (`view_switch`) without asking — `ai_connector_mine()`, asked on the consent page, on every message and by the catalogue function. EACH PERSON'S AI, below.
 - **Where the key may go:** any program may register itself as "Claude", so the consent page allows only a return address on claude.ai / claude.com, and checks it again on Allow.
-- **Read-only by the database.** PostgREST runs a GET in a READ ONLY transaction, where PostgreSQL refuses every write, a DEFINER function's included (25006). `readsOnly` (`lib/mcp/caller.ts`) lets the client send only GET / HEAD and the two POSTs that write a question down: `ai_connector_asked`, `ai_connector_answered`. Never add another; never the service role.
+- **Read-only by the database.** PostgREST runs a GET in a READ ONLY transaction, where PostgreSQL refuses every write, a DEFINER function's included (25006). `readsOnly` (`lib/mcp/caller.ts`) lets the client send only GET / HEAD and the POSTs of `OWN_PATHS`: the AI's own questions and the changes that wait for the person. Nothing of the portal's is ever added there; never the service role.
 - **What it may ask for** is `ai_connector_catalogue()` (mig `20261224090000`), read live: every table / view and column `authenticated` may SELECT and every function it may EXECUTE that is not VOLATILE — of the functions, since 2026-12-25, only those a page of the portal asks (`REPORTS`, `lib/mcp/page-data.ts`): 200 of 460 were the database's own helpers, noise in every search. Give a new one a COMMENT, which is what the agent reads; without one it is told the pages that read it. Kept back by name: `KEPT_BACK` (`lib/mcp/catalogue.ts`).
 - **What is hidden** (`lib/mcp/hide.ts`), on top of the database's own: NRICs, passports, secrets, public links' codes, signatures; account numbers show their last four. By the field's NAME, so a new private field is named as the others are, or added there — and, since 2026-12-26, inside any text: an NRIC with or without its dashes, a password or a door's code by the word before it; and the values of a row about a private field (`{ key: 'bank_account_no', from, to }`). A question a tool asks back goes through the same. One rule for every tool, whatever a tool leaves out besides. A hidden column cannot be filtered or sorted by, and columns are exact names (an alias would carry one out). Salaries, customers and chats ARE read.
 - **Written down:** every tool call, before it reads, in `access_log` (`resource_type` `ai_connector`, the OAuth client and arguments in `metadata`); if that fails nothing is read. How it came out is added to the same line after the answer has gone.
 - **Known, left:** the OAuth key is a session token of the person's. Our endpoint only reads with it, but whoever held the key itself could call the database directly as that person. It goes to Claude's servers alone. Closing that means refusing writes to a token with a `client_id` in a PostgREST pre-request function, which would run on every request the portal makes — its own decision.
-- **Writes are not built.** An action's rules live in its Server Action (journals, revalidation, the page's boxes), so an agent must never call a write RPC straight; each would be its own tool over the same code the page uses, proposed and then confirmed by the person.
 - Tests: `lib/mcp/mcp.test.ts`, `(auth)/oauth/consent/page.test.tsx`, `tests/member-sql/validate-ai-connector.mjs`.
 
 **EACH PERSON'S AI READS THEIR OWN PAGES, LESS WHAT THE PRINCIPAL TAKES OFF (2026-12-24 — the owner: "我需要一个 AI Connector，能够调每个人接过来 MCP 后能看到东西的权限（比如能 read 哪一个 page 本身）… 我不要每个人接了之后可以乱读，所以要跟着他自己的 access，来定制化他自己的 MCP access … 我可以看到有一个 link，同时我能够按 block 去移除他们的 access"; mig `20261224200000`):**
@@ -53,7 +53,6 @@ paths:
 - **What each AI asked:** `ai_connector_asked` writes the question under an AI app's key alone, `ai_connector_answered` how it came out — answered with how many rows, nothing found, not open to them (in the words the AI was told), the portal's error. Never the answer itself. Read back by `ai_connector_activity` / `_usage` / `_people`, on Settings · View.
 - **Who has which tool** is worked out as the connector does it (`lib/mcp/reader.ts`, `tool-list.ts`), from `ai_connector_persons()` — everybody let in, each answered as themselves.
 - **The apps shown are the ones signed in** (`auth.sessions`), not consents: one whose app never came for its key is no connection.
-- **Writes are still not built**: the owner's to decide.
 - Tests: `lib/mcp/{named,toolkit,tool-list,activity}.test.ts`, `ai-connector/_components/AiConnectorView.test.tsx`, `ai-connector/export/route.test.ts`, `tests/member-sql/validate-ai-connector-activity.mjs`.
 
 **EACH TOOL ON OR OFF FOR EVERYBODY'S AI (2026-12-26 — the owner, with the 2990 POS's own Tools page: "do like this also can"; mig `20261226020000`):**
@@ -62,3 +61,16 @@ paths:
 - **Off takes the tool, not the rows:** *Read a table* and *Run a report* still reach what its page reads, and the line says so (*data still in …*). To shut the rows: the page Off on Permission, or those two Off.
 - **One person's list has nothing to press**: a press there would be everybody's.
 - Presses are saved as they come, together while one is on its way (`_components/useSaved.ts`, Permission's too).
+
+**A PERSON'S AI CHANGES WHAT THE PRINCIPAL OPENED, AFTER THE PERSON'S YES (2026-12-26 — the owner, with the Houzs ERP's AI permissions: "i want the ui for ai permission is something like", then, of the choices, "画面 + AI 可以改资料"; mig `20261226040000`):**
+- **Off · Read · Normal · + High-risk** for each page of each person (Permission; `ai_connector_access.changes`, absent = Read), under one main switch for everybody, *AI may change data*, off until the Principal turns it. A page offers only the levels it has changes for, and only where the person may do it themselves. A page that stands in several views counts by the most any of them was given (*still may in HR view*).
+- **Asking changes nothing.** The tool settles what was meant (or asks back), works out the change from the records as they are, keeps it (`ai_connector_changes`), and answers it in words with an id. **Normal** — a yes in the chat, within 15 minutes: `confirm_change` with the id AND the very words, so the AI app shows them to the person in its own question. **High-risk** — the person's own press on `/ai/changes`, signed in, within three days: the DATABASE refuses it to a key with a `client_id`, whatever our server says. Thirty a day a person, thirty waiting.
+- **What the person read is what runs:** the change is worked out again at the yes; the record moved since, nothing is done and it is shown anew. Taken once (`ai_connector_change_take`), and how it came out is kept; one that never said reads *Check it*.
+- **A change runs THE PAGE'S OWN SERVER ACTION** (`lib/mcp/changes/<module>.ts`, written with `change`, `lib/mcp/change.ts`), never a write RPC straight and never a rule copied: `settle` → `card` → `run`. In the chat it runs inside `asAgent` with `caller.writes()` — the person's own key, free to write, for that one change; on the page, in their browser session. An action that needs the service role cannot run for an AI, and one that ends in `redirect()` on success reads as refused: use the one that answers `{ ok, reason }`.
+- **Which is which:** normal is undone by the same person as easily as it was made and tells nobody outside. Money, an approval, pay, a permission, words to a customer, or anything not undone so is high-risk. **Never through an AI:** deleting, passwords and sign-in, files, this connector's own settings (`changes.test.ts` refuses the first by their names).
+- **`tabs` by hand where a page opens from others too:** Approvals opens from Payroll and Payments, and their level must not approve — `approve_requests` names Approvals' two rows alone.
+- **The card is few words:** the action and its record by name, a line a field (before → after), then what else happens, each read from the action (*Approving a payment voucher pays it …*). No ids.
+- `run_report` never confirms (the app would not show the words); *Make a change* off on Tools leaves every yes to `/ai/changes`.
+- **Built:** Meeting Rooms (book, move, cancel) and Approvals (approve, reject). The next module is a file in `changes/`, listed in its index; its tools, levels and tests follow by themselves.
+- **Trying one on the real data:** `AI_LIVE_CHANGES=1` with `live.test.ts` works a change out and files nothing. A whole E2E needs an AI app's key for the shared Principal account; name its rows *E2E …* and take them away after, with their history and the questions.
+- Tests: `lib/mcp/{changing,changes/changes}.test.ts`, `(auth)/ai/changes/page.test.tsx`, `tests/member-sql/validate-ai-connector-changes.mjs`.

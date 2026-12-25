@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn(), tools: vi.fn() }))
+const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn(), tools: vi.fn(), main: vi.fn() }))
 vi.mock('../actions', () => ({
-  setConnectorAllowed: m.allowed, loadConnectorPages: m.load, setConnectorPages: m.pages, disconnectConnector: m.disconnect,
+  setConnectorAllowed: m.allowed, loadConnectorPages: m.load, setConnectorLevels: m.pages, setConnectorMain: m.main, disconnectConnector: m.disconnect,
   loadConnectorActivity: m.activity, loadConnectorData: m.data, setConnectorTools: m.tools,
 }))
 // Next syncs useSearchParams with the browser's own history; here the test does.
@@ -19,7 +19,7 @@ import type { ToolRow } from '@/lib/mcp/tool-list'
 import AiConnectorView from './AiConnectorView'
 
 const person = (over: Partial<ConnectorPerson>): ConnectorPerson => ({
-  id: 'a', name: 'Ann', email: 'a@x', title: null, department: null, allowed: false, decided: false, off: [], apps: [],
+  id: 'a', name: 'Ann', email: 'a@x', title: null, department: null, allowed: false, decided: false, off: [], changes: {}, apps: [],
   first_asked: null, last_asked: null, asked_today: 0, asked_week: 0, asked_total: 0, unanswered_week: 0, ...over,
 })
 const PEOPLE = [
@@ -31,16 +31,18 @@ const PEOPLE = [
   person({ id: 'c', name: 'Cat', decided: true }),
 ]
 const line = (over: Partial<AskedLine>): AskedLine => ({ id: 'l1', at: '2026-12-25T06:30:00Z', person: 'Bob', what: 'Profit & Loss', detail: 'month 2026-11', outcome: 'ok', rows: null, note: null, ...over })
-const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', brief: 'The account', on: true, raw: false, pages: [], tabs: [], asks: [], who: ['b'], asked: [], ...over })
+const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', brief: 'The account', on: true, raw: false, risk: null, can: [], pages: [], tabs: [], asks: [], who: ['b'], asked: [], ...over })
 const TOOLS = [
   tool({}),
   tool({ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'What was earned and spent in a month.', brief: 'What was earned and spent in a month', raw: true, pages: ['Reports'], tabs: ['fin.reports'], asks: [{ name: 'month', about: 'YYYY-MM.', needed: false }], asked: [{ person: 'b', times: 9 }] }),
   tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month of payroll.', brief: 'One month of payroll', on: false, raw: true, pages: ['HR Costing'], tabs: ['hr.payroll', 'hr.payment'], who: [] }),
   tool({ name: 'read_table', title: 'Read a table', area: 'General', brief: 'Rows of one table' }),
+  tool({ name: 'pay_salaries', title: 'Pay salaries', area: 'HR', brief: 'Pays a month', risk: 'high', pages: ['Payment'], tabs: ['hr.payment'], can: ['b'], who: [] }),
+  tool({ name: 'send_letter', title: 'File a letter', area: 'HR', brief: 'Files a letter', risk: 'normal', pages: ['Documentation'], tabs: ['hr.documentation', 'hr.payment'], can: ['b'], who: [] }),
 ]
-const show = (canEdit = true) => render(
+const show = (canEdit = true, main = true) => render(
   <AiConnectorView
-    people={PEOPLE} tools={TOOLS} without={[{ page: 'Dept Pool', where: '/dept-pool', why: 'Reads through the service role.' }]}
+    people={PEOPLE} tools={TOOLS} main={main} without={[{ page: 'Dept Pool', where: '/dept-pool', why: 'Reads through the service role.' }]}
     activity={{ more: true, lines: [line({}), line({ id: 'l2', what: 'Table loans', detail: null, outcome: 'refused', note: 'There is no table loans.' })] }}
     address="https://portal.test/api/mcp/v1" canEdit={canEdit}
   />,
@@ -54,9 +56,10 @@ beforeEach(() => {
   m.allowed.mockResolvedValue({ ok: true })
   m.pages.mockResolvedValue({ ok: true })
   m.tools.mockResolvedValue({ ok: true })
+  m.main.mockResolvedValue({ ok: true })
   m.activity.mockResolvedValue({ ok: true, more: false, lines: [line({ id: 'l3', what: 'Payroll' })] })
   m.data.mockResolvedValue({ ok: true, rows: [{ kind: 'report', name: 'mkt_board', about: null, pages: ['Projects'], asked: 3 }, { kind: 'table', name: 'loans', about: null, pages: ['Fund OUT'], asked: 0 }] })
-  m.load.mockResolvedValue({ ok: true, off: ['hr.payroll'], pages: [{ id: 'hr.payroll', also: ['hr.payment'] }, { id: 'hr.payment', also: ['hr.payroll'] }, { id: 'hr.documentation', also: [] }] })
+  m.load.mockResolvedValue({ ok: true, off: ['hr.payroll'], changes: { 'hr.payment': 'normal' }, pages: [{ id: 'hr.payroll', also: ['hr.payment'] }, { id: 'hr.payment', also: ['hr.payroll'] }, { id: 'hr.documentation', also: [] }] })
 })
 
 describe('who is connected', () => {
@@ -91,14 +94,17 @@ describe('what each may do', () => {
     show(canEdit)
     fireEvent.click(screen.getByRole('button', { name: 'Permission · Bob' }))
     act(() => nav.heard.forEach(l => l()))
-    await screen.findByText('2 of 3 pages on')
+    await screen.findByText(/^2 of 3 pages on/)
   }
 
-  it('opens on the person whose row was pressed: every page of theirs, Off or Read, and where one off is still read', async () => {
+  it('opens on the person whose row was pressed: every page of theirs with its level, and where one off is still read', async () => {
     await open()
     expect(m.load).toHaveBeenCalledWith('b')
-    expect(pages()).toEqual(['Payroll: Off', 'Payment: Read', 'Documentation: Read'])
-    expect(screen.getByRole('region', { name: 'HR view' }).textContent).toMatch(/PayrollData only · still on Payment.*DocumentationData only/)
+    expect(pages()).toEqual(['Payroll: Off', 'Payment: Normal', 'Documentation: Read'])
+    expect(screen.getByText('2 of 3 pages on · 1 may change')).toBeTruthy()
+    // Only what the page has: nothing changes on Payroll, nothing high-risk on Documentation.
+    expect(screen.getAllByRole('radiogroup').map(g => g.textContent)).toEqual(['OffRead', 'OffReadNormal+ High-risk', 'OffReadNormal'])
+    expect(screen.getByRole('region', { name: 'HR view' }).textContent).toMatch(/PayrollData only · still on Payment.*Payment1 change · 1 high-risk.*Documentation1 change/)
     // Only whoever is let in has anything to set.
     expect(within(screen.getByRole('combobox', { name: 'Whose AI' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Bob'])
   })
@@ -111,9 +117,9 @@ describe('what each may do', () => {
     press('Payment', 'Off')
     press('Documentation', 'Off')
     press('Documentation', 'Read')
-    expect(m.pages.mock.calls).toEqual([['b', [], ['hr.payroll']]])
+    expect(m.pages.mock.calls).toEqual([['b', { 'hr.payroll': 'read' }]])
     await act(async () => answer({ ok: true }))
-    await waitFor(() => expect(m.pages.mock.calls.at(-1)).toEqual(['b', ['hr.payment'], []]))
+    await waitFor(() => expect(m.pages.mock.calls.at(-1)).toEqual(['b', { 'hr.payment': 'off' }]))
     expect(m.pages).toHaveBeenCalledTimes(2)
     expect(pages()).toEqual(['Payroll: Read', 'Payment: Off', 'Documentation: Read'])
   })
@@ -123,22 +129,38 @@ describe('what each may do', () => {
     await open()
     fireEvent.click(screen.getByRole('button', { name: 'All off' }))
     expect(pages()).toEqual(['Payroll: Off', 'Payment: Off', 'Documentation: Off'])
-    await waitFor(() => expect(pages()).toEqual(['Payroll: Off', 'Payment: Read', 'Documentation: Read']))
-    expect(m.pages).toHaveBeenCalledWith('b', ['hr.payment', 'hr.documentation'], [])
+    await waitFor(() => expect(pages()).toEqual(['Payroll: Off', 'Payment: Normal', 'Documentation: Read']))
+    expect(m.pages).toHaveBeenCalledWith('b', { 'hr.payment': 'off', 'hr.documentation': 'off' })
+  })
+
+  it('gives a whole view as much as each page has', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'All + High-risk' }))
+    expect(pages()).toEqual(['Payroll: Read', 'Payment: + High-risk', 'Documentation: Normal'])
+    await waitFor(() => expect(m.pages).toHaveBeenCalledWith('b', { 'hr.payroll': 'read', 'hr.payment': 'high', 'hr.documentation': 'normal' }))
+  })
+
+  it('has one switch over everybody’s: off, the levels stay and say they do nothing', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('switch', { name: 'AI may change data' }))
+    await waitFor(() => expect(m.main).toHaveBeenCalledWith(false))
+    expect(screen.getByText('2 of 3 pages on')).toBeTruthy()
+    expect(pages()).toContain('Payment: Normal')
+    expect(screen.getAllByRole('radio').filter(r => r.dataset.idle).map(r => r.textContent)).toEqual(['Normal', '+ High-risk', 'Normal'])
   })
 
   it('finds a page, and shows only what is on', async () => {
     await open()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Only what is on' }))
-    expect(pages()).toEqual(['Payment: Read', 'Documentation: Read'])
+    expect(pages()).toEqual(['Payment: Normal', 'Documentation: Read'])
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a page' }), { target: { value: 'pay' } })
-    expect(pages()).toEqual(['Payment: Read'])
+    expect(pages()).toEqual(['Payment: Normal'])
   })
 
   it('only shows to whoever may not change it', async () => {
     await open(false)
-    expect(screen.queryByRole('button', { name: /^(All off|All Read|Disconnect)$/ })).toBeNull()
-    expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
+    expect(screen.queryByRole('button', { name: /^(All |Disconnect)/ })).toBeNull()
+    expect([...screen.getAllByRole('radio'), screen.getByRole('switch')].every(r => (r as HTMLButtonElement).disabled)).toBe(true)
   })
 })
 
@@ -185,8 +207,10 @@ describe('every tool', () => {
     show()
     tab(/^Tools/)
     expect(area('Finance').textContent).toBe('Finance1 toolProfit & LossWhat was earned and spent in a monthReports · Everyone allowed · 9 in 30 daysOn')
-    expect(area('HR').textContent).toMatch(/PayrollOne month of payrollHR Costing · Nobody yet · data still in Read a tableOff$/)
-    expect(screen.getByRole('tab', { name: /^Tools/ }).textContent).toMatch(/3$/)
+    expect(area('HR').textContent).toMatch(/PayrollOne month of payrollHR Costing · Nobody yet · data still in Read a tableOffPay salaries High-riskPays a month.*File a letter Changes/)
+    expect(screen.getByRole('tab', { name: /^Tools/ }).textContent).toMatch(/5$/)
+    fireEvent.click(screen.getByRole('button', { name: 'Changes 2' }))
+    expect(switches()).toEqual(['Pay salaries: On', 'File a letter: On'])
     fireEvent.click(screen.getByRole('button', { name: 'Finance 1' }))
     expect(screen.queryByRole('region', { name: 'HR' })).toBeNull()
     fireEvent.click(within(area('Finance')).getByRole('button'))
@@ -201,7 +225,7 @@ describe('every tool', () => {
     expect(area('HR').textContent).not.toContain('still in')
     fireEvent.click(screen.getByRole('switch', { name: 'Payroll' }))
     await waitFor(() => expect(m.tools).toHaveBeenLastCalledWith([], ['payroll_month']))
-    expect(switches()).toEqual(['Who is connected: On', 'Profit & Loss: On', 'Payroll: On', 'Read a table: Off'])
+    expect(switches()).toEqual(['Who is connected: On', 'Profit & Loss: On', 'Payroll: On', 'Pay salaries: On', 'File a letter: On', 'Read a table: Off'])
   })
 
   it('goes back when it is refused, and is only shown to whoever may not change it', async () => {

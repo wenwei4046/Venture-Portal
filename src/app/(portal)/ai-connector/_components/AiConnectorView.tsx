@@ -28,10 +28,12 @@ function useTab(): [Tab, (next: Tab) => void] {
 }
 
 /** Everybody's AI: who is linked, what each may do, what it asked, and every tool it could ask (2026-12-25). */
-export default function AiConnectorView({ people, activity, tools, without, address, canEdit }: {
+export default function AiConnectorView({ people, activity, tools, main, without, address, canEdit }: {
   people: ConnectorPerson[]
   activity: ActivityPage
   tools: ToolRow[]
+  /** The main switch: may anybody's AI change anything? */
+  main: boolean
   without: WithoutTool[]
   address: string
   canEdit: boolean
@@ -105,7 +107,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
           onPermission={id => { setPermissionOf(id); go('permission') }}
         />
       ) : null}
-      {tab === 'permission' ? <PermissionTab people={people} tools={tools} person={permissionOf} canEdit={canEdit} onPerson={setPermissionOf} /> : null}
+      {tab === 'permission' ? <PermissionTab people={people} tools={tools} main={main} person={permissionOf} canEdit={canEdit} onPerson={setPermissionOf} /> : null}
       {tab === 'activity' ? <ActivityTab people={people} page={page} filter={filter} loading={loading} onLoad={load} /> : null}
       {tab === 'tools' ? <ToolsTab people={people} tools={tools} without={without} person={toolsOf} canEdit={canEdit} onPerson={setToolsOf} /> : null}
     </>

@@ -2,7 +2,7 @@ import { officeMonth, officeToday } from '@/lib/office-time'
 import type { AgentCaller } from './caller'
 import { hidePrivate } from './hide'
 import { asAgent } from './session'
-import { ToolProblem, opensFor, readInput, schemaOf, type PortalTool } from './tool'
+import { ToolProblem, opensFor, readInput, schemaOf, type PortalTool, type ToolContext } from './tool'
 import { TOOLKIT } from './toolkit'
 
 /** The portal's functions as tools: which of them one person's AI has, and running one (2026-12-25). */
@@ -39,19 +39,29 @@ export const definitionOf = (t: PortalTool) => ({
 /** What a page's own gate throws: Next's redirect (not open to them) and its not-found. */
 function gateWords(problem: unknown): string | null {
   const digest = String((problem as { digest?: unknown } | null)?.digest ?? '')
-  if (digest.startsWith('NEXT_REDIRECT')) return 'That page is not open to this account, so its AI cannot read it.'
+  if (digest.startsWith('NEXT_REDIRECT')) return 'That page is not open to this account, so its AI cannot use it.'
   if (digest.startsWith('NEXT_HTTP_ERROR_FALLBACK') || digest.startsWith('NEXT_NOT_FOUND')) return 'There is no such record, or it is not open to this account.'
   return null
+}
+
+/** A page's own refusal — it sends the reader away — said in words. */
+export async function inWords<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (problem) {
+    const words = problem instanceof ToolProblem ? null : gateWords(problem)
+    throw words ? new ToolProblem(words) : problem
+  }
+}
+
+/** The portal's own code run as the person: their session, their account. */
+export function asPerson<T>(caller: Pick<AgentCaller, 'user' | 'origin'>, db: AgentCaller['db'], work: (ctx: ToolContext) => Promise<T>): Promise<T> {
+  const ctx = { db, user: caller.user, today: officeToday(), month: officeMonth(), link: (path: string) => `${caller.origin}${path}` }
+  return inWords(() => asAgent({ db, user: caller.user }, () => work(ctx)))
 }
 
 /** Its answer, private fields hidden. A list tool's is its `rows` whole: who sends them pages them. */
 export async function runNamed(caller: AgentCaller, tool: PortalTool, given: Record<string, unknown>): Promise<Record<string, unknown>> {
   const args = readInput(tool, given)
-  const ctx = { db: caller.db, user: caller.user, today: officeToday(), month: officeMonth(), link: (path: string) => `${caller.origin}${path}` }
-  try {
-    return hidePrivate(await asAgent({ db: caller.db, user: caller.user }, () => tool.run(args as never, ctx))) as Record<string, unknown>
-  } catch (problem) {
-    const words = problem instanceof ToolProblem ? null : gateWords(problem)
-    throw words ? new ToolProblem(words) : problem
-  }
+  return hidePrivate(await asPerson(caller, caller.db, ctx => tool.run(args as never, ctx))) as Record<string, unknown>
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { GridEmpty, GridHead, GridRow, GridTable, Toggle, btn, hv } from '@/components/hrv/kit'
+import { Chip, GridEmpty, GridHead, GridRow, GridTable, Toggle, btn, hv } from '@/components/hrv/kit'
 import { Select } from '@/components/hrv/select'
 import { flash } from '@/components/hrv/toast'
 import type { WithoutTool } from '@/lib/mcp/coverage'
@@ -16,6 +16,8 @@ const DATA_COLS = 'minmax(240px, 1.4fr) minmax(240px, 2fr) 120px'
 const WITHOUT_COLS = 'minmax(180px, 1fr) minmax(320px, 3fr)'
 const DATA = [['report', 'Reports'], ['table', 'Tables']] as const
 
+/** Those that change something, of every view. */
+const CHANGES = 'changes'
 /** The two that read the rows behind a tool, whether it is on or not. */
 const RAW = ['read_table', 'run_report']
 type State = 'on' | 'off'
@@ -49,7 +51,7 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
 
   // One person's: what their AI has now. A press is for everybody, so there is none here.
   const theirs = tools.filter(t => !person || (t.who.includes(person) && state.get(t.name) === 'on'))
-  const rows = theirs.filter(t => (show === 'all' || t.area === show) && finds(t.title, t.name, t.about, t.area, ...t.pages))
+  const rows = theirs.filter(t => (show === 'all' || (show === CHANGES ? t.risk : t.area === show)) && finds(t.title, t.name, t.about, t.area, ...t.pages))
   const sections = areas.map(area => ({ area, tools: rows.filter(t => t.area === area) })).filter(x => x.tools.length)
   const raw = tools.filter(t => RAW.includes(t.name) && state.get(t.name) === 'on').map(t => t.title)
   const kind = DATA.find(([k]) => k === show)?.[0]
@@ -75,6 +77,7 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
       <div className={s.bar}>
         <div className={s.filters} role="group" aria-label="Show">
           <button type="button" aria-pressed={show === 'all'} className={s.filter} onClick={() => choose('all')}>All {theirs.length}</button>
+          {theirs.some(t => t.risk) ? <button type="button" aria-pressed={show === CHANGES} className={s.filter} onClick={() => choose(CHANGES)}>Changes {theirs.filter(t => t.risk).length}</button> : null}
           {areas.map(a => (
             <button key={a} type="button" aria-pressed={show === a} className={s.filter} onClick={() => choose(a)}>{a} {theirs.filter(t => t.area === a).length}</button>
           ))}
@@ -120,7 +123,7 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
               return (
                 <div key={t.name} className={s.toolRow}>
                   <button type="button" className={s.toolText} onClick={() => setOpen(t.name)}>
-                    <span className={s.name}>{t.title}</span>
+                    <span className={s.name}>{t.title}{t.risk ? <> <Chip soft tone={t.risk === 'high' ? 'danger' : 'info'}>{t.risk === 'high' ? 'High-risk' : 'Changes'}</Chip></> : null}</span>
                     <span className={s.about}>{t.brief}</span>
                     <span className={s.sub}>
                       {[first(t.pages, 2), who, total(t) ? `${total(t)} in 30 days` : ''].filter(Boolean).join(' · ')}

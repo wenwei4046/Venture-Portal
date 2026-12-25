@@ -362,6 +362,10 @@ describe('the approval', () => {
   it('is the one address with a request on it a sign-in returns to', () => {
     const id = 'abcdefgh-1234'
     expect(consentReturn(consentPath(id))).toBe(consentPath(id))
+    // And where a change waits for its person's yes.
+    const change = '/ai/changes?id=00000000-0000-4000-8000-000000000001'
+    expect([consentReturn(change), consentReturn('/ai/changes')]).toEqual([change, '/ai/changes'])
+    for (const bad of ['/ai/changes?id=1', `${change}&x=1`, `/${change}`, '/ai/changes/../../x', '/ai/changesx']) expect(consentReturn(bad)).toBeNull()
     for (const bad of [undefined, '/oauth/consent', `${consentPath(id)}&x=1`, `https://evil.test${consentPath(id)}`, `/${consentPath(id)}`, `${consentPath(id)}/../../x`]) expect(consentReturn(bad)).toBeNull()
   })
 })

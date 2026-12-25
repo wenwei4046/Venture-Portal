@@ -13,7 +13,7 @@ export const metadata = { title: "Sign In · HOUZS Venture" };
  * Where a sign-in may return to (2026-10-11): only the phone apps — the HR app
  * sends `?next=/hr-app`, the Finance app (2026-10-15) `?next=/fin-app`, Lead
  * View's (2026-11-28) `?next=/lead-app`, the Marketing app (2026-11-28)
- * `?next=/mkt-app` — and the AI connector's approval (2026-12-24,
+ * `?next=/mkt-app` — and the AI connector's two pages (2026-12-24 / 26,
  * lib/mcp/consent.ts); anything else is ignored, so the address can never send
  * a signed-in person off the portal.
  */

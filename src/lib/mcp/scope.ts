@@ -4,6 +4,7 @@ import { storedTabsFrom, userTabs } from '@/lib/page-tabs'
 import { actionsFromJson } from '@/lib/permission-actions'
 import { PAYROLL_REFERENCE_TYPES } from '@/lib/payroll-vouchers'
 import type { Catalogue } from './catalogue'
+import type { Level } from './level'
 import { TAB_DATA } from './page-data'
 
 /**
@@ -22,16 +23,22 @@ export interface Mine {
   off: string[]
   /** Tools off for everybody's AI. */
   toolsOff: string[]
+  /** The pages it may change something on, by tab. */
+  changes: Readonly<Record<string, Level>>
+  /** The main switch: off, nobody's AI changes anything. */
+  changesOn: boolean
   /** The Revenue areas they reach every sub-department of. */
   whole: string[]
 }
 
+const levels = (v: unknown): Record<string, Level> =>
+  Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {}).filter((e): e is [string, Level] => e[1] === 'normal' || e[1] === 'high'))
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 /** Anything but a clear yes is no. */
 export function mineFrom(raw: unknown): Mine {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  return { allowed: r.allowed === true, connected: r.connected === true, off: strings(r.off), toolsOff: strings(r.tools_off), whole: strings(r.whole) }
+  return { allowed: r.allowed === true, connected: r.connected === true, off: strings(r.off), toolsOff: strings(r.tools_off), changes: levels(r.changes), changesOn: r.changes_on === true, whole: strings(r.whole) }
 }
 
 export interface Holder { permissions: readonly string[]; actions: unknown; tabs: unknown }

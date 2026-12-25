@@ -1,0 +1,30 @@
+/* What a person's AI asked to change (2026-12-26): a column of cards, on a phone as on a computer. */
+.frame { min-height: 100dvh; padding: 28px 16px calc(28px + var(--safe-bottom, 0px)); background: rgb(var(--hv-panel)); }
+.page { max-width: 640px; margin: 0 auto; }
+.me { font-size: 12.5px; color: rgb(var(--hv-brown)); }
+.none { margin: 0; font-size: 13.5px; color: rgb(var(--hv-brown)); }
+
+.card { margin-bottom: 16px; padding: 16px 18px; border: 1px solid rgb(var(--hv-frame)); border-radius: 12px; background: rgb(255 255 255); }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.what { margin: 0; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.lines { margin: 12px 0 0; }
+.lines > div { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid rgb(var(--hv-hairline)); font-size: 13.5px; line-height: 1.45; }
+.lines dt { color: rgb(var(--hv-brown)); overflow-wrap: anywhere; }
+.lines dd { margin: 0; overflow-wrap: anywhere; }
+.lines del { color: rgb(var(--hv-brown)); }
+/* What it will be stays in one piece. */
+.lines dd > span { display: inline-block; }
+.also { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: rgb(var(--hv-alert)); }
+.problem { margin: 12px 0 0; padding: 8px 10px; border-radius: 8px; background: rgb(var(--hv-danger-bg)); color: rgb(var(--hv-danger)); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; }
+.buttons { display: flex; gap: 8px; }
+.buttons button { min-width: 84px; min-height: 40px; }
+.said { margin: 0; font-size: 13.5px; font-weight: 500; line-height: 1.45; color: rgb(var(--hv-ledger)); overflow-wrap: anywhere; }
+.said a { color: rgb(var(--hv-ink)); text-decoration: underline; text-underline-offset: 3px; }
+
+.before { list-style: none; margin: 6px 0 0; padding: 0; }
+.before li { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 12px 0; border-bottom: 1px solid rgb(var(--hv-hairline)); }
+.was { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.title { font-size: 13.5px; font-weight: 500; }
+.came { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.sub { font-size: 12px; line-height: 1.4; color: rgb(var(--hv-brown)); }

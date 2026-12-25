@@ -1,9 +1,9 @@
 import type { AgentCaller } from './caller'
 import { ToolProblem } from './tool'
-import { INSTRUCTIONS, callTool, isTool, offWords, toolsFor } from './tools'
+import { callTool, instructionsFor, isTool, offWords, toolsFor } from './tools'
 
 /**
- * The Model Context Protocol's messages, as much of it as a read-only connector needs (2026-12-24): one JSON-RPC message
+ * The Model Context Protocol's messages, as much of it as this connector needs (2026-12-24): one JSON-RPC message
  * in, one answer out, nothing kept between two calls — so any instance answers any call. Written here rather than taken
  * from the SDK: five methods, no streams, no sessions.
  */
@@ -37,7 +37,7 @@ export async function handleMessage(message: unknown, caller: AgentCaller): Prom
         protocolVersion: VERSIONS.find(v => v === params.protocolVersion) ?? VERSIONS[0],
         capabilities: { tools: {} },
         serverInfo: { name: 'houzs-venture-portal', title: 'HOUZS Venture Portal', version: '2.0.0' },
-        instructions: INSTRUCTIONS,
+        instructions: instructionsFor(caller),
       })
     case 'ping':
       return answer(id, {})

@@ -4,7 +4,8 @@ import { handleMessage, refusal } from '@/lib/mcp/protocol'
 
 /**
  * POST /api/mcp/v1 — the AI connector (2026-12-24): an AI agent (Claude, and Duet through it) reads the portal as the
- * person who connected it. A POST because the Model Context Protocol is one; it WRITES NOTHING. The third system let past
+ * person who connected it. A POST because the Model Context Protocol is one; by itself it writes nothing: what the Principal
+ * opened may be changed through the page's own action, once the person said yes (2026-12-26). The third system let past
  * the no-POST rule, and unlike the two feeds it has a person behind it: their own OAuth key, RLS, no service role
  * (.claude/rules/portal-wide/ai-connector.md).
  */

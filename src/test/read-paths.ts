@@ -262,7 +262,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Has anything the CRM shows changed (mig 20261225050500): counts and stamps, for whoever holds CRM · View.
   'crm_pulse',
   // AI Connector (mig 20261224200000): one's own answer, and the Principal's page — Settings · View / Manage.
-  'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect', 'ai_connector_tools',
+  'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect', 'ai_connector_tools', 'ai_connector_main', 'ai_connector_level',
+  // …and what an AI asked to change (mig 20261226040000): its own person's alone, filed by an AI app's key.
+  'ai_connector_change_file', 'ai_connector_change_read', 'ai_connector_changes_mine', 'ai_connector_change_take', 'ai_connector_change_end', 'ai_connector_change_drop',
   // …the questions people's AIs asked, and an AI's own two (mig 20261225200000): Settings · View; an AI app's key alone.
   'ai_connector_persons', 'ai_connector_activity', 'ai_connector_usage', 'ai_connector_asked', 'ai_connector_answered',
   // Which brands' leads the caller's CRM shows (mig 20261117160000): their own ticks.
