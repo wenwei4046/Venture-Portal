@@ -169,8 +169,8 @@ function Half({ half, last = false }: { half: ClaimHalf; last?: boolean }) {
   return (
     <div role="cell" className={hv.right} style={PAD}>
       <div className={hv.mono}><Amount value={half.amount} /></div>
-      <Chip soft tone={word.tone} title={half.state === 'claimed' ? [half.invoiceNo, half.on ? formatDate(half.on) : null].filter(Boolean).join(' · ') || undefined : undefined} style={{ marginTop: 4 }}>
-        {last ? word.last : word.first}{half.state !== 'waiting' && half.on ? ` · ${formatDate(half.on).slice(0, 6)}` : ''}
+      <Chip soft tone={word.tone} title={half.on ? `${half.state === 'claimed' ? 'Claimed' : 'Paid'} ${formatDate(half.on)}${half.invoiceNo ? ` · ${half.invoiceNo}` : ''}` : undefined} style={{ marginTop: 4 }}>
+        {last ? word.last : word.first}{half.state === 'claimed' && half.on ? ` · ${formatDate(half.on).slice(0, 6)}` : ''}
       </Chip>
     </div>
   )

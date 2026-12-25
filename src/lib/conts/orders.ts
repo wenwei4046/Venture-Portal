@@ -31,13 +31,13 @@ export function orderFromErp(raw: unknown): Record<string, unknown> | null {
   const docNo = str(o.docNo), date = str(o.date), salespersonId = str(o.salespersonId)
   const total = ringgit(o.totalSen), paid = ringgit(o.paidSen), balance = ringgit(o.balanceSen)
   if (!docNo || docNo.length > 60 || !isDay(date) || !salespersonId || (o.side !== 'conts' && o.side !== 'dream_crafter') || total === null || paid === null || balance === null) return null
-  const money = (rows: unknown) => list(rows).flatMap(r => { const amount = ringgit(r.sen); return amount === null ? [] : [{ ...r, amount }] })
+  const money = (rows: unknown) => list(rows).flatMap(r => { const amount = ringgit(r.sen), on = str(r.on); return amount === null ? [] : [{ no: str(r.no), on: isDay(on) ? on : null, amount }] })
   return {
     docNo, date, status: str(o.status), onHold: o.onHold === true, side: o.side, sideFrom: str(o.sideFrom) || 'default', brand: str(o.brand),
     salespersonId, customer: str(o.customer), projectCode: str(o.projectCode), projectName: str(o.projectName), total, paid, balance,
     // A payment with no day still counts in what was paid; it only names no day.
-    payments: money(o.payments).filter(p => isDay(str(p.on))).map(p => ({ on: str(p.on), amount: p.amount })),
-    variations: money(o.variations).map(v => ({ no: str(v.no), on: isDay(str(v.on)) ? str(v.on) : null, amount: v.amount })),
+    payments: money(o.payments).flatMap(({ on, amount }) => (on ? [{ on, amount }] : [])),
+    variations: money(o.variations),
     plan: list(o.plan).map(p => ({ seq: Number(p.seq) || 0, label: str(p.label), bp: Number(p.bp) || 0 })),
     updatedAt: str(o.updatedAt) || null,
   }

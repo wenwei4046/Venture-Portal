@@ -2331,6 +2331,22 @@ describe('no commission: nobody is paid on a bill that still counts (2026-11-14)
   })
 })
 
+// IR's and DC's orders come from The Conts ERP (2026-12-25) under a brand on its own scheme, with no rate of its own: that only
+// says they carry no cost. What they pay is IR's and DC's ladder, as an order of no brand would.
+describe('an order of The Conts ERP', () => {
+  const scheme: CommissionScheme = { ...SCHEME, enableMarginPenalty: false, enableMarginIncentive: false, itemGroups: [{ group: 'RENOVATION', commissionable: true }] }
+  const hierarchy = [node('tl', null, 'tl_9'), node('ta', 'tl', 'ta_7'), node('rs', 'ta', 'rs_5')]
+  const sold = (brandCode?: string) => order('1', 'rs', [['RENOVATION', 'ORDER', 1, 100_000], ['RENOVATION', 'VO-1', 1, 20_000]], { brandCode })
+  const paid = (r: ReturnType<typeof run>) => r.statements.map(s => [s.staffId, s.productCommission, s.overrideCommission, s.productRevenue, s.groupRevenue])
+
+  it('pays the rank’s own rate and the override up the line, its variation too, and waits for no cost', () => {
+    const conts = run({ scheme, hierarchy, ownSchemeBrands: ['THE CONTS'], orders: [sold('THE CONTS')] })
+    expect(conts.warnings).toEqual([])
+    expect(find(conts.statements, 'rs').productCommission).toBe(6000) // 5% of 120,000
+    expect(paid(conts)).toEqual(paid(run({ scheme, hierarchy, orders: [sold()] })))
+  })
+})
+
 describe('a brand with its own scheme — 2990s (2026-11-11)', () => {
   // The user's list: Team Leader 8%, Senior Team Assistant 7%, Team Assistant 6%,
   // Senior Revenue Specialist 5%, Revenue Specialist 4% — each a point under Fair's.
