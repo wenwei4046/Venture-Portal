@@ -308,7 +308,7 @@ describe('what is hidden', () => {
   })
 
   it('takes out a password somebody typed in a remark', () => {
-    expect(hideInText('Mail s5315@x.my\nPassword: Abc123! · door on the left')).toBe('Mail s5315@x.my\nPassword: [hidden] · door on the left')
+    expect(hideInText('Mail shop@x.my\nPassword: Abc123! · door on the left')).toBe('Mail shop@x.my\nPassword: [hidden] · door on the left')
     expect(hideInText('the password was changed; 密码：8888')).toBe('the password was changed; 密码：[hidden]')
     expect(hideInText('Password is qwerty9. Door code #4471, the password is wrong')).toBe('Password is [hidden]. Door code [hidden], the password is wrong')
   })
