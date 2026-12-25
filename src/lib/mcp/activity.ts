@@ -73,9 +73,14 @@ export function filterArgs(f: ActivityFilter): Record<string, string> {
 
 const OPS: Readonly<Record<string, string>> = { eq: '=', neq: 'not', gt: '>', gte: '≥', lt: '<', lte: '≤', like: 'like', ilike: 'like', in: 'one of', is: 'is' }
 
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/
+
+/** A value as somebody reads it: a record's own key says nothing, a moment is the office's. */
 function said(value: unknown): string {
-  if (Array.isArray(value)) return value.map(said).join(', ')
+  if (Array.isArray(value)) return value.length > 1 && value.every(isUuid) ? `${value.length} records` : value.map(said).join(', ')
   if (value !== null && typeof value === 'object') return JSON.stringify(value)
+  if (isUuid(value)) return 'one record'
+  if (typeof value === 'string' && MOMENT.test(value)) return officeTime(value).format('D MMM YYYY HH:mm')
   return String(value)
 }
 const worded = (args: Record<string, unknown>, leave: readonly string[] = []) =>

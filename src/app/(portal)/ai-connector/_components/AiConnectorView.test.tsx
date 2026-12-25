@@ -62,9 +62,9 @@ describe('who is connected', () => {
     show()
     expect(screen.getByText('https://portal.test/api/mcp/v1')).toBeTruthy()
     expect(rows('People and their AI')).toEqual([
-      expect.stringMatching(/Bob.*Connected.*Claudesince 20 Dec 2026.*25 Dec · 14:30.*60 in 7 days4 today.*2 tools1 page off/), expect.stringMatching(/Cat.*Blocked/), expect.stringMatching(/Ann.*Not allowed/),
+      expect.stringMatching(/Bob.*Connected.*Claudesince 20 Dec 2026.*25 Dec · 14:30604 today2 tools1 page off/), expect.stringMatching(/Cat.*Blocked/), expect.stringMatching(/Ann.*Not allowed/),
     ])
-    expect(screen.getByRole('group', { name: 'Without an answer, 7 days' }).textContent).toContain('7')
+    expect(screen.getByRole('group', { name: 'No answer, 7 days' }).textContent).toContain('7')
   })
 
   it('blocks and allows', async () => {
@@ -104,6 +104,19 @@ describe('what they asked', () => {
     expect(screen.getByRole('link', { name: 'Excel' }).getAttribute('href')).toBe('/ai-connector/export?list=activity&result=all&period=all&person=b')
   })
 
+  it('turns to the tab at the press, while its questions are still on their way — and back by the browser', async () => {
+    m.activity.mockReturnValue(new Promise(() => {}))
+    show()
+    // Next has not moved the address yet: nothing is told to the readers of it.
+    fireEvent.click(screen.getByRole('tab', { name: 'Activity' }))
+    expect(rows('What people’s AIs asked')).toHaveLength(2)
+    act(() => nav.heard.forEach(l => l()))
+    expect(rows('What people’s AIs asked')).toHaveLength(2)
+    window.history.replaceState(null, '', '/ai-connector')
+    act(() => nav.heard.forEach(l => l()))
+    expect(rows('People and their AI')).toHaveLength(3)
+  })
+
   it('adds the older ones under the last line, and asks nothing by itself when the page opens on it', async () => {
     window.history.replaceState(null, '', '/ai-connector?tab=activity')
     show()
@@ -120,7 +133,7 @@ describe('every tool', () => {
   it('is listed by its view with whose AI has it, the pages with none and why', () => {
     show()
     tab(/^Tools/)
-    expect(rows('Tools')).toEqual([expect.stringMatching(/Who is connected/), expect.stringMatching(/Profit & Loss.*profit_and_loss.*earned and spent.*Reports.*Bob.*9/), expect.stringMatching(/Payroll.*Nobody yet/)])
+    expect(rows('Tools')).toEqual([expect.stringMatching(/Who is connected/), expect.stringMatching(/Profit & Loss.*profit_and_loss.*earned and spent.*Reports.*All 1.*9/), expect.stringMatching(/Payroll.*Nobody yet/)])
     expect(rows('Pages with no tool')).toEqual([expect.stringMatching(/Dept Pool.*Reads through the service role/)])
     fireEvent.click(screen.getByRole('button', { name: 'Finance 1' }))
     expect(rows('Tools')).toHaveLength(1)

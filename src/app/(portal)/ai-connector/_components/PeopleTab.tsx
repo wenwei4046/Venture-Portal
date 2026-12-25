@@ -68,7 +68,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
 
       <div className={s.grid}>
         <GridTable label="People and their AI" style={{ minWidth: 1060 }}>
-          <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Questions', 'Tools', '']} />
+          <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Questions, 7 days', 'Tools', '']} />
           {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
             const state = STATE[stateOf(p)]
             const has = tools.filter(t => t.who.includes(p.id)).length
@@ -91,7 +91,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools 
                 <span className={s.person}>
                   {p.asked_total ? (
                     <>
-                      <span className={s.figure}>{p.asked_week} in 7 days</span>
+                      <span className={s.figure}>{p.asked_week}</span>
                       <span className={s.sub}>{p.asked_today} today</span>
                     </>
                   ) : '—'}

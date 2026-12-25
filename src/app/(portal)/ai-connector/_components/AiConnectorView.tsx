@@ -16,6 +16,15 @@ import ToolsTab from './ToolsTab'
 import s from './ai-connector.module.css'
 
 const TABS = ['people', 'activity', 'tools'] as const
+type Tab = (typeof TABS)[number]
+
+/** The tab the address names — turned at the press, though Next holds the address back until a running action answers. */
+function useTab(): [Tab, (next: Tab) => void] {
+  const [named, push] = useTabParam(TABS, 'people')
+  const [shown, setShown] = useState({ named, tab: named })
+  if (shown.named !== named) setShown({ named, tab: named })
+  return [shown.named === named ? shown.tab : named, next => { setShown({ named, tab: next }); push(next) }]
+}
 
 /** Everybody's AI: who is linked, what each asked, and every tool it could ask (2026-12-25). */
 export default function AiConnectorView({ people, activity, tools, without, address, canEdit }: {
@@ -26,7 +35,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
   address: string
   canEdit: boolean
 }) {
-  const [tab, go] = useTabParam(TABS, 'people')
+  const [tab, go] = useTab()
   const [filter, setFilter] = useState<ActivityFilter>(EVERYTHING)
   const [page, setPage] = useState(activity)
   const [toolsOf, setToolsOf] = useState<string | null>(null)
@@ -50,7 +59,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
     })
   }
 
-  function open(next: (typeof TABS)[number]) {
+  function open(next: Tab) {
     go(next)
     // The page itself may be minutes old by now.
     if (next === 'activity' && tab !== 'activity') load(filter)
@@ -71,7 +80,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
         <StatCard label="Connected" value={connected} note={`of ${people.filter(p => p.allowed).length} allowed`} icon="check" tone="primary" />
         <StatCard label="Questions today" value={sum(p => p.asked_today)} icon="chart" />
         <StatCard label="Questions, 7 days" value={sum(p => p.asked_week)} icon="chart" />
-        <StatCard label="Without an answer, 7 days" value={unanswered} icon="alert" tone={unanswered ? 'alert' : 'default'} />
+        <StatCard label="No answer, 7 days" value={unanswered} icon="alert" tone={unanswered ? 'alert' : 'default'} />
       </StatCards>
 
       <div className={s.link}>
@@ -83,7 +92,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
       <Tabs
         label="AI Connector"
         active={tab}
-        onSelect={key => open(key as (typeof TABS)[number])}
+        onSelect={key => open(key as Tab)}
         items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.length }]}
       />
       {tab === 'people' ? (

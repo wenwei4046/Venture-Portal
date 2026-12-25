@@ -10,7 +10,7 @@ import { opensFor, type PortalTool } from './tool'
 export interface ToolRow {
   name: string
   title: string
-  /** The view it is listed under; the five general ones are Everyone's. */
+  /** The view it is listed under; the five that reach what has no tool of its own are General. */
   area: string
   about: string
   pages: string[]
@@ -54,14 +54,14 @@ export function toolRows(toolkit: readonly PortalTool[], general: readonly Gener
   const asksOf = (properties: object, required: readonly string[]) =>
     Object.entries(properties).map(([name, p]) => ({ name, about: String((p as { description?: string }).description ?? ''), needed: required.includes(name) }))
   return [
-    ...general.map(t => ({
-      name: t.name, title: t.title, area: 'Everyone', about: t.description, pages: [],
-      asks: asksOf(t.inputSchema.properties, t.inputSchema.required ?? []), who: people.map(p => p.id), asked: asked(t.name),
-    })),
     ...toolkit.map(t => ({
       name: t.name, title: t.title, area: t.area as string, about: t.about, pages: pageNames(t.tabs),
       asks: Object.entries(t.input).map(([name, f]) => ({ name, about: String(f.schema.description ?? ''), needed: f.required })),
       who: readers.filter(r => opensFor(t, r)).map(r => r.id), asked: asked(t.name),
+    })),
+    ...general.map(t => ({
+      name: t.name, title: t.title, area: 'General', about: t.description, pages: [],
+      asks: asksOf(t.inputSchema.properties, t.inputSchema.required ?? []), who: people.map(p => p.id), asked: asked(t.name),
     })),
   ]
 }

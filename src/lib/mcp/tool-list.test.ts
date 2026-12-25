@@ -31,7 +31,7 @@ describe('the list of tools', () => {
     expect(row('payroll_month')).toMatchObject({ area: 'HR', asks: [{ name: 'month', about: 'YYYY-MM', needed: true }], asked: [{ person: 'hana', times: 5 }, { person: 'harry', times: 3 }] })
     expect(row('payroll_month').pages).toEqual(['HR Costing'])
     // Its two reports, added up.
-    expect(row('run_report')).toMatchObject({ area: 'Everyone', asked: [{ person: 'boss', times: 3 }] })
+    expect(row('run_report')).toMatchObject({ area: 'General', asked: [{ person: 'boss', times: 3 }] })
   })
 })
 

@@ -9,7 +9,7 @@ import type { ConnectorPerson } from '@/lib/mcp/people'
 import s from './ai-connector.module.css'
 
 const PERIOD: Record<(typeof PERIODS)[number], string> = { all: 'Any time', today: 'Today', week: '7 days', month: '30 days' }
-const RESULT: Record<(typeof RESULTS)[number], string> = { all: 'All', ok: 'Answered', unanswered: 'Without an answer' }
+const RESULT: Record<(typeof RESULTS)[number], string> = { all: 'All', ok: 'Answered', unanswered: 'No answer' }
 const TONE: Record<NonNullable<AskedLine['outcome']>, ChipTone> = { ok: 'ledger', empty: 'plain', refused: 'alert', failed: 'danger' }
 const COLS = '130px minmax(150px, .8fr) minmax(260px, 2.4fr) minmax(190px, 1.2fr)'
 

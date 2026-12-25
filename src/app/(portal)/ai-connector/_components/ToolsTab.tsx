@@ -11,8 +11,8 @@ import { loadConnectorData } from '../actions'
 import ToolWindow from './ToolWindow'
 import s from './ai-connector.module.css'
 
-const COLS = 'minmax(180px, 1fr) minmax(280px, 2.2fr) minmax(140px, 1fr) minmax(140px, 1fr) 90px'
-const DATA_COLS = 'minmax(220px, 1.2fr) minmax(260px, 2fr) minmax(160px, 1.2fr) 90px'
+const COLS = 'minmax(180px, 1fr) minmax(280px, 2.2fr) minmax(140px, 1fr) minmax(140px, 1fr) 130px'
+const DATA_COLS = 'minmax(220px, 1.2fr) minmax(260px, 2fr) minmax(160px, 1.2fr) 130px'
 const WITHOUT_COLS = 'minmax(180px, 1fr) minmax(320px, 3fr)'
 const DATA = [['report', 'Reports'], ['table', 'Tables']] as const
 
@@ -109,7 +109,7 @@ export default function ToolsTab({ people, tools, without, person, onPerson }: {
                 </span>
                 <span className={s.about}>{t.about}</span>
                 <span className={s.about} title={t.pages.join(', ')}>{first(t.pages, 2) || '—'}</span>
-                <span className={s.about}>{t.who.length ? first(t.who.map(id => nameOf.get(id) ?? '—'), 2) : 'Nobody yet'}</span>
+                <span className={s.about}>{t.who.length === allowed.length ? `All ${allowed.length}` : t.who.length ? first(t.who.map(id => nameOf.get(id) ?? '—'), 2) : 'Nobody yet'}</span>
                 <span className={s.figure}>{total(t) || '—'}</span>
               </GridRow>
             ))}

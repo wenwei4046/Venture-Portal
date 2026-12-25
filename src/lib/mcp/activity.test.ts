@@ -20,6 +20,13 @@ describe('a question in words', () => {
     expect(said({ tool: 'run_report', args: '{"name":"att_month","args":{"p_month":"2026-12-01"}}' })).toEqual(['Report att_month', 'month 2026-12-01'])
   })
 
+  it('leaves out what nobody reads: a record’s key, and a moment on another clock', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
+    expect(said({ tool: 'read_table', args: JSON.stringify({ table: 'crm_messages', filters: [{ column: 'contact_id', op: 'in', value: [id(1), id(2)] }, { column: 'sent_at', op: 'gte', value: '2026-12-24T16:00:00Z' }] }) }))
+      .toEqual(['Table crm_messages', 'contact_id one of 2 records · sent_at ≥ 25 Dec 2026 00:00'])
+    expect(said({ tool: 'run_report', args: JSON.stringify({ name: 'lead_thread', args: { p_id: id(3) } }) })).toEqual(['Report lead_thread', 'id one record'])
+  })
+
   it('shows arguments the log cut short as they were written', () => {
     expect(said({ tool: 'run_report', subject: 'mkt_board', args: '{"name":"mkt_board","args":{"p_' })).toEqual(['Report mkt_board', '{"name":"mkt_board","args":{"p_'])
   })
