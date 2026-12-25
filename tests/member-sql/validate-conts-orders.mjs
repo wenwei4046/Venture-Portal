@@ -126,7 +126,7 @@ check(bodies.length >= 18, true, 'the functions are read')
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(?:if .* then\s+|else\s+)?(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
 check(bodies.filter(b => !b.proconfig?.some(c => c.startsWith('search_path='))).map(b => b.proname), [], 'every function fixes its search path')
 const may = role => q(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE '%conts\\_%' AND has_function_privilege($1, p.oid, 'EXECUTE') ORDER BY 1`, [role]).then(r => r.map(x => x.proname))
-const SYNC = ['conts_orders_finish', 'conts_orders_ingest', 'conts_orders_people', 'conts_orders_start']
+const SYNC = ['conts_orders_finish', 'conts_orders_ingest', 'conts_orders_people', 'conts_orders_start', 'conts_orders_stop']
 check(await may('anon'), SYNC, 'the publishable key reaches the sync alone, which asks for the ERP’s key')
 check(await may('authenticated'), [...SYNC, 'conts_claim_cancel', 'conts_claim_save', 'conts_feed_save', 'conts_feeds', 'conts_orders_overview', 'conts_salesperson_decide', 'guard_conts_batch'].sort((a, b) => (a < b ? -1 : 1)), 'and who is signed in, the page’s')
 for (const t of ['conts_order_feeds', 'conts_salespeople', 'conts_orders', 'conts_order_sync', 'conts_claims', 'conts_claim_lines'])
@@ -216,9 +216,16 @@ await sync()
 await refused(() => sync(ERP.slice(0, 1)), /only 1 of 7/, 'a short answer takes nothing out')
 check((await root('SELECT count(*)::int AS n FROM conts_orders WHERE gone')), [{ n: 0 }], 'nothing is gone')
 check(await one('SELECT conts_orders_start()'), null, 'a run cut short is waited for…')
+const cut = (await root('SELECT run_id FROM conts_order_sync'))[0].run_id
+await as(VIEWER); await refused(() => one('SELECT conts_orders_stop($1, $2)', [cut, 'x']), '42501', 'a reader stops no sync'); await as(EDITOR)
+await one('SELECT conts_orders_stop($1, $2)', [cut, 'The Conts ERP did not answer.'])
+const said = (await one('SELECT conts_orders_overview($1)', [IR])).sync
+check([said.running, said.error, Boolean(said.finishedAt), Boolean(said.failedAt)], [false, 'The Conts ERP did not answer.', true, true], '…unless it said it could not go on: why is kept, with the last that went through')
+await sync(); check((await one('SELECT conts_orders_overview($1)', [IR])).sync.error, null, 'the next one through clears it')
+check(typeof (await one('SELECT conts_orders_start()')).run, 'string', 'and one that dies without a word…')
 await root(`UPDATE conts_order_sync SET started_at = now() - interval '5 minutes' WHERE id`)
 await as(null, 'anon')
-check(await sync(ERP, PEOPLE, KEY), { changed: 0, orders: 8, gone: 0, held: 0 }, '…a few minutes; the scheduler then runs one, with the key and no session')
+check(await sync(ERP, PEOPLE, KEY), { changed: 0, orders: 8, gone: 0, held: 0 }, '…holds the next for a few minutes; the scheduler then runs one, with the key and no session')
 await as(EDITOR)
 
 // ── What was paid stays as it was paid ───────────────────────────────────────

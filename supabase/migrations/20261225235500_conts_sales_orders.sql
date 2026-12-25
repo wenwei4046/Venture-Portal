@@ -94,8 +94,12 @@ create index if not exists conts_orders_salesperson_idx on public.conts_orders (
 create table if not exists public.conts_order_sync (
   id boolean primary key default true check (id),
   run_id uuid,
+  running boolean not null default false,
   started_at timestamptz,
+  -- The last one that went through, and since then the last that did not, with why.
   finished_at timestamptz,
+  failed_at timestamptz,
+  error text,
   orders integer,
   -- Orders in the ERP that name no salesperson: nobody can say whose they are.
   unnamed integer
@@ -151,7 +155,7 @@ create or replace function public.conts_orders_running(p_run uuid)
 returns void language plpgsql stable security definer set search_path to 'public'
 as $function$
 begin
-  if p_run is null or not exists (select 1 from conts_order_sync where run_id = p_run and finished_at is null) then
+  if p_run is null or not exists (select 1 from conts_order_sync where run_id = p_run and running) then
     raise exception 'Another update took over. Try again.' using errcode = 'PT409';
   end if;
 end $function$;
@@ -344,7 +348,7 @@ as $function$
                             from jsonb_array_elements(o.payments) p), '[]'::jsonb))
 $function$;
 
--- ── A sync: start → people → ingest (a page at a time) → finish ─────────────
+-- ── A sync: start → people → ingest (a page at a time) → finish, or stop ────
 -- Null when one is already running. Answers whose orders to ask for by email: the Revenue department's own people.
 create or replace function public.conts_orders_start(p_key text default null)
 returns jsonb language plpgsql security definer set search_path to 'public'
@@ -355,8 +359,8 @@ begin
     PERFORM public.tab_write_guard(ARRAY['/revenue/[sub]'], ARRAY['revenue.edit']);
   end if;
   perform conts_orders_may(p_key);
-  update conts_order_sync set run_id = v_run, started_at = clock_timestamp(), finished_at = null
-   where id and (run_id is null or finished_at is not null or started_at < clock_timestamp() - interval '4 minutes');
+  update conts_order_sync set run_id = v_run, running = true, started_at = clock_timestamp()
+   where id and (not running or started_at < clock_timestamp() - interval '4 minutes');
   if not found then return null; end if;
   return jsonb_build_object('run', v_run, 'emails', coalesce((
     select jsonb_agg(distinct e.email) from hr_staff_costs s join departments d on d.id = s.department_id and d.payroll_source = 'commission'
@@ -465,8 +469,17 @@ begin
     perform conts_order_bill(r.doc_no);
     v_gone := v_gone + 1;
   end loop;
-  update conts_order_sync set finished_at = clock_timestamp(), orders = coalesce(array_length(p_docs, 1), 0) where id and run_id = p_run;
+  update conts_order_sync set running = false, finished_at = clock_timestamp(), failed_at = null, error = null, orders = coalesce(array_length(p_docs, 1), 0) where id and run_id = p_run;
   return jsonb_build_object('orders', coalesce(array_length(p_docs, 1), 0), 'gone', v_gone, 'held', (select count(*) from conts_orders where bill_state = 'held' and not gone));
+end $function$;
+
+-- A run that could not go on, and why: the next may start at once.
+create or replace function public.conts_orders_stop(p_run uuid, p_error text, p_key text default null)
+returns void language plpgsql security definer set search_path to 'public'
+as $function$
+begin
+  perform conts_orders_may(p_key);
+  update conts_order_sync set running = false, failed_at = clock_timestamp(), error = left(coalesce(nullif(btrim(p_error), ''), 'It did not finish'), 200) where id and run_id = p_run and running;
 end $function$;
 
 -- ── What may be claimed ─────────────────────────────────────────────────────
@@ -513,7 +526,7 @@ begin
     select jsonb_build_object(
       'feed', jsonb_build_object('side', f.side, 'company', c.name, 'billPct', f.bill_pct, 'firstPart', f.first_part, 'fromDate', f.from_date,
                                  'updatedAt', f.updated_at, 'updatedByName', f.updated_by_name),
-      'sync', (select jsonb_build_object('startedAt', y.started_at, 'finishedAt', y.finished_at, 'orders', y.orders, 'unnamed', coalesce(y.unnamed, 0)) from conts_order_sync y),
+      'sync', (select jsonb_build_object('running', y.running and y.started_at > now() - interval '4 minutes', 'finishedAt', y.finished_at, 'failedAt', y.failed_at, 'error', y.error, 'orders', y.orders, 'unnamed', coalesce(y.unnamed, 0)) from conts_order_sync y),
       'people', coalesce((select jsonb_agg(jsonb_build_object('erpId', s.erp_id, 'name', s.name, 'active', s.active, 'orders', s.orders, 'staffId', s.staff_id,
                                                               'staffName', h.employee_name, 'matchedBy', s.matched_by, 'notOurs', s.not_ours, 'decidedByName', s.decided_by_name)
                                           order by s.orders desc, s.name, s.erp_id)
@@ -641,8 +654,8 @@ grant execute on function public.conts_orders_may(text), public.conts_orders_run
 revoke all on function public.conts_feeds(uuid), public.guard_conts_batch() from public, anon;
 grant execute on function public.conts_feeds(uuid), public.guard_conts_batch() to authenticated, service_role;
 -- The sync: a signed-in person, or the scheduler with the ERP's key and no session (as conts_sku_push).
-revoke all on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text) from public;
-grant execute on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text) to anon, authenticated;
+revoke all on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) from public;
+grant execute on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) to anon, authenticated;
 revoke all on function public.conts_orders_overview(uuid), public.conts_salesperson_decide(text, uuid, boolean), public.conts_feed_save(uuid, numeric, numeric, date),
   public.conts_claim_save(uuid, text[], numeric, date, text, text), public.conts_claim_cancel(uuid) from public, anon;
 grant execute on function public.conts_orders_overview(uuid), public.conts_salesperson_decide(text, uuid, boolean), public.conts_feed_save(uuid, numeric, numeric, date),
