@@ -1,4 +1,5 @@
 import { isHiddenField } from './hide'
+import type { PortalTool } from './tool'
 
 /** What `ai_connector_catalogue()` answers (mig 20261224090000): names, never a row. */
 export interface CatalogueTable {
@@ -34,18 +35,28 @@ export function offered(raw: Catalogue): Catalogue {
   }
 }
 
-const words = (text: string) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+// "P&L" is a word people type.
+const words = (text: string) => text.toLowerCase().replace(/p\s*&\s*l/g, 'pnl').split(/[^a-z0-9]+/).filter(Boolean)
 
-/** Names (then descriptions, then columns) holding the words asked for, the best first. */
-export function findData(catalogue: Catalogue, query: string, limit = 40) {
+/** Names (then descriptions, then columns) holding the words asked for, the best first — a tool before the data behind it. */
+export function findData(catalogue: Catalogue, query: string, tools: readonly PortalTool[] = [], limit = 40) {
   // "invoices" finds `invoice_lines`.
   const wanted = words(query).map(w => (w.length > 3 ? w.replace(/s$/, '') : w))
   const score = (name: string, about: string | null, fields: string[]) =>
     wanted.reduce((sum, w) => sum + (name.includes(w) ? 5 : 0) + (about?.toLowerCase().includes(w) ? 2 : 0) + (fields.some(f => f.includes(w)) ? 1 : 0), 0)
+  const named = (t: PortalTool) => {
+    const own = score(`${t.name} ${t.title.toLowerCase()} ${t.also}`, `${t.area} ${t.about}`, Object.keys(t.input))
+    return own ? own + 4 : 0
+  }
   const entries = [
+    ...tools.map(t => ({
+      kind: 'tool' as const, name: t.name, about: t.about as string | null,
+      args: Object.entries(t.input).map(([name, f]) => `${name}${f.required ? '' : '?'}`) as string[] | undefined,
+      score: named(t),
+    })),
     ...catalogue.functions.map(f => ({
       kind: 'report' as const, name: f.name, about: f.about,
-      args: f.args.map(a => `${a.name}${a.required ? '' : '?'}: ${a.type}`),
+      args: f.args.map(a => `${a.name}${a.required ? '' : '?'}: ${a.type}`) as string[] | undefined,
       score: score(f.name, f.about, f.args.map(a => a.name ?? '')),
     })),
     ...catalogue.tables.map(t => ({
@@ -80,6 +91,10 @@ export function describeData(catalogue: Catalogue, name: string) {
   }
 }
 
+/** A list as PostgreSQL writes an array. */
+export const arrayLiteral = (values: readonly unknown[]): string =>
+  `{${values.map(v => (v === null || v === undefined ? 'NULL' : `"${String(v).replace(/(["\\])/g, '\\$1')}"`)).join(',')}}`
+
 /**
  * An argument as PostgREST reads it in an address — a report is always called by GET. By its declared type: an array type
  * is a PostgreSQL array literal, json stays JSON, everything else is its text.
@@ -87,7 +102,7 @@ export function describeData(catalogue: Catalogue, name: string) {
 export function encodeArg(value: unknown, type: string): string {
   if (type.endsWith('[]')) {
     if (!Array.isArray(value)) throw new Error(`Give a list for a ${type}.`)
-    return `{${value.map(v => (v === null ? 'NULL' : `"${String(v).replace(/(["\\])/g, '\\$1')}"`)).join(',')}}`
+    return arrayLiteral(value)
   }
   if (type === 'json' || type === 'jsonb') return JSON.stringify(value)
   if (typeof value === 'object') throw new Error(`Give one value for a ${type}.`)

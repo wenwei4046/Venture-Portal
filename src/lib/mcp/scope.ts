@@ -1,5 +1,5 @@
 import { AREA_OF_TAB } from '@/lib/sub-department-reach'
-import { PERMISSION_TABS, TAB_BY_ID, type PermissionTab } from '@/lib/permission-tabs'
+import { PERMISSION_TABS, TAB_BY_ID } from '@/lib/permission-tabs'
 import { storedTabsFrom, userTabs } from '@/lib/page-tabs'
 import { actionsFromJson } from '@/lib/permission-actions'
 import { PAYROLL_REFERENCE_TYPES } from '@/lib/payroll-vouchers'
@@ -8,8 +8,9 @@ import { TAB_DATA } from './page-data'
 
 /**
  * What one person's AI reads (2026-12-24, the owner: "跟着他自己的 access，来定制化他自己的 MCP access"): the pages they open
- * themselves, less the ones taken off on Principal's view › AI Connector. The agent has no page, so a page here is the
- * tables and reports its screens read (`TAB_DATA`) — on top of the database's own answer, never instead of it.
+ * themselves, less the ones taken off on Principal's view › AI Connector. A page is its tools (toolkit/), which narrow
+ * their answers as the page does, and the tables and reports its screens read (`TAB_DATA`), which do not — on top of the
+ * database's own answer, never instead of it.
  */
 
 /** `ai_connector_mine()`'s answer (mig 20261224200000). */
@@ -33,25 +34,33 @@ export function mineFrom(raw: unknown): Mine {
 
 export interface Holder { permissions: readonly string[]; actions: unknown; tabs: unknown }
 
-const readable = (t: PermissionTab) => !!TAB_DATA[t.id]
+/** Every box of theirs (`hr.payroll.view`), as their pages ask them. */
+export function heldBoxes(holder: Holder): string[] {
+  // A Principal-kind account opens the Revenue app with no member keys, and CRM · Team by its cell: its boxes say so.
+  return userTabs(storedTabsFrom(holder.tabs), actionsFromJson(holder.actions), holder.permissions)
+}
+
+/** The pages they open, in the catalogue's order. */
+export function heldPages(holder: Holder): string[] {
+  const held = new Set(heldBoxes(holder))
+  return PERMISSION_TABS.filter(t => held.has(`${t.id}.view`)).map(t => t.id)
+}
 
 /**
- * The tabs of theirs an AI can read at all, off ones included — what their window lists. A Revenue page of somebody
- * reaching only some sub-departments is not among them: the page narrows its rows, the tables behind it do not.
+ * Those whose tables and reports an AI may read as they stand. Not a Revenue page of somebody reaching only some
+ * sub-departments: the page narrows its rows and so do its tools, the tables behind it do not.
  */
-export function ownPages(holder: Holder, whole: readonly string[]): string[] {
-  const actions = actionsFromJson(holder.actions)
-  const held = new Set(userTabs(storedTabsFrom(holder.tabs), actions, holder.permissions))
-  // A Principal-kind account opens the Revenue app with no member keys, and CRM · Team by its cell: its boxes say so.
-  return PERMISSION_TABS.filter(t => {
-    if (!readable(t) || !held.has(`${t.id}.view`)) return false
-    const area = AREA_OF_TAB[t.id]
-    return !area || area === 'crm' || whole.includes(area)
-  }).map(t => t.id)
+export function dataPages(holder: Holder, whole: readonly string[]): string[] {
+  return heldPages(holder).filter(id => {
+    const area = AREA_OF_TAB[id]
+    return !!TAB_DATA[id] && (!area || area === 'crm' || whole.includes(area))
+  })
 }
 
 export interface Scope {
-  /** The tabs read; null = everything the account can read (Ultimate full access with nothing taken off). */
+  /** The pages whose tools it has; null = every page the account opens (Ultimate full access with nothing taken off). */
+  pages: string[] | null
+  /** The tabs whose tables and reports are read; null = everything the account can read (the same). */
   tabs: string[] | null
   /** Payroll shows person by person: the right the pages ask (canSeePayrollPayouts). */
   payroll: boolean
@@ -61,10 +70,11 @@ export interface Scope {
 
 export function scopeOf(mine: Mine, holder: Holder): Scope {
   const payroll = holder.permissions.includes('payroll_payouts') || holder.permissions.includes('hr_costing')
-  if (mine.off.length === 0 && holder.permissions.includes('view_switch')) return { tabs: null, payroll, history: true }
+  if (mine.off.length === 0 && holder.permissions.includes('view_switch')) return { pages: null, tabs: null, payroll, history: true }
   const off = new Set(mine.off)
-  const tabs = ownPages(holder, mine.whole).filter(id => !off.has(id))
-  return { tabs, payroll, history: off.size === 0 && tabs.some(id => id.endsWith('.audit_log')) }
+  const pages = heldPages(holder).filter(id => !off.has(id))
+  const tabs = dataPages(holder, mine.whole).filter(id => !off.has(id))
+  return { pages, tabs, payroll, history: off.size === 0 && tabs.some(id => id.endsWith('.audit_log')) }
 }
 
 /**

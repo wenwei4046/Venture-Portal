@@ -1,6 +1,7 @@
 import { cache } from 'react'
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { agentSession } from '@/lib/mcp/session'
 import { redirect } from 'next/navigation'
 import type { User, UserRole } from '@/types'
 import { VIEW_AS_COOKIE, VIEW_AS_PERSON_COOKIE, honouredViewAs, viewAsPersonId, type ViewSurface } from '@/lib/view-as'
@@ -158,9 +159,15 @@ const loadUser = cache(async (surface: ViewSurface): Promise<User | null> => {
   return { ...user, canSwitchView }
 })
 
+/** Inside an AI's question (2026-12-25, lib/mcp/session.ts) the caller is the person whose AI it is, with the tabs it reads. */
+const callerOn = (surface: ViewSurface): Promise<User | null> => {
+  const agent = agentSession()
+  return agent ? Promise.resolve(agent.user) : loadUser(surface)
+}
+
 /** The caller, anywhere but the member app: the portal, `/`, print pages. */
 export function getUser(): Promise<User | null> {
-  return loadUser('portal')
+  return callerOn('portal')
 }
 
 /**
@@ -168,7 +175,7 @@ export function getUser(): Promise<User | null> {
  * Revenue View applies. Everything under `(member)` and `lib/member` asks here.
  */
 export function getMemberUser(): Promise<User | null> {
-  return loadUser('member')
+  return callerOn('member')
 }
 
 /**
@@ -178,7 +185,7 @@ export function getMemberUser(): Promise<User | null> {
  * the portal must not quietly take the Product List away there (2026-10-08).
  */
 export function getAccountUser(): Promise<User | null> {
-  return loadUser('account')
+  return callerOn('account')
 }
 
 export async function requireAuth(): Promise<User> {

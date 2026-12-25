@@ -1,9 +1,11 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import type { Database } from './database.types'
 import { primeDeptRegistryFromDb } from '@/lib/dept-registry'
 import { VIEW_AS_PERSON_COOKIE } from '@/lib/view-as'
 import { withFileStorage } from '@/lib/storage/server'
+import { agentSession } from '@/lib/mcp/session'
 import { readOnly } from './read-only'
 
 type CookieToSet = { name: string; value: string; options?: CookieOptions }
@@ -41,7 +43,32 @@ export function hasSessionCookie(names: readonly string[]): boolean {
   return names.some((name) => SESSION_COOKIE.test(name))
 }
 
+async function primeDepartments(client: SupabaseClient<Database>, signedIn: boolean): Promise<void> {
+  if (Date.now() - lastPrimeAt > PRIME_INTERVAL_MS && signedIn) {
+    lastPrimeAt = Date.now()
+    // Priming is best-effort — an unprimed request just folds unknown
+    // departments into Venture, exactly the pre-dynamic behaviour.
+    const prime = primeDeptRegistryFromDb(client as never)
+      .then((rows) => {
+        if (rows.length > 0) primedOnce = true
+        else lastPrimeAt = 0
+      })
+      .catch(() => {})
+    if (!primedOnce) firstPrime = prime
+  }
+  if (!primedOnce && firstPrime) await firstPrime
+}
+
 export async function createClient() {
+  // An AI's question (2026-12-25, lib/mcp/session.ts): no cookies came with it. Every reader a tool runs gets the
+  // session of the person whose AI it is, which sends nothing but GET.
+  const agent = agentSession()
+  if (agent) {
+    const theirs = agent.db as unknown as SupabaseClient<Database>
+    await primeDepartments(theirs, true)
+    return withFileStorage(theirs)
+  }
+
   const cookieStore = await cookies()
 
   const client = createServerClient<Database>(
@@ -65,22 +92,7 @@ export async function createClient() {
     }
   )
 
-  if (
-    Date.now() - lastPrimeAt > PRIME_INTERVAL_MS &&
-    hasSessionCookie(cookieStore.getAll().map((c) => c.name))
-  ) {
-    lastPrimeAt = Date.now()
-    // Priming is best-effort — an unprimed request just folds unknown
-    // departments into Venture, exactly the pre-dynamic behaviour.
-    const prime = primeDeptRegistryFromDb(client as never)
-      .then((rows) => {
-        if (rows.length > 0) primedOnce = true
-        else lastPrimeAt = 0
-      })
-      .catch(() => {})
-    if (!primedOnce) firstPrime = prime
-  }
-  if (!primedOnce && firstPrime) await firstPrime
+  await primeDepartments(client, hasSessionCookie(cookieStore.getAll().map((c) => c.name)))
 
   // Viewing as somebody (2026-10-11): this browser's session reads only, on
   // every server path, until the view ends (lib/supabase/read-only.ts). The
