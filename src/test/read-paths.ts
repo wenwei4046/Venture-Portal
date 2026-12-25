@@ -256,6 +256,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect',
   // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
   'conts_sku_for_quote', 'conts_sku_version',
+  // The Conts ERP's sales orders (2026-12-25): the sync (Revenue · Edit, or the ERP's key), what IR's and DC's page reads, and its answers.
+  'conts_orders_start', 'conts_orders_people', 'conts_orders_ingest', 'conts_orders_finish', 'conts_orders_stop',
+  'conts_orders_overview', 'conts_feeds', 'conts_salesperson_decide', 'conts_feed_save', 'conts_claim_save', 'conts_claim_cancel',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.
   'account_invite_states',
   // Comm Cal › Tally › By sales order (mig 20261224110000): asks what comm_salesperson_closes' policies ask; NULL to anybody else.

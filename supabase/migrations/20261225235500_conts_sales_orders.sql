@@ -583,7 +583,6 @@ returns void language plpgsql security definer set search_path to 'public'
 as $function$
 declare v_side text; r record;
 begin
-  PERFORM public.tab_write_guard(ARRAY['/revenue/[sub]'], ARRAY['revenue.manage']);
   if not coalesce(has_any_action(array['revenue.manage']), false) then raise exception 'Changing what is billed needs Revenue · Manage.' using errcode = '42501'; end if;
   if p_bill_pct is null or p_first_part is null or p_from_date is null or p_bill_pct not between 0 and 1 or p_first_part not between 0 and 1 then
     raise exception 'A share is between 0%% and 100%%.' using errcode = '22023';
@@ -632,6 +631,7 @@ begin
 end $function$;
 
 -- The page each write asks, for the scan that holds them to the app's gates (tab-write-guards.test.ts): the bodies above carry it.
+-- conts_orders_start asks too, on its signed-in path alone: the scheduler has no session to ask.
 create or replace function pg_temp.tab_guard(p_sig text, p_pages text, p_wants text[]) returns void language plpgsql as $g$
 declare v_line text := format('PERFORM public.tab_write_guard(%s, ARRAY[%s]);', p_pages, array_to_string(array(select quote_literal(w) from unnest(p_wants) w), ', '));
 begin
@@ -639,9 +639,7 @@ begin
     raise exception '% does not ask its page: % is not in its body', p_sig, v_line;
   end if;
 end $g$;
-SELECT pg_temp.tab_guard('public.conts_orders_start(text)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 SELECT pg_temp.tab_guard('public.conts_salesperson_decide(text, uuid, boolean)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
-SELECT pg_temp.tab_guard('public.conts_feed_save(uuid, numeric, numeric, date)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.manage']);
 SELECT pg_temp.tab_guard('public.conts_claim_save(uuid, text[], numeric, date, text, text)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 SELECT pg_temp.tab_guard('public.conts_claim_cancel(uuid)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 

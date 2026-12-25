@@ -157,6 +157,9 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
       .maybeSingle(),
   ).then(({ data }) => data as BatchRow | null)
 
+  // IR's and DC's months come from The Conts ERP by themselves (2026-12-25): there is no file to import.
+  const contsFedRead = once(supabase.rpc('conts_feeds', { p_sub_department_id: subDept.id })).then(({ data }) => data === true)
+
   // One RPC for the whole month rather than a select per fact. The LINES in
   // particular cannot be read from the page: a Fair month has ~1,700 of them
   // and PostgREST hands back the first thousand without saying so, which is
@@ -559,6 +562,7 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
       returnTo={`${revenuePath(subDept.slug, period)}?view=sellers`} period={period} />
   )
   const sellersWaiting = sellerChecks.checks.filter(isWaiting).length
+  const contsFed = await contsFedRead
 
   const monthHeader = (
       <div key="month-head" className="page-head">
@@ -601,7 +605,8 @@ export default async function CommissionPeriodPage({ params }: PageProps) {
               firstPaidLabel={feedMonth.firstPaidMonth ? label(feedMonth.firstPaidMonth) : null}
             />
           ) : null}
-          {batchRow?.source !== 'erp_sync' ? (
+          {contsFed ? <span className="chip ledger"><span className="dot" />The Conts ERP</span> : null}
+          {batchRow?.source !== 'erp_sync' && !contsFed ? (
             <Link
               href={revenuePath(subDept.slug, period, 'import')}
               className="bg-surface hover:bg-surface-2 border border-hairline text-ink font-serif italic text-sm px-4 py-2 rounded-control transition-colors"

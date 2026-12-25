@@ -19,6 +19,7 @@ const NOT_GUARDED: Readonly<Record<string, string>> = {
   build_hr_cost_submission_payload: 'a read: the figures a submission will carry',
   comm_home_sub_department: 'a read: the sub-department a person is based in',
   erp_feed_month_closed: 'a read: is the ERP feed’s month closed',
+  conts_feeds: 'a read: does The Conts ERP feed this sub-department, before a file is imported into it',
   get_staff_billing_allocation: 'a read: who is billed for whom, for the invoice about to be made',
   get_staff_own_share_allocation: 'a read: the own-share split, for the invoice about to be made',
   get_staff_dept_moves_allocation: 'a read: the payroll moved between departments, for the internal invoices about to be made',

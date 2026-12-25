@@ -165,6 +165,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'revenue_tally_orders',
   // Comm Cal › Tally › By sales order (mig 20261224110000): STABLE — what Houzs paid on each order.
   'revenue_houzs_commission',
+  'conts_orders_overview',
+  'conts_feeds',
   'payroll_batch_accrual_sums', 'payroll_line_accounts', 'payroll_month_closed', 'payroll_month_status', 'permission_history',
   'revenue_costing_gaps', 'revenue_fair_calendar', 'revenue_fair_calendar_moves', 'revenue_month_orders', 'revenue_payroll_adjustments',
   'revenue_possible_double_claims', 'revenue_uncosted_products', 'rnp_invoice_events', 'staff_private_fields', 'team_directory',
