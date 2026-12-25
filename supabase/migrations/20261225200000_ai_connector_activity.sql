@@ -4,7 +4,8 @@
 -- how many rows and how fast, that nothing was found, that it was not open to them (with the words the AI was told), or
 -- that the portal failed.
 --
---   ai_connector_asked(tool, subject, args)              an AI app's key only: the question written down, its id answered
+--   ai_connector_asked(tool, subject, args)              an AI app's key only: the question written down, its id answered;
+--                                                        PT429 (HTTP 429) while too many others are being answered
 --   ai_connector_answered(id, outcome, rows, ms, note)   the same person: how that one came out, once, within 15 minutes
 --   ai_connector_people()                                + the apps really signed in, each one's last question, today's,
 --                                                        all-time's and the unanswered                 (Settings · View)
@@ -27,12 +28,23 @@ DECLARE
   v_client text := nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id';
   v_user   public.users%ROWTYPE;
   v_id     uuid;
+  v_mine   integer;
+  v_all    integer;
 BEGIN
   SELECT * INTO v_user FROM public.users u WHERE u.id = v_uid;
   -- The app is the key's own, never the caller's word: a browser session's key names none.
   IF v_client IS NULL OR v_user.is_active IS DISTINCT FROM true
      OR coalesce((SELECT a.allowed FROM public.ai_connector_access a WHERE a.user_id = v_uid), public.has_perm('view_switch'), false) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'The AI connector is not open to this account.' USING ERRCODE = '42501';
+  END IF;
+  -- One AI asks up to twenty things in the same moment, and this is a small machine the whole company works on: four of one
+  -- person's are answered at a time, eight of everybody's; the rest wait their turn (lib/mcp/turns.ts). A question that
+  -- never said how it came out counts for forty seconds.
+  SELECT count(*) FILTER (WHERE g.user_id = v_uid), count(*) INTO v_mine, v_all
+    FROM public.access_log g
+   WHERE g.resource_type = 'ai_connector' AND g.created_at > now() - interval '40 seconds' AND NOT (g.metadata ? 'outcome');
+  IF v_mine >= 4 OR v_all >= 8 THEN
+    RAISE EXCEPTION 'Others are being answered.' USING ERRCODE = 'PT429';
   END IF;
   INSERT INTO public.access_log (user_id, user_email, user_role, resource_type, resource_id, action, metadata)
   VALUES (v_uid, v_user.email, v_user.role, 'ai_connector', left(coalesce(p_subject, ''), 300), left(p_tool, 60),

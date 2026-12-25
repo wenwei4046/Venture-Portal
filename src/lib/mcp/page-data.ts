@@ -57,7 +57,7 @@ const ALSO_REPORTS = [
   'crm_partner_day', 'crm_partner_get', 'crm_partner_links_read', 'crm_partner_list', 'crm_showroom_drafts_read', 'crm_slot_counts', 'customer_advance_left',
   'get_current_base_rate', 'get_director_payout_summary', 'iis_posted', 'invoice_attachments_of', 'lead_agents', 'lead_ai_context', 'lead_ai_try_context',
   'lead_outbox', 'member_income_context', 'member_principal_arena_booth_history', 'member_principal_memo_receipts', 'member_quote_context',
-  'mkt_chat_review_log', 'mkt_chat_review_more', 'my_documents', 'my_memos', 'my_payslips', 'my_record', 'notifications_mine', 'payment_request_headcount',
+  'my_documents', 'my_memos', 'my_payslips', 'my_record', 'notifications_mine', 'payment_request_headcount',
   'payment_requests_for_pv', 'payroll_batch_commission_split', 'payroll_month_status', 'payroll_other_cost_by_segment', 'probation_reviews',
   'revenue_fair_calendar_gaps', 'revenue_venue_register', 'voucher_payees',
 ]

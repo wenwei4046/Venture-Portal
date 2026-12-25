@@ -2,11 +2,12 @@ import { after } from 'next/server'
 import { officeToday } from '@/lib/office-time'
 import type { AgentCaller } from './caller'
 import { describeData, encodeArg, findData, offered, type Catalogue } from './catalogue'
-import { hidePrivate, isHiddenField } from './hide'
+import { LINK_CODES, hidePrivate, isHiddenField } from './hide'
 import { definitionOf, openTool, openTools, runNamed } from './named'
 import { READ_ON, REPORTS } from './page-data'
 import { pageLabel, rowsKeptBack, within } from './scope'
 import { AREAS, ToolProblem, type PortalTool } from './tool'
+import { BUSY, pause, turns } from './turns'
 
 /** What the agent is told when it connects. */
 export const INSTRUCTIONS = `You are connected to the HOUZS Venture Portal as one signed-in person, READ-ONLY. HOUZS Venture Holding is a holding company in Malaysia: an internal bank for its subsidiaries (fund in, loans, statements), shared services billing, payroll and director salary, the Revenue Department's commission and CRM, Marketing, Lead View, Hiring, Attendance and Meeting Rooms.
@@ -291,7 +292,7 @@ async function runReport(caller: AgentCaller, args: Args) {
   const { data, error, count } = await (report.returns_rows ? call.range(offset, offset + limit - 1) : call)
   if (error) throw new ToolProblem(`The portal refused: ${error.message}`)
 
-  const answer = hidePrivate(data)
+  const answer = hidePrivate(data, LINK_CODES[name])
   if (report.returns_rows) return { report: name, ...page((answer as unknown[] | null) ?? [], offset, count) }
   return oneAnswer({ report: name }, answer, args, limit, offset)
 }
@@ -353,6 +354,21 @@ function afterwards(work: Promise<unknown>): void {
   }
 }
 
+const inTurn = turns(3, 25_000)
+
+/** The question's line in the log, once its turn has come. */
+async function written(caller: AgentCaller, name: string, args: Args): Promise<string> {
+  for (let tries = 0; tries < 20; tries++) {
+    const answer = await caller.asked(name, String(args.table ?? args.name ?? args.query ?? ''), JSON.stringify(args))
+    if (answer !== 'busy') {
+      if (answer) return answer.line
+      throw new ToolProblem('The access log could not be written, so nothing was read. Try again shortly.')
+    }
+    await pause(700 + Math.random() * 600)
+  }
+  throw new ToolProblem(BUSY)
+}
+
 const countOf = (answer: unknown, key: string): number | undefined => {
   const value = (answer as Record<string, unknown> | null)?.[key]
   return typeof value === 'number' ? value : undefined
@@ -362,11 +378,14 @@ const countOf = (answer: unknown, key: string): number | undefined => {
  * The answer to one tool call. Throws ToolProblem for what the agent can put right. Written down first — what an agent read
  * is somebody's pay and somebody's customer — and nothing is read if it cannot be; how it came out is written after.
  */
-export async function callTool(caller: AgentCaller, asked: string, given: Args): Promise<unknown> {
+export function callTool(caller: AgentCaller, asked: string, given: Args): Promise<unknown> {
+  return inTurn(() => answered(caller, asked, given))
+}
+
+async function answered(caller: AgentCaller, asked: string, given: Args): Promise<unknown> {
   const { name, args } = asItself(caller, asked, given)
+  const line = await written(caller, name, args)
   const started = Date.now()
-  const line = await caller.asked(name, String(args.table ?? args.name ?? args.query ?? ''), JSON.stringify(args))
-  if (!line) throw new ToolProblem('The access log could not be written, so nothing was read. Try again shortly.')
   try {
     const answer = await answerTo(caller, name, args)
     const empty = countOf(answer, 'total_rows') === 0 || countOf(answer, 'found') === 0

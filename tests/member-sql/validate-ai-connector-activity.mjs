@@ -97,6 +97,21 @@ await db.query(`select ai_connector_answered($1, 'ok', null, null, null)`, [olde
 check(await owner(`select metadata ? 'outcome' from access_log where id = $1`, [older.id]), false, 'not one of long ago')
 await db.exec(`reset role; insert into access_log (user_id, resource_type, resource_id, action) values ('${HR}', 'page', '/dashboard', 'view')`)
 
+// ── Its turn: four of one person's at a time, eight of everybody's ──
+await db.exec('begin')
+const four = []
+for (let i = 0; i < 4; i++) four.push(await one(`select ai_connector_asked('whoami', '', '{}')`))
+check(await (async () => { await db.exec('savepoint s'); const c = await code(`select ai_connector_asked('whoami', '', '{}')`); await db.exec('rollback to s'); return c })(), 'PT429', 'the fifth waits')
+await as(BOSS, CLAUDE)
+check(typeof (await one(`select ai_connector_asked('whoami', '', '{}')`)), 'string', 'somebody else’s does not wait for hers')
+await as(HR, CLAUDE)
+await db.query(`select ai_connector_answered($1, 'ok', null, 1, null)`, [four[0]])
+check(typeof (await one(`select ai_connector_asked('whoami', '', '{}')`)), 'string', 'one answered, the next goes')
+await db.exec(`reset role; insert into access_log (user_id, resource_type, action) select '${SELLER}', 'ai_connector', 'whoami' from generate_series(1, 4)`)
+await as(BOSS, CLAUDE)
+check(await code(`select ai_connector_asked('whoami', '', '{}')`), 'PT429', 'eight of everybody’s: all wait')
+await db.exec('rollback')
+
 // ── Reading it back ──
 for (const who of [HR, SELLER]) {
   await as(who)

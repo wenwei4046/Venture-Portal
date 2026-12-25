@@ -88,10 +88,10 @@ export const wholeNumber = (about: string, min: number, max: number, whenMissing
 type Inputs = Readonly<Record<string, Field<unknown>>>
 type Values<I extends Inputs> = { [K in keyof I]: I[K] extends Field<infer T> ? T : never }
 
-/** The arguments of a list, which every list tool takes. */
+/** The arguments of a list, which every list tool takes — in few words: an AI app may carry every tool's schema in each conversation. */
 const LIST: Inputs = {
-  limit: wholeNumber('Rows in one answer. Default 50.', 1, 300, 50),
-  offset: wholeNumber('Skip this many rows: the next_offset of the answer before.', 0, Number.MAX_SAFE_INTEGER, 0),
+  limit: { ...wholeNumber('', 1, 300, 50), schema: { type: 'integer', description: 'Rows in one answer: 50, up to 300.' } },
+  offset: { ...wholeNumber('', 0, Number.MAX_SAFE_INTEGER, 0), schema: { type: 'integer', description: 'The next_offset of the answer before.' } },
 }
 
 // ── A tool ──────────────────────────────────────────────────────────────────

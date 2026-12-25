@@ -31,11 +31,23 @@ function hideField(name: string, value: unknown): unknown {
   return HIDDEN
 }
 
-export function hidePrivate(value: unknown): unknown {
+/**
+ * The code that opens a public link, under a name other answers use for something harmless — by the report that hands it to
+ * the page drawing the link (2026-12-26): the Library's shares, a Marketing project's PIC links, the CRM's partners.
+ */
+export const LINK_CODES: Readonly<Record<string, ReadonlySet<string>>> = {
+  mkt_library: new Set(['code']),
+  mkt_project: new Set(['link', 'link2']),
+  mkt_product_project: new Set(['link', 'link2']),
+  crm_partner_links_read: new Set(['code']),
+}
+
+/** `also`: the fields hidden in this one answer besides (`LINK_CODES`). */
+export function hidePrivate(value: unknown, also?: ReadonlySet<string>): unknown {
   if (typeof value === 'string') return value.replace(NRIC_SHAPE, HIDDEN)
-  if (Array.isArray(value)) return value.map(hidePrivate)
+  if (Array.isArray(value)) return value.map(v => hidePrivate(v, also))
   if (value === null || typeof value !== 'object') return value
   return Object.fromEntries(
-    Object.entries(value).map(([name, v]) => [name, isHiddenField(name) ? hideField(name, v) : hidePrivate(v)]),
+    Object.entries(value).map(([name, v]) => [name, isHiddenField(name) ? hideField(name, v) : also?.has(name) && v !== null ? HIDDEN : hidePrivate(v, also)]),
   )
 }

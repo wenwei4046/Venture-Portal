@@ -23,7 +23,7 @@ import { GET as metadata } from '@/app/.well-known/oauth-protected-resource/[[..
 import { readsOnly } from './caller'
 import { encodeArg, findData, offered, type Catalogue } from './catalogue'
 import { consentPath, consentReturn, isTrustedReturn } from './consent'
-import { hidePrivate, isHiddenField } from './hide'
+import { LINK_CODES, hidePrivate, isHiddenField } from './hide'
 import { READ_ON, REPORTS } from './page-data'
 import { dataPages, heldPages } from './scope'
 import { forgetCatalogue } from './tools'
@@ -159,6 +159,30 @@ describe('it only reads', () => {
     expect(sent.some(s => s.url.pathname.endsWith('/loans'))).toBe(false)
   })
 
+  it('waits its turn while others are being answered, then says so', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      answers['rpc/ai_connector_asked'] = { status: 429, body: { code: 'PT429', message: 'busy' } }
+      const later = call('read_table', { table: 'loans' })
+      await vi.advanceTimersByTimeAsync(3_000)
+      const tries = sent.filter(s => s.url.pathname.endsWith('/ai_connector_asked')).length
+      expect(tries).toBeGreaterThan(1)
+      expect(sent.some(s => s.url.pathname.endsWith('/loans'))).toBe(false)
+      // Somebody else's was answered: this one goes.
+      answers['rpc/ai_connector_asked'] = { body: 'line-2' }
+      answers.loans = { body: [], range: '*/0' }
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect((await later).failed).toBe(false)
+
+      answers['rpc/ai_connector_asked'] = { status: 429, body: { code: 'PT429', message: 'busy' } }
+      const never = call('read_table', { table: 'loans' })
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect((await never).text).toMatch(/still answering other questions/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('writes down why a question got no answer, in the words the AI was told', async () => {
     const { text } = await call('read_table', { table: 'nothing' })
     await vi.waitFor(() => expect(sent.at(-1)!.url.pathname).toMatch(/ai_connector_answered$/))
@@ -275,6 +299,17 @@ describe('what is hidden', () => {
   it('goes by the name, spelled either way, at any depth — and an NRIC by its shape', () => {
     expect(hidePrivate({ a: [{ nric: '900101-14-5555', bankAccountNo: '512345678901', bank_account_no_2: null, link_code: 'abc' }], remark: 'IC 900101-14-5555 ok' }))
       .toEqual({ a: [{ nric: '[hidden]', bankAccountNo: '••••8901', bank_account_no_2: null, link_code: '[hidden]' }], remark: 'IC [hidden] ok' })
+  })
+
+  it('takes out a public link’s code where a report calls it by a harmless name', () => {
+    const project = { project: { title: 'Fair', pics: [{ name: 'Ann', link: 'k3Jx', link2: null }] } }
+    expect(hidePrivate(project, LINK_CODES.mkt_project)).toEqual({ project: { title: 'Fair', pics: [{ name: 'Ann', link: '[hidden]', link2: null }] } })
+    expect(hidePrivate(project)).toEqual(project)
+  })
+
+  it('never offers what two colleagues write to each other', () => {
+    const chats: Catalogue = { tables: [], enums: {}, functions: [{ name: 'mkt_chat_thread', about: null, returns_rows: false, args: [] }] }
+    expect(offered(chats, new Set(['mkt_chat_thread']), new Map()).functions).toEqual([])
   })
 
   it('leaves the ledger, the products and the people readable', () => {

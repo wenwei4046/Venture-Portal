@@ -7,7 +7,8 @@ import { TOOLKIT } from './toolkit'
 
 /** The portal's functions as tools: which of them one person's AI has, and running one (2026-12-25). */
 
-const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+/** That it only reads says it destroys nothing. */
+const READ = { readOnlyHint: true, openWorldHint: false }
 
 export const toolByName: ReadonlyMap<string, PortalTool> = new Map(TOOLKIT.map(t => [t.name, t]))
 
@@ -30,7 +31,7 @@ export const definitionOf = (t: PortalTool) => ({
   title: `${t.area} · ${t.title}`,
   description: t.about,
   inputSchema: schemaOf(t),
-  annotations: { ...READ, title: `${t.area} · ${t.title}` },
+  annotations: READ,
 })
 
 /** What a page's own gate throws: Next's redirect (not open to them) and its not-found. */

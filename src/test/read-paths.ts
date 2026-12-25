@@ -129,6 +129,8 @@ export const DYNAMIC_TABLES: Readonly<Record<string, readonly string[]>> = {
 export const WHOEVER_MAY: Readonly<Record<string, string>> = {
   'src/app/(portal)/audit-log/_lib/ref-labels.ts#loadRefLabels':
     'The names behind the ids in the audit log: a name the reader may not read stays a short id.',
+  'src/app/(portal)/audit-log/_lib/ref-labels.ts#findRecords':
+    'A record of the audit log by its number or name: one the reader may not read is not found.',
   'src/lib/terms-change-request.ts#readTermsChange':
     'A terms change request’s figures (the deal, its terms history, its repayments): a reader the deal is not open to gets the ask in words, the figures left out — only the Principal decides it.',
   'src/lib/mcp/tools.ts#readTable':
@@ -254,6 +256,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'crm_pulse',
   // AI Connector (mig 20261224200000): one's own answer, and the Principal's page — Settings · View / Manage.
   'ai_connector_mine', 'ai_connector_people', 'ai_connector_person', 'ai_connector_set', 'ai_connector_disconnect',
+  // …the questions people's AIs asked, and an AI's own two (mig 20261225200000): Settings · View; an AI app's key alone.
+  'ai_connector_persons', 'ai_connector_activity', 'ai_connector_usage', 'ai_connector_asked', 'ai_connector_answered',
   // The Conts' SKUs for a quote, and when they last changed (mig 20261223110500): each asks revenue_app.create or product_list first.
   'conts_sku_for_quote', 'conts_sku_version',
   // People › Invite user (mig 20261016170000): which logins have an invite link not used yet — auth.users, Logins & invites · View.

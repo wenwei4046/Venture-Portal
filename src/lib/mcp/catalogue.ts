@@ -21,9 +21,10 @@ export interface Catalogue {
 
 /**
  * Never offered: who else somebody is (`view_as_*` answers as another person), the readers of NRICs and account numbers,
- * signatures, the public links' own functions, and the permission helpers, which answer about the caller and say nothing.
+ * signatures, the public links' own functions, what two colleagues write to each other, and the permission helpers, which
+ * answer about the caller and say nothing.
  */
-const KEPT_BACK = /^(view_as_|guest_link|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
+const KEPT_BACK = /^(view_as_|guest_link|mkt_chat_|push_|current_|has_|may_|approver_may|ai_connector_|_)|private_fields|signature/
 
 /**
  * The catalogue as the agent sees it: what is kept back is not there at all. `reports`: the functions the pages ask, the

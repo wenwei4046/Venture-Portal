@@ -36,7 +36,7 @@ describe.skipIf(!calls)('the tools, live', () => {
         : ask(fn, args, options)) as never
       const caller = await callerOf(session as never, { uid: data.user!.id, clientId: 'live-test', origin: 'https://erp.houzsventure.com' })
       if (!caller || caller === 'refused') throw new Error(`not let in: ${String(caller)}`)
-      caller.asked = async () => 'not written'
+      caller.asked = async () => ({ line: 'not written' })
       caller.answered = async () => {}
       const out: unknown[] = []
       for (const [name, args] of JSON.parse(calls!) as Array<[string, Record<string, unknown>?]>) {

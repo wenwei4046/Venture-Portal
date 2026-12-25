@@ -30,8 +30,8 @@ export interface AgentCaller {
   origin: string
   /** Their session: reads only, a function too. */
   db: SupabaseClient
-  /** Writes the question down; null when it could not be, and then nothing is read. */
-  asked: (tool: string, subject: string, args: string) => Promise<string | null>
+  /** Writes the question down: its line; 'busy' while too many others are being answered; null when it could not be, and then nothing is read. */
+  asked: (tool: string, subject: string, args: string) => Promise<{ line: string } | 'busy' | null>
   /** …and how it came out. Never the answer itself. */
   answered: (id: string, outcome: Outcome, facts: { rows?: number; ms: number; note?: string }) => Promise<void>
 }
@@ -125,10 +125,11 @@ export async function callerOf(session: SupabaseClient, { uid, clientId, origin 
 
   const { scope, user } = readerOf(row as Omit<User, 'permissions'>, { mine: decided, permissions: keys, actions, tabs, sensitive: fields, reach })
   return {
-    id: user.id, name: user.name, kind: user.role, permissions: user.permissions, user, clientId, scope, origin, db,
+    id: user.id, name: user.name, kind: String(row.role), permissions: user.permissions, user, clientId, scope, origin, db,
     asked: async (tool, subject, args) => {
       const { data, error } = await session.rpc('ai_connector_asked', { p_tool: tool.slice(0, 60), p_subject: subject.slice(0, 300), p_args: args.slice(0, 1000) })
-      return error || typeof data !== 'string' ? null : data
+      if (error?.code === 'PT429') return 'busy'
+      return error || typeof data !== 'string' ? null : { line: data }
     },
     answered: async (id, outcome, { rows, ms, note }) => {
       await session.rpc('ai_connector_answered', { p_id: id, p_outcome: outcome, p_rows: rows ?? null, p_ms: Math.round(ms), p_note: note?.slice(0, 300) ?? null })

@@ -44,7 +44,7 @@ async function caller(over: { pages?: string[] | null; user?: Partial<User> } = 
   return {
     id: 'u1', name: 'WEI', kind: 'finance', permissions: user.permissions, user, clientId: 'claude', origin: 'https://portal.test',
     scope: { pages, tabs: pages, payroll: false, history: false }, db: db as never,
-    asked: async tool => { log.push({ tool }); return 'line' },
+    asked: async tool => { log.push({ tool }); return { line: 'line' } },
     answered: async (_id, outcome, facts) => { log.push({ outcome, rows: facts.rows, note: facts.note }) },
   }
 }
