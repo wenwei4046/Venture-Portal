@@ -31,11 +31,11 @@ const PEOPLE = [
   person({ id: 'c', name: 'Cat', decided: true }),
 ]
 const line = (over: Partial<AskedLine>): AskedLine => ({ id: 'l1', at: '2026-12-25T06:30:00Z', person: 'Bob', what: 'Profit & Loss', detail: 'month 2026-11', outcome: 'ok', rows: null, note: null, ...over })
-const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', pages: [], asks: [], who: ['b'], asked: [], ...over })
+const tool = (over: Partial<ToolRow>): ToolRow => ({ name: 'whoami', title: 'Who is connected', area: 'Everyone', about: 'The account.', pages: [], tabs: [], asks: [], who: ['b'], asked: [], ...over })
 const TOOLS = [
   tool({}),
-  tool({ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'What was earned and spent in a month.', pages: ['Reports'], asks: [{ name: 'month', about: 'YYYY-MM.', needed: false }], asked: [{ person: 'b', times: 9 }] }),
-  tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month of payroll.', pages: ['HR Costing'], who: [] }),
+  tool({ name: 'profit_and_loss', title: 'Profit & Loss', area: 'Finance', about: 'What was earned and spent in a month.', pages: ['Reports'], tabs: ['fin.reports'], asks: [{ name: 'month', about: 'YYYY-MM.', needed: false }], asked: [{ person: 'b', times: 9 }] }),
+  tool({ name: 'payroll_month', title: 'Payroll', area: 'HR', about: 'One month of payroll.', pages: ['HR Costing'], tabs: ['hr.payroll', 'hr.payment'], who: [] }),
 ]
 const show = (canEdit = true) => render(
   <AiConnectorView
@@ -76,21 +76,67 @@ describe('who is connected', () => {
     await waitFor(() => expect(m.allowed).toHaveBeenLastCalledWith('a', true))
   })
 
-  it('sends only the pages that moved, and says where a page taken off is still partly read', async () => {
-    show()
-    fireEvent.click(screen.getByRole('button', { name: 'Pages · Bob' }))
-    const payroll = await screen.findByRole('checkbox', { name: /^Payroll/ })
-    expect(payroll).toHaveProperty('checked', false)
-    expect(screen.getByText('Partly read on Payment')).toBeTruthy()
-    fireEvent.click(payroll)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Documentation' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(m.pages).toHaveBeenCalledWith('b', ['hr.documentation'], ['hr.payroll']))
-  })
-
   it('only shows to whoever may not change it', () => {
     show(false)
     expect(screen.queryByRole('button', { name: /^(Block|Allow) ·/ })).toBeNull()
+  })
+})
+
+describe('what each may do', () => {
+  const pages = () => screen.getAllByRole('radiogroup').map(g => `${g.getAttribute('aria-label')}: ${within(g).getByRole('radio', { checked: true }).textContent}`)
+  const press = (page: string, level: string) => fireEvent.click(within(screen.getByRole('radiogroup', { name: page })).getByRole('radio', { name: level }))
+  const open = async (canEdit = true) => {
+    show(canEdit)
+    fireEvent.click(screen.getByRole('button', { name: 'Permission · Bob' }))
+    act(() => nav.heard.forEach(l => l()))
+    await screen.findByText('2 of 3 pages on')
+  }
+
+  it('opens on the person whose row was pressed: every page of theirs, Off or Read, and where one off is still read', async () => {
+    await open()
+    expect(m.load).toHaveBeenCalledWith('b')
+    expect(pages()).toEqual(['Payroll: Off', 'Payment: Read', 'Documentation: Read'])
+    expect(screen.getByRole('region', { name: 'HR view' }).textContent).toMatch(/Payroll1 tool · still on Payment.*DocumentationData only/)
+    // Only whoever is let in has anything to set.
+    expect(within(screen.getByRole('combobox', { name: 'Whose AI' })).getAllByRole('option').map(o => o.textContent)).toEqual(['Bob'])
+  })
+
+  it('saves at the press, only what moved — and what is pressed meanwhile goes together after it', async () => {
+    let answer: (r: { ok: true }) => void = () => {}
+    m.pages.mockReturnValueOnce(new Promise(r => { answer = r }))
+    await open()
+    press('Payroll', 'Read')
+    press('Payment', 'Off')
+    press('Documentation', 'Off')
+    press('Documentation', 'Read')
+    expect(m.pages.mock.calls).toEqual([['b', [], ['hr.payroll']]])
+    await act(async () => answer({ ok: true }))
+    await waitFor(() => expect(m.pages.mock.calls.at(-1)).toEqual(['b', ['hr.payment'], []]))
+    expect(m.pages).toHaveBeenCalledTimes(2)
+    expect(pages()).toEqual(['Payroll: Read', 'Payment: Off', 'Documentation: Read'])
+  })
+
+  it('turns a whole view, and goes back to what is saved when it is refused', async () => {
+    m.pages.mockResolvedValue({ ok: false, reason: 'Not open to your account' })
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'All off' }))
+    expect(pages()).toEqual(['Payroll: Off', 'Payment: Off', 'Documentation: Off'])
+    await waitFor(() => expect(pages()).toEqual(['Payroll: Off', 'Payment: Read', 'Documentation: Read']))
+    expect(m.pages).toHaveBeenCalledWith('b', ['hr.payment', 'hr.documentation'], [])
+  })
+
+  it('finds a page, and shows only what is on', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Only what is on' }))
+    expect(pages()).toEqual(['Payment: Read', 'Documentation: Read'])
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a page' }), { target: { value: 'pay' } })
+    expect(pages()).toEqual(['Payment: Read'])
+  })
+
+  it('only shows to whoever may not change it', async () => {
+    await open(false)
+    expect(screen.queryByRole('button', { name: /^(All off|All Read|Disconnect)$/ })).toBeNull()
+    expect(screen.getAllByRole('radio').every(r => (r as HTMLButtonElement).disabled)).toBe(true)
   })
 })
 
@@ -133,12 +179,14 @@ describe('every tool', () => {
   it('is listed by its view with whose AI has it, the pages with none and why', () => {
     show()
     tab(/^Tools/)
-    expect(rows('Tools')).toEqual([expect.stringMatching(/Who is connected/), expect.stringMatching(/Profit & Loss.*profit_and_loss.*earned and spent.*Reports.*All 1.*9/), expect.stringMatching(/Payroll.*Nobody yet/)])
+    expect(rows('Tools')).toEqual([expect.stringMatching(/Who is connected/), expect.stringMatching(/^Profit & Lossprofit_and_lossReportsAll 19$/), expect.stringMatching(/Payroll.*Nobody yet/)])
+    expect(screen.queryByRole('table', { name: 'Pages with no tool' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Pages with no tool · 1' }))
     expect(rows('Pages with no tool')).toEqual([expect.stringMatching(/Dept Pool.*Reads through the service role/)])
     fireEvent.click(screen.getByRole('button', { name: 'Finance 1' }))
     expect(rows('Tools')).toHaveLength(1)
     fireEvent.click(within(screen.getByRole('table', { name: 'Tools' })).getAllByRole('row')[1])
-    expect(screen.getByRole('dialog').textContent).toMatch(/monthYYYY-MM\..*Bob9 in 30 days/)
+    expect(screen.getByRole('dialog').textContent).toMatch(/What was earned and spent.*monthYYYY-MM\..*Bob9 in 30 days/)
   })
 
   it('narrows to one person’s from their row', () => {

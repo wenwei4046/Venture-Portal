@@ -12,10 +12,11 @@ import type { ToolRow } from '@/lib/mcp/tool-list'
 import { loadConnectorActivity } from '../actions'
 import ActivityTab from './ActivityTab'
 import PeopleTab from './PeopleTab'
+import PermissionTab from './PermissionTab'
 import ToolsTab from './ToolsTab'
 import s from './ai-connector.module.css'
 
-const TABS = ['people', 'activity', 'tools'] as const
+const TABS = ['people', 'permission', 'activity', 'tools'] as const
 type Tab = (typeof TABS)[number]
 
 /** The tab the address names — turned at the press, though Next holds the address back until a running action answers. */
@@ -26,7 +27,7 @@ function useTab(): [Tab, (next: Tab) => void] {
   return [shown.named === named ? shown.tab : named, next => { setShown({ named, tab: next }); push(next) }]
 }
 
-/** Everybody's AI: who is linked, what each asked, and every tool it could ask (2026-12-25). */
+/** Everybody's AI: who is linked, what each may do, what it asked, and every tool it could ask (2026-12-25). */
 export default function AiConnectorView({ people, activity, tools, without, address, canEdit }: {
   people: ConnectorPerson[]
   activity: ActivityPage
@@ -39,6 +40,7 @@ export default function AiConnectorView({ people, activity, tools, without, addr
   const [filter, setFilter] = useState<ActivityFilter>(EVERYTHING)
   const [page, setPage] = useState(activity)
   const [toolsOf, setToolsOf] = useState<string | null>(null)
+  const [permissionOf, setPermissionOf] = useState<string | null>(null)
   const [loading, start] = useTransition()
 
   const sum = (of: (p: ConnectorPerson) => number) => people.reduce((n, p) => n + of(p), 0)
@@ -93,15 +95,17 @@ export default function AiConnectorView({ people, activity, tools, without, addr
         label="AI Connector"
         active={tab}
         onSelect={key => open(key as Tab)}
-        items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.length }]}
+        items={[{ key: 'people', label: 'People', count: people.filter(p => p.allowed).length }, { key: 'permission', label: 'Permission' }, { key: 'activity', label: 'Activity' }, { key: 'tools', label: 'Tools', count: tools.length }]}
       />
       {tab === 'people' ? (
         <PeopleTab
           people={people} tools={tools} canEdit={canEdit}
           onActivity={id => { go('activity'); load({ ...EVERYTHING, person: id }) }}
           onTools={id => { setToolsOf(id); go('tools') }}
+          onPermission={id => { setPermissionOf(id); go('permission') }}
         />
       ) : null}
+      {tab === 'permission' ? <PermissionTab people={people} tools={tools} person={permissionOf} canEdit={canEdit} onPerson={setPermissionOf} /> : null}
       {tab === 'activity' ? <ActivityTab people={people} page={page} filter={filter} loading={loading} onLoad={load} /> : null}
       {tab === 'tools' ? <ToolsTab people={people} tools={tools} without={without} person={toolsOf} onPerson={setToolsOf} /> : null}
     </>

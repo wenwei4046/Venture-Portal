@@ -14,6 +14,8 @@ export interface ToolRow {
   area: string
   about: string
   pages: string[]
+  /** The tabs that open it. */
+  tabs: string[]
   asks: Array<{ name: string; about: string; needed: boolean }>
   /** The people let in whose AI has it, by id. */
   who: string[]
@@ -55,12 +57,12 @@ export function toolRows(toolkit: readonly PortalTool[], general: readonly Gener
     Object.entries(properties).map(([name, p]) => ({ name, about: String((p as { description?: string }).description ?? ''), needed: required.includes(name) }))
   return [
     ...toolkit.map(t => ({
-      name: t.name, title: t.title, area: t.area as string, about: t.about, pages: pageNames(t.tabs),
+      name: t.name, title: t.title, area: t.area as string, about: t.about, pages: pageNames(t.tabs), tabs: [...t.tabs],
       asks: Object.entries(t.input).map(([name, f]) => ({ name, about: String(f.schema.description ?? ''), needed: f.required })),
       who: readers.filter(r => opensFor(t, r)).map(r => r.id), asked: asked(t.name),
     })),
     ...general.map(t => ({
-      name: t.name, title: t.title, area: 'General', about: t.description, pages: [],
+      name: t.name, title: t.title, area: 'General', about: t.description, pages: [], tabs: [],
       asks: asksOf(t.inputSchema.properties, t.inputSchema.required ?? []), who: people.map(p => p.id), asked: asked(t.name),
     })),
   ]
