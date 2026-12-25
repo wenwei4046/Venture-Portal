@@ -6,7 +6,7 @@ import type { Permission } from '@/lib/permissions'
 import type { User } from '@/types'
 import type { AgentCaller } from '../caller'
 import { runNamed } from '../named'
-import { FINANCE } from './finance'
+import { FINANCE, addsUp } from './finance'
 
 vi.mock('server-only', () => ({}))
 
@@ -98,5 +98,12 @@ describe('payroll, for an account that reads it by department', () => {
     expect(answer).toMatchObject({ opex: 2825, staff: 1 })
     expect(answer).not.toHaveProperty('people')
     expect(await ask(BY_PERSON, 'opex', { month: '2026-11', department: 'Marketing' })).toMatchObject({ people: [{ name: PERSON, total: 2825 }] })
+  })
+})
+
+describe('a cash report', () => {
+  it('is not given when its receipts and payments do not come to its net', () => {
+    expect(() => addsUp([486_681.68, 573_537.2], [-131_408.22, -585_492.57], [355_273.46, -11_955.37])).not.toThrow()
+    expect(() => addsUp([486_681.68, 573_537.2], [-131_408.22, -585_492.57], [-11_955.37, -11_955.37])).toThrow(/did not add up/)
   })
 })

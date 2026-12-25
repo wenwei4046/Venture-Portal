@@ -20,8 +20,9 @@ const NRIC_SHAPE = /\b\d{6}-\d{2}-\d{4}\b/g
  * Not a mobile's, 601…, which looks the same — so one of somebody born in the last months of 1960 is not caught.
  */
 const NRIC_UNDASHED = /(?<![\d-])(?!601)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{6}(?!\d)/g
-/** "Password: abc123" in a remark. */
-const PASSWORD_SAID = /((?:\b(?:password|passcode|pwd|pw)|密码|密碼)\s*(?:is\b|[:：=])\s*)\S+/gi
+/** What opens something, typed into a remark or a chat: "Password: abc123", and a door's, a mailbox's or a lock's digits. */
+const PASSWORD_SAID = /((?:\bpass ?word|\bpass ?code|\bpwd|\bpw|密码|密碼)\s*(?:[:：=]\s*|is\s+(?=\S*\d)))[^\s,;，；。]*[^\s,;.，；。]/gi
+const CODE_SAID = /(pass ?word|pass ?code|pin (?:code|number|no\.?)|(?:door|access|gate|key|lock ?box) code|lock ?box|密码|密碼)(\s*(?:is|are|是|为|為)?\s*[:：=]?\s*)[#*]?\d[\d#*-]*/gi
 /** What a row about one field calls that field by: `{ key: 'bank_account_no', from, to }`, `{ config_key: 'director_pin_hash', … }`. */
 const NAMES_A_FIELD = ['key', 'field', 'column', 'column_name', 'config_key', 'label'] as const
 
@@ -52,7 +53,8 @@ export const LINK_CODES: Readonly<Record<string, ReadonlySet<string>>> = {
 }
 
 /** A text with what is private taken out of it. */
-export const hideInText = (text: string): string => text.replace(NRIC_SHAPE, HIDDEN).replace(NRIC_UNDASHED, HIDDEN).replace(PASSWORD_SAID, `$1${HIDDEN}`)
+export const hideInText = (text: string): string =>
+  text.replace(NRIC_SHAPE, HIDDEN).replace(NRIC_UNDASHED, HIDDEN).replace(CODE_SAID, `$1$2${HIDDEN}`).replace(PASSWORD_SAID, `$1${HIDDEN}`)
 
 /** `also`: the fields hidden in this one answer besides (`LINK_CODES`). */
 export function hidePrivate(value: unknown, also?: ReadonlySet<string>): unknown {

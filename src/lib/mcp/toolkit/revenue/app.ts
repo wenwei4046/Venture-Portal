@@ -2,7 +2,7 @@ import type { InsightInput } from '@/components/member/app/insight/insight-model
 import type { PeriodKind } from '@/components/member/app/insight/period'
 import type { TeamKidVM } from '@/components/member/app/profile/profile-vm'
 import type { ArenaMetric, ArenaRankedPerson, MemberArenaSnapshot } from '@/lib/member/arena'
-import type { MemberMembership, MemberPerson, MemberReadContext } from '@/lib/member/types'
+import type { MemberMembership, MemberPerson, MemberReadContext, OptionCharge } from '@/lib/member/types'
 import { hasTab } from '@/lib/page-tabs'
 import { isPrincipalAccount } from '@/lib/view-as'
 import type { User } from '@/types'
@@ -62,9 +62,10 @@ function openOf(user: User, tabs: readonly string[]): ReadonlySet<string> {
   return new Set(held.length ? held : tabs)
 }
 
-/** Somebody's own page: a whole sub-department has none. */
-function aPerson(who: Whose, instead: string): void {
-  if (who.whole) throw new ToolProblem(`Name whose. ${instead}`)
+/** A page of somebody's own: a whole sub-department has none, and a member's app shows nobody else's. */
+function ownPage(who: Whose, theirs: string, everybodys: string): void {
+  if (who.whole) throw new ToolProblem(`Name whose. Everybody’s are in ${everybodys}.`)
+  if (who.person && !who.principal) throw new ToolProblem(`A member’s app shows their own ${theirs} only.`)
 }
 
 /** The app's page as the person reads it: which one, the sub-department, whom a Principal views. */
@@ -74,8 +75,9 @@ const inTheApp = (ctx: ToolContext, who: Whose, query: Record<string, string>) =
 /** Insight over a period, as the app reads it, for whoever it is. A whole sub-department's bills only a month at a time: a year of Fair's is thousands. */
 async function insight(ctx: ToolContext, a: { month: string; period: 'month' | 'quarter' | 'year'; sub_department: string | undefined; person: string | undefined }) {
   if (a.month > ctx.month) throw new ToolProblem(`${a.month} has not come yet.`)
-  const [{ periodOf }, member, { loadMemberKpiSummary, loadMemberTeamKpiSummary }, { firstName }, who] = await Promise.all([
-    import('@/components/member/app/insight/period'), import('@/lib/member/server'), import('@/lib/member/kpi-summary-server'), import('@/components/member/app/format'), whose(ctx, a),
+  const who = await whose(ctx, a)
+  const [{ periodOf }, member, { loadMemberKpiSummary, loadMemberTeamKpiSummary }, { firstName }] = await Promise.all([
+    import('@/components/member/app/insight/period'), import('@/lib/member/server'), import('@/lib/member/kpi-summary-server'), import('@/components/member/app/format'),
   ])
   const period = periodOf(KIND[a.period], a.month, ctx.month)
   const monthly = period.kind === 'monthly'
@@ -337,10 +339,11 @@ export const REVENUE_APP: readonly PortalTool[] = [
     may: inApp('member_portal'),
     input: { person: PERSON, sub_department: SUB },
     async run(a, ctx) {
-      const [{ teamVM }, { loadMemberOrgMap }, { ownSchemeBrandCodes }, who] = await Promise.all([
-        import('@/components/member/app/profile/profile-model'), import('@/lib/member/server'), import('@/lib/member/arena'), whose(ctx, a),
-      ])
+      const who = await whose(ctx, a)
       const { sub } = who
+      const [{ teamVM }, { loadMemberOrgMap }, { ownSchemeBrandCodes }] = await Promise.all([
+        import('@/components/member/app/profile/profile-model'), import('@/lib/member/server'), import('@/lib/member/arena'),
+      ])
       const map = got(await loadMemberOrgMap(who.principal ? { subDepartmentId: sub.id } : undefined))
       const director = map.departments.find(d => d.id === sub.id)?.directors[0]?.id
       const [snap, kpi] = [await boards(who, ctx.month, 'monthly', false), await kpiRule(who, ctx.month)]
@@ -380,10 +383,11 @@ export const REVENUE_APP: readonly PortalTool[] = [
       sub_department: SUB,
     },
     async run(a, ctx) {
-      const [{ requestCode, requestDetailVM, requestTitle }, { requestPageOf }, { loadMemberRequestHistory, loadMemberWaitingQueue }, { klDate }, who] = await Promise.all([
-        import('@/components/member/app/profile/profile-model'), import('@/lib/member/app-pages'), import('@/lib/member/server'), import('@/components/member/app/format'), whose(ctx, a),
+      const who = await whose(ctx, a)
+      ownPage(who, 'requests', 'member_services')
+      const [{ requestCode, requestDetailVM, requestTitle }, { requestPageOf }, { loadMemberRequestHistory, loadMemberWaitingQueue }, { klDate }] = await Promise.all([
+        import('@/components/member/app/profile/profile-model'), import('@/lib/member/app-pages'), import('@/lib/member/server'), import('@/components/member/app/format'),
       ])
-      aPerson(who, 'Everybody’s requests are in member_services.')
       // Claims are Requests'; a waiting list and a replacement are a page of their own: only what is open of the two.
       const tabs = openOf(ctx.user, ['rev.requests', 'rev.track'])
       const open = { requests: tabs.has('rev.requests'), track: tabs.has('rev.track') }
@@ -425,9 +429,9 @@ export const REVENUE_APP: readonly PortalTool[] = [
     may: inApp('member_insight'),
     input: { person: text('Whose, by name, for the Principal. A member reads their own.'), sub_department: SUB },
     async run(a, ctx) {
-      const [{ brandWeeksVM }, who] = await Promise.all([import('@/components/member/app/profile/brand-weeks-model'), whose(ctx, a)])
-      aPerson(who, 'Everybody’s are in brand_weeks.')
-      if (who.person && !who.principal) throw new ToolProblem('A member’s app shows their own brand weeks only.')
+      const who = await whose(ctx, a)
+      ownPage(who, 'brand weeks', 'brand_weeks')
+      const { brandWeeksVM } = await import('@/components/member/app/profile/brand-weeks-model')
       const snap = await boards(who, ctx.month, 'monthly', true)
       if (!snap.history) throw new ToolProblem(snap.historyError ?? 'The brand weeks could not be read.')
       return {
@@ -549,7 +553,7 @@ export const REVENUE_APP: readonly PortalTool[] = [
           options: models.map(m => said({
             model: unique(rows.filter(p => p.modelId === m.id).map(p => p.baseModel ?? p.name)).slice(0, 3).join(', '),
             ...m.options,
-            charged_to_the_customer: Object.entries(m.charges ?? {}).flatMap(([kind, list]) => (list ?? []).map(o => `${kind.replace(/_/g, ' ')} ${o.value}: RM ${r2(o.charge)}${o.byQuantity ? ' each' : ''}`)),
+            charged_to_the_customer: Object.entries(m.charges ?? {}).flatMap(([kind, list]: [string, OptionCharge[] | undefined]) => (list ?? []).map(o => `${kind.replace(/_/g, ' ')} ${o.value}: RM ${r2(o.charge)}${o.byQuantity ? ' each' : ''}`)),
           })),
         }),
         ...onPortal(ctx, '/member', { page: 'quote' }),

@@ -125,7 +125,7 @@ export const COMM_CAL: readonly PortalTool[] = [
     name: 'commission_person',
     title: 'One salesperson’s commission',
     area: 'Revenue',
-    about: 'One salesperson’s month on Comm Cal in lines: every bill of theirs and what it pays, the overriding they earn on each downline, their KPI items, margin by brand, incentives and penalties, and the take-home pay it comes to. A closed month’s totals are the locked ones; its bills are as they are now.',
+    about: 'One salesperson’s month on Comm Cal in lines: every bill of theirs and what it pays, the overriding they earn on each downline, their KPI items, margin by brand, incentives and penalties, and the take-home pay it comes to. A closed month’s totals are the locked ones; its bills are as they are now. For everybody’s totals ask commission_month once, not one person after another.',
     also: 'commission statement salesperson bills payslip take-home pay margin kpi overriding downline ledger',
     pages: [MONTH_PAGE, '/revenue/[sub]/[period]/pay/[staffId]', '/revenue/[sub]/[period]/statement/[staffId]'],
     may: opensRevenue,

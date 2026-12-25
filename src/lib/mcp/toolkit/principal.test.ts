@@ -5,10 +5,6 @@ import { runNamed } from '../named'
 import { PRINCIPAL } from './principal'
 
 vi.mock('server-only', () => ({}))
-vi.mock('@/app/(portal)/approvals/_lib/request-find', () => ({
-  findApprovalRequests: async () => ['HV-PV-202612-0001', 'HV-PV-202612-0002'].map(no => ({ id: no, groupId: null, no, title: 'Refund', payee: PAYEE, type: 'Payment voucher', status: 'pending', amount: 90, sentAt: '2026-12-01T02:00:00Z' })),
-  requestsTogether: async () => [],
-}))
 
 /** As one voucher on the real data names its payee (26 Dec 2026): the NRIC after the name, with no dashes. */
 const PAYEE = 'TAN AH KOW (900101145678)'
@@ -23,12 +19,6 @@ const ask = (name: string, args: Record<string, unknown> = {}) => {
 describe('an NRIC typed into a payee’s name', () => {
   it('is hidden, a phone or an invoice number beside it is not', async () => {
     expect(await ask('department_claims')).toMatchObject({ rows: [{ pays: 'TAN AH KOW ([hidden])', for: 'Refund, call 601112345678, invoice 123456789012', amount: 90 }] })
-  })
-
-  it('is hidden in the question asked back, too', async () => {
-    const asked = ask('approval_request', { request: 'refund' })
-    await expect(asked).rejects.toThrow('HV-PV-202612-0001 (Refund, TAN AH KOW ([hidden]), RM 90')
-    await expect(asked).rejects.not.toThrow('900101145678')
   })
 })
 

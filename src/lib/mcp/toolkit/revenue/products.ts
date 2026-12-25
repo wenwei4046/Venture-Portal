@@ -200,13 +200,15 @@ export const PRODUCTS: readonly PortalTool[] = [
       const [overview, page] = await Promise.all([contsOverview(), contsSkuPage({ q: a.search ?? '', state }, (a.page - 1) * 50)])
       if (!overview.ok) throw new ToolProblem(overview.error)
       if (!page.ok) throw new ToolProblem(page.error)
+      // A description runs to ten lines of sizes, materials and cartons: whole when a few are left, its first line in a list.
+      const words = (s: string) => (page.data.rows.length <= 5 ? s : s.split('\n')[0].slice(0, 140))
       return {
         skus: overview.data.total, switched_on: overview.data.on, offered_on_a_quote: overview.data.offered,
         categories: overview.data.groups.map(g => ({ category: g.name ?? g.key, on: g.on, skus: g.skus, offered: g.offered })),
         found: page.data.total, page: a.page, pages: Math.ceil(page.data.total / 50),
         ...onPortal(ctx, PAGE, { tab: 'conts', q: a.search }),
         items: page.data.rows.map(s => said({
-          code: s.code, item: s.description.includes(s.name) ? s.description : [s.name, s.description].filter(Boolean).join(': '), category: s.category, model: s.model_name || s.model,
+          code: s.code, item: words(s.description.includes(s.name) ? s.description : [s.name, s.description].filter(Boolean).join(': ')), category: s.category, model: s.model_name || s.model,
           unit: s.uom, price: s.own_price ?? s.erp_price, price_is: s.own_price === null ? null : 'IR’s own',
           supplier: s.main_supplier, on: s.is_on, offered: s.offered, held_back: heldBack(s), own_item: s.own || null,
         })),

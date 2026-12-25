@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { OPEN_PAGES, PAGE_TABS } from '@/lib/page-tabs'
 import { PERMISSION_TABS, TAB_BY_ID } from '@/lib/permission-tabs'
 import { browserOnly } from '@/test/server-graph'
-import { PAGES_WITHOUT, TABS_WITHOUT, isForm } from './coverage'
+import { PAGES_WITHOUT, SENDS_ON, TABS_WITHOUT, isForm } from './coverage'
 import { REPORTS } from './page-data'
 import { schemaOf } from './tool'
 import { TOOLKIT } from './toolkit'
@@ -19,17 +20,20 @@ const tabs = new Set(TOOLKIT.flatMap(t => t.tabs))
 const known = (route: string) => route in PAGE_TABS || OPEN_PAGES.has(route)
 
 /** Open to everybody let in, because each answers about whoever asks and nobody else. A new one is a decision. */
-const ABOUT_THE_CALLER = new Set<string>([])
+const ABOUT_THE_CALLER = new Set<string>([
+  'my_profile', 'my_attendance', 'my_leave', 'my_pay', 'my_requests', 'my_memos_and_letters', 'my_files', 'my_notifications', 'my_team',
+])
 
 describe('every page of the portal', () => {
   it('has a tool, or says why not', () => {
-    const without = [...Object.keys(PAGE_TABS), ...OPEN_PAGES].filter(r => !routes.has(r) && !PAGES_WITHOUT[r] && !isForm(r))
+    const without = [...Object.keys(PAGE_TABS), ...OPEN_PAGES].filter(r => !routes.has(r) && !PAGES_WITHOUT[r] && !SENDS_ON.has(r) && !isForm(r))
     expect(without, 'write its tool (src/lib/mcp/toolkit), or its reason (coverage.ts)').toEqual([])
   })
 
   it('is not both listed as having none and answered for, nor named after it is gone', () => {
     expect(Object.keys(PAGES_WITHOUT).filter(r => routes.has(r) || !known(r))).toEqual([])
     expect(Object.keys(TABS_WITHOUT).filter(t => tabs.has(t) || !TAB_BY_ID.has(t))).toEqual([])
+    expect([...SENDS_ON].filter(r => routes.has(r) || PAGES_WITHOUT[r] || !/\bredirect\(/.test(readFileSync(`src/app/(portal)${r}/page.tsx`, 'utf8')))).toEqual([])
   })
 
   it('leaves no box of the permission matrix without a tool or a reason', () => {

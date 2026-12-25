@@ -1,4 +1,5 @@
 import { officeDay, officeDayStart, officeTime } from '@/lib/office-time'
+import { hideInText } from '../hide'
 import { ToolProblem, choice, optionalDay } from '../tool'
 
 /** What the tools of the two inboxes share, the CRM's and Lead View's: days asked for in words, moments by the office's clock, a chat in few words. */
@@ -65,9 +66,8 @@ export function groupsOf<T>(rows: readonly T[], of: (row: T) => string): Map<str
 
 // ── Words ───────────────────────────────────────────────────────────────────
 
-/** What opens something — a unit's door, its mailbox — is typed into remarks and chats; it stays here. */
-const CODES = /(pass ?word|pass ?code|pin (?:code|number|no\.?)|(?:door|access|gate|key|lock ?box) code|lock ?box|密码|密碼)(\s*(?:is|are|是|为|為)?\s*[:：=]?\s*)[#*]?\d[\d#*-]*/gi
+/** What is private goes before the cut: half of an NRIC or a code is not known for one. */
 export const cut = (words: string, most: number) => {
-  const safe = words.replace(CODES, '$1$2[hidden]')
+  const safe = hideInText(words)
   return safe.length > most ? `${safe.slice(0, most).trimEnd()}…` : safe
 }

@@ -22,13 +22,6 @@ const percent = (rate: unknown) => Math.round(Number(rate ?? 0) * 1e6) / 1e4
 const plain = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
-/**
- * Without the NRIC somebody typed after a payee's name with no dashes in it: hide.ts knows only the shape with them. Twelve
- * digits that open with a date, but for a phone number with its 60 in front.
- */
-const UNDASHED_NRIC = /(?<![\d-])(?!601)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{6}(?!\d)/g
-const noNric = <T>(told: T): T => JSON.parse(JSON.stringify(told), (_, v) => (typeof v === 'string' ? v.replace(UNDASHED_NRIC, '[hidden]') : v)) as T
-
 /** The readers of the portal's pages want the server client; inside a tool that is this person's session. */
 async function session() {
   const { createClient } = await import('@/lib/supabase/server')
@@ -170,7 +163,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
           })
         })
         .filter(r => finds(a.search, r.number, r.request, r.kind, r.payee, r.pool, r.category, r.sent_by))
-      return { total_amount: sum(rows, r => r.amount), ...(summary.oldest ? { oldest_waiting_days: summary.oldest.days } : {}), ...onPortal(ctx, '/approvals'), rows: noNric(rows) }
+      return { total_amount: sum(rows, r => r.amount), ...(summary.oldest ? { oldest_waiting_days: summary.oldest.days } : {}), ...onPortal(ctx, '/approvals'), rows }
     },
   }),
   listTool({
@@ -242,7 +235,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
         approved_requests: shown.reduce((n, { r }) => n + of(r, 'approved').length, 0), rejected_requests: shown.reduce((n, { r }) => n + of(r, 'rejected').length, 0),
         approved_vouchers_amount: vouchersSum('approved'), rejected_vouchers_amount: vouchersSum('rejected'),
         ...onPortal(ctx, '/approvals'),
-        rows: noNric(shown.map(x => x.row)),
+        rows: shown.map(x => x.row),
       }
     },
   }),
@@ -268,7 +261,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
         ?? together.filter(f => f.type === 'Payment voucher').at(-1) ?? together.at(-1) ?? (found.length === 1 ? found[0] : null)
       if (!one) {
         const choices = found.slice(0, 12).map(f => `${f.no ?? f.id} (${[f.title, f.payee, f.amount === null ? null : `RM ${f.amount}`, f.status, at(f.sentAt)?.slice(0, 10)].filter(Boolean).join(', ')})`)
-        throw new ToolProblem(`Which one? Ask again with its number: ${noNric(choices).join('; ')}${found.length > 12 ? '; and more' : ''}.`)
+        throw new ToolProblem(`Which one? Ask again with its number: ${choices.join('; ')}${found.length > 12 ? '; and more' : ''}.`)
       }
 
       const read = await readApprovalRequest(supabase, ctx.user, one.id)
@@ -278,7 +271,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
       const others = beside.filter(m => m.id !== r.id)
       const waiting = r.status === 'pending'
       const v = r.voucher
-      return noNric(said({
+      return said({
         number: r.no,
         id: r.id,
         kind: r.typeLabel,
@@ -310,7 +303,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
         change_of_terms: r.terms ? said({ applies: r.terms.scope, asks: r.terms.words, reason: r.terms.reason, lines: r.terms.rows.map(t => ({ term: t.label, now: t.now, asked: t.asked })), figures_missing_because: r.terms.why }) : null,
         approved_together_with: others.map(m => said({ number: m.voucherNo, request: m.description, kind: m.typeLabel, amount: m.amount, status: m.status })),
         ...onPortal(ctx, `/approvals/${r.id}`),
-      }))
+      })
     },
   }),
   listTool({
@@ -344,7 +337,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
         waiting_amount: sum(read.requests.filter(waitsForMe), r => r.total),
         total_amount: sum(listed, r => r.total),
         ...onPortal(ctx, '/claims'),
-        rows: noNric(listed.map(r => said({
+        rows: listed.map(r => said({
           number: r.requestNo,
           kind: r.kind === 'claim' ? 'claim' : 'direct payment',
           for: whatOf(r),
@@ -359,7 +352,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
           reason_rejected: r.status === 'rejected' ? r.rejectReason : null,
           waiting_for_you: (waitsForMe(r) && read.canApprove) || null,
           files: r.files.map(f => f.name),
-        }))),
+        })),
       }
     },
   }),
@@ -440,7 +433,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
           looked_back_to: next ? at(rows.find(r => r.id === next)?.occurred_at) : null,
           older_than: next,
         }),
-        changes: noNric(changes),
+        changes,
         ...onPortal(ctx, filtersHref({ ...filters, before: null }, {})),
       }
     },

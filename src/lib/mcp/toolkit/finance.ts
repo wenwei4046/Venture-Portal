@@ -147,6 +147,14 @@ const monthlyLinks = (ctx: ToolContext, path: string, range: ReportRange, segmen
 interface MatrixLine { code?: string; account?: string; total: number; by_month: Record<string, number>; of_which?: MatrixLine[] }
 
 /** A month-by-month report in the page's own order: its sections with their accounts, and the totals between them. A month with nothing in it is left out. */
+/**
+ * Money in and money out come to the net change, to the cent. Once, on a busy PC, a month came back with another month's
+ * net beside its own receipts and payments (2026-12-26, never seen again): figures that do not add up are not given.
+ */
+export function addsUp(moneyIn: readonly number[], moneyOut: readonly number[], net: readonly number[]): void {
+  if (net.some((n, i) => Math.abs((moneyIn[i] ?? 0) + (moneyOut[i] ?? 0) - n) > 0.05)) throw new ToolProblem('These figures did not add up, so they are kept back. Ask once more.')
+}
+
 async function matrixOf(data: { columns: MatrixColumn[] }, rows: MatrixRow[], from: string) {
   const [{ sliceMatrixMonths }, { sheetFromMatrix }] = await Promise.all([import('@/lib/monthly-matrix'), import('@/lib/report-sheet')])
   const cut = sliceMatrixMonths(data.columns, rows, from)
@@ -349,6 +357,7 @@ const REPORTS: readonly PortalTool[] = [
     async run(a, ctx) {
       const [{ readCashFlowStatement }, segment, supabase] = await Promise.all([import('@/app/(portal)/reports/_lib/statement-reads'), segmentOf(a.department), session()])
       const { cf, blocks } = await readCashFlowStatement(supabase, ctx.user, { period: a.month, compare: a.compare_with ?? '', segment: segment.value, totalsOnly: true })
+      addsUp([cf.inflow.current, cf.inflow.previous], [cf.outflow.current, cf.outflow.previous], [cf.netChange.current, cf.netChange.previous])
       const both = !!a.compare_with
       return {
         statement: 'Cash Flow', month: a.month, ...(both ? { compared_with_month: a.compare_with } : {}), department: segment.label,
@@ -372,6 +381,7 @@ const REPORTS: readonly PortalTool[] = [
         import('@/lib/monthly-statements'), import('@/app/(portal)/reports/_components/report-segments'), rangeOf(a, ctx.month), segmentOf(a.department), session(),
       ])
       const { data, rows } = await loadMonthlyCashFlow(supabase, { year: range.year, throughMonth: range.throughMonth, segment: segmentFilterFor(segment.value), consolidated: !segment.value, ...(range.buildFrom ? { from: range.buildFrom } : {}) })
+      addsUp(data.inflowTotalByCol, data.outflowTotalByCol, data.netChangeByCol)
       const { lines, pick } = await matrixOf(data, rows, range.from)
       return {
         statement: 'Cash Flow by month', from: range.from, to: range.to, department: segment.label,
@@ -400,6 +410,7 @@ const REPORTS: readonly PortalTool[] = [
         segment.value ? fetchDeptOutstanding(supabase as never, { segment: segment.value }) : null,
         segment.value ? supabase.from('companies').select('id, name') : { data: [] },
       ])
+      addsUp([cf.inflow.current, cf.inflow.previous], [cf.outflow.current, cf.outflow.previous], [cf.netChange.current, cf.netChange.previous])
       const nameOf = new Map((companies ?? []).map(c => [c.id, c.name]))
       const both = !!a.compare_with
       return {
@@ -437,6 +448,7 @@ const REPORTS: readonly PortalTool[] = [
       const { data, rows } = await loadMonthlyReceiptPayment(supabase, {
         year: range.year, throughMonth: range.throughMonth, segment: segmentFilterFor(segment.value), consolidated: !segment.value, segmentKey: segment.value, ...(range.buildFrom ? { from: range.buildFrom } : {}),
       })
+      addsUp(data.inflowTotalByCol, data.outflowTotalByCol, data.netChangeByCol)
       const { lines, pick } = await matrixOf(data, rows, range.from)
       const owed = rows.find(r => r.key === 'AR_OUTSTANDING')?.values ?? data.columns.map(() => 0)
       return {
@@ -581,8 +593,8 @@ const REPORTS: readonly PortalTool[] = [
     name: 'loan_aging',
     title: 'Loan Aging',
     area: 'Finance',
-    about: 'The loans HOUZS Venture gave (to collect) and the funds it took in (to repay): the instalments due and unpaid by days late — not due yet, 1–30, 31–90, over 90 — and every balance still open, with a repayment schedule or without one. As at the end of any past month.',
-    also: 'overdue instalments late loans fund sources outstanding balance who owes us repay',
+    about: 'The loans HOUZS Venture gave (to collect) and the funds it took in (to repay), as at any past month’s end: every balance still open, and the unpaid instalments of the deals with a fixed schedule by days late — not due yet, 1–30, 31–90, over 90. Compounding deals and deals with no fixed term stand by their balance alone, never as late: for all that is overdue ask repayment_schedule, show "overdue".',
+    also: 'loans fund sources outstanding balance who owes us repay aging days late',
     pages: ['/reports/loan-aging'],
     may: user => can(user, 'reports'),
     input: { as_at: optionalMonth('As at the end of this month, YYYY-MM. Today when left out.') },
@@ -597,7 +609,8 @@ const REPORTS: readonly PortalTool[] = [
         instalments_due: s.due.map(d => ({ ...said({ party: full(d.counterparty), deal: d.detail, capital_from: d.source }), ...late(d.days) })),
         with_a_schedule: { total: r2(s.scheduledTotal), deals: open(s.scheduled) }, without_a_schedule: { total: r2(s.noTermTotal), deals: open(s.noTerm) },
       })
-      return { as_at: asAt, to_collect: side(data.collect), to_repay: side(data.repay), ...onPortal(ctx, '/reports/loan-aging', { as_at: a.as_at }, filesFor(ctx.user, 'reports', { view: 'aging' })) }
+      const note = 'due_and_unpaid leaves out the deals under without_a_schedule, late or not: repayment_schedule, show "overdue", has those.'
+      return { as_at: asAt, note, to_collect: side(data.collect), to_repay: side(data.repay), ...onPortal(ctx, '/reports/loan-aging', { as_at: a.as_at }, filesFor(ctx.user, 'reports', { view: 'aging' })) }
     },
   }),
   tool({

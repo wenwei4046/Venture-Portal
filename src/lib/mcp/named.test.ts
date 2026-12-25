@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/types'
 import type { AgentCaller } from './caller'
-import { listTool, month, needText, tool } from './tool'
+import { ToolProblem, listTool, month, needText, tool } from './tool'
 
 vi.mock('server-only', () => ({}))
 
@@ -23,6 +23,7 @@ TESTED.kit.push(
   listTool({ name: 'long_list', title: 'Long list', area: 'Finance', about: 'Sixty rows.', pages: ['/reports'], run: async () => ({ total_amount: 60, rows: Array.from({ length: 60 }, (_, i) => ({ i, nric: '900101-14-5555' })) }) }),
   tool({ name: 'approvers_only', title: 'Queue', area: 'Principal', about: 'What waits for a decision.', may: u => u.permissions.includes('approvals'), run: async () => ({}) }),
   tool({ name: 'as_the_service', title: 'Service', area: 'HR', about: 'Reads with the key that skips every rule.', run: async () => { (await import('@/lib/supabase/admin')).adminClient(); return {} } }),
+  tool({ name: 'asks_back', title: 'Which one', area: 'Finance', about: 'Asks which payee was meant.', pages: ['/reports'], run: async () => { throw new ToolProblem('Which one: TAN AH KOW (900101145678), LIM (door code 4471)?') } }),
   tool({ name: 'shut_page', title: 'Shut', area: 'HR', about: 'A page whose own gate sends them away.', run: async () => redirect('/dashboard') }),
 )
 
@@ -95,6 +96,11 @@ describe('a function of the portal as a tool', () => {
     expect(log.filter(l => l.outcome).map(l => [l.outcome, l.note])[0]).toEqual(['refused', 'Give company.'])
   })
 
+  it('hides what is private in the question it asks back too, and in what is written down', async () => {
+    await expect(call(await caller(), 'asks_back')).rejects.toThrow('Which one: TAN AH KOW ([hidden]), LIM (door code [hidden])?')
+    expect(log.at(-1)).toEqual({ outcome: 'refused', rows: undefined, note: 'Which one: TAN AH KOW ([hidden]), LIM (door code [hidden])?' })
+  })
+
   it('never has the service role, whatever reader it runs', async () => {
     await expect(call(await caller(), 'as_the_service')).rejects.toThrow(/service role/)
     expect(log.at(-1)).toMatchObject({ outcome: 'failed' })
@@ -109,7 +115,7 @@ describe('a function of the portal as a tool', () => {
     const c = await caller()
     c.db.rpc = (async () => ({ data: { tables: [], functions: [], enums: {} }, error: null })) as never
     expect(await call(c, 'find_data', { query: 'subsidiary' })).toMatchObject({ found: 1, items: [{ kind: 'tool', name: 'company_page' }] })
-    expect(await call(c, 'whoami')).toMatchObject({ tools: { Finance: ['company_page', 'long_list'] } })
+    expect(await call(c, 'whoami')).toMatchObject({ tools: { Finance: ['company_page', 'long_list', 'asks_back'] } })
     expect(await call(c, 'describe_data', { name: 'company_page' })).toMatchObject({ tool: { name: 'company_page', inputSchema: { required: ['company'] } } })
   })
 })
