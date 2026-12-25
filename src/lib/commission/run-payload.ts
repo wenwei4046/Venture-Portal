@@ -336,6 +336,9 @@ export interface SalesOrderRow {
   period_month: string
   order_total: Num
   paid_amount: Num
+  /** Its own ERP's answer on its first payment, and what that comes to (2026-12-26). Null or absent: the scheme's share decides. */
+  deposit_reached?: boolean | null
+  deposit_needed?: Num
   manual_margin_pct: Num
   /** The brand the bill was written under (the ERP's Branding). Absent in older fixtures. */
   brand_code?: string | null
@@ -732,6 +735,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
       eventDate: o.event_date,
       orderTotal: num(o.order_total),
       paidAmount: num(o.paid_amount),
+      ...(typeof o.deposit_reached === 'boolean' ? { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: o.deposit_reached } } : {}),
       alreadyReleased: released.has(o.order_no),
       // An old bill topped up pays its holder commission only (2026-11-07).
       ...((o.source ?? 'erp_sync') === 'erp_sync' && isOldBillDate(o.order_date, o.period_month, rows.feedFloor ?? null)

@@ -1185,10 +1185,11 @@ The front page of a sub-department The Conts ERP feeds: Fair's page with its own
 - **Claims** (`?tab=claims`, with how many orders are due)
   - Cards: *To claim now* · *Waiting for payment* · *Claimed* · *10% of total sales*, each picking its filter.
   - The toolbar: a search box and the page's one accent button, *Claim 12 orders · RM 45,000.00* — the ticked ones (*Clear 3 ticked* beside it), else everything listed that is due.
-  - Pills *To claim · Waiting for payment · Claimed · All*; a row ticks, or opens its bill. **First payment** and **Last payment** each hold an amount over a soft chip: *Claim now* (amber; the day it was paid its tooltip) · *Claimed · 31 Oct* (green; the invoice its tooltip) · *Not paid yet* / *Not paid in full*. An order that no longer counts: the amount in red, *To give back*, and why.
+  - Pills *To claim · Waiting for payment · Claimed · All*; a row ticks, or opens its bill. **First payment** and **Last payment** each hold an amount over a soft chip: *Claim now* (amber; the day it was paid its tooltip) · *Claimed · 31 Oct* (green; the invoice its tooltip) · or, plain, what it waits for (v4.332): the first *Not paid yet* · *Part paid* · *Finance to confirm* · *No payment terms*, the batch's figures its tooltip; the last *2 of 4 paid*. The *Waiting for payment* card's note: *3 orders with no payment terms*, while any. An order that no longer counts: the amount in red, *To give back*, and why.
   - *Record a claim* (a 440px window): the parts and the total, Claimed on, Invoice no., Note. **Claims** under the orders lists them; a row opens its orders in a drawer, *Take back* in its foot.
 - **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team* (*Change* opens the same card in the row's place), *Not ours*, *Held*, *To pay by hand*.
 - A month and a bill of it wear a *The Conts ERP* chip and a *Project* fact in the venue's place.
+- **What its commission waits for** (v4.332) is said where Fair's deposit is: *Below deposit* (*Still to collect* RM 0.00 over *Finance to confirm*, or — over *No payment terms*), All bills' *Paid*, the bill's *Paid* card, the Revenue app's order.
 
 ### Rules (v3.20, 2026-10-10)
 
@@ -1935,6 +1936,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.332** · 2026-12-26 · **The first payment is the ERP's first batch** (the user: "the frist follow by erp batch payment only consider … then only payout") — Claims, Comm Cal and the Revenue app say what an order waits for: money, finance, or payment terms nobody set. No new component or token → The Conts ERP on IR and DC
 - **v4.331** · 2026-12-26 · **AI Connector › Tools: a line per tool, On or Off** (the user, with the 2990 POS's page: "do like this also can") — a card per view in place of the grid → The Principal's own view › Setting › AI Connector
 - **v4.330** · 2026-12-26 · **AI Connector › Permission: each page Off or Read at a press** (the user, with the Houzs ERP's page: "i want the ui for ai permission is something like") — the ticks' window went; the Tools list says less → The Principal's own view › Setting › AI Connector
 - **v4.329** · 2026-12-26 · **IR and DC read The Conts ERP's sales orders** (the user: "那边开的 sales order 可以直接 link 过来这里 … 这样我才能 track 到 total sales order 的 amount") — the front page's strip, cards and months, and a Claims tab: 10% of the total sales in two parts. No new component or token → The Conts ERP on IR and DC

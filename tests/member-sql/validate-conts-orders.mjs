@@ -1,8 +1,9 @@
-// Local PostgreSQL regression for 20261226010000 (The Conts ERP's sales orders on Commission Calculation). The migration runs
-// VERBATIM, twice, over production's own month locks, batch / order / line guards, manual exclusion, ignored agents and moves
+// Local PostgreSQL regression for 20261226010000 (The Conts ERP's sales orders on Commission Calculation) and 20261226030100 (the
+// first payment is the ERP's own first batch). Both run VERBATIM, twice, over production's own month locks, batch / order / line guards, manual exclusion, ignored agents and moves
 // (cut from the migrations that hold them, md5-checked against production, 2026-12-26) and stand-ins for the permissions.
 // Under test: only our people's orders are kept; The Conts' are IR's bills and Dream Crafter's DC's; what the ERP changes is
-// followed, and what was paid is not touched; 10% claimed in two parts; who may do what; Fair is left as it was. No live I/O.
+// followed, and what was paid is not touched; 10% claimed in two parts, the first when the ERP says its first batch is in, which
+// is also what its bill waits for; who may do what; Fair is left as it was. No live I/O.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -74,7 +75,7 @@ await db.exec(`
   CREATE UNIQUE INDEX uq_sales_batch_committed_per_sub_period ON sales_import_batches (sub_department_id, period_month) WHERE status = 'committed';
   CREATE TABLE sales_orders (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), batch_id uuid NOT NULL REFERENCES sales_import_batches ON DELETE CASCADE, period_month date NOT NULL, order_no text NOT NULL,
     order_date date NOT NULL, event_date date NOT NULL, customer_name text, agent_name text NOT NULL, agent_key text NOT NULL, staff_id uuid, location text, brand_code text,
-    order_total numeric NOT NULL DEFAULT 0, balance numeric, cancelled boolean NOT NULL DEFAULT false, raw jsonb, source text NOT NULL DEFAULT 'file', erp_status text, erp_on_hold boolean NOT NULL DEFAULT false,
+    order_total numeric NOT NULL DEFAULT 0, balance numeric, deposit_needed numeric(15,2), deposit_reached boolean, cancelled boolean NOT NULL DEFAULT false, raw jsonb, source text NOT NULL DEFAULT 'file', erp_status text, erp_on_hold boolean NOT NULL DEFAULT false,
     erp_salesperson_id text, erp_company_id bigint, synced_at timestamptz, excluded_reason text, UNIQUE (batch_id, order_no),
     CONSTRAINT sales_orders_source_check CHECK (source IN ('file', 'erp_sync')));
   CREATE TABLE sales_order_lines (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_id uuid NOT NULL REFERENCES sales_orders ON DELETE CASCADE, line_no int NOT NULL, item_group text NOT NULL, product_code text NOT NULL,
@@ -131,9 +132,18 @@ await db.exec(`
 const fair = () => q(`SELECT o.*, b.order_count, b.last_synced_at FROM sales_orders o JOIN sales_import_batches b ON b.id = o.batch_id WHERE o.source = 'erp_sync'`)
 const fairBefore = await fair()
 
-const sql = await migration('20261226010000_conts_sales_orders')
+// In the order production has them, and each again: the second changes nothing.
+const sql = await migration('20261226010000_conts_sales_orders'), firstBatch = await migration('20261226030100_conts_first_batch')
 await db.exec(sql)
 await db.exec(sql)
+// production's md5 of the four functions the second one changes, 2026-12-26
+check(await q(`SELECT proname, md5(prosrc) AS md5 FROM pg_proc WHERE proname IN ('conts_orders_ingest', 'conts_order_bill', 'conts_claim_rows', 'conts_orders_overview') ORDER BY 1`), [
+  { proname: 'conts_claim_rows', md5: '01e67f9077cacc6012bfde88920fd4cd' }, { proname: 'conts_order_bill', md5: '6dd5d971f1bbf79de5775afeb363562e' },
+  { proname: 'conts_orders_ingest', md5: 'c3d5ad6ee3937084961f2e4d54b19eb8' }, { proname: 'conts_orders_overview', md5: 'a99adae421e938dfac5ef7c3483cee87' }], 'the functions it changes are production’s')
+await db.exec(firstBatch)
+const once4 = await q(`SELECT proname, prosrc FROM pg_proc WHERE proname LIKE 'conts\\_%' ORDER BY 1`)
+await db.exec(firstBatch)
+check(await q(`SELECT proname, prosrc FROM pg_proc WHERE proname LIKE 'conts\\_%' ORDER BY 1`), once4, 'run again, it changes nothing')
 
 // ── What it leaves in place ──────────────────────────────────────────────────
 check(await q(`SELECT s.name, f.side, c.name AS company, f.brand_code, f.bill_pct::float, f.first_part::float, f.from_date::text FROM conts_order_feeds f JOIN comm_sub_departments s ON s.id = f.sub_department_id JOIN companies c ON c.id = f.company_id ORDER BY 1`), [
@@ -180,12 +190,24 @@ check(await root(`SELECT erp_id, staff_id, matched_by FROM conts_salespeople ORD
 
 const row = (docNo, over = {}) => ({ docNo, date: '2026-10-08', status: 'CONFIRMED', onHold: false, side: 'conts', sideFrom: 'contract', brand: 'The Conts', salespersonId: 'e-ada', customer: 'MR LIM', projectCode: 'P1', projectName: 'Setia 12',
   total: '100000.00', paid: '0.00', balance: '100000.00', payments: [], variations: [], plan: [], updatedAt: '2026-10-08T03:00:00Z', ...over })
+// The payment terms the ERP set, 30% · 50% · 20% unless an order says its own (`terms`, as [label, amount]; none: []). Its money fills them in order: what finance
+// confirmed (all of it, unless `unconfirmed` says what is not) and then what still waits. Under a ringgit short is received.
+const withTerms = ({ terms, unconfirmed = 0, ...o }) => {
+  if (o.plan.length > 0) return o
+  const total = Number(o.total), sen = n => Math.round(n * 100)
+  let confirmed = sen(Number(o.paid) - unconfirmed), waits = sen(unconfirmed)
+  return { ...o, plan: (terms ?? (total > 0 ? [['1ST PAYMENT', total * 0.3], ['2ND PAYMENT', total * 0.5], ['LAST PAYMENT', total * 0.2]] : [])).map(([label, amount], i) => {
+    const due = sen(amount), paid = Math.min(Math.max(confirmed, 0), due), waiting = Math.min(waits, due - paid)
+    confirmed -= paid; waits -= waiting
+    return { seq: i + 1, label, bp: total > 0 ? Math.round((amount / total) * 10000) : 0, amount: (due / 100).toFixed(2), paid: (paid / 100).toFixed(2), waiting: (waiting / 100).toFixed(2), received: due - paid < 100 }
+  }) }
+}
 const pay = (row, ...pays) => { const paid = pays.reduce((a, [, n]) => a + n, 0); return { ...row, paid: String(paid), balance: String(Number(row.total) - paid), payments: pays.map(([on, n]) => ({ on, amount: String(n) })) } }
 let ERP = [row('SO-1'), pay(row('SO-2', { side: 'dream_crafter', brand: 'Dream Crafter', salespersonId: 'e-shared', customer: 'MS ONG' }), ['2026-10-09', 30000]), row('SO-3', { date: '2026-11-02', total: '110000.00', balance: '110000.00', variations: [{ no: 'VO-1', on: '2026-11-20', amount: '10000.00' }] }),
   row('SO-0', { date: '2026-08-30' })]
 await one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, J([row('SO-9', { salespersonId: 'e-out' })]), KEY])
 check(await root('SELECT count(*)::int AS n FROM conts_orders'), [{ n: 0 }], 'an order nobody of ours sold is not kept, even if it were sent')
-check(await one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, J(ERP), KEY]), 3, 'three kept; one dated before September is not')
+check(await one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, J(ERP.map(withTerms)), KEY]), 3, 'three kept; one dated before September is not')
 check(await one('SELECT conts_orders_finish($1, $2, $3)', [first.run, ERP.map(o => o.docNo), KEY]), { orders: 4, gone: 0, held: 0 }, 'the first sync')
 await refused(() => one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, '[]', KEY]), 'PT409', 'a finished run writes nothing more')
 
@@ -196,7 +218,7 @@ const sync = async (orders = ERP, people = PEOPLE) => {
   await as(null, 'anon')
   try {
     const { run } = await one('SELECT conts_orders_start($1)', [KEY]), ours = await one('SELECT conts_orders_people($1, $2, 4, $3)', [run, J(people), KEY])
-    const mine = orders.filter(o => ours.includes(o.salespersonId)), n = await one('SELECT conts_orders_ingest($1, $2, $3)', [run, J(mine), KEY])
+    const mine = orders.filter(o => ours.includes(o.salespersonId)).map(withTerms), n = await one('SELECT conts_orders_ingest($1, $2, $3)', [run, J(mine), KEY])
     return { changed: n, ...(await one('SELECT conts_orders_finish($1, $2, $3)', [run, mine.map(o => o.docNo), KEY])) }
   } finally { await as(who) }
 }
@@ -353,7 +375,8 @@ await signIn(VIEWER); await refused(() => save(['SO-6'], 5000), '42501', 'a read
 const claim = await save(['SO-6', 'SO-7'], 15000)
 check([(await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [[null, 0, 5000], [null, 0, 10000]], 'claimed')
 await refused(() => save(['SO-6'], 5000), 'PT409', 'never twice')
-edit('SO-6', o => pay({ ...o, total: '120000.00', variations: [{ no: 'VO-2', on: '2026-11-09', amount: '20000.00' }] }, ['2026-11-06', 30000], ['2026-11-20', 40000])); await sync()
+// The first batch was billed before the variation, so it stays what it was.
+edit('SO-6', o => pay({ ...o, total: '120000.00', terms: [['1ST PAYMENT', 30000], ['2ND PAYMENT', 60000], ['LAST PAYMENT', 30000]], variations: [{ no: 'VO-2', on: '2026-11-09', amount: '20000.00' }] }, ['2026-11-06', 30000], ['2026-11-20', 40000])); await sync()
 check((await claimRows(IR))['SO-6'], [null, 0, 5000], 'between the two payments nothing more is due, variation or not')
 edit('SO-6', o => pay(o, ['2026-11-06', 30000], ['2026-11-20', 40000], ['2026-12-02', 50000])); await sync()
 check((await claimRows(IR))['SO-6'], ['balance', 7000, 5000], 'the last payment in: the whole of 10% of RM 120,000, less what was claimed')
@@ -376,12 +399,60 @@ check((await claimRows(IR))['SO-1'], ['balance', 9000, -4500], 'the first claim 
 await one('SELECT conts_claim_cancel($1)', [given])
 check((await claimRows(IR))['SO-1'], ['first', 4500, 0], 'and as at first without either')
 await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-7')])
-edit('SO-10', { paid: '1000', balance: '99000' }); edit('SO-3', { paid: '100000', balance: '0' }); await sync()
+edit('SO-10', { paid: '30000', balance: '70000' }); edit('SO-3', { paid: '100000', balance: '0' }); await sync()
 check(await root(`SELECT doc_no, first_paid_on, fully_paid_on FROM conts_orders WHERE doc_no IN ('SO-10', 'SO-3') ORDER BY 1`), [{ doc_no: 'SO-10', first_paid_on: null, fully_paid_on: null }, { doc_no: 'SO-3', first_paid_on: null, fully_paid_on: null }], 'paid before the ERP kept payments: no day is made up')
 check([(await claimRows(IR))['SO-10'], (await claimRows(IR))['SO-3']], [['first', 5000, 0], ['full', 10000, 0]], 'and still to claim')
 
+// ── The first payment is the ERP's first batch, and commission waits for it too ──
+const standing = async docNo => {
+  const o = (await one('SELECT conts_orders_overview($1)', [IR])).orders.find(x => x.docNo === docNo)
+  const [b] = await root(`SELECT deposit_needed::float AS needed, deposit_reached AS reached FROM sales_orders WHERE order_no = $1 AND source = 'conts_erp'`, [docNo])
+  return { part: o.part, open: o.open, batches: o.batches && [o.batches.received, o.batches.count, o.batches.first], paidOn: [o.firstPaidOn, o.fullyPaidOn], bill: [b.needed, b.reached] }
+}
+const batch1 = (paid, waiting = 0, amount = 30000, label = '1ST PAYMENT') => ({ label, amount, paid, waiting })
+ERP.push(row('SO-40', { date: '2026-11-07' })); await sync()
+check(await standing('SO-40'), { part: null, open: 0, batches: [0, 3, batch1(0)], paidOn: [null, null], bill: [30000, false] }, 'nothing paid: nothing to claim, and its bill pays nothing')
+edit('SO-40', o => pay(o, ['2026-11-08', 12000])); await sync()
+check(await standing('SO-40'), { part: null, open: 0, batches: [0, 3, batch1(12000)], paidOn: [null, null], bill: [30000, false] }, 'money in, but not the whole of the first batch: still nothing')
+edit('SO-40', o => ({ ...pay(o, ['2026-11-08', 12000], ['2026-11-15', 18000]), unconfirmed: 18000 })); await sync()
+check(await standing('SO-40'), { part: null, open: 0, batches: [0, 3, batch1(12000, 18000)], paidOn: [null, null], bill: [30000, false] }, 'all of it recorded, and finance has not confirmed the second: the ERP does not say it is received')
+edit('SO-40', { unconfirmed: 0 }); await sync()
+check(await standing('SO-40'), { part: 'first', open: 5000, batches: [1, 3, batch1(30000)], paidOn: ['2026-11-15', null], bill: [30000, true] }, 'confirmed: the first half may be claimed and its commission is paid; the day is the one the batch was full')
+edit('SO-40', o => pay(o, ['2026-11-08', 29999.5])); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).bill, (await standing('SO-40')).paidOn], ['first', [30000, true], ['2026-11-08', null]], 'fifty sen short is received: the ERP’s own allowance')
+edit('SO-40', o => pay({ ...o, terms: [['BOOKING', 0], ['1ST PAYMENT', 50000], ['2ND PAYMENT', 50000]] }, ['2026-11-08', 30000])); await sync()
+check(await standing('SO-40'), { part: null, open: 0, batches: [0, 2, batch1(30000, 0, 50000)], paidOn: [null, null], bill: [50000, false] }, 'its terms changed to 50 · 50: the first batch is the first that asks for money, and RM 30,000 does not fill it')
+edit('SO-40', { terms: [] }); await sync()
+check(await standing('SO-40'), { part: null, open: 0, batches: null, paidOn: [null, null], bill: [null, false] }, 'no terms in the ERP: no first batch to go by, however much is in')
+edit('SO-40', o => pay(o, ['2026-11-08', 30000], ['2026-12-01', 70000])); await sync()
+check(await standing('SO-40'), { part: 'full', open: 10000, batches: null, paidOn: ['2026-12-01', '2026-12-01'], bill: [null, true] }, '…until it is paid in full')
+edit('SO-40', { terms: undefined, unconfirmed: 20000 }); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).batches.slice(0, 2)], ['first', [2, 3]], 'the last batch recorded and not confirmed: only the first half')
+edit('SO-40', { unconfirmed: 0 }); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).paidOn], ['full', ['2026-11-08', '2026-12-01']], 'confirmed: all of it, each part on its own day')
+edit('SO-40', o => ({ ...pay(o, ['2026-11-08', 30000]), terms: [['ONLY PAYMENT', 30000]] })); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).bill], ['first', [30000, true]], 'terms that ask for less than the total: received, but RM 70,000 is still owed, so not the rest')
+edit('SO-40', { plan: [{ seq: 1, label: '1ST PAYMENT', bp: 3000 }] }); await sync()
+check([(await standing('SO-40')).batches, (await standing('SO-40')).bill], [null, [null, false]], 'terms without their amounts say nothing')
+edit('SO-40', { plan: [], terms: undefined, total: '0.00', paid: '0.00', balance: '0.00', payments: [] }); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).bill], [null, [null, true]], 'an order of nothing waits for nothing')
+// Paid out, and the ERP takes the payment back: the bill keeps the answer it was paid on.
+edit('SO-40', o => pay({ ...o, total: '100000.00' }, ['2026-11-08', 30000])); await sync()
+await root(`INSERT INTO comm_order_releases (order_no, sub_department_id, order_period_month) VALUES ('SO-40', $1, '2026-11-01')`, [IR])
+edit('SO-40', o => pay(o, ['2026-11-08', 10000])); await sync()
+check([(await standing('SO-40')).part, (await standing('SO-40')).bill, (await bill('SO-40')).balance], [null, [30000, true], 90000], 'its commission is given: that stands, and nothing is to claim')
+// What the migration does for the orders that are here before it.
+await root(`UPDATE conts_orders SET first_due = null, first_in = false, paid_up = false, first_paid_on = null WHERE doc_no IN ('SO-6', 'SO-7', 'SO-40')`)
+await root(`UPDATE sales_orders SET deposit_needed = null, deposit_reached = null WHERE source = 'conts_erp'`)
+await root(firstBatch.slice(firstBatch.lastIndexOf('update public.conts_orders o'), firstBatch.lastIndexOf('update public.sales_orders b')))
+await root(firstBatch.slice(firstBatch.lastIndexOf('update public.sales_orders b'), firstBatch.lastIndexOf('notify ')))
+check([await root(`SELECT doc_no, first_due::float, first_in, paid_up, first_paid_on::text FROM conts_orders WHERE doc_no IN ('SO-6', 'SO-7', 'SO-40') ORDER BY 1`), await root(`SELECT order_no, deposit_reached AS reached FROM sales_orders WHERE order_no IN ('SO-7', 'SO-40', 'SO-5') ORDER BY 1`)],
+  [[{ doc_no: 'SO-40', first_due: 30000, first_in: false, paid_up: false, first_paid_on: null }, { doc_no: 'SO-6', first_due: 30000, first_in: true, paid_up: true, first_paid_on: '2026-11-06' }, { doc_no: 'SO-7', first_due: 30000, first_in: true, paid_up: true, first_paid_on: '2026-11-06' }],
+    [{ order_no: 'SO-40', reached: null }, { order_no: 'SO-5', reached: false }, { order_no: 'SO-7', reached: true }]], 'the orders already here are read the same way, and one already paid out is left as it is')
+await root(`DELETE FROM comm_order_releases WHERE order_no = 'SO-40'`); ERP = ERP.filter(o => o.docNo !== 'SO-40'); await sync(); await root(`DELETE FROM sales_orders WHERE order_no = 'SO-40'`); await root(`DELETE FROM conts_orders WHERE doc_no = 'SO-40'`)
+
 // Down after the first claim: less than was claimed, once it is paid off, is given back; and given to the other company, all of it is.
-edit('SO-6', { total: '40000.00', paid: '40000.00', balance: '0.00', variations: [{ no: 'VO-9', on: '2026-12-05', amount: '-60000.00' }], payments: [{ on: '2026-11-06', amount: '30000' }, { on: '2026-12-06', amount: '10000' }] }); await sync()
+edit('SO-6', { terms: undefined, total: '40000.00', paid: '40000.00', balance: '0.00', variations: [{ no: 'VO-9', on: '2026-12-05', amount: '-60000.00' }], payments: [{ on: '2026-11-06', amount: '30000' }, { on: '2026-12-06', amount: '10000' }] }); await sync()
 check((await claimRows(IR))['SO-6'], ['back', -1000, 5000], '10% of RM 40,000 is RM 4,000: RM 1,000 too much was claimed')
 const less = await save(['SO-6'], -1000, { invoice: 'CN-1' })
 check((await claimRows(IR))['SO-6'], [null, 0, 4000], 'given back, and settled')

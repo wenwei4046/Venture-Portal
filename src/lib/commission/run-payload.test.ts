@@ -131,6 +131,14 @@ describe('toEngineInput', () => {
     expect(input.orders[0].lines[0].costAmount).toBe(6000)
   })
 
+  // 2026-12-26: what an order of The Conts ERP waits for is that ERP's answer; every other bill has none.
+  it('carries an order’s own first payment, and nothing where the scheme’s share decides', () => {
+    const own = (over: Parameters<typeof order>[0]) => toEngineInput(baseRows({ orders: [order(over)] })).orders[0].ownDeposit
+    expect(own({ deposit_reached: false, deposit_needed: '3000.00' })).toEqual({ needed: 3000, reached: false })
+    expect(own({ deposit_reached: true, deposit_needed: null })).toEqual({ needed: null, reached: true })
+    expect([own({}), own({ deposit_reached: null, deposit_needed: null })]).toEqual([undefined, undefined])
+  })
+
   // 2026-10-05: what a bed frame's divan, leg and gap were charged.
   it('carries a line’s option charge, and nothing at all for a line without one', () => {
     const input = toEngineInput(baseRows({

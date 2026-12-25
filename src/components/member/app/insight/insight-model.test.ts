@@ -62,6 +62,10 @@ describe("Insight › My sales orders", () => {
   it("names each fair weekend by the month's Fridays, carried bills behind Earlier", () => {
     expect(billGroups(input()).map(g => [g.key, g.title, g.orders.length])).toEqual([["earlier", "Earlier", 1], ["2026-09-11", "Week 2", 3], ["2026-09-18", "Week 3", 1]]);
   });
+  it("says what an order of The Conts ERP waits for when it is not the money (2026-12-26)", () => {
+    const wait = (over: Partial<MemberBookOrder>) => orderSheet({ ...input(), book: book([order({ id: "9", cleared: false, ...over })]) }, "9")!.status;
+    expect([wait({ paid: 100, depositNeeded: 240 }), wait({ paid: 240, depositNeeded: 240 }), wait({ paid: 900, depositNeeded: null })]).toEqual(["Deposit due RM 140", "Deposit to confirm", "No payment terms"]);
+  });
   it("reads the deposit still to collect, and never says how the cost is made up", () => {
     const vm = billsView(input());
     expect(vm.waiting).toEqual({ amount: "RM 800", sub: "1 order · not counted yet" });

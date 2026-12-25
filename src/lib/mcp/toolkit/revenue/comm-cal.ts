@@ -1,3 +1,4 @@
+import type { DepositWait } from '@/lib/commission/engine'
 import type { CommissionOrderRow } from '@/lib/commission/workbench'
 import { revenuePath } from '@/lib/revenue'
 import { ToolProblem, choice, listTool, month, needText, text, tool, type PortalTool } from '../../tool'
@@ -39,6 +40,9 @@ async function commissionMonth(a: { month: string; sub_department: string | unde
 const RELEASE: Readonly<Record<CommissionOrderRow['status'], string>> = {
   eligible: 'Included', deposit_pending: 'Deposit pending', already_released: 'Previously paid', excluded: 'Excluded',
 }
+
+/** What a bill still waits for before it pays: the money, or (The Conts' orders) payment terms or its finance. */
+const waits = (w: DepositWait) => ({ still_to_collect_for_deposit: w.short === null ? null : r2(w.short), waits_for: w.note })
 
 /** All bills' filters, by what a person would ask for. */
 const BILLS = ['counting', 'deposit_pending', 'no_margin', 'no_salesperson', 'not_counting', 'all'] as const
@@ -131,7 +135,7 @@ export const COMM_CAL: readonly PortalTool[] = [
     may: opensRevenue,
     input: { salesperson: needText(PERSON), month: month(), sub_department: SUB },
     async run(a, ctx) {
-      const [m, { noMarginNote }, { ledgerOrigins }, { computeRevenuePay }, { depositRequired }] = await Promise.all([
+      const [m, { noMarginNote }, { ledgerOrigins }, { computeRevenuePay }, { depositRequired, depositWait }] = await Promise.all([
         commissionMonth(a), import('@/lib/commission/closes'), import('@/lib/commission/row-origin'), import('@/lib/revenue-pay'), import('@/lib/commission/engine'),
       ])
       const { workbench, board } = m
@@ -189,7 +193,7 @@ export const COMM_CAL: readonly PortalTool[] = [
           order: row.orderNo, ref: row.refNo, date: row.orderDate, customer: customers.get(row.orderId), venue: row.venue, fair: row.eventName, brand: row.brands.join(', '),
           sales_value: r2(row.orderTotal), commissionable: r2(row.commissionableValue), margin_pct: pct(row.marginPct),
           status: row.noComm ? 'No commission' : RELEASE[row.status],
-          still_to_collect_for_deposit: row.status === 'deposit_pending' ? r2(Math.max(0, depositRequired(row.orderTotal, threshold) - row.paidAmount)) : null,
+          ...(row.status === 'deposit_pending' ? waits(depositWait(row.ownDeposit ? row.ownDeposit.needed : depositRequired(row.orderTotal, threshold), row.paidAmount)) : {}),
           note: [
             originOf(row)?.label, originOf(row)?.detail, row.halfComm ? 'Half commission' : null, row.commRatio === undefined ? null : `Commission at ${pct(row.commRatio)}%`,
             row.share ? `Shared: ${row.share.parts.map(p => `${p.name} ${pct(p.pct)}%`).join(', ')}` : null,
@@ -296,7 +300,7 @@ export const COMM_CAL: readonly PortalTool[] = [
         .filter(b => !who || b.staff?.id === who[0] || b.shares.some(s => s.staffId === who[0]))
         .filter(b => a.status === 'all' ? true
           : a.status === 'not_counting' ? b.cancelled
-            : !b.cancelled && (a.status === 'deposit_pending' ? b.depositShort !== null
+            : !b.cancelled && (a.status === 'deposit_pending' ? b.deposit !== null
               : a.status === 'no_margin' ? b.marginPct === null && !b.noSales && !b.ownScheme
                 : a.status === 'no_salesperson' ? !b.staff : true))
         .filter(b => finds(a.search, b.orderNo, b.refNo, b.customerName, b.venue, b.venuePlace, b.brands.join(' '), b.organizer, b.staff?.name))
@@ -308,14 +312,14 @@ export const COMM_CAL: readonly PortalTool[] = [
         ...said({ salesperson: who?.[1], commission_note: read.commissionNote }),
         sales_value: sum(sales, b => b.orderTotal),
         paid: sum(sales, b => b.paidAmount),
-        waiting_on_a_deposit: { bills: sales.filter(b => b.depositShort !== null).length, sales_value: sum(sales.filter(b => b.depositShort !== null), b => b.orderTotal) },
+        waiting_on_a_deposit: { bills: sales.filter(b => b.deposit).length, sales_value: sum(sales.filter(b => b.deposit), b => b.orderTotal) },
         ...onPortal(ctx, revenuePath(sub.slug, `${a.month}-01`, 'orders'), { staff: who?.[0], show: a.status === 'not_counting' || a.status === 'all' ? 'all' : undefined }),
         rows: bills.map(b => said({
           order: b.orderNo, ref: b.refNo, date: b.orderDate, customer: b.customerName,
           salesperson: b.staff?.name ?? `${b.agent?.name ?? 'nobody'} (not matched)`,
           shared: b.shares.map(s => `${s.name} ${pct(s.pct)}%`),
           venue: b.venuePlace ?? b.venue, fair: b.eventName, organiser: b.organizer, brand: b.brands.join(', '),
-          sales_value: r2(b.orderTotal), commissionable: r2(b.commissionable), paid: r2(b.paidAmount), deposit_needed: b.depositShort === null ? null : r2(b.depositShort),
+          sales_value: r2(b.orderTotal), commissionable: r2(b.commissionable), paid: r2(b.paidAmount), deposit_needed: b.deposit?.needed == null ? null : r2(b.deposit.needed), waits_for: b.deposit?.note,
           margin_pct: pct(b.marginPct), margin: b.marginPct === null || b.marginValue === null ? null : r2(b.marginValue),
           status: b.status, why: b.exclusionDetail ?? b.halfCommDetail ?? b.ratioDetail,
           note: b.origin ? [b.origin.label, b.origin.detail].join(' · ') : null, moved_from: b.moved?.fromName,
@@ -361,7 +365,7 @@ export const COMM_CAL: readonly PortalTool[] = [
         commissionable: r2(b.commissionable),
         ...said({ kpi_items_taken_off: r2(b.split.kpiAmount) || null, not_commissionable: r2(b.excluded) || null, charged_for_bed_frame_options: r2(b.charged) || null }),
         paid: r2(b.paid),
-        ...(b.required === null ? {} : { deposit_needed: r2(b.required), deposit_reached: b.depositMet }),
+        ...(b.required === null && b.depositMet ? {} : said({ deposit_needed: b.required === null ? null : r2(b.required), deposit_reached: b.depositMet, waits_for: b.deposit?.note })),
         margin_pct: b.ownScheme ? null : pct(b.margin),
         ...said({
           margin_note: b.ownScheme ? 'A brand on its own commission scheme: judged on no margin.' : b.manualMargin !== null ? 'Keyed by hand' : b.baseMissing ? `${b.baseMissing} of ${b.goodsLines.length} commissionable lines have no cost, so it cannot be judged.` : null,

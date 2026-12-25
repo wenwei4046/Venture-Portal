@@ -6764,6 +6764,8 @@ export type Database = {
           created_at: string
           customer_name: string | null
           debtor_code: string | null
+          deposit_needed: number | null
+          deposit_reached: boolean | null
           event_date: string
           id: string
           location: string | null
@@ -6790,6 +6792,8 @@ export type Database = {
           created_at?: string
           customer_name?: string | null
           debtor_code?: string | null
+          deposit_needed?: number | null
+          deposit_reached?: boolean | null
           event_date: string
           id?: string
           location?: string | null
@@ -6816,6 +6820,8 @@ export type Database = {
           created_at?: string
           customer_name?: string | null
           debtor_code?: string | null
+          deposit_needed?: number | null
+          deposit_reached?: boolean | null
           event_date?: string
           id?: string
           location?: string | null

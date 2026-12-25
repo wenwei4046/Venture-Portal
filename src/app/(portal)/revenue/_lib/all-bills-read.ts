@@ -6,6 +6,7 @@ import { billCountAction, describeExclusion, exclusionReason } from '@/lib/commi
 import { billHalfCommAction, describeHalfComm, HALF_COMM_LABEL } from '@/lib/commission/bill-half-comm'
 import { describeNoComm, NO_COMM_LABEL } from '@/lib/commission/bill-no-comm'
 import { isOwnSchemeBill, ownSchemeCodes } from '@/lib/commission/brand-rates'
+import { depositWait } from '@/lib/commission/engine'
 import { readsNoSales } from '@/lib/commission/no-sales'
 import { rowOrigin } from '@/lib/commission/row-origin'
 import { buildCommissionWorkbench } from '@/lib/commission/workbench'
@@ -225,7 +226,7 @@ export async function readAllBills(
       // or the calculation failed) falls back to the lines in paying groups.
       commissionable: paid?.commissionable ?? o.commissionable,
       paidAmount: o.paidAmount,
-      depositShort: o.depositRequired !== null && !o.depositMet ? o.depositRequired : null,
+      deposit: o.depositMet ? null : depositWait(o.depositRequired, o.paidAmount),
       marginPct: o.marginPct,
       marginValue: o.marginCost === null ? null : Math.round((o.marginRevenue - o.marginCost) * 100) / 100,
       marginKeyed: o.marginSource === 'manual',

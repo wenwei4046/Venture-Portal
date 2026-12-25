@@ -311,6 +311,22 @@ describe('CommissionWorkbench', () => {
     expect(within(mine).queryByText('SO-one')).toBeNull()
   })
 
+  // 2026-12-26: an order of The Conts ERP waits for the first payment of its own terms.
+  it('says what an order with terms of its own waits for: how much, finance, or terms nobody set', () => {
+    const data = fixture()
+    data.input.orders = [
+      sale('part', 2_000, { paidAmount: 100, ownDeposit: { needed: 300, reached: false } }), sale('finance', 2_000, { paidAmount: 300, ownDeposit: { needed: 300, reached: false } }),
+      sale('none', 2_000, { paidAmount: 900, ownDeposit: { needed: null, reached: false } }), sale('in', 2_000, { paidAmount: 300, ownDeposit: { needed: 300, reached: true } }),
+    ]
+    renderBoard(data)
+    fireEvent.click(screen.getByRole('tab', { name: /^Below deposit/ }))
+    const table = screen.getByRole('table', { name: 'Orders below deposit' })
+    const said = (no: string) => within(salesRow(table, no)).getAllByRole('cell').slice(8).map(c => c.textContent)
+    expect([said('SO-part'), said('SO-finance'), said('SO-none')]).toEqual([['RM 300.0015% of the bill', 'RM 200.00'], ['RM 300.0015% of the bill', 'RM 0.00Finance to confirm'], ['—', '—No payment terms']])
+    expect(within(table).queryByText('SO-in')).toBeNull()
+    expect(screen.getByText('Still to collect', { selector: 'span' }).parentElement).toHaveTextContent('RM 200.001 bill with no payment terms')
+  })
+
   it("adds Below deposit beside Personal and Overriding on a salesperson's page", () => {
     const data = fixture()
     data.input.orders = [sale('one'), sale('two', 2_000, { paidAmount: 0 })]
