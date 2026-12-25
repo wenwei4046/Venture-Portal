@@ -324,7 +324,7 @@ describe('CommissionWorkbench', () => {
     const said = (no: string) => within(salesRow(table, no)).getAllByRole('cell').slice(8).map(c => c.textContent)
     expect([said('SO-part'), said('SO-finance'), said('SO-none')]).toEqual([['RM 300.0015% of the bill', 'RM 200.00'], ['RM 300.0015% of the bill', 'RM 0.00Finance to confirm'], ['—', '—No payment terms']])
     expect(within(table).queryByText('SO-in')).toBeNull()
-    expect(screen.getByText('Still to collect', { selector: 'span' }).parentElement).toHaveTextContent('RM 200.00')
+    expect(screen.getByText('Still to collect', { selector: 'span' }).parentElement).toHaveTextContent('RM 200.001 bill with no payment terms')
   })
 
   it("adds Below deposit beside Personal and Overriding on a salesperson's page", () => {

@@ -439,6 +439,8 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
     sales: sum(held, r => r.orderTotal),
     paid: sum(held, r => r.paidAmount),
     short: sum(held, r => depositOf(r).short ?? 0),
+    // Nobody knows what these still have to pay: the figure above leaves them out, and says so.
+    noTerms: new Set(held.filter(r => depositOf(r).needed === null).map(r => r.orderId)).size,
   }
   const personHeld = held.filter(r => r.staffId === personId)
   const personNotCounted = personId ? notCounted.filter(b => b.staffId === personId) : []
@@ -1115,7 +1117,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         <Summary label="Bills below deposit" value={String(heldTotals.bills)} />
         <Summary label="Sales value held" value={money(heldTotals.sales)} />
         <Summary label="Paid so far" value={money(heldTotals.paid)} />
-        <Summary label="Still to collect" value={money(heldTotals.short)} note="To bring every held bill up to its deposit" />
+        <Summary label="Still to collect" value={money(heldTotals.short)} note={heldTotals.noTerms > 0 ? `${heldTotals.noTerms} ${heldTotals.noTerms === 1 ? 'bill' : 'bills'} with no payment terms` : 'To bring every held bill up to its deposit'} />
       </div>
       <div className={s.toolbar}><input className={s.search} aria-label="Search orders below deposit" placeholder="Search order, salesperson or venue…" value={query} onChange={e => setQuery(e.target.value)} /></div>
       {depositTable(held, true)}

@@ -18,8 +18,9 @@ import t from './Tally.module.css'
 
 // Comm Cal › Claims (2026-12-25, the user: "是 10% of the total sales。到时会分为两期去 claim：1. First payment 收到后，我们就会
 // claim 他 total revenue 50% 的 10% · 2. 最后一个 payment 从 customer 那边收完之后，我们就会 claim 他 balance 50%"; and of the first,
-// 2026-12-26: "follow by erp batch payment only"). Each order with its two parts, what may be claimed now, and what was claimed already. What is due is the database's answer (conts_claim_rows);
-// recording a claim keeps it, and is refused when the figures moved since the page was opened.
+// 2026-12-26: "follow by erp batch payment only"). Each order with its two parts: what may be claimed now, what was claimed already,
+// or what it waits for. What is due is the database's answer (conts_claim_rows); recording a claim keeps it, and is refused when the
+// figures moved since the page was opened.
 
 const COLS = '38px minmax(140px,1.3fr) minmax(104px,1fr) 104px 118px 118px minmax(132px,1fr) minmax(132px,1fr)'
 const MIN = 936
