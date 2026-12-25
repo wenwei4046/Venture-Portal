@@ -1,3 +1,4 @@
+import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ContsError, contsFetch } from './erp'
 import { orderFromErp, sellersFromErp, type ContsSeller } from './orders'
@@ -5,8 +6,7 @@ import { orderFromErp, sellersFromErp, type ContsSeller } from './orders'
 /**
  * One reading of The Conts ERP's sales orders (2026-12-25 — the user: "只针对我们 revenue team 的人；不是我们 revenue team 里面的
  * 人，就不需要把 sales order link 过来"). The database says whose emails to ask about, the ERP who sells there, the database whose
- * orders to read, and only theirs are asked for. Run by the scheduler with the ERP's key and no session (api/conts/orders-sync),
- * or by somebody pressing Update now under their own.
+ * orders to read, and only theirs are asked for.
  */
 export interface ContsOrdersSync { /** Orders the ERP has of our people's. */ orders: number; /** Written this time. */ changed: number; gone: number; held: number }
 type Ask = (path: string, body: unknown) => Promise<Record<string, unknown>>
@@ -15,12 +15,22 @@ type Ask = (path: string, body: unknown) => Promise<Record<string, unknown>>
 const EMAILS = 500, PEOPLE = 200, ROWS = 25
 const chunks = <T,>(rows: T[], size: number) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size))
 
-export async function syncContsOrders(db: SupabaseClient, { key = null, budgetMs = 50_000, ask = (path, body) => contsFetch(path, { method: 'POST', body }) }: { key?: string | null; budgetMs?: number; ask?: Ask } = {}): Promise<ContsOrdersSync | null> {
+/**
+ * A sync by the portal's server, for the scheduler (api/conts/orders-sync) and for Update now, whose action has asked who presses
+ * first. Neither a session nor the service role: the publishable key, and functions that ask for the ERP's key (as
+ * api/conts/skus). No browser holds that key, so none can hand in an order. Null: one is running already.
+ */
+export function readContsOrders(budgetMs: number): Promise<ContsOrdersSync | null> {
+  const db = createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { cookies: { getAll: () => [], setAll: () => {} } }) as unknown as SupabaseClient
+  return syncContsOrders(db, process.env.CONTS_ERP_KEY ?? '', { budgetMs })
+}
+
+export async function syncContsOrders(db: SupabaseClient, key: string, { budgetMs = 45_000, ask = (path, body) => contsFetch(path, { method: 'POST', body }) }: { budgetMs?: number; ask?: Ask } = {}): Promise<ContsOrdersSync | null> {
   const until = Date.now() + budgetMs
   const call = async (name: string, args: Record<string, unknown>) => {
     const { data, error } = await db.rpc(name, { ...args, p_key: key })
     // The database's own refusals are written for the reader; anything else is the log's.
-    if (error) { console.error('[conts orders]', name, error.code, error.message); throw new ContsError(['42501', '22023', 'PT409'].includes(error.code) || error.message.startsWith('Read-only') ? error.message : 'The orders could not be saved. Try again.') }
+    if (error) { console.error('[conts orders]', name, error.code, error.message); throw new ContsError(['22023', 'PT409'].includes(error.code) ? error.message : 'The orders could not be saved. Try again.') }
     return data as unknown
   }
   const started = (await call('conts_orders_start', {})) as { run: string; emails: string[] } | null

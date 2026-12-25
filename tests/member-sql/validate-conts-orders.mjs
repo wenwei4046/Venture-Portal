@@ -128,7 +128,7 @@ check(bodies.filter(b => !b.proconfig?.some(c => c.startsWith('search_path='))).
 const may = role => q(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE '%conts\\_%' AND has_function_privilege($1, p.oid, 'EXECUTE') ORDER BY 1`, [role]).then(r => r.map(x => x.proname))
 const SYNC = ['conts_orders_finish', 'conts_orders_ingest', 'conts_orders_people', 'conts_orders_start', 'conts_orders_stop']
 check(await may('anon'), SYNC, 'the publishable key reaches the sync alone, which asks for the ERP’s key')
-check(await may('authenticated'), [...SYNC, 'conts_claim_cancel', 'conts_claim_save', 'conts_feed_save', 'conts_feeds', 'conts_orders_overview', 'conts_salesperson_decide', 'guard_conts_batch'].sort((a, b) => (a < b ? -1 : 1)), 'and who is signed in, the page’s')
+check(await may('authenticated'), ['conts_claim_cancel', 'conts_claim_save', 'conts_feed_save', 'conts_feeds', 'conts_orders_overview', 'conts_salesperson_decide', 'guard_conts_batch'].sort((a, b) => (a < b ? -1 : 1)), 'and who is signed in, the page’s')
 for (const t of ['conts_order_feeds', 'conts_salespeople', 'conts_orders', 'conts_order_sync', 'conts_claims', 'conts_claim_lines'])
   check(await q(`SELECT has_table_privilege('anon', $1, 'SELECT') OR has_table_privilege('authenticated', $1, 'SELECT') OR has_table_privilege('authenticated', $1, 'INSERT') AS open, relrowsecurity AS rls FROM pg_class WHERE oid = $1::regclass`, [t]), [{ open: false, rls: true }], `${t} is read and written by its functions alone`)
 
@@ -139,23 +139,19 @@ const root = async (text, params) => { const was = await one('SELECT current_use
 const J = JSON.stringify
 
 await as(null, 'anon')
-await refused(() => one('SELECT conts_orders_start()'), '42501', 'nobody signed in, no key')
+await refused(() => one('SELECT conts_orders_start(null)'), '42501', 'no key')
 await refused(() => one('SELECT conts_orders_start($1)', ['another key']), '42501', 'a wrong key')
 await refused(() => one('SELECT conts_orders_overview($1)', [IR]), '42501', 'the page is not the publishable key’s')
-await as(NOBODY); await refused(() => one('SELECT conts_orders_start()'), '42501', 'signed in without Revenue')
-await as(VIEWER); await refused(() => one('SELECT conts_orders_start()'), '42501', 'a reader starts no sync')
-await as(EDITOR)
-await db.exec(`SELECT set_config('test.box_closed', 'on', false)`)
-await refused(() => one('SELECT conts_orders_start()'), /Not open to you/, 'nor somebody whose box on the page is unticked')
-await db.exec(`SELECT set_config('test.box_closed', 'off', false)`)
+await as(MANAGER); await refused(() => one('SELECT conts_orders_start($1)', [KEY]), '42501', 'nor is a sync anybody’s who signs in: a browser hands in no order')
+await as(null, 'anon')
 
 // ── People: ours by email, the rest wait for an answer ───────────────────────
 const PEOPLE = [{ id: 'e-ada', name: 'Ada', active: true, orders: 3, email: 'ada@x.my' }, { id: 'e-ben', name: 'Ben Ooi', active: true, orders: 2, email: null },
   { id: 'e-shared', name: 'Cyrus', active: true, orders: 1, email: 'shared@x.my' }, { id: 'e-out', name: 'Outsider', active: true, orders: 9, email: null }, { id: 'e-zoe', name: 'Zoe', active: true, orders: 0, email: 'zoe@x.my' }]
-const first = await one('SELECT conts_orders_start()')
+const first = await one('SELECT conts_orders_start($1)', [KEY])
 check(first.emails, ['ada@x.my', 'shared@x.my', 'zoe@x.my'], 'the Revenue department’s own emails, sign-ins included; nobody else’s')
-check(await one('SELECT conts_orders_start()'), null, 'one sync at a time')
-check(await one('SELECT conts_orders_people($1, $2, 4)', [first.run, J(PEOPLE)]), ['e-ada', 'e-shared', 'e-zoe'], 'whose orders to ask for: our people’s alone')
+check(await one('SELECT conts_orders_start($1)', [KEY]), null, 'one sync at a time')
+check(await one('SELECT conts_orders_people($1, $2, 4, $3)', [first.run, J(PEOPLE), KEY]), ['e-ada', 'e-shared', 'e-zoe'], 'whose orders to ask for: our people’s alone')
 check(await root(`SELECT erp_id, staff_id, matched_by FROM conts_salespeople ORDER BY erp_id`), [{ erp_id: 'e-ada', staff_id: ADA, matched_by: 'email' }, { erp_id: 'e-ben', staff_id: null, matched_by: null },
   { erp_id: 'e-out', staff_id: null, matched_by: null }, { erp_id: 'e-shared', staff_id: CYRUS, matched_by: 'email' }, { erp_id: 'e-zoe', staff_id: ZOE, matched_by: 'email' }], 'one email, two people: the one who signs in with it')
 
@@ -164,22 +160,30 @@ const row = (docNo, over = {}) => ({ docNo, date: '2026-10-08', status: 'CONFIRM
 const pay = (row, ...pays) => { const paid = pays.reduce((a, [, n]) => a + n, 0); return { ...row, paid: String(paid), balance: String(Number(row.total) - paid), payments: pays.map(([on, n]) => ({ on, amount: String(n) })) } }
 let ERP = [row('SO-1'), pay(row('SO-2', { side: 'dream_crafter', brand: 'Dream Crafter', salespersonId: 'e-shared', customer: 'MS ONG' }), ['2026-10-09', 30000]), row('SO-3', { date: '2026-11-02', total: '110000.00', balance: '110000.00', variations: [{ no: 'VO-1', on: '2026-11-20', amount: '10000.00' }] }),
   row('SO-0', { date: '2026-08-30' })]
-await one('SELECT conts_orders_ingest($1, $2)', [first.run, J([row('SO-9', { salespersonId: 'e-out' })])])
+await one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, J([row('SO-9', { salespersonId: 'e-out' })]), KEY])
 check(await root('SELECT count(*)::int AS n FROM conts_orders'), [{ n: 0 }], 'an order nobody of ours sold is not kept, even if it were sent')
-check(await one('SELECT conts_orders_ingest($1, $2)', [first.run, J(ERP)]), 3, 'three kept; one dated before September is not')
-check(await one('SELECT conts_orders_finish($1, $2)', [first.run, ERP.map(o => o.docNo)]), { orders: 4, gone: 0, held: 0 }, 'the first sync')
-await refused(() => one('SELECT conts_orders_ingest($1, $2)', [first.run, '[]']), 'PT409', 'a finished run writes nothing more')
+check(await one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, J(ERP), KEY]), 3, 'three kept; one dated before September is not')
+check(await one('SELECT conts_orders_finish($1, $2, $3)', [first.run, ERP.map(o => o.docNo), KEY]), { orders: 4, gone: 0, held: 0 }, 'the first sync')
+await refused(() => one('SELECT conts_orders_ingest($1, $2, $3)', [first.run, '[]', KEY]), 'PT409', 'a finished run writes nothing more')
 
-// A whole sync, as the app runs one; answers how many orders changed.
-const sync = async (orders = ERP, people = PEOPLE, key = null) => {
-  const { run } = await one('SELECT conts_orders_start($1)', [key]), ours = await one('SELECT conts_orders_people($1, $2, 4, $3)', [run, J(people), key])
-  const mine = orders.filter(o => ours.includes(o.salespersonId)), n = await one('SELECT conts_orders_ingest($1, $2, $3)', [run, J(mine), key])
-  return { changed: n, ...(await one('SELECT conts_orders_finish($1, $2, $3)', [run, mine.map(o => o.docNo), key])) }
+// A whole sync, as the portal's server runs one: no session, the ERP's key. Answers how many orders changed.
+let who = null
+const signIn = async user => { who = user; await as(user) }
+const sync = async (orders = ERP, people = PEOPLE) => {
+  await as(null, 'anon')
+  try {
+    const { run } = await one('SELECT conts_orders_start($1)', [KEY]), ours = await one('SELECT conts_orders_people($1, $2, 4, $3)', [run, J(people), KEY])
+    const mine = orders.filter(o => ours.includes(o.salespersonId)), n = await one('SELECT conts_orders_ingest($1, $2, $3)', [run, J(mine), KEY])
+    return { changed: n, ...(await one('SELECT conts_orders_finish($1, $2, $3)', [run, mine.map(o => o.docNo), KEY])) }
+  } finally { await as(who) }
 }
+await signIn(EDITOR)
 const edit = (docNo, over) => { ERP = ERP.map(o => (o.docNo === docNo ? { ...o, ...(typeof over === 'function' ? over(o) : over) } : o)) }
 const bill = async docNo => (await root(`SELECT s.name AS sub, o.period_month::text AS month, o.staff_id, o.order_total::float AS total, o.balance::float AS balance, o.cancelled FROM sales_orders o JOIN sales_import_batches b ON b.id = o.batch_id
   JOIN comm_sub_departments s ON s.id = b.sub_department_id WHERE o.order_no = $1 AND o.source = 'conts_erp'`, [docNo]))[0] ?? null
 const state = async docNo => { const r = (await root('SELECT bill_state, bill_note FROM conts_orders WHERE doc_no = $1', [docNo]))[0]; return r ? [r.bill_state, r.bill_note] : null }
+
+const claimRows = async sub => Object.fromEntries((await one('SELECT conts_orders_overview($1)', [sub])).orders.map(o => [o.docNo, [o.part, o.open, o.claimed]]))
 
 // ── The bills ────────────────────────────────────────────────────────────────
 check(await bill('SO-1'), { sub: 'IR', month: '2026-10-01', staff_id: ADA, total: 100000, balance: 100000, cancelled: false }, 'The Conts’ order is IR’s bill of its month')
@@ -215,18 +219,19 @@ for (const n of [4, 5, 6, 7]) ERP.push(row(`SO-${n}`, { date: '2026-11-05', cust
 await sync()
 await refused(() => sync(ERP.slice(0, 1)), /only 1 of 7/, 'a short answer takes nothing out')
 check((await root('SELECT count(*)::int AS n FROM conts_orders WHERE gone')), [{ n: 0 }], 'nothing is gone')
-check(await one('SELECT conts_orders_start()'), null, 'a run cut short is waited for…')
+await as(null, 'anon')
+check(await one('SELECT conts_orders_start($1)', [KEY]), null, 'a run cut short is waited for…')
 const cut = (await root('SELECT run_id FROM conts_order_sync'))[0].run_id
-await as(VIEWER); await refused(() => one('SELECT conts_orders_stop($1, $2)', [cut, 'x']), '42501', 'a reader stops no sync'); await as(EDITOR)
-await one('SELECT conts_orders_stop($1, $2)', [cut, 'The Conts ERP did not answer.'])
+await refused(() => one('SELECT conts_orders_stop($1, $2, $3)', [cut, 'x', 'another key']), '42501', 'nobody else stops it')
+await one('SELECT conts_orders_stop($1, $2, $3)', [cut, 'The Conts ERP did not answer.', KEY])
+await signIn(EDITOR)
 const said = (await one('SELECT conts_orders_overview($1)', [IR])).sync
 check([said.running, said.error, Boolean(said.finishedAt), Boolean(said.failedAt)], [false, 'The Conts ERP did not answer.', true, true], '…unless it said it could not go on: why is kept, with the last that went through')
 await sync(); check((await one('SELECT conts_orders_overview($1)', [IR])).sync.error, null, 'the next one through clears it')
-check(typeof (await one('SELECT conts_orders_start()')).run, 'string', 'and one that dies without a word…')
-await root(`UPDATE conts_order_sync SET started_at = now() - interval '5 minutes' WHERE id`)
 await as(null, 'anon')
-check(await sync(ERP, PEOPLE, KEY), { changed: 0, orders: 8, gone: 0, held: 0 }, '…holds the next for a few minutes; the scheduler then runs one, with the key and no session')
-await as(EDITOR)
+check(typeof (await one('SELECT conts_orders_start($1)', [KEY])).run, 'string', 'and one that dies without a word…')
+await root(`UPDATE conts_order_sync SET started_at = now() - interval '5 minutes' WHERE id`)
+check(await sync(), { changed: 0, orders: 8, gone: 0, held: 0 }, '…holds the next for a few minutes')
 
 // ── What was paid stays as it was paid ───────────────────────────────────────
 await root(`INSERT INTO comm_runs (sub_department_id, period_month, status) VALUES ($1, '2026-10-01', 'applied')`, [IR])
@@ -241,8 +246,11 @@ check([(await sync()).held, (await bill('SO-1')).total, await state('SO-1')], [0
 await root(`INSERT INTO comm_order_releases (order_no, sub_department_id, order_period_month) VALUES ('SO-1', $1, '2026-10-01')`, [IR])
 edit('SO-1', { status: 'CANCELLED' }); await sync()
 check([(await bill('SO-1')).cancelled, await state('SO-1')], [false, ['held', 'Changed in the ERP after its commission was given in October 2026: cancelled in the ERP']], 'one salesperson’s close is a payment too')
+check((await claimRows(IR))['SO-1'], [null, 0, 0], 'but nothing is claimed on it: the ERP cancelled it')
+edit('SO-1', { status: 'CONFIRMED', paid: '60000.00', balance: '30000.00' }); await sync()
+check([(await bill('SO-1')).balance, await state('SO-1')], [30000, ['written', null]], 'money that comes in after the close is followed on the bill')
 await root(`DELETE FROM comm_order_releases WHERE order_no = 'SO-1'`)
-edit('SO-1', { status: 'CONFIRMED' }); await sync()
+edit('SO-1', { paid: '40000.00', balance: '50000.00' }); await sync()
 const months = []; for (let d = new Date(Date.UTC(2026, 8, 1)); d.getTime() <= Date.now() + 9 * 3600e3; d.setUTCMonth(d.getUTCMonth() + 1)) months.push(d.toISOString().slice(0, 10))
 for (const m of months) await root(`INSERT INTO comm_runs (sub_department_id, period_month, status) VALUES ($1, $2, 'locked')`, [DC, m])
 ERP.push(row('SO-11', { date: '2026-09-15', side: 'dream_crafter', salespersonId: 'e-shared' })); await sync()
@@ -268,7 +276,6 @@ edit('SO-5', { customer: 'NEW NAME' }); await sync()
 check((await bill('SO-5')).staff_id, ZOE, 'moved to somebody else by hand: a sync keeps it theirs')
 
 // ── 10%, in two parts ────────────────────────────────────────────────────────
-const claimRows = async sub => Object.fromEntries((await one('SELECT conts_orders_overview($1)', [sub])).orders.map(o => [o.docNo, [o.part, o.open, o.claimed]]))
 ERP = ERP.map(o => (['SO-6', 'SO-7', 'SO-10'].includes(o.docNo) ? { ...o, total: '100000.00', balance: '100000.00' } : o)); await sync()
 check([(await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-1'], (await claimRows(IR))['SO-2']], [[null, 0, 0], ['first', 4500, 0], undefined], 'nothing before the first payment; 10% of half of RM 90,000 after it; DC’s is not IR’s')
 edit('SO-6', o => pay(o, ['2026-11-06', 30000])); edit('SO-7', o => pay(o, ['2026-11-06', 100000])); await sync()
@@ -278,7 +285,7 @@ await refused(() => save(['SO-6', 'SO-7'], 14000), 'PT409', 'not the figures of 
 await refused(() => save(['SO-6', 'SO-5'], 5000), 'PT409', 'an order with nothing to claim')
 await refused(() => save([], 0), '22023', 'no orders')
 await refused(() => save(['SO-6'], 5000, { sub: FAIR }), '22023', 'Fair has no such claims')
-await as(VIEWER); await refused(() => save(['SO-6'], 5000), '42501', 'a reader records nothing'); await as(EDITOR)
+await signIn(VIEWER); await refused(() => save(['SO-6'], 5000), '42501', 'a reader records nothing'); await signIn(EDITOR)
 const claim = await save(['SO-6', 'SO-7'], 15000)
 check([(await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [[null, 0, 5000], [null, 0, 10000]], 'claimed')
 await refused(() => save(['SO-6'], 5000), 'PT409', 'never twice')
@@ -304,7 +311,10 @@ check([(await claimRows(IR))['SO-10'], (await claimRows(IR))['SO-3']], [['first'
 
 // ── Who somebody is ──────────────────────────────────────────────────────────
 const decide = (erpId, staff, notOurs = false) => one('SELECT conts_salesperson_decide($1, $2, $3)', [erpId, staff, notOurs])
-await as(VIEWER); await refused(() => decide('e-ben', BEN), '42501', 'a reader matches nobody'); await as(EDITOR)
+await signIn(VIEWER); await refused(() => decide('e-ben', BEN), '42501', 'a reader matches nobody'); await signIn(EDITOR)
+await db.exec(`SELECT set_config('test.box_closed', 'on', false)`)
+for (const [run, what] of [[() => decide('e-ben', BEN), 'match'], [() => save(['SO-7'], 0), 'claim'], [() => one('SELECT conts_claim_cancel($1)', [claim]), 'take back']]) await refused(run, /Not open to you/, `a box unticked on the page: no ${what}`)
+await db.exec(`SELECT set_config('test.box_closed', 'off', false)`)
 await refused(() => decide('e-ben', FAY), '22023', 'somebody of Finance is not on the Revenue team')
 await refused(() => decide('e-ben', BEN, true), '22023', 'both answers at once')
 await refused(() => decide('e-nobody', BEN), '22023', 'not in the ERP’s list')
@@ -326,11 +336,11 @@ check([(await bill('SO-6')).sub, (await claimRows(IR))['SO-6']], ['IR', ['balanc
 // ── The terms ────────────────────────────────────────────────────────────────
 const terms = (pct, part, from, sub = IR) => one('SELECT conts_feed_save($1, $2, $3, $4)', [sub, pct, part, from])
 await refused(() => terms(0.12, 0.5, '2026-09-01'), '42501', 'Revenue · Edit changes no terms')
-await as(MANAGER)
+await signIn(MANAGER)
 await refused(() => terms(1.2, 0.5, '2026-09-01'), '22023', 'a share above 100%')
 await terms(0.12, 0.25, '2026-11-01')
 check([await state('SO-1'), await state('SO-10'), (await claimRows(IR))['SO-6'], (await claimRows(IR))['SO-7']], [null, null, ['balance', 9400, 5000], ['balance', 2000, 10000]], 'a later first day: earlier orders leave; a new share settles in the last claim')
-await terms(0.10, 0.5, '2026-09-01'); await as(EDITOR); await sync()
+await terms(0.10, 0.5, '2026-09-01'); await signIn(EDITOR); await sync()
 check([(await bill('SO-1')).total, (await claimRows(IR))['SO-7']], [90000, [null, 0, 10000]], 'as before')
 
 // ── What the page reads ──────────────────────────────────────────────────────
@@ -338,10 +348,10 @@ const page = await one('SELECT conts_orders_overview($1)', [IR])
 check([page.feed.side, page.feed.company, page.feed.billPct, page.feed.updatedByName, page.sync.unnamed, page.people.map(p => p.name)], ['conts', 'The Cont Sdn Bhd', 0.1, 'Principal', 4, ['Outsider', 'Ada', 'Ben Ooi', 'Cyrus', 'Zoe']], 'the feed, the last sync, who sells there')
 check(page.claims.map(c => [c.invoiceNo, c.total, Boolean(c.cancelledAt), c.byName, c.lines.length]), [['INV-2', 7000, true, 'HR', 1], ['INV-1', 15000, false, 'HR', 2]], 'the claims, the one taken back too')
 check([page.orders.every(o => o.counts), page.orders.find(o => o.docNo === 'SO-6').orderId === await billId('SO-6'), page.orders.some(o => o.docNo === 'SO-2')], [true, true, false], 'IR’s orders alone, each with its bill')
-await as(VIEWER); check((await one('SELECT conts_orders_overview($1)', [DC])).orders.map(o => o.docNo).sort(), ['SO-11', 'SO-2'], 'a reader reads DC’s')
-await as(EDITOR); check(await one('SELECT conts_orders_overview($1)', [FAIR]), null, 'Fair has none')
-await as(NOBODY); check(await one('SELECT conts_orders_overview($1)', [IR]), null, 'nobody else reads any')
-await as(EDITOR)
+await signIn(VIEWER); check((await one('SELECT conts_orders_overview($1)', [DC])).orders.map(o => o.docNo).sort(), ['SO-11', 'SO-2'], 'a reader reads DC’s')
+await signIn(EDITOR); check(await one('SELECT conts_orders_overview($1)', [FAIR]), null, 'Fair has none')
+await signIn(NOBODY); check(await one('SELECT conts_orders_overview($1)', [IR]), null, 'nobody else reads any')
+await signIn(EDITOR)
 
 // ── The month is the ERP's, and Fair is Fair's ───────────────────────────────
 await refused(() => root(`UPDATE sales_import_batches SET status = 'superseded' WHERE source = 'conts_erp' AND period_month = '2026-11-01'`), '23514', 'a file cannot take a month’s place')

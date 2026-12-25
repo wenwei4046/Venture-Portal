@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { requireActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { syncContsOrders, type ContsOrdersSync } from '@/lib/conts/orders-sync'
+import { contsConfigured } from '@/lib/conts/erp'
+import { readContsOrders, type ContsOrdersSync } from '@/lib/conts/orders-sync'
+import { refuseWhileViewingAs } from '@/lib/view-as-person'
 
 /**
  * IR's and DC's Commission Calculation › The Conts ERP (2026-12-25): read the orders now, say who a salesperson of theirs is,
@@ -32,10 +34,12 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<Con
   return { ok: false, reason: 'That did not save. Try again.' }
 }
 
-/** Null: an update is already running. */
+/** Null: an update is already running. It goes round the session (readContsOrders), so whoever only views as somebody is refused here. */
 async function read(): Promise<ContsOutcome<ContsOrdersSync | null>> {
+  if (!contsConfigured()) return { ok: false, reason: 'The Conts ERP is not connected yet.' }
   try {
-    return { ok: true, data: await syncContsOrders(await client()) }
+    await refuseWhileViewingAs()
+    return { ok: true, data: await readContsOrders(50_000) }
   } catch (e) {
     return { ok: false, reason: e instanceof Error ? e.message : 'The Conts ERP did not answer. Try again.' }
   }

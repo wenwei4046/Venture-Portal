@@ -14,9 +14,10 @@
 -- read IR and DC as they read Fair. The mirror stays when a month is paid and its bills are locked: a customer's last payment
 -- comes months later, and the second claim waits on it.
 --
--- The portal reads the ERP (it is never pushed to) with the key the SKU link already holds. Who may run a sync: somebody with
--- Revenue · Edit, or the scheduler, which proves itself with that key (its sha256 is conts_sku_sync.key_hash). RLS on, no policy:
--- every read and write goes through the functions below. Nothing here touches Fair: its feed is source erp_sync and its own.
+-- The portal reads the ERP (it is never pushed to) with the key the SKU link already holds. A sync is written by the portal's
+-- server alone, which proves itself with that key (its sha256 is conts_sku_sync.key_hash): no browser can hand in an order.
+-- RLS on, no policy: every read and write goes through the functions below. Nothing here touches Fair: its feed is source
+-- erp_sync and its own.
 
 -- ── A source of its own ─────────────────────────────────────────────────────
 alter table public.sales_import_batches drop constraint if exists sales_import_batches_source_check;
@@ -139,18 +140,17 @@ alter table public.conts_claim_lines enable row level security;
 revoke all on public.conts_order_feeds, public.conts_salespeople, public.conts_orders, public.conts_order_sync, public.conts_claims, public.conts_claim_lines from anon, authenticated;
 
 -- ── Who may ─────────────────────────────────────────────────────────────────
--- The scheduler, by The Conts ERP's key; else somebody with Revenue · Edit.
+-- The portal's server, by The Conts ERP's key.
 create or replace function public.conts_orders_may(p_key text)
 returns void language plpgsql stable security definer set search_path to 'public'
 as $function$
 begin
-  if p_key is not null and exists (select 1 from conts_sku_sync where key_hash = encode(sha256(convert_to(p_key, 'UTF8')), 'hex')) then return; end if;
-  if auth.uid() is null or not coalesce(has_any_action(array['revenue.edit']), false) then
-    raise exception 'Reading The Conts ERP’s sales orders needs Revenue · Edit.' using errcode = '42501';
+  if p_key is null or not exists (select 1 from conts_sku_sync where key_hash = encode(sha256(convert_to(p_key, 'UTF8')), 'hex')) then
+    raise exception 'Not allowed.' using errcode = '42501';
   end if;
 end $function$;
 
--- The run being answered is still the one running: a page left open must not finish somebody else's.
+-- The run being answered is still the one running: one that was given up must not finish the next.
 create or replace function public.conts_orders_running(p_run uuid)
 returns void language plpgsql stable security definer set search_path to 'public'
 as $function$
@@ -168,6 +168,20 @@ as $function$ select pg_advisory_xact_lock(hashtext('conts_orders')) $function$;
 create or replace function public.conts_actor_name()
 returns text language sql stable security definer set search_path to 'public'
 as $function$ select coalesce(nullif(btrim(u.name), ''), u.email) from users u where u.id = auth.uid() $function$;
+
+-- Why an order does not count; null when it does. The Houzs feed's own rule for the ERP's side of it (a cancelled order, a draft
+-- and a hold earn nothing). The bill and the claim ask the same.
+create or replace function public.conts_order_why_out(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
+returns text language sql stable set search_path to 'public'
+as $function$
+  select case when f.sub_department_id is null then 'No sub-department takes this company’s orders'
+              when p_staff_id is null then 'Its salesperson is not on the Revenue team'
+              when o.so_date < f.from_date then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY')
+              when o.gone then 'No longer one of our people’s in the ERP'
+              when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
+              when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
+              when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end
+$function$;
 
 -- ── One order's bill ────────────────────────────────────────────────────────
 -- Makes the order a bill of its month (its SO date's), or takes it out. Every rule of when a bill may be written is the
@@ -193,15 +207,8 @@ begin
     select sub_department_id into v_old_sub from sales_import_batches where id = b.batch_id;
   end if;
 
-  -- Why it does not count, if it does not: the Houzs feed's own rule (a cancelled order, a draft and a hold earn nothing).
-  v_why := case when f.sub_department_id is null then 'No sub-department takes this company’s orders'
-                when v_staff is null then 'Its salesperson is not on the Revenue team'
-                when o.so_date < f.from_date then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY') end;
-  v_ours := v_why is null;
-  v_why := coalesce(v_why, case when o.gone then 'No longer one of our people’s in the ERP'
-                                when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
-                                when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
-                                when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end);
+  v_why := conts_order_why_out(o, f, v_staff);
+  v_ours := f.sub_department_id is not null and v_staff is not null and o.so_date >= f.from_date;
   if not v_found and v_why is not null then
     if not v_ours and not exists (select 1 from conts_claim_lines l where l.doc_no = p_doc) then
       delete from conts_orders where doc_no = p_doc;
@@ -224,6 +231,10 @@ begin
        and (b.cancelled or v_why is null) and (not b.cancelled or v_why is not null or b.excluded_reason is not null)
        and (b.staff_id is not distinct from v_staff or v_why is not null or exists (select 1 from sales_order_reassignments a where a.order_id = b.id)) then
       v_state := case when v_why is null then 'written' else 'out' end; v_note := v_why;
+      -- What was paid on it since moves no commission: followed, while no run has paid the month.
+      if not b.cancelled and (b.balance is distinct from o.balance or b.raw is distinct from conts_order_raw(o)) and not commission_order_period_locked(v_old_sub, b.period_month) then
+        update sales_orders set balance = o.balance, erp_status = upper(o.status), raw = conts_order_raw(o), synced_at = now() where id = b.id;
+      end if;
     else
       v_state := 'held';
       v_note := 'Changed in the ERP after its commission was given in ' || to_char(b.period_month, 'FMMonth YYYY') || coalesce(': ' || lower(left(v_why, 1)) || substr(v_why, 2), '');
@@ -350,14 +361,11 @@ $function$;
 
 -- ── A sync: start → people → ingest (a page at a time) → finish, or stop ────
 -- Null when one is already running. Answers whose orders to ask for by email: the Revenue department's own people.
-create or replace function public.conts_orders_start(p_key text default null)
+create or replace function public.conts_orders_start(p_key text)
 returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
 declare v_run uuid := gen_random_uuid();
 begin
-  if p_key is null then
-    PERFORM public.tab_write_guard(ARRAY['/revenue/[sub]'], ARRAY['revenue.edit']);
-  end if;
   perform conts_orders_may(p_key);
   update conts_order_sync set run_id = v_run, running = true, started_at = clock_timestamp()
    where id and (not running or started_at < clock_timestamp() - interval '4 minutes');
@@ -371,7 +379,7 @@ end $function$;
 
 -- Who sells in the ERP. Somebody whose email is one of our people's is matched to them by itself, unless a person decided
 -- otherwise; two people here with one email: the one who signs in with it. Answers whose orders to read.
-create or replace function public.conts_orders_people(p_run uuid, p_people jsonb, p_unnamed integer, p_key text default null)
+create or replace function public.conts_orders_people(p_run uuid, p_people jsonb, p_unnamed integer, p_key text)
 returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
 begin
@@ -397,7 +405,7 @@ begin
 end $function$;
 
 -- A page of their orders. Only what changed is written; an order whose bill is held is tried again. Answers how many moved.
-create or replace function public.conts_orders_ingest(p_run uuid, p_rows jsonb, p_key text default null)
+create or replace function public.conts_orders_ingest(p_run uuid, p_rows jsonb, p_key text)
 returns integer language plpgsql security definer set search_path to 'public'
 as $function$
 declare r record; v_n integer := 0; v_state text; v_changed boolean; v_undated numeric; v_first date; v_full date;
@@ -451,7 +459,7 @@ end $function$;
 
 -- p_docs: every order this run read. One of the same people's that it did not is gone from the ERP, or somebody else's now.
 -- A run that read under half of what is here empties nothing.
-create or replace function public.conts_orders_finish(p_run uuid, p_docs text[], p_key text default null)
+create or replace function public.conts_orders_finish(p_run uuid, p_docs text[], p_key text)
 returns jsonb language plpgsql security definer set search_path to 'public'
 as $function$
 declare v_had integer; v_gone integer := 0; r record;
@@ -474,7 +482,7 @@ begin
 end $function$;
 
 -- A run that could not go on, and why: the next may start at once.
-create or replace function public.conts_orders_stop(p_run uuid, p_error text, p_key text default null)
+create or replace function public.conts_orders_stop(p_run uuid, p_error text, p_key text)
 returns void language plpgsql security definer set search_path to 'public'
 as $function$
 begin
@@ -497,8 +505,10 @@ as $function$
   ), o as (
     select o.doc_no, o.total, o.paid, o.balance, f.bill_pct, coalesce(c.claimed, 0) as claimed,
            round(o.total * f.bill_pct, 2) as whole, round(o.total * f.bill_pct * f.first_part, 2) as first_part,
-           (o.side = f.side and o.bill_state <> 'out' and not coalesce(b.cancelled, false)) as counts
+           -- What the ERP says now: a bill held as it was paid is claimed, or given back, on that.
+           (o.side = f.side and conts_order_why_out(o, f, s.staff_id) is null and b.excluded_reason is null) as counts
       from conts_order_feeds f join conts_orders o on o.side = f.side or exists (select 1 from c where c.doc_no = o.doc_no)
+      join conts_salespeople s on s.erp_id = o.erp_salesperson_id
       left join c on c.doc_no = o.doc_no
       left join sales_orders b on b.order_no = o.doc_no and b.source = 'conts_erp'
      where f.sub_department_id = p_sub_department_id
@@ -631,7 +641,6 @@ begin
 end $function$;
 
 -- The page each write asks, for the scan that holds them to the app's gates (tab-write-guards.test.ts): the bodies above carry it.
--- conts_orders_start asks too, on its signed-in path alone: the scheduler has no session to ask.
 create or replace function pg_temp.tab_guard(p_sig text, p_pages text, p_wants text[]) returns void language plpgsql as $g$
 declare v_line text := format('PERFORM public.tab_write_guard(%s, ARRAY[%s]);', p_pages, array_to_string(array(select quote_literal(w) from unnest(p_wants) w), ', '));
 begin
@@ -644,16 +653,16 @@ SELECT pg_temp.tab_guard('public.conts_claim_save(uuid, text[], numeric, date, t
 SELECT pg_temp.tab_guard('public.conts_claim_cancel(uuid)', $$ARRAY['/revenue/[sub]']$$, ARRAY['revenue.edit']);
 
 -- ── Who may call what ───────────────────────────────────────────────────────
-revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
+revoke all on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid),
   public.conts_claim_rows(uuid) from public, anon, authenticated;
-grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders),
+grant execute on function public.conts_orders_may(text), public.conts_orders_running(uuid), public.conts_actor_name(), public.conts_orders_alone(), public.conts_bill_counted_again(), public.conts_order_bill(text), public.conts_order_raw(public.conts_orders), public.conts_order_why_out(public.conts_orders, public.conts_order_feeds, uuid),
   public.conts_claim_rows(uuid) to service_role;
 -- The batch guard runs as whoever writes the batch, and asks this one question.
 revoke all on function public.conts_feeds(uuid), public.guard_conts_batch() from public, anon;
 grant execute on function public.conts_feeds(uuid), public.guard_conts_batch() to authenticated, service_role;
--- The sync: a signed-in person, or the scheduler with the ERP's key and no session (as conts_sku_push).
-revoke all on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) from public;
-grant execute on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) to anon, authenticated;
+-- The sync: the portal's server, with the ERP's key and no session (as conts_sku_push).
+revoke all on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) from public, authenticated;
+grant execute on function public.conts_orders_start(text), public.conts_orders_people(uuid, jsonb, integer, text), public.conts_orders_ingest(uuid, jsonb, text), public.conts_orders_finish(uuid, text[], text), public.conts_orders_stop(uuid, text, text) to anon;
 revoke all on function public.conts_orders_overview(uuid), public.conts_salesperson_decide(text, uuid, boolean), public.conts_feed_save(uuid, numeric, numeric, date),
   public.conts_claim_save(uuid, text[], numeric, date, text, text), public.conts_claim_cancel(uuid) from public, anon;
 grant execute on function public.conts_orders_overview(uuid), public.conts_salesperson_decide(text, uuid, boolean), public.conts_feed_save(uuid, numeric, numeric, date),
