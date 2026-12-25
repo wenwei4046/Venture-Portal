@@ -29,6 +29,8 @@ export function contsOverviewFrom(raw: unknown): ContsOverview | null {
 /** Added up in sen: a thousand orders in floating ringgit drift. */
 export const addUp = (amounts: number[]) => amounts.reduce((n, a) => n + Math.round(a * 100), 0) / 100
 const sum = (orders: ContsOrder[], of: (o: ContsOrder) => number) => addUp(orders.map(of))
+/** "1 order", "1,204 orders". */
+export const orderCount = (n: number) => `${n.toLocaleString('en')} order${n === 1 ? '' : 's'}`
 /** "10%", "12.5%". */
 export const percent = (share: number) => `${Math.round(share * 10000) / 100}%`
 

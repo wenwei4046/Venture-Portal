@@ -104,6 +104,9 @@ describe('Claims', () => {
     expect(rows[2]).toMatch(/SO-4.*\(5,000\.00\)To give backCancelled in the ERP/)
     fireEvent.click(screen.getByRole('button', { name: /Waiting for payment 1$/ }))
     expect(within(table()).getAllByRole('row').slice(1, -1).map(r => r.textContent)).toEqual([expect.stringMatching(/SO-3.*Not paid yet.*Not paid in full/)])
+    // Claimed: every order with something claimed on it, as the card's figure adds up.
+    fireEvent.click(screen.getByRole('button', { name: /^Claimed 2$/ }))
+    expect(within(table()).getAllByRole('row').slice(1, -1).map(r => /SO-\d/.exec(r.textContent!)![0])).toEqual(['SO-2', 'SO-4'])
   })
   it('claims everything due, or only what is ticked, at the figures shown', async () => {
     act.recordContsClaim.mockResolvedValue({ ok: true, data: 'c2' })

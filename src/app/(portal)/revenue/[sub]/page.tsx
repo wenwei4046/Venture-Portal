@@ -15,7 +15,7 @@ import { loadDoubleClaims } from '../_lib/double-claims'
 import { loadSwitcherData } from '../_lib/switcher'
 import { loadTally } from '../_lib/tally'
 import { loadContsView } from '../_lib/conts-orders'
-import { contsByMonth, contsTotals, percent, unanswered } from '@/lib/commission/conts-orders'
+import { contsByMonth, contsTotals, orderCount, percent, unanswered } from '@/lib/commission/conts-orders'
 import { openClaimsByMonth } from '@/lib/commission/double-claims'
 import { formatAgo } from '@/lib/erp-sync/format'
 import { startRead } from '@/lib/start-read'
@@ -185,11 +185,11 @@ export default async function CommissionCalculationPage({ params, searchParams }
   const sold = conts ? contsTotals(conts.orders) : null
   const cards: CommCalCard[] = conts && sold && latest
     ? [
-        { label: 'Total sales', value: formatMoney(sold.sales), note: `${sold.orders} orders since ${formatDate(conts.feed.fromDate)}`, icon: 'receipt', tone: 'primary' },
+        { label: 'Total sales', value: formatMoney(sold.sales), note: `${orderCount(sold.orders)} since ${formatDate(conts.feed.fromDate)}`, icon: 'receipt', tone: 'primary' },
         {
           label: `${monthOnly(latest.period_month)} sales`,
           value: formatMoney(contsMonths.get(latest.period_month)?.sales ?? 0),
-          note: `${contsMonths.get(latest.period_month)?.orders ?? 0} orders`,
+          note: orderCount(contsMonths.get(latest.period_month)?.orders ?? 0),
           icon: 'calendar',
           tone: 'default',
           href: revenuePath(subDept.slug, latest.period_month),
@@ -198,7 +198,7 @@ export default async function CommissionCalculationPage({ params, searchParams }
         {
           label: 'To claim now',
           value: formatMoney(sold.due),
-          note: `${sold.dueOrders} order${sold.dueOrders === 1 ? '' : 's'}`,
+          note: orderCount(sold.dueOrders),
           icon: 'percent',
           tone: sold.due > 0 ? 'alert' : 'default',
           href: `${revenuePath(subDept.slug)}?tab=claims`,

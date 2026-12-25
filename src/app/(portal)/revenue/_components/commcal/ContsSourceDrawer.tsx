@@ -4,7 +4,7 @@ import { useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatDate } from '@/lib/utils'
 import { formatAgo } from '@/lib/erp-sync/format'
-import { percent, syncLate, unanswered, type ContsPerson } from '@/lib/commission/conts-orders'
+import { orderCount as orders, percent, syncLate, unanswered, type ContsPerson } from '@/lib/commission/conts-orders'
 import { Chip, Facts, btn, hv } from '@/components/hrv/kit'
 import { Drawer } from '@/components/hrv/overlay'
 import { Select } from '@/components/hrv/select'
@@ -17,8 +17,6 @@ import s from './CommCal.module.css'
 // 不需要把 sales order link 过来"): what is billed to The Conts or Dream Crafter, and who each salesperson of The Conts ERP is
 // here. Somebody whose email there is one of ours is matched by itself; the rest wait for an answer, and until it comes none
 // of their orders are in the portal.
-
-const orders = (n: number) => `${n.toLocaleString('en')} order${n === 1 ? '' : 's'}`
 
 export default function ContsSourceDrawer({ open, onClose, sub, view, now, canEdit, canManage }: {
   open: boolean; onClose: () => void; sub: { id: string; name: string }; view: ContsView; now: number; canEdit: boolean; canManage: boolean

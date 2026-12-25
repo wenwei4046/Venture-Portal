@@ -6,7 +6,7 @@ import { formatDate, formatMoney, formatMoneyBare } from '@/lib/utils'
 import { officeToday } from '@/lib/office-time'
 import { billHref } from '@/lib/commission/workbench-nav'
 import {
-  addUp, claimHalves, claimStage, CLAIM_PART_WORD, contsTotals, percent, type ClaimHalf, type ClaimStage, type ContsClaim, type ContsOrder,
+  addUp, claimHalves, claimStage, CLAIM_PART_WORD, contsTotals, orderCount as orders, percent, type ClaimHalf, type ClaimStage, type ContsClaim, type ContsOrder,
 } from '@/lib/commission/conts-orders'
 import { Card, Cards, Chip, Facts, GridEmpty, GridHead, GridRow, GridTable, SectHead, btn, hv } from '@/components/hrv/kit'
 import { Drawer, Window } from '@/components/hrv/overlay'
@@ -32,13 +32,14 @@ const NUM = `${hv.right} ${hv.mono}`
 const PAGE = 100
 
 type Filter = 'due' | 'waiting' | 'claimed' | 'all'
-const FILTERS: Array<{ key: Filter; label: string; stages: ClaimStage[] }> = [
-  { key: 'due', label: 'To claim', stages: ['due', 'back'] },
-  { key: 'waiting', label: 'Waiting for payment', stages: ['waiting'] },
-  { key: 'claimed', label: 'Claimed', stages: ['claimed'] },
-  { key: 'all', label: 'All', stages: ['due', 'back', 'waiting', 'claimed'] },
+type Row = { o: ContsOrder; stage: ClaimStage }
+/** Claimed: whatever something was claimed on, as its card counts — the first payment's half claimed, the last still waited for, is in both. */
+const FILTERS: Array<{ key: Filter; label: string; has: (r: Row) => boolean }> = [
+  { key: 'due', label: 'To claim', has: r => r.stage === 'due' || r.stage === 'back' },
+  { key: 'waiting', label: 'Waiting for payment', has: r => r.stage === 'waiting' },
+  { key: 'claimed', label: 'Claimed', has: r => r.o.claimed !== 0 },
+  { key: 'all', label: 'All', has: () => true },
 ]
-const orders = (n: number) => `${n.toLocaleString('en')} order${n === 1 ? '' : 's'}`
 
 function Amount({ value }: { value: number }) {
   return <span className={value < 0 ? t.neg : undefined}>{formatMoneyBare(value)}</span>
@@ -56,7 +57,7 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
 
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const found = rows.filter(({ o }) => { const text = `${o.docNo} ${o.customer} ${o.salesperson} ${o.project}`.toLowerCase(); return words.every(w => text.includes(w)) })
-  const list = found.filter(r => FILTERS.find(f => f.key === filter)!.stages.includes(r.stage))
+  const list = found.filter(FILTERS.find(f => f.key === filter)!.has)
   const due = list.filter(r => r.o.open !== 0).map(r => r.o)
   // The ticked ones, listed or not; with none ticked, everything listed that is due. Never more than was ticked: another PC may
   // have claimed them since.
@@ -96,7 +97,7 @@ export default function ContsClaims({ view, sub, canEdit }: { view: ContsView; s
       <div className={t.pills} role="group" aria-label="Claims">
         {FILTERS.map(f => (
           <button key={f.key} type="button" className={hv.pill} aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setShown(PAGE) }}>
-            {f.label} <span className={hv.pillCount}>{found.filter(r => f.stages.includes(r.stage)).length}</span>
+            {f.label} <span className={hv.pillCount}>{found.filter(f.has).length}</span>
           </button>
         ))}
       </div>
