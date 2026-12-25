@@ -172,37 +172,43 @@ returns text language sql stable security definer set search_path to 'public'
 as $function$ select coalesce(nullif(btrim(u.name), ''), u.email) from users u where u.id = auth.uid() $function$;
 
 -- Was somebody on the Revenue team on a day: in the department (until their last day, once they leave), or holding a position in
--- it then, for somebody who has moved to another department since.
+-- it then, for somebody who has moved to another department since. This and the two after it are asked of every order at every
+-- sync: plpgsql, which keeps its plan (a sql one is planned again at each call).
 create or replace function public.conts_ours_on(p_staff_id uuid, p_day date)
-returns boolean language sql stable security definer set search_path to 'public'
+returns boolean language plpgsql stable security definer set search_path to 'public'
 as $function$
-  select exists (select 1 from hr_staff_costs h join departments d on d.id = h.department_id
+begin
+  return exists (select 1 from hr_staff_costs h join departments d on d.id = h.department_id
                   where h.id = p_staff_id and (h.status = 'active' or h.resignation_date is not null) and p_day <= coalesce(h.resignation_date, p_day)
-                    and (d.payroll_source = 'commission' or exists (select 1 from comm_hierarchy p where p.staff_id = h.id and p_day between p.effective_from and coalesce(p.effective_to, p_day))))
-$function$;
+                    and (d.payroll_source = 'commission' or exists (select 1 from comm_hierarchy p where p.staff_id = h.id and p_day between p.effective_from and coalesce(p.effective_to, p_day))));
+end $function$;
 
 -- Why an order is not ours to keep; null when it is. One something is claimed on stays, whatever first day is set later.
 create or replace function public.conts_order_not_ours(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
-returns text language sql stable security definer set search_path to 'public'
+returns text language plpgsql stable security definer set search_path to 'public'
 as $function$
-  select case when f.sub_department_id is null then 'No sub-department takes this company’s orders'
-              when p_staff_id is null then 'Its salesperson is not on the Revenue team'
-              when not conts_ours_on(p_staff_id, o.so_date) then 'Its salesperson was not on the Revenue team that day'
-              when o.so_date < f.from_date and not exists (select 1 from conts_claim_lines l join conts_claims k on k.id = l.claim_id and k.cancelled_at is null where l.doc_no = o.doc_no)
-                then 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY') end
-$function$;
+begin
+  if f.sub_department_id is null then return 'No sub-department takes this company’s orders'; end if;
+  if p_staff_id is null then return 'Its salesperson is not on the Revenue team'; end if;
+  if not conts_ours_on(p_staff_id, o.so_date) then return 'Its salesperson was not on the Revenue team that day'; end if;
+  if o.so_date < f.from_date and not exists (select 1 from conts_claim_lines l join conts_claims k on k.id = l.claim_id and k.cancelled_at is null where l.doc_no = o.doc_no) then
+    return 'Dated before ' || to_char(f.from_date, 'FMDD Mon YYYY');
+  end if;
+  return null;
+end $function$;
 
 -- Why an order does not count; null when it does. The ERP's side of it is the Houzs feed's own rule: a cancelled order, a draft and
 -- a hold earn nothing. The bill and the claim ask the same.
 create or replace function public.conts_order_why_out(o public.conts_orders, f public.conts_order_feeds, p_staff_id uuid)
-returns text language sql stable security definer set search_path to 'public'
+returns text language plpgsql stable security definer set search_path to 'public'
 as $function$
-  select coalesce(conts_order_not_ours(o, f, p_staff_id),
+begin
+  return coalesce(conts_order_not_ours(o, f, p_staff_id),
     case when o.gone then 'No longer one of our people’s in the ERP'
          when upper(o.status) = 'CANCELLED' then 'Cancelled in the ERP'
          when o.on_hold or upper(o.status) = 'ON_HOLD' then 'On hold in the ERP'
-         when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end)
-$function$;
+         when upper(o.status) = 'DRAFT' then 'A draft in the ERP' end);
+end $function$;
 
 -- ── One order's bill ────────────────────────────────────────────────────────
 -- Makes the order a bill of its month (its SO date's), or takes it out. Every rule of when a bill may be written is the
@@ -215,7 +221,9 @@ as $function$
 declare
   o conts_orders%rowtype; f conts_order_feeds%rowtype; b sales_orders%rowtype;
   v_found boolean; v_old_sub uuid; v_old_batch uuid; v_staff uuid; v_name text; v_why text; v_ours boolean; v_state text := 'written'; v_note text;
-  v_month date; v_try date; v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; v_batch uuid; v_source text; v_id uuid; v_table text; v_row jsonb; v_answers jsonb := '{}'::jsonb;
+  v_month date; v_try date; v_today date := (now() at time zone 'Asia/Kuala_Lumpur')::date; v_batch uuid; v_source text; v_id uuid; v_table text; v_rows jsonb; v_answers jsonb := '{}'::jsonb;
+  -- What people said of a bill, whose it is first: a share is never its owner's.
+  v_said constant text[] := array['sales_order_reassignments', 'sales_order_shares', 'sales_order_comm_ratios', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_exclusions'];
 begin
   select * into o from conts_orders where doc_no = p_doc for update;
   if not found then return null; end if;
@@ -274,12 +282,12 @@ begin
     perform erp_sync_refresh_batch(b.batch_id);
     v_state := 'out'; v_note := v_why;
   else
-    -- Another company now: a bill never changes sub-department, so it leaves one and is written new in the other. What HR said of
-    -- it goes with it: whose it is, half or no commission, not counted.
+    -- Another company now: a bill never changes sub-department, so it leaves one and is written new in the other. What people said
+    -- of it goes with it: whose it is, who shares it, what part of its commission it pays, not counted.
     if v_found and v_old_sub <> f.sub_department_id then
-      foreach v_table in array array['sales_order_reassignments', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_exclusions'] loop
-        execute format('select to_jsonb(x) from public.%I x where x.order_id = $1', v_table) into v_row using b.id;
-        if v_row is not null then v_answers := v_answers || jsonb_build_object(v_table, v_row); end if;
+      foreach v_table in array v_said loop
+        execute format('select jsonb_agg(to_jsonb(x)) from public.%I x where x.order_id = $1', v_table) into v_rows using b.id;
+        if v_rows is not null then v_answers := v_answers || jsonb_build_object(v_table, v_rows); end if;
       end loop;
       delete from sales_orders where id = b.id;
       perform erp_sync_refresh_batch(v_old_batch);
@@ -343,9 +351,10 @@ begin
         union all
         select v_id, 1 + v.n::integer, 'RENOVATION', coalesce(nullif(v.x ->> 'no', ''), 'VARIATION'), 'Variation order', 1, (v.x ->> 'amount')::numeric, (v.x ->> 'amount')::numeric, f.brand_code, 'manual'
           from jsonb_array_elements(o.variations) with ordinality as v(x, n);
-        foreach v_table in array array['sales_order_reassignments', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_exclusions'] loop
+        foreach v_table in array v_said loop
           if v_answers ? v_table then
-            execute format('insert into public.%1$I select (jsonb_populate_record(null::public.%1$I, $1)).*', v_table) using v_answers -> v_table || jsonb_build_object('order_id', v_id);
+            execute format('insert into public.%1$I select (jsonb_populate_record(null::public.%1$I, r || jsonb_build_object(''order_id'', $2))).* from jsonb_array_elements($1) r
+              where not (r ? ''share_pct'' and (r ->> ''staff_id'')::uuid = (select o.staff_id from public.sales_orders o where o.id = $2))', v_table) using v_answers -> v_table, v_id;
           end if;
         end loop;
         perform erp_sync_refresh_batch(v_batch);
@@ -357,8 +366,9 @@ begin
   return v_state;
 end $function$;
 
--- "Count this bill again" (sales_order_exclusions_apply) gives a bill back as if the ERP had said nothing against it. For one of
--- these the ERP may have, meanwhile: asked again.
+-- "Count this bill again" (sales_order_exclusions_apply) gives a bill back as if the ERP had said nothing against it, and a move
+-- taken back (sales_order_reassignments_apply) gives it to whoever had it then. For one of these the ERP may have changed its
+-- mind meanwhile: asked again.
 create or replace function public.conts_bill_counted_again()
 returns trigger language plpgsql security definer set search_path to 'public'
 as $function$
@@ -369,6 +379,7 @@ begin
   return null;
 end $function$;
 create or replace trigger sales_order_exclusions_conts after delete on public.sales_order_exclusions for each row execute function public.conts_bill_counted_again();
+create or replace trigger sales_order_reassignments_conts after delete on public.sales_order_reassignments for each row execute function public.conts_bill_counted_again();
 
 -- A month read from this ERP is this ERP's: no file replaces it, and only a sub-department it feeds has one.
 create or replace function public.guard_conts_batch()
@@ -439,6 +450,8 @@ begin
     from jsonb_array_elements(p_people) p where nullif(btrim(p ->> 'id'), '') is not null
   on conflict (erp_id) do update set name = excluded.name, active = excluded.active, orders = excluded.orders, email = excluded.email, seen_at = now()
    where (s.name, s.active, s.orders, s.email) is distinct from (excluded.name, excluded.active, excluded.orders, excluded.email);
+  -- Somebody the ERP no longer lists has no order there now: nobody to match.
+  update conts_salespeople s set orders = 0 where s.orders <> 0 and s.erp_id not in (select btrim(p ->> 'id') from jsonb_array_elements(p_people) p where p ->> 'id' is not null);
   update conts_salespeople s set staff_id = m.staff_id, matched_by = 'email'
     from (select distinct on (c.erp_id) c.erp_id, h.id as staff_id
             from conts_salespeople c

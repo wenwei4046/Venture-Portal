@@ -1171,7 +1171,7 @@ Comm Cal's **Data source** drawer (`DataSourceDrawer`, `revenue/_components/comm
 
 No test button: the ERP's own page proves the key.
 
-### The Conts ERP on IR and DC (v4.328, 2026-12-26 — Revenue › Comm Cal)
+### The Conts ERP on IR and DC (v4.329, 2026-12-26 — Revenue › Comm Cal)
 
 The front page of a sub-department The Conts ERP feeds: Fair's page with its own strip, cards, months and a Claims tab (`ContsMonths`, `ContsClaims`, `ContsSourceDrawer`, `_components/commcal/`).
 
@@ -1180,7 +1180,7 @@ The front page of a sub-department The Conts ERP feeds: Fair's page with its own
 - **Months** — Month · Orders · Total sales · Collected · 10% of sales · Run · Commission, a *Total* row; a red *1 held* under the month opens Data source. No *Import sales orders*.
 - **Claims** (`?tab=claims`, with how many orders are due)
   - Cards: *To claim now* · *Waiting for payment* · *Claimed* · *10% of total sales*, each picking its filter.
-  - The toolbar: a search box and the page's one accent button, *Claim 12 orders · RM 45,000.00* — the ticked ones, else everything listed that is due.
+  - The toolbar: a search box and the page's one accent button, *Claim 12 orders · RM 45,000.00* — the ticked ones (*Clear 3 ticked* beside it), else everything listed that is due.
   - Pills *To claim · Waiting for payment · Claimed · All*; a row ticks, or opens its bill. **First payment** and **Last payment** each hold an amount over a soft chip: *Claim now* (amber; the day it was paid its tooltip) · *Claimed · 31 Oct* (green; the invoice its tooltip) · *Not paid yet* / *Not paid in full*. An order that no longer counts: the amount in red, *To give back*, and why.
   - *Record a claim* (a 440px window): the parts and the total, Claimed on, Invoice no., Note. **Claims** under the orders lists them; a row opens its orders in a drawer, *Take back* in its foot.
 - **Data source** — the terms as facts (*Change* for Revenue · Manage), *Who are they?* (a card each: a soft dropdown, *Match*, *Not ours*), *Our team* (*Change* opens the same card in the row's place), *Not ours*, *Held*, *To pay by hand*.

@@ -17,14 +17,19 @@ const check = (actual, expected, what) => { assert.deepEqual(actual, expected, w
 const refused = async (run, code, what) => { await assert.rejects(run, e => (code instanceof RegExp ? code.test(e.message) : e.code === code) || assert.fail(`${what}: ${e.code} ${e.message}`), what); checks++ }
 const migration = async name => (await readFile(new URL(`../../supabase/migrations/${name}.sql`, import.meta.url), 'utf8')).replace(/\r/g, '')
 
-// Production's functions, as the repo holds them.
+// Production's functions, as the repo holds them (the text, or the text without its comment lines: one was applied so).
 const live = {
   '20260911020000_commission_order_sub_departments': { commission_order_period_locked: '1cc2abf204556e6e500458bc2ed65e1c', lock_commission_order_periods: '110b114fb8379b47c2a0beeaa5bf29cc',
     guard_commission_batch_scope: '322735621698a7136c2d305761c280c0', guard_commission_order_scope: 'f249b59d7f9b4834adfd38076cd3666f', guard_commission_order_child: 'dde376b3715ff2f75859127e5f8ac7d2' },
   '20260905010000_erp_live_sync': { erp_sync_refresh_batch: '4cfbe35751c9235139941174b4782470' },
-  '20260927020000_bills_not_counted_by_hand': { sales_order_excluded_by_hand: '7216ddf2b362a0254079edc04d69f217', sales_orders_apply_manual_exclusion: 'd710c06b20487cbebe24cdd9d4711d1e', sales_order_exclusions_apply: '184f8f92c12bc9f51e0d6781865f6989' },
+  '20260927020000_bills_not_counted_by_hand': { sales_order_excluded_by_hand: '7216ddf2b362a0254079edc04d69f217', sales_orders_apply_manual_exclusion: 'd710c06b20487cbebe24cdd9d4711d1e', sales_order_exclusions_apply: '184f8f92c12bc9f51e0d6781865f6989', sales_order_exclusions_guard: '668b2cdb68a609f97e0854e345b09a23' },
   '20260919030000_ignored_agents': { erp_sync_agent_ignored: '7ca880e4f7894848713d3553c9c7179b', sales_orders_apply_ignored_agent: '88456e3f3ba78a7a4bcf0692e81179c4' },
-  '20261012170000_move_a_bill_to_another_salesperson': { sales_orders_keep_reassignment: '48ef4003af12569d354a4c870f704898', sales_order_reassignments_apply: '72df69f45f06a0fe8a29c10991c3782a' },
+  '20261012170000_move_a_bill_to_another_salesperson': { sales_orders_keep_reassignment: '48ef4003af12569d354a4c870f704898', sales_order_reassignments_apply: '72df69f45f06a0fe8a29c10991c3782a', sales_order_reassignments_guard: 'fbe31d63435ebfb9a9cfee79c7b714df' },
+  '20260924010000_sales_order_shares': { sales_order_shares_guard: '682faa11fa480ba73f56122390a9ff1f' },
+  // Production's copy of this one ends its lines with a carriage return: the same text without them.
+  '20261110160000_half_comm': { sales_order_half_comm_guard: '1aea05047a3f2ce6ae2a07e047536699' },
+  '20261114200000_bill_no_commission': { sales_order_no_comm_guard: '69699d0b45f93713872d2eecf9aa3675' },
+  '20261127140500_fair_margin_ladder_comm_ratio': { sales_order_comm_ratios_guard: '9329bc96b7b9eae674668e357fac8f24' },
 }
 const production = {}
 for (const [file, names] of Object.entries(live)) {
@@ -32,7 +37,8 @@ for (const [file, names] of Object.entries(live)) {
   for (const [name, md5] of Object.entries(names)) {
     const at = [...text.matchAll(new RegExp(`create\\s+or\\s+replace\\s+function\\s+(?:public\\.)?${name}\\s*\\(`, 'gi'))].at(-1).index
     const quote = /\bas\s+(\$[a-z_]*\$)/i.exec(text.slice(at)), from = at + quote.index + quote[0].length, to = text.indexOf(quote[1], from)
-    check(createHash('md5').update(text.slice(from, to)).digest('hex'), md5, `${name} is production's`)
+    const bare = text.slice(from, to).replace(/^[ \t]*--[^\n]*\n/gm, '')
+    check([text.slice(from, to), bare].some(t => createHash('md5').update(t).digest('hex') === md5), true, `${name} is production's`)
     production[name] = text.slice(at, text.indexOf(';', to) + 1)
   }
 }
@@ -78,6 +84,9 @@ await db.exec(`
   CREATE TABLE comm_agent_aliases (agent_key text, erp_salesperson_id text, staff_id uuid);
   CREATE TABLE sales_order_half_comm (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, note text);
   CREATE TABLE sales_order_no_comm (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, note text);
+  CREATE TABLE sales_order_comm_ratios (order_id uuid PRIMARY KEY REFERENCES sales_orders ON DELETE CASCADE, ratio numeric(5,4) NOT NULL, note text);
+  CREATE TABLE sales_order_shares (order_id uuid REFERENCES sales_orders ON DELETE CASCADE, staff_id uuid, share_pct numeric(5,4) NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (order_id, staff_id));
+  CREATE TABLE comm_salesperson_closes (reopened_at timestamptz, order_ids uuid[]);
   CREATE FUNCTION erp_sync_sub_department() RETURNS uuid LANGUAGE sql AS $$ SELECT '${FAIR}'::uuid $$;
   -- What each login may: the actions of its title.
   CREATE FUNCTION has_any_action(p text[]) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -101,6 +110,12 @@ await db.exec(`
   CREATE TRIGGER sales_orders_reassigned BEFORE UPDATE OF staff_id ON sales_orders FOR EACH ROW EXECUTE FUNCTION sales_orders_keep_reassignment();
   CREATE TRIGGER sales_order_reassignments_apply AFTER INSERT OR DELETE OR UPDATE ON sales_order_reassignments FOR EACH ROW EXECUTE FUNCTION sales_order_reassignments_apply();
   CREATE TRIGGER sales_order_exclusions_apply AFTER INSERT OR DELETE ON sales_order_exclusions FOR EACH ROW EXECUTE FUNCTION sales_order_exclusions_apply();
+  CREATE TRIGGER sales_order_exclusions_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_exclusions FOR EACH ROW EXECUTE FUNCTION sales_order_exclusions_guard();
+  CREATE TRIGGER sales_order_reassignments_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_reassignments FOR EACH ROW EXECUTE FUNCTION sales_order_reassignments_guard();
+  CREATE TRIGGER sales_order_shares_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_shares FOR EACH ROW EXECUTE FUNCTION sales_order_shares_guard();
+  CREATE TRIGGER sales_order_half_comm_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_half_comm FOR EACH ROW EXECUTE FUNCTION sales_order_half_comm_guard();
+  CREATE TRIGGER sales_order_no_comm_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_no_comm FOR EACH ROW EXECUTE FUNCTION sales_order_no_comm_guard();
+  CREATE TRIGGER sales_order_comm_ratios_guard BEFORE INSERT OR DELETE OR UPDATE ON sales_order_comm_ratios FOR EACH ROW EXECUTE FUNCTION sales_order_comm_ratios_guard();
   INSERT INTO users VALUES ('${EDITOR}', 'HR', 'hr@x.my'), ('${MANAGER}', 'Principal', 'p@x.my'), ('${VIEWER}', 'Looks', 'v@x.my'), ('${CYRUS_LOGIN}', 'CYRUS', 'Shared@x.my');
   INSERT INTO departments VALUES ('${REV}', 'Revenue Department', 'commission'), ('${FIN}', 'Finance', 'imported');
   INSERT INTO companies VALUES ('${id(90)}', 'The Cont Sdn Bhd'), ('${id(91)}', 'Dream Crafter Sdn Bhd');
@@ -228,6 +243,9 @@ await sync()
 check([(await sync(ERP.slice(0, 1))).short, await root('SELECT count(*)::int AS n FROM conts_orders WHERE gone'), (await one('SELECT conts_orders_overview($1)', [IR])).sync.error],
   ['The Conts ERP answered only 1 of 7 orders. Nothing was taken out.', [{ n: 0 }], 'The Conts ERP answered only 1 of 7 orders. Nothing was taken out.'], 'a short answer takes nothing out, and is said')
 check([(await sync(ERP.slice(0, 1))).gone, (await sync()).changed], [6, 6], 'the same answer again is believed; and back when they are')
+const listed = async () => (await one('SELECT conts_orders_overview($1)', [IR])).people.map(p => p.name)
+await sync(ERP, PEOPLE.filter(p => p.id !== 'e-out')); check([(await listed()).includes('Outsider'), (await listed()).includes('Ada')], [false, true], 'somebody the ERP no longer lists is nobody to match')
+await sync(); check((await listed()).includes('Outsider'), true, 'and listed again, they are')
 await as(null, 'anon'); await one('SELECT conts_orders_start($1)', [KEY]); await as(EDITOR)
 await as(null, 'anon')
 check(await one('SELECT conts_orders_start($1)', [KEY]), null, 'a run cut short is waited for…')
@@ -295,16 +313,31 @@ edit('SO-4', { status: 'CONFIRMED' }); await sync()
 await root('INSERT INTO sales_order_exclusions VALUES ($1, null)', [await billId('SO-4')])
 await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-4')])
 check((await bill('SO-4')).cancelled, false, 'counted again')
-await root('INSERT INTO sales_order_reassignments VALUES ($1, $2)', [await billId('SO-5'), ZOE])
+const move = async (docNo, to, was) => root('INSERT INTO sales_order_reassignments (order_id, staff_id, from_staff_id) VALUES ($1, $2, $3)', [await billId(docNo), to, was])
+const unmove = async docNo => root('DELETE FROM sales_order_reassignments WHERE order_id = $1', [await billId(docNo)])
+const share = async (docNo, staff, pct) => root('INSERT INTO sales_order_shares (order_id, staff_id, share_pct) VALUES ($1, $2, $3)', [await billId(docNo), staff, pct])
+await move('SO-5', ZOE, ADA)
 edit('SO-5', { customer: 'NEW NAME' }); await sync()
 check((await bill('SO-5')).staff_id, ZOE, 'moved to somebody else by hand: a sync keeps it theirs')
-await root('INSERT INTO sales_order_exclusions VALUES ($1, $2)', [await billId('SO-5'), 'a duplicate'])
-await root('INSERT INTO sales_order_half_comm VALUES ($1, $2)', [await billId('SO-5'), 'half'])
+await share('SO-5', ADA, 0.2); await share('SO-5', CYRUS, 0.1)
+for (const [table, value] of [['sales_order_exclusions (order_id, note)', 'a duplicate'], ['sales_order_half_comm (order_id, note)', 'half'], ['sales_order_no_comm (order_id, note)', 'none'], ['sales_order_comm_ratios (order_id, ratio)', 0.4]])
+  await root(`INSERT INTO ${table} VALUES ($1, $2)`, [await billId('SO-5'), value])
 edit('SO-5', { side: 'dream_crafter' }); await sync()
-check([await bill('SO-5').then(b => [b.sub, b.staff_id, b.cancelled]), await root('SELECT note FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-5')]), await root('SELECT note FROM sales_order_half_comm WHERE order_id = $1', [await billId('SO-5')])],
-  [['DC', ZOE, true], [{ note: 'a duplicate' }], [{ note: 'half' }]], 'the other company’s now: what HR said of it goes with it')
-await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-5')]); await root('DELETE FROM sales_order_half_comm WHERE order_id = $1', [await billId('SO-5')])
-edit('SO-5', { side: 'conts' }); await sync()
+const said5 = async () => (await root(`SELECT (SELECT note FROM sales_order_exclusions WHERE order_id = o.id) AS out, (SELECT note FROM sales_order_half_comm WHERE order_id = o.id) AS half, (SELECT note FROM sales_order_no_comm WHERE order_id = o.id) AS none,
+  (SELECT ratio::float FROM sales_order_comm_ratios WHERE order_id = o.id) AS ratio, (SELECT from_staff_id FROM sales_order_reassignments WHERE order_id = o.id) AS moved_from,
+  (SELECT jsonb_object_agg(staff_id, share_pct::float) FROM sales_order_shares WHERE order_id = o.id) AS shares FROM sales_orders o WHERE o.id = $1`, [await billId('SO-5')]))[0]
+check([await bill('SO-5').then(b => [b.sub, b.staff_id, b.cancelled]), await said5()],
+  [['DC', ZOE, true], { out: 'a duplicate', half: 'half', none: 'none', ratio: 0.4, moved_from: ADA, shares: { [ADA]: 0.2, [CYRUS]: 0.1 } }], 'the other company’s now: what people said of it goes with it, whose it is and who shares it too')
+await root('DELETE FROM sales_order_exclusions WHERE order_id = $1', [await billId('SO-5')])
+await root('DELETE FROM sales_order_shares WHERE order_id = $1 AND staff_id = $2', [await billId('SO-5'), ADA]); await unmove('SO-5')
+check((await bill('SO-5')).staff_id, ADA, 'the move taken back: the ERP’s salesperson')
+await share('SO-5', ZOE, 0.3); edit('SO-5', { side: 'conts', salespersonId: 'e-zoe' }); await sync()
+check([(await bill('SO-5')).staff_id, (await bill('SO-5')).sub, (await said5()).shares, await state('SO-5')], [ZOE, 'IR', { [CYRUS]: 0.1 }, ['written', null]], 'back, and to somebody who held a part of it: all of it is theirs')
+await move('SO-5', BEN, ZOE); edit('SO-5', { salespersonId: 'e-ada' }); await sync()
+check((await bill('SO-5')).staff_id, BEN, 'the ERP names somebody else meanwhile: still where HR put it')
+await unmove('SO-5')
+check((await bill('SO-5')).staff_id, ADA, '…and the move taken back gives it to who the ERP names now, not to who had it then')
+for (const t of ['sales_order_shares', 'sales_order_half_comm', 'sales_order_no_comm', 'sales_order_comm_ratios']) await root(`DELETE FROM ${t} WHERE order_id = $1`, [await billId('SO-5')])
 
 // ── 10%, in two parts ────────────────────────────────────────────────────────
 ERP = ERP.map(o => (['SO-6', 'SO-7', 'SO-10'].includes(o.docNo) ? { ...o, total: '100000.00', balance: '100000.00' } : o)); await sync()
