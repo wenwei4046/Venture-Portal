@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { boardFromRow, daysBetween } from './board'
 import { calendarFromRow, calendarWork, type CalCamp, type CalJob, type CalStep, type CalWork } from './cal-days'
 import {
-  agenda, campsOf, coRows, dayGroups, daysIn, homePlace, lateWords, linesThatFit, namedOn, offToday, onDay, seen, showing, spanWords, turned, wallOf, type CalRow,
+  agenda, campsOf, coRows, dayGroups, daysIn, daySpan, homePlace, lateWords, linesThatFit, namedOn, offToday, onDay, seen, showing, spanWords, turned, wallOf, type CalRow,
 } from './cal-views'
 import { campaignsFromRow } from './campaigns'
 import { sampleStaff, SAMPLE_NOW } from '@/test/mkt-sample'
@@ -58,14 +58,14 @@ describe('what falls on a day', () => {
   it('a task stands on a day once, by what presses; a date beside its stage is named with it', () => {
     const move = { from: TODAY, before: null }
     const w = only([job('a', [step({ move }), step({ idx: 1, name: 'Print', at: 'next', sign: 'empty' })])], [{ key: 'a', day: '2026-12-28', name: 'Shoot day', sign: 'date', at: 'turn', who: 'ann', people: ['ann'] }])
-    expect(plan(w).get('2026-12-28')).toEqual([{ key: 'a', says: 'Design, Shoot day', sign: 'ring', at: 'turn', late: 0, who: 'ann', card: { id: 'a:0', job: 'a', idx: 0, due: '2026-12-28', move } }])
+    expect(plan(w).get('2026-12-28')).toEqual([{ key: 'a', says: 'Design, Shoot day', sign: 'ring', at: 'turn', late: 0, who: 'ann', card: { id: 'a:0', job: 'a', idx: 0, due: '2026-12-28', on: '2026-12-28', move } }])
   })
   it('what has passed stands on today: red for whose turn it is, pale for whoever waits for it; a paused task stays on its day', () => {
     const w = only([
-      job('a', [step({ due: '2026-12-21' }), step({ idx: 1, name: 'Check', who: 'ben', due: '2026-12-22', at: 'next', sign: 'empty' })], { late: 3 }),
+      job('a', [step({ due: '2026-12-21', move: { from: TODAY, before: null } }), step({ idx: 1, name: 'Check', who: 'ben', due: '2026-12-22', at: 'next', sign: 'empty' })], { late: 3 }),
       job('b', [step({ due: '2026-12-21', at: 'next', sign: 'empty' })], { runs: false }),
     ])
-    expect(plan(w).get(TODAY)?.map(e => [e.key, e.at, e.late])).toEqual([['a', 'late', 3]])
+    expect(plan(w).get(TODAY)?.map(e => [e.key, e.at, e.late, e.card?.due, e.card?.on])).toEqual([['a', 'late', 3, '2026-12-21', TODAY]])
     expect(plan(w, 'ben').get(TODAY)?.map(e => [e.says, e.sign, e.at, e.late])).toEqual([['Check', 'glass', 'soon', 0]])
     expect([...plan(w).keys()]).toEqual([TODAY, '2026-12-21'])
   })
@@ -89,6 +89,7 @@ describe('where in time', () => {
       { from: '2026-12-21', to: '2027-01-31' }, { from: '2026-11-30', to: '2027-01-03' }, { from: '2026-12-21', to: '2027-01-17' }, { from: '2026-12-21', to: '2027-01-10' },
     ])
     expect([spanWords(home), spanWords({ ...home, view: 'full' })]).toEqual(['21 Dec – 31 Jan', 'December 2026'])
+    expect([daySpan('2026-12-21', '2026-12-27'), daySpan('2026-12-28', '2027-01-03'), daySpan('2026-12-24', '2026-12-24')]).toEqual(['21–27 Dec', '28 Dec – 3 Jan', '24 Dec'])
   })
   it('‹ › goes by a month, or four weeks — by as many as are shown, so no week is passed over', () => {
     expect(turned({ ...home, view: 'full' }, 1).month).toBe('2027-01-01')

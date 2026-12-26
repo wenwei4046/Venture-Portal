@@ -58,12 +58,12 @@ export interface CalMark {
   who: string | null
   people: string[]
 }
-/** What a day is called: a public holiday, or a company's own key date (`sub`: whose, by its code). */
+/** What a day is called: a public holiday, or a company's own key date (`co`: whose). */
 export interface CalNamed {
   day: string
   name: string
   short: string
-  sub: string | null
+  co: { code: string; name: string } | null
 }
 export interface CalCamp {
   key: string
@@ -184,12 +184,12 @@ export function calendarWork({ board, read, camps, viewer, may, now, from, to }:
       ].filter(m => at.has(m.key) && (inSpan(m.day) || m.at === 'late')),
       camps: camps.map(c => ({ key: c.id, co: c.co, name: c.name, from: c.from, until: c.until })),
       named: [
-        ...read.holidays.filter(h => inSpan(h.day)).map(h => ({ day: h.day, name: h.name, short: shortName(h.name), sub: null })),
+        ...read.holidays.filter(h => inSpan(h.day)).map(h => ({ day: h.day, name: h.name, short: shortName(h.name), co: null })),
         ...read.keyDates.flatMap(k => {
-          const sub = ix.sub(k.sub)?.code
-          return sub ? keyDateDays(k, from, to).map(day => ({ day, name: k.name, short: k.short ?? shortName(k.name), sub })) : []
+          const sub = ix.sub(k.sub)
+          return sub ? keyDateDays(k, from, to).map(day => ({ day, name: k.name, short: k.short ?? shortName(k.name), co: { code: sub.code, name: sub.name } })) : []
         }),
-      ].sort((a, b) => a.day.localeCompare(b.day) || Number(!!a.sub) - Number(!!b.sub) || a.name.localeCompare(b.name)),
+      ].sort((a, b) => a.day.localeCompare(b.day) || Number(!!a.co) - Number(!!b.co) || a.name.localeCompare(b.name)),
     },
   }
 }

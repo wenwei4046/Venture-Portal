@@ -9,7 +9,10 @@
 --     keyDates   the companies' key dates that may fall in it; one that comes back every year, from its own day on
 --     holidays   HR's public holidays for Selangor in these days (the board's own go back one month only)
 --
--- A reader alone: no table, no grant and no live function changes. The app that runs meanwhile never calls it.
+-- Beside it a company's colour, which the full month and the weeks are drawn in: the design's (notes 11, 14 and 19), where a
+-- company still wears the one its dot was seeded with. The Library's migration says the same, for whichever comes first.
+--
+-- No table, no grant and no live function changes. The app that runs meanwhile never calls the reader.
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-calendar-v2.mjs.
 
 BEGIN;
@@ -65,6 +68,13 @@ COMMENT ON FUNCTION public.mkt_calendar(date, date) IS 'What Marketing''s calend
 
 REVOKE ALL ON FUNCTION public.mkt_calendar(date, date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_calendar(date, date) TO authenticated;
+
+UPDATE public.mkt_subsidiaries s SET dot = v.now, updated_at = now()
+  FROM (VALUES ('2990', 'oklch(0.64 0.15 295)', 'rgb(238 108 53)'), ('CAR', 'oklch(0.70 0.12 235)', 'rgb(206 38 84)'),
+               ('DC', 'oklch(0.56 0.15 270)', 'rgb(178 142 28)'), ('HC', 'oklch(0.52 0.06 55)', 'rgb(44 104 196)'),
+               ('HK', 'oklch(0.70 0.13 345)', 'rgb(44 142 88)'), ('CONTS', 'oklch(0.62 0.12 320)', 'rgb(132 84 196)'),
+               ('OHN', 'oklch(0.66 0.10 195)', 'rgb(20 142 152)'), ('CMI', 'oklch(0.60 0.03 250)', 'rgb(134 90 58)')) AS v(code, was, now)
+ WHERE s.code = v.code AND s.dot = v.was;
 
 NOTIFY pgrst, 'reload schema';
 

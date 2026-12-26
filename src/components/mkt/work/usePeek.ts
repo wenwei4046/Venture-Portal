@@ -91,6 +91,8 @@ export function usePeek(busy: () => boolean): Peek {
   }, [])
   const show = useCallback((row: HTMLElement | null) => {
     if (!row?.dataset.row || (page.current?.offsetWidth ?? 0) <= NARROW) return
+    // The row left a moment ago takes nothing with it.
+    window.clearTimeout(st.current.timer)
     Object.assign(st.current, { key: row.dataset.row, row, at: null })
     setOn(row.dataset.row)
   }, [])
@@ -108,7 +110,8 @@ export function usePeek(busy: () => boolean): Peek {
     const key = row.dataset.row ?? null
     const at: [number, number] = [e.clientX, e.clientY]
     if (s.key === key) {
-      s.at = at
+      // The same task may stand in two places: it is told beside the one pointed at.
+      Object.assign(s, { row, at })
       if (drawn.current === key) place()
       return
     }

@@ -30,7 +30,8 @@ export interface CalEntry {
   /** The card one may take to another day: its stage, the day it is due and how early it may land. */
   card: CalCard | null
 }
-export interface CalCard { id: string; job: string; idx: number; due: string; move: Movable }
+/** `on`: the day it stands on, today for what is late. */
+export interface CalCard { id: string; job: string; idx: number; due: string; on: string; move: Movable }
 export type CalPlan = ReadonlyMap<string, readonly CalEntry[]>
 
 const URGENT: Record<CalAt, number> = { late: 0, turn: 1, soon: 2, was: 3 }
@@ -53,7 +54,8 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
     if (!shows(j.key)) continue
     for (const s of j.steps) {
       const own = who === null || s.who === who
-      const line = { key: j.key, says: s.name, who: s.who, late: 0, card: s.move && s.due ? { id: cardKey(j.key, s.idx), job: j.key, idx: s.idx, due: s.due, move: s.move } : null }
+      const day = j.runs && s.due && s.due < today ? today : s.due
+      const line = { key: j.key, says: s.name, who: s.who, late: 0, card: s.move && s.due && day ? { id: cardKey(j.key, s.idx), job: j.key, idx: s.idx, due: s.due, on: day, move: s.move } : null }
       if (s.at === 'done') {
         if (own) put(s.done, { ...line, sign: 'tick', at: 'was', card: null })
         continue
@@ -62,7 +64,7 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
       const mine = now && (s.yes.length ? who === null || s.yes.includes(who) : own)
       if (!mine && !own && !(who !== null && s.asks.includes(who))) continue
       const late = mine ? j.late : 0
-      put(j.runs && s.due && s.due < today ? today : s.due, {
+      put(day, {
         ...line, late, at: late ? 'late' : mine ? 'turn' : 'soon', sign: mine ? (s.yes.length ? 'stamp' : s.sign) : who === null ? 'empty' : 'glass',
       })
     }
@@ -85,7 +87,7 @@ export const campsOf = (work: CalWork, co: string) => work.camps.filter(c => !co
 /** A day's names: the public holidays, and the key dates of the company in view — of every one's, when all are. */
 export const namedOn = (work: CalWork, co: string): ReadonlyMap<string, readonly CalNamed[]> => {
   const out = new Map<string, CalNamed[]>()
-  for (const n of work.named) if (!n.sub || !co || n.sub === co) out.set(n.day, [...(out.get(n.day) ?? []), n])
+  for (const n of work.named) if (!n.co || !co || n.co.code === co) out.set(n.day, [...(out.get(n.day) ?? []), n])
   return out
 }
 
@@ -144,6 +146,8 @@ export function spanWords(p: CalPlace, weeks = STEP): string {
   const d = daysIn(p, weeks)
   return `${shortDay(d.from)} – ${shortDay(d.to)}`
 }
+/** "21–27 Dec", "28 Dec – 3 Jan", "24 Dec": some days in as few words as they take. */
+export const daySpan = (a: string, z: string) => (a === z ? shortDay(a) : a.slice(0, 7) === z.slice(0, 7) ? `${+a.slice(8)}–${shortDay(z)}` : `${shortDay(a)} – ${shortDay(z)}`)
 /** "January", its year too where it is not this one's. */
 export const monthWords = (d: string, today: string) => `${MONTH_NAMES[+d.slice(5, 7) - 1]}${d.slice(0, 4) === today.slice(0, 4) ? '' : ` ${d.slice(0, 4)}`}`
 export const daysFrom = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i))
@@ -306,10 +310,8 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
   for (const j of work.jobs) {
     const last = j.steps.filter(s => s.due).at(-1)
     if (!last?.due || j.steps.every(s => s.at === 'done') || (who !== null && !j.hands.includes(who))) continue
-    add({
-      key: j.key, day: j.runs && last.due < today ? today : last.due, late: j.late > 0, sign: null,
-      card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, move: last.move } : null,
-    })
+    const day = j.runs && last.due < today ? today : last.due
+    add({ key: j.key, day, late: j.late > 0, sign: null, card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, on: day, move: last.move } : null })
   }
   for (const m of work.marks) if (m.sign === 'repeat' && (who === null || m.people.includes(who))) add({ key: m.key, day: m.day, late: false, sign: 'repeat', card: null })
   const name = (i: CoItem) => rows.get(i.key)?.name ?? ''

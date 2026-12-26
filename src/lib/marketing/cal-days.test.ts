@@ -98,7 +98,7 @@ describe('the dates that are no stage', () => {
     expect(w.marks).toEqual([{ key: 'm1', day: '2026-12-31', name: 'Next meeting', sign: 'note', at: 'turn', who: null, people: ['ann'] }])
     expect(rows.map(r => [r.key, r.kind, r.name, r.co])).toEqual([['m1', 'min', 'Weekly', null]])
     expect(w.named).toEqual([
-      { day: '2026-12-25', name: 'Christmas', short: 'Christmas', sub: null }, { day: '2027-01-05', name: 'Birthday', short: 'Bday', sub: 'CAR' }, { day: '2027-02-06', name: 'Chinese New Year', short: 'CNY', sub: null },
+      { day: '2026-12-25', name: 'Christmas', short: 'Christmas', co: null }, { day: '2027-01-05', name: 'Birthday', short: 'Bday', co: { code: 'CAR', name: 'Carres' } }, { day: '2027-02-06', name: 'Chinese New Year', short: 'CNY', co: null },
     ])
     expect(calendarFromRow(null)).toEqual(NO_CALENDAR)
   })

@@ -30,3 +30,6 @@ export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
+
+/** `full` or `co` while the Calendar is seen as a full month or by company, not day by day. */
+export const MKT_CAL_COOKIE = 'vp-mkt-cal'

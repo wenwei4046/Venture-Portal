@@ -8,8 +8,11 @@ const m = await marketingDb({ until: '20261227050000' })
 const { q, peek1, as, asSystem, check, refuses, one } = m
 const MIG = '20261227055000_marketing_calendar_v2.sql'
 await asSystem()
+await q(`INSERT INTO public.mkt_subsidiaries (code, name, dot) VALUES ('2990', '2990 Home', 'oklch(0.64 0.15 295)'), ('HK', 'Hookka', 'oklch(0.5 0.1 10)')`)
 await m.run(MIG)
 await m.run(MIG)
+check((await q(`SELECT code, dot FROM public.mkt_subsidiaries ORDER BY code`)).map(r => [r.code, r.dot]), [['2990', 'rgb(238 108 53)'], ['CAR', 'rgb(206 38 84)'], ['HK', 'oklch(0.5 0.1 10)']],
+  'a company in the design’s colour, where it wore the one it was seeded with')
 
 const read = (from = '2026-12-01', to = '2027-01-31', user = U.siti, actions = VIEW) => as(user, actions).then(() => one(`SELECT public.mkt_calendar($1::date, $2::date)`, [from, to]))
 const no = async (user, actions, params, pattern, what, role = 'authenticated') => { await as(user, actions, role); await refuses(`SELECT public.mkt_calendar($1::date, $2::date)`, params, pattern, what) }
