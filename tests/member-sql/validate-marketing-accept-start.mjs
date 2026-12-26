@@ -289,6 +289,14 @@ const page = await one(`SELECT public.mkt_project($1)`, [back.track])
 check([typeof page.stages[0].startedAt, page.subtasks[0].code, page.subtasks[0].ask, page.subtasks[0].work.vals], ['string', part.code, { type: 'Text', label: 'Copy' }, {}], 'the page: what it asks for and what stands in it')
 await as(U.siti, STAFF)
 check((await one(`SELECT public.mkt_shell()`)).counts.myspace, 2, 'to accept, on Siti’s plate: the deliverable’s stage and the sub-task')
+await as(U.josiah, MANAGER)
+const weekly = await one(`SELECT public.mkt_task_create($1, 'recurring', 'Weekly post', 'social', 'A brief', $2::jsonb, $3::jsonb)`,
+  [CAR, JSON.stringify([{ name: 'Edit', who: S.mei, sla: 1 }]), JSON.stringify({ freq: 'daily', start: today, endMode: 'count', count: 3 })])
+const runsOf = async () => (await one(`SELECT public.mkt_project($1)`, [weekly.id])).series.runs
+const first = (await runsOf())[0]
+check([first.run, first.stage, first.now.status, first.now.startedAt, typeof first.now.enteredAt, typeof first.now.dueOn], [1, 'todo', 'todo', null, 'string', 'string'], 'a pattern’s runs, each where it stands: its stage now')
+await start(U.mei, first.id)
+check(typeof (await runsOf())[0].now.startedAt, 'string', 'begun')
 
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 for (const fn of ['mkt_stage_start(uuid)', 'mkt_stage_save(uuid,jsonb)', 'mkt_subtask_add(uuid,text,uuid,date,text)', 'mkt_subtask_take(uuid,boolean)', 'mkt_subtask_save(uuid,jsonb)',

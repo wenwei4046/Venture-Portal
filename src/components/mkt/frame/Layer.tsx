@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { useEscape } from '@/components/hrv/overlay'
 import s from './frame.module.css'
@@ -15,9 +15,13 @@ export interface Ground {
 const GroundContext = createContext<Ground>({ className: '', style: {} })
 export const GroundProvider = GroundContext.Provider
 
+const never = () => () => {}
+/** Drawn by the browser alone: a page may arrive with a window open (its address asks for it), and what stands at the end of
+ * the document has no place in what the server sent, nor while the browser takes that over. */
 export function Layer({ children }: { children: ReactNode }) {
   const ground = useContext(GroundContext)
-  if (typeof document === 'undefined') return null
+  const here = useSyncExternalStore(never, () => true, () => false)
+  if (!here) return null
   return createPortal(<div className={`${ground.className} contents`} style={ground.style}>{children}</div>, document.body)
 }
 
@@ -30,17 +34,17 @@ export function rove(e: KeyboardEvent<HTMLElement>) {
   all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-/** Focus goes in as it opens and back to what opened it as it closes, unless something else took it meanwhile. */
-export function useFocusIn<T extends HTMLElement>() {
-  const box = useRef<T>(null)
+/** Focus goes into the box as it opens and back to what opened it as it closes, unless something else took it meanwhile.
+ * It stands in the layer, after the box: there once the box is. */
+function Focus({ box }: { box: RefObject<HTMLElement | null> }) {
   const [was] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
     return () => {
       if (document.activeElement === document.body || !document.activeElement) was?.focus?.({ preventScroll: true })
     }
-  }, [was])
-  return box
+  }, [box, was])
+  return null
 }
 
 /** A small panel of the frame: the account over the person's name, the bell's list. A press beside it, or Esc, closes it. */
@@ -51,7 +55,7 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
   onClose: () => void
   children: ReactNode
 }) {
-  const box = useFocusIn<HTMLDivElement>()
+  const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
   return (
     <Layer>
@@ -59,13 +63,14 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
       <div ref={box} className={`${s.mv} ${s.pop} ${className}`} data-mv="" role={role} aria-label={label} tabIndex={-1} onKeyDown={rove}>
         {children}
       </div>
+      <Focus box={box} />
     </Layer>
   )
 }
 
 /** A window over everything: the page dimmed behind it, the keys kept inside it. */
 export function MvWindow({ label, onClose, wide, children }: { label: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
-  const box = useFocusIn<HTMLDivElement>()
+  const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
   const keep = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return
@@ -84,6 +89,7 @@ export function MvWindow({ label, onClose, wide, children }: { label: string; on
           {children}
         </div>
       </div>
+      <Focus box={box} />
     </Layer>
   )
 }

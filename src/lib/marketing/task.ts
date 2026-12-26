@@ -7,11 +7,12 @@ import { officeTime } from '@/lib/office-time'
 import {
   waitsNow, holidaysFromRow, longDay, personFromRow, projectFromRow, rowsOf, shortDay, sourceFromRow, stageFromRow, subFromRow,
   postedFromRow, subtaskFromRow, type MktHoliday, type MktPerson, type MktPosted, type MktProject, type MktProjectStatus, type MktSource,
-  type MktStage, type MktStageStatus, type MktSub, type MktSubtask,
+  type MktStage, type MktSub, type MktSubtask,
 } from './board'
 import { adsEventText } from './ads'
 import { monthLabel } from './billing'
 import { ruleFromRow, ruleText, periodText, type RecurRule } from './recur'
+import { runStand, type Stand } from './stand'
 import { formFromRow, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
 import { minutesFromRow, type MinutesDoc, type PicReply } from './project'
 import {
@@ -82,7 +83,9 @@ export interface TaskRun {
   status: MktProjectStatus
   startsOn: string | null
   dueOn: string | null
-  stage: MktStageStatus | null
+  cur: number
+  /** Its stage now. */
+  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null
 }
 
 export interface TaskSeries {
@@ -334,7 +337,8 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
           status: projectFromRow({ status: r.status }).status,
           startsOn: day(r.startsOn),
           dueOn: day(r.dueOn),
-          stage: typeof r.stage === 'string' ? (r.stage as MktStageStatus) : null,
+          cur: Number(r.cur) || 0,
+          now: isObj(r.now) ? stageFromRow(r.now) : null,
         })),
       }
     : null
@@ -662,28 +666,18 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
   }
 }
 
-/** The series panel: its rule, its period, its runs. */
-export function seriesView(page: MktTaskPage): { trackId: string; rule: string; period: string; status: string; tone: Tone; runs: { id: string; label: string; day: string; status: string; tone: Tone; current: boolean }[] } | null {
+/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done. */
+export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; day: string; stand: Stand }[] } | null {
   const s = page.series
   if (!s) return null
-  const status = s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended'
+  const runs = s.runs.map(r => ({ r, stand: runStand(r, page.stages.length, page.today, now) }))
+  const rank = (x: (typeof runs)[number]) => (x.r.status === 'cancelled' ? 9 : x.stand.rank)
   return {
     trackId: s.trackId,
     rule: s.rule ? ruleText(s.rule) : '—',
     period: s.rule ? periodText(s.rule) : '',
-    status,
-    tone: s.status === 'active' ? 'waiting' : s.status === 'paused' ? 'draft' : 'done',
-    runs: s.runs.map(r => {
-      const future = !!r.startsOn && !!page.today && r.startsOn > page.today
-      const [label, tone]: [string, Tone] = r.status === 'done' ? ['Done', 'done']
-        : r.status === 'cancelled' ? ['Skipped', 'draft']
-        : r.status === 'paused' ? ['Paused', 'draft']
-        : future ? ['Scheduled', 'draft']
-        : r.stage === 'changes' ? ['Changes requested', 'red']
-        : r.stage === 'review' ? ['In review', 'waiting']
-        : r.stage === 'todo' ? ['To accept', 'waiting']
-        : ['In progress', 'waiting']
-      return { id: r.id, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', status: label, tone, current: r.id === page.project.id }
-    }),
+    status: s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended',
+    runs: runs.sort((a, b) => rank(a) - rank(b) || (rank(a) > 7 ? b.r.run - a.r.run : a.r.run - b.r.run))
+      .map(({ r, stand }) => ({ id: r.id, code: r.trackId, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', stand })),
   }
 }

@@ -967,6 +967,12 @@ $q$'by', t.created_by, 'createdAt', t.created_at, 'updatedAt', t.updated_at,
                              'code', t.code, 'field', t.field, 'ask', t.ask, 'work', t.work,
                              'acceptedAt', t.accepted_at, 'startedAt', t.started_at,
                              'sentAt', t.delivery ->> 'at', 'v', coalesce((t.delivery ->> 'v')::integer, 0))$q$);
+-- A pattern's runs, each where it stands: its stage now, begun or not, since when, due when.
+SELECT pg_temp.swap_check('public.mkt_project_rows(text)',
+$q$'stage', (SELECT x.status FROM public.mkt_stages x WHERE x.project_id = r.id AND x.idx = r.cur))$q$,
+$q$'stage', (SELECT x.status FROM public.mkt_stages x WHERE x.project_id = r.id AND x.idx = r.cur),
+                                          'now', (SELECT jsonb_build_object('status', x.status, 'startedAt', x.started_at, 'enteredAt', x.entered_at, 'dueOn', x.due_on)
+                                                    FROM public.mkt_stages x WHERE x.project_id = r.id AND x.idx = r.cur))$q$);
 
 SELECT pg_temp.swap_check('public.mkt_minutes_list()',
 $q$'id', m.id, 'title', m.title, 'status', m.status,$q$,

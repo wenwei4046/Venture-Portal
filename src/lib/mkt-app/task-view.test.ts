@@ -90,7 +90,8 @@ describe('the doer, working their stage', () => {
     expect([v.submit, v.nextLine]).toEqual(['Complete stage', 'Last stage — this finishes the task'])
   })
 
-  it('after changes were asked: the approver’s own words, quoted', () => {
+  it('after changes were asked: said so, with the approver’s own words, quoted', () => {
+    expect(taskScreenView(page('s-siti', { status: 'changes', changes: { by: 'Rachel', reason: 'Logo bigger', from: null } }), MAY, NOW).status).toEqual({ label: 'Changes', tone: 'wait' })
     const v = taskScreenView(page('s-siti', { status: 'changes', changes: { by: 'Rachel', reason: 'Logo bigger', from: null } }), MAY, NOW)
     expect(v.banner).toEqual({ icon: '↩️', title: 'Rachel asked for changes', text: '“Logo bigger”', tone: 'late' })
     expect(v.submit).toBe('Submit for approval')
@@ -98,6 +99,26 @@ describe('the doer, working their stage', () => {
 })
 
 describe('the approver whose turn it is', () => {
+  // 2026-12-27: a file sent up on a computer read *Not filled in yet* here, and there was nothing to open before saying yes.
+  it('opens what was made: the files of a field, a link written in one, what came with the stage', () => {
+    const art = 'stage/30000000-0000-4000-8000-000000000001/Poster v2.png'
+    const stage = {
+      status: 'review', spec: { form: [{ label: 'Artwork', type: 'File' }, { label: 'Folder', type: 'File' }, { label: 'Caption', type: 'Text' }] },
+      work: { vals: { Folder: 'https://www.canva.com/design/abc', Caption: 'New price' }, files: [{ path: art, name: 'Poster v2.png', field: 'Artwork' }, { path: 'stage/x/a.pdf', name: 'Quote.pdf', field: null }], links: [{ url: 'https://drive.my/raw', label: '' }] },
+    }
+    const v = taskScreenView(page('s-rachel', stage), MAY, NOW)
+    expect(v.status).toEqual({ label: 'Approval', tone: 'wait' })
+    expect(v.fields.map(f => [f.label, f.display, f.filled, f.opens])).toEqual([
+      ['Artwork', '', true, [{ name: 'Poster v2.png', href: '/files/marketing/stage/30000000-0000-4000-8000-000000000001/Poster%20v2.png' }]],
+      ['Folder', '', true, [{ name: 'canva.com/design/abc', href: 'https://www.canva.com/design/abc' }]],
+      ['Caption', 'New price', true, []],
+      ['Files', '', true, [{ name: 'Quote.pdf', href: '/files/marketing/stage/x/a.pdf' }, { name: 'drive.my/raw', href: 'https://drive.my/raw' }]],
+    ])
+    // Its person writes the link still: it stands in the box, not beside it.
+    const mine = taskScreenView(page('s-siti', { ...stage, status: 'accepted' }), MAY, NOW)
+    expect(mine.fields.slice(0, 2).map(f => [f.edit, f.value, f.opens.length])).toEqual([[true, '', 1], [true, 'https://www.canva.com/design/abc', 0]])
+  })
+
   it('Request changes + Approve; the doer is told either way; nothing to type', () => {
     const v = taskScreenView(page('s-rachel', { status: 'review' }), MAY, NOW)
     expect([v.kind, v.decide, v.submit, v.fields.some(f => f.edit)]).toEqual(['approver', true, null, false])
@@ -127,6 +148,8 @@ describe('a sub-task, on its own', () => {
   it('whoever gave it says yes or sends it back; its person then reads why', () => {
     const sent = part('s-siti', { status: 'ready', v: 1, work: { notes: 'Two sizes' } })()
     expect([sent.decide, sent.submit, sent.doer, sent.fields[0].display]).toEqual([true, null, 'Rachel', 'Two sizes'])
+    const file = part('s-siti', { status: 'ready', v: 1, field: 'Artwork', ask: { label: 'Artwork', type: 'File' }, work: { files: [{ path: 'subtask/x/a.png', name: 'a.png', field: 'Artwork' }] } })()
+    expect(file.fields.map(f => [f.label, f.filled, f.display, f.opens])).toEqual([['Artwork', true, '', [{ name: 'a.png', href: '/files/marketing/subtask/x/a.png' }]]])
     const why = [{ id: 9, at: '2026-10-26T03:50:00Z', actor: 'Siti', action: 'delivery returned', stage: 0, reason: 'Logo too small', data: { subtask: 't1' } }]
     const back = part('s-rachel', { status: 'revising', startedAt: '2026-10-26T03:30:00Z' }, why)()
     expect([back.banner.title, back.banner.text, back.submit]).toEqual(['Siti asked for changes', '“Logo too small”', 'Send to Siti'])

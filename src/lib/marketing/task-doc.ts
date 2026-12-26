@@ -259,7 +259,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   const pic = `${reply?.name || p.picMinutes?.pic || 'The PIC'} (PIC)`
   return {
     key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
-    due: lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
+    due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
     asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
     go: { says, stamp: act === 'ok' || (act === 'do' && !!askName), pick: act === 'do' ? pick : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,

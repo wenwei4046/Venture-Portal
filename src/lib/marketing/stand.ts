@@ -85,6 +85,15 @@ export function taskStand(p: MktProject, stages: readonly MktStage[], now: Date)
   return standOf({ lane: stageLane(s), part: s.idx / stages.length, due: s.dueOn, came: s.enteredAt }, now)
 }
 
+/** One of a recurring task's runs, as its own page says it; one whose day has not come is Scheduled. */
+export function runStand(r: { status: MktProject['status']; startsOn: string | null; cur: number; now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null }, stages: number, today: string, now: Date): Stand {
+  if (r.status === 'cancelled') return standOf({ lane: 'off', says: 'Skipped' }, now)
+  const before = BEFORE[r.status]
+  if (before) return standOf({ lane: before[0], says: before[1] }, now)
+  if (!r.now || (r.startsOn && today && r.startsOn > today)) return standOf({ lane: 'off', says: 'Scheduled' }, now)
+  return standOf({ lane: stageLane(r.now), part: r.cur / Math.max(1, stages), due: r.now.dueOn, came: r.now.enteredAt }, now)
+}
+
 /** A sub-task's way is Accepted, Delivered, Review: begun, it has passed the first of them. */
 export const subtaskStand = (t: MktSubtask, now: Date): Stand =>
   standOf({ lane: subtaskLane(t), part: 1 / 3, due: t.dueOn, came: t.createdAt }, now)

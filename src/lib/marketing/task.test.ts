@@ -86,16 +86,27 @@ describe('a task’s page', () => {
       'Josiah stopped the project · billed to Dec 2026', 'Josiah confirmed the billing for a month'])
   })
 
-  it('a series: its rule, its runs', () => {
+  it('a series: its rule, its runs — what wants somebody first, then those to come, the done and the skipped last', () => {
+    const run = (n: number, status: string, startsOn: string, now: Record<string, unknown> | null = null) =>
+      ({ id: `r${n}`, run: n, trackId: `RCR-CAR-2610-002-R0${n}`, status, startsOn, dueOn: startsOn, cur: 0, now })
     const page = taskFromRow({
       ...row([stage(0, { status: 'planned' })], { kind: 'recurring', series: null, cur: 0, startsOn: '2026-10-26' }),
       series: { id: 'p1', trackId: 'RCR-CAR-2610-002', title: 'Weekly post', status: 'active',
         recur: { rule: { freq: 'weekly', days: [1], every: 1, start: '2026-10-26', endMode: 'count', count: 3 }, status: 'active' },
-        runs: [{ id: 'r1', run: 1, trackId: 'RCR-CAR-2610-002-R01', status: 'done', startsOn: '2026-10-26', stage: 'done' },
-          { id: 'r2', run: 2, trackId: 'RCR-CAR-2610-002-R02', status: 'active', startsOn: '2026-11-02', stage: 'todo' }] },
+        runs: [run(1, 'done', '2026-10-05'), run(2, 'cancelled', '2026-10-12'), run(3, 'done', '2026-10-19'),
+          run(4, 'active', '2026-10-22', { status: 'accepted', startedAt: '2026-10-22T03:00:00Z', dueOn: '2026-10-28' }),
+          run(5, 'active', '2026-10-23', { status: 'todo', enteredAt: '2026-10-22T01:00:00Z', dueOn: '2026-10-28' }),
+          run(6, 'active', '2026-10-23', { status: 'accepted', dueOn: '2026-10-21' }),
+          run(7, 'active', '2026-11-02', { status: 'planned' }), run(8, 'paused', '2026-10-23', { status: 'todo' })] },
     })!
-    expect(seriesView(page)).toMatchObject({ rule: 'Every week on Monday', period: 'from 26 Oct 2026 · 3 runs',
-      runs: [{ label: 'Run 1', status: 'Done', tone: 'done' }, { label: 'Run 2', day: 'Mon 2 Nov', status: 'Scheduled', tone: 'draft' }] })
+    const view = seriesView(page, new Date('2026-10-23T10:00:00+08:00'))!
+    expect([view.rule, view.period, view.status]).toEqual(['Every week on Monday', 'from 26 Oct 2026 · 3 runs', 'Active'])
+    expect(view.runs.map(r => [r.code, r.label, r.day, r.stand.says])).toEqual([
+      ['RCR-CAR-2610-002-R06', 'Run 6', 'Fri 23 Oct', '2 days late'], ['RCR-CAR-2610-002-R05', 'Run 5', 'Fri 23 Oct', 'Not accepted'],
+      ['RCR-CAR-2610-002-R04', 'Run 4', 'Thu 22 Oct', 'On the way'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Mon 2 Nov', 'Scheduled'],
+      ['RCR-CAR-2610-002-R08', 'Run 8', 'Fri 23 Oct', 'Paused'], ['RCR-CAR-2610-002-R03', 'Run 3', 'Mon 19 Oct', 'Done'],
+      ['RCR-CAR-2610-002-R01', 'Run 1', 'Mon 5 Oct', 'Done'], ['RCR-CAR-2610-002-R02', 'Run 2', 'Mon 12 Oct', 'Skipped'],
+    ])
   })
 })
 

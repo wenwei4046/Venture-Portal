@@ -358,6 +358,32 @@ describe('a part for somebody else', () => {
   })
 })
 
+describe('a recurring task’s own page', () => {
+  it('its rule, its runs — eight of them, then all — and its stages, which are nobody’s to do; a manager pauses it', async () => {
+    const run = (n: number, status = 'done') => ({
+      id: `r${n}`, run: n, trackId: `RCR-CAR-2612-002-R${String(n).padStart(2, '0')}`, status, startsOn: `2026-12-${String(n).padStart(2, '0')}`, dueOn: null, cur: 0,
+      now: { status: status === 'done' ? 'done' : 'todo', enteredAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28' },
+    })
+    draw(page(RACHEL, {}, {
+      project: { kind: 'recurring', series: null, trackId: 'RCR-CAR-2612-002', title: 'Daily post', brief: null, cur: 0 },
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 2, status: 'planned', dueOn: '2026-12-05', spec: { form: FORM }, work: {} }],
+      series: { id: 'p1', trackId: 'RCR-CAR-2612-002', title: 'Daily post', status: 'active', recur: { rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-03', endMode: 'never' }, status: 'active' },
+        runs: [...Array.from({ length: 9 }, (_, i) => run(i + 1)), run(24, 'active')] },
+    }), MANAGER)
+    expect(screen.getByText('Every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
+    expect(screen.queryByTitle('Due')).toBeNull()
+    const runs = () => within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link')
+    expect(runs().map(a => a.textContent)).toEqual(['Run 24Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
+    expect(runs()[0].getAttribute('href')).toBe('/marketing/projects/RCR-CAR-2612-002-R24')
+    await press(button('All 10'))
+    expect([runs().length, screen.queryByRole('button', { name: 'All 10' })]).toEqual([10, null])
+    expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Pause' }))
+    expect(actions.setMktSeries).toHaveBeenCalledExactlyOnceWith('p1', 'pause', 'p1')
+  })
+})
+
 describe('behind the dots', () => {
   const list = () => screen.getAllByRole('menuitem').map(x => x.textContent)
   it('whoever opened it: who is told, and Delete — asked once, said on the Work List', async () => {

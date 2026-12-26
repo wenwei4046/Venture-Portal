@@ -206,7 +206,7 @@ async function taskAnswer(page: MktTaskPage) {
       delivered: t.delivery ? [...t.delivery.files.map(f => f.name), ...t.delivery.links.map(linkWords)] : [], delivery_note: cut(t.delivery?.note),
     })
   })
-  const series = seriesView(page)
+  const series = seriesView(page, now)
   // The runs around today: a daily task has hundreds.
   const runs = [...(page.series?.runs ?? [])].sort((a, b) => a.run - b.run)
   const ahead = runs.findIndex(r => (r.startsOn ?? '') > page.today)
@@ -220,7 +220,7 @@ async function taskAnswer(page: MktTaskPage) {
     what_to_do: page.minutes ? null : cut(p.brief, 4000), stages, subtasks,
     repeats: series ? said({
       track_id: series.trackId, rule: series.rule, period: series.period, status: series.status, runs_in_all: runs.length,
-      runs: near.map(r => said({ run: r.run, track_id: r.trackId, opens: r.startsOn, due: r.dueOn, status: series.runs.find(x => x.id === r.id)?.status })),
+      runs: near.map(r => said({ run: r.run, track_id: r.trackId, opens: r.startsOn, due: r.dueOn, status: standWords(series.runs.find(x => x.id === r.id)!.stand) })),
     }) : null,
     library_files: files.map(f => `${f.name} (${f.folder})`), contents: contents.map(c => said({ id: c.code, title: c.title, stage: c.overall, day: c.day, post_link: c.postLink })),
     posted: Object.entries(p.posted).map(([k, m]) => ({ post: k.slice(k.indexOf(':') + 1), by: m.name, at: minute(m.at), link: m.link })),

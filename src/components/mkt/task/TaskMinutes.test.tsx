@@ -60,9 +60,9 @@ beforeEach(() => {
 })
 
 describe('a task’s meeting minutes on its page', () => {
-  it('its requirements: from the template and whose, each field as written, whom they wait for to sign — nothing written beside them', () => {
+  it('its requirements in a window by their name: each field as written, whom they wait for to sign — nothing written beside them', () => {
     draw(page(SITI), STAFF)
-    expect(screen.getByText('FROM MEETING MINUTES · KICKOFF · RACHEL')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Kickoff' })).toBeTruthy()
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).value).toBe('Raya visuals')
     expect(screen.getByText('Waiting for Siti to sign')).toBeTruthy()
     expect(screen.getByText('Siti sends drafts')).toBeTruthy()

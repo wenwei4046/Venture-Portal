@@ -258,8 +258,10 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 .askFoot > button { height: 34px; padding: 0 18px; border-radius: 14px; }
 
 /* ── What stands beside its stages: minutes still with the PIC, a pattern's runs ── */
-.block { margin-top: 18px; }
-.runs { display: grid; gap: 6px; margin-top: 18px; list-style: none; }
+.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 18px; }
+.runs { margin: 18px 0; }
+.runs > ul { display: grid; gap: 6px; list-style: none; }
+.runs > button { margin-top: 8px; }
 .run {
   display: grid; grid-template-columns: minmax(0, 1fr) auto 132px; align-items: center; gap: 0 14px; min-height: 40px; padding: 0 14px; border-radius: 12px;
   background: rgb(var(--mv-black) / .035); font-variant-numeric: tabular-nums;

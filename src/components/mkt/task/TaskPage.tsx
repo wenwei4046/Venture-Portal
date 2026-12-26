@@ -53,6 +53,8 @@ const UNSAVED = 'It could not be saved. Please try again.'
 const JUST_NOW = '9'
 /** Where the bar ends: a stage brought into view stands under it. */
 const UNDER = 84
+/** The runs of a series shown before the rest is asked for. */
+const RUNS = 8
 
 export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads, contents, minutes: opens = false }: {
   initial: MktTaskPage
@@ -268,7 +270,8 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     if (doc.part && await run(() => removeMktSubtask(doc.project, doc.part as string))) router.replace(taskHref(p.trackId))
   }
   const turn = (to: 'pause' | 'resume' | 'end') => void run(() => setMktSeries(page.series?.id ?? p.id, to, p.id))
-  const rule = seriesView(page)
+  const rule = seriesView(page, now)
+  const [everyRun, setEveryRun] = useState(false)
   const planned = p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')
   const items: DropItem[] = doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
@@ -392,6 +395,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           <h2>{doc.name}</h2>
           {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
         </div>
+        {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief}>{doc.brief}</p> : null}
         {caps.length ? (
           <div className={t.links} role="group" aria-label="Linked">
@@ -416,11 +420,14 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         ) : null}
 
         {series && rule ? (
-          <ul className={t.runs} aria-label={rule.rule}>
-            {rule.runs.map(r => (
-              <li key={r.id}><Link href={taskHref(r.id)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><span>{r.status}</span></Link></li>
-            ))}
-          </ul>
+          <div className={t.runs}>
+            <ul aria-label="Runs">
+              {(everyRun ? rule.runs : rule.runs.slice(0, RUNS)).map(r => (
+                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><State stand={r.stand} /></Link></li>
+              ))}
+            </ul>
+            {!everyRun && rule.runs.length > RUNS ? <button type="button" className={t.add} onClick={() => setEveryRun(true)}>All {rule.runs.length}</button> : null}
+          </div>
         ) : null}
 
         <div className={t.track}>

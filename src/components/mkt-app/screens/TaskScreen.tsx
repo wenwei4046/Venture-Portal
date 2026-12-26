@@ -264,11 +264,12 @@ export default function TaskScreen(p: TaskScreenProps) {
               ) : (
                 <div key={f.id}>
                   <div className={s.fLabel}>{f.label}{f.req ? <span className={s.req}> *</span> : null}</div>
+                  {f.opens.map(o => <a key={o.href} className={s.roLink} href={o.href} target="_blank" rel="noreferrer">{o.name}</a>)}
                   {f.edit ? (
                     <FieldInput f={f} bad={bad.includes(f.id)} onSet={value => set(f, value)} onSave={value => save(f, value)} />
-                  ) : (
+                  ) : f.display || !f.filled ? (
                     <div className={s.roText} data-empty={f.filled ? 'false' : 'true'}>{f.filled ? f.display : 'Not filled in yet'}</div>
-                  )}
+                  ) : null}
                 </div>
               ))}
             </div>
