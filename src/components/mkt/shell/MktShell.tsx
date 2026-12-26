@@ -12,10 +12,11 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
+import { mayNewTask } from '@/lib/marketing/may'
 import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
+import { NEW_TASK } from '@/lib/marketing/new-task-links'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
-import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
@@ -25,6 +26,7 @@ import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
+import NewTaskHost from '../newtask/NewTaskHost'
 import MktAccount, { type MktAccountWindow } from './MktAccount'
 import MktMenu from './MktMenu'
 import MktNotices from './MktNotices'
@@ -44,12 +46,13 @@ import s from './shell.module.css'
 /** The builders' own pages: a canvas to the edge. */
 const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 
-/** What + makes, for whoever may open New Task. */
+/** What + makes, for whoever may open New Task: a link to it opens it in place (newtask/NewTaskHost.tsx). */
 const MAKE: readonly DropItem[] = [
-  { name: 'New Task', icon: 'task', href: '/marketing/new' },
-  { name: 'New Minutes', icon: 'note', href: '/marketing/new?minutes=1' },
+  { name: 'New Task', icon: 'task', href: NEW_TASK },
   { name: 'New Campaign', icon: 'ads', do: () => openNewCampaign() },
 ]
+
+const NOTHING: readonly DropItem[] = []
 
 type Panel = 'none' | 'menu' | 'me' | 'bell'
 type Came = Frame['came'] & { key: MktNavKey | null }
@@ -100,11 +103,8 @@ export default function MktShell({
 
   const rows = useMemo(() => mktNavRows(navUser.tabs), [navUser.tabs])
   // +: Marketing · Create as New Task's page keeps it — never while viewing as somebody.
-  const make = useMemo(() => {
-    if (user.viewingAs || !opensPath(navUser.tabs, '/marketing/new')) return []
-    const acting = user.closed?.length ? { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed, '/marketing/new') } : user
-    return canDo(acting, 'marketing', 'create') ? MAKE : []
-  }, [user, navUser.tabs])
+  const makes = useMemo(() => mayNewTask(user, navUser.tabs), [user, navUser.tabs])
+  const make = makes ? MAKE : NOTHING
 
   const own = mktOwnPage(pathname)
   // A page of the new look: its bar is its own.
@@ -178,6 +178,7 @@ export default function MktShell({
       <GroundProvider value={ground}>
         <DropHost at={pathname}>
           <FrameProvider value={frame}>
+            <NewTaskHost who={user.id} may={makes} look={look}>
             <div className="print:hidden contents">
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
               <MktMenu
@@ -247,6 +248,7 @@ export default function MktShell({
             <Suspense fallback={null}>
               <RouteFreshener />
             </Suspense>
+            </NewTaskHost>
           </FrameProvider>
         </DropHost>
       </GroundProvider>

@@ -84,6 +84,25 @@ describe('the one list', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
+  it('stands at its opener’s left, at its right, or centred on it — and never outside the page', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    const rect = (left: number, width: number) => ({ left, right: left + width, width, top: 10, bottom: 46, height: 36, x: left, y: 10 }) as DOMRect
+    const at = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this === document.documentElement ? ({ ...rect(0, 1000), bottom: 800, height: 800 }) : this.getAttribute('role') === 'listbox' ? rect(0, 200) : rect(place, 100)
+    })
+    let place = 300
+    const left = (list: Partial<DropList>, from = 300) => {
+      place = from
+      draw({ label: 'Who', items: [{ v: 'a', name: 'Aina' }], pick: () => undefined, ...list })
+      const said = screen.getByRole('listbox').style.left
+      cleanup()
+      return said
+    }
+    expect([left({}), left({ end: true }), left({ middle: true }), left({ middle: true }, 20), left({ middle: true }, 880)]).toEqual(['300px', '200px', '250px', '12px', '788px'])
+    at.mockRestore()
+    wide.mockRestore()
+  })
+
   it('one that ticks several stays open while it is ticked, the focus where it was', () => {
     let on = ['a']
     const list = (): DropList => ({
@@ -144,6 +163,26 @@ describe('the one list', () => {
     expect(clear).toHaveBeenCalledOnce()
   })
 
+  // 2026-12-27 — a task for three people is written with the keys alone (New Task, note 08).
+  it('a letter goes to the next line that begins with it, round to the first; in a list that searches itself it is typed', () => {
+    const items = ['Aina', 'Ali', 'Mei', 'Siti'].map(name => ({ v: name, name }))
+    const pick = vi.fn()
+    draw({ label: 'Who', pick, items })
+    const on = () => document.activeElement?.textContent
+    const key = (k: string, more = {}) => fireEvent.keyDown(document.activeElement as HTMLElement, { key: k, ...more })
+    key('m')
+    expect(on()).toBe('Mei')
+    key('A')
+    expect(on()).toBe('Aina')
+    key('a')
+    expect(on()).toBe('Ali')
+    // Nothing begins with it: it stays. A key held with Ctrl is the browser's.
+    key('z')
+    expect([on(), key('s', { ctrlKey: true })]).toEqual(['Ali', true])
+    cleanup()
+    draw({ label: 'Who', pick, items, find: true })
+    expect([key('m'), document.activeElement?.tagName]).toEqual([true, 'INPUT'])
+  })
   // 2026-12-27 — note 10: the products of a campaign, and the campaigns a task may be linked to.
   it('one that searches takes what is typed and is not there; what makes a new one stays at its foot', () => {
     const add = vi.fn()

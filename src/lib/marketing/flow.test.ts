@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  actorsNow, backTarget, bannerOf, defaultFocus, dueAt, finishFromRow, flowDates, lateDays, levelFromRow, levelPassed,
+  actorsNow, backTarget, bannerOf, dueAt, finishFromRow, flowDates, lateDays, levelFromRow, levelPassed,
   levelIds, levelText, levelWaits, overdueFires, overdueFromRow, overdueSummary, step, tileOf, turnOf, type FlowAt, type FlowStage,
 } from './flow'
 
@@ -112,13 +112,6 @@ describe('a running task', () => {
     expect(a).toEqual(at(0))
     const end = step(flow, step(flow, at(2), 'siti', 'submit'), 'rachel', 'approve')
     expect(end.done).toBe(true)
-  })
-  it('focuses the viewer\'s own stage', () => {
-    expect(defaultFocus(flow, at(1), 'ali')).toBe(1)
-    expect(defaultFocus(flow, at(1), 'siti')).toBe(2)
-    expect(defaultFocus(flow, at(1), 'mei')).toBe(0)
-    expect(defaultFocus(flow, at(1), 'josiah')).toBe(1)
-    expect(defaultFocus(flow, at(2, -1, {}, true), 'ali')).toBe(1)
   })
   it('picks the banner for each viewer', () => {
     expect(bannerOf(flow, at(1), 'ali', false)).toBe('doer')

@@ -9,7 +9,7 @@ import type { User } from '@/types'
 // staff keep theirs.
 
 const nav = vi.hoisted(() => ({ path: '/marketing', tops: 0 }))
-vi.mock('next/navigation', () => ({ usePathname: () => nav.path }))
+vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('./Sidebar', () => ({ default: () => <aside>sidebar</aside> }))
 vi.mock('./TopBar', () => ({ default: () => <div data-testid="topbar" /> }))
 vi.mock('./BottomTabBar', () => ({ default: () => <nav data-testid="tabbar" /> }))

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { contentPosts, contentsFromRow, taskContentsFromRow } from './contents'
-import { adsOf, campaignsOf, costPer, engagementOf, facebookPost, instagramPost, metricsOf, monthBeside, monthRange, postKeys, postRows, refusalLines, totalOf } from './performance'
+import { facebookPost, instagramPost, metricsOf, monthRange, postKeys, postRows, refusalLines } from './performance'
 
-// Performance (2026-12-24): Meta's posts and ads read into rows, a post known by its link.
+// Performance (2026-12-24): Meta's posts read into rows, a post known by its link. What they add up to: social.test.ts.
 
 const fb = (id: string, over = {}) => facebookPost({
   id: `946_${id}`, created_time: '2026-12-10T17:30:00+0000', message: '\nRaya sofa\nNow', permalink_url: `https://www.facebook.com/946/posts/${id}`, status_type: 'added_photos',
@@ -11,16 +11,28 @@ const fb = (id: string, over = {}) => facebookPost({
 
 describe('posts', () => {
   it('reads Facebook and Instagram, on the office’s day', () => {
-    expect(fb('55')).toMatchObject({ day: '2026-12-11', text: 'Raya sofa', kind: 'Photo', views: 900, reach: 700, likes: 12, comments: 3, shares: 0, saves: null })
+    expect(fb('55')).toMatchObject({ day: '2026-12-11', text: 'Raya sofa', kind: 'photo', photo: null, views: 900, reach: 700, likes: 12, comments: 3, shares: 0, saves: null })
     const ig = instagramPost({ id: '9', timestamp: '2026-12-10T02:00:00+0000', caption: 'Hi', media_type: 'VIDEO', media_product_type: 'REELS', permalink: 'https://www.instagram.com/reel/AbC/', like_count: 5, comments_count: 0 }, '@carres')!
-    expect([ig.kind, ig.views, ig.likes, ig.comments, engagementOf(ig)]).toEqual(['Reel', null, 5, 0, 5])
+    expect([ig.kind, ig.views, ig.likes, ig.comments]).toEqual(['reel', null, 5, 0])
     expect(facebookPost({ id: '1_2' }, 'x')).toBeNull()
   })
-  it('leaves what Meta refused unknown, and never adds up the rest as if it were all', () => {
-    expect(engagementOf(fb('55'))).toBe(15)
-    expect(engagementOf(fb('55', { comments: undefined }))).toBe(12)
+  it('takes a post’s lifetime reach, not the day’s that Meta sends beside it', () => {
+    const life = { name: 'post_total_media_view_unique', period: 'lifetime', values: [{ value: 239 }] }
+    const day = { name: 'post_total_media_view_unique', period: 'day', values: [{ value: 0 }, { value: 0 }] }
+    expect(metricsOf({ data: [life, day] })).toEqual({ post_total_media_view_unique: 239 })
+    expect(metricsOf({ data: [day, life] })).toEqual({ post_total_media_view_unique: 239 })
+    // Instagram's come as one total.
+    expect(metricsOf({ data: [{ name: 'reach', period: 'day', total_value: { value: 7 } }] })).toEqual({ reach: 7 })
+  })
+  it('has a film’s picture from its thumbnail, never the film itself', () => {
+    const at = { id: '9', timestamp: '2026-12-10T02:00:00+0000', permalink: 'https://www.instagram.com/p/A/', media_url: 'https://x.cdninstagram.com/a.mp4' }
+    expect(instagramPost({ ...at, media_type: 'VIDEO', thumbnail_url: 'https://x.cdninstagram.com/t.jpg' }, '@c')!.photo).toBe('https://x.cdninstagram.com/t.jpg')
+    expect(instagramPost({ ...at, media_type: 'VIDEO' }, '@c')!.photo).toBeNull()
+    expect([instagramPost({ ...at, media_type: 'IMAGE' }, '@c')!.photo, fb('55', { full_picture: 'https://x.fbcdn.net/p.jpg' }).photo]).toEqual(['https://x.cdninstagram.com/a.mp4', 'https://x.fbcdn.net/p.jpg'])
+  })
+  it('leaves what Meta refused unknown', () => {
     const quiet = fb('55', { reactions: undefined, comments: undefined, shares: { count: 2 } })
-    expect([quiet.likes, quiet.comments, quiet.shares, engagementOf(quiet)]).toEqual([null, null, 2, null])
+    expect([quiet.likes, quiet.comments, quiet.shares]).toEqual([null, null, 2])
     // Nobody shared it: 0, not unknown.
     expect(fb('55', { reactions: undefined }).shares).toBe(0)
   })
@@ -54,29 +66,20 @@ describe('posts', () => {
     ]
     const rows = postRows([fb('55'), fb('56')], known, '2026-12-01', '2026-12-31')
     expect(rows.map(r => [r.title, r.track, r.read])).toEqual([['Raya reel', 'TSK-CAR-2612-001', true], ['Raya sofa', null, true], ['TikTok', 'TSK-CAR-2612-002', false]])
-    expect(engagementOf(rows[2])).toBeNull()
+    expect([rows[2].net, rows[2].likes]).toEqual([null, null])
   })
-})
-
-describe('ads', () => {
-  const row = (id: string, spend: string, n: number, campaign = 'Sofa') => ({ ad_id: id, ad_name: `Ad ${id}`, campaign_name: campaign, spend, impressions: '1000', reach: '800', inline_link_clicks: '20',
-    actions: [{ action_type: 'link_click', value: '20' }, { action_type: 'onsite_conversion.messaging_conversation_started_7d', value: String(n) }] })
-  it('adds up each campaign, the most spent first, and leaves PNG out as the report does', () => {
-    const ads = adsOf([row('1', '10.10', 2), row('2', '20.20', 0), row('3', '99', 9, 'PNG push'), row('4', '50', 5, 'Bed')], { id: '7', name: 'Carres' })
-    const camps = campaignsOf(ads)
-    expect(camps.map(c => [c.name, c.total.spend, c.total.messages, c.ads.map(a => a.id)])).toEqual([['Bed', 50, 5, ['4']], ['Sofa', 30.3, 2, ['2', '1']]])
-    expect(totalOf(ads)).toEqual({ spend: 80.3, impressions: 3000, clicks: 60, messages: 7 })
-    expect([costPer(50, 5), costPer(5, 0)]).toEqual([10, null])
+  it('knows whose a Page is by its name — an Instagram account by its Page’s', () => {
+    const rows = postRows([fb('55'), { ...fb('56'), channel: 'instagram', page: '@sleepwell.my' }], [], '2026-12-01', '2026-12-31', new Map([['@sleepwell.my', 'Carres Kelana Jaya']]))
+    expect(rows.map(r => [r.net, r.brand.code])).toEqual([['facebook', 'CAR'], ['instagram', 'CAR']])
   })
 })
 
 describe('the month', () => {
   it('ends today while it is on, and never starts after it', () => {
-    expect(monthRange('2026-12', '2026-12-24')).toEqual({ month: '2026-12', from: '2026-12-01', to: '2026-12-24', next: false })
-    expect(monthRange('2026-11', '2026-12-24')).toEqual({ month: '2026-11', from: '2026-11-01', to: '2026-11-30', next: true })
+    expect(monthRange('2026-12', '2026-12-24')).toEqual({ month: '2026-12', from: '2026-12-01', to: '2026-12-24' })
+    expect(monthRange('2026-11', '2026-12-24')).toEqual({ month: '2026-11', from: '2026-11-01', to: '2026-11-30' })
     expect(monthRange('2027-01', '2026-12-24').month).toBe('2026-12')
     expect(monthRange('x', '2026-12-24').month).toBe('2026-12')
-    expect([monthBeside('2026-12', 1), monthBeside('2026-01', -1)]).toEqual(['2027-01', '2025-12'])
   })
 })
 

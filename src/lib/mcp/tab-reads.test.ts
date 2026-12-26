@@ -40,6 +40,15 @@ describe('what each tab lets an AI read', () => {
     expect(claim.filter(id => scanned[id].some(n => n.startsWith('mkt_')))).toEqual([])
   })
 
+  // 27 Dec 2026: Performance's Overview leads whoever is no manager on to the posts, and so stood on Marketing's own tab too.
+  it('leaves what is spent and sold to the managers’ tab, though everybody in Marketing may open Performance', async () => {
+    const { TAB_READS } = await import('./tab-reads.generated')
+    for (const reads of [scanned, TAB_READS]) {
+      expect(reads['mkt.projects'].filter(n => /^report_|^mkt_perf_/.test(n))).toEqual([])
+      expect(reads['mkt.tracking']).toEqual(expect.arrayContaining(['report_erp_read', 'report_read', 'mkt_perf_goods']))
+    }
+  })
+
   it.skipIf(process.env.AI_PAGES === 'write')('has every tab, or says why not', () => {
     expect(PERMISSION_TABS.filter(t => !TAB_DATA[t.id] && !NOTHING_TO_READ.has(t.id)).map(t => t.id), 'run: npm run ai:pages').toEqual([])
   })

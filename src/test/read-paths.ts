@@ -528,6 +528,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // now; Nudge and a series paused or ended by Manage; one project read by View.
   'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
+  // New Task is one window (mig 20261227030000): what it reads, and the task it makes (mkt_task_create, due on the day
+  // picked) — Marketing · Create. Builder › Workflow: a workflow kept and published in one step, its changes taken back —
+  // Marketing · Manage.
+  'mkt_new_task', 'mkt_task_make', 'mkt_flow_save', 'mkt_flow_undo', 'mkt_flow_copy',
   // New Project kept as a draft while it is typed (mig 20261025211000): the login's own drafts listed, opened, saved on
   // their count and dropped — all Marketing · Create, each the caller's own rows alone.
   'mkt_new_drafts', 'mkt_new_draft', 'mkt_new_draft_save', 'mkt_new_draft_drop',
@@ -668,6 +672,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
   // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit', 'mkt_campaign_save', 'mkt_campaign_link', 'mkt_campaign_delete', 'mkt_campaign_restore',
+  // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
+  'mkt_perf_goods',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill
