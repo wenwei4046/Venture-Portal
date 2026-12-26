@@ -220,7 +220,7 @@ function GoodsCard({ outlets: read, days, today, brand, to }: At & { outlets: Ov
   if (!list.length) return <None>{why ?? 'No products to count'}</None>
   return (
     <div className={`${s.ovPair}${list.length === 1 && !why ? ` ${s.ovPairOne}` : ''}`}>
-      {why ? <None>{why}</None> : null}
+      {why ? <div><p className={`${s.ovSum1} ${s.ovWhy}`}><CoMark co={{ code: '2990', name: '2990 Home' }} />{why}</p></div> : null}
       {list.map(b => <Sold key={b.code} {...b} days={days} today={today} wide={list.length === 1 && !why} to={tab => to(b.own, tab)} />)}
     </div>
   )

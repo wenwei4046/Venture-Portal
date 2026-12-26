@@ -508,6 +508,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .ovPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 4px; }
 .ovPair > div { min-width: 0; }
 .ovSum1 { margin: 9px 0 7px 8px; font-size: var(--mv-s); line-height: 17px; white-space: nowrap; color: rgb(var(--mv-grey)); }
+.ovWhy { padding-right: 8px; white-space: normal; }
 .ovSum1 > [data-co] { display: block; width: 44px; height: 20px; margin-bottom: 4px; }
 .ovSum1 > [data-co='CAR'] { width: 62px; background-size: 62px auto; }
 .ovPair a { display: flex; align-items: center; gap: 11px; width: 100%; height: 65px; padding: 0 6px 0 8px; border-radius: 15px; text-align: left; transition: background-color .15s; }
@@ -635,7 +636,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @keyframes pfWait { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .wait { animation: none; } }
 .busy { opacity: .55; transition: opacity .2s; }
-.pfAskMore { flex: 1 0 100%; margin: 0; padding: 0 6px 6px; font-size: var(--mv-s); white-space: pre-line; color: rgb(var(--mv-grey)); }
+.pfAskMore { order: 9; flex: 1 0 100%; margin: 0; padding: 0 6px 6px; font-size: var(--mv-s); white-space: pre-line; color: rgb(var(--mv-grey)); }
 /* The brand's mark in a chip, and one that has none: its name. */
 .pfChip > b[class] { max-width: 180px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .ovPic > svg { width: 18px; height: 18px; }
