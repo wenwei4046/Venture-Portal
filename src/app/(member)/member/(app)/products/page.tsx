@@ -4,7 +4,8 @@ import { getMemberUser } from '@/lib/auth'
 import { canEditProductList, productListAccess } from '@/lib/member/product-access'
 import { contsConfigured } from '@/lib/conts/erp'
 import { formatIntlDate } from '@/lib/utils'
-import { revenuePath } from '@/lib/revenue'
+import { PRODUCT_LIST_PATH, revenuePath } from '@/lib/revenue'
+import { productListOf, productListSub } from '@/lib/member/product-view'
 import { listSubDepartments } from '@/app/(portal)/revenue/_lib/sub-departments'
 import {
   costingGapWindow,
@@ -27,7 +28,8 @@ import {
 import ProductListTabs, { type ProductTab } from './_components/ProductListTabs'
 import SkuMasterTab from './_components/SkuMasterTab'
 import ContsSkuTab from './_components/ContsSkuTab'
-import { contsOverview, contsSkuPage } from './conts-actions'
+import ContsModularTab from './_components/ContsModularTab'
+import { contsBoard, contsOverview, contsSkuPage } from './conts-actions'
 import ModularTab from './_components/ModularTab'
 import MaintenanceTab from './_components/MaintenanceTab'
 import ComboPricingTab from './_components/ComboPricingTab'
@@ -59,12 +61,17 @@ export const metadata = { title: 'Product List · HOUZS Venture' }
  * the ERP has not: a sofa combo added on Combo Pricing (2026-10-08), costed
  * exactly as the ERP's are.
  *
- * Eight tabs — the ERP's own four, IR's list, the work list, and two settings:
+ * EACH VIEW HAS ITS OWN (2026-12-26, `lib/member/product-view.ts`): the
+ * sub-department the app is on (`?department=`) says whose list this is. Fair's
+ * is everything below. IR's SKU Master is The Conts ERP's SKUs — which of them
+ * the IR quote offers, in which category and at what price (2026-12-23) — and its Modular is their board. What a
+ * view has nothing for says "No information yet", and nothing is read for it:
+ * IR's other tabs, and every one of DC's.
+ *
+ * Seven tabs — the ERP's own four, the work list, and two settings:
  *
  *   SKU Master          every SKU, and its price (a sofa module's per seat
  *                       height and fabric tier)
- *   IR SKU Master       The Conts ERP's SKUs: which of them the IR quote offers,
- *                       in which category and at what price (2026-12-23)
  *   Modular             the models, and what the Revenue calculator may offer
  *                       of each — its SKUs and its option dropdowns
  *   Maintenance         the Bedframe and Sofa option pools and their charges;
@@ -85,36 +92,39 @@ export const metadata = { title: 'Product List · HOUZS Venture' }
  * there.
  *
  * Each tab loads its own data (`?tab=`): the SKU master alone is 2,350 rows
- * and nobody reads all six at once. Costing Setting is per sub-department
- * (`?sub=`, the first when absent).
+ * and nobody reads all six at once.
  *
  * **Only for an account holding `product_list`** (the Principal by default):
  * anybody else is sent back to the app, before anything is read.
  */
 
-const TABS: readonly ProductTab[] = ['sku', 'conts', 'modular', 'maintenance', 'combos', 'gaps', 'costing', 'gwp']
+const TABS: readonly ProductTab[] = ['sku', 'modular', 'maintenance', 'combos', 'gaps', 'costing', 'gwp']
 
 /** 2026-08-01 → "1 Aug 2026", the prototype's way of writing the window. */
 const dayLabel = (iso: string) => formatIntlDate(new Date(`${iso}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en-GB')
 
-function names(list: string[]): string {
-  return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
-}
-
 export default async function ProductListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?: string; sub?: string }>
+  searchParams: Promise<{ tab?: string; q?: string; sub?: string; department?: string }>
 }) {
   const user = await getMemberUser()
   if (!user) redirect('/login')
   const access = await productListAccess(user)
   if (!access) redirect('/member')
 
-  const { tab: asked, q, sub: subAsked } = await searchParams
+  const { tab: asked, q, sub: subAsked, department } = await searchParams
   const tab: ProductTab = (TABS as readonly string[]).includes(asked ?? '') ? (asked as ProductTab) : 'sku'
 
-  const [status, subDepts] = await Promise.all([loadMirrorStatus(), listSubDepartments()])
+  const subDepts = await listSubDepartments()
+  // IR SKU Master was a tab of everybody's until 2026-12-26: an old link opens it where it is now.
+  if (asked === 'conts') {
+    const ir = subDepts.find(s => productListOf(s.name) === 'ir')
+    if (ir) redirect(`${PRODUCT_LIST_PATH}?${new URLSearchParams({ ...(q ? { q } : {}), department: ir.id })}`)
+  }
+  const current = productListSub(subDepts, department)
+  const list = productListOf(current?.name)
+  const status = list === 'fair' ? await loadMirrorStatus() : null
 
   // Add-on / KPI Items is Rules › KPI items since 2026-10-08: an old link
   // opens it there, for the sub-department it named.
@@ -126,15 +136,22 @@ export default async function ProductListPage({
   const columnLayouts = layoutsFromCookies((await cookies()).getAll())
 
   let body: React.ReactNode
-  if (tab === 'sku') {
-    const [skus, sofaSizes] = await Promise.all([loadSkus(), loadSofaSizes()])
-    body = <SkuMasterTab skus={skus} sofaSizes={sofaSizes} initialQuery={q ?? ''} columnLayouts={columnLayouts} />
-  } else if (tab === 'conts') {
+  if (list === 'none' || (list === 'ir' && tab !== 'sku' && tab !== 'modular')) {
+    body = <p className={c.emptyBox}>No information yet.</p>
+  } else if (list === 'ir' && tab === 'modular') {
+    const [overview, first, canEdit] = await Promise.all([contsOverview(), contsBoard({ q: q ?? '' }, 0), canEditProductList(user)])
+    body = overview.ok && first.ok
+      ? <ContsModularTab overview={overview.data} first={first.data} initialQuery={q ?? ''} canEdit={canEdit} />
+      : <Notice tone="error">{overview.ok ? (first.ok ? '' : first.error) : overview.error}</Notice>
+  } else if (list === 'ir') {
     const filter = { q: q ?? '' }
     const [overview, first, canEdit] = await Promise.all([contsOverview(), contsSkuPage(filter, 0), canEditProductList(user)])
     body = overview.ok && first.ok
       ? <ContsSkuTab overview={overview.data} first={first.data} initialQuery={q ?? ''} canEdit={canEdit} connected={contsConfigured()} />
       : <Notice tone="error">{overview.ok ? (first.ok ? '' : first.error) : overview.error}</Notice>
+  } else if (tab === 'sku') {
+    const [skus, sofaSizes] = await Promise.all([loadSkus(), loadSofaSizes()])
+    body = <SkuMasterTab skus={skus} sofaSizes={sofaSizes} initialQuery={q ?? ''} columnLayouts={columnLayouts} />
   } else if (tab === 'modular') {
     const [{ models, brands }, maintenance] = await Promise.all([loadModels(), loadMaintenance()])
     body = <ModularTab models={models} brands={brands} options={maintenance.options} />
@@ -145,9 +162,6 @@ export default async function ProductListPage({
     const [combos, skus, sofaSizes] = await Promise.all([loadCombos(), loadSkus(), loadSofaSizes()])
     body = <ComboPricingTab combos={combos} sofaSkus={skus.filter(s => (s.category ?? '').toUpperCase() === 'SOFA' && !s.removed)} sofaSizes={sofaSizes} />
   } else if (tab === 'costing') {
-    // Per sub-department: each keeps its own ratio.
-    const current = subDepts.find(s => s.slug === subAsked) ?? subDepts[0]
-    const subs = subDepts.map(s => ({ slug: s.slug, name: s.name }))
     const rules = current?.schemeId ? await loadSchemeRules(current.schemeId) : null
     if (!current || !current.schemeId || !rules) {
       body = <Notice tone="error">{current ? `${current.name} has no active scheme yet.` : 'No Revenue sub-department is set up yet.'}</Notice>
@@ -159,8 +173,7 @@ export default async function ProductListPage({
       body = (
         <CostSettingTab
           key={current.slug}
-          sub={{ slug: current.slug, name: current.name }}
-          subs={subs}
+          sub={{ name: current.name }}
           schemeId={current.schemeId}
           divisor={rules.divisor}
           ratios={ratios}
@@ -188,20 +201,20 @@ export default async function ProductListPage({
   }
 
   return (
-    <ProductWorkspace tab={tab}>
+    <ProductWorkspace tab={list === 'ir' && tab === 'sku' ? 'conts' : tab} department={department ?? current?.id}>
       <div className={c.head}>
         <div className={c.headText}>
           <span className={c.eyebrow}><span className={c.eyebrowDash} />REVENUE / PRODUCTS</span>
           <h1 className={c.title}>Product List</h1>
         </div>
         <span className={c.headNote}>
-          {access.audience}{subDepts.length > 0 ? ` · ${names(subDepts.map(s => s.name))}` : ''}
+          {access.audience}{current ? ` · ${current.name}` : ''}
         </span>
       </div>
 
       <ProductListTabs active={tab} />
 
-      {status.lastStatus && status.lastStatus !== 'applied' ? (
+      {status?.lastStatus && status.lastStatus !== 'applied' ? (
         <Notice tone="error">
           Last catalogue delivery: {status.lastStatus}. The list below shows the latest available items.
         </Notice>

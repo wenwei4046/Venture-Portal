@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { requireProductList, requireProductListEdit } from '@/lib/member/product-access'
 import { contsSkuRows } from '@/lib/conts/erp'
-import type { ContsFilter, ContsOverview, ContsOwnItem, ContsPage, ContsPatch } from '@/lib/conts/sku'
+import type { ContsBoard, ContsBoardFilter, ContsFilter, ContsOverview, ContsOwnItem, ContsPage, ContsPatch } from '@/lib/conts/sku'
 
 /**
  * Product List › IR SKU Master (2026-12-23): The Conts ERP's SKUs as IR sells them. The database asks Product List · View /
@@ -13,6 +13,7 @@ import type { ContsFilter, ContsOverview, ContsOwnItem, ContsPage, ContsPatch } 
  */
 type Outcome<T> = { ok: true; data: T } | { ok: false; error: string }
 const PAGE = 50
+const CARDS = 60
 
 const client = async () => (await createClient()) as unknown as SupabaseClient
 
@@ -32,6 +33,12 @@ export async function contsOverview(): Promise<Outcome<ContsOverview>> {
 export async function contsSkuPage(filter: ContsFilter, offset: number): Promise<Outcome<ContsPage>> {
   await requireProductList()
   return call('conts_sku_page', { p: filter, p_offset: Math.max(0, Math.floor(offset) || 0), p_limit: PAGE }, 'The SKU list could not be read.')
+}
+
+/** Modular's cards from `offset` on, 60 at a time, or `limit` (at most 300) when an open board is read again. */
+export async function contsBoard(filter: ContsBoardFilter, offset: number, limit = CARDS): Promise<Outcome<ContsBoard>> {
+  await requireProductList()
+  return call('conts_sku_board', { p: filter, p_offset: Math.max(0, Math.floor(offset) || 0), p_limit: Math.min(300, Math.max(1, Math.floor(limit) || CARDS)) }, 'The items could not be read.')
 }
 
 /** The SKUs named, or with `codes` null every one the filters keep. */

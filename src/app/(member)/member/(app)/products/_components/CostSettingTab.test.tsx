@@ -7,11 +7,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push }), usePat
 vi.mock('../actions', () => ({ saveCostSetting, saveKivCosts }))
 
 import CostSettingTab, { formatRatio } from './CostSettingTab'
-import ProductListTabs from './ProductListTabs'
-import ProductWorkspace from './ProductWorkspace'
 
 const SCHEME = '9d6c1f7e-7c1d-4a8e-9f55-0b7d2d3f1a10'
-const subs = [{ slug: 'fair', name: 'Fair' }, { slug: 'ir', name: 'IR' }]
+const FAIR = { name: 'Fair' }
 
 function sku(overrides: Partial<PickSku>): PickSku {
   return { erpId: 'x', code: 'X', description: 'X', category: 'MATTRESS', model: 'ULTIMATE', price: 1000,
@@ -27,7 +25,7 @@ const skus = [
 const ultK: CostRatioRow = { erpId: 'ult-k', code: 'AK-ULTIMATE MATT (K)', ratio: 0.6, updatedAt: null }
 
 function renderTab(ratios: CostRatioRow[] = [ultK], divisor = 0.7) {
-  return render(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={divisor} ratios={ratios} skus={skus} />)
+  return render(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={divisor} ratios={ratios} skus={skus} />)
 }
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 const type = (name: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name }), { target: { value } })
@@ -164,28 +162,6 @@ describe('Costing Setting', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it('asks before another sub-department throws the drafts away', () => {
-    // The question is asked in the bar under the Product List's tabs.
-    render(
-      <ProductWorkspace tab="costing">
-        <ProductListTabs active="costing" />
-        <CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={0.7} ratios={[ultK]} skus={skus} />
-      </ProductWorkspace>,
-    )
-    click('IR')
-    expect(push).toHaveBeenLastCalledWith('/member/products?tab=costing&sub=ir', { scroll: false })
-    click('Edit ratios')
-    type('Fair cost ratio', '0.65')
-    click('IR')
-    expect(screen.getByRole('alert')).toHaveTextContent('You have 1 unsaved change. Discard it and open IR?')
-    click('Keep editing')
-    expect(push).toHaveBeenCalledTimes(1)
-    click('IR')
-    click('Discard and switch')
-    expect(push).toHaveBeenCalledTimes(2)
-    expect(push).toHaveBeenLastCalledWith('/member/products?tab=costing&sub=ir', { scroll: false })
-  })
-
   it('prints a ratio with two decimals at least, four at most', () => {
     expect([0.7, 0.65, 0.655, 0.6543, 1].map(formatRatio)).toEqual(['0.70', '0.65', '0.655', '0.6543', '1.00'])
   })
@@ -209,7 +185,7 @@ describe('Costing Setting', () => {
     expect(bodyRows()[0]).toHaveTextContent('AK-ULTIMATE MATT (Q)')
     expect(screen.getByRole('textbox', { name: 'AK-ULTIMATE MATT (Q) ratio' })).toBeDisabled()
 
-    view.rerender(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={0.7}
+    view.rerender(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={0.7}
       ratios={[{ erpId: 'ult-q', code: 'AK-ULTIMATE MATT (Q)', ratio: 0.6, updatedAt: null }, ultK]} skus={skus} />)
     expect(screen.getByRole('button', { name: 'Edit ratios' })).toBeEnabled()
     expect(cells(bodyRows()[0])).toEqual(['AK-ULTIMATE MATT (Q)', 'Akemi Ultimate Queen', 'Mattress', '1,500.00', '0.60', '2,500.00'])
@@ -240,7 +216,7 @@ const riderSkus = [
 ]
 const trionBy = (brand: string, ratio: number): CostRatioBrandRow => ({ erpId: 'trion-k', code: 'TRION (A)-(K)', brand, ratio })
 function renderBrands(ratios: CostRatioRow[] = [], byBrand: CostRatioBrandRow[] = []) {
-  return render(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={0.7} ratios={ratios} skus={riderSkus}
+  return render(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={0.7} ratios={ratios} skus={riderSkus}
     byBrand={byBrand} brands={BRANDS} />)
 }
 const rowOf = (code: string) => bodyRows().find(r => within(r).getAllByRole('cell')[0].textContent?.startsWith(code))!
@@ -350,7 +326,7 @@ describe('Costing Setting › a rider SKU by brand', () => {
 const KIV: KivCostRow[] = [{ size: 'K', cost: 1000 }, { size: 'Q', cost: 820 }, { size: 'SS', cost: 600 }, { size: 'S', cost: 550 }]
 const kivCard = (size: string) => screen.getByTestId(`kiv-${size}`)
 function renderKiv(kivCosts: KivCostRow[] = KIV, divisor = 0.7) {
-  return render(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={divisor} ratios={[ultK]} skus={skus} kivCosts={kivCosts} />)
+  return render(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={divisor} ratios={[ultK]} skus={skus} kivCosts={kivCosts} />)
 }
 
 describe('Costing Setting › KIV bed frames', () => {
@@ -383,7 +359,7 @@ describe('Costing Setting › KIV bed frames', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
     expect(refresh).toHaveBeenCalled()
     expect(screen.getByRole('textbox', { name: 'Queen KIV cost' })).toBeDisabled()
-    view.rerender(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={0.7} ratios={[ultK]} skus={skus}
+    view.rerender(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={0.7} ratios={[ultK]} skus={skus}
       kivCosts={KIV.map(k => (k.size === 'Q' ? { ...k, cost: 900 } : k))} />)
     expect(screen.getByRole('button', { name: 'Edit KIV costs' })).toBeEnabled()
     expect(kivCard('Q')).toHaveTextContent('QUEEN900.00Team cost 1,285.71')
@@ -421,7 +397,7 @@ describe('Costing Setting › KIV bed frames', () => {
 // ── The sub-department's ratio by brand (2026-11-14): "我要这个 ratio 这边，它是可以能够被 separate by brand 去填的 … 它其实是有
 // 4 个，如果说我调主要的一个的话，这样它就是 override 全部" ──
 function renderBrandRatios(brandDivisors: BrandDivisorRow[] = [], byBrand: CostRatioBrandRow[] = []) {
-  return render(<CostSettingTab sub={subs[0]} subs={subs} schemeId={SCHEME} divisor={0.7} ratios={[ultK]} skus={riderSkus}
+  return render(<CostSettingTab sub={FAIR} schemeId={SCHEME} divisor={0.7} ratios={[ultK]} skus={riderSkus}
     byBrand={byBrand} brands={BRANDS} brandDivisors={brandDivisors} kivCosts={KIV} />)
 }
 const brandRow = () => screen.getByRole('group', { name: 'Fair cost ratio by brand' })

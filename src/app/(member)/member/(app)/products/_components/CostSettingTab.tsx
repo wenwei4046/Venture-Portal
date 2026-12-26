@@ -9,10 +9,9 @@ import type { BrandDivisorRow, CostRatioBrandRow, CostRatioRow, KivCostRow, Pick
 import KivCostsSection from './KivCostsSection'
 import PageScrolledTable from './PageScrolledTable'
 import ProductRowMenu, { type ProductRowMenuAnchor, type ProductRowMenuItem } from './ProductRowMenu'
-import SubDepartmentChips, { type SubRef } from './SubDepartmentChips'
 import { useProductDraftGuard } from './ProductWorkspace'
 import {
-  ActionRow, categoryLabel, CellChip, CellInput, EditButton, EditingButtons, FilterPanel, Heading, MirrorFlags, money,
+  ActionRow, categoryLabel, CellChip, CellInput, EditButton, EditingButtons, Heading, MirrorFlags, money,
   Note, Notice, plural, SearchIcon, TableFoot, TickIcon,
 } from './ui'
 import c from './products.module.css'
@@ -104,7 +103,6 @@ interface Line {
  */
 export default function CostSettingTab({
   sub,
-  subs,
   schemeId,
   divisor,
   ratios,
@@ -114,8 +112,7 @@ export default function CostSettingTab({
   brands = NO_BRANDS,
   brandDivisors = NO_BRAND_DIVISORS,
 }: {
-  sub: SubRef
-  subs: SubRef[]
+  sub: { name: string }
   schemeId: string
   divisor: number
   ratios: CostRatioRow[]
@@ -551,10 +548,6 @@ export default function CostSettingTab({
 
   return (
     <>
-      <FilterPanel>
-        <SubDepartmentChips subs={subs} active={sub.slug} tab="costing" />
-      </FilterPanel>
-
       <div className={c.fig}>
         <div className={c.figText}>
           <span className={c.figEye}>{sub.name.toUpperCase()} · COST RATIO</span>

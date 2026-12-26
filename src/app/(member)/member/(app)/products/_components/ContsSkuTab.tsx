@@ -378,7 +378,7 @@ export default function ContsSkuTab({ overview: startOverview, first, initialQue
   )
 }
 
-function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled: boolean; onChange: (on: boolean) => void }) {
+export function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled: boolean; onChange: (on: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} className={c.switchOnly} disabled={disabled} onClick={() => onChange(!on)}>
       <span className={c.track} aria-hidden="true"><span className={c.knob} /></span>

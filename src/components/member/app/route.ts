@@ -12,10 +12,10 @@ export type Screen = "today" | "quote" | "calc" | "insight" | "arena" | "account
 /**
  * The Product List (2026-10-08): a page of its own, not a `?page=` of the app —
  * the server renders it only for an account holding `product_list`. Its own
- * query (`tab`, `sub`, `q`) belongs to it and survives the app's writes.
+ * query (`tab`, `q`) belongs to it and survives the app's writes.
  */
 export const PRODUCTS_PATH = "/member/products";
-const PRODUCT_PARAMS = ["tab", "sub", "q"];
+const PRODUCT_PARAMS = ["tab", "q"];
 /** `it`: IT support — one's own requests; `itdesk`: everybody's, for IT requests · View (2026-10-20). */
 export type ProfileView = "income" | "incOrders" | "honours" | "team" | "requests" | "track" | "rooms" | "docs" | "tests" | "library" | "crm" | "memos" | "brandWeeks" | "it" | "itdesk";
 export type InsightView = "main" | "bills" | "kpi" | "brand";
