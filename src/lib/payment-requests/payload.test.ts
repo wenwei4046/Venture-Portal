@@ -83,4 +83,9 @@ describe('what a save hands the database', () => {
     const bad = cleanPayload({ ...plain, id: 'x', seen: 'yesterday' })!
     expect(['id', 'seen'].filter(k => k in bad)).toEqual([])
   })
+  it('that its files are all there are, only said outright and beside a list of them: nothing is taken off by a slip', () => {
+    const plain = draftPayload(draft(), [], [])!
+    expect(cleanPayload({ ...plain, filesAll: true })?.filesAll).toBe(true)
+    for (const o of [plain, { ...plain, filesAll: false }, { ...plain, filesAll: 'yes' }, { ...plain, files: undefined, filesAll: true }]) expect('filesAll' in cleanPayload(o)!).toBe(false)
+  })
 })

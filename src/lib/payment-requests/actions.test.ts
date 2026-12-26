@@ -35,17 +35,22 @@ describe('approveRequests', () => {
     expect(await approveRequests([])).toEqual({ ok: false, reason: 'Which requests? Reload the page and try again.' })
   })
 
-  // 2026-12-27: sent back by one manager, changed and sent again, while the other had the old amount in front of them.
-  it('on the version that was read: another amount since is not approved unread', async () => {
-    const now = (updatedAt: string) => ({ data: { departmentName: 'Marketing', canApprove: true, approvers: [], requests: [{ id: A, status: 'pending_approval', kind: 'claim', updatedAt }] }, error: null })
-    mocks.rpc.mockImplementation(async (fn: string) => (fn === 'payment_requests_for_approval' ? now('v2') : { data: 1, error: null }))
-    expect(await approveRequests([A], { [A]: 'v1' })).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true })
-    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_requests_for_approval'])
-    expect(await approveRequests([A], { [A]: 'v2' })).toEqual({ ok: true, data: { approved: 1 } })
-    // One that is not there any more is the database's to refuse, in its words; a page that names no version asks nothing.
-    await approveRequests([B], { [B]: 'v1' })
+  // 2026-12-27: sent back by one manager, changed and sent again, while the other had the old amount in front of them. The
+  // version read goes along and the database asks under its lock: no read of ours can fail, or be too early, before it.
+  it('on the version that was read: another amount since is not approved unread, and one of no version is not either', async () => {
+    const [v1, v2] = ['2026-12-24T09:40:00.123456+00:00', '2026-12-24T10:00:00+00:00']
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PT409', message: 'It was changed since you opened it. Please read it again.' } })
+    expect(await approveRequests([A], { [A]: v1 })).toEqual({ ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true })
+    expect(mocks.revalidate).not.toHaveBeenCalled()
+    mocks.rpc.mockResolvedValue({ data: 2, error: null })
+    expect(await approveRequests([A, B], { [A]: v2, [B]: 'yesterday' })).toEqual({ ok: true, data: { approved: 2 } })
+    // Every face that names no version asks as it did.
     await approveRequests([A])
-    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_requests_for_approval', 'payment_requests_for_approval', 'payment_request_approve', 'payment_requests_for_approval', 'payment_request_approve', 'payment_request_approve'])
+    expect(mocks.rpc.mock.calls).toEqual([
+      ['payment_request_approve', { p_ids: [A], p_seen: { [A]: v1 } }],
+      ['payment_request_approve', { p_ids: [A, B], p_seen: { [A]: v2, [B]: null } }],
+      ['payment_request_approve', { p_ids: [A] }],
+    ])
   })
 
   it('writes nothing while viewing as somebody', async () => {
@@ -82,14 +87,16 @@ describe('saveRequest', () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value violates …' } })
     expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'The request could not be saved. Please try again.' })
   })
-  it('sent meanwhile from another computer: refused, and answered as it stands now', async () => {
-    const own = (status: string) => [{ id: B, status: 'draft', kind: 'claim', mine: true }, { id: A, status, kind: 'claim', mine: true, requestNo: 'PRQ-2612-0020' }]
-    let status = 'with_finance'
-    mocks.rpc.mockImplementation(async (fn: string) => (fn === 'my_payment_requests' ? { data: own(status), error: null } : { data: null, error: { code: '22023', message: 'This request is with Finance — it can no longer be changed. Cancel it to send another.' } }))
-    expect(await saveRequest(A, said, true)).toMatchObject({ ok: false, now: { id: A, status: 'with_finance', requestNo: 'PRQ-2612-0020' } })
-    // Another refusal of one that is still a draft says nothing of it.
-    status = 'draft'
-    expect('now' in (await saveRequest(A, said, true))).toBe(false)
+  // The answer to the first press was lost, or it went from another computer: none of what was just sent went in.
+  it('sent before, or cancelled: answered as it stands, and said to be so', async () => {
+    const as = (status: string, more = {}) => ({ data: { id: A, status, kind: 'claim', requestNo: 'PRQ-2612-0020', ...more }, error: null })
+    mocks.rpc.mockResolvedValue(as('with_finance', { already: true }))
+    expect(await saveRequest(A, said, true)).toMatchObject({ ok: true, already: true, data: { id: A, status: 'with_finance', requestNo: 'PRQ-2612-0020' } })
+    mocks.rpc.mockResolvedValue(as('cancelled', { already: true }))
+    expect(await saveRequest(null, said, false)).toMatchObject({ ok: true, already: true, data: { status: 'cancelled' } })
+    mocks.rpc.mockResolvedValue(as('with_finance'))
+    expect('already' in (await saveRequest(A, said, true))).toBe(false)
+    expect(mocks.rpc.mock.calls.map(c => c[0])).toEqual(['payment_request_save', 'payment_request_save', 'payment_request_save'])
   })
 })
 

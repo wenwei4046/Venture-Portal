@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { PaymentRequest, SavePayload } from '@/lib/payment-requests/model'
+import { claimDatabase } from '@/test/claim-database'
 import { claimId, sampleClaimPage } from '@/test/mkt-sample-claims'
 
 // 2026-12-27 — the Claim page of Marketing View v2 (note 12), drawn with the handoff's sample: the month by how each stands,
@@ -34,7 +35,7 @@ const put = window.history.replaceState.bind(window.history)
 let stack: string[] = [], on = 0
 const move = (to: number) => { on = to; put(null, '', stack[on]); nav.ears.forEach(ear => ear()) }
 const popped = () => window.dispatchEvent(new PopStateEvent('popstate'))
-let version = 0
+let [version, uploads] = [0, 0]
 const all = sampleClaimPage().rows
 const no = (n: string) => all.find(r => r.requestNo === n) as PaymentRequest
 /** What the database answers a save with. */
@@ -46,7 +47,7 @@ const saved = (p: SavePayload, submit: boolean, more: Partial<PaymentRequest> = 
 })
 beforeEach(() => {
   vi.clearAllMocks()
-  version = 0
+  version = uploads = 0
   stack = [HOME]
   move(0)
   vi.spyOn(window.history, 'pushState').mockImplementation((_, __, url) => { stack = [...stack.slice(0, on + 1), String(url)]; move(on + 1) })
@@ -54,7 +55,7 @@ beforeEach(() => {
   vi.spyOn(window.history, 'back').mockImplementation(() => { move(Math.max(0, on - 1)); popped() })
   URL.createObjectURL = vi.fn(() => 'blob:x')
   URL.revokeObjectURL = vi.fn()
-  upload.uploadRequestFile.mockImplementation(async (f: File) => ({ ok: true, file: { path: `me/1/${f.name}`, name: f.name, contentType: 'application/pdf', size: 9 } }))
+  upload.uploadRequestFile.mockImplementation(async (f: File) => ({ ok: true, file: { path: `me/${++uploads}/${f.name}`, name: f.name, contentType: 'application/pdf', size: 9 } }))
   upload.removeRequestUpload.mockResolvedValue(undefined)
   actions.saveRequest.mockImplementation(async (_: string | null, p: SavePayload, submit: boolean) => ({ ok: true, data: saved(p, submit) }))
   for (const cancel of [actions.cancelRequest, actions.discardDraft]) cancel.mockImplementation(async (id: string) => ({ ok: true, data: { ...(all.find(r => r.id === id) ?? all[0]), id, status: 'cancelled', updatedAt: '2026-12-24T19:00:00+08:00' } }))
@@ -83,7 +84,8 @@ const line = (n: string) => document.querySelector<HTMLElement>(`[data-row="${cl
 const win = () => screen.queryByRole('dialog')
 const inWin = (name: string | RegExp) => button(name, win()!)
 const field = (name: string | RegExp) => within(win()!).getByLabelText(name) as HTMLInputElement
-const said = () => document.querySelector('[role="status"] span')?.textContent ?? ''
+/** At the foot of the page; a warning in the window is not it. */
+const said = () => [...document.querySelectorAll('[role="status"]')].find(x => !x.closest('[role="dialog"]'))?.querySelector('span')?.textContent ?? ''
 const list = () => screen.getByRole('listbox')
 const listField = () => list().closest('[data-mv]')!.querySelector<HTMLInputElement>('input')!
 const option = (name: string | RegExp) => within(list()).getByRole('option', { name })
@@ -411,6 +413,36 @@ describe('Submit payment', () => {
     expect(asked()[1]).toMatchObject({ kind: 'direct_pay', supplier: { name: 'Grand Hall Events', bank: 'RHB Bank', accountNo: '212645001180' }, attach: { kind: 'campaign' } })
     expect(said()).toBe('Payment sent to Finance')
   })
+  it('another name typed over one paid before: its bank and account number are not the next one’s', async () => {
+    draw()
+    await press(tile('direct_pay'))
+    await press(inWin('Paid before'))
+    await press(option(/^Grand Hall Events/))
+    await type(field('Pay to'), 'Kapas Props')
+    expect([field('Account no.').value, within(win()!).queryByRole('button', { name: 'RHB Bank' })]).toEqual(['', null])
+    await press(inWin('Submit payment'))
+    expect(actions.saveRequest).not.toHaveBeenCalled()
+    // Its own typed in, and the first one's name again: that one's own.
+    await type(field('Account no.'), '5566 7788')
+    await type(field('Pay to'), 'Grand Hall Events')
+    expect(field('Account no.').value).toBe('5566 7788')
+  })
+  it('turned to a claim and back, each is paid where it was to be: a claim never into the supplier’s account', async () => {
+    draw()
+    await press(tile('claim'))
+    await type(field('What for'), 'Backdrop')
+    await press(inWin('Payment'))
+    await type(field('Pay to'), 'Kapas Props')
+    await type(field('Account no.'), '5566 7788')
+    await press(inWin('Claim'))
+    expect(within(win()!).getByText('Maybank •••• 4821')).toBeInTheDocument()
+    await press(inWin('Close'))
+    await settle()
+    expect(asked()[1]).toMatchObject({ kind: 'claim', payTo: { salary: true } })
+    await press(tile('claim'))
+    await press(inWin('Payment'))
+    expect(field('Account no.').value).toBe('')
+  })
   it('a bank that is not on the list is typed; the claim turned into a payment takes what was typed along', async () => {
     draw()
     await press(tile('claim'))
@@ -513,7 +545,10 @@ describe('a draft', () => {
     await type(field('What for'), 'Paint and tape')
     await press(inWin('Submit claim'))
     await settle()
-    expect([asked()[0], asked()[1].seen, asked()[1].items[0].description, asked()[1].files]).toEqual([claimId('PRQ-2612-0019'), rows.find(r => r.requestNo === 'PRQ-2612-0019')!.updatedAt, 'Paint and tape', []])
+    const was = rows.find(r => r.requestNo === 'PRQ-2612-0019')!
+    expect([asked()[0], asked()[1].seen, asked()[1].items[0].description]).toEqual([was.id, was.updatedAt, 'Paint and tape'])
+    // Its receipt stays: a save names every file there is to be.
+    expect([asked()[1].files.map(x => x.path), asked()[1].filesAll]).toEqual([was.files.map(x => x.path), true])
   })
   it('changed on another computer since: said, and pressed again what stands here goes over it', async () => {
     const draft: PaymentRequest = { ...no('PRQ-2612-0017'), status: 'draft', requestNo: null, submittedAt: null }
@@ -529,37 +564,146 @@ describe('a draft', () => {
   })
 })
 
-describe('sent from another computer while it lay open here', () => {
+/** The database itself, as far as the page asks it: what it answers is what stands there. */
+const database = (first: readonly PaymentRequest[] = []) => {
+  const db = claimDatabase(first)
+  actions.saveRequest.mockImplementation(db.save)
+  actions.discardDraft.mockImplementation(db.discard)
+  return db
+}
+
+// 2026-12-27: "Payment sent" was said of a request that had gone before with the old account.
+describe('the answer to Submit was lost', () => {
+  const lost = async (db: ReturnType<typeof claimDatabase>) => {
+    await press(tile('direct_pay'))
+    await attach(pdf())
+    await type(field('Amount in RM'), '1425')
+    await type(field('What for'), 'Backdrop')
+    await type(field('Pay to'), 'Kapas Props')
+    await press(inWin('Choose'))
+    await press(option('CIMB Bank'))
+    await type(field('Account no.'), '8001 2345 67')
+    await press(inWin('None'))
+    db.lose()
+    await press(inWin('Submit payment'))
+    await settle()
+  }
+  it('pressed again as it stands, it has gone — once', async () => {
+    const db = database()
+    draw()
+    await lost(db)
+    expect([said(), !!win()]).toEqual(['No answer. Please try again.', true])
+    await press(inWin('Submit payment'))
+    await settle()
+    expect([win(), said(), db.all().length]).toEqual([null, 'Payment sent to Finance', 1])
+  })
+  it('the account put right since: never called sent; what went is said and opens, what is here stays here as a new one', async () => {
+    const db = database()
+    draw()
+    await lost(db)
+    await type(field('Account no.'), '8001 2345 99')
+    await press(inWin('Submit payment'))
+    await settle()
+    expect(said()).toBe('Sent already, with CIMB Bank •••• 4567. What is here now is a new one')
+    expect([win()?.getAttribute('aria-label'), field('Account no.').value, window.location.search]).toEqual(['Submit payment', '8001 2345 99', '?write=payment'])
+    expect(db.all().map(r => [r.status, r.payeeAccount])).toEqual([['with_finance', '8001234567']])
+    // The one that went stands in the list by now: the same amount to the same one is pointed out.
+    expect(within(win()!).getByText('Same amount sent on 24 Dec')).toBeInTheDocument()
+    await press(button('See it'))
+    await settle()
+    expect([win()?.getAttribute('aria-label'), !!within(win()!).getByText('CIMB Bank 8001 2345 67')]).toEqual(['Backdrop', true])
+    // What was written is a draft of its own.
+    expect(db.all().map(r => [r.status, r.payeeAccount])).toEqual([['with_finance', '8001234567'], ['draft', '8001234599']])
+    await press(inWin('Close'))
+    expect(tile('direct_pay').querySelector('small')?.textContent).toBe('Draft · RM 1,425.00')
+  })
+  it('closed after it: as it stands it was sent, and no draft of it is said to be kept', async () => {
+    const db = database()
+    draw()
+    await lost(db)
+    await press(inWin('Close'))
+    await settle()
+    expect([said(), db.all().map(r => r.status), tile('direct_pay').querySelector('small')?.textContent]).toEqual(['Payment sent to Finance', ['with_finance'], 'Paid to others'])
+  })
+  it('changed and closed: what went is said, and what was changed is a draft beside it', async () => {
+    const db = database()
+    draw()
+    await lost(db)
+    await type(field('Amount in RM'), '1245')
+    await press(inWin('Close'))
+    await settle()
+    expect(said()).toBe('Sent already, with RM 1,425.00. What you changed is a draft')
+    expect(db.all().map(r => [r.status, r.total])).toEqual([['with_finance', 1425], ['draft', 1245]])
+    await press(button('See it'))
+    expect(win()?.getAttribute('aria-label')).toBe('Backdrop')
+  })
+})
+
+describe('the same draft on another computer, while it lies open here', () => {
   const draft: PaymentRequest = { ...no('PRQ-2612-0017'), status: 'draft', requestNo: null, submittedAt: null, updatedAt: '2026-12-24T10:00:00+08:00' }
   const rows = all.map(r => (r.id === draft.id ? draft : r))
-  const sent = { ...no('PRQ-2612-0017'), updatedAt: '2026-12-24T18:30:00+08:00' }
-  it('Submit says so and shows it as it stands; no draft of it is left', async () => {
-    actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'This request is with Finance — it can no longer be changed. Cancel it to send another.', now: sent })
-    draw({ rows }, { at: `?write=${draft.id}` })
-    await type(field('What for'), 'Fuel alone')
+  const SENT = { status: 'with_finance' as const, requestNo: 'PRQ-2612-0017', submittedAt: '2026-12-24T18:30:00+08:00' }
+  const open = async () => { const db = database(rows); const page = draw({ rows }, { at: `?write=${draft.id}` }); await settle(); return { db, ...page } }
+  beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(new Blob(['x'])))) })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('sent there as it stands: Submit says it is sent, and it is one', async () => {
+    const { db } = await open()
+    db.become(draft.id, SENT)
     await press(inWin('Submit claim'))
     await settle()
-    expect([said().slice(0, 28), win()?.getAttribute('aria-label'), window.location.search]).toEqual(['This request is with Finance', 'Fuel and toll, hall visit', `?open=${draft.id}`])
-    await press(inWin('Close'))
-    expect([tile('claim').querySelector('small')?.textContent, cards()[1]]).toEqual(['Paid to me', 'With Finance: 17 15 13'])
+    expect([win(), said(), cards()[1], tile('claim').querySelector('small')?.textContent]).toEqual([null, 'Claim sent to Finance', 'With Finance: 17 15 13', 'Paid to me'])
   })
-  it('Discard never cancels it: it was sent already, and stands in the list', async () => {
-    actions.discardDraft.mockResolvedValueOnce({ ok: true, data: sent })
-    draw({ rows }, { at: `?write=${draft.id}` })
+  it('sent there, and something else stands here: what went is said, and what is typed here is still here', async () => {
+    const { db } = await open()
+    await type(field('What for'), 'Fuel alone')
+    db.become(draft.id, SENT)
+    await press(inWin('Submit claim'))
+    await settle()
+    expect([said(), field('What for').value, window.location.search]).toEqual(['Sent already, with Fuel and toll, hall visit. What is here now is a new one', 'Fuel alone', '?write=claim'])
+    expect(cards()[1]).toBe('With Finance: 17 15 13')
+  })
+  // It was called sent, with a request that nobody will ever pay.
+  it('discarded there: said in its own words, never as sent; what is typed stays, and pressed again it goes as a new one', async () => {
+    const { db } = await open()
+    await type(field('What for'), 'Fuel alone')
+    db.become(draft.id, { status: 'cancelled' })
+    await press(inWin('Submit claim'))
+    await settle()
+    expect([said(), field('What for').value]).toEqual(['It was cancelled somewhere else. Press again to send it as a new one', 'Fuel alone'])
+    expect(db.all().filter(r => r.status === 'with_finance' && r.description === 'Fuel alone')).toEqual([])
+    await press(inWin('Submit claim'))
+    await settle()
+    const [now] = db.all().filter(r => r.description === 'Fuel alone')
+    expect([win(), said(), now.status, now.id === draft.id, now.files.length]).toEqual([null, 'Claim sent to Finance', 'with_finance', false, 1])
+    expect(db.rows.get(draft.id)?.status).toBe('cancelled')
+  })
+  it('discarded there, and closed here: what was typed is kept as a new draft, and said to be one', async () => {
+    const { db } = await open()
+    await type(field('What for'), 'Fuel alone')
+    db.become(draft.id, { status: 'cancelled' })
+    await press(inWin('Close'))
+    await settle()
+    expect([said(), db.all().filter(r => r.description === 'Fuel alone').map(r => r.status)]).toEqual(['It was cancelled somewhere else. Kept as a new draft', ['draft']])
+  })
+  it('Discard never cancels what was sent: it stands in the list, and is said to have gone', async () => {
+    const { db } = await open()
+    db.become(draft.id, SENT)
     await press(inWin('Discard this draft'))
     await press(menuItem('Discard it'))
     await settle()
-    expect([win(), said(), cards()[1], actions.cancelRequest.mock.calls.length]).toEqual([null, 'It was sent already', 'With Finance: 17 15 13', 0])
+    expect([win(), said(), cards()[1], db.rows.get(draft.id)?.status, actions.cancelRequest.mock.calls.length]).toEqual([null, 'It was sent already', 'With Finance: 17 15 13', 'with_finance', 0])
   })
-  it('the page read again, the paper that still lies here is no draft any more', async () => {
-    actions.saveRequest.mockResolvedValue({ ok: false, reason: 'No.' })
-    const { again } = draw({ rows }, { at: `?write=${draft.id}` })
+  it('the page read again meanwhile: what is typed here and not kept still waits on its tile', async () => {
+    const { again } = await open()
     await type(field('What for'), 'Fuel alone')
+    actions.saveRequest.mockRejectedValueOnce(new Error('network'))
     await press(inWin('Close'))
     await settle()
-    expect(tile('claim').querySelector('small')?.textContent).toMatch(/^Draft/)
-    again({ rows: all.map(r => (r.id === draft.id ? sent : r)) })
-    expect(tile('claim').querySelector('small')?.textContent).toBe('Paid to me')
+    again({ rows: all.map(r => (r.id === draft.id ? { ...no('PRQ-2612-0017'), updatedAt: '2026-12-24T18:30:00+08:00' } : r)) })
+    expect(tile('claim').querySelector('small')?.textContent).toMatch(/^Draft · RM/)
+    await press(tile('claim'))
+    expect(field('What for').value).toBe('Fuel alone')
   })
 })
 
