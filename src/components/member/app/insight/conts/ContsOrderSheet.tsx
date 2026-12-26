@@ -107,6 +107,6 @@ function ChatRow({ vm, onLink, onChat }: { vm: ContsSheetVM; onLink?: () => void
   );
   const open = !chat ? onLink : chat.seen && onChat ? () => onChat(chat.contact) : undefined;
   return open
-    ? <button className={t.shareRow} onClick={open} aria-label={chat ? `Open ${chat.name}’s chat` : "Link to chat"}>{body}<Svg d={ICON.chevronRight} size={16} sw={2} /></button>
+    ? <button className={`${t.shareRow} ${c.chatRow}`} onClick={open} aria-label={chat ? `Open ${chat.name}’s chat` : "Link to chat"}>{body}<Svg d={ICON.chevronRight} size={16} sw={2} /></button>
     : <div className={t.shareRow}>{body}</div>;
 }

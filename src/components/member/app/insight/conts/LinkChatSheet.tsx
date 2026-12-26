@@ -86,10 +86,10 @@ export default function LinkChatSheet({ order, readOnly, search, onLink, onLinke
                 <span className={`${t.tick} ${on ? t.tickOn : ""}`}>{on && <Svg d={ICON.check} size={14} sw={2.6} />}</span>
                 <span className={t.memberText}>
                   <span className={t.memberName}>{r.name}</span>
-                  <span className={t.memberSub}>{[r.channel === "messenger" ? "Messenger" : "WhatsApp", r.ad || "No ad", shortDay(klDate(r.since))].join(" · ")}</span>
+                  <span className={t.memberSub}>{[r.channel === "messenger" ? "Messenger" : "WhatsApp", shortDay(klDate(r.since)), r.ad || "No ad"].join(" · ")}</span>
                   {(r.phone || r.holder) && <span className={t.memberSub}>{[r.phone, r.holder].filter(Boolean).join(" · ")}</span>}
                 </span>
-                <span className={`${c.said} ${r.status === "won" ? c.saidWon : ""}`}>{now ? "Linked now" : r.linked ? "Has an order" : STATUS[r.status] ?? ""}</span>
+                <span className={`${c.said} ${r.status === "won" && !r.linked && !now ? c.saidWon : ""}`}>{now ? "Linked now" : r.linked ? "Has an order" : STATUS[r.status] ?? ""}</span>
               </button>
             );
           })}

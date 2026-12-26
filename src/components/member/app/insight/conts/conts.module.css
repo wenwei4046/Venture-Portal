@@ -54,6 +54,8 @@
 
 /* ── the order's sheet ── */
 .sold { display: block; margin-top: 2px; font-size: calc(13px * var(--rv-type)); color: var(--rv-sub); }
+/* A button keeps its words on one line (globals.css); an ad's name runs onto the next. */
+.chatRow { white-space: normal; }
 /* Three figures to the sen in a phone's width. */
 .cell { font-size: calc(14.5px * var(--rv-type)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .step { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--rv-rule); }

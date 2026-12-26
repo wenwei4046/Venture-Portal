@@ -1,6 +1,6 @@
 import type { ContsBook, ContsOrder, ContsStep } from "@/lib/member/conts-book";
 import { pctLabel } from "@/lib/member/share-requests";
-import { firstName, initials, klDate, klLongTime, longDayLabel, ordinal, rm, rm2, shortDay } from "../../format";
+import { initials, klDate, klLongTime, longDayLabel, ordinal, rm, rm2, shortDay } from "../../format";
 import type { Tone } from "../ladder";
 import type { InsightPeriod } from "../period";
 
@@ -75,18 +75,19 @@ export interface ContsRowVM {
   bar: number[];
   /** `Your 50% · RM 5,500` on a shared order. */
   part: string | null;
-  /** The customer it is linked to and the ad that brought them; what to do when it has none — the reader's to link, or not. */
+  /** The ad that brought the customer it is linked to (their CRM name first, where it is another one); what to do when it has none — the reader's to link, or not. */
   chat: { text: string; state: "linked" | "link" | "none" } | null;
 }
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const chatLine = (o: ContsOrder): ContsRowVM["chat"] => (o.chat
-  ? { text: o.chat.who ? [o.chat.who.name, o.chat.who.ad || "No ad"].join(" · ") : "Linked", state: "linked" }
+  ? { text: o.chat.who ? [sameName(o.chat.who.name, o.customer) ? "" : o.chat.who.name, o.chat.who.ad || "No ad"].filter(Boolean).join(" · ") : "Linked", state: "linked" }
   : o.stopped ? null : o.canLink ? { text: "Link to chat", state: "link" } : { text: "No chat linked", state: "none" });
 
 function rowOf(o: ContsOrder, who: ReadonlySet<string> | null, opts: { seller: boolean; whose: string }): ContsRowVM {
   const st = standing(o), part = partOf(o, who);
   return {
     doc: o.doc, customer: o.customer || "No name", amount: money(o.total), muted: !counts(o), status: st.text, tone: st.tone, bar: barOf(o), chat: chatLine(o),
-    sub: [opts.seller ? firstName(o.seller.name) : "", o.doc, shortDay(o.date)].filter(Boolean).join(" · "),
+    sub: [o.doc, shortDay(o.date), opts.seller ? o.seller.name : ""].filter(Boolean).join(" · "),
     part: part < 1 ? `${opts.whose} ${pctLabel(part)} · ${money(sen(o.total * part))}` : null,
   };
 }
