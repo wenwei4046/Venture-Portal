@@ -5,8 +5,8 @@ import { useSearchParams } from 'next/navigation'
 import { MKT_ADS_COLS_COOKIE } from '@/lib/marketing-view'
 import { writeCookie } from '@/lib/hr-view'
 import { AD_KINDS, adName, adSum, each, gotWord, shortPlace, type AdsFeed, type FeedAd } from '@/lib/marketing/ads-feed'
-import { budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
-import { changeOf, count, FIGURES, outletRows, pathOf, pct, rm, rmSen, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
+import { adState, budgetADay, CARD_SORTS, cardRows, colsFrom, NO_PICKS, NO_SIFT, splitOf, USUAL_SIFT, weeksTo, type CardRow, type CardSort, type ColKey, type Level, type Picks, type Sift } from '@/lib/marketing/ads-table'
+import { count, FIGURES, movedOf, outletRows, pathOf, pct, rm, rmSen, type Change, type FigureKey, type Outlet, type Outlets, type Path } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, daysBefore, daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
@@ -18,7 +18,7 @@ import RangePick from '../frame/RangePick'
 import f from '../frame/frame.module.css'
 import AdPic from './AdPic'
 import AdsTable, { siftWords } from './AdsTable'
-import { Ask, Cautions, DaysTools, Wait } from './parts'
+import { Cautions, DaysTools, Gone, NotAll, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import p from './perf.module.css'
 import s from './ads.module.css'
@@ -35,6 +35,7 @@ export interface AdsProps extends PageDays {
   ad: string
   /** The table's columns, as they were kept here. */
   cols: string
+  onAgain: (what: { posts: boolean; past: boolean }) => Promise<void>
 }
 type View = 'look' | 'list' | 'cards'
 const VIEWS: readonly { v: View; icon: IconName; name: string }[] = [{ v: 'look', icon: 'perf', name: 'Overview' }, { v: 'list', icon: 'list', name: 'Ads, table' }, { v: 'cards', icon: 'cards', name: 'Ads, cards' }]
@@ -48,8 +49,8 @@ function goTo(patch: Record<string, string>, step = false) {
   window.history[step ? 'pushState' : 'replaceState'](null, '', window.location.pathname + (said ? `?${said}` : ''))
 }
 
-export default function Ads({ outlets, ads, ad, cols: kept, ...page }: AdsProps) {
-  const { asked, shown, busy, pick, again } = useDays(page)
+export default function Ads({ outlets, ads, ad, cols: kept, onAgain, ...page }: AdsProps) {
+  const { asked, shown, busy, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ posts: false, past }) })
   const at = useSearchParams()
   /** An outlet's id, `all`, or none — which is all of them, and on a narrow page the list to choose from. */
   const opened = at.get('outlet') ?? ''
@@ -113,7 +114,7 @@ export default function Ads({ outlets, ads, ad, cols: kept, ...page }: AdsProps)
       <div className={`${s.page}${busy ? ` ${p.busy}` : ''}`} data-in={opened || (view === 'look' ? undefined : ALL)} aria-busy={busy || undefined}>
         <div className={s.when}><RangePick days={asked} today={page.today} first={page.first} onPick={pick} large /></div>
         <Suspense fallback={<><div className={`${p.pfHere} ${s.here}`}><span className={p.pfChip}><Icon name="all" /><b>All outlets</b><Icon name="pick" /></span></div><div className={`${f.sheet} ${s.outs}`}><Wait tall={420} /></div></>}>
-          <Where outlets={outlets} ads={ads} {...part} opened={!!opened || view !== 'look'} onOpen={open} onBack={() => (view === 'look' ? open('') : show('look'))} />
+          <Where outlets={outlets} ads={ads} {...part} gone={gone} opened={!!opened || view !== 'look'} onOpen={open} onBack={() => (view === 'look' ? open('') : show('look'))} />
         </Suspense>
         <div className={s.right}>
           {view === 'look' ? <Suspense fallback={<><div className={f.sheet}><Wait tall={296} /></div><div className={`${f.sheet} ${s.sheetTable}`}><Wait tall={300} /></div></>}><Look outlets={outlets} ads={ads} {...part} onOpen={open} /></Suspense> : null}
@@ -140,12 +141,13 @@ const sen = (v: number | null) => (v === null ? '–' : rmSen(v))
 
 // ── Which outlet ──
 
-function Where({ outlets: read, ads, outlet, days, today, opened, onOpen, onBack }: Part & ReadOutlets & { ads: AdsProps['ads']; opened: boolean; onOpen: (id: string) => void; onBack: () => void }) {
+function Where({ outlets: read, ads, outlet, days, today, first, gone, opened, onOpen, onBack }: Part & ReadOutlets & { ads: AdsProps['ads']; gone: string | null; opened: boolean; onOpen: (id: string) => void; onBack: () => void }) {
   const got = use(read)
   const { choose } = useDrop()
   if (!got.ok) return null
   const here = got.outlets.find(o => o.id === outlet)
-  const cost = FIGURES.cpl.of(pathOf(only(got.outlets, outlet), days), 1)
+  const all = pathOf(only(got.outlets, outlet), days)
+  const cost = FIGURES.cpl.of(all, 1)
   const rows = (pick: (id: string) => void) => <Outs outlets={got.outlets} ads={ads} days={days} now={here?.id ?? ALL} onPick={pick} />
   return (
     <>
@@ -159,9 +161,10 @@ function Where({ outlets: read, ads, outlet, days, today, opened, onOpen, onBack
         >
           {here ? <><CoMark co={here.brand} /><b>{here.name}</b></> : <><Icon name="all" /><b>All outlets</b></>}
           <Icon name="pick" />
-          <b data-n="" title={cost === null ? 'No inquiry from an ad in these days' : 'Per inquiry, SST included'}>{sen(cost)}</b>
+          <b data-n="" title={cost === null ? noneWord('cpl', all) : 'Per inquiry, SST included'}>{sen(cost)}</b>
         </button>
-        <Cautions outlets={only(got.outlets, outlet)} days={days} today={today} />
+        <Gone days={gone} first={first} today={today} />
+        <Cautions outlets={only(got.outlets, outlet)} days={days} today={today} noOrders={got.noOrders} />
       </div>
       <div className={`${f.sheet} ${s.outs}`}>{rows(onOpen)}</div>
       {opened ? (
@@ -205,8 +208,8 @@ function Outs({ outlets, ads, days, now, onPick }: { outlets: readonly Outlet[];
   )
 }
 function ADay({ ads, outlet }: { ads: AdsProps['ads']; outlet: string }) {
-  const v = budgetADay(use(ads), outlet)
-  return <>{v === null ? 'Budget not known' : `${rm(v)} a day`}</>
+  const { rm: day, why } = budgetADay(use(ads), outlet)
+  return <span title={day === null ? why : 'What its ads may spend a day, SST included'}>{day === null ? '–' : `${rm(day)} a day`}</span>
 }
 
 // ── From ad to sale ──
@@ -231,13 +234,12 @@ const NONE: Partial<Record<FigureKey, string>> = {
   sales: 'The orders of these days are without their amounts', cost: 'No sales in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days', cv: 'No order, or no visit, in these days',
   aov: 'No order with an amount in these days', pv: 'No visit in these days', cpa: 'No order in these days',
 }
+const noneWord = (key: FigureKey, path: Path) => (path.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key])
 const read = (key: FigureKey, path: Path) => FIGURES[key].of(path, 1)
 const say = (key: FigureKey, v: number | null) => (v === null ? '–' : FIGURES[key].say(v))
-const tip = (key: FigureKey, path: Path, v: number | null) => (v === null ? NONE[key] : FIGURES[key].how?.(path, 1))
-const moved = (key: FigureKey, now: number | null, was: number | null) => {
-  const m = changeOf(FIGURES[key], now, was)
-  return m ? `${m.down ? '↓' : '↑'} ${m.word}` : '–'
-}
+const tip = (key: FigureKey, path: Path, v: number | null) => (v === null ? noneWord(key, path) : FIGURES[key].how?.(path, 1))
+const changed = (m: Change | null) => (m ? `${m.down ? '↓' : '↑'} ${m.word}` : '–')
+const moved = (key: FigureKey, now: Path, was: Path | null) => changed(movedOf(key, now, 1, was, 1))
 
 function Look({ outlets: from, ads, outlet, days, today, first, onOpen }: Part & ReadOutlets & { ads: AdsProps['ads']; onOpen: (id: string) => void }) {
   const got = use(from)
@@ -310,7 +312,7 @@ function Duo({ mine, ads, outlet, days, today, first }: Part & { mine: readonly 
           {held && before ? <span className={s.aim}>{sayDays(before, today)}</span> : null}
           {rungs.map(x => (
             <p key={x.key} className={`${s.rung}${x.v === null ? ` ${s.blank}` : ''}`} title={[tip(x.key, now, x.v), before && x.old ? `${sayDays(before, today)}: ${say(x.key, x.old)}` : ''].filter(Boolean).join('\n')}>
-              <span>{x.name}</span><i><i style={{ width: `${x.v && x.old ? Math.min(100, (x.v / x.old) * 40).toFixed(1) : 0}%` }} /></i><b>{say(x.key, x.v)}</b><small>{moved(x.key, x.v, x.old ?? null)}</small>
+              <span>{x.name}</span><i><i style={{ width: `${x.v && x.old ? Math.min(100, (x.v / x.old) * 40).toFixed(1) : 0}%` }} /></i><b>{say(x.key, x.v)}</b><small>{moved(x.key, now, was)}</small>
             </p>
           ))}
         </div>
@@ -385,7 +387,7 @@ function Lines({ outlets: from, outlet, days, today, first }: Part & ReadOutlets
         <tbody>
           {rows.map(([name, key]) => {
             const [v, old] = [read(key, now), was && read(key, was)]
-            return <tr key={name}><th scope="row">{name}</th><td title={tip(key, now, v)}>{say(key, v)}</td><td title={before ? undefined : `Nothing is read from before ${sayDay(first, today)}`}>{say(key, old)}</td><td>{moved(key, v, old)}</td></tr>
+            return <tr key={name}><th scope="row">{name}</th><td title={tip(key, now, v)}>{say(key, v)}</td><td title={before ? undefined : `Nothing is read from before ${sayDay(first, today)}`}>{say(key, old)}</td><td>{moved(key, now, was)}</td></tr>
           })}
         </tbody>
       </table>
@@ -466,7 +468,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
       <div className={s.head}>
         <span className={s.count}>{none ? '' : total}</span>
         {view === 'cards' && q && rows.length ? <p className={s.sums}><span><b>{got ? rmSen(money / got) : '–'}</b> per {unit ?? 'inquiry'}</span><span><b>{count(got)}</b> {unit ? gotWord(unit, got) : 'inquiries'}</span><span><b>{rm(money)}</b> spent</span></p> : null}
-        {why ? <Ask more={why}>Not everything came from Meta</Ask> : null}
+        <NotAll refused={feed.refused} />
         {view === 'look' && rows.length ? <button type="button" className={`${f.choice} ${s.sort}`} onClick={() => onView('cards', true)}><span>See all</span><Icon name="right" /></button> : null}
         {view === 'cards' && rows.length ? (
           <button type="button" className={`${f.choice} ${s.sort}`} title="Order" aria-haspopup="listbox" onClick={e => choose(e, { label: 'Order', end: true, now: sort, items: Object.entries(CARD_SORTS).map(([v, name]) => ({ v, name })), pick: v => setSort(v as CardSort) })}>
@@ -484,13 +486,15 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
   )
 }
 
+/** One that stands still, in a word: over, or off — by itself, its ad set or its campaign. */
+const stood = (feed: AdsFeed, ad: FeedAd) => (adState(feed, ad) === 'Completed' ? 'Completed' : 'Off')
 function Card({ row: { ad, rm: spent, got, each: cost }, feed, where, on, onOpen }: { row: CardRow; feed: AdsFeed; where: boolean; on: boolean; onOpen: (e: MouseEvent<HTMLElement>, ad: FeedAd) => void }) {
   const at = feed.outlets[ad.outlet]
   const off = ad.on === false
   return (
     <button type="button" id={`ad-${ad.id}`} className={`${s.card}${off ? ` ${s.off}` : ''}`} aria-haspopup="dialog" aria-expanded={on} onClick={e => onOpen(e, ad)}>
       <AdPic ad={ad} />
-      {off ? <b className={s.offMark}>Off</b> : null}
+      {off ? <b className={s.offMark}>{stood(feed, ad)}</b> : null}
       <span className={s.title} title={ad.name}>{adName(ad.name).says}</span>
       <span className={s.line}>
         <b title="Without SST">{sen(cost)}</b><small>per {ad.goal}</small>
@@ -507,7 +511,7 @@ function OneAd({ feed, ad, days, today, onClose }: { feed: AdsFeed; ad: FeedAd; 
   const bars = useRef<HTMLDivElement>(null)
   const { sort, says } = adName(ad.name)
   const at = feed.outlets[ad.outlet]
-  const weeks = weeksTo(days.to, today, feed.from).map(d => ({ d, ...adSum(feed, [ad], d) }))
+  const weeks = weeksTo(days.to, feed.to, feed.from).map(d => ({ d, ...adSum(feed, [ad], d) }))
   const now = weeks[week] ?? adSum(feed, [ad], days)
   const cost = each(now)
   const most = Math.max(0, ...weeks.map(w => each(w) ?? 0))
@@ -531,7 +535,7 @@ function OneAd({ feed, ad, days, today, onClose }: { feed: AdsFeed; ad: FeedAd; 
         <h2>{says}</h2>
         <p className={s.facts}>{[sort, ad.kind && AD_KINDS[ad.kind], ad.since && `since ${sayDay(ad.since, today)}`].filter(Boolean).join(' · ')}</p>
         <div className={s.set}>
-          <div className={s.row}><span>Delivery</span><b className={`${s.live}${ad.on ? ` ${s.liveOn}` : ''}`}>{ad.on === null ? 'Not known' : ad.on ? 'Running' : 'Off'}</b></div>
+          <div className={s.row}><span>Delivery</span><b className={`${s.live}${ad.on ? ` ${s.liveOn}` : ''}`}>{ad.on === null ? 'Not known' : ad.on ? 'Running' : stood(feed, ad)}</b></div>
           <div className={s.row} title={set?.budget == null && camp?.budget != null ? 'The campaign’s, without SST' : 'Without SST'}><span>Daily budget{budget !== null && share > 1 ? <small title="These ads share one budget">{share} ads</small> : null}</span><b>{budget === null ? '–' : rm(budget)}</b></div>
         </div>
       </div>

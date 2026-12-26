@@ -200,7 +200,7 @@ export function partsOf(g: Goods, list: readonly GoodsOrder[]): Parts {
 export interface Buyers {
   states: Tally[]
   sources: Tally[]
-  /** What each of the busiest states buys: its orders, then its products by how many. */
+  /** What each of the busiest states buys, from two orders on: its orders, then its products by how many. */
   groups: { name: string; orders: number; top: [product: number, n: number][] }[]
 }
 export function buyersOf(g: Goods, list: readonly GoodsOrder[]): Buyers {
@@ -210,7 +210,8 @@ export function buyersOf(g: Goods, list: readonly GoodsOrder[]): Buyers {
     if (o.st) states.add(o.st, 1, o.rm)
     if (o.src) sources.add(o.src, 1, o.rm)
   }
-  const groups = states.top(4).map(([name, orders]) => {
+  // From two orders on, as one product's buyers: what a state's only order took home is what one customer did.
+  const groups = states.top(4).filter(x => x[1] > 1).map(([name, orders]) => {
     const at = new Map<number, number>()
     for (const o of list) if (o.st === name) for (const x of o.items) if (g.products[x.p].kind !== 'Accessory') at.set(x.p, (at.get(x.p) ?? 0) + x.u)
     const top = [...at].sort((a, b) => b[1] - a[1] || g.products[a[0]].name.localeCompare(g.products[b[0]].name)).slice(0, 3)

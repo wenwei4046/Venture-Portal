@@ -963,27 +963,31 @@ const KEPT: readonly PortalTool[] = [
       const missing = (refused: string[]) => (refused.length ? { not_read_from_meta: refused } : {})
       if (a.show === 'outlets') {
         if (!(await mayActOn('/marketing/performance', 'marketing', 'manage'))) throw new ToolProblem('What is spent and sold is shown to Marketing\'s managers only. Ask for the posts.')
-        const [{ readOutlets }, { FIGURES, outletRows, pathOf, sellerRows }, { daysBefore, daysLong }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
+        const [{ readOutlets }, { FIGURES, outletRows, pathOf, sellerRows, unsaidIn }, { daysBefore, daysLong, sayDays }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
           import('@/lib/marketing/outlets-server'), import('@/lib/marketing/outlets'), import('@/lib/marketing/range'), import('@/lib/marketing/performance-days'), import('@/lib/marketing/board'),
         ])
         const first = addMonths(ctx.today, -PERF_MONTHS.sales)
         if (range.from < first) throw new ToolProblem(`The outlets are read from ${first} on.`)
         const before = daysBefore(range, first)
-        const got = await readOutlets(before?.from ?? range.from)
+        // As the page: a customer counts on the day they came or bought, however long ago they first wrote.
+        const got = await readOutlets(before?.from ?? range.from, range.to, true)
         if (!got.ok) throw new ToolProblem(got.reason)
         const outlets = got.outlets.filter(o => finds(a.search, o.name, o.brand.name, ...o.also))
+        /** Days Meta did not answer for: their spend and visits are in no rate over inquiries. */
+        const unsaid = outlets.flatMap(o => unsaidIn(o, { from: before?.from ?? range.from, to: range.to }).map(d => `${o.name}: ${sayDays(d, ctx.today)}`))
         /** The page's own formulas; one nobody can work out (no order, no visit) is left out. */
         const figures = (l: typeof outlets, d: { from: string; to: string }) => {
           const p = pathOf(l, d)
           const of = (k: keyof typeof FIGURES) => FIGURES[k].of(p, daysLong(d))
           const share = (k: keyof typeof FIGURES) => { const v = of(k); return v === null ? null : r2(v * 100) }
           return said({
-            sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(p.spend), roas: amount(of('roas')), inquiries: p.inq, cost_per_inquiry: amount(of('cpl')),
+            sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(p.spend), roas: amount(of('roas')), inquiries: of('inq'), cost_per_inquiry: amount(of('cpl')),
             visits: p.visits, visits_of_inquiries_pct: share('vr'), orders_of_visits_pct: share('cv'), cost_per_visit: amount(of('pv')), cost_per_order: amount(of('cpa')), ad_spend_of_sales_pct: share('cost'),
           })
         }
         return {
           month: range.month, from: range.from, to: range.to, money: 'RM; the ad spend with SST',
+          ...said({ inquiries_nobody_counted: unsaid, orders_not_read: got.noOrders && `${got.noOrders} Its sales here are the visit log's.` }),
           all_outlets: figures(outlets, range), ...(before ? { days_before: { ...before, ...figures(outlets, before) } } : {}),
           // The visit logs name whoever served: walk-ins too, so these are not the outlets' own numbers again.
           salespeople: sellerRows(got.sellers, outlets, range).map(x => ({ name: x.name || 'Not named', outlet: x.outlet, visits: x.visits, orders: x.orders, sales: r2(x.sales) })),
@@ -1012,7 +1016,7 @@ const KEPT: readonly PortalTool[] = [
         }
       }
       const [{ readPostRows }, { POST_KINDS }] = await Promise.all([import('@/lib/marketing/social-server'), import('@/lib/marketing/social')])
-      const { posts, refused } = await readPostRows(range.from, range.to, ctx.today)
+      const { posts, refused, tasksMissing } = await readPostRows(range.from, range.to, ctx.today)
       const kept = posts.filter(x => (a.channel === 'all' || x.net === a.channel) && finds(a.search, x.title, x.page, x.track, x.code))
       type Post = (typeof kept)[number]
       /** Likes, comments, shares and saves; null while the likes are not known — the rest alone would read as a quiet post. */
@@ -1026,7 +1030,7 @@ const KEPT: readonly PortalTool[] = [
         engagement: add(l, engaged),
       })
       return {
-        month: range.month, from: range.from, to: range.to, ...missing(refused), totals: figures(kept),
+        month: range.month, from: range.from, to: range.to, ...missing(refused), ...(tasksMissing ? { note: 'Which task or content made each post could not be read just now.' } : {}), totals: figures(kept),
         by_page: [...new Set(kept.map(x => x.page))].map(page => ({ page: page || 'No subsidiary', ...figures(kept.filter(x => x.page === page)) })).sort((x, y) => (y.engagement ?? 0) - (x.engagement ?? 0)),
         rows: kept.map(x => said({
           day: x.day, post: x.title || POST_KINDS[x.kind], page: x.page, channel: x.net, kind: POST_KINDS[x.kind], views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, engagement: engaged(x),

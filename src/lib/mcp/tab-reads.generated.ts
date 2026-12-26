@@ -805,8 +805,6 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_task_contents',
     'mkt_task_library',
     'mkt_workflow_picker',
-    'report_erp_read',
-    'report_read',
   ],
   'mkt.tracking': [
     'mkt_billing',

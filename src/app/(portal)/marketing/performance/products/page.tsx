@@ -1,8 +1,8 @@
 import { requireActionOn, requirePage } from '@/lib/auth'
 import { addMonths } from '@/lib/marketing/board'
 import { readGoods } from '@/lib/marketing/goods-server'
-import { PERF_MONTHS } from '@/lib/marketing/performance-days'
-import { officeTime, officeToday } from '@/lib/office-time'
+import { markOf, PERF_MONTHS } from '@/lib/marketing/performance-days'
+import { officeToday } from '@/lib/office-time'
 import { startRead } from '@/lib/start-read'
 import Products from '@/components/mkt/perf/Products'
 
@@ -14,5 +14,6 @@ export default async function ProductsPage() {
   await requirePage('/marketing/performance/products')
   await requireActionOn('/marketing/performance/products', 'marketing', 'manage')
   const today = officeToday()
-  return <Products today={today} read={officeTime().format('h:mm a')} goods={startRead(readGoods(addMonths(today, -PERF_MONTHS.sales)))} />
+  // The orders and the visit logs are the database's own: read now, as the page is drawn.
+  return <Products today={today} read={Promise.resolve(markOf())} goods={startRead(readGoods(addMonths(today, -PERF_MONTHS.sales)))} />
 }

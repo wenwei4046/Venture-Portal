@@ -1,36 +1,48 @@
 'use client'
 
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { count, pathOf, type Change, type Outlet } from '@/lib/marketing/outlets'
-import { daysLong, sayDay, type Bars, type Days } from '@/lib/marketing/range'
+import { Suspense, use, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { count, pathOf, unsaidIn, type Change, type Outlet } from '@/lib/marketing/outlets'
+import { daysLong, sayDay, sayDays, type Bars, type Days } from '@/lib/marketing/range'
+import { officeTime } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
 import { useDrop, type DropItem } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
 import RangePick from '../frame/RangePick'
+import type { ReadMark } from './useDays'
 import s from './perf.module.css'
 
 // What the four pages of Performance have alike (Marketing View v2, note 13).
 
-/** The bar's own: the days, and when they were read — pressed, they are read again. */
+/** The bar's own: the days, and when the numbers were read — pressed, they are read again. */
 export function DaysTools({ days, today, first, read, busy, onPick, onAgain, barOnly }: {
   days: Days
   today: string
   first: string
-  read: string
+  read: Promise<ReadMark>
   busy: boolean
   onPick: (d: Days) => void
-  onAgain: () => void
+  /** Whether Meta left something out: what is over is then asked for too. */
+  onAgain: (missing: boolean) => void
   /** On a phone the days stand on a line of their own. */
   barOnly?: boolean
 }) {
   return (
     <>
       <span className={barOnly ? s.barOnly : undefined}><RangePick days={days} today={today} first={first} onPick={onPick} /></span>
-      <button type="button" className={s.pfFresh} title="Read the numbers again" aria-label={`Read at ${read}. Read the numbers again`} disabled={busy} onClick={onAgain}>
-        <Icon name="again" className={busy ? s.pfTurn : undefined} />
-        <span>{read}</span>
-      </button>
+      <Suspense fallback={<button type="button" className={s.pfFresh} aria-label="Reading" disabled><Icon name="again" /><span>…</span></button>}><Fresh read={read} today={today} busy={busy} onAgain={onAgain} /></Suspense>
     </>
+  )
+}
+/** "7:10 pm"; of another day, that day. */
+export const readAt = (at: number, today: string): string => (officeTime(at).format('YYYY-MM-DD') === today ? officeTime(at).format('h:mm a') : sayDay(officeTime(at).format('YYYY-MM-DD'), today))
+function Fresh({ read, today, busy, onAgain }: { read: Promise<ReadMark>; today: string; busy: boolean; onAgain: (missing: boolean) => void }) {
+  const { at, missing } = use(read)
+  const word = readAt(at, today)
+  return (
+    <button type="button" className={s.pfFresh} title="Read the numbers again" aria-label={`Read ${/^\d+:/.test(word) ? 'at' : 'on'} ${word}. Read the numbers again`} disabled={busy} onClick={() => onAgain(missing)}>
+      <Icon name="again" className={busy ? s.pfTurn : undefined} />
+      <span>{word}</span>
+    </button>
   )
 }
 
@@ -60,18 +72,29 @@ export function Ask({ children, more }: { children: ReactNode; more?: string }) 
   )
 }
 
-/** What to mind about some outlets' days: today's ad figures are not in yet, or orders are without their amount. */
-export function Cautions({ outlets, days, today }: { outlets: readonly Outlet[]; days: Days; today: string }) {
+/** The days the address asked for are no longer read: the page opened on others. */
+export const Gone = ({ days, first, today }: { days: string | null; first: string; today: string }) => (days ? <Ask more={`This page goes back to ${sayDay(first, today)}`}>{days} is no longer read</Ask> : null)
+
+/** What to mind about some outlets' days: today's ad figures are not in yet, orders are without their amount, or something was
+ * not read — nobody's inquiries, or 2990's own orders. */
+export function Cautions({ outlets, days, today, noOrders }: { outlets: readonly Outlet[]; days: Days; today: string; noOrders: string | null }) {
   const { blank } = pathOf(outlets, days)
   const quiet = days.to === today && daysLong(days) <= 7 && !pathOf(outlets, { from: today, to: today }).spend
   const where = outlets.flatMap(o => { const n = pathOf([o], days).blank; return n ? [`${o.name} ${n}`] : [] }).join(', ')
+  const unsaid = outlets.flatMap(o => { const l = unsaidIn(o, days).map(d => sayDays(d, today)); return l.length ? [{ at: o.name, l }] : [] })
+  const all = [...new Set(unsaid.flatMap(u => u.l))]
+  const own = outlets.filter(o => o.brand.code === '2990').map(o => o.name)
   return (
     <>
+      {unsaid.length ? <Ask more={`${unsaid.map(u => `${u.at} ${u.l.join(', ')}`).join('; ')}: Meta did not answer. The spend and the visits of these days are in no rate over inquiries`}>{all.length === 1 ? `Inquiries of ${all[0]} are missing` : 'Some inquiries are missing'}</Ask> : null}
+      {noOrders && own.length ? <Ask more={`${noOrders} ${own.join(', ')}: the sales are the visit log’s`}>2990’s orders are missing</Ask> : null}
       {quiet ? <Ask>No ad figures for {sayDay(today)} yet</Ask> : null}
       {blank ? <Ask more={`${where}: sales, and what is worked out from them, read too low until the amounts are in`}>{count(blank)} {blank === 1 ? 'order' : 'orders'} without an amount</Ask> : null}
     </>
   )
 }
+/** What Meta did not give, in its own words. */
+export const NotAll = ({ refused }: { refused: readonly string[] }) => (refused.length ? <Ask more={[...new Set(refused)].join('\n')}>Not everything came from Meta</Ask> : null)
 
 /** What moved since the days before. */
 export function Moved({ by, title }: { by: Change | null; title?: string }) {

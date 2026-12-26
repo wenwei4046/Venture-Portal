@@ -14,7 +14,7 @@ import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import RangePick from '../frame/RangePick'
 import f from '../frame/frame.module.css'
-import { Ask, BrandChip, DaysTools, Moved, Shot, Wait } from './parts'
+import { Ask, BrandChip, DaysTools, Gone, Moved, NotAll, readAt, Shot, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
@@ -26,6 +26,7 @@ export interface SocialProps extends PageDays {
   social: Promise<Social>
   /** The post its address asks for. */
   post: string
+  onAgain: (what: { past: boolean }) => Promise<void>
 }
 type View = 'look' | 'list' | 'card'
 type See = 'views' | 'reach' | 'eng' | 'fans' | 'posts'
@@ -37,8 +38,8 @@ const KIND_ICONS: Record<PostKind, IconName> = { reel: 'video', video: 'video', 
 /** Meta counts who follows today, not who came since. */
 const NO_FANS = 'Meta says how many follow today, not how many came in these days'
 
-export default function SocialMedia({ social, post, ...page }: SocialProps) {
-  const { asked, shown, busy, pick, again } = useDays(page)
+export default function SocialMedia({ social, post, onAgain, ...page }: SocialProps) {
+  const { asked, shown, busy, pick, again, gone } = useDays(page, { onAgain: past => onAgain({ past }) })
   const [view, setView] = useState<View>('look')
   const [brand, setBrand] = useState('')
   const [net, setNet] = useState<Net | ''>('')
@@ -72,20 +73,20 @@ export default function SocialMedia({ social, post, ...page }: SocialProps) {
           {views('')}
         </div>
         <Suspense fallback={<><div className={s.pfHere}><span className={s.pfChip}><Icon name="all" /><b>All brands</b><Icon name="pick" /></span></div><div className={f.sheet}><Wait tall={336} /></div></>}>
-          <Posts social={social} open={post} days={shown} today={page.today} first={page.first} read={page.read} view={view} onView={setView} brand={brand} onBrand={setBrand} net={net} onNet={setNet} q={q} phoneSearch={search(s.findPhone)} />
+          <Posts social={social} open={post} days={shown} today={page.today} first={page.first} gone={gone} view={view} onView={setView} brand={brand} onBrand={setBrand} net={net} onNet={setNet} q={q} phoneSearch={search(s.findPhone)} />
         </Suspense>
       </div>
     </MvPage>
   )
 }
 
-function Posts({ social, open: asked, days, today, first, read, view, onView, brand, onBrand, net, onNet, q, phoneSearch }: {
+function Posts({ social, open: asked, days, today, first, gone, view, onView, brand, onBrand, net, onNet, q, phoneSearch }: {
   social: Promise<Social>
   open: string
   days: Days
   today: string
   first: string
-  read: string
+  gone: string | null
   view: View
   onView: (v: View) => void
   brand: string
@@ -120,10 +121,12 @@ function Posts({ social, open: asked, days, today, first, read, view, onView, br
           <button type="button" aria-pressed={!net} onClick={() => onNet('')}>All</button>
           {NET_KEYS.map(k => <button key={k} type="button" aria-pressed={net === k} onClick={() => onNet(k)}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}</button>)}
         </div>
-        {why ? <Ask more={why}>Not everything came from Meta</Ask> : null}
+        <Gone days={gone} first={first} today={today} />
+        <NotAll refused={got.refused} />
+        {got.tasksMissing ? <Ask more="Which task made a post is not said until they can be read again">Marketing’s tasks could not be read</Ask> : null}
       </div>
       {view === 'look' ? (
-        <Look got={got} posts={now} nets={nets} brand={brand} days={days} today={today} first={first} read={read} see={see ?? known} onSee={setSee} net={net} onNet={onNet} why={why} />
+        <Look got={got} posts={now} nets={nets} brand={brand} days={days} today={today} first={first} see={see ?? known} onSee={setSee} net={net} onNet={onNet} why={why} />
       ) : null}
       <div className={s.soHead}>
         <h2>{found.length ? `${count(found.length)} ${found.length === 1 ? 'post' : 'posts'}` : ''}</h2>
@@ -145,7 +148,7 @@ function Posts({ social, open: asked, days, today, first, read, view, onView, br
 
 const said = (v: number | null) => (v === null ? '–' : count(v))
 
-function Look({ got, posts, nets, brand, days, today, first, read, see, onSee, net, onNet, why }: {
+function Look({ got, posts, nets, brand, days, today, first, see, onSee, net, onNet, why }: {
   got: Social
   posts: readonly SocialPost[]
   nets: readonly Net[]
@@ -153,7 +156,6 @@ function Look({ got, posts, nets, brand, days, today, first, read, see, onSee, n
   days: Days
   today: string
   first: string
-  read: string
   see: See
   onSee: (s: See) => void
   net: Net | ''
@@ -214,7 +216,7 @@ function Look({ got, posts, nets, brand, days, today, first, read, see, onSee, n
                   <td>{said(sumPosts(posts, 'eng', [k]))}</td>
                   <td>{r === null ? '–' : pct(r)}</td>
                   <td>{said(follow([k]))}</td>
-                  <td><span className={s.soRead}>{read}</span></td>
+                  <td><span className={s.soRead}>{got.readAt === null ? '–' : readAt(got.readAt, today)}</span></td>
                 </tr>
               )
             })}

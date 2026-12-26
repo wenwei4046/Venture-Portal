@@ -50,10 +50,16 @@ export interface Crowd {
   n: number | null
 }
 export interface Social {
+  /** The first day the posts were read from. */
+  from: string
   posts: SocialPost[]
   crowds: Crowd[]
   /** What Meta did not give, and why, in its own words. */
   refused: string[]
+  /** Marketing's own tasks and contents could not be read: which of them made a post is then not said. */
+  tasksMissing: boolean
+  /** When Meta was asked; null when it gave nothing. */
+  readAt: number | null
 }
 
 /** One post of one platform, as it was read. */

@@ -1,5 +1,6 @@
 import { requirePage } from '@/lib/auth'
-import { pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
+import { readPostsAgain } from '@/lib/marketing/performance-actions'
+import { markOf, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
 import { readSocial } from '@/lib/marketing/social-server'
 import { startRead } from '@/lib/start-read'
 import SocialMedia from '@/components/mkt/perf/SocialMedia'
@@ -12,5 +13,6 @@ export default async function SocialMediaPage({ searchParams }: { searchParams: 
   await requirePage('/marketing/performance/social')
   const q = await searchParams
   const page = await pageDays(q.days, PERF_MONTHS.meta)
-  return <SocialMedia {...page} post={typeof q.post === 'string' ? q.post : ''} social={startRead(readSocial(page.from, page.today))} />
+  const social = readSocial(page.span.from, page.span.to, page.today)
+  return <SocialMedia {...page} post={typeof q.post === 'string' ? q.post : ''} social={startRead(social)} read={startRead(social.then(s => markOf(s)))} onAgain={readPostsAgain} />
 }

@@ -119,12 +119,13 @@ const ad = (id: string, set: string, camp: string, over: Partial<FeedAd> = {}): 
 })
 const day = (at: number, rm: number, got = 0, shown = 1000, clicks = 10): AdDay => [at, rm, got, shown, clicks, 0]
 /** Read from 1 November to 10 December 2026. */
+const group = (name: string, budget: number | null, on: boolean, over = false) => ({ name, budget, on, over })
 export const SAMPLE_ADS: AdsFeed = {
-  from: '2026-11-01', to: '2026-12-10', sst: 0.08, refused: [],
+  from: '2026-11-01', to: '2026-12-10', sst: 0.08, refused: [], unlisted: [], readAt: Date.parse('2026-12-10T11:10:00Z'),
   outlets: { kj: { name: 'Kelana Jaya', brand: { code: 'CAR', name: 'Carres' } }, pj: { name: 'Petaling Jaya', brand: { code: '2990', name: '2990 Home' } } },
   accounts: { a1: 'Carres KJ', a2: 'Home PJ' },
-  camps: { c1: { name: 'Sofa', budget: null, on: true }, c2: { name: 'Beds', budget: 80, on: true }, c3: { name: 'Sofa PNG', budget: 40, on: true }, c4: { name: '[BA] Likes', budget: null, on: true }, c5: { name: 'Old', budget: 10, on: false } },
-  sets: { s1: { name: 'Broad', budget: 30, on: true }, s2: { name: 'Interest', budget: 20, on: false }, s3: { name: 'Beds broad', budget: null, on: true }, s4: { name: 'Beds two', budget: null, on: true }, s5: { name: 'PNG', budget: null, on: true }, s6: { name: 'Likes', budget: 15, on: true }, s7: { name: 'Old', budget: null, on: false } },
+  camps: { c1: group('Sofa', null, true), c2: group('Beds', 80, true), c3: group('Sofa PNG', 40, true), c4: group('[BA] Likes', null, true), c5: group('Old', 10, false) },
+  sets: { s1: group('Broad', 30, true), s2: group('Interest', 20, false), s3: group('Beds broad', null, true), s4: group('Beds two', null, true), s5: group('PNG', null, true), s6: group('Likes', 15, true), s7: group('Old', null, false) },
   ads: [
     ad('1', 's1', 'c1', { name: '[产品USP] Corner sofa', kind: 'video', days: [day(0, 10, 1), day(30, 20, 2), day(31, 20, 2, 3000, 90)] }),
     ad('2', 's2', 'c1', { name: '[Promotion] Two for one', on: false, days: [day(30, 60, 3)] }),

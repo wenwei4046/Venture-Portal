@@ -8,17 +8,18 @@ import {
   type Goods, type GoodsOrder, type Kind, type Parts, type Place, type ProductLine, type Tally,
 } from '@/lib/marketing/goods'
 import { changeOf, count, kilo, rm } from '@/lib/marketing/outlets'
+import type { GoodsRead } from '@/lib/marketing/goods-server'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { MONTH_SHORT } from '@/lib/marketing/board'
-import { daysBefore, daysFromWord, sayDays, type Days } from '@/lib/marketing/range'
+import { daysBefore, daysFromWord, daysTooOld, sayDay, sayDays, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import f from '../frame/frame.module.css'
 import { BedSide, canDraw, SofaPlan } from './Drawings'
-import { Ask, DaysTools, Mini, Moved, Shot, Wait } from './parts'
-import { carryDays, keptDays } from './useDays'
+import { Ask, DaysTools, Gone, Mini, Moved, Shot, Wait } from './parts'
+import { carryDays, keptDays, type ReadMark } from './useDays'
 import s from './perf.module.css'
 
 // Performance › Products (Marketing View v2, 2026-12-27 — note 13): which brand, then its best seller, its best component, who
@@ -27,9 +28,9 @@ import s from './perf.module.css'
 // visit log. Totals only: no customer is named, nor on their way here. The managers' page.
 
 export interface ProductsProps {
-  goods: Promise<Read<{ own: Goods | null; carres: Goods | null }>>
+  goods: Promise<Read<GoodsRead>>
   today: string
-  read: string
+  read: Promise<ReadMark>
 }
 const HOME = '/marketing/performance/products'
 type Tab = 'products' | 'parts' | 'buyers' | 'sales'
@@ -47,8 +48,12 @@ const share = (n: number, of: number) => {
 export default function Products({ goods, today, read }: ProductsProps) {
   const at = useSearchParams()
   const brand = BRANDS.find(b => b.key === at.get('brand'))
-  /** Which brand stands in the address: Back leads to the question again, and nothing is read twice. */
-  const open = (key: string) => window.history.pushState(null, '', key ? `${HOME}?brand=${key}` : HOME)
+  /** Which brand stands in the address, and the days beside it: Back leads to the question again, and nothing is read twice. */
+  const open = (key: string) => {
+    const days = new URLSearchParams(window.location.search).get('days')
+    const said = [key && `brand=${key}`, days && `days=${days}`].filter(Boolean).join('&')
+    window.history.pushState(null, '', said ? `${HOME}?${said}` : HOME)
+  }
   if (!brand) {
     return (
       <MvPage title="Products Performance">
@@ -57,7 +62,7 @@ export default function Products({ goods, today, read }: ProductsProps) {
             <button key={b.key} type="button" className={s.prBrand} onClick={() => open(b.key)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a file of our own, drawn as large as the window lets it */}
               <span className={s.prBrandPic}><img src={b.cover} alt="" /></span>
-              <span className={s.prBrandFoot}><CoMark co={b} /><Suspense fallback="…"><Total goods={goods} own={b.own} /></Suspense></span>
+              <span className={s.prBrandFoot}><CoMark co={b} /><Suspense fallback="…"><Total goods={goods} own={b.own} today={today} asked={at.get('days')} /></Suspense></span>
             </button>
           ))}
         </section>
@@ -79,22 +84,32 @@ const bar = (b: Brand, open: (key: string) => void) => ({
   beside: <CoMark co={b} className={s.prMark} />, besideOnly: true,
 })
 
-function Total({ goods, own }: { goods: ProductsProps['goods']; own: boolean }) {
+/** The days a brand opens on: those its address asks for, else those chosen on the page before — else everything there is. */
+function useAsked(asked: string | null, today: string, first: string): Days | null {
+  const [kept, setKept] = useState<Days | null>(null)
+  // The cookie is the browser's: read once the page stands, as the server drew it without.
+  useEffect(() => { setKept(keptDays(today, first)) }, [today, first])
+  return daysFromWord(asked, today, first) ?? (asked ? null : kept)
+}
+/** How many orders of a brand in the days it opens on, and which days those are. */
+function Total({ goods, own, today, asked }: { goods: ProductsProps['goods']; own: boolean; today: string; asked: string | null }) {
   const got = use(goods)
   const g = got.ok ? (own ? got.own : got.carres) : null
-  return <>{g ? orders(g.orders.length) : ''}</>
+  const days = useAsked(asked, today, g?.first ?? today)
+  if (!g?.first) return <span title={got.ok ? (own && got.noOrders) || 'Nothing sold yet' : got.reason}>–</span>
+  return <span>{orders(days ? ordersIn(g, days).length : g.orders.length)}<small>{days ? sayDays(days, today) : `since ${sayDay(g.first, today)}`}</small></span>
 }
 
-function OneBrand({ brand, goods, today, read, asked, tab: asks, open }: { brand: Brand; goods: ProductsProps['goods']; today: string; read: string; asked: string | null; tab: string | null; open: (key: string) => void }) {
+function OneBrand({ brand, goods, today, read, asked, tab: asks, open }: { brand: Brand; goods: ProductsProps['goods']; today: string; read: Promise<ReadMark>; asked: string | null; tab: string | null; open: (key: string) => void }) {
   const got = use(goods)
   const g = got.ok ? (brand.own ? got.own : got.carres) : null
   if (!g || !g.first) {
-    return <MvPage {...bar(brand, open)}><div className={f.sheet}><p className={f.none}>{got.ok ? (brand.own && !g ? '2990’s orders are not open to your account.' : 'Nothing sold yet') : got.reason}</p></div></MvPage>
+    return <MvPage {...bar(brand, open)}><div className={f.sheet}><p className={f.none}>{got.ok ? (brand.own && got.noOrders) || 'Nothing sold yet' : got.reason}</p></div></MvPage>
   }
   return <Sold brand={brand} g={g} first={g.first} today={today} read={read} asked={asked} asks={TABS.find(t => t === asks) ?? 'products'} open={open} />
 }
 
-function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Brand; g: Goods; first: string; today: string; read: string; asked: string | null; asks: Tab; open: (key: string) => void }) {
+function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Brand; g: Goods; first: string; today: string; read: Promise<ReadMark>; asked: string | null; asks: Tab; open: (key: string) => void }) {
   const { choose } = useDrop()
   const all: Days = { from: first, to: today }
   const [days, setDays] = useState<Days>(() => daysFromWord(asked, today, first) ?? all)
@@ -110,6 +125,8 @@ function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Bran
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const before = daysBefore(days, first)
+  // The address asks for days before the brand's first order; those chosen here are always from it on.
+  const early = daysTooOld(asked, today, first)
   const list = useMemo(() => ordersIn(g, days, place), [g, days, place])
   const lines = useMemo(() => productLines(g, days, before, place, today), [g, days, before?.from, before?.to, place, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const old = before ? ordersIn(g, before, place) : null
@@ -154,6 +171,7 @@ function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Bran
             <Icon name="all" /><b>{here.name}</b><Icon name="pick" />
           </button>
         ) : <span className={s.pfChip} title="Where it was sold"><Icon name="store" /><b>{g.places[0].name}</b></span>}
+        <Gone days={early && sayDays(early, today)} first={first} today={today} />
         {g.missing ? <Ask more="The ERP sent them before the portal kept 2990’s orders; they count once they are sent again">{orders(g.missing)} not in yet</Ask> : null}
         {g.own ? null : <span className={s.pfSays} title="Kelana Jaya’s visit log names the model: how many of it, its price and its size are not written there">From the visit log: orders, not pieces</span>}
       </div>

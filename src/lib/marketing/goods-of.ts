@@ -122,7 +122,7 @@ export interface SoldRow {
 }
 const SOURCES: Record<string, string> = { facebook: 'Facebook', instagram: 'Instagram', xhs: 'Xiaohongshu', tiktok: 'TikTok', google: 'Google', whatsapp: 'WhatsApp', referral: 'Referral', organic: 'Walked in' }
 
-/** "[Mattress] B1201F" · "[2990's] Sofa - Xammar" · "Bedframe": what one of a row's products is. */
+/** "[Mattress] B1201F" · "[2990's] Sofa - Kittu" · "Bedframe": what one of a row's products is. */
 export function soldName(said: string): { kind: Kind; name: string } | null {
   const t = said.replace(/\s+/g, ' ').trim()
   if (!t) return null

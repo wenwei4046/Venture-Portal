@@ -3,7 +3,8 @@ import { mayActOn, requirePage } from '@/lib/auth'
 import { readAdsFeed } from '@/lib/marketing/ads-server'
 import { slimFeed } from '@/lib/marketing/ads-feed'
 import { readOutlets } from '@/lib/marketing/outlets-server'
-import { oldAddress, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
+import { readAdsAgain } from '@/lib/marketing/performance-actions'
+import { markOf, oldAddress, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
 import { readSocial } from '@/lib/marketing/social-server'
 import { addMonths } from '@/lib/marketing/board'
 import { officeToday } from '@/lib/office-time'
@@ -26,15 +27,21 @@ export default async function PerformanceOverviewPage({ searchParams }: { search
   if (old) redirect(old)
   if (!manage) redirect('/marketing/performance/social')
   const page = await pageDays(q.days, PERF_MONTHS.sales)
-  // The ads and the posts are asked of Meta half a year back at most.
-  const meta = addMonths(page.today, -PERF_MONTHS.meta)
-  const from = page.from > meta ? page.from : meta
+  const { from, to } = page.span
+  // Its cards show the ads and the posts of the days alone, so Meta is asked for their months and no others — none before the
+  // first its own pages go back to.
+  const [first, month] = [addMonths(page.today, -PERF_MONTHS.meta), addMonths(page.days.from, 0)]
+  const near = month > first ? month : first
+  const [outlets, ads, social] = [readOutlets(from, to), readAdsFeed(near, page.today, to), readSocial(near, to, page.today)]
   return (
     <Overview
       {...page}
-      outlets={startRead(readOutlets(page.from))}
-      ads={startRead(readAdsFeed(from, page.today).then(slimFeed))}
-      social={startRead(readSocial(from, page.today))}
+      near={near === first ? null : near}
+      outlets={startRead(outlets)}
+      ads={startRead(ads.then(slimFeed))}
+      social={startRead(social)}
+      read={startRead(Promise.all([outlets, ads, social]).then(([o, a, p]) => markOf(a, p, ...(o.ok ? [o] : []))))}
+      onAgain={readAdsAgain}
     />
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reachOf, barsOf, daysBefore, daysFromWord, daysLong, daysToKeep, daysToOpen, daysWord, isMonth, runsOf, sayDays } from './range'
+import { barsOf, daysBefore, daysFromWord, daysLong, daysToKeep, daysToOpen, daysTooOld, daysWord, isMonth, needOf, runsOf, sayDays, spanOf, type Days } from './range'
 
 // 2026-12-27 — Marketing View v2, note 13: any days, the same on every page of Performance and on the Tracking Dashboard.
 // "Today" here is Friday 25 December 2026.
@@ -107,15 +107,29 @@ describe('their bars', () => {
   })
 })
 
-describe('how far back a page has to have read', () => {
-  it('is the month of the first day it draws or holds them against, never before there is anything', () => {
+describe('what a page has to have read', () => {
+  const need = (days: Days, first = '2026-01-01') => needOf(days, T, first)
+  it('is from the month of the first day it draws or holds them against, never before there is anything, to the last it draws', () => {
     // December: held against November, drawn in the weeks from 2 Nov.
-    expect(reachOf(DEC, T, '2026-01-01')).toBe('2026-11-01')
+    expect(need(DEC)).toEqual(d('2026-11-01', T))
     // A week in October: the week before it, and seven days of bars.
-    expect(reachOf(d('2026-10-12', '2026-10-18'), T, '2026-01-01')).toBe('2026-10-01')
+    expect(need(d('2026-10-12', '2026-10-18'))).toEqual(d('2026-10-01', '2026-10-18'))
     // Three months: the three before them.
-    expect(reachOf(d('2026-10-01', T), T, '2026-01-01')).toBe('2026-07-01')
-    expect(reachOf(d('2026-10-01', T), T, '2026-09-10')).toBe('2026-09-10')
+    expect(need(d('2026-10-01', T)).from).toBe('2026-07-01')
+    expect(need(d('2026-10-01', T), '2026-09-10').from).toBe('2026-09-10')
+  })
+  it('is read in whole months up to the end of the days and no further, with the eight weeks before it', () => {
+    const span = (days: Days, first = '2026-01-01') => spanOf(days, T, first)
+    expect(span(DEC)).toEqual(d('2026-11-01', T))
+    // Today alone is drawn over seven days; what one ad cost is, over the weeks from 2 Nov.
+    expect(span(d(T, T))).toEqual(d('2026-11-01', T))
+    // A month that is over asks for none of those after it — but for the one its last week runs into.
+    expect(span(d('2026-09-01', '2026-09-30'))).toEqual(d('2026-08-01', '2026-10-31'))
+    expect(span(d('2026-11-01', '2026-11-30'))).toEqual(d('2026-10-01', '2026-11-30'))
+    for (const days of [DEC, d('2026-10-12', '2026-10-18'), d('2026-07-20', '2026-08-02'), d('2026-01-05', '2026-01-06')]) {
+      const [a, b] = [span(days), need(days)]
+      expect(a.from <= b.from && a.to >= b.to).toBe(true)
+    }
   })
 })
 
@@ -137,5 +151,9 @@ describe('the days in an address, and from page to page', () => {
     expect(ask(null, daysToKeep(d('2026-11-01', '2026-11-30'), '2026-12-24'))).toBe('1 – 25 Dec')
     expect(ask(null, kept, '2026-12-05')).toBe('5 – 25 Dec')
     expect(ask(null, null)).toBe('1 – 25 Dec')
+  })
+  it('knows days that are over before there is anything from days that are none', () => {
+    expect(daysTooOld('2026-05-01~2026-05-31', T, '2026-07-01')).toEqual(d('2026-05-01', '2026-05-31'))
+    for (const no of ['2026-06-20~2026-07-02', '2026-12-01', 'x', '', null, undefined]) expect(daysTooOld(no, T, '2026-07-01')).toBeNull()
   })
 })

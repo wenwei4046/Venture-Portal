@@ -1,25 +1,43 @@
 import 'server-only'
 import { unstable_cache } from 'next/cache'
-import { managedPages } from '@/lib/leads/pages-server'
 import { pages } from '@/lib/leads/ad-spend-server'
+import type { ManagedPage } from '@/lib/leads/pages'
 import { pageToken } from '@/lib/messenger/send'
 import { GRAPH_VERSION } from '@/lib/whatsapp/send'
 import { facebookPost, instagramPost, metricsOf, refusalLines, type MetaPost, type Refusal } from './performance'
+import type { Days } from './range'
 
 /**
  * The posts' figures, asked of Meta with the system user's token (META_SYSTEM_USER_TOKEN, env only) — the Pages it already has,
  * no new permission (the ads': ads-server.ts). Meta asks its own permission for each kind of figure and refuses a whole
  * request for one of them (2026-12-24, its first real answer: a Page's comments want pages_read_user_content, and its posts
  * were lost with them). So the posts are asked alone, and each figure beside them: what is refused is left unknown and said.
- * Kept as long as the page asks (social-server.ts: this month a quarter of an hour, a month that is over six); a Page refused
- * whole is asked again.
+ * Kept a quarter of an hour while its month runs, a day once that is over — six hours when something was refused, so that a
+ * permission given today shows today. A Page refused whole is asked again. A Page's token is asked for once, however many of
+ * its months are read together, and stays in this server's memory: never in what is kept.
  */
 
-const KEEP_S = 600
+const [NOW_S, OVER_S, AGAIN_S] = [900, 86400, 21600]
 const WAIT_MS = 15000
+/** This month's posts, let go when somebody asks for them again (performance-actions.ts); and those of the months before. */
+export const POSTS_TAGS = { now: 'mkt-posts-now', past: 'mkt-posts-past' } as const
 const graph = (path: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${path}`
 
-export interface PostsRead { posts: MetaPost[]; refused: string[] }
+export interface PostsRead {
+  posts: MetaPost[]
+  refused: string[]
+  /** When Meta was asked, the earliest of its Pages; null when it gave none. */
+  readAt: number | null
+}
+
+const asking = new Map<string, Promise<string | null>>()
+function tokenOf(page: string, system: string): Promise<string | null> {
+  const had = asking.get(page)
+  if (had) return had
+  const mine = pageToken(page, system).finally(() => asking.delete(page))
+  asking.set(page, mine)
+  return mine
+}
 
 async function rowsOf(path: string, token: string, max = 5): Promise<Record<string, unknown>[]> {
   const got = await pages<Record<string, unknown>>(graph(path), token, fetch, max)
@@ -50,7 +68,7 @@ const withPhotos = (fields: string, photos: string, path: (fields: string) => st
 const span = (from: string, to: string) => `since=${Date.parse(`${from}T00:00:00+08:00`) / 1000}&until=${Date.parse(`${to}T23:59:59+08:00`) / 1000}&limit=100`
 
 async function facebook(page: { id: string; name: string }, from: string, to: string, system: string): Promise<Read> {
-  const token = await pageToken(page.id, system)
+  const token = await tokenOf(page.id, system)
   if (!token) throw new Error('Meta gave no access to the Page.')
   const path = (fields: string) => `${page.id}/published_posts?fields=${fields}&${span(from, to)}`
   const [rows, likes, comments, seen] = await Promise.all([
@@ -66,7 +84,7 @@ async function facebook(page: { id: string; name: string }, from: string, to: st
 }
 
 async function instagram(ig: { id: string; username: string }, page: string, from: string, to: string, system: string): Promise<Read> {
-  const token = (await pageToken(page, system)) ?? system
+  const token = (await tokenOf(page, system)) ?? system
   const path = (fields: string) => `${ig.id}/media?fields=${fields}&${span(from, to)}`
   const [rows, seen] = await Promise.all([
     withPhotos('id,timestamp,caption,permalink,media_type,media_product_type,like_count,comments_count', 'media_url,thumbnail_url', path, token),
@@ -75,17 +93,25 @@ async function instagram(ig: { id: string; username: string }, page: string, fro
   return { posts: rows.flatMap(r => instagramPost(r, `@${ig.username}`, metricsOf(seen.of(r.id).insights)) ?? []), missing: seen.missing }
 }
 
-/** Every Page's and Instagram account's posts in [from, to], kept `keep` seconds. Never throws. */
-export async function readPosts(from: string, to: string, keep = KEEP_S): Promise<PostsRead> {
+type Ask = { name: string; key: string[]; ask: () => Promise<Read> }
+const keptRead = ({ ask }: Ask, key: string[], keep: number, tag: string) => unstable_cache(async () => ({ ...(await ask()), at: Date.now() }), key, { revalidate: keep, tags: [tag] })()
+async function readOne(a: Ask, over: boolean): Promise<Read & { at: number | null }> {
+  if (!over) return keptRead(a, a.key, NOW_S, POSTS_TAGS.now)
+  const got = await keptRead(a, a.key, OVER_S, POSTS_TAGS.past)
+  if (!got.missing.length || Date.now() - got.at < AGAIN_S * 1000) return got
+  return keptRead(a, [...a.key, String(Math.floor(Date.now() / 1000 / AGAIN_S))], AGAIN_S, POSTS_TAGS.past)
+}
+
+/** These Pages' and their Instagram accounts' posts of a month, or of what there is of it. Never throws. */
+export async function readPosts(list: readonly ManagedPage[] | null, { from, to }: Days, over: boolean): Promise<PostsRead> {
   const system = process.env.META_SYSTEM_USER_TOKEN?.trim()
-  if (!system) return { posts: [], refused: ['Meta is not connected on this server.'] }
-  const list = await managedPages()
-  if (!list) return { posts: [], refused: ['Meta did not list the Pages.'] }
-  const asks = list.flatMap(p => [
-    { name: p.name || p.id, key: ['mkt-posts-fb-v3', p.id, from, to], ask: () => facebook(p, from, to, system) },
-    ...(p.ig ? [{ name: `@${p.ig.username}`, key: ['mkt-posts-ig-v3', p.ig.id, from, to], ask: () => instagram(p.ig!, p.id, from, to, system) }] : []),
+  if (!system) return { posts: [], refused: ['Meta is not connected on this server.'], readAt: null }
+  if (!list) return { posts: [], refused: ['Meta did not list the Pages.'], readAt: null }
+  const asks = list.flatMap((p): Ask[] => [
+    { name: p.name || p.id, key: ['mkt-posts-fb-v4', p.id, from, to], ask: () => facebook(p, from, to, system) },
+    ...(p.ig ? [{ name: `@${p.ig.username}`, key: ['mkt-posts-ig-v4', p.ig.id, from, to], ask: () => instagram(p.ig!, p.id, from, to, system) }] : []),
   ])
-  const got = await Promise.all(asks.map(a => inTime(unstable_cache(a.ask, a.key, { revalidate: keep })())
-    .catch((e: unknown): Read => ({ posts: [], missing: [{ what: '', why: wordsOf(e) }] }))))
-  return { posts: got.flatMap(r => r.posts), refused: refusalLines(got.flatMap((r, i) => r.missing.map(m => ({ who: asks[i].name, ...m })))) }
+  const got = await Promise.all(asks.map(a => inTime(readOne(a, over)).catch((e: unknown) => ({ posts: [], missing: [{ what: '', why: wordsOf(e) }], at: null }))))
+  const at = got.flatMap(r => r.at ?? [])
+  return { posts: got.flatMap(r => r.posts), refused: refusalLines(got.flatMap((r, i) => r.missing.map(m => ({ who: asks[i].name, ...m })))), readAt: at.length ? Math.min(...at) : null }
 }

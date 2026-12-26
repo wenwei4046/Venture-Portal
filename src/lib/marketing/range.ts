@@ -129,11 +129,22 @@ export function barsOf(days: Days, today: string, first: string): Bars {
   return { unit, thin, list }
 }
 
-/** The first day of the month a page has to have read from to draw some days: they, what they are held against, their bars. */
-export function reachOf(days: Days, today: string, first: string): string {
-  const far = [days.from, daysBefore(days, first)?.from, barsOf(days, today, first).list[0]?.from].filter((d): d is string => !!d).sort()[0]
+/** What a page has to have read to draw some days — they, what they are held against, their bars: from the first day of a month on. */
+export function needOf(days: Days, today: string, first: string): Days {
+  const bars = barsOf(days, today, first).list
+  const [far] = [days.from, daysBefore(days, first)?.from, bars[0]?.from].filter((d): d is string => !!d).sort()
   const month = addMonths(far, 0)
-  return month < first ? first : month
+  const last = bars.at(-1)?.to ?? days.to
+  return { from: month < first ? first : month, to: last > days.to ? last : days.to }
+}
+/** What it reads for them: whole months, up to the end of the days and no further, and never less than the eight weeks before
+ * that end — what one ad cost is drawn over those. */
+export function spanOf(days: Days, today: string, first: string): Days {
+  const need = needOf(days, today, first)
+  const weeks = addMonths(addDays(mondayOf(days.to), -49), 0)
+  const from = weeks < need.from ? weeks : need.from
+  const end = monthEnd(need.to)
+  return { from: from < first ? first : from, to: end < today ? end : today }
 }
 
 // ── The days as an address keeps them, and as they go along from page to page ──
@@ -149,6 +160,12 @@ export function daysFromWord(word: string | null | undefined, today: string, fir
   const [from, to] = a <= b ? [a, b] : [b, a]
   if (to < first || from > today) return null
   return { from: from < first ? first : from, to: to > today ? today : to }
+}
+
+/** The days an address asks for when they are over before the first day there is anything of; null when they are not. */
+export function daysTooOld(word: string | null | undefined, today: string, first: string): Days | null {
+  const days = daysFromWord(word, today, '0000-01-01')
+  return days && days.to < first ? days : null
 }
 
 /** The days a page opens with: those its address asks for, else those chosen today on the page before, else its usual ones —

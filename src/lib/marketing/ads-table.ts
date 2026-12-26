@@ -124,7 +124,14 @@ export interface TableAsk {
 }
 /** What Meta says of it, else what its ads say. */
 const runs = (said: boolean | null, ads: readonly FeedAd[]) => said ?? (ads.some(a => a.on) ? true : ads.every(a => a.on === false) ? false : null)
-const word = (on: boolean | null) => (on === null ? '–' : on ? 'Active' : 'Off')
+/** Why one stands still: its days are over, its campaign or its ad set is off, or it is off itself. */
+function stateOf(feed: AdsFeed, level: Level, a: FeedAd, on: boolean | null): string {
+  const [camp, set] = [feed.camps[a.camp], level === 'camp' ? undefined : feed.sets[a.set]]
+  if (camp?.over || set?.over) return 'Completed'
+  if (on !== false) return on ? 'Active' : '–'
+  return level !== 'camp' && camp?.on === false ? 'Campaign off' : level === 'ad' && set?.on === false ? 'Ad set off' : 'Off'
+}
+export const adState = (feed: AdsFeed, a: FeedAd): string => stateOf(feed, 'ad', a, a.on)
 const spentDays = (feed: AdsFeed, ads: readonly FeedAd[], { from, to }: Days) => {
   const seen = new Set<number>()
   for (const a of ads) for (const d of a.days) if (d[1] > 0 && !seen.has(d[0])) { const day = addDays(feed.from, d[0]); if (day >= from && day <= to) seen.add(d[0]) }
@@ -151,7 +158,6 @@ export function tableRows(feed: AdsFeed, { level, outlet, days, before, picks, s
     if (typed && !name.toLowerCase().includes(typed)) return []
     const own = level === 'camp' ? camp?.on ?? null : level === 'set' ? set?.on ?? null : a.on
     const on = level === 'ad' ? own : runs(own, ads)
-    const state = on === false && level !== 'camp' && camp?.on === false ? 'Campaign off' : on === false && level === 'ad' && set?.on === false ? 'Ad set off' : word(on)
     if (sift.on === 'now' ? on === false : sift.on === 'off' ? on !== false : false) return []
     const now = figsOf(feed, ads, days)
     if (sift.on === 'ran' && !(now.rm > 0)) return []
@@ -161,7 +167,7 @@ export function tableRows(feed: AdsFeed, { level, outlet, days, before, picks, s
     const at = outlet || level === 'camp' ? '' : `${shortPlace(feed.outlets[a.outlet])} · `
     const [kind, sort] = [a.kind ? AD_KINDS[a.kind] : '', adName(a.name).sort]
     return [{
-      id, name, ads, as: a.as, on, state, account: feed.accounts[a.account] ?? a.account, brings: bringsOf(ads), budget: budgetOf(feed, level, a, ads), days: long, now, was: before && figsOf(feed, ads, before),
+      id, name, ads, as: a.as, on, state: stateOf(feed, level, a, on), account: feed.accounts[a.account] ?? a.account, brings: bringsOf(ads), budget: budgetOf(feed, level, a, ads), days: long, now, was: before && figsOf(feed, ads, before),
       note: level === 'camp' ? feed.accounts[a.account] ?? a.account : at + (level === 'set' ? camp?.name ?? '–' : [kind, sort, a.as === 'out' ? 'Excluded' : ''].filter(Boolean).join(' · ') || '–'),
     }]
   })
@@ -275,16 +281,36 @@ export function splitOf(feed: AdsFeed, outlet: string, days: Days, by: 'sort' | 
   return [...at.values()].sort((a, b) => b.rm - a.rm)
 }
 
-/** RM a day of what runs and is the outlet's money; null where Meta did not say all of it. */
-export function budgetADay(feed: AdsFeed, outlet: string): number | null {
+/**
+ * RM a day, the tax on it in, of what runs and is the outlet's money — as its ad spend is. One budget that is not known by the
+ * day (Meta says one for the whole of a run as such) and the sum would read too small: it is not known, and why.
+ */
+export function budgetADay(feed: AdsFeed, outlet: string): { rm: number | null; why: string } {
+  const dark = feed.unlisted.filter(u => !outlet || u.outlet === outlet)
+  if (dark.length) return { rm: null, why: `Meta did not say what runs in ${dark.map(u => u.account).join(', ')}` }
+  if (!feed.ads.length && feed.refused.length) return { rm: null, why: feed.refused.join('\n') }
   const rows = tableRows(feed, { level: 'camp', outlet, days: { from: feed.to, to: feed.to }, before: null, picks: NO_PICKS, sift: { ...NO_SIFT, on: 'now' }, q: '' }).filter(r => r.as !== 'out' && r.on)
-  if (!rows.length) return feed.refused.length || feed.ads.some(a => (!outlet || a.outlet === outlet) && a.on === null) ? null : 0
-  const said = rows.filter(r => r.budget.rm !== null)
-  return said.length ? said.reduce((t, r) => t + (r.budget.rm ?? 0), 0) : null
+  let rm = 0
+  const open = new Set<string>()
+  for (const r of rows) {
+    const camp = feed.camps[r.id]?.budget ?? null
+    if (camp !== null) {
+      rm += camp
+      continue
+    }
+    for (const id of new Set(r.ads.map(a => a.set))) {
+      const set = feed.sets[id]
+      if (!runs(set?.on ?? null, r.ads.filter(a => a.set === id))) continue
+      if (set?.budget == null) open.add(r.name)
+      else rm += set.budget
+    }
+  }
+  if (open.size) return { rm: null, why: `${[...open].join(', ')}: its budget is for the whole run, not by the day` }
+  return { rm: rm * (1 + feed.sst), why: '' }
 }
 
-/** The eight weeks up to a day, Monday to Sunday, as far back as was read. */
-export function weeksTo(day: string, today: string, from: string, n = 8): Days[] {
+/** The eight weeks up to a day, Monday to Sunday, as far as was read: `to` is the last day there is. */
+export function weeksTo(day: string, to: string, from: string, n = 8): Days[] {
   const last = mondayOf(day)
-  return Array.from({ length: n }, (_, i) => addDays(last, 7 * (i - n + 1))).filter(d => d >= from || d === last).map(d => ({ from: d, to: addDays(d, 6) < today ? addDays(d, 6) : today }))
+  return Array.from({ length: n }, (_, i) => addDays(last, 7 * (i - n + 1))).filter(d => d >= from || d === last).map(d => ({ from: d, to: addDays(d, 6) < to ? addDays(d, 6) : to }))
 }

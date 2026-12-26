@@ -18,14 +18,30 @@ describe('the days a page opens with', () => {
   })
   const open = async (asked?: string, months = 5) => (await import('./performance-days')).pageDays(asked, months)
 
-  it('are this month so far, read from two months back', async () => {
-    expect(await open()).toEqual({ days: { from: '2026-12-01', to: '2026-12-28' }, today: '2026-12-28', first: '2026-07-01', from: '2026-10-01', read: '1:30 am' })
+  it('are this month so far, read with the eight weeks up to today', async () => {
+    expect(await open()).toEqual({ days: { from: '2026-12-01', to: '2026-12-28' }, today: '2026-12-28', first: '2026-07-01', span: { from: '2026-11-01', to: '2026-12-28' }, gone: null })
   })
-  it('are those of the address, and what they are held against is read too', async () => {
-    expect(await open('2026-09-01~2026-09-30')).toMatchObject({ days: { from: '2026-09-01', to: '2026-09-30' }, from: '2026-08-01' })
+  it('are those of the address, read with what they are held against and none of the months after them', async () => {
+    expect(await open('2026-11-01~2026-11-30')).toMatchObject({ days: { from: '2026-11-01', to: '2026-11-30' }, span: { from: '2026-10-01', to: '2026-11-30' } })
     // Never further back than the page goes.
-    expect(await open('2026-01-01~2026-12-28')).toMatchObject({ days: { from: '2026-07-01', to: '2026-12-28' }, from: '2026-07-01' })
+    expect(await open('2026-01-01~2026-12-28')).toMatchObject({ days: { from: '2026-07-01', to: '2026-12-28' }, span: { from: '2026-07-01', to: '2026-12-28' }, gone: null })
     expect((await open('nonsense')).days.from).toBe('2026-12-01')
+  })
+  it('that are no longer read are said, whether an address asks for them or the page before had them', async () => {
+    expect(await open('2026-05-01~2026-05-31')).toMatchObject({ days: { from: '2026-12-01', to: '2026-12-28' }, gone: '1 – 31 May' })
+    // A page that goes back a year has them.
+    expect(await open('2026-05-01~2026-05-31', 12)).toMatchObject({ days: { from: '2026-05-01', to: '2026-05-31' }, gone: null })
+    jar.set('vp-mkt-days', encodeURIComponent('2026-12-28|2026-05-01~2026-05-31'))
+    expect((await open()).gone).toBe('1 – 31 May')
+    expect((await open('2026-11-01~2026-11-30')).gone).toBeNull()
+    jar.set('vp-mkt-days', encodeURIComponent('2026-12-27|2026-05-01~2026-05-31'))
+    expect((await open()).gone).toBeNull()
+  })
+  it('say when their numbers were read: as long ago as the oldest of them', async () => {
+    const { markOf } = await import('./performance-days')
+    expect(markOf({ readAt: 30, refused: [] }, { readAt: 20 }, { readAt: null })).toEqual({ at: 20, missing: false })
+    expect(markOf({ readAt: null, refused: ['Carres: no'] })).toEqual({ at: Date.now(), missing: true })
+    expect(markOf()).toEqual({ at: Date.now(), missing: false })
   })
   it('are those chosen on the page before, today — and tomorrow this month again', async () => {
     jar.set('vp-mkt-days', encodeURIComponent('2026-12-28|2026-12-22~2026-12-28'))

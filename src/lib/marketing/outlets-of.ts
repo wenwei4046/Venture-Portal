@@ -7,7 +7,9 @@ import { daysBetween, dayMs, isoDay, officeDayOf } from '@/lib/report/engine'
 import { ERP_FROM, tidyName, venueKey } from '@/lib/report/erp-sales'
 import type { RawBranch, RawVisit } from '@/lib/report/load'
 import { isInq, PLATFORM_BY_ID, type ReportBranch, type ReportData, type ReportLead } from '@/lib/report/model'
+import type { InquiryGap } from '@/lib/report/spend-merge'
 import type { Outlet, OutletBrand, OutletDay, Seller } from './outlets'
+import type { Days } from './range'
 
 const BRANDS: Record<string, OutletBrand> = {
   '2990': { code: '2990', name: '2990 Home' }, CAR: { code: 'CAR', name: 'Carres' }, DC: { code: 'DC', name: 'Dreamcrafter' }, CONTS: { code: 'CONTS', name: 'The Conts' },
@@ -25,49 +27,58 @@ export const placeOf = (b: Pick<RawBranch, 'id' | 'name' | 'type' | 'erpBranch' 
 /** The day a customer came: as the visit log has it, else the day of the appointment they kept, else the day they asked. */
 const came = (D: ReportData, l: ReportLead) => l.vd ?? (l.apAt != null && l.apAt <= D.now ? daysBetween(D.today, officeDayOf(l.apAt)) : l.d)
 
-/** Every outlet's days. `raw`: the branches as the database keeps them, which the report's own shape leaves out some words of. */
-export function outletsOf(D: ReportData, raw: readonly RawBranch[]): Outlet[] {
+/** Why 2990's orders are not here, by the database's own word for it: they are not this person's to see, or they were not read. */
+export const noOrders = (code: string | null | undefined): string | null =>
+  (!code ? null : code === '42501' ? '2990’s orders are not open to your account.' : '2990’s orders could not be read. Try again in a moment.')
+
+/** One day while it is counted: `counted` is the sheet's inquiries, or Meta's count of the chats the ads began; `chats` those
+ * written to the portal's own inboxes, `paid` of them from a platform ads run on. */
+interface Tally { spend: number; lead: number; counted: number; chats: number; paid: number; visits: number; orders: number; sales: number; blank: number }
+
+/**
+ * Every outlet's days, of those the page asked for: `D` reaches further back, because a customer is handed over by the day they
+ * first wrote. `raw`: the branches as the database keeps them, which the report's own shape leaves out some words of.
+ *
+ * Whose count of the inquiries stands is settled here, a month at a time, so any bars of these days add up to them. A team's are
+ * its CRM's customers, those a form brought too. A showroom's are its sheet's or Meta's — Lead View gets no Instagram chats —
+ * and Lead View's chats in a month neither has any for. The days Meta did not answer for are `gaps`: nobody knows them.
+ */
+export function outletsOf(D: ReportData, raw: readonly RawBranch[], { from, to, gaps }: Days & { gaps: readonly InquiryGap[] }): Outlet[] {
   const erpFirst = daysBetween(D.today, ERP_FROM)
   const dayOf = (ago: number) => isoDay(dayMs(D.today) - ago * 86400000)
   return D.branches.filter(b => !b.leadgen).flatMap((b: ReportBranch) => {
     const own = raw.find(x => x.id === b.id)
     if (!own) return []
-    const at = new Map<number, number[]>()
-    const add = (ago: number, k: number, n: number) => {
-      const row = at.get(ago) ?? [0, 0, 0, 0, 0, 0, 0, 0, 0]
-      row[k] += n
-      at.set(ago, row)
+    const at = new Map<string, Tally>()
+    const add = (ago: number, what: Partial<Tally>) => {
+      const day = dayOf(ago)
+      if (day < from || day > to) return
+      const t = at.get(day) ?? { spend: 0, lead: 0, counted: 0, chats: 0, paid: 0, visits: 0, orders: 0, sales: 0, blank: 0 }
+      for (const [k, n] of Object.entries(what) as [keyof Tally, number][]) t[k] += n
+      at.set(day, t)
     }
-    for (const x of D.spend) {
-      if (x.b !== b.id) continue
-      add(x.d, 0, x.a * (1 + SST))
-      if (!x.br) add(x.d, 1, x.a * (1 + SST))
-    }
-    for (const x of D.sheetInq ?? []) if (x.b === b.id) add(x.d, 2, x.n)
+    const room = b.type === 'Showroom'
+    for (const x of D.spend) if (x.b === b.id) add(x.d, { spend: x.a * (1 + SST), lead: x.br ? 0 : x.a * (1 + SST) })
+    for (const x of D.sheetInq ?? []) if (room && x.b === b.id) add(x.d, { counted: x.n })
     // From ERP_FROM a showroom 2990's Home sells at has its orders from the ERP, as billed; one of RM 0 is a gift sent alone.
-    const billed = b.type !== 'Showroom' ? [] : (D.erp?.orders ?? []).filter(o => o.day >= ERP_FROM && o.total > 0 && venueKey(o.venue) === venueKey(b.name))
+    const billed = !room ? [] : (D.erp?.orders ?? []).filter(o => o.day >= ERP_FROM && o.total > 0 && venueKey(o.venue) === venueKey(b.name))
     for (const l of D.leads) {
       if (l.b !== b.id) continue
-      if (isInq(l)) {
-        add(l.d, 3, 1)
-        if (PLATFORM_BY_ID[l.p].paid) add(l.d, 4, 1)
-      }
-      if (l.show) add(came(D, l), 5, 1)
-      if (!l.won || (billed.length && l.pd <= erpFirst)) continue
-      add(l.pd, 6, 1)
-      add(l.pd, 7, l.amt)
-      if (!l.amt) add(l.pd, 8, 1)
+      if (isInq(l)) add(l.d, { chats: 1, paid: Number(PLATFORM_BY_ID[l.p].paid) })
+      if (l.show) add(came(D, l), { visits: 1 })
+      if (l.won && !(billed.length && l.pd <= erpFirst)) add(l.pd, { orders: 1, sales: l.amt, blank: Number(!l.amt) })
     }
-    for (const o of billed) {
-      const ago = daysBetween(D.today, o.day)
-      add(ago, 6, 1)
-      add(ago, 7, o.total)
-    }
+    for (const o of billed) add(daysBetween(D.today, o.day), { orders: 1, sales: o.total })
+    const months = new Set([...at].flatMap(([day, t]) => (t.counted > 0 ? [day.slice(0, 7)] : [])))
     const brand = brandOf(own)
     return [{
-      id: b.id, name: placeOf(own), brand, sheetOnly: !!b.sheetOnly,
-      also: own.type === 'Showroom' ? own.brands.filter(x => brandOf({ id: '', name: x, crmBrand: null }).code !== brand.code) : [],
-      days: [...at].filter(([ago]) => ago >= 0).sort((x, y) => y[0] - x[0]).map(([ago, n]) => [dayOf(ago), ...n.map(sen)] as OutletDay),
+      id: b.id, name: placeOf(own), brand,
+      also: room ? own.brands.filter(x => brandOf({ id: '', name: x, crmBrand: null }).code !== brand.code) : [],
+      days: [...at].sort((x, y) => x[0].localeCompare(y[0])).map(([day, t]): OutletDay => {
+        const [inq, asked] = b.sheetOnly || months.has(day.slice(0, 7)) ? [t.counted, t.counted] : [t.chats, t.paid]
+        return [day, sen(t.spend), sen(t.lead), inq, asked, t.visits, t.orders, sen(t.sales), t.blank]
+      }),
+      unsaid: room ? gaps.filter(g => g.b === b.id).map(g => ({ from: g.since, to: g.until })) : [],
     }]
   })
 }
@@ -77,8 +88,8 @@ const sen = (n: number) => Math.round(n * 1000) / 1000
 /** "MEI LIN" and "mei lin" are both Mei Lin; a name written with care stays as it is. */
 export const personName = (said: string) => tidyName(said === said.toLowerCase() ? said.toUpperCase() : said)
 
-/** Every salesperson of the showrooms' visit logs: whoever walked in, not only those an ad brought. */
-export function sellersOf(visits: readonly RawVisit[], branches: readonly RawBranch[], today: string): Seller[] {
+/** Every salesperson of the showrooms' visit logs over some days: whoever walked in, not only those an ad brought. */
+export function sellersOf(visits: readonly RawVisit[], branches: readonly RawBranch[], { from, to }: Days): Seller[] {
   const room = new Map(branches.filter(b => b.type === 'Showroom').flatMap(b => b.outletIds.map(o => [o, b.id] as const)))
   const at = new Map<string, { outlet: string; name: string; days: Map<string, [number, number, number]> }>()
   for (const v of visits) {
@@ -89,7 +100,7 @@ export function sellersOf(visits: readonly RawVisit[], branches: readonly RawBra
     const s = at.get(key) ?? { outlet, name: personName(said), days: new Map() }
     at.set(key, s)
     const add = (day: string, k: number, n: number) => {
-      if (day > today) return
+      if (day < from || day > to) return
       const row = s.days.get(day) ?? [0, 0, 0]
       row[k] += n
       s.days.set(day, row)
@@ -99,5 +110,5 @@ export function sellersOf(visits: readonly RawVisit[], branches: readonly RawBra
     add(v.purchaseOn ?? v.visitOn, 1, 1)
     add(v.purchaseOn ?? v.visitOn, 2, Number(v.sales ?? 0))
   }
-  return [...at.values()].map(s => ({ outlet: s.outlet, name: s.name, days: [...s.days].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => [d, ...n] as [string, number, number, number]) }))
+  return [...at.values()].filter(s => s.days.size).map(s => ({ outlet: s.outlet, name: s.name, days: [...s.days].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => [d, ...n] as [string, number, number, number]) }))
 }

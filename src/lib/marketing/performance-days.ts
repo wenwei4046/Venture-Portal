@@ -1,10 +1,10 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { MKT_DAYS_COOKIE } from '@/lib/marketing-view'
-import { officeTime, officeToday } from '@/lib/office-time'
-import type { PageDays } from '@/components/mkt/perf/useDays'
+import { officeToday } from '@/lib/office-time'
+import type { PageDays, ReadMark } from '@/components/mkt/perf/useDays'
 import { addMonths } from './board'
-import { daysKept, daysToOpen, daysWord, reachOf } from './range'
+import { daysKept, daysToOpen, daysTooOld, daysWord, sayDays, spanOf } from './range'
 import { monthRange } from './performance'
 
 /** The months a page of Performance goes back: the outlets' and the products' year (the report reads 400 days), and as much
@@ -12,16 +12,24 @@ import { monthRange } from './performance'
 export const PERF_MONTHS = { sales: 12, meta: 5 } as const
 
 /**
- * The days a page of Performance opens with (`?days=`, else those chosen on the page before, else this month) and how far back
- * it reads: those days, the ones they are held against and the ones drawn beside them — and always the last two months, so
- * that the runs asked for most are counted in the browser, at once.
+ * The days a page of Performance opens with (`?days=`, else those chosen on the page before, else this month) and what it reads
+ * for them (`spanOf`): the months they need and no other — each one more is some fifty questions to Meta.
  */
-export async function pageDays(asked: string | undefined, months: number): Promise<PageDays> {
+export async function pageDays(asked: string | undefined, months: number): Promise<Omit<PageDays, 'read'>> {
   const today = officeToday()
   const first = addMonths(today, -months)
-  const days = daysToOpen({ asked, kept: daysKept((await cookies()).get(MKT_DAYS_COOKIE)?.value), today, first })
-  const [reach, usual] = [reachOf(days, today, first), addMonths(today, -2)]
-  return { days, today, first, from: reach < usual ? reach : usual, read: officeTime().format('h:mm a') }
+  const kept = daysKept((await cookies()).get(MKT_DAYS_COOKIE)?.value)
+  const days = daysToOpen({ asked, kept, today, first })
+  const [on, word] = kept.split('|')
+  const old = daysTooOld(asked ?? (on === today ? word : null), today, first)
+  return { days, today, first, span: spanOf(days, today, first), gone: old && sayDays(old, today) }
+}
+
+/** When what a page shows was read — the oldest of its parts, for the page says one time — and whether Meta left any of it out.
+ * Nothing of Meta's in it: now, as the database was. */
+export function markOf(...parts: readonly { readAt: number | null; refused?: readonly string[] }[]): ReadMark {
+  const at = parts.flatMap(p => p.readAt ?? [])
+  return { at: at.length ? Math.min(...at) : Date.now(), missing: parts.some(p => !!p.refused?.length) }
 }
 
 /** Where an address of before leads: Performance was one page, a month at a time, its posts and (`show=ads`) its ads. */

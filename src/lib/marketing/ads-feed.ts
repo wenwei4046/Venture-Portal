@@ -11,14 +11,20 @@ import { daysLong, type Days } from './range'
 /** What a campaign's money counts as: for inquiries, for the brand, or in no total at all. */
 export type CountsAs = 'lead' | 'brand' | 'out'
 export const COUNTS_AS: Record<CountsAs, string> = { lead: 'Lead Gen', brand: 'Branding', out: 'Excluded' }
+/** A campaign named for hiring is not the outlet's money: Lead Gen OS leaves "HR Recruitment" out, as whole words (its
+ * lib/ads/kind.ts). What somebody leaves out there by hand, the portal is not told. */
+const HIRING = /(?<![a-z0-9])hr\s+recruitment(?![a-z0-9])/i
+export const countsAs = (campaign: string): CountsAs => (leftOut(campaign) || HIRING.test(campaign) ? 'out' : isBrandingCampaign(campaign) ? 'brand' : 'lead')
 export type AdKind = 'video' | 'photo' | 'deck'
 export const AD_KINDS: Record<AdKind, string> = { video: 'Video', photo: 'Photo', deck: 'Carousel' }
 
-/** A campaign or an ad set. `budget`: RM a day, where it is set there. */
+/** A campaign or an ad set. `budget`: RM a day, where it is set there; one for the whole of its run is none. */
 export interface AdGroup {
   name: string
   budget: number | null
   on: boolean | null
+  /** Its last day is past: Meta still calls it on. */
+  over: boolean
 }
 /** One day of an ad: [days after the feed's first, RM, inquiries, times shown, link clicks, films played 3 seconds]. */
 export type AdDay = [at: number, rm: number, got: number, shown: number, clicks: number, plays: number]
@@ -61,8 +67,12 @@ export interface AdsFeed {
   sst: number
   /** Whose days did not come, and why, in its own words. */
   refused: string[]
+  /** The ad accounts Meta did not say what runs in, by the outlet each is of. */
+  unlisted: { outlet: string; account: string }[]
+  /** When Meta was asked, the earliest of what can still change; null when it gave nothing. */
+  readAt: number | null
 }
-export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, accounts: {}, sets: {}, camps: {}, ads: [], sst: 0, refused: [] }
+export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, accounts: {}, sets: {}, camps: {}, ads: [], sst: 0, refused: [], unlisted: [], readAt: null }
 
 // ── From Meta's own rows ──
 
@@ -109,6 +119,12 @@ export function adDayRows(rows: readonly unknown[]): MetaDayRow[] {
 const budgetOf = (v: unknown) => (num(v) > 0 ? num(v) / 100 : null)
 const running = (v: unknown) => (str(v) ? str(v) === 'ACTIVE' : null)
 const picture = (v: unknown) => (/^https:\/\/[^/]+\.(?:fbcdn\.net|cdninstagram\.com|facebook\.com)\//.test(str(v)) ? str(v) : null)
+/** When an ad set or a campaign ends, in milliseconds; null: it does not. Meta has no word for one that is over: it stays ACTIVE. */
+const endOf = (v: unknown) => {
+  const t = Date.parse(str(v).replace(/([+-]\d\d)(\d\d)$/, '$1:$2'))
+  return Number.isFinite(t) && t > 0 ? t : null
+}
+type MetaGroup = { id: string; until: number | null } & Omit<AdGroup, 'over'>
 /** One of an account's ads as Meta lists them: what it looks like, whether it runs, its budgets. */
 export interface MetaAdRow {
   id: string
@@ -120,8 +136,8 @@ export interface MetaAdRow {
   photo: string | null
   url: string | null
   goal: 'chat' | 'lead' | null
-  set: { id: string } & AdGroup
-  camp: { id: string } & AdGroup
+  set: MetaGroup
+  camp: MetaGroup
 }
 export function adListRows(rows: readonly unknown[]): MetaAdRow[] {
   return rows.filter(isObj).flatMap(r => {
@@ -140,21 +156,29 @@ export function adListRows(rows: readonly unknown[]): MetaAdRow[] {
       kind: film ? 'video' as const : deck ? 'deck' as const : str(c.thumbnail_url) || str(c.image_url) ? 'photo' as const : null,
       slides: deck && !film ? slides : 0, photo: picture(c.thumbnail_url) ?? picture(c.image_url), url: post || (/^https:\/\/www\.instagram\.com\//.test(str(c.instagram_permalink_url)) ? str(c.instagram_permalink_url) : null),
       goal: /LEAD|QUALITY_LEAD/.test(str(set.optimization_goal)) ? 'lead' as const : /CONVERSATIONS|REPLIES/.test(str(set.optimization_goal)) ? 'chat' as const : null,
-      set: { id: str(set.id), name: str(set.name), budget: budgetOf(set.daily_budget), on: running(set.effective_status) },
-      camp: { id: str(camp.id), name: str(camp.name), budget: budgetOf(camp.daily_budget), on: running(camp.effective_status) },
+      set: { id: str(set.id), name: str(set.name), budget: budgetOf(set.daily_budget), on: running(set.effective_status), until: endOf(set.end_time) },
+      camp: { id: str(camp.id), name: str(camp.name), budget: budgetOf(camp.daily_budget), on: running(camp.effective_status), until: endOf(camp.stop_time) },
     }]
   })
 }
 
-/** Meta's rows of some accounts, made the feed. */
-export function feedOf(span: Days, { outlets, sst }: Pick<AdsFeed, 'outlets' | 'sst'>, accounts: readonly { id: string; name: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null }[], refused: string[]): AdsFeed {
-  const feed: AdsFeed = { ...span, outlets, accounts: Object.fromEntries(accounts.map(a => [a.id, a.name])), sets: {}, camps: {}, ads: [], sst, refused }
+/** Meta's rows of some accounts, made the feed. `now`: what is over by then runs no more. */
+export function feedOf(span: Days, { outlets, sst, readAt, now }: Pick<AdsFeed, 'outlets' | 'sst' | 'readAt'> & { now: number }, accounts: readonly { id: string; name: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null }[], refused: string[]): AdsFeed {
+  const feed: AdsFeed = {
+    ...span, outlets, accounts: Object.fromEntries(accounts.map(a => [a.id, a.name])), sets: {}, camps: {}, ads: [], sst, refused, readAt,
+    unlisted: accounts.filter(a => !a.list).map(a => ({ outlet: a.outlet, account: a.name })),
+  }
+  const group = (g: MetaGroup | undefined, name: string): AdGroup => {
+    const over = g?.until != null && g.until <= now
+    return { name: g?.name || name || '–', budget: g?.budget ?? null, on: over ? false : g?.on ?? null, over }
+  }
   for (const a of accounts) {
     const listed = new Map((a.list ?? []).map(r => [r.id, r]))
     const rows = new Map<string, MetaDayRow[]>()
     for (const d of a.days) if (d.day >= span.from && d.day <= span.to) rows.set(d.ad, [...(rows.get(d.ad) ?? []), d])
     // One that runs and has cost nothing yet stands with the others; one that did neither says nothing.
-    for (const l of a.list ?? []) if (l.on && !rows.has(l.id)) rows.set(l.id, [])
+    const runs = (l: MetaAdRow) => l.on && ![l.set, l.camp].some(g => g.until !== null && g.until <= now)
+    for (const l of a.list ?? []) if (runs(l) && !rows.has(l.id)) rows.set(l.id, [])
     for (const [id, days] of rows) {
       const l = listed.get(id)
       const last = days.reduce<MetaDayRow | null>((m, d) => (!m || d.day > m.day ? d : m), null)
@@ -164,12 +188,12 @@ export function feedOf(span: Days, { outlets, sst }: Pick<AdsFeed, 'outlets' | '
       const leads = days.reduce((t, d) => t + d.leads, 0)
       const chats = days.reduce((t, d) => t + d.chats, 0)
       const goal = l?.goal ?? (leads > chats ? 'lead' : 'chat')
-      feed.camps[camp] ??= { name: campName || '–', budget: l?.camp.budget ?? null, on: l?.camp.on ?? null }
-      feed.sets[set] ??= { name: l?.set.name || last?.setName || '–', budget: l?.set.budget ?? null, on: l?.set.on ?? null }
+      feed.camps[camp] ??= group(l?.camp, campName)
+      feed.sets[set] ??= group(l?.set, last?.setName ?? '')
       feed.ads.push({
         id, name: l?.name || last?.name || id, set, camp, outlet: a.outlet, account: a.id,
-        as: leftOut(campName) ? 'out' : isBrandingCampaign(campName) ? 'brand' : 'lead',
-        goal, kind: l?.kind ?? null, slides: l?.slides ?? 0, photo: l?.photo ?? null, on: l?.on ?? (a.list ? false : null), since: l?.since ?? null, url: l?.url ?? null,
+        as: countsAs(campName),
+        goal, kind: l?.kind ?? null, slides: l?.slides ?? 0, photo: l?.photo ?? null, on: l ? runs(l) : a.list ? false : null, since: l?.since ?? null, url: l?.url ?? null,
         days: days.sort((x, y) => x.day.localeCompare(y.day)).map(d => [daysBetween(span.from, d.day), sen(d.rm), goal === 'lead' ? d.leads : d.chats, d.shown, d.clicks, d.plays]),
       })
     }

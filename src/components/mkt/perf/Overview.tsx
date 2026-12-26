@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { cheapest, each, gotWord, type AdsFeed } from '@/lib/marketing/ads-feed'
 import { buyersOf, moduleWord, ordersIn, partsOf, productLines, type Goods } from '@/lib/marketing/goods'
 import {
-  changeOf, COSTS, count, FIGURES, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
+  COSTS, count, FIGURES, movedOf, outletBrands, outletRows, pathOf, pct, rm, rmSen, sellerRows, TILES, type FigureKey, type Outlet, type Outlets, type Path, type Seller,
 } from '@/lib/marketing/outlets'
 import type { Read } from '@/lib/marketing/outlets-server'
 import { barsOf, dayCount, daysBefore, daysLong, daysWord, sayDay, sayDays, type Days } from '@/lib/marketing/range'
@@ -15,7 +15,7 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import f from '../frame/frame.module.css'
 import { BedSide, canDraw, SofaPlan } from './Drawings'
-import { BrandChip, Cautions, DaysTools, Mini, Moved, Shot, TimeBars, Wait } from './parts'
+import { BrandChip, Cautions, DaysTools, Gone, Mini, Moved, NotAll, Shot, TimeBars, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
@@ -25,12 +25,15 @@ import s from './perf.module.css'
 
 export interface OverviewProps extends PageDays {
   outlets: Promise<Read<Outlets & { goods: { own: Goods | null; carres: Goods | null } }>>
+  /** The ads and the posts are read of the days alone, from the first of a month: `near`, unless they go no further back. */
   ads: Promise<AdsFeed>
   social: Promise<Social>
+  near: string | null
+  onAgain: (what: { posts: boolean; past: boolean }) => Promise<void>
 }
 
-export default function Overview({ outlets, ads, social, ...page }: OverviewProps) {
-  const { asked, shown, busy, pick, again } = useDays(page)
+export default function Overview({ outlets, ads, social, near, onAgain, ...page }: OverviewProps) {
+  const { asked, shown, busy, pick, again, gone } = useDays(page, { near, onAgain: past => onAgain({ posts: true, past }) })
   const [brand, setBrand] = useState('')
   const at = { days: shown, today: page.today, first: page.first, brand }
   const to = (path: string, more = '') => `/marketing/performance/${path}?days=${daysWord(shown)}${more}`
@@ -42,7 +45,7 @@ export default function Overview({ outlets, ads, social, ...page }: OverviewProp
     >
       <div className={busy ? s.busy : undefined} aria-busy={busy || undefined}>
         <Suspense fallback={<><div className={s.pfHere}><span className={s.pfChip}><Icon name="all" /><b>All brands</b><Icon name="pick" /></span></div><div className={f.sheet}><Wait tall={388} /></div></>}>
-          <Money outlets={outlets} {...at} onBrand={setBrand} />
+          <Money outlets={outlets} ads={ads} social={social} gone={gone} {...at} onBrand={setBrand} />
         </Suspense>
         <div className={s.ovThree}>
           <Card name="Ads" icon="ads" look={s.ovGoAds} href={to('ads')}>
@@ -71,7 +74,11 @@ const ofBrand = (outlets: readonly Outlet[], brand: string) => outlets.filter(o 
 
 // ── The figures ──
 
-function Money({ outlets: read, days, today, first, brand, onBrand }: At & { outlets: OverviewProps['outlets']; onBrand: (code: string) => void }) {
+/** What the ads and the posts under it are without, once they are in. */
+function Rest({ ads, social }: Pick<OverviewProps, 'ads' | 'social'>) {
+  return <NotAll refused={[...use(ads).refused, ...use(social).refused]} />
+}
+function Money({ outlets: read, ads, social, gone, days, today, first, brand, onBrand }: At & Pick<OverviewProps, 'outlets' | 'ads' | 'social'> & { gone: string | null; onBrand: (code: string) => void }) {
   const got = use(read)
   const [see, setSee] = useState<FigureKey>('sales')
   if (!got.ok) return <div className={f.sheet}><p className={s.ovNone}>{got.reason}</p></div>
@@ -84,17 +91,20 @@ function Money({ outlets: read, days, today, first, brand, onBrand }: At & { out
   const tile = (key: FigureKey) => {
     const m = FIGURES[key]
     const v = m.of(now, long)
-    const old = was && before ? m.of(was, daysLong(before)) : null
+    const wasLong = before ? daysLong(before) : 0
+    const old = was ? m.of(was, wasLong) : null
     return {
-      m, value: v === null ? '–' : m.say(v), moved: changeOf(m, v, old),
-      tip: [m.how && v !== null ? m.how(now, long) : v === null ? noneWord(key) : '', before && old !== null ? `${sayDays(before, today)}: ${m.say(old)}` : ''].filter(Boolean).join('\n'),
+      m, value: v === null ? '–' : m.say(v), moved: movedOf(key, now, long, was, wasLong),
+      tip: [m.how && v !== null ? m.how(now, long) : v === null ? noneWord(key, now) : '', before && old !== null ? `${sayDays(before, today)}: ${m.say(old)}` : ''].filter(Boolean).join('\n'),
     }
   }
   return (
     <>
       <div className={s.pfHere}>
         <BrandChip brands={outletBrands(got.outlets)} now={brand} onPick={onBrand} />
-        <Cautions outlets={mine} days={days} today={today} />
+        <Gone days={gone} first={first} today={today} />
+        <Cautions outlets={mine} days={days} today={today} noOrders={got.noOrders} />
+        <Suspense fallback={null}><Rest ads={ads} social={social} /></Suspense>
       </div>
       <div className={f.sheet}>
         <div className={s.ovTops} role="group" aria-label="What to look at">
@@ -133,7 +143,7 @@ const NONE: Partial<Record<FigureKey, string>> = {
   aov: 'No order in these days', roas: 'No sales, or no ad spend, in these days', cpl: 'No inquiry from an ad in these days', vr: 'No visit, or no inquiry, in these days',
   cv: 'No order, or no visit, in these days', pv: 'No visit in these days', cpa: 'No order in these days', cost: 'No sales in these days',
 }
-const noneWord = (key: FigureKey) => NONE[key] ?? 'Not known for these days'
+const noneWord = (key: FigureKey, p: Path) => (p.unsaid && (key === 'inq' || key === 'cpl' || key === 'vr') ? 'Meta did not say how many asked in these days' : NONE[key] ?? 'Not known for these days')
 
 function Over({ outlets, see, days, today, first }: { outlets: readonly Outlet[]; see: FigureKey; days: Days; today: string; first: string }) {
   const m = FIGURES[see]
@@ -153,7 +163,7 @@ function Over({ outlets, see, days, today, first }: { outlets: readonly Outlet[]
         says={list.map(x => `${x.b.name} ${x.v === null ? 'not known' : m.say(x.v)}`).join(', ')}
         cols={list.map(({ b, path, long, v }) => ({
           key: b.from, word: b.word, lit: b.lit, open: b.open, tall: most ? (v ?? 0) / most : 0, value: bars.thin && (v !== most || !v) ? '' : v === null ? '–' : m.small(v),
-          tip: `${b.name}${b.open && bars.unit !== 'day' ? `, ${dayCount(long)}` : ''}\n${v === null ? noneWord(see) : m.say(v)}${m.how && v !== null && see !== 'cpl' && see !== 'day' ? ` = ${m.how(path, long)}` : ''}`,
+          tip: `${b.name}${b.open && bars.unit !== 'day' ? `, ${dayCount(long)}` : ''}\n${v === null ? noneWord(see, path) : m.say(v)}${m.how && v !== null && see !== 'cpl' && see !== 'day' ? ` = ${m.how(path, long)}` : ''}`,
         }))}
       />
     </section>
@@ -205,10 +215,13 @@ function GoodsCard({ outlets: read, days, today, brand, to }: At & { outlets: Ov
   const got = use(read)
   if (!got.ok) return <None>{got.reason}</None>
   const list = [{ own: true, code: '2990', name: '2990 Home', g: got.goods.own }, { own: false, code: 'CAR', name: 'Carres', g: got.goods.carres }].filter(b => b.g && (!brand || b.code === brand)) as { own: boolean; code: string; name: string; g: Goods }[]
-  if (!list.length) return <None>No products to count</None>
+  // 2990's orders that did not come are said in their place, never left out without a word.
+  const why = !got.goods.own && (!brand || brand === '2990') ? got.noOrders : null
+  if (!list.length) return <None>{why ?? 'No products to count'}</None>
   return (
-    <div className={`${s.ovPair}${list.length === 1 ? ` ${s.ovPairOne}` : ''}`}>
-      {list.map(b => <Sold key={b.code} {...b} days={days} today={today} wide={list.length === 1} to={tab => to(b.own, tab)} />)}
+    <div className={`${s.ovPair}${list.length === 1 && !why ? ` ${s.ovPairOne}` : ''}`}>
+      {why ? <None>{why}</None> : null}
+      {list.map(b => <Sold key={b.code} {...b} days={days} today={today} wide={list.length === 1 && !why} to={tab => to(b.own, tab)} />)}
     </div>
   )
 }
@@ -270,8 +283,10 @@ function BestDrawn({ g, list, product }: { g: Goods; list: ReturnType<typeof ord
   return lay ? <SofaPlan layout={lay} room={250} tall={200} className={s.ovDraw} /> : <Icon name="camera" />
 }
 
-function SocialCard({ social: read, days, brand, to }: At & { social: Promise<Social>; to: (post: string) => string }) {
+function SocialCard({ social: read, days, today, brand, to }: At & { social: Promise<Social>; to: (post: string) => string }) {
   const got = use(read)
+  const early = days.from < got.from
+  if (days.to < got.from) return <None>Posts are read from {sayDay(got.from, today)} on</None>
   const posts = postsIn(got.posts, { days, brand, nets: NET_KEYS })
   const why = got.refused.join('\n')
   const views = sumPosts(posts, 'views', NET_KEYS)
@@ -288,7 +303,7 @@ function SocialCard({ social: read, days, brand, to }: At & { social: Promise<So
       </div>
       {top.length ? (
         <>
-          <p className={s.ovCap}>{by === 'views' ? 'Most viewed' : by === 'eng' ? 'Most engagement' : 'Latest'}</p>
+          <p className={s.ovCap}>{by === 'views' ? 'Most viewed' : by === 'eng' ? 'Most engagement' : 'Latest'}{early ? ` since ${sayDay(got.from, today)}` : ''}</p>
           <div className={s.ovRows}>
             {top.map(p => {
               const v = by === 'posts' ? null : ofPost(p, by, NET_KEYS)
@@ -343,7 +358,7 @@ function OutletTable({ outlets, days }: { outlets: readonly Outlet[]; days: Days
     const m = FIGURES[key]
     const v = m.of(p, long)
     const blank = key === 'sales' && !v && p.orders ? `${count(p.orders)} orders without an amount` : ''
-    return <td key={key} data-name={name} title={(m.how && v !== null ? m.how(p, long) : blank || (v === null ? noneWord(key) : '')) || undefined}><span>{v === null ? '–' : m.say(v)}</span></td>
+    return <td key={key} data-name={name} title={(m.how && v !== null ? m.how(p, long) : blank || (v === null ? noneWord(key, p) : '')) || undefined}><span>{v === null ? '–' : m.say(v)}</span></td>
   })
   return (
     <table className={`${s.soTab} ${s.ovTab} ${s.ovOuts}`}>

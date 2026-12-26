@@ -3,7 +3,8 @@ import { requireActionOn, requirePage } from '@/lib/auth'
 import { MKT_ADS_COLS_COOKIE } from '@/lib/marketing-view'
 import { readAdsFeed } from '@/lib/marketing/ads-server'
 import { readOutlets } from '@/lib/marketing/outlets-server'
-import { pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
+import { readAdsAgain } from '@/lib/marketing/performance-actions'
+import { markOf, pageDays, PERF_MONTHS } from '@/lib/marketing/performance-days'
 import { startRead } from '@/lib/start-read'
 import Ads from '@/components/mkt/perf/Ads'
 
@@ -16,13 +17,17 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
   await requireActionOn('/marketing/performance/ads', 'marketing', 'manage')
   const [q, kept] = await Promise.all([searchParams, cookies()])
   const page = await pageDays(q.days, PERF_MONTHS.meta)
+  const { from, to } = page.span
+  const [outlets, ads] = [readOutlets(from, to), readAdsFeed(from, page.today, to)]
   return (
     <Ads
       {...page}
       ad={typeof q.ad === 'string' ? q.ad : ''}
       cols={kept.get(MKT_ADS_COLS_COOKIE)?.value ?? ''}
-      outlets={startRead(readOutlets(page.from).then(got => (got.ok ? { ok: true as const, outlets: got.outlets, sellers: [] } : got)))}
-      ads={startRead(readAdsFeed(page.from, page.today))}
+      outlets={startRead(outlets.then(got => (got.ok ? { ok: true as const, outlets: got.outlets, sellers: [], noOrders: got.noOrders, readAt: got.readAt } : got)))}
+      ads={startRead(ads)}
+      read={startRead(Promise.all([outlets, ads]).then(([o, a]) => markOf(a, ...(o.ok ? [o] : []))))}
+      onAgain={readAdsAgain}
     />
   )
 }
