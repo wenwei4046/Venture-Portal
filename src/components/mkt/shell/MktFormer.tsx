@@ -22,7 +22,7 @@ export function MktFormer({ children, always, ...bar }: BarProps & { always?: bo
 }
 
 /** …opened from a list: called by it, its ‹ leading back there. */
-export function MktOpened({ children }: { children: ReactNode }) {
+export function MktOpened({ tools, children }: { tools?: ReactNode; children: ReactNode }) {
   const { came } = useFrame()
-  return <MktFormer title={came.label} back={came}>{children}</MktFormer>
+  return <MktFormer title={came.label} back={came} tools={tools}>{children}</MktFormer>
 }

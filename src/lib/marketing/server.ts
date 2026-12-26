@@ -16,6 +16,7 @@ import { pageFromRow, taskFilesFromRow, treeFromRow, type LibAsk, type LibPage, 
 import { mktNoticesFromRow, type MktNotice } from './shell'
 import { minutesFromDoc, picksFromRow, type MinDoc, type MinPick } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
+import { talkFromRow, type TalkDoc } from './talk'
 import { contentsFromRow, type ContentBook, taskContentsFromRow, type TaskContent } from './contents'
 import { ideasFromRow, type IdeaBank } from './ideas'
 import { doneFromRow, type DoneRow } from './task-table'
@@ -287,6 +288,14 @@ export async function readCampaign(key: string): Promise<CampDoc | null> {
   const { data, error } = await db.rpc('mkt_campaign', { p_key: key })
   if (error) throw new Error(error.message)
   return campaignFromDoc(data)
+}
+
+/** What was said on a page — a task, a sub-task, a campaign, minutes — by its ID or its database id; null when there is no such page. */
+export async function readTalkOf(key: string): Promise<TalkDoc | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_talk', { p_key: key })
+  if (error) throw new Error(error.message)
+  return talkFromRow(data)
 }
 
 /** What a campaign is made with: the companies, the holidays, the products of whom the portal has a list. */

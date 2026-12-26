@@ -6,6 +6,7 @@ import type { CampFields } from '@/lib/marketing/campaign-edit'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { Marks } from '../talk'
 import s from './campaign.module.css'
 
 // What the customer gets, a line each (note 10): Enter begins one more of the same, Backspace on an empty line takes it off,
@@ -100,6 +101,7 @@ export default function Offers({ offers, put, settle, can }: { offers: readonly 
               className={s.in} placeholder={g.name} aria-label={`Offer ${i + 1}`} maxLength={120} readOnly={!can} value={o.text}
               onChange={e => change(o.id, { text: e.target.value })} onKeyDown={can ? keys(o, i) : undefined}
             />
+            <Marks part={`offer:${o.id}`} className={s.onOffer} />
             {can ? <button type="button" className={s.cut} title="Remove" aria-label={`Remove offer ${i + 1}`} onClick={() => cut(o.id)}><Icon name="x" /></button> : null}
             {o.kind === 'voucher' ? (
               <div className={s.vouch}>

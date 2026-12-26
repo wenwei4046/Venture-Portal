@@ -28,6 +28,13 @@
 .top > h2 { flex: 1; min-width: 0; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .due { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .due > svg { align-self: center; width: 16px; height: 16px; }
+/* Where the comments of each part stand (components/mkt/talk). */
+.sec > h3 > .inName, .top > h2 > .inName { margin: -4px 0 -2px 6px; }
+.brief > .inWords, .bit > .inWords { margin: -4px 0 -4px 6px; }
+.fieldTop > .onTop { flex: none; overflow: visible; margin: 0 2px; }
+.box > .inBox { flex: none; overflow: visible; margin: -4px 0; }
+.gave > .atEnd { position: absolute; right: 0; top: 0; }
+.sec[data-lit] > h3 { color: var(--mv-run); }
 .brief { max-width: 68ch; margin-top: 2px; white-space: pre-line; color: rgb(var(--mv-grey)); }
 
 /* What it is linked to: its sign and its name. */
@@ -74,7 +81,7 @@
 @container mvtask (min-width: 860px) { .track { --side: 300px; } }
 @container mvtask (min-width: 1300px) { .track { --side: 380px; } }
 .sec {
-  position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) var(--side); align-items: start; gap: 0 14px; margin: 0 -14px; padding: 6px 14px 14px;
+  scroll-margin-top: 84px; position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) var(--side); align-items: start; gap: 0 14px; margin: 0 -14px; padding: 6px 14px 14px;
   border-radius: var(--mv-in); outline: 0;
 }
 .sec::before { content: ''; position: absolute; left: 27px; top: 42px; bottom: -2px; width: 2px; border-radius: 1px; background: rgb(var(--mv-black) / .12); }
@@ -111,7 +118,7 @@
 .bit > svg, .gave > svg, .line > svg { width: 16px; height: 16px; }
 
 /* What was handed in. */
-.gave { display: grid; grid-template-columns: 16px minmax(72px, 112px) minmax(0, 1fr); align-items: start; gap: 0 8px; padding: 4px 0; color: rgb(var(--mv-grey)); }
+.gave { position: relative; display: grid; grid-template-columns: 16px minmax(72px, 112px) minmax(0, 1fr); align-items: start; gap: 0 8px; padding: 4px 0; color: rgb(var(--mv-grey)); }
 .gave > svg { margin-top: 2px; }
 .gave > span { overflow-wrap: anywhere; }
 .said { min-width: 0; color: rgb(var(--mv-ink)); white-space: pre-line; overflow-wrap: anywhere; }
@@ -119,21 +126,27 @@
 .said a:hover { text-decoration-color: currentColor; }
 .papers { display: grid; justify-items: start; gap: 4px; }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 72px)); gap: 6px; }
+/* What carries the comments of a picture: they stand over its edge, the picture does not. */
+.shotBox, .filmBox { position: relative; display: block; min-width: 0; }
+.shotBox { border-radius: 8px; }
+.filmBox { width: 104px; max-width: 100%; border-radius: 8px; }
 .shot { display: block; height: 48px; overflow: hidden; border-radius: 8px; background: rgb(var(--mv-black) / .06); }
 .shot > img { width: 100%; height: 100%; object-fit: cover; }
 .film {
-  position: relative; display: grid; place-items: center; width: 104px; max-width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px;
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px;
   color: rgb(var(--mv-white)); background: rgb(var(--mv-black) / .12);
 }
 .film > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film > svg { grid-area: 1 / 1; z-index: 1; width: 28px; height: 28px; padding: 7px 6px 7px 8px; border-radius: 50%; background: rgb(var(--mv-black) / .5); }
 /* Waiting for a yes: shown at the size it is judged at. */
 .ask .gave { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }
-.ask .gave > :is(.shots, .film, .papers, .said) { grid-column: 2; }
-.ask .gave > :is(.shots, .film) { margin-top: 4px; }
+.ask .gave > :is(.shots, .filmBox, .papers, .said) { grid-column: 2; }
+.ask .gave > :is(.shots, .filmBox) { margin-top: 4px; }
 .ask .shots { grid-template-columns: repeat(auto-fill, minmax(0, 150px)); }
 .ask .shot { height: 100px; border-radius: 10px; }
-.ask .film { width: min(100%, 300px); border-radius: 10px; }
+.ask .shotBox { border-radius: 10px; }
+.ask .filmBox { width: min(100%, 300px); border-radius: 10px; }
+.ask .film { border-radius: 10px; }
 .ask .film > svg { width: 44px; height: 44px; padding: 12px 11px 12px 13px; }
 /* With room, the pictures stand beside the words, so the buttons are in view. */
 @container mvtask (min-width: 860px) {
@@ -166,7 +179,7 @@
 .subName { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 550; }
 .subName > span:first-child:not(:only-child) { width: 16px; height: 16px; }
 .subName > span:first-child > svg { width: 16px; height: 16px; }
-.subName > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subName > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub > .by { color: rgb(var(--mv-grey)); }
 .isLate { color: rgb(var(--mv-late)); }
 
@@ -300,6 +313,12 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .over + small { display: none; }
   .run { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
   .run > span:last-child { grid-column: 1 / -1; }
+}
+/* Its ID and how it stands no longer fit one line: the ID goes under them. */
+@container mvtask (max-width: 290px) {
+  .head { flex-wrap: wrap; }
+  .head > small { order: 9; flex: 0 0 100%; }
+  .head > small + * { margin-left: auto; }
 }
 @container mv (max-width: 640px) {
   .task { padding: 20px; }

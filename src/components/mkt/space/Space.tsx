@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type FocusEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type FocusEvent, type MouseEvent, type PointerEvent, type SyntheticEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import {
@@ -22,7 +22,7 @@ import { useBuddies } from '../buddy/store'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
-import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
+import { useDrop, useMenu, type DropItem, type DropList, type Pressed } from '../frame/Drop'
 import { useAgain } from '../frame/useAgain'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
@@ -30,6 +30,8 @@ import { UNSAVED, useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
 import { openNewMinutes } from '../minutes/open-new'
 import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
+import { useTalk, useTalkOn } from '../talk'
+import Talk from '../talk/Talk'
 import Cheer from '../task/Cheer'
 import AuditLook from '../work/AuditLook'
 import { usePeek } from '../work/usePeek'
@@ -103,9 +105,16 @@ const leftAt = (): Left | null => {
   }
 }
 
-export default function Space({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
+/** A comment on a card is about the whole of its task (note 07). */
+export default function Space(props: SpaceProps) {
+  return <Talk><Mine {...props} /></Talk>
+}
+
+function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, minutes = NO_MINUTES, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
+  const talk = useTalk()
+  const talking = useTalkOn()
   const { say, said } = useSay()
   const links = useLinks(camps, say)
   const mins = useMinLinks(minutes, say)
@@ -154,7 +163,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
   const scroller = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const seek = useRef('')
-  const peek = usePeek(isOpen)
+  const peek = usePeek(useCallback(() => isOpen() || !!talking, [isOpen, talking]))
   const { hide } = peek
   const landTimer = useRef(0)
   const note = useGlide(root, scroller, (key, inSight) => {
@@ -364,11 +373,13 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     }
     return items
   }
-  const listOf = (el: Element): { el: HTMLElement; list: DropList } | null => {
+  const listOf = (el: Element, at: Pressed): { el: HTMLElement; list: DropList } | null => {
     const row = el.closest<HTMLElement>('[data-row]')
     const t = row && find.get(row.dataset.row ?? '')
-    const items = t ? menuOf(t) : []
-    return row && t && items.length ? { el: row, list: { label: t.row.name, items } } : null
+    if (!row || !t) return null
+    const first = talk.row(row, at, { code: t.row.code, name: t.row.name })
+    const items = [...first, ...menuOf(t).map((o, i) => (i || !first.length ? o : { ...o, gap: true }))]
+    return items.length ? { el: row, list: { label: t.row.name, items } } : null
   }
   const carry = useCarry({
     board: root, scroller, onLift: hide,
@@ -378,13 +389,13 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
       return works && t && lane && !isOpen() ? movesOf(t, lane, who) : undefined
     },
     onDrop: (key, what) => { const t = find.get(key); if (t) step(t, what) },
-    onHeld: (el, p) => { const found = listOf(el); if (found) openMenu({ ...p, preventDefault: () => undefined }, found.el, found.list) },
+    onHeld: (el, p) => { const found = listOf(el, { x: p.clientX, y: p.clientY, words: '' }); if (found) openMenu({ ...p, preventDefault: () => undefined }, found.el, found.list) },
   })
-  const menu = useMenu(el => (carry.lifted() ? null : listOf(el)))
-  const reread = useAgain(() => isOpen() || carry.lifted() || going || Object.values(over).some(x => !x.sure))
+  const menu = useMenu((el, point) => (carry.lifted() ? null : listOf(el, point)))
+  const reread = useAgain(() => isOpen() || !!talking || carry.lifted() || going || Object.values(over).some(x => !x.sure))
 
   const menuOn = opener?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
-  useEffect(() => { if (menuOn) hide() }, [menuOn, hide])
+  useEffect(() => { if (menuOn || talking) hide() }, [menuOn, talking, hide])
   const near = peek.on ? find.get(peek.on)?.row : undefined
   useEscape(!!near, hide)
 
@@ -487,7 +498,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     setWide(w => ({ ...w, [foldKey(wentLane)]: true }))
   }
 
-  const lit = peek.on ?? menuOn
+  const lit = peek.on ?? menuOn ?? (talking ? tasks.find(t => t.row.code === talking)?.row.key ?? null : null)
   const lanesProps = {
     of: shown, me: who, faces, now, here: !k, buddy: k ? null : pet, on: lit, fresh, held: carry.held, works, rings, hands,
     opened: (lane: SpaceLane) => wide[foldKey(lane)] ?? k !== 0, onFold: (lane: SpaceLane) => setWide(w => ({ ...w, [foldKey(lane)]: !(w[foldKey(lane)] ?? k !== 0) })),

@@ -48,6 +48,9 @@ h1:has(~ .who) { min-width: 0; }
 .top { display: flex; align-items: center; gap: 8px; height: 26px; }
 .mark { width: 62px; height: 24px; }
 .top > b.mark, .week b.mark { font-size: var(--mv-s); line-height: 24px; }
+/* How many comments are open on it. */
+.top > .talks { margin-left: -2px; }
+.row > span > .talks { margin-left: 8px; vertical-align: -1px; }
 .top > time { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: var(--mv-s); white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .top > .from:not(time + .from), .ping:not(time + .ping) { margin-left: auto; }
 .from { display: flex; }

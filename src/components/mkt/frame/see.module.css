@@ -8,18 +8,22 @@
 @media (prefers-reduced-motion: reduce) { .see { animation: none; } }
 .see > :is(img, video) { max-width: 100%; max-height: 100%; min-width: min(560px, 100%); min-height: 0; border-radius: 16px; object-fit: contain; }
 .see > small { position: absolute; left: 0; right: 0; bottom: 20px; text-align: center; color: rgb(var(--mv-white) / .75); }
-.see > button {
+.see > :is(button, a) {
   position: absolute; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: rgb(var(--mv-white)); background: rgb(var(--mv-white) / .14);
   transition: background-color .15s;
 }
-.see > button:hover { background: rgb(var(--mv-white) / .26); }
-.see > button:focus-visible { outline-color: rgb(var(--mv-white)); }
-.see > button > svg { width: 20px; height: 20px; }
+.see > :is(button, a):hover { background: rgb(var(--mv-white) / .26); }
+.see > :is(button, a):focus-visible { outline-color: rgb(var(--mv-white)); }
+.see > :is(button, a) > svg { width: 20px; height: 20px; }
 .x { right: 16px; top: 16px; }
+.dl { right: 16px; top: 68px; }
+.out { right: 16px; top: 120px; }
 .left { left: 16px; top: calc(50% - 22px); }
 .right { right: 16px; top: calc(50% - 22px); }
 @media (max-width: 640px) {
   .see { padding: 72px 12px 64px; }
   .left, .right { top: auto; bottom: 10px; }
+  .dl { right: 68px; top: 16px; }
+  .out { right: 120px; top: 16px; }
   .see > small { left: 68px; right: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
