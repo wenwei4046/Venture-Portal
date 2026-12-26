@@ -203,6 +203,15 @@ describe('one of them, beside its invoice', () => {
     await press(inWin(/Mid Valley fair.*Campaign/))
     expect(nav.router.push).toHaveBeenLastCalledWith('/marketing/campaigns/CMP-HC-2612-001')
   })
+  it('a claim says whether it goes to the salary account or to another one: whoever says yes has to see which', async () => {
+    const other = { ...no('PRQ-2612-0019'), id: claimId('PRQ-2612-0098'), payToSalary: false, payeeBank: 'Public Bank', payeeAccount: '•••• 4567' }
+    draw({ rows: [...all, other, { ...other, id: claimId('PRQ-2612-0097'), payeeBank: null, payeeAccount: null }] })
+    const into = async (n: string) => { await press(line(n)); const words = within(win()!).getByText('Aina’s account').parentElement!.querySelector('small')!.textContent; await press(inWin('Close')); return words }
+    expect([await into('PRQ-2612-0019'), await into('PRQ-2612-0098'), await into('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank •••• 2210', 'Public Bank •••• 4567', 'Another account'])
+    // A payment is somebody else's: of an account that is not known nothing is said.
+    await press(line('PRQ-2612-0018'))
+    expect(within(win()!).queryByText(/Salary account/)).toBeNull()
+  })
   it('a deleted task stays named, and opens nothing', async () => {
     draw({ rows: all.map(r => (r.requestNo === 'PRQ-2612-0018' ? { ...r, attached: { ...r.attached!, gone: true } } : r)) })
     await press(line('PRQ-2612-0018'))
@@ -356,6 +365,22 @@ describe('Submit claim', () => {
     await settle()
     expect([said(), field('What for').value, field('Amount in RM').value]).toEqual(['At most thirty a day.', 'Glue', '20'])
   })
+  it('its window left by the browser’s Back while it goes, and refused: said, and it waits on its tile', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    actions.saveRequest.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    draw()
+    await press(tile('claim'))
+    await attach(pdf())
+    await type(field('Amount in RM'), '20')
+    await type(field('What for'), 'Glue')
+    await press(inWin('None'))
+    await press(inWin('Submit claim'))
+    await back()
+    expect([win(), said()]).toEqual([null, ''])
+    await act(async () => { answer({ ok: false, reason: 'At most thirty a day.' }) })
+    await settle()
+    expect([win(), said(), asked(1)[2], tile('claim').querySelector('small')?.textContent]).toEqual([null, 'Not sent. At most thirty a day.', false, 'Draft · RM 20.00'])
+  })
   it('several lines: the figure on top is their total; one line left is one again', async () => {
     draw()
     await press(tile('claim'))
@@ -483,6 +508,16 @@ describe('a draft', () => {
     await settle()
     expect(actions.discardDraft).toHaveBeenCalledWith(id)
     expect(tile('claim').querySelector('small')?.textContent).toBe('Paid to me')
+  })
+  it('thrown away while something typed was not kept yet: it goes, and nothing is said to be kept', async () => {
+    const draft: PaymentRequest = { ...no('PRQ-2612-0017'), status: 'draft', requestNo: null, submittedAt: null }
+    draw({ rows: all.map(r => (r.id === draft.id ? draft : r)) }, { at: `?write=${draft.id}` })
+    await type(field('What for'), 'Glue and tape')
+    await press(inWin('Discard this draft'))
+    await press(menuItem('Discard it'))
+    await settle()
+    expect([win(), said(), flash.mock.calls.length, tile('claim').querySelector('small')?.textContent]).toEqual([null, '', 0, 'Paid to me'])
+    expect([actions.saveRequest.mock.calls.length, actions.discardDraft.mock.calls.length]).toEqual([0, 1])
   })
   it('blank, nothing is kept', async () => {
     draw()
@@ -663,6 +698,21 @@ describe('the same draft on another computer, while it lies open here', () => {
     expect([said(), field('What for').value, window.location.search]).toEqual(['Sent already, with Fuel and toll, hall visit. What is here now is a new one', 'Fuel alone', '?write=claim'])
     expect(cards()[1]).toBe('With Finance: 17 15 13')
   })
+  it('closed, and opened again before that is known: what is typed stays open, a new one', async () => {
+    const { db } = await open()
+    await type(field('What for'), 'Fuel alone')
+    db.become(draft.id, SENT)
+    let go: () => void = () => undefined
+    actions.saveRequest.mockImplementationOnce((id, p, submit) => new Promise(r => { go = () => r(db.save(id, p, submit)) }))
+    await press(inWin('Close'))
+    await press(tile('claim'))
+    expect(field('What for').value).toBe('Fuel alone')
+    await act(async () => { go() })
+    await settle()
+    expect([said(), field('What for').value, db.all().some(r => r.description === 'Fuel alone')]).toEqual(['Sent already, with Fuel and toll, hall visit. What is here now is a new one', 'Fuel alone', false])
+    // Its address is not the one of what was sent.
+    expect(window.location.search).not.toContain(draft.id)
+  })
   // It was called sent, with a request that nobody will ever pay.
   it('discarded there: said in its own words, never as sent; what is typed stays, and pressed again it goes as a new one', async () => {
     const { db } = await open()
@@ -704,6 +754,130 @@ describe('the same draft on another computer, while it lies open here', () => {
     expect(tile('claim').querySelector('small')?.textContent).toMatch(/^Draft · RM/)
     await press(tile('claim'))
     expect(field('What for').value).toBe('Fuel alone')
+  })
+})
+
+// 2026-12-27: whoever had gone on to the Calendar was taken back to Claim when the answer came.
+describe('the page left before the answer came', () => {
+  /** The next page by now: what this one still does to the browser is wrong. */
+  const goOn = (leave: () => void) => {
+    leave()
+    stack = [...stack.slice(0, on + 1), '/marketing/calendar']
+    move(on + 1)
+    const { pushState, replaceState, back: home } = window.history
+    for (const x of [pushState, replaceState, home]) vi.mocked(x).mockClear()
+    return () => [window.location.pathname, ...[pushState, replaceState, home].map(x => vi.mocked(x).mock.calls.length), nav.router.refresh.mock.calls.length, flash.mock.calls.map(c => c[0])]
+  }
+  const held = <T,>(of: ReturnType<typeof vi.fn>) => { let answer: (v: T) => void = () => undefined; of.mockImplementationOnce(() => new Promise<T>(r => { answer = r })); return async (v: T) => { await act(async () => { answer(v) }); await settle() } }
+  const whole = async () => {
+    await press(tile('claim'))
+    await attach(pdf())
+    await type(field('Amount in RM'), '20')
+    await type(field('What for'), 'Glue')
+    await press(inWin('None'))
+  }
+
+  it('Submit: said where one is now, and that page stays', async () => {
+    const answer = held(actions.saveRequest)
+    const { leave } = draw()
+    await whole()
+    await press(inWin('Submit claim'))
+    const now = goOn(leave)
+    await answer({ ok: true, data: saved(asked()[1], true) })
+    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 0, ['Claim sent to Finance']])
+  })
+  it('Submit refused: said, and it waits as a draft', async () => {
+    const answer = held(actions.saveRequest)
+    const { leave } = draw()
+    await whole()
+    await press(inWin('Submit claim'))
+    const now = goOn(leave)
+    await answer({ ok: false, reason: 'At most thirty a day.' })
+    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 0, ['Not sent. At most thirty a day.']])
+    expect([asked(1)[1].items[0].description, asked(1)[2]]).toEqual(['Glue', false])
+  })
+  it('Submit, and no answer: it is asked again, and said as it is', async () => {
+    const db = database()
+    const { leave } = draw()
+    await whole()
+    let go: () => void = () => undefined
+    actions.saveRequest.mockImplementationOnce((id, p, submit) => new Promise((_, no) => { go = () => { void db.save(id, p, submit); no(new Error('network')) } }))
+    await press(inWin('Submit claim'))
+    const now = goOn(leave)
+    await act(async () => { go() })
+    await settle()
+    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 0, ['Claim sent to Finance']])
+    expect(db.all().map(r => r.status)).toEqual(['with_finance'])
+  })
+  it('Submit, and it had gone with something else: what went is said, what was here waits as a draft', async () => {
+    const db = database()
+    const { leave } = draw()
+    await whole()
+    db.lose()
+    await press(inWin('Submit claim'))
+    await settle()
+    await type(field('Amount in RM'), '25')
+    let go: () => void = () => undefined
+    actions.saveRequest.mockImplementationOnce((id, p, submit) => new Promise(r => { go = () => r(db.save(id, p, submit)) }))
+    await press(inWin('Submit claim'))
+    const now = goOn(leave)
+    await act(async () => { go() })
+    await settle()
+    expect(now()).toEqual(['/marketing/calendar', 0, 0, 0, 0, ['Sent already, with RM 20.00. What you changed is a draft']])
+    expect(db.all().map(r => [r.status, r.total])).toEqual([['with_finance', 20], ['draft', 25]])
+  })
+  it('Approve, Send back and Cancel the same, taken or refused', async () => {
+    const presses = {
+      yes: { of: actions.approveRequests, good: { ok: true, data: { approved: 1 } }, words: 'Approved. With Finance now', on: async () => { await press(line('PRQ-2612-0018')); await press(inWin('Approve')) } },
+      no: { of: actions.sendBackRequests, good: { ok: true, data: { sentBack: 1 } }, words: 'Sent back to Aina', on: async () => { await press(line('PRQ-2612-0019')); await press(inWin('Send back')); await type(field('What should Aina fix?'), 'Cut off'); await press(inWin('Send back')) } },
+      cancel: { of: actions.cancelRequest, good: { ok: true, data: { ...no('PRQ-2612-0017'), status: 'cancelled' } }, words: 'Fuel and toll, hall visit cancelled', on: async () => { await press(line('PRQ-2612-0017')); await press(inWin('Cancel it')); await press(menuItem('Cancel it')) } },
+    }
+    for (const { of, good, words, on: pressed } of Object.values(presses)) {
+      for (const [v, says] of [[good, words], [{ ok: false, reason: 'Someone was faster.' }, 'Someone was faster.']] as const) {
+        vi.clearAllMocks()
+        stack = [HOME]
+        move(0)
+        const answer = held(of)
+        const { leave } = draw()
+        await pressed()
+        const now = goOn(leave)
+        await answer(v)
+        expect([words, now()]).toEqual([words, ['/marketing/calendar', 0, 0, 0, 0, [says]]])
+      }
+    }
+  })
+})
+
+describe('a notice pressed while one is on Claim', () => {
+  /** A link in the bell: Next puts its address there, and the page stays. */
+  const link = async (search: string) => { await act(async () => { stack = [...stack.slice(0, on + 1), `${HOME}${search}`]; move(on + 1) }); await settle() }
+  it('opens what it is about, in place of what was open; closed, one is on Claim again', async () => {
+    draw()
+    await link(`?open=${claimId('PRQ-2612-0018')}`)
+    expect(win()?.getAttribute('aria-label')).toBe('Backdrop print, 50% deposit')
+    await link(`?open=${claimId('PRQ-2612-0011')}`)
+    expect(win()?.getAttribute('aria-label')).toBe('Booth space, second half')
+    await press(inWin('Close'))
+    expect([win(), window.location.search, vi.mocked(window.history.back).mock.calls.length]).toEqual([null, '', 0])
+  })
+  it('while something is being written: that is kept first', async () => {
+    draw()
+    await press(tile('claim'))
+    await type(field('What for'), 'Glue')
+    await link(`?open=${claimId('PRQ-2612-0018')}`)
+    expect([win()?.getAttribute('aria-label'), asked()[1].items[0].description, asked()[2], said()]).toEqual(['Backdrop print, 50% deposit', 'Glue', false, 'Draft kept'])
+  })
+  it('about one that came after this page was read: read again once, it opens — or is said not to be there', async () => {
+    const { again } = draw({ rows: all.filter(r => r.requestNo !== 'PRQ-2612-0019') })
+    await link(`?open=${claimId('PRQ-2612-0019')}`)
+    expect([win(), said(), nav.router.refresh.mock.calls.length]).toEqual([null, '', 1])
+    again({ rows: all })
+    expect([win()?.getAttribute('aria-label'), window.location.search]).toEqual(['Paint, tape and brushes', `?open=${claimId('PRQ-2612-0019')}`])
+    await link(`?open=${claimId('PRQ-2612-0099')}`)
+    expect(said()).toBe('')
+    again({ rows: [...all] })
+    await settle()
+    expect([win(), said(), window.location.search, nav.router.refresh.mock.calls.length]).toEqual([null, 'It is not here any more', '', 2])
   })
 })
 

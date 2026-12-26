@@ -1,7 +1,7 @@
 // Local PostgreSQL regression for 20261227070000 (2026-12-27 — Marketing View v2, Claim): what a payment request was for — a
 // task, a campaign, or None — on the same requests, the same approvals and the same way through Finance. Marketing's
 // migrations run in production's order (marketing-db.mjs), then every migration of the payment requests, verbatim, then this
-// one, twice; the two functions it changes are held to production's md5 first. One claim and one payment go the whole way —
+// one, twice; the three functions it changes are held to production's md5 first. One claim and one payment go the whole way —
 // sent, approved, Finance's voucher, paid — on their own numbers. No live I/O.
 import { id, marketingDb, S, U } from './marketing-db.mjs'
 

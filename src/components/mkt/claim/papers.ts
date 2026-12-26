@@ -295,8 +295,11 @@ export async function closePaper(id: string): Promise<Closed> {
     return none
   }
   const r = await inTurn(id, () => save(id, false))
-  // What it was is sent, or cancelled: what stands on it is a draft of its own now.
-  if (!r.ok && r.moved) return { ...(await closePaper(r.moved.id)), moved: r.moved }
+  // What it was is sent, or cancelled: what stands on it is a draft of its own now — or lies open, taken up again meanwhile.
+  if (!r.ok && r.moved) {
+    const { moved } = r
+    return under.get(moved.id)?.open ? { ...none, id: moved.id, moved } : { ...(await closePaper(moved.id)), moved }
+  }
   if (r.ok && under.get(id) === u && !u.open) forget(id)
   return { id, saved: r, left: r.ok && r.sent ? 'sent' : !p.back ? 'draft' : r.ok && r.row ? 'changes' : 'none' }
 }

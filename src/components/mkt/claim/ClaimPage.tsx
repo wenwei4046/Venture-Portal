@@ -27,7 +27,9 @@ import s from './claim.module.css'
 import Desk from './Desk'
 import Look from './Look'
 import { Disc, Logo, Shop, Who } from './parts'
-import { change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import {
+  change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers, type Moved,
+} from './papers'
 import { readAt, useClaimAt, type ClaimAt } from './useClaimAt'
 import Write from './Write'
 
@@ -113,6 +115,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── What is open ──
   const live = useRef<Win | null>(null)
   const sendingNow = useRef(new Set<string>())
+  /** Looked for and not among what was read: the page is read again once, for it may be older than what is asked for. */
+  const sought = useRef<ClaimAt | null>(null)
   const discard = (id: string) => {
     setGone(was => new Set(was).add(id))
     void dropPaper(id).then(r => {
@@ -124,27 +128,32 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       tell(r.reason)
     })
   }
-  /** Its window closed: what is on it waits as a draft; one that was sent back keeps what was changed. Said once it is so. */
-  const left = (id: string) => {
+  /** Its window closed: what is on it waits as a draft; one that was sent back keeps what was changed. Said once it is so —
+   * after what a Submit whose window was left meanwhile came to. */
+  const left = (id: string, ended?: { moved?: Moved; unsent?: string }) => {
     if (sendingNow.current.has(id) || !onDesk(id)) return
-    void closePaper(id).then(({ id: at, saved, left: what, moved }) => {
+    void closePaper(id).then(({ id: at, saved, left: what, moved = ended?.moved }) => {
       if (moved) answer(moved.row.id, { row: moved.row })
       if (saved.ok && saved.row) answer(saved.row.id, { row: saved.row })
       // Taken up again meanwhile, it is another one now.
       if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
       const first = moved ? `${moved.reason}. ` : ''
+      const see = moved && standOf(moved.row) ? () => goTo({ on: 'read', id: moved.row.id }) : undefined
       // It lies on the desk still, and on its tile.
-      if (!saved.ok) return here.current ? tell(`${first}Not kept yet. ${saved.reason}`, () => left(at), 'Try again') : flash(`${first}Not kept yet. It waits on Claim`, FLASH_LONG)
+      if (!saved.ok) return here.current ? tell(`${first}Not kept yet. ${saved.reason}`, () => left(at), 'Try again') : flash(`${first}${ended?.unsent ? 'Not sent' : 'Not kept yet'}. It waits on Claim`, FLASH_LONG)
       if (what === 'sent') return saved.row && tell(sentTo(saved.row))
+      if (ended?.unsent && !moved) return tell(`Not sent. ${ended.unsent}`)
       if (what === 'changes') return tell('Changes kept')
-      if (what !== 'draft') return
-      if (moved && standOf(moved.row)) tell(`${first}What you changed is a draft`, () => goTo({ on: 'read', id: moved.row.id }), 'See it')
-      else tell(moved ? `${first}Kept as a new draft` : 'Draft kept', () => discard(at), 'Discard')
+      if (what === 'draft') return see ? tell(`${first}What you changed is a draft`, see, 'See it') : tell(moved ? `${first}Kept as a new draft` : 'Draft kept', () => discard(at), 'Discard')
+      if (moved) tell(`${first}What is here now is a new one`, see, 'See it')
+      // Emptied here, and sent from somewhere else.
+      else if (saved.row && standOf(saved.row)) tell('It was sent already')
     })
   }
   const show = (next: Win | null) => {
     const was = live.current
     live.current = next
+    sought.current = null
     setWin(next)
     if (was?.on === 'write' && was.id !== next?.id) left(was.id)
   }
@@ -161,8 +170,6 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     if (may && at.write && reopen(id)) return { on: 'write', id }
     return r && standOf(r) ? { on: 'read', id } : null
   }
-  /** Looked for and not among what was read: the page is read again once, for it may be older than what is asked for. */
-  const sought = useRef<ClaimAt | null>(null)
   const { put, back } = useClaimAt(at => {
     setMonth(monthOf(at))
     const next = asked(at)
@@ -250,19 +257,16 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     mark(false)
     if (!r.ok) {
       const { moved } = r
-      if (moved) answer(moved.row.id, { row: moved.row })
-      // Another page is open by now: it waits as a draft.
-      if (!here.current) {
-        void closePaper(moved?.id ?? id)
-        return tell(`Not sent. ${r.reason}`)
-      }
+      // Its window, or the page, was left by now: it waits as a draft — or had gone, and its answer was lost.
+      if (!here.current || live.current?.id !== id) return left(moved?.id ?? id, moved ? { moved } : { unsent: r.reason })
       if (!moved) return tell(r.reason)
+      answer(moved.row.id, { row: moved.row })
       // What it was is sent, or cancelled: what is written here is a request of its own now, and not sent.
-      if (live.current?.id === id) goTo({ on: 'write', id: moved.id }, true)
+      goTo({ on: 'write', id: moved.id }, true)
       return standOf(moved.row) ? tell(`${r.reason}. What is here now is a new one`, () => goTo({ on: 'read', id: moved.row.id }), 'See it') : tell(`${r.reason}. Press again to send it as a new one`)
     }
-    if (!r.row) return
     const { row } = r
+    if (!row) return live.current?.id === id ? goTo(null) : undefined
     answer(id, { row })
     if (live.current?.id === id) goTo(null)
     setMonth(sentIn(row))

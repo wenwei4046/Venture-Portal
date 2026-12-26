@@ -191,6 +191,11 @@ describe('what was sent, where it is not what stands on the paper', () => {
     expect(standsOtherwise(own, await sent(own))).toEqual([])
     const whole = put(CLAIM, { bears: 'other', other: 'dept-hr' })
     expect(standsOtherwise(whole, await sent(whole))).toEqual([])
+    // Finance made its voucher since: the shares of a split by headcount are worked out then.
+    const heads = put(CLAIM, { bears: 'headcount' })
+    const paid = { ...(await sent(heads)), status: 'in_pv' as const, shares: r.shares }
+    expect(standsOtherwise(heads, paid)).toEqual([])
+    expect(standsOtherwise(CLAIM, paid)).toEqual(['a split by headcount'])
   })
   it('each thing that is another one, as the request has it', async () => {
     const r = await sent(WHOLE)

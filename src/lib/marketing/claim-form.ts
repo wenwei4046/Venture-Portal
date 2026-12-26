@@ -224,7 +224,9 @@ export function standsOtherwise(p: Paper, r: PaymentRequest): string[] {
   if (lines(r.items) !== lines(said.items)) out.push(r.description || 'other lines')
   const share = (s: { party: string; departmentId?: string | null; companyId?: string | null; amount: string | number; percent?: string | number | null }) =>
     `${s.party} ${(s.party === 'company' ? s.companyId : s.departmentId) ?? ''} ${s.percent != null && s.percent !== '' ? `${Number(s.percent)}%` : cents(Number(s.amount || 0))}`
-  if (r.byHeadcount !== (d.bears === 'headcount') || r.shares.map(share).join('\n') !== said.shares.map(share).join('\n')) {
+  // By headcount the shares are Finance's: worked out once it makes the voucher.
+  const heads = d.bears === 'headcount'
+  if (r.byHeadcount !== heads || (!heads && r.shares.map(share).join('\n') !== said.shares.map(share).join('\n'))) {
     out.push(r.byHeadcount ? 'a split by headcount' : r.shares.length ? `a split with ${r.shares.map(shareWho).join(', ')}` : 'no split')
   }
   const link = (a: { kind: string; id?: string } | null | undefined) => (a ? `${a.kind} ${a.id ?? ''}` : '')

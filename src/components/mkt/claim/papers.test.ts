@@ -14,7 +14,7 @@ vi.mock('@/lib/payment-requests/actions', () => actions)
 const upload = vi.hoisted(() => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/lib/payment-requests/upload', () => upload)
 
-import { change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isFresh, LOST, onDesk, openPaper, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import { change, clearDesk, closePaper, cutFile, dropPaper, freshPaper, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
 
 const pdf = (name = 'Invoice.pdf') => new File(['x'], name, { type: 'application/pdf' })
 let db: ReturnType<typeof claimDatabase>
@@ -233,6 +233,22 @@ describe('one that is a request already', () => {
     // Its receipt comes along: fetched from the bucket, filed anew.
     expect([names(db.rows.get(c.id)!), names(db.rows.get(row.id)!)]).toEqual([names(row), names(row)])
     expect(asks()).toBe(false)
+  })
+  it('taken up again while its close finds that out: the new one lies open here, not a draft yet', async () => {
+    const row = draft()
+    openPaper(row)
+    words(row.id, 'Fuel alone', '86')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('pdf')))
+    db.become(row.id, { status: 'with_finance', requestNo: 'PRQ-2612-0030' })
+    let go: () => void = () => undefined
+    actions.saveRequest.mockImplementationOnce((id, p, submit) => new Promise(r => { go = () => r(db.save(id, p, submit)) }))
+    const closing = closePaper(row.id)
+    await settled()
+    expect(reopen(row.id)).toBe(true)
+    go()
+    const c = await closing
+    expect(c).toMatchObject({ left: 'none', moved: { id: c.id, row: { id: row.id, status: 'with_finance' } } })
+    expect([c.id === row.id, onDesk(c.id)?.draft.items[0].description, db.rows.has(c.id)]).toEqual([false, 'Fuel alone', false])
   })
   it('thrown away on the other computer: said so, never taken for sent; the paper stays, a new one', async () => {
     const row = draft()
