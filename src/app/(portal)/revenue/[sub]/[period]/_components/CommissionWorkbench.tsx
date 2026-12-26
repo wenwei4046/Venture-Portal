@@ -75,8 +75,8 @@ const TABS: [Tab, string][] = [
  * IR and DC): there it lists the orders waiting for their first tranche, then what is begun and still to come.
  */
 const WAITING_WORDS = {
-  deposit: { tab: 'Below deposit', heading: 'Waiting on a deposit', bills: 'Bills below deposit', needed: 'Deposit needed', short: 'To bring every held bill up to its deposit', none: 'Every bill has met its deposit.', foot: 'All bills below deposit · still to collect' },
-  tranches: { tab: 'Waiting for payment', heading: 'Waiting for the first tranche', bills: 'Orders waiting', needed: 'First tranche', short: 'To bring every one up to its first tranche', none: 'Every order has reached its first tranche.', foot: 'All orders waiting · still to collect' },
+  deposit: { tab: 'Below deposit', status: 'Deposit pending', heading: 'Waiting on a deposit', bills: 'Bills below deposit', needed: 'Deposit needed', short: 'To bring every held bill up to its deposit', none: 'Every bill has met its deposit.', foot: 'All bills below deposit · still to collect' },
+  tranches: { tab: 'Waiting for payment', status: 'Waiting for payment', heading: 'Waiting for the first tranche', bills: 'Orders waiting', needed: 'First tranche', short: 'To bring every one up to its first tranche', none: 'Every order has reached its first tranche.', foot: 'All orders waiting · still to collect' },
 }
 /** The rest of an order an earlier month began: no bill of this month's, and no sale of it. */
 const isBalance = (row: Pick<CommissionOrderRow, 'payout'>) => row.payout?.from !== undefined
@@ -112,7 +112,7 @@ const pct = (n: number | null | undefined) => n == null ? '—' : `${(n * 100).t
 const marginNote = (f: Pick<SalespersonFigures, 'marginPct' | 'marginRevenue' | 'marginCost' | 'noMargin'>, unit = ''): string | null =>
   f.marginPct == null || f.marginRevenue === null || f.marginCost === null ? noMarginNote(f) : `${money(f.marginRevenue - f.marginCost)}${unit}`
 const sum =<T,>(rows: T[], get: (row: T) => number) => Math.round(rows.reduce((a, r) => a + get(r), 0) * 100) / 100
-const statusLabel = { eligible: 'Included', excluded: 'Excluded from draft', deposit_pending: 'Deposit pending', already_released: 'Previously paid' }
+const statusLabel = { eligible: 'Included', excluded: 'Excluded from draft', already_released: 'Previously paid' }
 const monthName = (month: string) => new Date(`${month}T00:00:00Z`).toLocaleDateString('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const HEAD_TITLE = 'Department head'
 const HEAD_NOTE = 'Own bills earn no commission'
@@ -846,7 +846,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
             <td className={s.stickyFirst}>{billCell(row, <>
               {row.share && <small className={s.shareNote}>{shareNote(row)}</small>}
               {data.moves?.[row.orderId] && <small className={s.shareNote} title={movedTitle(row.orderId)}>{movedNote(data.moves[row.orderId])}</small>}
-              {!overriding && !isBalance(row) && <small>{statusLabel[(row as CommissionOrderRow).status]}</small>}
+              {!overriding && !isBalance(row) && <small>{row.status === 'deposit_pending' ? words.status : statusLabel[row.status]}</small>}
               {!overriding && unpricedIds.has(row.orderId) && <small className={c.unpricedNote}>Priced RM 0 in the ERP</small>}</>)}</td>
             {overriding && <td>{(row as OverrideOrderRow).downlineName}</td>}
             {visibleColumns.map(([key]) => <td key={key} className={NUMERIC_COLUMNS.includes(key) ? s.numeric : undefined}>{cell(row, key, overriding, origin)}</td>)}

@@ -1535,6 +1535,8 @@ describe('commission paid out in tranches', () => {
     expect(begun).toHaveTextContent('50% paid out')
     expect(begun).toHaveTextContent('Next at 100% collected')
     expect(begun).toHaveTextContent('RM 250.005% · 50% of RM 500.00')
+    expect(salesRow(personalTable(), 'SO-two')).toHaveTextContent('Waiting for payment')
+    expect(screen.queryByText('Deposit pending')).toBeNull()
     // Still a bill of the month's: its menu is there.
     expect(within(begun).getByRole('button', { name: 'Actions for SO-one' })).toBeVisible()
   })
