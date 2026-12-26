@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { rowsOf } from '@/lib/marketing/board'
-import { sampleBoard, sampleStaff } from './mkt-sample'
+import type { ClaimData } from '@/components/mkt/claim/ClaimPage'
+import { boardFromRow, rowsOf } from '@/lib/marketing/board'
+import { campaignsFromRow } from '@/lib/marketing/campaigns'
+import { attachOptions, firstMonth } from '@/lib/marketing/claims'
+import { calledBy } from '@/lib/marketing/work-list'
+import { parseApproval, parseContext, parseRequests, type RequestContext } from '@/lib/payment-requests/model'
+import { SAMPLE_NOW, sampleBoard, sampleStaff } from './mkt-sample'
 import { sampleCampaigns } from './mkt-sample-campaigns'
 
 // The handoff's made-up claims and payments (docs/design_handoff_marketing_view_v2/sample-data/claims.json), answered as the
@@ -91,5 +96,18 @@ export function sampleContext(me = 'Rachel'): Row {
       { id: 'dept-vo', name: 'Venture Office', venture: true },
     ],
     companies: subs.filter(x => !x.client).map(x => ({ id: x.id, name: x.name })), people: FILE.team.map(x => person(x[0])),
+  }
+}
+
+/** The Claim page's own data on the day of the pictures, read for `me` as ClaimRead reads it. */
+export function sampleClaimPage(me = 'Rachel'): ClaimData & { write: { ctx: RequestContext } } {
+  const boss = BOSSES.includes(me)
+  const team = boardFromRow(sampleBoard(me))
+  const own = parseRequests(sampleMine(me))
+  const had = new Set(own.map(r => r.id))
+  const rows = [...own, ...(boss ? parseApproval(sampleApproval(me))!.requests.filter(r => !had.has(r.id)) : [])]
+  return {
+    rows, names: Object.fromEntries(team.team.map(p => [p.id, calledBy(p)])), who: `login-${me}`, me: upper(me), now: '2026-12', first: firstMonth(rows, '2026-12', false),
+    decides: boss, whole: boss, write: { ctx: parseContext(sampleContext(me))! }, picks: attachOptions(team, campaignsFromRow(sampleCampaigns(me)).rows, SAMPLE_NOW), none: null,
   }
 }

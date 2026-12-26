@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
   addLine, attachOf, claimAccount, cutLine, hasLines, leftRm, missing, paperTotal, setLine, typedNo, typedRm, type Attach, type Miss, type Missing, type Paper,
 } from '@/lib/marketing/claim-form'
@@ -37,6 +37,7 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
 }) {
   const { choose, by } = useDrop()
   const side = useRef<HTMLDivElement>(null)
+  const its = useId()
   const ways = useRef<HTMLDivElement>(null)
   const [toTask, toCamp] = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)]
   /** What is asked for has to be on the page first: a line just added, More opened. */
@@ -95,7 +96,7 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
   )
   const whatIn = (i: number, hint: string) => (
     <input
-      data-ask="what" data-line={i} placeholder={hint} aria-label={several ? `Line ${i + 1}, what for` : 'What for'} maxLength={PR_LIMITS.words} autoComplete="off" value={d.items[i].description}
+      data-ask="what" data-line={i} placeholder={hint} {...(several ? { 'aria-label': `Line ${i + 1}, what for` } : { id: `${its}-what` })} maxLength={PR_LIMITS.words} autoComplete="off" value={d.items[i].description}
       onChange={e => { const description = e.target.value; set(x => setLine(x, i, { description })) }} onKeyDown={next}
     />
   )
@@ -165,20 +166,20 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
               {d.items.length < PR_LIMITS.items ? <div className={s.field}><button type="button" className={s.addLine} onClick={more}><Icon name="plus" />Add a line</button></div> : null}
             </>
           ) : (
-            <label className={s.field}>
-              <span>What for</span>
+            <div className={s.field}>
+              <label htmlFor={`${its}-what`}>What for</label>
               {whatIn(0, 'Props for the shoot')}
               {claim ? <button type="button" className={`${f.round} ${s.mini}`} title="Add a line" aria-label="Add a line" onClick={more}><Icon name="plus" /></button> : null}
-            </label>
+            </div>
           )}
           {claim ? (
             <div className={s.field} data-ask="mine"><span>Pay to</span><b title={mine.name}>{mine.name}</b><small>{mine.account}</small></div>
           ) : (
             <>
-              <label className={s.field}>
-                <span>Pay to</span>
+              <div className={s.field}>
+                <label htmlFor={`${its}-name`}>Pay to</label>
                 <input
-                  data-ask="name" placeholder="Name on the invoice" aria-label="Who to pay" maxLength={200} autoComplete="off" value={d.supplier}
+                  id={`${its}-name`} data-ask="name" placeholder="Name on the invoice" maxLength={200} autoComplete="off" value={d.supplier}
                   onChange={e => { const supplier = e.target.value; set(x => ({ ...x, supplier })) }} onBlur={() => { if (!d.bank && !d.accountNo) pay(d.supplier) }} onKeyDown={next}
                 />
                 {known.length ? (
@@ -187,7 +188,7 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
                     onClick={e => choose(e, { label: 'Paid before', end: true, find: known.length > 8, now: payee(d.supplier)?.name, items: known.map(x => ({ v: x.name, name: x.name, note: last4(x.no) })), pick: pay })}
                   ><Icon name="pick" /></button>
                 ) : null}
-              </label>
+              </div>
               <div className={s.field}>
                 <span>Bank</span>
                 <Pick
@@ -200,13 +201,13 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
                   }}
                 />
               </div>
-              <label className={s.field}>
-                <span>Account no.</span>
+              <div className={s.field}>
+                <label htmlFor={`${its}-no`}>Account no.</label>
                 <input
-                  data-ask="no" inputMode="numeric" placeholder="0000 0000 0000" aria-label="Account number" autoComplete="off" value={d.accountNo}
+                  id={`${its}-no`} data-ask="no" inputMode="numeric" placeholder="0000 0000 0000" autoComplete="off" value={d.accountNo}
                   onChange={e => { const accountNo = typedNo(e.target.value); set(x => ({ ...x, accountNo })) }} onBlur={() => set(x => ({ ...x, accountNo: spacedNo(x.accountNo) }))} onKeyDown={next}
                 />
-              </label>
+              </div>
             </>
           )}
         </div>

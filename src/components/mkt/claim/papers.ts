@@ -17,8 +17,8 @@ interface Desk {
   /** The new one of each kind, not a request yet. */
   fresh: Partial<Record<RequestKind, string>>
 }
-/** What goes on under a paper: how it was last kept, its files on their way, its saves one after another; `unsure`: one of them
- * went and nothing came back — the database may have it. */
+/** What goes on under a paper: how it was last kept, its files on their way, its saves one after another; `unsure`: the database
+ * may have one this paper does not know — a save went and nothing came back, or it was changed somewhere else. */
 interface Under { kept: string; unsure: boolean; open: boolean; raw: Map<string, File>; going: Map<string, Promise<string | null>>; line: Promise<unknown> }
 
 const EMPTY: Desk = { who: '', papers: new Map(), fresh: {} }
@@ -201,15 +201,15 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   const p = desk.papers.get(id)
   const payload = p && paperPayload(p)
   if (!p || !payload) return { ok: true, row: null }
-  const r = await saveRequest(p.seen ? p.id : null, payload, submit).then(
-    a => { u.unsure = false; return a },
-    () => { u.unsure = true; return { ok: false as const, reason: LOST, stale: undefined } },
-  )
+  const r = await saveRequest(p.seen ? p.id : null, payload, submit).catch(() => { u.unsure = true; return { ok: false as const, reason: LOST, stale: undefined } })
   if (!r.ok) {
+    if (!r.stale) return { ok: false, reason: r.reason }
     // Changed somewhere else since it was read: pressed again, what stands here goes over it.
-    if (r.stale) change(id, x => ({ ...x, seen: null }))
-    return { ok: false, reason: r.stale ? `${r.reason} Press again to keep what stands here.` : r.reason }
+    u.unsure = true
+    change(id, x => ({ ...x, seen: null }))
+    return { ok: false, reason: `${r.reason} Press again to keep what stands here.` }
   }
+  u.unsure = false
   const row = r.data
   const ids = new Map(row.files.map(f => [f.path, f.id]))
   const filed = (x: Paper): Paper => ({
