@@ -1,4 +1,4 @@
-// Local PostgreSQL regression for 20261226230000 (2026-12-26 — Marketing View v2, the Work List and the Task page): a stage
+// Local PostgreSQL regression for 20261227010000 (2026-12-26 — Marketing View v2, the Work List and the Task page): a stage
 // is accepted, then started; a sub-task has an ID of its own, is accepted and started, may be for one field of its stage,
 // and its answer comes back into it; minutes have an ID; everything asked for is filled in before a stage is handed on.
 // Marketing's migrations run in production's order (marketing-db.mjs) and what was open before this one is there when it
@@ -42,7 +42,7 @@ const oldSub = await one(`SELECT public.mkt_subtask_add($1, 'Cut-outs', $2, $3::
 await as(U.siti, STAFF)
 await one(`SELECT public.mkt_subtask_deliver($1, 'All five', '[{"url":"https://x.my/five"}]'::jsonb, '[]'::jsonb)`, [oldSub.subtask])
 
-const MIG = '20261226230000_marketing_accept_start.sql'
+const MIG = '20261227010000_marketing_accept_start.sql'
 await asSystem()
 await m.run(MIG)
 const openStages = () => peek(`SELECT idx, status, started_at = accepted_at AS begun FROM public.mkt_stages WHERE project_id = $1 ORDER BY idx`, [old.id])

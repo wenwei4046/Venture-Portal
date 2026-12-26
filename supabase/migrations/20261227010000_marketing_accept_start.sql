@@ -1,4 +1,4 @@
--- 20261226230000_marketing_accept_start.sql
+-- 20261227010000_marketing_accept_start.sql
 -- 2026-12-26 — Marketing View v2, the Work List and the Task page (docs/design_handoff_marketing_view_v2/notes/05, 06, 19).
 --
 --   1. ACCEPT, THEN START. Loo, 26 Dec 2026: "我 accept 了那个 task 过后，我可以选择是要 start … 我 start 了，其实它就变成

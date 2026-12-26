@@ -6,7 +6,7 @@ export type MinutesSort = 'day' | 'title' | 'project' | 'task' | 'attendees' | '
 
 export interface MinutesRow {
   id: string
-  /** MIN-2612-005 (mig 20261226230000). */
+  /** MIN-2612-005 (mig 20261227010000). */
   code: string
   /** Who wrote it, by the name they are called. */
   by: string

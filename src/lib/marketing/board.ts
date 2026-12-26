@@ -77,7 +77,7 @@ export interface MktProject {
   recur: MktRecur | null
   startsOn: string | null
   dueOn: string | null
-  /** Who made it, by the name they are called (mig 20261226230000 — the board's alone; none in the older fixtures). */
+  /** Who made it, by the name they are called (mig 20261227010000 — the board's alone; none in the older fixtures). */
   by?: string | null
   createdAt: string
   updatedAt: string
@@ -117,7 +117,7 @@ export interface MktStage {
   changes: { by: string; reason: string; from: string | null } | null
   enteredAt: string | null
   acceptedAt: string | null
-  /** Begun by its person (mig 20261226230000); accepted and not begun, it is pending. */
+  /** Begun by its person (mig 20261227010000); accepted and not begun, it is pending. */
   startedAt: string | null
   submittedAt: string | null
   doneAt: string | null
@@ -150,7 +150,7 @@ export interface MktSubtask {
   status: MktSubtaskStatus
   returns: number
   delivery: MktDelivery | null
-  /** Its ID: its task's, then -S1, -S2 … (mig 20261226230000). */
+  /** Its ID: its task's, then -S1, -S2 … (mig 20261227010000). */
   code: string
   /** The field of its stage it is for; null: a part of its own. */
   field: string | null

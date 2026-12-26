@@ -297,7 +297,7 @@ export async function decideMktStage(project: string, approve: boolean, reason?:
   return { ok: true, page: await fresh(db, project) }
 }
 
-// ── Sub-tasks (migs 20261025101000, 20261226230000): a part of the stage now given to somebody else by its owner — for one
+// ── Sub-tasks (migs 20261025101000, 20261227010000): a part of the stage now given to somebody else by its owner — for one
 // field of it, or of its own — accepted, begun, filled in and sent by whoever has it, reviewed by whoever gave it, passed on,
 // moved or taken back. Each answers with the task as it now stands. ──────────────────────────────────
 
