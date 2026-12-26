@@ -58,6 +58,11 @@ export interface WorkRow {
   steps: WorkStep[]
   /** A campaign's: its first day, what it is at a glance, its pictures. */
   camp: { from: string; gist: GistLine[]; pics: string[] } | null
+  /** Minutes': what was decided, and who does what. */
+  gist: GistLine[]
+  /** Minutes': the tasks they are linked to; written on a project's page, they are that project's own. */
+  linked: string[]
+  intake: boolean
   /** What the search looks through, in lower case. */
   find: string
   /** What a right click changes: the task and its stage now, or the sub-task; who has it. */
@@ -134,14 +139,15 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     return s ? { code: s.code, name: s.name } : null
   }
   const written = new Map<string, number>()
-  for (const m of minutes) written.set(m.of, (written.get(m.of) ?? 0) + 1)
+  for (const m of minutes) for (const t of m.tasks) written.set(t.id, (written.get(t.id) ?? 0) + 1)
   const minutesOf = (p: MktProject) => {
-    const n = written.get(p.id) ?? (p.series ? written.get(p.series) : 0) ?? 0
+    const n = (written.get(p.id) ?? 0) + (p.series ? written.get(p.series) ?? 0 : 0)
     return n ? (n === 1 ? 'Minutes linked' : `${n} minutes linked`) : null
   }
   const campsOf = (id: string) => camps.filter(c => c.tasks.includes(id) || c.minutes.includes(id)).map(c => c.name).join(', ') || null
-  const made = (r: Omit<WorkRow, 'find' | 'campaigns' | 'camp'> & { camp?: WorkRow['camp'] }, more = ''): WorkRow => ({
-    ...r, camp: r.camp ?? null, campaigns: r.camp ? null : campsOf(r.key), find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
+  type Own = 'camp' | 'gist' | 'linked' | 'intake'
+  const made = (r: Omit<WorkRow, 'find' | 'campaigns' | Own> & Partial<Pick<WorkRow, Own>>, more = ''): WorkRow => ({
+    ...r, camp: r.camp ?? null, gist: r.gist ?? [], linked: r.linked ?? [], intake: r.intake ?? false, campaigns: r.camp ? null : campsOf(r.key), find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
   })
 
   // A series is its runs; with none open its own row leads to it. What was cancelled is nobody's work.
@@ -179,10 +185,15 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     }, p.title)]
   })
   const written_ = minutes.map((m): WorkRow => {
-    const lane: Lane = m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way'
+    // Done once they are written (note 05); a project's own wait for their PIC there.
+    const lane: Lane = m.intake ? (m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way') : m.written ? 'done' : m.tone === 'red' ? 'back' : 'way'
     return made({
-      key: m.id, kind: 'min', code: m.code, name: m.title, href: `${m.href}?minutes=1`, co: null, who: calledName(m.by) || '–', stand: standOf({ lane, part: 0.5 }, now),
-      due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.of, under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: false },
+      key: m.id, kind: 'min', code: m.code, name: m.title, href: m.href, co: null, who: calledName(m.by) || '–', stand: standOf({ lane, part: 0.5 }, now), linked: m.tasks.map(t => t.id), intake: m.intake,
+      gist: [
+        ...m.decided.map((name): GistLine => ({ icon: null, sign: standOf({ lane: 'done', part: 1 }, now), part: 100, name, who: '', when: '' })),
+        ...m.acts.map((a): GistLine => ({ icon: 'task', sign: null, part: 0, name: a.what, who: a.who, when: a.due ? shortDay(a.due) : '' })),
+      ],
+      due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.intake ? m.of : '', under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: m.mine && viewer.own },
     }, m.find)
   })
   const at = new Map(tasks.map(r => [r.key, r]))

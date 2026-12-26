@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import { sampleNote, samplePicks, SAMPLE_NOTES } from '@/test/mkt-sample-minutes'
+import { sampleStaff } from '@/test/mkt-sample'
+import {
+  another, blank, fieldsOf, files, firstPatch, full, lines, mergeText, minutesFromDoc, missing, newMinutes, nothing, partName, partsOf, patchOf, picksFromRow, rawOf, rebase, valOf, withoutRefused, word, written,
+  type Line, type MinDoc, type MinFields, type MinPart, type Vals,
+} from './minutes-doc'
+
+const doc = (code = 'MIN-2612-002', over = {}) => minutesFromDoc(sampleNote(code, over)) as MinDoc
+const part = (d: MinDoc, name: string) => d.parts.find(p => p.name === name) as MinPart
+const on = (d: MinDoc, vals: Vals, over: Partial<MinFields> = {}): MinFields => ({ ...fieldsOf(d), ...over, vals: { ...d.vals, ...vals } })
+const L = (id: string, ...c: string[]): Line => ({ id, c })
+
+describe('minutes as they are read', () => {
+  it('has the sections of the template they were started from, in order, each of its kind', () => {
+    const d = doc()
+    expect(d.parts.map(p => [p.name, p.t, p.req, p.pic])).toEqual([
+      ['Objective', 'text', true, true], ['Deliverables', 'table', true, true], ['Discussion', 'points', false, true], ['Decisions', 'decide', true, true], ['Budget', 'text', false, false],
+      ['Action items', 'action', true, true], ['Next meeting', 'date', false, true], ['Signatures', 'sign', true, true],
+    ])
+    expect([d.code, d.title, d.on, d.writer, d.people.length, d.status, d.ok, d.crew]).toEqual(['MIN-2612-002', 'CNY campaign kickoff', '2026-12-14', sampleStaff('Rachel'), 4, 'completed', true, false])
+    expect(lines(d.vals[part(d, 'Decisions').k])).toEqual([L('d0', 'The reel goes live on 29 Dec'), L('d1', 'Kelvin approves within one day')])
+    expect(d.signed).toEqual({ by: { name: 'Rachel', staff: sampleStaff('Rachel'), at: '2026-12-14T16:10:00+08:00' }, pic: { name: 'Kelvin Tan', staff: null, at: '2026-12-14T17:05:00+08:00' } })
+    expect(d.links.map(l => l.track)).toEqual(['TSK-CAR-2612-014'])
+  })
+  it('keeps what stands on the page’s top out of the sections — the project, who was there, the meeting’s own day', () => {
+    const t = { id: 't', version: 1, name: 'New minutes', fields: [
+      { id: 'a1', name: 'Monthly Report X Dream Crafter', type: 'Title' }, { id: 'a2', name: 'Project (from Projects)', type: 'Project link', lock: true }, { id: 'a3', name: 'Meeting date', type: 'Date', req: true },
+      { id: 'a4', name: 'Attendees', type: 'People', lock: true, req: true }, { id: 'a5', name: 'Ideation', type: 'Long text', help: 'What we could do' }, { id: 'a6', name: 'Signatures', type: 'Signature', req: true }], rules: {} }
+    const d = doc('MIN-2612-002', { template: t, vals: {}, people: [] })
+    expect(d.parts.map(p => [p.name, p.help])).toEqual([['Ideation', 'What we could do'], ['Signatures', '']])
+    expect(missing(d)).toEqual(['people'])
+  })
+  it('says a project’s own are its page’s, and nothing for what is no minutes', () => {
+    expect(minutesFromDoc(sampleNote('MIN-2612-002', { intake: true, project: 'p1' }))).toEqual({ intake: true, project: 'p1' })
+    expect([minutesFromDoc(null), minutesFromDoc({ id: 'x' })]).toEqual([null, null])
+  })
+  it('shows only what was written once they are read, and who signed', () => {
+    const d = doc('MIN-2612-002')
+    const none = { ...d, vals: { ...d.vals, [part(d, 'Budget').k]: '  ', [part(d, 'Discussion').k]: [L('x', '', '')] } }
+    expect(written(none).map(p => p.name)).toEqual(['Objective', 'Deliverables', 'Decisions', 'Action items', 'Next meeting', 'Signatures'])
+  })
+  it('finds what still has to be filled in, in the page’s order; the signatures are Done’s', () => {
+    const d = doc()
+    expect(missing(d)).toEqual([])
+    expect(missing({ ...d, vals: { ...d.vals, [part(d, 'Objective').k]: ' ', [part(d, 'Action items').k]: blank(part(d, 'Action items')), [part(d, 'Budget').k]: '' } })).toEqual(['a', 'f'])
+  })
+  it('reads and writes every kind', () => {
+    const p = (t: MinPart['t'], cols: string[] = []): MinPart => ({ k: 'k', t, name: 'X', req: false, pic: true, help: '', cols: cols.map(name => ({ name, type: 'Text' as const })), pre: '', fixed: false, free: false })
+    const file = { path: 'minutes/x/a.jpg', name: 'a.jpg', size: 3, mime: 'image/jpeg' }
+    expect(rawOf(p('text'), valOf(p('text'), 'Hello'))).toBe('Hello')
+    expect(rawOf(p('text'), '  ')).toBeNull()
+    expect(rawOf(p('photo'), valOf(p('photo'), [file, { name: 'no path' }]))).toEqual([file])
+    expect(rawOf(p('photo'), [])).toBeNull()
+    expect(rawOf(p('people'), valOf(p('people'), ['s1', 's2']))).toEqual(['s1', 's2'])
+    expect(rawOf(p('period'), valOf(p('period'), { from: '2026-12-01', to: null }))).toEqual({ from: '2026-12-01', to: null })
+    // A line begun and not written on yet is the screen's alone; a list emptied is an empty one.
+    expect(rawOf(p('decide', ['D']), [L('a', 'Yes'), L('b', ' ')])).toEqual({ rows: [['Yes']], ids: ['a'] })
+    expect(rawOf(p('decide', ['D']), blank(p('decide', ['D'])))).toEqual({ rows: [], ids: [] })
+    expect(rawOf({ ...p('table', ['A']), fixed: true }, [L('a', '')])).toEqual({ rows: [['']], ids: ['a'] })
+    expect(rawOf({ ...p('table', ['A', 'B']), free: true }, [L('a', 'x', '')])).toEqual({ cols: ['A', 'B'], rows: [['x', '']] })
+    // Written before its lines had keys.
+    expect(lines(valOf(p('table', ['A', 'B']), { rows: [['x'], ['y', 'z', 'more']] }))).toEqual([L('r0', 'x', ''), L('r1', 'y', 'z')])
+    expect([lines(blank(p('table', ['A']))).length, lines(blank(p('points', ['T', 'N']))).length, files(blank(p('photo'))).length, word(blank(p('date')))]).toEqual([2, 1, 0, ''])
+  })
+  it('names what + makes another of', () => {
+    expect([another({ t: 'points', name: 'Discussion' }), another({ t: 'decide', name: 'Decisions' }), another({ t: 'decide', name: 'To bring' }), another({ t: 'action', name: '' }), partName({ t: 'text', name: '' })]).toEqual(['Topic', 'Decision', 'Line', 'Row', 'Text'])
+  })
+})
+
+describe('what is sent of them', () => {
+  it('is only what changed, by the sections’ names', () => {
+    const d = doc()
+    const k = part(d, 'Decisions').k
+    expect(nothing(patchOf(d.parts, d, on(d, {})))).toBe(true)
+    // A blank line, a space more: nothing to keep.
+    expect(patchOf(d.parts, d, on(d, { [k]: [...lines(d.vals[k]), L('new', '')] }, { title: 'CNY  campaign kickoff' }))).toEqual({})
+    expect(patchOf(d.parts, d, on(d, { [k]: [L('d0', 'The reel goes live on 28 Dec')] }, { on: '2026-12-15', people: [...d.people].reverse() }))).toEqual({ on: '2026-12-15', vals: { Decisions: { rows: [['The reel goes live on 28 Dec']], ids: ['d0'] } } })
+    expect(patchOf(d.parts, d, on(d, { [part(d, 'Budget').k]: '' }, { title: '', writer: null }))).toEqual({ title: '', writer: null, vals: { Budget: null } })
+  })
+  it('goes one by one when one of them is not taken, and that one waits until it is written over', () => {
+    const patch = { title: 'x', vals: { Budget: 'a', Objective: 'b' } }
+    expect(partsOf({ ...patch, open: true })).toEqual([{ title: 'x' }, { vals: { Budget: 'a' } }, { vals: { Objective: 'b' } }])
+    expect(withoutRefused(patch, [{ vals: { Budget: 'a' } }])).toEqual({ title: 'x', vals: { Objective: 'b' } })
+    expect(withoutRefused(patch, [{ vals: { Budget: 'z' } }])).toEqual(patch)
+    expect(nothing(withoutRefused({ title: 'x' }, [{ title: 'x' }]))).toBe(true)
+  })
+})
+
+describe('two people in the same minutes', () => {
+  it('keeps the words of both', () => {
+    expect(mergeText('a b!', 'a b', 'a b')).toBe('a b!')
+    expect(mergeText('a b', 'a b', 'A b')).toBe('A b')
+    expect(mergeText('Warm look. No price.', 'Warm look.', 'Very warm look.')).toBe('Very warm look. No price.')
+    expect(mergeText('One. Mine.', 'One.', 'One. Theirs.', '\n')).toBe('One. Theirs. Mine.')
+    expect(mergeText('Mine', '', 'Theirs', '\n')).toBe('Theirs\nMine')
+    // A figure changed by both is both figures, never a third.
+    expect(mergeText('RM 3,500 for ads', 'RM 3,000 for ads', 'RM 4,000 for ads')).toBe('RM 4,000 3,500 for ads')
+    expect(mergeText('在展厅拍，下午', '在家里拍', '周三在家里拍')).toBe('周三在展厅拍，下午')
+    // One's own words, kept a moment ago, come back shorter: no word twice.
+    expect(mergeText('Hello world', '', 'Hello w')).toBe('Hello world')
+    expect(mergeText('Hello w', '', 'Hello world')).toBe('Hello world')
+    // One cleared it, the other wrote in it.
+    expect(mergeText('', 'Old', 'Old and new')).toBe('Old and new')
+  })
+  it('puts lines together: both new ones, one written on by each, one taken off by one', () => {
+    const d = doc()
+    const k = part(d, 'Discussion').k
+    const was = on(d, { [k]: [L('a', 'Look', ''), L('b', 'Place', ''), L('c', 'Money', '')] })
+    const mine = on(d, { [k]: [L('a', 'Look', 'Warm'), L('m', 'Food', ''), L('b', 'Place', '')] })
+    const theirs = on(d, { [k]: [L('a', 'Look and tone', ''), L('b', 'Place', 'Showroom'), L('c', 'Money', ''), L('t', 'Cars', '')] })
+    const both = rebase(d.parts, mine, was, theirs)
+    expect(both.vals[k]).toEqual([L('a', 'Look and tone', 'Warm'), L('m', 'Food', ''), L('b', 'Place', 'Showroom'), L('t', 'Cars', '')])
+    // …and the other way round it holds the same lines.
+    const other = rebase(d.parts, theirs, was, mine)
+    expect(lines(other.vals[k]).map(l => l.id).sort()).toEqual(['a', 'b', 'm', 't'])
+    // One they wrote on is not taken away under them.
+    const cut = rebase(d.parts, on(d, { [k]: [L('a', 'Look', '')] }), was, on(d, { [k]: [L('a', 'Look', ''), L('b', 'Place', 'Showroom'), L('c', 'Money', '')] }))
+    expect(lines(cut.vals[k]).map(l => l.id)).toEqual(['a', 'b'])
+  })
+  it('keeps two first lines, begun at once in an empty list, and the blank one being typed in', () => {
+    const d = doc()
+    const k = part(d, 'Decisions').k
+    const was = on(d, { [k]: [L('x', '')] })
+    expect(rebase(d.parts, on(d, { [k]: [L('x', 'Mine')] }), was, on(d, { [k]: [L('y', 'Theirs')] })).vals[k]).toEqual([L('x', 'Mine'), L('y', 'Theirs')])
+    expect(rebase(d.parts, on(d, { [k]: [L('x', '')] }), was, on(d, { [k]: [L('y', 'Theirs')] })).vals[k]).toEqual([L('y', 'Theirs')])
+    const typing = [L('y', 'Theirs'), L('z', '')]
+    expect(rebase(d.parts, on(d, { [k]: typing }), on(d, { [k]: [L('y', 'Theirs')] }), on(d, { [k]: [L('y', 'Theirs!')] })).vals[k]).toEqual([L('y', 'Theirs!')])
+  })
+  it('takes a person or a day from whoever changed it here, people and files from both', () => {
+    const d = doc()
+    const [act, day] = [part(d, 'Action items').k, part(d, 'Next meeting').k]
+    const was = on(d, { [act]: [L('a', 'Script', 'mei', '')] })
+    const both = rebase(d.parts, on(d, { [act]: [L('a', 'Script', 'ali', '')], [day]: '2027-01-07' }, { people: [...d.people, 'siti'], writer: 'ali' }), was, on(d, { [act]: [L('a', 'Script v2', 'jason', '2026-12-30')], [day]: '2027-01-08' }, { people: d.people.slice(1), on: '2026-12-15' }))
+    expect(both.vals[act]).toEqual([L('a', 'Script v2', 'ali', '2026-12-30')])
+    expect([both.vals[day], both.people, both.on, both.writer]).toEqual(['2027-01-07', [...d.people.slice(1), 'siti'], '2026-12-15', 'ali'])
+    const s = doc('MIN-2612-003')
+    const pics = part(s, 'Reference').k
+    const [one, two] = files(s.vals[pics])
+    const three = { path: 'minutes/z/c.jpg', name: 'c.jpg', size: 1, mime: 'image/jpeg' }
+    expect(files(rebase(s.parts, on(s, { [pics]: [two] }), on(s, {}), on(s, { [pics]: [one, two, three] })).vals[pics]).map(f => f.name)).toEqual([two.name, 'c.jpg'])
+  })
+})
+
+describe('new minutes', () => {
+  const picks = picksFromRow(samplePicks())
+  const start = (name: string, over = {}) => newMinutes('new-1', picks.find(p => p.name === name)!, { me: 'rachel', today: '2026-12-24', links: [], camps: [], picFor: null, ...over })
+  it('start from what was last saved: its sections, what is already written, who is always there', () => {
+    expect(picks.map(p => [p.name, p.icon, p.parts.length, p.ok])).toEqual([['Weekly meeting', 'repeat', 5, false], ['Kickoff', 'flag', 8, true], ['Fair briefing', 'store', 6, true], ['Monthly review', 'pie', 7, true], ['Photo shoot', 'camera', 6, true]])
+    const d = start('Weekly meeting')
+    expect([d.code, d.title, d.on, d.writer, d.people.length, d.status, d.rev]).toEqual(['', '', '2026-12-24', 'rachel', 6, 'draft', 0])
+    expect(lines(d.vals.b).map(l => l.c[0])).toEqual(['Late tasks', 'This week', 'Leave'])
+    expect(new Set(Object.values(d.vals).flatMap(v => lines(v).map(l => l.id))).size).toBe(3 + 1 + 2)
+    expect(start('Weekly meeting', { day: '2026-12-31' }).on).toBe('2026-12-31')
+  })
+  it('are made whole at the first change: what the template wrote in them, what they are for', () => {
+    const d = start('Weekly meeting', { links: [{ id: 't1', track: 'TSK-1', title: 'Reel', sub: 'car', item: null }], camps: [{ id: 'c1', code: 'CMP-1', name: 'CNY', sub: 'car' }] })
+    const p = firstPatch(d, on(d, { b: [L('x', '', '')] }, { title: ' Marketing  weekly' }))
+    expect([p.template, p.version, p.tasks, p.campaign, p.title, p.writer]).toEqual(['form-weekly', 1, ['t1'], 'c1', ' Marketing weekly', 'rachel'])
+    // Emptied before the first word was kept: sent empty, or the template's own lines would stand there again.
+    expect(p.vals).toEqual({ Discussion: { rows: [], ids: [] } })
+    expect(full(d.vals.b)).toBe(true)
+  })
+  it('take their first name from the template when one was written there', () => {
+    const [t] = samplePicks()
+    const [p] = picksFromRow([{ ...t, fields: (t.fields as { type: string }[]).map(f => (f.type === 'Title' ? { ...f, name: 'Monthly report' } : f)) }])
+    expect(p.title).toBe('Monthly report')
+    expect(picksFromRow([{ id: 'x' }, null, 3])).toEqual([])
+  })
+  it('read every minutes of the handoff as they were written', () => {
+    for (const n of SAMPLE_NOTES) {
+      const d = doc(n.id)
+      expect(missing(d)).toEqual([])
+      expect(nothing(patchOf(d.parts, d, fieldsOf(d)))).toBe(true)
+    }
+  })
+})

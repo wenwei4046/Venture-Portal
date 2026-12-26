@@ -13,7 +13,8 @@ import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
-import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
+import { minutesFromDoc, picksFromRow, type MinDoc, type MinPick } from './minutes-doc'
+import { formsFromRow, type Form } from './minutes-form'
 import { contentsFromRow, type ContentBook, taskContentsFromRow, type TaskContent } from './contents'
 import { ideasFromRow, type IdeaBank } from './ideas'
 import { doneFromRow, type DoneRow } from './task-table'
@@ -68,12 +69,26 @@ export async function readFlows(): Promise<Flow[]> {
   return flowsFromRow(data)
 }
 
-/** The Minutes Builder's templates with their drafts and folders (mig 20261023235800, v2 20261112180000) — Marketing · Manage. */
-export async function readMinutesTemplates(): Promise<{ templates: MinutesTemplate[]; folders: MinutesFolder[] }> {
+/** Builder › Minutes' templates with their drafts (migs 20261023235800, 20261227060000) — Marketing · Manage. */
+export async function readMinutesForms(): Promise<Form[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_minutes_templates')
   if (error) throw new Error(error.message)
-  return { templates: minutesTemplatesFromRow(data), folders: minutesFoldersFromRow(data) }
+  return formsFromRow(data)
+}
+/** …and what New Minutes offers: those saved — Marketing · Create. */
+export async function readMinutesPicks(): Promise<MinPick[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_minutes_picker')
+  if (error) throw new Error(error.message)
+  return picksFromRow(data)
+}
+/** One minutes by its ID or database id (mig 20261227060000); a project's own says which project; null when none. */
+export async function readMinutesDoc(key: string): Promise<MinDoc | { intake: true; project: string } | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_minutes_whole', { p_key: key })
+  if (error) throw new Error(error.message)
+  return minutesFromDoc(data)
 }
 
 /** Replace Person (④-5, mig 20261025036000) — Marketing · Manage: everybody who stands somewhere, and in how many places. */

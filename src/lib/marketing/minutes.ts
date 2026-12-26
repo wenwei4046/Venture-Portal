@@ -4,7 +4,7 @@
 // what the foot sums up and warns of, what publishing refuses (as mkt_minutes_check does), what changed since the version
 // published, and only what changed, for the save; the templates' folders. Pure.
 
-export const MINUTES_TYPES = ['Short text', 'Long text', 'Date', 'Number', 'People', 'Project link', 'Free space', 'Table', 'Signature', 'Campaign period', 'Title'] as const
+export const MINUTES_TYPES = ['Short text', 'Long text', 'Date', 'Number', 'People', 'Project link', 'Free space', 'Table', 'Signature', 'Campaign period', 'Title', 'File'] as const
 export type MinutesType = (typeof MINUTES_TYPES)[number]
 /** The kinds as the builder offers them (the handoff's TYPES): its glyph and what it is for. Title (2026-11-12, the user:
  * "在 field 加一个 Title, 放到这个位置" · "title 就是一个句子 … 最多放 description") is a fixed sentence that heads the minutes, with an
@@ -54,7 +54,13 @@ export interface MinutesField {
   /** A table: the staff may add rows (default yes) / columns (default no). */
   staffRows?: boolean
   staffCols?: boolean
+  /** Which of the page's sections it is, where its type alone does not say (2026-12-27; minutes-doc.ts). */
+  ask?: MinutesAsk
+  /** What is already written in a text when new minutes start. */
+  pre?: string
 }
+export const MINUTES_ASKS = ['points', 'decide', 'action', 'place', 'photo', 'file'] as const
+export type MinutesAsk = (typeof MINUTES_ASKS)[number]
 
 /** `file` — File to Library on complete — is no rule any more (2026-12-20): nothing ever filed a minutes. The templates
  * keep it as they hold it; nobody is asked it. The minutes are looked back on at /marketing/meeting-minutes. */
@@ -134,7 +140,10 @@ export function minutesFieldFromRow(v: unknown): MinutesField | null {
   if (!type) return null
   const key = typeof v.id === 'string' && KEY_RE.test(v.id) ? v.id : fieldKey()
   const help = str(v.help).trim()
-  const f: MinutesField = { key, name: str(v.name), type, req: v.req === true, pic: v.pic === true, lock: v.lock === true, ...(help ? { help } : {}) }
+  const ask = MINUTES_ASKS.find(a => a === v.ask)
+  const f: MinutesField = {
+    key, name: str(v.name), type, req: v.req === true, pic: v.pic === true, lock: v.lock === true, ...(help ? { help } : {}), ...(ask ? { ask } : {}), ...(str(v.pre) ? { pre: str(v.pre) } : {}),
+  }
   if (type === 'Table') {
     f.cols = Array.isArray(v.cols) ? v.cols.filter(isObj).map(c => ({ name: str(c.name), type: colTypeOf(str(c.type), str(c.name)) })) : []
     if (Array.isArray(v.rows)) f.rows = startRows({ cols: f.cols, rows: v.rows.filter(Array.isArray).map(r => r.map(str)) })
