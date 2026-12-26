@@ -12,12 +12,13 @@ import { cleanPayload } from './payload'
 // the database decides who may (mig 20261029180000 — Claims · Create at Own, one's own requests only). Each answers in
 // words: production hides a thrown Server Action message behind a digest.
 
-type Answer<T> = { ok: true; data: T } | { ok: false; reason: string }
+/** `stale`: somebody — or oneself in another window — changed it since it was read; what was typed stays with whoever asked. */
+type Answer<T> = { ok: true; data: T } | { ok: false; reason: string; stale?: true }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 /** The database's own refusals are said in words (nothing typed, not yours, thirty a day); anything else is not. */
-const SAID = new Set(['22023', '42501', '54000'])
+const SAID = new Set(['22023', '42501', '54000', 'PT409'])
 const words = (error: { code?: string; message?: string } | null, fallback: string) =>
   error?.message?.trim() && ((error.code && SAID.has(error.code)) || error.message.startsWith('Read-only')) ? error.message.trim() : fallback
 
@@ -45,7 +46,7 @@ export async function saveRequest(id: string | null, payload: unknown, submit: b
 
   const supabase = await createClient()
   const { data: saved, error } = await supabase.rpc('payment_request_save', { p_request: id, p_data: data as never, p_submit: submit === true })
-  if (error) return { ok: false, reason: words(error, 'The request could not be saved. Please try again.') }
+  if (error) return { ok: false, reason: words(error, 'The request could not be saved. Please try again.'), ...(error.code === 'PT409' ? { stale: true as const } : {}) }
   const request = parseRequest(saved)
   if (!request) return { ok: false, reason: 'The request could not be saved. Please try again.' }
 

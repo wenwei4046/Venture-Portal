@@ -1,4 +1,4 @@
-import { PR_LIMITS, type SavePayload, type UploadedFile } from './model'
+import { PR_LIMITS, type AttachPayload, type SavePayload, type UploadedFile } from './model'
 
 // What `savePaymentRequest` hands payment_request_save (moved out of actions.ts on 2026-11-28 so it can be tested — a
 // 'use server' file exports only its actions). A SPLIT BY PERCENT KEEPS ITS PERCENTS (2026-11-28): the window sends a
@@ -8,6 +8,13 @@ import { PR_LIMITS, type SavePayload, type UploadedFile } from './model'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
+
+/** What it is for: a task or a campaign by its id, None, or not chosen yet. */
+function attachOf(v: unknown): AttachPayload {
+  const a = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  if (a.kind === 'none') return { kind: 'none' }
+  return (a.kind === 'task' || a.kind === 'campaign') && isId(a.id) ? { kind: a.kind, id: a.id } : null
+}
 
 /** What the browser sent, as the database files it — nothing else of what it said. */
 export function cleanPayload(raw: unknown): SavePayload | null {
@@ -48,5 +55,9 @@ export function cleanPayload(raw: unknown): SavePayload | null {
     ...(o.byHeadcount === true ? { byHeadcount: true } : {}),
     files,
     removeFiles: (Array.isArray(o.removeFiles) ? o.removeFiles : []).filter(isId).slice(0, 20),
+    // Only from a page that asks: a request saved without them keeps what it is for (2026-12-27).
+    ...('attach' in o ? { attach: attachOf(o.attach) } : {}),
+    ...(isId(o.id) ? { id: o.id } : {}),
+    ...(typeof o.seen === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]{5,20}([+-]\d{2}:?\d{2}|Z)$/.test(o.seen) ? { seen: o.seen } : {}),
   }
 }
