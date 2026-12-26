@@ -71,7 +71,7 @@ export default async function AgentConsentPage({
     <MemberLoginScreen
       panel={{
         title: "Let an AI agent read the portal?",
-        intro: `It will read as ${user.name}, and cannot change anything.`,
+        intro: `It will read as ${user.name}, and change nothing without your yes.`,
         body: <AgentConsentForm action={decide} app={asked.client.name} sendsTo={new URL(asked.redirect_uri).hostname} />,
       }}
     />

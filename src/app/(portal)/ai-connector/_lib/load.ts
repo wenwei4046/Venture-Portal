@@ -4,6 +4,8 @@ import { officeTime } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { filterArgs, lineOf, type ActivityFilter, type ActivityPage, type AskedRow } from '@/lib/mcp/activity'
 import { offered, type Catalogue } from '@/lib/mcp/catalogue'
+import { CHANGES } from '@/lib/mcp/changes'
+import { CHANGE_TOOLS } from '@/lib/mcp/changing'
 import { READ_ON, REPORTS } from '@/lib/mcp/page-data'
 import type { ConnectorPerson } from '@/lib/mcp/people'
 import { dataRows, toolRows, type DataRow, type LetIn, type ToolRow, type Usage } from '@/lib/mcp/tool-list'
@@ -14,7 +16,7 @@ import { TOOLS } from '@/lib/mcp/tools'
 
 /** The days "how often" counts. */
 export const USAGE_DAYS = 30
-const TITLES: ReadonlyMap<string, string> = new Map(TOOLKIT.map(t => [t.name, t.title]))
+const TITLES: ReadonlyMap<string, string> = new Map([...TOOLKIT, ...CHANGES, ...CHANGE_TOOLS].map(t => [t.name, t.title]))
 
 const client = async () => (await createClient()) as unknown as SupabaseClient
 
@@ -28,6 +30,12 @@ const usageSince = () => ask<Usage[]>('ai_connector_usage', { p_from: officeTime
 
 export const loadPeople = () => ask<ConnectorPerson[]>('ai_connector_people')
 
+/** The main switch: may anybody's AI change anything? */
+export const loadMain = () => ask<boolean>('ai_connector_main')
+
+/** The tools off for everybody's AI. */
+export const loadToolsOff = () => ask<string[]>('ai_connector_tools')
+
 /** The questions, newest first; `after`: the last line of the page before. */
 export async function loadActivity(filter: ActivityFilter, after?: { at: string; id: string }, limit = 60): Promise<ActivityPage> {
   const page = await ask<{ more: boolean; rows: AskedRow[] }>('ai_connector_activity', {
@@ -38,8 +46,8 @@ export async function loadActivity(filter: ActivityFilter, after?: { at: string;
 
 /** Every tool, on or off, and whose AI has it. */
 export async function loadTools(): Promise<ToolRow[]> {
-  const [people, usage, off] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince(), ask<string[]>('ai_connector_tools')])
-  return toolRows(TOOLKIT, TOOLS, people, usage, off)
+  const [people, usage, off] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince(), loadToolsOff()])
+  return toolRows({ toolkit: TOOLKIT, changes: CHANGES, general: TOOLS, withChanges: CHANGE_TOOLS, people, usage, off })
 }
 
 /** The reports and tables the general tools reach. Answers only somebody whose own AI is let in. */

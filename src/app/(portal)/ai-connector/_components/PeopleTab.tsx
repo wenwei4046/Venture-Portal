@@ -69,7 +69,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools,
           <GridHead cols={COLS} cells={['Person', 'Status', 'Linked app', 'Last asked', 'Questions, 7 days', 'Tools', '']} />
           {rows.length === 0 ? <GridEmpty>Nobody here</GridEmpty> : rows.map((p, i) => {
             const state = STATE[stateOf(p)]
-            const has = tools.filter(t => t.on && t.who.includes(p.id)).length
+            const has = tools.filter(t => t.on && !t.risk && t.who.includes(p.id)).length
             return (
               <GridRow key={p.id} cols={COLS} zebra={i % 2 === 1}>
                 <span className={s.person}>
@@ -97,6 +97,7 @@ export default function PeopleTab({ people, tools, canEdit, onActivity, onTools,
                 <span className={s.person}>
                   {p.allowed ? <button type="button" className={s.all} aria-label={`Tools · ${p.name}`} onClick={() => onTools(p.id)}>{has} tools</button> : '—'}
                   {p.off.length ? <span className={s.sub}>{p.off.length} {p.off.length === 1 ? 'page' : 'pages'} off</span> : null}
+                  {tools.some(t => t.risk && t.on && t.who.includes(p.id)) ? <span className={s.sub}>{tools.filter(t => t.risk && t.on && t.who.includes(p.id)).length} may change</span> : null}
                 </span>
                 <span className={s.actions}>
                   {p.asked_total ? <button type="button" className={btn('outline')} aria-label={`Activity · ${p.name}`} onClick={() => onActivity(p.id)}>Activity</button> : null}

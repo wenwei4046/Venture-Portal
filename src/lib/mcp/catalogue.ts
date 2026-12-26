@@ -47,12 +47,12 @@ export function offered(raw: Catalogue, reports: ReadonlySet<string>, readOn: Re
 const words = (text: string) => text.toLowerCase().replace(/p\s*&\s*l/g, 'pnl').split(/[^a-z0-9]+/).filter(Boolean)
 
 /** Names (then descriptions, then columns) holding the words asked for, the best first — a tool before the data behind it. */
-export function findData(catalogue: Catalogue, query: string, tools: readonly PortalTool[] = [], limit = 40) {
+export function findData(catalogue: Catalogue, query: string, tools: ReadonlyArray<Pick<PortalTool, 'name' | 'title' | 'area' | 'about' | 'also' | 'input'>> = [], limit = 40) {
   // "invoices" finds `invoice_lines`.
   const wanted = words(query).map(w => (w.length > 3 ? w.replace(/s$/, '') : w))
   const score = (name: string, about: string | null, fields: string[]) =>
     wanted.reduce((sum, w) => sum + (name.includes(w) ? 5 : 0) + (about?.toLowerCase().includes(w) ? 2 : 0) + (fields.some(f => f.includes(w)) ? 1 : 0), 0)
-  const named = (t: PortalTool) => {
+  const named = (t: (typeof tools)[number]) => {
     const own = score(`${t.name} ${t.title.toLowerCase()} ${t.also}`, `${t.area} ${t.about}`, Object.keys(t.input))
     return own ? own + 4 : 0
   }

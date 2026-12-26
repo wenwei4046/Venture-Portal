@@ -85,8 +85,8 @@ export const wholeNumber = (about: string, min: number, max: number, whenMissing
     return Math.min(value, max)
   })
 
-type Inputs = Readonly<Record<string, Field<unknown>>>
-type Values<I extends Inputs> = { [K in keyof I]: I[K] extends Field<infer T> ? T : never }
+export type Inputs = Readonly<Record<string, Field<unknown>>>
+export type Values<I extends Inputs> = { [K in keyof I]: I[K] extends Field<infer T> ? T : never }
 
 /** The arguments of a list, which every list tool takes — in few words: an AI app may carry every tool's schema in each conversation. */
 const LIST: Inputs = {
@@ -127,7 +127,7 @@ export interface PortalTool {
   run: (args: never, ctx: ToolContext) => Promise<unknown>
 }
 
-interface Spec<I extends Inputs> {
+export interface Spec<I extends Inputs> {
   name: string
   title: string
   area: Area
@@ -139,10 +139,16 @@ interface Spec<I extends Inputs> {
   input?: I
 }
 
-function make<I extends Inputs>(spec: Spec<I>, list: boolean, run: (args: Values<I>, ctx: ToolContext) => Promise<unknown>): PortalTool {
+/** What a tool and a change (change.ts) say alike: their names, their pages with the tabs those open from, their gate. */
+export function placed<I extends Inputs>(spec: Spec<I>): Omit<PortalTool, 'input' | 'list' | 'run'> & { input: Inputs } {
   const pages = spec.pages ?? []
   const tabs = [...new Set([...pages.flatMap(p => (PAGE_TABS as Readonly<Record<string, readonly string[]>>)[p as PageRoute] ?? []), ...(spec.tabs ?? [])])]
-  return { name: spec.name, title: spec.title, area: spec.area, about: spec.about, also: (spec.also ?? '').toLowerCase(), pages, tabs, may: spec.may ?? (() => true), input: { ...spec.input, ...(list ? LIST : {}) }, list, run: run as PortalTool['run'] }
+  return { name: spec.name, title: spec.title, area: spec.area, about: spec.about, also: (spec.also ?? '').toLowerCase(), pages, tabs, may: spec.may ?? (() => true), input: { ...spec.input } }
+}
+
+function make<I extends Inputs>(spec: Spec<I>, list: boolean, run: (args: Values<I>, ctx: ToolContext) => Promise<unknown>): PortalTool {
+  const base = placed(spec)
+  return { ...base, input: { ...base.input, ...(list ? LIST : {}) }, list, run: run as PortalTool['run'] }
 }
 
 /** A tool that answers one thing. */
@@ -181,6 +187,6 @@ export function readInput(t: Pick<PortalTool, 'name' | 'input'>, given: Record<s
  * Whose tool it is: the pages their AI reads (null: every page the account opens), and the page's own gate. The database
  * still answers for the person underneath.
  */
-export function opensFor(t: PortalTool, who: { pages: readonly string[] | null; user: User }): boolean {
+export function opensFor(t: Pick<PortalTool, 'tabs' | 'may'>, who: { pages: readonly string[] | null; user: User }): boolean {
   return (who.pages === null || t.tabs.length === 0 || t.tabs.some(tab => who.pages!.includes(tab))) && t.may(who.user)
 }

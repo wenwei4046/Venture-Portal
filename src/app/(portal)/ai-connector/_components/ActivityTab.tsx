@@ -5,6 +5,7 @@ import { Chip, GridEmpty, GridHead, GridRow, GridTable, btn, hv, type ChipTone }
 import { Select } from '@/components/hrv/select'
 import { officeTime } from '@/lib/office-time'
 import { PERIODS, RESULTS, outcomeOf, type ActivityFilter, type ActivityPage, type AskedLine } from '@/lib/mcp/activity'
+import { STANDS_AT } from '@/lib/mcp/card'
 import type { ConnectorPerson } from '@/lib/mcp/people'
 import s from './ai-connector.module.css'
 
@@ -67,7 +68,7 @@ export default function ActivityTab({ people, page, filter, loading, onLoad }: {
                 {l.detail ? <span className={s.asked}>{l.detail}</span> : null}
               </span>
               <span className={s.person}>
-                {l.outcome ? <span><Chip tone={TONE[l.outcome]}>{outcomeOf(l)}</Chip></span> : '—'}
+                {l.outcome ? <span><Chip tone={l.change ? STANDS_AT[l.change].tone : TONE[l.outcome]}>{outcomeOf(l)}</Chip></span> : '—'}
                 {l.note ? <span className={s.asked}>{l.note}</span> : null}
               </span>
             </GridRow>

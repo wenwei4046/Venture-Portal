@@ -1,5 +1,6 @@
 import { officeTime, officeToday } from '@/lib/office-time'
 import type { Outcome } from './caller'
+import { STANDS_AT, type ChangeStatus } from './card'
 
 /** What people's AIs asked, as AI Connector shows it (2026-12-25): a line of `ai_connector_activity()` in words. Pure. */
 
@@ -18,6 +19,8 @@ export interface AskedRow {
   rows: number | null
   ms: number | null
   note: string | null
+  /** Where the change it asked for stands. */
+  change?: ChangeStatus | null
 }
 
 export interface AskedLine {
@@ -32,6 +35,7 @@ export interface AskedLine {
   rows: number | null
   /** What the AI was told instead of an answer. */
   note: string | null
+  change?: ChangeStatus | null
 }
 
 export interface ActivityPage { lines: AskedLine[]; more: boolean }
@@ -99,8 +103,11 @@ export function lineOf(row: AskedRow, titles: ReadonlyMap<string, string>): Aske
   }
   const { what, parts } = questionOf(row, args ?? {}, titles)
   const detail = args ? parts.join(' · ') : row.args
-  return { id: row.id, at: row.at, person: row.person ?? 'Somebody who has left', what, detail: detail || null, outcome: row.outcome, rows: row.rows, note: row.note }
+  return { id: row.id, at: row.at, person: row.person ?? 'Somebody who has left', what, detail: detail || null, outcome: row.outcome, rows: row.rows, note: row.note, change: row.change ?? (row.outcome === 'ok' ? DECIDES[row.tool] : null) ?? null }
 }
+
+/** The two that decide one, by what they come to. */
+const DECIDES: Readonly<Record<string, ChangeStatus>> = { confirm_change: 'done', cancel_change: 'dropped' }
 
 function questionOf(row: AskedRow, args: Record<string, unknown>, titles: ReadonlyMap<string, string>): { what: string; parts: string[] } {
   switch (row.tool) {
@@ -117,13 +124,18 @@ function questionOf(row: AskedRow, args: Record<string, unknown>, titles: Readon
     }
     case 'run_report':
       return { what: `Report ${said(args.name ?? row.subject ?? '')}`, parts: [...worded(object(args.args)), ...worded({ part: args.part })] }
+    // The person's yes in the chat: to what, in its own words.
+    case 'confirm_change':
+    case 'cancel_change':
+      return { what: titles.get(row.tool) ?? row.tool, parts: typeof args.change === 'string' ? [args.change.split('\n')[0]] : [] }
     default:
       return { what: titles.get(row.tool) ?? row.tool, parts: worded(args, ['limit', 'offset']) }
   }
 }
 
 /** How it came out, in words. */
-export function outcomeOf(line: Pick<AskedLine, 'outcome' | 'rows'>): string {
+export function outcomeOf(line: Pick<AskedLine, 'outcome' | 'rows' | 'change'>): string {
+  if (line.change) return STANDS_AT[line.change].label
   switch (line.outcome) {
     case 'ok':
       return line.rows === null ? 'Answered' : `Answered · ${line.rows} ${line.rows === 1 ? 'row' : 'rows'}`
