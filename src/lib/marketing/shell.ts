@@ -4,7 +4,9 @@
 // browser on the person's own session (never a Server Action fired by a navigation — speed.md); parsed here, so a
 // missing field draws as nothing rather than as a crash.
 
+import type { IconName } from '@/components/mkt/frame/icons'
 import { formatIntlDate } from '@/lib/utils'
+import { spoken } from './buddy/data'
 import type { MktCountKey } from './nav'
 
 export type MktTeam = 'manager' | 'content' | 'social' | 'design' | 'ads' | 'brand'
@@ -128,19 +130,6 @@ export function mktShellFromRow(v: unknown): MktShellData {
   }
 }
 
-/** The sidebar's order (the handoff's): the ones with something for the caller first, most first; the rest as listed. */
-export function subsForNav(subs: readonly MktShellSub[]): MktShellSub[] {
-  return subs
-    .map((s, i) => ({ s, i }))
-    .sort((a, b) => Number(b.s.count > 0) - Number(a.s.count > 0) || b.s.count - a.s.count || a.i - b.i)
-    .map(x => x.s)
-}
-
-/** The Subsidiaries row's own count, shown while its list is folded away (the handoff's). */
-export function subsTotal(subs: readonly MktShellSub[]): number {
-  return subs.reduce((n, s) => n + s.count, 0)
-}
-
 export function mktNoticesFromRow(v: unknown): MktNotice[] {
   return list(v)
     .filter(isObj)
@@ -179,6 +168,71 @@ export function noticeAge(at: string, now: Date): string {
   if (d < 7) return `${d}d ago`
   return formatIntlDate(new Date(t), { day: 'numeric', month: 'short', timeZone: 'Asia/Kuala_Lumpur' })
 }
+
+/** A name written in capitals, as People keeps it, the way it is said: "KHO WEI JIE" is Kho Wei Jie. */
+export const calledName = (name: string) => name.split(/\s+/).map(spoken).join(' ')
+
+export type NoticeTone = 'late' | 'wait' | 'redo' | 'done' | 'plain'
+
+/** A notice as the bell draws it: who did it and what — or, when nobody is named, its sign — and what it is about. */
+export interface NoticeWords {
+  who: string | null
+  did: string
+  what: string
+  icon: IconName
+  tone: NoticeTone
+}
+
+const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
+  overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
+  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'],
+}
+/** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a subtask|delivered|returned your|took back)\b.*)$/
+
+export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
+  const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
+  const acted = ACTED.exec(title)
+  const [icon, tone]: [IconName, NoticeTone] = n.refKind === 'payment_request' ? ['claim', 'plain'] : SIGN[n.type ?? ''] ?? ['task', 'plain']
+  return {
+    who: acted ? calledName(acted[1]) : null,
+    did: acted ? acted[2] : title,
+    // The Track ID goes: what the notice opens says it.
+    what: n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
+    icon,
+    tone,
+  }
+}
+
+/** A stage overdue is told again every day: the latest stands for all of them, and reading it reads them all. */
+export function foldNotices(list: readonly MktNotice[]): (MktNotice & { ids: string[] })[] {
+  const out: (MktNotice & { ids: string[] })[] = []
+  const first = new Map<string, MktNotice & { ids: string[] }>()
+  for (const n of list) {
+    const key = n.type === 'overdue' ? `${n.ref} ${n.title.replace(/\d+d overdue/, '')}` : n.id
+    const kept = first.get(key)
+    if (kept) {
+      kept.ids.push(n.id)
+      kept.read &&= n.read
+      continue
+    }
+    const row = { ...n, ids: [n.id] }
+    first.set(key, row)
+    out.push(row)
+  }
+  return out
+}
+
+/** A steady hue for a person's avatar (the prototype's soft oklch circles), from their id. */
+export function personHue(id: string | null | undefined): number {
+  if (!id) return 60
+  let h = 0
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360
+  return h
+}
+
+/** A title written in capitals, as People keeps it, in a sentence's letters: "MARKETING MANAGER" is Marketing manager. */
+export const titleWords = (t: string) => (t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t)
 
 /** The avatar's letter: the first name's first letter. */
 export function initialOf(name: string | null | undefined): string {

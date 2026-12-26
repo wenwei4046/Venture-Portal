@@ -7,6 +7,7 @@
 import { officeTime } from '@/lib/office-time'
 import { bodyOf, numberAt, type NoteBlock } from './blocks'
 import { shortDay } from './board'
+import { personHue } from './shell'
 import {
   ASSIGN_ID, actorsNow, addWorkDays, bannerOf, defaultFocus, isWorkDay, lateDays, levelWaits, NEXT_ID, overdueFires, PIC_ID, turnOf,
   type ApprLevel, type FinishCfg, type FlowAt, type FlowStage, type OverdueCfg,
@@ -154,13 +155,8 @@ const shortName = (task: Pick<FlowTask, 'people' | 'pic'>, id: string) => (id ==
 export const initialOf = (task: Pick<FlowTask, 'people' | 'pic'>, id: string | null | undefined) =>
   !id ? '?' : id === PIC_ID ? '🔗' : (personName(task, id).charAt(0) || '?')
 
-/** A steady hue for a person's avatar (the prototype's soft oklch circles). */
-export function hueOf(id: string | null | undefined): number {
-  if (!id) return 60
-  let h = 0
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360
-  return h
-}
+/** A steady hue for a person's avatar. */
+export const hueOf = personHue
 
 /** A level's people as the page names them: 'next' as the next stage's person once known (else its words). */
 const shownIds = (task: Pick<FlowTask, 'stages'>, i: number, l: ApprLevel) =>

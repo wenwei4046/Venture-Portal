@@ -12,21 +12,6 @@
 .mv :where(a) { color: inherit; text-decoration: none; }
 .mv :focus-visible { outline: 2px solid rgb(var(--mv-ink)); outline-offset: 2px; }
 
-/* ── A page: its bar stays, its content slides under it ── */
-.page {
-  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; background: rgb(var(--mv-ground)); zoom: var(--mv-zoom, 1);
-  container: mv / inline-size;
-}
-.scroll {
-  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px 12px; scrollbar-width: thin;
-  scrollbar-color: rgb(var(--mv-black) / .2) transparent;
-}
-.edge { position: sticky; top: 0; z-index: 2; height: 12px; margin: 0 -12px; pointer-events: none; }
-.edge::before {
-  content: ''; position: absolute; inset: 0 0 auto; height: 84px;
-  background: linear-gradient(rgb(var(--mv-ground)) 14px, rgb(var(--mv-ground) / 0));
-}
-
 /* ── The bar: a floating glass capsule. Glass is the bar's, nothing else's ── */
 .glass {
   background: rgb(var(--mv-white) / .64); -webkit-backdrop-filter: blur(22px) saturate(1.8); backdrop-filter: blur(22px) saturate(1.8);
@@ -35,24 +20,14 @@
 @media (prefers-reduced-transparency: reduce) {
   .glass { background: rgb(var(--mv-sheet)); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-.bar {
-  position: sticky; top: 12px; z-index: 3; display: flex; align-items: center; gap: var(--mv-g); margin-bottom: 12px; padding: var(--mv-g);
-  border-radius: var(--mv-out);
-}
+.bar { display: flex; align-items: center; gap: var(--mv-g); padding: var(--mv-g); border-radius: var(--mv-out); }
 .title {
   flex: none; min-width: 0; padding: 0 8px 0 12px; font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .round + .title { padding-left: 4px; }
+.short { display: none; }
 .gap { flex: 1; }
-/* The menu's button, where the menu is a drawer. */
-.narrow { display: none; }
-
-/* A page still in its former dress, inside the new frame: the bar stands over it, and it scrolls by itself. */
-.former { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.formerBar { flex: none; zoom: var(--mv-zoom, 1); container: mv / inline-size; }
-.formerBar > .bar { position: relative; top: 0; margin: 12px 12px 0; }
-
 /* ── Controls ── */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; height: var(--mv-c); padding: 0 16px;
@@ -69,6 +44,8 @@
   border-radius: var(--mv-in); transition: background-color .15s;
 }
 .round:hover { background: rgb(var(--mv-black) / .06); }
+/* The menu's button: there where the menu is a drawer. */
+.round.narrow { display: none; }
 /* Something new in the bell. */
 .dot { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--mv-ink)); }
 
@@ -100,10 +77,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 
 /* ── The one list every choice opens ── */
 .drop {
-  position: fixed; left: 0; top: 0; z-index: 40; display: flex; flex-direction: column; min-width: 176px; max-width: 300px; padding: 6px; overflow: hidden;
+  position: fixed; left: 0; top: 0; z-index: 55; display: flex; flex-direction: column; min-width: 176px; max-width: 300px; padding: 6px; overflow: hidden;
   border-radius: 20px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-list); zoom: var(--mv-zoom, 1);
 }
-.drop:focus-visible { outline: 0; }
+.mv:is(.drop, .pop, .window):focus-visible, .window:focus-visible { outline: 0; }
 .opts { position: relative; min-height: 0; overflow: hidden auto; scrollbar-width: thin; }
 .opt {
   display: flex; align-items: center; gap: 10px; width: 100%; height: 36px; padding: 0 10px; border-radius: 14px; text-align: left; white-space: nowrap;
@@ -120,21 +97,39 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .optOn > .tick { opacity: 1; }
 .optGap { margin-top: 8px; }
 
+/* ── What the frame opens: a small panel at its place, a window over a dimmed page ── */
+.clear { position: fixed; inset: 0; z-index: 50; }
+.pop {
+  position: fixed; z-index: 51; padding: 6px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-pop);
+  animation: mvPop .16s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes mvPop { from { opacity: 0; transform: scale(.94); } }
+.over { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(var(--mv-dim) / .38); animation: mvDim .18s; }
+@keyframes mvDim { from { opacity: 0; } }
+.window {
+  display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;
+  background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-window); animation: mvRise .28s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes mvRise { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+@keyframes mvSheet { from { opacity: 0; transform: translateY(40px); } }
+
 @container mktshell (max-width: 900px) {
-  .narrow { display: inline-grid; }
+  .round.narrow { display: inline-grid; }
+}
+@container mv (max-width: 760px) {
+  .long { display: none; }
+  .short { display: inline; }
 }
 @container mv (max-width: 640px) {
   .bar { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; gap: 2px; }
   .title { flex: 1 1 auto; padding-left: 4px; }
-  .gap { display: none; }
-  .make > span { display: none; }
-  .make { width: var(--mv-c); padding: 0; }
+  .titleTabs { display: none; }
+  .words :is(button, a) { padding: 0 11px; }
 }
-@container mktshell (max-width: 640px) {
+@media (max-width: 640px) {
   .opt { height: 44px; }
 }
-@media print {
-  .page, .former { display: block; overflow: visible; }
-  .scroll { position: static; overflow: visible; padding: 0; }
-  .bar, .edge { display: none; }
+@media (max-width: 700px) {
+  .over { padding: 0; }
+  .window { width: 100%; height: 100%; max-height: none; border-radius: 0; animation-name: mvSheet; }
 }

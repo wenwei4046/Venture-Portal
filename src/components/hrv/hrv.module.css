@@ -439,7 +439,8 @@
 .scrim {
   position: absolute;
   inset: 10px;
-  border-radius: 16px;
+  /* The frame may round its sheet more (Marketing's shell, 2026-12-26). */
+  border-radius: var(--hrv-r, 16px);
   background: rgb(var(--hv-dark) / 0.18);
   z-index: 30;
   animation: hvFade 0.25s ease;
@@ -455,7 +456,7 @@
   max-width: calc(100% - 21px);
   background: rgb(255 255 255);
   border-left: 1px solid rgb(var(--hv-hairline));
-  border-radius: 0 16px 16px 0;
+  border-radius: 0 var(--hrv-r, 16px) var(--hrv-r, 16px) 0;
   z-index: 31;
   box-shadow: -12px 0 32px rgb(var(--hv-dark) / 0.12);
   animation: hvDrawerIn 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);

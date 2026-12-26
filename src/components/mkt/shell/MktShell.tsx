@@ -1,42 +1,64 @@
 'use client'
 
-import { Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import type { User } from '@/types'
+import { useCurrentToast } from '@/components/hrv/toast'
+import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/components/layout/AccountMenu'
+import { FinViewProvider } from '@/components/layout/fin-view'
+import { useMemoBell } from '@/components/layout/MemoBell'
+import RouteFreshener from '@/components/layout/RouteFreshener'
+import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
+import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import { writeCookie } from '@/lib/hr-view'
+import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
+import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
+import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
+import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
-import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
-import { densityOf, lookToCookie, type Look } from '@/lib/marketing/look'
-import { mktCrumb, mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, type MktNavKey } from '@/lib/marketing/nav'
-import { groupTone, toneBg } from '@/lib/marketing/groups'
-import { changeViews } from '@/lib/marketing/change-view'
-import { initialOf } from '@/lib/marketing/shell'
-import { ToastHost } from '@/components/hrv/toast'
-import { FinViewProvider } from '@/components/layout/fin-view'
-import { ChangePasswordDialog, RequestEmailDialog, SignOutDialog } from '@/components/layout/AccountMenu'
-import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
-import RouteFreshener from '@/components/layout/RouteFreshener'
-import BuddyHost from '@/components/mkt/buddy/BuddyHost'
-import { openBuddySettings } from '@/components/mkt/buddy/store'
-import MktSidebar from './MktSidebar'
-import MktTopBar from './MktTopBar'
-import MktAccountMenu, { type MktAccountWindow } from './MktAccountMenu'
+import BuddyHost from '../buddy/BuddyHost'
+import { openBuddySettings, useBuddies } from '../buddy/store'
+import Bar, { FrameProvider, type Frame } from '../frame/Bar'
+import { DropHost, type DropItem } from '../frame/Drop'
+import f from '../frame/frame.module.css'
+import { GroundProvider, Layer } from '../frame/Layer'
+import MktAccount, { type MktAccountWindow } from './MktAccount'
+import MktMenu from './MktMenu'
+import MktNotices from './MktNotices'
 import { groundStyle, MKT_GROUND, MktCard } from './MktPage'
-import { AppearancePanel, NoticesPanel } from './MktPanels'
+import MktSettings, { type SettingsTab } from './MktSettings'
+import MktViewName from './MktViewName'
 import { useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
-// Marketing's shell (2026-10-23, `Marketing Shell.dc.html`): the sidebar, the white top bar and the page on a white
-// card 10px in from the ground. Marketing's own pages draw on the card as the handoff does; the portal's pages it
-// keeps (one's claims, the meeting rooms, Change password, IT support) on HR's white sheet. Drawers and windows of the
-// HR kit open over the card (`data-hrv-overlay`). Appearance — the font size, the face, the density — is a cookie,
-// so the server draws it as chosen; the sidebar's fold the same.
+// Marketing's shell (Marketing View v2, 2026-12-26 — docs/design_handoff_marketing_view_v2, note 01): the white menu, and
+// beside it the page under its floating bar. A page still in its former dress stands on a white card below the bar, the
+// portal's own pages (one's claims, the documents, IT support) on the white sheet in the same place. Drawers and windows
+// of the HR kit open over the card (`data-hrv-overlay`). The menu's fold and the Appearance are cookies, so the server
+// draws them as chosen.
 
 /** The builders' own pages: a canvas to the edge. */
 const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 
-type Panel = 'none' | 'notifications' | 'appearance' | 'menu'
+/** What + makes, for whoever may open New Task. */
+const MAKE: readonly DropItem[] = [
+  { name: 'New Task', icon: 'task', href: '/marketing/new' },
+  { name: 'New Minutes', icon: 'note', href: '/marketing/new?minutes=1' },
+]
+
+type Panel = 'none' | 'menu' | 'me' | 'bell'
+
+/** What a page says it just did (`flash()`), over everything. */
+function Said() {
+  const said = useCurrentToast()
+  if (!said) return null
+  return (
+    <Layer>
+      <div className={`${f.mv} ${s.toast}`} data-mv=""><div key={said.id} role="status">{said.message}</div></div>
+    </Layer>
+  )
+}
 
 export default function MktShell({
   user,
@@ -54,144 +76,148 @@ export default function MktShell({
 }) {
   const pathname = usePathname() ?? ''
   const search = useSearchParams()
+  const query = search?.toString() ?? ''
   const { data: shell, reload } = useMktShell(pathname)
-  const [collapsed, setCollapsed] = useState(initialCollapsed)
+  const [folded, setFolded] = useState(initialCollapsed)
   const [look, setLook] = useState(initialLook)
   const [panel, setPanel] = useState<Panel>('none')
-  const [subsOpen, setSubsOpen] = useState(true)
+  const [settings, setSettings] = useState<SettingsTab | null>(null)
   const [win, setWin] = useState<MktAccountWindow | null>(null)
+  const [meOpen, setMeOpen] = useState(false)
+  const [today, setToday] = useState<MeNow | null>(null)
   // The row just clicked lights at once — the page answers after.
-  const [pending, setPending] = useState<MktNavKey | `sub:${string}` | null>(null)
-  const query = search?.toString() ?? ''
+  const [pending, setPending] = useState<MktNavKey | null>(null)
   useEffect(() => {
     setPending(null)
-    setPanel(p => (p === 'appearance' ? p : 'none'))
+    setPanel('none')
   }, [pathname, query])
 
   const rows = useMemo(() => mktNavRows(navUser.tabs), [navUser.tabs])
-  // Change view (2026-11-11): Marketing and the CRM, for a login the CRM was opened to (CRM · View).
-  const views = useMemo(() => changeViews(user), [user])
-  // + New Project: Marketing · Create as New Project's page keeps it — never while viewing as somebody.
-  const newProject = useMemo(() => {
-    if (user.viewingAs || !opensPath(navUser.tabs, '/marketing/new')) return false
+  // +: Marketing · Create as New Task's page keeps it — never while viewing as somebody.
+  const make = useMemo(() => {
+    if (user.viewingAs || !opensPath(navUser.tabs, '/marketing/new')) return []
     const acting = user.closed?.length ? { ...user, actions: actionsOnPage(user.actions ?? {}, user.closed, '/marketing/new') } : user
-    return canDo(acting, 'marketing', 'create')
+    return canDo(acting, 'marketing', 'create') ? MAKE : []
   }, [user, navUser.tabs])
+
   const own = mktOwnPage(pathname)
-  // The Working Buddies (2026-12-23): on Marketing's own pages — never over a builder's canvas, nor while viewing as somebody.
-  const buddies = own && !BUILDER.test(pathname) && !user.viewingAs && canDo(user, 'marketing', 'edit')
-  // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
-  const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
-  const active = pending ?? mktNavActive(pathname, search)
   // Finance's own page kept here (the Pool) wears Finance's view as Dept Pool does: `.fin-view` on the frame for the
   // CSS, FinViewProvider for the shared parts — as PortalFrame sets them on Finance's shell.
   const finPage = mktFinancePage(pathname)
+  // A login of one's own: Me, the memos, a password.
   const personal = user.personalLogin === true && !user.viewingAs
-
-  // The crumb: the row's own, or a subsidiary's when its page or its projects are open.
-  const subPage = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)
-  const subCode = pathname === '/marketing/projects' ? search?.get('sub') : subPage ? decodeURIComponent(subPage[1]).toUpperCase() : null
-  const sub = subCode ? shell?.subs.find(x => x.code === subCode) : null
-  const crumb = sub ? { emoji: sub.emoji, label: sub.name } : mktCrumb(pathname)
+  const memo = useMemoBell({ memos: personal })
+  // The Working Buddies (2026-12-23) stand on Marketing's own pages — never over a builder's canvas, nor while viewing as somebody.
+  const mayBuddies = !user.viewingAs && canDo(user, 'marketing', 'edit')
+  const pets = useBuddies()?.set
+  // Another page, or this one drawn again after a write (the layout hands over a new account object): they read again.
+  const beat = useMemo(() => ({ user, pathname, query }), [user, pathname, query])
 
   const me = shell?.me
-  const name = me?.full || user.name || 'Marketing'
-  const avatar = {
-    letter: initialOf(me?.first || user.name),
-    bg: me ? toneBg(groupTone(me.title)) : toneBg('manager'),
-    title: me ? [me.first || me.full, me.role || me.title].filter(Boolean).join(' · ') : user.canSwitchView ? `${name} · Marketing view` : name,
-  }
+  const name = calledName(me?.full || user.name || 'Marketing')
+  const first = calledName(me?.first || name.split(' ')[0])
+  const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
+
+  const { tabs, ...title } = mktTitle(pathname, search)
+  // A company's own page is called by its name.
+  const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
+  const called = company ? shell?.subs.find(x => x.code === decodeURIComponent(company).toUpperCase())?.name : null
 
   const fold = () => {
-    const next = !collapsed
+    const next = !folded
     writeCookie(MKT_NAV_COOKIE, next ? 'collapsed' : null)
-    setCollapsed(next)
+    setFolded(next)
   }
   const pickLook = (next: Look) => {
     writeCookie(MKT_LOOK_COOKIE, lookToCookie(next))
     setLook(next)
   }
-  const toggle = (p: Panel) => setPanel(cur => (cur === p ? 'none' : p))
-  const d = densityOf(look.density)
+  const close = useCallback(() => setPanel('none'), [])
+  const toBuddies = useCallback((at: Extract<SettingsTab, { on: 'buddy' }>['at']) => setSettings({ on: 'buddy', at }), [])
 
-  const style = { ...groundStyle(look), '--mk-row-h': `${d.rowH}px`, '--mk-sub-h': `${d.subH}px`, '--mk-tile': `${d.tileS}px` } as CSSProperties
+  const fresh = (shell?.notices ?? 0) + memo.count
+  const frame = useMemo<Frame>(
+    () => ({
+      menu: () => setPanel('menu'),
+      make,
+      bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
+    }),
+    [make, fresh, panel],
+  )
+  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
 
   return (
-    <div className={`${MKT_GROUND} ${s.root} print:h-auto print:overflow-visible`} style={style} data-mkt-shell="">
-      <div className="print:hidden contents">
-        <MktSidebar
-          rows={rows}
-          active={panel === 'appearance' ? null : active}
-          shell={shell}
-          collapsed={collapsed}
-          onFold={fold}
-          subsOpen={subsOpen}
-          onSubs={() => setSubsOpen(o => !o)}
-          avatar={avatar}
-          menuOpen={panel === 'menu'}
-          onMenu={() => toggle('menu')}
-          settingsOn={panel === 'appearance'}
-          onSettings={() => toggle('appearance')}
-          onPick={setPending}
-          views={views}
-        />
-      </div>
-      <div className={s.main}>
-        <div className="print:hidden contents">
-          {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
-          <MktTopBar
-            user={user}
-            crumb={crumb}
-            personal={personal}
-            unread={shell?.notices ?? 0}
-            bellOn={panel === 'notifications'}
-            onBell={() => toggle('notifications')}
-            newProject={newProject}
-          />
-        </div>
-        <FinViewProvider value={finPage}>
-          <div className={`${s.frame}${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
-            {own ? (
-              <MktCard>{children}</MktCard>
-            ) : (
-              <main className={`sheet-theme sheet hrv-sheet${finPage ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>{children}</main>
-            )}
-            <ToastHost />
-          </div>
-        </FinViewProvider>
-      </div>
-      {panel === 'menu' ? (
-        <>
-          <div className={s.scrim} onClick={() => setPanel('none')} aria-hidden="true" />
-          <MktAccountMenu
-            name={name}
-            sub={me ? [me.title, 'Marketing view'].filter(Boolean).join(' · ') : 'Marketing view'}
-            personal={personal}
-            onWindow={setWin}
-            onBuddies={buddies ? () => openBuddySettings('who') : null}
-            onClose={() => setPanel('none')}
-          />
-        </>
-      ) : null}
-      {panel === 'notifications' ? (
-        <>
-          <div className={s.scrim} onClick={() => setPanel('none')} aria-hidden="true" />
-          <NoticesPanel onClose={() => setPanel('none')} onRead={reload} />
-        </>
-      ) : null}
-      {panel === 'appearance' ? (
-        <>
-          <div className={s.scrim} onClick={() => setPanel('none')} aria-hidden="true" />
-          <AppearancePanel look={look} onLook={pickLook} onClose={() => setPanel('none')} left={collapsed ? 74 : 10} />
-        </>
-      ) : null}
-      <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
-      <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
-      <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
-      {buddies ? <BuddyHost viewer={user.id} beat={beat} /> : null}
-      <Suspense fallback={null}>
-        <RouteFreshener />
-      </Suspense>
+    <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-mv-room="">
+      <GroundProvider value={ground}>
+        <DropHost>
+          <FrameProvider value={frame}>
+            <div className="print:hidden contents">
+              {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
+              <MktMenu
+                rows={rows}
+                active={pending ?? mktNavActive(pathname, search)}
+                counts={shell?.counts ?? null}
+                folded={folded}
+                onFold={fold}
+                open={panel === 'menu'}
+                onClose={close}
+                view={<MktViewName user={user} />}
+                onPick={setPending}
+                onSettings={() => { close(); setSettings({ on: 'look' }) }}
+                me={{ name: first, punch: today?.punch ? (today.late ? 'late' : 'due') : null, open: panel === 'me' }}
+                onMe={() => setPanel(p => (p === 'me' ? 'none' : 'me'))}
+              />
+            </div>
+            <div className={s.stage}>
+              <div className="print:hidden contents">
+                {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
+                <div className={`${f.mv} ${s.bar}`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mv="">
+                  <Bar {...title} title={called ?? title.title} tabs={tabs?.map(t => ({ ...t, on: t.href === pathname || pathname.startsWith(t.href + '/') }))} />
+                </div>
+              </div>
+              <FinViewProvider value={finPage}>
+                <div className={`${s.frame}${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
+                  {own ? (
+                    <MktCard>{children}</MktCard>
+                  ) : (
+                    <main className={`sheet-theme sheet hrv-sheet${finPage ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>{children}</main>
+                  )}
+                  {memo.drawer}
+                </div>
+              </FinViewProvider>
+            </div>
+
+            {panel === 'me' ? (
+              <MktAccount
+                name={name}
+                role={role}
+                face={{ letter: initialOf(first), hue: personHue(me?.id ?? user.id) }}
+                personal={personal}
+                today={personal ? today?.label ?? null : null}
+                onToday={() => setMeOpen(true)}
+                memos={personal ? memo.count : null}
+                onMemos={() => memo.open()}
+                buddies={mayBuddies ? (pets?.on ? pets.who : []) : null}
+                onBuddies={() => toBuddies('who')}
+                onWindow={setWin}
+                onClose={close}
+              />
+            ) : null}
+            {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
+            {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
+
+            {personal ? <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
+            <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
+            <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
+            <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
+            {mayBuddies && own && !BUILDER.test(pathname) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} /> : null}
+            <Said />
+            <Suspense fallback={null}>
+              <RouteFreshener />
+            </Suspense>
+          </FrameProvider>
+        </DropHost>
+      </GroundProvider>
     </div>
   )
 }
