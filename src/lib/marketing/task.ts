@@ -662,14 +662,6 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
   }
 }
 
-/** The trail newest first — the free space's writes are on it in the database, not on the page. */
-export function trailLines(page: MktTaskPage): { id: number; t: string; text: string }[] {
-  return page.events
-    .filter(e => e.action !== 'free')
-    .map(e => ({ id: e.id, t: trailTime(e.at), text: eventText(e, page) }))
-    .reverse()
-}
-
 /** The series panel: its rule, its period, its runs. */
 export function seriesView(page: MktTaskPage): { trackId: string; rule: string; period: string; status: string; tone: Tone; runs: { id: string; label: string; day: string; status: string; tone: Tone; current: boolean }[] } | null {
   const s = page.series

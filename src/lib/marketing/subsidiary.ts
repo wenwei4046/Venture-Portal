@@ -298,7 +298,7 @@ export function subFeedFromRow(v: unknown): SubFeedEvent[] {
 }
 
 const FEED_EMOJI: Record<string, string> = {
-  created: '✨', opened: '📬', accepted: '👍', picked: '🔓', submitted: '📤', approved: '✅', changes: '↩️', completed: '🏁',
+  created: '✨', opened: '📬', accepted: '👍', started: '▶', picked: '🔓', submitted: '📤', approved: '✅', changes: '↩️', completed: '🏁',
   closed: '🏁', nudged: '👋', paused: '⏸', resumed: '▶', ended: '⏹', 'link sent': '🔗', resent: '🔗', 'pic approved': '🔗',
   'pic changes': '🔗', signed: '✍️', 'minutes completed': '📝', 'edited after approval': '✏️', 'started before approval': '⚡',
   attached: '📚', detached: '📚', replaced: '🔁',

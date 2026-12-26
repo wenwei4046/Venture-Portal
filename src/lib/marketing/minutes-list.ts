@@ -3,11 +3,6 @@
 // here. Read only. Pure.
 
 export type MinutesSort = 'day' | 'title' | 'project' | 'task' | 'attendees' | 'status'
-/** The list's columns, in their order — and what it is sorted by. */
-export const MINUTES_SORTS: { key: MinutesSort; label: string }[] = [
-  { key: 'day', label: 'Meeting Date' }, { key: 'title', label: 'Minutes' }, { key: 'project', label: 'Project' },
-  { key: 'task', label: 'Task Name' }, { key: 'attendees', label: 'Attendees' }, { key: 'status', label: 'Status' },
-]
 
 export interface MinutesRow {
   id: string

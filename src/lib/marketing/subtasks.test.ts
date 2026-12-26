@@ -83,6 +83,11 @@ describe('the formal log', () => {
       { id: 3, at: '2026-10-23T06:00:00Z', actor: 'Mei', action: 'delivery returned', stage: 0, stageName: 'Edit', fromTo: 'Siti', reason: 'Logo too small', version: 'v1', data: { subtask: 't1', title: 'Thumbnail' } },
       { id: 4, at: '2026-10-24T02:00:00Z', actor: 'Mei', action: 'delivery approved', stage: 0, stageName: 'Edit', fromTo: 'Siti', version: 'v2', data: { subtask: 't1', title: 'Thumbnail' } },
       { id: 5, at: '2026-10-24T03:00:00Z', actor: 'Mei', action: 'subtask removed', stage: 0, stageName: 'Edit', fromTo: 'Aina', data: { subtask: 't2', title: 'Teaser' } },
+      // Accept is a step of its own, and a sub-task is passed on or moved (2026-12-26).
+      { id: 6, at: '2026-12-26T01:00:00Z', actor: 'Siti', action: 'subtask accepted', stage: 0, stageName: 'Edit', data: { subtask: 't3', title: 'Cover' } },
+      { id: 7, at: '2026-12-26T02:00:00Z', actor: 'Mei', action: 'subtask reassigned', stage: 0, stageName: 'Edit', fromTo: 'Siti → Aina', data: { subtask: 't3', title: 'Cover' } },
+      { id: 8, at: '2026-12-26T03:00:00Z', actor: 'Mei', action: 'subtask moved', stage: 0, stageName: 'Edit', fromTo: '28 Dec → 30 Dec', data: { subtask: 't3', title: 'Cover' } },
+      { id: 9, at: '2026-12-26T04:00:00Z', actor: 'Mei', action: 'started', stage: 0, stageName: 'Edit' },
     ] })!
     expect(auditRows(log).map(r => [r.action, r.tone, r.fromTo, r.reason, r.version])).toEqual([
       ['Subtask created', 'grey', '→ Siti', '—', 'Thumbnail'],
@@ -90,6 +95,10 @@ describe('the formal log', () => {
       ['Delivery returned', 'red', '→ Siti', '"Logo too small"', 'Thumbnail v1'],
       ['Delivery approved', 'green', '→ Siti', '—', 'Thumbnail v2'],
       ['Subtask taken back', 'grey', '→ Aina', '—', 'Teaser'],
+      ['Subtask accepted', 'grey', '—', '—', 'Cover'],
+      ['Subtask reassigned', 'amber', 'Siti → Aina', '—', 'Cover'],
+      ['Subtask due day moved', 'amber', '28 Dec → 30 Dec', '—', 'Cover'],
+      ['Started', 'grey', '—', '—', '—'],
     ])
   })
 })
@@ -125,6 +134,18 @@ describe('the task map', () => {
     expect(map.stations.r0.facts.find(f => f[0] === 'Approval')?.[1]).toBe('👤 Mei reviews the delivery')
     expect(map.steps.map(s => [s.edges, s.at])).toEqual([
       [['start>s0'], 's0'], [[], 's0'], [['s0>tt1'], 'tt1'], [['tt1>r0'], 'r0'], [['r0>tt1~back'], 'tt1'], [['tt1>r0'], 'r0'],
+    ])
+  })
+
+  it('accepted, begun, passed on: said at the sub-task’s own station, and where it stands on it', () => {
+    const line = (id: number, action: string, over: Record<string, unknown> = {}) => ({ id, at: '2026-10-21T04:00:00Z', actor: 'Siti', action, stage: 0, stageName: 'Edit', data: { subtask: 't1', title: 'Thumbnail' }, ...over })
+    const at = (over: Record<string, unknown>, more: unknown[] = []) => taskMap(taskFromRow(row([sub('t1', { title: 'Thumbnail', ...over })], { events: [...events.slice(0, 3), ...more] }))!)
+    const status = (over: Record<string, unknown>) => at(over).nodes.find(n => n.id === 'tt1')!.status
+    expect([status({ status: 'todo' }), status({ status: 'working', startedAt: null }), status({ status: 'working', startedAt: '2026-10-21T05:00:00Z' })])
+      .toEqual(['Assigned', 'Pending', 'In progress'])
+    const map = at({ status: 'working' }, [line(7, 'subtask accepted'), line(8, 'subtask reassigned', { actor: 'Mei', fromTo: 'Aina → Siti' }), line(9, 'subtask moved', { actor: 'Mei', fromTo: '23 Oct → 24 Oct' })])
+    expect(map.steps.slice(3).map(s => [s.text, s.at])).toEqual([
+      ['Siti accepted "Thumbnail"', 'tt1'], ['Mei moved "Thumbnail": Aina → Siti', 'tt1'], ['Mei moved "Thumbnail": due 23 Oct → 24 Oct', 'tt1'],
     ])
   })
 

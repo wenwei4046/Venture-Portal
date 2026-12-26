@@ -5,6 +5,7 @@
 import { indexBoard, isSeries, STATUS_WORDS, waitsNow, type MktBoard, type MktStage } from './board'
 import { PIC_ID } from './flow'
 import type { CalEvent, CalKind } from './calendar'
+import { stageLane, type Lane } from './stand'
 
 export type CardHue = 'stage' | 'post' | 'shoot' | 'meet' | 'ads'
 export type CardSign = 'list' | 'note' | 'camera' | 'scissors' | 'video' | 'picture' | 'upload' | 'flag' | 'calendar' | 'horn' | 'report' | 'repeat'
@@ -74,7 +75,7 @@ export interface PathStage {
   who: string
   due: string | null
   state: PathState
-  /** What the stage now waits for, when it is not simply being worked on: "Waiting for Rachel", "Changes asked", "Not accepted". */
+  /** What the stage now waits for, when it is not simply being worked on: "Waiting for Rachel", "Changes asked", "Assigned", "Pending". */
   note: string | null
   late: boolean
 }
@@ -85,6 +86,8 @@ export interface TaskPath {
   status: string
   stages: PathStage[]
 }
+
+const HELD: Partial<Record<Lane, string>> = { new: 'Assigned', todo: 'Pending', back: 'Changes asked' }
 
 /** Every task on the board, by its id: its code and its stages in order. */
 export function taskPaths(board: MktBoard, only: Iterable<string>): Record<string, TaskPath> {
@@ -111,7 +114,7 @@ export function taskPaths(board: MktBoard, only: Iterable<string>): Record<strin
           who: s.owner ? first(s.owner) : '',
           due: pattern ? null : s.dueOn,
           state: done ? 'done' : now ? 'now' : 'later',
-          note: !now ? null : s.status === 'review' ? `Waiting for ${waits(s) || 'approval'}` : s.status === 'changes' ? 'Changes asked' : s.status === 'todo' ? 'Not accepted' : null,
+          note: !now ? null : s.status === 'review' ? `Waiting for ${waits(s) || 'approval'}` : HELD[stageLane(s)] ?? null,
           late: !pattern && !done && !!s.dueOn && !!board.today && s.dueOn < board.today,
         }
       }),

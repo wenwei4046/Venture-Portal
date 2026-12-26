@@ -68,6 +68,7 @@ const ACTION: Record<string, string> = {
   'option added': 'Option added', attached: 'Attached from the Library', detached: 'Taken off the task',
   'work started': 'Work started', 'not made': 'Not made', planned: 'Plan saved', replanned: 'Plan changed before it opened', 'plan changed': 'Plan changed',
   reassigned: 'Reassigned', replaced: 'Replaced', moved: 'Due day moved', 'moved back': 'Due day put back',
+  started: 'Started', 'subtask accepted': 'Subtask accepted', 'subtask reassigned': 'Subtask reassigned', 'subtask moved': 'Subtask due day moved',
   subtask: 'Subtask created', delivered: 'Delivered', 'delivery returned': 'Delivery returned', 'delivery approved': 'Delivery approved',
   'subtask removed': 'Subtask taken back',
   'amount set': 'Amount set', 'billing confirmed': 'Billing confirmed', 'billing withdrawn': 'Billing withdrawn', stopped: 'Stopped',
@@ -84,10 +85,11 @@ const TONE: Record<string, AuditTone> = {
   approved: 'green', completed: 'green', 'pic approved': 'green', 'delivery approved': 'green', 'billing confirmed': 'green',
   changes: 'red', 'pic changes': 'red', 'delivery returned': 'red',
   submitted: 'amber', 'link sent': 'amber', resent: 'amber', reassigned: 'amber', replaced: 'amber', delivered: 'amber', moved: 'amber',
+  'subtask reassigned': 'amber', 'subtask moved': 'amber',
   'billing withdrawn': 'amber', stopped: 'amber',
 }
 /** A subtask's lines: the version is the subtask's own ("Subtitles BM + EN v2"), not its stage's. */
-const OF_SUBTASK = new Set(['subtask', 'delivered', 'delivery returned', 'delivery approved', 'subtask removed'])
+const OF_SUBTASK = new Set(['subtask', 'subtask accepted', 'subtask reassigned', 'subtask moved', 'delivered', 'delivery returned', 'delivery approved', 'subtask removed'])
 /** A product project's actions whose reason is a name or a minutes' title — their own columns, not Reason. */
 const TO_PIC = new Set(['link sent', 'resent'])
 const OF_MINUTES = new Set(['signed', 'minutes completed', 'pic approved'])
@@ -95,6 +97,8 @@ const OF_MINUTES = new Set(['signed', 'minutes completed', 'pic approved'])
 const OF_MONTH: Record<string, string> = { 'billing confirmed': 'month', 'billing withdrawn': 'month', stopped: 'until', 'run made': 'month',
   'runs resumed': 'from' }
 const QUOTED = new Set(['changes', 'pic changes', 'started before approval', 'reassigned', 'replaced', 'delivery returned', 'correction'])
+/** Its from → to is written whole ("Siti → Hafiz", "17 Dec → 21 Dec"). */
+const FROM_TO = new Set(['reassigned', 'replaced', 'moved', 'moved back', 'content moved', 'subtask reassigned', 'subtask moved'])
 const NONE = '—'
 
 const monthOfLine = (v: unknown) => (typeof v === 'string' && /^[0-9]{4}-[0-9]{2}$/.test(v) ? monthLabel(`${v}-01`) : NONE)
@@ -130,7 +134,7 @@ export function auditRows(log: ProjectLog): AuditRow[] {
         // Opened from another (④-4c — answer 23): from the project it was opened from; on that one's log, to the new one.
         : e.action === 'created' && typeof e.data?.from === 'string' && e.data.from ? `${e.data.from} →`
         : e.action === 'opened project' ? (typeof e.data?.track === 'string' && e.data.track ? `→ ${e.data.track}${typeof e.data.title === 'string' && e.data.title ? ` · ${e.data.title}` : ''}` : NONE)
-        : e.fromTo ?(e.action === 'submitted' ? `${e.actor || NONE} → ${e.fromTo}` : ['reassigned', 'replaced', 'moved', 'moved back', 'content moved'].includes(e.action) ? e.fromTo : `→ ${e.fromTo}`) : NONE,
+        : e.fromTo ?(e.action === 'submitted' ? `${e.actor || NONE} → ${e.fromTo}` : FROM_TO.has(e.action) ? e.fromTo : `→ ${e.fromTo}`) : NONE,
       // A campaign's run period (④-2b): its days, or that it was taken off.
       reason: e.action === 'campaign period' ? periodOf(e.data) ?? 'Taken off'
         // A post's mark (④-2c): its field, and the link it was posted at.

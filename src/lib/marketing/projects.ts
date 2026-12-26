@@ -74,8 +74,8 @@ export function projectRows(board: MktBoard): ProjectRow[] {
         if (!s) { label = 'In progress'; break }
         who = first(s.owner)
         const appr = approverNow(s)
-        if (s.status === 'todo') label = 'Not accepted yet'
-        else if (s.status === 'accepted') label = 'In progress'
+        if (s.status === 'todo') label = 'Assigned'
+        else if (s.status === 'accepted') label = s.startedAt ? 'In progress' : 'Pending'
         else if (s.status === 'changes') { tone = 'red'; label = 'Changes requested' }
         else if (s.status === 'review' && appr) {
           label = appr.kind === 'pic' ? 'Waiting for PIC' : `Waiting for ${first(appr.staff)}`
@@ -120,66 +120,4 @@ export function projectRows(board: MktBoard): ProjectRow[] {
       owner: p.owner,
     }
   }
-}
-
-export interface ProjectFilter {
-  scope: ProjectScope
-  /** A subsidiary's code (the sidebar's ?sub=). */
-  sub: string | null
-  q: string
-}
-
-export function filterProjects(rows: ProjectRow[], f: ProjectFilter): ProjectRow[] {
-  const q = f.q.trim().toLowerCase()
-  return rows.filter(r =>
-    (f.scope === 'all' || (f.scope === 'open' ? r.open : !r.open)) &&
-    (!f.sub || r.sub?.code === f.sub) &&
-    (!q || r.trackId.toLowerCase().includes(q) || r.title.toLowerCase().includes(q)))
-}
-
-export interface StageRow {
-  idx: number
-  name: string
-  owner: string
-  approval: string
-  due: string
-  tone: ProjectTone
-  label: string
-  current: boolean
-}
-
-/** A project's stages as its page lists them: who does it, who approves it, its date, where it stands. */
-export function stageRows(board: MktBoard, projectId: string): StageRow[] {
-  const ix = indexBoard(board)
-  const p = board.projects.find(x => x.id === projectId)
-  if (!p) return []
-  const first = (id: string | null | undefined) => ix.person(id)?.first || ix.person(id)?.full || '—'
-  return ix.stagesOf(p.id).map(s => {
-    const current = p.status === 'active' && s.idx === p.cur
-    const late = !!(current && s.dueOn && board.today && s.dueOn < board.today && s.status !== 'done')
-    const appr = approverNow(s)
-    const label =
-      s.status === 'done' ? 'Done' :
-      s.status === 'planned' ? 'Not started' :
-      s.status === 'todo' ? 'Not accepted yet' :
-      s.status === 'accepted' ? 'In progress' :
-      s.status === 'changes' ? 'Changes requested' :
-      appr?.kind === 'pic' ? 'Waiting for PIC' : appr ? `Waiting for ${first(appr.staff)}` : 'In review'
-    const tone: ProjectTone = s.status === 'done' ? 'done' : s.status === 'planned' ? 'draft' : late || s.status === 'changes' ? 'red' : 'waiting'
-    return {
-      idx: s.idx,
-      name: s.name,
-      owner: s.owner ? first(s.owner) : 'Not assigned yet',
-      approval: s.appr.length ? s.appr.map(a => (a.kind === 'pic' ? `PIC${p.pic ? ` · ${p.pic}` : ''}` : first(a.staff))).join(' → ') : '— no approval',
-      due: s.dueOn ? shortDay(s.dueOn) : '—',
-      tone,
-      label: late ? `Overdue · ${label}` : label,
-      current,
-    }
-  })
-}
-
-/** A Track ID asked for in full opens on every project — done ones too. */
-export function scopeFor(q: string): ProjectScope {
-  return /^(MKT|TSK|RCR)-/i.test(q.trim()) ? 'all' : 'open'
 }

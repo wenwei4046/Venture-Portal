@@ -178,9 +178,9 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }
 }
 
-/** Accept the stage that is yours — from My Space's tile or the task's page. */
+/** Accept the stage that is yours. */
 export async function acceptMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_stage_accept', { p_project: project })
@@ -191,7 +191,7 @@ export async function acceptMktStage(project: string): Promise<Done<{ page: MktT
 
 /** Start the stage that is yours: it is on the way from now — accepted with it, when it was not yet. */
 export async function startMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_stage_start', { p_project: project })

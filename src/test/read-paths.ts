@@ -523,10 +523,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'rev_test_attempt', 'rev_tests_to_mark', 'rev_test_mark',
   // Marketing's view (mig 20261023214100): its board, sidebar and search by Marketing · View; one's own notices.
   'mkt_board', 'mkt_shell', 'mkt_search', 'mkt_notices',
-  // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, worked, handed on by
-  // Marketing · Edit as its owner; decided by Marketing · Approve as its approver now; the Free space by Edit on a task
-  // one is on (Manage: any); Nudge and a series paused or ended by Manage; one project read by View.
-  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_free_block', 'mkt_nudge',
+  // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, started (mig
+  // 20261226230000), worked, handed on by Marketing · Edit as its owner; decided by Marketing · Approve as its approver
+  // now; Nudge and a series paused or ended by Manage; one project read by View.
+  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
   // New Project kept as a draft while it is typed (mig 20261025211000): the login's own drafts listed, opened, saved on
   // their count and dropped — all Marketing · Create, each the caller's own rows alone.
@@ -539,7 +539,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_workflow_picker', 'mkt_task_from_template',
   // Subtasks (mig 20261025101000): split off the stage now and taken back by its owner, delivered by their assignee
   // (files sent under subtask/ first), reviewed by the stage's owner — all Marketing · Edit, the database deciding whose.
-  'mkt_subtask_add', 'mkt_subtask_deliver', 'mkt_subtask_review', 'mkt_subtask_remove',
+  // Since mig 20261226230000: accepted, started and filled in by its assignee; passed on or moved by the stage's owner,
+  // or a manager.
+  'mkt_subtask_add', 'mkt_subtask_deliver', 'mkt_subtask_review', 'mkt_subtask_remove', 'mkt_subtask_take', 'mkt_subtask_save',
+  'mkt_subtask_change',
   // Marketing's Workflow Builder (mig 20261023235500): the templates read, saved, published and cloned — all by
   // Marketing · Manage.
   'mkt_workflows', 'mkt_workflow_save', 'mkt_workflow_publish', 'mkt_workflow_clone',
@@ -645,10 +648,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_product_run_day', 'mkt_product_runs_due', 'mkt_product_pause',
   // An Ads report's period due (mig 20261026002000): told by the hourly sweep — the service role's alone.
   'mkt_ads_due',
-  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by Marketing · Manage; the doer's own
-  // table columns by Marketing · Edit (the doer now); a late stage told by the hourly sweep — the service role's alone.
+  // The Workflow Builder 2a's running task (mig 20261113210000): ⇄ a stage reassigned by Marketing · Manage; an option added
+  // by its doer; a late stage told by the hourly sweep — the service role's alone.
   // ⇄ an approver changed (mig 20261220140000) by Marketing · Manage.
-  'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_task_column', 'mkt_stage_option_add', 'mkt_overdue_sweep',
+  'mkt_stage_reassign', 'mkt_approver_reassign', 'mkt_stage_option_add', 'mkt_overdue_sweep',
   // A stage's due day dragged on the Calendar, and that taken back (mig 20261224180000): Marketing · Manage or the task's owner.
   'mkt_stage_move', 'mkt_stage_move_undo',
   // A choice's shared option lists (mig 20261025191000): read by Marketing · View, an option added by Marketing · Edit,

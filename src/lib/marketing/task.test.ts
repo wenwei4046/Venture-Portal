@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  approvalText, eventText, newFromHref, newProjectKey, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, trailLines,
+  approvalText, eventText, newFromHref, newProjectKey, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, trailTime,
 } from './task'
 
 // A task's page as mkt_project answers it (mig 20261023234000), and the words its pages share. What each viewer is offered
@@ -49,13 +49,13 @@ describe('a task’s page', () => {
     expect(taskFromRow(null)).toBeNull()
   })
 
-  it('the trail in the store’s words, newest first, the free space’s writes left out', () => {
+  it('the trail in the store’s words', () => {
     const page = taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'todo' }), stage(2, {})]))!
-    expect(trailLines(page).map(l => [l.t, l.text])).toEqual([
-      ['23 Oct 10:30', 'Stage 2 · Redesign opened for Siti'],
-      ['23 Oct 10:30', 'Rachel completed First draft'],
-      ['23 Oct 09:00', 'Stage 1 · First draft opened for Rachel'],
+    expect(page.events.filter(e => e.action !== 'free').map(e => [trailTime(e.at), eventText(e, page)])).toEqual([
       ['23 Oct 09:00', 'Rachel created quick task "Price update" · 3 stages'],
+      ['23 Oct 09:00', 'Stage 1 · First draft opened for Rachel'],
+      ['23 Oct 10:30', 'Rachel completed First draft'],
+      ['23 Oct 10:30', 'Stage 2 · Redesign opened for Siti'],
     ])
     expect(eventText({ id: 9, at: '', actor: 'Rachel', action: 'changes', stage: 1, stageName: 'Redesign', fromTo: 'Rachel', reason: 'Bigger', version: 'v1',
       data: { back: 0, to: 'First draft' } }, page)).toBe('Rachel requested changes on Redesign v1: "Bigger" · back to First draft')

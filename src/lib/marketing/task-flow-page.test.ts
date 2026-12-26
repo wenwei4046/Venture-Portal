@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { taskFromRow, type MktTaskPage } from './task'
-import type { MktBoard } from './board'
-import { boardLoads, flowFromPage, rowsFromValue, rowsToValue } from './task-flow-page'
+import { flowFromPage, rowsFromValue } from './task-flow-page'
 
 // 2026-11-13 — a running task (mkt_project) as the task page's new top draws it: its levels, where it stands, its
 // fields as sections, its tables' rows, what the engine adds when it gives it.
@@ -47,20 +46,17 @@ describe('a running task as the new top draws it', () => {
 })
 
 describe('a table’s rows kept in the stage’s work', () => {
-  it('written as a list of cells by column, and read back — the template’s rows until then', () => {
+  it('kept as a list of cells by column, and read back — the template’s rows until then', () => {
     const f = { cols: [{ name: 'A', type: 'Text' as const }, { name: 'B', type: 'Checkbox' as const }], rows: [['x', '']] }
     expect(rowsFromValue(f, undefined)).toEqual([{ id: 'r0', added: false, cells: { c0: 'x', c1: false } }])
-    const value = rowsToValue({ cols: [{ id: 'c0', name: 'A', type: 'Text', stage: 0, req: false, pic: true, added: false }, { id: 'c1', name: 'B', type: 'Checkbox', stage: 0, req: false, pic: true, added: false }] },
-      [{ id: 'r0', added: false, cells: { c0: 'x', c1: true } }, { id: 'n', added: true, cells: { c0: 'y' } }])
-    expect(value).toBe('[["x","true"],["y",""]]')
-    expect(rowsFromValue(f, value)).toEqual([{ id: 'r0', added: false, cells: { c0: 'x', c1: true } }, { id: 'r1', added: true, cells: { c0: 'y', c1: false } }])
+    expect(rowsFromValue(f, '[["x","true"],["y",""]]')).toEqual([{ id: 'r0', added: false, cells: { c0: 'x', c1: true } }, { id: 'r1', added: true, cells: { c0: 'y', c1: false } }])
     expect(rowsFromValue(f, '[not json')).toEqual([])
   })
 })
 
 // 2026-11-13 — the engine's parts: a field names its canvas section by id (sectionTitle its words); none named, its stage's
-// own; the stage's PIC words; each person's open load for the reassign modal.
-describe('canvas sections, the PIC’s words, the loads', () => {
+// own; the stage's PIC words.
+describe('canvas sections, the PIC’s words', () => {
   it('joins each field to the canvas section it names — else its stage’s own', () => {
     const p = taskFromRow({
       today: '2026-10-26', me: 's-siti', team: [],
@@ -74,15 +70,5 @@ describe('canvas sections, the PIC’s words, the loads', () => {
     const t = flowFromPage(p)
     expect(t.sections.map(s => [s.title, s.fields.map(f => f.label)])).toEqual([['Shot list', ['Shots']], ['Design', ['Art']], ['Legacy box', ['Old']]])
     expect(t.stages[0].picText).toBe('Design team is on it')
-  })
-  it('a load a person: the doer of the stage now, the people its level still waits for', () => {
-    const projects = [{ id: 'a', status: 'active', kind: 'quick', series: null, cur: 0 }, { id: 'b', status: 'active', kind: 'quick', series: null, cur: 1 }, { id: 'c', status: 'done', kind: 'quick', series: null, cur: 0 }]
-    const st = (project: string, idx: number, extra: Record<string, unknown>) => ({ project, idx, owner: 'x', status: 'accepted', levels: [], apprIdx: 0, apprOk: {}, ...extra })
-    const loads = boardLoads({
-      projects: projects as unknown as MktBoard['projects'],
-      stages: [st('a', 0, { owner: 'ali' }), st('b', 0, { owner: 'ali', status: 'done' }),
-        st('b', 1, { status: 'review', levels: [{ ids: ['rachel', 'daniel', 'pic'], rule: 'all' }], apprOk: { rachel: 't' } }), st('c', 0, { owner: 'ali' })] as unknown as MktBoard['stages'],
-    })
-    expect(loads).toEqual({ ali: 1, daniel: 1 })
   })
 })

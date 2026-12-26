@@ -3,7 +3,6 @@
 // column by the stage that fills it in), its tables' rows and the doer's own columns, the template's overdue / finish
 // settings, the workflow chip. A quick task (no canvas): a section per stage, titled by it. Pure.
 
-import { runsStages, waitsNow, type MktBoard } from './board'
 import { DEFAULT_OVERDUE, defaultFinish } from './flow'
 import { eventText, flowOf, type MktTaskPage } from './task'
 import { fieldKey, TASK_TYPES, type FormField } from './tasks'
@@ -42,25 +41,12 @@ export function rowsFromValue(f: Pick<FormField, 'cols' | 'rows'>, v: unknown, e
   }))
 }
 
-/** The rows written back as the stage keeps them: cells by column, a text each (a tick "true"). */
-export const rowsToCells = (f: Pick<FlowField, 'cols'>, rows: readonly FlowRow[]): string[][] =>
-  rows.map(r => f.cols.map(c => {
-    const v = r.cells[c.id]
-    return v === true ? 'true' : v === false || v === undefined ? '' : v
-  }))
-export const rowsToValue = (f: Pick<FlowField, 'cols'>, rows: readonly FlowRow[]) => JSON.stringify(rowsToCells(f, rows))
-
 const ICON: Record<string, string> = {
   submitted: '✓', approved: '✓', completed: '✓', 'pic approved': '✓', changes: '↩', 'pic changes': '↩', reassigned: '⇄',
   nudged: '🔔', created: '✨', opened: '🔔', replaced: '⇄', done: '🎉', overdue: '⏰',
 }
 
-export interface FlowPageOpts {
-  /** Tasks each person has open now (the board's), for the reassign modal. */
-  loads?: Record<string, number>
-}
-
-export function flowFromPage(page: MktTaskPage, opts: FlowPageOpts = {}): FlowTask {
+export function flowFromPage(page: MktTaskPage): FlowTask {
   const p = page.project
   const typeLabel = TASK_TYPES.find(t => t.key === p.qType)?.label
   const category = p.wf?.category || p.deliv?.item || typeLabel || 'Task'
@@ -123,7 +109,7 @@ export function flowFromPage(page: MktTaskPage, opts: FlowPageOpts = {}): FlowTa
   const sections = [...canvas.filter(x => x.fields.length), ...own]
   for (const sec of sections) sec.req = sec.fields.some(f => f.req)
 
-  const people: FlowPerson[] = page.team.map(t => ({ id: t.id, name: t.first || t.full, role: t.title ?? t.role ?? '', load: opts.loads?.[t.id] ?? 0 }))
+  const people: FlowPerson[] = page.team.map(t => ({ id: t.id, name: t.first || t.full, role: t.title ?? t.role ?? '', load: 0 }))
   const log: FlowLog[] = page.events
     .filter(e => e.action !== 'free')
     .map(e => ({ icon: ICON[e.action] ?? '•', text: eventText(e, page), at: e.at }))
@@ -151,17 +137,4 @@ export function flowFromPage(page: MktTaskPage, opts: FlowPageOpts = {}): FlowTa
     doneAt: at.done ? last?.doneAt ?? null : null,
     log,
   }
-}
-
-/** Each person's open tasks now (the reassign modal's "{n} active"): a task counts for whoever it waits for — the doer
- * of the stage now, or the people its level now still waits for. As builderPeople's plate. */
-export function boardLoads(board: Pick<MktBoard, 'projects' | 'stages'>): Record<string, number> {
-  const out: Record<string, number> = {}
-  const curOf = new Map(board.projects.filter(runsStages).map(p => [p.id, p.cur]))
-  for (const s of board.stages) {
-    if (curOf.get(s.project) !== s.idx) continue
-    const who = s.status === 'review' ? waitsNow(s) : s.status === 'done' || !s.owner ? [] : [s.owner]
-    for (const id of who) if (id !== 'pic') out[id] = (out[id] ?? 0) + 1
-  }
-  return out
 }
