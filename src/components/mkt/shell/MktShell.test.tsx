@@ -1,56 +1,97 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { User } from '@/types'
-import { DEFAULT_LOOK } from '@/lib/marketing/look'
+import { DEFAULT_LOOK, lookFromCookie } from '@/lib/marketing/look'
+import type { MktShellData } from '@/lib/marketing/shell'
 import { useFinView } from '@/components/layout/fin-view'
 
-// 2026-10-28 — the Pool is Finance's own Marketing page (the user: "我要exactly 给他们看这个part"): Marketing's shell
-// draws it on Finance's sheet in Finance's view — `.fin-view` on the frame and FinViewProvider, as PortalFrame sets
-// them on Finance's shell. Marketing's own pages stay on Marketing's card.
+// Marketing's shell (Marketing View v2, 2026-12-26): what stands around every page — the bar's + and bell, the account over
+// the name with what the old bar had (Me, the memos), Settings with its two tabs — and where a page stands: Marketing's own
+// on its card, the Pool on Finance's sheet in Finance's view (2026-10-28, the user: "我要exactly 给他们看这个part").
 
-const path = vi.hoisted(() => ({ now: '/marketing/pool' }))
-vi.mock('next/navigation', () => ({ usePathname: () => path.now, useSearchParams: () => new URLSearchParams() }))
+const nav = vi.hoisted(() => ({ path: '/marketing', q: '' }))
+vi.mock('next/navigation', () => ({
+  usePathname: () => nav.path, useSearchParams: () => new URLSearchParams(nav.q), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
+}))
 // next/font, which only Next's compiler can run.
 vi.mock('../fonts', () => ({
-  nunito: { variable: '' },
-  plex: { variable: '' },
-  playfair: { variable: '' },
-  dmSerif: { variable: '' },
-  grotesk: { variable: '' },
-  lookFamily: () => 'inherit',
+  nunito: { variable: '' }, plex: { variable: '' }, playfair: { variable: '' }, dmSerif: { variable: '' }, grotesk: { variable: '' }, lookFamily: (f: string) => f,
 }))
-vi.mock('./useMktShell', () => ({ useMktShell: () => ({ data: null, reload: () => undefined }) }))
-// The buddies' host calls Server Actions; what it does is its own test's.
-vi.mock('../buddy/BuddyHost', () => ({ default: () => null }))
-vi.mock('../buddy/store', () => ({ openBuddySettings: () => undefined }))
-vi.mock('./MktSidebar', () => ({ default: () => <aside /> }))
-vi.mock('./MktTopBar', () => ({ default: () => <header /> }))
-vi.mock('./MktAccountMenu', () => ({ default: () => null }))
-vi.mock('./MktPanels', () => ({ AppearancePanel: () => null, NoticesPanel: () => null }))
-vi.mock('@/components/hrv/toast', () => ({ ToastHost: () => null }))
-vi.mock('@/components/layout/AccountMenu', () => ({ ChangePasswordDialog: () => null, RequestEmailDialog: () => null, SignOutDialog: () => null }))
-vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: () => null }))
+const shell = vi.hoisted(() => ({ data: null as unknown, notices: [] as unknown[], reload: vi.fn() }))
+vi.mock('./useMktShell', () => ({
+  useMktShell: () => ({ data: shell.data, reload: shell.reload }), readMktNotices: async () => shell.notices, readQuoteStates: async () => ({ q1: { status: 'accepted', tasks: 3 } }),
+}))
+const push = vi.hoisted(() => ({ readNotices: vi.fn(async () => ({ ok: true })) }))
+vi.mock('@/lib/push/actions', () => push)
+const memos = vi.hoisted(() => ({ open: vi.fn(), count: 1, fresh: [{ id: 'm1', title: 'House rules', sender: 'PEOPLE & CULTURE', publishedAt: '2026-12-24T02:00:00Z', requiresAck: true, acknowledgedAt: null }] }))
+vi.mock('@/components/layout/MemoBell', () => ({
+  useMemoBell: (p: { memos: boolean }) => (p.memos ? { ...memos, word: 'Memos', drawer: <div data-testid="memos" /> } : { count: 0, fresh: [], open: memos.open, word: 'Memos', drawer: null }),
+}))
+vi.mock('@/components/me/MeDesktop', async () => {
+  const { useEffect } = await import('react')
+  return {
+    MePanel: function Me({ open, onToday }: { open: boolean; onToday: (n: unknown) => void }) {
+      useEffect(() => onToday({ label: 'Late · Clock in', punch: true, late: true, name: 'SIA JOSIAH', photo: null }), [onToday])
+      return open ? <div role="dialog" aria-label="Me" /> : null
+    },
+  }
+})
+// The buddies' host draws outside React; what it does is its own test's.
+const buddies = vi.hoisted(() => ({ settings: null as null | ((at: string) => void) }))
+vi.mock('../buddy/BuddyHost', () => ({ default: (p: { onSettings: (at: string) => void }) => { buddies.settings = p.onSettings; return <i data-testid="buddies" /> } }))
+vi.mock('../buddy/store', () => ({ useBuddies: () => ({ set: { on: true, who: ['tiger', 'rabbit'] } }) }))
+vi.mock('../buddy/BuddySettings', () => ({ BuddyChoices: ({ at }: { at: string }) => <p>choices at {at}</p> }))
+vi.mock('@/components/layout/AccountMenu', () => ({
+  ChangePasswordDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Change password" /> : null),
+  RequestEmailDialog: () => null, SignOutDialog: (p: { open: boolean }) => (p.open ? <div role="dialog" aria-label="Sign out?" /> : null),
+}))
+vi.mock('@/components/layout/view-as-actions', () => ({ setViewAs: vi.fn() }))
+vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }))
+vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: ({ name }: { name: string }) => <p>Viewing as {name}</p> }))
 vi.mock('@/components/layout/RouteFreshener', () => ({ default: () => null }))
 
 import MktShell from './MktShell'
+import { flash, resetToast } from '@/components/hrv/toast'
+
+const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.pool.view', 'mkt.tracking.view']
+const josiah = (over: Partial<User> = {}) =>
+  ({
+    id: 'sj', role: 'staff', name: 'SIA JOSIAH', permissions: ['marketing'], closed: [], tabs: TABS, personalLogin: true,
+    actions: { 'marketing.view': 'all', 'marketing.create': 'all', 'marketing.edit': 'all', 'marketing.manage': 'all' }, ...over,
+  }) as unknown as User
+const DATA: MktShellData = {
+  today: '2026-12-26',
+  me: { id: 's1', full: 'SIA JOSIAH', first: 'JOSIAH', title: 'MARKETING MANAGER', team: 'manager', role: null, color: null },
+  subs: [{ id: 'c1', code: 'CAR', name: 'Carres', dot: 'x', emoji: '', client: false, count: 0 }],
+  counts: { myspace: 2, calendar: 0, projects: 0, tracking: 0, claims: 0 }, notices: 1,
+}
+const NOTICES = [
+  { id: 'n1', title: 'MEI submitted Edit v1 for your approval', body: 'TSK-CAR-2612-014 · CNY reels', ref: 'p1', at: '2026-12-26T01:00:00Z', read: false, type: 'review', refKind: 'mkt_project' },
+  { id: 'n2', title: 'Carres accepted QT-2612-001', body: 'RM 4,500', ref: 'q1', at: '2026-12-20T01:00:00Z', read: true, type: 'accepted', refKind: 'mkt_quote' },
+]
 
 function Page() {
   return <p>{useFinView() ? 'in Finance’s view' : 'in Marketing’s'}</p>
 }
-const user = { id: 'sj', role: 'staff', name: 'Sia Josiah', permissions: [], actions: {}, tabs: ['mkt.overview.view', 'mkt.pool.view'] } as unknown as User
-const draw = () =>
-  render(
-    <MktShell user={user} navUser={user} initialCollapsed={false} initialLook={DEFAULT_LOOK}>
-      <Page />
-    </MktShell>,
-  )
+const draw = (user: User = josiah()) =>
+  render(<MktShell user={user} navUser={user} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
+const account = () => {
+  fireEvent.click(screen.getByRole('complementary', { name: 'Menu' }).querySelector('button[aria-haspopup="menu"]:last-of-type')!)
+  return within(screen.getByRole('menu', { name: 'Account' }))
+}
 
 beforeEach(() => {
-  path.now = '/marketing/pool'
+  nav.path = '/marketing'
+  nav.q = ''
+  shell.data = DATA
+  shell.notices = NOTICES
+  document.cookie = 'vp-mkt-look=; Max-Age=0; Path=/'
 })
+afterEach(() => { cleanup(); resetToast(); vi.clearAllMocks() })
 
-describe('Marketing’s shell around Finance’s page', () => {
-  it('draws the Pool on Finance’s sheet in Finance’s view, as Dept Pool is drawn', () => {
+describe('where a page stands', () => {
+  it('the Pool on Finance’s sheet in Finance’s view, as Dept Pool is drawn', () => {
+    nav.path = '/marketing/pool'
     draw()
     const main = screen.getByRole('main')
     expect(main).toHaveClass('sheet-theme', 'sheet', 'hrv-sheet', 'fin-sheet')
@@ -58,12 +99,149 @@ describe('Marketing’s shell around Finance’s page', () => {
     expect(screen.getByText('in Finance’s view')).toBeInTheDocument()
   })
 
-  it('keeps Marketing’s own pages on its card, out of Finance’s view', () => {
-    path.now = '/marketing/billing'
+  it('Marketing’s own pages on its card, out of Finance’s view; the buddies there, never on a portal page', () => {
     draw()
     const main = screen.getByRole('main')
     expect(main).toHaveAttribute('data-mkt-own')
-    expect(main.parentElement).not.toHaveClass('fin-view')
+    expect(main.parentElement).toHaveAttribute('data-hrv-overlay')
     expect(screen.getByText('in Marketing’s')).toBeInTheDocument()
+    expect(screen.getByTestId('buddies')).toBeInTheDocument()
+    cleanup()
+    nav.path = '/claims'
+    draw()
+    expect(screen.getByRole('main')).toHaveClass('sheet')
+    expect(screen.queryByTestId('buddies')).toBeNull()
+  })
+
+  it('a company’s own page is called by its name', () => {
+    nav.path = '/marketing/subsidiaries/car'
+    draw()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Carres')
+  })
+})
+
+describe('the bar', () => {
+  it('+ makes a task or minutes, for Marketing · Create — never while viewing as somebody', () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    expect(within(screen.getByRole('menu', { name: 'New' })).getAllByRole('menuitem').map(a => a.getAttribute('href'))).toEqual(['/marketing/new', '/marketing/new?minutes=1'])
+    cleanup()
+    draw(josiah({ actions: { 'marketing.view': 'all' } } as Partial<User>))
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull()
+    cleanup()
+    draw(josiah({ viewingAs: { id: 'x', name: 'Mei' } } as Partial<User>))
+    expect(screen.getByText('Viewing as Mei')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull()
+  })
+
+  it('one bell for the notices and the memos: a memo waits on top, a press reads a notice and opens what it is about', async () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+    const bell = within(screen.getByRole('dialog', { name: 'Notifications' }))
+    const row = await bell.findByRole('link', { name: /Mei submitted Edit v1/ })
+    expect(row.getAttribute('href')).toBe('/marketing/projects/p1')
+    expect(row).toHaveTextContent('CNY reels')
+    expect(row).not.toHaveTextContent('TSK-')
+    await waitFor(() => expect(bell.getByRole('link', { name: /Carres accepted/ })).toHaveTextContent('RM 4,500 · 3 tasks assigned'))
+    fireEvent.click(row)
+    expect(push.readNotices).toHaveBeenCalledWith(['n1'])
+    expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+    fireEvent.click(screen.getByRole('button', { name: /House rules.*to acknowledge/ }))
+    expect(memos.open).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
+  })
+
+  it('Mark all read reads the ones shown and counts again', async () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark all read' }))
+    expect(push.readNotices).toHaveBeenCalledWith(['n1'])
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Mark all read' })).toBeNull())
+    expect(shell.reload).toHaveBeenCalled()
+  })
+
+  it('what a page says it did stands over everything', () => {
+    draw()
+    act(() => flash('Saved'))
+    expect(screen.getByRole('status')).toHaveTextContent('Saved')
+  })
+})
+
+describe('the account, over the name', () => {
+  it('a login of one’s own: today’s punch, the memos, the password, the email, the documents', () => {
+    draw()
+    expect(screen.getByRole('img', { name: 'Not clocked in, late' })).toBeInTheDocument()
+    const menu = account()
+    expect(menu.getByText('Sia Josiah')).toBeInTheDocument()
+    expect(menu.getByText('Marketing manager')).toBeInTheDocument()
+    expect(menu.getAllByRole('menuitem').map(o => o.textContent)).toEqual([
+      'Late · Clock in', 'Memos1 new', 'Change password', 'Change email', 'My documents', 'Working Buddy', 'IT support', 'Sign out',
+    ])
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Late · Clock in' }))
+    expect(screen.getByRole('dialog', { name: 'Me' })).toBeInTheDocument()
+    fireEvent.click(account().getByRole('menuitem', { name: /Memos/ }))
+    expect(memos.open).toHaveBeenCalledWith()
+    fireEvent.click(account().getByRole('menuitem', { name: 'Change password' }))
+    expect(screen.getByRole('dialog', { name: 'Change password' })).toBeInTheDocument()
+  })
+
+  it('a shared login has nothing of its own but its buddies; viewing as somebody, only the way out', () => {
+    shell.data = { ...DATA, me: null }
+    draw(josiah({ personalLogin: false, name: 'Principal' }))
+    const menu = account()
+    expect(menu.getByText('Marketing view')).toBeInTheDocument()
+    expect(menu.getAllByRole('menuitem').map(o => o.textContent)).toEqual(['Working Buddy', 'IT support', 'Sign out'])
+    expect(screen.queryByTestId('memos')).toBeNull()
+    cleanup()
+    draw(josiah({ viewingAs: { id: 'x', name: 'Mei' } } as Partial<User>))
+    expect(account().getAllByRole('menuitem').map(o => o.textContent)).toEqual(['IT support', 'Sign out'])
+  })
+
+  it('Esc closes it and gives the focus back to the name', () => {
+    draw()
+    const name = screen.getByTitle('Josiah')
+    name.focus()
+    fireEvent.click(name)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('menu', { name: 'Account' })).toBeNull()
+    expect(document.activeElement).toBe(name)
+  })
+})
+
+describe('Settings', () => {
+  const open = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    return within(screen.getByRole('dialog', { name: 'Settings' }))
+  }
+
+  it('Appearance: drawn as it is chosen, and kept in the cookie the server reads', () => {
+    draw()
+    const win = open()
+    expect(win.getByText('Inter, medium')).toBeInTheDocument()
+    fireEvent.click(within(win.getByRole('group', { name: 'Text size' })).getByRole('button', { name: 'XL' }))
+    fireEvent.click(win.getByRole('button', { name: 'Plex' }))
+    fireEvent.click(win.getByRole('button', { name: 'Compact' }))
+    expect(win.getByText('IBM Plex Sans, extra large')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'My Space' }).closest<HTMLElement>('[data-mv]')?.style.getPropertyValue('--mv-zoom')).toBe('1.16')
+    const kept = /vp-mkt-look=([^;]+)/.exec(document.cookie)?.[1]
+    expect(lookFromCookie(kept)).toEqual({ size: 'XL', font: 'IBM Plex', density: 'compact' })
+  })
+
+  it('Working Buddy is its other tab, where the little ones and the account open it', () => {
+    draw()
+    const win = open()
+    fireEvent.click(win.getByRole('button', { name: 'Working Buddy' }))
+    expect(win.getByText('choices at who')).toBeInTheDocument()
+    fireEvent.click(win.getByRole('button', { name: 'Close' }))
+    act(() => buddies.settings?.('tiger'))
+    expect(screen.getByText('choices at tiger')).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(account().getByRole('menuitem', { name: /Working Buddy/ }))
+    expect(screen.getByText('choices at who')).toBeInTheDocument()
+  })
+
+  it('is Appearance alone for somebody who may not save buddies', () => {
+    draw(josiah({ actions: { 'marketing.view': 'all' } } as Partial<User>))
+    expect(open().queryByRole('button', { name: 'Working Buddy' })).toBeNull()
   })
 })

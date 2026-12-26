@@ -71,7 +71,7 @@
 .who small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 .me .opt { height: 38px; border-radius: 16px; }
 .pets { display: flex; flex: none; margin-right: -4px; }
-.pets > img { width: 30px; height: 30px; margin-left: -8px; object-fit: contain; }
+.pets > img { max-width: none; width: 30px; height: 30px; margin-left: -8px; object-fit: contain; }
 
 /* ── The bell ── */
 .bell { top: 68px; right: 12px; width: 392px; max-width: calc(100% - 24px); transform-origin: calc(100% - 20px) 0; }

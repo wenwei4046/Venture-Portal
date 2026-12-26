@@ -37,7 +37,7 @@ export interface MktNavRow {
 }
 
 export const MKT_NAV: readonly MktNavRow[] = [
-  { key: 'myspace', icon: 'home', label: 'My Space', hue: 'space', href: '/marketing', count: { key: 'myspace', word: 'on my turn' } },
+  { key: 'myspace', icon: 'home', label: 'My Space', hue: 'space', href: '/marketing', count: { key: 'myspace', word: 'waiting for you' } },
   { key: 'work', icon: 'task', label: 'Work List', hue: 'work', href: '/marketing/projects' },
   { key: 'calendar', icon: 'cal', label: 'Calendar', hue: 'cal', href: '/marketing/calendar' },
   { key: 'claims', icon: 'claim', label: 'Claim', hue: 'claim', href: '/claims' },

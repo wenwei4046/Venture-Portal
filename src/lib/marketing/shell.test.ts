@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, subsForNav, subsTotal } from './shell'
-import { DEFAULT_LOOK, densityOf, lookFromCookie, lookToCookie } from './look'
-import { mktCrumb, mktFinancePage, mktNavActive, mktNavRows, mktOwnPage } from './nav'
+import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, noticeWords, titleWords } from './shell'
+import { DEFAULT_LOOK, lookFromCookie, lookToCookie, lookWords } from './look'
+import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTitle } from './nav'
 import { isMarketingView } from '../marketing-view'
 
 describe("Marketing's shell", () => {
@@ -21,9 +21,6 @@ describe("Marketing's shell", () => {
     expect(s.me).toMatchObject({ first: 'Sia', team: 'manager', role: null })
     expect(s.subs.map(x => x.code)).toEqual(['CAR', '2990', 'HK'])
     expect(s.counts).toEqual({ myspace: 3, calendar: 1, projects: 0, tracking: 0, claims: 0 })
-    // Those with something for the viewer first, most first — the rest as listed.
-    expect(subsForNav(s.subs).map(x => x.code)).toEqual(['2990', 'HK', 'CAR'])
-    expect(subsTotal(s.subs)).toBe(3)
     expect(mktShellFromRow(null).subs).toEqual([])
   })
 
@@ -45,73 +42,81 @@ describe("Marketing's shell", () => {
     expect(lookFromCookie(encodeURIComponent(lookToCookie({ size: 'S', font: 'Nunito', density: 'comfortable' })))).toMatchObject({ size: 'S', font: 'Nunito' })
     expect(lookFromCookie('{"size":"XXL","font":"Comic","density":"compact"}')).toEqual({ ...DEFAULT_LOOK, density: 'compact' })
     expect(lookFromCookie('not json')).toEqual(DEFAULT_LOOK)
-    expect(densityOf('compact')).toEqual({ rowH: 30, subH: 26, tileS: 24 })
+    expect([lookWords(DEFAULT_LOOK), lookWords({ size: 'XL', font: 'IBM Plex', density: 'compact' })]).toEqual(['Inter, medium', 'IBM Plex Sans, extra large'])
   })
 
-  it('lists the rows the viewer’s tabs open, the manager’s tools for a manager only', () => {
-    const staff = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
-    // Claim under Calendar since 2026-11-05 (the user: "可以做在显眼一点的位置吗？"); it stood at the foot.
-    expect(mktNavRows(staff).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'meetings', 'content', 'performance', 'ideas', 'team', 'library', 'rooms'])
-    expect(mktNavRows([...staff, 'mkt.tracking.view']).map(r => r.key)).toEqual(['myspace', 'calendar', 'claims', 'subs', 'projects', 'meetings', 'content', 'performance', 'ideas', 'team', 'library', 'tracking', 'workflow', 'product', 'minutes', 'replace', 'billing', 'analysis', 'rooms'])
-    expect(mktNavRows(undefined).length).toBe(20)
-    // PR ③ (2026-10-29, the mockup's ②): Claim & approve, with the number waiting for them — in its place at the top
-    // since 2026-11-05, no longer under the manager's tools.
-    const claims = mktNavRows([...staff, 'mkt.claims_approve.view']).find(r => r.key === 'claims')!
-    expect([claims.label, claims.count, !!claims.manager, !!claims.foot]).toEqual(['Claim & approve', 'claims', false, false])
-    expect(mktNavRows(staff).find(r => r.key === 'claims')!.label).toBe('Claim')
+  // 2026-12-26 — Marketing View v2: the menu's own order; a page the design does not draw has no row (the user's answer 3).
+  const STAFF = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
+  const MANAGER = [...STAFF, 'mkt.tracking.view', 'mkt.pool.view']
+  const keys = (tabs: string[] | undefined) => mktNavRows(tabs).flatMap(r => (r.subs ? [r.key, ...r.subs.map(x => `${r.key} › ${x.key}`)] : [r.key]))
+
+  it('lists the rows the viewer’s tabs open: staff see neither the ads’ and the products’ money nor the managers’ pages', () => {
+    expect(keys(MANAGER)).toEqual([
+      'myspace', 'work', 'calendar', 'claims', 'performance', 'performance › ads', 'performance › goods', 'performance › social', 'library',
+      'tracking', 'builder', 'billing', 'pool',
+    ])
+    expect(keys(STAFF)).toEqual(['myspace', 'work', 'calendar', 'claims', 'performance', 'performance › social', 'library'])
+    expect(keys(['mkt.overview.view'])).toEqual(['myspace'])
+    // Marketing's own pool is a box of its own (2026-10-28): the managers' pages do not bring it.
+    expect(keys(MANAGER.filter(t => t !== 'mkt.pool.view'))).not.toContain('pool')
+    expect(mktNavRows(MANAGER).filter(r => r.gap).map(r => r.key)).toEqual(['tracking'])
   })
 
-  // 2026-10-28: Marketing's own pool is a box of its own — the manager tools do not bring it, and it lists under them.
-  it('lists Pool for whoever holds Marketing view › Pool, after Billing', () => {
-    const manager = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.my_claims.view', 'mkt.meeting_rooms.view']
-    expect(mktNavRows(manager).some(r => r.key === 'pool')).toBe(false)
-    const rows = mktNavRows([...manager, 'mkt.pool.view'])
-    expect(rows.map(r => r.key).slice(-4)).toEqual(['billing', 'pool', 'analysis', 'rooms'])
-    expect(rows.find(r => r.key === 'pool')).toMatchObject({ emoji: '🏦', label: 'Pool', href: '/marketing/pool', manager: true })
-    expect([mktNavActive('/marketing/pool', new URLSearchParams('view=pnl')), mktCrumb('/marketing/pool')]).toEqual(['pool', { emoji: '🏦', label: 'Pool' }])
+  it('Claim carries what waits for the viewer’s yes, for whoever approves claims', () => {
+    const claim = (tabs: string[]) => mktNavRows(tabs).find(r => r.key === 'claims')!
+    expect([claim(STAFF).label, claim(STAFF).count]).toEqual(['Claim', undefined])
+    expect([claim([...STAFF, 'mkt.claims_approve.view']).label, claim([...STAFF, 'mkt.claims_approve.view']).count?.key]).toEqual(['Claim', 'claims'])
   })
 
-  // 2026-12-15: the Sales & Marketing Report as a manager tool, after Pool, on Marketing's own card.
-  it('lists Analysis with the manager tools, after Pool', () => {
-    const manager = ['mkt.overview.view', 'mkt.tracking.view']
-    expect(mktNavRows(manager).find(r => r.key === 'analysis')).toMatchObject({ emoji: '📈', label: 'Analysis', href: '/marketing/analysis', manager: true })
-    expect(mktNavRows(['mkt.overview.view']).some(r => r.key === 'analysis')).toBe(false)
-    expect([mktNavActive('/marketing/analysis', new URLSearchParams('b=PJ')), mktCrumb('/marketing/analysis'), mktOwnPage('/marketing/analysis')]).toEqual(['analysis', { emoji: '📈', label: 'Analysis' }, true])
-  })
-
-  it('draws the Pool on Finance’s sheet, as Dept Pool draws it — the handoff’s pages on Marketing’s card', () => {
-    expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1'].map(mktOwnPage)).toEqual([true, true, true])
+  it('draws the Pool on Finance’s sheet, as Dept Pool draws it — Marketing’s pages on its own card', () => {
+    expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1', '/marketing/analysis'].map(mktOwnPage)).toEqual([true, true, true, true])
     expect(['/marketing/pool', '/marketing/pool?view=pnl', '/claims', '/admin/rooms', '/marketing-x'].map(mktOwnPage)).toEqual([false, false, false, false, false])
     expect(['/marketing/pool', '/marketing/pool/export', '/marketing/billing', '/claims'].map(mktFinancePage)).toEqual([true, true, false, false])
   })
 
-  it('lights the row a page is under, a subsidiary by its projects', () => {
-    expect(mktNavActive('/marketing', null)).toBe('myspace')
-    expect(mktNavActive('/marketing/calendar', null)).toBe('calendar')
-    expect(mktNavActive('/marketing/projects', new URLSearchParams('sub=CAR'))).toBe('sub:CAR')
-    expect(mktNavActive('/marketing/subsidiaries/car', null)).toBe('sub:CAR')
-    expect(mktCrumb('/marketing/subsidiaries/NOPE')).toEqual({ emoji: '🏢', label: 'Subsidiaries' })
-    expect(mktNavActive('/marketing/projects', new URLSearchParams('q=x'))).toBe('projects')
-    expect(mktNavActive('/admin/rooms', null)).toBe('rooms')
-    expect(mktCrumb('/marketing/tracking')).toEqual({ emoji: '📊', label: 'Tracking Dashboard' })
-    expect([mktNavActive('/marketing/replace', null), mktCrumb('/marketing/replace')]).toEqual(['replace', { emoji: '🔁', label: 'Replace Person' }])
-    expect([mktNavActive('/marketing/billing', null), mktCrumb('/marketing/billing')]).toEqual(['billing', { emoji: '💰', label: 'Billing' }])
-    expect(mktCrumb('/it-support')).toEqual({ emoji: '🛟', label: 'IT support' })
-    expect(mktNavActive('/marketing/new', null)).toBe('projects')
-    expect(mktCrumb('/marketing/new')).toEqual({ emoji: '📁', label: 'Projects / New project' })
-    expect(mktNavActive('/marketing/projects/TSK-CAR-2610-001', null)).toBe('projects')
-    expect(mktNavActive('/marketing/workflows', new URLSearchParams('w=x'))).toBe('workflow')
-    expect(mktCrumb('/marketing/workflows')).toEqual({ emoji: '🧩', label: 'Workflow Builder' })
-    expect(mktNavActive('/marketing/minutes', null)).toBe('minutes')
-    expect(mktCrumb('/marketing/minutes')).toEqual({ emoji: '📝', label: 'Minutes Builder' })
-    expect(mktNavActive('/marketing/products', new URLSearchParams('p=x'))).toBe('product')
-    expect(mktCrumb('/marketing/products')).toEqual({ emoji: '📦', label: 'Product Builder' })
-    expect(mktNavActive('/marketing/library', new URLSearchParams('co=CAR'))).toBe('library')
-    expect([mktNavActive('/marketing/meeting-minutes', null), mktNavActive('/marketing/minutes', null)]).toEqual(['meetings', 'minutes'])
-    expect([mktNavActive('/marketing/ideas', null), mktNavActive('/marketing/team', null), mktNavActive('/marketing/tasks', null)]).toEqual(['ideas', 'team', 'myspace'])
-    expect(mktCrumb('/marketing/performance')).toEqual({ emoji: '📣', label: 'Performance' })
-    expect(mktCrumb('/marketing/content')).toEqual({ emoji: '🎯', label: 'Content Tracker' })
-    expect(mktCrumb('/marketing/library')).toEqual({ emoji: '📚', label: 'Library' })
+  it('lights the row a page is under, a page with no row the one it is reached from', () => {
+    const lit = (path: string, q = '') => mktNavActive(path, new URLSearchParams(q))
+    expect([lit('/marketing'), lit('/marketing/tasks'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace', 'myspace'])
+    expect(['/marketing/projects', '/marketing/projects/TSK-CAR-2610-001', '/marketing/new', '/marketing/subsidiaries/car', '/marketing/meeting-minutes'].map(p => lit(p))).toEqual(Array(5).fill('work'))
+    expect([lit('/marketing/performance'), lit('/marketing/performance', 'show=ads&m=2026-12'), lit('/marketing/analysis', 'b=PJ')]).toEqual(['social', 'ads', 'goods'])
+    expect(['/marketing/workflows', '/marketing/products', '/marketing/minutes'].map(p => lit(p))).toEqual(Array(3).fill('builder'))
+    expect([lit('/marketing/calendar'), lit('/marketing/library', 'co=CAR'), lit('/marketing/tracking'), lit('/marketing/replace'), lit('/marketing/billing'), lit('/marketing/pool', 'view=pnl'), lit('/claims')])
+      .toEqual(['calendar', 'library', 'tracking', 'tracking', 'billing', 'pool', 'claims'])
+    expect([lit('/marketing/ideas'), lit('/it-support'), lit('/admin/rooms')]).toEqual([null, null, null])
+  })
+
+  it('names every page in its bar, the way back for one opened from another', () => {
+    const says = (path: string, q = '') => mktTitle(path, new URLSearchParams(q))
+    expect(says('/marketing').title).toBe('My Space')
+    expect(says('/marketing/projects')).toEqual({ title: 'Work List' })
+    expect(says('/marketing/projects/TSK-CAR-2612-001')).toEqual({ title: 'Work List', back: { href: '/marketing/projects', label: 'Work List' } })
+    expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
+    expect(says('/marketing/performance', 'show=ads')).toEqual({ title: 'Ads Performance', short: 'Ads' })
+    expect(says('/marketing/performance')).toEqual({ title: 'Social Media Performance', short: 'Social Media' })
+    expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])
+    expect(['/marketing/tasks', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
+      .toEqual(['All tasks', 'Tracking Dashboard', 'Billing', 'Pool', 'Claim', 'My documents', 'IT support', 'Meeting Rooms'])
+  })
+
+  // The bell in the design's words: who, what they did, what it is about — no emoji, no Track ID.
+  it('says a notice as who did what, or by its sign when nobody is named', () => {
+    const say = (title: string, body = '', type: string | null = null, refKind: 'mkt_project' | 'payment_request' | 'mkt_quote' = 'mkt_project') => noticeWords({ title, body, type, refKind })
+    expect(say('JOSIAH submitted First draft v1 for your approval', 'TSK-CAR-2612-001 · Testing 1', 'review')).toMatchObject({ who: 'Josiah', did: 'submitted First draft v1 for your approval', what: 'Testing 1', icon: 'stamp' })
+    expect(say('Kelvin Tan (PIC) approved Design', 'MKT-CAR-2612-003-D02 · Image post 2/4', 'pic_approved')).toMatchObject({ who: 'Kelvin Tan', did: '(PIC) approved Design', what: 'Image post 2/4' })
+    expect(say('KHO WEI JIE nudged you: Design', '', 'nudge').who).toBe('Kho Wei Jie')
+    expect(say('Carres accepted QT-2611-001', 'RM 4,500', 'accepted', 'mkt_quote')).toMatchObject({ who: 'Carres', did: 'accepted QT-2611-001', what: 'RM 4,500' })
+    expect(say('⏰ First draft is 11d overdue', 'TSK-2990-2612-001 · The Conts Sales Kit Design', 'overdue')).toEqual({ who: null, did: 'First draft is 11d overdue', what: 'The Conts Sales Kit Design', icon: 'late', tone: 'late' })
+    expect(say('🏁 Done: Raya visual', 'TSK-CAR-2612-004 · Raya visual', 'done')).toMatchObject({ who: null, did: 'Done: Raya visual', icon: 'check', tone: 'done' })
+    expect(say('Changes requested on Design', '"Logo too small"', 'changes')).toMatchObject({ who: null, did: 'Changes requested on Design', what: '"Logo too small"', icon: 'back' })
+    expect(say('Your turn: Edit, due 28 Dec', 'TSK-CAR-2612-014 · CNY reels', 'open')).toMatchObject({ who: null, icon: 'task' })
+    expect(say('MEI’s claim needs you', 'RM 186.40', null, 'payment_request').icon).toBe('claim')
+    expect([calledName('SIA JOSIAH'), calledName('Mei Ling'), titleWords('MARKETING MANAGER'), titleWords('Social Lead')]).toEqual(['Sia Josiah', 'Mei Ling', 'Marketing manager', 'Social Lead'])
+  })
+
+  it('a stage overdue is told every day: the latest stands for all, read together', () => {
+    const n = (id: string, title: string, read = false, ref = 'p1', type = 'overdue') => ({ id, title, body: '', ref, at: '', read, type, refKind: 'mkt_project' as const })
+    const rows = foldNotices([n('c', '⏰ Edit is 3d overdue', true), n('x', 'Your turn: Edit', false, 'p1', 'open'), n('b', '⏰ Edit is 2d overdue'), n('a', '⏰ Edit is 1d overdue', true), n('d', '⏰ Edit is 1d overdue', false, 'p2')])
+    expect(rows.map(r => [r.id, r.ids, r.read])).toEqual([['c', ['c', 'b', 'a'], false], ['x', ['x'], false], ['d', ['d'], false]])
   })
 
   it('is worn by the Principal’s lens and by a template that opens it — never by HR, Finance or a plain staff', () => {
