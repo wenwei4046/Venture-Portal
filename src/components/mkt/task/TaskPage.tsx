@@ -20,6 +20,7 @@ import { ownTask } from '@/lib/marketing/projects'
 import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
 import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { PART_TOP } from '@/lib/marketing/talk'
 import { picLinks } from '@/lib/marketing/task-links'
 import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
 import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
@@ -37,10 +38,13 @@ import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
 import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
+import { original } from '../frame/saved'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useAgain } from '../frame/useAgain'
 import Pick from '../library/Pick'
+import { Marks, TalkAll, useTalk } from '../talk'
+import Talk from '../talk/Talk'
 import { GONE } from '../work/gone'
 import Cheer from './Cheer'
 import Fields from './Fields'
@@ -61,6 +65,8 @@ const JUST_NOW = '9'
 /** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another. */
 const UNDER = 84
 const UNDER_LINE = 124
+/** What an address leads to with `#now`: the stage in hand. A notice about where the task stands does. */
+const NOW = 'now'
 /** The runs of a series shown before the rest is asked for. */
 const RUNS = 8
 
@@ -72,7 +78,7 @@ export interface TaskInside {
   again: () => void
 }
 
-export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: {
+interface TaskPageProps {
   initial: MktTaskPage
   /** The sub-task it is opened on, by its ID. */
   part?: string | null
@@ -91,7 +97,14 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   /** Marketing's campaigns: the ones it is for, and those it may be linked to. */
   camps?: readonly CampRow[]
   inside?: TaskInside
-}) {
+}
+
+/** With its comments (note 07): a sub-task's page has its own. */
+export default function TaskPage(props: TaskPageProps) {
+  return <Talk page={props.part ?? props.initial.project.trackId}><Page {...props} /></Talk>
+}
+
+function Page({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: TaskPageProps) {
   const router = useRouter()
   const { came } = useFrame()
   const { choose } = useDrop()
@@ -338,18 +351,22 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     ...(owns ? [sure('Delete', p.title, () => void remove(), 'trash')] : []),
   ]
   const article = useRef<HTMLElement>(null)
-  const hands = useMenu(el => {
+  const talk = useTalk()
+  /** What can be done there, after *Comment*. */
+  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
     const paper = el.closest<HTMLElement>('[data-paper]')
     const file = paper && papers.find(x => x.id === paper.dataset.paper)
-    if (!file && el.closest('input, textarea, a[target]')) return null
     const box = el.closest<HTMLElement>('[data-field]')
     const field = box && cur?.form.find(x => x.label === box.dataset.field)
     if (box && field) return { el: box, list: { label: field.label, items: [{ name: 'Create sub-task', icon: 'user', do: to => to(subList(field)) }] } }
     if (paper && file && can.edit) {
       return { el: paper, list: { label: file.name, items: [{ name: 'Take off the task', icon: 'x', do: () => void detachMktTaskFile(p.id, file.id).then(r => (r.ok ? setPapers(r.files) : say(r.reason)), () => say(UNSAVED)) }] } }
     }
+    // Words that are written, and what opens beside the page: nothing of the task's own.
+    if (el.closest('input, textarea, a[target]')) return null
     return article.current && items.length ? { el: article.current, list: { label: 'Task', items } } : null
-  })
+  }
+  const hands = useMenu((el, at) => talk.menu(el, at, ownList(el)), { words: true })
 
   /** An approver may be changed by a manager; the PIC's line opens their link. */
   const lineOf = (g: DocStage) => (l: DocLine) => {
@@ -430,25 +447,26 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         </>
   )
   const paper = (
-      <article className={`${t.task}${inside ? ` ${t.inside}` : ''}`} ref={article} {...hands}>
+      <article className={`${t.task}${inside ? ` ${t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
           <small>{doc.code}</small>
           <State stand={doc.stand} />
           {inside ? <Link href={taskHref(p.trackId)} className={`${t.over} ${t.toFull}`} prefetch={false}><span>Full page</span><Icon name="right" /></Link> : null}
+          <TalkAll />
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
           ) : null}
         </header>
         {inside ? null : (
-          <div className={t.top}>
-            <h2>{doc.name}</h2>
+          <div className={t.top} data-part={PART_TOP}>
+            <h2>{doc.name}<Marks part={PART_TOP} className={t.inName} /></h2>
             {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
           </div>
         )}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
-        {doc.brief ? <p className={t.brief}>{doc.brief}</p> : null}
+        {doc.brief ? <p className={t.brief} data-part="brief" data-name="Brief">{doc.brief}<Marks part="brief" className={t.inWords} /></p> : null}
         {caps.length || (mayLink && !inside) ? (
           <div className={t.links} role="group" aria-label="Linked">
             {mayLink && !inside && !deals.length ? (
@@ -457,7 +475,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
             {caps.map(c => {
               const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
               if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
-              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
+              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper} {...(c.icon === 'file' && c.href ? original(c.href, c.name) : {})}>{inner}</a>
                 : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
             })}
           </div>
@@ -488,7 +506,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         <div className={t.track}>
           {doc.stages.map((g, i) => (
             <Stage
-              key={g.idx} stage={g} doc={doc}
+              key={g.idx} stage={g} doc={doc} id={g.at === 'now' && !inside ? NOW : undefined}
               box={el => { if (el) secs.current.set(i, el); else secs.current.delete(i) }}
               fields={
                 <Fields stage={g} work={work} help={{

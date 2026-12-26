@@ -20,11 +20,21 @@
 /* The minutes it is linked to, under its name. */
 .mins { margin: 0 0 14px; }
 
+/* Where the comments of each part stand (components/mkt/talk). */
+.onName { position: relative; z-index: 1; top: -43px; display: flex; justify-content: flex-end; height: 0; }
+.kinds > .onType, .row > .onRow { position: absolute; right: 8px; top: 7px; line-height: 1; }
+.kinds > .onType { top: 5px; }
+.offer > .onOffer { position: absolute; right: 38px; top: 7px; }
+.offer:has(> .onOffer) > .in { padding-right: 78px; }
+.bit > .onBit { align-self: center; margin: 0 8px 0 -2px; }
+.span > .onSpan { align-self: center; margin-left: auto; }
+.when[data-lit] > .span > b { color: var(--mv-run); }
+
 .body { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 8px 40px; align-items: start; }
 .fields { display: grid; gap: 10px; min-width: 0; container-type: inline-size; }
 
 /* ── What kind it is ── */
-.kinds { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 8px -4px; }
+.kinds { position: relative; display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 8px -4px; }
 .kinds > button {
   display: inline-flex; align-items: center; gap: 6px; height: var(--mv-c); padding: 0 12px 0 10px; border-radius: var(--mv-in); font-weight: 550; white-space: nowrap;
   transition: background-color .15s;
@@ -36,7 +46,7 @@
 .kinds > [aria-checked='true'] > svg { color: var(--mv-camp); }
 
 /* ── A row: its word, then what stands there ── */
-.row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 10px; }
+.row { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 10px; }
 .row > span { line-height: 40px; color: rgb(var(--mv-grey)); }
 .in {
   width: 100%; height: 40px; padding: 0 14px; border-radius: 14px; outline: 0 !important; background: rgb(var(--mv-black) / .045); transition: background-color .15s, box-shadow .15s;
@@ -93,7 +103,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 
 /* ── Its photos ── */
 .shots { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.shot { position: relative; display: block; }
+.shot { position: relative; display: block; border-radius: 14px; }
 .open, .add {
   position: relative; display: grid; place-content: center; place-items: center; gap: 5px; width: var(--shot); height: var(--shot); overflow: hidden; border-radius: 14px;
   color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .045); transition: background-color .15s;
@@ -152,12 +162,15 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-align: left; transition: background-color .15s;
 }
 .task:hover { background: rgb(var(--mv-black) / .045); }
+.task[data-on] { background: rgb(var(--mv-black) / .1); }
 .task > :first-child { justify-self: start; }
 .task > :first-child > * { margin: 0; width: 15px; height: 15px; }
 .task > [data-tone='grey']:first-child { color: rgb(var(--mv-black) / .2); }
 .task > [data-tone='done']:first-child { color: var(--mv-done); }
 .task > span:not(:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--mv-grey)); }
-.task > .what { font-weight: 550; color: rgb(var(--mv-ink)) !important; }
+.task > .what { display: flex; align-items: center; gap: 8px; font-weight: 550; color: rgb(var(--mv-ink)) !important; }
+.what > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.what > .talks { margin-bottom: 2px; }
 .task > time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .late { font-weight: 600; color: rgb(var(--mv-late)); }
 .chev { width: 15px !important; height: 15px !important; color: rgb(var(--mv-grey)); transition: rotate .2s; }

@@ -13,6 +13,6 @@ export const dynamic = 'force-dynamic'
 export default async function MktAppPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await getUser()
   if (!user) redirect('/login?next=/mkt-app')
-  const raw = (await searchParams).open
-  redirect(mktAppPlace(user, openTarget(typeof raw === 'string' ? raw : null)))
+  const { open, talk } = await searchParams
+  redirect(mktAppPlace(user, openTarget(typeof open === 'string' ? open : null), typeof talk === 'string' ? talk : null))
 }

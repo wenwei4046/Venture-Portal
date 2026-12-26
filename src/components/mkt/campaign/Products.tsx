@@ -5,6 +5,7 @@ import { CAMP_MAX_PRODUCTS, PRODUCT_NAME_MAX, productKey, shelfOf, type CampKit,
 import { useDrop, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { Marks } from '../talk'
 import type { Put } from './Offers'
 import s from './campaign.module.css'
 
@@ -68,6 +69,7 @@ export default function Products({ products, put, kit, sub, onSub, most, can }: 
               {pic ? <img src={pic} alt="" loading="lazy" /> : <Icon name="sofa" />}
               <span>{p.name}</span>
             </span>
+            <Marks part={`product:${productKey(p)}`} className={s.onBit} />
             {can ? <button type="button" className={s.cut} title="Remove" aria-label={`Remove ${p.name}`} onClick={() => flip(p)}><Icon name="x" /></button> : null}
           </span>
         )

@@ -1,4 +1,4 @@
-import { notFound, redirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
 import { mayActOn, requireAuth, requirePage } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { isSeries } from '@/lib/marketing/board'
@@ -8,8 +8,12 @@ import { builderPeople } from '@/lib/marketing/tasks'
 import { mktMates, partOf, taskHref } from '@/lib/marketing/work-list'
 import AssignmentPlan from '@/components/mkt/plan/AssignmentPlan'
 import ProductProject from '@/components/mkt/project/ProductProject'
+import LeadOn from '@/components/mkt/shell/LeadOn'
 import { MktOpened } from '@/components/mkt/shell/MktFormer'
+import { TalkAll } from '@/components/mkt/talk'
+import Talk from '@/components/mkt/talk/Talk'
 import TaskPage from '@/components/mkt/task/TaskPage'
+import Loading from '../loading'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,8 +46,8 @@ export default async function MarketingProjectPage({ params, searchParams }: {
       return <MktOpened><AssignmentPlan key={p.id} initial={page} people={people} approvers={approvers} /></MktOpened>
     }
     const code = part ? page.subtasks.find(t => t.code.toUpperCase() === key.toUpperCase())?.code ?? null : null
-    // Taken back since: its task.
-    if (part && !code) redirect(taskHref(p.trackId))
+    // Taken back since: its task, with the comment the address was about.
+    if (part && !code) return <><Loading /><LeadOn to={taskHref(p.trackId)} /></>
     // A choice naming a shared list (③d-2) offers the list's options; the Ads report is an Ads task's or series' (2026-10-25).
     const shared = page.stages.some(s => s.form.some(f => !!f.list))
     const adsOn = !part && p.qType === 'ads' && (p.kind === 'quick' || isSeries(p))
@@ -62,5 +66,10 @@ export default async function MarketingProjectPage({ params, searchParams }: {
   const product = await readProductProject(page?.project.id ?? key)
   if (!product) notFound()
   const ads = await readAdsPage(product.project.id)
-  return <MktOpened><ProductProject key={product.project.id} initial={product} can={{ edit: can.edit, manage: can.manage, create: can.create }} ads={ads} /></MktOpened>
+  // Its comments are behind the bubble in the bar: its parts have no marks in the former dress.
+  return (
+    <Talk key={product.project.id} page={product.project.track}>
+      <MktOpened tools={<TalkAll />}><ProductProject initial={product} can={{ edit: can.edit, manage: can.manage, create: can.create }} ads={ads} /></MktOpened>
+    </Talk>
+  )
 }
