@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   })
   if (!stale) {
     revalidatePath('/report')
-    revalidatePath('/marketing/analysis')
+    revalidatePath('/marketing/performance/products')
   }
   return NextResponse.json({ ok: true, unreadable, ...result })
 }

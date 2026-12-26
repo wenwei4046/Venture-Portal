@@ -6,7 +6,8 @@ import { canDo } from '@/lib/permission-actions'
 import type { User } from '@/types'
 import WorkList from './WorkList'
 
-/** The Work List as whoever looks may work it: what is being done, the minutes, the campaigns. */
+/** The Work List as whoever looks may work it: what is being done, the minutes, the campaigns — on its own page, and under
+ * New Task and New Campaign opened by their address. */
 export default async function WorkListRead({ user }: { user: User }) {
   const [board, minutes, camps, jar] = await Promise.all([readBoard(), readMinutesList(), readCampaigns(), cookies()])
   const may = (action: 'create' | 'edit' | 'manage') => !user.viewingAs && canDo(user, 'marketing', action)

@@ -29,7 +29,7 @@ const db = {
     const given: Record<string, unknown> = {
       mkt_board: { today: '2026-12-26', me, team, subs: [sub], projects: [project], stages: [stage], subtasks: [], holidays: [], dates: [], ads: [] },
       mkt_project: { today: '2026-12-26', me, viewer: { staff: me, manages: me === MEI }, team, sub, project: { ...project, cur: before.length }, stages: [...before, stage], subtasks: [], events: [], series: null, holidays: [] },
-      mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_create: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
+      mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_make: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
     }
     return { data: given[fn] ?? {}, error: null }
   },
@@ -51,11 +51,11 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('a quick task', () => {
-  it('starts with who does each step, as New Project sends it', async () => {
+  it('starts with who does each step, as New Task sends it', async () => {
     const { s, words } = await card('create_marketing_task', { title: 'CNY poster', subsidiary: 'carres', kind: 'ads', brief: 'Two sizes', steps: 'Design | Ali | 3 | Mei\nPost it | siti | 1' })
     expect(words).toBe('Start “CNY poster”\nFor: Carres\nKind: Ads\nTo do: Two sizes\n1. Design: ALI BIN ABU · 3 working days · TAN MEI LING approves\n2. Post it: SITI · 1 working day\nWhoever has a step is told.')
     expect(await run('create_marketing_task', s)).toEqual({ said: 'Started: TSK-CAR-2612-010.', path: '/marketing/projects/TSK-CAR-2612-010' })
-    expect(sentTo('mkt_task_create')[0]).toMatchObject({
+    expect(sentTo('mkt_task_make')[0]).toMatchObject({
       p_subsidiary: CAR, p_kind: 'quick', p_title: 'CNY poster', p_q_type: 'ads', p_brief: 'Two sizes',
       p_stages: [{ name: 'Design', who: ALI, sla: 3, appr: [MEI], form: [] }, { name: 'Post it', who: SITI, sla: 1, appr: [], form: [] }],
     })

@@ -142,6 +142,41 @@ export function spendRanges(from: string, today: string): { kind: 'recent' | 'ol
 }
 
 /**
+ * How many seconds what Meta said of the days up to `until` is kept: ten minutes while one of them is still running or of the
+ * last two, an hour the week after, then a day; what is over five weeks old Meta changes no more, and is kept a week
+ * (2026-12-27: Marketing's Performance asks for the same months as the report, and both asked for the closed ones every hour).
+ */
+export function keepFor(until: string, today: string): number {
+  const ago = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${until}T00:00:00Z`)) / 86_400_000
+  return ago < 3 ? 600 : ago <= 7 ? 3600 : ago <= 35 ? 86_400 : 604_800
+}
+
+/** Days of a branch, from the first to the last of them. */
+export interface InquiryGap { b: string; since: string; until: string }
+/**
+ * The days nobody counted a branch's inquiries of: Meta refused one of its accounts or did not answer in time, and its sheet
+ * has no PM for the day. `metaInquiries` has nothing for them and `combineSpend` keeps the database's spend, so what an
+ * inquiry cost would read too dear: Marketing's Overview leaves these days out of it and says which they are (2026-12-27).
+ */
+export function inquiryGaps(reads: SpendRead[], branches: { id: string; accounts: string[] }[], sheets: SheetBranding[], from: string, to: string): InquiryGap[] {
+  const done = reads.filter((r) => r.rows != null)
+  const read = (a: string, day: string) => done.some((r) => r.a === a && day >= r.since && day <= r.until)
+  return branches.flatMap((b) => {
+    const mine = sheets.filter((s) => s.branch === b.id && s.days)
+    if (!b.accounts.length || mine.some((s) => s.only)) return []
+    const said = new Set(mine.flatMap((s) => s.days ?? []).filter((d) => d.pm != null).map((d) => d.day))
+    const out: InquiryGap[] = []
+    for (let day = from; day <= to; day = addDays(day, 1)) {
+      if (said.has(day) || b.accounts.every((a) => read(a, day))) continue
+      const last = out.at(-1)
+      if (last && addDays(last.until, 1) === day) last.until = day
+      else out.push({ b: b.id, since: day, until: day })
+    }
+    return out
+  })
+}
+
+/**
  * The report's spend rows. A day a showroom's sheet is filled in (filledDay) is the sheet's whole: its lead funnel spend, shared over
  * the branch's accounts as Meta splits that day, and its branding. Any other day:
  *  - the database's, for every account and day Meta did not answer in time;

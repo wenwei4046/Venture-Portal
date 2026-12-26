@@ -5,7 +5,7 @@ import { byName, moment, pct, plain } from './shared'
 
 /** The Sales & Marketing Report as tools (2026-12-25): its own reader and engine. Which branches somebody sees is the database's answer (`report_scope`). */
 
-const PAGES = ['/marketing/analysis']
+const PAGES = ['/marketing/performance/products']
 /** /report is a page of its own, open to whoever leads a brand in the CRM or a showroom in Lead View. */
 const TABS = ['mkt.overview', 'rev.leads', 'rev.crm_team', 'lead.inbox', 'lead.insight']
 
