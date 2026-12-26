@@ -416,6 +416,12 @@ describe('payment tranches', () => {
     }
   })
 
+  it('pays and takes nothing on one HR took out since, its month reopened', async () => {
+    const input = await load({ cancelled: true, standing: { total: 1000, collected: 1000, stopped: null, cancelled_on: null } })
+    expect(input.balances).toBeUndefined()
+    expect(input.balancesWaiting).toEqual([expect.objectContaining({ orderNo: 'dec', stopped: 'No longer on Comm Cal' })])
+  })
+
   it('reads nothing more for a month whose orders are all on it', async () => {
     const db = database(tables())
     await loadCommissionInput('2026-09-01', 'sub-1', db.client)

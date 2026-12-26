@@ -69,8 +69,9 @@ describe('how much of an order’s commission is open', () => {
 
 describe('what is kept and read back', () => {
   it('reads where an order stands', () => {
-    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, stopped: null, cancelledOn: null })
-    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP', cancelled_on: null })).toEqual({ total: 11_000, collected: 0, stopped: 'On hold in the ERP', cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, firstDue: null, firstIn: true, stopped: null, cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP', cancelled_on: null })).toEqual({ total: 11_000, collected: 0, firstDue: null, firstIn: true, stopped: 'On hold in the ERP', cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, first_due: '1650.00', first_in: false, stopped: null })).toMatchObject({ firstDue: 1650, firstIn: false })
     expect(standingOf({ total: 11000, collected: 0, stopped: 'Cancelled in the ERP', cancelled_on: '2027-02-10' })).toMatchObject({ stopped: 'Cancelled in the ERP', cancelledOn: '2027-02-10' })
     expect(standingOf({ total: 11000, collected: 0, stopped: null, cancelled_on: 'yes' })).toMatchObject({ cancelledOn: null })
     for (const bad of [null, undefined, 'x', {}, { total: 'x', collected: 0 }]) expect(standingOf(bad)).toBeNull()
@@ -91,7 +92,7 @@ const part = (over: Partial<ClosedPart> = {}): ClosedPart => ({
   total: 11_000, basis: 11_000, rate: 0.03, factor: 1, share: 0.5, amount: 165, paid_before: 0, ...over,
 })
 const over = (o: Partial<ClosedPart> = {}) => part({ staffId: 'ada', component: 'override', rate: 0.005, amount: 27.5, ...o })
-const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, stopped: null, cancelledOn: null, ...standing }]])
+const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, firstDue: 1650, firstIn: true, stopped: null, cancelledOn: null, ...standing }]])
 const closedIn = (...months: [string, string][]) => ({ closes: months.map(([staffId, periodMonth]) => ({ staffId, periodMonth })), appliedRuns: [] })
 const month = (period: string, parts: ClosedPart[], standings = stands(), steps: PayoutStep[] | null = HALVES, closes = closedIn(...parts.map((p): [string, string] => [p.staffId, p.periodMonth]))) =>
   payoutBalances({ period, parts, standings, steps, paysHere: carriesInto(period, closes) })
@@ -225,6 +226,20 @@ describe('an order its ERP cancelled', () => {
 
   it('is not one on hold: nothing more is paid, and nothing comes back', () => {
     expect(month(JAN, [part()], stands({ stopped: 'On hold in the ERP' })).due).toEqual([])
+  })
+})
+
+describe('an order paid whole, where no tranches are set', () => {
+  const whole = part({ share: 1, amount: 330 })
+  it('pays what a variation adds once the ERP’s own first payment is in, as the order did', () => {
+    const grown = { total: 16_000, collected: 1650, firstDue: 2400 }
+    expect(month(JAN, [whole], stands({ ...grown, firstIn: false }), null)).toEqual({ due: [], waiting: [expect.objectContaining({ whole: 480, paidBefore: 330, stopped: null, next: { paid: 0.15, needed: 2400, short: 750, pays: 1 } })] })
+    expect(month(JAN, [whole], stands({ ...grown, collected: 2400 }), null).due[0]).toMatchObject({ amount: 150, shareFrom: 1, shareTo: 1 })
+    // No terms there: nobody knows what it waits for.
+    expect(month(JAN, [whole], stands({ ...grown, firstDue: null, firstIn: false }), null).waiting[0]).toMatchObject({ next: null })
+  })
+  it('takes back what a smaller total overpaid, whatever is in', () => {
+    expect(month(JAN, [whole], stands({ total: 10_000, collected: 0, firstIn: false }), null).due[0]).toMatchObject({ amount: -30 })
   })
 })
 

@@ -10,7 +10,7 @@ const part = (over: Partial<PaidPart> = {}): PaidPart => ({
   staffId: 'h', periodMonth: '2026-12-01', order_id: 'o', order_no: 'TC-1', order_date: '2026-12-10', sale_month: '2026-12-01', component: 'own', seller_id: 'h', brand: null,
   total: 11_000, basis: 11_000, rate: 0.03, factor: 1, share: 0.5, amount: 165, paid_before: 0, payeeName: 'HECTOR', sellerName: 'HECTOR', ...over,
 })
-const stands = (over: Partial<OrderStanding> = {}): OrderStanding => ({ total: 11_000, collected: 1_650, stopped: null, cancelledOn: null, ...over })
+const stands = (over: Partial<OrderStanding> = {}): OrderStanding => ({ total: 11_000, collected: 1_650, firstDue: 1_650, firstIn: true, stopped: null, cancelledOn: null, ...over })
 const texts = (name: string) => within(screen.getByRole('table', { name })).getAllByRole('row').slice(1).map(r => r.textContent)
 afterEach(cleanup)
 

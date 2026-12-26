@@ -23,7 +23,7 @@ const at = (staff: string, up: string | null, key: string): RunSourceRows['hiera
 const TEAM = [at('hector', 'alex', 'c'), at('alex', null, 'a'), at('may', 'alex', 'b')]
 
 /** An order of The Conts ERP: what it comes to and what its customer has paid NOW, whichever month asks. `cancelled`: the day it was found cancelled. */
-interface Book { [no: string]: { month: string; total: number; paid: number; staff?: string; stopped?: string | null; cancelled?: string | null; shares?: Array<[string, number]>; half?: boolean; noComm?: boolean; ratio?: number } }
+interface Book { [no: string]: { month: string; total: number; paid: number; staff?: string; stopped?: string | null; cancelled?: string | null; firstIn?: boolean; shares?: Array<[string, number]>; half?: boolean; noComm?: boolean; ratio?: number } }
 
 /** Comm Cal over a few months: what each close kept is what the next month reads. */
 function comm(options: { steps?: unknown; team?: RunSourceRows['hierarchy']; scheme?: Partial<RunSourceRows['scheme']> } = {}) {
@@ -39,7 +39,7 @@ function comm(options: { steps?: unknown; team?: RunSourceRows['hierarchy']; sch
       const total = counted?.total ?? o.total
       return {
         id: `id-${no}`, order_no: no, staff_id: o.staff ?? 'hector', order_date: `${o.month.slice(0, 7)}-10`, event_date: `${o.month.slice(0, 7)}-10`, period_month: o.month,
-        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: true, standing: { total: o.total, collected: o.paid, stopped: o.stopped ?? (o.cancelled ? 'Cancelled in the ERP' : null), cancelled_on: o.cancelled ?? null },
+        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: true, standing: { total: o.total, collected: o.paid, first_due: o.total * 0.15, first_in: o.firstIn ?? true, stopped: o.stopped ?? (o.cancelled ? 'Cancelled in the ERP' : null), cancelled_on: o.cancelled ?? null },
         manual_margin_pct: null, brand_code: 'DC', source: 'conts_erp', half_comm: o.half, no_comm: o.noComm, ...(o.ratio !== undefined ? { comm_ratio: { ratio: o.ratio, by: 'KRIS' } } : {}),
         sales_order_lines: [{ id: `line-${no}`, item_group: 'RENOVATION', product_code: 'RENO', product_name: 'Renovation', qty: 1, line_amount: total, brand_code: 'DC', cost_amount: null }],
       }
@@ -467,7 +467,10 @@ describe('where there are no tranches', () => {
     const c = comm({ steps: null })
     c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
     c.close(DEC, 'hector')
-    c.book['SO-1'].total = 16_000
+    // Paid once the ERP's first payment on the new total is in: until then it is listed.
+    c.book['SO-1'] = { month: DEC, total: 16_000, paid: 1_650, firstIn: false }
+    expect([c.month(JAN).pay('hector'), c.month(JAN).board.toCome.filter(t => t.component === 'own').map(t => [t.left, t.next?.short])]).toEqual([0, [[150, 750]]])
+    c.book['SO-1'] = { month: DEC, total: 16_000, paid: 2_400 }
     expect(c.month(JAN).pay('hector')).toBe(150)
     c.book['SO-1'].total = 10_000
     c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }

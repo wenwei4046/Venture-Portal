@@ -5,6 +5,9 @@
 -- From it src/lib/commission/payout-steps.ts takes back what each close paid on the order, in that month or the first one after it
 -- still open for the person. On hold and a draft are no cancellation: nothing more is paid, and nothing comes back.
 --
+-- An order paid whole, where no tranches are set, is followed the same way now, a total that moved included — so standing says too
+-- whether the first batch of the ERP's own terms is in (first_due, first_in): what a variation adds waits for it, as the order did.
+--
 -- To undo: put conts_order_bill and conts_orders_finish back from their md5 below; the key in standing may stay, nothing else reads it.
 
 -- ── The day it was cancelled ────────────────────────────────────────────────
@@ -12,12 +15,12 @@
 create or replace function public.conts_order_standing(o conts_orders, p_why text, p_was jsonb)
 returns jsonb language sql stable set search_path to 'public'
 as $function$
-  select jsonb_build_object('total', o.total, 'collected', conts_collected(o.paid, o.plan), 'stopped', p_why,
+  select jsonb_build_object('total', o.total, 'collected', conts_collected(o.paid, o.plan), 'first_due', o.first_due, 'first_in', o.first_in or o.total <= 0, 'stopped', p_why,
     'cancelled_on', case when o.gone or upper(o.status) = 'CANCELLED' then coalesce(p_was ->> 'cancelled_on', to_char(now() at time zone 'Asia/Kuala_Lumpur', 'YYYY-MM-DD')) end)
 $function$;
 revoke all on function public.conts_order_standing(conts_orders, text, jsonb) from public, anon, authenticated;
 grant execute on function public.conts_order_standing(conts_orders, text, jsonb) to service_role;
-comment on column public.sales_orders.standing is '{total, collected, stopped, cancelled_on}: where the order stands in its own ERP now, followed after its commission has begun and the bill stays as it was counted. cancelled_on: the day it was found cancelled there, or gone — what was paid on it is taken back. Null: the ERP it came from says none.';
+comment on column public.sales_orders.standing is '{total, collected, first_due, first_in, stopped, cancelled_on}: where the order stands in its own ERP now, followed after its commission has begun and the bill stays as it was counted. first_due, first_in: the first batch of its payment terms. cancelled_on: the day it was found cancelled there, or gone — what was paid on it is taken back. Null: the ERP it came from says none.';
 
 -- Production's bodies, the statements named swapped and nothing else (as in 20261226080000: whitespace-blind, each there exactly once,
 -- one already swapped left alone, all of a function's at once). Their md5 on 2026-12-26:

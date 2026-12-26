@@ -15,8 +15,10 @@
  *     two people closed in different months each get exactly their own.
  *   - An order its ERP CANCELLED, or has no more, is owed nothing (2026-12-26, the user, asked whether what was paid on it should
  *     come back by itself as Fair's does: "need auto deduct"): everything paid on it is taken back, each person's from their own
- *     pay, in the month it was cancelled in or the first after it still open for them. An order with no tranches is followed the
- *     same way. No month pays less than nothing: it takes back what the person's commission covers, a later month the rest.
+ *     pay, in the month it was cancelled in or the first after it still open for them. No month pays less than nothing: it takes
+ *     back what the person's commission covers, a later month the rest.
+ *   - Where no tranches are set an order pays whole once the first batch of its ERP's own terms is in — and is followed the same
+ *     way after: cancelled, it comes back whole; what a variation adds is paid once that batch is in.
  *
  * Pure: the engine, the ledger, the close and the app all read it here. Its SQL twin is `comm_payout_share`
  * (mig 20261226080000): the two must open the same share of the same order.
@@ -156,6 +158,9 @@ export interface OrderStanding {
   total: number
   /** Money its finance has confirmed. */
   collected: number
+  /** The first batch of its ERP's own payment terms: what it comes to (null: it has none), and whether it is in. */
+  firstDue: number | null
+  firstIn: boolean
   /** Why it no longer counts there (cancelled, on hold …): nothing more is paid on it while it says so. */
   stopped: string | null
   /** The day it was found cancelled there, or gone (YYYY-MM-DD): what was paid on it comes back. Null while it stands, or is held. */
@@ -164,11 +169,11 @@ export interface OrderStanding {
 
 export function standingOf(raw: unknown): OrderStanding | null {
   if (!raw || typeof raw !== 'object') return null
-  const { total, collected, stopped, cancelled_on: cancelledOn } = raw as Record<string, unknown>
-  const figures = [Number(total ?? NaN), Number(collected ?? NaN)]
+  const { total, collected, stopped, first_due: firstDue, first_in: firstIn, cancelled_on: cancelledOn } = raw as Record<string, unknown>
+  const figures = [Number(total ?? NaN), Number(collected ?? NaN)], due = Number(firstDue ?? NaN)
   if (!figures.every(Number.isFinite)) return null
   return {
-    total: figures[0], collected: figures[1], stopped: typeof stopped === 'string' && stopped.trim() ? stopped : null,
+    total: figures[0], collected: figures[1], firstDue: Number.isFinite(due) ? due : null, firstIn: firstIn !== false, stopped: typeof stopped === 'string' && stopped.trim() ? stopped : null,
     cancelledOn: typeof cancelledOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cancelledOn) ? cancelledOn : null,
   }
 }
@@ -270,6 +275,12 @@ export interface PayoutBalance extends Begun {
   settled?: true
 }
 
+/** What an order with no tranches waits for: the first batch of its ERP's own terms. Null: it has none, or it is in. */
+function firstBatch({ total, collected, firstDue, firstIn }: OrderStanding): PayoutNext | null {
+  if (firstIn || firstDue === null || total <= 0) return null
+  return { paid: firstDue / total, needed: firstDue, short: Math.max(0, round2(firstDue - collected)), pays: 1 }
+}
+
 /** What nobody is paid yet, and why. */
 export interface PayoutWaiting extends Begun {
   next: PayoutNext | null
@@ -323,13 +334,14 @@ export function payoutBalances({ period, parts, standings, steps, paysHere }: {
       if (row.paidBefore !== 0) due.push({ ...row, whole: 0, shareTo: 0, amount: round2(-row.paidBefore), next: null, stopped })
       continue
     }
-    const open = steps ? openShare(steps, total, collected) : 1
-    const next = steps ? nextStep(steps, total, collected) : null
+    // With no tranches all of it is open — but what is added to it waits for the ERP's own first batch, as the order did.
+    const open = steps ? openShare(steps, total, collected) : 1, waits = !steps && standing?.firstIn === false
+    const next = steps ? nextStep(steps, total, collected) : waits ? firstBatch(standing) : null
     const amount = round2(round2(row.whole * open) - row.paidBefore)
     // A sen, where nothing of the order moved, is a month's rounding: nobody's pay.
     const moved = total !== last.total || points(open) !== points(last.share) || Math.abs(amount) > SEN
     // Never taken back for a share that closed again (a variation makes the same money a smaller part of the order).
-    if (stopped === null && points(open) >= points(last.share) && amount !== 0 && moved) due.push({ ...row, shareTo: open, amount, next, stopped: null })
+    if (stopped === null && points(open) >= points(last.share) && amount !== 0 && moved && !(waits && amount > 0)) due.push({ ...row, shareTo: open, amount, next, stopped: null })
     else if (Math.abs(round2(row.whole - row.paidBefore)) > SEN) waiting.push({ ...row, next, stopped })
   }
   const order = (a: Begun, b: Begun) => a.orderNo.localeCompare(b.orderNo) || a.payeeStaffId.localeCompare(b.payeeStaffId)

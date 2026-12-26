@@ -282,13 +282,13 @@ await db.exec(second)
 const later = await two()
 await db.exec(second)
 check(await two(), later, 'run again, it changes nothing')
-check([(await bill('SO-1')).standing, (await bill('SO-2')).standing.cancelled_on, (await bill('SO-3')).standing.cancelled_on], [{ total: 17000, collected: 16000, stopped: null, cancelled_on: null }, TODAY, null], 'the orders already here say it: one standing, one cancelled, one standing')
+check([(await bill('SO-1')).standing, (await bill('SO-2')).standing.cancelled_on, (await bill('SO-3')).standing.cancelled_on], [{ total: 17000, collected: 16000, first_due: 2550, first_in: true, stopped: null, cancelled_on: null }, TODAY, null], 'the orders already here say it: one standing, one cancelled, one standing')
 check([await one(`SELECT to_regprocedure('conts_order_standing(conts_orders,text)')::text`), await may('anon', 'conts_order_standing(conts_orders,text,jsonb)'), await may('authenticated', 'conts_order_standing(conts_orders,text,jsonb)')], [null, false, false], 'one reading of where an order stands, the database’s own')
 
 await as(HR)
 await put(order('SO-1', 17_000, 16_000, { status: 'CANCELLED' }))
 const BACK = 'Cancelled in the ERP: what was paid of its commission is taken back'
-check([await bill('SO-1'), await state('SO-1')], [{ total: 11000, paid: 16000, needs: 1650, open: true, cancelled: false, standing: { total: 17000, collected: 16000, stopped: 'Cancelled in the ERP', cancelled_on: TODAY } }, ['out', BACK]],
+check([await bill('SO-1'), await state('SO-1')], [{ total: 11000, paid: 16000, needs: 1650, open: true, cancelled: false, standing: { total: 17000, collected: 16000, first_due: 2550, first_in: true, stopped: 'Cancelled in the ERP', cancelled_on: TODAY } }, ['out', BACK]],
   'cancelled after October paid on it: its bill stands as it was counted, the day is kept, and nobody has to look')
 await root(`UPDATE sales_orders SET standing = standing || '{"cancelled_on": "2026-11-20"}' WHERE order_no = 'SO-1'`)
 await put(order('SO-1', 17_000, 0, { status: 'CANCELLED' }))
@@ -302,6 +302,10 @@ await sync()
 check([(await bill('SO-1')).standing.cancelled_on, (await state('SO-1'))[0], /^No longer one of our people’s in the ERP: what was paid/.test((await state('SO-1'))[1])], [TODAY, 'out', true], 'gone from the ERP: the same as cancelled')
 await put(order('SO-3', 20_000, 3000, { status: 'CANCELLED' }))
 check(await state('SO-3'), ['held', 'Changed in the ERP after its commission was given in October 2026: cancelled in the ERP'], 'one whose close kept nothing of it (from before there were parts) still waits for a person')
+
+// Whether the ERP's own first batch is in, for an order no tranches are set for: of the total as it is now.
+await put(order('SO-1', 30_000, 2000))
+check([(await bill('SO-1')).standing.first_due, (await bill('SO-1')).standing.first_in], [4500, false], 'a variation: what was in is not the first payment of the bigger order')
 
 // A month reopened takes the ERP's word at the next sync, though nothing has changed there since.
 await put(order('SO-1', 17_000, 16_000, { status: 'CANCELLED' }))
