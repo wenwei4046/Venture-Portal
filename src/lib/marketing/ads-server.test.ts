@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // or late is said, and what the others gave still stands. Every name and figure here is made up.
 
 vi.mock('server-only', () => ({}))
-const kept: { key: string[]; keep: number }[] = []
-vi.mock('next/cache', () => ({ unstable_cache: (f: () => unknown, key: string[], { revalidate }: { revalidate: number }) => { kept.push({ key, keep: revalidate }); return f } }))
+const kept: { key: string[]; keep: number; tags: string[] }[] = []
+vi.mock('next/cache', () => ({ unstable_cache: (f: () => unknown, key: string[], { revalidate, tags }: { revalidate: number; tags: string[] }) => { kept.push({ key, keep: revalidate, tags }); return f } }))
 vi.mock('next/server', () => ({ after: () => undefined }))
 const rpc = vi.fn()
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc }) }))
@@ -50,11 +50,26 @@ describe('readAdsFeed', () => {
     // November, December but its last three days, and those.
     expect(insights.filter(u => u.includes('act_701')).map(u => decodeURIComponent(/time_range=([^&]+)/.exec(u)![1])))
       .toEqual(['{"since":"2026-11-01","until":"2026-11-30"}', '{"since":"2026-12-01","until":"2026-12-17"}', '{"since":"2026-12-18","until":"2026-12-20"}'])
-    // What is over is kept a day, this month an hour, the last days ten minutes.
-    expect(kept.filter(k => k.key[1] === '701').map(k => k.keep)).toEqual([3600, 86400, 3600, 600])
+    // What is over is kept a day, this month an hour, the last days ten minutes; what runs and the last days can be let go.
+    expect(kept.filter(k => k.key[1] === '701').map(k => [k.keep, k.tags[0]])).toEqual([[3600, 'mkt-ads-now'], [86400, 'mkt-ads-past'], [3600, 'mkt-ads-past'], [600, 'mkt-ads-now']])
+    // When an ad set and a campaign end is asked for: Meta has no word for one that is over.
+    expect(asked.filter(u => u.includes('/ads?')).every(u => /adset\{[^}]*end_time/.test(u) && /campaign\{[^}]*stop_time/.test(u))).toBe(true)
     expect([feed.refused, feed.sst, feed.ads.filter(a => a.account === '701').flatMap(a => a.days.map(d => d[1]))]).toEqual([[], 0.08, [10, 10, 10]])
     // Read-only: nothing is ever sent to Meta.
     expect(vi.mocked(fetch).mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
+  })
+  it('says when Meta was asked: the earliest of what can still change', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-20T07:00:00Z'))
+    const usual = graph
+    graph = url => {
+      if (url.includes('act_702') && url.includes('/ads?')) vi.setSystemTime(new Date('2026-12-20T07:01:00Z'))
+      return usual(url)
+    }
+    expect((await read('2026-11-01', '2026-12-20')).readAt).toBeGreaterThanOrEqual(Date.parse('2026-12-20T07:00:00Z'))
+    graph = () => answer({ error: { code: 10, message: 'no' } })
+    vi.resetModules()
+    expect(await read('2026-12-01', '2026-12-20')).toMatchObject({ readAt: null, unlisted: [{ outlet: 'KJ', account: 'Carres one' }, { outlet: 'KJ', account: '702' }] })
   })
   it('stops at the month that is asked', async () => {
     await read('2026-10-01', '2026-12-20', '2026-10-31')

@@ -21,15 +21,17 @@ const POSTS = [
   post('week', { day: '2026-12-09', kind: 'deck', on: { instagram: on(200, 3) } }),
   post('before', { day: '2026-11-04', on: { facebook: on(500, 1) } }),
 ]
+const READ = Date.parse('2026-12-10T11:10:00Z')
 const SOCIAL: Social = {
-  refused: [], posts: POSTS,
+  from: '2026-10-01', refused: [], tasksMissing: false, readAt: READ, posts: POSTS,
   crowds: [{ net: 'facebook', brand: CAR, n: 1200 }, { net: 'instagram', brand: CAR, n: 300 }, { net: 'facebook', brand: HOME, n: 90 }, { net: 'instagram', brand: HOME, n: null }],
 }
 const NO = 'Carres: views need read_insights'
 
+const again = vi.fn(async (_: { past: boolean }) => undefined)
 const draw = async (social: Social = SOCIAL, over: Partial<SocialProps> = {}, at = '') => {
   window.history.replaceState(null, '', `/marketing/performance/social${at}`)
-  const props: SocialProps = { days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', from: '2026-10-01', read: '7:10 pm', post: '', social: Promise.resolve(social), ...over }
+  const props: SocialProps = { days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', span: { from: '2026-10-01', to: TODAY }, gone: null, read: Promise.resolve({ at: READ, missing: social.refused.length > 0 }), onAgain: again, post: '', social: Promise.resolve(social), ...over }
   await act(async () => { render(<DropHost><SocialMedia {...props} /></DropHost>) })
 }
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
@@ -41,6 +43,7 @@ const find = async (words: string) => { await act(async () => { fireEvent.change
 const shown = () => [...document.querySelectorAll('button[aria-haspopup="dialog"]')].map(b => b.querySelector('span[title], span > b')?.textContent).filter(t => t?.startsWith('Post '))
 
 beforeEach(() => {
+  again.mockClear()
   Object.values(router).forEach(f => f.mockReset())
   document.cookie = 'vp-mkt-days=; max-age=0; path=/'
 })
@@ -108,11 +111,38 @@ describe('what Meta does not give', () => {
     expect(within(line).getAllByRole('cell').slice(1, 7).map(c => c.textContent)).toEqual(['–', '2', '–', '–', '–', '1,290'])
   })
   it('nothing at all: why', async () => {
-    await draw({ posts: [], crowds: [], refused: [NO] })
+    await draw({ ...SOCIAL, posts: [], crowds: [], refused: [NO] })
     expect(screen.getByText('Meta gave no posts').title).toBe(NO)
     cleanup()
-    await draw({ posts: [], crowds: [], refused: [] })
+    await draw({ ...SOCIAL, posts: [], crowds: [] })
     expect(screen.getByText('No posts')).toBeInTheDocument()
+  })
+  it('Marketing’s own tasks that could not be read are said apart: the posts are Meta’s and stand', async () => {
+    await draw({ ...SOCIAL, tasksMissing: true })
+    await press(screen.getByRole('button', { name: 'Marketing’s tasks could not be read' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Which task made a post is not said until they can be read again')
+    expect(shown()).toHaveLength(3)
+    expect(screen.queryByRole('button', { name: 'Not everything came from Meta' })).toBeNull()
+  })
+  it('days an address of before asked for that are no longer read', async () => {
+    await draw(SOCIAL, { gone: '1 – 31 May' })
+    expect(screen.getByRole('button', { name: '1 – 31 May is no longer read' })).toBeInTheDocument()
+  })
+})
+
+describe('when it was read', () => {
+  it('is when Meta was asked, in the bar and beside each platform; pressed, Meta is asked again', async () => {
+    await draw()
+    const line = screen.getAllByRole('row').find(r => r.textContent?.startsWith('Facebook')) as HTMLElement
+    expect(within(line).getAllByRole('cell').at(-1)).toHaveTextContent('7:10 pm')
+    await press(screen.getByRole('button', { name: 'Read at 7:10 pm. Read the numbers again' }))
+    expect(again).toHaveBeenCalledExactlyOnceWith({ past: false })
+    cleanup()
+    // Something was refused: what is over is asked for too.
+    await draw({ ...SOCIAL, refused: [NO], readAt: Date.parse('2026-12-08T11:10:00Z') })
+    expect(within(screen.getAllByRole('row').find(r => r.textContent?.startsWith('Facebook')) as HTMLElement).getAllByRole('cell').at(-1)).toHaveTextContent('8 Dec')
+    await press(screen.getByRole('button', { name: /Read the numbers again/ }))
+    expect(again).toHaveBeenLastCalledWith({ past: true })
   })
 })
 

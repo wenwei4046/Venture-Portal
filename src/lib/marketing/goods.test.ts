@@ -98,6 +98,13 @@ describe('who buys', () => {
     expect(b.states.map(s => s.slice(0, 2))).toEqual([['Johor', 2], ['Perak', 1]])
     expect(b.groups.map(x => [x.name, x.orders, x.top.map(([p, n]) => [g.products[p].name, n])])).toEqual([['Johor', 2, [['Kittu', 2]]]])
   })
+  it('says what a state buys from two orders on: one order is one customer', () => {
+    const g = goods2990(small([sofa('1', 'Johor'), sofa('2', 'Johor'), sofa('3', 'Perak')]), [], [])
+    const b = buyersOf(g, g.orders)
+    // Where they live is said of each; what they took home is not, of the one in Perak.
+    expect(b.states.map(s => s[0])).toEqual(['Johor', 'Perak'])
+    expect(b.groups.map(x => x.name)).toEqual(['Johor'])
+  })
   it('one product’s buyers show from two orders on', () => {
     const g = goods2990(small([sofa('1', 'Johor'), order('2', '2026-12-02', 'Hall', [line({ k: 'MATTRESS', m: 'Nimbo', a: 1 })], 'Perak'), sofa('3', 'Johor')]), [], [])
     expect(oneProduct(g, g.orders, 0)).toMatchObject({ orders: 2, states: [['Johor', 2, 0]] })

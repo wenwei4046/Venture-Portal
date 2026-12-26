@@ -13,18 +13,19 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.
 vi.mock('next/navigation', async () => (await import('@/test/mkt-address')).navigation(router))
 
 const TODAY = '2026-12-10'
-const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], sheetOnly: true, days })
+const outlet = (id: string, name: string, code: string, brand: string, days: Outlet['days']): Outlet => ({ id, name, brand: { code, name: brand }, also: [], days, unsaid: [] })
 const OUTLETS = [
-  // [day, spend, of it for inquiries, inquiries, –, –, visits, orders, sales, orders of no amount]
-  outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 0, 0, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 0, 0, 6, 3, 9000, 0]]),
-  outlet('pj', 'Petaling Jaya', '2990', '2990 Home', [['2026-12-05', 700, 700, 20, 0, 0, 5, 2, 0, 2]]),
+  // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
+  outlet('kj', 'Kelana Jaya', 'CAR', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]),
+  outlet('pj', 'Petaling Jaya', '2990', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 5, 2, 0, 2]]),
   outlet('ct', 'The Conts', 'CONTS', 'The Conts', []),
 ]
+const again = vi.fn(async (_: { posts: boolean; past: boolean }) => undefined)
 const draw = async (at = '', over: Partial<AdsProps> = {}, feed: AdsFeed = SAMPLE_ADS) => {
   window.history.replaceState(null, '', `/marketing/performance/ads${at}`)
   const props: AdsProps = {
-    days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', from: '2026-10-01', read: '7:10 pm', ad: '', cols: '',
-    outlets: Promise.resolve({ ok: true, outlets: OUTLETS, sellers: [] }), ads: Promise.resolve(feed), ...over,
+    days: { from: '2026-12-01', to: TODAY }, today: TODAY, first: '2026-07-01', span: { from: '2026-10-01', to: TODAY }, gone: null, ad: '', cols: '', onAgain: again,
+    read: Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false }), outlets: Promise.resolve({ ok: true, outlets: OUTLETS, sellers: [], noOrders: null, readAt: null }), ads: Promise.resolve(feed), ...over,
   }
   await act(async () => { render(<DropHost><Ads {...props} /></DropHost>) })
 }
@@ -35,6 +36,7 @@ const table = () => [...document.querySelectorAll<HTMLElement>('tbody tr')].map(
 const chip = () => screen.getByTitle('Outlet')
 
 beforeEach(() => {
+  again.mockClear()
   Object.values(router).forEach(f => f.mockReset())
   for (const kept of ['vp-mkt-ads-cols', 'vp-mkt-days']) document.cookie = `${kept}=; max-age=0; path=/`
 })
@@ -47,8 +49,8 @@ describe('from ad to sale', () => {
     expect(chip()).toHaveTextContent('All outletsRM 27.71')
     await press(chip())
     const list = screen.getByRole('dialog', { name: 'Outlet' })
-    // What its ads may spend a day comes from Meta; one that spent nothing says so.
-    expect(within(list).getAllByRole('button').map(b => b.textContent)).toEqual(['AllRM 27.71RM 125 a dayper inquiry', 'Kelana JayaRM 18.00RM 110 a day', 'Petaling JayaRM 35.00RM 15 a day', 'The Conts–RM 0 a day'])
+    // What its ads may spend a day comes from Meta, the tax in as in all of an outlet's money; one that spent nothing says so.
+    expect(within(list).getAllByRole('button').map(b => b.textContent)).toEqual(['AllRM 27.71RM 135 a dayper inquiry', 'Kelana JayaRM 18.00RM 119 a day', 'Petaling JayaRM 35.00RM 16 a day', 'The Conts–RM 0 a day'])
     await press(within(list).getByRole('button', { name: /Kelana Jaya/ }))
     expect(window.location.search).toBe('?outlet=kj')
     expect(chip()).toHaveTextContent('Kelana JayaRM 18.00')
@@ -88,6 +90,25 @@ describe('from ad to sale', () => {
     cleanup()
     await draw('', { outlets: Promise.resolve({ ok: false, reason: 'The report’s branches are not open to your account.' }) })
     expect(screen.getByText('The report’s branches are not open to your account.')).toBeInTheDocument()
+  })
+  it('an outlet’s ads may spend nobody knows what, when one of their budgets is not by the day', async () => {
+    await draw('', {}, { ...SAMPLE_ADS, sets: { ...SAMPLE_ADS.sets, s1: { ...SAMPLE_ADS.sets.s1, budget: null } } })
+    await press(chip())
+    const [all, kj, pj] = within(screen.getByRole('dialog', { name: 'Outlet' })).getAllByRole('button')
+    expect([all, kj, pj].map(b => b.textContent)).toEqual(['AllRM 27.71–per inquiry', 'Kelana JayaRM 18.00–', 'Petaling JayaRM 35.00RM 16 a day'])
+    expect(within(kj).getByTitle('Sofa: its budget is for the whole run, not by the day')).toBeInTheDocument()
+  })
+  it('says what was not read: an outlet’s inquiries, 2990’s orders, the days an address asked for', async () => {
+    const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unsaid: [{ from: '2026-12-05', to: '2026-12-05' }] } : o))
+    await draw('', { gone: '1 – 31 May', outlets: Promise.resolve({ ok: true, outlets, sellers: [], noOrders: '2990’s orders could not be read. Try again in a moment.', readAt: null }) })
+    for (const name of ['1 – 31 May is no longer read', 'Inquiries of 5 Dec are missing', '2990’s orders are missing']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    // Kelana Jaya's RM 270 over its 15, not all of the money over them.
+    expect(chip()).toHaveTextContent('RM 18.00')
+  })
+  it('has Meta asked again, for the ads and the outlets’ spend', async () => {
+    await draw()
+    await press(screen.getByRole('button', { name: 'Read at 7:10 pm. Read the numbers again' }))
+    expect(again).toHaveBeenCalledExactlyOnceWith({ posts: false, past: false })
   })
   it('says which orders are without their amount, when it is pressed', async () => {
     await draw()
@@ -138,6 +159,11 @@ describe('the ads', () => {
     await draw('?ad=2', { ad: '2' })
     expect(screen.getByRole('dialog', { name: '[Promotion] Two for one' })).toHaveTextContent('Off')
     expect(window.location.search).toBe('?view=cards')
+  })
+  it('says one whose days are over is completed', async () => {
+    const feed = { ...SAMPLE_ADS, sets: { ...SAMPLE_ADS.sets, s1: { ...SAMPLE_ADS.sets.s1, on: false, over: true } }, ads: SAMPLE_ADS.ads.map(a => (a.set === 's1' ? { ...a, on: false } : a)) }
+    await draw('?ad=1', { ad: '1' }, feed)
+    expect(screen.getByRole('dialog', { name: '[产品USP] Corner sofa' })).toHaveTextContent('DeliveryCompleted')
   })
   it('comes up from below on a phone, with a way to shut it', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }))

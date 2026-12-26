@@ -124,7 +124,7 @@ describe('what a page has to have read', () => {
     // Today alone is drawn over seven days; what one ad cost is, over the weeks from 2 Nov.
     expect(span(d(T, T))).toEqual(d('2026-11-01', T))
     // A month that is over asks for none of those after it — but for the one its last week runs into.
-    expect(span(d('2026-09-01', '2026-09-30'))).toEqual(d('2026-08-01', '2026-10-31'))
+    expect(span(d('2026-07-01', '2026-07-31'))).toEqual(d('2026-06-01', '2026-08-31'))
     expect(span(d('2026-11-01', '2026-11-30'))).toEqual(d('2026-10-01', '2026-11-30'))
     for (const days of [DEC, d('2026-10-12', '2026-10-18'), d('2026-07-20', '2026-08-02'), d('2026-01-05', '2026-01-06')]) {
       const [a, b] = [span(days), need(days)]

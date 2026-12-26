@@ -30,9 +30,10 @@ const CARRES: Goods = {
     order('2026-12-03', [{ p: 2, u: 1, rm: 0 }, { p: 0, u: 1, rm: 0 }], { rm: 4000, src: 'Xiaohongshu', by: 'Cara' }),
   ],
 }
-const draw = async (at = '', goods: Awaited<ProductsProps['goods']> = { ok: true, own: OWN, carres: CARRES }) => {
+const BOTH = { ok: true as const, own: OWN as Goods | null, noOrders: null as string | null, carres: CARRES as Goods | null }
+const draw = async (at = '', goods: Awaited<ProductsProps['goods']> = BOTH) => {
   window.history.replaceState(null, '', `/marketing/performance/products${at}`)
-  await act(async () => { render(<DropHost><Products goods={Promise.resolve(goods)} today={TODAY} read="7:10 pm" /></DropHost>) })
+  await act(async () => { render(<DropHost><Products goods={Promise.resolve(goods)} today={TODAY} read={Promise.resolve({ at: Date.parse('2026-12-10T11:10:00Z'), missing: false })} /></DropHost>) })
 }
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const tiles = () => within(screen.getByRole('group', { name: 'What to look at' })).getAllByRole('button')
@@ -59,9 +60,40 @@ describe('which brand', () => {
     await back()
     expect(screen.getByRole('region', { name: 'Brand' })).toBeInTheDocument()
   })
-  it('that is not open to the reader, or was not read, says so', async () => {
-    await draw('?brand=2990', { ok: true, own: null, carres: CARRES })
+  it('keeps the days on the way in and out, and counts its orders in them', async () => {
+    const foot = () => box('Brand').getAllByRole('button').map(b => b.textContent)
+    await draw()
+    expect(foot()).toEqual([expect.stringContaining('4 orderssince 5 Oct'), expect.stringContaining('3 orderssince 1 Nov')])
+    cleanup()
+    // From Overview, with its days.
+    await draw('?days=2026-12-01~2026-12-10')
+    expect(foot()).toEqual([expect.stringContaining('2 orders1 – 10 Dec'), expect.stringContaining('2 orders1 – 10 Dec')])
+    await press(box('Brand').getAllByRole('button')[0])
+    expect(window.location.search).toBe('?brand=2990&days=2026-12-01~2026-12-10')
+    expect(screen.getByTitle('Dates')).toHaveTextContent('1 – 10 Dec')
+    expect(rows()[0][1]).toBe('NimboMattress')
+    await press(screen.getByRole('link', { name: /brands/ }))
+    expect(window.location.search).toBe('?days=2026-12-01~2026-12-10')
+    cleanup()
+    // Those chosen on the page before, where the address says none.
+    document.cookie = `vp-mkt-days=${encodeURIComponent('2026-12-10|2026-11-01~2026-11-30')}; path=/`
+    await draw()
+    expect(foot()).toEqual([expect.stringContaining('1 order1 – 30 Nov'), expect.stringContaining('1 order1 – 30 Nov')])
+  })
+  it('says so when the days asked for are over before its first order', async () => {
+    await draw('?brand=2990&days=2026-05-01~2026-05-31')
+    await press(screen.getByRole('button', { name: '1 – 31 May is no longer read' }))
+    expect(screen.getByRole('status')).toHaveTextContent('This page goes back to 5 Oct')
+  })
+  it('that is not open to the reader says so, and one that was not read says that', async () => {
+    await draw('?brand=2990', { ...BOTH, own: null, noOrders: '2990’s orders are not open to your account.' })
     expect(screen.getByText('2990’s orders are not open to your account.')).toBeInTheDocument()
+    cleanup()
+    await draw('?brand=2990', { ...BOTH, own: null, noOrders: '2990’s orders could not be read. Try again in a moment.' })
+    expect(screen.getByText('2990’s orders could not be read. Try again in a moment.')).toBeInTheDocument()
+    cleanup()
+    await draw('', { ...BOTH, own: null, noOrders: '2990’s orders could not be read. Try again in a moment.' })
+    expect(box('Brand').getByTitle('2990’s orders could not be read. Try again in a moment.')).toHaveTextContent('–')
     cleanup()
     await draw('?brand=carres', { ok: false, reason: 'The orders could not be read.' })
     expect(screen.getByText('The orders could not be read.')).toBeInTheDocument()
@@ -140,6 +172,8 @@ describe('2990', () => {
     await open('Top buyers')
     expect(lines('Where they live')).toEqual(['Johor2', 'Selangor1', 'Perak1'])
     expect(box('Race and age').getByText('The ERP does not send a buyer’s race or age')).toHaveTextContent('–')
+    // From two orders on: what the only order from Selangor took home is what one customer did.
+    expect(box('What each state buys').getAllByText(/^[A-Z][a-z]+$/).map(x => x.textContent)).toEqual(['Johor', 'Kittu', 'Pillar'])
     await press(box('What each state buys').getAllByTitle('See Kittu')[0])
     expect(tiles()[0]).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('complementary', { name: 'Kittu' })).toBeInTheDocument()
@@ -156,13 +190,13 @@ describe('2990', () => {
     expect(lines('Delivery and other fees')).toEqual(['Delivery1RM 250'])
   })
   it('says how many orders are not in yet, and why', async () => {
-    await draw('?brand=2990', { ok: true, own: { ...OWN, missing: 12 }, carres: CARRES })
+    await draw('?brand=2990', { ...BOTH, own: { ...OWN, missing: 12 } })
     await press(screen.getByRole('button', { name: '12 orders not in yet' }))
     expect(screen.getByRole('status')).toHaveTextContent('they count once they are sent again')
   })
   it('a long ranking shows its first twelve, then all', async () => {
     const names = Array.from({ length: 15 }, (_, i) => `Model ${i}`)
-    await draw('?brand=2990', { ok: true, own: { ...OWN, products: names.map(name => ({ kind: 'Sofa', name })), orders: names.map((_, p) => order('2026-12-02', [{ p, u: 20 - p, rm: 100 }])) }, carres: null })
+    await draw('?brand=2990', { ...BOTH, own: { ...OWN, products: names.map(name => ({ kind: 'Sofa', name })), orders: names.map((_, p) => order('2026-12-02', [{ p, u: 20 - p, rm: 100 }])) }, carres: null })
     expect(rows()).toHaveLength(12)
     await press(screen.getByRole('button', { name: 'Show all 15' }))
     expect(rows()).toHaveLength(15)

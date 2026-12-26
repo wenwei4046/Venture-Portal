@@ -30,14 +30,15 @@ vi.mock('@/lib/marketing/ads-server', () => ({
   },
 }))
 
+const outlets = vi.hoisted(() => ({ noOrders: null as string | null, unsaid: [] as { from: string; to: string }[] }))
 vi.mock('@/lib/marketing/outlets-server', () => ({
-  readOutlets: async (from: string) => {
-    if (from !== '2026-11-01') throw new Error('the month before too, for what it is held against')
-    // [day, spend, of it for inquiries, inquiries, –, –, visits, orders, sales, orders of no amount]
-    const outlet = (id: string, name: string, brand: string, days: unknown[][]) => ({ id, name, brand: { code: id, name: brand }, also: [], sheetOnly: true, days })
+  readOutlets: async (from: string, to: string, oneByOne: boolean) => {
+    if (from !== '2026-11-01' || to !== '2026-12-25' || !oneByOne) throw new Error('the month before too, for what it is held against; one heavy read after the other')
+    // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
+    const outlet = (id: string, name: string, brand: string, days: unknown[][], unsaid: unknown[] = []) => ({ id, name, brand: { code: id, name: brand }, also: [], days, unsaid })
     return {
-      ok: true, goods: { own: null, carres: null },
-      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 0, 0, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 0, 0, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 0, 0, 0, 2, 0, 2]])],
+      ok: true, goods: { own: null, carres: null }, noOrders: outlets.noOrders, readAt: null,
+      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 0, 2, 0, 2]], outlets.unsaid)],
       sellers: [{ outlet: 'kj', name: 'Ana Lim', days: [['2026-12-02', 4, 2, 7000]] }],
     }
   },
@@ -391,6 +392,18 @@ describe('what is kept', () => {
     expect((got.rows as object[])[1]).not.toHaveProperty('sales')
     expect(await ask('marketing_performance', { show: 'outlets', search: 'carres' })).toMatchObject({ all_outlets: { ad_spend: 300 }, rows: [{ outlet: 'Kelana Jaya' }] })
     await expect(ask('marketing_performance', { show: 'outlets', month: '2025-06' })).rejects.toThrow('The outlets are read from 2025-12-01 on.')
+    expect(got).not.toHaveProperty('inquiries_nobody_counted')
+  })
+  it('says which days nobody counted the inquiries of and that 2990’s orders were not read, and works no rate out of them', async () => {
+    Object.assign(outlets, { noOrders: '2990’s orders could not be read. Try again in a moment.', unsaid: [{ from: '2026-12-01', to: '2026-12-06' }] })
+    try {
+      const got = await ask('marketing_performance', { show: 'outlets' })
+      expect(got).toMatchObject({
+        inquiries_nobody_counted: ['Petaling Jaya: 1 – 6 Dec'], orders_not_read: '2990’s orders could not be read. Try again in a moment. Its sales here are the visit log\'s.',
+        all_outlets: { ad_spend: 1000, inquiries: 15, cost_per_inquiry: 18 },
+      })
+      expect((got.rows as object[])[1]).not.toHaveProperty('inquiries')
+    } finally { Object.assign(outlets, { noOrders: null, unsaid: [] }) }
   })
 
   it('answers the person’s own space', async () => {

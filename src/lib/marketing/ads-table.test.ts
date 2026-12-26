@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_ADS as FEED } from '@/test/mkt-sample-performance'
 import {
-  budgetADay, cardRows, colsFrom, deltaOf, NO_PICKS, NO_SIFT, piecesOf, sortRows, splitOf, tableRows, totalOf, USUAL_COLS, USUAL_SIFT, weeksTo, type Level, type Sift, type TableAsk,
+  adState, budgetADay, cardRows, colsFrom, deltaOf, NO_PICKS, NO_SIFT, piecesOf, sortRows, splitOf, tableRows, totalOf, USUAL_COLS, USUAL_SIFT, weeksTo, type Level, type Sift, type TableAsk,
 } from './ads-table'
 
 // Performance › Ads as a table and as cards (2026-12-27): sums, never averages; an excluded campaign in no total; a budget two
@@ -28,6 +28,14 @@ describe('the three levels', () => {
   it('says why one is off: itself, its ad set or its campaign', () => {
     expect(Object.fromEntries(ask('ad').map(r => [r.id, r.state]))).toMatchObject({ 1: 'Active', 2: 'Ad set off', 7: 'Campaign off' })
     expect(ask('set').find(r => r.id === 's2')?.state).toBe('Off')
+  })
+  it('says one whose days are over is completed, and counts it as off', () => {
+    const over = (feed: typeof FEED, level: Level, id: string) => { const r = tableRows(feed, { level, outlet: '', days: DAYS, before: null, picks: NO_PICKS, sift: NO_SIFT, q: '' }).find(x => x.id === id); return [r?.on, r?.state] }
+    const ended = { ...FEED, sets: { ...FEED.sets, s1: { ...FEED.sets.s1, on: false, over: true } }, ads: FEED.ads.map(a => (a.set === 's1' ? { ...a, on: false } : a)) }
+    expect([over(ended, 'ad', '1'), over(ended, 'set', 's1'), over(ended, 'camp', 'c1')]).toEqual([[false, 'Completed'], [false, 'Completed'], [true, 'Active']])
+    const campaign = { ...FEED, camps: { ...FEED.camps, c1: { ...FEED.camps.c1, on: false, over: true } } }
+    expect([over(campaign, 'camp', 'c1'), over(campaign, 'set', 's2'), adState(campaign, FEED.ads[0])]).toEqual([[false, 'Completed'], [false, 'Completed'], 'Completed'])
+    expect(cardRows(ended, { outlet: '', days: DAYS, today: '2026-12-10' }).map(r => r.ad.id)).toEqual(['3', '4'])
   })
   it('counts no inquiry for a branding ad', () => {
     expect(ask('ad').find(r => r.id === '6')).toMatchObject({ brings: '', now: { rm: 40, got: null, each: null } })
@@ -80,9 +88,20 @@ describe('order and totals', () => {
   })
   it('adds a budget two ad sets share once, and none of what is off', () => {
     expect(totalOf(FEED, ask('set', { outlet: 'kj' }), DAYS, null).budget).toBe(110)
-    expect([budgetADay(FEED, 'kj'), budgetADay(FEED, 'pj'), budgetADay(FEED, '')]).toEqual([110, 15, 125])
-    expect(budgetADay({ ...FEED, ads: [] }, '')).toBe(0)
-    expect(budgetADay({ ...FEED, ads: [], refused: ['Meta did not answer.'] }, '')).toBeNull()
+  })
+  it('says what an outlet’s ads may spend a day with the tax in, as its spend is — or that it is not known, and why', () => {
+    const [kj, pj, all] = ['kj', 'pj', ''].map(o => budgetADay(FEED, o).rm)
+    expect([kj, pj, all].map(v => Math.round((v ?? 0) * 100) / 100)).toEqual([118.8, 16.2, 135])
+    expect(budgetADay({ ...FEED, ads: [] }, '')).toEqual({ rm: 0, why: '' })
+    expect(budgetADay({ ...FEED, ads: [], refused: ['Meta did not answer.'] }, '')).toEqual({ rm: null, why: 'Meta did not answer.' })
+    // A running ad set whose budget is for the whole of its run: the sum of the others would read too small.
+    const whole = { ...FEED, sets: { ...FEED.sets, s6: { ...FEED.sets.s6, budget: null } } }
+    expect([budgetADay(whole, 'pj'), budgetADay(whole, '').rm]).toEqual([{ rm: null, why: '[BA] Likes: its budget is for the whole run, not by the day' }, null])
+    expect(budgetADay(whole, 'kj').rm).toBeCloseTo(118.8)
+    // Once that ad set stands still nothing of it is to be known.
+    expect(budgetADay({ ...whole, sets: { ...whole.sets, s6: { ...whole.sets.s6, on: false, over: true } } }, 'pj').rm).toBe(0)
+    // One of an outlet's ad accounts was not listed: what runs in the other is not all of it.
+    expect(budgetADay({ ...FEED, unlisted: [{ outlet: 'kj', account: 'Carres KJ' }] }, 'kj')).toEqual({ rm: null, why: 'Meta did not say what runs in Carres KJ' })
   })
   it('holds a figure against the days before', () => {
     expect([deltaOf('got', 12, 10), deltaOf('each', 12, 10), deltaOf('rm', 12, 10), deltaOf('got', 5, 0), deltaOf('got', 5, null)]).toEqual([
