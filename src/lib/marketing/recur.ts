@@ -1,13 +1,16 @@
-// A recurring task's rule (New Project's Repeat, `New Project.dc.html`; mig 20261023234000 keeps it on the series as
-// recur.rule): every day; every 1, 2 or 4 weeks on the weekdays picked; every month on the 1st, the 15th or the last
-// day — from a start, until a day, for so many runs, or with no end. The days it opens a run on are reckoned here for
-// the form's preview exactly as the database's mkt_recur_days reckons them for the runs it makes. Pure.
+// A recurring task's rule (mig 20261023234000 keeps it on the series as recur.rule): every day; every 1, 2 or 4 weeks on the
+// weekdays picked; every month on a day of it — from a start, until a day, for so many runs, or with no end. Since New Task
+// is one window (2026-12-27, mig 20261227030000) one repeats on the day it is first due: the rule then keeps `first` and
+// `lead`, the working days its stages take, and each run opens that much before it is due. The days it opens a run on are
+// reckoned here exactly as the database's mkt_recur_days reckons them for the runs it makes. Pure.
 
-import { addDays, daysBetween, longDay, MONTH_SHORT, mondayOf, weekdayOf } from './board'
+import { addDays, daysBetween, longDay, MONTH_SHORT, mondayOf, WEEKDAYS, weekdayOf } from './board'
+import { backWorkDays } from './flow'
 
 export type RecurFreq = 'daily' | 'weekly' | 'monthly'
 export type RecurEnd = 'date' | 'count' | 'never'
-export type MonthDay = '1' | '15' | 'last'
+/** A day of the month — in a shorter one its last — or always the last. */
+export type MonthDay = `${number}` | 'last'
 
 export interface RecurRule {
   freq: RecurFreq
@@ -20,7 +23,33 @@ export interface RecurRule {
   endMode: RecurEnd
   end: string
   count: number
+  /** The day it is first due, the one it repeats on; and how long its stages take. */
+  first?: string
+  lead?: number
 }
+
+/** How often New Task repeats a task (note 08). */
+export type Every = 'day' | 'week' | 'two' | 'month'
+export const EVERY: readonly { v: Every; name: string }[] = [
+  { v: 'day', name: 'Every working day' }, { v: 'week', name: 'Every week' }, { v: 'two', name: 'Every 2 weeks' }, { v: 'month', name: 'Every month' },
+]
+/** What the day it is first due makes of each: "Fri" · "Day 25". */
+export const everyNote = (v: Every, first: string) => (v === 'week' || v === 'two' ? WEEKDAYS[weekdayOf(first)] : v === 'month' ? `Day ${+first.slice(8, 10)}` : undefined)
+/** The rule of a task that repeats on the day it is first due, with no end. */
+export function everyRule(v: Every, first: string, today: string): RecurRule {
+  const weekday = weekdayOf(first) + 1
+  return {
+    freq: v === 'month' ? 'monthly' : 'weekly', days: v === 'day' ? [1, 2, 3, 4, 5] : [weekday], every: v === 'two' ? 2 : 1, mday: v === 'month' ? `${+first.slice(8, 10)}` : '1',
+    start: today, endMode: 'never', end: '', count: 0, first,
+  }
+}
+/** …read back from a rule kept before; null for one New Task does not make. */
+export function everyOf(r: RecurRule): Every | null {
+  if (r.freq === 'monthly') return 'month'
+  if (r.freq === 'daily' || WORKDAYS(r)) return 'day'
+  return r.days.length === 1 && r.every !== 4 ? (r.every === 2 ? 'two' : 'week') : null
+}
+const WORKDAYS = (r: Pick<RecurRule, 'freq' | 'days' | 'every'>) => r.freq === 'weekly' && r.every === 1 && [...r.days].sort().join() === '1,2,3,4,5'
 
 export const FREQS: readonly { key: RecurFreq; label: string }[] = [
   { key: 'daily', label: 'Day' },
@@ -63,6 +92,11 @@ export function defaultRule(today: string): RecurRule {
 export function recurDays(rule: RecurRule, until: string, cap = 999): string[] {
   const out: string[] = []
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rule.start)) return out
+  if (rule.first) {
+    const lead = rule.lead ?? 0
+    return recurDays({ ...rule, start: rule.first, first: undefined }, addDays(until, 7 + 2 * lead), cap)
+      .map(d => backWorkDays(d, lead)).map(d => (d < rule.start ? rule.start : d)).filter(d => d <= until)
+  }
   const end = rule.endMode === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(rule.end) ? rule.end : null
   const most = Math.max(0, Math.min(cap, rule.endMode === 'count' ? Math.trunc(rule.count) || 0 : 999))
   const week0 = mondayOf(rule.start)
@@ -70,16 +104,18 @@ export function recurDays(rule: RecurRule, until: string, cap = 999): string[] {
     let hit = false
     if (rule.freq === 'daily') hit = true
     else if (rule.freq === 'weekly') hit = rule.days.includes(weekdayOf(d) + 1) && Math.floor(daysBetween(week0, d) / 7) % Math.max(1, rule.every) === 0
-    else if (rule.freq === 'monthly') hit = rule.mday === 'last' ? d === lastOfMonth(d) : +d.slice(8, 10) === +rule.mday
+    else if (rule.freq === 'monthly') hit = rule.mday === 'last' ? d === lastOfMonth(d) : +d.slice(8, 10) === Math.min(+rule.mday, +lastOfMonth(d).slice(8, 10))
     if (hit) out.push(d)
   }
   return out
 }
 
-/** "Every week on Monday, Wednesday" · "Every 2 weeks on Friday" · "Every day" · "Every month on the 15th". */
+const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`
+/** "Every week on Monday, Wednesday" · "Every 2 weeks on Friday" · "Every day" · "Every working day" · "Every month on the 15th". */
 export function ruleText(rule: RecurRule): string {
   if (rule.freq === 'daily') return 'Every day'
-  if (rule.freq === 'monthly') return `Every month on the ${rule.mday === 'last' ? 'last day' : rule.mday === '1' ? '1st' : `${rule.mday}th`}`
+  if (WORKDAYS(rule)) return 'Every working day'
+  if (rule.freq === 'monthly') return `Every month on the ${rule.mday === 'last' ? 'last day' : nth(+rule.mday)}`
   const names = [...rule.days].sort((a, b) => a - b).map(d => DAY_NAMES[d - 1]).filter(Boolean).join(', ')
   return `Every ${rule.every > 1 ? `${rule.every} weeks` : 'week'} on ${names || '—'}`
 }
@@ -111,6 +147,7 @@ export function rulePayload(rule: RecurRule): Record<string, unknown> {
   if (rule.freq === 'monthly') base.mday = rule.mday
   if (rule.endMode === 'date') base.end = rule.end
   if (rule.endMode === 'count') base.count = Math.trunc(rule.count)
+  if (rule.first) base.first = rule.first
   return base
 }
 
@@ -124,10 +161,11 @@ export function ruleFromRow(v: unknown): RecurRule | null {
     freq: v.freq as RecurFreq,
     days: Array.isArray(v.days) ? v.days.map(Number).filter(n => n >= 1 && n <= 7) : [],
     every: every === 2 || every === 4 ? every : 1,
-    mday: v.mday === '15' || v.mday === 'last' ? v.mday : '1',
+    mday: v.mday === 'last' ? 'last' : /^([1-9]|[12]\d|3[01])$/.test(String(v.mday)) ? `${Number(v.mday)}` : '1',
     start: v.start.slice(0, 10),
     endMode: v.endMode === 'date' || v.endMode === 'count' ? v.endMode : 'never',
     end: typeof v.end === 'string' ? v.end.slice(0, 10) : '',
     count: Number.isFinite(Number(v.count)) ? Math.trunc(Number(v.count)) : 0,
+    ...(typeof v.first === 'string' && v.first ? { first: v.first.slice(0, 10), lead: Number.isInteger(v.lead) ? (v.lead as number) : 0 } : {}),
   }
 }

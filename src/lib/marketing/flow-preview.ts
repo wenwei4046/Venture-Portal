@@ -1,0 +1,69 @@
+// What each person of a workflow will see (Marketing View v2, 2026-12-27 — note 08): the task page of a task started from it, at
+// one of its stages, through the eyes of whoever does it or of whoever says yes to it. The page is the task page's own
+// (task-doc.ts); what is typed, sent, approved or sent back here lives only while it is looked at. Pure.
+
+import { shortDay } from './board'
+import { flowDates } from './flow'
+import { formOf, titled, whoOf, yesText, type FlowDoc } from './flow-doc'
+import { standOf } from './stand'
+import { NOBODY, type DocLine, type DocStage, type TaskDoc } from './task-doc'
+import { EMPTY_WORK, type StageWork } from './tasks'
+
+export interface Look {
+  /** The stage looked at; one past the last: the task is done. */
+  at: number
+  /** Whose eyes: -1 for whoever does it, else the approval by its place. */
+  eye: number
+  /** What was filled in, by stage key. */
+  said: Readonly<Record<string, StageWork>>
+  /** Sent back to the stage looked at, by whom and why. */
+  back: { sid: string; who: string; why: string } | null
+}
+export const LOOK: Look = { at: 0, eye: -1, said: {}, back: null }
+
+export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => string, today: string, task: { name: string; brief?: string } | null): TaskDoc {
+  const at = Math.min(look.at, d.stages.length)
+  const cur = d.stages[at]
+  const eye = cur && look.eye < cur.appr.length ? look.eye : -1
+  const sent = eye >= 0
+  const back = cur && look.back?.sid === cur.sid ? look.back : null
+  const days = flowDates(today, d.stages.map(s => s.sla))
+  const doer = (i: number) => { const w = whoOf(d.stages[i]); return w ? nameOf(w) || '–' : d.stages[i].who.cands.map(nameOf).filter(Boolean).join(' / ') || NOBODY }
+
+  const stages = d.stages.map((s, i): DocStage => {
+    const is = i < at ? 'done' : i === at ? 'now' : 'next'
+    const when = shortDay(days[i].dueOn)
+    const yes = s.appr.map((l, k): DocLine => {
+      const who = yesText(l, nameOf)
+      const given = is === 'done' || (is === 'now' && k < eye)
+      return { key: `yes${k}`, icon: 'stamp', who, when: given ? when : '', full: `${who} ${given ? 'approved' : 'approves'}`, ...(given ? { look: 'yes' as const } : is === 'now' && k === eye ? { look: 'now' as const } : {}) }
+    })
+    const log: DocLine[] = is !== 'now' ? yes : [
+      ...(back ? [{ key: 'back', icon: 'back' as const, who: back.who, when, why: back.why, full: `${back.who} asked for changes`, look: 'back' as const }] : []),
+      ...(sent ? [{ key: 'sent', icon: 'mup' as const, who: back ? 'v2' : 'v1', when, full: `${doer(i)} submitted` }] : []),
+      ...yes,
+    ]
+    return {
+      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i].dueOn, may: { pass: false, move: false },
+      shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: look.said[s.sid] ?? EMPTY_WORK, log, subs: [],
+    }
+  })
+
+  const next = d.stages[at + 1]
+  const first = cur?.appr[0]
+  const asked = first ? yesText(first, nameOf) : ''
+  const to = next ? whoOf(next) : null
+  const says = sent ? 'Approve' : first ? (asked === NOBODY ? 'Send for approval' : `Send to ${asked}`) : !next ? 'Finish' : to && to !== whoOf(cur) ? `Pass to ${nameOf(to)}` : 'Next'
+  const lane = !cur ? 'done' : sent ? 'ok' : back ? 'back' : 'way'
+  return {
+    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1)?.dueOn ?? '',
+    stand: standOf({ lane, part: at / Math.max(1, d.stages.length) }, new Date(0)), over: null, at, act: !cur ? '' : sent ? 'ok' : 'do', sent, asked: null, stages,
+    go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false,
+  }
+}
+
+/** Sent, or approved: the next pair of eyes — the next approval, else the next stage; done after the last. */
+export function lookOn(d: FlowDoc, look: Look): Look {
+  const s = d.stages[look.at]
+  return s && look.eye + 1 < s.appr.length ? { ...look, eye: look.eye + 1 } : { ...look, at: Math.min(look.at + 1, d.stages.length), eye: -1, back: null }
+}

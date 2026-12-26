@@ -24,7 +24,9 @@ import { picksOf } from './options'
 import { productBookFromRow, type ProductBook, type ProductStatus } from './products'
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
-import { workflowBookFromRow, type WfBook, type WfGroup } from './workflows'
+import { flowsFromRow, type Flow } from './flows'
+import type { TaskFor } from './new-task'
+import { linkNewTask } from './task-for'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
 import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
@@ -95,6 +97,10 @@ export interface NewTaskInput {
   notify?: string[]
   /** The workflow template it starts from, at the version laid out (2026-12-24 — mkt_task_from_template). */
   template?: { id: string; version: number } | null
+  /** The day a one-time task is due (2026-12-27): its stages are counted back from it; null, forward from today. */
+  due?: string | null
+  /** What it is made for: a campaign, minutes, a line of the billing. */
+  links?: TaskFor
 }
 
 /** The draft a project was made from, dropped — what fails here leaves it on the list, to discard by hand. */
@@ -136,7 +142,8 @@ export async function dropMktDraft(id: string): Promise<Done> {
   return { ok: true }
 }
 
-/** New Project: a quick task, or a recurring one and its runs — opened from another, or from nowhere. */
+/** New Task: a one-time task, or a recurring one and its runs — opened from another, or from nowhere (mkt_task_make, mig
+ * 20261227030000). The phone's quick task and the connector's come this way too. */
 export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: string; track: string; open: string }>> {
   await requireActionOn('/marketing/new', 'marketing', 'create')
   if (!isId(input.sub)) return { ok: false, reason: 'Pick who the task is for.' }
@@ -153,8 +160,10 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   // Started from a workflow template (mig 20261224100000): the same task, naming the template's version.
   const tpl = input.template ?? null
   if (tpl !== null && (typeof tpl !== 'object' || !isId(tpl.id) || !Number.isInteger(tpl.version))) return { ok: false, reason: 'Pick the workflow again.' }
+  const due = input.due ?? null
+  if (due !== null && !(typeof due === 'string' && DAY.test(due))) return { ok: false, reason: 'Pick the day it is due.' }
   const db = await client()
-  const task = {
+  const { data, error } = await db.rpc('mkt_task_make', {
     p_subsidiary: input.sub,
     p_kind: input.kind,
     p_title: String(input.title ?? ''),
@@ -165,14 +174,15 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
     ...(input.from ? { p_source: input.from } : {}),
     ...(minutes ? { p_minutes: minutes } : {}),
     ...(pic ? { p_pic: pic } : {}),
-  }
-  const { data, error } = tpl ? await db.rpc('mkt_task_from_template', { p_workflow: tpl.id, p_version: tpl.version, ...task })
-    : await db.rpc('mkt_task_create', task)
+    ...(tpl ? { p_workflow: tpl.id, p_version: tpl.version } : {}),
+    ...(due && input.kind === 'quick' ? { p_due: due } : {}),
+  })
   if (error) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
   const r = (data ?? {}) as { id?: string; track?: string; open?: string }
   // The task is made whatever this answers: its page says who is told, and changes it.
   const notify = (Array.isArray(input.notify) ? input.notify : []).filter(isId)
   if (notify.length && r.id) await db.rpc('mkt_task_notify', { p_project: r.id, p_people: notify })
+  if (input.links && r.id) await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links)
   await dropDraft(db, input.draft)
   freshen()
   return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }
@@ -417,121 +427,59 @@ export async function setMktSeries(series: string, to: 'pause' | 'resume' | 'end
   return { ok: true, page: await fresh(db, current ?? series) }
 }
 
-/** The Workflow Builder's categories, groups and templates as they now stand (migs 20261023235500, 20261113200000);
- * null when they cannot be read. */
-async function freshWorkflows(db: SupabaseClient): Promise<WfBook | null> {
-  const { data, error } = await db.rpc('mkt_workflows')
-  return error ? null : workflowBookFromRow(data)
-}
-
-/** A template made (`id` null: its category — `category` an id, or `action` a name found or made — its name and first
- * stages), or what changed of its draft saved — `rev`, the draft the builder last saw; a draft somebody saved since is
- * not written over. */
-export async function saveMktWorkflow(id: string | null, rev: number | null, patch: Record<string, unknown>): Promise<Done<{ id: string; rev: number; book: WfBook | null }>> {
-  // The Product Builder makes an action's Standard template too (+ New action workflow).
-  await requireActionOn(['/marketing/workflows', '/marketing/products'], 'marketing', 'manage')
+/** A workflow made from the Product Builder (+ New action workflow): its category found or made by name, its first stage — a
+ * draft, set up and saved in Builder › Workflow. */
+export async function saveMktWorkflow(id: string | null, rev: number | null, patch: Record<string, unknown>): Promise<Done<{ id: string; rev: number }>> {
+  await requireActionOn('/marketing/products', 'marketing', 'manage')
   if (id !== null && !isId(id)) return { ok: false, reason: 'That template is not there any more.' }
   if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_workflow_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch })
+  const { data, error } = await (await client()).rpc('mkt_workflow_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch })
   if (error) return { ok: false, reason: words(error, 'The template could not be saved. Please try again.') }
   revalidatePath('/marketing', 'layout')
   const r = (data ?? {}) as { id?: string; rev?: number }
-  // A new template: the list again, so the builder shows it where it belongs.
-  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1), book: id === null ? await freshWorkflows(db) : null }
+  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1) }
 }
 
-/** The draft, as its publisher saw it, published as the template's next version. */
-export async function publishMktWorkflow(id: string, rev: number): Promise<Done<{ version: number; live: number }>> {
+/** Builder › Workflow (mig 20261227030000): a workflow made (`id` null), or what changed of its draft kept — its name, its icon,
+ * its stages, its canvas — on the count it was read at: one somebody changed since is not written over. With `publish`, Save: what
+ * New Task offers from then on. */
+export async function saveMktFlow(id: string | null, rev: number | null, patch: { name?: string; icon?: string; stages?: unknown; canvas?: unknown }, publish = false): Promise<Done<{ id: string; rev: number; version: number; name: string }>> {
   await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const { data, error } = await (await client()).rpc('mkt_workflow_publish', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The template could not be published. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { version?: number; live?: number }
-  return { ok: true, version: Number(r.version ?? 0), live: Number(r.live ?? 0) }
+  if (id !== null && !isId(id)) return { ok: false, reason: 'That workflow is not there any more.' }
+  if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the page and try again.' }
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
+  const { data, error } = await (await client()).rpc('mkt_flow_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch, p_publish: publish })
+  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  // A draft is this page's alone; what is saved is New Task's and the Product Builder's too.
+  if (publish) revalidatePath('/marketing', 'layout')
+  else revalidatePath('/marketing/workflows')
+  const r = (data ?? {}) as { id?: string; rev?: number; version?: number; name?: string }
+  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1), version: Number(r.version ?? 0), name: String(r.name ?? '') }
 }
 
-/** A new template of the same category from this one's draft ("… copy"). */
-export async function cloneMktWorkflow(id: string): Promise<Done<{ id: string; tname: string; book: WfBook | null }>> {
+/** What was changed since it was last saved, taken back; the workflow as it then stands. */
+export async function undoMktFlow(id: string, rev: number): Promise<Done<{ flow: Flow | null }>> {
   await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
+  if (!isId(id)) return { ok: false, reason: 'That workflow is not there any more.' }
+  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the page and try again.' }
   const db = await client()
-  const { data, error } = await db.rpc('mkt_workflow_clone', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The template could not be cloned. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; tname?: string }
-  return { ok: true, id: String(r.id ?? ''), tname: String(r.tname ?? ''), book: await freshWorkflows(db) }
+  const { error } = await db.rpc('mkt_flow_undo', { p_id: id, p_rev: rev })
+  if (error) return { ok: false, reason: words(error, 'It could not be taken back. Please try again.') }
+  revalidatePath('/marketing/workflows')
+  const { data } = await db.rpc('mkt_workflows')
+  return { ok: true, flow: flowsFromRow(data).find(f => f.id === id) ?? null }
 }
 
-/** A template never published, deleted (the user's answer 8, mig 20261025004100) — refused while a product's draft links
- * it; the list as it now stands. */
-export async function deleteMktWorkflow(id: string, rev: number): Promise<Done<{ book: WfBook | null }>> {
+/** A workflow deleted — refused while a task was made from it, or a product takes it (mig 20261207120000). */
+export async function deleteMktFlow(id: string, rev: number): Promise<Done> {
   await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_workflow_delete', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The template could not be deleted. Please try again.') }
+  if (!isId(id)) return { ok: false, reason: 'That workflow is not there any more.' }
+  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the page and try again.' }
+  const { error } = await (await client()).rpc('mkt_workflow_delete', { p_id: id, p_rev: rev })
+  if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
   revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshWorkflows(db) }
-}
-
-/** A template renamed from the picker (mig 20261113200000) — its draft's next count. */
-export async function renameMktWorkflow(id: string, tname: string): Promise<Done<{ rev: number }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  const { data, error } = await (await client()).rpc('mkt_workflow_rename', { p_id: id, p_tname: String(tname ?? '').slice(0, 80) })
-  if (error) return { ok: false, reason: words(error, 'The template could not be renamed. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, rev: Number((data as { rev?: number } | null)?.rev ?? 1) }
-}
-
-/** A category made with a Standard template of one stage (the prototype's commitAct) — refused when the name is there. */
-export async function addMktWfCategory(name: string, emoji: string | null): Promise<Done<{ id: string; rev: number; category: string; book: WfBook | null }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_wf_category_add', { p_name: String(name ?? '').slice(0, 80), p_emoji: emoji })
-  if (error) return { ok: false, reason: words(error, 'The category could not be added. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; rev?: number; category?: string }
-  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1), category: String(r.category ?? ''), book: await freshWorkflows(db) }
-}
-
-/** A category renamed (every template's action with it) or given another icon. */
-export async function editMktWfCategory(id: string, change: { name: string } | { emoji: string }): Promise<Done<{ book: WfBook | null }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That category is not there any more.' }
-  const db = await client()
-  const { error } = 'name' in change
-    ? await db.rpc('mkt_wf_category_rename', { p_id: id, p_name: String(change.name ?? '').slice(0, 80) })
-    : await db.rpc('mkt_wf_category_icon', { p_id: id, p_emoji: String(change.emoji ?? '').slice(0, 16) })
-  if (error) return { ok: false, reason: words(error, 'The category could not be changed. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshWorkflows(db) }
-}
-
-/** A category deleted with its templates — refused while one was ever published or a product links one. */
-export async function deleteMktWfCategory(id: string): Promise<Done<{ book: WfBook | null }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That category is not there any more.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_wf_category_delete', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The category could not be deleted. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshWorkflows(db) }
-}
-
-/** + New group: Marketing's own, the next hue (mig 20261113200000). */
-export async function addMktGroup(name: string): Promise<Done<{ group: WfGroup }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  const { data, error } = await (await client()).rpc('mkt_group_add', { p_name: String(name ?? '').slice(0, 80) })
-  if (error) return { ok: false, reason: words(error, 'The group could not be added. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { key?: string; name?: string; hue?: number }
-  return { ok: true, group: { key: String(r.key ?? ''), name: String(r.name ?? ''), hue: Number(r.hue ?? 60) } }
+  return { ok: true }
 }
 
 /** The Minutes Builder's templates as they now stand (mig 20261023235800); null when they cannot be read. */

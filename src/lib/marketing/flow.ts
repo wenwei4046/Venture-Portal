@@ -90,6 +90,27 @@ export const backTarget = (at: number, back: number | null | undefined) =>
 /** A working day: Monday to Friday. */
 export const isWorkDay = (day: string) => weekdayOf(day) < 5
 
+/** `n` working days before `day` (0 = the day itself), as mkt_shift_work_days counts back. */
+export function backWorkDays(day: string, n: number): string {
+  let d = day
+  for (let left = Math.max(0, Math.trunc(n)); left > 0; ) {
+    d = addDays(d, -1)
+    if (isWorkDay(d)) left -= 1
+  }
+  return d
+}
+
+/** Each stage's day, counted back from the day the last one is due: one before another is due as many working days earlier as
+ * that one takes (mkt_date_back). */
+export function datesBack(due: string, slas: readonly number[]): string[] {
+  let day = due
+  return [...slas].reverse().map(sla => {
+    const at = day
+    day = backWorkDays(day, sla)
+    return at
+  }).reverse()
+}
+
 /** `n` working days after `day` (n ≥ 0; 0 = the day itself). */
 export function addWorkDays(day: string, n: number): string {
   let d = day

@@ -26,6 +26,13 @@ export const TASK_TYPES: readonly { key: TaskType; label: string }[] = [
   { key: 'other', label: 'Other' },
 ]
 
+/** What a Text or a File takes (2026-12-27, Marketing View v2 — note 06's nine kinds): words, a link or a place; a paper, a
+ * photo or a video. */
+export type FieldAsk = 'text' | 'link' | 'place' | 'file' | 'photo' | 'video'
+const ASKS: Partial<Record<FieldType, readonly FieldAsk[]>> = { Text: ['text', 'link', 'place'], File: ['file', 'photo', 'video'] }
+/** …as the database keeps it: only what its type takes; none, and its name tells. */
+export const askOf = (type: FieldType, v: unknown): FieldAsk | undefined => ASKS[type]?.find(a => a === v)
+
 export interface FormField {
   /** Its id in the canvas (Workflow Builder 2a) — a quick task's fields have none. */
   id?: string
@@ -52,6 +59,7 @@ export interface FormField {
   sectionTitle?: string
   /** A note that is a block of its canvas's page (blocks.ts). */
   block?: NoteBlock
+  ask?: FieldAsk
 }
 
 /** A table's column. */
@@ -265,6 +273,8 @@ export function formFromRow(v: unknown): FormField[] {
     if (typeof f.id === 'string' && f.id) extras.id = f.id
     if (typeof f.req === 'boolean') extras.req = f.req
     if (typeof f.pic === 'boolean') extras.pic = f.pic
+    const ask = askOf(type, f.ask)
+    if (ask) extras.ask = ask
     if (type === 'Date') {
       const cal = calOf(f.cal)
       if (cal) extras.cal = cal
@@ -388,6 +398,7 @@ const fieldSettings = (f: FormField): Partial<FormField> => ({
   ...(f.id ? { id: f.id, ...(f.section ? { section: f.section } : {}), ...(f.sectionTitle ? { sectionTitle: f.sectionTitle } : {}) } : {}),
   ...(f.type === 'Table' && f.rows?.length ? { rows: f.rows } : {}),
   ...(f.type === 'Note' && f.block ? { block: f.block } : {}),
+  ...(f.ask ? { ask: f.ask } : {}),
   ...(typeof f.req === 'boolean' && f.type !== 'Note' ? { req: f.req } : {}),
   ...(typeof f.pic === 'boolean' ? { pic: f.pic } : {}),
   ...(f.type === 'Date' && f.cal ? { cal: f.cal } : {}),

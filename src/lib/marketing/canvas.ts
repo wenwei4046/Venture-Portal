@@ -7,7 +7,7 @@
 // its stage submits or not, 👁 shown to the PIC or not. Pure.
 
 import { blockLabel, blockOf, type BlockKind } from './blocks'
-import { calOf, COL_TYPES, FIELD_TYPES, type ColType, type FieldCal, type FieldType } from './tasks'
+import { askOf, calOf, COL_TYPES, FIELD_TYPES, type ColType, type FieldAsk, type FieldCal, type FieldType } from './tasks'
 
 export { COL_TYPES, FIELD_TYPES }
 export type { ColType, FieldType }
@@ -38,6 +38,7 @@ export interface CanvasField {
   /** A Note that is a block of the page (blocks.ts): its words are `label`, what it holds `body`. */
   block?: BlockKind
   body?: string
+  ask?: FieldAsk
 }
 
 export interface CanvasSection {
@@ -100,6 +101,8 @@ function fieldFromRow(v: unknown): CanvasField | null {
   if (!type) return null
   const f: CanvasField = { id: str(v.id) || canvasId('f'), label: str(v.label), type, stage: sidOf(v.stage), req: type !== 'Note' && v.req === true, pic: v.pic === true }
   if (type === 'Date' && isObj(v.cal)) f.cal = calOf(v.cal)
+  const ask = askOf(type, v.ask)
+  if (ask) f.ask = ask
   const block = type === 'Note' && isObj(v.block) ? blockOf(v.block.kind) : null
   if (block && isObj(v.block)) {
     f.block = block
@@ -138,11 +141,12 @@ export function canvasFromRow(v: unknown): WfCanvas {
 }
 
 /** A field as mkt_workflow_save takes it. */
-function fieldPayload(f: CanvasField): Record<string, unknown> {
+export function fieldPayload(f: CanvasField): Record<string, unknown> {
   return {
     id: f.id, label: f.block ? blockLabel(f.block, f.label) : f.label, type: f.type, stage: f.stage, req: f.type !== 'Note' && f.req, pic: f.pic,
     ...(f.type === 'Note' && f.block ? { block: { kind: f.block, text: f.label, body: f.body ?? '' } } : {}),
     ...(f.type === 'Date' && f.cal ? { cal: { kind: f.cal.kind, pic: f.cal.pic } } : {}),
+    ...(f.ask ? { ask: f.ask } : {}),
     ...(isChoice(f.type) ? { opts: f.opts ?? [] } : {}),
     ...(isChoice(f.type) && f.list ? { list: f.list } : {}),
     ...(f.type === 'Table' ? {
@@ -249,6 +253,7 @@ export function newCanvasCol(stage: string | null, name = 'New column'): CanvasC
 /** A field with a new kind of answer: options for a choice, a calendar mark only on a date, columns only on a table. */
 export function withType(f: CanvasField, type: FieldType, stage: string | null = f.stage): CanvasField {
   const next: CanvasField = { ...f, type }
+  if (type !== f.type) delete next.ask
   if (type !== 'Note') {
     delete next.block
     delete next.body
