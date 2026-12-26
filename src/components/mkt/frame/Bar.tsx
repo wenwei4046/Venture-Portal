@@ -16,8 +16,9 @@ export interface Frame {
   make: readonly DropItem[]
   /** Marketing's bell; null in another view. */
   bell: { fresh: number; open: boolean; press: () => void } | null
-  /** The list a task was opened from: where its ‹ leads, and what its bar is called. */
-  came: { href: string; label: string }
+  /** The list a task was opened from: where its ‹ leads, and what its bar is called. `says`: opened from another task or
+   * campaign, ‹ leads back to that one. */
+  came: { href: string; label: string; says?: string }
 }
 
 export const WORK_LIST = { href: '/marketing/projects', label: 'Work List' }
@@ -30,7 +31,7 @@ export interface BarProps {
   /** What a narrow window calls it. */
   short?: string
   /** Where ‹ leads, for a page opened from another. */
-  back?: { href: string; label: string }
+  back?: { href: string; label: string; says?: string }
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
   /** Beside the title: what the page shows, picked on it. */
@@ -45,7 +46,7 @@ export default function Bar({ title, short, back, tabs, beside, tools }: BarProp
   return (
     <header className={`${s.bar} ${s.glass}`}>
       {back ? (
-        <Link href={back.href} className={s.round} title={`Back to ${back.label}`} aria-label={`Back to ${back.label}`}>
+        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`}>
           <Icon name="left" />
         </Link>
       ) : menu ? (

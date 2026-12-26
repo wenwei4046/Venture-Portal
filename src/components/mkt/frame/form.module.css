@@ -1,0 +1,45 @@
+/* The window something new is made in — Marketing View v2 (notes 08–10), the prototype's `ap_form` value for value. Its room is the
+   page's own place: 860px in the middle of it, a phone's whole screen. */
+
+.room {
+  position: fixed; z-index: 50; overflow: hidden; background: rgb(var(--mv-black) / .2); zoom: var(--mv-zoom, 1); container: mvform mv / size;
+  animation: mvFormDim .18s;
+}
+@keyframes mvFormDim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .room { animation: none; } }
+.form {
+  --y: max(12px, (100cqh - 720px) / 2);
+  position: absolute; left: 50%; top: var(--y); translate: -50% 0; width: min(860px, 100% - 24px); max-height: calc(100cqh - 12px - var(--y)); overflow: hidden auto;
+  padding: 20px 24px 0; border-radius: var(--mv-out); outline: 0; background: rgb(var(--mv-sheet)); scrollbar-width: thin;
+  box-shadow: var(--mv-line), 0 4px 12px rgb(var(--mv-black) / .06), 0 28px 60px -14px rgb(var(--mv-black) / .34);
+}
+.room > .form:focus-visible { outline: 0; }
+/* Its head: the name it gets, and the way out. */
+.head { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.head > button { margin-right: -8px; }
+.name {
+  flex: 1; min-width: 0; height: 44px; outline: 0; font-size: 22px !important; font-weight: 650 !important; letter-spacing: -.02em !important; background: none;
+}
+.name::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
+/* Whose it is: a mark each. */
+.cos { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; min-height: 48px; margin: 4px 0 12px; }
+.co { display: grid; place-items: center; height: 48px; border-radius: var(--mv-in); transition: background-color .15s; }
+.co:hover { background: rgb(var(--mv-black) / .04); }
+.co[aria-checked='true'] { background: rgb(var(--mv-black) / .07); box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); }
+.co > * { width: 64px; height: 24px; background-position: center; text-align: center; }
+.co > b { width: auto; max-width: 84px; line-height: 24px; }
+/* What makes it, in sight at the foot. */
+.foot {
+  position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; padding: 12px 0 20px;
+  background: rgb(var(--mv-sheet));
+}
+.foot > button { min-width: 112px; }
+
+@container mvform (max-width: 640px) {
+  .form { inset: 0; translate: none; width: auto; max-height: none; padding: 12px 12px 0; border-radius: 0; box-shadow: none; --mv-c: 44px; --mv-in: 22px; }
+  .name { font-size: 17px !important; }
+  .head { padding-left: 6px; }
+  .head > button { margin-right: 0; }
+  .foot { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .foot > button { width: 100%; }
+}

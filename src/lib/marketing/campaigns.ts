@@ -4,7 +4,7 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { officeTime } from '../office-time'
-import { addDays, daysBetween, isSeries, projectFromRow, rowsOf, shortDay, stageFromRow, weekdayOf, type MktProject, type MktStage } from './board'
+import { addDays, daysBetween, indexBoard, isSeries, projectFromRow, rowsOf, shortDay, stageFromRow, weekdayOf, type MktBoard, type MktProject, type MktStage } from './board'
 import { extOf, tidyFileName } from './library'
 import { calledName } from './shell'
 import { taskStand, type Stand, type StandLook } from './stand'
@@ -225,14 +225,30 @@ export const CAMP_MAX_FILES = 60
 
 // ── The tasks made for it ───────────────────────────────────────────────────
 
-/** One task's line on a campaign's page: where it stands, the stage now, who has it and by when. */
-export interface CampLine { id: string; code: string; name: string; stage: string; who: string; day: string; done: boolean; stand: Stand }
+/** One task's line on a campaign's page: where it stands, the stage now, who has it and by when (`due`, and in words). */
+export interface CampLine { id: string; code: string; name: string; stage: string; who: string; due: string; day: string; done: boolean; stand: Stand }
 export function campLine({ project: p, stages }: CampTask, now: Date): CampLine {
   const stand = taskStand(p, stages, now)
   const done = stand.lane === 'done'
   const s = p.status === 'active' && !isSeries(p) ? stages.find(x => x.idx === p.cur) : undefined
   const due = done ? (p.doneAt ? officeTime(p.doneAt).format('YYYY-MM-DD') : p.dueOn) : s?.dueOn ?? p.dueOn
-  return { id: p.id, code: p.trackId, name: p.title, stage: done ? '' : s?.name ?? '', who: done ? '' : s?.who ?? '', day: due ? shortDay(due) : '', done, stand }
+  return { id: p.id, code: p.trackId, name: p.title, stage: done ? '' : s?.name ?? '', who: done ? '' : s?.who ?? '', due: due ?? '', day: due ? shortDay(due) : '', done, stand }
+}
+/** A task as the list to link one offers it; `find`: what its search looks through. */
+export interface TaskPick { id: string; code: string; name: string; co: { code: string; name: string } | null; due: string; done: boolean; find: string }
+/** Every task of the board that is work of its own — a series by its runs, nothing that was cancelled. */
+export function taskPicks(board: MktBoard, now: Date): (TaskPick & { line: CampLine })[] {
+  const ix = indexBoard(board)
+  const running = new Set(board.projects.flatMap(p => (p.series && p.status !== 'done' && p.status !== 'cancelled' ? [p.series] : [])))
+  return board.projects.filter(p => p.status !== 'cancelled' && !(isSeries(p) && (p.status === 'done' || running.has(p.id)))).map(p => {
+    const who = (id: string | null) => { const x = ix.person(id); return x ? calledName(x.first || x.full) : '' }
+    const line = campLine({ project: p, stages: ix.stagesOf(p.id).map(s => ({ ...s, who: who(s.owner) })) }, now)
+    const sub = ix.sub(p.sub)
+    return {
+      id: p.id, code: p.trackId, name: p.title, co: sub ? { code: sub.code, name: sub.name } : null, due: line.due, done: line.done, line,
+      find: [p.trackId, sub?.name, line.stage, line.who, line.stand.says].filter(Boolean).join(' '),
+    }
+  })
 }
 /** "2 of 5" done; '' with none. */
 export const linesDone = (lines: readonly CampLine[]) => (lines.length ? `${lines.filter(l => l.done).length} of ${lines.length}` : '')

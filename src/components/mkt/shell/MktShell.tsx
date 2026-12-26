@@ -12,13 +12,15 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
-import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
+import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
+import NewCampaign from '../campaign/NewCampaign'
+import { openNewCampaign } from '../campaign/open-new'
 import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -46,6 +48,7 @@ const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 const MAKE: readonly DropItem[] = [
   { name: 'New Task', icon: 'task', href: '/marketing/new' },
   { name: 'New Minutes', icon: 'note', href: '/marketing/new?minutes=1' },
+  { name: 'New Campaign', icon: 'ads', do: () => openNewCampaign() },
 ]
 
 type Panel = 'none' | 'menu' | 'me' | 'bell'
@@ -127,9 +130,19 @@ export default function MktShell({
   // The list a task is opened from: its ‹ leads back there, and that list's row stays lit. New Task is no list: one just made
   // there leads back to where New Task was opened.
   const [came, setCame] = useState<Came>(FROM_WORK)
+  // A task opened from a campaign, a campaign opened from a task: ‹ leads back through them, one by one.
+  const [trail, setTrail] = useState<readonly string[]>([])
   const task = mktTaskPage(pathname)
   useEffect(() => {
-    if (!task && pathname !== '/marketing/new') setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
+    setTrail(l => {
+      if (!task) return l.length ? [] : l
+      const i = l.indexOf(pathname)
+      return i < 0 ? [...l, pathname] : l.slice(0, i + 1)
+    })
+  }, [task, pathname])
+  const before = task ? trail.at(-2) : undefined
+  useEffect(() => {
+    if (!task && !mktNewPage(pathname)) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
   }, [task, pathname, query, title.title])
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
@@ -153,11 +166,11 @@ export default function MktShell({
       menu: () => setPanel('menu'),
       make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
-      came,
+      came: before ? { ...came, href: before, says: 'Back' } : came,
     }),
-    [make, fresh, panel, came],
+    [make, fresh, panel, came, before],
   )
-  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
+  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
 
   return (
     <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
@@ -181,7 +194,7 @@ export default function MktShell({
                 onMe={() => setPanel(p => (p === 'me' ? 'none' : 'me'))}
               />
             </div>
-            <div className={s.stage}>
+            <div className={s.stage} data-mv-stage="">
               <div className="print:hidden contents">
                 {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
                 {framed ? null : (
@@ -222,6 +235,7 @@ export default function MktShell({
             ) : null}
             {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
+            {make.length ? <NewCampaign /> : null}
 
             {personal ? <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />

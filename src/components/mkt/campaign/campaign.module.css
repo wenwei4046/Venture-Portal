@@ -1,0 +1,207 @@
+/* A campaign — Marketing View v2 (note 10), the prototype's `cp_*` value for value: its window and its page are one and the same.
+   What it is stands on the left, its days on the right; on its page the tasks made for it are under them. */
+
+.page {
+  --shot: 104px; display: block; padding: 24px 28px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet));
+}
+.window { --shot: 64px; }
+/* Its name, a field without a box until it is pointed at. */
+.name {
+  display: block; width: calc(100% + 20px); height: 44px; margin: 10px 0 8px -10px; padding: 0 10px; border-radius: 14px; outline: 0; background: none;
+  font-size: 22px !important; font-weight: 650 !important; letter-spacing: -.02em !important; transition: background-color .15s;
+}
+.name:is(:hover, :focus):not(:read-only) { background: rgb(var(--mv-black) / .045); }
+.name::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
+/* Where it stands is said in ink here, but while it runs. */
+.head > [data-tone='grey'] { color: rgb(var(--mv-ink)); }
+.ai { width: 28px; height: 28px; margin: 0 0 0 -4px; color: var(--mv-camp); }
+/* The minutes it is linked to, under its name. */
+.mins { margin: 0 0 14px; }
+
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 268px; gap: 8px 40px; align-items: start; }
+.fields { display: grid; gap: 10px; min-width: 0; container-type: inline-size; }
+
+/* ── What kind it is ── */
+.kinds { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 8px -4px; }
+.kinds > button {
+  display: inline-flex; align-items: center; gap: 6px; height: var(--mv-c); padding: 0 12px 0 10px; border-radius: var(--mv-in); font-weight: 550; white-space: nowrap;
+  transition: background-color .15s;
+}
+.kinds svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
+.kinds > button:not(:disabled):hover { background: rgb(var(--mv-black) / .04); }
+.kinds > button:disabled { cursor: default; }
+.kinds > [aria-checked='true'], .kinds > [aria-checked='true']:not(:disabled):hover { background: rgb(var(--mv-black) / .07); box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); }
+.kinds > [aria-checked='true'] > svg { color: var(--mv-camp); }
+
+/* ── A row: its word, then what stands there ── */
+.row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 10px; }
+.row > span { line-height: 40px; color: rgb(var(--mv-grey)); }
+.in {
+  width: 100%; height: 40px; padding: 0 14px; border-radius: 14px; outline: 0; background: rgb(var(--mv-black) / .045); transition: background-color .15s, box-shadow .15s;
+}
+.in:focus:not(:read-only) { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.in::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+.plus { margin: 2px 0; background: rgb(var(--mv-black) / .045); }
+.plus > svg { width: 16px; height: 16px; }
+.nothing { line-height: 40px; color: rgb(var(--mv-grey)); }
+
+/* ── On which products ── */
+.bits { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.bit { position: relative; display: inline-flex; min-width: 0; max-width: 100%; height: 40px; border-radius: 14px; background: rgb(var(--mv-black) / .045); }
+.good { display: inline-flex; align-items: center; gap: 9px; min-width: 0; padding: 0 20px 0 4px; border-radius: 14px; font-weight: 550; }
+.good > img { flex: none; width: 32px; height: 32px; border-radius: 10px; object-fit: cover; background: rgb(var(--mv-white)); }
+.good > svg { width: 16px; height: 16px; margin: 0 1px 0 9px; color: rgb(var(--mv-grey)); }
+.good > span { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rest { height: 40px; padding: 0 12px; border-radius: 14px; font-weight: 600; color: rgb(var(--mv-grey)); }
+.rest:hover { background: rgb(var(--mv-black) / .045); }
+
+/* Takes a thing off: shown where the pointer is, always under a finger. */
+.cut {
+  position: absolute; right: -6px; top: -6px; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: rgb(var(--mv-white));
+  background: rgb(var(--mv-ink)); box-shadow: 0 0 0 2px rgb(var(--mv-sheet)); opacity: 0; transition: opacity .12s;
+}
+.cut > svg { width: 11px; height: 11px; }
+:is(.bit, .shot, .offer):hover > .cut, .cut:focus-visible { opacity: 1; }
+@media (hover: none) { .cut { opacity: 1; } }
+
+/* ── What the customer gets ── */
+.offers { display: grid; gap: 6px; min-width: 0; padding-bottom: 6px; justify-items: start; }
+.offer { position: relative; width: 100%; border-radius: 14px; background: rgb(var(--mv-black) / .045); }
+.offer > .in { padding: 0 40px 0 42px; background: none; box-shadow: none; }
+.offer:has(> .in:focus:not(:read-only)) { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.kind { position: absolute; left: 4px; top: 4px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--mv-camp); transition: background-color .15s; }
+button.kind:hover { background: rgb(var(--mv-black) / .06); }
+.kind > svg { width: 17px; height: 17px; }
+.offer > .cut { right: 6px; top: 6px; width: 28px; height: 28px; color: rgb(var(--mv-grey)); background: none; box-shadow: none; }
+.offer > .cut:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
+.offer > .cut > svg { width: 14px; height: 14px; }
+/* A voucher's own parts, as the POS keeps them. */
+.vouch { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 0 6px 6px 42px; }
+.vouch > label {
+  display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 12px; border-radius: 10px; white-space: nowrap; color: rgb(var(--mv-grey));
+  background: rgb(var(--mv-sheet)); cursor: text;
+}
+.vouch > label:focus-within:not(:has(:read-only)) { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.vouch input { flex: 1; width: 0; min-width: 0; outline: 0; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; color: rgb(var(--mv-ink)); background: none; }
+
+/* ── Its photos ── */
+.shots { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.shot { position: relative; display: block; }
+.open, .add {
+  position: relative; display: grid; place-content: center; place-items: center; gap: 5px; width: var(--shot); height: var(--shot); overflow: hidden; border-radius: 14px;
+  color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .045); transition: background-color .15s;
+}
+.open > img { width: var(--shot); height: var(--shot); object-fit: cover; transition: scale .25s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.page .open:hover > img { scale: 1.04; }
+.open > svg { width: 20px; height: 20px; }
+.open > b { max-width: calc(var(--shot) - 12px); overflow: hidden; text-overflow: ellipsis; font-size: var(--mv-s); font-weight: 600; }
+.film > svg { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; color: rgb(var(--mv-white)); translate: -50% -50%; filter: drop-shadow(0 1px 4px rgb(var(--mv-black) / .6)); }
+.busy > img { opacity: .45; }
+.busy::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 2.5px solid rgb(var(--mv-ink)); border-right-color: transparent; border-radius: 50%;
+  animation: campTurn .9s linear infinite;
+}
+@keyframes campTurn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .busy::after { animation-duration: 3s; } }
+.more { font-weight: 600; }
+.add { cursor: pointer; }
+.add:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .08); }
+.add:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.add > svg { width: 20px; height: 20px; }
+.add > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dropping .add { color: var(--mv-camp); background: color-mix(in srgb, var(--mv-camp) 16%, rgb(var(--mv-sheet))); box-shadow: 0 0 0 2px var(--mv-camp); }
+
+/* ── Its days ── */
+.when { min-width: 0; }
+.span {
+  display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; height: var(--mv-c); padding: 6px 4px 0 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.span > b { font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
+.none > b { font-weight: 400; color: rgb(var(--mv-grey)); }
+.span > small { font-size: var(--mv-m); color: rgb(var(--mv-grey)); }
+.grid { gap: 2px 0; justify-items: stretch; }
+.grid > span { text-align: center; }
+.day { position: relative; width: auto; height: 34px; font-variant-numeric: tabular-nums; }
+.day:disabled { cursor: default; }
+.day > b { position: relative; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; font-weight: inherit; }
+.day:not(:disabled, .on):hover > b { background: rgb(var(--mv-black) / .06); }
+.now > b { box-shadow: inset 0 0 0 1.5px rgb(var(--mv-black) / .2); }
+.on { font-weight: 600; }
+.on > b { color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); }
+.inside::before { content: ''; position: absolute; inset: 1px 0; background: color-mix(in srgb, var(--mv-camp) 17%, rgb(var(--mv-sheet))); }
+.first::before { left: 50%; }
+.last::before { right: 50%; }
+.fest > b::after { content: ''; position: absolute; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .4; }
+
+/* ── The tasks made for it: a line each, opened right under it ── */
+.tasks { margin-top: 26px; }
+.tasks > h3 { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
+.tasks > h3 > small { font-size: var(--mv-m); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.task {
+  display: grid; grid-template-columns: 16px minmax(0, 1.6fr) minmax(0, 1fr) 90px 92px 15px; align-items: center; gap: 0 12px; width: calc(100% + 20px); min-height: 40px;
+  margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-align: left; transition: background-color .15s;
+}
+.task:hover { background: rgb(var(--mv-black) / .045); }
+.task > :first-child > * { margin: 0; width: 15px; height: 15px; }
+.task > [data-tone='grey']:first-child { color: rgb(var(--mv-black) / .2); }
+.task > [data-tone='done']:first-child { color: var(--mv-done); }
+.task > span:not(:first-child) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--mv-grey)); }
+.task > .what { font-weight: 550; color: rgb(var(--mv-ink)) !important; }
+.task > time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.late { font-weight: 600; color: rgb(var(--mv-late)); }
+.chev { width: 15px !important; height: 15px !important; color: rgb(var(--mv-grey)); transition: rotate .2s; }
+.addTask {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; margin: 4px 0 0 -8px; padding: 0 12px 0 8px; border-radius: 18px; color: rgb(var(--mv-grey));
+  transition: background-color .15s;
+}
+.addTask:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
+.addTask > svg { width: 16px; height: 16px; }
+/* Open, its row stays in sight while the stages go by. */
+.opened { --under: color-mix(in srgb, rgb(var(--mv-ink)) 3.5%, rgb(var(--mv-sheet))); margin: 6px -10px 12px; border-radius: 20px; background: var(--under); }
+.opened > .task { position: sticky; top: 64px; z-index: 2; width: 100%; margin: 0; border-radius: 20px; background: var(--under); }
+.opened > .task:hover { background: color-mix(in srgb, rgb(var(--mv-ink)) 7%, rgb(var(--mv-sheet))); }
+.opened > .task > .what { font-weight: 650; }
+.opened > .task > .chev { rotate: 180deg; }
+.waits { min-height: 160px; }
+
+/* ── What AI reads ── */
+.aiBox { width: 380px; max-width: calc(100% - 24px); padding: 16px 18px; border-radius: var(--mv-out); }
+.aiHead { display: flex; align-items: center; justify-content: space-between; flex: none; margin: -4px -6px 10px 0; }
+.aiHead > b { font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
+.aiHead svg { width: 15px; height: 15px; }
+.read { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 18px; min-height: 0; margin: 0; overflow: hidden auto; user-select: text; scrollbar-width: thin; }
+.read dt { color: rgb(var(--mv-grey)); }
+.read dd { display: grid; gap: 3px; margin: 0; overflow-wrap: anywhere; }
+.dash { color: rgb(var(--mv-grey)); }
+
+/* A narrow row of its own: the kinds stand under their icons, a voucher's parts under their names. */
+@container (max-width: 479px) {
+  .kinds { display: grid; grid-template-columns: 1.14fr 1fr .9fr 1fr 1.12fr; margin: 2px 0 6px; }
+  .kinds > button { flex-direction: column; justify-content: center; gap: 4px; height: 56px; padding: 0; border-radius: 16px; font-size: var(--mv-s); }
+  .kinds svg { width: 18px; height: 18px; }
+  .vouch { padding: 0 4px 4px; gap: 4px; }
+  .vouch > label { flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: 50px; padding: 0 12px; font-size: var(--mv-s); line-height: 18px; }
+  .vouch input { flex: none; width: 100%; height: 20px; font-size: var(--mv-m); text-align: left; }
+}
+@container mv (max-width: 640px) {
+  .page { --shot: 92px; padding: 20px 20px; }
+  .window { --shot: 72px; }
+  .head { flex-wrap: wrap; gap: 2px 12px; }
+  .head > small { order: 9; flex: 0 0 100%; }
+  .head > :nth-child(3) { margin-left: auto; }
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .when { width: 100%; max-width: 340px; margin: 6px auto 0; }
+  .in { height: 44px; }
+  .bit, .rest { height: 44px; }
+  .good > img { width: 36px; height: 36px; }
+  .kind { width: 36px; height: 36px; }
+  .offer > .cut { top: 8px; }
+  .row { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .row > span { padding-left: 2px; line-height: 22px; font-size: var(--mv-s); }
+  .task { grid-template-columns: 16px minmax(0, 1fr) auto 15px; min-height: 52px; }
+  .task > :is(.stage, .who) { display: none; }
+}
+/* Under a finger, a field that is typed in never makes the phone zoom in. */
+@media (hover: none) and (max-width: 640px) {
+  .in, .vouch input { font-size: 16px !important; }
+}

@@ -11,9 +11,12 @@ import s from './frame.module.css'
 export interface Ground {
   className: string
   style: CSSProperties
+  /** How much larger a page of the new look is drawn at the text size chosen. */
+  zoom?: number
 }
 const GroundContext = createContext<Ground>({ className: '', style: {} })
 export const GroundProvider = GroundContext.Provider
+export const useGround = () => useContext(GroundContext)
 
 const never = () => () => {}
 /** Drawn by the browser alone: a page may arrive with a window open (its address asks for it), and what stands at the end of
@@ -36,7 +39,7 @@ export function rove(e: KeyboardEvent<HTMLElement>) {
 
 /** Focus goes into the box as it opens and back to what opened it as it closes, unless something else took it meanwhile.
  * It stands in the layer, after the box: there once the box is. */
-function Focus({ box }: { box: RefObject<HTMLElement | null> }) {
+export function Focus({ box }: { box: RefObject<HTMLElement | null> }) {
   const [was] = useState(() => document.activeElement as HTMLElement | null)
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
@@ -68,24 +71,26 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
   )
 }
 
+/** Tab goes round inside a window. */
+export function keepIn(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'Tab') return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
+  if (!all.length) return
+  const i = all.indexOf(document.activeElement as HTMLElement)
+  if (e.shiftKey ? i <= 0 : i === all.length - 1) {
+    e.preventDefault()
+    all[e.shiftKey ? all.length - 1 : 0].focus()
+  }
+}
+
 /** A window over everything: the page dimmed behind it, the keys kept inside it. */
 export function MvWindow({ label, onClose, wide, children }: { label: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
-  const keep = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Tab') return
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
-    if (!all.length) return
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    if (e.shiftKey ? i <= 0 : i === all.length - 1) {
-      e.preventDefault()
-      all[e.shiftKey ? all.length - 1 : 0].focus()
-    }
-  }
   return (
     <Layer>
       <div className={`${s.mv} ${s.over}`} data-mv="" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keep}>
+        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keepIn}>
           {children}
         </div>
       </div>

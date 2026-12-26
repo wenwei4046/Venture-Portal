@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -10,6 +10,7 @@ import {
 import type { AdsPage } from '@/lib/marketing/ads'
 import { isSeries, longDay, shortDay } from '@/lib/marketing/board'
 import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
+import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
 import type { TaskContent } from '@/lib/marketing/contents'
 import type { TaskFile } from '@/lib/marketing/library'
 import type { OptionLists } from '@/lib/marketing/options'
@@ -24,6 +25,9 @@ import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
+import { campList } from '../campaign/lists'
+import { openNewCampaign } from '../campaign/open-new'
+import { NO_CAMPS, useLinks } from '../campaign/useLinks'
 import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
@@ -51,12 +55,19 @@ import t from './page.module.css'
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
 /** After every day there is, as days are written. */
 const JUST_NOW = '9'
-/** Where the bar ends: a stage brought into view stands under it. */
+/** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another. */
 const UNDER = 84
+const UNDER_LINE = 124
 /** The runs of a series shown before the rest is asked for. */
 const RUNS = 8
 
-export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads, contents, minutes: opens = false }: {
+/** Open under its line on another page — a campaign's: that page scrolls, and is told what became of the task. */
+export interface TaskInside {
+  scroller: RefObject<HTMLDivElement | null>
+  onPage: (next: MktTaskPage) => void
+}
+
+export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: {
   initial: MktTaskPage
   /** The sub-task it is opened on, by its ID. */
   part?: string | null
@@ -67,11 +78,14 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   /** Its files from the Library. */
   files: readonly TaskFile[]
   lists: OptionLists
-  ads: AdsPage | null
+  ads?: AdsPage | null
   /** The contents made for it. */
-  contents: readonly TaskContent[]
+  contents?: readonly TaskContent[]
   /** Its minutes open with it. */
   minutes?: boolean
+  /** Marketing's campaigns: the ones it is for, and those it may be linked to. */
+  camps?: readonly CampRow[]
+  inside?: TaskInside
 }) {
   const router = useRouter()
   const { came } = useFrame()
@@ -92,6 +106,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     if (next.project.finish && next.project.status === 'done' && page.project.status !== 'done') setCheer(true)
     setPage(next)
     setReadAt(when)
+    inside?.onPage(next)
   }
   const [lists, setLists] = useState(firstLists)
   const [papers, setPapers] = useState(files)
@@ -145,19 +160,20 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   // ── Where one stands on the page ──
   const scroller = useRef<HTMLDivElement>(null)
   const secs = useRef(new Map<number, HTMLElement>())
+  const under = inside ? UNDER_LINE : UNDER
   const see = (i: number) => {
-    const box = scroller.current
+    const box = (inside?.scroller ?? scroller).current
     const el = secs.current.get(i)
     if (!box || !el) return
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const
     // The first stage sits right under the task's name: that one starts at the top of the page.
-    if (!i) return box.scrollTo?.({ top: 0, behavior })
+    if (!i && !inside) return box.scrollTo?.({ top: 0, behavior })
     const a = el.getBoundingClientRect()
     const b = box.getBoundingClientRect()
     const k = b.height / box.offsetHeight || 1
     const y = (a.top - b.top) / k
-    if (y >= UNDER && y + a.height / k <= box.clientHeight - 12) return
-    box.scrollTo?.({ top: box.scrollTop + y - UNDER, behavior })
+    if (y >= under && y + a.height / k <= box.clientHeight - 12) return
+    box.scrollTo?.({ top: box.scrollTop + y - under, behavior })
   }
   // Another hand, or another thing to do: the page goes to the stage it is at, and so does the focus its button had.
   const view = `${doc.key}:${doc.act}`
@@ -240,6 +256,15 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     })
   }
 
+  // ── The campaigns it is for ──
+  const links = useLinks(camps, say)
+  const deals = doc.part ? [] : links.camps.filter(c => c.tasks.includes(p.id))
+  const mayLink = !doc.part && (!!can.create || (can.edit && links.camps.length > 0))
+  const linkList = (): DropList => campList({
+    camps: links.camps, co: page.sub?.code ?? null, today, has: id => deals.some(c => c.id === id), link: (c, on) => links.link(c, 'task', p.id, on),
+    make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
+  })
+
   // ── What can be done with the task: behind the dots, and with a right click ──
   const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
   const picList: DropList = {
@@ -280,8 +305,9 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   const rule = seriesView(page, now)
   const [everyRun, setEveryRun] = useState(false)
   const planned = p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')
-  const items: DropItem[] = doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
+  const items: DropItem[] = inside ? [] : doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
+    ...(mayLink ? [{ name: 'Link campaign', icon: 'ads' as const, do: (to: (l: DropList) => void) => to({ ...linkList(), end: true }) }] : []),
     ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
     ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
     ...(pics.length ? [{ name: 'PIC link', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...picList, end: true }) }] : []),
@@ -338,7 +364,8 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     )
   }
 
-  const caps: { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string }[] = doc.part ? [] : [
+  const caps: { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }[] = doc.part || inside ? [] : [
+    ...deals.map(c => ({ key: c.id, icon: 'ads' as const, name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true })),
     ...(page.minutes && !waits ? [{ key: 'min', icon: 'note' as const, name: page.minutes.title || page.minutes.template.name, title: 'Minutes', press: () => setWin('minutes') }] : []),
     ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
     ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
@@ -373,12 +400,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   }
 
   const doneAll = doc.at >= doc.stages.length
-  return (
-    <MvPage
-      title={came.label}
-      back={came}
-      scroller={scroller}
-      over={
+  const over = (
         <>
           {said}
           {win === 'minutes' && page.minutes ? (
@@ -394,31 +416,37 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           ) : null}
           {sheet ? <ProjectSheet project={p.id} track={p.trackId} title={p.title} page={page} tab={sheet} manage={can.manage} onClose={() => setSheet(null)} /> : null}
         </>
-      }
-    >
-      <article className={t.task} ref={article} {...hands}>
+  )
+  const paper = (
+      <article className={`${t.task}${inside ? ` ${t.inside}` : ''}`} ref={article} {...hands}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
           <small>{doc.code}</small>
           <State stand={doc.stand} />
+          {inside ? <Link href={taskHref(p.trackId)} className={`${t.over} ${t.full}`} prefetch={false}><span>Full page</span><Icon name="right" /></Link> : null}
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
           ) : null}
         </header>
-        <div className={t.top}>
-          <h2>{doc.name}</h2>
-          {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
-        </div>
+        {inside ? null : (
+          <div className={t.top}>
+            <h2>{doc.name}</h2>
+            {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+          </div>
+        )}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief}>{doc.brief}</p> : null}
-        {caps.length ? (
+        {caps.length || (mayLink && !inside) ? (
           <div className={t.links} role="group" aria-label="Linked">
+            {mayLink && !inside && !deals.length ? (
+              <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link campaign" aria-label="Link campaign" aria-haspopup="menu" onClick={e => choose(e, linkList())}><Icon name="plus" />Campaign</button>
+            ) : null}
             {caps.map(c => {
               const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
               if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
               return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
-                : <Link key={c.key} className={t.link} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
+                : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
             })}
           </div>
         ) : null}
@@ -476,8 +504,9 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           )}
         </div>
       </article>
-    </MvPage>
   )
+  if (inside) return <>{paper}{over}</>
+  return <MvPage title={came.label} back={came} scroller={scroller} over={over}>{paper}</MvPage>
 }
 
 function Window({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {
