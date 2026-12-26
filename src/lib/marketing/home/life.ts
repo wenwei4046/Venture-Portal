@@ -44,6 +44,8 @@ export interface Pet extends Guest {
   gone: boolean
   /** Still coming in by the door. */
   isNew: boolean
+  /** Its pictures are on their way: it is not drawn yet, so it does nothing. */
+  unseen: boolean
 }
 export interface Drop { id: number; food: FoodKind; x: number; z: number; by: string | null }
 export interface Ball { x: number; z: number; y: number; vx: number; vz: number; vy: number; r: number; moves: boolean; till: number }
@@ -58,6 +60,10 @@ export interface Host {
   hearts(b: Pet, n: number): void
   /** Somebody ate what was given to it. */
   ate(b: Pet, food: FoodKind): void
+  /** Nobody looks: the page is hidden. */
+  away(): boolean
+  /** One's pictures are fetched; `then` once they are here and the same home is still open. */
+  fetch(g: Guest, then: () => void): void
 }
 /** What stands in the room, as the page has it now. */
 export interface Scene {
@@ -119,7 +125,7 @@ export class Life {
     const { size: z, calm } = this.scene
     const b: Pet = {
       id, who, kind, fig: new Figure(kind, this.clock, this.rand), x: 0, z: 0, base: 0, goal: null, fast: false, long: 0, then: null, trip: null, done: null,
-      seat: null, book: '', chair: 0, over: '', next: this.clock + this.between(1.5, 6), wait: 0, until: 0, kick: 0, held: false, vx: 0, fell: false, gone: false, isNew: false,
+      seat: null, book: '', chair: 0, over: '', next: this.clock + this.between(1.5, 6), wait: 0, until: 0, kick: 0, held: false, vx: 0, fell: false, gone: false, isNew: false, unseen: false,
     }
     const at = this.free(b, door ? 0.4 : 0)
     this.pets.set(id, b)
@@ -145,9 +151,16 @@ export class Life {
     this.callers = callers
     this.after(16_000, () => this.rang(most), 'ring')
   }
+  /** Nobody comes or goes while the room is decorated, while nobody looks, nor by itself for less motion. */
+  private quiet() {
+    return this.scene.edit || this.scene.calm || this.host.away()
+  }
+  private guests() {
+    return [...this.pets.values()].filter(b => b.who !== ME && !b.gone)
+  }
   private rang(most: number) {
-    if (this.scene.edit) return this.after(20_000, () => this.rang(most), 'ring')
-    const guests = [...this.pets.values()].filter(b => b.who !== ME && !b.gone)
+    if (this.quiet()) return this.after(20_000, () => this.rang(most), 'ring')
+    const guests = this.guests()
     if (guests.length >= most) {
       const b = guests[0]
       if (b && !b.trip && !b.held) this.leave(b)
@@ -156,14 +169,15 @@ export class Life {
       if (l.length) {
         const c = this.any(l)
         this.lately = c.id
-        this.add(c, true)
+        // At the door once it can be seen: what is not drawn yet is not in the room, and eats nothing there.
+        this.host.fetch(c, () => { if (!this.quiet() && this.guests().length < most) this.add(c, true) })
       }
     }
     this.after(this.between(26_000, 44_000), () => this.rang(most), 'ring')
   }
 
   near(b: Pet | undefined): b is Pet {
-    return !!b && !b.fig.nap && !b.held && !b.isNew && !b.gone && !b.fell && !b.trip
+    return !!b && !b.fig.nap && !b.held && !b.isNew && !b.gone && !b.fell && !b.trip && !b.unseen
   }
   awake() {
     return [...this.pets.values()].filter(b => this.near(b))
@@ -632,7 +646,7 @@ export class Life {
   // ── Snacks ──────────────────────────────────────────────────────────────────────────
   /** Put on the floor, or handed to one of them. False when nobody is there to eat it. */
   serve(food: FoodKind, at: readonly [number, number] | null, to: Pet | null): boolean {
-    if (![...this.pets.values()].some(b => !b.gone)) return false
+    if (![...this.pets.values()].some(b => !b.gone && !b.unseen)) return false
     const id = ++this.ids
     const [x, z] = to ? [to.x, to.z] : at ?? this.free(null, 0.3)
     this.drops.set(id, { id, food, x, z, by: null })
@@ -653,7 +667,7 @@ export class Life {
     const { calm, size: { deep } } = this.scene
     const far = (q: Pet) => Math.hypot(q.x - o.x, q.z - o.z)
     const l = this.awake().filter(q => !q.seat).sort((p, q) => far(p) - far(q))
-    const who = l.length ? l : [...this.pets.values()].filter(q => !q.gone && !q.held && !q.trip)
+    const who = l.length ? l : [...this.pets.values()].filter(q => !q.gone && !q.held && !q.trip && !q.unseen)
     const first = who.find(q => LOVES[q.kind] === o.food) ?? who[0]
     this.after(calm ? 1500 : 6500, () => this.hungry(id, again + 1), `drop${id}`)
     if (!first) return

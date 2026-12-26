@@ -83,6 +83,21 @@ describe('what goes to the chat by itself', () => {
     // Sent here a moment ago, by the time an older answer lands.
     expect(ids(threadAgain(t([3, 4, 6]), t([3, 4, 5])))).toEqual([3, 4, 5, 6])
   })
+  it('more came than one reading brings: no hole between the two — the newest fifty, and *Earlier* for the rest', () => {
+    const t = (from: number, to: number, more = true): ChatThread => ({ with: 'lobby', more, messages: Array.from({ length: to - from + 1 }, (_, i) => chatMessageFromRow(msg(from + i, MEI, 'x'))!) })
+    const span = (x: ChatThread) => [x.messages[0].id, x.messages.at(-1)?.id, x.messages.length, x.more]
+    // Eighty came while the page was hidden: thirty of them are in neither.
+    const read = threadAgain(undefined, t(1, 50, false))
+    expect(span(threadAgain(read, t(81, 130)))).toEqual([81, 130, 50, true])
+    // They meet in one message: nothing is missing, and nothing older remains.
+    expect(span(threadAgain(read, t(50, 99)))).toEqual([1, 99, 99, false])
+    // What one sent oneself stands there at once, though others came before it that are not here yet: no proof that they meet.
+    const sent = { ...read, messages: [...read.messages, ...t(90, 90).messages] }
+    expect(span(threadAgain(sent, t(81, 130)))).toEqual([81, 130, 50, true])
+    // An older answer that lands later takes nothing back.
+    const after = threadAgain(threadAgain(read, t(20, 69)), t(18, 67))
+    expect([span(after), after.upTo]).toEqual([[1, 69, 69, false], 69])
+  })
 })
 
 describe('the list as drawn', () => {

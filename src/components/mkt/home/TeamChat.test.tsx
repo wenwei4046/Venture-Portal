@@ -27,8 +27,8 @@ const PHOTO = 'space/00000000-0000-4000-8000-0000000000aa/photo.webp'
 const heard = { onHide: vi.fn(), onSay: vi.fn(), onStick: vi.fn(), onPhoto: vi.fn() }
 const said = (n: number, from: string, body: string, data: unknown = null): ChatMessage => chatMessageFromRow({ id: n, from: id(from), first: from, body, project: null, data, at: `2026-12-27T01:${String(n % 60).padStart(2, '0')}:00Z` })!
 
-function Chat({ list = chatListFromRow(sampleChats()), more = [], canSpeak = true, openWith = null }: { list?: ChatList; more?: ChatMessage[]; canSpeak?: boolean; openWith?: string | null }) {
-  const talk = useTalk({ list, talk: { ...chatThreadFromRow(sampleTalk())!, messages: [...chatThreadFromRow(sampleTalk())!.messages, ...more] }, canSpeak, openWith })
+function Chat({ list = chatListFromRow(sampleChats()), more = [], canSpeak = true, openWith = null, seen }: { list?: ChatList; more?: ChatMessage[]; canSpeak?: boolean; openWith?: string | null; seen?: boolean }) {
+  const talk = useTalk({ list, talk: { ...chatThreadFromRow(sampleTalk())!, messages: [...chatThreadFromRow(sampleTalk())!.messages, ...more] }, canSpeak, openWith, seen })
   return <TeamChat talk={talk} who={{ people, nameOf: (kind, who) => (who === id('Rachel') ? `my ${kind}` : kind), own: 'rabbit' }} phone={false} {...heard} />
 }
 const draw = (p: Parameters<typeof Chat>[0] = {}) => render(<DropHost><Chat {...p} /></DropHost>)
@@ -128,6 +128,46 @@ describe('direct messages, by its title', () => {
     expect(heard.onSay).not.toHaveBeenCalled()
     await later()
     expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes')
+  })
+  /** Another chat, from the title. */
+  const go = async (name: RegExp) => { fireEvent.click(screen.getByRole('button', { name: /^(Mei|Team chat)/ })); fireEvent.click(screen.getByRole('option', { name })); await later() }
+  it('what is typed belongs to the chat it was typed in: words for one never stand in the team’s box', async () => {
+    draw({ list: list() })
+    await go(/Mei/)
+    fireEvent.change(box(), { target: { value: 'Between us' } })
+    await go(/Team chat/)
+    expect([screen.getByRole('heading').textContent, box().value]).toEqual(['Team chat', ''])
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(actions.sendMktChat).not.toHaveBeenCalled()
+    // They wait where they were written.
+    await go(/Mei/)
+    expect(box().value).toBe('Between us')
+  })
+  it('refused once another chat is open, they go back into their own box', async () => {
+    let answer = (_: unknown) => {}
+    actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    draw({ list: list() })
+    await go(/Mei/)
+    type('Between us')
+    await go(/Team chat/)
+    await act(async () => { answer({ ok: false, reason: 'No connection.' }) })
+    expect([flash.mock.calls, box().value]).toEqual([[['No connection.']], ''])
+    await go(/Mei/)
+    expect(box().value).toBe('Between us')
+  })
+  it('seen as somebody, the list is never read again: it would be the login’s own', async () => {
+    vi.useFakeTimers()
+    try {
+      now.readChatListNow.mockResolvedValue({ ...list(true), me: id('Rachel') })
+      draw({ canSpeak: false, seen: true, list: { ...chatListFromRow(sampleChats(null)), dms: [] } })
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+      expect(now.readChatListNow).not.toHaveBeenCalled()
+      expect([now.readChatThread.mock.calls.length > 0, screen.queryByRole('button', { name: /Team chat/ })]).toEqual([true, null])
+      cleanup()
+      draw({ list: list() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(31_000) })
+      expect(now.readChatListNow).toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
   })
   it('opened from the address, on a colleague — read, not marked by itself', async () => {
     now.readChatThread.mockResolvedValue({ with: id('Mei'), messages: [said(30, 'Mei', 'Are you in?')], more: false })

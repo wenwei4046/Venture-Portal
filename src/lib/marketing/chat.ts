@@ -61,6 +61,8 @@ export interface ChatThread {
   messages: ChatMessage[]
   /** Older ones remain. */
   more: boolean
+  /** Up to which message nothing is missing: the newest of the last reading (threadAgain). None: the last one there. */
+  upTo?: number
 }
 
 export const LOBBY = 'lobby'
@@ -132,14 +134,19 @@ export function chatThreadFromRow(row: unknown): ChatThread | null {
   return { with: row.with, messages, more: row.more === true }
 }
 
-/** A thread read again: its newest messages as they are now, what was read before them kept. */
+/** A thread read again: its newest messages as they are now, and what was read before them — as long as the two meet. More
+ * came than one reading brings (the page was hidden a while): what lies between is not here, so the older ones go, and
+ * *Earlier* fetches them all. */
 export function threadAgain(was: ChatThread | undefined, now: ChatThread): ChatThread {
   const from = now.messages[0]?.id ?? 0
-  const older = was?.with === now.with && now.more ? was.messages.filter(m => m.id < from) : []
-  // Sent from here a moment ago, and not in that answer yet.
   const last = now.messages.at(-1)?.id ?? 0
-  const newer = was?.with === now.with ? was.messages.filter(m => m.id > last) : []
-  return { with: now.with, messages: [...older, ...now.messages, ...newer], more: older.length ? (was as ChatThread).more : now.more }
+  const before = was?.with === now.with ? was : null
+  // What was sent from here is there at once, whatever came before it: it says nothing of what is missing.
+  const met = !!before && (before.upTo ?? before.messages.at(-1)?.id ?? 0) >= from
+  const older = before && met && now.more ? before.messages.filter(m => m.id < from) : []
+  // Sent from here a moment ago, and not in that answer yet.
+  const newer = before?.messages.filter(m => m.id > last) ?? []
+  return { with: now.with, messages: [...older, ...now.messages, ...newer], more: older.length ? (before as ChatThread).more : now.more, upTo: Math.max(last, met ? before.upTo ?? 0 : 0) }
 }
 /** Said right after one another by the same person: drawn as one. */
 export const saidOn = (before: ChatMessage | undefined, m: ChatMessage): boolean =>

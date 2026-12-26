@@ -50,8 +50,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   onPhoto: (m: ChatMessage) => void
 }) {
   const { choose } = useDrop()
-  const { list, me, to, thread, sending, canSpeak, peer } = talk
-  const [typed, setTyped] = useState('')
+  const { list, me, to, thread, sending, canSpeak, peer, typed } = talk
   const [sticks, setSticks] = useState(false)
   useEscape(sticks, () => setSticks(false))
   const lines = useRef<HTMLDivElement>(null)
@@ -74,10 +73,9 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
   const send = () => {
     const text = typed.trim()
     if (!text) return
-    setTyped('')
     setSticks(false)
     if (lobby) onSay(text)
-    void talk.send(text).then(ok => { if (!ok) setTyped(now => now || text) })
+    void talk.send()
   }
   const others: DropItem[] = me ? [
     { name: 'Team chat', v: LOBBY, note: list.lobby.unread && !lobby ? 'New' : undefined },
@@ -149,7 +147,7 @@ export default function TeamChat({ talk, who, phone, style, onHide, onSay, onSti
           {lobby ? <button type="button" className={f.round} title="Stickers" aria-label="Stickers" aria-expanded={sticks} onClick={() => setSticks(v => !v)}><Icon name="paw" /></button> : null}
           <input
             type="text" placeholder="Say something" aria-label={lobby ? 'Say something' : `Message ${title}`} maxLength={CHAT_MAX} autoComplete="off" value={typed} onFocus={talk.mark}
-            onChange={e => setTyped(e.target.value)}
+            onChange={e => talk.type(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send() } }}
           />
           <button type="button" className={s.send} title="Send" aria-label="Send" disabled={!typed.trim()} onClick={send}><Icon name="send" /></button>

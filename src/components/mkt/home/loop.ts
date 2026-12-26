@@ -49,6 +49,8 @@ export class Loop {
   private turn = 0
   private ids = 0
   private on = false
+  /** Which home is open, and since when: what was asked for in another one comes to nothing. */
+  private visit = 0
 
   constructor(scene: Scene) {
     this.life = new Life(scene, {
@@ -57,6 +59,8 @@ export class Loop {
       speak: (b, e) => this.speak(b, e),
       hearts: (b, n) => this.hearts(b, n),
       ate: (b, food) => this.onAte(b, food),
+      away: () => document.hidden,
+      fetch: (g, then) => { const { visit } = this; this.look(g.kind, () => { if (visit === this.visit) { then(); this.go() } }) },
     })
   }
 
@@ -81,6 +85,7 @@ export class Loop {
   // ── Coming in, and leaving ──────────────────────────────────────────────────────────
   enter(plan: Plan, first: () => string | null) {
     const { life } = this
+    this.visit++
     life.clear()
     this.posing = false
     this.put(NOBODY)
@@ -102,15 +107,26 @@ export class Loop {
   private add(g: Guest, door: boolean) {
     this.look(g.kind)
     this.life.add(g, door)
+    const b = this.life.pets.get(g.id)
+    if (b) b.unseen = !this.seen.has(g.kind)
     this.go()
   }
   /** Its pictures; it is drawn once they are here. */
-  private look(k: BuddyKind) {
-    if (this.seen.has(k)) return
+  private look(k: BuddyKind, then?: () => void) {
+    if (this.seen.has(k)) return then?.()
     const img = new Image()
-    img.onload = img.onerror = () => { this.seen.add(k); this.roll() }
+    let done = false
+    const here = () => {
+      if (done) return
+      done = true
+      this.seen.add(k)
+      for (const b of this.life.pets.values()) if (b.kind === k) b.unseen = false
+      this.roll()
+      then?.()
+    }
+    img.onload = img.onerror = here
     img.src = sheetOf(k)
-    if (img.complete) this.seen.add(k)
+    if (img.complete) here()
   }
 
   // ── The loop ────────────────────────────────────────────────────────────────────────
@@ -121,6 +137,7 @@ export class Loop {
   }
   stop() {
     this.on = false
+    this.visit++
     document.removeEventListener('visibilitychange', this.turned)
     this.rest()
     this.life.clear()

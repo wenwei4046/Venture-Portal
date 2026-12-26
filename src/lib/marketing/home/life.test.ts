@@ -13,7 +13,7 @@ const has: Record<string, Place> = { sofa: [0, 0.08, 0, 0], bed: [-7.5, 0.14, 0,
 const scene = (o: Partial<Scene> = {}): Scene => ({ size: sizeOf(1440, 900, true), has, models: [], home: true, edit: false, dark: false, music: false, calm: false, ...o })
 type Told = { [K in keyof Host]: ReturnType<typeof vi.fn> }
 function start(o: Partial<Scene> = {}, seed = 7) {
-  const host: Told = { crew: vi.fn(), drops: vi.fn(), speak: vi.fn(), hearts: vi.fn(), ate: vi.fn() }
+  const host: Told = { crew: vi.fn(), drops: vi.fn(), speak: vi.fn(), hearts: vi.fn(), ate: vi.fn(), away: vi.fn(() => false), fetch: vi.fn((_, then: () => void) => then()) }
   const life = new Life(scene(o), host as unknown as Host, dice(seed))
   const add = (id: string, who: string, kind: Pet['kind']) => { life.add({ id, who, kind }); return life.pets.get(id) as Pet }
   /** Time goes by for the timers and the pictures alike. */
@@ -53,11 +53,40 @@ describe('who is in', () => {
     // Never the same one twice running.
     expect([...life.pets.keys()].find(k => k !== 'me/rabbit')).not.toBe(guest)
   })
-  it('lets nobody in while the room is being decorated', () => {
-    const { life, run } = start({ edit: true })
-    life.ring([{ id: 's2', who: 's2', kind: 'goat' }], 2)
-    run(60)
+  it('lets nobody in while the room is being decorated, while nobody looks, or by itself for less motion', () => {
+    for (const [o, away] of [[{ edit: true }, false], [{ calm: true }, false], [{}, true]] as const) {
+      const { life, host, run } = start(o)
+      host.away.mockReturnValue(away)
+      life.ring([{ id: 's2', who: 's2', kind: 'goat' }], 2)
+      run(60)
+      expect([life.pets.size, host.fetch.mock.calls.length]).toEqual([0, 0])
+    }
+  })
+  it('an hour with nobody looking changes nothing: nobody has come, nobody stands at the door; then it goes on', () => {
+    const { life, host, add } = start()
+    add('me/rabbit', ME, 'rabbit')
+    host.away.mockReturnValue(true)
+    life.ring(Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, who: `s${i}`, kind: 'goat' as const })), 2)
+    vi.advanceTimersByTime(3_600_000)
+    expect([[...life.pets.keys()], host.fetch.mock.calls.length]).toEqual([['me/rabbit'], 0])
+    host.away.mockReturnValue(false)
+    vi.advanceTimersByTime(21_000)
+    expect(life.pets.size).toBe(2)
+  })
+  it('one comes in once its pictures are here — not into a room that is being decorated by then', () => {
+    const { life, host } = start()
+    let here = () => {}
+    host.fetch.mockImplementation((_, then: () => void) => { here = then })
+    life.ring([{ id: 's2', who: 's2', kind: 'goat' }, { id: 's3', who: 's3', kind: 'dog' }], 2)
+    vi.advanceTimersByTime(17_000)
+    expect([host.fetch.mock.calls.length, life.pets.size]).toEqual([1, 0])
+    life.scene = { ...life.scene, edit: true }
+    here()
     expect(life.pets.size).toBe(0)
+    life.scene = { ...life.scene, edit: false }
+    vi.advanceTimersByTime(45_000)
+    here()
+    expect(life.pets.size).toBe(1)
   })
 })
 
@@ -193,8 +222,16 @@ describe('a snack', () => {
     expect(host.ate).toHaveBeenCalledWith(b, 'durian')
     expect(host.speak).toHaveBeenCalledWith(b, 'eat')
   })
-  it('stays on the plate when nobody is in', () => {
-    expect(start().life.serve('cake' as FoodKind, null, null)).toBe(false)
+  it('stays on the plate when nobody is in — or nobody who is drawn yet', () => {
+    const { life, host, add, run } = start()
+    expect(life.serve('cake' as FoodKind, null, null)).toBe(false)
+    const pig = add('me/pig', ME, 'pig')
+    pig.unseen = true
+    expect(life.serve('durian', null, null)).toBe(false)
+    add('me/rabbit', ME, 'rabbit')
+    expect(life.serve('durian', [2, 8], null)).toBe(true)
+    run(20, () => !life.drops.size)
+    expect(host.ate.mock.calls.map(([b]) => (b as Pet).id)).toEqual(['me/rabbit'])
   })
   it('is looked at in the hand, until it is put down', () => {
     const { life, add } = start()

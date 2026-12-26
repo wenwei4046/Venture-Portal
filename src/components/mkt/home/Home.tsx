@@ -108,7 +108,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
     (who === ME || who === mySelf.staff ? set.names[kind] : people.find(p => p.id === who)?.names[kind]) || ownName(kind, lang), [set, lang, people, mySelf.staff])
   const whose = useCallback((who: string) => people.find(p => p.id === who)?.first ?? '', [people])
 
-  const talk = useTalk({ list: chat, talk: spokenBefore, canSpeak: may, openWith: chatWith })
+  const talk = useTalk({ list: chat, talk: spokenBefore, canSpeak: may, openWith: chatWith, seen })
 
   // ── How large it is drawn ──
   const house = useRef<HTMLDivElement>(null)

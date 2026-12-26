@@ -8,16 +8,25 @@ import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
 
 // The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again now and
 // then while the page is looked at. A thread is marked read only on the person's own move — opened, pressed, written in —
-// never by itself (speed.md). What is sent stands there at once; refused, it is back in the box.
+// never by itself (speed.md). What is sent stands there at once; refused, it is back in the box — its own chat's: what is
+// typed belongs to the chat it was typed in, so words for one person never stand in the team's box.
 
 export interface Sending { key: number; to: string; body: string }
 
-export function useTalk({ list: first, talk, canSpeak, openWith }: { list: ChatList; talk: ChatThread | null; canSpeak: boolean; openWith: string | null }) {
+export function useTalk({ list: first, talk, canSpeak, openWith, seen = false }: {
+  list: ChatList
+  talk: ChatThread | null
+  canSpeak: boolean
+  openWith: string | null
+  /** Viewed as somebody: the list stays as the page made it — read again, it would be the list of the login that looks. */
+  seen?: boolean
+}) {
   const [list, setList] = useState(first)
   const { me } = first
   const [to, setTo] = useState(openWith && first.dms.some(d => d.staff === openWith) ? openWith : LOBBY)
-  const [threads, setThreads] = useState<Record<string, ChatThread>>(talk ? { [LOBBY]: talk } : {})
+  const [threads, setThreads] = useState<Record<string, ChatThread>>(talk ? { [LOBBY]: threadAgain(undefined, talk) } : {})
   const [sending, setSending] = useState<Sending[]>([])
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
   const marked = useRef<Record<string, number>>({})
   const keys = useRef(0)
   const thread = threads[to]
@@ -51,39 +60,46 @@ export function useTalk({ list: first, talk, canSpeak, openWith }: { list: ChatL
   }, [thread, load, to])
   useEffect(() => {
     const thr = window.setInterval(() => { if (!document.hidden) void load(to) }, CHAT_POLL_MS)
-    const all = window.setInterval(() => { if (!document.hidden) void readChatListNow().then(l => { if (l) setList(l) }) }, CHAT_POLL_MS * 2)
+    const all = window.setInterval(() => { if (!document.hidden && !seen) void readChatListNow().then(l => { if (l) setList(l) }) }, CHAT_POLL_MS * 2)
     return () => { window.clearInterval(thr); window.clearInterval(all) }
-  }, [load, to])
+  }, [load, to, seen])
 
   const add = useCallback((m: ChatMessage, w = LOBBY) => {
     marked.current[w] = Math.max(marked.current[w] ?? 0, m.id)
     setThreads(all => {
-      const t = all[w] ?? { with: w, messages: [], more: false }
+      const t = all[w] ?? { with: w, messages: [], more: false, upTo: 0 }
       return t.messages.some(x => x.id === m.id) ? all : { ...all, [w]: { ...t, messages: [...t.messages, m].sort((a, b) => a.id - b.id) } }
     })
     setList(l => w === LOBBY ? { ...l, lobby: { last: m, unread: false } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, last: m, unread: false } : d)) })
   }, [])
-  /** Sent; false when it was refused, and is to be put back in the box. */
-  const send = useCallback(async (text: string): Promise<boolean> => {
-    const body = tidyMessage(text)
-    if (!body || !canSpeak) return false
+  const typed = drafts[to] ?? ''
+  const type = useCallback((text: string) => setDrafts(d => ({ ...d, [to]: text })), [to])
+  /** What is typed in the chat that is open. Refused, it is back in that chat's box, whichever is open by then — unless
+   * something else was typed there meanwhile. */
+  const send = useCallback(async () => {
+    const body = tidyMessage(typed)
+    if (!body || !canSpeak) return
     const one = { key: ++keys.current, to, body }
+    type('')
     setSending(l => [...l, one])
     const r = await sendMktChat(to, body).catch(() => ({ ok: false as const, reason: 'Your message could not be sent. Please try again.' }))
     if (r.ok) add(r.message, to)
-    else flash(r.reason)
+    else {
+      flash(r.reason)
+      setDrafts(d => (d[to] ? d : { ...d, [to]: typed.trim() }))
+    }
     setSending(l => l.filter(x => x.key !== one.key))
-    return r.ok
-  }, [to, canSpeak, add])
+  }, [to, typed, type, canSpeak, add])
   const earlier = useCallback(async () => {
     const at = thread?.messages[0]
     const older = at ? await readChatThread(to, at.id) : null
-    if (older) setThreads(all => ({ ...all, [to]: { ...older, messages: [...older.messages, ...(all[to]?.messages ?? [])] } }))
+    // Read again meanwhile and begun somewhere else: these do not join it.
+    if (older) setThreads(all => (all[to]?.messages[0]?.id === at?.id ? { ...all, [to]: { ...all[to], more: older.more, messages: [...older.messages, ...all[to].messages] } } : all))
   }, [thread, to])
 
   return {
     list, me, to, thread, sending: sending.filter(x => x.to === to), canSpeak: canSpeak && !!me, peer: list.dms.find(d => d.staff === to) ?? null,
-    unread: list.lobby.unread || list.dms.some(d => d.unread), open, mark: () => mark(to, thread), add, send, earlier,
+    unread: list.lobby.unread || list.dms.some(d => d.unread), open, mark: () => mark(to, thread), add, typed, type, send, earlier,
   }
 }
 export type Talk = ReturnType<typeof useTalk>

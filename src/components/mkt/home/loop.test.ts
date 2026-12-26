@@ -79,6 +79,60 @@ describe('when it runs', () => {
   })
 })
 
+describe('who is drawn', () => {
+  /** Every picture asked for; it is here once `come` says so. */
+  class Slow {
+    static all: Slow[] = []
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    src = ''
+    complete = false
+    constructor() { Slow.all.push(this) }
+    static come() { for (const i of Slow.all.splice(0)) i.onload?.() }
+  }
+  const KINDS = ['rat', 'ox', 'tiger', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'] as const
+  const many = { ...plan, callers: KINDS.map(kind => ({ id: kind, who: kind, kind })), most: 2 }
+  const drawn = () => loop.view().crew.map(c => c.id)
+  beforeEach(() => { Slow.all = []; vi.stubGlobal('Image', Slow) })
+
+  it('everybody who is in the room: a colleague’s comes in once its pictures are here, and eats nothing before', () => {
+    loop.start()
+    loop.enter(many, () => null)
+    expect([[...loop.life.pets.keys()], drawn()]).toEqual([[RABBIT.id], []])
+    // Nobody to be seen yet: the snack stays on the plate.
+    expect(loop.life.serve('cake', null, null)).toBe(false)
+    Slow.come()
+    expect(drawn()).toEqual([RABBIT.id])
+    vi.advanceTimersByTime(17_000)
+    expect([Slow.all.map(i => i.src.split('/').pop()), loop.life.pets.size]).toEqual([[expect.stringMatching(/\.webp$/)], 1])
+    Slow.come()
+    expect(loop.life.pets.size).toBe(2)
+    for (let s = 0; s < 60; s++) {
+      vi.advanceTimersByTime(1000)
+      Slow.come()
+      expect(drawn()).toEqual([...loop.life.pets.keys()])
+    }
+  })
+  it('nobody comes, and nothing is fetched, while the page is hidden', () => {
+    loop.start()
+    loop.enter(many, () => null)
+    Slow.come()
+    hide(true)
+    vi.advanceTimersByTime(3_600_000)
+    expect([Slow.all.length, loop.life.pets.size]).toEqual([0, 1])
+  })
+  it('pictures that arrive once another home is open bring nobody into it', () => {
+    loop.start()
+    loop.enter(many, () => null)
+    Slow.come()
+    vi.advanceTimersByTime(17_000)
+    expect(Slow.all).toHaveLength(1)
+    loop.enter({ ...plan, live: [RABBIT] }, () => null)
+    Slow.come()
+    expect([...loop.life.pets.keys()]).toEqual([RABBIT.id])
+  })
+})
+
 describe('what is said', () => {
   it('is over whoever said it last, and gone after a while — longer for more words', () => {
     loop.lang = 'en'
