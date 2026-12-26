@@ -1,0 +1,228 @@
+/* My Space — Marketing View v2 (notes 02 and 18), the prototype's `MySpace` value for value: a lane has no box, only its name;
+   each task is a card that glides on to the next lane. By week a column goes straight down: what is still to do, then what is
+   done. On a phone the lanes stand one after the other, first what is this person's turn. */
+
+/* ── The bar: whose space, the month, what it is seen by ── */
+.who { height: var(--mv-c); margin: 0; padding: 0 10px 0 6px; border-radius: var(--mv-in); }
+.who { flex: 0 1 auto; min-width: 64px; }
+.who > b { margin-right: 2px; }
+.who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h1:has(~ .who) { min-width: 0; }
+.nav { display: flex; align-items: center; gap: 4px; }
+.nav > b { min-width: 104px; font-weight: 600; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nav > button > small {
+  position: absolute; top: 1px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600;
+  text-align: center; background: rgb(var(--mv-black) / .1); font-variant-numeric: tabular-nums;
+}
+.today { margin-left: 4px; }
+.under { display: none; }
+
+/* Somebody else's, or another month, on its way. */
+.board { transition: opacity .2s; }
+.board[data-wait] { opacity: .45; transition-delay: .12s; }
+
+/* ── The lanes ── */
+.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; align-items: start; }
+.col { display: contents; }
+.part { display: grid; align-content: start; gap: 12px; min-width: 0; }
+.lane { display: grid; align-content: start; gap: 8px; min-width: 0; border-radius: var(--mv-out); transition: opacity .15s, background-color .15s, box-shadow .15s; }
+.head {
+  position: sticky; top: 64px; z-index: 2; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; font-weight: 600; white-space: nowrap;
+  background: rgb(var(--mv-ground));
+}
+.head > small { font-size: var(--mv-m); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.head > svg, .head > i { width: 16px; height: 16px; }
+.lane[data-lane='todo'] > .head > i { border-color: rgb(var(--mv-black) / .4); }
+.lane[data-lane='way'] > .head > i { width: 14px; height: 14px; margin: 1px; color: var(--mv-run); }
+.lane[data-lane='ok'] > .head > svg { color: var(--mv-wait); }
+.lane[data-lane='done'] > .head > i { color: var(--mv-done); }
+.fold, .bad { display: none; }
+
+.slot {
+  position: relative; display: flex; flex-direction: column; min-width: 0; padding: 14px 16px 16px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet));
+  cursor: pointer; transition: box-shadow .15s, background-color .3s; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.slot:hover { box-shadow: 0 6px 20px -8px rgb(var(--mv-black) / .2); }
+.slot[data-on] { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.slot[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, rgb(var(--mv-sheet))); }
+.top { display: flex; align-items: center; gap: 8px; height: 26px; }
+.mark { width: 62px; height: 24px; }
+.top > b.mark, .week b.mark { font-size: var(--mv-s); line-height: 24px; }
+.top > time { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; font-size: var(--mv-s); white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.top > .from:not(time + .from), .ping:not(time + .ping) { margin-left: auto; }
+.from { display: flex; }
+:is(.top, .line) > time > svg { width: 14px; height: 14px; }
+:is(.top, .line) > time[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
+.top > time[data-tone='back'] { font-weight: 600; color: var(--mv-redo); }
+.name {
+  display: block; margin: 10px 0 2px; font-size: var(--mv-l); line-height: 22px; font-weight: 600; letter-spacing: -.014em; border-radius: 6px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.line { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: rgb(var(--mv-grey)); }
+.line > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line > time { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The way it goes: a mark for every stage; with somebody else also who has it, and where it is this person's turn again. */
+.way { display: flex; align-items: center; gap: 3px; margin-top: 12px; }
+.way:has(> b) { margin-top: 8px; }
+.way > b { width: 22px; height: 22px; font-size: 10px; }
+.way > i { flex: 1; height: 4px; border-radius: 2px; background: rgb(var(--mv-black) / .1); }
+.way > i[data-bar='yes'] { background: var(--mv-done); }
+.way > i[data-bar='now'] { background: var(--mv-run); }
+.way > i[data-bar='ask'] { background: var(--mv-wait); }
+.way > i[data-bar='back'] { background: var(--mv-redo); }
+.lane:is([data-lane='new'], [data-lane='todo']) .way > i[data-bar='now'] { background: linear-gradient(90deg, var(--mv-run) 4px, rgb(var(--mv-black) / .1) 0); }
+.act { position: relative; width: 100%; margin-top: 14px; padding: 0 12px; }
+.act > svg { width: 16px; height: 16px; color: var(--mv-wait); }
+.act > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A nudge for who has it: only on what is late or not accepted. */
+.ping { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: -4px; border-radius: 50%; background: rgb(var(--mv-black) / .06); transition: background-color .15s; }
+.ping:hover { background: rgb(var(--mv-black) / .11); }
+.ping::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+.ping > svg { width: 15px; height: 15px; }
+.ping:disabled { color: rgb(var(--mv-grey)); background: none; cursor: default; }
+
+/* Past this person, or finished: one quiet list. */
+.ended { padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
+.row {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0 9px; width: 100%; padding: 8px 10px; border-radius: var(--mv-in);
+  -webkit-touch-callout: none; transition: background-color .15s;
+}
+.row:is(:hover, [data-on]) { background: rgb(var(--mv-black) / .05); }
+.row[data-fresh], .week[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
+.row > i { width: 16px; height: 16px; }
+.lane[data-lane='done'] .row > i { color: var(--mv-done); }
+.lane[data-lane='follow'] .row > i { color: var(--mv-run); }
+.row > span { grid-column: 2 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.row > small { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
+.row > time { display: inline-flex; align-items: center; gap: 4px; font-size: var(--mv-s); line-height: 16px; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.row > time > svg { width: 12px; height: 12px; }
+.row > time[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
+/* Nothing to accept: the person's buddy sits there. A lane a held card may go to: its place. */
+.empty { display: grid; place-items: end center; height: 112px; border-radius: var(--mv-out); background: rgb(var(--mv-black) / .03); }
+.empty > img { width: 72px; height: 72px; margin-bottom: 10px; object-fit: contain; animation: spaceBuddy .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes spaceBuddy { from { opacity: 0; transform: translateY(8px); } }
+
+/* ── A card that is held: it follows the hand, and the lanes it may go to light up ── */
+.lanes[data-moving], .lanes[data-moving] * { cursor: grabbing; }
+.lanes[data-moving] .lane:not([data-drop], [data-from]) { opacity: .4; }
+.lane[data-from] { position: relative; z-index: 5; }
+.slot[data-held] { z-index: 6; pointer-events: none; box-shadow: 0 18px 40px -12px rgb(var(--mv-black) / .38); }
+.lane[data-drop] { --lit: color-mix(in srgb, var(--mv-run) 10%, rgb(var(--mv-ground))); background: var(--lit); box-shadow: 0 0 0 4px var(--lit); }
+.lane[data-drop='on'] { --lit: color-mix(in srgb, var(--mv-run) 26%, rgb(var(--mv-ground))); }
+.lane[data-drop] > .head { background: none; }
+
+/* Where a task went when that is out of view. */
+.land {
+  position: absolute; left: 50%; bottom: 20px; z-index: 5; display: inline-flex; align-items: center; gap: 8px; height: var(--mv-c); padding: 0 16px 0 14px; border-radius: 22px;
+  font-weight: 600; white-space: nowrap; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); box-shadow: 0 8px 24px -6px rgb(var(--mv-black) / .4); translate: -50%;
+  animation: spaceLand .22s cubic-bezier(.2, .8, .2, 1);
+}
+.land > :is(svg, i) { width: 16px; height: 16px; }
+.land > i > svg { color: rgb(var(--mv-ink)); }
+@keyframes spaceLand { from { opacity: 0; translate: -50% 10px; } }
+@media (prefers-reduced-motion: reduce) { .land, .empty > img { animation: none; } }
+
+/* ── By week ── */
+.weeks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; align-items: start; }
+.weekCol { min-width: 0; }
+.label { display: flex; align-items: center; gap: 0 8px; height: 40px; padding: 0 12px; font-weight: 600; white-space: nowrap; }
+.label > b { line-height: 26px; font-weight: 600; }
+.label > .now { margin-left: -10px; padding: 0 10px; border-radius: 13px; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); }
+.label > span { display: none; font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.label > i { color: var(--mv-done); }
+.label > small { margin-left: auto; font-size: var(--mv-s); line-height: 16px; font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.label > :is(em, .fold) { display: none; }
+.parts { display: grid; gap: 10px; min-width: 0; }
+.section { min-width: 0; }
+.section > h3 { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; font-size: var(--mv-s); font-weight: 600; }
+.section > h3 > small { font-size: var(--mv-s); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.section[data-done] > h3 { color: var(--mv-done); }
+.sheet { min-height: 52px; padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
+.week {
+  display: grid; grid-template: 'logo day' auto 'name name' auto 'part part' auto / minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; padding: 10px 12px;
+  border-radius: var(--mv-in); -webkit-touch-callout: none; transition: background-color .15s;
+}
+.week:is(:hover, [data-on]) { background: rgb(var(--mv-black) / .05); }
+.week > .mark { grid-area: logo; width: 52px; height: 18px; }
+.week > b.mark { font-size: 11px; line-height: 18px; }
+.week > strong { grid-area: name; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 550; }
+.week > span:not(.mark) { grid-area: part; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.week > span:not(.mark) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week > span:not(.mark) > :is(i, svg) { width: 16px; height: 16px; }
+.week > [data-kind='todo'] > i { border-color: rgb(var(--mv-black) / .2); }
+.week > [data-kind='way'] > i { color: var(--mv-run); }
+.week > [data-kind='back'] > svg { color: var(--mv-redo); }
+.week > :is([data-kind='ok'], [data-kind='sent']) > svg { color: var(--mv-wait); }
+.week > [data-kind='done'] > i { color: var(--mv-done); }
+.week > time { grid-area: day; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: var(--mv-s); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.week > time > svg { width: 14px; height: 14px; }
+.week > time[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
+.week[data-was] > :is(strong, time) { color: rgb(var(--mv-grey)); }
+.week[data-was] > .mark { opacity: .5; }
+
+/* A wide screen: what came in and what is taken stand side by side. */
+@container mv (min-width: 1480px) {
+  .lanes { grid-template-columns: repeat(var(--m, 5), minmax(0, 1fr)); }
+  .part:has(> [data-lane='way'], > [data-lane='ok']) { display: contents; }
+}
+@container mv (min-width: 1760px) {
+  .lanes { grid-template-columns: repeat(var(--x, 6), minmax(0, 1fr)); }
+  .part:has(> [data-lane='new'], > [data-lane='todo']) { display: contents; }
+}
+/* Less room: three columns, the lanes under each other. */
+@container mv (max-width: 1039px) {
+  .lanes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .col { display: grid; align-content: start; gap: 12px; min-width: 0; }
+  .head { position: static; }
+  .weeks { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* No room for all of it in the bar: the month and the views under it. */
+@container mv (max-width: 760px) {
+  header > .nav, header > .tools { display: none; }
+  .under { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px 0; }
+}
+/* A phone: one after the other, first what is this person's turn. */
+@container mv (max-width: 640px) {
+  .board { --mv-out: 26px; }
+  /* Its month and its views fill the line: the way back to this month stands under them, and ‹ › stay under the thumb. */
+  .under { flex-wrap: wrap; justify-content: flex-start; gap: 8px 4px; }
+  .under > .nav { display: contents; }
+  .under > :last-child { margin-left: auto; }
+  .under .today { order: 1; margin: 0; }
+  .nav > b { min-width: 96px; }
+  .who { flex: none; min-width: 0; padding: 0 6px; }
+  .who > span { display: none; }
+  .who ~ i { display: none; }
+  .lanes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .col, .part { display: contents; }
+  .lane[data-lane='ok'] { order: 1; }
+  .lane[data-lane='wait'] { order: 2; }
+  .lane[data-lane='follow'] { order: 3; }
+  .lane[data-lane='done'] { order: 4; }
+  .empty { height: 96px; }
+  /* As high as they are drawn, 44 px to press. */
+  .act { height: 36px; }
+  .act::after { content: ''; position: absolute; inset: -4px 0; }
+  .head { position: relative; top: auto; height: 36px; border-radius: var(--mv-in); }
+  .fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; color: rgb(var(--mv-grey)); }
+  .fold::after { content: ''; position: absolute; inset: -4px 0; }
+  .fold > svg { transition: rotate .2s; }
+  .fold[aria-expanded='true'] > svg { rotate: 90deg; }
+  .lane[data-shut] .bad { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: var(--mv-m); font-weight: 600; color: rgb(var(--mv-late)); }
+  .bad > svg { width: 14px; height: 14px; }
+  .lane[data-shut] > :not(.head) { display: none; }
+
+  .weeks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .label { position: relative; height: 36px; padding: 0 16px; }
+  .label > small { flex: none; margin-left: 0; }
+  .label > span { display: inline; }
+  .label > :is(span, i) { order: 2; margin-left: auto; }
+  .weekCol[data-shut] > .label > em { display: inline-flex; order: 1; align-items: center; gap: 4px; margin-left: 4px; font-style: normal; color: rgb(var(--mv-late)); }
+  .label > em > svg { width: 14px; height: 14px; }
+  .label > .fold { display: grid; order: 3; margin-left: 0; }
+  .weekCol:is([data-shut], [data-free]) > .parts { display: none; }
+  .weekCol[data-free] > .label { color: rgb(var(--mv-grey)); }
+  .week { grid-template: 'logo name day' auto 'logo part day' auto / 52px minmax(0, 1fr) auto; gap: 2px 12px; }
+  .week > span:not(.mark) > :is(i, svg) { width: 13px; height: 13px; }
+  .week > [data-kind='way'] > i { padding: 1.5px; }
+}
