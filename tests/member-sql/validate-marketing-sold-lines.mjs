@@ -16,7 +16,7 @@ const PRODUCTION = {
   'mkt_bill_import_preview(date)': '19310e6632630089f165d0545fce4d01', 'mkt_bill_import(date)': '2c3b06e9e17dd28bdc43f6ce7058d47a',
   'mkt_quote_book()': '657b1443f360737d5e8fb8e23504f330', 'mkt_products()': '83dc6f5db8dac6d5f6a937b367874e4d',
   'mkt_product_save(uuid,integer,jsonb)': 'e32a505879e4e9e13d411eced8ba8c57', 'mkt_product_groups(jsonb,boolean)': 'b18040b5710e3efa1d92e26903f0dae6',
-  'mkt_product_in_effect(uuid)': 'b1aeec2ee9c6adf45db8a246eb9f7111',
+  'mkt_product_in_effect(uuid)': 'b1aeec2ee9c6adf45db8a246eb9f7111', 'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087',
 }
 // Production's copies of these three carry none of their migration's comments; nothing else differs.
 const BARE = ['mkt_quote_book()', 'mkt_products()', 'mkt_product_save(uuid,integer,jsonb)']

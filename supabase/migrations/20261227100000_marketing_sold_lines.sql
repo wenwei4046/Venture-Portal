@@ -31,7 +31,7 @@
 --   mkt_bill_import_preview  19310e66  4
 --   mkt_bill_import          2c3b06e9  4
 --   mkt_quote_book           657b1443  a package without a price is not quoted
---   mkt_new_task             of 20261227030000: `pack`
+--   mkt_new_task             b79ee17e  `pack` (20261227030000's; Minutes swaps its `about`)
 -- One is made again, from production's text (b88a91da), because its loop is new: mkt_bill_confirm(month, lines, seen) — the call with two
 -- arguments the running app makes still answers.
 -- New: mkt_bill_book (the page's one read), mkt_sold_add, mkt_sold_save, mkt_sold_cut, mkt_sold_restore, mkt_sold_task,

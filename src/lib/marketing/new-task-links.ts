@@ -13,6 +13,8 @@ export interface TaskLinks {
   minutes?: string
   /** A line of the billing: a product sold, whose workflows are its tasks. */
   sold?: string
+  /** A product by itself: its workflows are the tasks (Builder › Product, *Provide to a brand*). */
+  product?: string
   /** A saved workflow, picked. */
   flow?: string
   /** An idea of the Ideation Bank, its words to begin with. */
@@ -23,7 +25,7 @@ export interface TaskLinks {
 /** What the task is made for: linked to it by the one function that runs once it is made (task-for.ts). */
 export type TaskFor = Pick<TaskLinks, 'campaign' | 'minutes' | 'sold'>
 
-const KEYS = ['sub', 'day', 'from', 'campaign', 'minutes', 'sold', 'flow', 'idea', 'draft'] as const
+const KEYS = ['sub', 'day', 'from', 'campaign', 'minutes', 'sold', 'product', 'flow', 'idea', 'draft'] as const
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 export const NEW_TASK = '/marketing/new'
 
