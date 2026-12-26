@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
@@ -12,13 +12,13 @@ import s from './home.module.css'
 export default function Card({ name, width, onClose, children }: { name: string; width?: number; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
+  const [was] = useState(() => (typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)))
   useEffect(() => {
-    const was = document.activeElement as HTMLElement | null
-    if (!box.current?.contains(was)) box.current?.focus({ preventScroll: true })
+    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
     return () => {
       if (!document.activeElement || document.activeElement === document.body) was?.focus?.({ preventScroll: true })
     }
-  }, [])
+  }, [was])
   const keep = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Tab') return
     const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, input')].filter(x => !(x as HTMLButtonElement).disabled && x.tabIndex >= 0 && x.getClientRects().length)

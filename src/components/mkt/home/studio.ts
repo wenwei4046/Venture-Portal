@@ -50,13 +50,16 @@ export async function openModel(file: File): Promise<Opened> {
   if (!kind) throw new Refused('kind')
   const T = await load([])
   const name = nameFrom(file.name)
-  // A material of its own where the file has none: clay.
-  const clay = () => new T.MeshStandardMaterial({ color: new T.Color().setRGB(0.76, 0.31, 0.16), roughness: 0.6 })
-  const dyed = (g: THREE.BufferGeometry) => (g.hasAttribute('color') ? new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }) : clay())
+  // A material of its own where the file has none: clay. Seen from both sides — such a file may have a face inside out.
+  const dyed = (g: THREE.BufferGeometry) => new T.MeshStandardMaterial({
+    ...(g.hasAttribute('color') ? { vertexColors: true } : { color: new T.Color().setRGB(0.76, 0.31, 0.16) }), roughness: 0.6, side: T.DoubleSide,
+  })
   let object: THREE.Object3D
   if (kind === 'stl') {
     const { STLLoader } = await import('three/examples/jsm/loaders/STLLoader.js')
     const g = new STLLoader().parse(buf)
+    // Many write 0 for the way each face looks — it would be black: reckoned from its corners instead.
+    g.deleteAttribute('normal')
     object = new T.Mesh(g, dyed(g))
   } else if (kind === 'obj') {
     const { OBJLoader } = await import('three/examples/jsm/loaders/OBJLoader.js')

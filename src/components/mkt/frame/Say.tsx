@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Layer } from './Layer'
 import s from './frame.module.css'
 
-// What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds.
+// What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds. `foot`:
+// higher up, where something of the page stands at its foot (px).
 
 /** No answer came. */
 export const UNSAVED = 'It could not be saved. Please try again.'
 
-export function useSay(): { say: (text: string, undo?: () => void) => void; said: ReactNode } {
+export function useSay(foot?: number): { say: (text: string, undo?: () => void) => void; said: ReactNode } {
   const [line, setLine] = useState<{ id: number; text: string; undo?: () => void } | null>(null)
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -20,7 +21,7 @@ export function useSay(): { say: (text: string, undo?: () => void) => void; said
   }, [])
   const said = line ? (
     <Layer>
-      <div className={`${s.mv} ${s.said}`} data-mv="">
+      <div className={`${s.mv} ${s.said}`} style={foot ? { bottom: foot } : undefined} data-mv="">
         <div key={line.id} role="status">
           <span>{line.text}</span>
           {line.undo ? (

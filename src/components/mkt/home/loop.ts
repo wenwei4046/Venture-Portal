@@ -154,9 +154,15 @@ export class Loop {
     this.draw()
   }
   set(scene: Scene) {
+    const woke = this.life.scene.calm && !scene.calm
     this.life.scene = scene
-    if (scene.calm) this.still()
-    else this.draw()
+    // Less motion: no loop runs, one that had begun neither.
+    if (scene.calm) {
+      this.rest()
+      return this.still()
+    }
+    this.draw()
+    if (woke) this.go()
   }
 
   // ── Where everybody is ──────────────────────────────────────────────────────────────

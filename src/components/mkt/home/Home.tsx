@@ -84,7 +84,9 @@ const lim = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const PLANTS = ['plant', 'cactus', 'vines', 'flowers', 'bush', 'tree']
 
 export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy, edit: may, seen = false }: HomeProps) {
-  const { say, said } = useSay()
+  const [editing, setEditing] = useState(false)
+  // Over the dock, or the tray.
+  const { say, said } = useSay(editing ? 176 : 92)
   const h = useHomes(homes, say)
   const { people, models: own, room: mineRoom, change, move, refresh } = h
   const mySelf = homes.me
@@ -141,7 +143,6 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
 
   // ── What stands in it ──
   const [nights, setNights] = useState<Record<string, boolean>>({})
-  const [editing, setEditing] = useState(false)
   const [pick, setPick] = useState('')
   const [lifted, setLifted] = useState('')
   const [shook, setShook] = useState('')
