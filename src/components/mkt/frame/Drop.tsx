@@ -91,9 +91,12 @@ export interface Pressed {
   y: number
   /** The words that were selected there before the press; '' for none. */
   words: string
-  /** Pressed in a field somebody is writing in: the browser's own list has its paste and its spelling. */
-  typing: boolean
 }
+
+/** A field one may write in, whether or not one was in it: the browser's own list has its paste and its spelling. */
+const NO_WORDS = '[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=file], [type=range], [type=color]'
+const writable = (el: EventTarget) =>
+  el instanceof HTMLElement && (el.isContentEditable || (el.matches('input, textarea') && !el.matches(NO_WORDS) && !(el as HTMLInputElement).readOnly && !(el as HTMLInputElement).disabled))
 
 interface Open {
   list: DropList
@@ -415,22 +418,22 @@ export function Face({ letter, hue }: { letter: string; hue: number }) {
 /**
  * A right click, or a finger held for half a second, opens a list where it is. `list` answers with what can be done to what
  * was pressed — null leaves the browser its own menu. Words that are selected keep the browser's own list, unless this page's
- * says what to do with them (`words`).
+ * says what to do with them (`words`); a field one may write in always does.
  */
 export function useMenu(list: (el: HTMLElement, at: Pressed) => { el: HTMLElement; list: DropList } | null, { words: ours = false }: { words?: boolean } = {}) {
   const { menu } = useDrop()
   const held = useRef<{ timer: number; x: number; y: number } | null>(null)
   const opened = useRef(false)
   /** As it was before the press: the press itself takes the focus, and on a Mac or under a finger selects the word it is on. */
-  const was = useRef<{ words: string; on: Element | null; touch: boolean; at: number } | null>(null)
+  const was = useRef<{ words: string; touch: boolean; at: number } | null>(null)
   const selected = () => String(getSelection() ?? '').trim()
   /** What stands over the page (a photo opened large) is told here too, and is no part of what lies under it. */
   const over = (e: { currentTarget: Element; target: EventTarget }) => !(e.target instanceof Node && e.currentTarget.contains(e.target))
   const open = (e: { clientX: number; clientY: number; preventDefault: () => void }, target: EventTarget) => {
-    const before = was.current ?? { words: selected(), on: document.activeElement, touch: false }
+    const before = was.current ?? { words: selected(), touch: false }
     was.current = null
-    const typing = target instanceof Element && target === before.on && target.matches('input, textarea')
-    const found = target instanceof Element ? list(target as HTMLElement, { x: e.clientX, y: e.clientY, words: before.words && selected(), typing }) : null
+    if (writable(target)) return false
+    const found = target instanceof Element ? list(target as HTMLElement, { x: e.clientX, y: e.clientY, words: before.words && selected() }) : null
     if (found) menu(e, found.el, found.list)
     // The word a phone selects under a finger that is held is nobody's quote.
     if (found && before.touch && !before.words) getSelection()?.removeAllRanges()
@@ -453,8 +456,8 @@ export function useMenu(list: (el: HTMLElement, at: Pressed) => { el: HTMLElemen
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       opened.current = false
       if (over(e)) return
-      was.current = { words: selected(), on: document.activeElement, touch: e.pointerType === 'touch', at: Date.now() }
-      if (e.pointerType !== 'touch') return
+      was.current = { words: selected(), touch: e.pointerType === 'touch', at: Date.now() }
+      if (e.pointerType !== 'touch' || writable(e.target)) return
       const { clientX, clientY, target } = e
       held.current = {
         x: clientX, y: clientY,

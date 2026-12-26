@@ -17,10 +17,11 @@
 --   mkt_talk(key)               a page's conversations, by the page's ID or database id
 --   mkt_talk_counts()           how many are open on each page (the lists' small bubble), and the newest one unread (the buddies)
 --   mkt_talk_say(…)             a new conversation, or a reply — a reply opens a closed one again. The browser gives both their ids,
---                               so that Send pressed again after its answer was lost on the way finds what it sent
+--                               so that Send pressed again after its answer was lost on the way finds what it sent — and says so
+--                               (`first`) when the words were changed meanwhile
 --   mkt_talk_done(thread, on)   closed, or open again
 --   mkt_talk_cut(say, on)       one's own words taken back, and put back within the hour
---   mkt_talk_read(threads)      read, with their lines in the bell; NULL: all of them
+--   mkt_talk_read(says)         read as far as each of these goes — the last one that was shown —, with the lines in the bell
 --
 -- No live function is changed. Safe to run twice. PGlite: tests/member-sql/validate-marketing-comments.mjs.
 
@@ -94,7 +95,8 @@ SELECT public.audit_register('mkt_thread_reads', 'Marketing comments read', 'Mar
 -- ── Helpers (nobody's to call) ──────────────────────────────────────────────────────────────────────────────────────
 
 -- A page by its ID or its database id: what it is, what it is called, and whom it waits for now — the stage in hand's person,
--- or whose yes it needs; else whoever has the task, or made the page. NULL: none, or deleted.
+-- or whose yes it needs (the PIC's alone: the stage's person, for a PIC has no login); else whoever has the task, or made the
+-- page. A sub-task that was taken back is its task's. NULL: none, or deleted.
 CREATE OR REPLACE FUNCTION public.mkt_talk_doc(p_key text)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -116,11 +118,13 @@ BEGIN
     IF FOUND THEN
       RETURN v_out;
     END IF;
+    v_key := regexp_replace(v_key, '-S[0-9]+$', '');
   END IF;
   SELECT jsonb_build_object('kind', 'task', 'id', p.id, 'sub', NULL, 'code', p.track_id, 'name', p.title,
-           'staff', CASE WHEN s.status = 'review' THEN to_jsonb(ARRAY(SELECT w FROM unnest(public.mkt_stage_waits(s.appr, s.appr_idx, s.appr_ok)) w
-                                                                       WHERE w ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'))
-                         ELSE jsonb_build_array(coalesce(s.owner_staff, p.owner_staff)) END,
+           'staff', coalesce(nullif(CASE WHEN s.status = 'review' THEN
+                                      to_jsonb(ARRAY(SELECT w FROM unnest(public.mkt_stage_waits(s.appr, s.appr_idx, s.appr_ok)) w
+                                                      WHERE w ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')) END, '[]'::jsonb),
+                             jsonb_build_array(coalesce(s.owner_staff, p.owner_staff))),
            'login', CASE WHEN coalesce(s.owner_staff, p.owner_staff) IS NULL THEN p.created_by END)
     INTO v_out
     FROM public.mkt_projects p
@@ -273,7 +277,7 @@ BEGIN
       'rows', coalesce((SELECT jsonb_agg(jsonb_build_object('doc', d.doc, 'n', d.n, 'fresh', d.fresh, 'one', CASE WHEN d.n = 1 THEN d.one END))
                           FROM (SELECT z.doc, count(*) AS n, bool_or(z.fresh) AS fresh, (array_agg(z.id))[1] AS one FROM standing z GROUP BY z.doc) d), '[]'::jsonb),
       'unread', (SELECT count(*) FROM standing z WHERE z.fresh),
-      'news', (SELECT jsonb_build_object('thread', z.id, 'kind', z.kind, 'code', z.code, 'page', z.name, 'name', z.part_name,
+      'news', (SELECT jsonb_build_object('thread', z.id, 'say', s.id, 'kind', z.kind, 'code', z.code, 'page', z.name, 'name', z.part_name,
                         'who', coalesce(public.mkt_staff_name(s.by_staff), s.by_name), 'words', s.body, 'at', s.at)
                  FROM standing z JOIN public.mkt_thread_says s ON s.thread_id = z.id AND s.seq = z.mine
                 WHERE z.fresh ORDER BY z.mine DESC LIMIT 1)));
@@ -293,6 +297,7 @@ DECLARE
   v_me     uuid := auth.uid();
   v_t      public.mkt_threads;
   v_page   jsonb;
+  v_was    text;
   v_body   text := btrim(regexp_replace(replace(coalesce(p_body, ''), chr(13), ''), '\n{3,}', E'\n\n', 'g'), E' \n\t');
   v_names  uuid[];
   v_staff  uuid[];
@@ -320,8 +325,10 @@ BEGIN
   IF v_page IS NULL THEN
     RAISE EXCEPTION 'That page is not there any more.' USING ERRCODE = 'P0002';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.mkt_thread_says s WHERE s.id = p_say) THEN
-    RETURN public.mkt_talk_whole(v_page);
+  -- There already: its answer was lost on the way. Other words by now were not sent, and it says so.
+  SELECT s.body INTO v_was FROM public.mkt_thread_says s WHERE s.id = p_say;
+  IF FOUND THEN
+    RETURN public.mkt_talk_whole(v_page) || jsonb_build_object('first', v_was IS DISTINCT FROM v_body);
   END IF;
 
   IF v_t.id IS NULL THEN
@@ -356,9 +363,18 @@ BEGIN
   -- Whoever made the page, when nobody has it; and everybody who wrote here.
   v_logins := ARRAY(SELECT DISTINCT s.created_by FROM public.mkt_thread_says s WHERE s.thread_id = v_t.id AND s.deleted_at IS NULL AND s.created_by IS NOT NULL)
     || array_remove(ARRAY[(v_page ->> 'login')::uuid], NULL);
-  v_told := ARRAY(SELECT u.id FROM public.users u
-                   WHERE u.is_active AND u.id IS DISTINCT FROM v_me
-                     AND (u.id = ANY (v_logins) OR EXISTS (SELECT 1 FROM public.hr_staff_costs h WHERE h.user_id = u.id AND h.id = ANY (v_staff))));
+  -- Of all of them, whoever may open the page now: Marketing's people; somebody else by a cell of their own or their title's
+  -- template (a director), as payment_request_approvers reads them; the shared login, which is nobody's record. Whoever left
+  -- Marketing hears no more of what is said there.
+  v_told := ARRAY(SELECT DISTINCT u.id
+                    FROM public.users u
+                    LEFT JOIN public.hr_staff_costs h ON h.user_id = u.id
+                    LEFT JOIN public.titles k ON k.id = h.title_id
+                   WHERE u.is_active AND u.id IS DISTINCT FROM v_me AND (u.id = ANY (v_logins) OR h.id = ANY (v_staff))
+                     AND (h.id IS NULL OR h.id IN (SELECT r.staff_id FROM public.mkt_roster() r)
+                          OR (h.status = 'active' AND coalesce(
+                                (SELECT c.scope IS NOT NULL FROM public.user_permission_cells c WHERE c.user_id = u.id AND c.function_key = 'marketing' AND c.action = 'view' LIMIT 1),
+                                EXISTS (SELECT 1 FROM public.permission_template_grants g WHERE g.template_id = k.template_id AND g.function_key = 'marketing' AND g.action = 'view')))));
 
   INSERT INTO public.mkt_thread_says (id, thread_id, created_by, by_staff, by_name, body, mentions, told)
   VALUES (p_say, v_t.id, v_me, public.mkt_me_staff(), public.mkt_actor(), v_body, v_names, v_told)
@@ -437,8 +453,9 @@ BEGIN
 END
 $fn$;
 
--- Read as far as they go, and their lines in the bell with them. NULL: everything.
-CREATE OR REPLACE FUNCTION public.mkt_talk_read(p_threads uuid[] DEFAULT NULL)
+-- Read as far as each of these goes — the last thing that was shown of a conversation: what was said since is still unread —, and
+-- the lines in the bell with them.
+CREATE OR REPLACE FUNCTION public.mkt_talk_read(p_says uuid[])
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -450,12 +467,13 @@ BEGIN
   INSERT INTO public.mkt_thread_reads (thread_id, user_id, last)
   SELECT s.thread_id, v_me, max(s.seq)
     FROM public.mkt_thread_says s
-   WHERE CASE WHEN p_threads IS NULL THEN v_me = ANY (s.told) ELSE s.thread_id = ANY (p_threads) END
+   WHERE s.id = ANY (p_says)
    GROUP BY s.thread_id
   ON CONFLICT (thread_id, user_id) DO UPDATE SET last = greatest(public.mkt_thread_reads.last, excluded.last), at = now();
   UPDATE public.app_notifications n SET read_at = now()
    WHERE n.user_id = v_me AND n.kind = 'marketing' AND n.read_at IS NULL AND n.data ->> 'type' = 'comment'
-     AND (p_threads IS NULL OR n.data ->> 'thread' = ANY (p_threads::text[]));
+     AND EXISTS (SELECT 1 FROM public.mkt_thread_reads r JOIN public.mkt_thread_says s ON s.thread_id = r.thread_id AND s.seq <= r.last
+                  WHERE r.user_id = v_me AND r.thread_id::text = n.data ->> 'thread' AND s.id::text = n.data ->> 'say');
 END
 $fn$;
 

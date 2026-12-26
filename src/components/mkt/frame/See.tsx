@@ -5,6 +5,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { useDrop } from './Drop'
 import { Icon } from './icons'
 import { Focus, keepIn, Layer } from './Layer'
+import { savedAs } from './saved'
 import s from './see.module.css'
 import f from './frame.module.css'
 
@@ -19,6 +20,8 @@ export interface Sight {
   /** The part of its page it is, and what that is called: a comment stands on it here too. */
   part?: string
   of?: string
+  /** Its original, where that may be opened and saved. */
+  file?: string
 }
 
 export default function See({ list, at, onAt, onClose, over, hands }: {
@@ -48,14 +51,20 @@ export default function See({ list, at, onAt, onClose, over, hands }: {
   return (
     <Layer>
       <div
-        ref={box} className={`${f.mv} ${s.see}`} data-mv="" data-see="" data-shot="contain" data-part={x.part} data-name={x.of} role="dialog" aria-modal="true" aria-label={x.name} tabIndex={-1} {...hands}
-        onKeyDown={keys} onClick={e => { if (!shut() && !(e.target as Element).closest('img, video, button')) onClose() }}
+        ref={box} className={`${f.mv} ${s.see}`} data-mv="" data-see="" data-shot="contain" data-part={x.part} data-name={x.of} data-file={x.file} data-file-name={x.file && x.name} role="dialog" aria-modal="true" aria-label={x.name} tabIndex={-1} {...hands}
+        onKeyDown={keys} onClick={e => { if (!shut() && !(e.target as Element).closest('img, video, button, a')) onClose() }}
       >
         {x.film ? <video key={x.key} src={x.src} controls autoPlay playsInline /> : (
           // eslint-disable-next-line @next/next/no-img-element -- a file of the bucket, signed as it is read
           <img key={x.key} src={x.src} alt={x.name} />
         )}
         <Fragment key={`over ${x.key}`}>{over?.(x)}</Fragment>
+        {x.file ? (
+          <>
+            <a className={s.dl} href={savedAs(x.file, x.name)} download={x.name} title="Download" aria-label="Download"><Icon name="dl" /></a>
+            <a className={s.out} href={x.file} target="_blank" rel="noreferrer" title="Open original" aria-label="Open original"><Icon name="out" /></a>
+          </>
+        ) : null}
         <button type="button" className={s.x} title="Close" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         {list.length > 1 ? (
           <>

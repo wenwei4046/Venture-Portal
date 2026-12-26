@@ -68,7 +68,7 @@ export default function CampTask({ line, on, open, read, can, mates, scroller, o
   }
   return (
     <div className={open ? s.opened : undefined} data-task={line.id}>
-      <button type="button" className={s.task} data-on={on || undefined} aria-expanded={open} onClick={flip} onPointerEnter={onWarm} onFocus={onWarm}>
+      <button type="button" className={s.task} data-on={on || undefined} aria-expanded={open} onClick={e => { if (!e.defaultPrevented) flip() }} onPointerEnter={onWarm} onFocus={onWarm}>
         {inner}<Icon name="down" className={s.chev} />
       </button>
       {open ? (

@@ -52,10 +52,10 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
   }, [])
   const rows = useMemo(() => foldNotices(items ?? []), [items])
   const fresh = rows.filter(n => !n.read)
-  /** A comment read here is read on its page and on its row too: as far as the conversation goes. */
-  const read = (lines: readonly Line[], all = false) => {
+  /** A comment read here is read on its page and on its row too: as far as the line shows, for more may have been said since. */
+  const read = (lines: readonly Line[]) => {
     if (!lines.length || onlyLooking()) return
-    const talks = lines.flatMap(n => n.talk?.thread ?? [])
+    const talks = lines.flatMap(n => n.talk ?? [])
     const mark = (ids: string[], sent: Promise<{ ok: boolean }>) => sent.then(r => {
       if (!r.ok) return false
       setItems(list => list?.map(n => (ids.includes(n.id) ? { ...n, read: true } : n)) ?? list)
@@ -66,7 +66,7 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
     if (rest.length) void mark(rest, readNotices(rest))
     if (!talks.length) return
     readNow(talks)
-    void mark(lines.filter(n => n.talk).flatMap(n => n.ids), writeMktTalk({ do: 'read', threads: all ? null : talks })).then(ok => { if (ok) void askCounts(true) })
+    void mark(lines.filter(n => n.talk).flatMap(n => n.ids), writeMktTalk({ do: 'read', says: talks.map(t => t.say) })).then(ok => { if (ok) void askCounts(true) })
   }
   const go = (e: MouseEvent, n: Line) => {
     if (!n.read) read([n])
@@ -79,7 +79,7 @@ export default function MktNotices({ memos, onMemo, onRead, onClose }: {
     <Pop label="Notifications" className={s.bell} onClose={onClose}>
       <div className={s.bellHead}>
         <h2>Notifications</h2>
-        {fresh.length ? <button type="button" className={f.btn} onClick={() => read(fresh, true)}>Mark all read</button> : null}
+        {fresh.length ? <button type="button" className={f.btn} onClick={() => read(fresh)}>Mark all read</button> : null}
       </div>
       <div className={s.bellList}>
         {memos.map(m => (

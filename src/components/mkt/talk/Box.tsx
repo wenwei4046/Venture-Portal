@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { initialOf } from '@/lib/marketing/shell'
-import { lastSay, namesAt, openTalks, PART_TOP, SAY_MAX, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
+import { lastSay, namesAt, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
 import { stampWords } from '@/lib/marketing/work-list'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -39,16 +39,19 @@ function draftKey(open: TalkOpen, doc: TalkDoc | null): string {
 }
 const Who = ({ m }: { m: Pick<TalkSay, 'by' | 'who'> }) => <Face letter={initialOf(m.who)} hue={hueOf(m)} />
 
-export default function Box({ uid, open, doc, listed, again, show, send, done, cut, touched }: {
+export default function Box({ uid, open, doc, listed, gone, again, show, send, done, cut, touched }: {
   uid: string
   open: TalkOpen
   doc: TalkDoc | null
   /** Opened from a row of a list: a conversation on the whole of it goes by its name. */
   listed: boolean
+  /** All that was said in the open one was taken back by somebody else. */
+  gone: boolean
   /** Counts what could not be sent: its words are back in their place. */
   again: number
   show: (open: TalkOpen | null) => void
-  send: (words: string, draft: string) => void
+  /** False: it stays where it was typed. */
+  send: (words: string, draft: string) => boolean
   done: (t: TalkThread, on: boolean) => void
   cut: (t: TalkThread, m: TalkSay) => void
   /** Something was pressed in it: whoever looks has read it. */
@@ -62,6 +65,9 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   const all = 'list' in open
   const fresh = 'fresh' in open ? open.fresh : null
   const t = 'id' in open ? doc?.threads.find(x => x.id === open.id) ?? null : null
+  /** What it was called, while it is open. */
+  const was = useRef<TalkThread | null>(null)
+  if (t) was.current = t
   const people = useMemo(() => doc?.people ?? [], [doc])
   const me = people.find(p => p.id === doc?.me)?.name ?? null
   const [now, setNow] = useState(() => new Date())
@@ -90,6 +96,8 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   const place = useCallback(() => {
     const el = box.current
     if (!el) return
+    // What it stood on is gone with what was said: it keeps its place.
+    if (gone && el.style.left) return
     const { el: on, at } = by()
     const ground = on ?? find('[data-talk-all]')
     // Over a photo that stands large over the page.
@@ -118,7 +126,7 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
     el.style.left = `${x / k}px`
     el.style.top = `${Math.max(room.top + edge, Math.min(room.bottom - h - edge, y)) / k}px`
     if (tall > most && most > 0) el.style.maxHeight = `${most / k}px`
-  }, [by, find, all])
+  }, [by, find, all, gone])
 
   // ── The photo it is on, whole, large enough to see the spot ──
   const [pic, setPic] = useState<Picture | null>(null)
@@ -138,7 +146,8 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   }, [by, pictured])
 
   // ── Another conversation in the same window ──
-  const [words, setWords] = useState(() => draftOf(doc?.user ?? '', key))
+  const login = doc?.user ?? ''
+  const [words, setWords] = useState(() => draftOf(login, key))
   const [at, setAt] = useState(`${key} ${again}`)
   const [pick, setPick] = useState(0)
   const [caret, setCaret] = useState(0)
@@ -146,9 +155,15 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   const typing = useRef<number | null>(null)
   const [quiet, setQuiet] = useState(false)
   const [old, setOld] = useState(false)
+  // Whose it is comes with the page: in a list a moment after the window. What waits for them stands there then.
+  const [who, setWho] = useState(login)
+  if (who !== login) {
+    setWho(login)
+    if (!words) setWords(draftOf(login, key))
+  }
   if (at !== `${key} ${again}`) {
     setAt(`${key} ${again}`)
-    setWords(draftOf(doc?.user ?? '', key))
+    setWords(draftOf(login, key))
     setOld(false)
     setPick(0)
   }
@@ -171,6 +186,10 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   })
   // It keeps its place while what is in it grows, the page scrolls, a photo comes in.
   useLayoutEffect(() => { place() })
+  // What comes in is seen by whoever stood at the end of it.
+  const last = t ? lastSay(t).id : ''
+  const low = useRef(true)
+  useLayoutEffect(() => { if (low.current && says.current) says.current.scrollTop = says.current.scrollHeight }, [last])
   useEffect(() => {
     const again = () => { place() }
     // Once the marks stand, and once more for a page that is still coming in.
@@ -222,7 +241,7 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
     setWords(v)
     setPick(0)
     setQuiet(false)
-    keepDraft(doc?.user ?? '', key, v)
+    keepDraft(login, key, v)
   }
   const names = quiet || looking ? null : namesAt(words, caret, people, doc?.me ?? null)
   const name = (p: TalkPerson) => {
@@ -242,10 +261,9 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
   })
   const go = () => {
     const said = words.trim()
-    if (!said) return
+    if (!said || !send(said, key)) return
     put('')
-    send(said, key)
-    window.setTimeout(() => { if (says.current) says.current.scrollTop = says.current.scrollHeight }, 30)
+    low.current = true
   }
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // A word still being put together (Chinese, on an IME) is not sent by its Enter, nor closed by its Esc.
@@ -290,9 +308,9 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
 
   const threads = doc?.threads ?? []
   const [opened, closed] = [openTalks(threads), threads.filter(x => x.doneAt)]
-  const title = all ? 'Comments' : (t ? talkName(t) : fresh?.name || fresh?.title) || (listed && doc?.name) || 'Comment'
+  const title = all ? 'Comments' : (t || gone ? talkName(t ?? was.current ?? { name: '', gone: null }) : fresh?.name || fresh?.title) || (listed && doc?.name) || 'Comment'
   const quote = t?.quote ?? fresh?.quote
-  const ask = t ? 'Reply' : fresh?.to && fresh.to !== me ? `Comment to ${fresh.to}` : all ? 'Comment on the whole page' : 'Comment'
+  const ask = t || gone ? 'Reply' : fresh?.to && fresh.to !== me ? `Comment to ${fresh.to}` : all ? 'Comment on the whole page' : 'Comment'
   /** Whose face stands on the spot. */
   const pinned = t ? t.says[0] : { by: doc?.me ?? null, who: me ?? 'Me' }
 
@@ -331,7 +349,7 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
         ) : null}
         {quote ? <q className={s.quote}>{quote}</q> : null}
         {t ? (
-          <ol className={s.says} ref={says}>
+          <ol className={s.says} ref={says} onScroll={e => { low.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24 }}>
             {t.says.map(m => (
               <li key={m.id}>
                 <Who m={m} />
@@ -345,7 +363,7 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
               </li>
             ))}
           </ol>
-        ) : null}
+        ) : gone ? <p className={s.hint} role="status">This comment was deleted</p> : null}
         {all ? (
           <>
             {opened.length || (old && closed.length) ? <div className={s.rows}>{opened.map(row)}{old ? closed.map(row) : null}</div> : null}
@@ -365,7 +383,7 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
         {looking ? null : (
           <form className={s.write} onSubmit={e => { e.preventDefault(); go() }}>
             <textarea
-              ref={write} rows={1} placeholder={ask} aria-label={ask} maxLength={SAY_MAX} value={words} onChange={e => { setCaret(e.target.selectionStart); put(e.target.value) }}
+              ref={write} rows={1} placeholder={ask} aria-label={ask} value={words} onChange={e => { setCaret(e.target.selectionStart); put(e.target.value) }}
               onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys}
             />
             <button type="submit" className={s.send} title="Send" aria-label="Send" disabled={!words.trim()}><Icon name="send" /></button>

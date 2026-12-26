@@ -19,8 +19,8 @@ export interface Fresh extends TalkSpot {
   /** Asked for on the photo opened large. */
   large: boolean
 }
-/** What stands open: a conversation, one about to begin, or all of the page's. `came`: an address asked for it, nobody pressed it yet. */
-export type TalkOpen = { id: string; from?: Anchor; came?: boolean } | { fresh: Fresh } | { list: true }
+/** What stands open: a conversation, one about to begin, or all of the page's. */
+export type TalkOpen = { id: string; from?: Anchor } | { fresh: Fresh } | { list: true }
 
 export type Found = { el: HTMLElement; list: DropList } | null
 export interface TalkHands {

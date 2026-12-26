@@ -17,7 +17,7 @@ import { openTarget } from '@/lib/push/notices'
 import type { DrivePath } from '@/lib/marketing/drive'
 import type { ChatList, ChatMessage } from '@/lib/marketing/chat'
 import type { NewTaskInput } from '@/lib/marketing/actions'
-import type { MktNotice } from '@/lib/marketing/shell'
+import { foldNotices, type MktNotice } from '@/lib/marketing/shell'
 import type { ProjectScope } from '@/lib/marketing/projects'
 import type { Space } from '@/lib/marketing/space'
 import type { SwitchTarget } from '@/lib/view-switch'
@@ -228,7 +228,8 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
   }
 
   // ── Notices ──
-  const unreadNotices = notices.filter(n => !n.read).length
+  // As many as its list shows: a conversation is one line there.
+  const unreadNotices = foldNotices(notices).filter(n => !n.read).length
   const openNotice = (n: MktNotice & { ids: string[] }) => {
     if (!n.read) {
       setNotices(cur => cur.map(x => (n.ids.includes(x.id) ? { ...x, read: true } : x)))

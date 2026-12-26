@@ -52,13 +52,15 @@ export interface TalkDoc {
 /** The open conversations of one page, for its row in a list. */
 export interface TalkCount { n: number; fresh: boolean; /** The one, when there is one. */ one: string | null }
 /** The newest one unread, for the working buddies. */
-export interface TalkNews { thread: string; code: string; page: string; name: string; who: string; words: string; at: string }
+export interface TalkNews { thread: string; say: string; code: string; page: string; name: string; who: string; words: string; at: string }
 export interface TalkCounts { of: ReadonlyMap<string, TalkCount>; unread: number; news: TalkNews | null }
 
 /** What a new conversation stands on. */
 export interface TalkSpot { part: string; name: string; x: number | null; y: number | null; quote: string | null }
 
 export const SAY_MAX = 600
+/** How long the database counts it: by its letters, a pictograph as one. */
+export const sayLength = (words: string) => [...words.trim()].length
 export const QUOTE_MAX = 160
 
 // ── As the database answers ──
@@ -99,7 +101,7 @@ export function talkCountsFromRow(v: unknown): TalkCounts {
   return {
     of: new Map(list(v.rows).filter(r => str(r.doc) && Number(r.n) > 0).map(r => [str(r.doc), { n: Number(r.n), fresh: r.fresh === true, one: strOrNull(r.one) }])),
     unread: typeof v.unread === 'number' ? v.unread : 0,
-    news: n && { thread: str(n.thread), code: str(n.code), page: str(n.page), name: str(n.name), who: calledName(str(n.who)), words: str(n.words), at: str(n.at) },
+    news: n && { thread: str(n.thread), say: str(n.say), code: str(n.code), page: str(n.page), name: str(n.name), who: calledName(str(n.who)), words: str(n.words), at: str(n.at) },
   }
 }
 

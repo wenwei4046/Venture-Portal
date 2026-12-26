@@ -11,6 +11,8 @@ const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 await asSystem()
 // Production's notices know whether a phone was told (web push, 2026-10-06); the stand-in does not.
 await q('ALTER TABLE public.app_notifications ADD COLUMN push_taken_at timestamptz, ADD COLUMN pushed_at timestamptz')
+// A person's own cells over their title's (People › Permissions), as production keeps them.
+await q('CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid NOT NULL, function_key text NOT NULL, action text NOT NULL, scope text)')
 await m.run('20261227040000_marketing_comments.sql')
 
 const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)
@@ -44,7 +46,7 @@ for (const [what, text, params] of [
   ['mkt_talk', 'SELECT public.mkt_talk($1)', [t.track]], ['mkt_talk_counts', 'SELECT public.mkt_talk_counts()', []],
   ['mkt_talk_say', `SELECT public.mkt_talk_say($1, $2, $3, 'x', '{}', '{"part":"top"}')`, [t.track, randomUUID(), randomUUID()]],
   ['mkt_talk_done', 'SELECT public.mkt_talk_done($1, true)', [randomUUID()]], ['mkt_talk_cut', 'SELECT public.mkt_talk_cut($1, true)', [randomUUID()]],
-  ['mkt_talk_read', 'SELECT public.mkt_talk_read(NULL)', []]]) {
+  ['mkt_talk_read', `SELECT public.mkt_talk_read('{}')`, []]]) {
   await no(U.lee, [], text, params, /not open to your account/, `${what}: Marketing · View`)
   await as(null, [], 'anon')
   await refuses(text, params, /permission denied/, `${what}: not the publishable key's`)
@@ -72,7 +74,7 @@ check((await lines(U.mei))[0].data, { type: 'comment', track: t.track, on: 'task
 p = await talk(t.track, U.mei)
 check([p.threads[0].fresh, p.threads[0].says[0].mine], [true, false], 'unread to whom it told')
 check((await talk(t.track, U.ali)).threads[0].fresh, false, 'nobody else has it unread')
-check(await counts(U.mei), { rows: [{ doc: t.id, n: 1, fresh: true, one: c1 }], unread: 1, news: { thread: c1, kind: 'task', code: t.track, page: 'CNY banner', name: 'Artwork', who: 'Siti', words: 'Sofa moved left.\n\nOK?', at: p.threads[0].says[0].at } }, 'the lists’ small bubble, and what the buddies bring')
+check(await counts(U.mei), { rows: [{ doc: t.id, n: 1, fresh: true, one: c1 }], unread: 1, news: { thread: c1, say: p.threads[0].says[0].id, kind: 'task', code: t.track, page: 'CNY banner', name: 'Artwork', who: 'Siti', words: 'Sofa moved left.\n\nOK?', at: p.threads[0].says[0].at } }, 'the lists’ small bubble, and what the buddies bring')
 check(await counts(U.ali), { rows: [{ doc: t.id, n: 1, fresh: false, one: c1 }], unread: 0, news: null }, 'to Ali it is open, not unread')
 // Whoever wrote it is called by the name they go by now; the line in the bell keeps the one it was sent under.
 await asSystem()
@@ -90,6 +92,8 @@ await say(U.siti, t.track, c2, 'Whose are the words?', { at: { part: 'f:0:1:Copy
 p = await say(U.siti, t.track, c2, 'Whose are the words?', { at: { part: 'f:0:1:Copy', name: 'Copy', quote: 'Old sofa  out,\n new sofa in.' }, say: own })
 check([p.threads.length, p.threads[0].id, p.threads[0].says.length, p.threads[0].quote, p.threads[0].x], [2, c2, 1, 'Old sofa out, new sofa in.', null], 'pressed twice it is said once; the newest first; the words that were selected are kept')
 check(await told(), { mei: 2 }, 'and told once')
+check([p.first, (await say(U.siti, t.track, c2, 'Whose words are these?', { at: { part: 'f:0:1:Copy', name: 'Copy' }, say: own })).first], [false, true], 'other words by now: the first ones stand, and it says so')
+check((await talk(t.track)).threads.find(x => x.id === c2).says.map(x => x.body), ['Whose are the words?'], 'nothing is written over')
 
 // ── What is refused ─────────────────────────────────────────────────────────────────────────────────────────────────
 await sayNo(t.track, randomUUID(), '   ', { part: 'top' }, /1 to 600 characters/, 'words')
@@ -104,34 +108,72 @@ const corner = p.threads[0].id
 check(await peek1('SELECT count(*)::int FROM public.mkt_threads'), 3, 'a refusal keeps nothing')
 
 // ── Read ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const read = (user, threads) => as(user, VIEW).then(() => q('SELECT public.mkt_talk_read($1::uuid[])', [threads]))
-await read(U.mei, [c1])
+const read = (user, says) => as(user, VIEW).then(() => q('SELECT public.mkt_talk_read($1::uuid[])', [says]))
+/** The last one shown of each conversation, as a page or the bell has it. */
+const shown = async (user, threads) => (await talk(t.track, user)).threads.filter(x => !threads || threads.includes(x.id)).map(x => x.says.at(-1).id)
+await read(U.mei, await shown(U.mei, [c1]))
 check((await talk(t.track, U.mei)).threads.map(x => [x.id, x.fresh]), [[corner, true], [c2, true], [c1, false]], 'read one by one')
 check((await lines(U.mei)).map(x => x.read), [true, false, false], 'with its line in the bell')
 check((await counts(U.mei)).news.thread, corner, 'the newest one unread')
-await read(U.mei, null)
+await read(U.mei, await shown(U.mei))
 check([(await counts(U.mei)).unread, (await lines(U.mei)).filter(x => !x.read).length], [0, 0], 'or all at once')
-await read(U.ali, null)
+// What came in between is still to be read: only as far as what was shown.
+const saw = await shown(U.mei, [c1])
+await say(U.siti, null, c1, 'Wait, not yet.')
+await read(U.mei, saw)
+check([(await talk(t.track, U.mei)).threads.find(x => x.id === c1).fresh, (await lines(U.mei)).at(-1).read, (await counts(U.mei)).news.words], [true, false, 'Wait, not yet.'], 'nobody has read what they were not shown')
+await read(U.mei, await shown(U.mei, [c1]))
+check([(await counts(U.mei)).unread, (await lines(U.mei)).at(-1).read], [0, true], 'until they were')
+await read(U.mei, saw)
+check((await counts(U.mei)).unread, 0, 'and never back')
+await read(U.ali, [])
 check(await peek1('SELECT count(*)::int FROM public.mkt_thread_reads WHERE user_id = $1', [U.ali]), 0, 'which marks nothing that was never theirs')
 
 // ── A reply ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 p = await say(U.mei, null, c1, '@Siti yes. @Kai too, @Nur too.', { names: [S.siti, S.kai, NUR, S.lee, NOBODY] })
-check(p.threads[0].id === c1 && p.threads[0].says.map(x => [x.who, x.mine]), [['Siti', false], ['Mei', true]], 'under what was said; the conversation last spoken in comes first')
-check(p.threads[0].says[1].names.sort(), [S.siti, S.kai, NUR].sort(), 'named: Marketing’s people alone')
+check(p.threads[0].id === c1 && p.threads[0].says.map(x => [x.who, x.mine]), [['Siti', false], ['Siti', false], ['Mei', true]], 'under what was said; the conversation last spoken in comes first')
+check(p.threads[0].says[2].names.sort(), [S.siti, S.kai, NUR].sort(), 'named: Marketing’s people alone')
 check((await lines(U.siti)).map(x => [x.title, x.data.thread]), [['Mei replied on Artwork', c1]], 'whoever is in the conversation is told, once — named and in it is one line')
-check(await told({ ...U, nur: id(6) }), { mei: 3, siti: 1 }, 'nobody without a login, or with one that is closed, nor Finance’s Lee')
+check(await told({ ...U, nur: id(6) }), { mei: 4, siti: 1 }, 'nobody without a login, or with one that is closed, nor Finance’s Lee')
 check((await counts(U.siti)).rows, [{ doc: t.id, n: 3, fresh: true, one: null }], 'several open: no one of them to open')
 // Answering is reading.
 await say(U.siti, null, c1, 'Good.')
 check((await lines(U.siti)).map(x => x.read), [true], 'whoever answers has read it')
 await say(U.ali, null, c1, 'Mine too?')
-check([(await lines(U.siti)).length, (await lines(U.mei)).length], [2, 5], 'both hear of it')
+check([(await lines(U.siti)).length, (await lines(U.mei)).length], [2, 6], 'both hear of it')
 // Kai was named before; a login for him now, and he is in it.
 await asSystem()
 await q(`INSERT INTO public.users (id, name, email) VALUES ('${id(7)}', 'Kai', 'kai@x.my')`)
 await q(`UPDATE public.hr_staff_costs SET user_id = '${id(7)}' WHERE id = '${S.kai}'`)
 await say(U.siti, null, c1, 'Yes.')
 check((await lines(id(7))).length, 1, 'somebody named once is in the conversation')
+// Whoever left Marketing hears no more of it, though they wrote there or were named; a director whose title opens it does; a cell
+// of one's own wins over the title.
+await asSystem()
+await q(`INSERT INTO public.departments (id, name, segment_key) VALUES ('${id(299)}', 'Showroom', 'other') ON CONFLICT DO NOTHING`)
+const heard = async (what, moved) => {
+  await asSystem()
+  await q('DELETE FROM public.app_notifications')
+  await say(U.siti, null, c1, what)
+  return (await told({ ali: U.ali, kai: id(7), mei: U.mei })) ?? moved
+}
+check(await heard('Everybody?'), { ali: 1, kai: 1, mei: 1 }, 'while they are Marketing’s')
+await asSystem()
+const [home] = await peek('SELECT department_id AS dep, title_id AS title FROM public.hr_staff_costs WHERE id = $1', [S.ali])
+await q('UPDATE public.hr_staff_costs SET department_id = $1 WHERE id = ANY ($2::uuid[])', [id(299), [S.ali, S.kai]])
+check(await heard('Still?'), { mei: 1 }, 'gone from Marketing, neither who wrote nor who was named')
+await asSystem()
+await q(`INSERT INTO public.titles (id, name, template_id) VALUES ('${id(398)}', 'DIRECTOR', '${id(399)}')`)
+await q(`INSERT INTO public.permission_template_grants (template_id, function_key, action) VALUES ('${id(399)}', 'marketing', 'view')`)
+await q('UPDATE public.hr_staff_costs SET title_id = $1 WHERE id = $2', [id(398), S.ali])
+check(await heard('And a director?'), { ali: 1, mei: 1 }, 'a title that opens Marketing does')
+await asSystem()
+await q(`INSERT INTO public.user_permission_cells (user_id, function_key, action, scope) VALUES ('${U.ali}', 'marketing', 'view', NULL)`)
+check(await heard('Held back?'), { mei: 1 }, 'but for a cell of one’s own that takes it away')
+await asSystem()
+await q('DELETE FROM public.user_permission_cells')
+await q('UPDATE public.hr_staff_costs SET department_id = $1, title_id = $2 WHERE id = $3', [home.dep, home.title, S.ali])
+await q('UPDATE public.hr_staff_costs SET department_id = $1 WHERE id = $2', [home.dep, S.kai])
 
 // ── The page's person: whoever it waits for ─────────────────────────────────────────────────────────────────────────
 await as(U.mei, STAFF)
@@ -149,6 +191,15 @@ await say(U.siti, t.track, randomUUID(), 'On what comes', { at: { part: 's:1', n
 check(await told(), { josiah: 3, mei: 1, ali: 1 }, 'on a stage to come: whose it will be')
 await say(U.josiah, t.track, randomUUID(), 'My own turn', { at: { part: 'top' } })
 check(await told(), { josiah: 3, mei: 1, ali: 1 }, 'the page’s person writes: nobody to tell')
+// Waiting for the PIC alone — nobody's login —, it is still somebody's: whoever has the stage.
+await asSystem()
+const [level] = await peek('SELECT appr FROM public.mkt_stages WHERE project_id = $1 AND idx = 0', [t.id])
+await q(`UPDATE public.mkt_stages SET appr = '["pic"]' WHERE project_id = $1 AND idx = 0`, [t.id])
+await q('DELETE FROM public.app_notifications')
+await say(U.siti, t.track, randomUUID(), 'Has Kelvin seen it?', { at: { part: 'top' } })
+check(await told(), { mei: 1 }, 'while a PIC has it, whose stage it is')
+await asSystem()
+await q('UPDATE public.mkt_stages SET appr = $2::jsonb WHERE project_id = $1 AND idx = 0', [t.id, JSON.stringify(level.appr)])
 // The shared login is nobody's record.
 const boss = randomUUID()
 p = await say(U.boss, t.track, boss, 'Bigger', { at: { part: 's:0', name: 'Design' }, actions: MANAGER })
@@ -221,7 +272,8 @@ await as(U.mei, STAFF)
 await q('SELECT public.mkt_subtask_remove($1)', [sub.subtask])
 p = await talk(t.track)
 check([of(p, c4).gone, of(p, c4).says[0].body, p.threads.filter(x => x.gone).length], ['Cut-outs', 'White background?', 2], 'taken back: what was said there stands on its task’s page')
-check((await talk(code)), null, 'its page is gone')
+check([(await talk(code)).doc.code, of(await talk(code), c4).gone], [t.track, 'Cut-outs'], 'its own page is gone: what leads there leads to its task’s')
+check(await talk('TSK-CAR-9999-001-S1'), null, 'of a task that is there')
 p = await say(U.siti, null, c4, 'It was.')
 check([p.doc.code, (await lines(U.ali)).at(-1).ref], [t.track, t.track], 'an answer to it leads there')
 

@@ -381,7 +381,7 @@ function Mine({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, ca
       return works && t && lane && !isOpen() ? movesOf(t, lane, who) : undefined
     },
     onDrop: (key, what) => { const t = find.get(key); if (t) step(t, what) },
-    onHeld: (el, p) => { const found = listOf(el, { x: p.clientX, y: p.clientY, words: '', typing: false }); if (found) openMenu({ ...p, preventDefault: () => undefined }, found.el, found.list) },
+    onHeld: (el, p) => { const found = listOf(el, { x: p.clientX, y: p.clientY, words: '' }); if (found) openMenu({ ...p, preventDefault: () => undefined }, found.el, found.list) },
   })
   const menu = useMenu((el, point) => (carry.lifted() ? null : listOf(el, point)))
   const reread = useAgain(() => isOpen() || !!talking || carry.lifted() || going || Object.values(over).some(x => !x.sure))

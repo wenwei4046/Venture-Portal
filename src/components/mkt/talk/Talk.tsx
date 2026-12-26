@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { byPart, namedIn, PART_TOP, QUOTE_MAX, spotAt, talkAsked, type TalkDoc, type TalkSay, type TalkSpot, type TalkThread } from '@/lib/marketing/talk'
-import { writeMktTalk, type TalkWrite } from '@/lib/marketing/talk-actions'
+import { byPart, lastSay, namedIn, PART_TOP, QUOTE_MAX, SAY_MAX, sayLength, spotAt, talkAsked, type TalkDoc, type TalkSay, type TalkSpot, type TalkThread } from '@/lib/marketing/talk'
+import { writeMktTalk, type TalkAnswer, type TalkWrite } from '@/lib/marketing/talk-actions'
 import type { DropItem, Pressed } from '../frame/Drop'
+import { openFile, saveFile } from '../frame/saved'
 import { useSay } from '../frame/Say'
 import Box from './Box'
-import { keepDraft } from './drafts'
+import { idsOf, keepDraft } from './drafts'
 import { HandsContext, StateContext, WHOLE, type Anchor, type Fresh, type TalkHands, type TalkOpen, type TalkState } from './hands'
 import { askCounts, countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk } from './store'
 
@@ -82,8 +83,14 @@ export default function Talk({ page = null, first = null, start = null, children
     const of = page ?? read?.code ?? sending.at(-1)?.page
     return withSending(read, sending.filter(s => s.page === of))
   }, [page, read, sending])
-  const now = useRef({ doc, open, page })
-  now.current = { doc, open, page }
+  const now = useRef({ doc, open, page, read })
+  now.current = { doc, open, page, read }
+  // Another page: what was read of the last one goes with it.
+  const [of, setOf] = useState(page)
+  if (of !== page) {
+    setOf(page)
+    setRead(first)
+  }
 
   // ── Read ──
   /** The page whose conversations are held: this one, or the row's that was commented on last. */
@@ -94,7 +101,7 @@ export default function Talk({ page = null, first = null, start = null, children
   const take = useCallback((got: TalkDoc | null, asked_ = ++turn.current) => {
     if (asked_ < settled.current) return
     settled.current = asked_
-    const seen = got && { ...got, threads: got.threads.map(t => (t.fresh && justRead(t.id) ? { ...t, fresh: false } : t)) }
+    const seen = got && { ...got, threads: got.threads.map(t => (t.fresh && justRead(t.id, lastSay(t).id) ? { ...t, fresh: false } : t)) }
     setRead(seen)
     if (seen) countsOf(seen)
   }, [])
@@ -122,33 +129,35 @@ export default function Talk({ page = null, first = null, start = null, children
   }, [page, near, load])
 
   // ── Written ──
-  const write = useCallback(async (what: TalkWrite) => {
-    const r = await writeMktTalk(what).catch(() => ({ ok: false as const, reason: UNSENT }))
-    if (r.ok && r.talk) {
-      // In a list another row may be written about meanwhile: this one's answer is for its bubble alone then.
-      const { page: own, doc: here } = now.current
-      if (own ? !here?.id || here.id === r.talk.id : held.current === r.talk.code) take(r.talk)
-      else countsOf(r.talk)
-    }
-    if (!r.ok) say(r.reason)
+  /** In a list another row may be written about meanwhile: this one's answer is for its bubble alone then. */
+  const answered = useCallback((talk: TalkDoc) => {
+    const { page: own, doc: here } = now.current
+    if (own ? !here?.id || here.id === talk.id : held.current === talk.code) take(talk)
+    else countsOf(talk)
+  }, [take])
+  const write = useCallback(async (what: TalkWrite): Promise<TalkAnswer> => {
+    const r = await writeMktTalk(what).catch((): TalkAnswer => ({ ok: false, reason: UNSENT }))
+    if (r.ok && r.talk) answered(r.talk)
     return r
-  }, [say, take])
-  /** Read by whoever pressed it: here, on its row, in the bell. */
+  }, [answered])
+  /** Read by whoever pressed it, as far as it was shown: here, on its row, in the bell. */
   const marking = useRef(new Set<string>())
   const markRead = useCallback((id: string) => {
-    if (!now.current.doc?.threads.find(t => t.id === id)?.fresh || marking.current.has(id) || onlyLooking()) return
+    const t = now.current.read?.threads.find(x => x.id === id)
+    const last = t && lastSay(t).id
+    if (!t?.fresh || !last || marking.current.has(last) || onlyLooking()) return
     // Pressed in the bell a moment ago: said there already.
-    const told = justRead(id)
-    readNow([id])
+    const told = justRead(id, last)
+    readNow([{ thread: id, say: last }])
     setRead(d => {
       const next = d && { ...d, threads: d.threads.map(t => (t.id === id ? { ...t, fresh: false } : t)) }
       if (next) countsOf(next)
       return next
     })
     if (told) return
-    marking.current.add(id)
-    void writeMktTalk({ do: 'read', threads: [id] }).catch(() => ({ ok: false as const })).then(r => {
-      marking.current.delete(id)
+    marking.current.add(last)
+    void writeMktTalk({ do: 'read', says: [last] }).catch(() => ({ ok: false as const })).then(r => {
+      marking.current.delete(last)
       if (!r.ok) return
       window.dispatchEvent(new Event('mkt:shell-reload'))
       void askCounts(true)
@@ -156,42 +165,69 @@ export default function Talk({ page = null, first = null, start = null, children
   }, [])
   const show = useCallback((next: TalkOpen | null) => {
     const was = now.current.open
-    // Opened by its address, and looked at: closed, or left for another, it was read.
-    if (was && 'id' in was && was.came) markRead(was.id)
+    // Closed, or left for another: what stood in it was read — also what came while it was open.
+    if (was && 'id' in was) markRead(was.id)
     setOpen(next)
-    if (next && 'id' in next) markRead(next.id)
-  }, [markRead])
-  /** Somebody else took back the last of it. */
-  const lost = !!open && 'id' in open && !!doc && !doc.threads.some(t => t.id === open.id)
-  useEffect(() => { if (lost) setOpen(null) }, [lost])
-  const send = (words: string, draft: string) => {
-    if (!open) return
+    if (!next || !('id' in next)) return
+    markRead(next.id)
+    // What was said since the page was last read comes in under it, and is new until it was seen.
+    const key = now.current.page ?? held.current
+    if (key) void load(key)
+  }, [markRead, load])
+  /** Somebody else took back all that was said in it: the window stays, with what is being typed. */
+  const gone = !!open && 'id' in open && !!doc && !doc.threads.some(t => t.id === open.id)
+  /** Off it goes; false: it stays where it was typed. */
+  const send = (words: string, draft: string): boolean => {
+    if (!open) return false
     const fresh = 'fresh' in open ? open.fresh : null
     const key = fresh?.page ?? doc?.code ?? page
-    if (!key) return
-    const thread = 'id' in open ? open.id : crypto.randomUUID()
+    if (!key) return false
+    const long = sayLength(words)
+    if (long > SAY_MAX) {
+      say(`${long} characters. At most ${SAY_MAX}.`)
+      return false
+    }
+    const user = doc?.user ?? ''
+    // Sent before, its answer lost: under the ids it had, it is there once, whatever became of the first try.
+    const before = idsOf(user, draft)
+    const thread = 'id' in open ? open.id : before?.thread ?? crypto.randomUUID()
     const people = doc?.people ?? []
     const spot = 'id' in open ? null : fresh ? { part: fresh.part, name: fresh.name, x: fresh.x, y: fresh.y, quote: fresh.quote } : WHOLE
-    const mine: TalkSay = { id: crypto.randomUUID(), by: doc?.me ?? null, who: people.find(p => p.id === doc?.me)?.name ?? 'Me', mine: true, body: words, names: namedIn(words, people), at: new Date().toISOString() }
+    const mine: TalkSay = { id: before?.say ?? crypto.randomUUID(), by: doc?.me ?? null, who: people.find(p => p.id === doc?.me)?.name ?? 'Me', mine: true, body: words, names: namedIn(words, people), at: new Date().toISOString() }
     const item: Sending = { page: key, thread, spot, say: mine }
     const was = open
     setSending(l => [...l, item])
     if (!('id' in open)) setOpen({ id: thread, from: fresh?.anchor })
-    void write({ do: 'say', page: key, thread, say: mine.id, body: words, names: mine.names, ...(spot ? { at: spot } : {}) }).then(r => {
+    void write({ do: 'say', page: key, thread, say: mine.id, body: words, names: mine.names, ...(spot ? { at: spot } : {}) }).then(async r => {
+      // The answer may have been lost, not the comment: the page says whether it came.
+      const came = !r.ok && r.reason === UNSENT ? await readTalk(key) : null
+      const there = !!came?.threads.some(t => t.says.some(m => m.id === mine.id && m.body === words))
+      if (came && there) answered(came)
       setSending(l => l.filter(x => x !== item))
-      if (r.ok) return void askCounts(true)
-      // Not sent: the words stand where they were typed.
-      keepDraft(doc?.user ?? '', draft, words)
+      if ((r.ok && !r.first) || there) return void askCounts(true)
       setAgain(n => n + 1)
+      if (r.ok) {
+        // The first try had come, in other words: it stands there, and what was changed since waits under it.
+        keepDraft(user, `id:${thread}`, words)
+        say('It was sent before you changed it')
+        return void askCounts(true)
+      }
+      // Not sent: the words stand where they were typed.
+      say(r.reason)
+      keepDraft(user, draft, words, { thread, say: mine.id })
       const at = now.current.open
       if (at && 'id' in at && at.id === thread && spot) setOpen(was)
     })
+    return true
   }
   const done = (t: TalkThread, on: boolean) => {
     const put = (is: boolean) => setRead(d => d && { ...d, threads: d.threads.map(x => (x.id === t.id ? { ...x, doneAt: is ? new Date().toISOString() : null, doneBy: null, fresh: is ? false : x.fresh } : x)) })
     const go = async (is: boolean) => {
       put(is)
-      if (!(await write({ do: 'done', thread: t.id, on: is })).ok) put(!is)
+      const r = await write({ do: 'done', thread: t.id, on: is })
+      if (r.ok) return
+      put(!is)
+      say(r.reason)
     }
     if (on) {
       markRead(t.id)
@@ -204,9 +240,16 @@ export default function Talk({ page = null, first = null, start = null, children
     const last = t.says.length === 1
     setRead(d => d && { ...d, threads: d.threads.flatMap(x => (x.id !== t.id ? [x] : last ? [] : [{ ...x, says: x.says.filter(y => y.id !== m.id) }])) })
     if (last) setOpen(null)
-    const gone = write({ do: 'cut', say: m.id, on: true })
-    void gone.then(r => { if (!r.ok && held.current) void load(held.current) })
-    say('Deleted', () => void gone.then(r => (r.ok ? write({ do: 'cut', say: m.id, on: false }) : undefined)))
+    const off = write({ do: 'cut', say: m.id, on: true })
+    void off.then(r => {
+      if (r.ok) return
+      say(r.reason)
+      if (held.current) void load(held.current)
+    })
+    say('Deleted', () => void off.then(async r => {
+      const back = r.ok ? await write({ do: 'cut', say: m.id, on: false }) : r
+      if (!back.ok) say(back.reason)
+    }))
   }
 
   // ── The parts that are on the page ──
@@ -240,12 +283,12 @@ export default function Talk({ page = null, first = null, start = null, children
     return () => window.removeEventListener('hashchange', look)
   }, [page, nested])
   useEffect(() => {
-    if (!asked || !read || (page && read.code !== page && read.id !== page)) return
+    if (!asked || !read) return
     setAsked(null)
     if ('list' in asked) setOpen({ list: true })
-    else if (read.threads.some(t => t.id === asked.id)) setOpen({ id: asked.id, came: true })
+    else if (read.threads.some(t => t.id === asked.id)) setOpen({ id: asked.id })
     else say('That comment is not there any more')
-  }, [asked, read, page, say])
+  }, [asked, read, say])
   useEffect(() => (page ? hostTalk((code, thread) => {
     const { doc: d } = now.current
     if (code !== page && code !== d?.code) return false
@@ -277,19 +320,22 @@ export default function Talk({ page = null, first = null, start = null, children
       const key = now.current.page ?? now.current.doc?.code
       const on = shot ?? part ?? el
       const link = !shot && el.closest<HTMLAnchorElement>('a[target]')
-      return [
+      // The browser's own list saved a picture: this one does.
+      const { file, fileName = '' } = el.closest<HTMLElement>('[data-file]')?.dataset ?? {}
+      const lines: DropItem[] = [
         ...(key && !onlyLooking() ? [comment({
           page: key, part: part?.dataset.part || PART_TOP, name: part?.dataset.name ?? '', title: '', to: part?.closest<HTMLElement>('[data-to]')?.dataset.to ?? '', quote: words(part ?? el, at),
           x: spot?.x ?? null, y: spot?.y ?? null, anchor: anchorOn(on, at), large: !!el.closest('[data-see]'),
         })] : []),
         ...(at.words ? [{ name: 'Copy', icon: 'copy' as const, do: () => void copy(at.words).then(() => say('Copied'), () => undefined) }] : []),
+        ...(file ? [{ name: 'Open original', icon: 'out' as const, gap: true, do: () => openFile(file) }, { name: 'Download', icon: 'dl' as const, do: () => saveFile(file, fileName) }] : []),
         ...(link ? [{ name: 'Copy link', icon: 'link' as const, do: () => void copy(link.href).then(() => say('Copied'), () => say(link.href)) }] : []),
       ]
+      return lines.map((o, i) => (i ? o : { ...o, gap: false }))
     }
     return {
       uid, show, stands,
       menu: (el, at, own) => {
-        if (at.typing) return null
         const mine = items(el, at)
         if (!mine.length) return own
         const on = el.closest<HTMLElement>('[data-shot], [data-part]') ?? el
@@ -306,7 +352,7 @@ export default function Talk({ page = null, first = null, start = null, children
       <StateContext.Provider value={state}>
         {children}
         {open ? (
-          <Box uid={uid} open={open} doc={doc} listed={!page} again={again} show={show} send={send} done={done} cut={cut} touched={() => { if ('id' in open) markRead(open.id) }} />
+          <Box uid={uid} open={open} doc={doc} listed={!page} gone={gone} again={again} show={show} send={send} done={done} cut={cut} touched={() => { if ('id' in open) markRead(open.id) }} />
         ) : null}
         {said}
       </StateContext.Provider>

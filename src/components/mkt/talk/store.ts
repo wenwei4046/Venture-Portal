@@ -83,20 +83,24 @@ export function useTalkCount(id: string): TalkCount | undefined {
   return now
 }
 /** The newest comment nobody has read for this login yet: what the working buddies come with. `talkHref(code, thread)` leads to
- * it, and `readNow([thread])` with the press on it says that it was. */
+ * it, and `readNow([news])` with the press on it says that it was. */
 export const useTalkNews = (): TalkNews | null => useTalkCounts().news
 
 // ── Read, on the person's own move ──
 
 const GRACE = 10_000
-const readNowAt = new Map<string, number>()
-/** Pressed to be read: whatever a page reads in the next moments, written before the database had the mark, does not make it new again. */
-export function readNow(threads: readonly string[]) {
+const readNowAt = new Map<string, { at: number; say: string }>()
+/** Pressed to be read, as far as the last one that was shown (`say`): whatever a page reads in the next moments, written before the
+ * database had the mark, does not make it new again. What was said after that is new. */
+export function readNow(read: readonly { thread: string; say: string }[]) {
   const at = Date.now()
-  threads.forEach(t => readNowAt.set(t, at))
-  if (counts.news && threads.includes(counts.news.thread)) tell({ ...counts, news: null, unread: Math.max(0, counts.unread - 1) })
+  read.forEach(r => readNowAt.set(r.thread, { at, say: r.say }))
+  if (counts.news && read.some(r => r.thread === counts.news?.thread)) tell({ ...counts, news: null, unread: Math.max(0, counts.unread - 1) })
 }
-export const justRead = (thread: string) => Date.now() - (readNowAt.get(thread) ?? 0) < GRACE
+export const justRead = (thread: string, say: string) => {
+  const r = readNowAt.get(thread)
+  return !!r && r.say === say && Date.now() - r.at < GRACE
+}
 
 // ── A conversation asked for from elsewhere: the bell, a row's bubble ──
 
