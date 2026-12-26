@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { bearing, ownShare, sharedBy, typedPercent, typedRm, leftRm } from '@/lib/marketing/claim-form'
+import { asRead, bearing, leftPercent, leftRm, ownShare, sharedBy, typedPercent, typedRm } from '@/lib/marketing/claim-form'
 import { amountOf, draftPercent, emptyShare, percentOf, PR_LIMITS, shareRinggit, type BearChoice, type DraftShare, type RequestContext, type RequestDraft } from '@/lib/payment-requests/model'
 import { formatMoney } from '@/lib/utils'
 import { useDrop, type DropItem } from '../frame/Drop'
@@ -48,8 +48,9 @@ export default function More({ draft, ctx, set, next, open: asked }: {
     pick: v => { const [party, partyId] = v.split(':'); setShare(i, { party: party as DraftShare['party'], partyId }) },
   })
   const pct = draft.by === 'percent'
+  const read = asRead(draft)
   const left = ownShare(draft)
-  const over = left < 0 || (pct && draftPercent(draft) > 100)
+  const over = left < 0 || (pct && draftPercent(read) > 100)
   return (
     <>
       <button type="button" className={s.fold} aria-expanded={open} onClick={() => setOpen(o => !o)}><span>{open || !says ? 'More' : `Who bears it: ${says}`}</span><Icon name="down" /></button>
@@ -70,10 +71,10 @@ export default function More({ draft, ctx, set, next, open: asked }: {
                 <div key={i} className={`${s.field} ${s.share}`}>
                   <Pick word={nameOf(x)} none="Who" ask={x.partyId ? undefined : 'share'} onClick={e => pickParty(e, i, x)} />
                   <input
-                    data-ask={(pct ? percentOf : amountOf)(x.amount) > 0 ? undefined : 'share'} inputMode="decimal" autoComplete="off" placeholder={pct ? '0' : '0.00'} aria-label={`${nameOf(x) ?? `Share ${i + 1}`}, ${pct ? 'percent' : 'RM'}`} value={x.amount}
-                    onChange={e => setShare(i, { amount: (pct ? typedPercent : typedRm)(e.target.value) })} onBlur={() => { if (!pct && x.amount) setShare(i, { amount: leftRm(x.amount) }) }} onKeyDown={next}
+                    data-ask={(pct ? percentOf : amountOf)(read.shares[i].amount) > 0 ? undefined : 'share'} inputMode="decimal" autoComplete="off" placeholder={pct ? '0' : '0.00'} aria-label={`${nameOf(x) ?? `Share ${i + 1}`}, ${pct ? 'percent' : 'RM'}`} value={x.amount}
+                    onChange={e => setShare(i, { amount: (pct ? typedPercent : typedRm)(e.target.value) })} onBlur={() => { if (x.amount) setShare(i, { amount: (pct ? leftPercent : leftRm)(x.amount) }) }} onKeyDown={next}
                   />
-                  {pct ? <><i className={s.unit}>%</i><small>{formatMoney(shareRinggit(draft, x))}</small></> : null}
+                  {pct ? <><i className={s.unit}>%</i><small>{formatMoney(shareRinggit(read, read.shares[i]))}</small></> : null}
                   <button type="button" className={`${f.round} ${s.mini}`} title="Take it off" aria-label={`Take ${nameOf(x) ?? `share ${i + 1}`} off`} disabled={draft.shares.length === 1} onClick={() => set(d => ({ ...d, shares: d.shares.filter((_, n) => n !== i) }))}><Icon name="x" /></button>
                 </div>
               ))}

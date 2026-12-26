@@ -27,7 +27,7 @@ import s from './claim.module.css'
 import Desk from './Desk'
 import Look from './Look'
 import { Disc, Logo, Shop, Who } from './parts'
-import { change, closePaper, cutFile, dropPaper, freshPaper, inBucket, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import { change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
 import { readAt, useClaimAt, type ClaimAt } from './useClaimAt'
 import Write from './Write'
 
@@ -61,6 +61,11 @@ const TILES: readonly { kind: RequestKind; word: string; name: string; sub: stri
   { kind: 'direct_pay', word: 'payment', name: 'Submit payment', sub: 'Paid to others', one: 'New payment', icon: 'store' },
 ]
 type Win = { on: 'read' | 'write'; id: string }
+/** "Payment sent to Rachel", "Claim sent to Finance" */
+function sentTo(r: PaymentRequest): string {
+  const askers = r.status === 'pending_approval' ? (r.reviewers ?? []).map(calledName) : []
+  return `${r.kind === 'claim' ? 'Claim' : 'Payment'} sent to ${orWords(askers) || 'Finance'}`
+}
 /** What a press here made of a request, until the page is read again: its new row — or, where the answer did not bring it, the
  * row as it must be, over the version it was made `from`. */
 interface Answer { row: PaymentRequest; from?: string }
@@ -76,7 +81,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   const plain = useMemo(() => ({ ...frame, make: [] }), [frame])
   const scroller = useRef<HTMLDivElement>(null)
 
-  const [month, setMonth] = useState(() => { const m = readAt(params.toString()).month; return m && m >= first && m <= now ? m : now })
+  const monthOf = (at: ClaimAt) => (at.month && at.month >= first && at.month <= now ? at.month : now)
+  const [month, setMonth] = useState(() => monthOf(readAt(params.toString())))
   const [q, setQ] = useState('')
   const [win, setWin] = useState<Win | null>(null)
   const [fresh, setFresh] = useState('')
@@ -118,20 +124,22 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       tell(r.reason)
     })
   }
-  /** Its window closed: what is on it waits as a draft; one that was sent back keeps what was changed. */
+  /** Its window closed: what is on it waits as a draft; one that was sent back keeps what was changed. Said once it is so. */
   const left = (id: string) => {
-    if (sendingNow.current.has(id)) return
-    const p = onDesk(id)
-    if (p && !p.back && isUsed(p)) tell('Draft kept', () => discard(id), 'Discard')
-    void closePaper(id).then(r => {
-      if (!r.ok && r.now) {
-        answer(id, { row: r.now })
-        return tell(r.reason)
-      }
+    if (sendingNow.current.has(id) || !onDesk(id)) return
+    void closePaper(id).then(({ id: at, saved, left: what, moved }) => {
+      if (moved) answer(moved.row.id, { row: moved.row })
+      if (saved.ok && saved.row) answer(saved.row.id, { row: saved.row })
+      // Taken up again meanwhile, it is another one now.
+      if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
+      const first = moved ? `${moved.reason}. ` : ''
       // It lies on the desk still, and on its tile.
-      if (!r.ok) return here.current ? tell(`Not kept yet. ${r.reason}`, () => left(id), 'Try again') : flash('Not kept yet. It waits on Claim', FLASH_LONG)
-      if (r.row) answer(id, { row: r.row })
-      if (r.row && p?.back) tell('Changes kept')
+      if (!saved.ok) return here.current ? tell(`${first}Not kept yet. ${saved.reason}`, () => left(at), 'Try again') : flash(`${first}Not kept yet. It waits on Claim`, FLASH_LONG)
+      if (what === 'sent') return saved.row && tell(sentTo(saved.row))
+      if (what === 'changes') return tell('Changes kept')
+      if (what !== 'draft') return
+      if (moved && standOf(moved.row)) tell(`${first}What you changed is a draft`, () => goTo({ on: 'read', id: moved.row.id }), 'See it')
+      else tell(moved ? `${first}Kept as a new draft` : 'Draft kept', () => discard(at), 'Discard')
     })
   }
   const show = (next: Win | null) => {
@@ -150,15 +158,41 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
       openPaper(r)
       return { on: 'write', id }
     }
-    if (may && !r && at.write && reopen(id)) return { on: 'write', id }
+    if (may && at.write && reopen(id)) return { on: 'write', id }
     return r && standOf(r) ? { on: 'read', id } : null
   }
-  const { put, back } = useClaimAt(at => show(asked(at)))
+  /** Looked for and not among what was read: the page is read again once, for it may be older than what is asked for. */
+  const sought = useRef<ClaimAt | null>(null)
+  const { put, back } = useClaimAt(at => {
+    setMonth(monthOf(at))
+    const next = asked(at)
+    show(next)
+    if (next || !(at.open || at.write)) return
+    if (none || rowOf(at.open || at.write)) return missed(at)
+    sought.current = at
+    router.refresh()
+  })
+  const missed = (at: ClaimAt) => {
+    const id = at.write || at.open
+    put({ open: '', write: '' }, false)
+    if (!none && id.length > 7) tell(rowOf(id) ? 'It was cancelled' : 'It is not here any more')
+  }
+  useEffect(() => {
+    const at = sought.current
+    if (!at) return
+    sought.current = null
+    const next = asked(at)
+    if (next) show(next)
+    else missed(at)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the page was read again
+  }, [read])
   const goTo = (next: Win | null, sideways = false) => {
+    // Another page is open by now: neither its address nor its way back is this one's.
+    if (!here.current) return
     show(next)
     if (!next) return back()
     const p = next.on === 'write' ? onDesk(next.id) : undefined
-    const word = p && !p.seen ? (p.draft.kind === 'claim' ? 'claim' : 'payment') : next.id
+    const word = p && !p.seen && isFresh(p.id) ? (p.draft.kind === 'claim' ? 'claim' : 'payment') : next.id
     put({ open: next.on === 'read' ? next.id : '', write: next.on === 'write' ? word : '' }, !sideways)
   }
   const shut = () => { if (!win || !sendingNow.current.has(win.id)) goTo(null) }
@@ -168,10 +202,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     if (!at.open && !at.write) return
     const next = asked(at)
     if (next) show(next)
-    else {
-      put({ open: '', write: '' }, false)
-      if (!none) tell(rowOf(at.open || at.write) ? 'It was cancelled' : 'It is not here any more')
-    }
+    else missed(at)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- what its address asked for, once
   }, [])
   // Another page from the menu: what was being written is kept as its window would have kept it.
@@ -181,14 +212,19 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     here.current = true
     return () => {
       here.current = false
-      window.setTimeout(() => { if (!here.current && live.current?.on === 'write') leave.current(live.current.id) })
+      window.setTimeout(() => {
+        if (here.current) return
+        const was = live.current
+        live.current = null
+        if (was?.on === 'write') leave.current(was.id)
+      })
     }
   }, [])
 
   // ── Writing one ──
   const mayWrite = !!write && 'ctx' in write
   const drafts = (kind: RequestKind): { id: string; name: string; rm: number; day: string }[] => {
-    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id) && rows.every(r => r.id !== p.id || canEdit(r)))
+    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id))
     const kept = rows.filter(r => r.mine && r.status === 'draft' && r.kind === kind && !gone.has(r.id) && !desk.papers.has(r.id))
     return [
       ...held.map(p => ({ id: p.id, name: p.draft.items.map(i => i.description.trim()).filter(Boolean).join(', '), rm: paperTotal(p), day: '' })),
@@ -203,9 +239,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     goTo({ on: 'write', id }, live.current?.id === id)
   }
   const send = async (id: string) => {
-    const p = onDesk(id)
-    if (!p || sendingNow.current.has(id)) return
-    const [typed, claim] = [paperTotal(p), p.draft.kind === 'claim']
+    if (!onDesk(id) || sendingNow.current.has(id)) return
     const mark = (on: boolean) => {
       if (on) sendingNow.current.add(id)
       else sendingNow.current.delete(id)
@@ -215,10 +249,17 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const r = await sendPaper(id)
     mark(false)
     if (!r.ok) {
-      // Sent from somewhere else meanwhile: here it is.
-      if (r.now) answer(id, { row: r.now })
-      if (r.now && live.current?.id === id) goTo(standOf(r.now) ? { on: 'read', id } : null, !!standOf(r.now))
-      return tell(r.reason)
+      const { moved } = r
+      if (moved) answer(moved.row.id, { row: moved.row })
+      // Another page is open by now: it waits as a draft.
+      if (!here.current) {
+        void closePaper(moved?.id ?? id)
+        return tell(`Not sent. ${r.reason}`)
+      }
+      if (!moved) return tell(r.reason)
+      // What it was is sent, or cancelled: what is written here is a request of its own now, and not sent.
+      if (live.current?.id === id) goTo({ on: 'write', id: moved.id }, true)
+      return standOf(moved.row) ? tell(`${r.reason}. What is here now is a new one`, () => goTo({ on: 'read', id: moved.row.id }), 'See it') : tell(`${r.reason}. Press again to send it as a new one`)
     }
     if (!r.row) return
     const { row } = r
@@ -228,10 +269,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     put({ month: '' }, false)
     setQ('')
     setFresh(id)
-    // Its answer was lost once and it was changed since: it stands as it was sent then.
-    if (row.total !== typed) return tell(`Sent already, as ${formatMoney(row.total)}`)
-    const askers = row.status === 'pending_approval' ? (row.reviewers ?? []).map(calledName) : []
-    tell(`${claim ? 'Claim' : 'Payment'} sent to ${orWords(askers) || 'Finance'}`)
+    tell(sentTo(row))
   }
 
   // ── A yes, a no, and one's own taken back ──
@@ -251,7 +289,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     if (r.ok) return then(r.data)
     // Somebody was faster, most likely: the page is read again.
     tell(r.reason)
-    router.refresh()
+    if (here.current) router.refresh()
   }
   const at = () => new Date().toISOString()
   const yes = (r: PaymentRequest) => act('yes', approveRequests([r.id], { [r.id]: r.updatedAt }), () => decided(r, { status: 'with_finance', approvedAt: at(), approvedByName: me }, 'Approved. With Finance now'))
@@ -400,7 +438,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
               if (!paper.seen) put({ write: kind === 'claim' ? 'claim' : 'payment' }, false)
             }}
             onSend={() => void send(paper.id)}
-            onDiscard={paper.seen && !paper.back ? () => { const { id } = paper; discard(id); goTo(null) } : null}
+            onDiscard={paper.seen && !paper.back ? () => { discard(paper.id); goTo(null) } : null}
             onClose={shut}
           />
         </FormWindow>
@@ -440,7 +478,7 @@ function Writing({ paper, busy, say, onDiscard, ...rest }: {
     if (refused) say(refused)
   }
   const aimed = useFiles(add) && !busy
-  const going = paper.files.some(x => !x.filed && !x.sent)
+  const going = paper.files.some(x => !x.path)
   return (
     <>
       <Desk files={paper.files} write={{ aimed, still: busy, add, cut: key => cutFile(paper.id, key) }} />

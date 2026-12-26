@@ -9,6 +9,9 @@ import { PR_LIMITS, type AttachPayload, type SavePayload, type UploadedFile } fr
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 
+/** A version as the database writes one: its `updated_at`. */
+export const isStamp = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]{5,20}([+-]\d{2}:?\d{2}|Z)$/.test(v)
+
 /** What it is for: a task or a campaign by its id, None, or not chosen yet. */
 function attachOf(v: unknown): AttachPayload {
   const a = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
@@ -58,6 +61,7 @@ export function cleanPayload(raw: unknown): SavePayload | null {
     // Only from a page that asks: a request saved without them keeps what it is for (2026-12-27).
     ...('attach' in o ? { attach: attachOf(o.attach) } : {}),
     ...(isId(o.id) ? { id: o.id } : {}),
-    ...(typeof o.seen === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]{5,20}([+-]\d{2}:?\d{2}|Z)$/.test(o.seen) ? { seen: o.seen } : {}),
+    ...(isStamp(o.seen) ? { seen: o.seen } : {}),
+    ...(o.filesAll === true && Array.isArray(o.files) ? { filesAll: true } : {}),
   }
 }

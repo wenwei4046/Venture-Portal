@@ -50,10 +50,12 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
   const who = senderOf(r, names)
   const pays = r.kind === 'direct_pay'
   const name = pays ? payeeOf(r) ?? 'Supplier' : !toSender(r) ? calledName(payeeOf(r) ?? '') : r.mine ? 'My account' : `${who}’s account`
-  // The salary account is HR's: its last four, also to whoever it is of.
-  const no4 = r.kind === 'claim' && r.payToSalary
+  // The salary account is HR's: its last four, also to whoever it is of. It says that it is that one: a claim may be paid into
+  // another, and whoever says yes has to see it.
+  const salary = r.kind === 'claim' && r.payToSalary
   const no = r.payeeAccount ?? ''
-  const into = [r.payeeBank, no4 ? last4(no) : no.includes('•') ? no : spacedNo(no)].filter(Boolean).join(' ') || (no4 ? 'Salary account' : '')
+  const where = [r.payeeBank, salary ? last4(no) : no.includes('•') ? no : spacedNo(no)].filter(Boolean).join(' ')
+  const into = salary ? ['Salary account', where].filter(Boolean).join(' · ') : where || (pays ? '' : 'Another account')
   const a = r.attached
   const cause = causeOf(r)
   const kin = whole ? kinOf(r, rows) : []
@@ -82,7 +84,7 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
       <div className={s.payee}>
         {pays ? <Shop /> : <Who name={toSender(r) ? who : name} hue={personHue(r.requesterStaffId ?? r.requesterName)} />}
         <b title={name}>{name}</b>
-        <small>{into}</small>
+        <small title={into}>{into}</small>
       </div>
       {r.accountMoved ? <Warn>Not the account paid before</Warn> : null}
       <h3>Attached to</h3>

@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
-  addLine, attachOf, claimAccount, cutLine, hasLines, leftRm, missing, paperTotal, setLine, typedNo, typedRm, type Attach, type Miss, type Missing, type Paper,
+  addLine, attachOf, claimAccount, cutLine, hasLines, knownAs, leftRm, missing, named, paperTotal, setLine, typedNo, typedRm, type Attach, type Miss, type Missing, type Paper,
 } from '@/lib/marketing/claim-form'
 import { BANKS, isOtherAccount, last4, paidBefore, spacedNo, twinOf, type AttachOptions } from '@/lib/marketing/claims'
 import { shortDay } from '@/lib/marketing/board'
@@ -107,9 +107,8 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
   }
 
   // ── Who is paid ──
-  const payee = (name: string) => known.find(x => x.name.toLowerCase() === name.trim().toLowerCase())
   const pay = (name: string) => {
-    const p = payee(name)
+    const p = knownAs(name, known)
     if (p) set(x => ({ ...x, supplier: p.name, bank: p.bank, accountNo: p.no }))
   }
   const mine = claimAccount(d, ctx)
@@ -180,12 +179,12 @@ export default function Write({ paper, ctx, rows, picks, busy, change, onTurn, o
                 <label htmlFor={`${its}-name`}>Pay to</label>
                 <input
                   id={`${its}-name`} data-ask="name" placeholder="Name on the invoice" maxLength={200} autoComplete="off" value={d.supplier}
-                  onChange={e => { const supplier = e.target.value; set(x => ({ ...x, supplier })) }} onBlur={() => { if (!d.bank && !d.accountNo) pay(d.supplier) }} onKeyDown={next}
+                  onChange={e => { const { value } = e.target; set(x => named(x, value, known)) }} onBlur={() => { if (!d.bank && !d.accountNo) pay(d.supplier) }} onKeyDown={next}
                 />
                 {known.length ? (
                   <button
                     type="button" className={`${f.round} ${s.mini}`} title="Paid before" aria-label="Paid before" aria-haspopup="listbox"
-                    onClick={e => choose(e, { label: 'Paid before', end: true, find: known.length > 8, now: payee(d.supplier)?.name, items: known.map(x => ({ v: x.name, name: x.name, note: last4(x.no) })), pick: pay })}
+                    onClick={e => choose(e, { label: 'Paid before', end: true, find: known.length > 8, now: knownAs(d.supplier, known)?.name, items: known.map(x => ({ v: x.name, name: x.name, note: last4(x.no) })), pick: pay })}
                   ><Icon name="pick" /></button>
                 ) : null}
               </div>

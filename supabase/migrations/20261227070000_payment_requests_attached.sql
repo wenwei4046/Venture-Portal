@@ -7,21 +7,28 @@
 --   payment_requests.mkt_unattached    …or None, chosen. Never two of the three. None of them: it was not asked — a request
 --                                      sent from another view, or from the phone.
 --
--- Two live functions change, by statements swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc)):
+-- Three live functions change, by statements swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc)):
 --   payment_request_save(uuid, jsonb, boolean)   af9853dea5b8149cf3063311b9af620a
---     p_data may carry three things more. A page that does not send them — every other view's, the phone's, the one that runs
+--     p_data may carry four things more. A page that does not send them — every other view's, the phone's, the one that runs
 --     until this release is loaded — saves exactly as before, and leaves the attachment that is there.
---       attach  { kind: 'task' | 'campaign', id } · { kind: 'none' } · null for not chosen yet
---       id      a new one's own id, given by its window before it is made: pressed again after its answer was lost on the way,
---               it is found — sent already: answered as it was sent — and never made, or paid, twice
---       seen    its updated_at as the window read it: changed since, in another window or on another computer, it is refused
---               (PT409), and nothing typed on either side is lost
+--       attach    { kind: 'task' | 'campaign', id } · { kind: 'none' } · null for not chosen yet
+--       id        its own id, a new one's given by its window before it is made: pressed again after its answer was lost on the
+--                 way, it is found, and never made, or paid, twice. One that was sent meanwhile, or cancelled, is answered as it
+--                 stands with `already`: what the window has now is NOT in it, and the window says so
+--       seen      its updated_at as the window read it: changed since, in another window or on another computer, it is refused
+--                 (PT409), and nothing typed on either side is lost
+--       filesAll  its files are the ones it names, and no other: neither another window's invoice, nor one that was taken off
+--                 after an answer was lost
+--   payment_request_approve(uuid[])              ee072040e90c0d340c15b5379a30b9ca
+--     → payment_request_approve(uuid[], jsonb DEFAULT NULL): `p_seen`, the version of each as whoever says yes read it
+--     ({ id: updated_at }), checked under its lock — sent back meanwhile, changed and sent again, it is another amount (PT409).
+--     A call without it — every other view's, the phone's, the running app's — is as before. The same grants.
 --   payment_requests_json(uuid[])                5d8eb0d1d697ab271f1e5f2af9e3c1ca
 --     says also: attached / unattached, whose request it is (their People record, for the face), the day it was paid, whether
 --     its payee was paid into another account before, and each file's place in the bucket (the reader opens it under their own
 --     session: the bucket's policy asks payment_request_object_readable, as before).
 -- Nothing else moves: who may send, the approval before Finance, the voucher, the shares and every refusal are as they were.
--- No new function. Safe to run twice. PGlite: tests/member-sql/validate-marketing-claim.mjs.
+-- No new function beside these. Safe to run twice. PGlite: tests/member-sql/validate-marketing-claim.mjs.
 
 BEGIN;
 
@@ -72,7 +79,7 @@ CREATE INDEX IF NOT EXISTS payment_requests_payee ON public.payment_requests (de
 SELECT pg_temp.swap_check('public.payment_request_save(uuid, jsonb, boolean)',
 $q$  v_hc        boolean := coalesce(p_data -> 'byHeadcount' = 'true'::jsonb, false);$q$,
 $q$  v_hc        boolean := coalesce(p_data -> 'byHeadcount' = 'true'::jsonb, false);
-  -- 2026-12-27: a new one's own id; what it is for.
+  -- 2026-12-27: its own id as its window has it; what it is for.
   v_key       uuid;
   v_way       text;
   v_for       uuid;$q$);
@@ -80,24 +87,31 @@ $q$  v_hc        boolean := coalesce(p_data -> 'byHeadcount' = 'true'::jsonb, fa
 SELECT pg_temp.swap_check('public.payment_request_save(uuid, jsonb, boolean)',
 $q$  -- Files are checked before anything is written.
   PERFORM public.payment_request_files_check(p_data -> 'files');$q$,
-$q$  -- A new one brings the id its window gave it (2026-12-27): pressed again after its answer was lost, it is found — sent
-  -- already, answered as it was sent; a draft, written on — and never made twice. Two presses at once wait for each other.
-  IF v_id IS NULL AND (p_data ->> 'id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+$q$  -- Its window gave it its id (2026-12-27): pressed again after its answer was lost, it is found and never made twice — a
+  -- draft, or one sent back, is written on. Sent meanwhile, by that press or from another window, or cancelled: nothing of
+  -- this goes into it; it is answered as it stands (`already`). Two presses at once wait for each other.
+  IF (p_data ->> 'id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND (v_id IS NULL OR v_id::text = lower(p_data ->> 'id')) THEN
     v_key := (p_data ->> 'id')::uuid;
     PERFORM pg_advisory_xact_lock(hashtextextended('payment-request:' || v_key::text, 0));
-    SELECT * INTO r FROM public.payment_requests WHERE id = v_key;
+    SELECT * INTO r FROM public.payment_requests WHERE id = v_key FOR UPDATE;
     IF FOUND THEN
       IF r.requester_id <> v_me THEN
         RAISE EXCEPTION 'Request not found.' USING ERRCODE = '42501';
       END IF;
       IF r.status NOT IN ('draft', 'rejected') THEN
-        RETURN public.payment_requests_json(ARRAY[v_key]) -> 0;
+        RETURN (public.payment_requests_json(ARRAY[v_key]) -> 0) || jsonb_build_object('already', true);
       END IF;
       v_id := v_key;
     END IF;
   END IF;
-  -- …and a file that press filed on it already is not filed again.
   IF v_id IS NOT NULL AND jsonb_typeof(p_data -> 'files') = 'array' THEN
+    -- It names every file it has (`filesAll`): any other is taken off — another window's, or one its window took off again.
+    IF p_data -> 'filesAll' = 'true'::jsonb THEN
+      p_data := p_data || jsonb_build_object('removeFiles', coalesce((
+        SELECT jsonb_agg(x.id) FROM public.payment_request_files x
+         WHERE x.request_id = v_id AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_data -> 'files') f WHERE f.value ->> 'path' = x.path)), '[]'::jsonb));
+    END IF;
+    -- …and one that is on it already is not filed again.
     p_data := p_data || jsonb_build_object('files', coalesce((
       SELECT jsonb_agg(f.value ORDER BY f.ordinality) FROM jsonb_array_elements(p_data -> 'files') WITH ORDINALITY f
        WHERE NOT EXISTS (SELECT 1 FROM public.payment_request_files x WHERE x.request_id = v_id AND x.path = f.value ->> 'path')), '[]'::jsonb));
@@ -153,6 +167,41 @@ $q$  PERFORM public.payment_request_file_in(v_id, p_data -> 'files');
        SET mkt_project_id = CASE WHEN v_way = 'task' THEN v_for END, mkt_campaign_id = CASE WHEN v_way = 'campaign' THEN v_for END,
            mkt_unattached = coalesce(v_way = 'none', false)
      WHERE id = v_id;
+  END IF;$q$);
+
+-- ── Approved, as it was read ────────────────────────────────────────────────────────────────────────────────────────
+
+-- The version of each comes after the ids, with a default: whoever does not say one is answered as before.
+DO $do$
+DECLARE
+  v_sig regprocedure := to_regprocedure('public.payment_request_approve(uuid[])');
+  v_def text;
+BEGIN
+  IF v_sig IS NULL THEN
+    RETURN;  -- it has it already
+  END IF;
+  v_def := replace(pg_get_functiondef(v_sig), 'payment_request_approve(p_ids uuid[])', 'payment_request_approve(p_ids uuid[], p_seen jsonb DEFAULT NULL::jsonb)');
+  IF position('p_seen jsonb DEFAULT NULL::jsonb' IN v_def) = 0 THEN
+    RAISE EXCEPTION '% is not written as expected', v_sig;
+  END IF;
+  DROP FUNCTION public.payment_request_approve(uuid[]);
+  EXECUTE v_def;
+END
+$do$;
+REVOKE ALL ON FUNCTION public.payment_request_approve(uuid[], jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.payment_request_approve(uuid[], jsonb) TO authenticated, service_role;
+
+SELECT pg_temp.swap_check('public.payment_request_approve(uuid[], jsonb)',
+$q$    RAISE EXCEPTION 'A request is no longer waiting for your approval — reload and try again.';
+  END IF;$q$,
+$q$    RAISE EXCEPTION 'A request is no longer waiting for your approval — reload and try again.';
+  END IF;
+  -- On the version that was read (2026-12-27): sent back meanwhile, changed and sent again, it is another amount, and nobody
+  -- says yes to what they have not seen. One whose version is not said is not read either.
+  IF p_seen IS NOT NULL AND EXISTS (
+       SELECT 1 FROM public.payment_requests r
+        WHERE r.id = ANY (p_ids) AND r.updated_at IS DISTINCT FROM (p_seen ->> r.id::text)::timestamptz) THEN
+    RAISE EXCEPTION 'It was changed since you opened it. Please read it again.' USING ERRCODE = 'PT409';
   END IF;$q$);
 
 -- ── Read ────────────────────────────────────────────────────────────────────────────────────────────────────────────

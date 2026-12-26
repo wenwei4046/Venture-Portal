@@ -666,6 +666,8 @@ export interface SavePayload {
   id?: string
   /** Its `updatedAt` as it was read: changed since, it is refused (PT409). */
   seen?: string
+  /** `files` are all it has: any other on the request is taken off. */
+  filesAll?: boolean
 }
 
 const digits = (s: string) => s.replace(/[\s-]/g, '')

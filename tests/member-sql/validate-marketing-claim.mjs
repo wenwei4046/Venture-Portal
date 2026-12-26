@@ -76,9 +76,9 @@ const as = m.as
 
 // ── It starts from production's bodies (md5(prosrc), read 2026-12-27) ───────────────────────────────────────────────
 const md5 = sig => peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = $1::regprocedure`, [sig])
-const [SAVE, JSON_OF] = ['public.payment_request_save(uuid, jsonb, boolean)', 'public.payment_requests_json(uuid[])']
-check([await md5(SAVE), await md5(JSON_OF)], ['af9853dea5b8149cf3063311b9af620a', '5d8eb0d1d697ab271f1e5f2af9e3c1ca'], 'both functions are production’s own')
-const untouched = ['public.payment_request_approve(uuid[])', 'public.payment_request_send_back(uuid[], text)', 'public.payment_request_cancel(uuid)',
+const [SAVE, JSON_OF, YES, YES_READ] = ['public.payment_request_save(uuid, jsonb, boolean)', 'public.payment_requests_json(uuid[])', 'public.payment_request_approve(uuid[])', 'public.payment_request_approve(uuid[], jsonb)']
+check([await md5(SAVE), await md5(JSON_OF), await md5(YES)], ['af9853dea5b8149cf3063311b9af620a', '5d8eb0d1d697ab271f1e5f2af9e3c1ca', 'ee072040e90c0d340c15b5379a30b9ca'], 'the three functions are production’s own')
+const untouched = ['public.payment_request_send_back(uuid[], text)', 'public.payment_request_cancel(uuid)',
   'public.payment_requests_attach_pv(uuid[], uuid, jsonb)', 'public.payment_requests_for_approval()', 'public.my_payment_requests()', 'public.payment_request_context()']
 const before = await Promise.all(untouched.map(md5))
 
@@ -109,8 +109,11 @@ await asSystem()
 await m.run(MIG)
 await m.run(MIG)
 check(await Promise.all(untouched.map(md5)), before, 'nothing else of the payment requests changed')
-check((await peek(`SELECT proacl::text AS acl FROM pg_proc WHERE oid = ANY (ARRAY['${SAVE}'::regprocedure, '${JSON_OF}'::regprocedure]) ORDER BY proname`)).map(x => [x.acl.includes('authenticated=X'), x.acl.includes('anon=X')]),
-  [[true, false], [false, false]], 'who may call them is as it was: saving is the signed-in’s, the JSON nobody’s')
+const may = x => [x.acl.includes('authenticated=X'), x.acl.includes('service_role=X'), /anon=X|[{,]=X/.test(x.acl)]
+check((await peek(`SELECT proacl::text AS acl FROM pg_proc WHERE oid = ANY (ARRAY['${SAVE}'::regprocedure, '${JSON_OF}'::regprocedure, '${YES_READ}'::regprocedure]) ORDER BY proname`)).map(may),
+  [[true, true, false], [true, true, false], [false, true, false]], 'who may call them is as it was: a yes and a save are the signed-in’s, the JSON nobody’s')
+check(await peek(`SELECT pronargs::int AS args, pronargdefaults::int AS defaults, prosecdef AS definer FROM pg_proc WHERE proname = 'payment_request_approve' AND pronamespace = 'public'::regnamespace`),
+  [{ args: 2, defaults: 1, definer: true }], 'there is one approve, and what it asks more has a default')
 
 // ── What there is to attach to ──────────────────────────────────────────────────────────────────────────────────────
 await asSystem()
@@ -208,7 +211,30 @@ p = await save(U.mei, PIC, null, paint, true)
 check([p.id, p.status, p.total, p.files.map(f => f.path)], [key, 'pending_approval', 186.4, [receipt.path]], 'sent')
 const again = await save(U.mei, PIC, null, { ...paint, items: [{ description: 'Something else', amount: '999' }] }, true)
 check([again.id, again.requestNo, again.total, again.submittedAt, await count()], [key, p.requestNo, 186.4, p.submittedAt, n + 1], 'Submit pressed again: answered as it was sent, once — never a second one, never another amount')
+check([again.already, 'already' in p], [true, false], '…and said to be there already, so that nobody takes what they changed since for sent')
 await saveNo(U.ali, PIC, null, claim('Mine', '1', { id: key }), false, /Request not found/, 'somebody else’s id opens nothing')
+{
+  // The first press went through and its answer did not come back; then another account, another invoice, another split.
+  const lost = id(903)
+  const [wrong, right] = [await upload(U.mei, 'Wrong.pdf'), await upload(U.mei, 'Right.pdf')]
+  const first = await save(U.mei, PIC, null, payment('Standee', '75', PRINT, { id: lost, attach: { kind: 'none' }, files: [wrong], filesAll: true }), true)
+  const next = payment('Standee', '75', ['Bright Print', 'Maybank', '111122223333'], { id: lost, attach: { kind: 'campaign', id: C.cny }, files: [right], filesAll: true, shares: [{ party: 'department', departmentId: HR_DEPT, amount: '10' }] })
+  for (const submit of [true, false]) {
+    const now = await save(U.mei, PIC, null, next, submit)
+    check([now.already, now.status, now.payeeBank, now.payeeAccount, now.files.map(f => f.name), now.shares.length, now.attached, now.updatedAt], [true, 'pending_approval', 'CIMB Bank', '8001234567', ['Wrong.pdf'], 0, null, first.updatedAt],
+      submit ? 'sent again with another account, invoice and split: nothing of it goes in, and what stands there is said' : 'closed as a draft while it is with Finance: the same')
+  }
+  // Its window had it open as a draft it knew: the same answer, where a page that brings no id is refused as before.
+  const known = await save(U.mei, PIC, lost, { ...next, seen: first.updatedAt }, true)
+  check([known.already, known.payeeAccount], [true, '8001234567'], 'sent from another window: answered as it stands')
+  const { id: _, filesAll: __, attach: ___, ...plain } = next
+  await saveNo(U.mei, PIC, lost, { ...plain, files: [] }, true, /can no longer be changed/, 'a page that gives no id: refused in the words it had')
+  await as(U.mei, PIC)
+  await one('SELECT public.payment_request_cancel($1)', [lost])
+  const off = await save(U.mei, PIC, null, next, true)
+  check([off.already, off.status], [true, 'cancelled'], 'cancelled meanwhile: said, never taken for sent')
+  await saveNo(U.mei, PIC, null, claim('Mine', '1', { files: [wrong] }), false, /on a request already/, 'its invoice stays its own')
+}
 await as(U.ali, PIC)
 check((await one('SELECT public.my_payment_requests()')).length, 0, '…and makes nothing')
 
@@ -230,6 +256,25 @@ check([code, (await byId(first.id)).total], [['PT409', true], 20], 'changed some
 check((await save(U.mei, PIC, first.id, claim('Tape', '15', { seen: (await byId(first.id)).updatedAt }))).total, 15, 'pressed again on what is there now: it goes over it')
 check((await save(U.mei, PIC, first.id, claim('Tape', '16'))).total, 16, 'a page that says no version saves as before')
 
+// ── Its files are the ones its window has ───────────────────────────────────────────────────────────────────────────
+{
+  const names = r => r.files.map(f => f.name)
+  const [one1, two, three, own1] = [await upload(U.mei, 'One.pdf'), await upload(U.mei, 'Two.pdf'), await upload(U.mei, 'Three.pdf'), await upload(U.mei, 'Own.pdf')]
+  const made = await save(U.mei, PIC, null, claim('Boards', '40', { id: id(905), attach: { kind: 'none' }, files: [one1], filesAll: true }))
+  // Two computers have it open. One puts another invoice on it, and another amount…
+  const there = await save(U.mei, PIC, made.id, claim('Boards', '55', { id: made.id, seen: made.updatedAt, files: [two], filesAll: true }))
+  check([names(there), there.total], [['Two.pdf'], 55], 'an invoice taken off and another put on: the one it names')
+  // …the other is told, presses again, and what stands there goes over it: its amount with its own invoice.
+  const over = await save(U.mei, PIC, null, claim('Boards', '40', { id: made.id, files: [one1], filesAll: true }))
+  check([names(over), over.total], [['One.pdf'], 40], 'pressed again on the other computer: its own amount with its own invoice, never with the other one’s')
+  // An answer lost: the window does not know that its first invoice was filed, and takes it off.
+  await save(U.mei, PIC, null, claim('Boards', '40', { id: id(906), files: [three], filesAll: true }))
+  const swapped = await save(U.mei, PIC, null, claim('Boards', '40', { id: id(906), attach: { kind: 'none' }, files: [own1], filesAll: true }), true)
+  check([names(swapped), swapped.status], [['Own.pdf'], 'pending_approval'], 'a wrong invoice taken off after a lost answer is not sent')
+  check(names(await save(U.mei, PIC, made.id, claim('Boards', '41'))), ['One.pdf'], 'a page that does not say it names them all takes nothing off')
+  check(names(await save(U.mei, PIC, made.id, claim('Boards', '41', { id: made.id, files: [], filesAll: true }))), [], 'none named: none left')
+}
+
 // ── The shares of a claim, exactly as they were (#1176: a split by percent keeps its percents) ─────────────────────
 const split = await save(U.mei, PIC, null, claim('Team dinner', '100', { attach: { kind: 'none' }, shares: [{ party: 'department', departmentId: HR_DEPT, amount: '', percent: '33.33' }, { party: 'department', departmentId: VENTURE, amount: '', percent: '10' }] }))
 check(split.shares.map(s => [s.departmentName, s.amount, s.percent, s.pool]), [['HR', 33.33, 33.33, 'dept_pool_hr'], ['Venture Office', 10, 10, 'venture_pool']], 'percents, and their ringgit')
@@ -249,7 +294,36 @@ const seen = dept.requests.find(r => r.id === booth.id)
 check([seen.payeeBank, seen.payeeAccount, seen.requesterStaffId, seen.attached.code, seen.files[0].path], ['CIMB Bank', '•••• 4567', S.ali, 'CMP-HC-2612-001', booth.files[0].path],
   'the manager reads what it is for, whose it is and where its invoice lies — the account as its last four')
 check(await one(`SELECT count(*)::int FROM public.file_objects WHERE name = $1`, [seen.files[0].path]), 1, '…and may open the invoice')
-check(await one('SELECT public.payment_request_approve($1)', [[booth.id, key]]), 2, 'approved: the payment and the claim')
+{
+  // A yes on the version that was read (2026-12-27).
+  const yesNo = async (ids, read, pattern, what) => {
+    await as(U.josiah, HEAD)
+    let got = null
+    try { await one('SELECT public.payment_request_approve($1, $2::jsonb)', [ids, JSON.stringify(read)]) } catch (e) { got = [e.code, pattern.test(e.message)] }
+    check(got, ['PT409', true], what)
+  }
+  const was = seen.updatedAt
+  await one('SELECT public.payment_request_send_back($1, $2)', [[booth.id], 'Which size?'])
+  await asSystem()
+  await q(`UPDATE public.payment_requests SET updated_at = updated_at + interval '1 minute' WHERE id = $1`, [booth.id])
+  const dearer = await save(U.ali, PIC, booth.id, payment('Backdrop print, 50% deposit', '9425', PRINT), true)
+  await yesNo([booth.id], { [booth.id]: was }, /changed since you opened it/, 'sent back, changed and sent again meanwhile: the old page’s yes is not taken for the new amount')
+  await yesNo([booth.id], {}, /changed since you opened it/, 'a page that says versions and not this one’s has not read it')
+  check((await byId(booth.id, U.ali)).status, 'pending_approval', '…and it waits still')
+  await as(U.josiah, HEAD)
+  await one('SELECT public.payment_request_send_back($1, $2)', [[booth.id], 'As before, please'])
+  const cheaper = await save(U.ali, PIC, booth.id, payment('Backdrop print, 50% deposit', '1425', PRINT), true)
+  check([dearer.total, cheaper.total, cheaper.requestNo, cheaper.attached.name], [9425, 1425, booth.requestNo, 'Mid Valley fair'], 'the amount as it was, on its own number')
+  await as(U.josiah, HEAD)
+  const now = (await one('SELECT public.payment_requests_for_approval()')).requests.filter(r => [booth.id, key].includes(r.id))
+  check(await one('SELECT public.payment_request_approve($1, $2::jsonb)', [[booth.id], JSON.stringify(Object.fromEntries(now.map(r => [r.id, r.updatedAt])))]), 1, 'approved on the version that was read')
+  await as(U.josiah, HEAD)
+  let twice = ''
+  try { await one('SELECT public.payment_request_approve($1, $2::jsonb)', [[booth.id], JSON.stringify({ [booth.id]: now[0].updatedAt })]) } catch (e) { twice = e.message }
+  check(/no longer waiting/.test(twice), true, 'approved already: said in the words it had')
+}
+await as(U.josiah, HEAD)
+check(await one('SELECT public.payment_request_approve($1)', [[key]]), 1, 'a page that says no version approves as before')
 check(await waiting(), [w0 - 1, w0 - 1], '…and nothing of the two waits any more')
 
 await as(U.lee, FINANCE)

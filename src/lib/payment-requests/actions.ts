@@ -4,17 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAuth } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { READ_ONLY_MESSAGE } from '@/lib/supabase/read-only'
-import { canEdit, PR_BUCKET, parseApproval, parseContext, parseRequest, parseRequests, type PaymentRequest, type RequestContext } from './model'
-import { cleanPayload } from './payload'
+import { PR_BUCKET, parseContext, parseRequest, parseRequests, type PaymentRequest, type RequestContext } from './model'
+import { cleanPayload, isStamp } from './payload'
 
 // One's own payment requests (2026-10-29, PR ② of docs/module-spec-payment-requests.md): the Claim page's steps — the
 // New request window's lists, a request saved or sent, withdrawn, and its files opened. Under the caller's own session:
 // the database decides who may (mig 20261029180000 — Claims · Create at Own, one's own requests only). Each answers in
 // words: production hides a thrown Server Action message behind a digest.
 
-/** `stale`: somebody — or oneself in another window — changed it since it was read; what was typed stays with whoever asked.
- * `now`: it can be written on no more — sent, or cancelled, from somewhere else —: as it stands. */
-type Answer<T> = { ok: true; data: T } | { ok: false; reason: string; stale?: true; now?: PaymentRequest }
+/** `stale`: somebody — or oneself in another window — changed it since it was read; what was typed stays with whoever asked. */
+type Answer<T> = { ok: true; data: T } | { ok: false; reason: string; stale?: true }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -34,18 +33,12 @@ export async function openNewRequest(): Promise<Answer<RequestContext>> {
   return ctx ? { ok: true, data: ctx } : { ok: false, reason: 'The window could not be opened. Please try again.' }
 }
 
-/** One of one's own, as it stands now; nothing where there is none of that id. */
-async function ownRequest(supabase: Awaited<ReturnType<typeof createClient>>, id: string | undefined): Promise<PaymentRequest | undefined> {
-  if (!id) return undefined
-  const { data } = await supabase.rpc('my_payment_requests')
-  return parseRequests(data).find(r => r.id === id)
-}
-
 /**
  * Save one's own request — new, a draft, or a rejected one being fixed — and with `submit`, send it to Finance. The
  * database checks it whole first (the items, a receipt, who is paid, the shares under the total) and refuses in words.
+ * `already` (2026-12-27): it had been sent, or cancelled, before this — nothing of the payload went in; as it stands.
  */
-export async function saveRequest(id: string | null, payload: unknown, submit: boolean): Promise<Answer<PaymentRequest>> {
+export async function saveRequest(id: string | null, payload: unknown, submit: boolean): Promise<Answer<PaymentRequest> & { already?: true }> {
   const user = await requireActionOn('/claims', 'claims', 'create', 'own')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   if (id !== null && !isId(id)) return { ok: false, reason: 'Which request? Reload the page and try again.' }
@@ -54,18 +47,13 @@ export async function saveRequest(id: string | null, payload: unknown, submit: b
 
   const supabase = await createClient()
   const { data: saved, error } = await supabase.rpc('payment_request_save', { p_request: id, p_data: data as never, p_submit: submit === true })
-  if (error) {
-    const reason = words(error, 'The request could not be saved. Please try again.')
-    if (error.code === 'PT409') return { ok: false, reason, stale: true }
-    const now = await ownRequest(supabase, id ?? data.id)
-    return { ok: false, reason, ...(now && !canEdit(now) ? { now } : {}) }
-  }
+  if (error) return { ok: false, reason: words(error, 'The request could not be saved. Please try again.'), ...(error.code === 'PT409' ? { stale: true as const } : {}) }
   const request = parseRequest(saved)
   if (!request) return { ok: false, reason: 'The request could not be saved. Please try again.' }
 
   revalidatePath('/claims')
   if (submit) revalidatePath('/payments/requests')
-  return { ok: true, data: request }
+  return { ok: true, data: request, ...((saved as { already?: unknown }).already === true ? { already: true as const } : {}) }
 }
 
 /** Withdraw one's own request while Finance has no voucher for it. */
@@ -93,7 +81,8 @@ export async function discardDraft(id: string): Promise<Answer<PaymentRequest>> 
   const user = await requireActionOn('/claims', 'claims', 'create', 'own')
   if (user.viewingAs) return { ok: false, reason: READ_ONLY_MESSAGE }
   if (!isId(id)) return { ok: false, reason: 'Which request? Reload the page and try again.' }
-  const now = await ownRequest(await createClient(), id)
+  const { data } = await (await createClient()).rpc('my_payment_requests')
+  const now = parseRequests(data).find(r => r.id === id)
   if (!now) return { ok: false, reason: 'The draft could not be read. Please try again.' }
   return now.status === 'draft' ? cancelRequest(id) : { ok: true, data: now }
 }
@@ -108,7 +97,7 @@ const idList = (ids: unknown): string[] | null => {
  * Claim & approve (2026-10-29, PR ③): their department's requests waiting for approval, sent to Finance — several at
  * once. The database asks Claims · Approve at Dept, the department theirs, none their own (mig 20261029200000).
  * `read` (2026-12-27): the version of each as whoever says yes read it — sent back meanwhile, changed and sent again, it is
- * another amount, and wants reading first.
+ * another amount, and wants reading first: the database asks under its lock.
  */
 export async function approveRequests(ids: string[], read?: Record<string, string>): Promise<Answer<{ approved: number }>> {
   const user = await requireActionOn('/claims', 'claims', 'approve', 'dept')
@@ -117,12 +106,10 @@ export async function approveRequests(ids: string[], read?: Record<string, strin
   if (!list) return { ok: false, reason: 'Which requests? Reload the page and try again.' }
 
   const supabase = await createClient()
-  if (read) {
-    const now = parseApproval((await supabase.rpc('payment_requests_for_approval')).data)?.requests ?? []
-    if (list.some(id => now.some(r => r.id === id && r.updatedAt !== read[id]))) return { ok: false, reason: 'It was changed since you opened it. Please read it again.', stale: true }
-  }
-  const { data, error } = await supabase.rpc('payment_request_approve', { p_ids: list })
-  if (error) return { ok: false, reason: error.message?.trim() || 'They could not be approved. Please try again.' }
+  // One whose version is not a version has not been read: the database refuses it.
+  const seen = read && Object.fromEntries(list.map(id => [id, isStamp(read[id]) ? read[id] : null]))
+  const { data, error } = await supabase.rpc('payment_request_approve', { p_ids: list, ...(seen ? { p_seen: seen } : {}) })
+  if (error) return { ok: false, reason: error.message?.trim() || 'They could not be approved. Please try again.', ...(error.code === 'PT409' ? { stale: true as const } : {}) }
 
   revalidatePath('/claims')
   revalidatePath('/payments/requests')
