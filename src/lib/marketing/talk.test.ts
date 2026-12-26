@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  asSaid, byPart, fieldPart, filePart, laidIn, namedIn, namesAt, partsAbove, pinAt, sayBits, sayLength, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
+  asSaid, byPart, fieldPart, filePart, laidIn, linePart, minPart, namedIn, namesAt, partsAbove, pinAt, sayBits, sayLength, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
   type Size, type TalkPerson, type TalkThread,
 } from './talk'
 
@@ -92,6 +92,7 @@ describe('a part goes by a key that outlives an edit', () => {
     expect(partsAbove('offer:o7')).toEqual(['offer', 'top'])
     expect(partsAbove('product:model:12')).toEqual(['product', 'top'])
     expect(partsAbove('p:people')).toEqual(['top'])
+    expect(partsAbove(linePart(minPart('a1'), 'l7'))).toEqual(['p:a1', 'top'])
     expect(partsAbove('s:2')).toEqual(['top'])
     expect(partsAbove('top')).toEqual(['top'])
   })

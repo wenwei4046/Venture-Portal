@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { sampleForms, TOP_FIELDS } from '@/test/mkt-sample-minutes'
 import { sampleStaff } from '@/test/mkt-sample'
 import { full, lines, type MinPart } from './minutes-doc'
+import { MAX_MINUTES_FIELDS } from './minutes'
 import {
-  addCol, addLine, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formStands, formWords, isBlankForm, kindsFor, MAX_FORM_COLS, movePart, nameCol, namedParts,
+  addCol, addLine, asPart, backCol, backLine, backPart, blankForm, calledForm, copyForm, copyPart, cutCol, cutLine, cutPart, FORM_ICONS, formFields, formIcon, formPatch, formsFromRow, formStands, formWords, isBarePart, isBlankForm, kindsFor, MAX_FORM_COLS, movePart, nameCol, namedParts,
   newPart, NO_REST, onPart, savedForm, setCell, setKind, typeCol, type Form,
 } from './minutes-form'
 
@@ -106,6 +107,32 @@ describe('working on one', () => {
     expect(cutLine(v, p, 'b')).toEqual({ lines: [v[0]], to: 'a' })
     const last = cutLine([v[0]], p, 'a')
     expect([last.lines.length, last.lines[0].c, last.to === last.lines[0].id]).toEqual([1, [''], true])
+  })
+  it('gives back what was taken off it, beside what was changed since', () => {
+    const [a, b, c] = d.parts.map(p => p.k)
+    const cut = onPart(cutPart(d, b), a, p => ({ ...p, name: 'Talk' }))
+    expect(names(backPart(cut, d, b))).toEqual(['Talk', 'Decisions', 'Action items', 'Next meeting'])
+    // Moved meanwhile, it stands after what stood before it; there already, or with no room, nothing changes.
+    expect(names(backPart(movePart(cut, a, 1), d, b))).toEqual(['Action items', 'Talk', 'Decisions', 'Next meeting'])
+    expect(backPart(d, d, b).parts).toHaveLength(4)
+    const full_ = { ...cut, parts: Array.from({ length: MAX_MINUTES_FIELDS }, () => newPart('text')) }
+    expect(backPart(full_, d, b)).toBe(full_)
+    // Its kind given back takes what was written in it along.
+    const was = { ...d.parts[0], pre: [{ id: 'a', c: ['x', 'y'] }] }
+    expect(onPart(d, a, p => setKind(p, 'text')).parts[0].t).toBe('text')
+    expect(asPart(onPart(d, a, p => setKind(p, 'text')), was).parts[0]).toBe(was)
+    // Nobody misses one nobody touched.
+    expect([isBarePart(newPart('points')), isBarePart(was), isBarePart({ ...newPart('date'), req: true }), isBarePart(d.parts.find(p => p.k === c) as MinPart)]).toEqual([true, false, false, false])
+  })
+  it('gives a column back with what stood under it, a line where it stood', () => {
+    const t = { ...newPart('table'), pre: [{ id: 'a', c: ['Back wall', 'x'] }, { id: 'b', c: ['Counter', ''] }] } as MinPart
+    const less = { ...cutCol(t, 0), pre: [...lines(cutCol(t, 0).pre), { id: 'n', c: ['new'] }] }
+    const back = backCol(less, t, 0)
+    expect([back.cols, lines(back.pre).map(l => l.c)]).toEqual([t.cols, [['Back wall', 'x'], ['Counter', ''], ['', 'new']]])
+    const v = [{ id: 'a', c: ['One'] }, { id: 'b', c: ['Two'] }]
+    expect(backLine([{ id: 'b', c: ['Two!'] }], v, 'a')).toEqual([v[0], { id: 'b', c: ['Two!'] }])
+    // The blank one left in the place of the last goes again.
+    expect(backLine(cutLine([v[0]], newPart('decide'), 'a').lines, [v[0]], 'a')).toEqual([v[0]])
   })
   it('is copied with sections of its own, and says where it stands', () => {
     const f = find('Weekly meeting')

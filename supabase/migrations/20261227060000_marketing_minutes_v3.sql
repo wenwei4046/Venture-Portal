@@ -36,9 +36,10 @@
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_pic_stage_file     be92e957
 --   mkt_new_task           b79ee17e   (20261227030000)
 --   mkt_campaign_whole     cae91de6   mkt_lib_unfiled        56731a5d   mkt_pic_may_read       630dbe1a   mkt_lib_uses 9fa35b08   (20261227090000)
---   where they are there already: mkt_calendar (20261227055000), mkt_talk_doc (20261227040000)
+--   mkt_talk_doc           c397fede   (20261227040000)
+--   where it is there already: mkt_calendar (20261227055000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
--- Apply after 20261227090000 (the Library). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
+-- Apply after 20261227090000 (the Library) and 20261227040000 (Comments). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
 BEGIN;
 
@@ -176,11 +177,12 @@ $q$SELECT s.id::text FROM public.hr_staff_costs s WHERE s.user_id = m.created_by
                    UNION ALL SELECT m.written_by::text WHERE m.written_by IS NOT NULL
                    UNION ALL SELECT e.x FROM jsonb_array_elements_text(m.people) e(x)$q$);
   END IF;
-  -- Comments (20261227040000) stand on minutes that are there, and wait for whoever writes them.
+  -- Comments (20261227040000) stand on minutes that are there; whoever writes them hears of one, else whoever made them.
   IF to_regprocedure('public.mkt_talk_doc(text)') IS NOT NULL THEN
     PERFORM pg_temp.swap_check('public.mkt_talk_doc(text)'::regprocedure,
-$q$'code', m.code, 'name', m.title, 'staff', '[]'::jsonb,$q$,
-$q$'code', m.code, 'name', coalesce(nullif(btrim(m.title), ''), 'Minutes'), 'staff', to_jsonb(array_remove(ARRAY[m.written_by], NULL)),$q$);
+$q$'code', m.code, 'name', m.title, 'staff', '[]'::jsonb, 'login', m.created_by)$q$,
+$q$'code', m.code, 'name', coalesce(nullif(btrim(m.title), ''), 'Minutes'), 'staff', to_jsonb(array_remove(ARRAY[m.written_by], NULL)),
+           'login', CASE WHEN m.written_by IS NULL THEN m.created_by END)$q$);
     PERFORM pg_temp.swap_check('public.mkt_talk_doc(text)'::regprocedure,
 $q$WHERE p.deleted_at IS NULL AND (m.id = v_id$q$, $q$WHERE p.deleted_at IS NULL AND m.deleted_at IS NULL AND (m.id = v_id$q$);
   END IF;

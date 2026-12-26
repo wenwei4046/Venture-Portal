@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { sampleNote, samplePicks, SAMPLE_NOTES } from '@/test/mkt-sample-minutes'
 import { sampleStaff } from '@/test/mkt-sample'
 import {
-  another, blank, fieldsOf, files, firstPatch, full, lines, mergeText, minutesFromDoc, missing, newMinutes, nothing, partName, partsOf, patchOf, picksFromRow, rawOf, rebase, valOf, withoutRefused, word, written,
+  another, arrived, blank, fieldsOf, files, firstPatch, full, lineName, lines, mergeText, minutesFromDoc, missing, newMinutes, newMinutesHref, nothing, partForFile, partName, partsOf, patchOf, picksFromRow, picWords, rawOf, rebase, valOf, withoutRefused,
+  word, written,
   type Line, type MinDoc, type MinFields, type MinPart, type Vals,
 } from './minutes-doc'
 
@@ -139,6 +140,40 @@ describe('two people in the same minutes', () => {
     const [one, two] = files(s.vals[pics])
     const three = { path: 'minutes/z/c.jpg', name: 'c.jpg', size: 1, mime: 'image/jpeg' }
     expect(files(rebase(s.parts, on(s, { [pics]: [two] }), on(s, {}), on(s, { [pics]: [one, two, three] })).vals[pics]).map(f => f.name)).toEqual([two.name, 'c.jpg'])
+  })
+})
+
+describe('a save nobody answered', () => {
+  it('what of it stands there had arrived: the rest was typed over that, everything else over what was known', () => {
+    const d = doc()
+    const [aim, act] = [part(d, 'Objective').k, part(d, 'Action items').k]
+    const was = on(d, { [aim]: 'Sell', [act]: [L('a', 'Script', '', '')] })
+    const sent = on(d, { [aim]: 'Sell 150', [act]: [L('a', 'Script', 'mei', '')] }, { title: 'Kick-off', on: '2026-12-15' })
+    // Its words came, its list did not; somebody moved the day meanwhile.
+    const there = on(d, { [aim]: 'Sell 150', [act]: [L('a', 'Script', '', '')] }, { title: 'Kick-off', on: '2026-12-16' })
+    const base = arrived(d.parts, was, sent, there)
+    expect([base.vals[aim], base.vals[act], base.title, base.on]).toEqual(['Sell 150', [L('a', 'Script', '', '')], 'Kick-off', d.on])
+    // What was typed since stands once, what had not arrived goes again.
+    const now = on(d, { [aim]: 'Sell 150 sofas', [act]: [L('a', 'Script', 'mei', '')] }, { title: 'Kick-off', on: '2026-12-15' })
+    const next = rebase(d.parts, now, base, there)
+    expect([next.vals[aim], next.vals[act]]).toEqual(['Sell 150 sofas', [L('a', 'Script', 'mei', '')]])
+    expect(patchOf(d.parts, there, next)).toEqual({ on: '2026-12-15', vals: { Objective: 'Sell 150 sofas', 'Action items': { rows: [['Script', 'mei', '']], ids: ['a'] } } })
+  })
+})
+
+describe('what they are asked for elsewhere', () => {
+  it('a photo let go on the page goes where photos do, a paper where files do — or to the one there is', () => {
+    const [fair, shoot, kick] = ['MIN-2612-004', 'MIN-2612-003', 'MIN-2612-002'].map(c => doc(c).parts)
+    expect([partForFile(shoot, 'video/mp4')?.name, partForFile(shoot, 'application/pdf')?.name, partForFile(fair, 'image/png')?.name, partForFile(kick, 'image/png')]).toEqual(['Reference', 'Reference', 'Floor plan', null])
+  })
+  it('a line is called by its first words, never by a person’s id; else by its section', () => {
+    const d = doc()
+    const act = part(d, 'Action items')
+    expect([lineName(act, L('a', ' Script ', 'mei')), lineName(act, L('a', '', 'mei', '2026-12-30')), lineName({ ...act, cols: [{ name: 'Who', type: 'Person' }, { name: 'What', type: 'Text' }] }, L('a', 'mei', 'Drive'))]).toEqual(['Script', 'Action items', 'Drive'])
+  })
+  it('the PIC gets their link by their first name; a new one opens with what it is for', () => {
+    expect(picWords(' Kelvin Tan', ' ', 'https://x/t/1')).toBe('Hi Kelvin, the minutes of “Minutes” are ready for your approval: https://x/t/1')
+    expect(newMinutesHref('n-1', 'f-1', { task: 't-1', day: '2026-12-29' })).toBe('/marketing/meeting-minutes/n-1?template=f-1&task=t-1&day=2026-12-29')
   })
 })
 

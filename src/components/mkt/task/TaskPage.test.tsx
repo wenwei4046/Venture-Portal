@@ -38,9 +38,15 @@ const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), saveMktCampaig
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
 const camp = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => camp)
+const minActions = vi.hoisted(() => ({ linkMktMinutes: vi.fn() }))
+vi.mock('@/lib/marketing/minutes-actions', () => minActions)
+const newMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
+vi.mock('../minutes/open-new', () => newMin)
 
 import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
+import { minutesListFromRow, minutesPicks, type MinutesPick } from '@/lib/marketing/minutes-list'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
+import { sampleMinutes } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { DropHost } from '../frame/Drop'
 import TaskPage from './TaskPage'
@@ -84,8 +90,9 @@ const meant = (ver = 0, stage = 1) => ({ stage, ver, level: 0 })
 const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, bucket.upload, bucket.remove]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, minActions.linkMktMinutes, newMin.openNewMinutes, bucket.upload, bucket.remove]) f.mockReset()
   campActions.linkMktCampaign.mockResolvedValue({ ok: true })
+  minActions.linkMktMinutes.mockResolvedValue({ ok: true })
   talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
   db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
@@ -761,6 +768,51 @@ describe('the campaign it is for', () => {
     unmount()
     draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { camps: for_('') })
     expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+  })
+})
+
+// 2026-12-27 — note 09: minutes stand on their own; a task is linked to none, one or many of them.
+describe('the minutes it is linked to', () => {
+  const ALL = minutesPicks(minutesListFromRow(sampleMinutes()).rows)
+  const [WEEK, FAIR] = ['MIN-2612-005', 'MIN-2612-004'].map(c => ALL.find(m => m.code === c) as MinutesPick)
+  const of = (...codes: string[]): MinutesPick[] => ALL.map(m => ({ ...m, tasks: codes.includes(m.code) ? ['p1', 'other'] : [] }))
+  const caps = () => within(screen.getByRole('group', { name: 'Linked' })).queryAllByRole('link').map(a => [a.textContent, a.getAttribute('href')])
+
+  it('each stands under its name and leads to its own page; + links one more, or new ones for this task', async () => {
+    draw(page(MEI), STAFF, { mins: of('MIN-2612-005') })
+    expect(caps()).toEqual([[WEEK.title, '/marketing/meeting-minutes/MIN-2612-005']])
+    await press(button('Link minutes'))
+    const list = () => screen.getByRole('menu', { name: 'Link minutes' })
+    expect(within(list()).getAllByRole('menuitemcheckbox')[0]).toHaveAttribute('aria-checked', 'true')
+    await press(within(list()).getByRole('menuitemcheckbox', { name: new RegExp(FAIR.title) }))
+    expect(minActions.linkMktMinutes).toHaveBeenCalledExactlyOnceWith(FAIR.id, 'p1', true)
+    expect(caps()).toHaveLength(2)
+    await press(button('Link minutes'))
+    await press(within(list()).getByRole('menuitem', { name: 'New Minutes' }))
+    expect(newMin.openNewMinutes).toHaveBeenCalledExactlyOnceWith({ task: { id: 'p1', name: 'CNY reels' } })
+  })
+
+  it('let go of here — the other task keeps them —, with Undo; refused, they are there again', async () => {
+    draw(page(MEI), STAFF, { mins: of('MIN-2612-005', 'MIN-2612-004') })
+    const toggle = async (m: MinutesPick) => { await press(button('Link minutes')); await press(within(screen.getByRole('menu', { name: 'Link minutes' })).getByRole('menuitemcheckbox', { name: new RegExp(m.title) })) }
+    await toggle(FAIR)
+    expect([minActions.linkMktMinutes.mock.lastCall, caps().map(c => c[0]), said()]).toEqual([[FAIR.id, 'p1', false], [WEEK.title], `Taken off ${FAIR.title}Undo`])
+    await press(button('Undo'))
+    expect([minActions.linkMktMinutes.mock.lastCall, caps().length]).toEqual([[FAIR.id, 'p1', true], 2])
+    minActions.linkMktMinutes.mockResolvedValueOnce({ ok: false, reason: 'Not open to your account.' })
+    await toggle(WEEK)
+    expect([said(), caps().length]).toEqual(['Not open to your account.', 2])
+  })
+
+  it('those it started from stay with it; whoever may only look links nothing', async () => {
+    const own = ALL.map(m => (m.code === 'MIN-2612-005' ? { ...m, of: 'p1', tasks: ['p1'] } : { ...m, tasks: [] }))
+    const { unmount } = draw(page(MEI), STAFF, { mins: own })
+    expect(screen.queryByRole('link', { name: WEEK.title })).toBeNull()
+    await press(button('Link minutes'))
+    expect(within(screen.getByRole('menu', { name: 'Link minutes' })).getByRole('menuitemcheckbox', { name: new RegExp(WEEK.title) })).toBeDisabled()
+    unmount()
+    draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { mins: of('MIN-2612-005') })
+    expect([caps().length, screen.queryByRole('button', { name: 'Link minutes' })]).toEqual([1, null])
   })
 })
 

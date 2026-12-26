@@ -22,6 +22,7 @@ for (const [sig, was] of Object.entries({
   'mkt_minutes_list()': 'bbf5e288923459636208e0a03db8e525', 'mkt_campaign_link(uuid, text, uuid, boolean)': '425cad087ef3fd6d8bf9f3ab8daccef0',
   'mkt_campaign_whole(uuid)': 'cae91de629b8889a93c01632ac44d3d2', 'mkt_lib_unfiled(text)': '56731a5db482813d5dfe9625bdc18262', 'mkt_lib_uses(uuid[])': '9fa35b08c3685536cf94db62007214cb',
   'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087', 'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '630dbe1ab3fff2cc48feb1c1fd30cea9',
+  'mkt_talk_doc(text)': 'c397fedeae90cf2e9f35ae3e9673648e',
 })) check(await md5(sig), was, `${sig}: production’s own`)
 
 const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
@@ -375,6 +376,19 @@ check(await peek1(`SELECT count(*)::int FROM public.mkt_minutes_links WHERE proj
 // ── New Task says what it is made for ───────────────────────────────────────────────────────────────────────────────
 const sheet = await as(U.mei, MAKER).then(() => one(`SELECT public.mkt_new_task($1::jsonb)`, [JSON.stringify({ minutes: N(1), campaign: camp.id })]))
 check(sheet.about.map(x => [x.kind, x.name, x.sub]), [['campaign', 'CNY', CAR], ['minutes', 'CNY kick-off', CAR]], 'the minutes by name, for the company of their tasks')
+
+// ── A comment stands on them ────────────────────────────────────────────────────────────────────────────────────────
+await asSystem()
+// As production has them; the stand-in does not.
+await q('ALTER TABLE public.app_notifications ADD COLUMN push_taken_at timestamptz, ADD COLUMN pushed_at timestamptz')
+await q('CREATE TABLE IF NOT EXISTS public.user_permission_cells (user_id uuid NOT NULL, function_key text NOT NULL, action text NOT NULL, scope text)')
+const quiet = await write(N(20), null, { ...start, title: ' ', writer: S.siti })
+const sayOn = (key, words, n) => as(U.ali, VIEW).then(() => one(`SELECT public.mkt_talk_say($1, $2, $3, $4, '{}', $5::jsonb)`, [key, id(7900 + n), id(7950 + n), words, JSON.stringify({ part: 'p:x|t1', name: 'Write the script' })]))
+const told = () => peek(`SELECT u.name AS who, a.ref_id AS ref FROM public.app_notifications a JOIN public.users u ON u.id = a.user_id WHERE a.data ->> 'type' = 'comment' ORDER BY a.created_at, u.name`)
+check([(await sayOn(quiet.code, 'By Friday?', 1)).doc, await told()], [{ kind: 'minutes', id: N(20), code: quiet.code, name: 'Minutes' }, [{ who: 'Siti', ref: quiet.code }]], 'whoever writes them hears of it, not whoever made them')
+await as(U.mei, STAFF)
+await q(`SELECT public.mkt_minutes_remove($1)`, [N(20)])
+check(await one(`SELECT public.mkt_talk($1)`, [quiet.code]), null, 'deleted, nothing is said on them')
 
 // ── Deleted, and put back ───────────────────────────────────────────────────────────────────────────────────────────
 await no(U.ali, STAFF, `SELECT public.mkt_minutes_remove($1)`, [N(1)], /Only whoever made them/, 'not anybody’s to delete')
