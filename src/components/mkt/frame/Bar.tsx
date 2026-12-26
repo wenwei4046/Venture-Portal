@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useDrop, type DropItem } from './Drop'
 import { Icon } from './icons'
@@ -29,8 +29,8 @@ export interface BarProps {
   title: string
   /** What a narrow window calls it. */
   short?: string
-  /** Where ‹ leads, for a page opened from another. */
-  back?: { href: string; label: string }
+  /** Where ‹ leads, for a page opened from another; `go` for one that steps back within itself. */
+  back?: { href: string; label: string; go?: (e: MouseEvent<HTMLAnchorElement>) => void }
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
   /** Beside the title: what the page shows, picked on it. */
@@ -45,7 +45,7 @@ export default function Bar({ title, short, back, tabs, beside, tools }: BarProp
   return (
     <header className={`${s.bar} ${s.glass}`}>
       {back ? (
-        <Link href={back.href} className={s.round} title={`Back to ${back.label}`} aria-label={`Back to ${back.label}`}>
+        <Link href={back.href} className={s.round} title={`Back to ${back.label}`} aria-label={`Back to ${back.label}`} onClick={back.go}>
           <Icon name="left" />
         </Link>
       ) : menu ? (

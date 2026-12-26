@@ -26,6 +26,8 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .round + .title { padding-left: 4px; }
+/* The menu's button that is not there takes nothing from the title. */
+.narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 12px; }
 .titleBeside { min-width: 148px; }
 .short { display: none; }
 .gap { flex: 1; }
@@ -206,6 +208,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 
 @container mktshell (max-width: 900px) {
   .round.narrow { display: inline-grid; }
+  .narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 4px; }
 }
 @container mv (max-width: 860px) {
   .titleBeside > .long { display: none; }

@@ -30,3 +30,5 @@ export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
+/** The days chosen on a page of Performance, kept for the next one until the day is over (lib/marketing/range.ts). */
+export const MKT_DAYS_COOKIE = 'vp-mkt-days'

@@ -69,7 +69,7 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
 }
 
 /** A window over everything: the page dimmed behind it, the keys kept inside it. */
-export function MvWindow({ label, onClose, wide, children }: { label: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+export function MvWindow({ label, onClose, wide, look, children }: { label: string; onClose: () => void; wide?: boolean; /** A window's own size and look. */ look?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
   const keep = (e: KeyboardEvent<HTMLElement>) => {
@@ -85,7 +85,7 @@ export function MvWindow({ label, onClose, wide, children }: { label: string; on
   return (
     <Layer>
       <div className={`${s.mv} ${s.over}`} data-mv="" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keep}>
+        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}${look ? ` ${look}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keep}>
           {children}
         </div>
       </div>

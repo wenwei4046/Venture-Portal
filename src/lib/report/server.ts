@@ -44,6 +44,36 @@ export async function readShop(since: string, prices: boolean): Promise<{ ok: tr
 }
 
 /**
+ * The branches' rows from a day on — who asked, who came, who bought, what was spent — and 2990's orders beside them, without
+ * the ads, the prices and the stories the report's own screens want: what Marketing's Overview counts its outlets from
+ * (lib/marketing/outlets-server.ts).
+ */
+export async function readBranches(from: string): Promise<{ ok: true; raw: RawReport; erp: ErpSales | null } | { ok: false; reason: string; denied: boolean }> {
+  const supabase = (await createClient()) as unknown as SupabaseClient
+  const [{ data, error }, erp] = await Promise.all([supabase.rpc('report_read', { p_from: from }), supabase.rpc('report_erp_read', { p_from: from })])
+  if (error) return refused(error)
+  const raw = data as RawReport
+  await withSpend(raw, from)
+  return { ok: true, raw, erp: erp.error ? null : (erp.data as ErpSales) }
+}
+
+/**
+ * The report's ad spend and inquiries in the place of the database's copy. Ad spend as Meta has it now (2026-12-10, the owner:
+ * the CRM's way, read when the report opens) for the accounts of the branches the database let this person read; what Meta
+ * does not answer in time keeps the database's figures. A showroom's branding comes from its own sheet, kept as
+ * 'sheet:<branch>' rows (toReportData puts them on the branch). …and its inquiries, while Lead View has no Instagram messages:
+ * the messages its ads started, from Meta (the sheet's PM, read at the source — 2026-12-11), else the sheet's PM for a day
+ * Meta did not answer.
+ */
+async function withSpend(raw: RawReport, from: string): Promise<void> {
+  const live = await liveSpend(raw.spend, raw.branches, from, officeToday())
+  raw.spend = live.rows
+  // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
+  for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true
+  raw.sheetInq = live.inq
+}
+
+/**
  * The report as the signed-in person may see it — the database decides which branches (`report_scope`). The screen holds
  * the whole 400 days, so a period switches without asking again; `since` is for a question about some days (the AI
  * connector): from that day on, the two heavy reads one after the other, no products.
@@ -58,20 +88,11 @@ export async function readReport(who: { name: string; title: string }, since?: s
   const [{ data, error }, erp, shop] = since ? [await leads(), await orders(), null] : await Promise.all([leads(), orders(), supabase.rpc('report_products_read')])
   if (error) return refused(error)
   const raw = data as RawReport
-  // Ad spend as Meta has it now (2026-12-10, the owner: the CRM's way, read when the report opens) for the accounts of the
-  // branches the database let this person read; what Meta does not answer in time keeps the database's figures.
-  // A showroom's branding comes from its own sheet, kept as 'sheet:<branch>' rows (toReportData puts them on the branch).
-  // …and its inquiries, while Lead View has no Instagram messages: the messages its ads started, from Meta (the sheet's
-  // PM, read at the source — 2026-12-11), else the sheet's PM for a day Meta did not answer.
-  const [live, ads] = await Promise.all([
-    liveSpend(raw.spend, raw.branches, from, officeToday()),
+  const [ads] = await Promise.all([
     liveAds(raw.branches.filter((b) => b.type === 'Revenue Team').flatMap((b) => b.adAccounts), from, officeToday()),
+    withSpend(raw, from),
   ])
   raw.ads = ads
-  raw.spend = live.rows
-  // A showroom read from its sheet alone is so only while its sheet was read (else Meta's figures stood in combineSpend).
-  for (const b of raw.branches) if (SHEET_ONLY.has(b.id) && live.read.includes(b.id)) b.sheetOnly = true
-  raw.sheetInq = live.inq
   const report = withErp(toReportData(raw, Date.now()), erp.error ? null : { ...(erp.data as ErpSales), shop: !shop || shop.error ? undefined : (shop.data as Retail2990) })
   return { ok: true, data: report, viewer: viewerFrom(raw.scope, { name: who.name, title: raw.myTitle || who.title || (raw.scope.all ? 'All branches' : raw.scope.marketing ? 'Marketing' : 'Branch view') }, !!report.erp) }
 }
