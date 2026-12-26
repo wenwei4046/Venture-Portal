@@ -7,8 +7,8 @@ import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskRow } from '@/lib/marketing/task-table'
 import type { FormField, StageWork } from '@/lib/marketing/tasks'
-import type { TrackTask } from '@/lib/marketing/tracking'
-import { officeDay, officeTime } from '@/lib/office-time'
+import type { Mood } from '@/lib/marketing/tracking'
+import { officeDay, officeTime, officeToday } from '@/lib/office-time'
 import { opensPage } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import { can } from '@/lib/permissions'
@@ -54,7 +54,7 @@ function named<T>(asked: string, all: readonly T[], names: (x: T) => readonly st
   throw new ToolProblem(found.length ? `Which ${what} is ${asked}: ${list}?` : `There is no ${what} ${asked}. It is one of: ${list || 'none yet'}.`)
 }
 
-export function personOf(board: Pick<MktBoard, 'team' | 'me'>, asked: string): MktPerson {
+export function personOf<P extends Pick<MktPerson, 'id' | 'full' | 'first'>>(board: { team: readonly P[]; me: string | null }, asked: string): P {
   if (!/^(me|mine|myself)$/i.test(asked)) return named(asked, board.team, p => [p.full, p.first], 'person on Marketing\'s team')
   const me = board.team.find(p => p.id === board.me)
   if (!me) throw new ToolProblem('This login is nobody on Marketing\'s team, so nothing there is its own. Name a person instead, or ask for everybody.')
@@ -607,37 +607,38 @@ const WORK: readonly PortalTool[] = [
 
 // ── The team ────────────────────────────────────────────────────────────────
 
-const STATE_WORDS: Record<TrackTask['tone'], string> = { red: 'Overdue', waiting: 'Waiting for an approval', risk: 'At risk', ok: 'On track' }
-const TRACK_STATES = { all: 'All', needs_you: 'attention', overdue: 'red', at_risk: 'risk', on_track: 'ok' } as const
-const trackRow = (nameOf: (id: string) => string) => (t: TrackTask) => said({
-  track_id: t.trackId, task: t.title, subsidiary: t.sub?.name, stage: `Stage ${t.cur + 1}/${t.stages.length} · ${t.stageName}`, doing_it: t.owner ? nameOf(t.owner) : null, state: STATE_WORDS[t.tone], why: t.why, due: t.due, days_on_stage: t.days,
-})
+const STATE_WORDS: Record<Mood, string> = { late: 'Overdue', risk: 'At risk', ok: 'On track' }
+const TRACK_STATES = { all: null, overdue: 'late', at_risk: 'risk', on_track: 'ok' } as const
+/** The runs of days the page offers, by their names there. */
+const TRACK_RUNS = { this_month: null, last_7_days: 'Last 7 days', last_30_days: 'Last 30 days', last_month: 'Last month', last_90_days: 'Last 90 days' } as const
+const rate = (x: number | null) => (x === null ? null : Math.round(x * 100))
+/** What a person has in hand now: neither done, nor waiting for somebody's yes. */
+const IN_HAND: readonly Stand['lane'][] = ['new', 'todo', 'way', 'back']
 
 const TEAM: readonly PortalTool[] = [
   tool({
     name: 'marketing_team',
-    title: 'Team Workload',
+    title: 'Who has what',
     area: 'Marketing',
-    about: 'Who in Marketing is on what now and how full each person is: tasks against the number they can take at once, free, has room, full or over capacity — and each task with its stage, due date and how long it has been there.',
-    also: 'staff people members capacity load overloaded busy free who has room junior senior workload',
-    pages: ['/marketing/team'],
+    about: 'Who in Marketing has what in hand now — tasks and sub-tasks given to them, neither finished nor waiting for somebody\'s approval — each with where it stands and its due date, and who has nothing.',
+    also: 'staff people members load overloaded busy free who has room junior senior workload',
+    pages: ['/marketing/projects'],
     may: reads,
     input: { person: PERSON },
     async run(a, ctx) {
-      const [{ readBoard }, { NO_FILTER, peopleCards, trackTasks }] = await Promise.all([server(), import('@/lib/marketing/tracking')])
+      const [{ readBoard }, { workRows }] = await Promise.all([server(), import('@/lib/marketing/work-list')])
       const board = await readBoard()
       const one = a.person ? personOf(board, a.person) : null
-      const tasks = trackTasks(board, new Date())
-      const people = peopleCards(board, tasks, tasks, NO_FILTER).filter(p => !one || p.id === one.id)
-      const listed = !!one || tasks.length <= 60
-      const nameOf = nameIn(board.team)
+      const work = workRows(board, [], { me: board.me, manage: false, own: false }, new Date()).filter(r => IN_HAND.includes(r.stand.lane))
+      const listed = !!one || work.length <= 60
+      const people = board.team.filter(p => !one || p.id === one.id).map(p => ({ p, mine: work.filter(r => r.staff === p.id) })).sort((x, y) => y.mine.length - x.mine.length || x.p.full.localeCompare(y.p.full))
       return {
-        people: people.map(p => said({
-          person: nameOf(p.id), role: p.role, tasks_now: p.load.length, can_take: p.capacity, load: p.loadTone === 'some' ? 'Has room' : p.loadLabel, overdue: p.red || null,
-          tasks: listed ? p.load.map(trackRow(nameOf)).map(t => said({ ...t, doing_it: null })) : [],
+        people: people.map(({ p, mine }) => said({
+          person: p.full || p.first, role: p.role || p.title, in_hand: mine.length, late: mine.filter(r => r.stand.late).length || null,
+          tasks: listed ? mine.map(r => said({ track_id: r.code, task: r.name, subsidiary: r.co?.name, state: r.stand.own.says, days_late: r.stand.late || null, due: r.due })) : [],
         })),
         ...(listed ? {} : { note: 'Name a person for their tasks.' }),
-        ...onPortal(ctx, '/marketing/team'),
+        ...onPortal(ctx, '/marketing/projects'),
       }
     },
   }),
@@ -645,42 +646,52 @@ const TEAM: readonly PortalTool[] = [
     name: 'marketing_tracking',
     title: 'Tracking Dashboard',
     area: 'Marketing',
-    about: 'The manager\'s dashboard over all of Marketing\'s running work: how many tasks are overdue, waiting for an approval, at risk or on track and why; each person\'s load, how much they finish on time and their days a stage; each workflow\'s slowest stage.',
-    also: 'manager overview on time rate performance of staff bottleneck slowest stage overdue at risk needs you kpi',
+    about: 'The manager\'s dashboard over Marketing\'s people. Productivity is the planned days of the stages somebody finished against the working days in those days, leave and holidays taken off: 100% is as fast as the workflow plans it. With it: handed in on time, approved at the first try, how long answers take, which jobs are overdue, at risk or on track and why, and who is free, now or next.',
+    also: 'manager overview productivity on time rate first-time ok performance of staff overdue at risk waiting for approval free next four weeks load kpi',
     pages: ['/marketing/tracking'],
     may: manages,
     input: {
-      state: choice('Only the tasks in this state. needs_you: overdue or waiting for an approval.', ['all', 'needs_you', 'overdue', 'at_risk', 'on_track'], 'all'),
+      state: choice('Only the jobs that stand so.', ['all', 'overdue', 'at_risk', 'on_track'], 'all'),
       person: PERSON,
       subsidiary: SUBSIDIARY,
-      period: choice('The days the on-time and days-a-stage figures are counted over.', ['this_month', 'this_week'], 'this_month'),
+      period: choice('The days the figures are counted over.', ['this_month', 'last_7_days', 'last_30_days', 'last_month', 'last_90_days'], 'this_month'),
       from: optionalDay('…or their first day, with to.'),
       to: optionalDay('…and their last day.'),
     },
     async run(a, ctx) {
-      const [{ readBoard }, { countPool, filterTasks, flowLanes, peopleCards, periodRange, trackCounts, trackTasks }] = await Promise.all([server(), import('@/lib/marketing/tracking')])
       if (!!a.from !== !!a.to || (a.from && a.to && a.from > a.to)) throw new ToolProblem('Give both from and to, from first.')
-      const board = await readBoard()
-      const person = a.person ? personOf(board, a.person) : null
-      const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
-      const period = a.from && a.to ? { kind: 'custom' as const, from: a.from, to: a.to } : { kind: a.period === 'this_week' ? 'week' as const : 'month' as const }
-      const f = { period, sub: sub?.id ?? 'All', flow: 'All', person: person?.id ?? 'All', status: TRACK_STATES[a.state] }
-      const tasks = trackTasks(board, new Date())
-      const [pool, shown] = [countPool(tasks, f), filterTasks(tasks, f)]
-      const n = trackCounts(pool)
-      const nameOf = nameIn(board.team)
+      const [{ readTracking }, m, { daysWord, runsOf }] = await Promise.all([server(), import('@/lib/marketing/tracking'), import('@/lib/marketing/range')])
+      const sub = await askedSub(a.subsidiary)
+      const run = runsOf(officeToday(), '2000-01-01').find(r => r.name === TRACK_RUNS[a.period])
+      const { data, runs } = await readTracking(a.from && a.to ? daysWord({ from: a.from, to: a.to }) : run ? daysWord(run) : null, sub?.code ?? null)
+      const t = m.trackOf(data, runs, sub?.code ?? null, new Date())
+      const person = a.person ? personOf({ team: data.people.map(p => ({ ...p, first: p.name })), me: data.me }, a.person) : null
+      const figures = (who: string) => {
+        const [now, was] = [m.figOf(t, who, t.days), t.was ? m.figOf(t, who, t.was) : null]
+        return {
+          // Under ten working days one job more or less decides a percentage; one company's is its share of the time.
+          ...(t.few ? {} : t.co ? { share_of_time_percent: rate(now.p) } : { productivity_percent: rate(now.p), productivity_percent_before: was && rate(was.p) }),
+          days_of_work_finished: now.plan, working_days: now.days, leave_days_taken_off: now.away || null, stages_finished: now.n,
+          on_time_percent: rate(now.t), first_time_ok_percent: rate(now.f), answers_take_hours: r2(m.answerTime(t, who) ?? 0) || null,
+        }
+      }
+      const mood = TRACK_STATES[a.state]
+      const jobs = (person ? m.jobsOf(t, person.id) : t.open).filter(j => !mood || j.mood === mood)
+      const nameOf = (id: string | null, name: string) => data.people.find(p => p.id === id)?.full ?? name
+      const counts = Object.fromEntries(m.tilesOf(person ? { ...t, open: m.jobsOf(t, person.id) } : t).map(x => [x.v, x.n]))
       return {
         ...said({ person: person?.full, subsidiary: sub?.name }),
-        counts: { ongoing: n.All, needs_you: n.attention, overdue: n.red, at_risk: n.risk, on_track: n.ok },
-        figures_over: periodRange(period, board.today),
-        by_person: peopleCards(board, pool, shown, f).map(p => said({
-          person: nameOf(p.id), tasks_now: p.load.length, can_take: p.capacity, load: p.loadLabel, overdue: p.red, waiting_or_at_risk: p.waiting, finished_on_time_percent: p.onTime, days_a_stage: p.avgDays,
+        figures_over: t.days, compared_with: t.was,
+        counts: { overdue: counts.late, at_risk: counts.risk, on_track: counts.ok, waiting_for_approval: m.waitsFor(t, person?.id ?? m.TEAM).length },
+        ...(person ? {} : { team: said(figures(m.TEAM)) }),
+        by_person: m.peopleRows(t, 'p', 'mark', true).filter(r => !person || r.person.id === person.id).map(({ person: p }) => said({
+          person: p.full, role: p.role, ...figures(p.id), jobs_in_hand: m.jobsOf(t, p.id).length, on_leave_today: m.isOut(t, p.id) || null, free_now: m.isFree(t, p.id) || null, next_free: m.nextFree(t, p.id),
         })),
-        by_workflow: flowLanes(shown).map(l => said({
-          workflow: l.name, tasks: l.count, overdue: l.red, way_through_percent: l.pct, slowest_stage: l.columns.filter(c => c.slow).map(c => `${c.name} (${c.avg} days)`)[0],
+        rows: jobs.map(j => said({
+          track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, j.yes.id ? j.yes.name : `${j.yes.name} (PIC)`),
+          state: STATE_WORDS[j.mood], why: j.why, due: j.due, planned_days: j.plan || null,
         })),
-        rows: shown.map(trackRow(nameOf)),
-        ...onPortal(ctx, '/marketing/tracking'),
+        ...onPortal(ctx, '/marketing/tracking', { days: a.from || run ? daysWord(t.days) : undefined, co: sub?.code, who: person?.id }),
       }
     },
   }),

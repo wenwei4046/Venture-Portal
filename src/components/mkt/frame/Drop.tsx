@@ -292,7 +292,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         const inner = <OptionLook {...o} of={typed ? o.of : undefined} deep={typed ? 0 : o.deep} tick={ticks && !o.way} />
         if (o.href && !o.off) {
           return (
-            <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+            <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
               {inner}
             </Link>
           )
@@ -365,11 +365,11 @@ export function OptionLook({ face, icon, pic, name, note, co, of, tone, deep, wa
       {deep ? <i style={{ width: deep * 24 - 10 }} aria-hidden="true" /> : null}
       {way === 'back' ? <Icon name="left" className={s.wayOn} /> : null}
       {face ? <Face {...face} /> : null}
-      {co ? <CoMark co={co} className={s.optCo} /> : null}
+      {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
       {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} tone={tone} /> : null}
       <span>{name}</span>
-      {of ? <CoMark co={of} className={s.optCo} /> : null}
+      {of ? <i className={s.optCo}><CoMark co={of} /></i> : null}
       {way === 'next' ? <Icon name="right" className={s.wayOn} /> : null}
       {note ? <small>{note}</small> : null}
       {tick ? <Icon name="check" className={s.tick} /> : null}

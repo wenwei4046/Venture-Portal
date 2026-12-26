@@ -95,18 +95,20 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .opt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .opt > svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
 .opt > .face { margin-left: -2px; }
+.optCo { flex: none; width: 50px; font-style: normal; }
+.optCo > .co { width: 50px; height: 22px; }
+.optCo > .coName { font-size: 11px; line-height: 22px; letter-spacing: 0; }
 .opt small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .opt > .tick { width: 14px; height: 14px; color: rgb(var(--mv-ink)); opacity: 0; }
 .optOn { font-weight: 600; }
 .optOn > .tick { opacity: 1; }
 .optGap { margin-top: 8px; }
 .optPic { flex: none; width: 28px; height: 28px; margin-left: -4px; border-radius: 8px; object-fit: cover; background: rgb(var(--mv-black) / .045); }
-/* A company in a list: its mark in a narrow place of its own; whose a thing is stands after its name. */
-.opt > .optCo { flex: none; width: 46px; height: 18px; line-height: 18px; font-size: 10px; letter-spacing: 0; background-size: contain !important; }
-.opt > span + .optCo { margin-left: auto; background-position: right center; text-align: right; }
+/* Whose a thing is stands after its name. */
+.opt > span + .optCo { margin-left: auto; }
+.opt > span + .optCo > .co { background-position: right center; text-align: right; }
 .opt > .wayOn { width: 13px; height: 13px; }
 .optBack { font-weight: 600; }
-.optBack > .optCo { width: 40px; }
 /* What a list is, on top of it. */
 .dropTitle { display: flex; align-items: center; flex: none; min-height: 36px; padding: 0 4px 2px 12px; font-weight: 600; }
 .dropTitle > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -131,6 +133,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropFit { min-width: 196px; max-width: min(340px, calc(100vw - 24px)); }
 .dropFit > .dropFind { height: 36px; }
 .dropFit > .dropFind > svg { width: 16px; height: 16px; }
+.dropFit .optCo, .dropFit .optCo > .co { width: 46px; }
+.dropFit .optCo > .co { height: 18px; background-size: contain !important; }
+.dropFit .optCo > .coName { font-size: 10px; line-height: 18px; }
+.dropFit .optBack > .optCo, .dropFit .optBack > .optCo > .co { width: 40px; }
 .dropOwn { width: 268px; }
 /* …of its own size: a wall of pictures or of colours, the companies. */
 .dropOwn:has(> [data-own-size]) { width: auto; max-width: calc(100vw - 24px); }
