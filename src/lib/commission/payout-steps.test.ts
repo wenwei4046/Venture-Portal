@@ -60,6 +60,8 @@ describe('how much of an order’s commission is open', () => {
     expect(nextStep(FOUR, 11_000, 8000)).toEqual({ paid: 1, needed: 11_000, short: 3000, pays: 0.4 })
     expect(nextStep(HALVES, 11_000, 11_000)).toBeNull()
     expect(firstNeeds(HALVES, 85_594)).toBe(12_839.1)
+    // Half a sen goes up, as the database rounds it: 8,378.325.
+    expect(firstNeeds(HALVES, 55_855.5)).toBe(8378.33)
     expect(firstNeeds([{ paid: 0.1, pays: 0 }, { paid: 0.5, pays: 1 }], 11_000)).toBe(5500)
   })
 

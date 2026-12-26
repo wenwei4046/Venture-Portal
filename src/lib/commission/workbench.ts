@@ -3,6 +3,7 @@ import {
   indexKpiItems, isDepositMet, marginBase, noSalesCost, orderRevenueSplit, ownSchemesOf, round2,
 } from './engine'
 import { kpiItemLabel, kpiSourceOf, kpiUnitPay, type KpiHit } from './kpi'
+import { wholePay, type PayoutBalance, type PayoutNext } from './payout-steps'
 import type { BillShare, EngineInput, EngineResult, MarginSource, OwnDeposit, SalesOrder, Statement } from './types'
 
 /** Display metadata only; financial facts always come from EngineInput. */
@@ -135,6 +136,55 @@ export interface CommissionOrderRow {
    * Absent or null: a bill with one salesperson.
    */
   share?: RowShare | null
+  /**
+   * Its commission is paid out in tranches (2026-12-26, `payout-steps.ts`): how much of it this month's payment brings
+   * it to. Absent: paid whole. A row with `from` is the REST of an order an earlier month began — `commissionOnly`, for it
+   * is no sale of this month's.
+   */
+  payout?: RowPayout
+}
+
+/** How far a row's commission is paid out. */
+export interface RowPayout {
+  /** The share of it open with this month's payment, 0–1. */
+  share: number
+  /** What the whole of it comes to for this row's person, and RM earlier months paid on it. */
+  whole: number
+  paidBefore: number
+  /** The whole order's total, and what of it has come in. */
+  total: number
+  collected: number
+  /** On the rest of an earlier month's order: the share paid before this month. */
+  from?: number
+  /** What the remainder waits for; null when nothing does. */
+  next: PayoutNext | null
+  /** What a close keeps of it: the sale's part that earns, its rate, and what a ratio or half comm leaves. */
+  basis: number
+  rate: number
+  factor: number
+}
+
+/** Commission begun and not all paid: whose, what is left, and what it waits for. */
+export interface PayoutToCome {
+  key: string
+  orderId: string
+  orderNo: string
+  orderDate: string
+  saleMonth: string
+  payeeStaffId: string
+  payeeName: string
+  component: 'own' | 'override'
+  sellerStaffId: string
+  sellerName: string
+  total: number
+  collected: number
+  whole: number
+  /** RM paid on it, this month's payment included. */
+  paid: number
+  left: number
+  next: PayoutNext | null
+  /** Why its ERP has stopped the order; null while it stands. */
+  stopped: string | null
 }
 
 /** A shared bill's holders, as a ledger names them. */
@@ -229,6 +279,8 @@ export interface CommissionWorkbench {
   personalRows: CommissionOrderRow[]
   overridingRows: OverrideOrderRow[]
   kpi: KpiAgentSummary[]
+  /** What orders paid in tranches still have to pay, this month's payments taken off (2026-12-26). Empty where none is. */
+  toCome: PayoutToCome[]
   totalCommission: number
 }
 
@@ -288,6 +340,8 @@ export function workbenchStaffIds(input: EngineInput): string[] {
     ...input.hierarchy.map(node => node.staffId),
     ...input.orders.map(order => order.staffId),
     ...(input.directors ?? []).map(director => director.staffId),
+    // Whoever the rest of an earlier month's order is, or will be, paid to — and whose sale it was.
+    ...[...(input.balances ?? []), ...(input.balancesWaiting ?? [])].flatMap(b => [b.payeeStaffId, b.sellerStaffId]),
   ])]
 }
 
@@ -322,6 +376,8 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
   const titleOf = (staffId: string) => personMeta.get(staffId)?.titleLabel
     ?? input.ranks.find(rank => rank.titleId === hierarchy.get(staffId)?.titleId)?.titleLabel
     ?? rankOf(staffId)?.titleLabel ?? null
+  // Paid their title's rate and nothing else (2026-09-27): no KPI allowance, and never cut by a margin.
+  const heads = new Set([...(input.departmentHeadIds ?? []), ...(input.directors ?? []).map(d => d.staffId)])
   const overrideBases = new Map<string, number>()
   const ladderBases = new Map<string, number>()
   // Every part of a shared bill carries the same `share`: named once per bill.
@@ -377,7 +433,15 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
     // No commission (2026-11-14): none of it — the bill pays nobody, its KPI included.
     const noComm = !!order.noCommission
     const half = noComm ? 0 : order.halfComm ? HALF_COMM : 1
-    overrideBases.set(key, eligible && !commissionOnly && !noComm ? round2(round2(productRevenue * multiplier * half) + (input.scheme.overrideIncludesKpi ? kpiRevenue : 0)) : 0)
+    // …and of an order paid in tranches, the share its customer's payments have opened (2026-12-26).
+    const paidShare = order.payout?.share ?? 1
+    overrideBases.set(key, eligible && !commissionOnly && !noComm ? round2(round2(productRevenue * multiplier * half * paidShare) + (input.scheme.overrideIncludesKpi ? kpiRevenue : 0)) : 0)
+    // What the bill is paid at: the rung's rate — the rung's rate for the brand, on a bill of a brand with its own
+    // scheme. A package holder's own bills are paid no percentage on any brand.
+    const productRate = ownBrand
+      ? ((rankOf(order.staffId)?.groupIncentiveAmount ?? 0) > 0 ? 0 : brandRateOf(rankOf(order.staffId), ownBrand, input.ranks))
+      : statement?.productRate ?? rankOf(order.staffId)?.productRate ?? 0
+    const factor = (heads.has(order.staffId) ? 1 : multiplier) * half, ownRate = input.scheme.enableProductRevenue ? productRate : 0
     return {
       key, orderId: order.id, originalOrderId: order.id, orderNo: order.orderNo,
       refNo: meta?.refNo ?? null, paperNo: meta?.paperNo ?? null,
@@ -399,12 +463,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       productRevenue, marginRevenue: ownBrand ? 0 : base.revenue,
       marginCost: noSales && typeof giftCost === 'number' ? giftCost : margin.source === 'none' ? null : margin.cost,
       marginPct: margin.pct, marginSource: margin.source, ...(noSales ? { noSales: true } : {}),
-      ...(ownBrand ? { ownBrand } : {}), status,
-      // What the bill is paid at: the rung's rate — the rung's rate for the brand, on a bill of a brand with its own
-      // scheme. A package holder's own bills are paid no percentage on any brand.
-      productRate: ownBrand
-        ? ((rankOf(order.staffId)?.groupIncentiveAmount ?? 0) > 0 ? 0 : brandRateOf(rankOf(order.staffId), ownBrand, input.ranks))
-        : statement?.productRate ?? rankOf(order.staffId)?.productRate ?? 0,
+      ...(ownBrand ? { ownBrand } : {}), status, productRate,
       productCommission: component('product_revenue'),
       kpiQty: sourceLines.filter(line => line.component === 'kpi_item').reduce((qty, line) => qty + (line.qty ?? 0), 0),
       kpiBase: component('kpi_item'), kpiBonus: 0,
@@ -414,10 +473,43 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       penaltyWithheld: eligible ? sum(result.penalised.filter(row => row.staffId === order.staffId && row.orderId === order.id).map(row => row.withheld)) : 0,
       totalCommission: 0,
       share: shareOf(order.share),
+      ...(order.payout && eligible ? { payout: {
+        ...order.payout, whole: wholePay(productRevenue, ownRate, factor), paidBefore: 0, basis: productRevenue, rate: ownRate, factor,
+      } } : {}),
     }
   })
+  // The rest of orders earlier months began (2026-12-26): a row each, on whoever it is paid to.
+  const balanceRow = (b: PayoutBalance): CommissionOrderRow => {
+    const meta = orderMeta.get(b.orderId), ownBrand = ownBrandOf({ brandCode: b.brandCode })
+    return {
+      key: `${b.sellerStaffId}:${b.orderId}`, orderId: b.orderId, originalOrderId: b.orderId, orderNo: b.orderNo,
+      refNo: meta?.refNo ?? null, paperNo: meta?.paperNo ?? null, orderDate: b.orderDate, eventDate: b.orderDate, periodMonth: b.saleMonth,
+      staffId: b.sellerStaffId, staffName: nameOf(b.sellerStaffId),
+      venue: meta?.venue ?? null, eventName: meta?.eventName ?? null, organizer: meta?.organizer ?? null, location: meta?.location ?? null,
+      brands: b.brandCode ? [b.brandCode] : [], categories: [], upsale: false, commissionOnly: true,
+      orderTotal: b.total, commissionableValue: b.basis, paidAmount: b.collected, productRevenue: b.basis,
+      marginRevenue: 0, marginCost: null, marginPct: null, marginSource: 'none', ...(ownBrand ? { ownBrand } : {}),
+      status: 'eligible', productRate: b.rate, productCommission: b.component === 'own' ? b.amount : 0,
+      kpiQty: 0, kpiBase: 0, kpiBonus: 0, kpiThresholdPct: 0, marginIncentive: 0, marginAllocationBasis: null,
+      penaltyMultiplier: 1, penaltyWithheld: 0, totalCommission: b.amount, share: null,
+      payout: { share: b.shareTo, whole: b.whole, paidBefore: b.paidBefore, total: b.total, collected: b.collected, from: b.shareFrom, next: b.next, basis: b.basis, rate: b.rate, factor: b.factor },
+    }
+  }
+  personalRows.push(...(input.balances ?? []).filter(b => b.component === 'own').map(balanceRow))
 
   const staffIds = new Set([...input.hierarchy.map(node => node.staffId), ...input.orders.map(order => order.staffId), ...statements.keys()])
+  // Commission begun and not all paid, this month's payments taken off.
+  const toCome: PayoutToCome[] = []
+  const left = (row: CommissionOrderRow, payeeStaffId: string, component: 'own' | 'override', whole: number, amount: number) => {
+    if (!row.payout) return
+    const paid = round2(row.payout.paidBefore + amount), rest = round2(whole - paid)
+    if (rest === 0) return
+    toCome.push({
+      key: `${component}:${payeeStaffId}:${row.key}`, orderId: row.orderId, orderNo: row.orderNo, orderDate: row.orderDate, saleMonth: row.periodMonth,
+      payeeStaffId, payeeName: nameOf(payeeStaffId), component, sellerStaffId: row.staffId, sellerName: row.staffName,
+      total: row.payout.total, collected: row.payout.collected, whole, paid, left: rest, next: row.payout.next, stopped: null,
+    })
+  }
   const people: WorkbenchPerson[] = [...staffIds].map(staffId => {
     const statement = statements.get(staffId) ?? null
     const rows = personalRows.filter(row => row.staffId === staffId)
@@ -438,10 +530,11 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       row.marginIncentive = margins[index]
       row.marginAllocationBasis = statement?.marginIncentive && marginWeights[index] > 0 ? 'eligible_goods_revenue' : null
       row.totalCommission = sum([row.productCommission, row.kpiBase, row.kpiBonus, row.marginIncentive])
+      if (row.payout) left(row, staffId, 'own', row.payout.whole, row.productCommission)
     })
 
     const overridingRows: OverrideOrderRow[] = (statement?.lines ?? [])
-      .filter(line => line.component === 'override' && line.sourceStaffId)
+      .filter(line => line.component === 'override' && line.sourceStaffId && !line.balance)
       .flatMap(line => {
         const downline = line.sourceStaffId!
         // One override line a downline — and one more for each brand paid at its own rate (2026-11-11): each is put
@@ -455,8 +548,18 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
           downlineTitle: titleOf(downline), downlineRank: rankOf(downline)?.label ?? null,
           overrideBasis: overrideBases.get(row.key) ?? 0, overrideRate: line.rate ?? 0,
           overrideAmount: amounts[index], totalCommission: amounts[index],
+          ...(row.payout ? { payout: { ...row.payout, whole: wholePay(row.payout.basis, line.rate ?? 0, row.payout.factor), rate: line.rate ?? 0 } } : {}),
         }))
       })
+    for (const b of (input.balances ?? []).filter(b => b.component === 'override' && b.payeeStaffId === staffId)) {
+      const row = balanceRow(b)
+      overridingRows.push({
+        ...row, key: `${staffId}:${row.key}`, beneficiaryStaffId: staffId, downlineStaffId: b.sellerStaffId, downlineName: row.staffName,
+        downlineTitle: titleOf(b.sellerStaffId), downlineRank: rankOf(b.sellerStaffId)?.label ?? null,
+        overrideBasis: b.basis, overrideRate: b.rate, overrideAmount: b.amount,
+      })
+    }
+    for (const row of overridingRows) if (row.payout) left(row, staffId, 'override', row.payout.whole, row.overrideAmount)
     const personalTotal = sum(rows.map(row => row.totalCommission))
     const overrideTotal = sum(overridingRows.map(row => row.overrideAmount))
     const monthlyGroupIncentive = statement?.groupIncentive ?? 0
@@ -472,9 +575,14 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
 
-  // A department head is paid no KPI allowance on their own bills (their rate
-  // and nothing else, 2026-09-27): the KPI tab must not say otherwise.
-  const heads = new Set([...(input.departmentHeadIds ?? []), ...(input.directors ?? []).map(d => d.staffId)])
+  toCome.push(...(input.balancesWaiting ?? []).map((b): PayoutToCome => ({
+    key: `${b.component}:${b.payeeStaffId}:${b.sellerStaffId}:${b.orderId}`, orderId: b.orderId, orderNo: b.orderNo, orderDate: b.orderDate, saleMonth: b.saleMonth,
+    payeeStaffId: b.payeeStaffId, payeeName: nameOf(b.payeeStaffId), component: b.component, sellerStaffId: b.sellerStaffId, sellerName: nameOf(b.sellerStaffId),
+    total: b.total, collected: b.collected, whole: b.whole, paid: b.paidBefore, left: round2(b.whole - b.paidBefore), next: b.next, stopped: b.stopped,
+  })))
+  toCome.sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.orderNo.localeCompare(b.orderNo) || a.component.localeCompare(b.component) || a.payeeName.localeCompare(b.payeeName))
+
+  // A department head's own bills pay no KPI allowance: the KPI tab must not say otherwise.
   const kpi: KpiAgentSummary[] = people.map(person => {
     const items = new Map<string, KpiItemSummary>()
     const rows = new Map(person.personalRows.map(row => [row.orderId, row]))
@@ -542,7 +650,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
 
   return {
     result, people, personalRows, overridingRows: people.flatMap(person => person.overridingRows),
-    kpi,
+    kpi, toCome,
     totalCommission: result.totalCommission,
   }
 }

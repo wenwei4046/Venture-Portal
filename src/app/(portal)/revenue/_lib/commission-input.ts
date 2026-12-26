@@ -7,6 +7,7 @@ import { monthsBefore } from '@/lib/commission/engine'
 import { KPI_PRICE_COLUMNS, ownSchemeBrandsOf, toEngineInput, withKpiPrices } from '@/lib/commission/run-payload'
 import { monthCommissionableValue, needsMonthValue } from '@/lib/commission/director-pay'
 import { carriesInto } from '@/lib/commission/carry'
+import { closedParts, payoutBalances, payoutStepsOf, standingOf } from '@/lib/commission/payout-steps'
 import { officeToday } from '@/lib/office-time'
 import { loadCommRatios, loadHalfComms, loadMonthOrders, loadNoComms } from './month-orders'
 import { loadBillsByDocNo, loadFeedFloor } from './row-origins'
@@ -142,7 +143,7 @@ export async function loadCommissionInput(
   const supabase = existingClient ?? (await createClient()) as unknown as SupabaseClient
   const schemes = await readRows<SchemeRow>('the commission scheme', (from, to) =>
     supabase.from('comm_schemes')
-      .select('id, sub_department_id, override_includes_kpi, deposit_threshold_pct, default_rate_mode, enable_product_revenue, enable_kpi, enable_override, enable_margin_penalty, margin_penalty_from, enable_margin_incentive, enable_group_incentive, group_sales_depth, override_depth, revenue_cost_divisor')
+      .select('id, sub_department_id, override_includes_kpi, deposit_threshold_pct, default_rate_mode, enable_product_revenue, enable_kpi, enable_override, enable_margin_penalty, margin_penalty_from, enable_margin_incentive, enable_group_incentive, group_sales_depth, override_depth, revenue_cost_divisor, payout_steps')
       .eq('is_active', true).is('effective_to', null).order('id').range(from, to),
   )
   if (schemes.length === 0) {
@@ -185,7 +186,8 @@ export async function loadCommissionInput(
   // margin ladder; the brands of what rides on it do not (2026-09-27).
   // source: only the ERP's bills can be old bills topped up (2026-11-07).
   // deposit_needed / deposit_reached: the first payment of an order's own terms (2026-12-26, The Conts ERP's).
-  const orderSelect = 'id, order_no, staff_id, order_date, event_date, period_month, order_total, paid_amount, deposit_needed, deposit_reached, manual_margin_pct, brand_code, source'
+  // standing: where it stands in its ERP now — what payment tranches are read on, after its month is closed too.
+  const orderSelect = 'id, order_no, staff_id, order_date, event_date, period_month, order_total, paid_amount, deposit_needed, deposit_reached, standing, manual_margin_pct, brand_code, source'
   const [thisMonth, earlier, releases, ranks, itemGroups, kpiItemRows, kpiThresholds,
     marginBands, hierarchy, upsales, currentHierarchyRows,
     currentKpiItemRows, currentKpiThresholds, cutover,
@@ -284,8 +286,9 @@ export async function loadCommissionInput(
           .eq('scheme_id', scheme.id).order('staff_id').range(from, to)),
     // Who has been closed for which month: a bill of an earlier month is this
     // month's to pay only once its own month is closed for its salesperson.
-    readRows<{ staff_id: string; period_month: string }>('the closes', (from, to) =>
-      supabase.from('comm_salesperson_closes').select('staff_id, period_month')
+    // payout_parts: what each paid on orders paid in tranches (2026-12-26).
+    readRows<{ staff_id: string; period_month: string; payout_parts?: unknown }>('the closes', (from, to) =>
+      supabase.from('comm_salesperson_closes').select('staff_id, period_month, payout_parts')
         .eq('sub_department_id', scheme.sub_department_id).is('reopened_at', null).order('id').range(from, to)),
     readRows<{ period_month: string }>('the applied runs', (from, to) =>
       supabase.from('comm_runs').select('period_month')
@@ -322,6 +325,15 @@ export async function loadCommissionInput(
   const carried = (order: SalesOrderRow) => paidByReplay.has(order.order_no) || paysHere({ staffId: order.staff_id, periodMonth: order.period_month })
   const orderRows = [...thisMonth, ...earlier.filter(order => !releasedSet.has(order.order_no) && !settledElsewhere(order) && carried(order))]
   const orderIds = orderRows.map(order => order.id)
+  // Orders whose commission earlier months began (2026-12-26, payment tranches): what of the rest this month pays each
+  // person — once their own last closed month is before it, as an unpaid bill is.
+  const parts = closedParts(standingCloses)
+  const payouts = payoutBalances({
+    period, parts, steps: payoutStepsOf(scheme.payout_steps),
+    standings: new Map([...earlier, ...thisMonth].map(order => [order.order_no,
+      standingOf(order.standing) ?? { total: Number(order.order_total ?? 0), collected: Number(order.paid_amount ?? 0), stopped: null }])),
+    paysHere: part => paysHere({ staffId: part.staffId, periodMonth: part.periodMonth }),
+  })
   const lookBack = Math.max(0, ...ranks.map(rank => (rank.consecutive_months ?? 1) - 1))
   const priorPeriods = Array.from({ length: lookBack }, (_, index) => monthsBefore(period, index + 1))
   // A drop, an upsell or a cancellation of a SHARED bill follows the shares of
@@ -453,7 +465,7 @@ export async function loadCommissionInput(
   const sourceRows = {
     periodMonth: period, scheme, ranks, itemGroups, kpiItems, kpiThresholds,
     marginBands, hierarchy, orders: orderRows,
-    releasedOrderNos, priorMonths, shares, upsales, upsaleShares, costRatios, costRatiosByBrand, brandCostRatios, gwp, fabrics,
+    releasedOrderNos, releasedHereNos: [...paidByReplay], payoutCloses: standingCloses, payouts, priorMonths, shares, upsales, upsaleShares, costRatios, costRatiosByBrand, brandCostRatios, gwp, fabrics,
     departmentHeadIds: heads.map(head => head.id),
     directors,
     monthCommissionableValue: monthValue,
@@ -463,7 +475,7 @@ export async function loadCommissionInput(
     brandSkuModels,
   }
   const currentInput = toEngineInput({
-    ...sourceRows, hierarchy: currentHierarchyRows, kpiItems: currentKpiItems,
+    ...sourceRows, payouts: undefined, hierarchy: currentHierarchyRows, kpiItems: currentKpiItems,
     kpiThresholds: currentKpiThresholds,
     orders: [], shares: [], upsales: [], upsaleShares: [],
   })

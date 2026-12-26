@@ -62,6 +62,7 @@ import {
 import { costBasisOf, costDivisorFor, type CostBasis } from './cost-basis'
 import { brandRateOf } from './brand-rates'
 import { penaltyCovers } from './penalty-edge'
+import { shareLabel, type PayoutBalance } from './payout-steps'
 
 export * from './types'
 export { brandRateOf } from './brand-rates'
@@ -972,8 +973,8 @@ function commissionOnlyLine(
     basisAmount: basis,
     rate,
     qty: null,
-    amount: halved(order, round2(round2(basis * rate) * penalty.multiplier)),
-    note: `${order.orderNo} · ${order.orderDate}${carried ? ` · carried from ${order.periodMonth.slice(0, 7)}` : ''}${penalty.note}${halfNote(order)} · old bill, commission only`,
+    amount: paidOut(order, halved(order, round2(round2(basis * rate) * penalty.multiplier))),
+    note: `${order.orderNo} · ${order.orderDate}${carried ? ` · carried from ${order.periodMonth.slice(0, 7)}` : ''}${penalty.note}${halfNote(order)}${payoutNote(order)} · old bill, commission only`,
   }
 }
 
@@ -1004,16 +1005,47 @@ function halfNote(order: Pick<SalesOrder, 'halfComm'>): string {
 }
 
 /**
+ * PAYMENT TRANCHES (2026-12-26, `payout-steps.ts`): what of an amount the order pays now — the share its customer's
+ * payments have opened. Its own commission and its part of the override base alike; never its sales, which count whole
+ * once, nor its KPI items, which are paid for moving the item. The rest is a later month's (`EngineInput.balances`).
+ */
+function paidOut(order: Pick<SalesOrder, 'payout'>, amount: number): number {
+  return order.payout ? round2(amount * order.payout.share) : amount
+}
+
+/** "· 50% of its commission": nothing on an order paid whole. */
+function payoutNote(order: Pick<SalesOrder, 'payout'>): string {
+  return order.payout && order.payout.share < 1 ? ` · ${shareLabel(order.payout.share)} of its commission` : ''
+}
+
+/** The line a later month pays: what is open now less what was paid, at the rate the order began with. */
+function balanceLine(b: PayoutBalance): StatementLine {
+  const moved = b.shareTo === b.shareFrom ? 'its total changed' : `${shareLabel(b.shareFrom)} → ${shareLabel(b.shareTo)}`
+  return {
+    component: b.component === 'own' ? 'product_revenue' : 'override',
+    sourceOrderId: b.orderId,
+    ...(b.component === 'override' ? { sourceStaffId: b.sellerStaffId } : {}),
+    basisAmount: b.basis,
+    rate: b.rate,
+    qty: null,
+    amount: b.amount,
+    note: `${b.orderNo} · ${b.orderDate} · balance ${moved} of ${b.whole.toFixed(2)}, ${b.paidBefore.toFixed(2)} paid · sold in ${b.saleMonth.slice(0, 7)}`,
+    ...(b.brandCode ? { brandCode: b.brandCode } : {}),
+    balance: true,
+  }
+}
+
+/**
  * NO COMMISSION (2026-11-14, a bill's *Don't count this bill…* on Comm Cal —
  * the user: "完全不出 commission，但他还是有算在 revenue，还有算在 margin 等等";
  * asked who else goes unpaid, "整张单谁都不拿钱"). What of an amount the bill
  * puts in its holder's override base: nothing on a no-commission bill, half
- * on a half-comm one, else all. Its own commission line and its KPI pay are
+ * on a half-comm one, else all — of an order paid in tranches, the share that is open. Its own commission line and its KPI pay are
  * left out where they are paid; its sales, its margin and its KPI items'
  * count are not touched.
  */
-function payShareOf(order: Pick<SalesOrder, 'halfComm' | 'noCommission'>): number {
-  return order.noCommission ? 0 : halfOf(order)
+function payShareOf(order: Pick<SalesOrder, 'halfComm' | 'noCommission' | 'payout'>): number {
+  return order.noCommission ? 0 : halfOf(order) * (order.payout?.share ?? 1)
 }
 
 export function computeCommissionRun(input: EngineInput): EngineResult {
@@ -1093,7 +1125,8 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
 
   // Everyone who either sold something or sits in the hierarchy gets a
   // statement — an upline with no personal sales still earns overrides.
-  const staffIds = new Set<string>([...ordersByStaff.keys(), ...nodes.keys()])
+  // …and so does whoever the rest of an earlier month's order is paid to, though they sold nothing this month.
+  const staffIds = new Set<string>([...ordersByStaff.keys(), ...nodes.keys(), ...(input.balances ?? []).map(b => b.payeeStaffId)])
   const drafts = new Map<string, Draft>()
   const deferred: DeferredOrder[] = []
   const penalised: PenalisedOrder[] = []
@@ -1360,15 +1393,15 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
         const opr = orderRevenueSplit(order, kpiIndexOf(order), groupIndex).main
         if (opr === 0) continue
         const carried = order.periodMonth !== input.periodMonth
-        draft.penaltyWeightedRevenue = round2(draft.penaltyWeightedRevenue + opr * halfOf(order))
+        draft.penaltyWeightedRevenue = round2(draft.penaltyWeightedRevenue + opr * payShareOf(order))
         draft.lines.push({
           component: 'product_revenue',
           sourceOrderId: order.id,
           basisAmount: opr,
           rate: headRate,
           qty: null,
-          amount: halved(order, round2(opr * headRate)),
-          note: `${order.orderNo} · ${order.orderDate}${carried ? ` · carried from ${order.periodMonth.slice(0, 7)}` : ''} · director's own bill${ownRateNote(ownBrand)}${halfNote(order)}`,
+          amount: paidOut(order, halved(order, round2(opr * headRate))),
+          note: `${order.orderNo} · ${order.orderDate}${carried ? ` · carried from ${order.periodMonth.slice(0, 7)}` : ''} · director's own bill${ownRateNote(ownBrand)}${halfNote(order)}${payoutNote(order)}`,
           ...(ownBrand ? { brandCode: ownBrand } : {}),
         })
       }
@@ -1457,8 +1490,8 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
           basisAmount: opr,
           rate,
           qty: null,
-          amount: halved(order, cut),
-          note: `${order.orderNo} · ${order.orderDate}${carriedNote}${penaltyNote}${ownRateNote(ownBrand)}${halfNote(order)}`,
+          amount: paidOut(order, halved(order, cut)),
+          note: `${order.orderNo} · ${order.orderDate}${carriedNote}${penaltyNote}${ownRateNote(ownBrand)}${halfNote(order)}${payoutNote(order)}`,
           ...(ownBrand ? { brandCode: ownBrand } : {}),
         })
       }
@@ -1630,6 +1663,10 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
     }
   }
 
+  // The rest of orders earlier months began (2026-12-26, payment tranches): what the customer has paid for since, each
+  // person's at the rate their order began with — whatever they, or the line above them, are paid at this month.
+  for (const balance of input.balances ?? []) drafts.get(balance.payeeStaffId)?.lines.push(balanceLine(balance))
+
   // Fixed package: each independent direct-line group earns once, however
   // far it exceeds target. Subsidy remains a memo for Claims, not a cash line.
   for (const staffId of packageRecipients) {
@@ -1767,7 +1804,8 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
     // negative commission (hr_monthly_payroll.amounts_non_negative): say so
     // here, where the apply refuses it in words, not as a constraint.
     if (totalCommission < 0) {
-      const drops = d.eligibleOrders.filter(o => o.upsale && o.orderTotal < 0).map(o => o.orderNo)
+      const drops = [...d.eligibleOrders.filter(o => o.upsale && o.orderTotal < 0).map(o => o.orderNo),
+        ...(input.balances ?? []).filter(b => b.payeeStaffId === d.staffId && b.amount < 0).map(b => b.orderNo)]
       warnings.push(
         `Staff ${d.staffId}'s commission comes to ${totalCommission.toFixed(2)} this month — drops take back more ` +
           `than the month pays${drops.length > 0 ? ` (${drops.join(', ')})` : ''}. Payroll cannot pay a negative ` +

@@ -18,6 +18,7 @@
 import type { IrGroup } from './ir-groups'
 import type { KpiItem } from './kpi'
 import type { BrandDivisor, CostRatio, CostRatioByBrand } from './cost-basis'
+import type { PayoutBalance, PayoutNext, PayoutWaiting } from './payout-steps'
 
 export type { KpiItem, KpiOptionPool } from './kpi'
 export type { BrandDivisor, CostRatio, CostRatioByBrand } from './cost-basis'
@@ -117,6 +118,20 @@ export interface OwnDeposit {
   reached: boolean
 }
 
+/**
+ * How far an order's commission is open by its scheme's payment tranches (2026-12-26, `payout-steps.ts`): what this month
+ * pays of it. Its sales count whole — the rest of the commission is a later month's (`EngineInput.balances`).
+ */
+export interface OrderPayout {
+  /** The share of its commission open, 0–1. At 0 the order waits, as one under its deposit (`ownDeposit`). */
+  share: number
+  /** The whole order's total, and what of it has come in; every part of a shared one carries the same. */
+  total: number
+  collected: number
+  /** What the rest waits for. Null: nothing. */
+  next: PayoutNext | null
+}
+
 export interface SalesOrder {
   id: string
   orderNo: string
@@ -136,6 +151,8 @@ export interface SalesOrder {
   paidAmount: number
   /** What it waits for by its own ERP's payment terms (2026-12-26, The Conts ERP's orders). Absent: the scheme's share of its total. */
   ownDeposit?: OwnDeposit
+  /** Its commission is paid out in tranches (Rules › Scheme rules › Payment tranches). Absent: whole, once its deposit is in. */
+  payout?: OrderPayout
   /** True when an earlier applied run already paid this order's commission.
    *  Guards the carry-forward path against double-paying. */
   alreadyReleased?: boolean
@@ -511,6 +528,13 @@ export interface EngineInput {
    * and the sub-department's KPI items are not found on it. Absent = none.
    */
   ownSchemeBrands?: string[]
+  /**
+   * What this month pays of commission an earlier one began (2026-12-26, payment tranches; `payoutBalances`): a line each
+   * for whoever the order pays, at the rate it began with. No sale of the month's: no rung, no group, no margin, no KPI.
+   */
+  balances?: PayoutBalance[]
+  /** What of it still waits — nobody's pay yet; the ledger lists it. */
+  balancesWaiting?: PayoutWaiting[]
 }
 
 /** One department head's pay in this sub-department (Rules › Directors). */
@@ -565,6 +589,8 @@ export interface StatementLine {
    * quantity ladder.
    */
   brandCode?: string
+  /** The line pays the rest of an order an earlier month began (`EngineInput.balances`). Never saved: the note says it. */
+  balance?: true
 }
 
 /** Where a bill's margin came from. */

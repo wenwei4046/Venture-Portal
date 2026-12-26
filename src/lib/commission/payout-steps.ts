@@ -60,8 +60,8 @@ export function payoutStepsOf(raw: unknown): PayoutStep[] | null {
   return payoutStepsProblem(steps) === null ? steps : null
 }
 
-/** What the customer must have paid for a tranche to open. */
-export const stepNeeds = (step: Pick<PayoutStep, 'paid'>, total: number): number => round2(total * step.paid)
+/** What the customer must have paid for a tranche to open, to the sen: 15% of RM 55,855.50 is RM 8,378.33, as the database has it (8,378.325). */
+export const stepNeeds = (step: Pick<PayoutStep, 'paid'>, total: number): number => Math.round(sen(total) * points(step.paid) / 10_000) / 100
 
 /** Short by under a ringgit is in, as the ERP itself reads a payment. */
 function isIn(step: PayoutStep, total: number, collected: number): boolean {
@@ -187,8 +187,9 @@ interface Begun {
   payeeStaffId: string
   sellerStaffId: string
   brandCode: string | null
-  /** The order's total now, what of it earns for this person, and what the whole comes to for them. */
+  /** The order's total now and what of it has come in; what of it earns for this person, and what the whole comes to for them. */
   total: number
+  collected: number
   basis: number
   rate: number
   factor: number
@@ -234,10 +235,11 @@ export function payoutBalances({ period, parts, standings, steps, paysHere }: {
     const before = chain.filter(p => p.periodMonth < period).sort((a, b) => a.periodMonth.localeCompare(b.periodMonth))
     const last = before.at(-1)
     if (!last) continue
+    const standing = standings.get(last.order_no), collected = standing?.collected ?? 0
     const begun = (now: Pick<ClosedPart, 'total' | 'basis' | 'rate' | 'factor'>, paidBefore: number): Begun => ({
       orderId: last.order_id, orderNo: last.order_no, orderDate: last.order_date, saleMonth: last.sale_month, component: last.component,
       payeeStaffId: last.staffId, sellerStaffId: last.seller_id, brandCode: last.brand,
-      total: now.total, basis: now.basis, rate: now.rate, factor: now.factor, whole: wholePay(now.basis, now.rate, now.factor), paidBefore, shareFrom: last.share,
+      total: now.total, collected, basis: now.basis, rate: now.rate, factor: now.factor, whole: wholePay(now.basis, now.rate, now.factor), paidBefore, shareFrom: last.share,
     })
     const here = chain.find(p => p.periodMonth === period)
     if (here) {
@@ -245,13 +247,11 @@ export function payoutBalances({ period, parts, standings, steps, paysHere }: {
       continue
     }
     if (chain.some(p => p.periodMonth > period) || !paysHere({ staffId: last.staffId, periodMonth: last.periodMonth })) continue
-    const standing = standings.get(last.order_no)
     const total = standing?.total ?? last.total
     // The same part of the order as before, of what it comes to now.
     const basis = total === last.total || last.total === 0 ? last.basis : round2(last.basis * total / last.total)
     const row = begun({ ...last, total, basis }, round2(before.reduce((sum, p) => sum + p.amount, 0)))
     const stopped = standing ? standing.stopped : 'No longer on Comm Cal'
-    const collected = standing?.collected ?? 0
     const open = steps ? openShare(steps, total, collected) : 1
     const next = steps ? nextStep(steps, total, collected) : null
     const amount = round2(round2(row.whole * open) - row.paidBefore)
