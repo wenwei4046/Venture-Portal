@@ -21,7 +21,15 @@ export const LIB_BATCH = 50
 
 export type LibKind = 'photo' | 'video' | 'link' | 'zip' | 'paper'
 /** Enough of a file to draw it: never its bytes, only the small picture made as it came in. */
-export interface LibFace { id: string; kind: LibKind; preview: string | null; path: string | null; at: string }
+export interface LibFace {
+  id: string
+  kind: LibKind
+  preview: string | null
+  path: string | null
+  at: string
+  /** Its picture's width by its height. */
+  shape: number | null
+}
 /** A task that names a file: put on it, or an answer of one of its stages. */
 export interface LibUse { id: string; track: string; title: string; open: boolean }
 export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
@@ -32,8 +40,6 @@ export interface LibFile extends LibFace {
   url: string | null
   /** The larger picture, for its window and the whole screen. */
   look: string | null
-  /** Its picture's width by its height. */
-  shape: number | null
   size: number
   mime: string
   by: string
@@ -114,7 +120,7 @@ const kindOf = (v: unknown): LibKind => (KINDS.includes(v as LibKind) ? (v as Li
 const INSIDE = /^library\/[0-9a-f-]{36}\/[^/]+$/
 const inBucket = (v: unknown) => (INSIDE.test(str(v)) ? str(v) : null)
 
-const faceOf = (v: Record<string, unknown>): LibFace => ({ id: str(v.id), kind: kindOf(v.kind), preview: inBucket(v.preview), path: inBucket(v.path), at: str(v.at) })
+const faceOf = (v: Record<string, unknown>): LibFace => ({ id: str(v.id), kind: kindOf(v.kind), preview: inBucket(v.preview), path: inBucket(v.path), at: str(v.at), shape: num(v.shape) || null })
 export const READ_KEYS: readonly ReadKey[] = ['shows', 'words', 'script', 'text', 'inside']
 const readsOf = (v: unknown): LibReads => {
   const out: LibReads = {}
@@ -126,7 +132,7 @@ const readsOf = (v: unknown): LibReads => {
 export function fileFromRow(v: unknown): LibFile | null {
   if (!isObj(v) || !str(v.id)) return null
   return {
-    ...faceOf(v), folder: str(v.folder), name: str(v.name), url: orNull(v.url), look: inBucket(v.look), shape: num(v.shape) || null,
+    ...faceOf(v), folder: str(v.folder), name: str(v.name), url: orNull(v.url), look: inBucket(v.look),
     size: num(v.size), mime: str(v.mime), by: str(v.by), known: v.known === true, asked: v.asked === true, gone: orNull(v.gone),
     uses: rows(v.uses).filter(u => str(u.id)).map(u => ({ id: str(u.id), track: str(u.track), title: str(u.title), open: u.open === true })),
     ...(isObj(v.reads) ? { reads: readsOf(v.reads) } : {}),
@@ -361,6 +367,8 @@ export function kindOfUpload(f: { name: string; type: string }): LibKind {
   if (f.type.startsWith('video/') || /^(MP4|MOV|M4V|WEBM|MKV|AVI)$/.test(e)) return 'video'
   return /^(ZIP|RAR|7Z|TAR|GZ)$/.test(e) ? 'zip' : 'paper'
 }
+/** A picture drawn whole on white, not cut to its place: one with nothing round it — a logo, a sofa cut out — or a very long one. */
+export const drawnWhole = (f: Pick<LibFace, 'kind' | 'preview' | 'shape'>) => f.kind === 'photo' && (/~cut\.webp$/.test(f.preview ?? '') || (!!f.shape && (f.shape > 2.4 || f.shape < 0.42)))
 /** What the list calls it. */
 export const kindName = (f: Pick<LibFile, 'kind' | 'path'>) => (f.kind === 'photo' ? 'Photo' : f.kind === 'video' ? 'Video' : f.kind === 'link' ? 'Link' : extOf(f.path))
 /** Which paper stands for one that has no picture of its own. */
@@ -458,6 +466,8 @@ export interface LibAsk {
   from?: number
   take?: number
   ids?: readonly string[]
+  /** With what an AI reads in each. */
+  full?: boolean
 }
 /** The newest a page shows where a folder has none of its own: two rows of the widest window. */
 export const RECENT = 24
@@ -612,10 +622,10 @@ export function tidyFileName(name: string): string {
 /** library/<uuid>/<name> — the bucket's INSERT policy asks for library/, the Library's row for this shape. */
 export const libraryPath = (fileName: string, uuid: string) => `library/${uuid}/${tidyFileName(fileName)}`
 /** Beside it, the two pictures made of it (`~` is in no tidied name): the small one every list draws, the larger one its
- * window opens. */
-export const smallPaths = (path: string) => {
+ * window opens. `cut`: nothing stands round what is on it, and the small one's name says so (drawnWhole). */
+export const smallPaths = (path: string, cut = false) => {
   const at = path.split('/').slice(0, 2).join('/')
-  return { preview: `${at}/preview~.webp`, look: `${at}/look~.webp` }
+  return { preview: `${at}/preview~${cut ? 'cut' : ''}.webp`, look: `${at}/look~.webp` }
 }
 /** brand/<uuid>/<name> — a company's logo, or a background put there for it. */
 export const brandPath = (fileName: string, uuid: string) => `brand/${uuid}/${tidyFileName(fileName)}`

@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AI_MODEL } from '@/lib/leads/ai-model'
 import { fileText } from '@/lib/leads/file-text-server'
-import { readSource, type LibFile, type LibReads } from './library'
+import { pageFromRow, readSource, type LibFile, type LibReads } from './library'
 
 /**
  * What an AI reads in a file of the Library (2026-12-27, note 14): once a file is in, its picture or the PDF itself is
@@ -89,6 +89,13 @@ async function readOne(db: SupabaseClient, f: LibFile): Promise<LibReads | null>
   if (from.as === 'pdf') return ask({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 } }, PAPER, f.name)
   const type = TAKES.includes(data.type as Takes) ? (data.type as Takes) : 'image/webp'
   return ask({ type: 'image', source: { type: 'base64', media_type: type, data: base64 } }, PICTURE, f.name)
+}
+
+/** Those of these nobody has read yet: filed by a task whose field they answer (actions.ts › saveMktStageFiles). */
+export async function readNew(db: SupabaseClient, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return
+  const { data } = await db.rpc('mkt_lib_list', { p_ask: { in: 'ids', ids } })
+  await readFiles(db, pageFromRow(data).files.filter(f => !f.asked && !f.gone))
 }
 
 /** Reads these files and keeps what it found, on the session of whoever put them there. */

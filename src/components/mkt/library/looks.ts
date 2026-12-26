@@ -3,8 +3,14 @@
 // film's first second, of a PDF's first page. What the browser cannot open (an iPhone's HEIC on Windows) has none, and is
 // filed all the same.
 
-export interface Looks { preview: Blob | null; look: Blob | null; shape: number | null }
-export const NO_LOOKS: Looks = { preview: null, look: null, shape: null }
+export interface Looks {
+  preview: Blob | null
+  look: Blob | null
+  shape: number | null
+  /** Its corners are see-through: a logo, a sofa cut out. */
+  cut: boolean
+}
+export const NO_LOOKS: Looks = { preview: null, look: null, shape: null, cut: false }
 
 const SMALL = 400
 const LARGE = 1600
@@ -32,10 +38,21 @@ async function shrunk(from: CanvasImageSource, w: number, h: number, most: numbe
   return blobOf(c, 'image/jpeg', 0.84)
 }
 
+/** Whether three of its four corners let what is behind it through. */
+function seeThrough(from: CanvasImageSource): boolean {
+  const c = document.createElement('canvas')
+  c.width = c.height = 24
+  const g = c.getContext('2d', { willReadFrequently: true })
+  if (!g) return false
+  g.drawImage(from, 0, 0, 24, 24)
+  const { data } = g.getImageData(0, 0, 24, 24)
+  return [0, 23, 23 * 24, 24 * 24 - 1].filter(at => data[at * 4 + 3] < 24).length >= 3
+}
 async function both(from: CanvasImageSource, w: number, h: number): Promise<Looks> {
   if (!w || !h) return NO_LOOKS
+  const cut = seeThrough(from)
   const [preview, look] = await Promise.all([shrunk(from, w, h, SMALL), shrunk(from, w, h, LARGE)])
-  return { preview, look, shape: Math.round((w / h) * 1000) / 1000 }
+  return { preview, look, shape: Math.round((w / h) * 1000) / 1000, cut }
 }
 
 /** Resolves on the event, fails on `error` or when it takes too long. */

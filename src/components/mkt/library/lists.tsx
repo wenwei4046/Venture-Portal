@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { CO_COLOURS, coTone, dirLines, dirTone, files as howMany, SHARE_FOR, shareEnds, shareOf, type CoChange, type LibCo, type LibDir, type LibFile, type ShareExpiry } from '@/lib/marketing/library'
+import { CO_COLOURS, coTone, dirLines, dirTone, files as howMany, linkOf, SHARE_FOR, shareEnds, shareOf, type CoChange, type LibCo, type LibDir, type LibFile, type ShareExpiry } from '@/lib/marketing/library'
 import { fileRoute } from '@/lib/storage/browser'
 import type { DropApi, DropItem, DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
-import { Icon } from '../frame/icons'
+import { Icon, type IconName } from '../frame/icons'
 import { CoLogo, NameIn } from './Covers'
 import { readHistory, readList } from './read'
 import { isNew, type Lib, type Spot } from './useLibrary'
@@ -31,8 +31,9 @@ export type Take = (co: LibCo, what: 'logo' | 'cover' | 'book') => void
 
 export interface Lists {
   where: (o: Where) => DropList
-  moveTo: (ids: readonly string[], co?: string) => DropList
-  attachTo: (ids: readonly string[]) => DropList
+  /** `after`: once it is picked. */
+  moveTo: (ids: readonly string[], co?: string, after?: () => void) => DropList
+  attachTo: (ids: readonly string[], after?: () => void) => DropList
   shareFor: (kind: 'file' | 'folder', id: string) => DropList
   colours: (co: LibCo, back?: () => DropList) => DropList
   background: (co: LibCo) => DropList
@@ -41,11 +42,44 @@ export interface Lists {
   newIn: () => DropList
   ofCo: (co: LibCo) => DropList
   ofDir: (dir: LibDir) => DropList
-  ofFile: (file: LibFile) => DropList
-  ofGone: (kind: 'file' | 'folder', id: string, name: string) => DropList
+  /** `show`: its window, where it is named; `tick`: the first of several, where there is no pointer to point at it. */
+  ofFile: (file: LibFile, on: { show: () => void; tick: () => void }) => DropList
+  ofGone: (kind: 'file' | 'folder', id: string, name: string, after?: () => void) => DropList
+  goodbye: (kind: 'file' | 'folder', id: string, name: string, after?: () => void) => DropList
 }
+/** Whether there is a pointer to point with. */
+const points = () => !window.matchMedia?.('(hover: none)').matches
 
-export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of: { file: string } | { dir: string }) => void }): Lists {
+/** One line to write: a link, a folder's name. */
+function typed({ label, hint, icon, go, most, add }: { label: string; hint: string; icon: IconName; go: string; most: number; add: (v: string, api: DropApi) => void }): DropList {
+  return { label, end: true, body: api => <Line label={label} hint={hint} icon={icon} go={go} most={most} add={v => add(v, api)} /> }
+}
+function Line({ label, hint, icon, go, most, add }: { label: string; hint: string; icon: IconName; go: string; most: number; add: (v: string) => void }) {
+  const [v, setV] = useState('')
+  const press = () => { if (v.trim()) add(v.trim()) }
+  return (
+    <div className={s.link} data-own-size="">
+      <Icon name={icon} />
+      <input placeholder={hint} aria-label={label} maxLength={most} value={v} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); press() } }} />
+      <button type="button" className={`${f.btn} ${f.dark}`} disabled={!v.trim()} onClick={press}>{go}</button>
+    </div>
+  )
+}
+/** A link pasted in: refused, and said, where it is none. */
+export const pasteLink = (tell: (words: string) => void, add: (url: string, api: DropApi) => void): DropList => typed({
+  label: 'Paste a link', hint: 'Paste a link', icon: 'link', go: 'Add', most: 1000,
+  add: (v, api) => {
+    const url = linkOf(v)
+    if (url) add(url, api)
+    else tell('That is not a link')
+  },
+})
+
+const NOTHING = { take: () => undefined, readsOf: () => undefined }
+/** `on`: what only the Library's own page does; without it the companies are not changed from a list either. */
+export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => void }): Lists {
+  const { take, readsOf } = on ?? NOTHING
+  const whole = !!on
   return useMemo(() => {
     const { ix, can } = lib
     const cos = ix.tree.subs.filter(c => !isNew(c.id))
@@ -54,7 +88,7 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
     })
     const linesOf = (co: LibCo, skip?: readonly string[]) => dirLines(ix, co.id, skip).map(x => line(x.d, x.deep, co))
     const companies = (back?: () => DropList): DropList => ({ label: 'Companies', title: 'Companies', end: true, back, body: api => <Companies lib={lib} take={take} api={api} colours={co => lists.colours(co, () => companies(back))} /> })
-    const more = (back: () => DropList) => (can.manage || can.edit ? { label: 'Add or change a company', do: (next: DropApi['next']) => next(companies(back)) } : undefined)
+    const more = (back: () => DropList) => (whole && (can.manage || can.edit) ? { label: 'Add or change a company', do: (next: DropApi['next']) => next(companies(back)) } : undefined)
 
     const lists: Lists = {
       where: o => {
@@ -71,34 +105,44 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
                 ...linesOf(co, o.skip),
                 {
                   name: 'New folder', icon: 'newdir', gap: true,
-                  do: () => void lib.makeFolder(co.id, null, 'New folder').then(id => {
-                    if (!id) return
-                    o.pick({ folder: id, sub: co.id })
-                    lib.go({ t: 'dir', id })
-                  }),
+                  do: next => next(typed({
+                    label: 'Folder name', hint: 'Folder name', icon: 'newdir', go: 'Add', most: 80,
+                    add: (v, api) => {
+                      api.close(true)
+                      void lib.makeFolder(co.id, null, v).then(id => { if (id) o.pick({ folder: id, sub: co.id }) })
+                    },
+                  })),
                 },
               ]
             : cos.map(c => ({ name: c.name, co: c, way: 'next', do: next => next(lists.where({ ...o, co: c.id })) })),
           more: co ? undefined : more(() => lists.where({ ...o, co: null })),
         }
       },
-      moveTo: (ids, to) => {
+      moveTo: (ids, to, after) => {
         const dirs = ids.filter(id => ix.dir(id))
         const first = ix.dir(ids[0]) ?? ix.dir(lib.fileOf(ids[0])?.folder)
         const now = ids.length > 1 ? undefined : dirs.length ? first?.parent ?? 'top' : first?.id
         return lists.where({
           title: 'Move to', co: to ?? first?.sub ?? null, now, skip: dirs, top: dirs.length === ids.length,
-          pick: spot => { if ((spot.folder ?? 'top') !== now || spot.sub !== first?.sub) lib.move(ids, spot) },
+          pick: spot => {
+            if ((spot.folder ?? 'top') !== now || spot.sub !== first?.sub) lib.move(ids, spot)
+            after?.()
+          },
         })
       },
-      attachTo: ids => {
+      attachTo: (ids, after) => {
         const own = ix.dir(lib.fileOf(ids[0])?.folder)?.sub
         const on = new Set(ids.length === 1 ? lib.fileOf(ids[0])?.uses.map(u => u.id) : [])
         const tasks = ix.tree.tasks.filter(t => !on.has(t.id)).sort((a, b) => Number(b.sub === own) - Number(a.sub === own))
         return {
           label: 'Attach to', title: 'Attach to', find: true, end: true,
           items: tasks.length ? tasks.map(t => ({ v: t.id, name: t.title, co: ix.co(t.sub), words: `${t.track} ${ix.co(t.sub)?.name ?? ''}` })) : [{ name: 'No open tasks', off: true }],
-          pick: v => { const t = tasks.find(x => x.id === v); if (t) lib.attach(ids, t) },
+          pick: v => {
+            const t = tasks.find(x => x.id === v)
+            if (!t) return
+            lib.attach(ids, t)
+            after?.()
+          },
         }
       },
       shareFor: (kind, id) => {
@@ -124,7 +168,7 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
       ofCo: co => ({
         label: co.name, end: true,
         items: [
-          { name: 'What AI reads', icon: 'ai', do: () => readsOf({ dir: co.id }) },
+          { name: 'What AI reads', icon: 'ai', do: () => readsOf(co.id) },
           ...(can.manage && co.client ? [{ name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'co', id: co.id, name: co.name }) } as const] : []),
           ...(can.edit ? [
             { name: 'Change logo', icon: 'swap', do: () => take(co, 'logo') } as const,
@@ -138,7 +182,7 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
       ofDir: d => ({
         label: d.name, end: true,
         items: [
-          { name: 'What AI reads', icon: 'ai', do: () => readsOf({ dir: d.id }) },
+          { name: 'What AI reads', icon: 'ai', do: () => readsOf(d.id) },
           ...(can.edit ? [
             { name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'dir', id: d.id, name: d.name }) } as const,
             { name: 'Move', icon: 'into', do: (next: DropApi['next']) => next(lists.moveTo([d.id])) } as const,
@@ -148,13 +192,14 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
           ...(can.edit ? [{ name: 'Delete', icon: 'trash', gap: true, do: () => lib.cut([d.id]) } as const] : []),
         ],
       }),
-      ofFile: x => ({
+      ofFile: (x, on) => ({
         label: x.name, end: true,
         items: [
+          ...(points() ? [] : [{ name: 'Select', icon: 'tick', do: on.tick } as const]),
           ...(can.edit ? [{ name: 'Attach to a task', icon: 'file', do: (next: DropApi['next']) => next(lists.attachTo([x.id])) } as const] : []),
-          { name: 'What AI reads', icon: 'ai', do: () => readsOf({ file: x.id }) },
+          { name: 'What AI reads', icon: 'ai', do: () => readsOf(x.id) },
           ...(can.edit ? [
-            { name: 'Rename', icon: 'pencil', do: () => lib.name({ what: 'file', id: x.id, name: x.name }) } as const,
+            { name: 'Rename', icon: 'pencil', do: () => { on.show(); lib.name({ what: 'file', id: x.id, name: x.name }) } } as const,
             { name: 'Move', icon: 'into', do: (next: DropApi['next']) => next(lists.moveTo([x.id])) } as const,
             ...(x.url ? [] : [{ name: 'Share a link', icon: 'share', do: (next: DropApi['next']) => next(lists.shareFor('file', x.id)) } as const]),
           ] : []),
@@ -162,19 +207,19 @@ export function useLists(lib: Lib, { take, readsOf }: { take: Take; readsOf: (of
           ...(can.edit ? [{ name: 'Delete', icon: 'trash', gap: true, do: () => lib.cut([x.id]) } as const] : []),
         ],
       }),
-      ofGone: (kind, id, name) => ({
+      ofGone: (kind, id, name, after) => ({
         label: name, end: true,
         items: [
-          ...(can.edit ? [{ name: 'Put back', icon: 'back', do: () => lib.putBack([id]) } as const] : []),
-          ...(can.manage ? [{
-            name: 'Delete for good', icon: 'trash', gap: true,
-            do: (next: DropApi['next']) => next({ label: 'Delete for good', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${name} for good`, icon: 'trash', do: () => lib.wipe(kind, id) }] }),
-          } as const] : []),
+          ...(can.edit ? [{ name: 'Put back', icon: 'back', do: () => { after?.(); lib.putBack([id]) } } as const] : []),
+          ...(can.manage ? [{ name: 'Delete for good', icon: 'trash', gap: can.edit, do: (next: DropApi['next']) => next(lists.goodbye(kind, id, name, after)) } as const] : []),
         ],
+      }),
+      goodbye: (kind, id, name, after) => ({
+        label: 'Delete for good', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${name} for good`, icon: 'trash', do: () => { after?.(); lib.wipe(kind, id) } }],
       }),
     }
     return lists
-  }, [lib, take, readsOf])
+  }, [lib, take, readsOf, whole])
 }
 
 /** The arrows walk a wall of cells: across, and a row up or down. */
@@ -259,14 +304,14 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
               <CoLogo co={co} />
               <span className={s.badge}><Icon name="photo" /></span>
             </button>
-            {naming?.what === 'co' && naming.id === co.id ? <NameIn value={co.name} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
-              : can.manage && co.client && !isNew(co.id) ? <button type="button" className={s.coName} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name })}>{co.name}</button>
+            {naming?.what === 'co' && naming.id === co.id && naming.list ? <NameIn value={co.name} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+              : can.manage && co.client && !isNew(co.id) ? <button type="button" className={s.coName} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name, list: true })}>{co.name}</button>
               : <span className={s.coName}>{co.name}</span>}
             {can.manage && co.client && co.empty && !ix.count(co.id) ? <button type="button" className={f.round} title="Delete" aria-label={`Delete ${co.name}`} onClick={() => lib.dropCo(co)}><Icon name="trash" /></button> : null}
             <button type="button" className={f.round} title="Colour" aria-label={`Colour of ${co.name}`} aria-haspopup="dialog" disabled={!can.edit || isNew(co.id)} onClick={() => api.next(colours(co))}><i className={s.spot} /></button>
           </div>
         ))}
-        {naming?.what === 'newco' ? (
+        {naming?.what === 'newco' && naming.list ? (
           <div className={s.coRow}>
             <span className={`${s.coLogo} ${s.coBare}`}><Icon name="photo" /></span>
             <NameIn value="" label="Company name" placeholder="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
@@ -274,7 +319,7 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
         ) : null}
       </div>
       {can.manage ? (
-        <button type="button" className={`${s.coRow} ${s.coNew}`} onClick={() => lib.name({ what: 'newco', id: 'newco', name: '' })}>
+        <button type="button" className={`${s.coRow} ${s.coNew}`} onClick={() => lib.name({ what: 'newco', id: 'newco', name: '', list: true })}>
           <span className={`${s.coLogo} ${s.coBare}`}><Icon name="plus" /></span><span>New company</span>
         </button>
       ) : null}

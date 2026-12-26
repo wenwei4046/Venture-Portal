@@ -17,7 +17,8 @@ interface Laid { id: number; how: (t: LibTree) => LibTree; done: boolean }
 
 export interface Tree { ix: LibIx; lay: (how: (t: LibTree) => LibTree) => Lay }
 
-export function useTree(sent: LibTree): Tree {
+/** `alone`: nothing brings another answer, so what was changed lies there for as long as it is drawn. */
+export function useTree(sent: LibTree, alone = false): Tree {
   const [laid, setLaid] = useState<readonly Laid[]>([])
   const [base, setBase] = useState(sent)
   if (base !== sent) {
@@ -32,13 +33,14 @@ export function useTree(sent: LibTree): Tree {
     const back = () => setLaid(l => l.filter(x => x.id !== id))
     return {
       done: () => {
+        if (alone) return
         setLaid(l => l.map(x => (x.id === id ? { ...x, done: true } : x)))
         // An answer that never comes leaves nothing lying for good.
         window.setTimeout(back, 20_000)
       },
       back,
     }
-  }, [])
+  }, [alone])
   return useMemo(() => ({ ix, lay }), [ix, lay])
 }
 

@@ -10,7 +10,6 @@ import { subFromRow } from './board'
 import {
   coFromRow, fileFromRow, filesFromRows, isShareCode, LIB_BATCH, READ_KEYS, SHARE_FOR, type LibCo, type LibFile, type LibShare, type ReadKey, type ShareExpiry,
 } from './library'
-import { readFiles } from './library-ai'
 
 /**
  * The Library's writes (Marketing View v2, 2026-12-27 — note 14; mig 20261227090000): folders made, files filed, both
@@ -30,6 +29,8 @@ const GONE = 'That is not there any more.'
 async function client(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient
 }
+/** What asks an AI, loaded only where one is asked: the browser's pages name this file too, and it is the server's alone. */
+const ai = () => import('./library-ai')
 const freshen = () => revalidatePath('/marketing/library')
 /** A company's name, logo and colour are on every page of the view. */
 const freshenAll = () => revalidatePath('/marketing', 'layout')
@@ -68,7 +69,7 @@ export async function fileMktLib(folder: string, list: LibNew[]): Promise<Done<{
   const files = filesFromRows(data)
   freshen()
   // On this session, held here: nobody waits for it, and nothing it meets reaches the upload.
-  after(() => readFiles(db, files))
+  after(async () => (await ai()).readFiles(db, files))
   return { ok: true, files }
 }
 
@@ -83,7 +84,7 @@ export async function readMktFile(id: string): Promise<Done<{ file: LibFile }>> 
   }
   const file = await one()
   if (!file || file.gone) return { ok: false, reason: GONE }
-  await readFiles(db, [file])
+  await (await ai()).readFiles(db, [file])
   const now = await one()
   if (!now) return { ok: false, reason: GONE }
   if (!now.reads || JSON.stringify(now.reads) === JSON.stringify(file.reads)) return { ok: false, reason: 'AI could not read it' }

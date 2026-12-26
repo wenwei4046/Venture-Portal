@@ -29,6 +29,8 @@ button.new { padding: 0 16px 0 12px; }
 /* ── What a file shows: its picture, its first page on paper, else what it is ── */
 .pic { position: relative; display: block; overflow: hidden; aspect-ratio: 1; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .06); container-type: inline-size; }
 .pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pic[data-whole] { background: rgb(var(--mv-white)); box-shadow: inset 0 0 0 1px rgb(var(--mv-black) / .06); }
+.pic[data-whole] > img { inset: 17%; width: 66%; height: 66%; object-fit: contain; }
 .pic > svg { position: absolute; left: 50%; top: 50%; width: 22cqw; height: 22cqw; max-width: 44px; max-height: 44px; translate: -50% -50%; color: rgb(var(--mv-black) / .3); }
 .play { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 20cqw; height: 20cqw; margin: -10cqw 0 0 -10cqw; border-radius: 50%; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink) / .72); }
 .play::before { content: ''; width: 6.6cqw; height: 7.8cqw; margin-left: 1.3cqw; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
@@ -161,6 +163,8 @@ button.say:hover { background: rgb(var(--mv-black) / .04); }
 .head { height: 24px; margin: 22px 0 10px 12px; font-size: var(--mv-l); line-height: 24px; font-weight: 650; letter-spacing: -.014em; }
 /* ── A file: its cover, then its name ── */
 .files { display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: 12px; }
+/* On their way in, over a list. */
+.first { margin-bottom: 12px; }
 .file { position: relative; min-width: 0; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); transition: box-shadow .15s; }
 /* Far down a long folder it costs nothing until it is scrolled to. */
 .many > .file { content-visibility: auto; contain-intrinsic-size: auto 230px; }
@@ -208,7 +212,7 @@ button.dots:hover { background: rgb(var(--mv-white)); }
 .marking .file > button.dots { display: none; }
 .gone { opacity: .45; pointer-events: none; }
 /* Files over the page: they land here. */
-.over::after { content: ''; position: absolute; inset: 8px; z-index: 8; border: 2px dashed var(--mv-lib); border-radius: 24px; background: rgb(var(--mv-sheet) / .4); pointer-events: none; }
+.over { position: absolute; inset: 8px; z-index: 8; border: 2px dashed var(--mv-lib); border-radius: 24px; background: rgb(var(--mv-sheet) / .4); pointer-events: none; }
 /* A folder with nothing in it yet. */
 .empty {
   display: grid; justify-items: center; align-content: center; gap: 3px; width: 100%; height: min(420px, 60vh); border: 1.5px dashed rgb(var(--mv-black) / .2); border-radius: var(--mv-out);
@@ -267,8 +271,9 @@ button.dots:hover { background: rgb(var(--mv-white)); }
   box-shadow: var(--mv-line), 0 4px 12px rgb(var(--mv-black) / .06), 0 28px 60px -14px rgb(var(--mv-black) / .34);
 }
 .pop:focus-visible, .big:focus-visible { outline: 0; }
-.pop > .pic { width: 100%; }
-.pop > .pic > img { object-fit: contain; }
+.shown { display: block; width: 100%; border-radius: var(--mv-in); }
+.shown > .pic { height: 100%; aspect-ratio: auto; }
+.shown > .pic > img { object-fit: contain; }
 .about { padding: 10px 8px 6px; }
 .top { display: flex; align-items: flex-start; gap: 8px; }
 .whose { flex: none; display: grid; align-items: center; height: 30px; margin: 0 -4px 0 auto; padding: 0 8px; border-radius: 10px; }
@@ -342,7 +347,7 @@ button.gap:hover, .rest button:hover .gap { color: rgb(var(--mv-ink)); border-co
 
 /* ── Several at once ── */
 .many_ {
-  position: fixed; z-index: 46; bottom: 20px; display: flex; align-items: center; gap: 2px; min-width: 392px; padding: 6px; border-radius: 27px; translate: -50% 0; background: rgb(var(--mv-white) / .82);
+  position: fixed; z-index: 46; left: calc((var(--x, 0px) + var(--w, 100vw) / 2) / var(--mv-zoom, 1)); bottom: 20px; display: flex; align-items: center; gap: 2px; min-width: 392px; padding: 6px; border-radius: 27px; translate: -50% 0; background: rgb(var(--mv-white) / .82);
   zoom: var(--mv-zoom, 1); animation: libUp .2s cubic-bezier(.2, .8, .2, 1);
 }
 @keyframes libUp { from { opacity: 0; transform: translateY(12px); } }
@@ -392,7 +397,7 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
 
 /* ── One picture, as large as the page allows ── */
 .big {
-  position: fixed; z-index: 52; display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; gap: 14px; padding: 40px 72px 24px; outline: 0; color: rgb(var(--mv-white));
+  position: fixed; z-index: 52; left: var(--x, 0); top: var(--y, 0); width: var(--w, 100vw); height: var(--h, 100vh); display: grid; grid-template-rows: minmax(0, 1fr) auto; place-items: center; gap: 14px; padding: 40px 72px 24px; outline: 0; color: rgb(var(--mv-white));
   background: rgb(var(--mv-ink) / .9);
 }
 .big > :is(img, video) { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 18px; }
@@ -509,11 +514,11 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .dir > button.dots { right: 10px; top: 10px; width: 28px; height: 28px; }
   .plus { min-height: 96px; border-radius: 18px; font-size: 13px; }
   .marking .file > .tick { display: grid; left: 10px; top: 10px; }
-  .pick { height: 100%; }
 }
+@media (max-width: 700px) { .pick { height: 100%; } }
 @media (max-width: 640px) {
   .pop { --mv-c: 44px; --mv-in: 22px; inset: 0; width: auto; max-width: none; max-height: none; border-radius: 0; box-shadow: none; display: flex; flex-direction: column; padding: 12px; }
-  .pop > .pic { flex: none; }
+  .pop > .shown { flex: none; }
   .pop > button.shut { display: grid; position: absolute; right: 20px; top: 20px; border-radius: 50%; background: rgb(var(--mv-white) / .86); }
   .ai { padding: 16px 16px 24px; }
   .aiHead > button.shut { display: grid; }
@@ -524,7 +529,7 @@ button.coName:hover, button.coNew:hover { background: rgb(var(--mv-black) / .05)
   .cos, .link { width: calc(100vw - 36px); }
   .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: calc((100vw - 60px) / 4); width: calc(100vw - 36px); }
   .dyes { grid-template-columns: repeat(5, 44px); grid-auto-rows: 44px; }
-  .many_ { left: 12px !important; right: 12px; bottom: 12px; min-width: 0; translate: none; }
+  .many_ { left: 12px; right: 12px; bottom: 12px; min-width: 0; translate: none; }
   .big { padding: 64px 12px 24px; }
   .big > :is(.prev, .next) { top: auto; bottom: 14px; }
 }

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { coHistory, pageFromRow, type CoChange, type LibAsk, type LibPage } from '@/lib/marketing/library'
+import { coHistory, pageFromRow, treeFromRow, type CoChange, type LibAsk, type LibPage, type LibTree } from '@/lib/marketing/library'
 import { createClient } from '@/lib/supabase/client'
 
 // What the Library reads from the browser, on the person's own session: the files of the next folder, the next two hundred,
@@ -10,6 +10,16 @@ export async function readList(ask: LibAsk): Promise<LibPage | null> {
   try {
     const { data, error } = await (createClient() as unknown as SupabaseClient).rpc('mkt_lib_list', { p_ask: ask })
     return error ? null : pageFromRow(data)
+  } catch {
+    return null
+  }
+}
+
+/** mkt_lib_tree, for a window opened from another page; null when it could not be read. */
+export async function readTree(): Promise<LibTree | null> {
+  try {
+    const { data, error } = await (createClient() as unknown as SupabaseClient).rpc('mkt_lib_tree')
+    return error ? null : treeFromRow(data)
   } catch {
     return null
   }

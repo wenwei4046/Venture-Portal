@@ -10,19 +10,18 @@
 /* The brand. */
 .banner {
   position: relative; border-radius: 14px; min-height: 110px; padding: 20px 22px; display: flex; align-items: center; gap: 16px;
-  background: rgb(var(--pk-soft-2)); background-size: cover; background-position: center; border: 1px solid rgb(var(--pk-line-2));
+  background: color-mix(in srgb, var(--c, rgb(var(--pk-soft-2))) 16%, rgb(var(--pk-white))); border: 1px solid rgb(var(--pk-line-2)); overflow: hidden;
 }
+.cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.banner[data-cover]::after { content: ''; position: absolute; inset: 30% 0 0; background: linear-gradient(rgb(var(--pk-ink) / 0), rgb(var(--pk-ink) / .6)); }
+.banner > :is(.avatar, .brandName) { position: relative; z-index: 1; }
 .avatar {
   width: 64px; height: 64px; flex: none; border-radius: 15px; border: 3px solid rgb(var(--pk-white)); box-shadow: 0 2px 8px rgb(var(--pk-ink) / .12);
-  font-size: 28px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: rgb(var(--pk-white)); overflow: hidden;
+  font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-sizing: border-box; background: rgb(var(--pk-white)); overflow: hidden;
 }
-.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.avatarColour { color: rgb(var(--pk-white)); font-weight: 700; font-size: 26px; }
-.brandName { font-size: 26px; font-weight: 600; line-height: 1.1; }
-.brandName.inFont { font-size: 32px; font-weight: 400; }
-.caption { font-size: 13px; color: rgb(var(--pk-text-2)); margin-top: 4px; }
-.banner[data-dark] .brandName { color: rgb(var(--pk-white)); }
-.banner[data-dark] .caption { color: rgb(var(--pk-white) / .8); }
+.avatar img { width: 78%; height: 78%; object-fit: contain; display: block; }
+.brandName { font-size: 26px; font-weight: 600; line-height: 1.25; }
+.banner[data-cover] .brandName { color: rgb(var(--pk-white)); }
 
 /* What was shared. The portal gives every h1 its display serif; this page's title is its own face. */
 .head { display: flex; align-items: center; gap: 10px; margin-top: 22px; font-size: 20px; min-width: 0; }
@@ -39,7 +38,8 @@
 }
 .primary:hover { background: var(--pk-primary-hover); }
 
-/* A folder's files. */
+/* A folder's files, then those of each folder in it. */
+.root .inside { font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.4; margin: 24px 0 -4px; overflow-wrap: anywhere; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
 .tile { background: rgb(var(--pk-white)); border: 1px solid rgb(var(--pk-line)); border-radius: 12px; overflow: hidden; min-width: 0; }
 .tileBody { padding: 10px 12px 12px; }
@@ -65,8 +65,8 @@
 
 @media (max-width: 520px) {
   .banner { padding: 16px; gap: 12px; }
-  .avatar { width: 52px; height: 52px; font-size: 22px; }
-  .brandName.inFont { font-size: 26px; }
+  .avatar { width: 52px; height: 52px; font-size: 10px; }
+  .brandName { font-size: 22px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .thumb { height: 120px; }
 }

@@ -104,10 +104,12 @@ export interface WorkLink {
   label: string
 }
 
-/** A file of a stage's work (②b-2e, mig 20261025113000): sent to the bucket under stage/ — a File field's, or the
- * stage's own Files. */
+/** A file of a stage's work (②b-2e, mig 20261025113000): a File field's, or the stage's own Files. One of the Library
+ * since 2026-12-27 (note 14) — what is sent from a task is filed there; those before then lie under stage/. */
 export interface StageFile {
   path: string
+  /** Which of the Library's it is. */
+  lib?: string
   name: string
   size: number
   mime: string
@@ -296,6 +298,7 @@ export function workFromRow(v: unknown): StageWork {
   const files: StageFile[] = Array.isArray(v.files)
     ? v.files.filter(isObj).filter(f => typeof f.path === 'string' && f.path).map(f => ({
         path: String(f.path),
+        ...(typeof f.lib === 'string' && f.lib ? { lib: f.lib } : {}),
         name: typeof f.name === 'string' && f.name ? f.name : String(f.path).split('/').pop() || 'File',
         size: Math.max(0, Number(f.size) || 0),
         mime: typeof f.mime === 'string' ? f.mime : '',

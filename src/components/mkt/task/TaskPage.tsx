@@ -343,7 +343,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
     ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
     ...(p.source ? [{ key: 'from', icon: 'link' as const, name: p.source.title, title: `Opened from ${p.source.trackId}`, href: taskHref(p.source.trackId) }] : []),
-    ...papers.map(x => ({ key: x.id, icon: 'file' as const, name: x.name, title: x.folder, href: fileRoute('marketing', x.path), out: true, paper: x.id })),
+    ...papers.map(x => ({ key: x.id, icon: x.path ? 'file' as const : 'link' as const, name: x.name, title: x.folder, href: x.path ? fileRoute('marketing', x.path) : x.url ?? '', out: true, paper: x.id })),
     ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
   ]
 
@@ -452,6 +452,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
               box={el => { if (el) secs.current.set(i, el); else secs.current.delete(i) }}
               fields={
                 <Fields stage={g} work={work} help={{
+                  co: page.sub?.id ?? null,
                   mates, today, lists, say, onList: (name, opts) => setLists(l => ({ ...l, [name]: opts })), extraOf: x => extraColsOf(p, x),
                   handOver: doc.splits ? (e, x) => choose(e, subList(x, true)) : undefined,
                   addOption: doc.part ? undefined : async (x, option) => {

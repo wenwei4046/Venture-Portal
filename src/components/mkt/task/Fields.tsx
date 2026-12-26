@@ -17,6 +17,7 @@ import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import Pick from '../library/Pick'
 import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
 import Grid from './Grid'
@@ -28,6 +29,8 @@ import t from './page.module.css'
 // nothing by name takes a note, a file or a link.
 
 export interface FieldHelp {
+  /** Whose task it is: the Library opens there. */
+  co: string | null
   mates: readonly MktMate[]
   today: string
   lists: OptionLists
@@ -66,10 +69,11 @@ function Paper({ sign, href, name, note, drop }: { sign: 'file' | 'photo' | 'vid
   )
 }
 
-/** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, or a link. */
-function FileBox({ field, work, say }: { field: FormField | null; work: Work; say: (words: string) => void }) {
+/** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, from the Library, or a link. */
+function FileBox({ field, work, co, say }: { field: FormField | null; work: Work; co: string | null; say: (words: string) => void }) {
   const { choose } = useDrop()
   const pick = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
   const [over, setOver] = useState(false)
   const label = field?.label ?? null
   const files = work.now.files.filter(x => (x.field ?? null) === label)
@@ -80,7 +84,8 @@ function FileBox({ field, work, say }: { field: FormField | null; work: Work; sa
   const room = work.now.files.length < STAGE_MAX_FILES
   const sign = askSign(field ?? { type: 'File', label: '' })
   const items: DropItem[] = [
-    { name: 'Upload', icon: 'up', off: !room, do: () => pick.current?.click() },
+    { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
+    { name: 'Library', icon: 'lib', off: !room && !files.length, do: () => setPicking(true) },
     ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
   ]
   const hands = {
@@ -97,6 +102,14 @@ function FileBox({ field, work, say }: { field: FormField | null; work: Work; sa
       </button>
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
+      {picking ? (
+        <Pick co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off) => {
+          setPicking(false)
+          work.pick(label, add, off)
+          // A link kept in the Library answers as a link does: a field takes one.
+          for (const x of label ? add.filter(a => a.url).slice(-1) : add) if (x.url) link(x.url, true)
+        }} />
+      ) : null}
     </div>
   )
 }
@@ -145,7 +158,7 @@ function Answer({ field, work, help, sid }: { field: FormField; work: Work; help
   if (field.type === 'Table') {
     return <Grid f={field} value={v} extra={help.extraOf(field)} sid={sid} edit={{ mates: help.mates, today: help.today, put: (rows, atOnce) => work.answer(field.label, JSON.stringify(rows), atOnce) }} />
   }
-  if (field.type === 'File') return <FileBox field={field} work={work} say={help.say} />
+  if (field.type === 'File') return <FileBox field={field} work={work} co={help.co} say={help.say} />
   if (field.type === 'Select' || field.type === 'Multi-select') return <Choice field={field} work={work} help={help} />
   if (field.type === 'Checkbox') {
     return (
@@ -221,7 +234,7 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
           </div>
           <div className={t.field}>
             {top('file', 'File')}
-            <FileBox field={null} work={work} say={help.say} />
+            <FileBox field={null} work={work} co={help.co} say={help.say} />
           </div>
         </>
       )}

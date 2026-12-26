@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { askKey, LIB_PAGE, type LibAsk, type LibFile, type LibPage } from '@/lib/marketing/library'
 import { readList } from './read'
 
@@ -26,6 +26,20 @@ export interface Files {
   change: (how: Change) => { back: (read?: boolean) => void }
   /** Just filed in a folder: there at once. */
   add: (folder: string, files: readonly LibFile[]) => void
+}
+
+/** Asks for the next two hundred before the end of these is reached: what it answers stands at the end of them. */
+export function useGrow({ page, grow }: Files, recent: boolean, scroller: RefObject<HTMLElement | null>): ReactNode {
+  const foot = useRef<HTMLElement>(null)
+  const n = page?.files.length ?? 0
+  const more = !!page && !recent && n < page.total
+  useEffect(() => {
+    if (!more || !foot.current || typeof IntersectionObserver === 'undefined') return
+    const eye = new IntersectionObserver(x => { if (x.some(y => y.isIntersecting)) grow() }, { root: scroller.current, rootMargin: '1200px' })
+    eye.observe(foot.current)
+    return () => eye.disconnect()
+  }, [more, grow, n, scroller])
+  return more ? createElement('i', { ref: foot, 'aria-hidden': true }) : null
 }
 
 /** How long a change lies over what is read, once the database has it: an answer asked for before then may still come. */

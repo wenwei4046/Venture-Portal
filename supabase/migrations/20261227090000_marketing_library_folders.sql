@@ -534,8 +534,8 @@ BEGIN
     'folders', coalesce((
       WITH held AS (SELECT f.folder_id AS d, count(*)::integer AS n, max(f.created_at) AS last
                       FROM public.mkt_lib_files f WHERE f.trashed_at IS NULL GROUP BY f.folder_id),
-           faces AS (SELECT x.folder_id AS d, jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'preview', x.preview, 'path', x.path, 'at', x.created_at) ORDER BY x.r) AS l
-                       FROM (SELECT f.folder_id, f.id, f.kind, f.preview, f.path, f.created_at,
+           faces AS (SELECT x.folder_id AS d, jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'preview', x.preview, 'path', x.path, 'shape', x.shape, 'at', x.created_at) ORDER BY x.r) AS l
+                       FROM (SELECT f.folder_id, f.id, f.kind, f.preview, f.path, f.shape, f.created_at,
                                     row_number() OVER (PARTITION BY f.folder_id ORDER BY f.preview IS NULL, f.created_at DESC, f.id) AS r
                                FROM public.mkt_lib_files f WHERE f.trashed_at IS NULL) x
                       WHERE x.r <= 3 GROUP BY x.folder_id)
@@ -569,7 +569,8 @@ $fn$;
      find     what holds every word of `q` — its name, where it stands, its kind, what is in it; `others`: found elsewhere
      missing  those an AI knows by name alone      ids      these, with what an AI reads in them
      bin      what was deleted, the folders too — each once, by what was deleted last
-   `sub`, `folder`: where; `kinds`: only these; `sort` day · name · kind · by, `down`; `from`, `take`. */
+   `sub`, `folder`: where; `kinds`: only these; `sort` day · name · kind · by, `down`; `from`, `take`; `full`: with what an
+   AI reads in each. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_list(p_ask jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -603,8 +604,8 @@ BEGIN
                  WHERE f.trashed_at >= v_cut AND (v_sub IS NULL OR l.sub = v_sub)),
       'folders', CASE WHEN v_from > 0 THEN '[]'::jsonb ELSE coalesce((
         SELECT jsonb_agg(jsonb_build_object('id', d.id, 'sub', d.subsidiary_id, 'parent', d.parent_id, 'name', d.name, 'color', d.color, 'at', d.trashed_at, 'by', d.trashed_by,
-                                            'faces', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'preview', x.preview, 'path', x.path, 'at', x.created_at))
-                                                                 FROM (SELECT f.id, f.kind, f.preview, f.path, f.created_at FROM public.mkt_lib_files f
+                                            'faces', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'kind', x.kind, 'preview', x.preview, 'path', x.path, 'shape', x.shape, 'at', x.created_at))
+                                                                 FROM (SELECT f.id, f.kind, f.preview, f.path, f.shape, f.created_at FROM public.mkt_lib_files f
                                                                         WHERE f.folder_id = d.id AND f.trashed_at IS NULL ORDER BY f.preview IS NULL, f.created_at DESC, f.id LIMIT 3) x), '[]'::jsonb))
                          ORDER BY d.trashed_at DESC, d.id)
           FROM public.mkt_lib_folders d JOIN public.mkt_subsidiaries s ON s.id = d.subsidiary_id AND s.active
@@ -634,7 +635,7 @@ BEGIN
                 LIMIT v_take OFFSET v_from),
          (SELECT count(*) FROM mine), (SELECT count(*) FROM hit)
     INTO v_ids, v_total, v_all;
-  RETURN jsonb_build_object('total', v_total, 'others', v_all - v_total, 'files', public.mkt_lib_rows(v_ids));
+  RETURN jsonb_build_object('total', v_total, 'others', v_all - v_total, 'files', public.mkt_lib_rows(v_ids, coalesce((p_ask ->> 'full')::boolean, false)));
 END
 $fn$;
 

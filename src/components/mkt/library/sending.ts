@@ -110,4 +110,7 @@ export function sendAgain(id: string): Promise<LibFile[]> {
   return start(g.folder, [again])
 }
 /** …or let go. */
-export const letGo = (id: string) => change(new Set([id]), () => null)
+export const letGo = (id: string) => change(new Set([id]), g => {
+  if (g.picture) URL.revokeObjectURL(g.picture)
+  return null
+})

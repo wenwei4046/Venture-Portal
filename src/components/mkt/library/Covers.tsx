@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { coTone, dirTone, files, kindName, paperLook, type LibCo, type LibDir, type LibFace, type LibFile, type PaperLook } from '@/lib/marketing/library'
+import { coTone, dirTone, drawnWhole, files, kindName, paperLook, type LibCo, type LibDir, type LibFace, type LibFile, type PaperLook } from '@/lib/marketing/library'
 import { fileRoute } from '@/lib/storage/browser'
 import { markOf, saysName, wordOf, type MarkedCo } from '../frame/CoMark'
 import { Icon } from '../frame/icons'
@@ -58,7 +58,7 @@ function Paper({ look, first }: { look: PaperLook; first: string | null }) {
 export function Cover({ of, tone, book, children }: { of: LibFace; tone?: string; book?: boolean; children?: ReactNode }) {
   const picture = of.kind !== 'paper' && of.kind !== 'zip' && of.preview
   return (
-    <span className={s.pic} style={tone ? ({ '--c': tone } as CSSProperties) : undefined}>
+    <span className={s.pic} style={tone ? ({ '--c': tone } as CSSProperties) : undefined} data-whole={(picture && drawnWhole(of)) || undefined}>
       {picture ? <img src={fileRoute('marketing', picture)} alt="" loading="lazy" decoding="async" draggable={false} />
         : of.kind === 'photo' ? <Icon name="photo" />
         : of.kind === 'video' ? <span className={s.reel} />

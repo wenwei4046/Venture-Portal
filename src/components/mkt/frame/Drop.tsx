@@ -80,7 +80,7 @@ interface Open {
 interface Drop {
   /** Opens a list at what was pressed; pressed again, closes it. */
   choose: (e: SyntheticEvent<HTMLElement>, list: DropList) => void
-  /** Opens a list at an element, asked by the page: files dropped on a company, where do they go? */
+  /** …at an element, asked by the page: files dropped on a company, where do they go? */
   open: (el: HTMLElement, list: DropList) => void
   /** Opens a list at the pointer, on what was right clicked (or held). */
   menu: (e: { clientX: number; clientY: number; preventDefault: () => void }, el: HTMLElement, list: DropList) => void
@@ -143,7 +143,7 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
         const el = e.currentTarget
         setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null }))
       },
-      open: (el, list) => setOpen({ list, by: el, at: null }),
+      open: (el, list) => setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null })),
       menu: (e, el, list) => {
         e.preventDefault()
         const box = el.getBoundingClientRect()

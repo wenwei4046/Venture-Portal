@@ -83,7 +83,7 @@ export async function bring(files: readonly File[], hear: { part?: (i: number, n
       if (picture) hear.drawn?.(i, picture)
     })
     const going: (Going & { i: number; as: 'preview' | 'look' })[] = made.flatMap((m, i) => {
-      const at = smallPaths(paths[i])
+      const at = smallPaths(paths[i], m?.cut)
       return (['preview', 'look'] as const).flatMap(as => (m?.[as] ? [{ i, as, path: at[as], body: m[as], type: m[as].type }] : []))
     })
     const said = await sendAll(going)

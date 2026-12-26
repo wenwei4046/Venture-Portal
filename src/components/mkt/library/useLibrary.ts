@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { attachMktTaskFiles } from '@/lib/marketing/actions'
 import {
   askOf, brandPath, coAt, colourName, files as howMany, freshName, libAt, libHref, linkHost, linkOf, readSource, shareAddress, shareOf, SHARE_FOR, usualFor, ZIP_MAX_BYTES,
-  type LibAsk, type LibAt, type LibCo, type LibDir, type LibFile, type LibIx, type LibPage, type LibSort, type LibTask, type LibTree, type ReadKey, type ShareExpiry,
+  type LibAsk, type LibAt, type LibCo, type LibDir, type LibFile, type LibIx, type LibKind, type LibPage, type LibSort, type LibTask, type LibTree, type ReadKey, type ShareExpiry,
 } from '@/lib/marketing/library'
 import {
   deleteMktLib, dropMktCompany, editMktLib, fileMktLib, moveMktLib, newMktCompany, newMktFolder, readMktFile, renameMktCompany, restoreMktLib, saveMktCompany, shareMktLib,
@@ -25,12 +25,33 @@ import { saveFile, saveZip, type ZipFile } from './zip'
 // changed is drawn at once, saved behind it, and — where it can be — taken back: Undo stands beside what was just said.
 
 export interface Can { edit: boolean; manage: boolean }
-export interface Sent { tree: LibTree; ask: LibAsk; page: LibPage }
+export interface Sent {
+  tree: LibTree
+  /** The files of the place it opens on, where they came with it. */
+  first?: { ask: LibAsk; page: LibPage }
+}
+/** Where the Library is, and how it goes somewhere else. */
+export interface Place { of: (ix: LibIx) => LibAt; to: (ix: LibIx, at: LibAt) => void }
+/** The page's place is its address: ‹, the browser's own way back and a link lead where they say. */
+export function useAddress(): Place {
+  const params = useSearchParams()
+  const folder = params?.get('folder') ?? null
+  const co = params?.get('co') ?? null
+  const bin = params?.get('bin') ?? null
+  return useMemo(() => ({ of: ix => libAt(ix, { folder, co, bin }), to: (ix, at) => window.history.pushState(null, '', libHref(ix, at)) }), [folder, co, bin])
+}
+/** A window's is its own. */
+export function useOwnPlace(first: LibAt): Place {
+  const [at, to] = useState(first)
+  return useMemo(() => ({ of: ix => ((at.t === 'dir' && !ix.dir(at.id)) || (at.t === 'co' && !ix.co(at.id)) ? { t: 'home' } : at), to: (_, next) => to(next) }), [at])
+}
 /** Whose name is being written: a file's, a folder's, a company's — or that of one being made. */
 export type Naming =
-  | { what: 'file' | 'dir' | 'co'; id: string; name: string }
+  | { what: 'file' | 'dir'; id: string; name: string }
   | { what: 'new'; id: 'new'; name: string; sub: string; parent: string | null }
-  | { what: 'newco'; id: 'newco'; name: '' }
+  /** `list`: in the list of the companies, not where the company stands on the page. */
+  | { what: 'co'; id: string; name: string; list?: boolean }
+  | { what: 'newco'; id: 'newco'; name: ''; list?: boolean }
 /** Where files, or folders, go: a folder — or a company, for a folder at its top. */
 export interface Spot { folder: string | null; sub: string }
 const TRY = 'It could not be saved. Please try again.'
@@ -65,8 +86,8 @@ export interface Lib {
   at: LibAt
   co: LibCo | undefined
   dir: LibDir | undefined
-  go: (to: LibAt) => void
-  hrefOf: (to: LibAt) => string
+  /** `still`: what is searched here is searched there too. */
+  go: (to: LibAt, still?: boolean) => void
   files: Files
   /** A file wherever it is drawn: on the list, a company's brand book, one read alone. */
   fileOf: (id: string) => LibFile | undefined
@@ -127,24 +148,26 @@ export function useLib(): Lib {
   return lib
 }
 
-export function useLibrary({ sent, can, list, first, scroller }: {
+export function useLibrary({ sent, can, place, list = false, first = '', kinds, alone, scroller }: {
   sent: Sent
   can: Can
+  place: Place
   /** Seen as a list: a place shows its folders alone where it has no files of its own. */
-  list: boolean
-  first: string
+  list?: boolean
+  /** What is searched as it opens. */
+  first?: string
+  /** Files of these kinds alone. */
+  kinds?: readonly LibKind[]
+  /** No server draws it again: what is changed here stays as it is drawn (useTree). */
+  alone?: boolean
   scroller: RefObject<HTMLDivElement | null>
 }) {
-  const params = useSearchParams()
   const { say: tell, said } = useSay()
-  const { ix, lay } = useTree(sent.tree)
+  const { ix, lay } = useTree(sent.tree, alone)
   const today = ix.tree.today
 
   // ── Where it is ─────────────────────────────────────────────────────────────────
-  const folder = params?.get('folder') ?? null
-  const code = params?.get('co') ?? null
-  const bin = params?.get('bin') ?? null
-  const at = useMemo(() => libAt(ix, { folder, co: code, bin }), [ix, folder, code, bin])
+  const at = useMemo(() => place.of(ix), [ix, place])
   const co = coAt(ix, at)
   const dir = at.t === 'dir' ? ix.dir(at.id) : undefined
   const here = placeOf(at)
@@ -166,8 +189,8 @@ export function useLibrary({ sent, can, list, first, scroller }: {
   const by = useRef('')
   /** The name to write once a place is there. */
   const next = useRef<{ here: string; naming: Naming } | null>(null)
-  const live = useRef({ ix, q, here, at })
-  live.current = { ix, q, here, at }
+  const live = useRef({ ix, q, here, at, place })
+  live.current = { ix, q, here, at, place }
   const [was, setWas] = useState(here)
   if (was !== here) {
     // Another place: nothing of the last one is left open — but what was searched there, on the way back to it.
@@ -183,11 +206,12 @@ export function useLibrary({ sent, can, list, first, scroller }: {
     if (box) box.scrollTop = by.current === here ? 0 : left.current.get(here)?.top ?? 0
     by.current = ''
   }, [here, scroller])
-  const go = useCallback((to: LibAt) => {
+  const go = useCallback((to: LibAt, still = false) => {
     const now = live.current
     left.current.set(now.here, { q: now.q, top: scroller.current?.scrollTop ?? 0 })
     const there = placeOf(to)
-    by.current = there
+    if (still) left.current.set(there, { q: now.q, top: 0 })
+    by.current = still ? '' : there
     if (there === now.here) {
       // The place it is at already, asked for from a search: the search goes.
       search('')
@@ -195,15 +219,14 @@ export function useLibrary({ sent, can, list, first, scroller }: {
       if (scroller.current) scroller.current.scrollTop = 0
       return
     }
-    window.history.pushState(null, '', libHref(now.ix, to))
+    now.place.to(now.ix, to)
   }, [scroller, search])
-  const hrefOf = useCallback((to: LibAt) => libHref(ix, to), [ix])
 
   // ── What is there ───────────────────────────────────────────────────────────────
   const looking = !!found.trim()
   const recent = !looking && at.t !== 'bin' && !(dir && (dir.n > 0 || !ix.inside(dir.id).length))
-  const ask = useMemo(() => (recent && list ? null : askOf(ix, at, { q: found, sort: sort.by, down: sort.down })), [ix, at, found, sort, recent, list])
-  const files = useFiles(ask, sent)
+  const ask = useMemo(() => (recent && list ? null : askOf(ix, at, { q: found, sort: sort.by, down: sort.down, kinds })), [ix, at, found, sort, recent, list, kinds])
+  const files = useFiles(ask, sent.first)
   const page = files.page
   const [whole, setWhole] = useState<Readonly<Record<string, LibFile>>>({})
   const hold = useCallback((f: LibFile) => setWhole(w => ({ ...w, [f.id]: f })), [])
@@ -245,10 +268,12 @@ export function useLibrary({ sent, can, list, first, scroller }: {
   const heard = useRef({ add: files.add, watch, freshen })
   heard.current = { add: files.add, watch, freshen }
   useEffect(() => onFiled((to, came) => {
+    // On the folder's own card too, until the server says so itself.
+    lay(t => ({ ...t, folders: t.folders.map(d => (d.id === to ? { ...d, n: d.n + came.length, faces: [...came, ...d.faces].slice(0, 3) } : d)) })).done()
     heard.current.add(to, came)
     heard.current.watch(came)
     heard.current.freshen(came.map(f => f.id))
-  }), [])
+  }), [lay])
 
   // ── Changing it ─────────────────────────────────────────────────────────────────
   /** Saves, or says why not and leaves it as it was. */
@@ -536,11 +561,11 @@ export function useLibrary({ sent, can, list, first, scroller }: {
 
   const sortBy = useCallback((b: LibSort) => setSort(s => ({ by: b, down: s.by === b ? !s.down : b === 'day' })), [])
   const lib = useMemo<Lib>(() => ({
-    ix, can, today, at, co, dir, go, hrefOf, files, fileOf, whole, readWhole, q, search, found, recent, sort: sort.by, down: sort.down, sortBy, naming, name, keepName, newFolder, makeFolder,
+    ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort: sort.by, down: sort.down, sortBy, naming, name, keepName, newFolder, makeFolder,
     usual, send, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain,
     tell, fresh,
   }), [
-    ix, can, today, at, co, dir, go, hrefOf, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, keepName, newFolder, makeFolder, usual, send, addLink, move, cut, putBack,
+    ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, keepName, newFolder, makeFolder, usual, send, addLink, move, cut, putBack,
     wipe, hidden, share, stop, attach, saveOut, zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain, tell, fresh,
   ])
   return { lib, said, here }
