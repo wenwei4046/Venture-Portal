@@ -16,6 +16,14 @@ describe('posts', () => {
     expect([ig.kind, ig.views, ig.likes, ig.comments]).toEqual(['reel', null, 5, 0])
     expect(facebookPost({ id: '1_2' }, 'x')).toBeNull()
   })
+  it('takes a post’s lifetime reach, not the day’s that Meta sends beside it', () => {
+    const life = { name: 'post_total_media_view_unique', period: 'lifetime', values: [{ value: 239 }] }
+    const day = { name: 'post_total_media_view_unique', period: 'day', values: [{ value: 0 }, { value: 0 }] }
+    expect(metricsOf({ data: [life, day] })).toEqual({ post_total_media_view_unique: 239 })
+    expect(metricsOf({ data: [day, life] })).toEqual({ post_total_media_view_unique: 239 })
+    // Instagram's come as one total.
+    expect(metricsOf({ data: [{ name: 'reach', period: 'day', total_value: { value: 7 } }] })).toEqual({ reach: 7 })
+  })
   it('has a film’s picture from its thumbnail, never the film itself', () => {
     const at = { id: '9', timestamp: '2026-12-10T02:00:00+0000', permalink: 'https://www.instagram.com/p/A/', media_url: 'https://x.cdninstagram.com/a.mp4' }
     expect(instagramPost({ ...at, media_type: 'VIDEO', thumbnail_url: 'https://x.cdninstagram.com/t.jpg' }, '@c')!.photo).toBe('https://x.cdninstagram.com/t.jpg')
