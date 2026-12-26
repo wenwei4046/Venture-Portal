@@ -115,10 +115,18 @@ describe('where a page stands', () => {
     expect(screen.getByText('in Marketing’s')).toBeInTheDocument()
     expect(screen.getByTestId('buddies')).toBeInTheDocument()
     cleanup()
-    nav.path = '/claims'
+    nav.path = '/it-support'
     draw()
     expect(screen.getByRole('main')).toHaveClass('sheet')
     expect(screen.queryByTestId('buddies')).toBeNull()
+  })
+
+  // 2026-12-27 — note 12: the portal's page, with Marketing's own face in this view alone.
+  it('Claim, the portal’s own address, brings its frame here: no sheet under it, the buddies on it', () => {
+    nav.path = '/claims'
+    draw()
+    expect(screen.getByRole('main')).not.toHaveClass('sheet')
+    expect(screen.getByTestId('buddies')).toBeInTheDocument()
   })
 
   // 2026-12-27: a task just made was headed *New Task*, and its ‹ led back to the empty form.

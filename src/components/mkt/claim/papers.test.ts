@@ -110,7 +110,7 @@ describe('sent', () => {
     actions.saveRequest.mockResolvedValueOnce({ ok: false, reason: 'At most thirty a day.' })
     expect(await sendPaper(id)).toEqual({ ok: false, reason: 'At most thirty a day.' })
     actions.saveRequest.mockRejectedValueOnce(new Error('network'))
-    expect(await sendPaper(id)).toEqual({ ok: false, reason: 'No answer. It is still here: please try again.' })
+    expect(await sendPaper(id)).toEqual({ ok: false, reason: 'No answer. Please try again.' })
     expect(onDesk(id)?.draft.items[0].description).toBe('Props')
     await sendPaper(id)
     expect([asked(0), asked(1), asked(2)].map(c => c[1].id)).toEqual([id, id, id])

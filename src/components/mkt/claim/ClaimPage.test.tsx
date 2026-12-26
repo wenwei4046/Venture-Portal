@@ -489,6 +489,18 @@ describe('a draft', () => {
     await settle()
     expect([asked()[1].items[0].description, flash.mock.calls.map(c => c[0])]).toEqual(['Glue', ['Draft kept']])
   })
+  it('left by the menu and not kept: said, and it still waits on its tile', async () => {
+    actions.saveRequest.mockRejectedValueOnce(new Error('network'))
+    const { leave } = draw()
+    await half()
+    leave()
+    await settle()
+    expect(flash.mock.calls.at(-1)?.[0]).toBe('Not kept yet. It waits on Claim')
+    draw()
+    expect(tile('claim').querySelector('small')?.textContent).toBe('Draft · RM 20.00')
+    await press(tile('claim'))
+    expect(field('What for').value).toBe('Glue')
+  })
   it('one that was sent back is written on: its reason on top, and it goes again under its own number', async () => {
     const rows = sampleClaimPage('Aina').rows.map(r => (r.requestNo === 'PRQ-2612-0019' ? { ...r, status: 'rejected' as const, rejectedStage: 'approval' as const, rejectReason: 'The receipt is cut off', rejectedByName: 'RACHEL', rejectedAt: '2026-12-24T12:00:00+08:00' } : r))
     draw({ rows }, { me: 'Aina' })
@@ -539,6 +551,14 @@ describe('an invoice let go, or pasted', () => {
     await press(inWin('Close'))
     await settle()
     expect([asked()[0], asked()[1].files.length]).toEqual([draft.id, 1])
+  })
+  it('let go anywhere on the window it is the window’s, beside the first one', async () => {
+    draw()
+    await drop(tile('claim'), [pdf('One.pdf')])
+    await over(win()!, [pdf('Two.pdf')])
+    await drop(win()!, [pdf('Two.pdf')])
+    expect(upload.uploadRequestFile.mock.calls.map(c => (c[0] as File).name)).toEqual(['One.pdf', 'Two.pdf'])
+    expect(button('Two.pdf', win()!).getAttribute('aria-pressed')).toBe('true')
   })
   it('pasted into the window it lies on it; what the voucher cannot take is said, and nothing else is lost', async () => {
     draw()

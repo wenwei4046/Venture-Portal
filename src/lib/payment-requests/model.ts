@@ -311,6 +311,15 @@ export const requestDay = (r: PaymentRequest): string => {
 /** What it was for, in a line: its items' words (the request's description), else the kind. */
 export const whatOf = (r: PaymentRequest): string => r.description || (r.kind === 'claim' ? 'Claim' : 'Direct payment')
 
+/** The Marketing task or campaign it was for, in a line (the connector's): its number, its name, whose — and the campaign a task
+ * is part of. "none" where that was chosen; null where nobody was asked. */
+export function attachedLine(r: PaymentRequest): string | null {
+  const a = r.attached
+  if (!a) return r.unattached ? 'none' : null
+  const own = `${a.kind} ${a.code} ${a.name}${a.co ? ` (${a.co.name})` : ''}${a.gone ? ', deleted since' : ''}`
+  return a.campaign ? `${own}, part of campaign ${a.campaign.code} ${a.campaign.name}` : own
+}
+
 /** Who is paid: the name on a request, a claim's sender when it names nobody (saved before Pay to was asked). */
 export const payeeOf = (r: PaymentRequest): string | null => r.payeeName ?? (r.kind === 'claim' ? r.requesterName : null)
 

@@ -166,7 +166,7 @@ export const EVERYONE: readonly PortalTool[] = [
     name: 'my_requests',
     title: 'My requests',
     area: 'Everyone',
-    about: 'What the person asked for and where each stands, the open ones first: claims and direct payments sent to Finance, requests to IT support, and attendance requests — overtime, punch corrections, extra manpower, a change of their record. Leave is in my_leave.',
+    about: 'What the person asked for and where each stands, the open ones first: claims and direct payments sent to Finance (with the Marketing task or campaign each was for), requests to IT support, and attendance requests — overtime, punch corrections, extra manpower, a change of their record. Leave is in my_leave.',
     also: 'my claims reimbursement payment request it support ticket overtime correction status where is my claim paid',
     pages: ['/it-support'],
     input: {
@@ -175,7 +175,7 @@ export const EVERYONE: readonly PortalTool[] = [
       search: text('Words in the number, what it was for or the note.'),
     },
     async run(a, ctx) {
-      const [{ parseRequests, payeeOf, whatOf, whereItIs, whereItIsNote, whoPaysWords }, { CATEGORY_LABEL, STATUS_LABEL, itRequestsFromRow }] = await Promise.all([
+      const [{ attachedLine, parseRequests, payeeOf, whatOf, whereItIs, whereItIsNote, whoPaysWords }, { CATEGORY_LABEL, STATUS_LABEL, itRequestsFromRow }] = await Promise.all([
         import('@/lib/payment-requests/model'), import('@/lib/it-requests/model'),
       ])
       const wanted = (kind: 'payment' | 'it' | 'attendance') => a.kind === 'all' || a.kind === kind
@@ -189,7 +189,7 @@ export const EVERYONE: readonly PortalTool[] = [
       const paid = claims.map(r => ({
         open: !['paid', 'cancelled'].includes(r.status), sent: r.submittedAt ?? r.createdAt,
         row: said({
-          kind: r.kind === 'claim' ? 'Claim' : 'Direct payment', number: r.requestNo, what: whatOf(r), amount: r.total, sent_on: dayOf(r.submittedAt), pays: payeeOf(r), borne_by: whoPaysWords(r),
+          kind: r.kind === 'claim' ? 'Claim' : 'Direct payment', number: r.requestNo, what: whatOf(r), attached_to: attachedLine(r), amount: r.total, sent_on: dayOf(r.submittedAt), pays: payeeOf(r), borne_by: whoPaysWords(r),
           status: whereItIs(r).text, note: [whereItIsNote(r), r.status === 'rejected' ? r.rejectReason : null].filter(Boolean).join(': '), files: r.files.map(f => f.name),
         }),
       }))

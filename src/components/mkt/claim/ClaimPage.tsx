@@ -27,7 +27,7 @@ import s from './claim.module.css'
 import Desk from './Desk'
 import Look from './Look'
 import { Disc, Logo, Shop, Who } from './parts'
-import { change, closePaper, cutFile, dropPaper, freshPaper, inBucket, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
+import { change, closePaper, cutFile, dropPaper, freshPaper, inBucket, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers } from './papers'
 import { readAt, useClaimAt, type ClaimAt } from './useClaimAt'
 import Write from './Write'
 
@@ -56,7 +56,6 @@ export interface ClaimData {
   none: string | null
 }
 
-const LOST = 'No answer. Please try again.'
 const TILES: readonly { kind: RequestKind; word: string; name: string; sub: string; one: string; icon: IconName }[] = [
   { kind: 'claim', word: 'claim', name: 'Submit claim', sub: 'Paid to me', one: 'New claim', icon: 'user' },
   { kind: 'direct_pay', word: 'payment', name: 'Submit payment', sub: 'Paid to others', one: 'New payment', icon: 'store' },
@@ -122,7 +121,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const p = onDesk(id)
     if (p && !p.back && isUsed(p)) tell('Draft kept', () => discard(id), 'Discard')
     void closePaper(id).then(r => {
-      if (!r.ok) return tell(`Not kept yet. ${r.reason}`, () => left(id), 'Try again')
+      // It lies on the desk still, and on its tile.
+      if (!r.ok) return here.current ? tell(`Not kept yet. ${r.reason}`, () => left(id), 'Try again') : flash('Not kept yet. It waits on Claim', FLASH_LONG)
       if (r.row) answer(id, { row: r.row })
       if (r.row && p?.back) tell('Changes kept')
     })

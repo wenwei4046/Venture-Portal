@@ -175,7 +175,7 @@ export function cutFile(id: string, key: string) {
 // ── Kept, sent, thrown away ─────────────────────────────────────────────────
 
 export type Saved = { ok: true; row: PaymentRequest | null } | { ok: false; reason: string }
-const LOST = 'No answer. It is still here: please try again.'
+export const LOST = 'No answer. Please try again.'
 
 /** One save of a paper at a time, each on what the one before left. */
 function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {

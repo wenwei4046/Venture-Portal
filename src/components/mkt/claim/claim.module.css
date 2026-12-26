@@ -19,6 +19,9 @@
 /* Two parts, 0.382 to 0.618. On the left what to do, and what the month went to. */
 .main { --line: rgb(var(--mv-black) / .08); display: grid; grid-template-columns: minmax(0, .382fr) minmax(0, .618fr); gap: 12px; align-items: start; }
 .left { position: sticky; top: 76px; display: grid; gap: 12px; min-width: 0; }
+/* Nothing to do and nothing spent: the list has the page. */
+.main:has(> .left:empty) { grid-template-columns: minmax(0, 1fr); }
+.left:empty { display: none; }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 

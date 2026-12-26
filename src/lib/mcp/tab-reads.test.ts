@@ -34,6 +34,12 @@ describe('what each tab lets an AI read', () => {
     expect(scanned['pri.settings'].filter(n => /^(crm_|lead_|mkt_|member_|hiring_|att_|journal_|gl_|loans$|invoices$)/.test(n))).toEqual([])
   })
 
+  it('opens Marketing’s tasks and campaigns by none of the Claim tabs: there they are only picked from', () => {
+    const claim = Object.keys(scanned).filter(id => /claims/.test(id))
+    expect(claim).toContain('mkt.my_claims')
+    expect(claim.filter(id => scanned[id].some(n => n.startsWith('mkt_')))).toEqual([])
+  })
+
   it.skipIf(process.env.AI_PAGES === 'write')('has every tab, or says why not', () => {
     expect(PERMISSION_TABS.filter(t => !TAB_DATA[t.id] && !NOTHING_TO_READ.has(t.id)).map(t => t.id), 'run: npm run ai:pages').toEqual([])
   })
