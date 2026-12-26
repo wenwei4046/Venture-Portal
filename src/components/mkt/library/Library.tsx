@@ -330,7 +330,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const has = co && beside(co)
   const head = (looking || at.t === 'co') && co && has ? (
     <>{has.logo ? <CoLogo co={co} said={!has.word} /> : null}{has.word ? <span>{co.name}</span> : null}</>
-  ) : <><span>{title}</span>{co ? <CoLogo co={co} className={s.ofPhone} said /> : null}</>
+  ) : <><span>{title}</span>{co ? <CoLogo co={co} className={`${s.small} ${s.ofPhone}`} said /> : null}</>
   const making: DropList = {
     label: 'New', end: true,
     items: [
@@ -418,7 +418,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
                 {cos.length || (at.t === 'home' && !looking) ? (
                   <div className={s.firms}>
                     {cos.map(firm)}
-                    {naming?.what === 'newco' && !naming.list ? <FirmCard co={NEW_CO} n={0} naming={nameIn('Company name', '', 'Company name')} /> : null}
+                    {naming?.what === 'newco' && !naming.list ? <FirmCard co={NEW_CO} n={0} naming={nameIn('Company name', naming.name, 'Company name')} /> : null}
                     {can.manage && !looking ? <button type="button" className={s.plus} onClick={() => lib.name({ what: 'newco', id: 'newco', name: '' })}><Icon name="plus" />New company</button> : null}
                   </div>
                 ) : null}

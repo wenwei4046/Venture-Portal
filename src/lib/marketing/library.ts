@@ -248,11 +248,12 @@ export function libIx(tree: LibTree): LibIx {
     count: id => all(id).n,
     last: id => all(id).last,
     hue: d => (d.parent ? way(d.parent)[0]?.color : undefined) ?? d.color,
-    // One from each folder in it, then the next ones; its own first. A company shows first what it has most of.
+    // One from each folder in it, then the next ones; its own first. A company shows first what it has most of. Where there
+    // are pictures, pictures alone; a logo is none, it stands among its papers.
     faces: id => {
       const own = dirs.get(id)?.faces ?? []
       const from = [own, ...[...inside(id)].sort((a, b) => (cos.has(id) ? all(b.id).n - all(a.id).n : 0)).map(c => all(c.id).pool)]
-      const seen = from.some(l => l.some(f => f.preview)) ? from.map(l => l.filter(f => f.preview)) : from
+      const seen = from.some(l => l.some(f => f.preview && !drawnWhole(f))) ? from.map(l => l.filter(f => f.preview)) : from
       const out: LibFace[] = []
       for (let i = 0; out.length < 3 && seen.some(l => l[i]); i++) for (const l of seen) if (l[i] && out.length < 3) out.push(l[i])
       return out

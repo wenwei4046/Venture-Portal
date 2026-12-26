@@ -51,7 +51,7 @@ export type Naming =
   | { what: 'new'; id: 'new'; name: string; sub: string; parent: string | null }
   /** `list`: in the list of the companies, not where the company stands on the page. */
   | { what: 'co'; id: string; name: string; list?: boolean }
-  | { what: 'newco'; id: 'newco'; name: ''; list?: boolean }
+  | { what: 'newco'; id: 'newco'; name: string; list?: boolean }
 /** Where files, or folders, go: a folder — or a company, for a folder at its top. */
 export interface Spot { folder: string | null; sub: string }
 const TRY = 'It could not be saved. Please try again.'
@@ -308,12 +308,18 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     const n = naming
     name(null)
     if (!n) return
-    if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name)
+    /** Not made: what was typed stands there again, to be sent once more. */
+    const again = (typed: string) => { if (live.current.here === here) name(now => now ?? { ...n, name: typed } as Naming) }
+    if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name).then(id => { if (!id) again(as || n.name) })
     if (n.what === 'newco') {
       if (!as) return
       const id = `new-${crypto.randomUUID()}`
       const l = lay(t => ({ ...t, subs: [...t.subs, { id, code: id, name: as, dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: false }] }))
-      return void save(() => newMktCompany(as), l.back).then(r => { if (r) { l.done(); tell('Added, in New Task too') } })
+      return void save(() => newMktCompany(as), l.back).then(r => {
+        if (!r) return again(as)
+        l.done()
+        tell('Added, in New Task too')
+      })
     }
     if (!as || as === n.name) return
     if (n.what === 'file') {
@@ -323,7 +329,7 @@ export function useLibrary({ sent, can, place, list = false, first = '', kinds, 
     }
     const l = lay(n.what === 'co' ? withCo(n.id, { name: as }) : withDir(n.id, { name: as }))
     void save(() => (n.what === 'co' ? renameMktCompany(n.id, as) : editMktLib(n.id, { name: as }, { name: n.name })), l.back).then(r => { if (r) l.done() })
-  }, [naming, makeFolder, lay, save, tell, files, readWhole])
+  }, [naming, here, makeFolder, lay, save, tell, files, readWhole])
   const usual = useCallback((of: LibCo) => {
     const more = usualFor(ix, of.id)
     const l = lay(t => ({ ...t, folders: [...t.folders, ...more.filter(u => !t.folders.some(d => d.sub === of.id && !d.parent && d.name.toLowerCase() === u.name.toLowerCase())).map((u, i): LibDir => ({ id: `new-${of.id}-${i}`, sub: of.id, parent: null, name: u.name, color: u.color, tasks: false, n: 0, last: '', faces: [] }))] }))

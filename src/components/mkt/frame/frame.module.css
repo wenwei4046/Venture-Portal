@@ -101,7 +101,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .optOn > .tick { opacity: 1; }
 .optGap { margin-top: 8px; }
 /* A company in a list: its mark in a narrow place of its own; whose a thing is stands after its name. */
-.opt > .optCo { width: 46px; height: 18px; line-height: 18px; font-size: 10px; letter-spacing: 0; background-size: contain !important; }
+.opt > .optCo { flex: none; width: 46px; height: 18px; line-height: 18px; font-size: 10px; letter-spacing: 0; background-size: contain !important; }
 .opt > span + .optCo { margin-left: auto; background-position: right center; text-align: right; }
 .opt > .wayOn { width: 13px; height: 13px; }
 .optBack { font-weight: 600; }
@@ -121,7 +121,12 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 .dropFind > svg { width: 15px; height: 15px; }
 .dropFind > input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
+.dropFind > input:focus-visible, .search > input:focus-visible { outline: 0; }
 .dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+/* …as wide as what is in it. */
+.dropFit { min-width: 196px; max-width: min(340px, calc(100vw - 24px)); }
+.dropFit > .dropFind { height: 36px; }
+.dropFit > .dropFind > svg { width: 16px; height: 16px; }
 .dropOwn { width: 268px; }
 /* …of its own size: a wall of pictures or of colours, the companies. */
 .dropOwn:has(> [data-own-size]) { width: auto; max-width: calc(100vw - 24px); }
@@ -240,7 +245,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .bar .seg { margin-right: 4px; }
 }
 @media (max-width: 640px) {
-  .opt, .dropFind { height: 44px; }
+  .opt, .dropFind, .dropFit > .dropFind { height: 44px; }
   .dropFind > input, .search > input { font-size: 16px; }
   .dropFinder > .opts { max-height: 352px; }
 }

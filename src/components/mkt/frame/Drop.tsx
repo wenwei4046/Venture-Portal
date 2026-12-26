@@ -64,6 +64,8 @@ export interface DropList {
   /** What it is, on top of it; beside it one more thing to do there. */
   title?: string
   more?: { label: string; do: (next: (list: DropList) => void) => void }
+  /** As wide as what is in it, and taller: folders in folders, tasks beside whose they are. */
+  fit?: boolean
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
   /** What Esc goes back to, for a window opened from another. */
@@ -180,24 +182,40 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    // Measured as it lies at the corner, whole: whatever placed it before does not count.
-    Object.assign(el.style, { left: '0px', top: '0px', maxHeight: '' })
-    const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
-    const from = anchor(by, at)
-    const own = el.getBoundingClientRect()
-    const k = own.width / el.offsetWidth || 1
-    const edge = 12 * k
-    const gap = 6 * k
-    const under = root.bottom - edge - from.bottom - gap
-    const over = from.top - gap - root.top - edge
-    const below = own.height <= under || under >= over
-    const height = Math.min(own.height, below ? under : over)
-    const x = Math.max(root.left + edge, Math.min(list.end && !at ? from.right - own.width : from.left, root.right - edge - own.width))
-    const y = below ? from.bottom + gap : from.top - gap - height
-    el.style.left = `${(x - own.left) / k}px`
-    el.style.top = `${(y - own.top) / k}px`
-    el.style.maxHeight = height > 0 ? `${height / k}px` : ''
-    el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
+    let from = anchor(by, at)
+    const place = () => {
+      // Measured as it lies at the corner, whole: whatever placed it before does not count.
+      Object.assign(el.style, { left: '0px', top: '0px', width: '', maxHeight: '' })
+      // As wide as it is now, whatever is looked for in it.
+      if (list.fit && list.find) el.style.width = `${el.offsetWidth + 1}px`
+      const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
+      from = anchor(by, at)
+      const own = el.getBoundingClientRect()
+      const k = own.width / el.offsetWidth || 1
+      const edge = 12 * k
+      const gap = 6 * k
+      const most = list.fit ? 432 * k : Infinity
+      const under = root.bottom - edge - from.bottom - gap
+      const over = from.top - gap - root.top - edge
+      const below = Math.min(own.height, most) <= under || under >= over
+      const room = Math.min(below ? under : over, most)
+      const height = Math.min(own.height, room)
+      const x = Math.max(root.left + edge, Math.min(list.end && !at ? from.right - own.width : from.left, root.right - edge - own.width))
+      const y = below ? from.bottom + gap : from.top - gap - height
+      el.style.left = `${(x - own.left) / k}px`
+      el.style.top = `${(y - own.top) / k}px`
+      // A window of its own may still grow, by what it has yet to read.
+      el.style.maxHeight = room > 0 ? `${(list.body ? room : height) / k}px` : ''
+      el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
+    }
+    place()
+    let tall = el.offsetHeight
+    const eye = !list.body || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (el.offsetHeight === tall) return
+      place()
+      tall = el.offsetHeight
+    })
+    eye?.observe(el)
     // Drawn again with another tick in it, it keeps the focus where it is.
     const again = drawn.current && el.contains(document.activeElement)
     drawn.current = true
@@ -220,6 +238,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     document.addEventListener('scroll', moved, { capture: true, passive: true })
     window.addEventListener('resize', resized)
     return () => {
+      eye?.disconnect()
       grow?.cancel()
       document.removeEventListener('pointerdown', away, true)
       document.removeEventListener('scroll', moved, { capture: true })
@@ -295,7 +314,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
