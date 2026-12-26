@@ -112,7 +112,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
-  const { rows: all, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say })
+  const { rows: all, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: isOpen })
   /** Just made in New Task: on top until one looks elsewhere in the list. */
   const [onTop, setOnTop] = useState<readonly string[]>([])
   const scroller = useRef<HTMLDivElement>(null)

@@ -485,15 +485,29 @@ describe('a piece of work', () => {
     expect(moves.undoMktMove).toHaveBeenCalledTimes(1)
   })
 
-  it('a day it may not land on is said and sends nothing; refused, it is back where it was', async () => {
+  it('a day it may not land on is said and sends nothing; refused, it is back where it was and the page read again', async () => {
     draw()
     await drag(row(BACKDROP), small('2026-12-22'))
     expect(moves.moveMktStage).not.toHaveBeenCalled()
     expect(screen.getByRole('status')).toHaveTextContent('Pick today or a later day')
+    expect(nav.router.refresh).not.toHaveBeenCalled()
     moves.moveMktStage.mockResolvedValue({ ok: false, reason: 'Aina moved it a moment ago.' })
     await drag(row(BACKDROP), small('2026-12-29'))
     expect(screen.getByRole('status')).toHaveTextContent('Aina moved it a moment ago.')
     expect(lines('2026-12-28')).toContain(BACKDROP)
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('the window comes back: the page is read again, once nothing is held or on its way', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    moves.moveMktStage.mockReturnValue(new Promise(r => { answer = r }))
+    draw()
+    await carry(row(BACKDROP), small('2026-12-29'))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await letGo()
+    expect([moves.moveMktStage.mock.calls.length, nav.router.refresh.mock.calls.length]).toEqual([1, 0])
+    await act(async () => answer({ ok: true, event: 7, later: 0 }))
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
   })
 
   it('late work dropped on another day is late no more; let go where it stands, nothing changes', async () => {

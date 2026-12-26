@@ -1,5 +1,5 @@
 /* My Space (`My Space.dc.html` → `My Space Bento.dc.html`), value for value: the cover (a preset or a picture) with
-   Change cover, the avatar, the name, the status, Edit layout, the greeting, and the board its owner lays out — tiles
+   Change cover, the avatar, the name, the status, Edit layout, and the board its owner lays out — tiles
    placed anywhere (x and w fractions of the board's width, y and h px), moved and resized by eight handles while the
    drawer is open; the drawer's Add a tile, Page background, Accent, Tile corners, Reset and Done. The room and the pet
    (⑦-2), the pet's tile and the trophies (⑦-5), the lobby and a visit (⑦-4), the chat (⑦-3). The look is a key on the page
@@ -21,19 +21,7 @@
 .page[data-corners='soft'] { --sp-radius: 14px; }
 .page[data-corners='round'] { --sp-radius: 24px; }
 
-.plan {
-  margin-top: 20px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px;
-  background: var(--mk-plan-bg); border: 1px solid var(--mk-plan-line); text-decoration: none; color: rgb(var(--mk-ink));
-}
-.plan:first-child { margin-top: 0; }
-.planIcon { font-size: 17px; }
-.planKicker {
-  font-size: .81em; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--mk-plan);
-  white-space: nowrap;
-}
-
 .frame { margin-top: 16px; position: relative; display: flex; gap: 16px; align-items: flex-start; }
-.plan + .frame { margin-top: 16px; }
 .space {
   flex: 1; min-width: 0; border-radius: 18px; overflow: hidden; background: var(--sp-bg);
   border: 1px solid rgb(var(--mk-line-2)); transition: background .3s; container-type: inline-size;
@@ -79,7 +67,7 @@ button.avatar { cursor: pointer; }
 button.avatar:disabled { cursor: wait; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-/* ── The name, the status, Edit layout, the greeting ───────────────────────────── */
+/* ── The name, the status, Edit layout ───────────────────────────── */
 .who { padding: 56px 28px 0; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .whoMain { flex: 1; min-width: 260px; }
 .name { font-size: 1.6em; font-weight: 600; letter-spacing: -.01em; }
@@ -95,8 +83,6 @@ button.avatar:disabled { cursor: wait; }
   background: rgb(var(--mk-white)); color: rgb(var(--mk-ink)); font: inherit; font-size: .92em; font-weight: 500; cursor: pointer; white-space: nowrap;
 }
 .editBtn[aria-pressed='true'] { background: rgb(var(--mk-ink)); color: rgb(var(--mk-white)); border-color: rgb(var(--mk-ink)); }
-.greet { padding: 14px 28px 0; font-size: 1em; color: rgb(var(--mk-text-2)); }
-.greetRest { color: rgb(var(--mk-muted)); }
 
 /* ── The board ─────────────────────────────────────────────────────────────────── */
 .boardPad { padding: 16px 16px 28px 28px; }

@@ -103,6 +103,9 @@ export interface MktStage {
   appr: MktApprover[]
   /** Its approval levels (Workflow Builder 2a, mig 20261113210000): who, any or all; legacy rows read as levels of one. */
   levels: ApprLevel[]
+  /** 'prev' with nobody on it: whoever does the stage before picks its person, from `cands` (none in the older fixtures). */
+  mode?: 'person' | 'assign' | 'prev'
+  cands?: string[]
   /** Who approved the level now (this version): id → when. */
   apprOk: LevelOk
   split: boolean
@@ -121,6 +124,14 @@ export interface MktStage {
   startedAt: string | null
   submittedAt: string | null
   doneAt: string | null
+}
+
+/** A stage as a screen showed it: its number, its version, the approval it waited for (null: whichever). A step meant for
+ * another one by now is refused (`mkt_stage_step`, mig 20261227020000). */
+export interface StageAt {
+  stage: number
+  ver: number
+  level: number | null
 }
 
 /** A file a subtask's delivery holds — sent to the bucket under subtask/ (mig 20261025101000). */
@@ -157,11 +168,15 @@ export interface MktSubtask {
   /** Who gave it (their login) and when. */
   by: string | null
   createdAt: string | null
+  /** When it was passed on to whoever has it now (mig 20261227020000); none: they had it from the start. */
+  givenAt?: string | null
   acceptedAt: string | null
   startedAt: string | null
   /** When it was last sent, and which version that was. */
   sentAt: string | null
   v: number
+  /** When it was approved. */
+  okAt?: string | null
 }
 
 export interface MktHoliday {
@@ -359,6 +374,7 @@ export function stageFromRow(s: Record<string, unknown>): MktStage {
     owner: strOrNull(s.owner),
     appr: (Array.isArray(s.appr) ? s.appr : []).map(approver).filter((a): a is MktApprover => !!a),
     levels: levelsFromRow(Array.isArray(s.levels) ? s.levels : s.appr),
+    ...(s.mode === 'prev' ? { mode: 'prev' as const, cands: (Array.isArray(s.cands) ? s.cands : []).filter((x): x is string => typeof x === 'string') } : {}),
     apprOk: isObj(s.apprOk) ? Object.fromEntries(Object.entries(s.apprOk).filter(([k]) => !!k).map(([k, at]) => [k, typeof at === 'string' && at ? at : 'yes'])) : {},
     split: s.split === true,
     sla: Math.max(1, int(s.sla, 1)),
@@ -392,10 +408,13 @@ export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
     field: strOrNull(t.field),
     by: strOrNull(t.by),
     createdAt: strOrNull(t.createdAt),
+    ...(t.givenAt ? { givenAt: strOrNull(t.givenAt) } : {}),
     acceptedAt: strOrNull(t.acceptedAt),
     startedAt: strOrNull(t.startedAt),
     sentAt: strOrNull(t.sentAt) ?? delivery?.at ?? null,
     v: Math.max(0, int(t.v, delivery?.v ?? 0)),
+    // Its approval is the last thing written on it.
+    ...(t.status === 'approved' && t.updatedAt ? { okAt: strOrNull(t.updatedAt) } : {}),
   }
 }
 

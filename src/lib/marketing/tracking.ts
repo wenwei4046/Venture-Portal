@@ -501,8 +501,8 @@ export function peopleRows(t: Track, k: Figure, by: TrackSort, down: boolean): P
 // ── A nudge ─────────────────────────────────────────────────────────────────
 
 /** Who a nudge goes to: whose yes it waits for, else whoever has it — never oneself, the PIC, nor somebody without a login.
- * A sub-task has no nudge of its own yet (mkt_nudge tells its stage's person). */
-export const nudgeTo = ({ part, bell }: TrackJob, t: Track): Somebody | null => (!part && bell?.id && bell.login && bell.id !== t.data.me ? bell : null)
+ * A sub-task is nudged by itself: its person, and once it is sent whoever gave it (mkt_subtask_nudge). */
+export const nudgeTo = ({ bell }: TrackJob, t: Track): Somebody | null => (bell?.id && bell.login && bell.id !== t.data.me ? bell : null)
 /** Once an hour (the database's rule). */
 export const nudgedNow = (j: TrackJob, t: Track) => !!j.nudged && t.now.getTime() - Date.parse(j.nudged) < 36e5
 

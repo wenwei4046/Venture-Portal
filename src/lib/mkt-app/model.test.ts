@@ -7,7 +7,7 @@ import { projectRows } from '@/lib/marketing/projects'
 import type { TodayCard } from '@/lib/me/today'
 import {
   agendaOf, cardsOf, chatPeek, kindGlyph, layerCounts, monthTitle, nextMonday, noticeIcon, punchChip, punchRow, quickNote, quickStage, segsOf,
-  subCards, todayCount, turnCount, twoWorkingDays, unreadChats, weeklyRule, weekStrip,
+  subCards, todayCount, twoWorkingDays, unreadChats, weeklyRule, weekStrip,
 } from './model'
 
 // The Marketing app's own words and numbers (2026-11-28 — `Marketing App iOS + Android.dc.html`), worked out from the
@@ -47,7 +47,6 @@ describe('Tasks: My turn · Waiting · Delegated', () => {
 
   it('counts each column; My turn is hot while it holds something', () => {
     expect(segsOf(cols).map(g => [g.key, g.count, g.hot])).toEqual([['turn', 2, true], ['waiting', 1, false], ['delegated', 0, false]])
-    expect(turnCount(cols)).toBe(2)
     expect(segsOf([]).map(g => g.count)).toEqual([0, 0, 0])
   })
 

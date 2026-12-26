@@ -127,8 +127,9 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     markFresh(it.open)
   }, [])
   const onTask = useCallback((l: readonly { open: string; id: string }[]) => onMade(l[0]), [onMade])
-  const { rows, camps: linked, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, onTask })
-  const { moved, move } = useMoves(work, say)
+  const held = useRef<() => boolean>(() => false)
+  const { rows, camps: linked, menuOf, again } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
+  const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
   const data = useMemo(() => withMoved(work, moved), [work, moved])
@@ -276,6 +277,8 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
       move(c, at.get(c.job)?.name ?? 'It', day)
     },
   })
+
+  held.current = () => !!span || lifted() || moving()
 
   const menu = useMenu(el => {
     if (lifted()) return null

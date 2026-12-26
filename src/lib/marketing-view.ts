@@ -33,6 +33,8 @@ export const MKT_WORK_COOKIE = 'vp-mkt-work'
 
 /** `full` or `co` while the Calendar is seen as a full month or by company, not day by day. */
 export const MKT_CAL_COOKIE = 'vp-mkt-cal'
+/** `week` while My Space is seen by week. */
+export const MKT_SPACE_COOKIE = 'vp-mkt-space'
 /** The days chosen on a page of Performance, kept for the next one until the day is over (lib/marketing/range.ts). */
 export const MKT_DAYS_COOKIE = 'vp-mkt-days'
 /** The columns of the Ads table somebody keeps on this computer. */

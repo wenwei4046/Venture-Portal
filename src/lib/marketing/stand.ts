@@ -95,6 +95,7 @@ export function runStand(r: { status: MktProject['status']; startsOn: string | n
   return standOf({ lane: stageLane(r.now), part: r.cur / Math.max(1, stages), due: r.now.dueOn, came: r.now.enteredAt }, now)
 }
 
-/** A sub-task's way is Accepted, Delivered, Review: begun, it has passed the first of them. */
+/** A sub-task's way is Accepted, Delivered, Review: begun, it has passed the first of them. Passed on, it is new to whoever
+ * has it now. */
 export const subtaskStand = (t: MktSubtask, now: Date): Stand =>
-  standOf({ lane: subtaskLane(t), part: 1 / 3, due: t.dueOn, came: t.createdAt }, now)
+  standOf({ lane: subtaskLane(t), part: 1 / 3, due: t.dueOn, came: t.givenAt ?? t.createdAt }, now)

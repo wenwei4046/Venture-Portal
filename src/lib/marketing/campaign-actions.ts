@@ -38,7 +38,7 @@ function patchOf(sent: object): Record<string, unknown> {
 
 /** A new campaign, with its ID. */
 export async function createMktCampaign(input: NewCamp): Promise<CampDone> {
-  await requireActionOn('/marketing/campaigns/new', 'marketing', 'create')
+  await requireActionOn(['/marketing', '/marketing/campaigns/new'], 'marketing', 'create')
   if (!input || !isId(input.sub)) return { ok: false, reason: 'Pick whose campaign it is.' }
   if (!isId(input.id)) return { ok: false, reason: 'Open New Campaign again.' }
   if ((input.task && !isId(input.task)) || (input.minutes && !isId(input.minutes))) return { ok: false, reason: 'Open it from the task again.' }
@@ -70,7 +70,7 @@ export async function saveMktCampaign(id: string, rev: number, patch: CampPatch 
 
 /** Linked to a task or to minutes, or that taken off. */
 export async function linkMktCampaign(campaign: string, kind: 'task' | 'minutes', id: string, on: boolean): Promise<CampAnswer> {
-  await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn(['/marketing', '/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(campaign)) return { ok: false, reason: GONE }
   if ((kind !== 'task' && kind !== 'minutes') || !isId(id)) return { ok: false, reason: 'That is not there any more.' }
   const { error } = await (await client()).rpc('mkt_campaign_link', { p_campaign: campaign, p_kind: kind, p_id: id, p_on: on === true })

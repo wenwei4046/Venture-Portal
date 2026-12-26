@@ -767,15 +767,14 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
   'mkt.overview': [
     'mkt_board',
     'mkt_buddy',
+    'mkt_campaign_list',
     'mkt_chat_list',
     'mkt_chat_thread',
-    'mkt_done_tasks',
     'mkt_lobby',
-    'mkt_notices',
     'mkt_pet',
-    'mkt_project',
     'mkt_space',
     'mkt_space_of',
+    'mkt_space_work',
   ],
   'mkt.calendar': [
     'mkt_board',

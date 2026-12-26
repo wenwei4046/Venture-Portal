@@ -161,7 +161,10 @@ describe('where a page stands', () => {
   })
 })
 
+// A page of the new look brings its own bar (frame/Page.tsx); the shell's stands over every other one.
 describe('the bar', () => {
+  beforeEach(() => { nav.path = '/it-support' })
+
   it('+ makes a task or a campaign, for Marketing · Create — never while viewing as somebody', () => {
     draw()
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
@@ -260,6 +263,7 @@ describe('Settings', () => {
   }
 
   it('Appearance: drawn as it is chosen, and kept in the cookie the server reads', () => {
+    nav.path = '/it-support'
     draw()
     const win = open()
     expect(win.getByText('Inter, medium')).toBeInTheDocument()
@@ -267,7 +271,7 @@ describe('Settings', () => {
     fireEvent.click(win.getByRole('button', { name: 'Plex' }))
     fireEvent.click(win.getByRole('button', { name: 'Compact' }))
     expect(win.getByText('IBM Plex Sans, extra large')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'My Space' }).closest<HTMLElement>('[data-mv]')?.style.getPropertyValue('--mv-zoom')).toBe('1.16')
+    expect(screen.getByRole('heading', { level: 1, name: 'IT support' }).closest<HTMLElement>('[data-mv]')?.style.getPropertyValue('--mv-zoom')).toBe('1.16')
     const kept = /vp-mkt-look=([^;]+)/.exec(document.cookie)?.[1]
     expect(lookFromCookie(kept)).toEqual({ size: 'XL', font: 'IBM Plex', density: 'compact' })
   })

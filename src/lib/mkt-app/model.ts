@@ -96,8 +96,9 @@ export interface MktAppData {
   chat: ChatList
   chatTasks: ChatTask[]
   claims: AppClaims | null
-  /** The sidebar's counts (mkt_shell): what waits in Tracking; claims waiting for one's approval. */
-  counts: { tracking: number; claims: number }
+  /** The menu's counts (mkt_shell): what is given to one and not accepted, as My Space's Assigned — the Tasks tab's badge;
+   * what waits in Tracking; claims waiting for one's approval. */
+  counts: { assigned: number; tracking: number; claims: number }
 }
 
 // ── Tasks ─────────────────────────────────────────────────────────────────
@@ -150,9 +151,6 @@ export function cardView(c: PlateCard, column: SegKey): CardView {
 export function cardsOf(columns: readonly PlateColumn[], seg: SegKey): CardView[] {
   return (columns.find(c => c.key === seg)?.cards ?? []).map(c => cardView(c, seg))
 }
-
-/** The Tasks tab's badge: My turn's count. */
-export const turnCount = (columns: readonly PlateColumn[]) => columns.find(c => c.key === 'turn')?.cards.length ?? 0
 
 // ── The punch (Me's Today card, lib/me/today.ts) ─────────────────────────
 

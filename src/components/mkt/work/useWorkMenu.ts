@@ -10,14 +10,19 @@ import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { useLinks } from '../campaign/useLinks'
 import type { DropItem } from '../frame/Drop'
+import { useAgain } from '../frame/useAgain'
 import { useNewTask, type MadeTask } from '../newtask/open'
 import { goneNow } from './gone'
 
 // What a right click on a piece of work does (notes 05 and 10), on every page that lists it — the Work List, the Calendar: a task
 // passed on, linked to a campaign, deleted or taken back; for a campaign, a task made for it or one there is linked to it. What
-// was deleted is gone at once and given back for as long as that is said.
+// was deleted is gone at once and given back for as long as that is said. The page is read again when something was refused, and
+// when the window comes back.
 
-export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, onTask }: {
+/** What the menu counts may have changed. */
+const counts = () => void window.dispatchEvent(new Event('mkt:shell-reload'))
+
+export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, busy, onTask }: {
   rows: readonly WorkRow[]
   mates: readonly MktMate[]
   /** The campaigns a task or minutes may be linked to. */
@@ -27,10 +32,13 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
   holidays: readonly string[]
   can: { create: boolean; link: boolean }
   say: (words: string, undo?: () => void) => void
+  /** Something is under way on the page: it is read again after that. */
+  busy: () => boolean
   /** The page stays, and hears of a task made from here; without it the Work List opens with that on top. */
   onTask?: (made: MadeTask[]) => void
 }) {
   const newTask = useNewTask()
+  const again = useAgain(busy)
   const [gone, setGone] = useState<readonly WorkRow[]>([])
   const links = useLinks(camps, say)
   const rows = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
@@ -45,8 +53,13 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
 
   const answer = async (send: Promise<{ ok: true } | { ok: false; reason: string }>, done?: string) => {
     const r = await send.catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
-    if (!r.ok) say(r.reason)
-    else if (done) say(done)
+    if (r.ok) {
+      if (done) say(done)
+      counts()
+    } else {
+      say(r.reason)
+      again()
+    }
     return r.ok
   }
   const pass = (r: WorkRow, staff: string) => {
@@ -65,7 +78,12 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
     const back = () => setGone(g => g.filter(x => x !== r))
     const sending = (r.camp ? deleteMktCampaign(r.key).then(x => (x.ok ? { ...x, undo: () => restoreMktCampaign(r.key) } : x)) : deleteMktProject(r.task).then(x => (x.ok ? { ...x, undo: () => restoreMktProject(x.batch) } : x)))
       .catch(() => ({ ok: false as const, reason: 'It could not be deleted. Please try again.' }))
-    void sending.then(x => { if (!x.ok) { back(); say(x.reason) } })
+    void sending.then(x => {
+      if (x.ok) return counts()
+      back()
+      say(x.reason)
+      again()
+    })
     say(`Deleted “${r.name}”`, () => {
       back()
       void sending.then(x => { if (x.ok) void answer(x.undo()) })
@@ -130,5 +148,7 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
     /** The campaigns with the links made here. */
     camps: links.camps,
     menuOf,
+    /** What the page shows is not so any more. */
+    again,
   }
 }
