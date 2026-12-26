@@ -73,10 +73,17 @@ describe('what a stage still needs', () => {
     { label: 'Post link', type: 'Text' as const }, { label: 'Checked', type: 'Checkbox' as const },
     { label: 'Read me', type: 'Note' as const }, { label: 'Items', type: 'Table' as const, cols: [{ name: 'Item', type: 'Text' as const }] },
   ]
-  it('each field not filled in — a note and a table not asked for', () => {
-    expect(missingWork(FORM, { notes: '', links: [], vals: {}, files: [] })).toEqual(['Post link', 'Checked'])
-    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': '  ', Checked: false }, files: [] })).toEqual(['Post link', 'Checked'])
-    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': 'https://x', Checked: true }, files: [] })).toEqual([])
+  it('each field not filled in — No is an answer, a note is not asked for', () => {
+    const rows = (...r: string[][]) => JSON.stringify(r)
+    expect(missingWork(FORM, { notes: '', links: [], vals: {}, files: [] })).toEqual(['Post link', 'Checked', 'Items'])
+    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': '  ', Checked: false, Items: rows(['']) }, files: [] })).toEqual(['Post link', 'Items'])
+    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': 'https://x', Checked: true, Items: rows(['Banner'], ['']) }, files: [] })).toEqual([])
+  })
+  it('a quick task’s table: something in it, and every cell of the rows it came with', () => {
+    const form: FormField[] = [{ label: 'Shot list', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }], rows: [['Opening', ''], ['Ending', '']] }]
+    const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
+    expect(left([['Opening', 'Old sofa'], ['Ending', '']])).toEqual(['Shot list'])
+    expect(left([['Opening', 'Old sofa'], ['Ending', 'Logo'], ['', '']])).toEqual([])
   })
   const FILE = (field: string | null) => ({ path: 'stage/x/a.png', name: 'a.png', size: 1, mime: 'image/png', field, by: 'Ali', at: null })
   it('a File field: a link or a file of its own (②b-2e)', () => {

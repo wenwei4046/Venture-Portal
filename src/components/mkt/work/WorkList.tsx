@@ -17,6 +17,7 @@ import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
 import AuditLook from './AuditLook'
+import { goneNow } from './gone'
 import { usePeek } from './usePeek'
 import s from './work.module.css'
 
@@ -135,6 +136,13 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
     if (e.metaKey || e.ctrlKey) window.open(r.href, '_blank')
     else router.push(r.href)
   }
+
+  // Deleted on its own page: said here, and given back for as long as it is said.
+  useEffect(() => {
+    const was = goneNow()
+    if (!was) return
+    say(`Deleted “${was.name}”`, () => void restoreMktProject(was.batch).then(r => { if (!r.ok) say(r.reason) }, () => say('It could not be given back. Please try again.')))
+  }, [say])
 
   const answer = async (send: Promise<{ ok: true } | { ok: false; reason: string }>, done?: string) => {
     const r = await send.catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))

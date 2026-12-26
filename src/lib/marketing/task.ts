@@ -49,6 +49,12 @@ export interface TaskStage extends MktStage {
   work: StageWork
 }
 
+/** A sub-task as its own page needs it: the field it is for as it was given (null: a part of its own), what stands in it. */
+export interface TaskSubtask extends MktSubtask {
+  ask: FormField | null
+  work: StageWork
+}
+
 export interface TaskEvent {
   id: number
   at: string
@@ -255,7 +261,7 @@ export interface MktTaskPage {
   sub: MktSub | null
   project: TaskProject
   stages: TaskStage[]
-  subtasks: MktSubtask[]
+  subtasks: TaskSubtask[]
   events: TaskEvent[]
   series: TaskSeries | null
   holidays: MktHoliday[]
@@ -354,7 +360,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
     },
     viewer: { staff: strOrNull(v.me), manages: v.manages === true },
     stages,
-    subtasks: rowsOf(v.subtasks).map(subtaskFromRow),
+    subtasks: rowsOf(v.subtasks).map(t => ({ ...subtaskFromRow(t), ask: formFromRow([t.ask])[0] ?? null, work: workFromRow(t.work) })),
     events: rowsOf(v.events).map(eventFromRow),
     series,
     holidays: holidaysFromRow(v.holidays),
@@ -852,6 +858,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'minutes completed': return `The ${e.reason || 'meeting'} minutes are complete`
     case 'opened': return `Stage ${n} · ${stage} opened for ${e.fromTo ?? '—'}`
     case 'accepted': return `${e.actor} accepted Stage ${n} · ${stage}`
+    // Accept, then Start (2026-12-26).
+    case 'started': return `${e.actor} started Stage ${n} · ${stage}`
     case 'picked': return `${e.actor} picked ${e.fromTo ?? '—'} for ${stage}`
     case 'submitted': return `${e.actor} submitted ${stage}${v} → ${e.fromTo ?? '—'}`
     case 'completed': return `${e.actor} completed ${stage}`
@@ -887,6 +895,9 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
       const due = typeof e.data?.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.data.due) ? ` · due ${shortDay(e.data.due)}` : ''
       return `${e.actor} created subtask "${subTitle(e)}" → ${e.fromTo ?? '—'}${due}`
     }
+    case 'subtask accepted': return `${e.actor} accepted "${subTitle(e)}"`
+    case 'subtask reassigned': return `${e.actor} moved "${subTitle(e)}": ${e.fromTo ?? '—'}`
+    case 'subtask moved': return `${e.actor} moved "${subTitle(e)}": due ${e.fromTo ?? '—'}`
     case 'delivered': {
       const n = Array.isArray(e.data?.files) ? e.data.files.length : 0
       return `${e.actor} delivered "${subTitle(e)}"${v} → ${e.fromTo ?? '—'}${n ? ` · ${n} file${n === 1 ? '' : 's'}` : ''}`

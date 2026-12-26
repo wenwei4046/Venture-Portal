@@ -235,8 +235,21 @@ export async function correctMktLogRecord(project: string, record: number, text:
   return { ok: true, log: projectLogFromRow(data) }
 }
 
+/** What a person fills in on a stage or a sub-task, only what changed: a field cleared is null, a table its rows. */
+export interface MktWorkPatch {
+  notes?: string
+  links?: StageWork['links']
+  vals?: Record<string, string | boolean | string[] | { rows: string[][] } | null>
+  /** The whole list, those just sent to the bucket among them. */
+  files?: { path: string; name: string; field: string | null }[]
+}
+type Listed = NonNullable<MktWorkPatch['files']>
+const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
+  path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
+}))
+
 /** Your stage's work: only what changed — a field cleared is sent as null. */
-export async function saveMktWork(project: string, work: Partial<{ notes: string; links: StageWork['links']; vals: Record<string, string | boolean | string[] | null> }>): Promise<Done<{ missing: string[] }>> {
+export async function saveMktWork(project: string, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[] }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: work ?? {} })
@@ -251,11 +264,8 @@ export async function saveMktWork(project: string, work: Partial<{ notes: string
 export async function saveMktStageFiles(project: string, files: { path: string; name: string; field: string | null }[]): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const list = (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
-    path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
-  }))
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: list } })
+  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: listed(files) } })
   if (error) return { ok: false, reason: words(error, 'The files could not be saved. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
@@ -317,25 +327,17 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
   return { ok: true, page: await fresh(db, project) }
 }
 
-export interface SubtaskWork {
-  notes?: string
-  links?: StageWork['links']
-  vals?: Record<string, string | boolean | string[] | { rows: string[][] } | null>
-  files?: { path: string; name: string; field: string | null }[]
-}
-
-/** What stands in your sub-task, only what changed: a text, a table's rows, its files (the whole list, those just sent to the
- * bucket under subtask/ among them). */
-export async function saveMktSubtask(project: string, subtask: string, work: SubtaskWork): Promise<Done<{ page: MktTaskPage | null }>> {
+/** What stands in your sub-task, only what changed — its files the whole list, those just sent to the bucket under subtask/
+ * among them. Answered with the task as it now stands once its files changed, else with nothing new. */
+export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
-  const files = Array.isArray(work?.files)
-    ? work.files.slice(0, 40).map(f => ({ path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null }))
-    : undefined
+  const files = work?.files ? listed(work.files) : null
   const db = await client()
   const { error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
   if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
-  if (files) freshen()
+  if (!files) return { ok: true, page: null }
+  freshen()
   return { ok: true, page: await fresh(db, project) }
 }
 

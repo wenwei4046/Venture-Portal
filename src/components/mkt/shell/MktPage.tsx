@@ -45,6 +45,12 @@ export function MktFormer({ children, ...bar }: BarProps & { children: ReactNode
   )
 }
 
+/** …opened from a list: called by it, its ‹ leading back there. */
+export function MktOpened({ children }: { children: ReactNode }) {
+  const { came } = useFrame()
+  return <MktFormer title={came.label} back={came}>{children}</MktFormer>
+}
+
 /**
  * Marketing's page inside another view's frame. The ground takes no box (`contents`): the card is laid out by the frame,
  * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The

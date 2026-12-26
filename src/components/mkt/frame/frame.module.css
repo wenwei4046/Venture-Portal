@@ -198,6 +198,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;
   background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-window); animation: mvRise .28s cubic-bezier(.2, .8, .2, 1);
 }
+.wide { width: min(920px, 100%); }
 @keyframes mvRise { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 @keyframes mvSheet { from { opacity: 0; transform: translateY(40px); } }
 

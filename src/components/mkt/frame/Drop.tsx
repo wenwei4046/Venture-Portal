@@ -43,7 +43,7 @@ export interface DropList {
   label: string
   items?: readonly DropItem[]
   now?: string
-  /** Ticks more than one. */
+  /** Ticks more than one; a line's own `do` may open the list again, so that it stays while one ticks. */
   has?: (v: string) => boolean
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
@@ -52,6 +52,8 @@ export interface DropList {
   find?: boolean
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
+  /** What Esc goes back to, for a window opened from another. */
+  back?: () => DropList
 }
 
 interface Open {
@@ -142,7 +144,8 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   // The page's text size reaches a list opened in the page, never one the menu opens.
   const [zoom] = useState(() => getComputedStyle(by).getPropertyValue('--mv-zoom').trim() || '1')
   const [q, setQ] = useState('')
-  useEscape(true, () => close(true))
+  const drawn = useRef(false)
+  useEscape(true, () => (list.back ? next(list.back()) : close(true)))
 
   useLayoutEffect(() => {
     const el = box.current
@@ -165,10 +168,15 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     el.style.top = `${(y - own.top) / k}px`
     el.style.maxHeight = height > 0 ? `${height / k}px` : ''
     el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
-    const on = el.querySelector<HTMLElement>('input, [aria-selected="true"], [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled)') ?? el
-    on.focus({ preventScroll: true })
-    el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
-    const grow = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    // Drawn again with another tick in it, it keeps the focus where it is.
+    const again = drawn.current && el.contains(document.activeElement)
+    drawn.current = true
+    if (!again) {
+      const on = el.querySelector<HTMLElement>('input, [aria-selected="true"], [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled)') ?? el
+      on.focus({ preventScroll: true })
+      el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
+    }
+    const grow = again || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       ? null
       : el.animate?.([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' })
     const away = (e: Event) => {
@@ -194,7 +202,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       e.preventDefault()
       if (!list.body) return close(true)
       // A window of its own: Tab goes round inside it.
-      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, button:not(:disabled)')].filter(x => x.tabIndex >= 0)
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled)')].filter(x => x.tabIndex >= 0)
       const i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus()
       return
@@ -208,7 +216,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   }
 
   const choice = !!list.pick
-  const ticks = choice || list.now !== undefined
+  const ticks = choice || list.now !== undefined || !!list.has
   const typed = q.trim().toLowerCase()
   const items = (list.items ?? []).filter(o => !typed || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
   const rows = (
@@ -230,8 +238,9 @@ function List({ list, by, at, close, next }: Open & DropApi) {
             type="button"
             data-opt=""
             className={look}
-            role={choice ? 'option' : 'menuitem'}
+            role={choice ? 'option' : list.has && o.v !== undefined ? 'menuitemcheckbox' : 'menuitem'}
             aria-selected={choice ? on : undefined}
+            aria-checked={!choice && list.has && o.v !== undefined ? on : undefined}
             disabled={o.off}
             onClick={e => {
               if (o.do) {
