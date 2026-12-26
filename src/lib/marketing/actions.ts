@@ -170,7 +170,7 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   // The task is made whatever this answers: its page says who is told, and changes it.
   const notify = (Array.isArray(input.notify) ? input.notify : []).filter(isId)
   if (notify.length && r.id) await db.rpc('mkt_task_notify', { p_project: r.id, p_people: notify })
-  if (input.links && r.id) await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links)
+  if (input.links && r.id) await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links).catch(e => console.error('[marketing] a new task was not linked', e))
   await dropDraft(db, input.draft)
   freshen()
   return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }

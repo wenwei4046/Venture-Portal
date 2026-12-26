@@ -45,7 +45,7 @@ export default function Preview({ doc, onDoc, look, onLook, whole, nameOf, mates
   lists: OptionLists
   /** Changes when a stage was just added: its name is written next. */
   fresh: number
-  /** What scrolls it. */
+  /** What scrolls it, where it has a side of its own. */
   pane: RefObject<HTMLDivElement | null>
 }) {
   const view = previewDoc(doc, look, nameOf, today, task)
@@ -72,10 +72,12 @@ export default function Preview({ doc, onDoc, look, onLook, whole, nameOf, mates
     was.current = view.key
     setAsking(false)
     setWhy('')
-    const box = pane.current
+    // On a narrow screen the page it is on scrolls, not its own pane.
+    const box = [pane.current, pane.current?.closest<HTMLElement>('[data-mv-scroll]')].find(x => x && x.scrollHeight > x.clientHeight + 1)
     const el = secs.current.get(view.at)
-    if (!box || !el) return
+    if (!el) return
     if (document.activeElement === document.body) el.focus({ preventScroll: true })
+    if (!box) return
     if (!view.at) return box.scrollTo?.({ top: 0 })
     const a = el.getBoundingClientRect()
     const b = box.getBoundingClientRect()

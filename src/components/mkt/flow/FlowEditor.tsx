@@ -36,7 +36,8 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
   const [whole, setWhole] = useState(false)
   /** On a narrow screen: the page at the right, not the stages. */
   const [seeing, setSeeing] = useState(first !== null)
-  const [fresh, setFresh] = useState(0)
+  /** Counts the stages just added: the name of each is written next — as of one that is opened without one. */
+  const [fresh, setFresh] = useState(() => (first !== null && !doc.stages[first]?.name.trim() ? 1 : 0))
   const root = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const names = useMemo(() => new Map(people.map(p => [p.id, p.name])), [people])

@@ -528,6 +528,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // now; Nudge and a series paused or ended by Manage; one project read by View.
   'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
+  // New Task is one window (mig 20261227030000): what it reads, and the task it makes (mkt_task_create, due on the day
+  // picked) — Marketing · Create. Builder › Workflow: a workflow kept and published in one step, its changes taken back —
+  // Marketing · Manage.
+  'mkt_new_task', 'mkt_task_make', 'mkt_flow_save', 'mkt_flow_undo',
   // New Project kept as a draft while it is typed (mig 20261025211000): the login's own drafts listed, opened, saved on
   // their count and dropped — all Marketing · Create, each the caller's own rows alone.
   'mkt_new_drafts', 'mkt_new_draft', 'mkt_new_draft_save', 'mkt_new_draft_drop',
