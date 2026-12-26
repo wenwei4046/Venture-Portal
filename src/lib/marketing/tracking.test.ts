@@ -149,7 +149,7 @@ describe('how a job stands', () => {
 })
 
 describe('a nudge', () => {
-  it('goes to whoever has it, or whose yes it waits for — never oneself, the PIC, a sub-task, or somebody without a login', () => {
+  it('goes to whoever has it, or whose yes it waits for — never oneself, the PIC, or somebody without a login', () => {
     const to = (job: object, track = withJob(job)) => nudgeTo(track.open[0], track)?.name ?? null
     expect(to({})).toBe('Siti')
     expect(to({ lane: 'ok', waits: [id('Mei')] })).toBe('Mei')
@@ -160,7 +160,8 @@ describe('a nudge', () => {
     // The database's rule (mkt_nudge): the first of those who may, though he left the team — the row says who is waited for.
     const left = sampleTrack(null, r => ({ ...r, others: { zul: 'ZUL' }, jobs: [{ ...r.jobs[0], part: null, lane: 'ok', waits: ['zul', id('Mei')], since: '2026-12-24T12:00:00+08:00' }] }))
     expect([left.open[0].yes?.name, nudgeTo(left.open[0], left)?.name]).toEqual(['Mei', 'Zul'])
-    expect(to({ part: 'X-S1' })).toBeNull()
+    // A sub-task by itself: its person, and once it is sent whoever gave it (2026-12-27, My Space).
+    expect([to({ part: 'X-S1' }), to({ part: 'X-S1', lane: 'ok', waits: [id('Mei')] }), to({ part: 'X-S1', lane: 'ok', waits: [id('Rachel')] })]).toEqual(['Siti', 'Mei', null])
     const kai = sampleTrack(null, r => ({ ...r, people: r.people.map(p => ({ ...p, login: false })) }))
     expect(kai.open.every(j => !nudgeTo(j, kai))).toBe(true)
   })
