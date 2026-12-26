@@ -396,7 +396,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
               </div>
             </>
           }
-          add={can.edit ? (
+          plus={can.edit ? (
             <button ref={make} type="button" className={`${f.btn} ${f.make} ${s.new}`} aria-label="New" aria-haspopup="menu" onClick={e => { by.current = null; drop.choose(e, making) }}><Icon name="plus" /><span>New</span></button>
           ) : null}
           over={

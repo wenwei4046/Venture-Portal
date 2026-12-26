@@ -25,6 +25,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 import { DropHost } from '../frame/Drop'
 import { markFresh } from './fresh'
+import { madeRows } from './made'
 import WorkList from './WorkList'
 
 const board = boardFromRow(sampleBoard())
@@ -101,6 +102,27 @@ describe('one list of everything', () => {
     fireEvent.keyDown(card(), { key: 'Enter' })
     await act(async () => { card().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
     expect([link.mock.calls.length, sessionStorage.length]).toEqual([1, 1])
+  })
+
+  // 2026-12-27 — New Task (note 08): the new one stands on top with its ID, until one looks elsewhere.
+  it('a task just made stands on top, a recurring one’s first run before it — until the list is searched or sorted', async () => {
+    const whole = ROWS.filter(r => r.kind !== 'min' && !r.part)
+    const [last, first] = [whole.at(-1)!, whole.at(-2)!].map(r => r.task)
+    const top = () => rows().slice(0, 2).map(r => r.dataset.fresh)
+    const codes = () => rows().map(r => r.children[1].textContent)
+    madeRows([last, first], false)
+    draw()
+    expect([top(), codes().slice(0, 2), rows().filter(r => r.dataset.fresh).length]).toEqual([['true', 'true'], [whole.at(-1)!.code, whole.at(-2)!.code], 2])
+    await press(screen.getByRole('button', { name: 'Name' }))
+    expect(rows().some(r => r.dataset.fresh)).toBe(false)
+    // Made over this very list: it hears of it, wherever it stood.
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'nothing like it' } })
+    await act(async () => { madeRows([last], true) })
+    expect([top()[0], (screen.getAllByRole('searchbox')[0] as HTMLInputElement).value]).toEqual(['true', ''])
+    // The next visit is an ordinary one.
+    cleanup()
+    draw()
+    expect(rows().some(r => r.dataset.fresh)).toBe(false)
   })
 
   it('cards instead of a list, kept for the next visit', async () => {
@@ -327,5 +349,22 @@ describe('pointing at a row', () => {
     fireEvent.pointerLeave(row(BACKDROP).parentElement as HTMLElement, { pointerType: 'mouse' })
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
     width.mockRestore()
+  })
+
+  // 2026-12-27: the row left behind took the next one's trail with it a moment later.
+  it('by the keys it goes along from row to row, and stays', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    const seen = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, s: string) { return s === ':focus-visible' ? document.activeElement === this : this.closest(s) === this })
+    try {
+      draw()
+      const go = (name: string) => act(async () => { (row(name).querySelector('a') as HTMLElement).focus() })
+      await go(BACKDROP)
+      await go('Before / after reno video')
+      await act(async () => { await new Promise(r => setTimeout(r, 90)) })
+      expect(screen.getByRole('tooltip')).toHaveAccessibleName('Before / after reno video, Audit Trail')
+    } finally {
+      seen.mockRestore()
+      width.mockRestore()
+    }
   })
 })

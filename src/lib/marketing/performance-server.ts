@@ -108,7 +108,7 @@ export async function readPosts(list: readonly ManagedPage[] | null, { from, to 
   if (!system) return { posts: [], refused: ['Meta is not connected on this server.'], readAt: null }
   if (!list) return { posts: [], refused: ['Meta did not list the Pages.'], readAt: null }
   const asks = list.flatMap((p): Ask[] => [
-    { name: p.name || p.id, key: ['mkt-posts-fb-v4', p.id, from, to], ask: () => facebook(p, from, to, system) },
+    { name: p.name || p.id, key: ['mkt-posts-fb-v5', p.id, from, to], ask: () => facebook(p, from, to, system) },
     ...(p.ig ? [{ name: `@${p.ig.username}`, key: ['mkt-posts-ig-v4', p.ig.id, from, to], ask: () => instagram(p.ig!, p.id, from, to, system) }] : []),
   ])
   const got = await Promise.all(asks.map(a => inTime(readOne(a, over)).catch((e: unknown) => ({ posts: [], missing: [{ what: '', why: wordsOf(e) }], at: null }))))

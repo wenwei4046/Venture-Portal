@@ -29,7 +29,7 @@ const db = {
     const given: Record<string, unknown> = {
       mkt_board: { today: '2026-12-26', me, team, subs: [sub], projects: [project], stages: [stage], subtasks: [], holidays: [], dates: [], ads: [] },
       mkt_project: { today: '2026-12-26', me, viewer: { staff: me, manages: me === MEI }, team, sub, project: { ...project, cur: before.length }, stages: [...before, stage], subtasks: [], events: [], series: null, holidays: [] },
-      mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_create: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
+      mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_make: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
     }
     return { data: given[fn] ?? {}, error: null }
   },
@@ -51,11 +51,11 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('a quick task', () => {
-  it('starts with who does each step, as New Project sends it', async () => {
+  it('starts with who does each step, as New Task sends it', async () => {
     const { s, words } = await card('create_marketing_task', { title: 'CNY poster', subsidiary: 'carres', kind: 'ads', brief: 'Two sizes', steps: 'Design | Ali | 3 | Mei\nPost it | siti | 1' })
     expect(words).toBe('Start “CNY poster”\nFor: Carres\nKind: Ads\nTo do: Two sizes\n1. Design: ALI BIN ABU · 3 working days · TAN MEI LING approves\n2. Post it: SITI · 1 working day\nWhoever has a step is told.')
     expect(await run('create_marketing_task', s)).toEqual({ said: 'Started: TSK-CAR-2612-010.', path: '/marketing/projects/TSK-CAR-2612-010' })
-    expect(sentTo('mkt_task_create')[0]).toMatchObject({
+    expect(sentTo('mkt_task_make')[0]).toMatchObject({
       p_subsidiary: CAR, p_kind: 'quick', p_title: 'CNY poster', p_q_type: 'ads', p_brief: 'Two sizes',
       p_stages: [{ name: 'Design', who: ALI, sla: 3, appr: [MEI], form: [] }, { name: 'Post it', who: SITI, sla: 1, appr: [], form: [] }],
     })
@@ -90,13 +90,27 @@ describe('a task under way', () => {
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art is ALI BIN ABU’s stage, not this person’s.')
   })
 
-  it('has whoever it waits on nudged: the one doing it, or its approver', async () => {
+  it('has whoever it waits on nudged: the one doing it, or its approver — by whoever waits, or a manager', async () => {
+    me = MEI
     const { s, words } = await card('nudge_marketing_task', { task: 'raya visual' })
     expect(words).toBe(`Nudge ALI BIN ABU\nTask: ${TRACK} · Raya visual\nWaiting for: Final art`)
     expect(await run('nudge_marketing_task', s)).toMatchObject({ said: 'ALI BIN ABU is nudged.' })
     expect(sentTo('mkt_nudge')).toEqual([{ p_project: TASK }])
     stage = art({ status: 'review', ver: 1 })
+    me = ALI
     expect((await card('nudge_marketing_task', { task: TRACK })).words).toBe(`Nudge TAN MEI LING\nTask: ${TRACK} · Raya visual\nWaiting for: Approval of Final art`)
+    stage = art()
+    await expect(card('nudge_marketing_task', { task: TRACK })).rejects.toThrow('It waits for this person.')
+    // Marketing · Edit alone: what they wait for, nothing else.
+    const { 'marketing.manage': _, ...staff } = USER.actions as Record<string, string>
+    const nudge = of('nudge_marketing_task')
+    const by = { ...USER, actions: staff } as unknown as User
+    expect([nudge.may(by), nudge.may({ ...USER, actions: { 'marketing.view': 'all' } } as unknown as User)]).toEqual([true, false])
+    const asks = async () => asPerson({ user: by, origin: 'https://portal.test' }, db, (async (ctx: never) => nudge.card(await nudge.settle(readInput(nudge, { task: TRACK } as never) as never, ctx) as never, ctx)) as never)
+    me = SITI
+    await expect(asks()).rejects.toThrow('Only whoever waits for it, or Marketing’s managers, may nudge.')
+    me = MEI
+    expect(wordsOf(await asks() as never)).toContain('Nudge ALI BIN ABU')
   })
 
   it('is approved by whom it waits for, that version alone — on the portal', async () => {
@@ -107,7 +121,8 @@ describe('a task under way', () => {
     const { s, words } = await card('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes', reason: 'Bigger logo' })
     expect(words).toBe(`Ask for changes to Final art\nTask: ${TRACK} · Raya visual\nDone by: ALI BIN ABU\nVersion: v2\nFiles: raya.png\nLinks: Canva (canva.com)\nNotes: Blue one\nChanges: Bigger logo\nALI BIN ABU is told.`)
     await run('decide_marketing_stage', s)
-    expect(sentTo('mkt_stage_decide')).toEqual([{ p_project: TASK, p_approve: false, p_reason: 'Bigger logo' }])
+    // For the version that was shown: a newer one by then is refused.
+    expect(sentTo('mkt_stage_step')).toEqual([{ p_project: TASK, p_step: 'changes', p_stage: 0, p_ver: 2, p_level: null, p_reason: 'Bigger logo' }])
     await expect(settle('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes' })).rejects.toThrow('Give reason: what to change.')
     // Its changes go back to the stage before: whoever did that one is told.
     before = [art({ name: 'Copy', owner: SITI, status: 'done' })]

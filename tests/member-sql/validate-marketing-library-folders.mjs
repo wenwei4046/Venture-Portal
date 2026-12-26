@@ -11,7 +11,7 @@ const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 const PRODUCTION = {
   'mkt_work_keep(jsonb,jsonb,jsonb,jsonb,text,uuid,integer,uuid)': '6a73fa5d19f608b0d9b83098bc066614', 'mkt_subtask_deliver(uuid)': '4a693c5a7c7f15d72d1f81d26c3c3d0b',
   'mkt_subtask_remove(uuid)': 'ece45baebd8666e7ff7b7526768172cf', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
-  'mkt_shell()': 'e0054e5b97c13a4773594cb5d2e7b843', 'mkt_sub_add(text,text,jsonb)': '19aec49575667a608506dfcc3533b452', 'mkt_task_attach(uuid,uuid[])': '6b2af7bd3742353e521652ff3ca0db4b',
+  'mkt_shell()': '87a92eae798c01ba6ca77940f76e2c0f', 'mkt_sub_add(text,text,jsonb)': '19aec49575667a608506dfcc3533b452', 'mkt_task_attach(uuid,uuid[])': '6b2af7bd3742353e521652ff3ca0db4b',
   'mkt_lib_folder_add(uuid,uuid,text)': '017d9a6c4b256e74e5d7295d7f0c2dca', 'mkt_lib_profile_save(uuid,jsonb)': '719e33415a57d1bfd6b4840554a27da9',
   'mkt_lib_shared_file(text,uuid)': '9c246859305c67f2240b3f9c13a5feac', 'mkt_lib_purge()': 'ca6a5da895eb8407a3ecfa83731d72b0', 'mkt_lib_move(text,uuid,uuid)': '2b3199169e8429080c76aa9a743b6895',
   'mkt_lib_bin(text,uuid)': '86b4857aecdcf21d6042e7ec31cd8b76', 'mkt_lib_restore(text,uuid)': '07ad9725999a0a99092d38b9e1d9b0a2', 'mkt_lib_delete(text,uuid)': '2e7aa424c264642c2f9ffd55e3de2337',

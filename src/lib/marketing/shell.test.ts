@@ -74,6 +74,16 @@ describe("Marketing's shell", () => {
     expect(['/marketing/pool', '/marketing/pool/export', '/marketing/billing', '/claims'].map(mktFinancePage)).toEqual([true, true, false, false])
   })
 
+  it('gives the pages of the new look the whole place, My Space by its own address alone', () => {
+    expect(['/marketing', '/marketing?home=1', '/marketing/projects', '/marketing/projects/TSK-1'].map(mktFramedPage)).toEqual([true, true, true, true])
+    expect(['/marketing/chat-review', '/marketing/pool', '/claims', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
+  })
+
+  it('My Space counts what is given to one and not accepted; the chat review leads back to its Home', () => {
+    expect(mktNavRows(STAFF).find(r => r.key === 'myspace')?.count).toEqual({ key: 'myspace', word: 'to accept' })
+    expect(mktTitle('/marketing/chat-review', null).back).toEqual({ href: '/marketing?home=1', label: 'My Space' })
+  })
+
   it('lights the row a page is under, a page with no row the one it is reached from', () => {
     const lit = (path: string, q = '') => mktNavActive(path, new URLSearchParams(q))
     expect([lit('/marketing'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace'])
@@ -91,11 +101,11 @@ describe("Marketing's shell", () => {
     expect(says('/marketing/projects')).toEqual({ title: 'Work List' })
     // A task's own page is called by the list it was opened from, and leads back there (MktShell, frame/Loading).
     expect(['/marketing/projects/TSK-CAR-2612-001', '/marketing/projects', '/marketing/projects-x'].map(mktTaskPage)).toEqual([true, false, false])
-    // A campaign's page is as a task's (2026-12-27, note 10); New Campaign's address is a window over the Work List.
+    // A campaign's page is as a task's (2026-12-27, note 10); New Campaign's address is a window over the Work List, and so is New Task's.
     const camps = ['/marketing/campaigns/CMP-CAR-2612-001', '/marketing/campaigns/new', '/marketing/campaigns/new?company=CAR']
     expect([camps.map(mktTaskPage), camps.map(mktNewPage), camps.map(mktFramedPage), camps.map(p => says(p).title), camps.map(p => mktNavActive(p, null))])
       .toEqual([[true, false, false], [false, true, true], [true, true, true], Array(3).fill('Work List'), Array(3).fill('work')])
-    expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
+    expect([says('/marketing/new', 'sub=CAR'), mktNewPage('/marketing/new'), mktFramedPage('/marketing/new')]).toEqual([{ title: 'Work List' }, true, true])
     expect(['', '/ads', '/products', '/social'].map(x => says(`/marketing/performance${x}`).title)).toEqual(['Performance Overview', 'Ads Performance', 'Products Performance', 'Social Media Performance'])
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])
     expect(['/marketing/tasks', '/marketing/meeting-minutes', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
