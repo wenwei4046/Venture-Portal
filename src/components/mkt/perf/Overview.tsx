@@ -351,7 +351,7 @@ function OutletTable({ outlets, days }: { outlets: readonly Outlet[]; days: Days
       <tbody>
         {rows.map(({ outlet: o, path }) => (
           <tr key={o.id}>
-            <td><span className={s.ovWho}><CoMark co={o.brand} /><span><b>{o.name}</b>{o.also.length ? <small title={`with ${o.also.join(', ')}`}>with {o.also.join(', ')}</small> : null}</span></span></td>
+            <td><span className={s.ovWho}><CoMark co={o.brand} /><span title={o.name}><b>{o.name}</b>{o.also.length ? <small title={`with ${o.also.join(', ')}`}>with {o.also.join(', ')}</small> : null}</span></span></td>
             {cells(path)}
           </tr>
         ))}
@@ -373,8 +373,8 @@ function People({ sellers, outlets, days }: { sellers: readonly Seller[]; outlet
           const cv = r.visits ? r.orders / r.visits : null
           return (
             <tr key={r.key}>
-              <td><b>{r.name || 'Not named'}</b></td>
-              <td>{r.outlet}</td>
+              <td title={r.name || undefined}><b>{r.name || 'Not named'}</b></td>
+              <td title={r.outlet}>{r.outlet}</td>
               <td><span className={s.ovSold}><i><i style={{ width: `${((r.sales / max) * 100).toFixed(1)}%` }} /></i><b>{rm(r.sales)}</b></span></td>
               <td>{r.orders ? rm(r.sales / r.orders) : '–'}</td>
               <td>{count(r.visits)}</td>

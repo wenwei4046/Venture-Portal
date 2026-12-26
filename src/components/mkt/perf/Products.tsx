@@ -216,7 +216,13 @@ function Ranking({ g, days, before, place, today, list, lines, lays, picked, onP
   const [kind, setKind] = useState<Kind | ''>('')
   const [by, setBy] = useState<'units' | 'rm'>('units')
   const [more, setMore] = useState(false)
-  useEscape(deep, () => onDeep(false))
+  const box = useRef<HTMLDivElement>(null)
+  /** Shut, where it stands over the page: whoever came by key is on its row again. */
+  const shut = () => {
+    if (box.current?.querySelector('aside')?.contains(document.activeElement)) box.current.querySelector<HTMLElement>('tr [aria-pressed="true"]')?.focus({ preventScroll: true })
+    onDeep(false)
+  }
+  useEscape(deep, shut)
   const mine = useMemo(() => {
     const l = lines.filter(x => g.own || x.kind !== 'Bed frame')
     return by === 'rm' ? [...l].sort((a, b) => b.rm - a.rm || b.units - a.units) : l
@@ -235,8 +241,8 @@ function Ranking({ g, days, before, place, today, list, lines, lays, picked, onP
   )
   if (!rows.length || !now) return <div className={`${f.sheet} ${s.pfGap}`}><p className={f.none}>Nothing sold in these days</p></div>
   return (
-    <div className={`${s.pfTwo}${deep ? ` ${s.pfDeep}` : ''}`}>
-      <section className={`${f.sheet} ${s.pfRank}`} aria-label="Products">
+    <div ref={box} className={`${s.pfTwo}${deep ? ` ${s.pfDeep}` : ''}`}>
+      <section className={f.sheet} aria-label="Products">
         {kinds.length > 1 ? (
           <div className={s.pfCats}>
             <div className={`${f.seg} ${f.words} ${s.seg}`} role="group" aria-label="Category">
@@ -274,8 +280,8 @@ function Ranking({ g, days, before, place, today, list, lines, lays, picked, onP
         </table>
         {rows.length > FIRST ? <button type="button" className={`${f.choice} ${s.pfMore}`} onClick={() => setMore(!more)}><span>{more ? 'Show less' : `Show all ${rows.length}`}</span><Icon name={more ? 'up' : 'down'} /></button> : null}
       </section>
-      {deep ? <div className={s.pfDim} onClick={() => onDeep(false)} aria-hidden="true" /> : null}
-      <One key={now.i} g={g} line={now} list={list} lay={lays.get(now.i)} months={months} lit={lit} place={place} deep={deep} onShut={() => onDeep(false)} />
+      {deep ? <div className={s.pfDim} onClick={shut} aria-hidden="true" /> : null}
+      <One key={now.i} g={g} line={now} list={list} lay={lays.get(now.i)} months={months} lit={lit} place={place} deep={deep} onShut={shut} />
     </div>
   )
 }

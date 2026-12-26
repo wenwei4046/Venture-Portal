@@ -111,7 +111,7 @@ function itemsOf(o: ErpOrder, put: (kind: Kind, name: string) => number): GoodsI
   })
 }
 
-/** A sale of a showroom's visit log, as `mkt_perf_sold` answers it: what, when, for how much — never who bought it. */
+/** A sale of a showroom's visit log, as `mkt_perf_goods` answers it: what, when, for how much — never who bought it. */
 export interface SoldRow {
   day: string
   brand: string | null

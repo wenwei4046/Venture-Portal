@@ -108,6 +108,14 @@ describe('2990', () => {
     await press(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'Bed frame' }))
     expect(within(screen.getByRole('complementary', { name: 'Pillar' })).queryByText('Who buys it')).toBeNull()
   })
+  it('one that stands over the page goes with Esc, and its row has the focus again', async () => {
+    await draw('?brand=2990')
+    await press(screen.getAllByRole('row').slice(1)[1])
+    const one = within(screen.getByRole('complementary', { name: 'Kittu' }))
+    one.getByRole('button', { name: 'Close' }).focus()
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
+    expect(screen.getByRole('button', { name: /^Kittu/ })).toHaveFocus()
+  })
   it('a photo that does not come gives way to the drawing', async () => {
     await draw('?brand=2990')
     const one = screen.getByRole('button', { name: /KittuSofa|Kittu/ })

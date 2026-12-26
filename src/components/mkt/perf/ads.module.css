@@ -109,7 +109,7 @@
 .count { flex: none; margin-right: auto; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .sums { display: flex; flex: 1; gap: 16px; min-width: 0; margin: 0 0 0 14px; overflow: hidden; white-space: nowrap; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .sums b { font-weight: 600; color: rgb(var(--mv-ink)); }
-.sort.sort { flex: none; height: var(--mv-c); margin: 0; padding: 0 12px; }
+.sort.sort { flex: none; margin: 0; }
 .sort > svg[data-icon='right'] { width: 14px; height: 14px; }
 
 /* A word that narrows what is on screen stands in the search field; over the table the field is wide. */
@@ -157,7 +157,6 @@
 .pop.pop { width: 812px; max-width: calc((100vw - 24px) / var(--mv-zoom, 1)); padding: 8px; overflow: hidden auto; border-radius: var(--mv-out); scrollbar-width: thin; }
 .body { display: grid; grid-template-columns: 200px 244px minmax(0, 1fr); gap: 0 16px; }
 .body > .pic { align-self: start; width: 100%; }
-a.pic:hover .play { background: rgb(var(--mv-film) / .9); }
 .side { position: relative; display: flex; flex-direction: column; min-width: 0; padding-top: 6px; }
 .side h2 { margin: 6px 0 2px; font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em; overflow-wrap: anywhere; }
 .facts { margin: 0 0 6px; font-size: var(--mv-s); line-height: 17px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
@@ -250,7 +249,7 @@ a.pic:hover .play { background: rgb(var(--mv-film) / .9); }
 .sorterOn > svg, .sorterOn:hover > svg { opacity: 1; }
 .thR .sorter { flex-direction: row-reverse; justify-content: flex-start; width: calc(100% + 12px); }
 .table .thSide { height: 52px; vertical-align: top; }
-.thSide .sorter { display: flex; width: auto; margin: 0 calc(66.667% + 7px) 0 -6px; }
+.thSide .sorter { display: flex; width: calc(33.333% - 1px); margin: 0 0 0 -6px; }
 .periods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 -14px 0 -6px; font-size: 11px; line-height: 16px; white-space: nowrap; }
 .periods > span { padding-right: 14px; }
 
@@ -320,20 +319,22 @@ button.tick::before { content: ''; position: absolute; inset: -14px -11px; }
   .here { display: none; }
   .outs { display: block; }
   .page[data-in] > .outs, .page:not([data-in]) > .right { display: none; }
-  .place { display: flex; align-items: center; gap: 8px; height: var(--mv-c); margin-bottom: 8px; }
+  .place { display: flex; align-items: center; gap: 4px; height: var(--mv-c); margin-bottom: 8px; }
   .place > h2 { overflow: hidden; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; text-overflow: ellipsis; white-space: nowrap; }
-  .place > [data-co] { width: 58px; height: 22px; margin-right: 2px; }
+  .place > [data-co] { width: 58px; height: 22px; margin-right: 10px; }
   .place > [data-co='CAR'] { background-size: 58px auto; }
   .duo { grid-template-columns: minmax(0, 1fr); }
   .weekly { gap: 0 28px; }
-  .head { flex-wrap: wrap; }
+  .head { flex-wrap: wrap; min-height: 30px; }
   .sums { order: 9; flex: 1 0 100%; margin: 0; padding: 0 0 8px; }
 }
 @container mv (max-width: 640px) {
   /* One that is open has the way back for its bar. */
   header:has(~ .page[data-in]) { display: none; }
   .page[data-in] > .place { position: relative; z-index: 3; }
-  .when { display: flex; align-items: center; height: 44px; margin: -2px 0 8px 2px; }
+  .when { display: flex; align-items: center; height: 44px; margin: 0 0 8px 2px; }
+  .when > button { padding: 0 10px; font-weight: 650; letter-spacing: -.014em; }
+  .when > button > svg:first-child { width: 18px; height: 18px; margin-right: 3px; }
   .page[data-in] > .when { display: none; }
   .co { padding: 12px 14px 13px; }
   .day, .goal { margin-top: 6px; }
@@ -344,6 +345,8 @@ button.tick::before { content: ''; position: absolute; inset: -14px -11px; }
   .rate { order: 1; margin: 0; }
   .part > b { order: 2; font-size: var(--mv-l); line-height: 24px; }
   .head { margin-left: 4px; }
+  .head .sort { position: relative; }
+  .head .sort::before { content: ''; position: absolute; inset: -7px 0; }
   .cards { grid-template-columns: 1fr 1fr; }
   .top { padding-bottom: 4px; }
   .sums { gap: 12px; font-size: 13px; }

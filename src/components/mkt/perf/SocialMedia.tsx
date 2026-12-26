@@ -274,6 +274,7 @@ function Kinds({ posts, nets, see, crowd }: { posts: readonly SocialPost[]; nets
     return l.length && v !== null ? [{ k, n: l.length, v: see === 'posts' ? v : v / l.length }] : []
   }).sort((a, b) => b.v - a.v)
   const most = Math.max(1, ...rows.map(r => r.v))
+  if (!rows.length) return null
   return (
     <Bars
       name={see === 'posts' ? 'By type' : `${NAMES[see]} a post, by type`}

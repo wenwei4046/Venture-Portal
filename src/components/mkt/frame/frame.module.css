@@ -29,6 +29,7 @@
 /* The menu's button that is not there takes nothing from the title. */
 .narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 12px; }
 .titleBeside { min-width: 148px; }
+.titleAway { min-width: 0; }
 .short { display: none; }
 .gap { flex: 1; }
 /* ── Controls ── */
