@@ -277,6 +277,33 @@ describe('whose it is', () => {
     expect([c.month(JAN).pay('hector'), c.month(JAN).pay('may')]).toEqual([82.5, 96.25])
   })
 
+  it('pays them the same whoever is closed first, and whatever the customer pays in between', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650, shares: [['may', 0.5]] }
+    // MAY, who only shares it, is closed first: nothing of HECTOR's is settled by that.
+    c.close(DEC, 'may')
+    expect([c.month(DEC).pay('hector'), c.month(DEC).pay('may')]).toEqual([82.5, 96.25])
+    c.book['SO-1'].paid = 11_000
+    // Closed, MAY's December stands and her rest is January's; HECTOR's December, still open, takes all of his.
+    expect([c.month(DEC).pay('hector'), c.month(DEC).pay('may')]).toEqual([165, 96.25])
+    c.close(DEC, 'hector')
+    expect([c.month(JAN).pay('hector'), c.month(JAN).pay('may')]).toEqual([0, 96.25])
+    c.close(JAN, 'may')
+    expect(c.month(FEB).board.toCome.filter(t => t.component === 'own')).toEqual([])
+  })
+
+  it('leaves whoever was paid whole before there were tranches as they were paid', () => {
+    const c = comm({ steps: null })
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650, shares: [['may', 0.5]] }
+    expect(c.close(DEC, 'hector')[0].total_commission).toBe(165)
+    c.settings.steps = HALVES
+    // HECTOR's December is closed on all of it: MAY's part of the same order is paid as his was, and January owes nobody.
+    expect([c.month(DEC).pay('hector'), c.month(DEC).pay('may')]).toEqual([165, 192.5])
+    c.close(DEC, 'may')
+    c.book['SO-1'].paid = 11_000
+    expect([c.month(JAN).pay('hector'), c.month(JAN).pay('may'), c.month(JAN).board.toCome.filter(t => t.component === 'own')]).toEqual([0, 0, []])
+  })
+
   it('keeps a half comm and a director’s ratio on the rest, and pays nobody on a no-commission order', () => {
     const c = comm()
     c.book.HALF = { month: DEC, total: 11_000, paid: 1_650, half: true }
