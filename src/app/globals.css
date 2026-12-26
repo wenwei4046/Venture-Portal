@@ -8035,6 +8035,12 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-h-perf: oklch(.55 .18 295); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
   --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
   --mv-h-billing: oklch(.56 .13 145); --mv-h-pool: oklch(.56 .13 240);
+  /* Claim (note 12): green comes back to me, blue goes to somebody else — each with the light end of its tile —; with Finance,
+     paid, for nothing in particular; the desk an invoice lies on. */
+  --mv-cl-in: oklch(.47 .105 158); --mv-cl-in-lit: oklch(.57 .125 156); --mv-cl-out: oklch(.47 .135 256); --mv-cl-out-lit: oklch(.58 .15 253);
+  --mv-cl-fin: oklch(.55 .15 300); --mv-cl-paid: 132 132 138; --mv-cl-none: 150 150 156;
+  --mv-desk: 228 220 209; --mv-desk-ink: 110 94 74; --mv-desk-line: 120 104 84; --mv-desk-grey: 92 82 70; --mv-desk-shade: 60 44 24;
+  --mv-label: 86 86 92; --mv-hint: 112 112 118; --mv-hint-big: 142 142 148;
   /* Figures drawn (note 13): the bar that counts, the ones that stand back. */
   --mv-fig: oklch(.54 .12 235); --mv-fig-soft: color-mix(in srgb, var(--mv-fig) 42%, rgb(var(--mv-sheet)));
   /* The Tracking Dashboard's three figures (note 16) — productivity, on time, first-time OK: the ring, its ground, what goes

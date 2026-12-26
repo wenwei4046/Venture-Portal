@@ -49,7 +49,11 @@ function ofKind(d: RequestDraft, kind: RequestKind): RequestDraft {
   return { ...d, kind, salary: kind === 'claim' ? d.salary ?? true : null }
 }
 
-/** A draft, or a request that was sent back, on the paper again. `src`: where a file of the bucket is opened. */
+/** The files a request has, each opened from the bucket (`src`) under the reader's own session. */
+export const filesOf = (r: PaymentRequest, src: (path: string) => string): PaperFile[] =>
+  r.files.map(f => ({ key: f.id, filed: f.id, name: f.name, type: f.contentType ?? '', size: f.size, src: f.path ? src(f.path) : '' }))
+
+/** A draft, or a request that was sent back, on the paper again. */
 export function paperOf(r: PaymentRequest, src: (path: string) => string): Paper {
   const d = draftOf(r)
   const a = r.attached
@@ -57,7 +61,7 @@ export function paperOf(r: PaymentRequest, src: (path: string) => string): Paper
     id: r.id, no: r.requestNo, seen: r.updatedAt, gone: [],
     draft: { ...d, bears: d.bears ?? 'own', accountNo: r.kind === 'direct_pay' ? spacedNo(d.accountNo) : d.accountNo },
     attach: a ? { kind: a.kind, id: a.id, name: a.name, co: a.co, sub: attachedWords(a) } : r.unattached ? { kind: 'none' } : null,
-    files: r.files.map(f => ({ key: f.id, filed: f.id, name: f.name, type: f.contentType ?? '', size: f.size, src: f.path ? src(f.path) : '' })),
+    files: filesOf(r, src),
     back: r.status === 'rejected' ? { by: backBy(r), why: r.rejectReason ?? '' } : null,
   }
 }

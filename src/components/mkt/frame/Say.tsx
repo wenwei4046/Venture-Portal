@@ -4,15 +4,16 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Layer } from './Layer'
 import s from './frame.module.css'
 
-// What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds.
+// What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds. `word`: what
+// that button is called where it does something else.
 
-export function useSay(): { say: (text: string, undo?: () => void) => void; said: ReactNode } {
-  const [line, setLine] = useState<{ id: number; text: string; undo?: () => void } | null>(null)
+export function useSay(): { say: (text: string, undo?: () => void, word?: string) => void; said: ReactNode } {
+  const [line, setLine] = useState<{ id: number; text: string; undo?: () => void; word?: string } | null>(null)
   const timer = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
-  const say = useCallback((text: string, undo?: () => void) => {
+  const say = useCallback((text: string, undo?: () => void, word?: string) => {
     window.clearTimeout(timer.current)
-    setLine(was => ({ id: (was?.id ?? 0) + 1, text, undo }))
+    setLine(was => ({ id: (was?.id ?? 0) + 1, text, undo, word }))
     timer.current = window.setTimeout(() => setLine(null), undo ? 6000 : 3200)
   }, [])
   const said = line ? (
@@ -21,7 +22,7 @@ export function useSay(): { say: (text: string, undo?: () => void) => void; said
         <div key={line.id} role="status">
           <span>{line.text}</span>
           {line.undo ? (
-            <button type="button" onClick={() => { setLine(null); line.undo?.() }}>Undo</button>
+            <button type="button" onClick={() => { setLine(null); line.undo?.() }}>{line.word ?? 'Undo'}</button>
           ) : null}
         </div>
       </div>

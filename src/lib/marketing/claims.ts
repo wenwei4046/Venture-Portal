@@ -151,13 +151,15 @@ export const last4 = (no: string | null | undefined) => (plainNo(no) ? `••�
 
 const samePayee = (a: string | null | undefined, b: string | null | undefined) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase()
 
-/** One of the same amount to the same payee, on its way or paid already: a claim of one's own, a payment to that name. */
-export function twinOf(rows: readonly PaymentRequest[], one: { id: string; kind: RequestKind; total: number; payee: string | null }): PaymentRequest | null {
+/** One of the same amount to the same payee, on its way or paid already: a payment to that name; a claim back to whoever sends it
+ * — oneself, or `by` — or to the one it names. */
+export function twinOf(rows: readonly PaymentRequest[], one: { id: string; kind: RequestKind; total: number; payee: string | null; by?: string | null }): PaymentRequest | null {
   if (!(one.total > 0)) return null
   return rows.filter(r => {
     const s = standOf(r)
     if (!s || s === 'back' || r.id === one.id || r.kind !== one.kind || cents(r.total) !== cents(one.total)) return false
-    return one.kind === 'direct_pay' ? samePayee(r.payeeName, one.payee) : r.mine && (one.payee ? samePayee(payeeOf(r), one.payee) : toSender(r))
+    if (one.kind === 'direct_pay') return samePayee(r.payeeName, one.payee)
+    return (one.by ? r.requesterStaffId === one.by : r.mine) && (one.payee ? samePayee(payeeOf(r), one.payee) : toSender(r))
   }).sort(latest)[0] ?? null
 }
 

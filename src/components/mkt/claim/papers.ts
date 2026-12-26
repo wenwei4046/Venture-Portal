@@ -75,18 +75,29 @@ function forget(id: string) {
   put({ papers, fresh: Object.fromEntries(Object.entries(desk.fresh).filter(([, x]) => x !== id)) })
 }
 
-/** The new claim or payment being written; a blank one when there is none. */
-export function freshPaper(kind: RequestKind): string {
-  const was = desk.fresh[kind]
-  if (was && desk.papers.has(was)) {
-    under.get(was)!.open = true
-    return was
-  }
-  const p = blankPaper(kind, crypto.randomUUID())
-  lay(p)
-  put({ fresh: { ...desk.fresh, [kind]: p.id } })
-  return p.id
+/** What lies on it now, asked from a handler. */
+export const onDesk = (id: string): Paper | undefined => desk.papers.get(id)
+/** Taken up again as it lies there; false when it does not. */
+export function reopen(id: string): boolean {
+  const u = under.get(id)
+  if (u) u.open = true
+  return !!u
 }
+/** The new claim or payment being written; a blank one when there is none — or when `another` is wanted. */
+export function freshPaper(kind: RequestKind, another = false): string {
+  const was = desk.fresh[kind]
+  const p = was ? desk.papers.get(was) : undefined
+  if (p && !(another && isUsed(p))) {
+    reopen(p.id)
+    return p.id
+  }
+  const blank = blankPaper(kind, crypto.randomUUID())
+  lay(blank)
+  put({ fresh: { ...desk.fresh, [kind]: blank.id } })
+  return blank.id
+}
+/** Where a file of a request is opened from. */
+export const inBucket = (path: string) => fileRoute(PR_BUCKET, path)
 /** A draft, or a request that was sent back, taken up again — as it was left here, where the database has not got that yet. */
 export function openPaper(r: PaymentRequest) {
   const p = desk.papers.get(r.id)
@@ -94,7 +105,7 @@ export function openPaper(r: PaymentRequest) {
   if (p && u && (paperWords(p) !== u.kept || p.seen === r.updatedAt)) u.open = true
   else {
     if (p) forget(r.id)
-    lay(paperOf(r, path => fileRoute(PR_BUCKET, path)))
+    lay(paperOf(r, inBucket))
   }
 }
 /** Claim is Payment, or the other way round: what is typed goes along. A new one of that kind takes this one's place. */
