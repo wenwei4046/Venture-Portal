@@ -5,7 +5,8 @@ import {
   agenda, campsOf, coRows, dayGroups, daysIn, daySpan, homePlace, lateWords, linesThatFit, namedOn, offToday, onDay, seen, showing, spanWords, turned, wallOf, type CalRow,
 } from './cal-views'
 import { campaignsFromRow } from './campaigns'
-import { sampleStaff, SAMPLE_NOW } from '@/test/mkt-sample'
+import { minutesListFromRow } from './minutes-list'
+import { sampleMinutes, sampleStaff, SAMPLE_NOW } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 
@@ -15,7 +16,7 @@ import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 const TODAY = '2026-12-24'
 const board = boardFromRow(sampleCalBoard())
 const { rows, work } = calendarWork({
-  board, read: calendarFromRow(sampleCalendar()), camps: campaignsFromRow(sampleCampaigns()).rows, viewer: { me: board.me, manage: true, own: true }, may: { manage: true, edit: true }, now: SAMPLE_NOW, from: '2026-08-01', to: '2027-08-31',
+  board, read: calendarFromRow(sampleCalendar()), minutes: minutesListFromRow(sampleMinutes()).rows, camps: campaignsFromRow(sampleCampaigns()).rows, viewer: { me: board.me, manage: true, own: true }, may: { manage: true, edit: true }, now: SAMPLE_NOW, from: '2026-08-01', to: '2027-08-31',
 })
 const at = new Map(rows.map(r => [r.key, r]))
 const order = board.subs.map(s => s.code)

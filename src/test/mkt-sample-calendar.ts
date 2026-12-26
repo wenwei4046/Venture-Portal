@@ -8,7 +8,7 @@ import { SAMPLE_TODAY, sampleBoard, sampleStaff } from './mkt-sample'
 // colour the pictures give it.
 
 type Row = Record<string, unknown>
-interface Minutes { id: string; name: string; who: string; on: string; done: boolean; people: string[]; tasks: string[]; parts: { t: string; name: string; v: unknown }[] }
+interface Minutes { id: string; people: string[]; parts: { t: string; name: string; v: unknown }[] }
 const root = join(process.cwd(), 'docs/design_handoff_marketing_view_v2')
 const MINUTES = (JSON.parse(readFileSync(join(root, 'sample-data/minutes.json'), 'utf8')) as { rows: Minutes[] }).rows
 /** The design's own holidays, out of its list of everything. */
@@ -28,10 +28,7 @@ export const sampleCalBoard = (me = 'Rachel'): Row => {
 export const sampleCalendar = (): Row => ({
   minutes: MINUTES.flatMap(m => {
     const dates = m.parts.filter(p => p.t === 'date' && /^\d{4}-\d\d-\d\d$/.test(String(p.v ?? ''))).map(p => ({ name: p.name, day: p.v }))
-    return dates.length ? [{
-      id: m.id, code: m.id, title: m.name, status: m.done ? 'completed' : 'draft', made: m.on, project: m.tasks[0] ?? null, trackId: m.tasks[0] ?? null,
-      projectTitle: '', projectStatus: 'active', sub: null, dates, people: m.people.map(sampleStaff),
-    }] : []
+    return dates.length ? [{ id: m.id, dates, people: m.people.map(sampleStaff) }] : []
   }),
   keyDates: [],
   holidays: Object.entries(FEASTS).map(([day, name]) => ({ day, name })),

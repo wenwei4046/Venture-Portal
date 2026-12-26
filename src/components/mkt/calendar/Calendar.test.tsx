@@ -4,8 +4,9 @@ import { boardFromRow } from '@/lib/marketing/board'
 import { calendarFromRow, calendarWork } from '@/lib/marketing/cal-days'
 import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
+import { minutesListFromRow } from '@/lib/marketing/minutes-list'
 import { mktMates } from '@/lib/marketing/work-list'
-import { SAMPLE_NOW, sampleStaff } from '@/test/mkt-sample'
+import { SAMPLE_NOW, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 
@@ -40,7 +41,7 @@ function props({ who = 'Rachel', manage = who === 'Rachel', own = true, view = '
   const me = sampleStaff(who)
   const board = { ...boardFromRow(sampleCalBoard()), me }
   const extra = calendarFromRow({ ...sampleCalendar(), keyDates: KEY_DATES })
-  const { rows, work } = calendarWork({ board, read: extra, camps: CAMPS, viewer: { me, own, manage }, may: { manage, edit: own }, now: SAMPLE_NOW, ...READ })
+  const { rows, work } = calendarWork({ board, read: extra, minutes: minutesListFromRow(sampleMinutes()).rows, camps: CAMPS, viewer: { me, own, manage }, may: { manage, edit: own }, now: SAMPLE_NOW, ...READ })
   const home = homePlace('days', TODAY)
   return {
     rows, work, camps: CAMPS, mates: mktMates(board), companies: board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot })), holidays: [], today: TODAY, me, read: READ,
@@ -173,8 +174,12 @@ describe('the same days, three ways', () => {
 
   it('back and forth, and home again; days that were not read are read', async () => {
     draw()
+    const page = document.querySelector('[data-mv-scroll]') as HTMLElement
+    page.scrollTop = 700
     await press(tool('Later'))
     expect(screen.getAllByText('18 Jan – 28 Feb').length).toBeGreaterThan(0)
+    // Other days are seen from their beginning.
+    expect(page.scrollTop).toBe(0)
     expect(nav.router.replace).not.toHaveBeenCalled()
     await press(tool('Today'))
     expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
@@ -182,6 +187,21 @@ describe('the same days, three ways', () => {
     for (let i = 0; i < 9; i++) await press(tool('Later'))
     expect(screen.getAllByText('September 2027').length).toBeGreaterThan(0)
     expect(nav.router.replace).toHaveBeenLastCalledWith('/marketing/calendar?d=2027-09-01', { scroll: false })
+  })
+
+  // 2026-12-27, found reading it over: the days read were today's again, the page stood on a month nobody had read.
+  it('the menu’s Calendar, pressed far from today, leads home; its own asking for other days changes nothing it shows', async () => {
+    const { rerender } = draw({ view: 'full' })
+    await pick(/^Company/, 'Carres')
+    for (let i = 0; i < 9; i++) await press(tool('Later'))
+    nav.query = 'd=2027-09-01'
+    rerender(show(props({ view: 'full' })))
+    expect(screen.getAllByText('September 2027').length).toBeGreaterThan(0)
+    nav.query = ''
+    rerender(show(props({ view: 'full' })))
+    expect(screen.queryByText('September 2027')).toBeNull()
+    expect(screen.getAllByText('December 2026').length).toBeGreaterThan(0)
+    expect(tool(/^Company/)).toHaveAccessibleName('Company: All companies')
   })
 
   it('a day chosen comes to the top, one with nothing on it too', async () => {
@@ -208,6 +228,12 @@ describe('the same days, three ways', () => {
     expect(screen.getAllByText('18 Jan – 28 Feb').length).toBeGreaterThan(0)
     await press(row('Raya campaign visuals'))
     again.unmount()
+    // Somebody else, signed in in the same tab: their own.
+    const other = draw({ who: 'Mei' })
+    expect(tool(/^Whose days/)).toHaveAccessibleName('Whose days: Mei')
+    expect(screen.queryByText('18 Jan – 28 Feb')).toBeNull()
+    await press(document.querySelector('[data-row]') as HTMLElement)
+    other.unmount()
     // The search's own link to somebody's days.
     nav.query = 'who=mei'
     draw({ whose: sampleStaff('Mei') })
@@ -241,6 +267,10 @@ describe('something new', () => {
     const { onMade } = made.openNewCampaign.mock.calls[0][0]
     await act(async () => onMade({ id: 'c9', from: '2027-03-01', co: { code: 'CAR' } }))
     expect(screen.getAllByText('1 Mar – 11 Apr').length).toBeGreaterThan(0)
+    // Beyond the days that were read, those are read.
+    expect(nav.router.replace).not.toHaveBeenCalled()
+    await act(async () => onMade({ id: 'c10', from: '2027-12-01', co: { code: 'CAR' } }))
+    expect(nav.router.replace).toHaveBeenCalledExactlyOnceWith('/marketing/calendar?d=2027-11-29', { scroll: false })
   })
 
   it('days pulled over are a campaign for exactly those, the other way round too', async () => {
@@ -324,13 +354,17 @@ describe('a piece of work', () => {
     expect(screen.getByRole('status')).toHaveTextContent(`${BACKDROP} is back on its day`)
   })
 
-  it('Ctrl Z takes the last one back, never while somebody types', async () => {
+  it('Ctrl Z takes the last one back, never while somebody types or a window stands over it', async () => {
     draw()
     await drag(row(BACKDROP), small('2026-12-29'))
     const field = document.body.appendChild(document.createElement('input'))
     fireEvent.keyDown(field, { key: 'z', ctrlKey: true })
-    expect(moves.undoMktMove).not.toHaveBeenCalled()
     field.remove()
+    const window_ = document.body.appendChild(document.createElement('div'))
+    window_.setAttribute('aria-modal', 'true')
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    window_.remove()
+    expect(moves.undoMktMove).not.toHaveBeenCalled()
     await act(async () => { fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true }) })
     expect(moves.undoMktMove).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 7)
     // Once: there is nothing left to take back.

@@ -369,14 +369,14 @@ const WORK: readonly PortalTool[] = [
       search: text('Words in the task, its stage or its Track ID.'),
     },
     async run(a, ctx) {
-      const [{ readBoard, readCalendar, readCampaigns }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween }, { namedDays }, { subtaskStand }] = await Promise.all([
+      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween }, { namedDays }, { subtaskStand }] = await Promise.all([
         server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board'), import('@/lib/marketing/cal-days'), import('@/lib/marketing/stand'),
       ])
       const from = a.from ?? `${(a.to ?? ctx.today).slice(0, 7)}-01`
       const to = a.to ?? addDays(addMonths(from, 1), -1)
       if (from > to) throw new ToolProblem('from is after to.')
       if (daysBetween(from, to) > 400) throw new ToolProblem('The calendar answers 400 days at a time. Ask for a shorter period.')
-      const [board, beside, camps] = await Promise.all([readBoard({ from, to }), readCalendar({ from, to }), readCampaigns({ from, until: to })])
+      const [board, beside, minutes, camps] = await Promise.all([readBoard({ from, to }), readCalendar({ from, to }), readMinutesList(), readCampaigns({ from, until: to })])
       const person = a.person ? personOf(board, a.person) : null
       const sub = a.subsidiary ? subOf(board, a.subsidiary) : null
       const now = new Date()
@@ -393,7 +393,7 @@ const WORK: readonly PortalTool[] = [
             label: standWords(stand), tone: t.status === 'approved' ? 'done' : stand.late ? 'red' : 'waiting', kindLabel: 'Sub-task',
           }]
         }),
-        ...beside.dates.flatMap((d): OnDay[] => beside.rows.filter(m => m.id === d.id).map(m => (
+        ...beside.dates.flatMap((d): OnDay[] => minutes.rows.filter(m => m.id === d.id).map(m => (
           { kind: 'meet', day: d.day, title: m.title, line2: d.name, trackId: m.code, sub: whose(m.sub), people: d.people, who: '', label: '', tone: 'meet', kindLabel: 'Meeting minutes' }))),
       ]
       const layers = a.kind === 'all' ? ALL_LAYERS : { post: false, due: false, meet: false, ads: false, [CALENDAR_KINDS[a.kind]]: true }

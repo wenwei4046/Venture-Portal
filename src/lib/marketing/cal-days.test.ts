@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
 import { calendarFromRow, calendarWork, NO_CALENDAR, withMoved, type CalendarRead } from './cal-days'
 import { campaignsFromRow } from './campaigns'
-import { sampleBoard, sampleStaff, SAMPLE_NOW } from '@/test/mkt-sample'
+import { minutesListFromRow } from './minutes-list'
+import { sampleBoard, sampleMinutes, sampleStaff, SAMPLE_NOW } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 
@@ -18,8 +19,10 @@ const boardOf = (more: Row) => boardFromRow({
 })
 const task = (id: string, more: Row = {}): Row => ({ id, trackId: id.toUpperCase(), kind: 'quick', sub: 's1', title: `Task ${id}`, status: 'active', owner: 'ann', cur: 0, createdAt: '2026-12-01T01:00:00Z', updatedAt: '2026-12-01T01:00:00Z', ...more })
 const stage = (project: string, idx: number, more: Row = {}): Row => ({ project, idx, name: `Stage ${idx + 1}`, owner: 'ann', levels: [], sla: 1, status: idx ? 'planned' : 'accepted', startedAt: idx ? null : '2026-12-02T01:00:00Z', dueOn: `2026-12-${28 + idx}`, ...more })
+/** Two minutes on the Work List. */
+const MINUTES = minutesListFromRow({ rows: [{ id: 'm1', code: 'MIN-2612-001', title: 'Weekly', status: 'completed', made: '2026-12-01', project: null }, { id: 'm2', code: 'MIN-2612-002', title: 'No date in it', status: 'draft', made: '2026-12-02', project: null }] }).rows
 const work = (more: Row, read: CalendarRead = NO_CALENDAR, may = { manage: true, edit: true }) =>
-  calendarWork({ board: boardOf(more), read, camps: [], viewer: { me: 'ann', manage: may.manage, own: may.edit }, may, now: NOW, from: '2026-08-01', to: '2027-08-31' })
+  calendarWork({ board: boardOf(more), read, minutes: MINUTES, camps: [], viewer: { me: 'ann', manage: may.manage, own: may.edit }, may, now: NOW, from: '2026-08-01', to: '2027-08-31' })
 
 describe('a task’s stages', () => {
   it('says whose each is, what stands now and who says yes to it — now, and later', () => {
@@ -90,7 +93,8 @@ describe('the dates that are no stage', () => {
   })
   it('reads what the minutes set, the holidays and the companies’ key dates', () => {
     const read = calendarFromRow({
-      minutes: [{ id: 'm1', code: 'MIN-2612-001', title: 'Weekly', status: 'completed', made: '2026-12-01', project: null, dates: [{ name: 'Next meeting', day: '2026-12-31' }, { name: 'Broken', day: 'soon' }], people: ['ann', 7] }],
+      // One of them deleted since: it is on no list, and sets no date.
+      minutes: [{ id: 'm1', dates: [{ name: 'Next meeting', day: '2026-12-31' }, { name: 'Broken', day: 'soon' }], people: ['ann', 7] }, { id: 'gone', dates: [{ name: 'Next meeting', day: '2026-12-30' }], people: ['ann'] }],
       keyDates: [{ id: 'k', sub: 's1', day: '2020-01-05', name: 'Birthday', short: 'Bday', yearly: true }, { id: 'k2', sub: 'gone', day: '2026-12-30', name: 'Nobody’s' }],
       holidays: [{ day: '2027-02-06', name: 'Chinese New Year' }, { day: '2026-12-25', name: 'Christmas' }],
     })
@@ -116,7 +120,7 @@ it('a card just taken to another day stands there, no longer late, until the pag
 it('the handoff’s own month: every task, minutes and campaign of it, nothing twice', () => {
   const board = boardFromRow(sampleCalBoard())
   const { rows, work: w } = calendarWork({
-    board, read: calendarFromRow(sampleCalendar()), camps: campaignsFromRow(sampleCampaigns()).rows, viewer: { me: board.me, manage: true, own: true }, may: { manage: true, edit: true }, now: SAMPLE_NOW, from: '2026-08-01', to: '2027-08-31',
+    board, read: calendarFromRow(sampleCalendar()), minutes: minutesListFromRow(sampleMinutes()).rows, camps: campaignsFromRow(sampleCampaigns()).rows, viewer: { me: board.me, manage: true, own: true }, may: { manage: true, edit: true }, now: SAMPLE_NOW, from: '2026-08-01', to: '2027-08-31',
   })
   expect(new Set(rows.map(r => r.key)).size).toBe(rows.length)
   expect(w.jobs).toHaveLength((sampleBoard().projects as unknown[]).length + (sampleBoard().subtasks as unknown[]).length)

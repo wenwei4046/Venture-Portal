@@ -97,10 +97,10 @@ const ANSWERS: Record<string, unknown> = {
     { id: 'x2', trackId: 'TSK-CAR-2611-002', title: 'Standee', sub: 'Carres', closed: true, day: '2026-11-21', who: 'ALI BIN ABU', mine: false },
   ],
   mkt_calendar: {
-    minutes: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', made: '2026-12-02', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', dates: [{ name: 'Next meeting', day: '2026-12-29' }], people: ['mei'] }],
+    minutes: [{ id: 'min-1', dates: [{ name: 'Next meeting', day: '2026-12-29' }], people: ['mei'] }],
     holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], keyDates: [{ id: 'k1', sub: 'acm', day: '2025-12-30', name: 'Acme’s birthday', yearly: true }],
   },
-  mkt_minutes_list: { rows: [{ id: 'min-1', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
+  mkt_minutes_list: { rows: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_library: {

@@ -4,8 +4,8 @@
 --
 --   mkt_calendar(from, to)   Marketing · View, at most 400 days
 --     minutes    every minutes with a Date field filled in on one of these days (a shoot, the next meeting): which fields,
---                and whose days they are — everybody its People fields name, and whoever wrote it. Said as mkt_minutes_list()
---                says a minutes, but without its words.
+--                and whose days they are — everybody its People fields name, and whoever wrote it. What the minutes are
+--                called and where they open mkt_minutes_list() says; one it does not list sets no date.
 --     keyDates   the companies' key dates that may fall in it; one that comes back every year, from its own day on
 --     holidays   HR's public holidays for Selangor in these days (the board's own go back one month only)
 --
@@ -33,9 +33,7 @@ BEGIN
   RETURN jsonb_build_object(
     'minutes', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
-               'id', m.id, 'code', m.code, 'title', m.title, 'status', m.status, 'made', (m.created_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date,
-               'project', p.id, 'trackId', p.track_id, 'projectTitle', p.title, 'projectStatus', p.status, 'sub', p.subsidiary_id,
-               'dates', d.dates,
+               'id', m.id, 'dates', d.dates,
                'people', coalesce((
                  SELECT jsonb_agg(DISTINCT w.who) FROM (
                    SELECT x.who FROM jsonb_array_elements(v.fields) f(v)

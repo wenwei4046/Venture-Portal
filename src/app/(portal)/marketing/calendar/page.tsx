@@ -4,7 +4,7 @@ import Calendar from '@/components/mkt/calendar/Calendar'
 import { calendarWork } from '@/lib/marketing/cal-days'
 import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { readWindow } from '@/lib/marketing/calendar'
-import { readBoard, readCalendar, readCampaigns } from '@/lib/marketing/server'
+import { readBoard, readCalendar, readCampaigns, readMinutesList } from '@/lib/marketing/server'
 import { mktMates } from '@/lib/marketing/work-list'
 import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
 import { officeToday } from '@/lib/office-time'
@@ -29,8 +29,8 @@ export default async function MarketingCalendarPage({ searchParams }: {
   // Four months back and eight ahead of the day it opens on; further on it is read again (`?d=`).
   const read = readWindow(day || today)
   const may = (action: 'create' | 'edit' | 'manage') => mayActOn('/marketing/calendar', 'marketing', action)
-  const [board, extra, camps, create, edit, manages, makes] = await Promise.all([
-    readBoard(read), readCalendar(read), readCampaigns({ from: read.from, until: read.to }), may('create'), may('edit'), may('manage'), mayActOn('/marketing/new', 'marketing', 'create'),
+  const [board, extra, minutes, camps, create, edit, manages, makes] = await Promise.all([
+    readBoard(read), readCalendar(read), readMinutesList(), readCampaigns(), may('create'), may('edit'), may('manage'), mayActOn('/marketing/new', 'marketing', 'create'),
   ])
   // Looked at as somebody: read, nothing else.
   const writes = !user.viewingAs
@@ -39,7 +39,7 @@ export default async function MarketingCalendarPage({ searchParams }: {
   // Whoever is looked at while viewing as somebody; a login that is nobody on Marketing's team has no days of its own.
   const me = board.team.find(p => (user.viewingAs ? p.user === user.id : p.id === board.me))?.id ?? null
   const { rows, work } = calendarWork({
-    board: { ...board, me }, read: extra, camps: camps.rows, viewer: { me, own, manage }, may: { manage, edit: own }, now: new Date(), from: read.from, to: read.to,
+    board: { ...board, me }, read: extra, minutes: minutes.rows, camps: camps.rows, viewer: { me, own, manage }, may: { manage, edit: own }, now: new Date(), from: read.from, to: read.to,
   })
   const view = VIEW[one(query.view)] ?? VIEW[jar.get(MKT_CAL_COOKIE)?.value ?? ''] ?? 'days'
   const home = homePlace('days', today)

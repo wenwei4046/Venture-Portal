@@ -42,11 +42,11 @@ await made(2, { Attendees: [S.mei], 'Shoot date': '2026-11-30' })
 await made(3, { Attendees: [S.josiah], 'Next meeting': '2027-01-06', 'Shoot date': 'next week' })
 await made(4, {})
 const got = (await read()).minutes
-check(got.map(x => [x.id, x.title, x.dates, x.made]), [[id(701), 'Shoot 1', [{ name: 'Shoot date', day: '2026-12-29' }], '2026-12-02'], [id(703), 'Shoot 3', [{ name: 'Next meeting', day: '2027-01-06' }], '2026-12-04']],
+check(got.map(x => [x.id, x.dates]), [[id(701), [{ name: 'Shoot date', day: '2026-12-29' }]], [id(703), [{ name: 'Next meeting', day: '2027-01-06' }]]],
   'only the dates that fall in it, each by its field; none in it, and the minutes are not there; a day typed as words is no day')
 check([got[0].people, got[1].people], [[S.mei, S.ali, S.kai, S.siti].sort(), [S.josiah]], 'whose they are: everybody named on them, once, and whoever wrote them')
-check([got[0].project, got[0].trackId, got[0].sub, /^MIN-\d{4}-\d{3}$/.test(got[0].code)], [id(601), 'TSK-CAR-2612-001', CAR, true], 'the task they belong to, and their own ID')
-check(JSON.stringify(got).includes('Studio 2'), false, 'none of their words')
+check([Object.keys(got[0]).sort(), JSON.stringify(got).includes('Studio 2')], [['dates', 'id', 'people'], false], 'nothing else of them: their name, their page and their words are the list’s')
+check((await as(U.siti, VIEW).then(() => one(`SELECT public.mkt_minutes_list()`))).rows.map(r => r.id).filter(x => got.some(g => g.id === x)).sort(), [id(701), id(703)], 'and the list has each of them')
 await asSystem()
 await q(`UPDATE public.mkt_projects SET deleted_at = now() WHERE id = $1`, [id(601)])
 check((await read()).minutes.map(x => x.id), [id(703)], 'a deleted task’s minutes set no date')

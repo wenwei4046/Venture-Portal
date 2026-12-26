@@ -58,6 +58,8 @@ export function useMoves(work: CalWork, say: (words: string, undo?: () => void) 
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return
       if (e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return
+      // A window stands over the days: the key is its own.
+      if (document.querySelector('[aria-modal="true"]')) return
       e.preventDefault()
       void back(last)
     }

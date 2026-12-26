@@ -2,7 +2,8 @@
 // a sub-task's two, each with whose it is, its day and who says yes to it; the other dates — what minutes set, what a task's
 // field puts on the calendar, an Ads report's days, a recurring task's next runs —; the campaigns; the holidays and the
 // companies' key dates. The same tasks, minutes and campaigns as everywhere: nothing is entered here twice. Made on the server
-// from mkt_board(), mkt_calendar(), mkt_campaign_list() and the Work List's rows; cal-views.ts lays it out. Pure.
+// from the Work List's rows — mkt_board(), mkt_minutes_list(), mkt_campaign_list() — and mkt_calendar(); cal-views.ts lays it
+// out. Pure.
 
 import { officeTime } from '../office-time'
 import { reportDays } from './ads'
@@ -11,7 +12,7 @@ import { postState } from './calendar'
 import type { CampRow } from './campaigns'
 import { levelIds, type ApprLevel } from './flow'
 import { keyDateDays, keyDatesFromRow, type MktKeyDate } from './key-dates'
-import { minutesListFromRow, type MinutesRow } from './minutes-list'
+import type { MinutesRow } from './minutes-list'
 import { movableOf, type Movable } from './move'
 import type { StandSign } from './stand'
 import { workRows, type WorkRow, type WorkViewer } from './work-list'
@@ -79,15 +80,14 @@ export interface CalWork {
   named: CalNamed[]
 }
 
-/** `mkt_calendar(from, to)`: what the board does not say. */
+/** `mkt_calendar(from, to)`: what the board and the lists do not say. */
 export interface CalendarRead {
-  /** The minutes with a date in these days, as the Work List's rows are made of them. */
-  rows: MinutesRow[]
+  /** The dates the minutes set in these days, each by its field, and whose they are. */
   dates: { id: string; name: string; day: string; people: string[] }[]
   keyDates: (MktKeyDate & { sub: string })[]
   holidays: MktHoliday[]
 }
-export const NO_CALENDAR: CalendarRead = { rows: [], dates: [], keyDates: [], holidays: [] }
+export const NO_CALENDAR: CalendarRead = { dates: [], keyDates: [], holidays: [] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const objs = (v: unknown) => (Array.isArray(v) ? v.filter(isObj) : [])
@@ -96,10 +96,8 @@ const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2
 
 export function calendarFromRow(v: unknown): CalendarRead {
   if (!isObj(v)) return NO_CALENDAR
-  const minutes = objs(v.minutes).filter(m => str(m.id))
   return {
-    rows: minutesListFromRow({ rows: minutes }).rows,
-    dates: minutes.flatMap(m => objs(m.dates).filter(d => isDay(d.day)).map(d => ({
+    dates: objs(v.minutes).filter(m => str(m.id)).flatMap(m => objs(m.dates).filter(d => isDay(d.day)).map(d => ({
       id: str(m.id), name: str(d.name), day: str(d.day), people: (Array.isArray(m.people) ? m.people : []).filter((x): x is string => typeof x === 'string'),
     }))),
     keyDates: objs(v.keyDates).flatMap(k => keyDatesFromRow([k]).map(d => ({ ...d, sub: str(k.sub) }))),
@@ -125,6 +123,8 @@ export const namedDays = (read: Pick<CalendarRead, 'holidays' | 'keyDates'>, sub
 export interface CalInput {
   board: MktBoard
   read: CalendarRead
+  /** Every minutes, as the Work List has them: those that set a date in these days stand here. */
+  minutes: readonly MinutesRow[]
   camps: readonly CampRow[]
   viewer: WorkViewer
   /** Marketing · Manage and Edit: whose card may be taken to another day. */
@@ -136,9 +136,10 @@ export interface CalInput {
 }
 
 /** Everything there is to put on a day between two of them, and the row each opens, is pointed at and right clicked by. */
-export function calendarWork({ board, read, camps, viewer, may, now, from, to }: CalInput): { rows: WorkRow[]; work: CalWork } {
+export function calendarWork({ board, read, minutes, camps, viewer, may, now, from, to }: CalInput): { rows: WorkRow[]; work: CalWork } {
   const ix = indexBoard(board)
-  const listed = workRows(board, read.rows, viewer, now, camps)
+  const dated = new Set(read.dates.map(d => d.id))
+  const listed = workRows(board, [...minutes], viewer, now, camps).filter(r => r.kind !== 'min' || dated.has(r.key))
   const has = new Set(listed.map(r => r.key))
   // A recurring task is its runs in every list; here the ones to come stand on their days, and lead to it.
   const series = board.projects.filter(p => isSeries(p) && !has.has(p.id) && p.status !== 'cancelled' && p.status !== 'done')

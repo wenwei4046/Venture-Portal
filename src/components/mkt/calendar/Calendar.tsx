@@ -72,9 +72,9 @@ const LOW = 820
 const UNDER_BAR = 76
 const LANDED = 1600
 
-/** How it was left, kept while something opened from it is on screen. */
+/** How it was left, kept while something opened from it is on screen: whoever is signed in in this tab, theirs alone. */
 const LEFT = 'mkt-calendar'
-interface Left { query: string; place: CalPlace; who: string | null; co: string; top: number }
+interface Left { me: string | null; query: string; place: CalPlace; who: string | null; co: string; top: number }
 const leftAt = (): Left | null => {
   try {
     const kept = sessionStorage.getItem(LEFT)
@@ -101,6 +101,20 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   /** Whose, once picked: somebody's id, or everyone's. */
   const [chosen, setChosen] = useState<string | null>(opens.who)
   const [co, setCo] = useState('')
+  /** The addresses this page asked for itself, other days to read, until they are here. */
+  const [asked, setAsked] = useState<readonly string[]>([])
+  const [came, setCame] = useState(query)
+  if (came !== query) {
+    const own = asked.indexOf(query)
+    setCame(query)
+    setAsked(own < 0 ? [] : asked.slice(own + 1))
+    // Any other — the menu's Calendar pressed far from today — shows what it asks for: the days it had are not read any more.
+    if (own < 0) {
+      setPlace(opens.place)
+      setChosen(opens.who)
+      setCo('')
+    }
+  }
   const who = chosen !== null ? chosen || null : place.view === 'co' && can.all ? null : me
 
   const { rows, camps: linked, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say })
@@ -127,7 +141,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   useLayoutEffect(() => {
     const left = leftAt()
     // Asked for something else since: that is what it opens on.
-    if (!left || left.query !== query) return
+    if (!left || left.query !== query || left.me !== me) return
     setPlace(left.place)
     setChosen(left.who)
     setCo(left.co)
@@ -149,9 +163,9 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     el.scrollTo?.({ top: Math.max(0, el.scrollTop + (group.getBoundingClientRect().top - box.top) / k - UNDER_BAR), behavior: reduced() ? 'auto' : 'smooth' })
   })
   const keep = useCallback(() => {
-    const left: Left = { query, place, who: chosen, co, top: scroller.current?.scrollTop ?? 0 }
+    const left: Left = { me, query, place, who: chosen, co, top: scroller.current?.scrollTop ?? 0 }
     try { sessionStorage.setItem(LEFT, JSON.stringify(left)) } catch { /* a private window: it opens afresh */ }
-  }, [query, place, chosen, co])
+  }, [me, query, place, chosen, co])
   const fresh = useFresh()
   const made = fresh && at.has(fresh) ? fresh : null
   useEffect(() => {
@@ -181,11 +195,14 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   const go = (next: CalPlace) => {
     hide()
     setPlace(next)
+    // Other days, or seen another way: from the top, but for a day chosen, which comes there itself.
+    if (!toDay.current && scroller.current) scroller.current.scrollTop = 0
     const d = daysIn(next, weeks)
     if (d.from >= read.from && d.to <= read.to) return
     // Days that were not read: read around them.
-    const about = offToday(next, today, weeks) ? `?d=${next.view === 'full' ? next.month : next.from}` : ''
-    start(() => router.replace(`/marketing/calendar${about}`, { scroll: false }))
+    const about = offToday(next, today, weeks) ? `d=${next.view === 'full' ? next.month : next.from}` : ''
+    setAsked(l => [...l, about])
+    start(() => router.replace(`/marketing/calendar${about && `?${about}`}`, { scroll: false }))
   }
   const see = (view: CalView) => {
     writeCookie(MKT_CAL_COOKIE, view === 'days' ? null : view)
@@ -204,8 +221,8 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   // ── Something new on a day ──
   const onMade = (c: { id: string; from: string; co: { code: string } }) => {
     markFresh(c.id)
-    setPlace(p => showing(p, c.from, weeks))
     setCo(was => (was && was !== c.co.code ? '' : was))
+    go(showing(place, c.from, weeks))
   }
   const newCampaign = (preset: NewCampPreset) => openNewCampaign({ ...preset, onMade })
   /** What + makes, for the company in view and on a day of it: a task has it ready by then, a campaign begins then. */
