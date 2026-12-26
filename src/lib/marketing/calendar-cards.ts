@@ -7,8 +7,8 @@ import { PIC_ID } from './flow'
 import type { CalEvent } from './calendar'
 import { stageLane, type Lane } from './stand'
 
-export type CardHue = 'stage' | 'post' | 'shoot' | 'meet' | 'ads'
-export type CardSign = 'list' | 'note' | 'camera' | 'scissors' | 'video' | 'picture' | 'upload' | 'flag' | 'calendar' | 'horn' | 'report' | 'repeat'
+type CardHue = 'stage' | 'post' | 'shoot' | 'meet' | 'ads'
+export type CardSign = 'list' | 'note' | 'camera' | 'scissors' | 'video' | 'picture' | 'upload' | 'flag' | 'calendar'
 
 /** An event's id is `<s|r|d|a>:<project>:<stage or number>[:<field>]` (calendarEvents). */
 export const projectOf = (e: Pick<CalEvent, 'id'>) => e.id.split(':')[1] ?? ''

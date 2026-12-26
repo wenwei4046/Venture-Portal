@@ -10,11 +10,11 @@ import type { IconName } from '@/components/mkt/frame/icons'
 import { opensPath } from '@/lib/page-tabs'
 
 export type MktNavKey =
-  | 'myspace' | 'work' | 'calendar' | 'claims' | 'performance' | 'ads' | 'goods' | 'social' | 'library'
+  | 'myspace' | 'work' | 'calendar' | 'claims' | 'performance' | 'over' | 'ads' | 'goods' | 'social' | 'library'
   | 'tracking' | 'builder' | 'billing' | 'pool'
 
 /** A row's own colour (`--mv-h-*`, globals.css). */
-export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'ads' | 'goods' | 'social' | 'library' | 'tracking' | 'builder' | 'billing' | 'pool'
+export type MktHue = 'space' | 'work' | 'cal' | 'claim' | 'perf' | 'over' | 'ads' | 'goods' | 'social' | 'library' | 'tracking' | 'builder' | 'billing' | 'pool'
 
 /** Which of `mkt_shell`'s counts a row carries. */
 export type MktCountKey = 'myspace' | 'calendar' | 'projects' | 'tracking' | 'claims'
@@ -44,10 +44,12 @@ export const MKT_NAV: readonly MktNavRow[] = [
   {
     key: 'performance', icon: 'perf', label: 'Performance', hue: 'perf',
     subs: [
-      // The ads' money and the products' are the managers' (their pages ask Marketing · Manage); the posts everybody's.
-      { key: 'ads', icon: 'ads', label: 'Ads', hue: 'ads', href: '/marketing/performance?show=ads', opens: '/marketing/tracking' },
-      { key: 'goods', icon: 'pie', label: 'Products', hue: 'goods', href: '/marketing/analysis' },
-      { key: 'social', icon: 'share', label: 'Social Media', hue: 'social', href: '/marketing/performance' },
+      // The money is the managers' (their three pages ask Marketing · Manage; the Overview leads anybody else to the posts);
+      // the posts are everybody's.
+      { key: 'over', icon: 'over', label: 'Overview', hue: 'over', href: '/marketing/performance', opens: '/marketing/performance/ads' },
+      { key: 'ads', icon: 'ads', label: 'Ads', hue: 'ads', href: '/marketing/performance/ads' },
+      { key: 'goods', icon: 'pie', label: 'Products', hue: 'goods', href: '/marketing/performance/products' },
+      { key: 'social', icon: 'share', label: 'Social Media', hue: 'social', href: '/marketing/performance/social' },
     ],
   },
   { key: 'library', icon: 'lib', label: 'Library', hue: 'library', href: '/marketing/library' },
@@ -94,7 +96,7 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/tracking']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/calendar', '/marketing/tracking', '/marketing/performance']
 export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
@@ -106,7 +108,8 @@ const LIGHTS: readonly [string, MktNavKey][] = [
   ['/marketing/chat-review', 'myspace'], ['/marketing/tasks', 'work'], ['/marketing/meeting-minutes', 'work'],
   ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/content', 'work'],
   ['/marketing/projects', 'work'], ['/marketing/campaigns', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
-  ['/marketing/analysis', 'goods'], ['/marketing/library', 'library'],
+  ['/marketing/performance/ads', 'ads'], ['/marketing/performance/products', 'goods'], ['/marketing/performance/social', 'social'],
+  ['/marketing/performance', 'over'], ['/marketing/library', 'library'],
   ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
   ['/marketing/workflows', 'builder'], ['/marketing/products', 'builder'], ['/marketing/minutes', 'builder'],
   ['/marketing/billing', 'billing'], ['/marketing/pool', 'pool'],
@@ -116,7 +119,8 @@ const LIGHTS: readonly [string, MktNavKey][] = [
 export function mktNavActive(pathname: string, search: URLSearchParams | null): MktNavKey | null {
   const path = bare(pathname)
   if (path === '/marketing') return 'myspace'
-  if (path === '/marketing/performance') return search?.get('show') === 'ads' ? 'ads' : 'social'
+  // An address of before, on its way to the ads' own page.
+  if (path === '/marketing/performance' && search?.get('show') === 'ads') return 'ads'
   return LIGHTS.find(([prefix]) => under(path, prefix))?.[1] ?? null
 }
 
@@ -140,7 +144,10 @@ const TITLES: readonly [string, MktTitle][] = [
   ['/marketing/content', { title: 'Content Tracker', back: WORK }],
   ['/marketing/subsidiaries', { title: 'Subsidiaries', back: WORK }],
   ['/marketing/calendar', { title: 'Calendar' }],
-  ['/marketing/analysis', { title: 'Products Performance', short: 'Products' }],
+  ['/marketing/performance/ads', { title: 'Ads Performance', short: 'Ads' }],
+  ['/marketing/performance/products', { title: 'Products Performance', short: 'Products' }],
+  ['/marketing/performance/social', { title: 'Social Media Performance', short: 'Social Media' }],
+  ['/marketing/performance', { title: 'Performance Overview', short: 'Overview' }],
   ['/marketing/library', { title: 'Library' }],
   ['/marketing/ideas', { title: 'Ideation Bank' }],
   ['/marketing/tracking', { title: 'Tracking Dashboard', short: 'Tracking' }],
@@ -161,9 +168,6 @@ const TITLES: readonly [string, MktTitle][] = [
 /** The bar's words over a page. */
 export function mktTitle(pathname: string, search: URLSearchParams | null): MktTitle {
   const path = bare(pathname)
-  if (path === '/marketing/performance') {
-    return search?.get('show') === 'ads' ? { title: 'Ads Performance', short: 'Ads' } : { title: 'Social Media Performance', short: 'Social Media' }
-  }
   if (path === '/marketing/new' && search?.get('minutes') === '1') return { title: 'New Minutes', back: WORK }
   if (under(path, '/marketing/projects') || under(path, '/marketing/campaigns')) return { title: 'Work List' }
   return TITLES.find(([prefix]) => under(path, prefix))?.[1] ?? { title: 'My Space' }

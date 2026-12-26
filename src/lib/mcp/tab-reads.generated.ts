@@ -808,13 +808,14 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_task_contents',
     'mkt_task_library',
     'mkt_workflow_picker',
-    'report_read',
   ],
   'mkt.tracking': [
     'mkt_billing',
     'mkt_board',
+    'mkt_contents_list',
     'mkt_minutes_templates',
     'mkt_option_lists',
+    'mkt_perf_goods',
     'mkt_products',
     'mkt_quote_book',
     'mkt_replace_people',
@@ -822,7 +823,6 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_tracking',
     'mkt_workflows',
     'report_erp_read',
-    'report_products_read',
     'report_read',
   ],
   'mkt.pool': [

@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// Performance's *Read again* (2026-12-27): it lets go of what Meta said, so the page asks anew — once in five minutes for
+// everybody together; in between the page is only drawn again. It writes nothing.
+
+const said = vi.hoisted(() => [] as string[])
+const stamps = vi.hoisted(() => new Map<string, number>())
+vi.mock('next/cache', () => ({
+  updateTag: (t: string) => { said.push(t) },
+  refresh: () => { said.push('drawn again') },
+  // As Next keeps one: fresh, it is handed out; over its time, it is handed out once more and made anew behind it.
+  unstable_cache: (f: () => Promise<number>, key: string[], { revalidate }: { revalidate: number }) => async () => {
+    const k = key.join()
+    const had = stamps.get(k)
+    if (had === undefined || Date.now() - had >= revalidate * 1000) stamps.set(k, await f())
+    return had ?? stamps.get(k)
+  },
+}))
+vi.mock('@/lib/auth', () => ({ requireActionOn: async (pages: string | string[], fn: string, action: string) => { said.push(`${[pages].flat().join(' ')} ${fn}.${action}`) } }))
+vi.mock('@/lib/report/live-spend', () => ({ SPEND_TAGS: { recent: 'spend', old: 'spend before' } }))
+vi.mock('./ads-server', () => ({ ADS_TAGS: { recent: 'ads', old: 'ads before' } }))
+vi.mock('./performance-server', () => ({ POSTS_TAGS: { now: 'posts', past: 'posts before' } }))
+
+const at = (time: string) => vi.setSystemTime(new Date(`2026-12-20T${time}Z`))
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  at('07:00:00')
+  said.length = 0
+  stamps.clear()
+  return () => { vi.useRealTimers() }
+})
+
+describe('Read again', () => {
+  it('has Meta asked again for what can still change; for what is over too, when that is looked at or was not given', async () => {
+    const { readAdsAgain, readPostsAgain } = await import('./performance-actions')
+    await readAdsAgain({ posts: false, past: false })
+    expect(said).toEqual(['/marketing/performance /marketing/performance/ads marketing.manage', 'spend', 'ads'])
+    said.length = 0
+    await readPostsAgain({ past: true })
+    expect(said).toEqual(['/marketing/performance/social marketing.view', 'posts', 'posts before'])
+  })
+  it('asks for each of them once in five minutes, whoever presses and on whichever page', async () => {
+    const { readAdsAgain, readPostsAgain } = await import('./performance-actions')
+    await readPostsAgain({ past: false })
+    at('07:02:00')
+    await readPostsAgain({ past: false })
+    expect(said.slice(1)).toEqual(['posts', '/marketing/performance/social marketing.view', 'drawn again'])
+    said.length = 0
+    // Overview has the ads asked for; the posts were, two minutes ago.
+    await readAdsAgain({ posts: true, past: false })
+    expect(said.slice(1)).toEqual(['spend', 'ads'])
+    said.length = 0
+    at('07:05:01')
+    await readPostsAgain({ past: false })
+    at('07:06:00')
+    await readPostsAgain({ past: false })
+    expect(said.filter(x => !x.startsWith('/'))).toEqual(['posts', 'drawn again'])
+  })
+})

@@ -73,6 +73,25 @@ describe('the one list', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
+  it('stands at its opener’s left, at its right, or centred on it — and never outside the page', () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(200)
+    const rect = (left: number, width: number) => ({ left, right: left + width, width, top: 10, bottom: 46, height: 36, x: left, y: 10 }) as DOMRect
+    const at = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this === document.documentElement ? ({ ...rect(0, 1000), bottom: 800, height: 800 }) : this.getAttribute('role') === 'listbox' ? rect(0, 200) : rect(place, 100)
+    })
+    let place = 300
+    const left = (list: Partial<DropList>, from = 300) => {
+      place = from
+      draw({ label: 'Who', items: [{ v: 'a', name: 'Aina' }], pick: () => undefined, ...list })
+      const said = screen.getByRole('listbox').style.left
+      cleanup()
+      return said
+    }
+    expect([left({}), left({ end: true }), left({ middle: true }), left({ middle: true }, 20), left({ middle: true }, 880)]).toEqual(['300px', '200px', '250px', '12px', '788px'])
+    at.mockRestore()
+    wide.mockRestore()
+  })
+
   it('one that ticks several stays open while it is ticked, the focus where it was', () => {
     let on = ['a']
     const list = (): DropList => ({
