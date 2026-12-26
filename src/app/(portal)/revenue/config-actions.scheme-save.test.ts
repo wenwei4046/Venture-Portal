@@ -85,10 +85,17 @@ describe('Rules › Scheme rules saves the payment tranches', () => {
     const answer = await saveSchemeRules(form(fields))
     return { answer, writes: db.writes('comm_schemes').map(w => w.values as Record<string, unknown>) }
   }
-  const rows = (...typed: Array<[string, string]>) => JSON.stringify(typed.map(([paid, pays]) => ({ paid, pays })))
+  const rows = (...typed: Array<[string, string]>) => JSON.stringify(typed.map(([payment, pays]) => ({ payment, pays })))
+
+  // Typed payment by payment, as the ERP's payment terms are (the user: "it should be 0 , but i cant save"), and kept added up.
+  it('each payment on its own, one that pays nothing out too', async () => {
+    const { answer, writes } = await saved({ ...IR, payout_steps: rows(['15', '50'], ['50', '0'], ['30', '0'], ['5', '50']) })
+    expect(answer).toEqual({ ok: true })
+    expect(writes[0]).toMatchObject({ payout_steps: [{ paid: 0.15, pays: 0.5 }, { paid: 0.65, pays: 0 }, { paid: 0.95, pays: 0 }, { paid: 1, pays: 0.5 }] })
+  })
 
   it('as shares, the empty rows left out, and no deposit gate beside them', async () => {
-    const { answer, writes } = await saved({ ...IR, payout_steps: rows(['15', '33.33'], ['', ''], ['100', '66.67'], ['', '']) })
+    const { answer, writes } = await saved({ ...IR, payout_steps: rows(['15', '33.33'], ['', ''], ['85', '66.67'], ['', '']) })
     expect(answer).toEqual({ ok: true })
     expect(writes[0]).toMatchObject({ payout_steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }], deposit_threshold_pct: null })
   })
@@ -103,8 +110,10 @@ describe('Rules › Scheme rules saves the payment tranches', () => {
 
   it('refuses a set that pays the wrong amount, in words, and writes nothing', async () => {
     for (const [sent, reason] of [
-      [rows(['15', '50'], ['100', '40']), 'The commission paid out adds up to 90%. It must come to 100%'],
-      [rows(['50', '50'], ['', ''], ['50', '50']), 'Tranche 3 must be more than tranche 1’s 50%: it is all the customer has paid by then'],
+      [rows(['15', '50'], ['85', '40']), 'The commission paid out adds up to 90%. It must come to 100%'],
+      [rows(['50', '50'], ['', ''], ['60', '50']), 'What the customer pays adds up to 110% of the order. It cannot be more than 100%'],
+      // A page opened before they were typed payment by payment: 15% and 85% of the order, never 15% and all of it.
+      [JSON.stringify([{ paid: '15', pays: '50' }, { paid: '85', pays: '50' }]), 'Could not read the payment tranches. Refresh the page and try again'],
       [rows(['', ''], ['30', '']), 'Tranche 2: fill in both figures'],
       [rows(['', '']), 'Fill in at least one tranche, or switch it off'],
       ['not a list', 'Could not read the payment tranches. Refresh the page and try again'],

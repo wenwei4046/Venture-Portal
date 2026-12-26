@@ -12,6 +12,9 @@ describe('what a tranche’s figure is of', () => {
     expect(payoutWords({ share: 1, whole: 330, paidBefore: 165, from: 0.5 })).toBe('RM 330.00 less RM 165.00 paid')
     expect(payoutWords({ share: 0.75, whole: 330, paidBefore: 165, from: 0.5 })).toBe('75% of RM 330.00 less RM 165.00 paid')
   })
+  it('says what was paid on a cancelled order as it is taken back', () => {
+    expect(payoutWords({ share: 0, whole: 0, paidBefore: 165, from: 0.5 })).toBe('RM 165.00 was paid')
+  })
   it('calls an order that pays nobody yet by what it waits for', () => {
     expect([waitsFor(false), waitsFor(true)]).toEqual(['Deposit pending', 'Waiting for payment'])
   })

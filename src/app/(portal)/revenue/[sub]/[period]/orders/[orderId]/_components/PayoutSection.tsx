@@ -6,20 +6,26 @@ import type { PaidPart } from '../../../../../_lib/payouts'
 
 /**
  * An order's payment tranches (2026-12-26, Rules › Scheme rules): what each asks of the customer and whether it is in, and what
- * every close has paid of its commission — to its salesperson, and to each upline their override.
+ * every close has paid of its commission — to its salesperson, and to each upline their override — or taken back, once its ERP
+ * cancelled it. With no tranches set it is the second alone.
  */
 export default function PayoutSection({ steps, standing, parts }: { steps: PayoutStep[] | null; standing: OrderStanding; parts: PaidPart[] }) {
-  const { total, collected, stopped } = standing
+  const { total, collected, stopped, cancelledOn } = standing
+  const title = steps ? 'Payment tranches' : 'Commission paid out'
   const paidOut = Math.round(parts.reduce((sum, part) => sum + part.amount, 0) * 100) / 100
   return (
-    <section className="mb-10" aria-label="Payment tranches">
+    <section className="mb-10" aria-label={title}>
       <div className="sect-head">
-        <h2>Payment tranches</h2>
+        <h2>{title}</h2>
         <span className="rule" aria-hidden />
         <span className="count">{formatMoney(collected)} COLLECTED</span>
       </div>
       {stopped ? (
-        <div className="sheet-warning">No more of its commission is paid while the ERP says: <strong>{stopped}</strong>.</div>
+        <div className="sheet-warning">
+          {cancelledOn
+            ? <><strong>{stopped}</strong>: {paidOut > 0 ? <>the {formatMoney(paidOut)} paid out on it is taken back.</> : 'nothing of its commission is left paid out.'}</>
+            : <>No more of its commission is paid while the ERP says: <strong>{stopped}</strong>.</>}
+        </div>
       ) : null}
       {steps ? (
         <div className="overflow-x-auto mb-6">
@@ -27,26 +33,26 @@ export default function PayoutSection({ steps, standing, parts }: { steps: Payou
             <thead>
               <tr>
                 <th>Tranche</th>
-                <th className="right">Customer has paid</th>
+                <th className="right">Customer pays</th>
                 <th className="right">Commission paid out</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {steps.map((step, i) => {
-                const needed = stepNeeds(step, total)
-                // In by itself: what the payments so far open of this one tranche alone.
+                // This payment alone, as Rules has it typed; it is in once everything up to it is.
+                const before = i > 0 ? steps[i - 1].paid : 0, needed = stepNeeds(step, total), own = needed - (i > 0 ? stepNeeds(steps[i - 1], total) : 0)
                 const isIn = openShare([{ ...step, pays: 1 }], total, collected) === 1
                 return (
                   <tr key={i}>
                     <td className="font-mono">{i + 1}</td>
-                    <td className="num">{formatMoney(needed)}<div className="font-sans text-[11px] mt-0.5">{shareLabel(step.paid)} of the order</div></td>
+                    <td className="num">{formatMoney(own)}<div className="font-sans text-[11px] mt-0.5">{shareLabel(step.paid - before)} of the order</div></td>
                     <td className="num">{shareLabel(step.pays)}</td>
                     <td>
                       {isIn ? (
                         <span className="chip ledger"><span className="dot" />Collected</span>
                       ) : (
-                        <span className="chip wait"><span className="dot" />{formatMoney(Math.max(0, needed - collected))} to collect</span>
+                        <span className="chip wait"><span className="dot" />{formatMoney(Math.min(own, Math.max(0, needed - collected)))} to collect</span>
                       )}
                     </td>
                   </tr>

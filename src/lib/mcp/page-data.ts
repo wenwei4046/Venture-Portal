@@ -53,7 +53,7 @@ export const READ_ON: ReadonlyMap<string, readonly string[]> = PERMISSION_TABS.r
 
 /** Asked by a screen in the browser, by a phone face alone, or by nobody yet and still an answer: no list above has them. */
 const ALSO_REPORTS = [
-  'att_me', 'att_me_today', 'att_my_org', 'att_my_team', 'comm_kpi_hits', 'contract_reviews', 'conts_sku_overview', 'conts_sku_page', 'crm_appt_types_read',
+  'att_me', 'att_me_today', 'att_my_org', 'att_my_team', 'comm_kpi_hits', 'contract_reviews', 'conts_sku_board', 'conts_sku_overview', 'conts_sku_page', 'crm_appt_types_read',
   'crm_partner_day', 'crm_partner_get', 'crm_partner_links_read', 'crm_partner_list', 'crm_showroom_drafts_read', 'crm_slot_counts', 'customer_advance_left',
   'get_current_base_rate', 'get_director_payout_summary', 'iis_posted', 'invoice_attachments_of', 'lead_agents', 'lead_ai_context', 'lead_ai_try_context',
   'lead_outbox', 'member_income_context', 'member_principal_arena_booth_history', 'member_principal_memo_receipts', 'member_quote_context',

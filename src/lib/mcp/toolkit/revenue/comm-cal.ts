@@ -195,7 +195,7 @@ export const COMM_CAL: readonly PortalTool[] = [
           order: row.orderNo, ref: row.refNo, date: row.orderDate, customer: customers.get(row.orderId), venue: row.venue, fair: row.eventName, brand: row.brands.join(', '),
           sales_value: r2(row.orderTotal), commissionable: r2(row.commissionableValue), margin_pct: pct(row.marginPct),
           // The rest of an order an earlier month began (payment tranches): no bill, and no sale, of this one's.
-          status: row.noComm ? 'No commission' : row.payout?.from !== undefined ? 'Balance of an earlier month’s order'
+          status: row.noComm ? 'No commission' : row.payout?.from !== undefined ? (row.totalCommission < 0 ? 'Commission taken back on an earlier month’s order' : 'Balance of an earlier month’s order')
             : row.status === 'deposit_pending' ? waitsFor(Boolean(workbench.input.payoutSteps)) : RELEASE[row.status],
           ...(row.status === 'deposit_pending' ? waits(depositWait(row.ownDeposit ? row.ownDeposit.needed : depositRequired(row.orderTotal, threshold), row.paidAmount)) : {}),
           note: [
@@ -209,7 +209,7 @@ export const COMM_CAL: readonly PortalTool[] = [
           overriding_from: [...downlines.values()].map(d => said({ name: d.name, title: d.title, rank: d.rank, bills: d.bills.size, on_sales_of: r2(d.basis), overriding: r2(d.overriding) })),
           commission_to_come: board.toCome.filter(t => t.payeeStaffId === staffId).map(t => said({
             order: t.orderNo, sold_in: t.saleMonth.slice(0, 7), for: t.component === 'own' ? 'Own sale' : `Override on ${t.sellerName}`, whole: r2(t.whole), paid_out: r2(t.paid),
-            to_come: t.stopped ? null : r2(t.left), waits_for: t.stopped ?? (t.next ? `${nextAt(t.next)}, ${stillToCollect(t.next)}` : null),
+            to_come: t.stopped && t.left > 0 ? null : r2(t.left), waits_for: t.left < 0 ? `Taken back off their next commission${t.stopped ? `: ${t.stopped}` : ''}` : t.stopped ?? (t.next ? `${nextAt(t.next)}, ${stillToCollect(t.next)}` : null),
           })),
           bills_not_counted: m.monthOrders.filter(o => o.cancelled && o.excludedReason === 'manual' && o.staffId === staffId).map(o => ({ order: o.orderNo, date: o.orderDate, sales_value: r2(o.orderTotal) })),
         }),
@@ -381,7 +381,7 @@ export const COMM_CAL: readonly PortalTool[] = [
             customer_has_paid_pct: pct(t.paid), needs: r2(stepNeeds(t, b.tranches!.standing.total)), commission_paid_out_pct: pct(t.pays),
             collected: openShare([{ ...t, pays: 1 }], b.tranches!.standing.total, b.tranches!.standing.collected) === 1,
           })),
-          commission_stopped: b.tranches.standing.stopped,
+          commission_stopped: b.tranches.standing.stopped, commission_taken_back_from: b.tranches.standing.cancelledOn?.slice(0, 7),
           commission_paid_out: b.tranches.parts.map(p => ({ month: p.periodMonth.slice(0, 7), to: p.payeeName, for: p.component === 'own' ? 'Own sale' : `Override on ${p.sellerName}`, amount: r2(p.amount) })),
         }) : {}),
         margin_pct: b.ownScheme ? null : pct(b.margin),

@@ -1018,9 +1018,10 @@ function payoutNote(order: Pick<SalesOrder, 'payout'>): string {
   return order.payout && order.payout.share < 1 ? ` · ${shareLabel(order.payout.share)} of its commission` : ''
 }
 
-/** The line a later month pays: what is open now less what was paid, at the rate the order began with. */
+/** The line a later month pays: what is open now less what was paid, at the rate the order began with — or takes back. */
 function balanceLine(b: PayoutBalance): StatementLine {
   const moved = b.shareTo === b.shareFrom ? 'its total changed' : `${shareLabel(b.shareFrom)} → ${shareLabel(b.shareTo)}`
+  const what = b.shareTo === 0 ? `taken back: ${b.stopped ?? 'cancelled'}` : `balance ${moved} of ${b.whole.toFixed(2)}`
   return {
     component: b.component === 'own' ? 'product_revenue' : 'override',
     sourceOrderId: b.orderId,
@@ -1029,7 +1030,7 @@ function balanceLine(b: PayoutBalance): StatementLine {
     rate: b.rate,
     qty: null,
     amount: b.amount,
-    note: `${b.orderNo} · ${b.orderDate} · balance ${moved} of ${b.whole.toFixed(2)}, ${b.paidBefore.toFixed(2)} paid · sold in ${b.saleMonth.slice(0, 7)}`,
+    note: `${b.orderNo} · ${b.orderDate} · ${what}, ${b.paidBefore.toFixed(2)} paid · sold in ${b.saleMonth.slice(0, 7)}`,
     ...(b.brandCode ? { brandCode: b.brandCode } : {}),
     balance: true,
   }
@@ -1664,8 +1665,9 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
   }
 
   // The rest of orders earlier months began (2026-12-26, payment tranches): what the customer has paid for since, each
-  // person's at the rate their order began with — whatever they, or the line above them, are paid at this month.
-  for (const balance of input.balances ?? []) drafts.get(balance.payeeStaffId)?.lines.push(balanceLine(balance))
+  // person's at the rate their order began with — whatever they, or the line above them, are paid at this month. What is
+  // taken back waits for the rest of their pay, below.
+  for (const balance of input.balances ?? []) if (balance.amount > 0 || balance.settled) drafts.get(balance.payeeStaffId)?.lines.push(balanceLine(balance))
 
   // Fixed package: each independent direct-line group earns once, however
   // far it exceeds target. Subsidy remains a memo for Claims, not a cash line.
@@ -1779,6 +1781,17 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
     warnings.push(`Margin incentive skipped for staff ${staffId} — ${reason}.`)
   }
 
+  // Taken back last (2026-12-26 — the user, of a cancelled order's commission: "need auto deduct"): payroll cannot pay a
+  // negative commission, so a month takes back what the rest of the person's pay covers and leaves what is over to a later one.
+  const balances = (input.balances ?? []).map(balance => {
+    const draft = drafts.get(balance.payeeStaffId)
+    if (balance.amount >= 0 || balance.settled || !draft) return balance
+    const covers = Math.max(0, sum(draft.lines.map(l => l.amount)))
+    const taken = { ...balance, amount: covers > 0 ? Math.max(balance.amount, -covers) : 0 }
+    if (taken.amount !== 0) draft.lines.push(balanceLine(taken))
+    return taken
+  })
+
   // ── Assemble ───────────────────────────────────────────────────────────
   const statements: Statement[] = []
   for (const d of drafts.values()) {
@@ -1800,12 +1813,11 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
     const rank = resolved.get(d.staffId)
     const margin = marginSummary.get(d.staffId)
 
-    // Only a drop can take a month below zero, and payroll cannot pay a
+    // Only a drop can take a month below zero (what an order's balance takes back is capped, above), and payroll cannot pay a
     // negative commission (hr_monthly_payroll.amounts_non_negative): say so
     // here, where the apply refuses it in words, not as a constraint.
     if (totalCommission < 0) {
-      const drops = [...d.eligibleOrders.filter(o => o.upsale && o.orderTotal < 0).map(o => o.orderNo),
-        ...(input.balances ?? []).filter(b => b.payeeStaffId === d.staffId && b.amount < 0).map(b => b.orderNo)]
+      const drops = d.eligibleOrders.filter(o => o.upsale && o.orderTotal < 0).map(o => o.orderNo)
       warnings.push(
         `Staff ${d.staffId}'s commission comes to ${totalCommission.toFixed(2)} this month — drops take back more ` +
           `than the month pays${drops.length > 0 ? ` (${drops.join(', ')})` : ''}. Payroll cannot pay a negative ` +
@@ -1877,5 +1889,6 @@ export function computeCommissionRun(input: EngineInput): EngineResult {
     deferred,
     penalised,
     warnings,
+    ...(balances.length > 0 ? { balances } : {}),
   }
 }

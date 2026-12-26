@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carriesInto } from './carry'
-import { closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay, type ClosedPart, type OrderStanding, type PayoutStep, readPayoutSteps, typedPayoutSteps, paidOutSoFar, payoutStepsLabel } from './payout-steps'
+import { closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay, type ClosedPart, type OrderStanding, type PayoutStep, readPayoutSteps, typedPayoutSteps, payoutStepsField, typedTotal, payoutStepsLabel } from './payout-steps'
 
 // 2026-12-26 — the user: "我可以分为 1、2、3、4 这样子，然后我设多少 percent，多少 percent 就开始 payout".
 
@@ -20,7 +20,7 @@ describe('the tranches as they are set', () => {
     expect(payoutStepsProblem([])).toBe('Fill in at least one tranche, or switch it off')
     expect(payoutStepsProblem([{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.4 }])).toBe('The commission paid out adds up to 90%. It must come to 100%')
     expect(payoutStepsProblem([{ paid: 0.15, pays: 0.5 }, { paid: 0.5, pays: 0 }, { paid: 0.3, pays: 0.5 }]))
-      .toBe('Tranche 3 must be more than tranche 2’s 50%: it is all the customer has paid by then')
+      .toBe('Tranche 3 asks for no more than the one before it')
     expect(payoutStepsProblem([{ paid: 1.2, pays: 1 }])).toBe('Tranche 1: both figures are 0 to 100%')
     expect(payoutStepsProblem([{ paid: NaN, pays: 1 }])).toBe('Tranche 1: both figures are 0 to 100%')
     expect(payoutStepsProblem(Array.from({ length: 13 }, (_, i) => ({ paid: i / 100, pays: 0 })))).toBe('At most 12 tranches')
@@ -69,8 +69,11 @@ describe('how much of an order’s commission is open', () => {
 
 describe('what is kept and read back', () => {
   it('reads where an order stands', () => {
-    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, stopped: null })
-    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP' })).toEqual({ total: 11_000, collected: 0, stopped: 'On hold in the ERP' })
+    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, firstDue: null, firstIn: true, stopped: null, cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP', cancelled_on: null })).toEqual({ total: 11_000, collected: 0, firstDue: null, firstIn: true, stopped: 'On hold in the ERP', cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, first_due: '1650.00', first_in: false, stopped: null })).toMatchObject({ firstDue: 1650, firstIn: false })
+    expect(standingOf({ total: 11000, collected: 0, stopped: 'Cancelled in the ERP', cancelled_on: '2027-02-10' })).toMatchObject({ stopped: 'Cancelled in the ERP', cancelledOn: '2027-02-10' })
+    expect(standingOf({ total: 11000, collected: 0, stopped: null, cancelled_on: 'yes' })).toMatchObject({ cancelledOn: null })
     for (const bad of [null, undefined, 'x', {}, { total: 'x', collected: 0 }]) expect(standingOf(bad)).toBeNull()
   })
 
@@ -89,7 +92,7 @@ const part = (over: Partial<ClosedPart> = {}): ClosedPart => ({
   total: 11_000, basis: 11_000, rate: 0.03, factor: 1, share: 0.5, amount: 165, paid_before: 0, ...over,
 })
 const over = (o: Partial<ClosedPart> = {}) => part({ staffId: 'ada', component: 'override', rate: 0.005, amount: 27.5, ...o })
-const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, stopped: null, ...standing }]])
+const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, firstDue: 1650, firstIn: true, stopped: null, cancelledOn: null, ...standing }]])
 const closedIn = (...months: [string, string][]) => ({ closes: months.map(([staffId, periodMonth]) => ({ staffId, periodMonth })), appliedRuns: [] })
 const month = (period: string, parts: ClosedPart[], standings = stands(), steps: PayoutStep[] | null = HALVES, closes = closedIn(...parts.map((p): [string, string] => [p.staffId, p.periodMonth]))) =>
   payoutBalances({ period, parts, standings, steps, paysHere: carriesInto(period, closes) })
@@ -179,22 +182,127 @@ describe('the balance of an order begun in an earlier month', () => {
   })
 })
 
+// 2026-12-26 — the user, asked whether what was paid on an order the ERP cancels should come back by itself: "need auto deduct".
+describe('an order its ERP cancelled', () => {
+  const cancelled = (on: string, standing: Partial<OrderStanding> = {}) => stands({ collected: 1650, stopped: 'Cancelled in the ERP', cancelledOn: on, ...standing })
+
+  it('takes back all that was paid on it, from each person their own', () => {
+    const { due, waiting } = month(JAN, [part(), over()], cancelled('2027-01-20'))
+    expect(waiting).toEqual([])
+    expect(due.map(b => [b.payeeStaffId, b.amount, b.paidBefore, b.shareFrom, b.shareTo, b.whole, b.stopped])).toEqual([
+      ['ada', -27.5, 27.5, 0.5, 0, 0, 'Cancelled in the ERP'], ['hector', -165, 165, 0.5, 0, 0, 'Cancelled in the ERP']])
+    // With no tranches the same: what was paid whole comes back whole.
+    expect(month(JAN, [part({ share: 1, amount: 330 })], cancelled('2027-01-20'), null).due[0]).toMatchObject({ amount: -330 })
+  })
+
+  it('does it in the month it was cancelled in, never in an earlier one still open', () => {
+    // Cancelled in February while January is still being closed: January is not touched, and February does not wait for it.
+    const feb = cancelled('2027-02-10')
+    expect(month(JAN, [part()], feb)).toEqual({ due: [], waiting: [] })
+    expect(month(FEB, [part()], feb).due.map(b => b.amount)).toEqual([-165])
+    expect(month(MAR, [part()], feb)).toEqual({ due: [], waiting: [] })
+    // February closed before it was seen: the first month after it still open for them.
+    const closes = closedIn(['hector', DEC], ['hector', JAN], ['hector', FEB])
+    expect(month(FEB, [part()], feb, HALVES, closes).due).toEqual([])
+    expect(month(MAR, [part()], feb, HALVES, closes).due.map(b => b.amount)).toEqual([-165])
+    // In the month that paid it, after that was closed: the next.
+    expect(month(JAN, [part()], cancelled('2026-12-30')).due.map(b => b.amount)).toEqual([-165])
+  })
+
+  it('leaves to a later month what a month could not take back, and stops at nothing', () => {
+    const some = [part(), part({ periodMonth: JAN, share: 0, amount: -100, paid_before: 165 })]
+    expect(month(FEB, some, cancelled('2027-01-20')).due[0]).toMatchObject({ amount: -65, paidBefore: 65, shareFrom: 0, shareTo: 0 })
+    expect(month(JAN, some, cancelled('2027-01-20')).due).toEqual([expect.objectContaining({ amount: -100, paidBefore: 165, whole: 0, settled: true })])
+    const all = [part(), part({ periodMonth: JAN, share: 0, amount: -165, paid_before: 165 })]
+    expect(month(FEB, all, cancelled('2027-01-20'))).toEqual({ due: [], waiting: [] })
+  })
+
+  it('pays it again once the ERP has it back, of its size again too', () => {
+    // The ERP may empty an order it cancels: what it was before says what is theirs of it.
+    const back = [part(), part({ periodMonth: JAN, share: 0, amount: -165, paid_before: 165, total: 0, basis: 0 })]
+    expect(month(FEB, back, stands({ collected: 1650 })).due[0]).toMatchObject({ amount: 165, whole: 330, shareFrom: 0, shareTo: 0.5, stopped: null })
+    expect(month(FEB, back, stands({ total: 22_000, collected: 22_000 })).due[0]).toMatchObject({ amount: 660, basis: 22_000 })
+  })
+
+  it('is not one on hold: nothing more is paid, and nothing comes back', () => {
+    expect(month(JAN, [part()], stands({ stopped: 'On hold in the ERP' })).due).toEqual([])
+  })
+})
+
+describe('an order paid whole, where no tranches are set', () => {
+  const whole = part({ share: 1, amount: 330 })
+  it('pays what a variation adds once the ERP’s own first payment is in, as the order did', () => {
+    const grown = { total: 16_000, collected: 1650, firstDue: 2400 }
+    expect(month(JAN, [whole], stands({ ...grown, firstIn: false }), null)).toEqual({ due: [], waiting: [expect.objectContaining({ whole: 480, paidBefore: 330, stopped: null, next: { paid: 0.15, needed: 2400, short: 750, pays: 1 } })] })
+    expect(month(JAN, [whole], stands({ ...grown, collected: 2400 }), null).due[0]).toMatchObject({ amount: 150, shareFrom: 1, shareTo: 1 })
+    // No terms there: nobody knows what it waits for.
+    expect(month(JAN, [whole], stands({ ...grown, firstDue: null, firstIn: false }), null).waiting[0]).toMatchObject({ next: null })
+  })
+  it('takes back what a smaller total overpaid, whatever is in', () => {
+    expect(month(JAN, [whole], stands({ total: 10_000, collected: 0, firstIn: false }), null).due[0]).toMatchObject({ amount: -30 })
+  })
+})
+
+describe('a sen of rounding', () => {
+  it('is nobody’s pay while nothing of the order moved', () => {
+    // An override is one figure over a month's orders, shared out among them: one of them may be a sen off its own rounding.
+    const off = over({ share: 1, amount: 54.99 })
+    expect(month(JAN, [off])).toEqual({ due: [], waiting: [] })
+    expect(month(JAN, [off], stands(), null)).toEqual({ due: [], waiting: [] })
+    // It is put right with the next payment.
+    expect(month(JAN, [over({ amount: 27.49 })]).due[0]).toMatchObject({ amount: 27.51 })
+  })
+})
+
 function round(n: number) { return Math.round(n * 100) / 100 }
 
 describe('the rows as Rules has them typed', () => {
-  const rows = (...typed: Array<[string, string]>) => typed.map(([paid, pays]) => ({ paid, pays }))
+  const rows = (...typed: Array<[string, string]>) => typed.map(([payment, pays]) => ({ payment, pays }))
+  // The user's own, typed as the ERP's payment terms are, and refused by a column that asked for 15 · 65 · 95 · 100:
+  // "it should be 0 , but i cant save".
+  it('takes each payment on its own, one that pays nothing out too', () => {
+    const terms = rows(['15', '50'], ['50', '0'], ['30', '0'], ['5', '50'])
+    const steps = [{ paid: 0.15, pays: 0.5 }, { paid: 0.65, pays: 0 }, { paid: 0.95, pays: 0 }, { paid: 1, pays: 0.5 }]
+    expect(readPayoutSteps(terms)).toEqual({ steps })
+    expect([typedTotal(terms, 'payment'), typedTotal(terms, 'pays')]).toEqual([100, 100])
+    expect(typedPayoutSteps(steps)).toEqual(terms)
+    // Half at the first payment, half once all of it is in; nothing in between.
+    expect([1_600, 1_650, 7_150, 10_450, 10_998, 11_000].map(paid => openShare(steps, 11_000, paid))).toEqual([0, 0.5, 0.5, 0.5, 0.5, 1])
+  })
+  // "一开始是 15% of revenue。比如 revenue 是 100 千，15% of 100 千是 15 千。然后第二个 50% 不是 top up 50%，而是给多 50% of 100 千 …
+  // 第一个窗 50% · 第二个窗 20% · 第三个窗 0 · 最后一个窗 30%".
+  it('is a share of the whole order and of its whole commission, each time', () => {
+    const read = readPayoutSteps(rows(['15', '50'], ['50', '20'], ['30', '0'], ['5', '30']))
+    const steps = 'steps' in read ? read.steps : []
+    // RM 100,000 at 3% is RM 3,000 of commission: RM 1,500 with the first RM 15,000, RM 600 with the next RM 50,000, RM 900 at the end.
+    const out = [15_000, 65_000, 95_000, 100_000].map(paid => openShare(steps, 100_000, paid) * 3_000)
+    expect(out.map((sum, i) => Math.round(sum - (out[i - 1] ?? 0)))).toEqual([1_500, 600, 0, 900])
+    expect(openShare(steps, 100_000, 50_000)).toBe(0.5)
+  })
   it('leaves out the ones nobody filled in, and keeps the hundredths', () => {
-    expect(readPayoutSteps(rows(['15', '33.33'], ['', ''], [' 100 ', '66.67']))).toEqual({ steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }] })
+    expect(readPayoutSteps(rows(['15', '33.33'], ['', ''], [' 85 ', '66.67']))).toEqual({ steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }] })
+    expect(readPayoutSteps(rows(['33.33', '0'], ['33.33', '0'], ['33.34', '100']))).toEqual({ steps: [{ paid: 0.3333, pays: 0 }, { paid: 0.6666, pays: 0 }, { paid: 1, pays: 1 }] })
+    // Part of the order may be enough for all of its commission, and none of it for some.
+    expect(readPayoutSteps(rows(['30', '100']))).toEqual({ steps: [{ paid: 0.3, pays: 1 }] })
+    expect(readPayoutSteps(rows(['0', '20'], ['100', '80']))).toEqual({ steps: [{ paid: 0, pays: 0.2 }, { paid: 1, pays: 0.8 }] })
   })
   it('calls a row by its place on the page', () => {
     expect(readPayoutSteps(rows(['', ''], ['30', '']))).toEqual({ problem: 'Tranche 2: fill in both figures' })
-    expect(readPayoutSteps(rows(['50', '50'], ['', ''], ['40', '50']))).toEqual({ problem: 'Tranche 3 must be more than tranche 1’s 50%: it is all the customer has paid by then' })
+    expect(readPayoutSteps(rows(['50', '50'], ['', ''], ['0', '50']))).toEqual({ problem: 'Tranche 3: the customer pays nothing with it. Type its share of the order, or remove it' })
+    // Typed added up already.
+    expect(readPayoutSteps(rows(['15', '50'], ['65', '0'], ['95', '0'], ['100', '50']))).toEqual({ problem: 'What the customer pays adds up to 275% of the order. It cannot be more than 100%' })
     expect(readPayoutSteps(rows(['50', 'x']))).toEqual({ problem: 'Tranche 1: both figures are 0 to 100%' })
     expect(readPayoutSteps(rows(['', '']))).toEqual({ problem: 'Fill in at least one tranche, or switch it off' })
   })
   it('go back to the page as they were typed, and add up as they go', () => {
-    expect(typedPayoutSteps(HALVES)).toEqual(rows(['15', '50'], ['100', '50']))
-    expect(paidOutSoFar(rows(['15', '33.33'], ['', ''], ['100', '66.67']))).toEqual([33.33, null, 100])
+    expect(typedPayoutSteps(HALVES)).toEqual(rows(['15', '50'], ['85', '50']))
+    for (const steps of [HALVES, FOUR]) expect(readPayoutSteps(typedPayoutSteps(steps))).toEqual({ steps })
+    expect([typedTotal(rows(['15', '33.33'], ['', ''], ['85', '66.67']), 'pays'), typedTotal(rows(['', ''], ['', '']), 'pays')]).toEqual([100, null])
     expect(payoutStepsLabel(HALVES)).toBe('15% paid → 50%, 100% paid → 50%')
+  })
+  it('are never read from a page that still sends them added up', () => {
+    expect(payoutStepsField(JSON.stringify(rows(['15', '50'], ['85', '50'])))).toEqual(HALVES)
+    // 15 and 85 from it were 15% and 85%, not 15% and all of it.
+    expect(() => payoutStepsField(JSON.stringify([{ paid: '15', pays: '50' }, { paid: '85', pays: '50' }]))).toThrow('Refresh the page and try again')
   })
 })

@@ -30,7 +30,8 @@ const supplier = await readFile(new URL('../../supabase/migrations/2026122413000
 const ownItems = await readFile(new URL('../../supabase/migrations/20261224140000_ir_conts_own_items.sql', import.meta.url), 'utf8')
 const byHand = await readFile(new URL('../../supabase/migrations/20261224173000_ir_conts_own_items_by_hand.sql', import.meta.url), 'utf8')
 const photos = await readFile(new URL('../../supabase/migrations/20261224150000_ir_conts_sku_photos.sql', import.meta.url), 'utf8')
-for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand]) await db.exec(m)
+const modular = await readFile(new URL('../../supabase/migrations/20261226233000_ir_conts_modular.sql', import.meta.url), 'utf8')
+for (const m of [sql, where, sql, where, supplier, supplier, ownItems, ownItems, photos, photos, byHand, byHand, modular, modular]) await db.exec(m)
 // The live database refuses an API call's UPDATE without a WHERE (safeupdate); PGlite does not, so the functions' text is read.
 const bodies = (await db.query("select proname, prosrc from pg_proc where proname like 'conts\\_%'")).rows
 check(bodies.flatMap(b => b.prosrc.split(';').filter(t => /^\s*(?:--.*\s+)*(update|delete)\s/i.test(t) && !/\swhere\s/i.test(t)).map(() => b.proname)), [], 'every update names its rows')
@@ -208,5 +209,27 @@ check(await total({ q: 'IR-0001' }), 0, 'deleted')
 await as(SALES)
 await reject('select conts_sku_own_save($1, true)', [JSON.stringify(shelf)], /Only somebody who may edit/, 'sales add nothing')
 await reject('select conts_sku_own_remove($1)', ['IR-0002'], /Only somebody who may edit/, 'nor delete')
+
+
+// ── Modular: the items as cards, under the ERP's categories ──
+await reject('select conts_sku_board($1)', ['{}'], /not open/, 'sales read no board')
+await as(EDITOR)
+await sync([sku('C1', 10, { model: 'CH', modelName: 'Chair' }), sku('C2', 20, { model: 'CH', modelName: 'Chair' }), sku('C3', 30, { model: 'TB', subCategory: 'Table', subSort: 5 }), sku('D1', 40, { model: '', group: 'LIGHTING', groupSort: 20, subCategory: 'Lamp' }), sku('CH', 50, { model: '' })])
+await q("select conts_sku_set(null, '{}', '{\"on\":false}')")
+const board = async (p, ...page) => one(`select conts_sku_board($1${page.map((_, i) => `, $${i + 2}`).join('')})`, [JSON.stringify(p), ...page])
+const mine = b => b.cards.filter(x => ['FURNITURE', 'LIGHTING'].includes(x.group)).map(x => `${x.category}/${x.key}${x.solo ? '*' : ''}:${x.skus.map(s => s.code)}`)
+check(mine(await board({})), ['Lamp/D1*:D1', 'Table/TB:C3', 'Sofa/CH:C1,C2', 'Sofa/CH*:CH'], "a card a model, in the ERP's order; a SKU with no model its own, even when a model has its code")
+check(mine(await board({ q: 'C2' })), ['Sofa/CH:C1,C2'], 'one size found: the whole model')
+check(mine(await board({ group: 'FURNITURE', category: 'Table' })), ['Table/TB:C3'], 'by category')
+await set(['C1'], { on: true })
+const furniture = (await board({ group: 'FURNITURE' })).sections
+check(furniture, [{ group: 'FURNITURE', category: 'Table', cards: 1, on: 0 }, { group: 'FURNITURE', category: 'Sofa', cards: 2, on: 1 }], 'each sub-category counted')
+check([mine(await board({ show: 'on' })), (await board({ show: 'on' })).cards[0].offered], [['Sofa/CH:C1,C2'], 1], 'switched on')
+await q("select conts_sku_switch('model', 'CH', false)")
+check([mine(await board({ show: 'on' })), (await board({ show: 'off', group: 'FURNITURE' })).total], [[], 3], 'its model off: the card is off')
+check((await board({ q: 'C1' })).cards[0].skus[0].is_on, true, 'its SKU keeps its tick')
+const [p1, p2] = [await board({}, 0, 2), await board({}, 2, 2)]
+check([p1.total === p2.total, [...p1.cards, ...p2.cards].map(x => x.key), p1.sections.length === p2.sections.length], [true, (await board({}, 0, 4)).cards.map(x => x.key), true], 'a page at a time, the counts whole')
+check(JSON.stringify(await board({})).includes('HIN LIM'), false, 'no supplier on it')
 
 console.log(`conts sku: ${checks} checks passed`)

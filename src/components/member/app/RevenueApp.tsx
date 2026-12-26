@@ -21,6 +21,7 @@ import { greetingName } from "@/lib/person-name";
 import { PRODUCTS_PATH, appHref, productsHref, useRoute, visitPath, type Board, type InsightView, type Route, type Screen } from "./route";
 import { useVisits } from "./shell/useVisits";
 import { departmentSource } from "./department-source";
+import { productListSub } from "@/lib/member/product-view";
 import { ProductShellContext, type ProductShell } from "./product-shell";
 import { addMonths, isLiveMonth, monthPeriod, periodOf, periodOptions, workingMonth, type MonthState, type PeriodKind } from "./insight/period";
 import { useInsightData } from "./insight/useInsightData";
@@ -417,7 +418,9 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   }, [refreshFailed]);
 
   const principal = data.principalView === true;
-  const membership: MemberMembership | undefined = data.memberships.find(m => m.id === route.department) ?? data.memberships[0];
+  // The Product List opened by a bare link is Fair's, as its page reads it (2026-12-26, lib/member/product-view.ts).
+  const membership: MemberMembership | undefined = onProducts ? productListSub(data.memberships, route.department)
+    : data.memberships.find(m => m.id === route.department) ?? data.memberships[0];
   const membershipId = membership?.id ?? "";
   // IR's Quote is the renovation package (2026-11-05, the IR Quote handoff — .claude/rules/revenue/revenue-app.md › IR QUOTE):
   // a membership whose code is IR opens Quote on it, never the brand list.
@@ -745,9 +748,28 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
     setVaOpen(false);
     closeProfileSheets();
     quote.closeSheet(); quote.setCartOpen(false); quote.setAllOpen(false); quote.setPreviewOpen(false);
-    router.push(productsHref(baseRoute), { scroll: false });
+    // The list is the view's own (2026-12-26): the address names it, and the app keeps to it.
+    go({ department: membershipId }, false, false);
+    router.push(productsHref({ department: membershipId }), { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the quote's setters are stable
-  }, [onProducts, closeProfileSheets, router, baseRoute]);
+  }, [onProducts, closeProfileSheets, router, go, membershipId]);
+  // The view switched on the Product List: another page of the server's, not a screen of the app's.
+  const pickView = useCallback((id: string) => {
+    setSheet(null);
+    if (!onProducts) { go({ department: id, staff: principal ? route.staff : "" }); return; }
+    if (id === membershipId || !mayLeaveProducts()) return;
+    go({ department: id }, false, false);
+    router.push(productsHref({ department: id }), { scroll: false });
+  }, [onProducts, go, principal, route.staff, membershipId, mayLeaveProducts, router]);
+  // An address naming no view of theirs (a portal link, an old bookmark) is put right, so the page and the app agree.
+  useEffect(() => {
+    if (!onProducts || !membershipId || baseRoute.department === membershipId) return;
+    const url = new URL(window.location.href);
+    if (url.pathname !== PRODUCTS_PATH || url.searchParams.get("department") === membershipId) return;
+    url.searchParams.set("department", membershipId);
+    go({ department: membershipId }, true, false);
+    router.replace(`${url.pathname}${url.search}`, { scroll: false });
+  }, [onProducts, membershipId, baseRoute.department, go, router]);
   // IR Quote's settings: the computer's sidebar row and, on a phone, CRM › Profile › Quotation settings open them.
   const openIrqSettings = useCallback(() => {
     setSheet(null); setNfOpen(false); setVaOpen(false); closeProfileSheets();
@@ -1659,9 +1681,10 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const rail = desk && !onProducts && (nfOpen || anyPanel || (route.screen === "quote" && quoteSends && !irQuote) || vaOpen);
   const productShell = useMemo<ProductShell>(() => ({
     shift: desk && (nfOpen || sheet !== null || vaOpen),
+    department: membershipId,
     closePanels: () => { setSheet(null); setNfOpen(false); setVaOpen(false); },
     setDraft: draft => { productDraft.current = draft; },
-  }), [desk, nfOpen, sheet, vaOpen]);
+  }), [desk, nfOpen, sheet, vaOpen, membershipId]);
   // The phone's header — the sub-department, the bell, Profile — is Today's. With Today closed to them, the
   // page the app opens on carries it (2026-10-11): nowhere else on a phone switches sub-department or rings.
   const atHome = route.screen === home && route.pf === null && route.ins === "main" && route.arena === "hub";
@@ -1963,7 +1986,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
       {route.screen === "calc" && quote.catalog && <CalcDock ready={!!customer} onPreview={() => { if (customer) quote.setPreviewOpen(true); }} />}
       <BottomNav active={route.screen} page={`${route.screen}/${route.pf ?? ""}/${route.ins}/${route.arena}/${route.board}`} android={android} live={live} hidden={hiddenScreens} onGo={goScreen} onQuote={() => (irQuote ? goScreen("quote") : openSheet("brand"))} />
       <SubDeptSheet open={sheet === "sd"} options={subOptions} current={membership?.id ?? ""} onClose={() => setSheet(null)}
-        onPick={id => { setSheet(null); go({ department: id, staff: principal ? route.staff : "" }); }} />
+        onPick={pickView} />
       <Notifications open={nfOpen} summary={nfSummaryVM} tab={nfTab} groups={nfGroupsVM}
         onTab={setNfTab} onClose={() => setNfOpen(false)} onReadAll={() => setReadAll(true)} onOpen={openNotifItem} />
       <BrandPicker open={sheet === "brand"} brands={brandList} current={quote.brand} onQuote={onQuote} cartItems={quote.items}

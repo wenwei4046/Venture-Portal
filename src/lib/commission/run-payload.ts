@@ -54,6 +54,7 @@ import type {
   KpiThreshold,
   MarginBand,
   MarginBandKind,
+  OrderPayout,
   PriorMonth,
   Rank,
   RateMode,
@@ -648,7 +649,8 @@ export function toBrandRates(raw: unknown, ownBrands: ReadonlyMap<string, string
 /**
  * How each order's commission is paid out (2026-12-26, payment tranches): the share its customer's payments have opened —
  * and, on an order this month has already paid, the share it was paid at, whatever came in or was set since. Orders of a
- * scheme without tranches wait for their deposit and pay whole, as ever.
+ * scheme without tranches wait for their deposit and pay whole, as ever; one whose own ERP says where it stands is followed all
+ * the same, so what was paid on it comes back if it is cancelled.
  */
 function payoutReader(rows: RunSourceRows) {
   const steps = payoutStepsOf(rows.scheme.payout_steps)
@@ -659,13 +661,15 @@ function payoutReader(rows: RunSourceRows) {
     ? { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: o.deposit_reached } } : {}
   return {
     of(o: SalesOrderRow): Pick<SalesOrder, 'ownDeposit' | 'payout'> {
-      const total = num(o.order_total), collected = standingOf(o.standing)?.collected ?? num(o.paid_amount)
-      const payout = (share: number) => ({ share, total, collected, next: steps && share < 1 ? nextStep(steps, total, collected) : null })
+      const standing = standingOf(o.standing), total = num(o.order_total), collected = standing?.collected ?? num(o.paid_amount)
+      const payout = (share: number): OrderPayout => ({
+        share, total, collected, next: steps && share < 1 ? nextStep(steps, total, collected) : null, ...(standing?.stopped ? { stopped: standing.stopped } : {}),
+      })
       if (here.has(o.order_no)) {
         const share = paidAt.get(`${o.order_no}|${o.staff_id}`)
         return share === undefined ? own(o) : { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: true }, payout: payout(share) }
       }
-      if (!steps) return own(o)
+      if (!steps) return standing ? { ...own(o), payout: payout(1) } : own(o)
       const share = openShare(steps, total, collected)
       return { ownDeposit: { needed: firstNeeds(steps, total), reached: share > 0 }, payout: payout(share) }
     },

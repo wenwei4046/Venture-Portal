@@ -1,7 +1,9 @@
 // Local PostgreSQL regression for 20261226030000 (2026-12-26 — the user, of The Conts' and Dream Crafter's orders: "only when pay the
 // first bacth payment set in erp , then only payout"): a bill whose own ERP says whether its first payment is in waits for that answer;
 // every other bill waits for the scheme's share of its total, exactly as before. The migration runs VERBATIM, twice, on production's own
-// four functions (a-bill-says-its-own-deposit-production.sql, md5-checked). No live I/O.
+// four functions (a-bill-says-its-own-deposit-production.sql, md5-checked). Then 20261226101000 on top, VERBATIM, twice (the same day —
+// "once got sales order, then consider sales"): an order of The Conts ERP is a sale of the Revenue app's from the day it is signed, at its
+// total now; Comm Cal's list, and every bill of Fair's, are as they were. No live I/O.
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
@@ -126,5 +128,28 @@ await q('UPDATE comm_schemes SET deposit_threshold_pct = 0.5 WHERE id = $1', [IR
 const asked = await answers()
 check([asked['C-IN'], asked['C-NO-TERMS'], asked['C-BY-HAND']], [same(300, true), same(null, false), same(500, false)], 'a share asked by the scheme too: its own answer still stands, and the rest follow the share')
 
+// ── 20261226101000: a signed order is a sale ─────────────────────────────────
+await q('UPDATE comm_schemes SET deposit_threshold_pct = null WHERE id = $1', [IR_SCHEME])
+await db.exec('ALTER TABLE sales_orders ADD COLUMN standing jsonb')  // 20261226080000's
+const FACTS = 'member_order_facts_with_old_bills', factsMd5 = async () => (await bodies()).find(r => r.proname === FACTS).md5
+check(await factsMd5(), '0ae8b32e6872580aaf47c309856d7fd6', 'the one it changes is production’s, 2026-12-26')
+const sales = async scheme => Object.fromEntries((await q(`SELECT order_no, cleared, revenue::text, goods_revenue::text, full_revenue::text, margin_pct::text, no_sales_cost::text FROM ${FACTS}($1, null, null) ORDER BY 1`, [scheme])).map(({ order_no, ...r }) => [order_no, r]))
+const fair = await sales(FAIR_SCHEME), conts = await sales(IR_SCHEME), lists = await answers()
+const signed = await text('../../supabase/migrations/20261226101000_a_signed_order_is_a_sale.sql')
+await db.exec(signed)
+const swapped = await factsMd5()
+await db.exec(signed)
+check([await factsMd5(), swapped === '0ae8b32e6872580aaf47c309856d7fd6'], [swapped, false], 'run again, it changes nothing')
+check(await sales(FAIR_SCHEME), fair, 'Fair’s sales are as they were, to the character')
+check(await sales(IR_SCHEME), Object.fromEntries(Object.entries(conts).map(([no, r]) => [no, { ...r, cleared: true }])), 'IR’s all count: nothing paid, part of it, no terms, or in')
+check(Object.values(conts).some(r => !r.cleared), true, 'some of them did not before')
+check(Object.fromEntries(Object.entries(await answers()).map(([no, a]) => [no, a.list])), Object.fromEntries(Object.entries(lists).map(([no, a]) => [no, a.list])), 'Comm Cal’s list still asks for the money')
+const stand = (no, standing) => q('UPDATE sales_orders SET standing = $2 WHERE order_no = $1', [no, standing && JSON.stringify(standing)])
+await stand('C-PAID-OUT', { total: 1500, collected: 100, stopped: null, cancelled_on: null }); await stand('C-IN', { total: 1000, collected: 300, stopped: 'Cancelled in the ERP', cancelled_on: '2026-10-20' }); await stand('C-PART', { total: 1000, collected: 100, stopped: 'On hold in the ERP', cancelled_on: null })
+const moved = await sales(IR_SCHEME)
+check([moved['C-PAID-OUT'].revenue, moved['C-PAID-OUT'].full_revenue, moved['C-ALL-IN'].revenue], ['1500.00', '1500', '1000.00'], 'its total now, though its month’s bill stays as it was counted')
+check([moved['C-IN'], moved['C-PART'], Object.keys(moved).length], [undefined, undefined, Object.keys(conts).length - 2], 'cancelled or on hold since: no sale')
+
 console.log(`a bill says its own deposit: ${checks} checks passed`)
+console.log({ [FACTS]: swapped })
 await db.close()

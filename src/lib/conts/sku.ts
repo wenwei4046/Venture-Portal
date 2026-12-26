@@ -16,6 +16,12 @@ export interface ContsOverview {
   total: number; on: number; offered: number; /** The ERP's own categories, as its Products page has them. */ groups: ContsSwitch[]; /** IR's own items on the quote's list without a price, by name. */ unpriced: string[]; /** The sub-categories, IR's own names among them. */ categories: ContsSwitch[]; models: ContsSwitch[];
   sync: { startedAt: string | null; finishedAt: string | null; total: number | null; /** No sync finished in 3 hours, though one runs every hour. */ late?: boolean } | null;
 }
+/** Modular (conts_sku_board): a model with its SKUs, or a SKU that has none (`solo`: its key is the SKU's code). */
+export interface ContsCard { key: string; solo: boolean; group: string; category: string; model_on: boolean; offered: number; skus: ContsCardSku[] }
+export type ContsCardSku = Pick<ContsSku, "code" | "name" | "description" | "model_name" | "uom" | "active" | "gone" | "price" | "is_on" | "offered" | "group_on" | "category_on" | "model_on">;
+export interface ContsBoardFilter { q?: string; group?: string; category?: string; show?: "" | "on" | "off" | "new" }
+/** `sections`: every sub-category the filters keep, in the ERP's order, with all its cards counted — not only the page's. */
+export interface ContsBoard { total: number; sections: { group: string; category: string; cards: number; on: number }[]; cards: ContsCard[] }
 export type ContsPatch = { on?: boolean; category?: string | null; price?: number | null; /** An address uploadSkuPhoto answered; null = the ERP's again. */ photo?: string | null };
 /** An item IR adds itself (conts_sku_own_save). A blank code on a new one is the next IR number; price and on are a new one's alone. */
 export interface ContsOwnItem { code: string; name: string; description: string; category: string; uom: string; price?: number | null; on?: boolean }
@@ -23,7 +29,7 @@ export interface ContsOwnItem { code: string; name: string; description: string;
 export interface QuoteSku { code: string; name: string; description: string; category: string; model: string; uom: string; /** Null: IR's own item that still needs one. */ price: number | null; photo: string | null; /** The ERP has no SKU for it yet. */ own?: boolean }
 
 /** Why a SKU that is switched on is still not on the quote; empty when it is offered or simply off. */
-export function heldBack(s: ContsSku): string {
+export function heldBack(s: ContsCardSku): string {
   if (!s.is_on || s.offered) return "";
   if (s.gone) return "Gone from the ERP";
   if (!s.active) return "Inactive in the ERP";

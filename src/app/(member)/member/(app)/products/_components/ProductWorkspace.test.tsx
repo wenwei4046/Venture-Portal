@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProductWorkspace, { productTabScroll, useProductDraftGuard, useProductDraftState } from './ProductWorkspace'
+import { ProductShellContext } from '@/components/member/app/product-shell'
 import ProductListTabs, { type ProductTab } from './ProductListTabs'
 
 const { push, query } = vi.hoisted(() => ({ push: vi.fn(), query: { current: '' } }))
@@ -58,18 +59,33 @@ describe('Product List draft navigation', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('carries the sub-department to Costing Setting, and nowhere else', () => {
-    query.current = 'tab=combos&sub=ir'
+  it('keeps the view the app is on from tab to tab', () => {
+    query.current = 'tab=combos&department=ir-id'
     render(<Workspace active="combos" />)
     fireEvent.click(screen.getByRole('button', { name: 'Costing Setting' }))
-    expect(push).toHaveBeenLastCalledWith('/member/products?tab=costing&sub=ir', { scroll: false })
+    expect(push).toHaveBeenLastCalledWith('/member/products?tab=costing&department=ir-id', { scroll: false })
     fireEvent.click(screen.getByRole('button', { name: 'Modular' }))
-    expect(push).toHaveBeenLastCalledWith('/member/products?tab=modular', { scroll: false })
+    expect(push).toHaveBeenLastCalledWith('/member/products?tab=modular&department=ir-id', { scroll: false })
+  })
+
+  // 2026-12-26: "我在 IR view 里，不应该在 product list 里看到 fair 的所有东西".
+  it("never leaves one view's list under another's name while the next one loads", () => {
+    const at = (department: string) => (
+      <ProductShellContext.Provider value={{ shift: false, department, closePanels: () => {}, setDraft: () => {} }}>
+        <ProductWorkspace department="fair-id"><p>Fair rows</p></ProductWorkspace>
+      </ProductShellContext.Provider>
+    )
+    const view = render(at('fair-id'))
+    expect(screen.getByText('Fair rows')).toBeInTheDocument()
+    view.rerender(at('ir-id'))
+    expect(screen.queryByText('Fair rows')).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…')
   })
 
   // 2026-10-08: which items count as KPI is a rule of the pay — Rules › KPI items.
-  it('has no Add-on / KPI Items tab any more', () => {
+  it('has no Add-on / KPI Items tab any more, nor one for IR alone', () => {
     render(<Workspace />)
+    expect(screen.queryByRole('button', { name: 'IR SKU Master' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add-on / KPI Items' })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(
       expect.arrayContaining(['SKU Master', 'Modular', 'Maintenance', 'Combo Pricing', 'Costing gaps', 'Costing Setting']),

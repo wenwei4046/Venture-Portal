@@ -143,6 +143,12 @@ describe('rowOrigin — the rest of an earlier month’s order', () => {
   it('is a Balance, with the month it was sold in and how far it goes', () => {
     expect(rowOrigin(rest, OCT, { closed: 'counted' })).toEqual({ kind: 'balance', label: 'Balance', fromMonth: '2026-08-01', detail: 'Aug 2026 order · 50% → 100%', paysHere: true })
   })
+  it('says why its ERP has it no more when all that was paid on it comes back (2026-12-26)', () => {
+    const back = { ...rest, totalCommission: -165, payout: { share: 0, from: 0.5, stopped: 'Cancelled in the ERP' } }
+    expect(rowOrigin(back, OCT)).toMatchObject({ kind: 'taken_back', label: 'Taken back', detail: 'Aug 2026 order · cancelled in the ERP', paysHere: true })
+    // What was over from an earlier month's take-back: the same words, not "its total changed".
+    expect(rowOrigin({ ...back, payout: { ...back.payout, from: 0 } }, OCT)).toMatchObject({ detail: 'Aug 2026 order · cancelled in the ERP' })
+  })
   it('says its total changed when no more of it opened, and Taken back when that costs them', () => {
     expect(rowOrigin({ ...rest, payout: { from: 0.5, share: 0.5 }, totalCommission: 15 }, OCT)).toMatchObject({ label: 'Balance', detail: 'Aug 2026 order · its total changed' })
     expect(rowOrigin({ ...rest, totalCommission: -15 }, OCT)).toMatchObject({ kind: 'taken_back', label: 'Taken back' })
