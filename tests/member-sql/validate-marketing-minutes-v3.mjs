@@ -1,0 +1,320 @@
+// Local PostgreSQL regression for 20261227060000 (2026-12-27 — Marketing View v2, Minutes and Builder › Minutes): minutes that stand
+// on their own, linked to no task, to one or to many — kept as typed by two people at once, done with what has to be filled in,
+// signed by whoever wrote them, approved by the PIC on a link of their own; an action item made a task; the templates' sections,
+// signs and people; a project's own minutes as they were. Marketing's migrations run in production's order (marketing-db.mjs), then
+// this one, twice. No live I/O.
+import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
+
+const MIG = '20261227060000_marketing_minutes_v3.sql'
+const m = await marketingDb({ skip: [MIG] })
+const { q, one, peek, peek1, as, asSystem, check, refuses } = m
+
+// It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) — three of them stand there without the lines of
+// comment their migrations have, and nothing else differs.
+const BARE = /^mkt_minutes_(check|value|duplicate)\(/
+const md5 = async sig => peek1(`SELECT md5(regexp_replace(replace(prosrc, chr(13), ''), $2, '', 'g')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${sig}`, BARE.test(sig) ? '\n\\s*--[^\n]*' : '\r'])
+for (const [sig, was] of Object.entries({
+  'mkt_minutes_check(jsonb, jsonb, boolean)': '19e03cf867a796cc603d4a03ab170ff9', 'mkt_minutes_value(jsonb, jsonb)': 'd9ce127d67f0bbadbb88a0c59adf162f',
+  'mkt_minutes_publish(uuid, integer)': '49a59038a0aaa968de2c6d98302ab4d6', 'mkt_minutes_discard(uuid, integer)': 'b90e7bed4e998eaccc8f04f45bc6963a',
+  'mkt_minutes_duplicate(uuid)': 'bfec14f14ed8f25c1b4abbaac7710033', 'mkt_minutes_templates()': '8fc85080515a7c7d04f5e19a0dbcc961',
+  'mkt_minutes_picker()': 'bef17bc56c0ee02921d14ba4313bb2e1', 'mkt_minutes_fill(uuid, integer, jsonb)': 'e3192850d5b78fde0af4b150eca28794',
+  'mkt_minutes_sign(uuid)': '6fbf4d66eaec2c2b424bffca6e33a18f', 'mkt_minutes_send(uuid, integer)': '82cda4e93e751d67b07c2170222d5ed5',
+  'mkt_minutes_list()': 'bbf5e288923459636208e0a03db8e525', 'mkt_campaign_link(uuid, text, uuid, boolean)': '425cad087ef3fd6d8bf9f3ab8daccef0',
+  'mkt_campaign_whole(uuid)': 'e3c836c87fad462f396195ff5b98ccd0', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c',
+  'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
+})) check(await md5(sig), was, `${sig}: production’s own`)
+
+const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
+const ym = await peek1(`SELECT to_char((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 'YYMM')`)
+const day = n => peek1(`SELECT ((now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date + $1::integer)::text`, [n])
+const [D7, Y3] = [await day(7), await day(-3)]
+const CAR = await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = 'CAR'`)
+const no = async (user, actions, text, params, pattern, what) => { await as(user, actions); await refuses(text, params, pattern, what) }
+
+// ── Before it: production's one template, and a task written with minutes ───────────────────────────────────────────
+// The template production holds (its six fields, its rules), published.
+const OLD_FIELDS = [
+  { id: 'a1', name: 'Monthly Report X Dream Crafter', type: 'Title', req: false, pic: true, lock: false }, { id: 'a2', name: 'Project (from Projects)', type: 'Project link', req: true, pic: true, lock: true },
+  { id: 'a3', name: 'Meeting date', type: 'Date', req: true, pic: true, lock: false }, { id: 'a4', name: 'Attendees', type: 'People', req: true, pic: true, lock: true },
+  { id: 'a5', name: 'Ideation', type: 'Long text', req: false, pic: true, lock: false, help: 'What we could do' }, { id: 'a6', name: 'Signatures', type: 'Signature', req: true, pic: true, lock: false }]
+const OLD_RULES = { sign: false, pic: false, picAll: false, project: true, file: true, lock: true }
+await as(U.josiah, MANAGER)
+const old = await one(`SELECT public.mkt_minutes_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ name: 'New minutes', fields: OLD_FIELDS, rules: OLD_RULES })])
+await q(`SELECT public.mkt_minutes_publish($1, $2)`, [old.id, old.rev])
+const oldTask = (await one(`SELECT public.mkt_task_create($1, 'quick', 'Kickoff first', 'other', '', $2::jsonb, NULL, NULL, $3::jsonb)`,
+  [CAR, JSON.stringify([{ name: 'Do', who: S.mei, sla: 2, appr: [], form: [] }]), JSON.stringify({ template: old.id, sign: false, vals: { 'Meeting date': today, Attendees: [S.mei, S.ali], Ideation: 'A brighter wall' } })])).id
+const oldMin = (await peek(`SELECT id, code FROM public.mkt_minutes`))[0]
+
+await asSystem()
+await m.run(MIG)
+await m.run(MIG)
+check(await q(`SELECT minutes_id AS m, project_id AS p FROM public.mkt_minutes_links`), [{ m: oldMin.id, p: oldTask }], 'what was linked is carried over, once')
+check((await peek(`SELECT mode, reads, omit FROM public.audit_registered WHERE t IN ('mkt_minutes', 'mkt_minutes_links') ORDER BY t`)).map(x => [x.mode, x.reads]), [['all', ['marketing']], ['all', ['marketing']]], 'both on the audit trail')
+check((await q(`SELECT tab_id FROM public.permission_page_tabs WHERE page = '/marketing/meeting-minutes/[id]'`))[0].tab_id, 'mkt.projects', 'its page stands on the Projects tab')
+for (const t of ['mkt_minutes', 'mkt_minutes_links']) await no(U.josiah, MANAGER, `SELECT * FROM public.${t}`, [], /permission denied/, `${t} is nobody’s to read`)
+await no(U.josiah, MANAGER, `SELECT public.mkt_minutes_tell($1, 'x', 'y', 'z')`, [oldMin.id], /permission denied/, 'the helpers are nobody’s to call')
+
+// ── The five drafts, and the one that was there ─────────────────────────────────────────────────────────────────────
+const templates = () => as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_minutes_templates()`)).then(r => r.templates)
+const seeded = await templates()
+check(seeded.map(t => [t.name, t.icon, t.version, t.changed, t.rules.pic, t.fields.length - 3]), [['New minutes', null, 1, false, false, 3], ['Weekly meeting', 'repeat', 0, true, false, 5], ['Kickoff', 'flag', 0, true, true, 8],
+  ['Fair briefing', 'store', 0, true, true, 6], ['Monthly review', 'pie', 0, true, true, 7], ['Photo shoot', 'camera', 0, true, true, 6]], 'the five of the handoff are drafts beside the one there')
+check(seeded.every(t => t.people.length === 0) && !JSON.stringify(seeded).includes('Hafiz'), true, 'and name nobody')
+const kick = seeded.find(t => t.name === 'Kickoff')
+check(kick.fields.slice(3).map(f => [f.name, f.type, f.ask ?? null, f.req, f.pic]), [['Objective', 'Long text', null, true, true], ['Deliverables', 'Table', null, true, true], ['Discussion', 'Table', 'points', false, true],
+  ['Decisions', 'Table', 'decide', true, true], ['Budget', 'Long text', null, false, false], ['Action items', 'Table', 'action', true, true], ['Next meeting', 'Date', null, false, true], ['Signatures', 'Signature', null, true, true]], 'each section a kind the data has, and which of the page’s it is')
+
+// ── The Builder ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const form = (tid, rev, patch, publish = false, user = U.josiah, actions = MANAGER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, $4)`, [tid, rev, JSON.stringify(patch), publish]))
+const formNo = (tid, rev, patch, pattern, what, publish = false, user = U.josiah, actions = MANAGER) => no(user, actions, `SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, $4)`, [tid, rev, JSON.stringify(patch), publish], pattern, what)
+await formNo(null, null, { name: 'Mine' }, /the manager's/, 'a template is the manager’s', false, U.mei, MAKER)
+const sk = await form(kick.id, kick.rev, {}, true)
+check([sk.version, sk.rev, sk.name], [1, kick.rev, 'Kickoff'], 'a draft saved as it is: what new minutes start from')
+const TOP = [{ id: 'title', name: 'Kickoff', type: 'Title', pic: true }, { id: 'project', name: 'Project (from Projects)', type: 'Project link', pic: true, lock: true }, { id: 'people', name: 'Attendees', type: 'People', pic: true, lock: true }]
+const two = await form(null, null, { name: ' kickoff ', icon: 'note', people: [S.mei, S.ali], fields: [...TOP.map(f => ({ ...f, name: f.type === 'Title' ? 'kickoff' : f.name })), { id: 'x1', name: 'Discussion', type: 'Table', req: true, pic: true, ask: 'points', cols: [{ name: 'Topic', type: 'Text' }, { name: 'Notes', type: 'Text' }] }], rules: { pic: true } }, true)
+check([two.name, two.version], ['kickoff 2', 1], 'two never share a name: the second gets a number')
+const twoNow = (await templates()).find(t => t.id === two.id)
+check([twoNow.fields[0].name, twoNow.icon, twoNow.people, twoNow.published.people, twoNow.published.icon], ['kickoff 2', 'note', [S.mei, S.ali], [S.mei, S.ali], 'note'], 'headed by the name it got; its sign and its people saved with it')
+await formNo(two.id, two.rev - 1, { icon: 'flag' }, /reload to see it/, 'on the count it was read at')
+await formNo(two.id, two.rev, { people: [id(999)] }, /on Marketing's team/, 'somebody of the team')
+await formNo(two.id, two.rev, { icon: 'Not One' }, /Not an icon/, 'an icon by name')
+const three = await form(two.id, two.rev, { icon: 'flag', people: [S.siti] })
+check((await templates()).find(t => t.id === two.id).published.icon, 'note', 'a draft until Save')
+await as(U.josiah, MANAGER)
+await q(`SELECT public.mkt_minutes_discard($1, $2)`, [two.id, three.rev])
+check((({ icon, people, changed }) => [icon, people, changed])((await templates()).find(t => t.id === two.id)), ['note', [S.mei, S.ali], false], 'Undo changes: as it was saved, sign and people too')
+await as(U.josiah, MANAGER)
+const copy = await one(`SELECT public.mkt_minutes_duplicate($1)`, [two.id])
+check((({ name, icon, people, version }) => [name, icon, people, version])((await templates()).find(t => t.id === copy.id)), ['kickoff 2 copy', 'note', [S.mei, S.ali], 0], 'a copy has its sign and its people')
+// A section keeps which it is only with the columns that section has; what is already written is kept.
+const odd = await form(null, null, { name: 'Odd', fields: [...TOP, { id: 'x1', name: 'Act', type: 'Table', ask: 'action', cols: [{ name: 'What', type: 'Text' }] }, { id: 'x2', name: 'Text', type: 'Long text', pre: 'Dear all' }, { id: 'x3', name: 'Pics', type: 'File', ask: 'photo' }, { id: 'x4', name: 'Where', type: 'Short text', ask: 'place' }] })
+check((await templates()).find(t => t.id === odd.id).fields.slice(3).map(f => [f.ask ?? null, f.pre ?? null]), [[null, null], [null, 'Dear all'], ['photo', null], ['place', null]], 'a table without the columns is a plain table')
+await formNo(odd.id, odd.rev, { fields: [...TOP, { id: 'x2', name: 'Text', type: 'Short text', pre: 'x'.repeat(201) }] }, /too long/, 'what is already written fits')
+// Production's one template opened and saved: nothing of it is lost.
+const keep = (await templates()).find(t => t.id === old.id)
+const again = await form(keep.id, keep.rev, { icon: 'note' }, true)
+const now = (await templates()).find(t => t.id === old.id)
+check([again.version, now.fields, now.rules], [2, keep.fields, keep.rules], 'the template that was there survives being saved: its fields, its rules')
+const picks = await as(U.mei, MAKER).then(() => one(`SELECT public.mkt_minutes_picker()`))
+check(picks.map(p => [p.name, p.icon, p.version]), [['Kickoff', 'flag', 1], ['kickoff 2', 'note', 1], ['New minutes', 'note', 2]], 'what new minutes start from: the saved ones')
+
+// ── New minutes: kept at the first change ───────────────────────────────────────────────────────────────────────────
+const K = kick.fields.reduce((o, f) => ({ ...o, [f.name]: f }), {})
+const N = n => id(7000 + n)
+const write = (mid, rev, patch, user = U.mei, actions = MAKER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_write($1, $2, $3::jsonb)`, [mid, rev, JSON.stringify(patch)]))
+const writeNo = (mid, rev, patch, pattern, what, user = U.mei, actions = MAKER) => no(user, actions, `SELECT public.mkt_minutes_write($1, $2, $3::jsonb)`, [mid, rev, JSON.stringify(patch)], pattern, what)
+const read = (key, user = U.siti, actions = VIEW) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_whole($1)`, [key]))
+const start = { template: kick.id, version: 1 }
+const task = async (title, who = S.mei, user = U.mei) => as(user, MAKER).then(() => one(`SELECT public.mkt_task_make($1, 'quick', $2, 'other', '', $3::jsonb)`, [CAR, title, JSON.stringify([{ name: 'Do', who, sla: 2, appr: [], form: [] }])])).then(r => r.id)
+const [T1, T2] = [await task('Reel'), await task('Poster', S.ali)]
+await as(U.mei, MAKER)
+const camp = await one(`SELECT public.mkt_campaign_save(NULL, NULL, $1::jsonb)`, [JSON.stringify({ sub: CAR, name: 'CNY', from: today, until: D7 })])
+await writeNo(N(1), null, start, /not open to your account/, 'new ones ask Create', U.siti, STAFF)
+await writeNo(N(1), null, { ...start, version: 9 }, /template is not there/, 'a version that was saved')
+await writeNo(N(1), 3, { title: 'x' }, /not there any more/, 'nothing to change')
+const a = await write(N(1), null, { ...start, title: ' CNY   kickoff', people: [S.mei, S.ali], vals: { Objective: 'Sell 120' }, tasks: [T1, T2], campaign: camp.id })
+check([a.code, a.rev, a.status], [`MIN-${ym}-002`, 1, 'draft'], 'an ID of the month they are made in')
+const first = await read(a.code)
+check([first.title, first.on, first.writer, first.people, first.vals, first.intake, first.project], [' CNY kickoff', today, S.mei, [S.mei, S.ali], { Objective: 'Sell 120' }, false, null], 'today, by whoever makes them, until somebody says otherwise')
+check([first.links.map(l => l.id), first.campaigns.map(c => c.code), first.template.name, first.template.icon], [[T1, T2], [camp.code], 'Kickoff', 'flag'], 'linked to the tasks and the campaign they are for')
+check([first.names[S.ali], first.mine, first.updatedBy], ['Ali', false, 'Mei'], 'everybody in them by name')
+const lost = await write(N(1), null, { ...start, title: 'CNY kickoff', tasks: [T1], campaign: camp.id })
+check([lost.code, lost.rev, await peek1(`SELECT count(*)::int FROM public.mkt_minutes_links WHERE minutes_id = $1`, [N(1)])], [a.code, 2, 2], 'sent again after its answer was lost: there once')
+await writeNo(N(1), null, { ...start, title: 'Mine' }, /changed these minutes/, 'an id that is somebody else’s', U.ali)
+const plain = await write(N(2), null, { template: old.id, version: 2, title: '' }, U.boss)
+check([(await read(plain.code)).writer, (await read(plain.id)).title], [null, ''], 'the shared login is nobody of the team; a name can wait')
+
+// ── Two people at once lose nothing ─────────────────────────────────────────────────────────────────────────────────
+const L = (rows, ids) => ({ rows, ids })
+let r = (await write(N(1), 2, { vals: { Discussion: L([['Look', 'Warm'], ['Place', '']], ['k1', 'k2']) } })).rev
+const ali = await write(N(1), 2, { vals: { Decisions: L([['Reel on 29 Dec']], ['d1']) }, on: Y3 }, U.ali, STAFF)
+check(ali.rev, r + 1, 'two on two sections: both kept, though neither read the other')
+check((v => [v.Discussion.rows, v.Decisions.rows, v.Objective])((await read(N(1))).vals), [[['Look', 'Warm'], ['Place', '']], [['Reel on 29 Dec']], 'Sell 120'], '…and what neither touched stands')
+await writeNo(N(1), 2, { vals: { Discussion: L([['Other', '']], ['k9']) } }, /Mei|Ali/, 'the same section, read before it changed, is refused', U.ali, STAFF)
+await refuses(`SELECT public.mkt_minutes_write($1, 2, '{"on": "2026-12-01"}')`, [N(1)], /changed these minutes/, 'the same day too')
+const conflict = await q(`SELECT public.mkt_minutes_write($1, 2, '{"on": "2026-12-01"}')`, [N(1)]).then(() => null, e => e.code)
+check(conflict, 'PT409', 'a refusal the client knows: never 40001')
+r = ali.rev
+await writeNo(N(1), r, { vals: { Nope: 'x' } }, /not a section/, 'only its own sections')
+await writeNo(N(1), r, { vals: { Attendees: [S.mei] } }, /not a section/, 'who was there stands on top')
+await writeNo(N(1), r, { vals: { Signatures: 'x' } }, /not a section/, 'nobody writes a signature')
+await writeNo(N(1), r, { vals: { Discussion: L([['a', 'b']], ['k1', 'k2']) } }, /a key of its own/, 'a key a line')
+await writeNo(N(1), r, { vals: { Discussion: L([['a', 'b'], ['c', '']], ['k1', 'k1']) } }, /a key of its own/, 'no two alike')
+await writeNo(N(1), r, { vals: { Objective: 'x'.repeat(4001) } }, /at most 4000/, 'a text that fits')
+await writeNo(N(1), r, { vals: { 'Next meeting': '2026-02-31' } }, /a date/, 'a day that is one')
+await writeNo(N(1), r, { title: 'x'.repeat(101) }, /at most 100/, 'a title that fits')
+await writeNo(N(1), r, { on: 'soon' }, /day of the meeting/, 'the day of the meeting')
+await writeNo(N(1), r, { on: '1999-01-01' }, /day of the meeting/, '…of these years')
+await writeNo(N(1), r, { people: [S.lee] }, /on Marketing's team/, 'people of the team')
+await writeNo(N(1), r, { writer: S.lee }, /on Marketing's team/, 'whoever writes them too')
+await writeNo(N(1), r, { title: 'x' }, /not open to your account/, 'reading is not writing', U.siti, VIEW)
+r = (await write(N(1), r, { vals: { Discussion: L([['Long', 'n'.repeat(3000)]], ['k1']) } })).rev
+await writeNo(N(1), r, { vals: { 'Action items': L([['w'.repeat(501), '', '']], ['t1']) } }, /short line per column/, 'a cell is a line, notes may be long')
+
+// ── Files ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+const F = n => `minutes/${id(n)}/`
+const put = (user, name, actions = MAKER) => as(user, actions).then(() => q(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":2048,"mimetype":"image/jpeg"}')`, [name]))
+const there = name => peek1(`SELECT count(*)::int FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1`, [name])
+const shoot = (await templates()).find(t => t.name === 'Photo shoot')
+await form(shoot.id, shoot.rev, {}, true)
+await write(N(3), null, { template: shoot.id, version: 1, title: 'Shoot' })
+const [P1, P2] = [`${F(601)}a.jpg`, `${F(602)}b.jpg`]
+await no(U.siti, VIEW, `INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":1,"mimetype":"image/jpeg"}')`, [`${F(604)}no.jpg`], /row-level security/, 'sending a file asks Create or Edit')
+await put(U.mei, P1)
+await put(U.ali, P2)
+await writeNo(N(3), 1, { vals: { Reference: [{ path: P2, name: 'b.jpg' }] } }, /has not arrived/, 'a file somebody else sent is not one’s own')
+await writeNo(N(3), 1, { vals: { Reference: [{ path: 'stage/x/y.jpg', name: 'b' }] } }, /at most 30 files/, 'nor one of another place')
+let f = await write(N(3), 1, { vals: { Reference: [{ path: P1, name: 'a.jpg', size: 2048, mime: 'image/jpeg' }] } })
+check((await read(N(3))).vals.Reference, [{ path: P1, name: 'a.jpg', size: 2048, mime: 'image/jpeg' }], 'a photo of their own')
+await as(U.mei, MAKER)
+check((await q(`DELETE FROM public.file_objects WHERE name = $1 RETURNING name`, [P1])).length, 0, 'filed: its sender cannot take it back')
+await writeNo(N(1), r, { vals: { Objective: [{ path: P1 }] } }, /not something it takes/, 'a text is no place for a file')
+f = await write(N(3), f.rev, { vals: { Reference: [{ path: P1, name: 'a.jpg' }] } }, U.ali, STAFF)
+check((await read(N(3))).vals.Reference.length, 1, 'somebody else keeps what is there')
+f = await write(N(3), f.rev, { vals: { Reference: null } }, U.ali, STAFF)
+check([(await read(N(3))).vals.Reference ?? null, await there(P1), await there(P2)], [null, 0, 1], 'taken off, its bytes go; nobody else’s do')
+
+// ── Linked to two tasks, let go on one ──────────────────────────────────────────────────────────────────────────────
+const link = (mid, pid, on, user = U.mei, actions = MAKER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_link($1, $2, $3)`, [mid, pid, on]))
+const list = (user = U.siti, actions = VIEW) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_list()`))
+const rowOf = async mid => (await list()).rows.find(x => x.id === mid)
+check((await rowOf(N(1))).links.map(l => l.id), [T1, T2], 'one minutes on two tasks')
+await link(N(1), T1, false, U.ali, STAFF)
+await link(N(1), T1, false)
+check((await rowOf(N(1))).links.map(l => l.id), [T2], 'let go of one, the other keeps them')
+check((await peek(`SELECT action FROM public.mkt_events WHERE project_id = $1 AND action LIKE 'minutes%' ORDER BY id`, [T1])).map(x => x.action), ['minutes linked', 'minutes unlinked'], 'on its trail, once each')
+await link(N(1), T1, true)
+await no(U.siti, VIEW, `SELECT public.mkt_minutes_link($1, $2, true)`, [N(1), T1], /not open to your account/, 'linking asks Create or Edit')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_link($1, $2, true)`, [N(1), id(999)], /task is not there/, 'a task that is there')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_link($1, $2, false)`, [oldMin.id, oldTask], /they stay with it/, 'a task keeps the minutes it starts from')
+
+// ── An action item becomes a task ───────────────────────────────────────────────────────────────────────────────────
+r = (await write(N(1), r, { vals: { 'Action items': L([['Write the script', S.ali, D7], ['Shoot it', '', ''], ['', S.mei, '']], ['t1', 't2', 't3']) } })).rev
+const makeTask = (item, user = U.mei, actions = MAKER, sub = CAR) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_task($1, $2, $3)`, [N(1), item, sub]))
+const made = await makeTask('t1')
+const madeRow = (await peek(`SELECT p.title, p.kind, p.due_on::text AS due, s.name, s.owner_staff AS who, s.due_on::text AS sdue FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id WHERE p.id = $1`, [made.id]))[0]
+check(madeRow, { title: 'Write the script', kind: 'quick', due: D7, name: 'To do', who: S.ali, sdue: D7 }, 'its words, its person, its day')
+check((await read(N(1))).links.find(l => l.id === made.id).item, 't1', 'linked, and the line knows it')
+check((await makeTask('t1', U.ali)).id, made.id, 'pressed again, by anybody: the task that is there')
+check(await peek1(`SELECT count(*)::int FROM public.mkt_campaign_links WHERE project_id = $1 AND campaign_id = $2`, [made.id, camp.id]), 1, 'their campaign has it too')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_task($1, 't2', $2)`, [N(1), CAR], /Pick who does it/, 'somebody does it')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_task($1, 't3', $2)`, [N(1), CAR], /what is to be done/, 'and there is something to do')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_task($1, 't9', $2)`, [N(1), CAR], /what is to be done/, 'a line that is there')
+await no(U.siti, STAFF, `SELECT public.mkt_minutes_task($1, 't1', $2)`, [N(1), CAR], /Starting a task is not open/, 'a task asks Create')
+r = (await write(N(1), r, { vals: { 'Action items': L([['Write the script', S.ali, D7], ['Shoot it', S.mei, Y3]], ['t1', 't2']) } })).rev
+check((await peek(`SELECT due_on::text AS d FROM public.mkt_projects WHERE id = $1`, [(await makeTask('t2')).id]))[0].d, today, 'a day that has passed: today')
+
+// ── Done, and who signs ─────────────────────────────────────────────────────────────────────────────────────────────
+const finish = (mid, rev, pic = null, user = U.mei, actions = MAKER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_finish($1, $2, $3::jsonb)`, [mid, rev, pic && JSON.stringify(pic)]))
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2)`, [N(1), r], /Still to fill in: Deliverables\./, 'what has to be filled in is said')
+r = (await write(N(1), r, { vals: { Deliverables: L([['Reel', '2', D7]], ['q1']) } })).rev
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2)`, [N(1), r - 1], /changed these minutes/, 'signed as they were read')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2)`, [N(1), r], /Name the PIC/, 'the PIC approves them: somebody has to be')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2, '{"name":"Kelvin Tan","wa":"123"}')`, [N(1), r], /WhatsApp/, 'the link goes to their WhatsApp')
+await no(U.siti, VIEW, `SELECT public.mkt_minutes_finish($1, $2)`, [N(1), r], /not open to your account/, 'reading is not signing')
+const sent = await finish(N(1), r, { name: 'Kelvin Tan', wa: '012-345 6789' })
+check([sent.status, sent.rev], ['sent', r + 1], 'done: they wait for the PIC')
+check((await finish(N(1), r, { name: 'Kelvin Tan', wa: '012-345 6789' })).rev, sent.rev, 'Done pressed twice is Done once')
+let w = await read(N(1), U.mei, MAKER)
+check([w.signed.by.name, w.signed.by.staff, w.signed.pic ?? null, w.pic.name, /^[0-9a-f]{32}$/.test(w.pic.code)], ['Mei', S.mei, null, 'Kelvin Tan', true], 'signed by whoever pressed it; the PIC has a link')
+check((await read(N(1))).pic.code, null, 'the link is for those who write')
+const CODE = w.pic.code
+
+// ── The PIC, on their link ──────────────────────────────────────────────────────────────────────────────────────────
+const asPic = () => as(null, [], 'anon')
+const page = code => asPic().then(() => one(`SELECT public.mkt_pic_minutes($1)`, [code]))
+const answer = (d, name = null, why = null) => asPic().then(() => one(`SELECT public.mkt_pic_minutes_answer($1, $2, $3, $4)`, [CODE, d, name, why]))
+const p = await page(CODE.toUpperCase())
+check([p.title, p.state, p.pic, p.people, p.signed.by.name, p.signed.by.staff ?? null], ['CNY kickoff', 'waiting', 'Kelvin Tan', ['Mei', 'Ali'], 'Mei', null], 'the PIC reads them')
+check(p.sections.map(s => s.name), ['Objective', 'Deliverables', 'Discussion', 'Decisions', 'Action items'], 'what they may see and holds something: never the Budget')
+check(p.sections.find(s => s.name === 'Action items').value.rows, [['Write the script', 'Ali', D7], ['Shoot it', 'Mei', Y3]], 'people by name, never by number')
+check(JSON.stringify(p).includes('6789') || JSON.stringify(p).includes(S.mei), false, 'no number, nobody’s id')
+check([await page('0'.repeat(32)), await page('nope')], [null, null], 'a wrong code: nothing')
+await no(null, [], `SELECT public.mkt_minutes_whole('x')`, [], /not open|permission denied/, 'the rest is not theirs')
+await asPic()
+await refuses(`SELECT public.mkt_minutes_list()`, [], /permission denied/, 'nor the list')
+await refuses(`SELECT public.mkt_pic_minutes_answer($1, 'approve', 'KT')`, [CODE], /full name/, 'approved with a name')
+await refuses(`SELECT public.mkt_pic_minutes_answer($1, 'changes', NULL, 'no')`, [CODE], /5 to 500/, 'changes say what')
+await refuses(`SELECT public.mkt_pic_minutes_answer($1, 'delete')`, [CODE], /Approve, or say/, 'one of the two')
+const back = await answer('changes', null, 'The 28th suits us better.')
+check([back.state, back.sections, back.reply.reason], ['changing', [], 'The 28th suits us better.'], 'sent back: what is being typed is not theirs to read')
+await asPic()
+await refuses(`SELECT public.mkt_pic_minutes_answer($1, 'approve', 'Kelvin Tan')`, [CODE], /Nothing is waiting/, 'one answer each time they are sent')
+check(await peek(`SELECT user_id AS u, title, ref_id AS ref, data ->> 'on' AS on FROM public.app_notifications WHERE data ->> 'type' = 'pic_changes'`), [{ u: U.mei, title: 'Kelvin Tan asked for changes to the minutes', ref: a.code, on: 'minutes' }], 'whoever wrote them is told, once')
+w = await read(N(1), U.mei, MAKER)
+check([w.status, w.signed, w.pic.reply.decision, w.pic.code], ['draft', {}, 'changes', null], 'open again, unsigned')
+const resent = await finish(N(1), w.rev)
+check(resent.status, 'sent', 'sent again: the PIC is known by now')
+const yes = await answer('approve', '  Kelvin   Tan ')
+check([yes.state, yes.signed.pic.name], ['approved', 'Kelvin Tan'], 'approved')
+w = await read(N(1))
+check([w.status, w.pic.reply.decision], ['completed', 'approved'], 'they are done')
+check((await peek(`SELECT actor_name FROM public.mkt_events WHERE project_id = $1 AND action = 'minutes completed'`, [T2])).map(x => x.actor_name), ['Kelvin Tan (PIC)'], 'on their tasks’ trails')
+// Opened again: what was signed and approved is asked again.
+await writeNo(N(1), w.rev, { title: 'CNY kick-off' }, /changed these minutes/, 'finished ones are read, until somebody opens them')
+const open = await write(N(1), w.rev, { title: 'CNY kick-off', open: true }, U.ali, STAFF)
+w = await read(N(1), U.mei, MAKER)
+check([open.status, w.signed, w.pic.reply, w.pic.name], ['draft', {}, null, 'Kelvin Tan'], 'changed: signed and approved again')
+check((await page(CODE)).state, 'changing', 'their link says so')
+
+// A photo the PIC sees opens on their link alone.
+await put(U.mei, `${F(611)}ref.jpg`)
+let sh = await write(N(3), (await read(N(3))).rev, { vals: { Reference: [{ path: `${F(611)}ref.jpg`, name: 'ref.jpg' }], 'Shoot date': D7, Location: 'Showroom', 'Shot list': L([['Bed', '', '']], ['b1']), 'Action items': L([['Go', '', '']], ['g1']) } })
+sh = await finish(N(3), sh.rev, { name: 'Hana', wa: '0123456789' })
+const CODE3 = (await read(N(3), U.mei, MAKER)).pic.code
+const file = (code, key) => asPic().then(() => one(`SELECT public.mkt_pic_file($1, $2)`, [code, key]))
+check([(await file(CODE3, id(611)))?.name, await file(CODE, id(611))], ['ref.jpg', null], 'by the key of that link')
+const may = code => asPic().then(() => q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })])).then(() => one(`SELECT public.mkt_pic_may_read($1)`, [`${F(611)}ref.jpg`]))
+check([await may(CODE3), await may(CODE), await may('')], [true, false, false], 'the bucket asks the code again')
+
+// ── One without the PIC, and one with nothing to fill in but who was there ──────────────────────────────────────────
+const pl = await read(plain.id, U.mei, MAKER)
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, $2)`, [plain.id, pl.rev], /Still to fill in: Attendees\./, 'the older template asks who was there; its day is on top')
+const pl2 = await write(plain.id, pl.rev, { people: [S.ali] })
+const done = await finish(plain.id, pl2.rev, null, U.boss)
+w = await read(plain.id)
+check([done.status, w.title, w.signed.by.name, w.signed.by.staff ?? null], ['completed', 'New minutes', 'Principal', null], 'nobody else signs; called by their template when nothing was typed')
+
+// ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
+const all = await list(U.ali, STAFF)
+const one1 = all.rows.find(x => x.id === N(1))
+check([one1.code, one1.title, one1.by, one1.day, one1.attendees, one1.status, one1.intake, one1.project], [a.code, 'CNY kick-off', 'Mei', Y3, [S.mei, S.ali], 'draft', false, null], 'one that stands on its own')
+check([one1.decided, one1.acts, all.people[S.ali]], [['Reel on 29 Dec'], [['Write the script', S.ali, D7], ['Shoot it', S.mei, Y3]], 'Ali'], 'what was decided and who does what')
+const own = all.rows.find(x => x.id === oldMin.id)
+check([own.project, own.trackId.slice(0, 8), own.projectTitle, own.projectStatus, own.day, own.attendees, own.by, own.status, own.intake], [oldTask, 'TSK-CAR-', 'Kickoff first', 'active', today, [S.mei, S.ali], 'SIA', 'completed', true], 'a project’s own as they were')
+check([all.rows.find(x => x.id === N(1)).mine, (await list(U.mei, STAFF)).rows.find(x => x.id === N(1)).mine, (await list(U.josiah, MANAGER)).rows.find(x => x.id === N(1)).mine], [false, true, true], 'who may delete: whoever made them, or a manager')
+
+// ── A project's own minutes stay its page's ─────────────────────────────────────────────────────────────────────────
+await writeNo(oldMin.id, 1, { title: 'x' }, /page of their task/, 'written there')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_finish($1, 1)`, [oldMin.id], /page of their task/, 'finished there')
+await no(U.josiah, MANAGER, `SELECT public.mkt_minutes_fill($1, 1, '{"vals":{}}')`, [N(1)], /not there any more/, 'and theirs know no others')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_sign($1)`, [N(1)], /not there any more/, 'nobody signs these the older way')
+const whole = await read(oldMin.code)
+check([whole.intake, whole.project, whole.vals.Ideation], [true, oldTask, 'A brighter wall'], 'read by the same ID')
+const later = (await as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_task_create($1, 'quick', 'Kickoff second', 'other', '', $2::jsonb, NULL, NULL, $3::jsonb)`,
+  [CAR, JSON.stringify([{ name: 'Do', who: S.mei, sla: 2, appr: [], form: [] }]), JSON.stringify({ template: old.id, sign: false, vals: { 'Meeting date': today, Attendees: [S.mei] } })]))).id
+check(await peek1(`SELECT count(*)::int FROM public.mkt_minutes_links WHERE project_id = $1`, [later]), 1, 'a task made with minutes is linked to them from the start')
+
+// ── New Task says what it is made for ───────────────────────────────────────────────────────────────────────────────
+const sheet = await as(U.mei, MAKER).then(() => one(`SELECT public.mkt_new_task($1::jsonb)`, [JSON.stringify({ minutes: N(1), campaign: camp.id })]))
+check(sheet.about.map(x => [x.kind, x.name, x.sub]), [['campaign', 'CNY', CAR], ['minutes', 'CNY kick-off', CAR]], 'the minutes by name, for the company of their tasks')
+
+// ── Deleted, and put back ───────────────────────────────────────────────────────────────────────────────────────────
+await no(U.ali, STAFF, `SELECT public.mkt_minutes_remove($1)`, [N(1)], /Only whoever made them/, 'not anybody’s to delete')
+await no(U.josiah, MANAGER, `SELECT public.mkt_minutes_remove($1)`, [oldMin.id], /they stay with it/, 'a task’s own stay')
+await as(U.mei, STAFF)
+await q(`SELECT public.mkt_minutes_remove($1)`, [N(1)])
+check([await read(N(1)), await rowOf(N(1)) ?? null, await page(CODE)], [null, null, null], 'gone from the page, the list and the link')
+check((await as(U.mei, MAKER).then(() => one(`SELECT public.mkt_campaign($1)`, [camp.id]))).minutes, [], '…and the campaign')
+await no(U.mei, MAKER, `SELECT public.mkt_campaign_link($1, 'minutes', $2, true)`, [camp.id, N(1)], /not there any more/, 'nothing links to them')
+await writeNo(N(1), 1, { title: 'x' }, /not there any more/, 'nothing is written in them')
+await no(U.ali, STAFF, `SELECT public.mkt_minutes_restore($1)`, [N(1)], /Only whoever deleted them/, 'not anybody’s to put back')
+await as(U.mei, STAFF)
+await q(`SELECT public.mkt_minutes_restore($1)`, [N(1)])
+check((await rowOf(N(1))).links.map(l => l.id).sort(), [T1, T2, made.id, (await read(N(1))).links.find(l => l.item === 't2').id].sort(), 'put back with all their links')
+await as(U.mei, STAFF)
+await q(`SELECT public.mkt_minutes_remove($1)`, [N(1)])
+await peek(`UPDATE public.mkt_minutes SET deleted_at = now() - interval '2 hours' WHERE id = $1`, [N(1)])
+await no(U.mei, STAFF, `SELECT public.mkt_minutes_restore($1)`, [N(1)], /no longer be put back/, 'for an hour')
+
+m.done('marketing minutes v3')
