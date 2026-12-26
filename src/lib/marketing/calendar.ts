@@ -7,6 +7,7 @@ import { reportDays, reportRange } from './ads'
 import {
   addDays, addMonths, daysBetween, indexBoard, isSeries, mondayOf, MONTH_NAMES, MONTH_SHORT, weekdayOf, type MktBoard, type MktGroup, type MktDateKind, type MktProject, type MktSub, type MktTaskDate,
 } from './board'
+import { runDays } from './recur'
 
 export { addMonths }
 
@@ -36,6 +37,8 @@ export interface CalEvent {
   team?: MktGroup | null
   /** A post marked posted: its link (④-2c). */
   postLink?: string | null
+  /** A run still to open: the day it is due, where that is another (New Task's rules, 2026-12-27). */
+  due?: string
 }
 
 /** Every dated thing on the board, in day order. */
@@ -78,6 +81,7 @@ export function calendarEvents(board: MktBoard): CalEvent[] {
     if (isSeries(p) && p.recur && p.recur.status !== 'ended') {
       const s0 = ix.stagesOf(p.id)[0]
       const opened = new Set(board.projects.filter(x => x.series === p.id).map(x => x.run))
+      const days = runDays(p.recur)
       p.recur.runs.forEach((d, k) => {
         if (opened.has(k + 1) || (board.today && d < board.today)) return
         const who = first(s0?.owner ?? null)
@@ -89,6 +93,7 @@ export function calendarEvents(board: MktBoard): CalEvent[] {
           sub,
           trackId: p.trackId,
           line2: `Run ${k + 1} opens · ${s0?.name || 'Stage 1'}`,
+          ...(days[k] === d ? {} : { due: days[k] }),
           people: s0?.owner ? [s0.owner] : [],
           who,
           tone: 'draft',

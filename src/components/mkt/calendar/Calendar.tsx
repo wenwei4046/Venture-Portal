@@ -345,7 +345,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   )
   const bar = useMemo(() => ({ ...frame, make: frame.make.length ? makes(place.view === 'days' ? place.day : '') : frame.make }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- what + makes, for the day and the company in view
-    [frame, place.view, place.day, co, weeks])
+    [frame, place.view, place.day, co])
   const page = {
     className: `${s.view} ${{ days: s.plan, full: '', co: s.time }[place.view]}`, 'data-wait': waiting || undefined, 'aria-busy': waiting || undefined,
     style: { ...(room ? { '--h': `${room.h}px` } : {}), '--weeks': weeks } as CSSProperties, ...hands,

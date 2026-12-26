@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { everyOf, everyRule, nextOf, ruleFromRow, ruleName, rulePayload, runsDue, type RecurRule } from './recur'
+import { everyOf, everyRule, nextOf, ruleFromRow, ruleName, rulePayload, runDays, type RecurRule } from './recur'
 
 // How a recurring task repeats: the days its rule falls on, as mkt_recur_days reckons them (validate-marketing-new-task.mjs), and
 // how one kept from before is said. 24 December 2026 is a Thursday.
@@ -25,10 +25,12 @@ describe('the next day a rule falls on', () => {
   })
 })
 
-it('the days its runs are due begin on the one it was first due; one that keeps only the days it opens on has none', () => {
-  expect([runsDue(everyRule('two', '2027-01-08', '2026-12-24'), 3), runsDue(everyRule('month', '2027-01-31', '2026-12-24'), 3), runsDue(everyRule('day', '2026-12-24', '2026-12-24'), 3)])
+it('the days its runs are due begin on the one it was first due; under a rule from before, a run’s day is the one it opens on', () => {
+  const opens = ['2026-12-24', '2026-12-31', '2027-01-07']
+  const days = (r: RecurRule) => runDays({ runs: opens, status: 'active', rule: { ...rulePayload(r), lead: 2 } })
+  expect([days(everyRule('two', '2027-01-08', '2026-12-24')), days(everyRule('month', '2027-01-31', '2026-12-24')), days(everyRule('day', '2026-12-24', '2026-12-24'))])
     .toEqual([['2027-01-08', '2027-01-22', '2027-02-05'], ['2027-01-31', '2027-02-28', '2027-03-31'], ['2026-12-24', '2026-12-25', '2026-12-28']])
-  expect(runsDue(rule({}), 3)).toEqual([])
+  expect([days(rule({})), runDays({ runs: opens, status: 'active', rule: null })]).toEqual([opens, opens])
 })
 
 it('one kept from before says its days and how it ends', () => {

@@ -270,6 +270,15 @@ describe('tasks and dates', () => {
     // Another company's key date and campaign are not this one's.
     expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).toMatchObject({ campaigns: [{ id: 'CMP-CAR-2612-001' }], public_holidays: [{ name: 'Christmas Day' }] })
     expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).not.toHaveProperty('key_dates')
+    // A recurring task from New Task: its next run, on the day it is due.
+    const usual = ANSWERS.mkt_board as { projects: object[]; stages: object[] }
+    ANSWERS.mkt_board = {
+      ...usual, stages: [...usual.stages, stage(SERIES, 0, { name: 'Count' })],
+      projects: [...usual.projects, { ...task, id: SERIES, trackId: 'RCR-CAR-2612-003', kind: 'recurring', title: 'Stock photos', recur: { status: 'active', runs: ['2026-12-29', '2027-01-05'], rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-25', endMode: 'never', first: '2026-12-31', lead: 2 } } }],
+    }
+    const runs = await ask('marketing_calendar', { search: 'stock photos' })
+    ANSWERS.mkt_board = usual
+    expect(runs.rows).toMatchObject([{ day: '2026-12-31', task: 'Stock photos', what: 'Run 1 · Count · opens 29 Dec', kind: 'Recurring task · next run', status: 'Scheduled' }])
     const posts = await ask('marketing_calendar', { kind: 'posts', open_only: true })
     expect(posts.rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
     expect(posts).not.toHaveProperty('campaigns')

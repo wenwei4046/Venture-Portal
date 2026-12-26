@@ -14,7 +14,7 @@ import { levelIds, type ApprLevel } from './flow'
 import { keyDateDays, keyDatesFromRow, type MktKeyDate } from './key-dates'
 import type { MinutesRow } from './minutes-list'
 import { movableOf, type Movable } from './move'
-import { ruleFromRow, runsDue } from './recur'
+import { runDays } from './recur'
 import type { StandSign } from './stand'
 import { workRows, type WorkRow, type WorkViewer } from './work-list'
 
@@ -228,10 +228,9 @@ function taskMarks(board: MktBoard, ix: ReturnType<typeof indexBoard>): CalMark[
     if (!isSeries(p) || p.recur?.status !== 'active') continue
     const opened = new Set(board.projects.filter(x => x.series === p.id).map(x => x.run))
     const who = ix.stagesOf(p.id)[0]?.owner ?? null
-    // The day it is due, where its rule says so: it opens the days before that its stages take.
-    const rule = ruleFromRow(p.recur.rule)
-    const due = rule ? runsDue(rule, p.recur.runs.length) : []
-    p.recur.runs.forEach((d, i) => { if (!opened.has(i + 1) && d >= today) out.push(mark(p, due[i] ?? d, `Run ${i + 1}`, 'soon', who, 'repeat')) })
+    // On the day it is due: it opens as many days before as its stages take.
+    const days = runDays(p.recur)
+    p.recur.runs.forEach((d, i) => { if (!opened.has(i + 1) && d >= today) out.push(mark(p, days[i], `Run ${i + 1}`, 'soon', who, 'repeat')) })
   }
   return out
 }

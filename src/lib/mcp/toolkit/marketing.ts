@@ -355,7 +355,7 @@ const WORK: readonly PortalTool[] = [
     name: 'marketing_calendar',
     title: 'Calendar',
     area: 'Marketing',
-    about: 'What is on Marketing\'s calendar between two days, day by day: stages and sub-tasks due, the runs a recurring task will open, posts, shoot days, meetings and the dates their minutes set, ads going live or ending and Ads report days — each with whose it is and whether it is done or overdue — and the campaigns running then, the public holidays and the companies\' key dates.',
+    about: 'What is on Marketing\'s calendar between two days, day by day: stages and sub-tasks due, the runs of a recurring task still to come, posts, shoot days, meetings and the dates their minutes set, ads going live or ending and Ads report days — each with whose it is and whether it is done or overdue — and the campaigns running then, the public holidays and the companies\' key dates.',
     also: 'schedule deadlines due this week next week post day posting shoot meeting event holiday key date campaign running',
     pages: ['/marketing/calendar'],
     may: reads,
@@ -369,7 +369,7 @@ const WORK: readonly PortalTool[] = [
       search: text('Words in the task, its stage or its Track ID.'),
     },
     async run(a, ctx) {
-      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween }, { namedDays }, { subtaskStand }] = await Promise.all([
+      const [{ readBoard, readCalendar, readCampaigns, readMinutesList }, { ALL_LAYERS, calendarEvents, passes }, { addDays, addMonths, daysBetween, shortDay }, { namedDays }, { subtaskStand }] = await Promise.all([
         server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/board'), import('@/lib/marketing/cal-days'), import('@/lib/marketing/stand'),
       ])
       const from = a.from ?? `${(a.to ?? ctx.today).slice(0, 7)}-01`
@@ -383,7 +383,8 @@ const WORK: readonly PortalTool[] = [
       const task = new Map(board.projects.filter(p => p.status !== 'cancelled').map(p => [p.id, p]))
       const whose = (id: string | null) => board.subs.find(s => s.id === id) ?? null
       const all: OnDay[] = [
-        ...calendarEvents(board),
+        // A run to come stands on the day it is due, as on the page.
+        ...calendarEvents(board).map((e): OnDay => (e.due ? { ...e, day: e.due, line2: `${e.line2.replace(' opens', '')} · opens ${shortDay(e.day)}` } : e)),
         ...board.subtasks.flatMap((t): OnDay[] => {
           const of = task.get(t.project)
           if (!of || !t.dueOn) return []
