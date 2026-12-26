@@ -91,6 +91,8 @@ export function usePeek(busy: () => boolean): Peek {
   }, [])
   const show = useCallback((row: HTMLElement | null) => {
     if (!row?.dataset.row || (page.current?.offsetWidth ?? 0) <= NARROW) return
+    // The row left a moment ago takes nothing with it.
+    window.clearTimeout(st.current.timer)
     Object.assign(st.current, { key: row.dataset.row, row, at: null })
     setOn(row.dataset.row)
   }, [])

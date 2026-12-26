@@ -37,7 +37,7 @@ export interface MktNavRow {
 }
 
 export const MKT_NAV: readonly MktNavRow[] = [
-  { key: 'myspace', icon: 'home', label: 'My Space', hue: 'space', href: '/marketing', count: { key: 'myspace', word: 'waiting for you' } },
+  { key: 'myspace', icon: 'home', label: 'My Space', hue: 'space', href: '/marketing', count: { key: 'myspace', word: 'to accept' } },
   { key: 'work', icon: 'task', label: 'Work List', hue: 'work', href: '/marketing/projects' },
   { key: 'calendar', icon: 'cal', label: 'Calendar', hue: 'cal', href: '/marketing/calendar' },
   { key: 'claims', icon: 'claim', label: 'Claim', hue: 'claim', href: '/claims' },
@@ -96,9 +96,10 @@ export function mktOwnPage(pathname: string): boolean {
   return under(bare(pathname), '/marketing') && !mktFinancePage(pathname)
 }
 
-/** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
+/** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. My Space is
+ * asked by its whole address: every other page's begins with it. */
 const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/tracking', '/marketing/performance', '/marketing/product', '/marketing/new', '/marketing/workflows']
-export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
+export const mktFramedPage = (pathname: string) => bare(pathname) === '/marketing' || FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
 /** A task's own page, or a campaign's: opened from a list, which its ‹ leads back to. */
@@ -135,7 +136,9 @@ export interface MktTitle {
   tabs?: readonly { name: string; href: string }[]
 }
 
-const SPACE = { href: '/marketing', label: 'My Space' }
+/** My Space's third view, the buddies' Home; the team's chat stands there. */
+export const SPACE_HOME = '/marketing?home=1'
+const SPACE = { href: SPACE_HOME, label: 'My Space' }
 const WORK = { href: '/marketing/projects', label: 'Work List' }
 const TITLES: readonly [string, MktTitle][] = [
   // Both are the Work List now, and lead there.

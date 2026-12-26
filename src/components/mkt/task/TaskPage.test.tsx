@@ -68,6 +68,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name }) a
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const stage = (name: string) => screen.getByRole('region', { name })
 const said = () => screen.getByRole('status').textContent
+/** The stage a step is for: the one the page shows. */
+const meant = (ver = 0, stage = 1) => ({ stage, ver, level: 0 })
 const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 
 beforeEach(() => {
@@ -86,11 +88,11 @@ describe('from one state to the next', () => {
     const { unmount } = draw(page(ALI, fresh), STAFF)
     actions.acceptMktStage.mockResolvedValue({ ok: true, page: page(ALI, { startedAt: null }) })
     await press(button('Accept'))
-    expect(actions.acceptMktStage).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(actions.acceptMktStage).toHaveBeenCalledExactlyOnceWith('p1', meant())
     expect(screen.getByText('Pending')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
     await press(button('Start'))
-    expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('p1', meant())
     unmount()
     draw(page(MEI, fresh), STAFF)
     expect([screen.queryByRole('button', { name: 'Accept' }), screen.queryByRole('button', { name: 'Start' })]).toEqual([null, null])
@@ -121,11 +123,24 @@ describe('from one state to the next', () => {
     actions.submitMktStage.mockResolvedValue({ ok: true, page: page(ALI, { status: 'review', ver: 1, work: FULL }) })
     await press(button('Send to Rachel'))
     expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Edit notes': 'Two endings' } })
-    expect(actions.submitMktStage).toHaveBeenCalledExactlyOnceWith('p1', null)
+    expect(actions.submitMktStage).toHaveBeenCalledExactlyOnceWith('p1', null, meant())
     expect(screen.getByText('Approval')).toBeInTheDocument()
     // It waits: read, no longer filled in.
     expect(screen.queryByRole('textbox')).toBeNull()
     expect(within(stage('Edit')).getByText('28 s cut')).toBeInTheDocument()
+  })
+
+  it('a stage handed on meanwhile: said, and the page is read again — when the window comes back too; what is typed stays', async () => {
+    const { rerender } = draw(page(ALI, { work: FULL }), STAFF)
+    actions.submitMktStage.mockResolvedValue({ ok: false, reason: 'That stage was handed on. Look at it again.' })
+    await press(button('Send to Rachel'))
+    expect([said(), router.refresh.mock.calls.length]).toEqual(['That stage was handed on. Look at it again.', 1])
+    const notes = () => screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
+    fireEvent.change(notes(), { target: { value: 'Two endings' } })
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(router.refresh).toHaveBeenCalledTimes(2)
+    rerender(<DropHost><TaskPage initial={page(ALI, { work: FULL })} can={STAFF} at={clock()} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} /></DropHost>)
+    expect(notes().value).toBe('Two endings')
   })
 
   it('opened again within five minutes, the page the router kept shows what was typed since it was read', async () => {
@@ -148,14 +163,14 @@ describe('from one state to the next', () => {
     const wait = { status: 'review', ver: 1, work: FULL, submittedAt: '2026-12-24T07:00:00Z' }
     const { unmount } = draw(page(RACHEL, wait), STAFF)
     await press(button('Approve'))
-    expect(actions.decideMktStage).toHaveBeenCalledExactlyOnceWith('p1', true)
+    expect(actions.decideMktStage).toHaveBeenCalledExactlyOnceWith('p1', true, undefined, meant(1))
     await press(button('Ask for changes'))
     const why = screen.getByRole('textbox', { name: 'What should change?' })
     expect(document.activeElement).toBe(why)
     expect(button('Send back').disabled).toBe(true)
     fireEvent.change(why, { target: { value: ' Music is too loud ' } })
     await press(button('Send back'))
-    expect(actions.decideMktStage).toHaveBeenLastCalledWith('p1', false, 'Music is too loud')
+    expect(actions.decideMktStage).toHaveBeenLastCalledWith('p1', false, 'Music is too loud', meant(1))
     await press(button('Cancel'))
     expect(screen.queryByRole('textbox', { name: 'What should change?' })).toBeNull()
     unmount()
@@ -165,7 +180,7 @@ describe('from one state to the next', () => {
   })
 
   it('a manager nudges whoever it waits for; viewing as somebody, nothing can be pressed', async () => {
-    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Ali', already: false })
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'ALI', already: false })
     const { unmount } = draw(page(RACHEL), MANAGER)
     await press(button('Nudge'))
     expect([actions.nudgeMkt.mock.calls, said()]).toEqual([[['p1']], 'Nudged Ali'])
@@ -179,6 +194,21 @@ describe('from one state to the next', () => {
     draw(page(ALI), { edit: false, approve: false, manage: false, create: false })
     expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
     expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  // 2026-12-27 (note 02): Nudge is for whoever waits, not a manager's alone.
+  it('whoever waits for it nudges too — a stage or a yes of theirs is still to come; nobody else', async () => {
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Ali', already: true })
+    const { unmount } = draw(page(MEI, {}, { project: { owner: RACHEL } }), STAFF)
+    await press(button('Nudge'))
+    expect(actions.nudgeMkt.mock.calls).toEqual([['p1']])
+    unmount()
+    const yes = draw(page(RACHEL), STAFF)
+    expect(button('Nudge')).toBeEnabled()
+    yes.unmount()
+    // Her yes is not asked for any more, and nothing else of it is hers.
+    draw(page(RACHEL, { levels: [] }), STAFF)
+    expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
   })
 })
 
@@ -340,7 +370,7 @@ describe('changes made at once', () => {
     expect(button('Next').disabled).toBe(true)
     await press(button('Next'))
     await act(async () => kept())
-    expect([actions.saveMktWork.mock.calls, actions.submitMktStage.mock.calls]).toEqual([[['p1', 0, { vals: {}, notes: 'All raw files are in the drive' }]], [['p1', null]]])
+    expect([actions.saveMktWork.mock.calls, actions.submitMktStage.mock.calls]).toEqual([[['p1', 0, { vals: {}, notes: 'All raw files are in the drive' }]], [['p1', null, meant(0, 0)]]])
     // The next stage is asked for afresh: nothing of the last one stands in it.
     expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('')
   })
@@ -544,6 +574,20 @@ describe('a part for somebody else', () => {
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1')
     expect(router.replace).toHaveBeenCalledWith('/marketing/projects/TSK-CAR-2612-014')
   })
+
+  it('is nudged by itself: its person by whoever gave it; once it is sent, whoever gave it by its person', async () => {
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Mei', already: false })
+    const { unmount } = draw(page(ALI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    await press(button('Nudge'))
+    expect([actions.nudgeMkt.mock.calls, said()]).toEqual([[['p1', 't1']], 'Nudged Mei'])
+    unmount()
+    const sent = draw(page(MEI, {}, { subtasks: [PART({ status: 'ready', v: 1, sentAt: '2026-12-24T04:00:00Z' })] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(button('Nudge')).toBeEnabled()
+    sent.unmount()
+    // In her own hands, there is nobody to nudge.
+    draw(page(MEI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
+  })
 })
 
 // 2026-12-27: the Workflow Builder's Celebration was played by the page this one replaced, and by nothing since.
@@ -639,11 +683,15 @@ describe('the campaign it is for', () => {
 // 2026-12-27 — note 10: opened under its line on a campaign's page, the task is worked on there.
 describe('open on a campaign’s page', () => {
   it('brings no bar of its own, no name, no dots; what is done to it is told', async () => {
-    const onPage = vi.fn()
-    draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage } })
+    const [onPage, again] = [vi.fn(), vi.fn()]
+    draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage, again } })
     expect([screen.queryByRole('heading', { level: 1 }), screen.queryByRole('heading', { name: 'CNY reels' }), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Link campaign' })]).toEqual([null, null, null, null])
     expect(screen.getByRole('link', { name: 'Full page' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014')
     const next = page(ALI, { startedAt: null })
+    // Refused, it is read again by itself: the page round it is the campaign's.
+    actions.acceptMktStage.mockResolvedValue({ ok: false, reason: 'That stage was handed on. Look at it again.' })
+    await press(button('Accept'))
+    expect([again.mock.calls.length, router.refresh.mock.calls.length, onPage.mock.calls.length]).toEqual([1, 0, 0])
     actions.acceptMktStage.mockResolvedValue({ ok: true, page: next })
     await press(button('Accept'))
     expect(onPage).toHaveBeenCalledExactlyOnceWith(next)

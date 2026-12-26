@@ -350,4 +350,21 @@ describe('pointing at a row', () => {
     await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull())
     width.mockRestore()
   })
+
+  // 2026-12-27: the row left behind took the next one's trail with it a moment later.
+  it('by the keys it goes along from row to row, and stays', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    const seen = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, s: string) { return s === ':focus-visible' ? document.activeElement === this : this.closest(s) === this })
+    try {
+      draw()
+      const go = (name: string) => act(async () => { (row(name).querySelector('a') as HTMLElement).focus() })
+      await go(BACKDROP)
+      await go('Before / after reno video')
+      await act(async () => { await new Promise(r => setTimeout(r, 90)) })
+      expect(screen.getByRole('tooltip')).toHaveAccessibleName('Before / after reno video, Audit Trail')
+    } finally {
+      seen.mockRestore()
+      width.mockRestore()
+    }
+  })
 })
