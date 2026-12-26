@@ -1,11 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let path = '/member'
 vi.mock('next/navigation', () => ({ usePathname: () => path }))
 
-import { PROMPT_AFTER_MS } from '@/lib/app-update'
-import UpdatePrompt from './UpdatePrompt'
+import { TRY_AGAIN_MS } from '@/lib/app-update'
+import AutoUpdate from './AutoUpdate'
 
 const MIN = 60_000
 
@@ -44,54 +44,39 @@ afterEach(() => {
 async function mount(props: { built?: string; live: string | null }) {
   const readLive = vi.fn().mockResolvedValue(props.live)
   const reload = vi.fn()
-  await act(async () => {
-    render(<UpdatePrompt built={props.built ?? 'dpl_old'} readLive={readLive} reload={reload} now={now} />)
-  })
-  return { readLive, reload }
+  const view = render(<AutoUpdate built={props.built ?? 'dpl_old'} readLive={readLive} reload={reload} now={now} />)
+  await act(async () => {})
+  return { readLive, reload, shown: () => view.container.innerHTML }
 }
 
-describe('UpdatePrompt', () => {
-  it('stays out of the way while the server runs the same build', async () => {
-    const { readLive } = await mount({ live: 'dpl_old' })
-    expect(readLive).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('status')).toBeNull()
-  })
+describe('AutoUpdate', () => {
 
   it('never asks from a build that does not know its own name (local, CI)', async () => {
     const { readLive } = await mount({ built: '', live: 'dpl_new' })
     expect(readLive).not.toHaveBeenCalled()
   })
 
-  /** The same newer build, still not loaded ten minutes after it was first seen. */
-  async function tenMinutesOn() {
-    goAway()
-    await comeBack(PROMPT_AFTER_MS)
-  }
-
-  it('says nothing at first: the next click loads it', async () => {
-    const { reload } = await mount({ live: 'dpl_new' })
-    expect(screen.queryByRole('status')).toBeNull()
+  // The user, 2026-12-26: "我不要它再跳出来一个小 window" — the next click loads it, so nothing is said.
+  it('shows nothing, however long a newer build waits', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    const { reload, shown } = await mount({ live: 'dpl_new' })
+    expect(shown()).toBe('')
+    for (const away of [10 * MIN, 8 * 60 * MIN]) {
+      goAway()
+      await comeBack(away)
+      expect(shown()).toBe('')
+    }
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('offers it once it has waited ten minutes, and Update loads it', async () => {
-    const { reload } = await mount({ live: 'dpl_new' })
-    await tenMinutesOn()
-    expect(screen.getByRole('status')).toHaveTextContent('A new version is ready.')
-    expect(reload).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+  it('shows nothing where a reload did not bring it, nor under one', async () => {
+    sessionStorage.setItem('vp-update-tried', `dpl_new|${clock}`)
+    const { reload, shown } = await mount({ live: 'dpl_new' })
+    expect(shown()).toBe('')
+    goAway()
+    await comeBack(31 * MIN)
     expect(reload).toHaveBeenCalledTimes(1)
-  })
-
-  it('goes quiet on Not now, and asks again when the app comes back', async () => {
-    const { reload } = await mount({ live: 'dpl_new' })
-    await tenMinutesOn()
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
-    expect(screen.queryByRole('status')).toBeNull()
-    goAway()
-    await comeBack(5 * MIN)
-    expect(screen.getByRole('status')).toBeInTheDocument()
-    expect(reload).not.toHaveBeenCalled()
+    expect(shown()).toBe('')
   })
 
   it('loads the new build by itself after half an hour away', async () => {
@@ -99,9 +84,8 @@ describe('UpdatePrompt', () => {
     const readLive = vi.fn().mockResolvedValueOnce('dpl_old').mockResolvedValue('dpl_new')
     const reload = vi.fn()
     await act(async () => {
-      render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+      render(<AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />)
     })
-    expect(screen.queryByRole('status')).toBeNull()
     goAway()
     await comeBack(31 * MIN)
     expect(reload).toHaveBeenCalledTimes(1)
@@ -112,7 +96,7 @@ describe('UpdatePrompt', () => {
     const readLive = vi.fn().mockResolvedValueOnce('dpl_old').mockResolvedValue('dpl_new')
     const reload = vi.fn()
     await act(async () => {
-      render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+      render(<AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />)
     })
     goAway()
     await comeBack(8 * 60 * MIN)
@@ -123,14 +107,14 @@ describe('UpdatePrompt', () => {
     const readLive = vi.fn().mockResolvedValueOnce('dpl_old').mockResolvedValue('dpl_new')
     const reload = vi.fn()
     await act(async () => {
-      render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+      render(<AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />)
     })
     goAway()
     await comeBack(10 * MIN)
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('only offers it after a long time away if something was being typed before leaving', async () => {
+  it('waits after a long time away if something was being typed before leaving', async () => {
     const { reload } = await mount({ live: 'dpl_new' })
     const field = document.createElement('input')
     document.body.appendChild(field)
@@ -139,10 +123,9 @@ describe('UpdatePrompt', () => {
     goAway()
     await comeBack(45 * MIN)
     expect(reload).not.toHaveBeenCalled()
-    expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
-  it('only offers it while the focus is still in a field', async () => {
+  it('waits while the focus is still in a field', async () => {
     const { reload } = await mount({ live: 'dpl_new' })
     const field = document.createElement('textarea')
     document.body.appendChild(field)
@@ -150,7 +133,6 @@ describe('UpdatePrompt', () => {
     goAway()
     await comeBack(45 * MIN)
     expect(reload).not.toHaveBeenCalled()
-    expect(screen.getByRole('status')).toBeInTheDocument()
   })
 
   it('never reloads while the app is on screen: the five-minute look loads nothing', async () => {
@@ -159,9 +141,8 @@ describe('UpdatePrompt', () => {
       const readLive = vi.fn().mockResolvedValueOnce('dpl_old').mockResolvedValue('dpl_new')
       const reload = vi.fn()
       await act(async () => {
-        render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+        render(<AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />)
       })
-      expect(screen.queryByRole('status')).toBeNull()
       clock += 5 * MIN
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5 * MIN)
@@ -184,7 +165,7 @@ describe('the next click loads it (2026-12-25)', () => {
     window.history.replaceState(null, '', at)
     const readLive = vi.fn().mockResolvedValue(live)
     const reload = vi.fn()
-    const ui = () => <UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />
+    const ui = () => <AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />
     const view = render(ui())
     await act(async () => {})
     const goTo = async (next: string) => {
@@ -221,10 +202,24 @@ describe('the next click loads it (2026-12-25)', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('never twice for one build: a reload that did not bring it is no loop', async () => {
+  it('a reload that did not bring it is no loop: tried again only ten minutes on', async () => {
     const { reload, goTo } = await open()
     await goTo('/fund-in')
     await goTo('/fund-out')
+    clock += TRY_AGAIN_MS - 1
+    await goTo('/fund-in')
+    expect(reload).toHaveBeenCalledTimes(1)
+    clock += 1
+    await goTo('/statements')
+    expect(reload).toHaveBeenCalledTimes(2)
+    await goTo('/fund-out')
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
+  it('a build noted by the copy before (its name alone) is tried again', async () => {
+    const { reload, goTo } = await open()
+    sessionStorage.setItem('vp-update-tried', 'dpl_new')
+    await goTo('/fund-in')
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
@@ -335,7 +330,7 @@ describe('the next click loads it (2026-12-25)', () => {
       path = '/repayment-schedule'
       window.history.replaceState(null, '', path)
       const reload = vi.fn()
-      const v = render(<UpdatePrompt built="dpl_old" readLive={readLive} reload={reload} now={now} />)
+      const v = render(<AutoUpdate built="dpl_old" readLive={readLive} reload={reload} now={now} />)
       await act(async () => {})
       const host = page()
       await click(host, '#a')
@@ -348,7 +343,7 @@ describe('the next click loads it (2026-12-25)', () => {
       // Loaded again: the page at its start, a count moved meanwhile.
       const fresh = page()
       fresh.querySelector('#b')!.textContent = 'Loans 13'
-      render(<UpdatePrompt built="dpl_new" readLive={vi.fn().mockResolvedValue('dpl_new')} reload={reload} now={now} />)
+      render(<AutoUpdate built="dpl_new" readLive={vi.fn().mockResolvedValue('dpl_new')} reload={reload} now={now} />)
       await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
       expect(fresh.querySelector('#on')!.textContent).toBe('loans acme ') // not the tab left before it
       expect(sessionStorage.getItem('vp-update-trail')).toBeNull()
@@ -415,7 +410,7 @@ describe('the next click loads it (2026-12-25)', () => {
     afterEach(() => { window.fetch = realFetch })
     // A fresh copy of the watcher, so it wraps this test's fetch.
     async function openFresh() {
-      const Fresh = (await import('./UpdatePrompt')).default
+      const Fresh = (await import('./AutoUpdate')).default
       path = '/approvals'
       const reload = vi.fn()
       render(<Fresh built="dpl_old" readLive={vi.fn().mockResolvedValue('dpl_new')} reload={reload} now={now} />)
@@ -503,7 +498,7 @@ describe('the next click loads it (2026-12-25)', () => {
     it('another page while a write is on its way waits for it', async () => {
       let finish = () => {}
       answer = () => new Promise(resolve => { finish = () => resolve(new Response('')) })
-      const Fresh = (await import('./UpdatePrompt')).default
+      const Fresh = (await import('./AutoUpdate')).default
       path = '/approvals'
       const reload = vi.fn()
       const readLive = vi.fn().mockResolvedValue('dpl_new')

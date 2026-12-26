@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import {
   AFTER_WRITE_MS,
@@ -8,7 +8,7 @@ import {
   CHECK_GAP_MS,
   CLICK_CHECK_MS,
   EditedFields,
-  PROMPT_AFTER_MS,
+  TRY_AGAIN_MS,
   dialogOpen,
   guardHolds,
   inCrm,
@@ -30,11 +30,12 @@ function reloadPage() {
   window.location.reload()
 }
 
-/** The build this tab was last loaded again for: if that did not bring it, it is not tried by itself again. */
+/** The build this tab was last loaded again for, and when: if that did not bring it, it is left alone a while — no loop. */
 const TRIED_KEY = 'vp-update-tried'
-function triedFor(live: string): boolean {
+function triedFor(live: string, at: number): boolean {
   try {
-    return sessionStorage.getItem(TRIED_KEY) === live
+    const [build, when] = (sessionStorage.getItem(TRIED_KEY) ?? '').split('|')
+    return build === live && at - Number(when) < TRY_AGAIN_MS
   } catch {
     return true // Nothing can be remembered, so nothing would stop a loop.
   }
@@ -56,7 +57,7 @@ function refusalShown(): boolean {
  * minutes in view, and on a click when the last answer is over a minute old.
  *
  * A newer build is then loaded by what the person does next — nobody presses
- * anything for it:
+ * anything for it, and no window says so (the user, 2026-12-26):
  *   - another page: the click lands, and that page is loaded from the new build;
  *   - an action: once its write has landed and its answer has been seen;
  *   - another screen of the Revenue app or another tab of a page (the address
@@ -66,13 +67,12 @@ function refusalShown(): boolean {
  *     what it opened is opened again after (lib/click-trail.ts).
  * No click is ever swallowed. It is not loaded while the page holds something:
  * a field edited and still on screen (after an action: any field edited since the
- * page was opened), an open window, a `beforeunload` guard, a write on its way. The next click asks again; the bar at the top is only for a
- * copy that has gone ten minutes like that.
+ * page was opened), an open window, a `beforeunload` guard, a write on its way. The next click asks again.
  *
  * After thirty minutes away the Revenue app still loads it on return
  * (lib/app-update.ts › mayReloadOn).
  */
-export default function UpdatePrompt({
+export default function AutoUpdate({
   built = process.env.NEXT_PUBLIC_APP_VERSION ?? '',
   readLive = readLiveVersion,
   reload = reloadPage,
@@ -82,14 +82,11 @@ export default function UpdatePrompt({
   readLive?: () => Promise<string | null>
   reload?: () => void
   now?: () => number
-}) {
-  const [ready, setReady] = useState(false)
-  const [later, setLater] = useState(false)
+}): null {
   const hiddenAt = useRef<number | null>(null)
   const lastInputAt = useRef<number | null>(null)
   const askedAt = useRef<number | null>(null)
   const live = useRef<string | null>(null)
-  const waitingSince = useRef<number | null>(null)
   const edited = useRef(new EditedFields())
   const trail = useRef(new ClickTrail())
   // The Saves that stood open before the first click on this page, or on this tab of it (null: not clicked yet).
@@ -131,10 +128,10 @@ export default function UpdatePrompt({
 
     take.current = (wordsOnly = false) => {
       const build = live.current
-      if (!build || triedFor(build) || !navigator.onLine) return false
+      if (!build || triedFor(build, now()) || !navigator.onLine) return false
       if (sendingNow() || (wordsOnly ? edited.current.words() : edited.current.any()) || dialogOpen() || guardHolds()) return false
       try {
-        sessionStorage.setItem(TRIED_KEY, build)
+        sessionStorage.setItem(TRIED_KEY, `${build}|${now()}`)
       } catch {
         return false
       }
@@ -154,21 +151,13 @@ export default function UpdatePrompt({
         // The server answered with this very build (a release taken back): nothing waits any more.
         if (answer === built) {
           live.current = null
-          waitingSince.current = null
           setWaitingUpdate(null)
-          setReady(false)
         }
         return
       }
       live.current = answer
-      waitingSince.current ??= t
       setWaitingUpdate((wordsOnly) => take.current(wordsOnly))
-      if (t - waitingSince.current >= PROMPT_AFTER_MS || (answer && triedFor(answer))) setReady(true)
-      if (step === 'reload') {
-        // Shown under a reload too: a page guarding unsaved changes may keep it.
-        setReady(true)
-        reload()
-      }
+      if (step === 'reload') reload()
     }
 
     const onVisibility = () => {
@@ -179,7 +168,6 @@ export default function UpdatePrompt({
       const left = hiddenAt.current
       hiddenAt.current = null
       if (left === null) return
-      setLater(false)
       void ask(now() - left, wasBusy({ focused: document.activeElement, lastInputAt: lastInputAt.current, hiddenAt: left }))
     }
     // A page restored whole from the back-forward cache (an installed app on
@@ -306,16 +294,5 @@ export default function UpdatePrompt({
     }
   }, [built, readLive, reload, now])
 
-  if (!ready || later) return null
-  return (
-    <div className="update-prompt print:hidden" role="status" aria-live="polite">
-      <span className="update-prompt-text">A new version is ready.</span>
-      <button type="button" className="update-prompt-go" onClick={() => reload()}>
-        Update
-      </button>
-      <button type="button" className="update-prompt-later" onClick={() => setLater(true)} aria-label="Not now">
-        ×
-      </button>
-    </div>
-  )
+  return null
 }

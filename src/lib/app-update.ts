@@ -5,7 +5,7 @@
  * run an old build for days; and Next recalculates every Server Action's id per
  * build, so that old copy's reads start failing as soon as a release lands.
  * The build's name is baked into the bundle and answered by the server on
- * `/sw.js` (next.config.ts); `components/pwa/UpdatePrompt` asks, and this is
+ * `/sw.js` (next.config.ts); `components/pwa/AutoUpdate` asks, and this is
  * what it decides with the answer.
  */
 
@@ -19,12 +19,12 @@ export const CHECK_EVERY_MS = 5 * 60_000
 export const CLICK_CHECK_MS = 60_000
 /** A write's answer (a toast, the row that moved) stays this long before the page is loaded again. */
 export const AFTER_WRITE_MS = 3_000
-/** The pill is only for a copy no click has been able to update for this long. */
-export const PROMPT_AFTER_MS = 10 * 60_000
+/** A build that loading the page again did not bring is tried again, on a click, only after this long. */
+export const TRY_AGAIN_MS = 10 * 60_000
 /** Two reasons to ask arriving together (a return fires more than one event) make one question. */
 export const CHECK_GAP_MS = 10_000
 
-export type UpdateStep = 'none' | 'prompt' | 'reload'
+export type UpdateStep = 'none' | 'wait' | 'reload'
 
 /**
  * Where a long absence may end in a reload: the Revenue app (`/member`) only.
@@ -32,7 +32,7 @@ export type UpdateStep = 'none' | 'prompt' | 'reload'
  * session storage, so a reload loses nothing. NOT the portal: a page like
  * HR › Payroll holds edits until *Save all* without guarding them, and they
  * may have been made long before anybody switched tabs — no check of typing or
- * focus can see those. There a new build is only ever offered — and so it is
+ * focus can see those. There a new build waits for the next click — and so it does
  * on the Product List (`/member/products`, 2026-10-08), which holds its price
  * edits until Save in the same way.
  */
@@ -43,12 +43,12 @@ export function mayReloadOn(pathname: string): boolean {
 
 /**
  * What to do once the server has answered: nothing (same build, no answer, or a
- * build that does not know its own name), offer the new version, or — in the
+ * build that does not know its own name), wait for the next click, or — in the
  * Revenue app, after a long time away with nothing half-typed — simply load it.
  */
 export function updateStep(input: { built: string; live: string | null; awayMs: number; busy: boolean; mayReload: boolean }): UpdateStep {
   if (!input.built || !input.live || input.live === input.built) return 'none'
-  return input.mayReload && input.awayMs >= AWAY_RELOAD_MS && !input.busy ? 'reload' : 'prompt'
+  return input.mayReload && input.awayMs >= AWAY_RELOAD_MS && !input.busy ? 'reload' : 'wait'
 }
 
 const NOT_TYPED = new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file', 'image', 'hidden'])
@@ -65,8 +65,8 @@ export function isTypingField(el: Element | null): boolean {
 /**
  * Was a form being filled when the app went away? Its focus was still in a
  * field, or something was typed or picked in the last ten minutes before it
- * did. Unsaved work is the one thing a reload must never cost; a prompt costs
- * nothing.
+ * did. Unsaved work is the one thing a reload must never cost; waiting for the
+ * next click costs nothing.
  */
 export function wasBusy(input: { focused: Element | null; lastInputAt: number | null; hiddenAt: number }): boolean {
   if (isTypingField(input.focused)) return true

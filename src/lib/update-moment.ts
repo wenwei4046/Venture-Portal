@@ -1,5 +1,5 @@
 /**
- * A new release waiting for its moment (2026-12-25): `components/pwa/UpdatePrompt` puts the way to load it here, for an app
+ * A new release waiting for its moment (2026-12-25): `components/pwa/AutoUpdate` puts the way to load it here, for an app
  * that keeps its own place and says itself when it changes — the CRM (components/member/crm/shared/update-place.ts).
  */
 

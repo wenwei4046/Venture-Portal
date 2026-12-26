@@ -5,8 +5,8 @@ import type { NextConfig } from 'next'
 // recalculates every Server Action's id per build, so that old copy's reads
 // start failing the moment a release lands. The name is baked into the
 // browser's bundle (NEXT_PUBLIC_APP_VERSION) and answered on /sw.js
-// (X-App-Version, below); components/pwa/UpdatePrompt compares the two and
-// offers the new one. Empty off Vercel: a local or CI build never prompts.
+// (X-App-Version, below); components/pwa/AutoUpdate compares the two and loads
+// the new one on the next click. Empty off Vercel: a local or CI build never asks.
 const APP_VERSION = process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || ''
 
 const nextConfig: NextConfig = {
@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
   // The service worker must never be served from a cache, or a fix to it
   // reaches phones days late. (public/sw.js, the installable app.) It also
   // says which build is live — never cached, and every deployment's own copy
-  // — which is what UpdatePrompt asks with a HEAD request.
+  // — which is what AutoUpdate asks with a HEAD request.
   async headers() {
     return [
       {
