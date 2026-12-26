@@ -1,7 +1,7 @@
 // Marketing's dates across every subsidiary — 📣 posts, ⏱ stage due dates (⚡ a Quick Task's, 🔁 a recurring series'
 // next runs), 🗓️ shoots & meetings, 📈 ads & reports — each a date of its own. A stage's date is red once it has passed
-// undone; a run not opened yet is a draft. A subsidiary's page, the Library's *Coming up*, the Marketing app's Calendar and
-// the AI connector draw them; the desktop's Calendar reads cal-days.ts since 2026-12-27. Pure.
+// undone; a run not opened yet is a draft. A subsidiary's page, the Marketing app's Calendar and the AI connector draw them; the
+// desktop's Calendar reads cal-days.ts since 2026-12-27. Pure.
 
 import { reportDays, reportRange } from './ads'
 import {

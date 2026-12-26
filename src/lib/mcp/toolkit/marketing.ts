@@ -908,38 +908,68 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_library',
     title: 'Library',
     area: 'Marketing',
-    about: 'What Marketing\'s Library holds, by name: each subsidiary\'s folders, the files in them with size, who sent them and when, folders kept elsewhere, and the Dustbin. Names only: a file is opened on the page.',
-    also: 'files folders logo brand assets photos videos documents where is the file drive dustbin deleted storage',
+    about: 'Marketing\'s Library: each company\'s folders and the files in them — who added one and when, which tasks and campaigns use it, and what is in it: what a picture or a film shows, the words printed on it, a film\'s script, a paper\'s text, what is inside a link or a ZIP. A search looks through those words too. The file itself is opened on the page.',
+    also: 'files folders logo brand assets photos pictures videos films documents posters storyboard characters where is the file which picture shows what does it say script brand book vision mission drive recently deleted dustbin storage',
     pages: ['/marketing/library'],
     may: reads,
     input: {
-      show: choice('files, folders, or what is in the dustbin.', ['files', 'folders', 'dustbin'], 'files'),
+      show: choice('Files, folders, the companies themselves (vision, mission, brand book), the files whose contents nobody has written down or read yet, or what was recently deleted.', ['files', 'folders', 'companies', 'not_read_yet', 'recently_deleted'], 'files'),
       subsidiary: SUBSIDIARY,
-      category: choice('Only this category.', ['all', 'Brand', 'Product', 'Photo', 'Video', 'Content', 'Minutes'], 'all'),
-      search: text('Words in the file\'s or folder\'s name.'),
+      folder: text('Only this folder and those in it, by its name.'),
+      kind: choice('Only this kind of file.', ['all', 'photo', 'video', 'paper', 'link', 'zip'], 'all'),
+      search: text('Words in the file\'s name, its folders\', or in the file itself: "white sofa", "RM2,990", "Christmas".'),
     },
     async run(a, ctx) {
-      const [{ readLibrary }, { binRows, extOf, folderTiles, libIndex, linkHost, shareEnds, shareOf, sizeLabel }] = await Promise.all([server(), import('@/lib/marketing/library')])
-      const lib = await readLibrary()
-      const sub = a.subsidiary ? named(a.subsidiary, lib.subs, s => [s.name, s.code], 'subsidiary or client') : null
-      const ix = libIndex(lib)
+      const [{ readLibPage, readLibTree }, { binLeft, kindName, libIx, linkHost, shareEnds, shareOf, sizeLabel }] = await Promise.all([server(), import('@/lib/marketing/library')])
+      const tree = await readLibTree()
+      const ix = libIx(tree)
+      const co = a.subsidiary ? named(a.subsidiary, tree.subs, c => [c.name, c.code], 'subsidiary or client') : undefined
+      const wayOf = (id: string | null | undefined) => (id ? ix.way(id).map(d => d.name).join(' / ') : '') || null
+      const dir = a.folder ? named(a.folder, tree.folders.filter(d => !co || d.sub === co.id), d => [`${ix.co(d.sub)?.name} / ${wayOf(d.id)}`, d.name], 'folder') : undefined
+      const nameOf = (sub: string | undefined) => ix.co(sub)?.name
       // That a guest link is out, and until when — never the link: whoever holds it opens the file.
       const guest = (kind: 'file' | 'folder', id: string) => {
-        const share = shareOf(lib, kind, id)
+        const share = shareOf(tree, kind, id)
         return share ? shareEnds(share.expires) : null
       }
-      const files = lib.files.filter(f => (!sub || ix.subOf(f) === sub.id) && (a.category === 'all' || ix.catOf(f) === a.category))
-      const folders = (sub ? [sub] : lib.subs).flatMap(s => folderTiles(lib, s.id).map(t => ({ ...t, sub: s }))).filter(t => a.category === 'all' || t.type.cat === a.category)
-      const bin = binRows(lib, Date.now()).filter(t => !sub || t.sub === sub.id)
-      const where = (id: string) => ix.type(ix.folder(id)?.type ?? '')?.name
-      const rows = a.show === 'files' ? files.filter(f => finds(a.search, f.name, where(f.folder), ix.sub(ix.subOf(f))?.name)).map(f => said({
-        file: f.name, type: extOf(f.path), size: sizeLabel(f.size), folder: where(f.folder), category: ix.catOf(f), subsidiary: ix.sub(ix.subOf(f))?.name, sent_by: f.by, sent: dayOf(f.at), guest_link: guest('file', f.id),
-      })) : a.show === 'folders' ? folders.filter(t => finds(a.search, t.type.name, t.sub.name)).map(t => said({
-        folder: t.type.name, subsidiary: t.sub.name, category: t.type.cat, ...(t.type.link ? { kept_on: linkHost(t.folder.url) } : { files: t.n, updated: dayOf(t.folder.at) }), guest_link: guest('folder', t.folder.id),
-      })) : bin.filter(t => finds(a.search, t.name, t.from)).map(t => said({ what: t.kind, name: t.name, from: t.from, put_there_by: t.by, put_there: dayOf(t.at), deleted_for_good_in_days: t.left }))
+      const at = onPortal(ctx, '/marketing/library', { co: dir ? undefined : co?.code, folder: dir?.id, bin: a.show === 'recently_deleted' ? '1' : undefined, q: a.show === 'files' ? a.search : undefined })
+      const inside = tree.folders.filter(d => (!co || d.sub === co.id) && (!dir || ix.way(d.id).some(x => x.id === dir.id)))
+      const head = said({ subsidiary: co?.name, folder: wayOf(dir?.id) })
+      if (a.show === 'folders') {
+        return { ...head, rows: inside.filter(d => finds(a.search, wayOf(d.id), nameOf(d.sub))).map(d => said({ folder: wayOf(d.id), subsidiary: nameOf(d.sub), files: ix.count(d.id), newest_file: dayOf(ix.last(d.id)), guest_link: guest('folder', d.id) })), ...at }
+      }
+      if (a.show === 'companies') {
+        return {
+          ...head, ...at,
+          rows: tree.subs.filter(c => (!co || c.id === co.id) && finds(a.search, c.name, c.vision, c.mission))
+            .map(c => said({ company: c.name, code: c.code, files: ix.count(c.id), folders: ix.inside(c.id).map(d => d.name), vision: c.vision, mission: c.mission, brand_book: c.book?.name })),
+        }
+      }
+      const bin = a.show === 'recently_deleted'
+      const ask = {
+        in: bin ? 'bin' : a.show === 'not_read_yet' ? 'missing' : a.search ? 'find' : 'recent', full: true, q: a.search || undefined, sub: co?.id, folder: bin ? undefined : dir?.id,
+        ...(a.kind === 'all' ? {} : { kinds: [a.kind] }),
+      } as const
+      const first = await readLibPage(ask)
+      const files = [...first.files]
+      while (files.length < Math.min(first.total, 2000)) {
+        const more = (await readLibPage({ ...ask, from: files.length })).files
+        if (!more.length) break
+        files.push(...more)
+      }
+      const fits = bin && a.search ? files.filter(x => finds(a.search, x.name, wayOf(x.folder))) : files
+      const now = Date.now()
       return {
-        ...said({ subsidiary: sub?.name }), counts: { files: files.length, folders: folders.length, in_the_dustbin: bin.length }, kinds_of_folder: lib.types.map(t => t.name), rows,
-        ...onPortal(ctx, '/marketing/library', { co: sub?.code, bin: a.show === 'dustbin' ? '1' : undefined, cat: a.category === 'all' ? undefined : a.category }),
+        ...head, counts: { files: bin ? fits.length : first.total, folders: inside.length }, ...(first.total > files.length ? { newest_listed: files.length } : {}),
+        rows: [
+          ...(bin ? first.folders.filter(d => finds(a.search, d.name)).map(d => said({ folder: d.name, subsidiary: nameOf(d.sub), deleted_by: d.by, deleted: dayOf(d.at), gone_for_good_in_days: binLeft(d.at, now) })) : []),
+          ...fits.map(x => said({
+            file: x.name, kind: kindName(x), size: x.url ? null : sizeLabel(x.size), kept_on: x.url ? linkHost(x.url) : null, folder: wayOf(x.folder), subsidiary: nameOf(ix.dir(x.folder)?.sub), added_by: x.by, added: dayOf(x.at),
+            shows: x.reads?.shows, words_on_it: cut(x.reads?.words), script: cut(x.reads?.script), text: cut(x.reads?.text), inside: cut(x.reads?.inside), contents_known: x.known ? null : false,
+            used_in: x.uses.length ? x.uses.map(u => `${u.track} ${u.title}${u.open ? '' : ' (done)'}`) : null, guest_link: guest('file', x.id), gone_for_good_in_days: x.gone ? binLeft(x.gone, now) : null,
+          })),
+        ],
+        ...at,
       }
     },
   }),

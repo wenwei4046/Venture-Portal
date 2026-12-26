@@ -1,0 +1,603 @@
+'use client'
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { attachMktTaskFiles } from '@/lib/marketing/actions'
+import {
+  askOf, brandPath, coAt, colourName, files as howMany, freshName, libAt, libHref, linkHost, linkOf, notArrived, readSource, shareAddress, shareOf, SHARE_FOR, usualFor, ZIP_MAX_BYTES,
+  type LibAsk, type LibAt, type LibCo, type LibDir, type LibFile, type LibIx, type LibKind, type LibPage, type LibSort, type LibTask, type LibTree, type ReadKey, type ShareExpiry,
+} from '@/lib/marketing/library'
+import {
+  deleteMktLib, dropMktCompany, editMktLib, fileMktLib, moveMktLib, newMktCompany, newMktFolder, readMktFile, renameMktCompany, restoreMktLib, saveMktCompany, shareMktLib,
+  stopMktLibShare, usualMktFolders, wipeMktLib, type CoPatch, type Done, type LibMove,
+} from '@/lib/marketing/library-actions'
+import { useSay } from '../frame/Say'
+import { dressOf } from './looks'
+import { readList } from './read'
+import { bringDress } from './send'
+import { onFiled, sendTo, stillOut } from './sending'
+import { keepWords, leaveWords, wordsKey } from './unsaved'
+import { useFiles, type Files } from './useFiles'
+import { moved, useTree, withCo, withDir, without } from './useTree'
+import { saveFile, saveZip, type ZipFile } from './zip'
+
+// Where the Library is, what is there, and all that can be done to it (note 14). The address says the place, so ‹, the
+// browser's own way back and a link lead where they say; what was searched there is found again on the way back. Whatever is
+// changed is drawn at once, saved behind it, and — where it can be — taken back: Undo stands beside what was just said.
+
+export interface Can { edit: boolean; manage: boolean }
+export interface Sent {
+  tree: LibTree
+  /** The files of the place it opens on, where they came with it. */
+  first?: { ask: LibAsk; page: LibPage }
+}
+/** Where the Library is, and how it goes somewhere else. */
+export interface Place { of: (ix: LibIx) => LibAt; to: (ix: LibIx, at: LibAt) => void }
+/** The page's place is its address: ‹, the browser's own way back and a link lead where they say. */
+export function useAddress(): Place {
+  const params = useSearchParams()
+  const folder = params?.get('folder') ?? null
+  const co = params?.get('co') ?? null
+  const bin = params?.get('bin') ?? null
+  return useMemo(() => ({ of: ix => libAt(ix, { folder, co, bin }), to: (ix, at) => window.history.pushState(null, '', libHref(ix, at)) }), [folder, co, bin])
+}
+/** A window's is its own. */
+export function useOwnPlace(first: LibAt): Place {
+  const [at, to] = useState(first)
+  return useMemo(() => ({ of: ix => ((at.t === 'dir' && !ix.dir(at.id)) || (at.t === 'co' && !ix.co(at.id)) ? { t: 'home' } : at), to: (_, next) => to(next) }), [at])
+}
+/** Whose name is being written: a file's, a folder's, a company's — or that of one being made. `typed`: what was, and was not
+ * saved: it stands in the box again. */
+export type Naming = { name: string; typed?: string } & (
+  | { what: 'file' | 'dir'; id: string }
+  | { what: 'new'; id: 'new'; sub: string; parent: string | null }
+  /** `list`: in the list of the companies, not where the company stands on the page. */
+  | { what: 'co'; id: string; list?: boolean }
+  | { what: 'newco'; id: 'newco'; list?: boolean })
+/** Where files, or folders, go: a folder — or a company, for a folder at its top. */
+export interface Spot { folder: string | null; sub: string }
+const TRY = 'It could not be saved. Please try again.'
+/** A folder or a company on its way to being made: drawn, not opened yet. */
+export const isNew = (id: string) => id.startsWith('new')
+/** When the files just put in are looked at again for what an AI read in them: seconds after. */
+const LOOKS = [6, 12, 20, 35, 60]
+
+/** Puts words on the clipboard that are still to come: asked now, while the press still counts. */
+async function copySoon(words: Promise<string | null>): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': words.then(w => { if (!w) throw new Error('nothing'); return new Blob([w], { type: 'text/plain' }) }) })])
+      return true
+    }
+  } catch { /* once more, the plain way */ }
+  const w = await words
+  if (!w) return false
+  return navigator.clipboard?.writeText(w).then(() => true, () => false) ?? false
+}
+
+/** What gives a company back the background it has. */
+const coverWas = (of: LibCo): { patch: CoPatch; look: Partial<LibCo> } => ({
+  patch: { cover: of.cover ? { ...(of.cover.file ? { file: of.cover.file } : { path: of.cover.path }), at: of.cover.at } : null }, look: { cover: of.cover },
+})
+const placeOf = (at: LibAt) => `${at.t} ${at.t === 'bin' ? at.co ?? '' : at.t === 'home' ? '' : at.id}`
+
+export interface Lib {
+  ix: LibIx
+  can: Can
+  today: string
+  at: LibAt
+  co: LibCo | undefined
+  dir: LibDir | undefined
+  /** `still`: what is searched here is searched there too. */
+  go: (to: LibAt, still?: boolean) => void
+  files: Files
+  /** A file wherever it is drawn: on the list, a company's brand book, one read alone. */
+  fileOf: (id: string) => LibFile | undefined
+  /** One read whole, with what an AI reads in it. */
+  whole: Readonly<Record<string, LibFile>>
+  readWhole: (id: string) => Promise<LibFile | null>
+  q: string
+  search: (q: string) => void
+  /** What the list is asked for: the search once the typing rests. */
+  found: string
+  /** The newest of a place that has no files of its own. */
+  recent: boolean
+  sort: LibSort
+  down: boolean
+  sortBy: (by: LibSort) => void
+  naming: Naming | null
+  name: (n: Naming | null) => void
+  keepName: (name: string) => void
+  newFolder: (sub: string, parent: string | null) => void
+  makeFolder: (sub: string, parent: string | null, name: string) => Promise<string | null>
+  usual: (co: LibCo) => void
+  /** `filed` hears those of them that have arrived, as they do; `came`: every one has, or has not. */
+  send: (files: readonly File[], folder: string, filed?: (came: LibFile[]) => void) => { ids: string[]; came: Promise<LibFile[]> }
+  addLink: (typed: string, folder: string) => Promise<LibFile | null>
+  move: (ids: readonly string[], to: Spot) => void
+  cut: (ids: readonly string[]) => void
+  putBack: (ids: readonly string[]) => void
+  wipe: (kind: 'file' | 'folder', id: string) => void
+  /** What was just deleted for good or put back, off its list. */
+  hidden: ReadonlySet<string>
+  share: (kind: 'file' | 'folder', id: string, expiry: ShareExpiry, download?: boolean) => void
+  stop: (kind: 'file' | 'folder', id: string) => void
+  attach: (ids: readonly string[], task: LibTask) => void
+  saveOut: (ids: readonly string[]) => void
+  /** What is being put into one ZIP, in words. */
+  zipping: string | null
+  /** A company's colour, background from the Library, vision, mission, brand book. */
+  colour: (co: LibCo, v: string) => void
+  cover: (co: LibCo, file: LibFile) => void
+  book: (co: LibCo, file: LibFile | null) => void
+  /** `was`: what it was written over. Not saved, its words stand in their box again (unsaved.ts). */
+  say: (co: LibCo, what: 'vision' | 'mission', text: string, was: string) => Promise<void>
+  /** A picture from the disk for a company, or its brand book. */
+  dress: (co: LibCo, what: 'logo' | 'cover' | 'book', file: File) => Promise<void>
+  /** Which company's, while it is on its way. */
+  dressing: { co: string; what: string } | null
+  dropCo: (co: LibCo) => void
+  correct: (file: LibFile, key: ReadKey, text: string, was: string) => Promise<void>
+  /** Asks an AI to read one again. */
+  readAgain: (file: LibFile) => Promise<void>
+  tell: (words: string, undo?: () => void) => void
+  fresh: ReadonlySet<string>
+}
+
+const LibContext = createContext<Lib | null>(null)
+export const LibProvider = LibContext.Provider
+export function useLib(): Lib {
+  const lib = useContext(LibContext)
+  if (!lib) throw new Error('useLib stands in the Library')
+  return lib
+}
+
+export function useLibrary({ sent, can, place, list = false, first = '', kinds, alone, scroller }: {
+  sent: Sent
+  can: Can
+  place: Place
+  /** Seen as a list: a place shows its folders alone where it has no files of its own. */
+  list?: boolean
+  /** What is searched as it opens. */
+  first?: string
+  /** Files of these kinds alone. */
+  kinds?: readonly LibKind[]
+  /** No server draws it again: what is changed here stays as it is drawn (useTree). */
+  alone?: boolean
+  scroller: RefObject<HTMLDivElement | null>
+}) {
+  const { say: tell, said } = useSay()
+  const { ix, lay } = useTree(sent.tree, alone)
+  const today = ix.tree.today
+
+  // ── Where it is ─────────────────────────────────────────────────────────────────
+  const at = useMemo(() => place.of(ix), [ix, place])
+  const co = coAt(ix, at)
+  const dir = at.t === 'dir' ? ix.dir(at.id) : undefined
+  const here = placeOf(at)
+
+  const [q, setQ] = useState(first)
+  const [found, setFound] = useState(first)
+  const [sort, setSort] = useState<{ by: LibSort; down: boolean }>({ by: 'day', down: true })
+  const [naming, name] = useState<Naming | null>(null)
+  const resting = useRef(0)
+  const search = useCallback((v: string) => {
+    setQ(v)
+    window.clearTimeout(resting.current)
+    resting.current = window.setTimeout(() => setFound(v), v.trim() ? 220 : 0)
+  }, [])
+  useEffect(() => () => window.clearTimeout(resting.current), [])
+
+  /** How each place was left: what was searched there, how far down. */
+  const left = useRef(new Map<string, { q: string; top: number }>())
+  const by = useRef('')
+  /** The name to write once a place is there. */
+  const next = useRef<{ here: string; naming: Naming } | null>(null)
+  const live = useRef({ ix, q, here, at, place })
+  live.current = { ix, q, here, at, place }
+  const [was, setWas] = useState(here)
+  if (was !== here) {
+    // Another place: nothing of the last one is left open — but what was searched there, on the way back to it.
+    setWas(here)
+    name(next.current?.here === here ? next.current.naming : null)
+    next.current = null
+    const kept = by.current === here ? '' : left.current.get(here)?.q ?? ''
+    setQ(kept)
+    setFound(kept)
+  }
+  useEffect(() => {
+    const box = scroller.current
+    if (box) box.scrollTop = by.current === here ? 0 : left.current.get(here)?.top ?? 0
+    by.current = ''
+  }, [here, scroller])
+  const go = useCallback((to: LibAt, still = false) => {
+    const now = live.current
+    left.current.set(now.here, { q: now.q, top: scroller.current?.scrollTop ?? 0 })
+    const there = placeOf(to)
+    if (still) left.current.set(there, { q: now.q, top: 0 })
+    by.current = still ? '' : there
+    if (there === now.here) {
+      // The place it is at already, asked for from a search: the search goes.
+      search('')
+      by.current = ''
+      if (scroller.current) scroller.current.scrollTop = 0
+      return
+    }
+    now.place.to(now.ix, to)
+  }, [scroller, search])
+
+  // ── What is there ───────────────────────────────────────────────────────────────
+  const looking = !!found.trim()
+  const recent = !looking && at.t !== 'bin' && !(dir && (dir.n > 0 || !ix.inside(dir.id).length))
+  const ask = useMemo(() => (recent && list ? null : askOf(ix, at, { q: found, sort: sort.by, down: sort.down, kinds })), [ix, at, found, sort, recent, list, kinds])
+  const files = useFiles(ask, sent.first)
+  const page = files.page
+  const [whole, setWhole] = useState<Readonly<Record<string, LibFile>>>({})
+  const hold = useCallback((f: LibFile) => setWhole(w => ({ ...w, [f.id]: f })), [])
+  const readWhole = useCallback(async (id: string) => {
+    const f = (await readList({ in: 'ids', ids: [id] }))?.files[0] ?? null
+    if (f) hold(f)
+    return f
+  }, [hold])
+  const fileOf = useCallback((id: string): LibFile | undefined => {
+    const row = page?.files.find(f => f.id === id)
+    const full = whole[id]
+    // What the list says of it is newer; what an AI reads only the whole one has.
+    return row ? { ...row, reads: row.reads ?? full?.reads } : full ?? ix.tree.subs.find(s => s.book?.id === id)?.book ?? undefined
+  }, [page, whole, ix])
+
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const freshen = useCallback((ids: readonly string[]) => {
+    setFresh(new Set(ids))
+    window.setTimeout(() => setFresh(s => (ids.length && s.has(ids[0]) ? new Set() : s)), 2000)
+  }, [])
+  /** What an AI reads in the files just put in, once it has. */
+  const watch = useCallback((list: readonly LibFile[]) => {
+    let ids = list.filter(readSource).map(f => f.id)
+    for (const s of LOOKS) {
+      window.setTimeout(() => {
+        if (!ids.length || document.visibilityState === 'hidden') return
+        void readList({ in: 'ids', ids }).then(p => {
+          const read = p?.files.filter(f => f.asked) ?? []
+          if (!read.length) return
+          const got = new Map(read.map(f => [f.id, f]))
+          ids = ids.filter(id => !got.has(id))
+          setWhole(w => ({ ...w, ...Object.fromEntries(got) }))
+          files.change(f => (got.has(f.id) ? { ...f, known: got.get(f.id)!.known, asked: true } : f))
+        })
+      }, s * 1000)
+    }
+  }, [files])
+  const heard = useRef({ add: files.add, watch, freshen })
+  heard.current = { add: files.add, watch, freshen }
+  useEffect(() => onFiled((to, came) => {
+    // On the folder's own card too, until the server says so itself.
+    lay(t => ({ ...t, folders: t.folders.map(d => (d.id === to ? { ...d, n: d.n + came.length, faces: [...came, ...d.faces].slice(0, 3) } : d)) })).done()
+    heard.current.add(to, came)
+    heard.current.watch(came)
+    heard.current.freshen(came.map(f => f.id))
+  }), [lay])
+
+  // ── Changing it ─────────────────────────────────────────────────────────────────
+  /** Saves, or says why not and leaves it as it was. */
+  const save = useCallback(async <T extends object>(run: () => Promise<Done<T>>, back: () => void): Promise<T | null> => {
+    const r = await run().catch(() => ({ ok: false as const, reason: TRY }))
+    if (r.ok) return r
+    back()
+    tell(r.reason)
+    return null
+  }, [tell])
+  const called = useCallback((ids: readonly string[]) => (ids.length === 1 ? ix.dir(ids[0])?.name ?? fileOf(ids[0])?.name ?? 'It' : howMany(ids.length)), [ix, fileOf])
+
+  const makeFolder = useCallback(async (sub: string, parent: string | null, as: string) => {
+    const id = `new-${crypto.randomUUID()}`
+    const drawn = (x: { id: string; name: string; color: string }): LibDir => ({ ...x, sub, parent, tasks: false, n: 0, last: '', faces: [] })
+    const l = lay(t => ({ ...t, folders: [...t.folders, drawn({ id, name: as, color: 'oklch(0.62 0.13 250)' })] }))
+    const r = await save(() => newMktFolder(sub, parent, as), l.back)
+    if (!r) return null
+    l.back()
+    lay(t => (t.folders.some(d => d.id === r.folder.id) ? t : { ...t, folders: [...t.folders, drawn(r.folder)] })).done()
+    return r.folder.id
+  }, [lay, save])
+  const newFolder = useCallback((sub: string, parent: string | null) => {
+    const to: LibAt = parent ? { t: 'dir', id: parent } : { t: 'co', id: sub }
+    const now = live.current
+    const naming: Naming = { what: 'new', id: 'new', name: freshName(now.ix, parent ?? sub), sub, parent }
+    if (now.here !== placeOf(to)) next.current = { here: placeOf(to), naming }
+    else name(naming)
+    if (now.here !== placeOf(to) || now.q) go(to)
+  }, [go])
+  const keepName = useCallback((as: string) => {
+    const n = naming
+    name(null)
+    if (!n) return
+    /** Not saved: what was typed stands there again, to be sent once more. */
+    const again = (typed: string) => { if (live.current.here === here) name(now => now ?? { ...n, typed }) }
+    if (n.what === 'new') return void makeFolder(n.sub, n.parent, as || n.name).then(id => { if (!id) again(as || n.name) })
+    if (n.what === 'newco') {
+      if (!as) return
+      const id = `new-${crypto.randomUUID()}`
+      const l = lay(t => ({ ...t, subs: [...t.subs, { id, code: id, name: as, dot: 'rgb(96 100 110)', client: true, logo: null, wide: null, vision: '', mission: '', cover: null, book: null, empty: false }] }))
+      return void save(() => newMktCompany(as), l.back).then(r => {
+        if (!r) return again(as)
+        l.done()
+        tell('Added, in New Task too')
+      })
+    }
+    // Written once more, it goes over what the thing is called by now: that was said, and looked at.
+    const was = n.typed === undefined ? n.name : (n.what === 'file' ? fileOf(n.id) : n.what === 'dir' ? ix.dir(n.id) : ix.co(n.id))?.name ?? n.name
+    if (!as || as === was) return
+    if (n.what === 'file') {
+      const c = files.change(f => (f.id === n.id ? { ...f, name: as } : f))
+      const called = (name: string) => setWhole(w => (w[n.id] ? { ...w, [n.id]: { ...w[n.id], name } } : w))
+      called(as)
+      return void save(() => editMktLib(n.id, { name: as }, { name: was }), () => { c.back(); called(was); void readWhole(n.id) }).then(r => { if (!r) again(as) })
+    }
+    const l = lay(n.what === 'co' ? withCo(n.id, { name: as }) : withDir(n.id, { name: as }))
+    void save(() => (n.what === 'co' ? renameMktCompany(n.id, as) : editMktLib(n.id, { name: as }, { name: was })), l.back).then(r => { if (r) l.done(); else again(as) })
+  }, [naming, here, ix, fileOf, makeFolder, lay, save, tell, files, readWhole])
+  const usual = useCallback((of: LibCo) => {
+    const more = usualFor(ix, of.id)
+    const l = lay(t => ({ ...t, folders: [...t.folders, ...more.filter(u => !t.folders.some(d => d.sub === of.id && !d.parent && d.name.toLowerCase() === u.name.toLowerCase())).map((u, i): LibDir => ({ id: `new-${of.id}-${i}`, sub: of.id, parent: null, name: u.name, color: u.color, tasks: false, n: 0, last: '', faces: [] }))] }))
+    void save(() => usualMktFolders(of.id), l.back).then(r => {
+      if (!r) return
+      l.done()
+      tell(`${more.length} folders are added`, () => { l.back(); void save(() => usualMktFolders(of.id, r.ids), () => undefined) })
+    })
+  }, [ix, lay, save, tell])
+
+  const send = useCallback((list: readonly File[], to: string, filed?: (came: LibFile[]) => void) => {
+    const going = sendTo(to, list, tell, filed)
+    void going.came.then(came => {
+      const lost = stillOut(going.ids)
+      if (lost.length) tell(notArrived(lost.map(g => g.name)))
+      else if (came.length) tell(came.length === 1 ? `${came[0].name} is saved` : `${howMany(came.length)} saved`)
+    })
+    return going
+  }, [tell])
+  const addLink = useCallback(async (typed: string, to: string) => {
+    const url = linkOf(typed)
+    if (!url) {
+      tell('That is not a link')
+      return null
+    }
+    const r = await save(() => fileMktLib(to, [{ name: linkHost(url), url }]), () => undefined)
+    if (!r) return null
+    files.add(to, r.files)
+    freshen(r.files.map(f => f.id))
+    if (r.files[0]) hold({ ...r.files[0], reads: {} })
+    return r.files[0] ?? null
+  }, [save, tell, files, freshen, hold])
+
+  const spotName = useCallback((to: Spot) => {
+    const d = ix.dir(to.folder)
+    const of = ix.co(d?.sub ?? to.sub)?.name ?? ''
+    // Where the page is another company's, or none's, it says whose.
+    return !d ? of : d.sub === coAt(ix, live.current.at)?.id ? d.name : `${of}, ${d.name}`
+  }, [ix])
+  const move = useCallback((ids: readonly string[], to: Spot) => {
+    const moves: LibMove[] = ids.map(id => ({ id, folder: to.folder, ...(ix.dir(id) ? { sub: to.sub } : {}) }))
+    const dirs = ids.filter(id => ix.dir(id))
+    const words = `${called(ids)} ${ids.length === 1 ? 'is' : 'are'} in ${spotName(to)} now`
+    const l = lay(moved(dirs, to))
+    const c = files.change((f, on) => (!ids.includes(f.id) ? f : on.in === 'folder' && on.folder !== to.folder ? null : { ...f, folder: to.folder ?? f.folder }))
+    setWhole(w => Object.fromEntries(Object.entries(w).map(([k, f]) => [k, ids.includes(k) && to.folder ? { ...f, folder: to.folder } : f])))
+    const going = save(() => moveMktLib(moves), () => { l.back(); c.back() })
+    void going.then(r => { if (r) l.done() })
+    tell(words, () => {
+      l.back()
+      c.back(false)
+      void going.then(r => r && save(() => moveMktLib(r.was), () => undefined)).then(files.again)
+    })
+  }, [ix, called, spotName, lay, files, save, tell])
+  const putBack = useCallback((ids: readonly string[]) => {
+    const words = `${called(ids)} ${ids.length === 1 ? 'is' : 'are'} back`
+    setHidden(h => new Set([...h, ...ids]))
+    const c = files.change((f, on) => (on.in === 'bin' && ids.includes(f.id) ? null : f))
+    void save(() => restoreMktLib([...ids]), () => {
+      setHidden(h => new Set([...h].filter(id => !ids.includes(id))))
+      c.back()
+    }).then(r => { if (r) tell(words) })
+  }, [called, files, save, tell])
+  const cut = useCallback((ids: readonly string[]) => {
+    const alone = ids.length === 1 ? fileOf(ids[0]) : undefined
+    const needs = alone?.uses.find(u => u.open)
+    if (needs) return tell(`Still used in ${needs.title}`)
+    const dirs = ids.filter(id => ix.dir(id))
+    const words = `${called(ids)} ${ids.length === 1 ? 'is' : 'are'} deleted`
+    // Out of a folder before it goes.
+    const now = live.current.at
+    if (now.t === 'dir') {
+      const gone = ix.way(now.id).find(d => dirs.includes(d.id))
+      if (gone) go(gone.parent ? { t: 'dir', id: gone.parent } : { t: 'co', id: gone.sub })
+    }
+    const l = lay(without(dirs))
+    const c = files.change((f, on) => (on.in !== 'bin' && (ids.includes(f.id) || ix.way(f.folder).some(d => dirs.includes(d.id))) ? null : f))
+    setHidden(h => new Set([...h].filter(id => !ids.includes(id))))
+    const going = save(() => deleteMktLib([...ids]), () => { l.back(); c.back() })
+    void going.then(r => { if (r) l.done() })
+    tell(words, () => {
+      l.back()
+      c.back(false)
+      void going.then(r => r && save(() => restoreMktLib([...ids]), () => undefined)).then(files.again)
+    })
+  }, [ix, fileOf, called, lay, files, save, tell, go])
+  const wipe = useCallback((kind: 'file' | 'folder', id: string) => {
+    setHidden(h => new Set([...h, id]))
+    const c = files.change((f, on) => (on.in === 'bin' && f.id === id ? null : f))
+    void save(() => wipeMktLib(kind, id), () => {
+      setHidden(h => new Set([...h].filter(x => x !== id)))
+      c.back()
+    }).then(r => { if (r) tell('Gone for good') })
+  }, [files, save, tell])
+
+  const share = useCallback((kind: 'file' | 'folder', id: string, expiry: ShareExpiry, download?: boolean) => {
+    const has = shareOf(live.current.ix.tree, kind, id)
+    const made = save(() => shareMktLib(kind, id, expiry, download ?? has?.download ?? true), () => undefined)
+    void copySoon(made.then(r => (r ? shareAddress(window.location.origin, r.share.code) : null))).then(async copied => {
+      const r = await made
+      if (!r) return
+      lay(t => ({ ...t, shares: [...t.shares.filter(s => s.kind !== kind || s.id !== id), r.share] })).done()
+      const span = SHARE_FOR.find(e => e.key === expiry)!.label
+      tell(!copied ? 'The link is made. Press Share once more to copy it.' : expiry === 'never' ? 'Link copied' : `Link copied, it works for ${span}`)
+    })
+  }, [save, lay, tell])
+  const stop = useCallback((kind: 'file' | 'folder', id: string) => {
+    const l = lay(t => ({ ...t, shares: t.shares.filter(s => s.kind !== kind || s.id !== id) }))
+    void save(() => stopMktLibShare(kind, id), l.back).then(r => { if (r) { l.done(); tell('The link is stopped') } })
+  }, [lay, save, tell])
+  const attach = useCallback((ids: readonly string[], task: LibTask) => {
+    const words = `${called(ids)} → ${task.title}`
+    void save(() => attachMktTaskFiles(task.id, [...ids]), () => undefined).then(r => {
+      if (!r) return
+      const use = { id: task.id, track: task.track, title: task.title, open: true }
+      const put = (f: LibFile) => (ids.includes(f.id) && !f.uses.some(u => u.id === task.id) ? { ...f, uses: [use, ...f.uses] } : f)
+      files.change(put)
+      setWhole(w => Object.fromEntries(Object.entries(w).map(([k, f]) => [k, put(f)])))
+      tell(words)
+    })
+  }, [called, save, files, tell])
+
+  const [zipping, setZipping] = useState<string | null>(null)
+  const saveOut = useCallback(async (ids: readonly string[]) => {
+    const alone = ids.length === 1 && !ix.dir(ids[0]) ? fileOf(ids[0]) : undefined
+    if (alone) {
+      if (alone.url) window.open(alone.url, '_blank', 'noopener')
+      else {
+        saveFile(alone)
+        tell(`Downloading ${alone.name}`)
+      }
+      return
+    }
+    setZipping('Preparing')
+    try {
+      const list: ZipFile[] = ids.flatMap(id => (ix.dir(id) ? [] : fileOf(id) ?? []))
+      const down = async (d: LibDir, trail: readonly string[]) => {
+        for (let from = 0; from < Math.max(1, d.n); from += 200) {
+          const p = d.n ? await readList({ in: 'folder', folder: d.id, from }) : null
+          if (d.n && !p) throw new Error('not read')
+          list.push(...(p?.files ?? []).map(f => ({ ...f, in: trail })))
+        }
+        for (const x of ix.inside(d.id)) await down(x, [...trail, x.name])
+      }
+      const dirs = ids.flatMap(id => ix.dir(id) ?? [])
+      for (const d of dirs) await down(d, ids.length > 1 ? [d.name] : [])
+      const all = list.filter(f => f.path)
+      if (!all.length) return tell('Nothing to download')
+      if (all.reduce((n, f) => n + f.size, 0) > ZIP_MAX_BYTES) return tell('Over 1 GB. Download less at a time.')
+      const of = dirs.length === 1 ? dirs[0].name : dir?.name ?? co?.name ?? 'Library'
+      setZipping(`Preparing 0 of ${all.length}`)
+      await saveZip(all, of, (done, n) => setZipping(`Preparing ${done} of ${n}`))
+      tell(`Downloading ${howMany(all.length)}, in one ZIP`)
+    } catch {
+      tell('It could not be made. Download its files one at a time.')
+    } finally {
+      setZipping(null)
+    }
+  }, [ix, fileOf, tell, dir, co])
+
+  // ── A company's page ────────────────────────────────────────────────────────────
+  const [dressing, setDressing] = useState<{ co: string; what: string } | null>(null)
+  /** One thing of it changed: drawn at once, `back` what gives it back. */
+  const keepCo = useCallback(async (of: LibCo, patch: CoPatch, look: Partial<LibCo>, words?: string, back?: { patch: CoPatch; look: Partial<LibCo> }): Promise<boolean> => {
+    const l = lay(withCo(of.id, look))
+    const r = await save(() => saveMktCompany(of.id, patch), l.back)
+    if (!r) return false
+    l.done()
+    if (words) tell(words, back ? () => void keepCo(of, back.patch, back.look) : undefined)
+    return true
+  }, [lay, save, tell])
+  const colour = useCallback((of: LibCo, v: string) => {
+    if (v === of.dot) return
+    void keepCo(of, { dot: v }, { dot: v }, `${of.name} is ${colourName(v).toLowerCase()} now, in the Calendar too`, { patch: { dot: of.dot }, look: { dot: of.dot } })
+  }, [keepCo])
+  const cover = useCallback((of: LibCo, f: LibFile) => {
+    void keepCo(of, { cover: { file: f.id, at: 55 } }, { cover: { file: f.id, path: f.look ?? f.preview ?? f.path ?? '', at: 55 } }, `${of.name} has a new background`, coverWas(of))
+  }, [keepCo])
+  const book = useCallback((of: LibCo, f: LibFile | null) => {
+    if ((f?.id ?? null) === (of.book?.id ?? null)) return
+    void keepCo(of, { book: f?.id ?? null }, { book: f }, f ? `${of.name} has a brand book` : `${of.name} has no brand book now`, { patch: { book: of.book?.id ?? null }, look: { book: of.book } })
+  }, [keepCo])
+  const say = useCallback(async (of: LibCo, what: 'vision' | 'mission', text: string, was: string) => {
+    const key = wordsKey(of.id, what)
+    leaveWords(key)
+    const l = lay(withCo(of.id, { [what]: text }))
+    if (await save(() => saveMktCompany(of.id, { [what]: text }, { [what]: was }), l.back)) l.done()
+    else keepWords(key, { text, was })
+  }, [lay, save])
+  const dress = useCallback(async (of: LibCo, what: 'logo' | 'cover' | 'book', file: File) => {
+    setDressing({ co: of.id, what })
+    try {
+      if (what === 'book') {
+        const brand = ix.inside(of.id).find(d => d.name.trim().toLowerCase() === 'brand')?.id ?? await makeFolder(of.id, null, 'Brand')
+        if (!brand) return
+        const going = sendTo(brand, [file], tell)
+        const [came] = await going.came
+        if (came) book(of, came)
+        else if (going.ids.length) tell(notArrived([file.name]))
+        return
+      }
+      const made = await dressOf(file, what)
+      if (!made) return tell('This picture cannot be opened')
+      const path = await bringDress(made.blob, brandPath(`${what}.webp`, crypto.randomUUID()))
+      if (!path) return tell('It could not be sent. Please try again.')
+      const wide = Math.min(3.8, Math.max(1, made.wide))
+      if (what === 'logo') {
+        await keepCo(of, { logo: { path, wide } }, { logo: path, wide }, `${of.name} has a new logo`, { patch: { logo: of.logo ? { path: of.logo, wide: of.wide } : null }, look: { logo: of.logo, wide: of.wide } })
+      } else await keepCo(of, { cover: { path, at: 50 } }, { cover: { file: null, path, at: 50 } }, `${of.name} has a new background`, coverWas(of))
+    } finally {
+      setDressing(null)
+    }
+  }, [ix, makeFolder, tell, book, keepCo])
+  const dropCo = useCallback((of: LibCo) => {
+    if (live.current.ix.co(coAt(live.current.ix, live.current.at)?.id)?.id === of.id) go({ t: 'home' })
+    const l = lay(t => ({ ...t, subs: t.subs.filter(s => s.id !== of.id), folders: t.folders.filter(d => d.sub !== of.id) }))
+    const going = save(() => dropMktCompany(of.id), l.back)
+    void going.then(r => { if (r) l.done() })
+    tell(`${of.name} is deleted`, () => {
+      l.back()
+      void going.then(r => r && save(() => dropMktCompany(of.id, true), () => undefined))
+    })
+  }, [lay, save, tell, go])
+
+  // ── What an AI reads in a file ──────────────────────────────────────────────────
+  const correct = useCallback(async (f: LibFile, key: ReadKey, text: string, was: string) => {
+    const at = wordsKey(f.id, key)
+    leaveWords(at)
+    const drawn = (v: string) => setWhole(w => ({ ...w, [f.id]: { ...(w[f.id] ?? f), reads: { ...(w[f.id] ?? f).reads, [key]: v } } }))
+    drawn(text)
+    const r = await save(() => editMktLib(f.id, { [key]: text }, { [key]: was }), () => drawn(f.reads?.[key] ?? ''))
+    if (!r) {
+      // The words in their box again, beside whatever stands there now — which is they, where only the answer was lost.
+      keepWords(at, { text, was })
+      const now = await readWhole(f.id)
+      if (now && (now.reads?.[key] ?? '') === text) {
+        leaveWords(at)
+        tell('It is saved')
+      }
+      return
+    }
+    if (!r.file) return
+    const next = r.file
+    hold(next)
+    files.change(x => (x.id === next.id ? { ...x, known: next.known } : x))
+  }, [hold, save, readWhole, files, tell])
+  const readAgain = useCallback(async (f: LibFile) => {
+    const r = await save(() => readMktFile(f.id), () => undefined)
+    if (!r) return
+    hold(r.file)
+    files.change(x => (x.id === r.file.id ? { ...x, known: r.file.known, asked: true } : x))
+  }, [save, hold, files])
+
+  const sortBy = useCallback((b: LibSort) => setSort(s => ({ by: b, down: s.by === b ? !s.down : b === 'day' })), [])
+  const lib = useMemo<Lib>(() => ({
+    ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort: sort.by, down: sort.down, sortBy, naming, name, keepName, newFolder, makeFolder,
+    usual, send, addLink, move, cut, putBack, wipe, hidden, share, stop, attach, saveOut: ids => void saveOut(ids), zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain,
+    tell, fresh,
+  }), [
+    ix, can, today, at, co, dir, go, files, fileOf, whole, readWhole, q, search, found, recent, sort, sortBy, naming, keepName, newFolder, makeFolder, usual, send, addLink, move, cut, putBack,
+    wipe, hidden, share, stop, attach, saveOut, zipping, colour, cover, book, say, dress, dressing, dropCo, correct, readAgain, tell, fresh,
+  ])
+  return { lib, said, here }
+}

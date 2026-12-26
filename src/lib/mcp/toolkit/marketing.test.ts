@@ -126,11 +126,19 @@ const ANSWERS: Record<string, unknown> = {
   mkt_minutes_list: { rows: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
-  mkt_library: {
-    today: '2026-12-25', subs: [carres, acme], types: [{ id: 't1', name: 'Brandbook', cat: 'Brand' }, { id: 't2', name: 'Raw footage', cat: 'Video', link: true }],
-    folders: [{ id: 'f1', sub: 'car', type: 't1', at: '2026-12-01T01:00:00Z' }, { id: 'f2', sub: 'car', type: 't2', url: 'https://drive.google.com/drive/folders/OPENTOALL' }],
-    files: [{ id: 'l1', folder: 'f1', name: 'Logo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 2048, mime: 'image/png', by: 'Mei', at: '2026-12-01T01:00:00Z' }],
-    trash: [{ kind: 'file', id: 'b1', name: 'Old logo', sub: 'car', type: 't1', by: 'Ali', at: '2026-12-20T01:00:00Z' }], shares: [{ kind: 'file', id: 'l1', code: CODE, expiry: 'never', expires: null }],
+  mkt_lib_tree: {
+    today: '2026-12-25', subs: [{ ...carres, dot: 'rgb(206 38 84)', vision: 'Rest first', mission: '' }, { ...acme, dot: 'rgb(20 142 152)' }],
+    folders: [{ id: 'f1', sub: 'car', name: 'Brand', n: 1, last: '2026-12-01T01:00:00Z' }, { id: 'f2', sub: 'car', parent: 'f1', name: 'Footage', n: 1, last: '2026-12-10T01:00:00Z' }],
+    shares: [{ kind: 'file', id: 'l1', code: CODE, expiry: 'never', expires: null }],
+  },
+  /** What mkt_lib_list answers, by what it is asked. */
+  mkt_lib_list: ({ p_ask: ask }: { p_ask: { in: string; q?: string; folder?: string; full?: boolean } }) => {
+    if (!ask.full) throw new Error('without what is in them')
+    const logo = { id: 'l1', folder: 'f1', name: 'Logo', kind: 'photo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 2048, by: 'Mei', at: '2026-12-01T01:00:00Z', known: true, reads: { shows: 'The word Carres in red', words: 'CARRES' }, uses: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', open: true }] }
+    const film = { id: 'l2', folder: 'f2', name: 'Raya footage', kind: 'link', url: 'https://drive.google.com/drive/folders/OPENTOALL', by: 'Ali', at: '2026-12-10T01:00:00Z', known: false, reads: {} }
+    const old = { ...logo, id: 'b1', name: 'Old logo', reads: {}, uses: [], gone: '2026-12-20T01:00:00Z' }
+    const files = ask.in === 'bin' ? [old] : ask.in === 'missing' ? [film] : ask.in === 'find' ? [logo] : ask.folder === 'f2' ? [film] : [film, logo]
+    return { total: files.length, others: 0, files, folders: ask.in === 'bin' ? [{ id: 'd9', sub: 'car', name: 'Old campaign', by: 'Ali', at: '2026-12-20T01:00:00Z' }] : [] }
   },
   mkt_ads_page: { today: '2026-12-25', link: true, project: { track: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'Carres' }, setup: { every: '2w', startsOn: '2026-11-23', figures: ['spend', 'cpl'], targets: { cpl: 20 }, ads: ['12345678'] },
     reports: [{ no: 1, from: '2026-11-23', until: '2026-12-06', values: { spend: 1000, cpl: 25 }, targets: { cpl: 20 }, note: 'Slow week', by: 'Mei', at: '2026-12-07T02:00:00Z' }] },
@@ -375,9 +383,21 @@ describe('campaigns', () => {
 
 describe('what is kept', () => {
   it('names files and says a guest link is out, never the link', async () => {
-    expect((await ask('marketing_library')).rows).toMatchObject([{ file: 'Logo', type: 'PNG', size: '2 KB', folder: 'Brandbook', subsidiary: 'Carres', guest_link: 'Never expires' }])
-    expect((await ask('marketing_library', { show: 'folders' })).rows).toMatchObject([{ folder: 'Brandbook', files: 1 }, { folder: 'Raw footage', kept_on: 'Google Drive' }])
-    expect((await ask('marketing_library', { show: 'dustbin' })).rows).toMatchObject([{ name: 'Old logo', from: 'Carres / Brandbook', deleted_for_good_in_days: 55 }])
+    expect((await ask('marketing_library')).rows).toMatchObject([
+      { file: 'Raya footage', kind: 'Link', kept_on: 'Google Drive', folder: 'Brand / Footage', contents_known: false }, { file: 'Logo', kind: 'Photo', size: '2 KB', folder: 'Brand', subsidiary: 'Carres', added_by: 'Mei', guest_link: 'Never expires' },
+    ])
+    expect((await ask('marketing_library', { show: 'folders' })).rows).toMatchObject([{ folder: 'Brand', files: 2, newest_file: '2026-12-10' }, { folder: 'Brand / Footage', files: 1 }])
+    expect((await ask('marketing_library', { show: 'recently_deleted' })).rows).toMatchObject([{ folder: 'Old campaign', deleted_by: 'Ali' }, { file: 'Old logo', gone_for_good_in_days: 55 }])
+  })
+
+  it('says what is in a file — what it shows, the words on it — and which of them nobody knows yet', async () => {
+    const found = await ask('marketing_library', { search: 'carres in red', subsidiary: 'CAR' })
+    expect(found.rows).toMatchObject([{ file: 'Logo', shows: 'The word Carres in red', words_on_it: 'CARRES', used_in: ['TSK-CAR-2612-009 Raya visual'] }])
+    expect(found.open_in_portal).toContain('/marketing/library?co=CAR&q=carres')
+    expect((await ask('marketing_library', { show: 'not_read_yet' })).rows).toMatchObject([{ file: 'Raya footage' }])
+    expect((await ask('marketing_library', { folder: 'Footage' })).rows).toMatchObject([{ file: 'Raya footage' }])
+    expect((await ask('marketing_library', { show: 'companies', subsidiary: 'Carres' })).rows).toMatchObject([{ company: 'Carres', vision: 'Rest first', folders: ['Brand'], files: 2 }])
+    await expect(ask('marketing_library', { folder: 'Nowhere' })).rejects.toThrow()
   })
 
   it('lists ideas and contents, a content’s script once it is the only one', async () => {
@@ -497,7 +517,7 @@ describe('the manager’s money and templates', () => {
 it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
   const asked: Array<[string, Record<string, unknown>?]> = [
     ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
-    ['marketing_library', { show: 'folders' }], ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
+    ...['folders', 'companies', 'not_read_yet', 'recently_deleted'].map((show): [string, Record<string, unknown>] => ['marketing_library', { show }]), ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
   ]
   for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)
 })

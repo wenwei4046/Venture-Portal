@@ -30,6 +30,7 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 const nav = vi.hoisted(() => ({ query: '', router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, useSearchParams: () => new URLSearchParams(nav.query) }))
 
+import { LogosProvider } from '../frame/CoMark'
 import { DropHost } from '../frame/Drop'
 import { markFresh } from '../work/fresh'
 import Calendar, { type CalendarProps } from './Calendar'
@@ -191,6 +192,19 @@ describe('the same days, three ways', () => {
     expect(names.every(n => n.includes('Houzs Century'))).toBe(true)
     expect(screen.queryByText('Showroom birthday')).toBeNull()
     expect(within(group('2026-12-25')).getByText('Christmas')).toBeInTheDocument()
+  })
+
+  // 2026-12-27, with the Library: a company's own logo is drawn wherever the company is.
+  it('a company’s own logo stands in the list; where a month has room for a letter, a logo that is a word gives way to one', async () => {
+    const mark = (r: Element | null | undefined) => { const m = r?.querySelector('[title="Carres"]'); return m && [m.tagName, m.getAttribute('style') ?? '', m.textContent] }
+    const own = (wide: number) => <LogosProvider value={[{ code: 'CAR', name: 'Carres', logo: 'brand/c.png', wide }]}>{show(props())}</LogosProvider>
+    const { rerender } = render(own(4))
+    const REELS = 'CNY sofa subscription reels'
+    expect(mark(row(REELS))?.[1]).toContain('/files/marketing/brand/c.png')
+    await press(tool('Full month'))
+    expect(mark(row(REELS))).toEqual(['B', '', 'Carres'])
+    rerender(own(1.4))
+    expect(mark(row(REELS))?.[1]).toContain('/files/marketing/brand/c.png')
   })
 
   it('back and forth, and home again; days that were not read are read', async () => {

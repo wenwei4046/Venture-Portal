@@ -82,7 +82,7 @@ export const entryLabel = (row: WorkRow, e: CalEntry, who: string | undefined) =
 
 /** The company's mark in one small box, minutes their sign. */
 export function Tiny({ co }: { co: { code: string; name: string } | null }) {
-  return co ? <CoMark co={co} className={s.tiny} /> : <Icon name="note" className={s.tiny} />
+  return co ? <CoMark co={co} className={s.tiny} small /> : <Icon name="note" className={s.tiny} />
 }
 
 /** Every line of a day, in the one list a +3 opens. */
