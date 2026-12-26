@@ -244,9 +244,11 @@ SET search_path = public
 AS $fn$
 BEGIN
   RETURN coalesce((
+    -- A dozen at most: those still open first, then the newest.
     WITH used AS (
-      SELECT u.file, jsonb_agg(jsonb_build_object('id', u.project, 'track', u.track, 'title', u.title, 'open', u.open) ORDER BY u.open DESC, u.title) AS l
-        FROM public.mkt_lib_uses(p_ids) u GROUP BY u.file)
+      SELECT u.file, jsonb_agg(jsonb_build_object('id', u.project, 'track', u.track, 'title', u.title, 'open', u.open) ORDER BY u.r) AS l
+        FROM (SELECT x.*, row_number() OVER (PARTITION BY x.file ORDER BY x.open DESC, x.track DESC) AS r FROM public.mkt_lib_uses(p_ids) x) u
+       WHERE u.r <= 12 GROUP BY u.file)
     SELECT jsonb_agg(jsonb_build_object(
              'id', f.id, 'folder', f.folder_id, 'name', f.name, 'kind', f.kind, 'path', f.path, 'url', f.url, 'preview', f.preview,
              'look', f.look, 'shape', f.shape, 'size', f.size, 'mime', f.mime, 'by', f.by_name, 'at', f.created_at, 'known', f.known,
@@ -391,11 +393,11 @@ BEGIN
   END IF;
   -- The small pictures: a picture sent by the same hand, beside it. One that did not arrive is only not there.
   FOR i IN 1..2 LOOP
-    SELECT o.name INTO v_small[i] FROM public.file_objects o
-     WHERE o.bucket_id = 'marketing' AND o.owner_id = auth.uid()::text AND o.name <> v_path
-       AND o.name = p_file ->> (CASE i WHEN 1 THEN 'preview' ELSE 'look' END)
-       AND split_part(o.name, '/', 1) = 'library' AND split_part(o.name, '/', 2) = split_part(v_path, '/', 2)
-       AND coalesce(o.metadata ->> 'mimetype', '') LIKE 'image/%';
+    v_small[i] := (SELECT o.name FROM public.file_objects o
+                    WHERE o.bucket_id = 'marketing' AND o.owner_id = auth.uid()::text AND o.name <> v_path
+                      AND o.name = p_file ->> (CASE i WHEN 1 THEN 'preview' ELSE 'look' END)
+                      AND split_part(o.name, '/', 1) = 'library' AND split_part(o.name, '/', 2) = split_part(v_path, '/', 2)
+                      AND coalesce(o.metadata ->> 'mimetype', '') LIKE 'image/%');
   END LOOP;
   IF jsonb_typeof(p_file -> 'shape') = 'number' THEN
     v_shape := least(20, greatest(0.05, (p_file ->> 'shape')::numeric));
@@ -515,18 +517,19 @@ $fn$;
 -- ── 3. What the pages read (Marketing · View) ───────────────────────────────────────────────────────────────────────
 
 /* The Library but for its files: the companies, every folder — what is in it counted, its three newest to draw it by — what
-   *Usual folders* would add, how much is deleted, the links that are out. */
+   *Usual folders* would add, how much is deleted, the links that are out, and the tasks open now, which a file may go on. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_tree()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
-  v_cut timestamptz := now() - interval '60 days';
+  v_cut   timestamptz := now() - interval '60 days';
+  v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
   RETURN jsonb_build_object(
-    'today', (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date,
+    'today', v_today,
     'subs', public.mkt_lib_companies(),
     'folders', coalesce((
       WITH held AS (SELECT f.folder_id AS d, count(*)::integer AS n, max(f.created_at) AS last
@@ -552,7 +555,12 @@ BEGIN
                                                             'id', coalesce(h.file_id, h.folder_id), 'code', h.code,
                                                             'download', h.download, 'expiry', h.expiry, 'expires', h.expires_at))
                           FROM public.mkt_lib_shares h
-                         WHERE h.stopped_at IS NULL AND (h.expires_at IS NULL OR h.expires_at > now())), '[]'::jsonb));
+                         WHERE h.stopped_at IS NULL AND (h.expires_at IS NULL OR h.expires_at > now())), '[]'::jsonb),
+    'tasks', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'track', x.track_id, 'title', x.title, 'sub', x.subsidiary_id) ORDER BY x.created_at DESC, x.id)
+                         FROM (SELECT p.id, p.track_id, p.title, p.subsidiary_id, p.created_at FROM public.mkt_projects p
+                                WHERE p.kind <> 'product' AND NOT (p.kind = 'recurring' AND p.series_id IS NULL) AND p.deleted_at IS NULL
+                                  AND p.status NOT IN ('done', 'cancelled', 'planning') AND (p.starts_on IS NULL OR p.starts_on <= v_today)
+                                ORDER BY p.created_at DESC, p.id LIMIT 300) x), '[]'::jsonb));
 END
 $fn$;
 
