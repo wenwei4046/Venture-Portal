@@ -529,9 +529,9 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
   - Inside a page the same warm is `WarmLink`.
 - **Motion here is feedback, never decoration.** Under reduced motion the line appears without travelling and everything else lands at its end state.
 
-### Update prompt (2026-10-06 — every surface; by itself since 2026-12-25)
+### Update prompt (2026-10-06 — every surface; by itself since 2026-12-25; no window since 2026-12-26)
 
-**Nobody presses anything for a new version.** The next thing a person does loads it (`components/pwa/UpdatePrompt.tsx`, `lib/app-update.ts`):
+**Nobody presses anything for a new version.** The next thing a person does loads it (`components/pwa/AutoUpdate.tsx`, `lib/app-update.ts`):
 - **Another page:** the click lands and that page is loaded from the new build.
 - **Any other click, on every page:** another tab, a row opened, a button. What the click opened is opened again after the load, kept in the address or not.
 - **An action:** three seconds after its write has landed, so its answer is seen.
@@ -540,10 +540,7 @@ A navigation that keeps its page on screen (a `?tab=` switch, a link nothing had
 
 **It waits while the page holds something:** a field edited since the page was opened, a Save or Discard waiting, an open window or menu, a `beforeunload` guard, a signature drawn, a camera on, a write on its way, a refusal still to be read, a chat draft, a recording or an Undo. The next click asks again.
 
-**The pill** is only for a copy that has waited ten minutes like that. It drops in at the top centre (`calc(safe-area-top + 10px)`, `z-index: 90`): **A new version is ready.** · **Update** · **×**.
-- **Update** reloads. **×** hides the pill until the app next comes back to the screen.
-- The pill is `--ink` with `--paper` text, and Update is the pill turned inside out, so dark mode inverts it for free.
-- It drops 8px and fades in over 220 ms. It has `role="status"` and is never printed.
+**Nothing on the screen says a new version is there** — no window, pill, badge or toast, however long a copy has been left open.
 
 **When it asks which build is live:** on load, on every return to the screen, when the network comes back, every five minutes in view, and on a click when the last answer is over a minute old — a HEAD to `/sw.js`, whose `X-App-Version` is the build's name.
 - **The Revenue app** also reloads when it comes back after 30+ minutes away — not if the focus was in a field or something was typed in the ten minutes before leaving.
@@ -1937,6 +1934,7 @@ Marketing's own desktop view: the Claude Design handoff **HOUZS Marketing Module
 ---
 
 ## Part IV — Version index
+- **v4.334** · 2026-12-26 · **No window for a new version** (the user: "我不要它再跳出来一个小 window") — the pill that came up on a copy left ten minutes is gone; the next click loads it → Update prompt
 - **v4.333** · 2026-12-26 · **AI Connector: what an AI may change** (the user: "画面 + AI 可以改资料") — the main switch, Normal and + High-risk on Permission; *Waiting for your yes* at `/ai/changes` → The Principal's own view
 - **v4.332** · 2026-12-26 · **The first payment is the ERP's first batch** (the user: "the frist follow by erp batch payment only consider … then only payout") — Claims, Comm Cal and the Revenue app say what an order waits for: money, finance, or payment terms nobody set. No new component or token → The Conts ERP on IR and DC
 - **v4.331** · 2026-12-26 · **AI Connector › Tools: a line per tool, On or Off** (the user, with the 2990 POS's page: "do like this also can") — a card per view in place of the grid → The Principal's own view › Setting › AI Connector
