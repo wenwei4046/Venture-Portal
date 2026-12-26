@@ -1,0 +1,89 @@
+'use client'
+
+import { createContext, useContext, type ReactNode } from 'react'
+import Link from 'next/link'
+import { useDrop, type DropItem } from './Drop'
+import { Icon } from './icons'
+import s from './frame.module.css'
+
+// The bar of a page (note 01): a floating glass capsule — the way back, the title, what belongs to the page, then its own
+// tools, + and the bell. What the view gives every bar (the menu's button, what + makes, the bell) comes from the frame.
+
+export interface Frame {
+  /** Opens the menu where the window is too narrow for it; null in another view, which has a menu of its own. */
+  menu: (() => void) | null
+  /** What + makes; none for whoever may make nothing. */
+  make: readonly DropItem[]
+  /** Marketing's bell; null in another view. */
+  bell: { fresh: number; open: boolean; press: () => void } | null
+}
+
+const FrameContext = createContext<Frame>({ menu: null, make: [], bell: null })
+export const FrameProvider = FrameContext.Provider
+export const useFrame = () => useContext(FrameContext)
+
+export interface BarProps {
+  title: string
+  /** What a narrow window calls it. */
+  short?: string
+  /** Where ‹ leads, for a page opened from another. */
+  back?: { href: string; label: string }
+  /** The page's tabs, each a page of its own. */
+  tabs?: readonly { name: string; href: string; on: boolean }[]
+  /** Beside + : the page's search, its view toggle. */
+  tools?: ReactNode
+}
+
+export default function Bar({ title, short, back, tabs, tools }: BarProps) {
+  const { menu, make, bell } = useFrame()
+  const { choose } = useDrop()
+  return (
+    <header className={`${s.bar} ${s.glass}`}>
+      {back ? (
+        <Link href={back.href} className={s.round} title={`Back to ${back.label}`} aria-label={`Back to ${back.label}`}>
+          <Icon name="left" />
+        </Link>
+      ) : menu ? (
+        <button type="button" className={`${s.round} ${s.narrow}`} title="Menu" aria-label="Menu" onClick={menu}>
+          <Icon name="menu" />
+        </button>
+      ) : null}
+      <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : ''}`}>
+        {short ? (
+          <>
+            <span className={s.long}>{title}</span>
+            <span className={s.short} aria-hidden="true">{short}</span>
+          </>
+        ) : title}
+      </h1>
+      {tabs ? (
+        <nav className={`${s.seg} ${s.words}`} aria-label={title}>
+          {tabs.map(t => (
+            <Link key={t.href} href={t.href} aria-current={t.on ? 'page' : undefined}>{t.name}</Link>
+          ))}
+        </nav>
+      ) : null}
+      <i className={s.gap} aria-hidden="true" />
+      {tools}
+      {make.length ? (
+        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
+          <Icon name="plus" />
+        </button>
+      ) : null}
+      {bell ? (
+        <button
+          type="button"
+          className={s.round}
+          title="Notifications"
+          aria-label={bell.fresh ? `Notifications, ${bell.fresh} new` : 'Notifications'}
+          aria-haspopup="dialog"
+          aria-expanded={bell.open}
+          onClick={bell.press}
+        >
+          <Icon name="bell" />
+          {bell.fresh ? <i className={s.dot} aria-hidden="true" /> : null}
+        </button>
+      ) : null}
+    </header>
+  )
+}

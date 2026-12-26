@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import Bar, { FrameProvider } from './Bar'
+import { DropHost, useDrop, type DropList } from './Drop'
+
+// 2026-12-26 — Marketing View v2: one list for every choice, every + and every right click (note 01). It opens at what was
+// pressed, closes on a pick, a press elsewhere, Esc or its opener scrolled away, and only then: what stands under it stays.
+
+function Opener({ list }: { list: DropList }) {
+  const { choose } = useDrop()
+  return <button type="button" onClick={e => choose(e, list)}>Open</button>
+}
+const pick = vi.fn()
+const LIST: DropList = { label: 'Who', now: 'b', pick, items: [{ v: 'a', name: 'Aina' }, { v: 'b', name: 'Ben', note: '3' }, { v: 'c', name: 'Cat', off: true }, { v: 'd', name: 'Dan', gap: true }] }
+const draw = (list = LIST) => {
+  render(<DropHost><Opener list={list} /><p>elsewhere</p></DropHost>)
+  const opener = screen.getByRole('button', { name: 'Open' })
+  fireEvent.click(opener)
+  return opener
+}
+
+beforeEach(() => pick.mockReset())
+afterEach(cleanup)
+
+describe('the one list', () => {
+  it('ticks the one chosen and stands the focus on it; a pick closes it', () => {
+    const opener = draw()
+    expect(document.activeElement).toBe(screen.getByRole('option', { selected: true }))
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Ben')
+    fireEvent.click(screen.getByRole('option', { name: 'Dan' }), { detail: 1 })
+    expect(pick).toHaveBeenCalledExactlyOnceWith('d')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    // Pressed again it opens, and pressed once more it closes.
+    fireEvent.click(opener)
+    expect(screen.getByRole('listbox', { name: 'Who' })).toBeInTheDocument()
+    fireEvent.pointerDown(opener)
+    fireEvent.click(opener)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('the arrows go round the ones that can be chosen; Esc and a pick by the keys give the focus back', () => {
+    const opener = draw()
+    const list = screen.getByRole('listbox')
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('Dan')
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(document.activeElement).toHaveTextContent('Aina')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(document.activeElement).toBe(opener)
+    fireEvent.click(opener)
+    fireEvent.click(screen.getByRole('option', { name: 'Aina' }), { detail: 0 })
+    expect(document.activeElement).toBe(opener)
+  })
+
+  it('a press elsewhere closes it, a press inside does not', () => {
+    draw()
+    fireEvent.pointerDown(screen.getByRole('option', { name: 'Aina' }))
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    fireEvent.pointerDown(screen.getByText('elsewhere'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('goes when what opened it is scrolled away, not for a pixel or two', () => {
+    const opener = draw()
+    const at = (top: number) => { opener.getBoundingClientRect = () => ({ top, bottom: top + 36, left: 0, right: 80, width: 80, height: 36, x: 0, y: top }) as DOMRect }
+    at(10)
+    fireEvent.scroll(document.body)
+    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    at(-40)
+    fireEvent.scroll(document.body)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('a list of pages is links, a list of things to do runs them', () => {
+    const run = vi.fn()
+    draw({ label: 'New', items: [{ name: 'New Task', href: '/marketing/new' }, { name: 'Nudge', do: run }] })
+    const list = screen.getByRole('menu', { name: 'New' })
+    expect(within(list).getByRole('menuitem', { name: 'New Task' }).getAttribute('href')).toBe('/marketing/new')
+    fireEvent.click(within(list).getByRole('menuitem', { name: 'Nudge' }))
+    expect(run).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('the bar', () => {
+  const press = vi.fn()
+  const menu = vi.fn()
+  const inFrame = (ui: React.ReactNode, make = [{ name: 'New Task', href: '/marketing/new' }]) =>
+    render(<DropHost><FrameProvider value={{ menu, make, bell: { fresh: 3, open: false, press } }}>{ui}</FrameProvider></DropHost>)
+
+  it('the title, + and the bell; the way back takes the menu’s place on a page opened from another', () => {
+    const { rerender } = inFrame(<Bar title="Work List" />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Work List')
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(menu).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 3 new' }))
+    expect(press).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole('button', { name: 'New' }))
+    expect(screen.getByRole('menuitem', { name: 'New Task' })).toBeInTheDocument()
+    rerender(<DropHost><Bar title="Task" back={{ href: '/marketing/projects', label: 'Work List' }} /></DropHost>)
+    expect(screen.getByRole('link', { name: 'Back to Work List' }).getAttribute('href')).toBe('/marketing/projects')
+  })
+
+  it('no + for whoever may make nothing; in another view neither menu nor bell, which that view has', () => {
+    render(<DropHost><Bar title="Work List" /></DropHost>)
+    expect(screen.queryAllByRole('button')).toEqual([])
+  })
+
+  it('its tabs are pages, the one open marked', () => {
+    inFrame(<Bar title="Builder" tabs={[{ name: 'Workflow', href: '/marketing/workflows', on: true }, { name: 'Product', href: '/marketing/products', on: false }]} />)
+    const tabs = screen.getByRole('navigation', { name: 'Builder' })
+    expect(within(tabs).getByRole('link', { current: 'page' })).toHaveTextContent('Workflow')
+    expect(within(tabs).getByRole('link', { name: 'Product' }).getAttribute('href')).toBe('/marketing/products')
+  })
+})

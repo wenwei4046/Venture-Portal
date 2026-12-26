@@ -1,8 +1,7 @@
 // Marketing's own view (2026-10-23 — the user, handing over the Claude Design handoff "HOUZS Marketing Module Setup",
 // `.design/marketing`: "这个东西是当做 Marketing Department 的 marketing view（一个单独的 department view）… 这里其实就是
-// 他们的 desktop view"): the department's own shell — a sidebar of emoji tiles (My Space, Calendar, Subsidiaries,
-// Projects, Library and the manager tools), a white top bar (the crumb, the search, New Project, the bell) and the
-// page on a white card — over the account's own power.
+// 他们的 desktop view"): the department's own shell — since Marketing View v2 (2026-12-26) a white menu of the pages, each
+// in its own colour, and the page under a floating bar (its title, +, the bell) — over the account's own power.
 //
 // Who wears it:
 // - the Principal's Marketing lens (`vp-view-as` = marketing — the account as `role: 'marketing'`, lib/view-as.ts);
@@ -23,7 +22,7 @@ export function isMarketingView(viewer: MarketingViewer): boolean {
   return viewer.role === 'staff' && (viewer.tabs ?? []).includes('mkt.overview.view')
 }
 
-/** `collapsed` while Marketing's sidebar is folded to its 64px rail (the H tile, or «, toggles it). */
+/** `collapsed` while Marketing's menu is folded to its icons. */
 export const MKT_NAV_COOKIE = 'vp-mkt-nav'
 
 /** The Appearance panel's choices — font size, face and density (lib/marketing/look.ts). */

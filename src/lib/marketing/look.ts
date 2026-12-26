@@ -1,7 +1,7 @@
-// Marketing's Appearance (the handoff's Settings › Appearance, `Marketing Shell.dc.html`): the font size (S / M / L /
-// XL = 12 / 13 / 14.5 / 16px — everything in the view is sized in em from it), the face (Inter, Nunito, IBM Plex Sans)
-// and the density (Compact / Comfortable: the sidebar's rows 30 / 38px, its subsidiaries 26 / 30px, the tiles 24 /
-// 28px). Kept per browser in a cookie (lib/marketing-view.ts MKT_LOOK_COOKIE), so the server draws it as chosen.
+// Marketing's Appearance (Settings › Appearance — Marketing View v2, note 01): the text size (S / M / L / XL), the face
+// (Inter, Nunito, IBM Plex Sans) and the density (Compact: the lines of every list stand closer). A page of the new look
+// grows whole with the size (LOOK_ZOOM); one still in its former dress takes its letters' size from it (LOOK_SIZES).
+// Kept per browser in a cookie (lib/marketing-view.ts MKT_LOOK_COOKIE), so the server draws it as chosen.
 
 export type LookSize = 'S' | 'M' | 'L' | 'XL'
 export type LookFont = 'Inter' | 'Nunito' | 'IBM Plex'
@@ -14,6 +14,7 @@ export interface Look {
 }
 
 export const LOOK_SIZES: Readonly<Record<LookSize, number>> = { S: 12, M: 13, L: 14.5, XL: 16 }
+export const LOOK_ZOOM: Readonly<Record<LookSize, number>> = { S: 0.93, M: 1, L: 1.08, XL: 1.16 }
 export const LOOK_FONTS: readonly LookFont[] = ['Inter', 'Nunito', 'IBM Plex']
 export const DEFAULT_LOOK: Look = { size: 'M', font: 'Inter', density: 'comfortable' }
 
@@ -47,7 +48,6 @@ export function lookToCookie(look: Look): string {
   return JSON.stringify(look)
 }
 
-/** The pixel sizes the shell draws with for a density. */
-export function densityOf(density: LookDensity): { rowH: number; subH: number; tileS: number } {
-  return density === 'compact' ? { rowH: 30, subH: 26, tileS: 24 } : { rowH: 38, subH: 30, tileS: 28 }
-}
+const SIZE_WORDS: Readonly<Record<LookSize, string>> = { S: 'small', M: 'medium', L: 'large', XL: 'extra large' }
+/** What is chosen, in words: "Inter, medium". */
+export const lookWords = (look: Look) => `${look.font === 'IBM Plex' ? 'IBM Plex Sans' : look.font}, ${SIZE_WORDS[look.size]}`
