@@ -48,6 +48,7 @@
   border-radius: var(--mv-in); transition: background-color .15s;
 }
 .round:hover { background: rgb(var(--mv-black) / .06); }
+.round:disabled { opacity: .25; cursor: default; background: none; }
 /* The menu's button: there where the menu is a drawer. */
 .round.narrow { display: none; }
 /* Something new in the bell. */

@@ -182,7 +182,7 @@ export default function Model({ file: first, phone, high, onClose, onPut }: {
           </div>
           <div className={s.modRow}>
             <input type="text" className={s.modName} aria-label="Name" maxLength={24} autoComplete="off" value={step.name} disabled={step.at === 'put'} onChange={e => setStep({ ...step, name: e.target.value })} />
-            <div className={`${f.seg} ${f.words}`} role="group" aria-label="Size">
+            <div className={`${f.seg} ${f.words} ${s.tabs}`} role="group" aria-label="Size">
               {(['Small', 'Medium', 'Large'] as const).map((name, i) => <button key={name} type="button" aria-pressed={step.size === i} disabled={step.at === 'put'} onClick={() => setStep({ ...step, size: i as 0 | 1 | 2 })}>{name}</button>)}
             </div>
           </div>

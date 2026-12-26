@@ -56,7 +56,7 @@ export default function Tray({ room, models, style, onBring, onWall, onFloor, on
   return (
     <div className={`${s.tray} ${s.glass}`} style={style} role="group" aria-label="Decorate" data-tray="">
       <div className={s.trayTop}>
-        <div className={`${f.seg} ${f.words}`} role="group" aria-label="What">
+        <div className={`${f.seg} ${f.words} ${s.tabs}`} role="group" aria-label="What">
           {TABS.map(([v, name]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{name}</button>)}
         </div>
         <button type="button" className={`${f.btn} ${f.dark}`} onClick={onDone}>Done</button>

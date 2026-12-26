@@ -323,13 +323,13 @@
 .cups > li { display: grid; grid-template: 'pic name n' auto 'pic how n' auto 'pic bar bar' auto / 58px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 8px 14px 10px 8px; }
 .cups > li + li { box-shadow: 0 -.5px 0 rgb(var(--mv-black) / .1); }
 .cups > li > i { grid-area: pic; justify-self: center; filter: grayscale(1) opacity(.3); }
-.cups b { grid-area: name; font-weight: 600; line-height: 20px; }
+.cups b { grid-area: name; font-size: var(--mv-s); font-weight: 600; line-height: 20px; color: rgb(var(--mv-grey)); }
 .cups span { grid-area: how; font-size: var(--mv-s); line-height: 17px; color: rgb(var(--mv-grey)); }
-.cups em { grid-area: n; font-style: normal; font-weight: 600; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.cups em { grid-area: n; font-size: var(--mv-s); font-style: normal; font-weight: 600; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .cups u { grid-area: bar; display: block; height: 5px; margin-top: 7px; border-radius: 3px; background: rgb(var(--mv-black) / .08); overflow: hidden; }
 .cups u > i { display: block; height: 100%; border-radius: 3px; background: rgb(var(--mv-ink) / .4); }
+.cups > li > :is(b, em) { translate: 0 1px; }
 .cups > .won > i { filter: none; }
-.cups > .won em { color: rgb(var(--mv-ink)); font-size: var(--mv-l); }
 .cups > .won u > i { background: rgb(var(--mv-brand)); }
 /* The picture for the frame. */
 .paperPad {
@@ -394,19 +394,20 @@ img.paperPad { cursor: default; }
 .phone > .over { padding: 116px 8px 8px; align-items: end; }
 .phone .card { justify-self: center; }
 .phone .ask { min-height: 280px; }
+.phone .tabs > button { padding: 0 14px; }
 .phone .dyes { gap: 10px; }
 .phone .dyes > div { width: 100%; gap: 8px; }
 .phone .dyes span { width: 40px; }
 .phone .dyes button { width: 40px; height: 40px; }
 .phone .line:not(.noted) > p, .phone .write > input, .phone .modName { font-size: 16px; }
-.phone .inks > button { width: 36px; height: 36px; }
 @container mv (max-width: 760px) {
   header > .who { display: none; }
   /* A second line: whose home, and what My Space is seen by. Both stand on the wall, so they bring their own glass. */
-  .under { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .under { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: -12px; padding-right: 4px; }
   .under > * { background: rgb(var(--mv-white) / .62); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 .5px rgb(var(--mv-black) / .08), 0 6px 18px -8px rgb(var(--mv-hm-shade) / .3); }
   .under > .who { padding: 0 2px; }
   .under > .who > button { padding: 0 4px; }
+  .under > .who > button[aria-pressed='true'] { padding-right: 14px; }
 }
 
 /* A small still of a home (the phone app). */
