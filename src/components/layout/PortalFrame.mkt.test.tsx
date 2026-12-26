@@ -35,7 +35,7 @@ vi.mock('@/components/finv/Toast', () => ({ FinToastHost: () => null }))
 vi.mock('@/components/pwa/PortalPushAsk', () => ({ default: () => null }))
 // next/font, which only Next's compiler can run.
 vi.mock('@/components/mkt/fonts', () => ({
-  nunito: { variable: '' }, plex: { variable: '' }, playfair: { variable: '' }, dmSerif: { variable: '' }, grotesk: { variable: '' },
+  nunito: { variable: '' }, plex: { variable: '' },
   lookFamily: (f: string) => f,
 }))
 vi.mock('@/components/mkt/shell/MktShell', () => ({

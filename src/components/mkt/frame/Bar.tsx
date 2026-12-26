@@ -32,6 +32,8 @@ export interface BarProps {
   short?: string
   /** Where ‹ leads, for a page opened from another; `go` for one that steps back within itself. */
   back?: { href: string; label: string; says?: string; go?: (e: MouseEvent<HTMLAnchorElement>) => void }
+  /** The places on the way here, between ‹ and the title. */
+  way?: ReactNode
   /** What the title shows in the place of its words. */
   head?: ReactNode
   /** The page's tabs, each a page of its own. */
@@ -44,13 +46,14 @@ export interface BarProps {
   tools?: ReactNode
   /** In the place of + : what a page that makes its own kind offers; null: nothing. */
   plus?: ReactNode
+  look?: string
 }
 
-export default function Bar({ title, short, back, head, tabs, beside, besideOnly, tools, plus }: BarProps) {
+export default function Bar({ title, short, back, way, head, tabs, beside, besideOnly, tools, plus, look }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
-    <header className={`${s.bar} ${s.glass}`}>
+    <header className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
       {back ? (
         <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`} onClick={back.go}>
           <Icon name="left" />
@@ -60,6 +63,7 @@ export default function Bar({ title, short, back, head, tabs, beside, besideOnly
           <Icon name="menu" />
         </button>
       ) : null}
+      {way}
       <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : beside ? ` ${s.titleBeside}${besideOnly ? ` ${s.titleAway}` : ''}` : ''}`}>
         {head ?? (short ? (
           <>
