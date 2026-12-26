@@ -52,8 +52,10 @@ export function clearDesk() {
   put(EMPTY)
   window.removeEventListener('beforeunload', asked)
 }
+/** A file of it is not there yet. */
+const isShort = (p: Paper) => p.files.some(f => !f.filed && !f.sent)
 /** Something is written that the database has not got. */
-const isUnkept = () => [...desk.papers.values()].some(p => (isUsed(p) || !!p.seen) && paperWords(p) !== under.get(p.id)?.kept)
+const isUnkept = () => [...desk.papers.values()].some(p => (isUsed(p) || !!p.seen) && (isShort(p) || paperWords(p) !== under.get(p.id)?.kept))
 
 function lay(p: Paper) {
   under.set(p.id, { kept: p.seen ? paperWords(p) : '', unsure: false, open: true, raw: new Map(), going: new Map(), line: Promise.resolve() })
@@ -102,7 +104,7 @@ export const inBucket = (path: string) => fileRoute(PR_BUCKET, path)
 export function openPaper(r: PaymentRequest) {
   const p = desk.papers.get(r.id)
   const u = under.get(r.id)
-  if (p && u && (paperWords(p) !== u.kept || p.seen === r.updatedAt)) u.open = true
+  if (p && u && (isShort(p) || paperWords(p) !== u.kept || p.seen === r.updatedAt)) u.open = true
   else {
     if (p) forget(r.id)
     lay(paperOf(r, inBucket))
@@ -187,7 +189,7 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   const u = under.get(id)
   const first = desk.papers.get(id)
   if (!u || !first) return { ok: true, row: null }
-  if (!submit && first.seen && paperWords(first) === u.kept) return { ok: true, row: null }
+  if (!submit && first.seen && !isShort(first) && paperWords(first) === u.kept) return { ok: true, row: null }
   let short: string | null = null
   for (const f of first.files) {
     if (f.filed || f.sent) continue
