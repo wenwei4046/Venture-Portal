@@ -27,10 +27,13 @@ h1:has(~ .nav) { min-width: 0; }
 .view [data-card]:not([data-lifted]) { touch-action: pan-x pan-y; }
 .view [data-lifted] { opacity: .3; }
 /* The card in the hand, over everything on the page. */
-.view .ghost, .ghost {
-  position: absolute; left: 0; top: 0; z-index: 7; margin: 0; grid-area: auto; opacity: 1; background: rgb(var(--mv-sheet));
-  box-shadow: var(--mv-line), 0 18px 40px -12px rgb(var(--mv-black) / .34); pointer-events: none;
+a.ghost {
+  position: absolute; left: 0; top: 0; z-index: 7; margin: 0; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-line), 0 18px 40px -12px rgb(var(--mv-black) / .34);
+  pointer-events: none;
 }
+a.small { grid-template: none / auto minmax(0, 1fr); align-content: center; gap: 0 12px; width: max-content; max-width: 300px; height: 36px; padding: 0 16px 0 12px; }
+a.small > :is(.part, .who) { display: none; }
+a.small > .mark { width: 34px; height: 14px; }
 .carry, .carry * { cursor: grabbing !important; }
 
 /* ── Day by day: the days on the left, what falls on them on the right ── */

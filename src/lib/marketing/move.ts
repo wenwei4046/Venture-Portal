@@ -3,7 +3,6 @@
 // (mig 20261224180000 › mkt_stage_move). Pure.
 
 import { addDays, isSeries, mondayOf, shortDay, weekdayOf, type MktBoard } from './board'
-import type { CalEvent } from './calendar'
 
 /** A card one may lift: today or later, and never before the stage in front of it is due. */
 export interface Movable { from: string; before: string | null }
@@ -41,14 +40,6 @@ export function refusal(m: Movable, day: string, today: string): string | null {
   if (day < today) return 'Pick today or a later day'
   if (day < m.from) return `${m.before ?? 'The stage before'} comes first, and is due ${shortDay(m.from)}`
   return null
-}
-
-/** The cards with the ones just dropped on their new days, while the save is on its way. */
-export function withMoves(events: CalEvent[], moved: Readonly<Record<string, string>>): CalEvent[] {
-  if (!Object.keys(moved).length) return events
-  return events
-    .map(e => (moved[e.id] && moved[e.id] !== e.day ? { ...e, day: moved[e.id], tone: e.tone === 'red' ? 'waiting' as const : e.tone } : e))
-    .sort((a, b) => a.day.localeCompare(b.day))
 }
 
 export const movedWords = (name: string, day: string, later: number) =>

@@ -10,6 +10,7 @@ import {
   agenda, campsOf, coRows, daysIn, daySpan, homePlace, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
+import { reduced } from '@/lib/marketing/motion'
 import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
 import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { openNewCampaign, type NewCampPreset } from '../campaign/open-new'
@@ -63,8 +64,9 @@ const EVERYONE = ''
 /** The page a phone's width makes of it, and what By company has room for. */
 const PHONE = 640
 const weeksIn = (w: number) => (w <= PHONE || w > 1040 ? 4 : w > 860 ? 3 : 2)
-/** What stands above and below the days of a full month: the bar with its edges, their names. */
-const OVER_WALL = 114
+/** What stands above and below the weeks of a full month: the bar with its edges, the days' names, the page's own foot. The
+ * Working Buddies stand over its corner; the page scrolls on under them. */
+const BESIDE_WALL = 126
 const LOW = 820
 /** How far under the page's top a day chosen comes to stand: right under the bar. */
 const UNDER_BAR = 76
@@ -82,7 +84,6 @@ const leftAt = (): Left | null => {
     return null
   }
 }
-const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export default function Calendar({ rows: sent, work, camps, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
@@ -145,7 +146,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     toDay.current = ''
     const box = el.getBoundingClientRect()
     const k = box.width / el.offsetWidth || 1
-    el.scrollTo?.({ top: Math.max(0, el.scrollTop + (group.getBoundingClientRect().top - box.top) / k - UNDER_BAR), behavior: calm() ? 'auto' : 'smooth' })
+    el.scrollTo?.({ top: Math.max(0, el.scrollTop + (group.getBoundingClientRect().top - box.top) / k - UNDER_BAR), behavior: reduced() ? 'auto' : 'smooth' })
   })
   const keep = useCallback(() => {
     const left: Left = { query, place, who: chosen, co, top: scroller.current?.scrollTop ?? 0 }
@@ -154,7 +155,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   const fresh = useFresh()
   const made = fresh && at.has(fresh) ? fresh : null
   useEffect(() => {
-    if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
+    if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' })
   }, [made])
   /** Where a card was just put. */
   const [landed, setLanded] = useState('')
@@ -275,7 +276,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     look: key => ({ 'data-on': key === on || undefined, 'data-kin': kin.has(key) || undefined, 'data-fresh': key === made || key === landed || undefined }),
   }
   const lit = span ?? (deal && place.view === 'days' ? { from: deal.from, until: deal.until, co: '', style: seen.colour(deal.co.code) } : null)
-  const wall = room && !narrow ? room.h - OVER_WALL - room.foot : null
+  const wall = room && !narrow ? room.h - BESIDE_WALL : null
   const days = daysIn(place, weeks)
   const fits = narrow ? 7 : linesThatFit(wall ?? 774, (daysBetween(days.from, days.to) + 1) / 7)
   const more = (e: MouseEvent<HTMLElement>, day: string, entries: readonly CalEntry[]) =>

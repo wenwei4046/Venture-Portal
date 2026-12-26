@@ -1,19 +1,17 @@
-// Marketing's Calendar (`Calendar.dc.html`): the team's dates across every subsidiary — 📣 posts, ⏱ stage due dates
-// (⚡ a Quick Task's, 🔁 a recurring series' next runs) and 🗓️ shoots & meetings — in a Month, Week or List; layers
-// switched on and off, subsidiaries picked, "Only mine". A stage's date is red once it has passed undone; a run not
-// opened yet is a draft. Posts and meetings come from the posting plans and the minutes (later modules): the layers
-// are drawn, empty, until then. Pure.
+// Marketing's dates across every subsidiary — 📣 posts, ⏱ stage due dates (⚡ a Quick Task's, 🔁 a recurring series'
+// next runs), 🗓️ shoots & meetings, 📈 ads & reports — each a date of its own. A stage's date is red once it has passed
+// undone; a run not opened yet is a draft. A subsidiary's page, the Library's *Coming up*, the Marketing app's Calendar and
+// the AI connector draw them; the desktop's Calendar reads cal-days.ts since 2026-12-27. Pure.
 
 import { reportDays, reportRange } from './ads'
 import {
-  addDays, addMonths, daysBetween, indexBoard, isSeries, longDay, mondayOf, MONTH_NAMES, MONTH_SHORT, weekdayOf, type MktBoard, type MktGroup, type MktDateKind, type MktProject, type MktSub, type MktTaskDate,
+  addDays, addMonths, daysBetween, indexBoard, isSeries, mondayOf, MONTH_NAMES, MONTH_SHORT, weekdayOf, type MktBoard, type MktGroup, type MktDateKind, type MktProject, type MktSub, type MktTaskDate,
 } from './board'
 
 export { addMonths }
 
 export type CalKind = 'post' | 'due' | 'meet' | 'ads'
 export type CalTone = 'draft' | 'waiting' | 'done' | 'red' | 'meet'
-export type CalView = 'month' | 'week' | 'list'
 
 export interface CalEvent {
   id: string
@@ -39,14 +37,6 @@ export interface CalEvent {
   /** A post marked posted: its link (④-2c). */
   postLink?: string | null
 }
-
-export const LAYERS: readonly { key: CalKind; icon: string; label: string }[] = [
-  { key: 'post', icon: '📣', label: 'Posts' },
-  { key: 'due', icon: '⏱', label: 'Stage due dates' },
-  { key: 'meet', icon: '🗓️', label: 'Shoots & meetings' },
-  // A task's ads and reports days (④-2c — the user's answer 16 keeps them as kinds; the handoff's three layers have none).
-  { key: 'ads', icon: '📈', label: 'Ads & reports' },
-]
 
 /** Every dated thing on the board, in day order. */
 export function calendarEvents(board: MktBoard): CalEvent[] {
@@ -257,41 +247,10 @@ export const weekLabel = (day: string) => {
   return `${+mon.slice(8, 10)} ${MONTH_SHORT[+mon.slice(5, 7) - 1]} – ${+sun.slice(8, 10)} ${MONTH_SHORT[+sun.slice(5, 7) - 1]} ${sun.slice(0, 4)}`
 }
 
-export interface ListDay {
-  day: string
-  wd: string
-  label: string
-  today: boolean
-  events: CalEvent[]
-}
-
-/** The month's days that hold something, in order. */
-export function listDays(month: string, events: CalEvent[], today: string): ListDay[] {
-  const ym = monthOf(month).slice(0, 7)
-  return [...groupByDay(events.filter(e => e.day.slice(0, 7) === ym)).entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, evs]) => ({ day, wd: longDay(day).slice(0, 3), label: `${+day.slice(8, 10)} ${MONTH_SHORT[+day.slice(5, 7) - 1]}`, today: day === today, events: evs }))
-}
-
 function groupByDay(events: CalEvent[]): Map<string, CalEvent[]> {
   const m = new Map<string, CalEvent[]>()
   for (const e of events) m.set(e.day, [...(m.get(e.day) ?? []), e])
   return m
-}
-
-/** The detail panel's rows. */
-export function eventRows(e: CalEvent, nameOf: (id: string) => string): { k: string; v: string }[] {
-  const rows = [
-    { k: 'Subsidiary', v: e.sub?.name ?? '—' },
-    { k: 'Date', v: longDay(e.day) + (e.time ? ` · ${e.time}` : '') },
-  ]
-  if (e.kind === 'due') rows.push({ k: 'Stage', v: e.line2 }, { k: 'Assignee', v: e.who })
-  if (e.kind === 'post') rows.push({ k: 'Type', v: e.line2 }, { k: 'Now with', v: e.who }, ...(e.postLink ? [{ k: 'Posted', v: e.postLink }] : []))
-  // An Ads report's Report day (its id a:…) says its report; a task's date its field — never a second *Date* (⑤-3c: the
-  // panel keyed two rows the same).
-  if (e.kind === 'ads') rows.push({ k: e.id.startsWith('a:') ? 'Report' : 'Field', v: e.line2 }, { k: 'Owner', v: e.who })
-  if (e.kind === 'meet') rows.push({ k: 'Attendees', v: e.people.map(nameOf).join(', ') || '—' })
-  return rows
 }
 
 /** The window the page reads around a day: four months back, eight ahead (the database answers at most 400 days). */
@@ -299,5 +258,3 @@ export function readWindow(day: string): { from: string; to: string } {
   const m = monthOf(day)
   return { from: addMonths(m, -4), to: addDays(addMonths(m, 9), -1) }
 }
-
-export const isView = (v: unknown): v is CalView => v === 'month' || v === 'week' || v === 'list'

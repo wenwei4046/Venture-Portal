@@ -1,10 +1,10 @@
-// How the Calendar's dates are drawn as InHub's cards (2026-12-23): a card's colour and sign, the shoots of a day in one
-// box, a week's number, and a task's whole path for the preview — its stages in order, who has each, where it stands.
-// The dates themselves are lib/marketing/calendar.ts'. Pure.
+// What a date is (2026-12-23): its colour and its stage's sign, read from the names, and a task's whole path — its stages
+// in order, who has each, where it stands. The month's figures (dash.ts, plan-weeks.ts) are reckoned from them; the dates
+// themselves are lib/marketing/calendar.ts'. Pure.
 
 import { indexBoard, isSeries, STATUS_WORDS, waitsNow, type MktBoard, type MktStage } from './board'
 import { PIC_ID } from './flow'
-import type { CalEvent, CalKind } from './calendar'
+import type { CalEvent } from './calendar'
 import { stageLane, type Lane } from './stand'
 
 export type CardHue = 'stage' | 'post' | 'shoot' | 'meet' | 'ads'
@@ -42,31 +42,6 @@ export const signOfStage = (name: string): CardSign => SIGNS.find(([, re]) => re
 
 /** The stage's own name on a card: "Stage 2 · Edit" → "Edit"; any other line as it is. */
 export const stageName = (e: Pick<CalEvent, 'line2'>) => e.line2.replace(/^Stage \d+ · /, '')
-
-export function signOf(e: Pick<CalEvent, 'kind' | 'icon' | 'line2' | 'recur'>): CardSign {
-  if (e.recur) return 'repeat'
-  if (e.kind === 'post') return 'upload'
-  if (e.kind === 'meet') return isShoot(e) ? 'camera' : 'calendar'
-  if (e.kind === 'ads') return e.icon === '📊' ? 'report' : 'horn'
-  return signOfStage(stageName(e))
-}
-
-const ORDER: Record<CalKind, number> = { meet: 0, due: 1, post: 2, ads: 3 }
-
-export type DayCard = { key: string; shoots: null; event: CalEvent } | { key: string; shoots: CalEvent[]; event: null }
-
-/** A day's cards: its shoots in one box, then meetings, stages in their order, posts, ads. */
-export function dayCards(day: string, events: CalEvent[]): DayCard[] {
-  const shoots = events.filter(isShoot)
-  const rest = events.filter(e => !isShoot(e)).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (stageOf(a) ?? 0) - (stageOf(b) ?? 0) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
-  return [
-    ...(shoots.length ? [{ key: `shoots:${day}`, shoots, event: null }] : []),
-    ...rest.map(event => ({ key: event.id, shoots: null, event })),
-  ]
-}
-
-/** Which week of its month a week is, by its Monday: 7 Dec 2026 → 1; 30 Nov → 5 (InHub's W1 … W5). */
-export const weekNo = (monday: string) => Math.ceil(Number(monday.slice(8, 10)) / 7)
 
 export type PathState = 'done' | 'now' | 'later'
 export interface PathStage {

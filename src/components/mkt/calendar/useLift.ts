@@ -3,6 +3,7 @@
 import { useEffect, useRef, type PointerEvent as Press, type RefObject } from 'react'
 import { addDays } from '@/lib/marketing/board'
 import type { CalCard } from '@/lib/marketing/cal-views'
+import { reduced } from '@/lib/marketing/motion'
 import { dayAt, refusal } from '@/lib/marketing/move'
 import { dayUnder, weekUnder } from './usePull'
 import s from './cal.module.css'
@@ -13,9 +14,11 @@ import s from './cal.module.css'
 
 const LIFT = 300
 const FAR = 6
+/** A wider one is carried small, under the pointer, so that it hides no day it may land on. */
+const WIDE = 320
+const OFF = 12
 const EDGE = 72
 const EASE = 'cubic-bezier(.2, .8, .2, 1)'
-const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export function useLift({ page, scroller, card, today, from, weeks, busy, onLift, onDrop, onRefused }: {
   page: RefObject<HTMLElement | null>
@@ -109,12 +112,14 @@ export function useLift({ page, scroller, card, today, from, weeks, busy, onLift
       const R = root.getBoundingClientRect()
       const box = el.getBoundingClientRect()
       k = R.width / root.offsetWidth || 1
-      home = { left: (box.left - R.left) / k, top: (box.top - R.top) / k }
+      const wide = box.width / k > WIDE
+      home = wide ? { left: (x0 - R.left) / k + OFF, top: (y0 - R.top) / k + OFF } : { left: (box.left - R.left) / k, top: (box.top - R.top) / k }
       const copy = el.cloneNode(true) as HTMLElement
       for (const a of ['data-row', 'data-card', 'data-on', 'href']) copy.removeAttribute(a)
       copy.setAttribute('aria-hidden', 'true')
       copy.classList.add(s.ghost)
-      copy.style.width = `${box.width / k}px`
+      if (wide) copy.classList.add(s.small)
+      else copy.style.width = `${box.width / k}px`
       copy.style.transform = `translate(${home.left}px, ${home.top}px)`
       root.append(copy)
       ghost = copy
@@ -140,7 +145,7 @@ export function useLift({ page, scroller, card, today, from, weeks, busy, onLift
         copy?.remove()
         el.removeAttribute('data-lifted')
       }
-      if (!copy || !back || calm() || !copy.animate) return gone()
+      if (!copy || !back || reduced() || !copy.animate) return gone()
       const box = el.getBoundingClientRect()
       const R = root.getBoundingClientRect()
       copy.animate([{ transform: copy.style.transform }, { transform: `translate(${(box.left - R.left) / k}px, ${(box.top - R.top) / k}px)` }], { duration: 220, easing: EASE }).finished.then(gone, gone)
