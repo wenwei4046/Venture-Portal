@@ -406,7 +406,7 @@ export const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
 /** Of files sent up: which did not arrive. */
 export const notArrived = (names: readonly string[]) => `${names.length === 1 ? names[0] : files(names.length)} did not arrive`
 /** The Library's window closed before they were in: they are not on what it was opened for. */
-export const leftBehind = (names: readonly string[], of: 'task' | 'campaign') =>
+export const leftBehind = (names: readonly string[], of: 'task' | 'campaign' | 'minutes') =>
   (names.length === 1 ? `${names[0]} is not on the ${of}, it has not arrived yet` : `${files(names.length)} are not on the ${of}, they have not arrived yet`)
 /** The day, the office's: "2 Oct" — with its year when that is not this one. */
 export function libDay(at: string, today = ''): string {

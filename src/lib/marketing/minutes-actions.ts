@@ -69,7 +69,7 @@ export async function finishMktMinutes(id: string, rev: number, pic: { name: str
 
 /** Linked to a task, or let go of it. */
 export async function linkMktMinutes(minutes: string, project: string, on: boolean): Promise<MinAnswer> {
-  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(minutes) || !isId(project)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_link', { p_minutes: minutes, p_project: project, p_on: on === true })
   if (error) return { ok: false, reason: words(error, UNSAVED) }
@@ -92,7 +92,7 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
 
 /** Deleted — by whoever made them or a manager (the database decides); their links and files wait with them. */
 export async function removeMktMinutes(id: string): Promise<MinAnswer> {
-  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_remove', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'They could not be deleted. Please try again.') }
@@ -101,7 +101,7 @@ export async function removeMktMinutes(id: string): Promise<MinAnswer> {
 }
 /** …and put back, within the hour. */
 export async function restoreMktMinutes(id: string): Promise<MinAnswer> {
-  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_restore', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'They could not be put back. Please try again.') }

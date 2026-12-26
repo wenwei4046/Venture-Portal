@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
 import { deleteMktProject } from '@/lib/marketing/actions'
 import { periodWords, shortDay } from '@/lib/marketing/board'
 import { campLine, type CampLine, type TaskPick } from '@/lib/marketing/campaigns'
+import { leftBehind, type LibFile, type LibKind } from '@/lib/marketing/library'
 import { linkMktMinutes, removeMktMinutes, taskFromMinutes } from '@/lib/marketing/minutes-actions'
-import { calledMinutes, lines, missing, partForFile, picWords, written, type Line, type MinDoc, type MinLink } from '@/lib/marketing/minutes-doc'
+import { calledMinutes, files, lines, MAX_FILES, missing, partForFile, picWords, written, type Line, type MinDoc, type MinFile, type MinLink, type MinPart } from '@/lib/marketing/minutes-doc'
 import { setCell } from '@/lib/marketing/minutes-form'
 import { linkUrl, whatsappOk, whatsappUrl } from '@/lib/marketing/project'
 import { calledName, personHue } from '@/lib/marketing/shell'
@@ -28,7 +30,7 @@ import t from '../task/page.module.css'
 import { markFresh } from '../work/fresh'
 import { GONE } from '../work/gone'
 import Beside from './Beside'
-import { crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type Hands, type Items, type PutVal, type Signs } from './Parts'
+import { crewList, facesOf, MANY, PartBox, ReadPart, SignList, ticked, WritePart, type FileHands, type Hands, type Items, type PutVal, type Signs } from './Parts'
 import PicAsk from './PicAsk'
 import Top from './Top'
 import { UNSAVED, useMinutes } from './useMinutes'
@@ -39,6 +41,12 @@ import s from './minutes.module.css'
 // writes, who was there, the tasks they are linked to, then the template's sections, every change kept at once. Done signs them and
 // they are only read — *Edit* opens them again, and what was signed or approved is asked again. One of their tasks stands beside them,
 // at work. New ones are nowhere until something is changed on them.
+
+/** The Library's window: read the first time it is asked for. */
+const Library = dynamic(() => import('../library/Pick'), { ssr: false })
+/** What a section takes of the Library: a link is no file. */
+const KINDS: Record<'photo' | 'file', readonly LibKind[]> = { photo: ['photo', 'video'], file: ['photo', 'video', 'paper', 'zip'] }
+const fromLibrary = (x: LibFile): MinFile[] => (x.path ? [{ path: x.path, name: x.name, size: x.size, mime: x.mime, ...(x.preview ? { look: x.preview } : {}) }] : [])
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A product project has a page of its own kind: it is never opened beside. */
@@ -102,7 +110,30 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
     put(n => ({ vals: { ...n.vals, [k]: v } }), typed)
     if (back) say('Removed', () => put(n => ({ vals: { ...n.vals, [k]: back(n.vals[k] ?? '') } })))
   }, [put, say])
-  const up = useUploads(edit, say, writing)
+  const sent = useUploads(edit, say, writing)
+  // Beside this computer, the Library: one list offers both.
+  const disk = useRef<HTMLInputElement>(null)
+  const into = useRef<MinPart | null>(null)
+  const [picking, setPicking] = useState<MinPart | null>(null)
+  const up = useMemo<FileHands>(() => (!writing ? sent : {
+    ...sent,
+    more: (p, e) => choose(e, {
+      label: p.t === 'photo' ? 'Add photo' : 'Add file',
+      items: [
+        { name: 'Upload', icon: 'upload', do: () => { into.current = p; if (disk.current) { disk.current.accept = p.t === 'photo' ? 'image/*,video/*,.heic' : ''; disk.current.click() } } },
+        { name: 'Library', icon: 'lib', do: () => setPicking(p) },
+      ],
+    }),
+  }), [writing, sent, choose])
+  const filed = (p: MinPart, add: LibFile[], late: string[]) => {
+    setPicking(null)
+    const had = files(now.vals[p.k])
+    const more = add.flatMap(fromLibrary).filter(x => !had.some(y => y.path === x.path))
+    const room = MAX_FILES - had.length
+    if (more.length) put(n => ({ vals: { ...n.vals, [p.k]: [...files(n.vals[p.k]), ...more.slice(0, room)] } }))
+    if (late.length) say(leftBehind(late, 'minutes'))
+    else if (more.length > room) say(`At most ${MAX_FILES} files`)
+  }
   const place = writing && doc.parts.some(p => p.t === 'photo' || p.t === 'file')
   const dropping = useFiles(place ? got => {
     const to = new Map<string, File[]>()
@@ -373,6 +404,8 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
             {asksPic && !hasSign ? <section className={s.part} aria-label="Signatures"><h3>Signatures</h3><div className={s.body}>{signList}</div></section> : null}
           </article>
         </div>
+        {writing ? <input ref={disk} type="file" multiple hidden aria-label="Upload" onChange={e => { const got = [...(e.target.files ?? [])]; e.target.value = ''; if (into.current && got.length) up.add?.(into.current, got) }} /> : null}
+        {picking ? <Library co={doc.links[0]?.sub || doc.camps[0]?.sub || null} kinds={KINDS[picking.t === 'photo' ? 'photo' : 'file']} several onDone={(add, _off, late) => filed(picking, add, late)} /> : null}
         {side ? <Beside task={side} can={can} mates={mates} box={sideBox} page={scroller} onPage={onTask} /> : null}
       </div>
     </MvPage>
