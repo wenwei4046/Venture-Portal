@@ -121,16 +121,18 @@ describe('the preview and what stops Replace', () => {
 describe('the record, row by row', () => {
   it('each place changed — and what stayed with them', () => {
     const d = replaceDoneFromRow({ rec: 1, at: 'x', by: 'Josiah', from: { id: SITI, first: 'Siti' }, to: { id: HAFIZ, first: 'Hafiz' }, reason: 'Resigned',
-      done: [{ ...row.places[0], published: 3 }, { ...row.places[2], dupe: true }, row.places[4], row.places[6], row.places[5]], kept: [row.places[8]], gone: 0 })!
+      done: [{ ...row.places[0], published: 3 }, { ...row.places[2], dupe: true }, row.places[4], row.places[6], row.places[5],
+        { ...row.places[5], key: 'sub:t2', subtask: 'Cover', status: 'ready' }], kept: [row.places[8]], gone: 0 })!
     expect(replaceResults(d, nameOf).map(r => [r.title, r.change, r.status, r.tone, r.kept])).toEqual([
       ['Graphic post · Standard v2', 'Siti → Hafiz', 'Published v3', 'done', false],
       ['Nov content plan — Stage 2 Design', 'Siti removed (Hafiz already listed)', 'Assigned · not started', 'draft', false],
       ['Price banner — Stage 1 Draft', 'Siti → Hafiz', 'Waiting for Hafiz to Accept', 'waiting', false],
       ['Reels cover — Stage 1 Cover', 'Siti → Hafiz', 'Waiting for Hafiz’s approval', 'waiting', false],
-      ['Thumbnail — MKT-2990-2610-018', 'Siti → Hafiz', 'With Hafiz', 'done', false],
+      ['Thumbnail — MKT-2990-2610-018', 'Siti → Hafiz', 'Waiting for Hafiz to Accept', 'waiting', false],
+      ['Cover — MKT-2990-2610-018', 'Siti → Hafiz', 'With Hafiz', 'done', false],
       ['Price banner', 'No change', 'Stays with Siti', 'draft', true],
     ])
     expect(replaceResults(d, nameOf)[0].group).toBe('Workflow templates')
-    expect(toAccept(d)).toBe(1)
+    expect(toAccept(d)).toBe(2)
   })
 })

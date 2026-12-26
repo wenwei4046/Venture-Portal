@@ -28,6 +28,7 @@
 --     mkt_shell              1f3a6e70be2a43f5f55159e82f1781e1
 --     mkt_lib_unfiled        e2733c0d6d14c17880f0a21b4d419d57
 --     mkt_pic_may_read       db7da5fe8879c8787e806d415236cc86
+--     mkt_replace_person     ba42f8cade37d5e222809f81aef82dd5
 --   written whole, from the copy production runs:
 --     mkt_stages_engine_v2   68de302339de790b4c6a3e0072cc3616
 --     mkt_stage_save         29cf53201ed1ecaedd931cbab4e8b42f  (its keeping of the work moved, unchanged, to mkt_work_keep)
@@ -890,6 +891,17 @@ BEGIN
   RETURN jsonb_build_object('id', v_p.id, 'track', v_p.track_id, 'code', v_t.code);
 END
 $fn$;
+
+-- Replace Person: a sub-task not sent yet is the new person's to accept, as a stage is; its day and what was filled in stay.
+SELECT pg_temp.swap_check('public.mkt_replace_person(uuid,uuid,text[],text)',
+$q$      UPDATE public.mkt_subtasks SET assignee = p_to, updated_at = now()
+       WHERE id = split_part(v_key, ':', 2)::uuid AND assignee = p_from;$q$,
+$q$      UPDATE public.mkt_subtasks
+         SET assignee = p_to, updated_at = now(),
+             status = CASE WHEN status = 'working' THEN 'todo' ELSE status END,
+             accepted_at = CASE WHEN status IN ('todo', 'working') THEN NULL ELSE accepted_at END,
+             started_at = CASE WHEN status IN ('todo', 'working') THEN NULL ELSE started_at END
+       WHERE id = split_part(v_key, ':', 2)::uuid AND assignee = p_from;$q$);
 
 -- A file a sub-task holds is filed, sent or not; the PIC may open one that came back into a field they see.
 SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',

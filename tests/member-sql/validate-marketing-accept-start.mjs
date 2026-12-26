@@ -244,6 +244,23 @@ await pass(S.siti, 1)
 check(await stage(own.id, 1), { status: 'planned', accepted: false, started: false, who: S.siti }, 'one to come changes hands and stays to come')
 await no(U.mei, `SELECT public.mkt_stage_reassign($1, 0, $2, NULL)`, [own.id, S.siti], /the manager's/, 'the manager’s, as before')
 
+// Replace Person passes a sub-task on: accepted again unless it is sent; its day and what was filled in stay.
+await as(U.josiah, MANAGER)
+const handed = await one(`SELECT public.mkt_subtask_add($1, 'Cut-outs', $2, $3::date)`, [own.id, S.siti, today])
+await take(U.siti, true, handed.subtask)
+await keep(U.siti, { notes: 'Three of five' }, handed.subtask)
+const swapPeople = (from, to) => as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_replace_person($1, $2, $3::text[], 'On leave')`, [from, to, [`sub:${handed.subtask}`]]))
+await swapPeople(S.siti, S.ali)
+row = await subRow(handed.subtask)
+check([row.assignee, row.status, row.accepted, row.started, row.due, row.work.notes], [S.ali, 'todo', false, false, today, 'Three of five'], 'replaced: the new person accepts it, and goes on from there')
+await take(U.ali, true, handed.subtask)
+await deliver(U.ali, handed.subtask)
+await swapPeople(S.ali, S.siti)
+row = await subRow(handed.subtask)
+check([row.assignee, row.status, row.accepted, row.started], [S.siti, 'ready', true, true], 'sent already: it waits for its review as it was')
+await as(U.josiah, MANAGER)
+await one(`SELECT public.mkt_subtask_review($1, true)`, [handed.subtask])
+
 // ── A deliverable planned ───────────────────────────────────────────────────────────────────────────────────────────
 await asSystem()
 const [PROD, DELIV] = [id(801), id(802)]
