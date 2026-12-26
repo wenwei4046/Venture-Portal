@@ -796,6 +796,8 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_key_dates',
     'mkt_library',
     'mkt_minutes_list',
+    'mkt_minutes_picker',
+    'mkt_minutes_whole',
     'mkt_option_lists',
     'mkt_product_project',
     'mkt_project',

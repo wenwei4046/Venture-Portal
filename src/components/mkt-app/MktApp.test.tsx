@@ -149,6 +149,16 @@ describe('the Marketing app', () => {
     await waitFor(() => expect(reads.task).toHaveBeenCalledWith('TSK-CAR-2611-001'))
   })
 
+  // 2026-12-27 — Marketing View v2, note 09: minutes stand on their own, and have no page on the phone yet.
+  it('a notice about minutes says they are the computer’s, and asks for no task of that ID', async () => {
+    const notice = { id: 'n1', title: 'Kelvin Tan approved the minutes', body: 'Marketing weekly', at: '2026-11-27T01:00:00Z', read: true, ref: 'MIN-2612-005', refKind: 'mkt_project' as const, type: 'pic_approved' }
+    render(<MktApp data={data({ notices: [notice] })} actions={actions()} platform="android" />)
+    fireEvent.click(screen.getByRole('button', { name: /^Notifications/ }))
+    fireEvent.click(await screen.findByText('Kelvin Tan approved the minutes'))
+    expect(await screen.findAllByText('Meeting Minutes')).not.toHaveLength(0)
+    expect(reads.task).not.toHaveBeenCalled()
+  })
+
   it('More: the tiles each part opens, Manager tools for a manager only, Sign out always', () => {
     const { unmount } = render(<MktApp data={data()} actions={actions()} platform="android" />)
     fireEvent.click(within(tabBar()).getByRole('button', { name: /More/ }))

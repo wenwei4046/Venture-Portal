@@ -76,7 +76,7 @@ const weekly = {
     { id: 'e', name: 'Decisions', type: 'Table', ask: 'decide', cols: [{ name: 'Decision', type: 'Text' }] }, { id: 'i', name: 'Action items', type: 'Table', ask: 'action', cols: [{ name: 'What', type: 'Text' }, { name: 'Who', type: 'Person' }, { name: 'Due', type: 'Date' }] },
     { id: 'p', name: 'Photos', type: 'File', ask: 'photo' },
   ] },
-  signed: { by: { name: 'Mei', staff: 'mei', at: '2026-12-22T08:00:00Z' } }, pic: { name: 'Kelvin Tan', wa: '0123456789', code: CODE, sentAt: '2026-12-22T08:00:00Z' },
+  signed: { by: { name: 'Mei', staff: 'mei', at: '2026-12-22T08:00:00Z' } }, pic: { name: 'Kelvin Tan', wa: '0123456789', linkCode: CODE, sentAt: '2026-12-22T08:00:00Z' },
   links: [{ id: TASK, trackId: 'TSK-CAR-2612-009', title: 'Raya visual', sub: 'car' }], campaigns: [{ id: 'cny', code: 'CMP-CAR-2612-001', name: 'CNY sofa subscription', sub: 'car' }],
 }
 const reminder = { at: '2026-12-23T01:00:00Z', actor: 'Overdue reminder', action: 'overdue' }

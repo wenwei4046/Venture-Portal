@@ -283,9 +283,9 @@ const sent = await finish(N(1), r, { name: 'Kelvin Tan', wa: '012-345 6789' })
 check([sent.status, sent.rev], ['sent', r + 1], 'done: they wait for the PIC')
 check((await finish(N(1), r, { name: 'Kelvin Tan', wa: '012-345 6789' })).rev, sent.rev, 'Done pressed twice is Done once')
 let w = await read(N(1), U.mei, MAKER)
-check([w.signed.by.name, w.signed.by.staff, w.signed.pic ?? null, w.pic.name, /^[0-9a-f]{32}$/.test(w.pic.code)], ['Mei', S.mei, null, 'Kelvin Tan', true], 'signed by whoever pressed it; the PIC has a link')
-check((await read(N(1))).pic.code, null, 'the link is for those who write')
-const CODE = w.pic.code
+check([w.signed.by.name, w.signed.by.staff, w.signed.pic ?? null, w.pic.name, /^[0-9a-f]{32}$/.test(w.pic.linkCode)], ['Mei', S.mei, null, 'Kelvin Tan', true], 'signed by whoever pressed it; the PIC has a link')
+check((await read(N(1))).pic.linkCode, null, 'the link is for those who write')
+const CODE = w.pic.linkCode
 
 // ── The PIC, on their link ──────────────────────────────────────────────────────────────────────────────────────────
 const asPic = () => as(null, [], 'anon')
@@ -309,7 +309,7 @@ await asPic()
 await refuses(`SELECT public.mkt_pic_minutes_answer($1, 'approve', 'Kelvin Tan')`, [CODE], /Nothing is waiting/, 'one answer each time they are sent')
 check(await peek(`SELECT user_id AS u, title, ref_id AS ref, data ->> 'on' AS on FROM public.app_notifications WHERE data ->> 'type' = 'pic_changes'`), [{ u: U.mei, title: 'Kelvin Tan asked for changes to the minutes', ref: a.code, on: 'minutes' }], 'whoever wrote them is told, once')
 w = await read(N(1), U.mei, MAKER)
-check([w.status, w.signed, w.pic.reply.decision, w.pic.code], ['draft', {}, 'changes', null], 'open again, unsigned')
+check([w.status, w.signed, w.pic.reply.decision, w.pic.linkCode], ['draft', {}, 'changes', null], 'open again, unsigned')
 const resent = await finish(N(1), w.rev)
 check(resent.status, 'sent', 'sent again: the PIC is known by now')
 const resentPage = await page(CODE)
@@ -320,7 +320,7 @@ const yes = await asPic().then(() => one(`SELECT public.mkt_pic_minutes_answer($
 check([yes.state, yes.signed.pic.name], ['approved', 'Kelvin Tan'], 'approved')
 w = await read(N(1))
 check([w.status, w.pic.reply.decision], ['completed', 'approved'], 'they are done')
-check((await peek(`SELECT actor_name FROM public.mkt_events WHERE project_id = $1 AND action = 'minutes completed'`, [T2])).map(x => x.actor_name), ['Kelvin Tan (PIC)'], 'on their tasks’ trails')
+check((await peek(`SELECT action, actor_name AS by, data ->> 'code' AS code FROM public.mkt_events WHERE project_id = $1 AND action LIKE 'minutes%' ORDER BY id`, [T2])).map(x => [x.action, x.by, x.code]), [['minutes linked', 'Mei', a.code], ['minutes approved', 'Kelvin Tan (PIC)', a.code]], 'told on the trail of each task they are linked to')
 // Opened again: what was signed and approved is asked again.
 await writeNo(N(1), w.rev, { title: 'CNY kick-off' }, /changed these minutes/, 'finished ones are read, until somebody opens them')
 const open = await write(N(1), w.rev, { title: 'CNY kick-off', open: true }, U.ali, STAFF)
@@ -332,7 +332,7 @@ check((await page(CODE)).state, 'changing', 'their link says so')
 await put(U.mei, `${F(611)}ref.jpg`)
 let sh = await write(N(3), (await read(N(3))).rev, { vals: { Reference: [{ path: `${F(611)}ref.jpg`, name: 'ref.jpg' }, { path: LOGO }], 'Shoot date': D7, Location: 'Showroom', 'Shot list': L([['Bed', '', '']], ['b1']), 'Action items': L([['Go', '', '']], ['g1']) } })
 sh = await finish(N(3), sh.rev, { name: 'Hana', wa: '0123456789' })
-const CODE3 = (await read(N(3), U.mei, MAKER)).pic.code
+const CODE3 = (await read(N(3), U.mei, MAKER)).pic.linkCode
 const file = (code, key) => asPic().then(() => one(`SELECT public.mkt_pic_file($1, $2)`, [code, key]))
 check([(await file(CODE3, id(611)))?.name, await file(CODE, id(611))], ['ref.jpg', null], 'by the key of that link')
 const may = (code, name = `${F(611)}ref.jpg`) => asPic().then(() => q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })])).then(() => one(`SELECT public.mkt_pic_may_read($1)`, [name]))
@@ -346,6 +346,11 @@ const pl2 = await write(plain.id, pl.rev, { people: [S.ali] })
 const done = await finish(plain.id, pl2.rev, null, U.boss)
 w = await read(plain.id)
 check([done.status, w.title, w.signed.by.name, w.signed.by.staff ?? null], ['completed', 'New minutes', 'Principal', null], 'nobody else signs; called by their template when nothing was typed')
+
+// ── The Calendar (20261227055000): whose days they are ─────────────────────────────────────────────────────────────
+const cal = (await as(U.siti, VIEW).then(() => one(`SELECT public.mkt_calendar($1::date, $2::date)`, [Y3, D7]))).minutes
+check((await peek1(`SELECT prosrc FROM pg_proc WHERE oid = 'public.mkt_calendar(date, date)'::regprocedure`)).split('m.written_by::text').length, 2, 'swapped once, however often it runs')
+check([cal.find(x => x.id === N(3)).dates.map(d => d.day), [...new Set(cal.find(x => x.id === N(3)).people)]], [[D7], [S.mei]], 'the day they set, to whoever writes them')
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const all = await list(U.ali, STAFF)

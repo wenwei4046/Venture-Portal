@@ -17,6 +17,7 @@ import { openTarget } from '@/lib/push/notices'
 import type { DrivePath } from '@/lib/marketing/drive'
 import type { ChatList, ChatMessage } from '@/lib/marketing/chat'
 import type { NewTaskInput } from '@/lib/marketing/actions'
+import { isMinutesCode } from '@/lib/marketing/minutes-list'
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { ProjectScope } from '@/lib/marketing/projects'
 import type { Space } from '@/lib/marketing/space'
@@ -186,7 +187,8 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     setTab(t)
     setVisit(null)
   }
-  const openTask = (key: string) => push({ k: 'task', key })
+  // Minutes are told of as a task is; they are written and read on a computer (Marketing View v2, note 09).
+  const openTask = (key: string) => push(isMinutesCode(key) ? { k: 'stub', emoji: '📝', label: 'Meeting Minutes' } : { k: 'task', key })
 
   // A tapped push (lib/push/notices.ts › pushUrl → the start → `?open=task:` / `claim:`), or one's own request decided
   // (`?open=me:`): opened once, then the address forgets it.

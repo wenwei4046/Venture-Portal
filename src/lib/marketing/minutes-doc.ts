@@ -123,11 +123,14 @@ export function started(p: MinPart): Val {
   return lines(p.pre).map(l => row(p.cols, l.c))
 }
 
+/** The files of a section, as they are kept. */
+export const filesFromRow = (v: unknown): MinFile[] =>
+  objs(v).filter(f => str(f.path)).map(f => ({ path: str(f.path), name: str(f.name) || 'File', size: Number(f.size) || 0, mime: str(f.mime), ...(str(f.look) ? { look: str(f.look) } : {}) }))
 /** As the database keeps it (`mkt_minutes.vals`), read for this section. */
 export function valOf(p: MinPart, raw: unknown): Val {
   if (p.t === 'people') return strs(raw).map(id => ({ id, c: [id] }))
   if (p.t === 'period') return isObj(raw) ? `${str(raw.from)}|${str(raw.to)}` : ''
-  if (isFiles(p.t)) return objs(raw).filter(f => str(f.path)).map(f => ({ path: str(f.path), name: str(f.name) || 'File', size: Number(f.size) || 0, mime: str(f.mime), ...(str(f.look) ? { look: str(f.look) } : {}) }))
+  if (isFiles(p.t)) return filesFromRow(raw)
   if (!isLines(p.t)) return str(raw)
   const rows = isObj(raw) && Array.isArray(raw.rows) ? raw.rows.filter(Array.isArray) : null
   // Nobody has written in it: the template's own lines, as the database counts them too.
@@ -207,7 +210,7 @@ export function minutesFromDoc(v: unknown): MinDoc | { intake: true; project: st
     rev: Number(v.rev) || 1, parts, template: { id: str(t.id), version: Number(t.version) || 1, name: str(t.name), icon: str(t.icon) }, ok: rules.pic === true,
     crew: fields.some(f => f.type === 'People' && f.lock && f.req), signed: { by: signOf(signed.by), pic: signOf(signed.pic) },
     pic: {
-      name: str(pic.name), wa: str(pic.wa), code: str(pic.code), sentAt: str(pic.sentAt),
+      name: str(pic.name), wa: str(pic.wa), code: str(pic.linkCode), sentAt: str(pic.sentAt),
       reply: reply && (reply.decision === 'approved' || reply.decision === 'changes') ? { decision: reply.decision, name: str(reply.name), reason: str(reply.reason), at: str(reply.at) } : null,
     },
     picFor: isObj(v.picFor) && str(v.picFor.name) ? { name: str(v.picFor.name), wa: str(v.picFor.wa) } : null,

@@ -134,6 +134,7 @@ async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: st
     }
     if (Array.isArray(v)) return v.map(nameOf).join(', ')
     if (isPeriod(v)) return [v.from, v.to].filter(Boolean).join(' to ')
+    if (typeof v === 'object' && 'files' in v) return v.files.map(x => x.name).join(', ')
     return typeof v === 'object' ? tableOf(team, v.cols ?? [], v.rows) : cut(v, 4000)
   }
   // Who attended and signed stands apart; the project is the one it is on.

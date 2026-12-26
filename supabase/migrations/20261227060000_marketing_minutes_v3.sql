@@ -351,7 +351,8 @@ BEGIN
       'mine', v_mine,
       'template', jsonb_build_object('id', t.id, 'version', v.version, 'name', coalesce(v.name, t.name), 'icon', coalesce(v.icon, t.icon), 'fields', v.fields, 'rules', v.rules),
       'pic', jsonb_build_object('name', v_m.pic_name, 'wa', v_m.pic_wa, 'sentAt', v_m.sent_at, 'reply', v_m.pic_reply,
-                                'code', CASE WHEN v_may AND v_m.status <> 'draft' THEN v_m.link_code END),
+                                -- Named so that the AI connector takes it out (lib/mcp/hide.ts).
+                                'linkCode', CASE WHEN v_may AND v_m.status <> 'draft' THEN v_m.link_code END),
       -- Whom the PIC would be: a linked task's own, else its company's, else a linked campaign's company's.
       'picFor', (SELECT jsonb_build_object('name', x.n, 'wa', x.w)
                    FROM (SELECT p.pic_name AS n, p.pic_whatsapp AS w, 1 AS r, k.seq FROM public.mkt_minutes_links k JOIN public.mkt_projects p ON p.id = k.project_id AND p.deleted_at IS NULL
@@ -742,7 +743,7 @@ BEGIN
   RETURNING * INTO v_m;
   IF NOT v_pic THEN
     FOR v_l IN SELECT l.project_id FROM public.mkt_minutes_links l WHERE l.minutes_id = v_m.id ORDER BY l.seq LOOP
-      PERFORM public.mkt_log(v_l, 'minutes completed', p_reason => v_m.title);
+      PERFORM public.mkt_log(v_l, 'minutes done', p_data => jsonb_build_object('minutes', v_m.id, 'code', v_m.code, 'title', v_m.title));
     END LOOP;
   END IF;
   RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
@@ -1087,7 +1088,8 @@ BEGIN
            pic_reply = jsonb_build_object('decision', 'approved', 'name', v_name, 'at', now()), rev = rev + 1, updated_at = now()
      WHERE id = v_m.id;
     FOR v_l IN SELECT l.project_id FROM public.mkt_minutes_links l WHERE l.minutes_id = v_m.id ORDER BY l.seq LOOP
-      INSERT INTO public.mkt_events (project_id, actor_user, actor_name, action, reason) VALUES (v_l, NULL, left(v_name || ' (PIC)', 120), 'minutes completed', v_m.title);
+      INSERT INTO public.mkt_events (project_id, actor_user, actor_name, action, data)
+      VALUES (v_l, NULL, left(v_name || ' (PIC)', 120), 'minutes approved', jsonb_build_object('minutes', v_m.id, 'code', v_m.code, 'title', v_m.title));
     END LOOP;
     PERFORM public.mkt_minutes_tell(v_m.id, v_name || ' approved the minutes', v_m.title, 'pic_approved');
   ELSIF p_decision = 'changes' THEN
