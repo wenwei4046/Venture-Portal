@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from 'react'
 import { EVERY_WORDS, picReportPdfUrl, reportCards, reportRange } from '@/lib/marketing/ads'
 import { ACCEPT_HOURS, workingHours } from '@/lib/marketing/board'
-import { answerPic } from '@/lib/marketing/pic-actions'
+import { answerPic, answerPicStage } from '@/lib/marketing/pic-actions'
 import {
   bothState, dateWords, kindWords, nameOk, picAnswered, picBanner, picStatus, picTimeline, reasonOk, receiptTime, type PicField, type PicPage as Page,
 } from '@/lib/marketing/pic'
@@ -80,7 +80,11 @@ export default function PicPage({ code, initial }: { code: string; initial: Page
     return (
       <div className={`mkt-pic ${s.root}`}>
         <TaskFlowPic view={picFlowView(page, w)} title={page.title} sub={`Houzs Marketing · tracking link for ${page.sub}`}
-          answer={w.stage ? <PicAnswer key={`${w.id}:${w.stage.ver}`} code={code} work={w.id} stage={w.stage.name} ver={w.stage.ver} onPage={p => setPage(p)} /> : null} />
+          answer={w.stage ? <PicAnswer key={`${w.id}:${w.stage.ver}`} what={w.stage.name} eg="e.g. Make the logo bigger" most={1000} send={async (decision, name, reason) => {
+            const r = await answerPicStage(code, w.id, w.stage?.ver ?? 0, decision, name, reason)
+            if (r.ok) setPage(r.page)
+            return r.ok ? null : r.reason
+          }} /> : null} />
       </div>
     )
   }

@@ -733,7 +733,9 @@ BEGIN
      SET title = coalesce(nullif(btrim(title), ''), v_v.name, 'Minutes'), rev = rev + 1, updated_by = auth.uid(), updated_at = now(),
          signed = jsonb_build_object('by', jsonb_strip_nulls(jsonb_build_object('name', public.mkt_actor(), 'staff', public.mkt_me_staff(), 'at', now()))),
          status = CASE WHEN v_pic THEN 'sent' ELSE 'completed' END, completed_at = CASE WHEN v_pic THEN NULL ELSE now() END, completed_by = CASE WHEN v_pic THEN NULL ELSE public.mkt_actor() END,
-         pic_name = CASE WHEN v_pic THEN v_name ELSE pic_name END, pic_wa = CASE WHEN v_pic THEN v_wa ELSE pic_wa END, pic_reply = NULL,
+         pic_name = CASE WHEN v_pic THEN v_name ELSE pic_name END, pic_wa = CASE WHEN v_pic THEN v_wa ELSE pic_wa END,
+         -- Sent again after the changes they asked for: their page says what they asked.
+         pic_reply = CASE WHEN v_pic AND pic_reply ->> 'decision' = 'changes' THEN pic_reply END,
          link_code = CASE WHEN v_pic THEN coalesce(link_code, replace(gen_random_uuid()::text, '-', '')) ELSE link_code END,
          sent_at = CASE WHEN v_pic THEN now() ELSE sent_at END
    WHERE id = v_m.id
@@ -1051,8 +1053,8 @@ END
 $fn$;
 
 -- Approved with their full name, or what they want changed: then they are open again, and whoever wrote them signs again. One answer
--- each time they are sent.
-CREATE OR REPLACE FUNCTION public.mkt_pic_minutes_answer(p_code text, p_decision text, p_name text DEFAULT NULL, p_reason text DEFAULT NULL)
+-- each time they are sent — of what they read: p_sent, when that was sent.
+CREATE OR REPLACE FUNCTION public.mkt_pic_minutes_answer(p_code text, p_decision text, p_name text DEFAULT NULL, p_reason text DEFAULT NULL, p_sent timestamptz DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -1072,6 +1074,9 @@ BEGIN
   END IF;
   IF v_m.status <> 'sent' THEN
     RAISE EXCEPTION 'Nothing is waiting for your approval now.' USING ERRCODE = '22023';
+  END IF;
+  IF p_sent IS NOT NULL AND p_sent IS DISTINCT FROM v_m.sent_at THEN
+    RAISE EXCEPTION 'The team changed them since you opened this page. Here they are as they stand now.' USING ERRCODE = '22023';
   END IF;
   IF p_decision = 'approve' THEN
     IF length(v_name) NOT BETWEEN 3 AND 80 THEN
@@ -1202,9 +1207,9 @@ GRANT EXECUTE ON FUNCTION public.mkt_minutes_whole(text), public.mkt_minutes_lis
 
 -- The PIC's, by name: a stranger with the code of their link, which each asks for itself.
 REVOKE ALL ON FUNCTION public.mkt_pic_minutes(text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.mkt_pic_minutes_answer(text, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.mkt_pic_minutes_answer(text, text, text, text, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.mkt_pic_minutes(text) TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_pic_minutes_answer(text, text, text, text) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_pic_minutes_answer(text, text, text, text, timestamptz) TO anon, authenticated;
 
 -- ── Its page ────────────────────────────────────────────────────────────────────────────────────────────────────────
 INSERT INTO public.permission_page_tabs (page, tab_id) VALUES ('/marketing/meeting-minutes/[id]', 'mkt.projects') ON CONFLICT DO NOTHING;
