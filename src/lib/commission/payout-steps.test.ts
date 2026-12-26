@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carriesInto } from './carry'
-import {
-  closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay,
-  type ClosedPart, type OrderStanding, type PayoutStep,
-} from './payout-steps'
+import { closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay, type ClosedPart, type OrderStanding, type PayoutStep, readPayoutSteps, typedPayoutSteps, paidOutSoFar, payoutStepsLabel } from './payout-steps'
 
 // 2026-12-26 — the user: "我可以分为 1、2、3、4 这样子，然后我设多少 percent，多少 percent 就开始 payout".
 
@@ -183,3 +180,21 @@ describe('the balance of an order begun in an earlier month', () => {
 })
 
 function round(n: number) { return Math.round(n * 100) / 100 }
+
+describe('the rows as Rules has them typed', () => {
+  const rows = (...typed: Array<[string, string]>) => typed.map(([paid, pays]) => ({ paid, pays }))
+  it('leaves out the ones nobody filled in, and keeps the hundredths', () => {
+    expect(readPayoutSteps(rows(['15', '33.33'], ['', ''], [' 100 ', '66.67']))).toEqual({ steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }] })
+  })
+  it('calls a row by its place on the page', () => {
+    expect(readPayoutSteps(rows(['', ''], ['30', '']))).toEqual({ problem: 'Tranche 2: fill in both figures' })
+    expect(readPayoutSteps(rows(['50', '50'], ['', ''], ['40', '50']))).toEqual({ problem: 'Tranche 3 must be more than tranche 1’s 50%: it is all the customer has paid by then' })
+    expect(readPayoutSteps(rows(['50', 'x']))).toEqual({ problem: 'Tranche 1: both figures are 0 to 100%' })
+    expect(readPayoutSteps(rows(['', '']))).toEqual({ problem: 'Fill in at least one tranche, or switch it off' })
+  })
+  it('go back to the page as they were typed, and add up as they go', () => {
+    expect(typedPayoutSteps(HALVES)).toEqual(rows(['15', '50'], ['100', '50']))
+    expect(paidOutSoFar(rows(['15', '33.33'], ['', ''], ['100', '66.67']))).toEqual([33.33, null, 100])
+    expect(payoutStepsLabel(HALVES)).toBe('15% paid → 50%, 100% paid → 50%')
+  })
+})

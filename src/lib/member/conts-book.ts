@@ -1,3 +1,5 @@
+import { payoutStepsOf, type PayoutStep } from "@/lib/commission/payout-steps";
+
 /**
  * The Conts ERP's sales orders in the Revenue app (2026-12-26, mig 20261226060000 — the user, of IR and DC: "只需要 track：
  * 1. Sales order 2. Sales amount 3. Payment status"; and of where a sale came from: "Sales Person 可以选择已经开了单的 Sales
@@ -45,6 +47,8 @@ export interface ContsOrder {
   total: number;
   paid: number;
   balance: number;
+  /** What of it finance has confirmed: what our own payment tranches are read on. */
+  collected: number;
   /** Its payment terms, in order; none while the ERP has none for it. */
   steps: ContsStep[];
   payments: { on: string; amount: number }[];
@@ -65,6 +69,8 @@ export interface ContsOrder {
 export interface ContsBook {
   /** When the ERP was last read. */
   syncedAt: string | null;
+  /** How the commission is paid out as a customer pays (Rules › Scheme rules › Payment tranches); null: by the ERP's own payments. */
+  tranches: PayoutStep[] | null;
   orders: ContsOrder[];
 }
 /** A CRM customer an order may be linked to. */
@@ -91,7 +97,7 @@ function orderFrom(r: Row): ContsOrder | null {
   const chat = isRow(r.chat) && text(r.chat.contact) ? r.chat : null;
   return {
     doc, id: text(r.id) || null, date, month, customer: text(r.customer), project: text(r.project),
-    total: amount(r.total), paid: amount(r.paid), balance: amount(r.balance),
+    total: amount(r.total), paid: amount(r.paid), balance: amount(r.balance), collected: amount(r.collected ?? r.paid),
     steps: rows(r.steps).map(s => ({ label: text(s.label), bp: s.bp == null ? null : amount(s.bp), amount: amount(s.amount), paid: amount(s.paid), waiting: amount(s.waiting), received: s.received === true })),
     payments: rows(r.payments).flatMap(p => { const on = day(p.on); return on ? [{ on, amount: amount(p.amount) }] : []; }),
     firstIn: r.firstIn === true, firstOn: day(r.firstOn), paidUp: r.paidUp === true, fullOn: day(r.fullOn), stopped: text(r.stopped) || null,
@@ -105,7 +111,7 @@ function orderFrom(r: Row): ContsOrder | null {
 /** `member_conts_orders`' answer; null when it is not the shape this app reads. */
 export function readContsBook(v: unknown): ContsBook | null {
   if (!isRow(v) || !Array.isArray(v.orders)) return null;
-  return { syncedAt: text(v.syncedAt) || null, orders: rows(v.orders).flatMap(r => { const o = orderFrom(r); return o ? [o] : []; }) };
+  return { syncedAt: text(v.syncedAt) || null, tranches: payoutStepsOf(v.tranches), orders: rows(v.orders).flatMap(r => { const o = orderFrom(r); return o ? [o] : []; }) };
 }
 
 /** What a customer's row says of where they came from. */

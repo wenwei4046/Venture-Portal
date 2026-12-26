@@ -217,6 +217,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'comm_schemes',
     'comm_sub_department_directors',
     'comm_sub_departments',
+    'conts_feeds',
     'department_modes',
     'erp_fabrics',
     'erp_maintenance_options',

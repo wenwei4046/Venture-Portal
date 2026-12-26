@@ -136,3 +136,19 @@ describe('monthShort', () => {
     expect(monthShort('2027-01-15')).toBe('Jan 2027')
   })
 })
+
+// 2026-12-26: an order's commission paid out in tranches — the rest of it is a later month's to pay, and no sale of that one's.
+describe('rowOrigin — the rest of an earlier month’s order', () => {
+  const rest = row({ periodMonth: '2026-08-01', orderTotal: 11_000, payout: { from: 0.5, share: 1 }, totalCommission: 165 })
+  it('is a Balance, with the month it was sold in and how far it goes', () => {
+    expect(rowOrigin(rest, OCT, { closed: 'counted' })).toEqual({ kind: 'balance', label: 'Balance', fromMonth: '2026-08-01', detail: 'Aug 2026 order · 50% → 100%', paysHere: true })
+  })
+  it('says its total changed when no more of it opened, and Taken back when that costs them', () => {
+    expect(rowOrigin({ ...rest, payout: { from: 0.5, share: 0.5 }, totalCommission: 15 }, OCT)).toMatchObject({ label: 'Balance', detail: 'Aug 2026 order · its total changed' })
+    expect(rowOrigin({ ...rest, totalCommission: -15 }, OCT)).toMatchObject({ kind: 'taken_back', label: 'Taken back' })
+    expect([ORIGIN_TONE.balance, ORIGIN_TONE.taken_back]).toEqual(['ledger', 'danger'])
+  })
+  it('says nothing of the month’s own order paid in part: that is no other month’s', () => {
+    expect(rowOrigin(row({ payout: { share: 0.5 } }), OCT)).toBeNull()
+  })
+})

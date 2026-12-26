@@ -1,6 +1,7 @@
 import type { InsightInput } from '@/components/member/app/insight/insight-model'
 import type { PeriodKind } from '@/components/member/app/insight/period'
 import type { TeamKidVM } from '@/components/member/app/profile/profile-vm'
+import { payoutStepsLabel } from '@/lib/commission/payout-steps'
 import type { ArenaMetric, ArenaRankedPerson, MemberArenaSnapshot } from '@/lib/member/arena'
 import type { ContsBook } from '@/lib/member/conts-book'
 import type { MemberMembership, MemberPerson, MemberReadContext, OptionCharge } from '@/lib/member/types'
@@ -175,11 +176,13 @@ export const REVENUE_APP: readonly PortalTool[] = [
       if (conts) {
         const { period, staff, figures } = await contsInsight(ctx, a, who, conts)
         const f = figures(staff ? [staff] : null), sellers = [...new Map(figures(null).orders.flatMap(o => o.holders).map(h => [h.id, h.name]))].map(([id, name]) => ({ name, f: figures([id]) }))
-        const totals = (x: typeof f) => ({ sales: r2(x.sales), sales_orders: x.orders.length, received: r2(x.received), first_payment_in: x.first.length, paid_in_full: x.full.length })
+        const totals = (x: typeof f) => ({ sales: r2(x.sales), sales_orders: x.orders.length, received: r2(x.received), 
+          // Rules' own payment tranches (2026-12-26), else the ERP's 1st and last payment.
+          ...(conts.tranches ? { first_tranche_in: x.first.orders.length, ...(x.last ? { last_tranche_in: x.last.orders.length } : {}) } : { first_payment_in: x.first.orders.length, paid_in_full: x.last?.orders.length ?? 0 }) })
         return {
           ...said({ who: who.name, title: who.whole ? '' : who.person?.title ?? who.sub.title, sub_department: who.sub.name, period: period.label, from: period.from, until: period.through }),
           ...totals(f), to_come: r2(f.sales - f.received),
-          note: 'The Conts ERP’s sales orders, from the day each is signed. The 1st payment in: its commission may be paid; paid in full: the balance of it. No margin, target or KPI is kept for them.',
+          note: `The Conts ERP’s sales orders, from the day each is signed. ${conts.tranches ? `Commission is paid out as the customer pays: ${payoutStepsLabel(conts.tranches)}` : 'The 1st payment in: its commission may be paid; paid in full: the balance of it'}. No margin, target or KPI is kept for them.`,
           ...(sellers.length > 1 ? { by_salesperson: sellers.sort((x, y) => y.f.sales - x.f.sales).map(s => ({ name: s.name, ...totals(s.f) })) } : {}),
           ...inTheApp(ctx, who, { page: 'insight' }),
         }
@@ -237,16 +240,16 @@ export const REVENUE_APP: readonly PortalTool[] = [
     may: inApp('member_insight'),
     input: {
       month: month(), period: PERIOD, person: PERSON, sub_department: SUB,
-      status: choice('counted (the deposit is in; of IR and DC, the 1st payment), waiting_for_deposit, cost_pending (no margin yet), or all.', BILLS, 'all'),
+      status: choice('counted (the deposit is in; of IR and DC, the 1st payment or tranche), waiting_for_deposit, cost_pending (no margin yet), or all.', BILLS, 'all'),
       search: text('Words in the number, paper reference, customer, venue, brand or salesperson.'),
     },
     async run(a, ctx) {
       const { who, conts } = await whoseInsight(ctx, a)
       if (conts) {
-        const { period, model, staff } = await contsInsight(ctx, a, who, conts)
+        const { period, model, staff, figures } = await contsInsight(ctx, a, who, conts), { first } = figures(null)
         const rows = conts.orders
           .filter(o => o.month >= period.from && o.month <= period.through && (!staff || o.holders.some(h => h.id === staff)))
-          .filter(o => a.status === 'all' || (model.counts(o) && (a.status === 'counted' ? o.firstIn : a.status === 'waiting_for_deposit' && !o.firstIn)))
+          .filter(o => a.status === 'all' || (model.counts(o) && (a.status === 'counted' ? first.has(o) : a.status === 'waiting_for_deposit' && !first.has(o))))
           .filter(o => finds(a.search, o.doc, o.customer, o.project, o.seller.name, o.chat?.who?.name, o.chat?.who?.ad))
           .sort((x, y) => y.date.localeCompare(x.date) || y.doc.localeCompare(x.doc))
         const signed = rows.filter(model.counts)
@@ -257,7 +260,8 @@ export const REVENUE_APP: readonly PortalTool[] = [
           rows: rows.map(o => said({
             order: o.doc, date: o.date, customer: o.customer, project: o.project === o.customer ? null : o.project, salesperson: o.seller.name,
             shared: o.holders.length > 1 ? o.holders.map(h => `${h.name} ${Math.round(h.part * 100)}%`).join(', ') : null,
-            total: r2(o.total), received: r2(o.paid), to_come: r2(Math.max(0, o.balance)), standing: model.standing(o).text,
+            total: r2(o.total), received: r2(o.paid), to_come: r2(Math.max(0, o.balance)), standing: model.standing(o, conts.tranches).text,
+            commission: conts.tranches ? model.contsSheet(o, { who: null, tranches: conts.tranches }).tranches.map(t => said({ when: t.name, needs: t.amount, pays: t.pays, collected: t.state === 'in', still: t.line })) : null,
             payments: o.steps.map((s, i) => said({ payment: model.stepName(s, i), percent: s.bp === null ? null : s.bp / 100, amount: r2(s.amount), received: r2(s.paid), waiting_to_be_confirmed: s.waiting ? r2(s.waiting) : null, in: s.received })),
             chat: !o.chat ? 'No chat linked' : o.chat.who ? said({ customer: o.chat.who.name, ad: o.chat.who.ad || 'No ad', first_message: moment(o.chat.who.since) }) : 'Linked to a customer outside this CRM',
           })),

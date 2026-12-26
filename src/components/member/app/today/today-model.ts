@@ -181,8 +181,10 @@ function contsMetrics(f: ContsFigures | "loading" | "failed", team: string | und
   const n = f.orders.length, of = (done: number) => (n ? `${done} of ${n}` : "—");
   return [
     { key: "sales", label: "Sales", value: team ? teamAmount(f.sales) : `RM ${thousands(f.sales)}`, tag: `${n} sales order${n === 1 ? "" : "s"}`, tagTone: "sub" },
-    { key: "first", label: "1st payment", value: of(f.first.length), tag: "Commission", tagTone: "sub" },
-    { key: "last", label: f.lastLabel, value: of(f.full.length), tag: "Balance commission", tagTone: "sub" },
+    { key: "first", label: f.first.label, value: of(f.first.orders.length), tag: f.first.pays, tagTone: "sub" },
+    // One tranche alone pays all of it: the last tile says the orders paid in full.
+    f.last ? { key: "last", label: f.last.label, value: of(f.last.orders.length), tag: f.last.pays, tagTone: "sub" }
+      : { key: "last", label: "Paid in full", value: of(f.orders.filter(o => o.paidUp).length), tag: "Orders", tagTone: "sub" },
   ];
 }
 

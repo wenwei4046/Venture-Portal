@@ -1052,7 +1052,7 @@ export default function RevenueApp({ initialData, initialSearch, children, produ
   const contsPerson = useMemo(() => (contsBrand && contsBook && personId && personWho ? contsMain({ book: contsBook, period: insPeriod, who: personId, label: "Sales", whose: `${personWho}’s`, today }) : null),
     [contsBrand, contsBook, personId, personWho, insPeriod, today]);
   const contsOrder = useMemo(() => (contsBrand && soPick ? contsBook?.orders.find(o => o.doc === soPick || o.id === soPick) ?? null : null), [contsBrand, contsBook, soPick]);
-  const contsSo = useMemo(() => (contsOrder ? contsSheet(contsOrder, personId ? { who: personId, whose: `${personWho}’s` } : { who: contsSelf }) : null), [contsOrder, personId, personWho, contsSelf]);
+  const contsSo = useMemo(() => (contsOrder ? contsSheet(contsOrder, { tranches: contsBook?.tranches, ...(personId ? { who: personId, whose: `${personWho}’s` } : { who: contsSelf }) }) : null), [contsOrder, contsBook, personId, personWho, contsSelf]);
   /** The bill on show, as Comm Cal knows it: what Share order, Not my order and Adjust commission name. */
   const soBill = contsBrand ? contsOrder?.id ?? null : soPick;
   // Link to chat: View as reads the CRM's customers and links nothing.

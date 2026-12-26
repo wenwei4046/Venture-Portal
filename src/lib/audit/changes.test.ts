@@ -196,3 +196,11 @@ describe('filtersHref', () => {
     expect(filtersHref(f, { table: 'hr_staff_costs', row: 'a:b' })).toBe('/audit-log?area=Payroll&table=hr_staff_costs&who=system&row=a%3Ab&before=50')
   })
 })
+
+// 2026-12-26: Rules › Scheme rules › Payment tranches, one column of the scheme.
+describe('the payment tranches in the history', () => {
+  it('read as what each asks and pays, not as the stored list', () => {
+    expect(formatValue('comm_schemes', 'payout_steps', [{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.5 }], noRefs)).toBe('15% paid → 50%, 100% paid → 50%')
+    expect(formatValue('comm_schemes', 'payout_steps', null, noRefs)).toBe('—')
+  })
+})

@@ -195,3 +195,15 @@ describe('a bill of a brand on its own scheme — 2990s (2026-11-11)', () => {
     expect(report.brandTotals.find(b => b.code === 'AKEMI')?.total).toBe(5000)
   })
 })
+
+// 2026-12-26: a commission paid out in tranches. The export is of SALES.
+describe('exportLines — an order paid out in tranches', () => {
+  const lines = exportLines([person('s1', 'ADRIAN', [
+    row({ orderId: 'begun', orderNo: 'TC-1', commissionableValue: 11_000, totalCommission: 330, payout: { share: 0.5, whole: 660, paidBefore: 0, total: 11_000, collected: 2_000, next: null, basis: 11_000, rate: 0.06, factor: 1 } }),
+    row({ orderId: 'rest', orderNo: 'TC-0', periodMonth: '2026-08-01', commissionableValue: 9_000, commissionOnly: true, payout: { share: 1, from: 0.5, whole: 540, paidBefore: 270, total: 9_000, collected: 9_000, next: null, basis: 9_000, rate: 0.06, factor: 1 } }),
+  ])], PERIOD, BRANDS, ctx)
+  it('is one sale, in the month that began it: the rest of an earlier one is left out', () => {
+    expect(lines.map(l => [l.erpNo, l.type, l.sales, l.commission])).toEqual([['TC-1', 'sales', 11_000, 330]])
+    expect(lines[0].note).toContain('佣金分期付，这个月先付 50%')
+  })
+})

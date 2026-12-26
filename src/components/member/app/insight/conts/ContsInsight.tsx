@@ -22,7 +22,8 @@ export interface ContsInsightActions extends ContsRowActions {
 /**
  * Insight for IR and DC (2026-12-26 — the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status"), over The
  * Conts ERP's sales orders: what was sold, how many have their 1st payment in — its commission may be paid — and their last
- * — the balance of it — then each order with its payments and the chat it came from. No margin, no KPI. `whole`: the
+ * — the balance of it; or, once Rules sets our own payment tranches, the first and the last of those — then each order
+ * with its payments and the chat it came from. No margin, no KPI. `whole`: the
  * Principal viewing nobody — everybody's, as Insight's own.
  */
 export default function ContsInsight({ vm, team, tab, dateLabel, failed, whole, actions }: {
@@ -88,7 +89,7 @@ export function ContsOrders({ vm, period, actions }: { vm: ContsMainVM; period: 
   return (
     <div className={s.col20}>
       <SalesCard vm={vm.sales} />
-      <div className={s.pair}><Tile vm={vm.first} /><Tile vm={vm.last} /></div>
+      {vm.last ? <div className={s.pair}><Tile vm={vm.first} /><Tile vm={vm.last} /></div> : <Tile vm={vm.first} />}
       <section>
         <div className={s.sectHead}><h2 className={s.sectTitle}>Sales orders</h2><span className={s.sectNote}>{period}</span></div>
         {vm.rows.length ? list(vm.rows) : <p className={s.empty}>No sales orders yet.</p>}
@@ -142,7 +143,7 @@ function Team({ vm, whole, onPerson }: { vm: ContsTeamVM; whole?: string; onPers
       <SalesCard vm={vm.sales} />
       <div className={s.pair}>
         <div className={s.miniStatic}><span className={s.miniLabel}>Members</span><div className={s.miniValueTeam}>{vm.members.value}</div><p className={s.miniNote}>{vm.members.sub}</p></div>
-        <div className={s.miniStatic}><span className={s.miniLabel}>1st payment</span><div className={s.miniValueTeam}>{vm.first.value}</div><p className={s.miniNote}>{vm.first.sub}</p></div>
+        <div className={s.miniStatic}><span className={s.miniLabel}>{vm.first.label}</span><div className={s.miniValueTeam}>{vm.first.value}</div><p className={s.miniNote}>{vm.first.sub}</p></div>
       </div>
       <section>
         <div className={s.sectHead}><h2 className={s.sectTitle}>{whole ? "Members" : "Team members"}</h2><span className={s.sectNote}>By sales</span></div>

@@ -17,11 +17,11 @@ describe("what IR and DC sold", () => {
 
   it("reads which orders' commission may be paid: the 1st payment in, then the last", () => {
     const f = contsFigures(book(), DEC, null);
-    expect(f.first.map(o => o.doc)).toEqual(["TC-SO-2612-005"]);
-    expect(f.full.map(o => o.doc)).toEqual(["TC-SO-2612-005"]);
+    expect(f.first.orders.map(o => o.doc)).toEqual(["TC-SO-2612-005"]);
+    expect(f.last!.orders.map(o => o.doc)).toEqual(["TC-SO-2612-005"]);
     // An order the ERP has no terms for is left out of what its last payment is called.
-    expect(f.lastLabel).toBe("4th payment");
-    expect(contsFigures(book([order({ doc: "A", total: 100 }), order({ doc: "B", total: 100, steps: fourSteps(100, 0).slice(0, 3) })]), DEC, null).lastLabel).toBe("Last payment");
+    expect(f.last!.label).toBe("4th payment");
+    expect(contsFigures(book([order({ doc: "A", total: 100 }), order({ doc: "B", total: 100, steps: fourSteps(100, 0).slice(0, 3) })]), DEC, null).last!.label).toBe("Last payment");
   });
 
   it("is one's own, a team's, or everybody's — a shared order by each one's part", () => {
@@ -93,7 +93,7 @@ describe("Insight › My team", () => {
     const vm = contsTeam({ book: book(), period: DEC, people, label: "Team sales", canOpen: new Set([LIM, KRIS]) });
     expect(vm.sales.amount).toBe("RM 141,449.50");
     expect(vm.members).toEqual({ value: "2", sub: "You + 1 downline" });
-    expect(vm.first).toEqual({ value: "0 of 2", sub: "2 orders waiting" });
+    expect(vm.first).toEqual({ label: "1st payment", value: "0 of 2", sub: "2 orders waiting" });
     expect(vm.rows.map(r => [r.name, r.sales, r.meta, r.open])).toEqual([["LIM YAU WEI", "RM 141,449.50", "1st payment 0 of 2", true], ["KRIS (you)", "RM 0", "No orders", false]]);
   });
   it("adds whoever sold and is on no list of the sub-department's people, for the whole of it", () => {
@@ -132,5 +132,49 @@ describe("one sales order", () => {
   });
   it("writes sen only when there are any", () => {
     expect([money(11_000), money(55_855.5), money(0)]).toEqual(["RM 11,000", "RM 55,855.50", "RM 0"]);
+  });
+});
+
+// 2026-12-26 — the user, of which payments let a commission out: "不用跟着 The Conts erp 一样比，就由我们这边来选".
+describe("with payment tranches of our own", () => {
+  const HALVES = [{ paid: 0.03, pays: 0.5 }, { paid: 1, pays: 0.5 }];
+  const main = (tranches: typeof HALVES) => contsMain({ book: book(undefined, tranches), period: DEC, who: null, label: "DC sales", today });
+
+  it("reads the two marks off them, on what finance confirmed", () => {
+    const vm = main(HALVES);
+    // 3% of RM 85,594 is RM 2,567.82: the RM 3,000 paid is past it. RM 1,000 of RM 55,855.50 is not.
+    expect(vm.first).toEqual({ label: "3% paid", value: "2 of 3", pays: "50% of commission", sub: "1 waiting", done: false });
+    expect(vm.last).toEqual({ label: "100% paid", value: "1 of 3", pays: "Balance commission", sub: "2 waiting", done: false });
+    const unconfirmed = contsFigures(book([order({ doc: "A", total: 1000, paid: 1000, collected: 0 })], HALVES), DEC, null);
+    expect([unconfirmed.first.orders, unconfirmed.last!.orders]).toEqual([[], []]);
+  });
+
+  it("has one mark when one tranche pays all of it", () => {
+    const vm = main([{ paid: 0.5, pays: 1 }]);
+    expect(vm.first).toMatchObject({ label: "50% paid", pays: "Commission", value: "1 of 3" });
+    expect(vm.last).toBeNull();
+  });
+
+  it("needs no payment terms of the ERP's", () => {
+    expect(standing(order({ doc: "A", total: 1000, paid: 20, steps: [] }), HALVES)).toEqual({ text: "2% paid", tone: "warn" });
+    expect(standing(order({ doc: "A", total: 1000, paid: 40, steps: [] }), HALVES)).toEqual({ text: "4% paid", tone: "good" });
+    expect(contsSheet(order({ doc: "A", total: 1000, paid: 40, steps: [] }), { who: LIM, tranches: HALVES }).noTerms).toBeNull();
+  });
+
+  it("lists on an order what its commission waits for, and marks none of the ERP's payments", () => {
+    const vm = contsSheet(order({ doc: "A", total: 11_000, paid: 1_000 }), { who: LIM, tranches: HALVES });
+    expect(vm.tranches).toEqual([
+      { name: "3% paid", pct: "", amount: "RM 330", state: "in", line: null, pays: "50% of commission" },
+      { name: "100% paid", pct: "", amount: "RM 11,000", state: "due", line: "RM 10,000 to come", pays: "50% of commission" },
+    ]);
+    expect(vm.steps.map(s => s.pays)).toEqual([null, null, null, null]);
+    expect(contsSheet(order({ doc: "A", total: 11_000, stopped: "Cancelled in the ERP" }), { who: LIM, tranches: HALVES }).tranches).toEqual([]);
+    expect(contsSheet(order({ doc: "A", total: 11_000 }), { who: LIM }).tranches).toEqual([]);
+  });
+
+  it("names the team's count by the first of them", () => {
+    const vm = contsTeam({ book: book(undefined, HALVES), period: DEC, people: [{ id: LIM, name: "LIM YAU WEI", title: "RS", mine: true }], label: "My team", whole: undefined });
+    expect(vm.first).toEqual({ label: "3% paid", value: "1 of 2", sub: "1 order waiting" });
+    expect(vm.rows[0].meta).toBe("3% paid 1 of 2");
   });
 });

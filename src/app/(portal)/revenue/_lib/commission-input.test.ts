@@ -371,3 +371,38 @@ describe('authoritative commission input', () => {
     }
   })
 })
+
+// 2026-12-26: IR's and DC's commission paid out in tranches (Rules › Scheme rules) — what a close kept is what a later month reads.
+describe('payment tranches', () => {
+  const part = { order_id: 'dec', order_no: 'dec', order_date: '2026-08-10', sale_month: '2026-08-01', component: 'own', seller_id: 'person-a', brand: null, total: 1000, basis: 1000, rate: 0.05, factor: 1, share: 0.5, amount: 25, paid_before: 0 }
+  const tables = (extra: Row = {}) => {
+    const base = fixture()
+    return {
+      ...base,
+      comm_schemes: [{ ...base.comm_schemes[0], deposit_threshold_pct: null, payout_steps: [{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.5 }] }],
+      sales_orders: [
+        order('current', '2026-09-01', { source: 'conts_erp', deposit_reached: true, standing: { total: 1000, collected: 200, stopped: null } }),
+        order('dec', '2026-08-01', { source: 'conts_erp', deposit_reached: true, standing: { total: 1200, collected: 1200, stopped: null }, ...extra }),
+      ],
+      comm_order_releases: [{ order_no: 'dec', sub_department_id: 'sub-1', run_id: 'run-prior' }],
+      comm_salesperson_closes: [{ id: 'close-1', sub_department_id: 'sub-1', staff_id: 'person-a', period_month: '2026-08-01', reopened_at: null, payout_parts: [part] }],
+    }
+  }
+  const load = async (extra?: Row) => (await loadCommissionInput('2026-09-01', 'sub-1', database(tables(extra)).client)).input
+
+  it('opens the share the customer’s confirmed money reaches, on the order as it stands in its ERP', async () => {
+    const input = await load()
+    expect(input.orders.map(o => [o.id, o.payout?.share, o.ownDeposit])).toEqual([['current', 0.5, { needed: 150, reached: true }]])
+    expect(input.payoutSteps).toHaveLength(2)
+  })
+
+  it('pays the rest of an earlier month’s order here, at its total now', async () => {
+    expect((await load()).balances).toEqual([expect.objectContaining({ orderNo: 'dec', payeeStaffId: 'person-a', total: 1200, whole: 60, paidBefore: 25, shareFrom: 0.5, shareTo: 1, amount: 35 })])
+  })
+
+  it('lists it as waiting while its ERP has stopped it', async () => {
+    const input = await load({ standing: { total: 1000, collected: 1000, stopped: 'Cancelled in The Conts ERP' } })
+    expect(input.balances).toBeUndefined()
+    expect(input.balancesWaiting).toEqual([expect.objectContaining({ orderNo: 'dec', stopped: 'Cancelled in The Conts ERP' })])
+  })
+})

@@ -12,7 +12,7 @@ import c from "./conts.module.css";
 
 /**
  * One of IR's or DC's sales orders (2026-12-26): what was signed, each payment of its terms — the 1st lets its commission
- * be paid, the last the balance of it — and the chat it came from. Its ⋯ links it to one of the CRM's customers (the user:
+ * be paid, the last the balance of it; or our own tranches do, listed apart — and the chat it came from. Its ⋯ links it to one of the CRM's customers (the user:
  * "可能点那个三个点之类的，去 link 其中一个 conversation，或者其中一个 chat contact"), and holds what any bill's does.
  */
 export default function ContsOrderSheet({ open, vm, onClose, onLink, onUnlink, onChat, error, ...actions }: {
@@ -67,6 +67,7 @@ export default function ContsOrderSheet({ open, vm, onClose, onLink, onUnlink, o
             </div>
           )}
           {vm.noTerms && <p className={t.blocked}>{vm.noTerms}</p>}
+          {vm.tranches.length > 0 && <div><p className={s.soLinesHead}>COMMISSION</p>{vm.tranches.map((p, i) => <Step key={i} vm={p} />)}</div>}
           {vm.steps.length > 0 && <div><p className={s.soLinesHead}>PAYMENTS</p>{vm.steps.map((p, i) => <Step key={i} vm={p} />)}</div>}
           {vm.payments.length > 0 && (
             <div>

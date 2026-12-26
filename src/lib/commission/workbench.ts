@@ -584,7 +584,8 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
     payeeStaffId: b.payeeStaffId, payeeName: nameOf(b.payeeStaffId), component: b.component, sellerStaffId: b.sellerStaffId, sellerName: nameOf(b.sellerStaffId),
     total: b.total, collected: b.collected, whole: b.whole, paid: b.paidBefore, left: round2(b.whole - b.paidBefore), next: b.next, stopped: b.stopped,
   })))
-  toCome.sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.orderNo.localeCompare(b.orderNo) || a.component.localeCompare(b.component) || a.payeeName.localeCompare(b.payeeName))
+  // An order's own salesperson first, then whoever overrides them.
+  toCome.sort((a, b) => a.orderDate.localeCompare(b.orderDate) || a.orderNo.localeCompare(b.orderNo) || b.component.localeCompare(a.component) || a.payeeName.localeCompare(b.payeeName))
 
   // A department head's own bills pay no KPI allowance: the KPI tab must not say otherwise.
   const kpi: KpiAgentSummary[] = people.map(person => {

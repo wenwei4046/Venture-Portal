@@ -1,5 +1,6 @@
 import type { CommissionOrderRow, OverrideOrderRow, WorkbenchPerson } from "@/lib/commission/workbench";
 import type { CloseSummary } from "@/lib/commission/closes";
+import { wholePay, type ClosedPart } from "@/lib/commission/payout-steps";
 import type { StatementDto } from "@/lib/commission/run-payload";
 import type { MemberIncome as SnapshotIncome } from "./types";
 import type { MemberPay } from "./income-pay";
@@ -29,6 +30,22 @@ export type IncomeState =
   | "none";
 
 export type IncomeBillStatus = "eligible" | "deposit_pending" | "already_released" | "excluded";
+
+/**
+ * A commission paid out in tranches (2026-12-26, `payout-steps.ts`: IR's and DC's): what the month's payment is a part of.
+ * `from` on the rest of an order an earlier month began — `soldIn` counted its sale, and this one does not again.
+ */
+export interface IncomePayout {
+  /** The share of it open with this payment, 0–1, and what the whole comes to. */
+  share: number;
+  whole: number;
+  paidBefore: number;
+  from?: number;
+  /** YYYY-MM-01. */
+  soldIn: string;
+  /** What the rest waits for: the share of the order the customer has to have paid. A live month's only. */
+  nextAt?: number;
+}
 
 export interface IncomeBill {
   /** `sales_orders.id` — a shared bill's every part carries the bill's own id. */
@@ -75,6 +92,7 @@ export interface IncomeBill {
    * reads it off the order book.
    */
   ownScheme?: true;
+  payout?: IncomePayout;
 }
 
 export interface IncomeOverride {
@@ -86,6 +104,7 @@ export interface IncomeOverride {
   basis: number;
   rate: number;
   amount: number;
+  payout?: IncomePayout;
 }
 
 export interface IncomePayLine {
@@ -158,6 +177,11 @@ export interface MemberIncome {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (xs: readonly number[]) => round2(xs.reduce((a, b) => a + b, 0));
 
+const payoutOf = (row: CommissionOrderRow): { payout?: IncomePayout } => (row.payout ? { payout: {
+  share: row.payout.share, whole: row.payout.whole, paidBefore: row.payout.paidBefore, soldIn: row.periodMonth,
+  ...(row.payout.from !== undefined ? { from: row.payout.from } : {}), ...(row.payout.next ? { nextAt: row.payout.next.paid } : {}),
+} } : {});
+
 function bill(row: CommissionOrderRow): IncomeBill {
   const kpi = round2(row.kpiBase + row.kpiBonus);
   const part = row.share?.parts.find(p => p.staffId === row.staffId);
@@ -180,13 +204,14 @@ function bill(row: CommissionOrderRow): IncomeBill {
     ...(row.noComm ? { noCommission: true as const } : {}),
     ...(row.commRatio !== undefined ? { commRatio: row.commRatio } : {}),
     ...(row.ownBrand ? { ownScheme: true as const } : {}),
+    ...payoutOf(row),
   };
 }
 
 function override(row: OverrideOrderRow): IncomeOverride {
   return {
     orderId: row.originalOrderId, no: row.orderNo, seller: row.downlineName, brand: row.brands[0] ?? null,
-    orderTotal: row.orderTotal, basis: row.overrideBasis, rate: row.overrideRate, amount: row.overrideAmount,
+    orderTotal: row.orderTotal, basis: row.overrideBasis, rate: row.overrideRate, amount: row.overrideAmount, ...payoutOf(row),
   };
 }
 
@@ -237,6 +262,8 @@ export function closedIncome(close: {
   summary: CloseSummary;
   statement: StatementDto | null;
   deferred: readonly { orderId: string }[];
+  /** What it paid on each order paid in tranches (`payout_parts`). */
+  parts?: readonly ClosedPart[];
 }, facts: ReadonlyMap<string, OverrideFacts>, extra: Pick<IncomeMonth, "period" | "basic" | "payLines" | "switches" | "payrollStatus" | "paidOn">): IncomeMonth {
   const st = close.statement;
   const lines = st?.lines ?? [];
@@ -258,6 +285,11 @@ export function closedIncome(close: {
     byName.set(name, { personal: round2(o.personal + l.amount), basis: round2(o.basis + l.basis_amount) });
   }
   const deferred = new Set(close.deferred.map(d => d.orderId));
+  const paidParts = new Map((close.parts ?? []).map(p => [`${p.component}:${p.order_id}`, p]));
+  const partOf = (component: ClosedPart["component"], orderId: string, from?: number): { payout?: IncomePayout } => {
+    const p = paidParts.get(`${component}:${orderId}`);
+    return p ? { payout: { share: p.share, whole: wholePay(p.basis, p.rate, p.factor), paidBefore: p.paid_before, soldIn: p.sale_month, ...(from !== undefined ? { from } : {}) } } : {};
+  };
   const bills: IncomeBill[] = close.summary.bills.filter(b => b.status !== "excluded").map(b => {
     const named = byOrder.has(b.id) ? undefined : byName.get(b.no);
     const o = byOrder.get(b.id) ?? (named ? { ...named, kpi: 0, kpiQty: 0 } : undefined);
@@ -268,6 +300,7 @@ export function closedIncome(close: {
       ...(b.commissionOnly ? { commissionOnly: true as const } : {}),
       ...(b.noComm ? { noCommission: true as const } : {}),
       ...(b.commRatio !== undefined ? { commRatio: b.commRatio } : {}),
+      ...(b.paidOut ? partOf("own", b.id, b.paidOut.from) : {}),
     };
   });
   const overrides: IncomeOverride[] = lines.filter(l => l.component === "override").map(l => {
@@ -275,6 +308,8 @@ export function closedIncome(close: {
     return {
       orderId: l.source_order_id ?? "", no: f?.no ?? "—", seller: f?.seller ?? (l.source_staff_id ? facts.get(`staff:${l.source_staff_id}`)?.seller ?? "Your team" : "Your team"),
       brand: f?.brand ?? null, orderTotal: f?.orderTotal ?? null, basis: l.basis_amount, rate: l.rate ?? 0, amount: l.amount,
+      // Only the rest of an earlier month's order has a line of its own; the month's are one line a person.
+      ...(l.source_order_id ? partOf("override", l.source_order_id, 0) : {}),
     };
   });
   const s = close.summary;
