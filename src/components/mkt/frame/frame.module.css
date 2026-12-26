@@ -95,6 +95,9 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .opt > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .opt > svg { width: 16px; height: 16px; color: rgb(var(--mv-grey)); }
 .opt > .face { margin-left: -2px; }
+.optCo { flex: none; width: 50px; font-style: normal; }
+.optCo > .co { width: 50px; height: 22px; }
+.optCo > .coName { font-size: 11px; line-height: 22px; letter-spacing: 0; }
 .opt small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .opt > .tick { width: 14px; height: 14px; color: rgb(var(--mv-ink)); opacity: 0; }
 .optOn { font-weight: 600; }

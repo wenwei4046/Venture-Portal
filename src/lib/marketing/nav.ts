@@ -94,7 +94,7 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/new', '/marketing/workflows']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/tracking', '/marketing/new', '/marketing/workflows']
 export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
@@ -145,7 +145,7 @@ const TITLES: readonly [string, MktTitle][] = [
   ['/marketing/library', { title: 'Library' }],
   ['/marketing/ideas', { title: 'Ideation Bank' }],
   ['/marketing/tracking', { title: 'Tracking Dashboard', short: 'Tracking' }],
-  ['/marketing/team', { title: 'Team Workload' }],
+  ['/marketing/team', { title: 'Tracking Dashboard', short: 'Tracking' }],
   ['/marketing/replace', { title: 'Replace Person' }],
   ['/marketing/workflows', { title: 'Builder', tabs: BUILDER_TABS }],
   ['/marketing/products', { title: 'Builder', tabs: BUILDER_TABS }],

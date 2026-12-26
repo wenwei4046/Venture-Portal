@@ -8035,6 +8035,14 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-h-perf: oklch(.55 .18 295); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
   --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
   --mv-h-billing: oklch(.56 .13 145); --mv-h-pool: oklch(.56 .13 240);
+  /* Figures drawn (note 13): the bar that counts, the ones that stand back. */
+  --mv-fig: oklch(.54 .12 235); --mv-fig-soft: color-mix(in srgb, var(--mv-fig) 42%, rgb(var(--mv-sheet)));
+  /* The Tracking Dashboard's three figures (note 16) — productivity, on time, first-time OK: the ring, its ground, what goes
+     round a second time; and how a job stands beside late: at risk, on track. */
+  --mv-tk-p: oklch(.52 .19 274); --mv-tk-p-pale: oklch(.93 .028 274); --mv-tk-p-lap: oklch(.38 .17 274);
+  --mv-tk-t: oklch(.52 .1 215); --mv-tk-t-pale: oklch(.93 .028 215); --mv-tk-t-lap: oklch(.4 .08 215);
+  --mv-tk-f: oklch(.52 .18 335); --mv-tk-f-pale: oklch(.93 .028 335); --mv-tk-f-lap: oklch(.38 .17 335);
+  --mv-risk: oklch(.77 .155 72); --mv-ok: oklch(.65 .15 152);
   background: rgb(var(--mk-app));
 }
 /* Working Buddy (2026-12-23, InHub's): the little ones, their plate and their settings stand in the page's body, outside
