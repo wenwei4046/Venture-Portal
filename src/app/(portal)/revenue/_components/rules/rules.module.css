@@ -279,8 +279,9 @@ td.trancheFar { font-family: var(--font-mono), 'Chivo Mono', monospace; }
   .trancheBox { margin-left: 14px; }
   .trancheOf { display: none; }
   .tranches th { white-space: normal; vertical-align: bottom; }
-  .tranches th, .tranches td { padding-left: 8px; padding-right: 6px; }
-  .tranches .rankInput { width: 52px; }
+  .tranches th, .tranches td { padding-left: 8px; padding-right: 4px; }
+  .tranches .rankInput { box-sizing: border-box; width: 64px; }
+  .trancheRemove { padding: 10px 8px; }
   .defRow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .capCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .limit { flex-wrap: wrap; }

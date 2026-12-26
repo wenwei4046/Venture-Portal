@@ -32,7 +32,7 @@ export default function PaymentTranches({ rows, canManage, onChange }: { rows: P
       <table className={s.tranches} aria-label="Payment tranches">
         <thead>
           <tr>
-            <th>Tranche</th>
+            <th aria-label="Tranche"><span className={s.trancheOf}>Tranche</span></th>
             <th>Customer has paid</th>
             <th>Commission paid out</th>
             <th className={s.trancheFar}>So far</th>
