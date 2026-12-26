@@ -274,14 +274,19 @@ export default function Talk({ page = null, first = null, start = null, children
     if (!page || nested) return
     const look = () => {
       const to = talkAsked(window.location.hash)
-      if (!to) return
-      forgetHash()
-      setAsked(to)
+      if (to) forgetHash()
+      return to
     }
-    look()
-    window.addEventListener('hashchange', look)
-    return () => window.removeEventListener('hashchange', look)
-  }, [page, nested])
+    const here = look()
+    if (here) setAsked(here)
+    // On the page already (a push that was tapped): read again first, for it may have been said since.
+    const again = () => {
+      const to = look()
+      if (to) void load(page).then(() => setAsked(to))
+    }
+    window.addEventListener('hashchange', again)
+    return () => window.removeEventListener('hashchange', again)
+  }, [page, nested, load])
   useEffect(() => {
     if (!asked || !read) return
     setAsked(null)

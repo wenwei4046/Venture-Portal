@@ -522,6 +522,15 @@ describe('led there', () => {
     await flush()
     expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', says: [id(101)] })
   })
+  it('by its address while the page is open: read again first, for it may have been said since', async () => {
+    await draw([t1()])
+    page = row([t1({ id: T3, part: ART, x: null, y: null, says: [say(9, 'Ali', 'Said just now')] }), t1()])
+    window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014#talk-${T3}`)
+    act(() => { window.dispatchEvent(new Event('hashchange')) })
+    await flush()
+    expect(within(window_()).getByText('Said just now')).toBeInTheDocument()
+    expect([window.location.hash, screen.queryByRole('status')]).toEqual(['', null])
+  })
   it('by the bell, on the page already; another page’s is not taken', async () => {
     await draw()
     act(() => { expect(openTalk('TSK-CAR-2612-099', T1)).toBe(false) })
