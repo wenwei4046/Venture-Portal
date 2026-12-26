@@ -11,7 +11,7 @@ import s from './library.module.css'
 
 // How the Library's things look (note 14): a company by its logo and its background, a folder by three of its files, a file
 // by its small picture — or a paper whose lines say what it is. They carry no handler of their own: the wall they stand on
-// hears every press (`data-do`), so a thousand of them cost one ear (Wall.tsx).
+// hears every press (`data-do`), so a thousand of them cost one ear (Library.tsx).
 
 // ── A company's logo ────────────────────────────────────────────────────────────────
 

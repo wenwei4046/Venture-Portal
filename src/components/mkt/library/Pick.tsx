@@ -33,7 +33,7 @@ export interface PickProps {
 
 /** Whoever may pick may file; a company is changed on its own page. */
 const MAY: Can = { edit: true, manage: false }
-/** What a list that asks for a folder is about: files the browser sent, and where the upload was asked for. */
+/** How many of the newest files a place shows that has none of its own: every company, or one before a folder is opened. */
 const NEWEST = 9
 
 export default function Pick({ co, kinds, several = false, taken, onDone }: PickProps) {
