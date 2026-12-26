@@ -97,6 +97,9 @@ describe('the Marketing app', () => {
     expect(mktOpenPlace(staff, true, { k: 'claim', id: 'p 1' })).toBe('/mkt-app?open=claim:p%201')
     expect(mktOpenPlace(staff, false, { k: 'mkt', id: 'x1' })).toBe('/marketing/projects/x1')
     expect(mktOpenPlace(staff, false, { k: 'claim', id: 'p1' })).toBe('/claims?open=p1')
+    // A comment (2026-12-27): its page with its conversation open — a campaign has a page of its own.
+    expect([mktOpenPlace(staff, true, { k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace(staff, false, { k: 'mkt', id: 'TSK-1', talk: 't1' }), mktOpenPlace(staff, false, { k: 'mkt', id: 'CMP-1', talk: 't1' })])
+      .toEqual(['/mkt-app?open=task:TSK-1&talk=t1', '/marketing/projects/TSK-1#talk-t1', '/marketing/campaigns/CMP-1#talk-t1'])
     // HR's view and Finance's on a phone: the portal page, which sends them on to their own apps as before.
     expect(mktOpenPlace({ role: 'hr', permissions: ['documentation'] }, true, { k: 'claim', id: 'p1' })).toBe('/claims?open=p1')
     expect(mktOpenPlace(null, true, { k: 'mkt', id: 'x1' })).toBe('/marketing/projects/x1')
