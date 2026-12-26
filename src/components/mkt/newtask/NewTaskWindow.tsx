@@ -6,7 +6,7 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type FlowDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, dueWords, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import { asksPic, daysOf, dueWords, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote } from '@/lib/marketing/recur'
 import { officeDay } from '@/lib/office-time'
@@ -257,7 +257,8 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const builds = building !== null && !!task
   const inside = builds ? (
     <FlowEditor
-      doc={task.doc} onDoc={onDoc} people={people} today={sheet?.today ?? ''} task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: form.name, brief: form.brief }} first={building < 0 ? null : building}
+      doc={task.doc} onDoc={onDoc} people={people} today={sheet?.today ?? ''} first={building < 0 ? null : building}
+      task={{ co: sheet?.subs.find(c => c.id === form.sub) ?? null, name: form.name, brief: form.brief, due: task.due, days: daysOf(task) }}
       head={
         <>
           <h2 className={fl.winName}><Icon name={task.pick?.icon ?? 'flow'} /><span>{task.pick?.name ?? NEW_FLOW}</span></h2>

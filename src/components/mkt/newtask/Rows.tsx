@@ -4,7 +4,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type K
 import { shortDay } from '@/lib/marketing/board'
 import { addStage, asksOf, cutStage, moveStage, setDays, setName, setWho, setYes, titled, whoOf, type FlowDoc } from '@/lib/marketing/flow-doc'
 import type { FlowPerson } from '@/lib/marketing/flows'
-import type { OneTask } from '@/lib/marketing/new-task'
+import { daysOf, type OneTask } from '@/lib/marketing/new-task'
 import { askSign } from '@/lib/marketing/task-doc'
 import { WF_MAX_STAGES } from '@/lib/marketing/workflows'
 import { composing, daysList, pasted, whoList } from '../flow/lists'
@@ -46,7 +46,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNex
   const want = useRef<number | null>(null)
   const [held, setHeld] = useState(-1)
   const nameOf = useMemo(() => { const by = new Map(people.map(p => [p.id, p.name])); return (id: string) => by.get(id) ?? '' }, [people])
-  const dayOf = new Map(task.work.stages.map((g, k) => [g.sid, task.days[k]]))
+  const dayOf = daysOf(task)
 
   /** The line written next, in view over the foot of the window. */
   const settle = () => {

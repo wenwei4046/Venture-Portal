@@ -78,12 +78,22 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
   // ── Its name ──
   const nameIn = useRef<HTMLInputElement>(null)
   const nameBtn = useRef<HTMLButtonElement>(null)
-  const nameFor = naming?.key
+  // Once it stands there: the address it is opened by may be a moment behind.
+  const nameFor = naming && naming.key === key ? key : null
   useEffect(() => {
     if (!nameFor) return
     nameIn.current?.focus({ preventScroll: true })
     nameIn.current?.select()
   }, [nameFor])
+  // What was pressed went with the page it stood on: the keys go on from the one opened, and from its card on the way back.
+  const was = useRef(key)
+  useEffect(() => {
+    const from = was.current
+    was.current = key
+    if (from === key || document.activeElement !== document.body) return
+    const to = key ? nameBtn.current ?? scroller.current?.querySelector<HTMLElement>('[data-stage] button') : [...(scroller.current?.querySelectorAll<HTMLElement>('[data-flow]') ?? [])].find(x => x.dataset.flow === from)?.querySelector<HTMLElement>('button')
+    to?.focus({ preventScroll: true })
+  }, [key])
   const rename = (w: OpenFlow, then = false) => setNaming({ key: w.key, text: unnamed(w.name) ? '' : w.name, then })
   /** The name is written; `then`: it is saved with it. */
   const called = (byKey: boolean, then = naming?.then ?? false) => {

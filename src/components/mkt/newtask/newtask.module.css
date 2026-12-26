@@ -137,6 +137,8 @@ button.link:hover { background: rgb(var(--mv-black) / .08); }
 .wordsFoot > button { height: 34px; padding: 0 18px; border-radius: 14px; }
 .picIn { display: grid; gap: 6px; }
 .picIn > input { width: 100%; height: 36px; padding: 0 12px; border-radius: 14px; outline: 0; background: rgb(var(--mv-black) / .045); }
+.picIn > input:focus-visible { outline: 0; }
+.picIn > input::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
 
 @container mv (max-width: 640px) {
   .window { top: 0; left: 0; width: 100%; height: 100%; max-height: none; padding: 12px 12px 0; border-radius: 0; box-shadow: none; }

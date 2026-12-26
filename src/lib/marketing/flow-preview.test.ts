@@ -75,4 +75,10 @@ describe('the page a workflow makes', () => {
     expect([v.name, v.brief]).toEqual(['CNY reels', '30 seconds'])
     expect(see().name).toBe('')
   })
+  it('…and its own days, a stage nobody has written yet on the day it is due', () => {
+    const d = addStage(reels, 5)
+    const days = new Map(reels.stages.map((s, i) => [s.sid, `2027-01-2${i}`]))
+    const v = previewDoc(d, LOOK, nameOf, SAMPLE_TODAY, { name: '', due: '2027-01-24', days })
+    expect([v.stages.map(s => s.when), v.due]).toEqual([['20 Jan', '21 Jan', '22 Jan', '23 Jan', '24 Jan', '24 Jan'], '2027-01-24'])
+  })
 })

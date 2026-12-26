@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { shortDay } from '@/lib/marketing/board'
 import { setName, type FlowDoc } from '@/lib/marketing/flow-doc'
-import { lookOn, previewDoc, type Look } from '@/lib/marketing/flow-preview'
+import { lookOn, previewDoc, type Look, type LookFor } from '@/lib/marketing/flow-preview'
 import type { OptionLists } from '@/lib/marketing/options'
 import type { MktMate } from '@/lib/marketing/work-list'
 import CoMark from '../frame/CoMark'
@@ -20,10 +20,8 @@ import s from './flow.module.css'
 // can be changed there: the stage's name, what it asks for. Its buttons work: sent on, approved or sent back, the next
 // person's page comes up. None of that is kept.
 
-export interface PreviewTask {
+export interface PreviewTask extends LookFor {
   co: { code: string; name: string } | null
-  name: string
-  brief: string
 }
 
 /** What stands above a stage that is brought into view. */

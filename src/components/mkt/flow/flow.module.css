@@ -41,6 +41,8 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 :global(.has-bd) .right > .pane::after { content: ''; display: block; height: 72px; }
 .head { display: flex; align-items: center; gap: 8px; flex: none; height: var(--mv-c); margin-bottom: 8px; padding: 0 4px 0 12px; }
 .head > button:not([class*='btn']):not(.name) { color: rgb(var(--mv-grey)); }
+/* It stands at the very edge of what scrolls. */
+.head button:focus-visible { outline-offset: -2px; }
 .name { min-width: 0; height: 36px; margin-left: -10px; padding: 0 10px; border-radius: 18px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .name > svg:first-child { width: 18px; height: 18px; margin-right: 3px; color: var(--mv-flow); }
 .nameIn, .winName { flex: 1; min-width: 0; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
@@ -179,7 +181,7 @@ tbody .thCut { top: 8px; }
   .nameIn { font-size: var(--mv-l); }
   .asked, .stageName { font-size: 16px; }
   .th > input { font-size: 16px; }
-  .row { min-height: 56px; }
+  .row { min-height: 56px; padding-block: 8px; }
   .row, .end { grid-template-columns: 24px minmax(0, 1fr) 84px 34px 30px; gap: 0 6px; }
   .row > .stage { white-space: normal; overflow-wrap: anywhere; }
   .end > b { padding-right: 0; }

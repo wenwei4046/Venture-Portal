@@ -57,7 +57,8 @@ export default function Shelf({ flows, people, more, onOpen }: {
   }
   const menu = useMenu(el => {
     const on = more && at(el)
-    return on ? { el: on.card, list: { ...more(on.flow), end: false } } : null
+    // On its name, which the keys go back to.
+    return on ? { el: on.card.querySelector<HTMLElement>('button') ?? on.card, list: { ...more(on.flow), end: false } } : null
   })
   const press = (e: MouseEvent<HTMLElement>) => {
     const on = at(e.target as Element)

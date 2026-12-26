@@ -28,18 +28,28 @@ function workOf(d: FlowDoc, i: number, said: StageWork | undefined): StageWork {
   return { ...said, vals: { ...said.vals, ...Object.fromEntries(tables.map(({ field }) => [field.label, JSON.stringify(tableAnswer(field, tableRows(said.vals[field.label])))])) } }
 }
 
-export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => string, today: string, task: { name: string; brief?: string } | null): TaskDoc {
+/** The task it is made for. */
+export interface LookFor {
+  name: string
+  brief?: string
+  /** Its stages' days, by their keys; without them they run from today. */
+  days?: ReadonlyMap<string, string>
+  due?: string
+}
+
+export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => string, today: string, task: LookFor | null): TaskDoc {
   const at = Math.min(look.at, d.stages.length)
   const cur = d.stages[at]
   const eye = cur && look.eye < cur.appr.length ? look.eye : -1
   const sent = eye >= 0
   const back = cur && look.back?.sid === cur.sid ? look.back : null
-  const days = flowDates(today, d.stages.map(s => s.sla))
+  const on = flowDates(today, d.stages.map(s => s.sla)).map(x => x.dueOn)
+  const days = d.stages.map((s, i) => task?.days?.get(s.sid) ?? task?.due ?? on[i])
   const doer = (i: number) => { const w = whoOf(d.stages[i]); return w ? nameOf(w) || '–' : d.stages[i].who.cands.map(nameOf).filter(Boolean).join(' / ') || NOBODY }
 
   const stages = d.stages.map((s, i): DocStage => {
     const is = i < at ? 'done' : i === at ? 'now' : 'next'
-    const when = shortDay(days[i].dueOn)
+    const when = shortDay(days[i])
     const yes = s.appr.map((l, k): DocLine => {
       const who = yesText(l, nameOf)
       const given = is === 'done' || (is === 'now' && k < eye)
@@ -51,7 +61,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
       ...yes,
     ]
     return {
-      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i].dueOn, may: { pass: false, move: false },
+      idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i], may: { pass: false, move: false },
       shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: workOf(d, i, look.said[s.sid]), log, subs: [],
     }
   })
@@ -63,7 +73,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
   const says = sent ? 'Approve' : first ? (asked === NOBODY ? 'Send for approval' : `Send to ${asked}`) : !next ? 'Finish' : to && to !== whoOf(cur) ? `Pass to ${nameOf(to)}` : 'Next'
   const lane = !cur ? 'done' : sent ? 'ok' : back ? 'back' : 'way'
   return {
-    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1)?.dueOn ?? '',
+    key: `${cur?.sid ?? 'done'}:${eye}`, project: '', part: null, code: '', name: task?.name ?? '', brief: task?.brief ?? '', due: days.at(-1) ?? '',
     stand: standOf({ lane, part: at / Math.max(1, d.stages.length) }, new Date(0)), over: null, at, act: !cur ? '' : sent ? 'ok' : 'do', sent, asked: null, stages,
     go: { says, stamp: sent || !!first, pick: null }, back: null, splits: false,
   }

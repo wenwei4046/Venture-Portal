@@ -53,13 +53,17 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
     setSeeing(true)
     if (isNew) setFresh(x => x + 1)
   }
-  // One side gives its place to the other: it starts at its top.
+  // One side gives its place to the other: it starts at its top, and the keys go with it.
   const side = useRef(seeing)
   useEffect(() => {
     if (side.current === seeing) return
     side.current = seeing
-    const page = root.current?.closest<HTMLElement>('[data-mv-scroll]')
-    if (page && page.clientWidth <= 860) page.scrollTop = 0
+    const left = root.current?.querySelectorAll('section')[seeing ? 0 : 1]
+    if (!left || getComputedStyle(left).display !== 'none') return
+    const page = left.closest<HTMLElement>('[data-mv-scroll]')
+    if (page) page.scrollTop = 0
+    if (document.activeElement !== document.body && !left.contains(document.activeElement)) return
+    root.current?.querySelector<HTMLElement>(seeing ? '[data-back]' : '[data-stage] [aria-pressed="true"]')?.focus({ preventScroll: true })
   }, [seeing])
 
   const who = cur && (nameOf(whoOf(cur) ?? '') || cur.who.cands.map(nameOf).filter(Boolean).join(', ') || 'Assignee')
@@ -72,7 +76,7 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
         </section>
         <section className={s.right} aria-label="What the person sees">
           <div className={s.head}>
-            <button type="button" className={`${f.round} ${s.back}`} title="Stages" aria-label="Back to the stages" onClick={() => setSeeing(false)}><Icon name="left" /></button>
+            <button type="button" className={`${f.round} ${s.back}`} data-back="" title="Stages" aria-label="Back to the stages" onClick={() => setSeeing(false)}><Icon name="left" /></button>
             <span className={s.eye} title="What this person sees"><Icon name="eye" /></span>
             <div className={`${f.seg} ${f.words} ${s.eyes}`} role="group" aria-label="What this person sees">
               {cur ? (

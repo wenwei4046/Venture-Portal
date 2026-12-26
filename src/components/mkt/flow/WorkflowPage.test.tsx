@@ -13,7 +13,16 @@ vi.mock('@/lib/marketing/actions', () => actions)
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
 /** The address, as Next's own history keeps it: what is pushed is read back by useSearchParams. */
-const url = vi.hoisted(() => ({ q: '', heard: new Set<() => void>(), push: vi.fn(), set(to: string) { this.q = to.split('?')[1] ?? ''; for (const f of this.heard) f() } }))
+const url = vi.hoisted(() => ({
+  q: '', heard: new Set<() => void>(), push: vi.fn(),
+  /** Next draws a page for its new address a moment after it is pushed. */
+  late: false,
+  set(to: string) {
+    const go = () => { this.q = to.split('?')[1] ?? ''; for (const f of this.heard) f() }
+    if (this.late) setTimeout(go, 20)
+    else go()
+  },
+}))
 vi.mock('next/navigation', async () => {
   const { useSyncExternalStore } = await import('react')
   return {
@@ -49,6 +58,7 @@ const names = () => left().getAllByRole('button', { pressed: undefined }).filter
 beforeEach(() => {
   vi.useFakeTimers()
   url.q = ''
+  url.late = false
   vi.spyOn(window.history, 'pushState').mockImplementation((_, __, to) => url.set(String(to)))
   vi.spyOn(window.history, 'replaceState').mockImplementation((_, __, to) => url.set(String(to)))
   vi.spyOn(window.history, 'back').mockImplementation(() => url.set(''))
@@ -83,6 +93,18 @@ describe('the cards', () => {
     await wait(5000)
     expect(sent()).toHaveLength(0)
   })
+  it('the keys go into the one opened, and back to its card', async () => {
+    draw()
+    const card = () => button('Reels video')
+    card().focus()
+    await press(card())
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reels video' }))
+    expect(document.activeElement).toHaveAttribute('aria-haspopup', 'listbox')
+    back().focus()
+    await press(back())
+    expect(document.activeElement).toBe(card())
+    expect(card().closest('article')).toHaveAttribute('aria-label', 'Reels video')
+  })
   it('its dots: a new task with it, edit, duplicate, delete — in use it stays', async () => {
     draw()
     await press(button('Reels video, more'))
@@ -103,6 +125,8 @@ describe('the cards', () => {
     draw()
     await act(async () => { fireEvent.contextMenu(screen.getByRole('article', { name: 'Banner' }), { clientX: 5, clientY: 5 }) })
     expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument()
+    await key(document.activeElement!, 'Escape')
+    expect(document.activeElement).toBe(button('Banner'))
   })
   it('viewing as somebody: read, nothing to change', async () => {
     draw(flows(), false)
@@ -125,6 +149,15 @@ describe('a new one', () => {
     await press(back())
     await wait()
     expect([sent().length, cards().length]).toEqual([0, 9])
+  })
+  // Found walking it in a browser: the name was asked for before the page of the new one stood there.
+  it('…also when the page comes a moment after its address', async () => {
+    url.late = true
+    draw()
+    await press(screen.getAllByRole('button', { name: 'New Workflow' })[0])
+    expect(screen.queryByRole('textbox', { name: 'Workflow name' })).toBeNull()
+    await wait(30)
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Workflow name' }))
   })
   it('named, it is a draft; saved without a name, it is asked for one, and saved with it', async () => {
     draw()

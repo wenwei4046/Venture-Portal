@@ -173,6 +173,8 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, day = '', key = f.flo
   const due = (job ? f.dues[key] : f.due) || (day > soon ? day : soon)
   return { key, pick, doc, work, due, days: datesBack(due, work.stages.map(s => s.sla)) }
 }
+/** The day of each of its stages, by the stage's key. */
+export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))
 /** Every task it makes: one — or one for each workflow of a pack. */
 export const readAll = (f: TaskForm, sheet: NewTaskSheet, day = ''): OneTask[] => (sheet.pack ? sheet.pack.jobs.map(j => readTask(f, sheet, day, j.key)) : [readTask(f, sheet, day)])
 

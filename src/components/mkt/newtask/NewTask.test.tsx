@@ -461,6 +461,7 @@ describe('what is typed stays', () => {
     await press(at().getByRole('button', { name: 'More' }))
     expect(screen.getAllByRole('menuitem').map(m => m.textContent)).toEqual(['Brief', 'Start over', 'Older one20 Dec'])
     await press(screen.getByRole('menuitem', { name: 'Brief' }))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Brief' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Brief' }), { target: { value: 'Two sizes\nA1 and A3' } })
     await press(within(screen.getByRole('dialog', { name: 'Brief' })).getByRole('button', { name: 'Done' }))
     expect(at().getByRole('button', { name: /^Brief: Two sizes/ })).toHaveTextContent('Two sizes')

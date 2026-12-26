@@ -55,7 +55,8 @@ export default function StageList({ doc, onDoc, people, nameOf, at, eye, later, 
   }
   const menu = useMenu(el => {
     const row = el.closest<HTMLElement>('[data-stage]')
-    return row && onDoc ? { el: row, list: more(Number(row.dataset.stage)) } : null
+    // On its name, which the keys go back to.
+    return row && onDoc ? { el: row.querySelector<HTMLElement>('button') ?? row, list: more(Number(row.dataset.stage)) } : null
   })
   const press = (e: MouseEvent<HTMLElement>) => {
     const row = (e.target as Element).closest<HTMLElement>('[data-stage]')

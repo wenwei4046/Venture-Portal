@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { waOk, type TaskForm } from '@/lib/marketing/new-task'
 import type { DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -15,11 +15,17 @@ export const briefList = (text: string, put: (v: string) => void): DropList => (
 
 function Brief({ text, put, done }: { text: string; put: (v: string) => void; done: () => void }) {
   const [v, setV] = useState(text)
+  // The list keeps the focus for itself as it opens: here one goes on writing at once.
+  const box = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const el = box.current
+    el?.focus({ preventScroll: true })
+    el?.setSelectionRange(el.value.length, el.value.length)
+  }, [])
   return (
     <>
       <div className={t.giveHead}><b>Brief</b></div>
-      {/* The list gives the focus to an input: this one takes it by itself. */}
-      <textarea autoFocus className={s.words} aria-label="Brief" maxLength={4000} value={v} onChange={e => { setV(e.target.value); put(e.target.value) }} />
+      <textarea ref={box} className={s.words} aria-label="Brief" maxLength={4000} value={v} onChange={e => { setV(e.target.value); put(e.target.value) }} />
       <div className={s.wordsFoot}><button type="button" className={`${f.btn} ${f.dark}`} onClick={done}>Done</button></div>
     </>
   )
