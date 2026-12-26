@@ -1,39 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import {
-  accountLabel, editOfProduct, groupsPayload, includedText, itemsSum, margin, newGroup, productBookFromRow, productPatch, productProblems, productSections, ringgitOf, workflowAbove,
-  type Product,
-} from './products'
+import { accountLabel, margin, productBookFromRow, ringgitOf } from './products'
 
-// 2026-10-23 — the Product Builder (`Product Builder.dc.html`, ③ of the handoff): what the builder reads, sums, ticks
-// and refuses, held to what mkt_product_publish refuses (tests/member-sql/validate-marketing-products.mjs).
+// 2026-10-23, trimmed 2026-12-27 — Marketing's products as the price list, the quotations and the AI connector read them. What Builder ›
+// Product does with them: packs.test.ts; the database's side: tests/member-sql/validate-marketing-products.mjs, …-sold-lines.mjs.
 
 const row = {
   products: [
     { id: 'p1', code: 'PRD-26001', name: 'Social Media Package A', description: 'Monthly social media.', kind: 'recurring', status: 'active',
       groups: [{ name: 'Graphic design', items: [{ name: 'Image posts', qty: 4, price: 450, workflow: 'w1' }, { name: 'Banners', qty: 0, price: '600.50', workflow: 'w1' }] },
         { name: 'Video', items: [{ name: 'Reels', qty: 2, price: 1200, workflow: 'w2' }] }],
-      intake: 'm1', price: 4800, cost: 3100, effectiveFrom: '2026-11-01', rev: 4, version: 3, changed: false, live: 6,
-      history: [{ version: 3, at: '2026-10-23T01:00:00Z', note: '4 image posts + 2 reels / month', by: 'Sia Josiah' }] },
+      intake: 'm1', price: 4800, cost: 3100, effectiveFrom: '2026-11-01', rev: 4, version: 3, changed: false, live: 6 },
   ],
-  workflows: [{ id: 'w1', action: 'Design photo', tname: 'Simple', version: 1, stages: 2, days: 3, pic: 1 }, { id: 'w2', action: 'Reels video', tname: 'Standard', version: 0, stages: 5, days: 8, pic: 1 }],
+  workflows: [{ id: 'w1', action: 'Design photo', tname: 'Simple', version: 1 }, { id: 'w2', action: 'Reels video', tname: 'Standard', version: 0 }],
   minutes: [{ id: 'm1', name: 'Kickoff', version: 2, fields: 9 }],
 }
 const book = productBookFromRow(row)
 const p = book.products[0]
 
-describe('what the builder reads', () => {
-  it('each product with what it includes, its prices, its versions', () => {
+describe('what is read', () => {
+  it('each product with what it includes, its prices, its version', () => {
     expect([p.code, p.kind, p.status, p.price, p.cost, p.version, p.live]).toEqual(['PRD-26001', 'recurring', 'active', 4800, 3100, 3, 6])
     expect(p.groups[0].items[1].price).toBe(600.5)
-    expect(p.history[0]).toEqual({ version: 3, at: '2026-10-23T01:00:00Z', note: '4 image posts + 2 reels / month', by: 'Sia Josiah' })
     expect(book.workflows.map(w => w.version)).toEqual([1, 0])
-    expect(book.minutes[0]).toEqual({ id: 'm1', name: 'Kickoff', version: 2, fields: 9 })
+    expect(book.minutes[0]).toEqual({ id: 'm1', name: 'Kickoff' })
   })
-
-  it('reads nothing as no products', () => {
+  it('nothing: no products', () => {
     expect(productBookFromRow(null)).toEqual({ products: [], workflows: [], minutes: [], accounts: [] })
   })
-
   // ②b-2h (2026-10-26): the revenue account Finance's import posts a product's billing to, and Finance's list of them.
   it('its revenue account — none until picked — and the accounts Finance offers', () => {
     expect(p.account).toBeNull()
@@ -45,80 +38,17 @@ describe('what the builder reads', () => {
   })
 })
 
-describe('sums and words', () => {
-  it('what it includes, without what it has none of', () => {
-    expect(includedText(p.groups)).toBe('4 image posts + 2 reels')
-    expect(includedText([newGroup('Video')].map(g => ({ ...g, items: [{ ...g.items[0], name: ' ' }] })))).toBe('Nothing added yet')
-  })
-
-  it('the sum of every action, a category’s too', () => {
-    expect(itemsSum(p.groups)).toBe(4200)
-  })
-
+describe('figures', () => {
   it('the margin on the list price, whole per cent', () => {
     expect(margin(4800, 3100)).toBe(35)
     expect(margin(1500, 1250)).toBe(17)
     expect(margin(4800, null)).toBeNull()
     expect(margin(null, 100)).toBeNull()
   })
-
   it('typed ringgit: digits and two decimals', () => {
     expect(ringgitOf('RM 4,800')).toBe(4800)
     expect(ringgitOf('12.')).toBe(12)
     expect(ringgitOf('12.345')).toBeUndefined()
     expect(ringgitOf('')).toBeNull()
-  })
-})
-
-describe('the five sections and publishing', () => {
-  it('ticks each section once it is complete', () => {
-    expect(productSections(p).map(s => s.done)).toEqual([true, true, true, true, true])
-    const fresh: Product = { ...p, name: '', groups: [], intake: null, price: null, effectiveFrom: null }
-    expect(productSections(fresh).map(s => s.done)).toEqual([false, false, false, false, false])
-  })
-
-  it('refuses what the database would', () => {
-    expect(productProblems(p, book)).toEqual(['A linked workflow is not published yet'])
-    const published = { ...book, workflows: book.workflows.map(w => ({ ...w, version: 1 })) }
-    expect(productProblems(p, published)).toEqual([])
-    expect(productProblems({ ...p, groups: [{ ...p.groups[0], items: [{ ...p.groups[0].items[0], workflow: null }] }] }, published)).toEqual([])
-    expect(productProblems({ ...p, intake: null, price: 0, effectiveFrom: null }, published)).toEqual(['Pick its intake minutes template', 'Set its list price', 'Pick the day it takes effect'])
-    expect(productProblems({ ...p, status: 'retired' }, published)).toEqual(['A retired product is read-only — reactivate it first'])
-  })
-})
-
-describe('only what changed is saved', () => {
-  const saved = editOfProduct(p)
-
-  it('nothing changed: nothing to send — the page’s keys are not the product', () => {
-    expect(productPatch(saved, { ...saved, groups: saved.groups.map(g => ({ ...g, key: 'k', items: g.items.map(it => ({ ...it, key: 'k' })) })) })).toBeNull()
-  })
-
-  it('each part on its own', () => {
-    expect(productPatch(saved, { ...saved, price: 5000, cost: null })).toEqual({ price: 5000, cost: null })
-    const groups = [...saved.groups, newGroup('Ads')]
-    expect(productPatch(saved, { ...saved, groups })).toEqual({ groups: groupsPayload(groups) })
-    expect(groupsPayload([newGroup(' Ads ')])).toEqual([{ name: 'Ads', items: [{ name: '', qty: 1, price: null, workflow: null }] }])
-  })
-})
-
-describe('a workflow is not a must (2026-11-13)', () => {
-  const it2 = (key: string, workflow: string | null) => ({ key, name: key, qty: 1, price: null, workflow })
-  it('publishes an item with no workflow; a linked one must still be published', () => {
-    const p = { status: 'draft', name: 'A', groups: [{ key: 'g', name: 'G', items: [it2('x', null), it2('y', 'w1')] }], intake: 'm', price: 10, effectiveFrom: '2026-11-13' }
-    const book = { workflows: [{ id: 'w1', action: 'A', tname: 'S', version: 0, stages: 1, days: 1, pic: 0 }], minutes: [{ id: 'm', name: 'K', version: 1, fields: 1 }] }
-    expect(productProblems(p as never, book)).toEqual(['A linked workflow is not published yet'])
-    expect(productProblems(p as never, { ...book, workflows: [{ ...book.workflows[0], version: 1 }] })).toEqual([])
-  })
-  it('"Same as above" is the nearest item above with a workflow, across categories', () => {
-    const groups = [
-      { key: 'a', name: 'A', items: [it2('a1', 'w1'), it2('a2', null)] },
-      { key: 'b', name: 'B', items: [it2('b1', null), it2('b2', 'w2'), it2('b3', null)] },
-    ]
-    expect(workflowAbove(groups, 0, 0)).toBeNull()
-    expect(workflowAbove(groups, 0, 1)).toBe('w1')
-    expect(workflowAbove(groups, 1, 0)).toBe('w1')
-    expect(workflowAbove(groups, 1, 2)).toBe('w2')
-    expect(workflowAbove(groups, 1, 3)).toBe('w2')
   })
 })

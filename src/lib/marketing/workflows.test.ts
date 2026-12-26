@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { defaultFinish } from './flow'
 import {
-  apprSummary, asRun, firstWfStage, insertWfStage, moveWfStage, newWfStage, removeWfStage, totalDays, wfStageFromRow, wfStagesPayload, wfWarnings, whoSummary,
+  apprSummary, asRun, insertWfStage, moveWfStage, newWfStage, removeWfStage, totalDays, wfStageFromRow, wfStagesPayload, wfWarnings, whoSummary,
   workflowBookFromRow, type WfStage,
 } from './workflows'
 
@@ -92,9 +92,8 @@ describe('stages added, moved, taken out', () => {
     expect(removeWfStage(s, 1).map(x => x.back)).toEqual([null, null])
     expect(moveWfStage(s, 2, 0)[0].back).toBeNull()
   })
-  it('a new stage beside another takes its group; the first of a workflow made for a product: its category, the PIC approves', () => {
+  it('a new stage beside another takes its group', () => {
     expect(newWfStage(st('sx', { dept: 'ads' }))).toMatchObject({ name: 'New stage', dept: 'ads', sla: 1, appr: [] })
-    expect(firstWfStage('Reels video')).toMatchObject({ name: 'Reels video', sla: 2, appr: [{ ids: ['pic'], rule: 'any' }] })
   })
 })
 

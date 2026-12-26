@@ -1082,31 +1082,32 @@ const MANAGER: readonly PortalTool[] = [
   }),
   listTool({
     name: 'marketing_products',
-    title: 'Product Builder',
+    title: 'Products',
     area: 'Marketing',
-    about: 'What Marketing sells and at what price: the packages (what each includes, price, cost, margin, version, how many projects run on it) and the Product List of single items (price, cost, margin, days).',
+    about: 'What Marketing sells and at what price (Builder › Product): each product with the workflows in it and how many of each, its price, once or every month, whether it is saved, how many projects run on it; and the older price list of single items (price, cost, margin, days).',
     also: 'product price price list package packages cost margin rate card services what do we sell',
     pages: ['/marketing/products'],
     may: manages,
     input: {
-      show: choice('Both, the packages, or the Product List\'s single items.', ['all', 'packages', 'items'], 'all'),
-      status: choice('Only the packages at this status.', ['any', 'active', 'draft', 'retired'], 'any'),
+      show: choice('Both, the products, or the price list\'s single items.', ['all', 'products', 'items'], 'all'),
+      status: choice('Only the products at this status (active: saved, on Billing\'s list).', ['any', 'active', 'draft', 'retired'], 'any'),
       search: text('Words in the name, code, description or what it includes.'),
     },
     async run(a, ctx) {
-      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog')])
-      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'packages' ? null : readQuoteBook()])
-      const packages = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(i => i.name))))
+      const [{ readProducts, readQuoteBook }, { accountLabel, margin }, { extrasOf, itemMargin }, { flowCalled }] = await Promise.all([server(), import('@/lib/marketing/products'), import('@/lib/marketing/catalog'), import('@/lib/marketing/flows')])
+      const [book, quotes] = await Promise.all([a.show === 'items' ? null : readProducts(), a.show === 'products' ? null : readQuoteBook()])
+      const flows = new Map(book?.workflows.map(w => [w.id, flowCalled(w.action, w.tname)]))
+      // A workflow in a draft has no name of its own: it is called what the workflow is called.
+      const called = (i: { name: string; workflow: string | null }) => i.name || flows.get(i.workflow ?? '') || ''
+      const products = (book?.products ?? []).filter(p => (a.status === 'any' || p.status === a.status) && finds(a.search, p.name, p.code, p.description, ...p.groups.flatMap(g => g.items.map(called))))
       const items = (a.status === 'any' ? quotes?.items ?? [] : []).filter(i => i.name.trim() && finds(a.search, i.name, i.cat, i.desc))
       return {
-        counts: { packages: packages.length, items: items.length },
+        counts: { products: products.length, items: items.length },
         rows: [
-          ...packages.map(p => said({
-            package: p.name || 'Unnamed', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
-            includes: p.groups.map(g => ({ category: g.name, items: g.items.map(i => said({
-              item: i.name, quantity: i.qty, unit_price: i.price, workflow: book?.workflows.filter(w => w.id === i.workflow).map(w => `${w.action} · ${w.tname}`)[0],
-            })) })),
-            version: p.version || 'Never published', changes_not_published: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
+          ...products.map(p => said({
+            product: p.name || 'New product', code: p.code, status: p.status, sold: p.kind === 'recurring' ? 'Every month' : 'Once', price: p.price, cost: p.cost, margin_percent: margin(p.price, p.cost), description: cut(p.description, 500),
+            includes: p.groups.flatMap(g => g.items.map(i => said({ item: called(i), quantity: i.qty, unit_price: i.price, workflow: i.name ? flows.get(i.workflow ?? '') : null }))),
+            version: p.version || 'Never saved', changes_not_saved: p.version > 0 && p.changed ? true : null, on_sale_from: p.effectiveFrom, on_sale_until: p.effectiveTo, retired: p.retiredOn, projects_running: p.live,
             meeting_minutes_template: book?.minutes.find(m => m.id === p.intake)?.name, revenue_account: p.account && book ? accountLabel(p.account, book.accounts) : null,
           })),
           ...items.map(i => said({
@@ -1114,7 +1115,7 @@ const MANAGER: readonly PortalTool[] = [
             more: extrasOf(i, quotes?.columns ?? [], () => true).map(x => `${x.name}: ${x.text}`),
           })),
         ],
-        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? undefined : 'products' }),
+        ...onPortal(ctx, '/marketing/products', { tab: a.show === 'items' ? 'catalog' : undefined }),
       }
     },
   }),

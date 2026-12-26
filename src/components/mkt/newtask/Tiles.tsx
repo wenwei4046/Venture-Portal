@@ -2,9 +2,9 @@
 
 import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type RefObject } from 'react'
 import type { IconName } from '../frame/icons'
-import { asksOf, titled, whoOf, yesText, type FlowDoc } from '@/lib/marketing/flow-doc'
-import { NOBODY } from '@/lib/marketing/task-doc'
+import { asksOf, type FlowDoc } from '@/lib/marketing/flow-doc'
 import fl from '../flow/flow.module.css'
+import Trail from '../flow/Trail'
 import { Icon } from '../frame/icons'
 import s from './newtask.module.css'
 
@@ -99,20 +99,8 @@ export function Peek({ at, room, tiles, nameOf }: { at: PeekAt; room: RefObject<
   }, [at, room, tiles])
   const { doc } = at
   return (
-    <div className={s.peek} role="tooltip" ref={el}>
-      <ol>
-        {doc.stages.map((g, i) => {
-          const yes = g.appr.map(l => yesText(l, nameOf)).join(', ')
-          return (
-            <li key={g.sid}>
-              <b className={fl.no}>{i + 1}</b>
-              <span className={s.peekName}><b>{titled(g, i)}</b><small>{[`${g.sla}d`, ...asksOf(doc, i).filter(a => a.field.type !== 'Note').map(a => a.field.label)].join(' · ')}</small></span>
-              <span>{nameOf(whoOf(g) ?? '') || NOBODY}</span>
-              {yes ? <span className={s.peekYes} title={yes}><Icon name="stamp" />{yes}</span> : null}
-            </li>
-          )
-        })}
-      </ol>
+    <div className={fl.peek} role="tooltip" ref={el}>
+      <Trail stages={doc.stages} nameOf={nameOf} more={i => asksOf(doc, i).filter(a => a.field.type !== 'Note').map(a => a.field.label)} />
     </div>
   )
 }

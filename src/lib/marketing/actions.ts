@@ -20,13 +20,12 @@ import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { picksOf } from './options'
-import { productBookFromRow, type ProductBook, type ProductStatus } from './products'
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
 import type { TaskFor } from './new-task-links'
 import { linkNewTask } from './task-for'
-import { isAnswer } from './heard'
+import { heard } from './heard'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
 import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
@@ -40,9 +39,8 @@ import {
 /**
  * Marketing's writes (2026-10-23, migs 20261023234000, 20261023235500, 20261023235800, 20261023235900, 20261024002000 and
  * 20261024004000) — New Project's quick and recurring tasks, a stage accepted, worked, handed on, approved or sent back,
- * Nudge, a series paused or ended, the Free space; the Workflow Builder's, the Minutes Builder's and the Product Builder's
- * drafts saved and published (a workflow cloned, a product retired or reactivated); a 📦 product project started, its
- * intake minutes written, signed, sent to the PIC, started before approval, resent; Marketing's own client added, a
+ * Nudge, a series paused or ended, the Free space; the Workflow Builder's and the Minutes Builder's drafts saved and
+ * published (Builder › Product's: pack-actions.ts); a 📦 product project started, its intake minutes written, signed, sent to the PIC, started before approval, resent; Marketing's own client added, a
  * client's details edited (mig 20261025034000).
  * Each asks its gate here and its cell again in
  * the database, which also decides whose stage it is. A refusal answers `{ ok: false, reason }` in words (production
@@ -53,11 +51,6 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const words = (error: { message?: string } | null, fallback: string) => (error?.message?.trim() ? error.message.trim() : fallback)
-/** Where asking again is safe — a save has its key, a task what it is made from —, no answer is thrown as none, and the page asks
- * again. */
-function heard(error: { message?: string; code?: string } | null) {
-  if (error && !isAnswer(error)) throw new Error(`No answer: ${error.message ?? ''}`)
-}
 /** A ringgit amount as sent: null for none, undefined for one that is not an amount (above zero, two decimals). */
 const amountOf = (v: unknown): number | null | undefined =>
   v == null ? null : typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e13 && Math.round(v * 100) === v * 100 ? v : undefined
@@ -419,20 +412,6 @@ export async function setMktSeries(series: string, to: 'pause' | 'resume' | 'end
   return { ok: true, page: await fresh(db, current ?? series) }
 }
 
-/** A workflow made from the Product Builder (+ New action workflow): its category found or made by name, its first stage — a
- * draft, set up and saved in Builder › Workflow. */
-export async function saveMktWorkflow(id: string | null, rev: number | null, patch: Record<string, unknown>): Promise<Done<{ id: string; rev: number }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (id !== null && !isId(id)) return { ok: false, reason: 'That template is not there any more.' }
-  if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
-  const { data, error } = await (await client()).rpc('mkt_workflow_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch })
-  if (error) return { ok: false, reason: words(error, 'The template could not be saved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; rev?: number }
-  return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1) }
-}
-
 /** Builder › Workflow (mig 20261227030000): a workflow made (`rev` null, under the id its page calls it by), or what changed of its
  * draft kept — its name, its icon, its stages, its canvas — on the count it was read at: one somebody changed since is not written
  * over. With `publish`, Save: what New Task offers from then on. `key` is this save's own: asked again with it, for want of an
@@ -593,80 +572,6 @@ export async function deleteMktMinutesFolder(id: string): Promise<Done<{ book: {
   if (error) return { ok: false, reason: words(error, 'The folder could not be deleted. Please try again.') }
   revalidatePath('/marketing', 'layout')
   return { ok: true, book: await freshMinutesBook(db) }
-}
-
-/** The Product Builder's book as it now stands (mig 20261023235900); null when it cannot be read. */
-async function freshProducts(db: SupabaseClient): Promise<ProductBook | null> {
-  const { data, error } = await db.rpc('mkt_products')
-  return error ? null : productBookFromRow(data)
-}
-
-/** A product made (`id` null — its code made too), or what changed of its draft saved — `rev`, the draft the builder
- * last saw; a draft somebody saved since is not written over; a retired product is read-only. */
-export async function saveMktProduct(id: string | null, rev: number | null, patch: Record<string, unknown>): Promise<Done<{ id: string; code: string; rev: number; book: ProductBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (id !== null && !isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch })
-  if (error) return { ok: false, reason: words(error, 'The product could not be saved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { id?: string; code?: string; rev?: number }
-  // A new product: the book again, so the builder shows it where it belongs.
-  return { ok: true, id: String(r.id ?? ''), code: String(r.code ?? ''), rev: Number(r.rev ?? 1), book: id === null ? await freshProducts(db) : null }
-}
-
-/** The product's draft, as its publisher saw it, published as its next version — on sale from the day it takes effect. */
-export async function publishMktProduct(id: string, rev: number): Promise<Done<{ version: number; effectiveFrom: string | null; live: number; book: ProductBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_publish', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The product could not be published. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { version?: number; effectiveFrom?: string; live?: number }
-  return { ok: true, version: Number(r.version ?? 0), effectiveFrom: r.effectiveFrom ? String(r.effectiveFrom) : null, live: Number(r.live ?? 0), book: await freshProducts(db) }
-}
-
-/** A product deleted (v2, mig 20261116200000): one never published is gone; one once on sale is soft-deleted — off the
- * list, the pickers and the packages, out of draft quotations; its versions stay for the projects and quotations on them. */
-export async function deleteMktProduct(id: string, rev: number): Promise<Done<{ book: ProductBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  if (!Number.isInteger(rev)) return { ok: false, reason: 'Reload the builder and try again.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_product_delete', { p_id: id, p_rev: rev })
-  if (error) return { ok: false, reason: words(error, 'The product could not be deleted. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  return { ok: true, book: await freshProducts(db) }
-}
-
-/** A product retired (picked for no new project; those running keep their version) or reactivated. */
-export async function setMktProductStatus(id: string, to: 'retire' | 'reactivate'): Promise<Done<{ status: ProductStatus; retiredOn: string | null; live: number; book: ProductBook | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  if (to !== 'retire' && to !== 'reactivate') return { ok: false, reason: 'Retire or reactivate.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_status', { p_id: id, p_to: to })
-  if (error) return { ok: false, reason: words(error, 'The product could not be changed. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { status?: string; retiredOn?: string; live?: number }
-  return { ok: true, status: r.status === 'retired' ? 'retired' : 'active', retiredOn: r.retiredOn ? String(r.retiredOn) : null, live: Number(r.live ?? 0), book: await freshProducts(db) }
-}
-
-/** A product's revenue account (②b-2h): Finance's, picked from its list — set at once, no new version; null for none. */
-export async function setMktProductAccount(id: string, code: string | null): Promise<Done<{ account: string | null }>> {
-  await requireActionOn('/marketing/products', 'marketing', 'manage')
-  if (!isId(id)) return { ok: false, reason: 'That product is not there any more.' }
-  const c = typeof code === 'string' ? code.trim() : ''
-  if (c.length > 20) return { ok: false, reason: 'Pick its revenue account from the list.' }
-  const { data, error } = await (await client()).rpc('mkt_product_account', { p_product: id, p_code: c || null })
-  if (error) return { ok: false, reason: words(error, 'The account could not be saved. Please try again.') }
-  revalidatePath('/marketing', 'layout')
-  const r = (data ?? {}) as { account?: string | null }
-  return { ok: true, account: typeof r.account === 'string' && r.account ? r.account : null }
 }
 
 /** A product project's page as it now stands, for the page that wrote it. */

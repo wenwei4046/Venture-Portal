@@ -73,7 +73,7 @@ for (const fn of ['mkt_bill_due(date,date)', 'mkt_products()', 'mkt_product_save
 const may = (role, fn) => peek1(`SELECT has_function_privilege($1, $2, 'EXECUTE')`, [role, `public.${fn}`])
 const OPEN = ['mkt_bill_book()', 'mkt_bill_confirm(date,uuid[],jsonb)', 'mkt_bills_withdraw(uuid[])', 'mkt_sold_add(uuid,uuid,uuid,date)',
   'mkt_sold_save(uuid,integer,jsonb)', 'mkt_sold_cut(uuid,integer,date)', 'mkt_sold_restore(uuid)', 'mkt_sold_task(uuid,uuid)',
-  'mkt_pack_save(uuid,integer,jsonb,boolean)', 'mkt_pack_undo(uuid,integer)']
+  'mkt_pack_save(uuid,integer,jsonb,boolean,uuid)', 'mkt_pack_copy(uuid,uuid)', 'mkt_pack_undo(uuid,integer)']
 const HELPERS = ['mkt_sold_due(date,date,uuid)', 'mkt_sold_hold(uuid,integer)', 'mkt_pack_groups(jsonb,boolean)', 'mkt_pack_free(text,uuid)', 'mkt_task_pack(jsonb)']
 for (const fn of OPEN) check([await may('anon', fn), await may('authenticated', fn)], [false, true], `${fn}: signed in only`)
 for (const fn of HELPERS) check([await may('anon', fn), await may('authenticated', fn), await may('service_role', fn)], [false, false, true], `${fn}: the functions' own`)
@@ -91,7 +91,7 @@ const NIL = id(999)
 await as(U.mei, MAKER)
 for (const [sql, params] of [['mkt_bill_book()', []], ['mkt_sold_add($1, $2, $3, $4)', [id(800), CAR, NIL, MONTH]], [`mkt_sold_save($1, 1, '{"note":"x"}')`, [NIL]],
   ['mkt_sold_cut($1, 1, $2)', [NIL, MONTH]], ['mkt_sold_restore($1)', [NIL]], ['mkt_sold_task($1, $1)', [NIL]], ['mkt_bill_confirm($1, $2)', [MONTH, [NIL]]],
-  ['mkt_bills_withdraw($1)', [[NIL]]], [`mkt_pack_save(NULL, NULL, '{}')`, []], ['mkt_pack_undo($1, 1)', [NIL]]]) {
+  ['mkt_bills_withdraw($1)', [[NIL]]], [`mkt_pack_save(NULL, NULL, '{}')`, []], ['mkt_pack_copy($1, $1)', [NIL]], ['mkt_pack_undo($1, 1)', [NIL]]]) {
   await refuses(`SELECT public.${sql}`, params, /manager/, `${sql.split('(')[0]}: the manager's`)
 }
 
@@ -152,6 +152,32 @@ await refuses(`SELECT public.mkt_pack_save($1, $2, $3::jsonb)`, [pack.id, pack.r
 check((await packSave(pack.id, pack.rev, { price: 0 })).rev, pack.rev + 1, 'a price of nothing is no price')
 check((await named('Weekly posts')).price, null, '…kept as none')
 pack = await one(`SELECT public.mkt_pack_undo($1, $2)`, [pack.id, pack.rev + 1])
+// As the Builder asks: under the id its page calls it by, each save with a key of its own — asked again for want of an answer, it is done once.
+{
+  const [K1, K2, K3] = [701, 702, 703].map(id)
+  const keyed = (pid, rev, patch, publish, key) => one(`SELECT public.mkt_pack_save($1, $2, $3::jsonb, $4, $5)`, [pid, rev, JSON.stringify(patch), publish, key])
+  const MINE = id(700)
+  const count = () => peek1(`SELECT count(*)::int FROM public.mkt_products`)
+  const made = [await keyed(MINE, null, { name: 'Keyed', groups: lines([poster, 2]) }, false, K1), await count(), await keyed(MINE, null, { name: 'Keyed', groups: lines([poster, 2]) }, false, K1), await count()]
+  check([made[0].id, made[0].name, made[2], made[3]], [MINE, 'Keyed', made[0], made[1]], 'made under the id the page gave; asked again: the same answer, no second one')
+  const twice = [await keyed(MINE, 1, { price: 700 }, true, K2), await keyed(MINE, 1, { price: 700 }, true, K2)]
+  check([twice[1], twice[0].version, twice[0].rev], [twice[0], 1, 2], 'a Save asked again: one version')
+  await keyed(MINE, 2, { price: 800 }, false, K3)
+  await refuses(`SELECT public.mkt_pack_save($1, 1, '{"price": 700}', true, $2)`, [MINE, K2], /changed this product since you opened it/, '…unless it was changed since')
+  await refuses(`SELECT public.mkt_pack_save($1, 1, '{}', false, $2)`, [NIL, K1], /not there any more/, 'one that is not there is not made again by a change of it')
+  // A copy: all of it, also what the page does not show.
+  await one(`SELECT public.mkt_product_save($1, 3, '{"cost": 300, "description": "For the shops"}')`, [MINE])
+  await one(`SELECT public.mkt_product_account($1, $2)`, [MINE, (await one(`SELECT public.mkt_products()`)).accounts[0].code])
+  const [COPY, AGAIN] = [704, 705].map(id)
+  const copies = [await one(`SELECT public.mkt_pack_copy($1, $2)`, [MINE, COPY]), await one(`SELECT public.mkt_pack_copy($1, $2)`, [MINE, COPY]), await one(`SELECT public.mkt_pack_copy($1, $2)`, [MINE, AGAIN])]
+  check([copies.map(c => c.name), copies[1]], [['Keyed copy', 'Keyed copy', 'Keyed copy 2'], copies[0]], 'a copy under its own id and name; asked twice, one copy')
+  const [src, dup] = [await named('Keyed'), await named('Keyed copy')]
+  check([dup.id, dup.status, dup.version, dup.price, dup.cost, dup.description, dup.account, dup.groups], [COPY, 'draft', 0, 800, 300, 'For the shops', src.account, src.groups], '…a draft with everything its original holds')
+  check(!!src.account, true, '…the account its money is posted to among them')
+  await refuses(`SELECT public.mkt_pack_copy($1, $2)`, [NIL, id(706)], /not there any more/, 'nothing to copy: said')
+  for (const p of [MINE, COPY, AGAIN]) await one(`SELECT public.mkt_product_delete($1, $2)`, [p, (await products()).find(x => x.id === p).rev])
+  await refuses(`SELECT public.mkt_pack_save($1, NULL, '{"name": "Keyed"}', false, $2)`, [MINE, K3], /not there any more/, 'one deleted does not come back under its id')
+}
 // A price typed in the Product List is there for quotations; one without is not.
 const quoteBook = async () => (await one(`SELECT public.mkt_quote_book()`)).packages.map(p => p.name).sort()
 check(await quoteBook(), ['Old retainer', 'Weekly posts'], 'quoted: what has a price')

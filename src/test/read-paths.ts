@@ -649,7 +649,7 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
   'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
   // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, its changes taken back.
-  'mkt_pack_save', 'mkt_pack_undo',
+  'mkt_pack_save', 'mkt_pack_copy', 'mkt_pack_undo',
   // Finance imports them (mig 20261026023000): a product's revenue account set by Marketing · Manage; the month's
   // confirmed lines read by Billing · View or Create, imported onto drafts by Billing · Create (the invoice page's box).
   'mkt_product_account', 'mkt_bill_import_preview', 'mkt_bill_import',

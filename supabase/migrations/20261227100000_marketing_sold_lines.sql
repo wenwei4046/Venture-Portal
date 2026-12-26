@@ -16,7 +16,8 @@
 --      its product's revenue account. The import holds the month's lines while it runs, so that one taken back at that very moment is
 --      either on no invoice or not taken back.
 --   5. BUILDER › PRODUCT. A product is a name, workflows and how many of each, one price, once or a month: a draft until Save, which
---      saves and publishes in one step (mkt_pack_save); mkt_pack_undo puts the draft back. A version may have no price (nobody typed
+--      saves and publishes in one step (mkt_pack_save, once however often it is asked: mkt_products.last_save); mkt_pack_undo puts the
+--      draft back, mkt_pack_copy makes one of it with all that the page does not show. A version may have no price (nobody typed
 --      one yet: none is invented) and no intake minutes. The Product Builder's own columns — list price, cost, groups, versions —
 --      stay for the quotations.
 --   6. START THE TASKS. mkt_new_task says a product's workflows as `pack` when New Task is opened with a line sold or a product; a task
@@ -35,7 +36,7 @@
 -- One is made again, from production's text (b88a91da), because its loop is new: mkt_bill_confirm(month, lines, seen) — the call with two
 -- arguments the running app makes still answers.
 -- New: mkt_bill_book (the page's one read), mkt_sold_add, mkt_sold_save, mkt_sold_cut, mkt_sold_restore, mkt_sold_task,
--- mkt_bills_withdraw, mkt_pack_save, mkt_pack_undo — Marketing · Manage; helpers nobody calls but these: mkt_sold_due, mkt_sold_hold,
+-- mkt_bills_withdraw, mkt_pack_save, mkt_pack_copy, mkt_pack_undo — Marketing · Manage; helpers nobody calls but these: mkt_sold_due, mkt_sold_hold,
 -- mkt_pack_groups, mkt_pack_free, mkt_task_pack.
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-sold-lines.mjs, and validate-marketing-bill-import.mjs --now.
 
@@ -758,10 +759,14 @@ BEGIN
 END
 $fn$;
 
--- A product saved: made (p_id null), or what changed of its draft — name, groups, price, kind — on the count it was read at; and with
--- p_publish, Save: kept as a version, on Billing's list from today at that price — or at none, until somebody types one. One retired is a
--- draft again once it is changed. Nothing sent and nothing to keep: nothing happens.
-CREATE OR REPLACE FUNCTION public.mkt_pack_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false)
+ALTER TABLE public.mkt_products ADD COLUMN IF NOT EXISTS last_save jsonb;
+COMMENT ON COLUMN public.mkt_products.last_save IS 'The Builder''s last save of it (2026-12-27): {key — that save''s own, rev — the draft count it left}. The same save asked again is answered, not done again.';
+
+-- A product saved, as a workflow is (mkt_flow_save): made (p_rev null; p_id, where given, is the id its browser calls it by), or what changed
+-- of its draft — name, groups, price, kind — on the count it was read at; and with p_publish, Save: kept as a version, on Billing's list from
+-- today at that price — or at none, until somebody types one. One retired is a draft again once it is changed. Nothing sent and nothing to
+-- keep: nothing happens. p_key is this save's own: asked again with it, for want of an answer, it is answered as it was and done once.
+CREATE OR REPLACE FUNCTION public.mkt_pack_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false, p_key uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -770,7 +775,8 @@ DECLARE
   v_today  date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
   v_patch  jsonb := coalesce(p_patch, '{}'::jsonb);
   v_p      public.mkt_products;
-  v_id     uuid := p_id;
+  v_new    boolean := p_rev IS NULL;
+  v_id     uuid;
   v_groups jsonb;
   v_intake integer;
 BEGIN
@@ -781,10 +787,14 @@ BEGIN
   v_patch := coalesce((SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(v_patch) e WHERE e.key IN ('name', 'groups', 'price', 'kind')), '{}'::jsonb);
   -- One name at a time: two people naming the same thing at once get two names.
   PERFORM pg_advisory_xact_lock(hashtext('mkt_products:name'));
-  IF p_id IS NOT NULL THEN
-    SELECT * INTO v_p FROM public.mkt_products WHERE id = p_id FOR UPDATE;
-    IF NOT FOUND OR v_p.deleted_at IS NOT NULL THEN
-      RAISE EXCEPTION 'That product is not there any more.' USING ERRCODE = 'P0002';
+  SELECT * INTO v_p FROM public.mkt_products WHERE id = p_id FOR UPDATE;
+  IF (NOT FOUND AND NOT v_new) OR v_p.deleted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'That product is not there any more.' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_p.id IS NOT NULL THEN
+    IF v_p.last_save ->> 'key' = p_key::text AND (v_p.last_save ->> 'rev')::integer = v_p.draft_rev THEN
+      RETURN jsonb_build_object('id', v_p.id, 'rev', v_p.draft_rev, 'version', CASE WHEN v_p.status = 'active' THEN v_p.version ELSE 0 END, 'name', v_p.name,
+                              'saved', v_p.status = 'active' AND v_p.published_rev = v_p.draft_rev);
     END IF;
     IF p_rev IS DISTINCT FROM v_p.draft_rev THEN
       RAISE EXCEPTION '% changed this product since you opened it — reload to see it.',
@@ -803,10 +813,10 @@ BEGIN
   IF v_patch -> 'price' = '0'::jsonb THEN
     v_patch := v_patch || '{"price": null}'::jsonb;
   END IF;
-  IF p_id IS NULL OR v_patch <> '{}'::jsonb THEN
-    v_id := (public.mkt_product_save(p_id, p_rev, v_patch) ->> 'id')::uuid;
+  IF v_new OR v_patch <> '{}'::jsonb THEN
+    v_id := (public.mkt_product_save(CASE WHEN NOT v_new THEN p_id END, p_rev, v_patch) ->> 'id')::uuid;
+    UPDATE public.mkt_products SET id = coalesce(p_id, id) WHERE id = v_id RETURNING * INTO v_p;
   END IF;
-  SELECT * INTO v_p FROM public.mkt_products WHERE id = v_id;
 
   IF coalesce(p_publish, false) AND (v_p.status <> 'active' OR v_p.published_rev IS DISTINCT FROM v_p.draft_rev) THEN
     IF v_p.name = '' THEN
@@ -829,7 +839,41 @@ BEGIN
      WHERE id = v_p.id
     RETURNING * INTO v_p;
   END IF;
-  RETURN jsonb_build_object('id', v_p.id, 'rev', v_p.draft_rev, 'version', v_p.version, 'name', v_p.name, 'saved', v_p.status = 'active' AND v_p.published_rev = v_p.draft_rev);
+  IF p_key IS NOT NULL THEN
+    UPDATE public.mkt_products SET last_save = jsonb_build_object('key', p_key, 'rev', draft_rev) WHERE id = v_p.id;
+  END IF;
+  RETURN jsonb_build_object('id', v_p.id, 'rev', v_p.draft_rev, 'version', CASE WHEN v_p.status = 'active' THEN v_p.version ELSE 0 END, 'name', v_p.name,
+                              'saved', v_p.status = 'active' AND v_p.published_rev = v_p.draft_rev);
+END
+$fn$;
+
+-- A copy of one as its draft stands, with everything the page does not show — its words, its intake minutes, its cost, the account Finance's
+-- import posts it to (mkt_product_duplicate) —, a draft under the id its browser calls it by (p_new; asked twice, one copy). It is called
+-- "… copy": a name of its own.
+CREATE OR REPLACE FUNCTION public.mkt_pack_copy(p_id uuid, p_new uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_p  public.mkt_products;
+  v_id uuid;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Product Builder is the manager''s.');
+  IF p_new IS NULL THEN
+    RAISE EXCEPTION 'Nothing to copy it to.' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('mkt_products:name'));
+  IF NOT EXISTS (SELECT 1 FROM public.mkt_products WHERE id = p_new) THEN
+    SELECT * INTO v_p FROM public.mkt_products WHERE id = p_id AND deleted_at IS NULL;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'That product is not there any more.' USING ERRCODE = 'P0002';
+    END IF;
+    v_id := (public.mkt_product_duplicate(p_id) ->> 'id')::uuid;
+    UPDATE public.mkt_products SET id = p_new, name = public.mkt_pack_free(left(coalesce(nullif(v_p.name, ''), 'New product'), 55) || ' copy', v_id) WHERE id = v_id;
+  END IF;
+  SELECT * INTO v_p FROM public.mkt_products WHERE id = p_new;
+  RETURN jsonb_build_object('id', v_p.id, 'rev', v_p.draft_rev, 'version', v_p.version, 'name', v_p.name);
 END
 $fn$;
 
@@ -961,7 +1005,8 @@ REVOKE ALL ON FUNCTION public.mkt_sold_save(uuid, integer, jsonb) FROM PUBLIC, a
 REVOKE ALL ON FUNCTION public.mkt_sold_cut(uuid, integer, date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_sold_restore(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_sold_task(uuid, uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_pack_save(uuid, integer, jsonb, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_pack_save(uuid, integer, jsonb, boolean, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_pack_copy(uuid, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_pack_undo(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_bill_book() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_bill_confirm(date, uuid[], jsonb) TO authenticated;
@@ -971,7 +1016,8 @@ GRANT EXECUTE ON FUNCTION public.mkt_sold_save(uuid, integer, jsonb) TO authenti
 GRANT EXECUTE ON FUNCTION public.mkt_sold_cut(uuid, integer, date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_restore(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_sold_task(uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_pack_save(uuid, integer, jsonb, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_pack_save(uuid, integer, jsonb, boolean, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_pack_copy(uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_pack_undo(uuid, integer) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';

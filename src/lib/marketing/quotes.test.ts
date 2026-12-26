@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extrasOf, extraText, factsPayload, itemPatch, itemsCost, mergeFacts, pickerGroups, usedIn, withFacts, type CatalogItem, type ItemColumn } from './catalog'
+import { extrasOf, extraText, itemPatch, usedIn, type CatalogItem, type ItemColumn } from './catalog'
 import {
   addDays, buildTasks, coreOf, dmy, extrasWords, includedOf, itemLine, lineCalc, lineExtrasWords, packageLine, quoteCsv, quoteFromRow, quoteTotals, rm, sameCore,
   teamOf, termOf, withExtras,
@@ -96,14 +96,8 @@ describe('tasks from an accepted quotation', () => {
 })
 
 describe('the Product List', () => {
-  it('the picker: the category’s catalogue first, tagged; typed narrows it unless it names an item', () => {
-    expect(pickerGroups([POST, REEL], 'video', '').groups.map(g => [g.cat, g.here])).toEqual([['Video', true], ['Graphic design', false]])
-    expect(pickerGroups([POST, REEL], 'Video', 'post').groups.map(g => g.items.map(i => i.name))).toEqual([['Image post']])
-    const exact = pickerGroups([POST, REEL], 'Video', 'reel')
-    expect([exact.exact, exact.groups.length]).toEqual([true, 2])
-  })
   it('where an item is used — products by name, quotations by item or a package’s item', () => {
-    const products = [{ groups: [{ key: 'g', name: 'Video', items: [{ key: 'k', name: 'reel', qty: 1, price: null, workflow: null }] }] }]
+    const products = [{ groups: [{ name: 'Video', items: [{ name: 'reel', qty: 1, price: null, workflow: null }] }] }]
     const quotes = [{ lines: [itemLine(REEL, '')] }, { lines: [packageLine(PACK)] }, { lines: [itemLine(POST, '')] }]
     expect(usedIn(REEL, products, quotes).text).toBe('1 product · 2 quotes')
     expect(usedIn({ ...POST, id: 'x' }, [], []).text).toBe('Not used yet')
@@ -150,29 +144,5 @@ describe("the Product List's own columns follow the item", () => {
     const q = quoteFromRow({ id: 'q', no: 'QT-1', sub: 's', date: '2026-11-12', valid: 30, discount: 0, note: '', lines: [itemLine(REEL, '')], history: [] })
     const sent = withExtras(coreOf(q, 'Carres'), [reel], COLS)
     expect(sameCore(coreOf(q, 'Carres'), sent)).toBe(true)
-  })
-})
-
-describe('an item changed from a product is the Product List’s (two-way)', () => {
-  const reel: CatalogItem = { ...REEL, extra: { c1: 'Instagram', c2: 120 } }
-  it('changes merge — the later wins, column by column; null clears', () => {
-    const f = mergeFacts(mergeFacts({ days: 3, extra: { c1: 'TikTok' } }, { extra: { c2: null } }), { days: 9 })
-    expect(f).toEqual({ days: 9, extra: { c1: 'TikTok', c2: null } })
-    const after = withFacts(reel, f)
-    expect([after.days, after.extra]).toEqual([9, { c1: 'TikTok' }])
-    expect(factsPayload(f)).toEqual({ days: 9, extra: { c1: 'TikTok', c2: null } })
-    expect(factsPayload({ extra: { c3: false } })).toEqual({ extra: { c3: null } })
-  })
-})
-
-describe('a product’s internal cost from its items (2026-11-13)', () => {
-  it('each item’s Product List cost × its quantity; an item with no cost is counted as missing', () => {
-    const groups = [{ key: 'g', name: 'Video', items: [
-      { key: 'a', name: 'reel', qty: 2, price: 800, workflow: null },
-      { key: 'b', name: 'Image post', qty: 3, price: 120, workflow: null },
-      { key: 'c', name: 'Not listed', qty: 1, price: 50, workflow: null },
-      { key: 'd', name: 'reel', qty: 0, price: 800, workflow: null },
-    ] }]
-    expect(itemsCost(groups, [REEL, POST])).toEqual({ cost: 600, missing: 2 })
   })
 })

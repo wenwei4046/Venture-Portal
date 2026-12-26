@@ -44,8 +44,8 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
   onAssign: () => void
   flash: (words: string) => void
   people: QuoteBook['people']
-  /** Products not on sale yet (the user, 2026-11-13: "package 没有自动串接"): listed under the packages, greyed, each
-   * opening its product to publish — a quotation quotes a version published, never a draft. */
+  /** Products not saved with a price yet (the user, 2026-11-13: "package 没有自动串接"): listed under the packages,
+   * greyed, each opening in Builder — a quotation quotes what is saved, never a draft. */
   unpublished?: { id: string; code: string; name: string }[]
   onOpenProduct?: (id: string) => void
 }) {
@@ -183,7 +183,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
     setItems(xs => [...xs, r.item])
     change(x => ({ ...x, lines: [...x.lines, itemLine(r.item, x.date)] }))
     setPickQ('')
-    flash(`Added “${r.item.name}” to the Product List`)
+    flash(`Added “${r.item.name}” to the price list`)
   }
 
   const viewing = doc?.rev != null ? hist.find(h => h.kind === 'sent' && h.rev === doc.rev) ?? null : null
@@ -303,7 +303,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                           </button>
                         ))}
                       </div>
-                      <input className={qs.pickQ} value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Search the Product List, or type a new item" aria-label="Search the Product List" autoFocus />
+                      <input className={qs.pickQ} value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Search the price list, or type a new item" aria-label="Search the price list" autoFocus />
                       <button type="button" className={qs.done} onClick={() => { setPicker(false); setPickQ('') }}>Done</button>
                     </div>
                     <div className={qs.pickBody}>
@@ -322,7 +322,7 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                             </div>
                           ))}
                           {pickNew ? (
-                            <button type="button" className={qs.pickNew} onClick={() => void addItemNamed(pickNew)}>+ Add “{pickNew}” to the Product List and this quotation</button>
+                            <button type="button" className={qs.pickNew} onClick={() => void addItemNamed(pickNew)}>+ Add “{pickNew}” to the price list and this quotation</button>
                           ) : null}
                           {!pickItems.length && !pickNew ? <div className={qs.pickEmpty}>Nothing found</div> : null}
                         </>
@@ -341,14 +341,14 @@ export default function QuoteEditor({ quote, setQuote, book, setItems, onBack, o
                           {!pickPacks.length && !pickDrafts.length ? <div className={qs.pickEmpty}>Nothing found</div> : null}
                           {pickDrafts.length ? (
                             <>
-                              <div className={qs.pickCat}>Not published yet</div>
+                              <div className={qs.pickCat}>Not saved with a price yet</div>
                               {pickDrafts.map(p => (
-                                <button key={p.id} type="button" className={`${qs.pickRow} ${qs.pickOff}`} title="Publish it in Products before it can be quoted"
+                                <button key={p.id} type="button" className={`${qs.pickRow} ${qs.pickOff}`} title="Save it with a price in Builder before it can be quoted"
                                   onClick={() => { setPicker(false); void flush().then(() => onOpenProduct?.(p.id)) }}>
                                   <span className={qs.pickPlus}>↗</span>
                                   <span className={qs.pickTwo}>
                                     <span className={qs.pickName}>{p.name || 'New product'} <span className={qs.pickCode}>{p.code}</span></span>
-                                    <span className={qs.pickInc}>Publish it first · open in Products</span>
+                                    <span className={qs.pickInc}>Open in Builder</span>
                                   </span>
                                 </button>
                               ))}

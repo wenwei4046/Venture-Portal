@@ -20,6 +20,7 @@ import { ideasFromRow, type IdeaBank } from './ideas'
 import { doneFromRow, type DoneRow } from './task-table'
 import { minutesListFromRow, type MinutesList } from './minutes-list'
 import { optionListsFromRow, type OptionLists } from './options'
+import { packFlowsFromRow, packsFromRow, type Pack, type PackFlow } from './packs'
 import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
 import { productProjectFromRow, type ProductProjectPage } from './project'
@@ -67,6 +68,22 @@ export async function readFlows(): Promise<Flow[]> {
   const { data, error } = await db.rpc('mkt_workflows')
   if (error) throw new Error(error.message)
   return flowsFromRow(data)
+}
+
+/** The workflows a product is made of, as they were last saved (mkt_workflows; Builder › Product) — Marketing · Manage. */
+export async function readPackFlows(): Promise<PackFlow[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_workflows')
+  if (error) throw new Error(error.message)
+  return packFlowsFromRow(data)
+}
+
+/** What Marketing sells, a draft each until Save (mkt_products; Builder › Product) — Marketing · Manage. */
+export async function readPacks(): Promise<Pack[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_products')
+  if (error) throw new Error(error.message)
+  return packsFromRow(data)
 }
 
 /** The Minutes Builder's templates with their drafts and folders (mig 20261023235800, v2 20261112180000) — Marketing · Manage. */

@@ -1,24 +1,24 @@
-import { requireActionOn, requirePage } from '@/lib/auth'
-import { readProducts, readQuoteBook } from '@/lib/marketing/server'
-import { startRead } from '@/lib/start-read'
-import ProductBuilderApp, { type BuilderTab } from '@/components/mkt/products/ProductBuilderApp'
+import { requireActionOn, requireAuth, requirePage } from '@/lib/auth'
+import { flowPeople } from '@/lib/marketing/flows'
+import { readBoard, readPackFlows, readPacks, readProducts, readQuoteBook } from '@/lib/marketing/server'
+import ProductPage from '@/components/mkt/pack/ProductPage'
+import PriceBook from '@/components/mkt/products/PriceBook'
 
 export const dynamic = 'force-dynamic'
 
-/** The Product Builder — its Product List, what Marketing sells to the subsidiaries and at what price, and its
- * quotations (2026-10-23; three tabs since 2026-11-12, docs/design_handoff_product_builder/). */
-export default async function MarketingProductsPage({ searchParams }: { searchParams: Promise<{ tab?: string; p?: string; q?: string; assign?: string }> }) {
+/** Builder › Product (Marketing View v2, 2026-12-27 — note 17): what Marketing sells, a draft each until Save. Behind the dots of its bar
+ * (note 20): the older price list, `?tab=catalog`, and the quotations, `?tab=quotes` — a notice names one, `?q=…&assign=1`. */
+export default async function MarketingProductsPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; assign?: string }> }) {
   await requirePage('/marketing/products')
   // The manager's: Marketing · Manage — and so are the prices.
   await requireActionOn('/marketing/products', 'marketing', 'manage')
-  const products = startRead(readProducts())
-  const quotes = startRead(readQuoteBook())
-  const sp = await searchParams
-  const p = typeof sp.p === 'string' ? sp.p : null
-  const q = typeof sp.q === 'string' ? sp.q : null
-  // A product or a quotation named opens its tab; else the tab named; else the Product List (the design's first).
-  const tab: BuilderTab = p ? 'products' : q ? 'quotes' : sp.tab === 'products' || sp.tab === 'quotes' ? sp.tab : 'catalog'
-  return (
-    <ProductBuilderApp initialProducts={await products} initialQuotes={await quotes} tab={tab} product={p} quote={q} assign={sp.assign === '1'} />
-  )
+  const { tab, q, assign } = await searchParams
+  const quote = typeof q === 'string' && q ? q : null
+  if (quote || tab === 'catalog' || tab === 'quotes') {
+    const [products, quotes] = await Promise.all([readProducts(), readQuoteBook()])
+    return <PriceBook initialProducts={products} initialQuotes={quotes} tab={quote || tab === 'quotes' ? 'quotes' : 'catalog'} quote={quote} assign={assign === '1'} />
+  }
+  const user = await requireAuth()
+  const [board, packs, flows] = await Promise.all([readBoard(), readPacks(), readPackFlows()])
+  return <ProductPage packs={packs} flows={flows} people={flowPeople(board)} cos={board.subs.filter(s => !s.client).map(s => ({ code: s.code, name: s.name }))} edit={!user.viewingAs} />
 }

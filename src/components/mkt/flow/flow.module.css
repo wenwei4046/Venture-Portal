@@ -43,6 +43,7 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 .head > button:not([class*='btn']):not(.name) { color: rgb(var(--mv-grey)); }
 /* It stands at the very edge of what scrolls. */
 .head button:focus-visible { outline-offset: -2px; }
+:is(.name, .called)[data-quiet]:focus-visible { outline: 0; }
 .name { min-width: 0; height: 36px; margin-left: -10px; padding: 0 10px; border-radius: 18px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .name > svg:first-child { width: 18px; height: 18px; margin-right: 3px; color: var(--mv-flow); }
 .nameIn, .winName { flex: 1; min-width: 0; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
@@ -160,6 +161,23 @@ tbody .thCut { top: 8px; }
 .relay .nobody { border: 1.5px dashed rgb(var(--mv-black) / .28); }
 /* On a phone New Workflow stands beside the search, not in the bar. */
 .findRow { display: none; }
+.beside { display: contents; }
+
+/* A workflow pointed at shows its stages beside it; the pointer passes through. */
+.peek {
+  position: absolute; left: 0; top: 0; z-index: 2; width: 396px; max-width: calc(100% - 24px); padding: 6px; border-radius: 20px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-list);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) { .peek { animation: mvSeen .12s; } }
+@keyframes mvSeen { from { opacity: 0; } }
+.peek ol { list-style: none; }
+.peek li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 62px 104px; align-items: center; gap: 0 10px; min-height: 44px; padding: 4px 8px; }
+.peek li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peekName { display: grid; }
+.peekName > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.peekName > small { white-space: normal; overflow-wrap: anywhere; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
+.peekYes { display: flex; align-items: center; gap: 5px; font-weight: 550; color: var(--mv-wait); }
+.peekYes > svg { width: 16px; height: 16px; }
 
 @container mv (min-width: 861px) and (max-width: 1040px) {
   .row, .end { grid-template-columns: 24px minmax(0, 1fr) 86px 34px 28px; gap: 0 6px; }
@@ -188,7 +206,7 @@ tbody .thCut { top: 8px; }
   .shelf { grid-template-columns: minmax(0, 1fr); }
   .card { min-height: 0; padding: 16px; }
   .dots { top: 8px; right: 8px; }
-  .newFlow { display: none; }
+  .newFlow, .beside { display: none; }
   .findRow { display: flex; gap: 8px; margin-bottom: 12px; }
   .findRow > .newFlow { display: inline-flex; }
   .findRow > label { flex: 1; width: 0; }

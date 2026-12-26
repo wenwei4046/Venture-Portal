@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { whoOf, yesText, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { LOOK, type Look } from '@/lib/marketing/flow-preview'
 import type { FlowPerson } from '@/lib/marketing/flows'
@@ -9,6 +9,7 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import Preview, { type PreviewTask } from './Preview'
 import StageList from './StageList'
+import { useSides } from './useSides'
 import s from './flow.module.css'
 
 // One workflow being built (note 08): its stages at the left, at the right what each person will see, and all of it can be
@@ -53,18 +54,7 @@ export default function FlowEditor({ doc, onDoc, head, people, today, task = nul
     setSeeing(true)
     if (isNew) setFresh(x => x + 1)
   }
-  // One side gives its place to the other: it starts at its top, and the keys go with it.
-  const side = useRef(seeing)
-  useEffect(() => {
-    if (side.current === seeing) return
-    side.current = seeing
-    const left = root.current?.querySelectorAll('section')[seeing ? 0 : 1]
-    if (!left || getComputedStyle(left).display !== 'none') return
-    const page = left.closest<HTMLElement>('[data-mv-scroll]')
-    if (page) page.scrollTop = 0
-    if (document.activeElement !== document.body && !left.contains(document.activeElement)) return
-    root.current?.querySelector<HTMLElement>(seeing ? '[data-back]' : '[data-stage] [aria-pressed="true"]')?.focus({ preventScroll: true })
-  }, [seeing])
+  useSides(root, seeing, '[data-stage] [aria-pressed="true"]')
 
   const who = cur && (nameOf(whoOf(cur) ?? '') || cur.who.cands.map(nameOf).filter(Boolean).join(', ') || 'Assignee')
   return (

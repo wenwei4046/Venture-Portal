@@ -155,7 +155,7 @@ describe('what stands on the page', () => {
       .toEqual(['Paid 10 Dec · HV-INV-202612-0102', 'Billed 2 Dec · HV-INV-202612-0102', 'Submitted 1 Dec', 'To submit', 'From 1 Dec 2026'])
     expect([invoiceOf(bill), invoiceOf({ ...bill, no: null, billed: null, paid: null })])
       .toEqual([{ no: 'HV-INV-202612-0102', says: 'Billed 2 Dec · Paid 10 Dec' }, { no: 'With Finance', says: 'Submitted 1 Dec' }])
-    expect(inside([{ name: 'Reels video', icon: null, n: 2, flow: null, saved: true }, { name: 'Banner', icon: null, n: 1, flow: null, saved: true }])).toBe('Reels video ×2, Banner')
+    expect(inside([{ name: 'Reels video', n: 2 }, { name: 'Banner', n: 1 }])).toBe('Reels video ×2, Banner')
   })
 
   it('until when, or over how many months: never before what is submitted; a price part of which is submitted keeps its months', () => {

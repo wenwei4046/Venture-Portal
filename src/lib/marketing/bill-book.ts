@@ -204,7 +204,7 @@ export const takenBack = (l: BookLine, month: string, span: Span) => over(l, mon
 // ── What a line says ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Reels video ×2, Social media poster ×4 */
-export const inside = (items: readonly BookItem[]) => items.map(i => i.name + (i.n > 1 ? ` ×${i.n}` : '')).join(', ')
+export const inside = (items: readonly { name: string; n: number }[]) => items.map(i => i.name + (i.n > 1 ? ` ×${i.n}` : '')).join(', ')
 /** Under its name: what for, which part of how many, until when. */
 export const subOf = (l: BookLine, c: BookCell, open = false) => [
   open ? '' : l.note, l.over > 1 && c.part ? `${c.part} of ${l.over}` : '', !open && l.kind === 'recurring' && l.last ? `until ${monthName(l.last)}` : '',

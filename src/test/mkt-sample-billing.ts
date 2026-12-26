@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { bookFromRow, duesOf, type Book } from '@/lib/marketing/bill-book'
+import { sampleFlowId } from './mkt-sample-newtask'
 
 // Billing's own sample: the handoff's made-up bills (docs/design_handoff_marketing_view_v2/sample-data/billing.json, packages.json, workflows.json)
 // as mkt_bill_book() answers them (mig 20261227100000) on Thursday 24 December 2026 — so a page drawn with it can be held against the
-// handoff's pictures (17a, 17b, 17c, 18n).
+// handoff's pictures (17a, 17b, 17c, 18n) — and its six products as mkt_products() does, for Builder › Product (17d, 17e).
 
 const read = (name: string) => JSON.parse(readFileSync(join(process.cwd(), `docs/design_handoff_marketing_view_v2/sample-data/${name}.json`), 'utf8'))
 type Sold = { id: string; co: string; p: string; name: string; note: string; every: boolean; from: string; to: string; over: number; price: [string, number | null][]; done: Record<string, [string, string, string]> }
@@ -47,4 +48,11 @@ export function sampleBookRow(): BookRow {
     }),
   }
 }
+/** mkt_products(): saved, each with its price. */
+export const samplePackRow = (): { products: Record<string, unknown>[] } => ({
+  products: PACKS.map((p, i) => ({
+    id: sampleGood(p.name), code: `PRD-26${String(i + 1).padStart(3, '0')}`, name: p.name, kind: p.per ? 'recurring' : 'one', price: p.price, cost: null, status: 'active', rev: 1, version: 1, changed: false, account: null,
+    groups: [{ name: '', items: p.lines.map(([id, n]) => ({ name: '', qty: n, workflow: sampleFlowId((FLOWS.find(f => f.id === id) as { name: string }).name) })) }],
+  })),
+})
 export const sampleBook = (change: (row: BookRow) => BookRow = row => row): Book => bookFromRow(change(sampleBookRow())) as Book
