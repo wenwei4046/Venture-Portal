@@ -67,7 +67,6 @@ const put = (moves, brand = '2990', user = U.mei, actions = STAFF) => as(user, a
 const codeOf = async (text, params) => { try { await q(text, params); return 'none' } catch (e) { return e.code } }
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
-check((await list(null)).brands, [{ code: '2990', name: '2990', n: 6 }, { code: 'CAR', name: 'Carres', n: 23 }], 'which companies, and how many products each has')
 const all = await list()
 check([all.co, all.feed], [{ code: '2990', name: '2990' }, true], '2990’s list comes by itself')
 check(all.rows.map(r => r.name), ['2392', 'AKKA-FIRM', 'ARIA', 'Makoto', 'MEMORY  CONTOUR PILLOW', 'Victoria'], 'every model of the POS, no fee, none of another company’s, none taken off')
@@ -88,6 +87,7 @@ const car = await list('car')
 check([car.feed, car.series, car.rows.length, car.rows.filter(r => r.kind === 'SOFA').length, car.rows.every(r => r.typed && r.on && !r.told)], [false, [], 23, 9, true], 'Carres: the models its visit log names, no series yet')
 await as(U.siti, VIEW)
 await refuses(`SELECT public.mkt_product_list('HC', false)`, [], /Pick 2990 or Carres/, 'no other company has the page')
+await refuses(`SELECT public.mkt_product_list(NULL, false)`, [], /Pick 2990 or Carres/, 'nor none')
 await as(U.lee, [])
 await refuses(`SELECT public.mkt_product_list(NULL, false)`, [], /not open to your account/, 'Marketing’s own')
 await refuses(`SELECT public.mkt_product('2990', '2392')`, [], /not open to your account/, 'a product too')

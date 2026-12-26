@@ -24,23 +24,24 @@ export function mergeById<T extends { id: string }>(mine: readonly T[], was: rea
     if (!own) return w.has(x.id) ? [] : [x]
     return [mix(own, w.get(x.id), x)]
   })
-  const after = (list: T[], x: T, before: T | undefined) => {
-    const i = before ? list.findIndex(y => y.id === before.id) : -1
-    if (before && i < 0) list.push(x)
-    else list.splice(i + 1, 0, x)
+  /** After the nearest of those before it that is still there; else first. */
+  const after = (list: T[], x: T, before: readonly T[]) => {
+    let i = -1
+    for (let k = before.length - 1; k >= 0 && i < 0; k--) i = list.findIndex(y => y.id === before[k].id)
+    list.splice(i + 1, 0, x)
   }
   mine.forEach((x, i) => {
     if (t.has(x.id)) return
     const old = w.get(x.id)
     // Taken off by them, and not touched here: it goes. Written on here meanwhile, or begun here: it stays where it stood.
-    if (!old || !same(x, old)) after(out, x, mine[i - 1])
+    if (!old || !same(x, old)) after(out, x, mine.slice(0, i))
   })
   const both = (l: readonly T[]) => l.filter(x => m.has(x.id) && w.has(x.id)).map(x => x.id)
   if (same(both(mine), both(was))) return out
   // Moved here: our order, and what they put on after the line it stood under.
   const rank = new Map(mine.map((x, i) => [x.id, i]))
   const moved = out.filter(x => rank.has(x.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!)
-  out.forEach((x, i) => { if (!rank.has(x.id)) after(moved, x, out[i - 1]) })
+  out.forEach((x, i) => { if (!rank.has(x.id)) after(moved, x, out.slice(0, i)) })
   return moved
 }
 
@@ -97,6 +98,14 @@ export function productPatch(was: ProductFields, now: ProductFields): ProductPat
   if (now.price !== was.price) p.price = now.price === null ? '' : String(now.price)
   if (now.live !== was.live) p.live = now.live
   return p
+}
+
+/** What *Undo changes* puts back: its words and pictures as they were — the POS's own again, where it was that until then —,
+ * never where it stands (its series, published or not, its name). */
+export function undone(now: ProductFields, before: ProductFields): Partial<ProductFields> {
+  const pos = !before.here && now.here
+  const keys = pos ? (['rows', 'off'] as const) : (['items', 'secs', 'rows', 'off', 'photos', 'hero', 'homes', 'homesOn', 'price'] as const)
+  return { ...Object.fromEntries(keys.filter(k => !same(now[k], before[k])).map(k => [k, before[k]])), ...(pos ? { here: false } : {}) }
 }
 
 /** What stands on the screen (`mine`), changed over `was`, now that the product reads `theirs`. */

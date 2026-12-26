@@ -168,7 +168,8 @@
 .pv .end > .price { font-size: calc(38 * var(--u)); }
 .tail { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 14px 16px 20px; }
 .tail > button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 8px; border-radius: 18px; font: 400 var(--mv-m)/20px var(--font-sans), system-ui, sans-serif; color: var(--pv-soft); transition: background-color .15s; }
-.tail > button:hover { color: var(--pv-fg); background: color-mix(in srgb, var(--pv-fg) 9%, transparent); }
+.tail > button:hover:not(:disabled) { color: var(--pv-fg); background: color-mix(in srgb, var(--pv-fg) 9%, transparent); }
+.tail > button:disabled { opacity: .5; cursor: default; }
 .tail > button > svg { width: 16px; height: 16px; }
 /* The chosen section's tools. */
 .tools {

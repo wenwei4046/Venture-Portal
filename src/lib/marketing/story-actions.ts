@@ -14,6 +14,10 @@ import { rowsOf } from './board'
  * series; a series; a product typed here; the names an item is offered. Nothing is sent to the POS. A refusal answers in words
  * (production masks a thrown message) — `bad`: a value sent is not taken, sent again it would not be either —; a change made on
  * a version somebody has moved on from answers with how it stands now.
+ *
+ * What is typed is kept without the page being read again: it stands on the screen already, and a window opened on it later
+ * reads it itself (components/mkt/product/store.ts). What changes the list — a product or a series made, deleted, moved, a name
+ * offered — has the router's own copy of the page read again.
  */
 const PAGE = '/marketing/product'
 export type StoryDone = { ok: true; doc: ProductDoc } | { ok: false; reason: string; fresh?: ProductDoc; bad?: boolean }
@@ -48,7 +52,7 @@ export async function saveMktProduct(brand: string, key: string, rev: number, pa
   }
   const doc = error ? null : productFromRow(data)
   if (!doc) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
-  if (leaving) revalidatePath(PAGE)
+  if (leaving || (rev === 0 && doc.typed)) revalidatePath(PAGE)
   return { ok: true, doc }
 }
 
@@ -60,6 +64,7 @@ export async function putMktProducts(brand: string, moves: readonly { key: strin
   if (!b || !list.length) return { ok: false, reason: 'Pick the products.' }
   const { data, error } = await (await client()).rpc('mkt_product_put', { p_brand: b.code, p_moves: list })
   if (error) return { ok: false, reason: words(error, UNSAVED) }
+  revalidatePath(PAGE)
   return { ok: true, rows: rowsOf(data).map(rowFromRow) }
 }
 
@@ -69,7 +74,9 @@ export async function dropMktProduct(brand: string, key: string, back = false): 
   const b = brandOf(brand)
   if (!b || !isId(key)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_product_drop', { p_brand: b.code, p_key: key, p_back: back === true })
-  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true }
+  if (error) return { ok: false, reason: words(error, UNSAVED) }
+  revalidatePath(PAGE)
+  return { ok: true }
 }
 
 /** A series: a new one (`rev` 0) with the id its window gave it, or what changed of one. */
@@ -84,6 +91,7 @@ export async function saveMktSeries(brand: string, id: string, rev: number, patc
     return { ok: false, reason: words(error, UNSAVED), fresh: shopFromRow(now.data).series.find(s => s.id === id) }
   }
   if (error || !data) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
+  if (rev === 0) revalidatePath(PAGE)
   return { ok: true, series: seriesFromRow(data as Record<string, unknown>) }
 }
 
@@ -92,7 +100,9 @@ export async function dropMktSeries(id: string, back = false): Promise<StoryAnsw
   await gate()
   if (!isId(id)) return { ok: false, reason: NO_SERIES }
   const { error } = await (await client()).rpc('mkt_product_series_drop', { p_id: id, p_back: back === true })
-  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true }
+  if (error) return { ok: false, reason: words(error, UNSAVED) }
+  revalidatePath(PAGE)
+  return { ok: true }
 }
 
 /** A name an item is offered, for every product of a kind: put on the list, or taken off it. */
@@ -101,5 +111,7 @@ export async function nameMktItem(brand: string, kind: string, name: string, on:
   const b = brandOf(brand)
   if (!b || typeof kind !== 'string' || typeof name !== 'string') return { ok: false, reason: UNSAVED }
   const { data, error } = await (await client()).rpc('mkt_product_name', { p_brand: b.code, p_kind: kind, p_name: name, p_on: on === true })
-  return error ? { ok: false, reason: words(error, UNSAVED) } : { ok: true, names: groupsFromRow(data) }
+  if (error) return { ok: false, reason: words(error, UNSAVED) }
+  revalidatePath(PAGE)
+  return { ok: true, names: groupsFromRow(data) }
 }

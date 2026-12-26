@@ -578,9 +578,9 @@ $fn$;
 
 -- ── Read ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
--- No company: which there are, and how many products each has. A company: its series, its products — whole when asked, for
--- whoever reads all of them at once — and the names its items are offered.
-CREATE OR REPLACE FUNCTION public.mkt_product_list(p_brand text DEFAULT NULL, p_whole boolean DEFAULT false)
+-- A company's series, its products — whole when asked, for whoever reads all of them at once — and the names its items are
+-- offered.
+CREATE OR REPLACE FUNCTION public.mkt_product_list(p_brand text, p_whole boolean DEFAULT false)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
@@ -589,14 +589,6 @@ DECLARE
   v_sub public.mkt_subsidiaries;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
-  IF nullif(btrim(coalesce(p_brand, '')), '') IS NULL THEN
-    RETURN jsonb_build_object('brands', coalesce((
-      SELECT jsonb_agg(jsonb_build_object('code', s.code, 'name', s.name, 'n', CASE s.code WHEN '2990' THEN
-                 (SELECT count(*) FROM public.erp_product_models e WHERE e.erp_company_id = 2 AND e.category IS DISTINCT FROM 'SERVICE'
-                    AND (e.removed_at IS NULL OR EXISTS (SELECT 1 FROM public.mkt_product_stories t WHERE t.subsidiary_id = s.id AND t.model_key = e.erp_id::text)))
-                 ELSE 0 END + (SELECT count(*) FROM public.mkt_product_stories t WHERE t.subsidiary_id = s.id AND t.typed AND t.deleted_at IS NULL)) ORDER BY s.code)
-        FROM public.mkt_subsidiaries s WHERE s.code IN ('2990', 'CAR')), '[]'::jsonb));
-  END IF;
   v_sub := public.mkt_product_brand(p_brand);
   RETURN jsonb_build_object(
     'co', jsonb_build_object('code', v_sub.code, 'name', v_sub.name), 'feed', v_sub.code = '2990',
@@ -1061,7 +1053,7 @@ BEGIN
 END
 $fn$;
 
-COMMENT ON FUNCTION public.mkt_product_list(text, boolean) IS 'Marketing''s products. No company: which there are (2990, CAR) and how many products each has. A company: its series, its products (on or off, series, whether a story is written and published), the names a story''s items are offered. No cost, no margin.';
+COMMENT ON FUNCTION public.mkt_product_list(text, boolean) IS 'A company''s products (2990 or CAR) as Marketing tells them: its series, its products (on or off, series, whether a story is written and published), the names a story''s items are offered. No cost, no margin.';
 COMMENT ON FUNCTION public.mkt_product(text, text) IS 'One product of 2990 or CAR as Marketing writes it, by its id, name or code: what SKU Master knows, series, story, spec, photos, customers'' homes, published or not. No cost, no margin.';
 
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────

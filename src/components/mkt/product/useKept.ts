@@ -42,23 +42,25 @@ export interface KeptEdit<D, F> {
   /** As it was last read or saved, and as it stands on the screen. */
   doc: D
   now: F
+  /** As it was when it was opened here, with what others changed since: where *Undo changes* goes back to. */
+  before: F
   /** Something on the screen is not kept yet. */
   dirty: boolean
   /** Changes it; `typed`: a word among others, kept once the typing stops. */
-  put: (change: (now: F) => Partial<F>, typed?: boolean) => void
-  /** Everything changed here is kept: true. */
+  put: (change: (now: F, doc: D) => Partial<F>, typed?: boolean) => void
+  /** Asked for by hand: everything is sent, what was not taken before too. Everything changed here is kept: true. */
   flush: () => Promise<boolean>
   tell: Tell
 }
 
 export function useKept<D, F extends object, P extends object>(book: Book<D, F, P>, initial: D, say: Tell, saved?: (d: D) => void): KeptEdit<D, F> {
-  const open = (read: D): { doc: D; now: F } => {
-    const left = unkept.get(book.id(read)) as { was: F; now: F } | undefined
-    return { doc: read, now: left ? book.rebase(left.now, left.was, book.fields(read)) : book.fields(read) }
-  }
-  const [state, setState] = useState(() => open(initial))
+  const [state, setState] = useState(() => {
+    const read = book.fields(initial)
+    const left = unkept.get(book.id(initial)) as { was: F; now: F } | undefined
+    return { doc: initial, now: left ? book.rebase(left.now, left.was, read) : read, before: read }
+  })
   const live = useRef(state)
-  const set = useCallback((next: { doc: D; now: F }) => { live.current = next; setState(next) }, [])
+  const set = useCallback((next: Partial<{ doc: D; now: F; before: F }>) => { live.current = { ...live.current, ...next }; setState(live.current) }, [])
   const timer = useRef(0)
   const chain = useRef<Promise<unknown>>(Promise.resolve())
   const going = useRef(0)
@@ -70,10 +72,12 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
   told.current = saved
 
   const waiting = useCallback(() => !nothing(book.patch(live.current.doc, live.current.now)), [book])
-  /** As somebody — this page, or another — left it; `sent`: what was on the screen then. */
-  const took = useCallback((doc: D, sent: F) => {
+  /** As it stands now; `sent`: what was on the screen when this page saved it — else somebody else did. */
+  const took = useCallback((doc: D, sent?: F) => {
+    const { doc: old, now, before } = live.current
+    const [was, reads] = [book.fields(old), book.fields(doc)]
     book.keep(doc)
-    set({ doc, now: book.rebase(live.current.now, sent, book.fields(doc)) })
+    set({ doc, now: book.rebase(now, sent ?? was, reads), before: sent ? before : book.rebase(before, was, reads) })
     told.current?.(doc)
   }, [book, set])
 
@@ -84,7 +88,7 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
     seen.current = initial
     const { doc } = live.current
     if (book.rev(initial) < book.rev(doc) || JSON.stringify(initial) === JSON.stringify(doc)) return
-    took(initial, book.fields(doc))
+    took(initial)
   }, [initial, book, took])
 
   /** `only`: the parts that go by themselves. */
@@ -116,11 +120,11 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
       return false
     }
     const both = book.clashes(live.current.now, book.fields(doc), book.fields(r.fresh))
-    took(r.fresh, book.fields(doc))
+    took(r.fresh)
     const done = await send(leaving, tries + 1, only)
     if (done && both.length) {
       tell(both.length > 1 ? `Somebody else changed the ${both.map(x => x.field).join(' and the ')} too` : `Somebody else wrote “${both[0].words}” as the ${both[0].field}`, () => {
-        for (const x of both) set({ ...live.current, now: { ...live.current.now, ...x.take(live.current.now) } })
+        for (const x of both) set({ now: { ...live.current.now, ...x.take(live.current.now) } })
         void keep.current(false)
       })
     }
@@ -138,6 +142,7 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
   const flush = useCallback(async (leaving = false): Promise<boolean> => {
     window.clearTimeout(timer.current)
     timer.current = 0
+    if (!leaving) refused.current = {}
     return (await keep.current(leaving)) && !waiting()
   }, [waiting])
   /** Left with something on the screen: kept on the way out; what is not taken waits for the next time it is opened. */
@@ -162,11 +167,11 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
     }
   }, [book, flush, leave, waiting])
 
-  const { doc, now } = state
+  const { doc, now, before } = state
   return useMemo(() => ({
-    doc, now, tell, flush: () => flush(), dirty: !nothing(book.patch(doc, now)),
+    doc, now, before, tell, flush: () => flush(), dirty: !nothing(book.patch(doc, now)),
     put: (change, typed = false) => {
-      set({ ...live.current, now: { ...live.current.now, ...change(live.current.now) } })
+      set({ now: { ...live.current.now, ...change(live.current.now, live.current.doc) } })
       // A photo that arrives once its page was left is kept all the same.
       if (gone.current) return leave()
       window.clearTimeout(timer.current)
@@ -175,5 +180,5 @@ export function useKept<D, F extends object, P extends object>(book: Book<D, F, 
         void keep.current(false)
       }, typed ? WAIT : 0)
     },
-  }), [book, doc, now, set, flush, leave, tell])
+  }), [book, doc, now, before, set, flush, leave, tell])
 }

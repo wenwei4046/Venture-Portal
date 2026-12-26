@@ -198,8 +198,6 @@ export function shopFromRow(v: unknown): Shop {
     names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])),
   }
 }
-/** How many products each brand has: "93 products". */
-export const countsFromRow = (v: unknown): Record<string, number> => Object.fromEntries(rowsOf(isObj(v) ? v.brands : []).map(b => [str(b.code), num(b.n) ?? 0]))
 
 // ── How far it is ───────────────────────────────────────────────────────────
 
@@ -263,6 +261,7 @@ export const productHref = (b: BrandId | null, more: { model?: string; series?: 
 
 // ── As customers see it ─────────────────────────────────────────────────────
 
+const has = (s: string) => !!s.trim()
 export const told = (d: Pick<ProductDoc, 'items'>) => d.items.filter(filled)
 /** The facts they see: SKU Master's that are not hidden, then what Marketing filled in. */
 export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.off.includes(f.id)), ...d.rows.filter(r => r.name.trim() && r.v.trim())]
@@ -270,8 +269,6 @@ export const specsOf = (d: ProductDoc): Fact[] => [...factsOf(d).filter(f => !d.
 export const homesOf = (d: Pick<ProductDoc, 'homes' | 'homesOn'>) => (d.homesOn ? d.homes.filter(h => h.ok) : [])
 export const homeWords = (h: Pick<Home, 'area' | 'lay'>) => [h.area.trim(), h.lay.trim()].filter(Boolean).join(', ') || 'A customer’s home'
 
-/** A stage of the long page: how a section is laid out, and what of the story stands in it (none: written for the page). */
-export interface Laid extends Section { item: StoryItem | null }
 /** The long page's sections: laid out by hand, with every newer item after them; else words and pictures by themselves — a
  * picture of its own takes a side, left and right in turn, words alone are tinted every other time. */
 export function arrange(d: Pick<ProductDoc, 'items' | 'secs' | 'hero' | 'photos'>): Section[] {
@@ -284,6 +281,17 @@ export function arrange(d: Pick<ProductDoc, 'items' | 'secs' | 'hero' | 'photos'
     return { id: x.id, lay: word ? 'text' : pics++ % 2 ? 'right' : 'left', tint: word && words++ % 2 === 0, hide: false }
   })]
 }
+/** A section as its page shows it: with the item it tells, none where it is written for the page alone. */
+export interface Laid extends Section { item: StoryItem | null }
+/** What its page shows, in order: an item once it says something. The first one's words stand on the cover of Carres already. */
+export function laid(d: Pick<ProductDoc, 'items' | 'secs' | 'hero' | 'photos'>, b: BrandId): Laid[] {
+  const [first] = told(d)
+  const onCover = (e: Section, x: StoryItem) => b === 'carres' && x === first && has(x.h) && !has(x.f) && e.lay === 'text'
+  return arrange(d).map((e): Laid => ({ ...e, item: e.own ? null : d.items.find(x => x.id === e.id) ?? null })).filter(e => e.own || (!!e.item && filled(e.item) && !onCover(e, e.item)))
+}
+/** What heads it: the first item's heading, where its look is the plain one, else its name. */
+export const leadOf = (d: Pick<ProductDoc, 'items' | 'name'>, plain: boolean) => (plain && told(d)[0]?.h.trim()) || d.name
+export const sameWords = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A title as large as its longest word lets it be (Merriweather's letters are about .62 of its size). */
 export const titleSize = (words: string, most: number, room: number) => Math.max(30, Math.min(most, Math.floor(room / (Math.max(1, ...words.split(/\s+/).map(w => w.length)) * 0.62))))
 
@@ -305,8 +313,6 @@ export interface Known {
 }
 export interface KnownPart { name: string; list: Known[] }
 export interface Knowledge { parts: KnownPart[]; on: number; all: number; missing: string[] }
-
-const has = (s: string) => !!s.trim()
 
 /** The same parts in the same order for every product of every brand, with what is still missing among them. */
 export function knownOf(d: ProductDoc, series: Series | null, b: Brand): Knowledge {
