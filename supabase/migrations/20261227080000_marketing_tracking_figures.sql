@@ -89,7 +89,8 @@ $fn$;
 -- ── The figures ─────────────────────────────────────────────────────────────────────────────────────────────────────
 -- p_co: one company's, by its code — the figures and the answers; the jobs, the stages finished and the work booked are always
 -- everybody's whole work, each with its company, because somebody is only free when nobody has work for them.
--- p_spans: [{"from": "2026-11-01", "to": "2026-11-24"}, …], at most 60: the same figures for these days, in this order.
+-- p_spans: [{"from": "2026-11-01", "to": "2026-11-24"}, …], at most 100 (five years are sixty months, and the days before
+-- them): the same figures for these days, in this order.
 
 CREATE OR REPLACE FUNCTION public.mkt_tracking(p_from date, p_to date, p_co text DEFAULT NULL, p_spans jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb
@@ -110,13 +111,13 @@ DECLARE
   v_next  date;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.manage'], 'Tracking is for Marketing''s managers.');
-  IF jsonb_typeof(v_spans) <> 'array' OR jsonb_array_length(v_spans) > 60 THEN
-    RAISE EXCEPTION 'At most 60 runs of days at a time.' USING ERRCODE = '22023';
+  IF jsonb_typeof(v_spans) <> 'array' OR jsonb_array_length(v_spans) > 100 THEN
+    RAISE EXCEPTION 'At most 100 runs of days at a time.' USING ERRCODE = '22023';
   END IF;
   v_spans := jsonb_build_array(jsonb_build_object('from', p_from, 'to', p_to)) || v_spans;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(v_spans) x
-              WHERE (x ->> 'from') IS NULL OR (x ->> 'to') IS NULL OR (x ->> 'to')::date NOT BETWEEN (x ->> 'from')::date AND (x ->> 'from')::date + 800) THEN
-    RAISE EXCEPTION 'Pick days in their order, at most 800 of them.' USING ERRCODE = '22023';
+              WHERE (x ->> 'from') IS NULL OR (x ->> 'to') IS NULL OR (x ->> 'to')::date NOT BETWEEN (x ->> 'from')::date AND (x ->> 'from')::date + 1900) THEN
+    RAISE EXCEPTION 'Pick days in their order, at most 1,900 of them.' USING ERRCODE = '22023';
   END IF;
 
   -- The first day there is anything of.

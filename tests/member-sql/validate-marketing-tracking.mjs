@@ -89,8 +89,8 @@ await as(U.josiah, MANAGER)
 await refuses(`SELECT * FROM public.mkt_days_off('2026-12-01', '2026-12-24')`, [], /permission denied/, 'HR’s days are nobody’s to call, a manager’s neither')
 await refuses(`SELECT public.mkt_office_hours(now(), now())`, [], /permission denied/, 'nor the hours')
 await refuses(`SELECT public.mkt_tracking('2026-12-24', '2026-12-01')`, [], /in their order/, 'the last day before the first')
-await refuses(`SELECT public.mkt_tracking('2020-01-01', '2026-12-24')`, [], /at most 800/, 'seven years')
-await refuses(`SELECT public.mkt_tracking('2026-12-01', '2026-12-24', NULL, $1::jsonb)`, [JSON.stringify(Array(61).fill({ from: '2026-12-01', to: '2026-12-02' }))], /At most 60/, 'and only so many runs')
+await refuses(`SELECT public.mkt_tracking('2020-01-01', '2026-12-24')`, [], /at most 1,900/, 'seven years')
+await refuses(`SELECT public.mkt_tracking('2026-12-01', '2026-12-24', NULL, $1::jsonb)`, [JSON.stringify(Array(101).fill({ from: '2026-12-01', to: '2026-12-02' }))], /At most 100/, 'and only so many runs')
 await refuses(`SELECT public.mkt_tracking('2026-12-01', '2026-12-24', NULL, '[{"from":"2026-12-01"}]')`, [], /in their order/, 'a run without its end')
 
 // ── One month by hand. Now is Thursday 24 December 2026, 5:05 pm ────────────────────────────────────────────────────
