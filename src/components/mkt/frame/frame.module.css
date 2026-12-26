@@ -151,6 +151,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropOwn { width: 268px; }
 /* …of its own size: a wall of pictures or of colours, the companies. */
 .dropOwn:has(> [data-own-size]) { width: auto; max-width: calc(100vw - 24px); }
+/* …at a toggle, as wide as that: its lines higher, and a tick only at the one that is chosen. */
+.dropOn > .opts { max-height: 252px; }
+.dropOn .opt { height: 42px; gap: 12px; }
+.dropOn .opt:not(.optOn) > .tick { display: none; }
 
 /* …on a phone: a sheet from below, over the page dimmed, its foot clear of the phone's own bar and of its keys (--keys). */
 .sheetDim { position: fixed; inset: 0; z-index: 51; background: rgb(var(--mv-dim) / .38); animation: mvDim .2s; }
@@ -267,7 +271,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: var(--mv-c); padding: 8px 18px; border-radius: var(--mv-in);
   background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); pointer-events: auto; animation: mvRise .22s cubic-bezier(.2, .8, .2, 1);
 }
-.said button { margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; }
+.said button { flex: none; margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; white-space: nowrap; }
 .said button:hover { background: rgb(var(--mv-white) / .16); }
 .window {
   display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;

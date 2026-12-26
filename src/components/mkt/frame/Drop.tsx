@@ -63,6 +63,8 @@ export interface DropList {
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
   end?: boolean
+  /** Stands at this in its opener's place, and as wide: the toggle that opener is one part of. */
+  on?: HTMLElement | null
   /** Centred on its opener. */
   middle?: boolean
   /** A field on top that searches it — over all of these, where the list shows only some. */
@@ -223,14 +225,15 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
       return
     }
-    let from = anchor(by, at)
+    const stand = list.on ?? by
+    let from = anchor(stand, at)
     const place = () => {
       // Measured as it lies at the corner, whole: whatever placed it before does not count.
-      Object.assign(el.style, { left: '0px', top: '0px', width: '', maxHeight: '' })
+      Object.assign(el.style, { left: '0px', top: '0px', width: list.on ? `${list.on.offsetWidth}px` : '', maxWidth: list.on ? 'none' : '', maxHeight: '' })
       // As wide as it is now, whatever is looked for in it.
       if (list.fit && list.find) el.style.width = `${el.offsetWidth + 1}px`
       const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
-      from = anchor(by, at)
+      from = anchor(stand, at)
       const own = el.getBoundingClientRect()
       const k = own.width / el.offsetWidth || 1
       const edge = 12 * k
@@ -275,7 +278,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       if (!el.contains(t) && (at || !by.contains(t))) close()
     }
     // It goes when what opened it is scrolled away; its own list may scroll.
-    const moved = () => { if (Math.abs(anchor(by, at).top - from.top) > FAR) close() }
+    const moved = () => { if (Math.abs(anchor(stand, at).top - from.top) > FAR) close() }
     const resized = () => close()
     document.addEventListener('pointerdown', away, true)
     document.addEventListener('scroll', moved, { capture: true, passive: true })
@@ -375,7 +378,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       {sheet ? <div className={`${s.sheetDim} ${over ? s.dropOver : s.dropDim}`} onPointerDown={() => { pressed.current = true }} onClick={() => { if (pressed.current) close() }} aria-hidden="true" /> : null}
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${over ? ` ${s.dropOver}` : ''}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}${sheet ? ` ${s.asSheet}` : ''}`}
+        className={`${s.mv} ${s.drop}${over ? ` ${s.dropOver}` : ''}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}${sheet ? ` ${s.asSheet}` : list.on ? ` ${s.dropOn}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         data-drop=""

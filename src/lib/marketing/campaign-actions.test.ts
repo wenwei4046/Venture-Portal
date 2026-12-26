@@ -65,7 +65,7 @@ describe('changed', () => {
 describe('linked, deleted, given back', () => {
   it('linked by whoever creates or edits, to a task or to minutes', async () => {
     expect(await linkMktCampaign(A, 'minutes', B, true)).toEqual({ ok: true })
-    expect(mocks.any).toHaveBeenCalledExactlyOnceWith(['/marketing', '/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'])
+    expect(mocks.any).toHaveBeenCalledExactlyOnceWith(['/marketing', '/marketing/campaigns/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_campaign_link', { p_campaign: A, p_kind: 'minutes', p_id: B, p_on: true })
     expect((await linkMktCampaign(A, 'day' as never, B, true)).ok).toBe(false)
   })

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
 import { calendarEvents } from './calendar'
-import { boardWeeks, byKind, inWeek, kindOf, planMonth, stageDays, weekRange, weeksOf, workloadOf, workOf } from './plan-weeks'
+import { kindOf, stageDays, weekRange, weeksOf, workloadOf, workOf } from './plan-weeks'
 
-// 2026-12-24 — InHub's To-do, Board and Workload on the portal's dates.
+// 2026-12-24 — InHub's Workload on the portal's dates.
 const board = boardFromRow({
   today: '2026-12-16',
   me: 'mei',
@@ -26,14 +26,6 @@ describe('the month as InHub’s weeks', () => {
     expect(weeksOf('2026-11-01')).toHaveLength(5)
     expect(weeksOf('2027-02-01')[0].monday).toBe('2027-02-01')
   })
-  it('today opens on its week’s month; a month stepped to is that month', () => {
-    expect(planMonth('2026-12-01', '2026-12-01')).toBe('2026-11-01')
-    expect(planMonth('2026-12-01', '2026-12-16')).toBe('2026-12-01')
-  })
-  it('the Board holds the neighbours’ nearest weeks, across a year', () => {
-    expect(boardWeeks('2026-12-01').map(r => `${r.group} ${r.week.monday}`)).toEqual([
-      'last 2026-11-23', 'last 2026-11-30', 'this 2026-12-07', 'this 2026-12-14', 'this 2026-12-21', 'this 2026-12-28', 'next 2027-01-04', 'next 2027-01-11'])
-  })
 })
 
 describe('what a week holds', () => {
@@ -41,8 +33,6 @@ describe('what a week holds', () => {
     expect(events.map(kindOf)).toEqual(['pre', 'edit', 'approve', 'post'])
     expect(kindOf({ kind: 'meet', icon: '🎬', line2: 'Shoot' })).toBe('shoot')
     expect(kindOf({ kind: 'due', icon: '🔁', line2: 'Run 3 opens · Design poster' })).toBe('design')
-    const w3 = weeksOf('2026-12-01')[2]
-    expect(byKind(events.filter(e => inWeek(e, w3))).map(g => g.kind.name)).toEqual(['Editing', 'Approval'])
   })
   it('a long stage’s days fall on the weeks they are worked in', () => {
     const edit = workOf(events, days).filter(w => w.who === 'ali').map(w => [w.monday, w.days])

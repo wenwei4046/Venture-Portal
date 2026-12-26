@@ -50,6 +50,7 @@ Tables with RLS on and **no policy, no client grants** — every read and write 
 `has_any_action` (Marketing's and Attendance's pattern), each in `DEFINER_RPCS`, the readers in
 `READS_WHILE_VIEWING_AS`, every table `audit_register`ed.
 
+- *Since 2026-12-27 (mig `20261227070000`, Marketing's Claim page): `mkt_project_id` · `mkt_campaign_id` · `mkt_unattached` — the Marketing task or campaign it was for, or None, chosen; never two of them.*
 - `payment_requests` — `request_no` (`PRQ-YYMM-NNNN`, minted in SQL under an advisory lock), `requester_id`,
   `department_id` (the requester's at submit), `kind` (`claim` | `direct_pay`), `payee_name`, `pay_to_salary_account`
   (a claim paid into HR's account 1), `payee_bank`, `payee_account_no` (**private**: read through the definer reader —

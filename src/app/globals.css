@@ -8007,27 +8007,6 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-seg: 236 233 228; --mk-on-ink-2: 200 186 172; --mk-app-scrim: rgb(51 36 27 / .45);
   --mk-shadow-plus: 0 6px 14px rgb(51 36 27 / .22); --mk-shadow-toast: 0 8px 24px rgb(51 36 27 / .25);
   --mk-shadow-push: -12px 0 32px rgb(51 36 27 / .08); --mk-shadow-up: 0 -12px 32px rgb(51 36 27 / .12);
-  /* InHub's look (2026-12-23, its css/app.css), the Calendar's: ink on glass, its small words, today's line and disc,
-     late, the white of a pressed thumb; the water behind it (paper, two waters) and the same at rest; a card's colours —
-     its glass (--mk-gl-<kind>) and its edge and sign (-d); Apple's three springs. */
-  --mk-gl-ink: 4 50 47; --mk-gl-muted: 82 103 100; --mk-gl-line: 255 184 45; --mk-gl-today: 210 69 42; --mk-gl-late: 199 58 24;
-  --mk-gl-dash-1: 11 95 88; --mk-gl-dash-2: 77 163 152; --mk-gl-dash-3: 134 191 181; --mk-gl-ok: 27 127 58;
-  --mk-gl-silver: 243 246 247; --mk-gl-silver-d: 180 190 194; --mk-gl-link: 162 60 34; --mk-gl-tick: 31 154 69; --mk-gl-bar: rgb(250 252 251 / .72); --mk-gl-page: 240 245 242;
-  --mk-gl-water-base: 251 252 250; --mk-gl-water-a: 134 212 224; --mk-gl-water-b: 246 170 204; --mk-gl-glow: 255 232 150;
-  --mk-gl-scene:
-    radial-gradient(44% 46% at 8% 96%, rgb(var(--mk-gl-water-a) / .32), transparent), radial-gradient(50% 50% at 56% 80%, rgb(var(--mk-gl-water-a) / .32), transparent),
-    radial-gradient(40% 46% at 100% 84%, rgb(var(--mk-gl-water-b) / .28), transparent), radial-gradient(42% 46% at 6% 20%, rgb(var(--mk-gl-water-b) / .26), transparent),
-    radial-gradient(50% 44% at 56% 6%, rgb(var(--mk-gl-water-a) / .32), transparent), radial-gradient(42% 48% at 98% 26%, rgb(var(--mk-gl-water-a) / .32), transparent),
-    rgb(var(--mk-gl-water-base));
-  --mk-gl-stage: 112 212 229; --mk-gl-stage-d: 8 112 138; --mk-gl-post: 246 146 190; --mk-gl-post-d: 186 40 106;
-  --mk-gl-shoot: 243 158 132; --mk-gl-shoot-d: 166 62 34; --mk-gl-meet: 247 211 104; --mk-gl-meet-d: 138 102 0;
-  --mk-gl-ads: 188 168 230; --mk-gl-ads-d: 98 70 146;
-  /* The kinds of work on Workload (InHub's STAGE_COLOR), a week's bar, the week it is now. */
-  --mk-gl-k-pre: 227 179 33; --mk-gl-k-shoot: 186 78 51; --mk-gl-k-edit: 107 138 30; --mk-gl-k-design: 123 94 167; --mk-gl-k-approve: 62 110 160;
-  --mk-gl-k-post: 46 139 116; --mk-gl-k-other: 128 142 139; --mk-gl-load: 52 168 83; --mk-gl-warm: linear-gradient(180deg, rgb(255 232 140 / .58), rgb(255 238 170 / .4));
-  --mk-gl-smooth: linear(0, .044, .143, .262, .382, .493, .591, .674, .742, .798, .843, .879, .907, .929, .946, .959, .969, .976, .982, .987, .99, .992, .994, .996, .997, .998, 1);
-  --mk-gl-snappy: linear(0, .04, .136, .256, .383, .503, .611, .704, .78, .842, .89, .926, .953, .973, .986, .995, 1.001, 1.004, 1.006, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
-  --mk-gl-bouncy: linear(0, .054, .18, .338, .5, .647, .772, .87, .942, .992, 1.023, 1.04, 1.046, 1.045, 1.04, 1.033, 1.025, 1.018, 1.012, 1.007, 1.004, 1.001, .999, .998, .998, .998, 1);
   /* Marketing View v2 (2026-12-26, docs/design_handoff_marketing_view_v2, note 01): the calm look the frame and every
      rebuilt page stand in — a white menu, sand ground, white sheets, one orange for + and New, each state one colour,
      each menu row its own. Channels, but where a colour is an oklch. Sizes: three of type, one control, two radii. */
@@ -8049,6 +8028,12 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-h-perf: oklch(.55 .18 295); --mv-h-over: oklch(.57 .1 195); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
   --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
   --mv-h-billing: oklch(.56 .13 145); --mv-h-pool: oklch(.56 .13 240);
+  /* Claim (note 12): green comes back to me, blue goes to somebody else — each with the light end of its tile —; with Finance,
+     paid, for nothing in particular; the desk an invoice lies on. */
+  --mv-cl-in: oklch(.47 .105 158); --mv-cl-in-lit: oklch(.57 .125 156); --mv-cl-out: oklch(.47 .135 256); --mv-cl-out-lit: oklch(.58 .15 253);
+  --mv-cl-fin: oklch(.55 .15 300); --mv-cl-paid: 132 132 138; --mv-cl-none: 150 150 156;
+  --mv-desk: 228 220 209; --mv-desk-ink: 110 94 74; --mv-desk-line: 120 104 84; --mv-desk-grey: 92 82 70; --mv-desk-shade: 60 44 24;
+  --mv-label: 86 86 92; --mv-label-low: 70 70 76; --mv-hint: 112 112 118; --mv-hint-big: 142 142 148;
   /* Figures drawn (note 13): the bar that counts, the ones that stand back. */
   --mv-fig: oklch(.54 .12 235); --mv-fig-soft: color-mix(in srgb, var(--mv-fig) 42%, rgb(var(--mv-sheet)));
   /* What a picture stands on, the disc over a film, and the two platforms there is a feed of. */
