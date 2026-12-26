@@ -8,7 +8,7 @@ import { builderPeople } from '@/lib/marketing/tasks'
 import { mktMates, partOf, taskHref } from '@/lib/marketing/work-list'
 import AssignmentPlan from '@/components/mkt/plan/AssignmentPlan'
 import ProductProject from '@/components/mkt/project/ProductProject'
-import { MktOpened } from '@/components/mkt/shell/MktPage'
+import { MktOpened } from '@/components/mkt/shell/MktFormer'
 import TaskPage from '@/components/mkt/task/TaskPage'
 
 export const dynamic = 'force-dynamic'
