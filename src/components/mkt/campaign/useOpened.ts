@@ -38,7 +38,7 @@ function ask(task: string): Promise<TaskRead | null> {
 
 /** One task beside another page — the minutes it is linked to —, read as it is shown and again each time it is; null: it is not there
  * any more. */
-export function useBeside(task: string | null): { read: TaskRead | undefined | null; keep: (page: MktTaskPage) => void } {
+export function useBeside(task: string | null): { read: TaskRead | undefined | null; keep: (page: MktTaskPage) => void; again: () => void } {
   const [none, setNone] = useState<string | null>(null)
   const [, drawn] = useState(0)
   useEffect(() => {
@@ -51,7 +51,8 @@ export function useBeside(task: string | null): { read: TaskRead | undefined | n
     })
     return () => { on = false }
   }, [task])
-  return { read: task ? (none === task ? null : reads.get(task)) : undefined, keep }
+  const again = useCallback(() => { if (task) void ask(task).then(() => drawn(n => n + 1)) }, [task])
+  return { read: task ? (none === task ? null : reads.get(task)) : undefined, keep, again }
 }
 /** The task as a change on it left it. */
 function keep(page: MktTaskPage) {
@@ -77,6 +78,8 @@ export function useOpened(campaign: string, onMissing: (task: string) => void) {
     open,
     readOf: (task: string) => reads.get(task),
     warm: (task: string) => { if (!reads.has(task)) void again(task) },
+    /** What it shows is not so any more, or the window comes back (frame/useAgain.ts). */
+    again: (task: string) => { void again(task) },
     flip: (task: string) => {
       if (open.includes(task)) return put(open.filter(t => t !== task))
       put([...open, task])

@@ -175,7 +175,8 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     if (!p) return []
     const giver = ix.stagesOf(p.id).find(x => x.idx === t.stage)?.owner ?? null
     const stand = subtaskStand(t, now)
-    const due = stand.lane === 'done' && t.sentAt ? dayAt(t.sentAt) : t.dueOn
+    const over = stand.lane === 'done' ? t.okAt ?? t.sentAt : null
+    const due = over ? dayAt(over) : t.dueOn
     const theirs = viewer.manage || (viewer.own && !!viewer.me && giver === viewer.me)
     return [made({
       key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: first(t.assignee), stand,
@@ -251,7 +252,7 @@ function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver:
   return [
     { name: 'Created', who: by, when: t.createdAt ? stampWords(t.createdAt) : '', at: 'done' },
     { name: 'Delivery', who: first(t.assignee), ...(sent ? { when: t.sentAt ? stampWords(t.sentAt) : day, at: 'done' } : now) },
-    { name: 'Review', who: first(giver), ...(t.status === 'approved' ? { when: '', at: 'done' } : sent ? now : { when: day, at: 'next' }) },
+    { name: 'Review', who: first(giver), ...(t.status === 'approved' ? { when: t.okAt ? stampWords(t.okAt) : '', at: 'done' } : sent ? now : { when: day, at: 'next' }) },
   ]
 }
 

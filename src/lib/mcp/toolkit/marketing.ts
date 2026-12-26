@@ -4,6 +4,7 @@ import type { MinutesField } from '@/lib/marketing/minutes'
 import type { MinDoc, MinPart } from '@/lib/marketing/minutes-doc'
 import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
+import type { SpaceLane, SpaceTask, WeekRow } from '@/lib/marketing/space-lanes'
 import type { Stand } from '@/lib/marketing/stand'
 import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
@@ -323,6 +324,33 @@ const LIST_OF = { running: 'mine', given_out: 'assigned', waiting_on_others: 'pe
 const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'meet', ads_and_reports: 'ads' } as const
 /** What stands on a day of the calendar, as the answer says it. */
 type OnDay = Pick<CalEvent, 'kind' | 'day' | 'title' | 'line2' | 'trackId' | 'sub' | 'people' | 'who' | 'label' | 'tone' | 'kindLabel' | 'postLink'>
+
+/** My Space's seven lanes as its page draws them (lib/marketing/space-lanes.ts): what each task needs, who has it. */
+async function lanesOfSpace(tasks: readonly SpaceTask[], me: string, board: MktBoard, month: string | undefined, now: Date) {
+  const [{ aheadOf, cardOf, dayOf: doneOn, facesOf, holderOf, inMonth, lanesOf, monthAt, monthsTo, SPACE_LANES, standNow, weekBoard }, { mktMates }] = await Promise.all([import('@/lib/marketing/space-lanes'), import('@/lib/marketing/work-list')])
+  const faces = facesOf(mktMates(board))
+  const at = monthAt(board.today, month ? monthsTo(month, board.today) : 0)
+  const all = lanesOf(tasks, me, now)
+  const shown = inMonth(all, at)
+  const row = (t: SpaceTask, lane: SpaceLane) => {
+    const stand = standNow(t, now)
+    const card = cardOf(t, lane, me, faces, now)
+    const over = lane === 'follow' || lane === 'done'
+    return said({
+      track_id: t.row.code, title: t.row.name, subtask_of: t.over, subsidiary: t.row.co?.name, stage: over ? null : t.stages[t.at]?.name, due: over ? null : t.stages[t.at]?.due, days_late: stand.late || null,
+      not_accepted_in_4_working_hours: (stand.sign === 'late' && !stand.late) || null, changes_asked: t.lane === 'back' || null, came: lane === 'new' ? minute(t.came) : null, from: card.from?.name,
+      with: lane === 'wait' || lane === 'follow' ? faces(holderOf(t), t).name : null, all_due: lane === 'follow' ? t.stages.at(-1)?.due : null, finished: lane === 'done' ? doneOn(t, lane) : null,
+      next_step: card.act?.says, still_to_fill_in: lane === 'way' ? t.missing.filter(x => x !== '…') : null, sub_tasks_not_approved: lane === 'way' ? t.open || null : null,
+    })
+  }
+  const week = month ? undefined : weekBoard(tasks, me, at, board.today, now, faces).weeks.find(w => w.here)
+  const line = (r: WeekRow) => said({ track_id: r.turn.t.row.code, title: r.turn.t.row.name, stage: r.stage, due: r.turn.t.stages[r.turn.i].due, state: r.sign, late: r.late || null })
+  return {
+    month: at.month, counts: Object.fromEntries(SPACE_LANES.map(l => [l.name, shown[l.key].length])), ...said({ accepted_for_later_months: aheadOf(all, at) || null }),
+    lanes: Object.fromEntries(SPACE_LANES.filter(l => shown[l.key].length).map(l => [l.name, shown[l.key].map(t => row(t, l.key))])),
+    ...(week ? { this_week: { from: week.from, to: week.to, to_do: week.todo.map(line), done: week.done.map(line) } } : {}),
+  }
+}
 
 const WORK: readonly PortalTool[] = [
   listTool({
@@ -780,29 +808,28 @@ const TEAM: readonly PortalTool[] = [
     name: 'my_marketing_space',
     title: 'My Space',
     area: 'Marketing',
-    about: 'The first page of the person asking, theirs alone: what is their turn, what they gave out, what they wait on, the dates of this week, their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
-    also: 'my space my turn my work my notices notifications my notes drafts what should i do today',
+    about: 'The first page of the person asking, theirs alone: every task they have a part in, in one of seven lanes by whose turn it is, for one month — this one also holds what is late from before and all that is going on now — and this week\'s to do and done; their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
+    also: 'my space my turn my work assigned pending on the way approval waiting following done my notices notifications my notes drafts what should i do today this week',
     pages: ['/marketing'],
     may: user => can(user, 'marketing'),
-    async run(_a, ctx) {
-      const [{ readBoard, readNewDrafts, readNotices, readSpace, readTrophies }, { plateColumns, weekRows }] = await Promise.all([server(), import('@/lib/marketing/my-space')])
-      const [board, notices, space, trophies, drafts] = await Promise.all([
-        readBoard(), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
+    input: { month: optionalMonth('YYYY-MM: another month\'s tasks. This month when left out.') },
+    async run(a, ctx) {
+      const [{ readBoard, readNewDrafts, readNotices, readSpace, readSpaceWork, readTrophies }, { readWindow }, { spaceTasks }] = await Promise.all([server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/space-tasks')])
+      const window = readWindow(a.month ? `${a.month}-01` : ctx.today)
+      const [board, work, notices, space, trophies, drafts] = await Promise.all([
+        readBoard(window), readSpaceWork(null, window.from), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
       ])
-      const columns = plateColumns(board, board.me, new Date())
-      const cards = (key: 'turn' | 'delegated' | 'waiting') => (columns.find(c => c.key === key)?.cards ?? []).map(c => said({
-        track_id: c.trackId, title: c.title, subtask_of: c.parent, subsidiary: c.sub?.name, stage: c.stage, due: c.due, status: c.label, with: c.nowWith ?? c.assignee,
-      }))
       const me = board.team.find(p => p.id === board.me)
+      const now = new Date()
       return {
         person: me?.full ?? ctx.user.name,
-        ...(me ? { my_turn: cards('turn'), given_out: cards('delegated'), waiting_on_others: cards('waiting'), this_week: weekRows(columns, board.today).map(w => said({ when: w.when, title: w.title, track_id: w.trackId, late: w.red || null })) }
+        ...(me && work ? await lanesOfSpace(spaceTasks(board, work, { me: me.id, own: false, manage: false }, now), me.id, board, a.month, now)
           : { note: 'This login is nobody on Marketing\'s team, so no task is its own.' }),
         ...said({
           unread_notices: notices.filter(n => !n.read).map(n => said({ at: minute(n.at), notice: n.title, more: n.body })), finished_this_quarter: trophies?.trophyCount, some_of_them: trophies?.trophies.map(t => `${t.track} ${t.title}`),
           my_status: space.status, my_notes: space.notes, my_drafts: drafts.map(d => said({ title: d.title || 'Untitled', for: board.subs.find(s => s.id === d.sub)?.name, kept: minute(d.updatedAt) })),
         }),
-        ...onPortal(ctx, '/marketing'),
+        ...onPortal(ctx, '/marketing', { month: me ? a.month : undefined }),
       }
     },
   }),
@@ -908,38 +935,68 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_library',
     title: 'Library',
     area: 'Marketing',
-    about: 'What Marketing\'s Library holds, by name: each subsidiary\'s folders, the files in them with size, who sent them and when, folders kept elsewhere, and the Dustbin. Names only: a file is opened on the page.',
-    also: 'files folders logo brand assets photos videos documents where is the file drive dustbin deleted storage',
+    about: 'Marketing\'s Library: each company\'s folders and the files in them — who added one and when, which tasks and campaigns use it, and what is in it: what a picture or a film shows, the words printed on it, a film\'s script, a paper\'s text, what is inside a link or a ZIP. A search looks through those words too. The file itself is opened on the page.',
+    also: 'files folders logo brand assets photos pictures videos films documents posters storyboard characters where is the file which picture shows what does it say script brand book vision mission drive recently deleted dustbin storage',
     pages: ['/marketing/library'],
     may: reads,
     input: {
-      show: choice('files, folders, or what is in the dustbin.', ['files', 'folders', 'dustbin'], 'files'),
+      show: choice('Files, folders, the companies themselves (vision, mission, brand book), the files whose contents nobody has written down or read yet, or what was recently deleted.', ['files', 'folders', 'companies', 'not_read_yet', 'recently_deleted'], 'files'),
       subsidiary: SUBSIDIARY,
-      category: choice('Only this category.', ['all', 'Brand', 'Product', 'Photo', 'Video', 'Content', 'Minutes'], 'all'),
-      search: text('Words in the file\'s or folder\'s name.'),
+      folder: text('Only this folder and those in it, by its name.'),
+      kind: choice('Only this kind of file.', ['all', 'photo', 'video', 'paper', 'link', 'zip'], 'all'),
+      search: text('Words in the file\'s name, its folders\', or in the file itself: "white sofa", "RM2,990", "Christmas".'),
     },
     async run(a, ctx) {
-      const [{ readLibrary }, { binRows, extOf, folderTiles, libIndex, linkHost, shareEnds, shareOf, sizeLabel }] = await Promise.all([server(), import('@/lib/marketing/library')])
-      const lib = await readLibrary()
-      const sub = a.subsidiary ? named(a.subsidiary, lib.subs, s => [s.name, s.code], 'subsidiary or client') : null
-      const ix = libIndex(lib)
+      const [{ readLibPage, readLibTree }, { binLeft, kindName, libIx, linkHost, shareEnds, shareOf, sizeLabel }] = await Promise.all([server(), import('@/lib/marketing/library')])
+      const tree = await readLibTree()
+      const ix = libIx(tree)
+      const co = a.subsidiary ? named(a.subsidiary, tree.subs, c => [c.name, c.code], 'subsidiary or client') : undefined
+      const wayOf = (id: string | null | undefined) => (id ? ix.way(id).map(d => d.name).join(' / ') : '') || null
+      const dir = a.folder ? named(a.folder, tree.folders.filter(d => !co || d.sub === co.id), d => [`${ix.co(d.sub)?.name} / ${wayOf(d.id)}`, d.name], 'folder') : undefined
+      const nameOf = (sub: string | undefined) => ix.co(sub)?.name
       // That a guest link is out, and until when — never the link: whoever holds it opens the file.
       const guest = (kind: 'file' | 'folder', id: string) => {
-        const share = shareOf(lib, kind, id)
+        const share = shareOf(tree, kind, id)
         return share ? shareEnds(share.expires) : null
       }
-      const files = lib.files.filter(f => (!sub || ix.subOf(f) === sub.id) && (a.category === 'all' || ix.catOf(f) === a.category))
-      const folders = (sub ? [sub] : lib.subs).flatMap(s => folderTiles(lib, s.id).map(t => ({ ...t, sub: s }))).filter(t => a.category === 'all' || t.type.cat === a.category)
-      const bin = binRows(lib, Date.now()).filter(t => !sub || t.sub === sub.id)
-      const where = (id: string) => ix.type(ix.folder(id)?.type ?? '')?.name
-      const rows = a.show === 'files' ? files.filter(f => finds(a.search, f.name, where(f.folder), ix.sub(ix.subOf(f))?.name)).map(f => said({
-        file: f.name, type: extOf(f.path), size: sizeLabel(f.size), folder: where(f.folder), category: ix.catOf(f), subsidiary: ix.sub(ix.subOf(f))?.name, sent_by: f.by, sent: dayOf(f.at), guest_link: guest('file', f.id),
-      })) : a.show === 'folders' ? folders.filter(t => finds(a.search, t.type.name, t.sub.name)).map(t => said({
-        folder: t.type.name, subsidiary: t.sub.name, category: t.type.cat, ...(t.type.link ? { kept_on: linkHost(t.folder.url) } : { files: t.n, updated: dayOf(t.folder.at) }), guest_link: guest('folder', t.folder.id),
-      })) : bin.filter(t => finds(a.search, t.name, t.from)).map(t => said({ what: t.kind, name: t.name, from: t.from, put_there_by: t.by, put_there: dayOf(t.at), deleted_for_good_in_days: t.left }))
+      const at = onPortal(ctx, '/marketing/library', { co: dir ? undefined : co?.code, folder: dir?.id, bin: a.show === 'recently_deleted' ? '1' : undefined, q: a.show === 'files' ? a.search : undefined })
+      const inside = tree.folders.filter(d => (!co || d.sub === co.id) && (!dir || ix.way(d.id).some(x => x.id === dir.id)))
+      const head = said({ subsidiary: co?.name, folder: wayOf(dir?.id) })
+      if (a.show === 'folders') {
+        return { ...head, rows: inside.filter(d => finds(a.search, wayOf(d.id), nameOf(d.sub))).map(d => said({ folder: wayOf(d.id), subsidiary: nameOf(d.sub), files: ix.count(d.id), newest_file: dayOf(ix.last(d.id)), guest_link: guest('folder', d.id) })), ...at }
+      }
+      if (a.show === 'companies') {
+        return {
+          ...head, ...at,
+          rows: tree.subs.filter(c => (!co || c.id === co.id) && finds(a.search, c.name, c.vision, c.mission))
+            .map(c => said({ company: c.name, code: c.code, files: ix.count(c.id), folders: ix.inside(c.id).map(d => d.name), vision: c.vision, mission: c.mission, brand_book: c.book?.name })),
+        }
+      }
+      const bin = a.show === 'recently_deleted'
+      const ask = {
+        in: bin ? 'bin' : a.show === 'not_read_yet' ? 'missing' : a.search ? 'find' : 'recent', full: true, q: a.search || undefined, sub: co?.id, folder: bin ? undefined : dir?.id,
+        ...(a.kind === 'all' ? {} : { kinds: [a.kind] }),
+      } as const
+      const first = await readLibPage(ask)
+      const files = [...first.files]
+      while (files.length < Math.min(first.total, 2000)) {
+        const more = (await readLibPage({ ...ask, from: files.length })).files
+        if (!more.length) break
+        files.push(...more)
+      }
+      const fits = bin && a.search ? files.filter(x => finds(a.search, x.name, wayOf(x.folder))) : files
+      const now = Date.now()
       return {
-        ...said({ subsidiary: sub?.name }), counts: { files: files.length, folders: folders.length, in_the_dustbin: bin.length }, kinds_of_folder: lib.types.map(t => t.name), rows,
-        ...onPortal(ctx, '/marketing/library', { co: sub?.code, bin: a.show === 'dustbin' ? '1' : undefined, cat: a.category === 'all' ? undefined : a.category }),
+        ...head, counts: { files: bin ? fits.length : first.total, folders: inside.length }, ...(first.total > files.length ? { newest_listed: files.length } : {}),
+        rows: [
+          ...(bin ? first.folders.filter(d => finds(a.search, d.name)).map(d => said({ folder: d.name, subsidiary: nameOf(d.sub), deleted_by: d.by, deleted: dayOf(d.at), gone_for_good_in_days: binLeft(d.at, now) })) : []),
+          ...fits.map(x => said({
+            file: x.name, kind: kindName(x), size: x.url ? null : sizeLabel(x.size), kept_on: x.url ? linkHost(x.url) : null, folder: wayOf(x.folder), subsidiary: nameOf(ix.dir(x.folder)?.sub), added_by: x.by, added: dayOf(x.at),
+            shows: x.reads?.shows, words_on_it: cut(x.reads?.words), script: cut(x.reads?.script), text: cut(x.reads?.text), inside: cut(x.reads?.inside), contents_known: x.known ? null : false,
+            used_in: x.uses.length ? x.uses.map(u => `${u.track} ${u.title}${u.open ? '' : ' (done)'}`) : null, guest_link: guest('file', x.id), gone_for_good_in_days: x.gone ? binLeft(x.gone, now) : null,
+          })),
+        ],
+        ...at,
       }
     },
   }),

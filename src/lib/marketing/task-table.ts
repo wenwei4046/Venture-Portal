@@ -1,8 +1,7 @@
-// My Space's task table (the user, 2026-12-20: "想在 Home Page 可以看到一个很 Clear 的 Task Table") — Project, Status, Task,
-// Due date and Assignee, one view at a time: My Task (what is on the viewer now), Task Assigned (what they gave to
-// others: a project they own whose stage now is somebody else's, or a subtask out with somebody) and Task Pending
-// (what they are on, not given out by them, that waits for somebody else). Read only: a row opens its task. Who is on what is my-space.ts's
-// reckoning (plateColumns); this adds the owner's side and says it as rows. Pure.
+// Marketing's tasks as rows — Project, Status, Task, Due date and Assignee — as the AI connector's `marketing_tasks` reads
+// them (they were My Space's task table from 2026-12-20 until its lanes, 2026-12-27): what is on somebody now, what they gave to
+// others (a project they own whose stage now is somebody else's, or a subtask out with somebody) and what they are on that waits
+// for somebody else. Who is on what is my-space.ts's reckoning (plateColumns); this adds the owner's side. Pure.
 
 import { indexBoard, runsStages, waitsNow, type MktBoard, type MktProject, type MktStage, type MktSubtask } from './board'
 import { lateDays, PIC_ID } from './flow'
@@ -12,18 +11,6 @@ import { stageLane, standOf, subtaskStand, type Stand } from './stand'
 
 export type TaskView = 'mine' | 'assigned' | 'pending'
 export type TaskSort = 'project' | 'status' | 'title' | 'due' | 'assignee'
-
-export const TASK_VIEWS: { key: TaskView; label: string; none: string }[] = [
-  { key: 'mine', label: 'My Task', none: 'No task on you right now' },
-  { key: 'assigned', label: 'Task Assigned', none: 'No task assigned to others right now' },
-  { key: 'pending', label: 'Task Pending', none: 'Nothing waiting on others right now' },
-]
-
-/** What the table is sorted by: each of its columns, in their order. */
-export const TASK_SORTS: { key: TaskSort; label: string }[] = [
-  { key: 'project', label: 'Project' }, { key: 'status', label: 'Status' }, { key: 'title', label: 'Task Name' },
-  { key: 'due', label: 'Due Date' }, { key: 'assignee', label: 'Assignee' },
-]
 
 export interface TaskRow {
   key: string

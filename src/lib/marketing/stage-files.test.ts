@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { stagePath } from './library'
 import { picFileHref, picPageFromRow } from './pic'
 import { taskFromRow } from './task'
 import { taskMap } from './taskmap'
@@ -20,8 +19,9 @@ describe('a stage’s files', () => {
     expect(workFromRow({ notes: 'x' }).files).toEqual([])
   })
 
-  it('their place in the bucket: stage/<uuid>/<the name, tidied>', () => {
-    expect(stagePath('RedTruck Reels v2.MP4', 'abc')).toBe('stage/abc/RedTruck-Reels-v2.mp4')
+  it('one of the Library says which it is (2026-12-27: what is sent from a task is filed there)', () => {
+    const at = 'library/30000000-0000-4000-8000-000000000002/final.png'
+    expect(workFromRow({ files: [{ ...FINAL, path: at, lib: 'f-1' }, FINAL] }).files.map(f => [f.path, f.lib])).toEqual([[at, 'f-1'], [FINAL.path, undefined]])
   })
 
   it('on the map, a stage’s station lists its files before its links — each signed at the click', () => {

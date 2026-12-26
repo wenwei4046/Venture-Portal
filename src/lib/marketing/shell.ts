@@ -31,6 +31,9 @@ export interface MktShellSub {
   client: boolean
   /** What is on the caller's plate for it. */
   count: number
+  /** The logo it was given in the Library, and that picture's width by its height. */
+  logo?: string | null
+  wide?: number | null
 }
 
 export interface MktShellData {
@@ -119,6 +122,7 @@ export function mktShellFromRow(v: unknown): MktShellData {
       emoji: str(s.emoji) || '🏢',
       client: s.client === true,
       count: num(s.count),
+      ...(str(s.logo) ? { logo: str(s.logo), wide: typeof s.wide === 'number' ? s.wide : null } : {}),
     }))
   const c = isObj(v.counts) ? v.counts : {}
   return {

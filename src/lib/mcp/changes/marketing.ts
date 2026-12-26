@@ -1,6 +1,6 @@
 import { linkHost } from '@/lib/marketing/library'
 import type { MktTaskPage } from '@/lib/marketing/task'
-import { taskDoc } from '@/lib/marketing/task-doc'
+import { taskDoc, waitsOn } from '@/lib/marketing/task-doc'
 import { TASK_TYPES, newStage, stagesPayload, type TaskType } from '@/lib/marketing/tasks'
 import type { Card } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
@@ -11,6 +11,7 @@ import { dayWords, many } from './shape'
 /** Marketing (2026-12-26): a quick task, a subtask, a nudge, a key date, and an approver's answer — each the page's own action. */
 
 const PROJECT = ['/marketing/projects/[id]'] as const
+const NUDGED = ['/marketing', '/marketing/projects/[id]', '/marketing/tracking'] as const
 const base = { area: 'Marketing', risk: 'normal' } as const
 const TASK = needText('Its Track ID (TSK-CAR-2612-001), or its title.')
 const onPage = (track: string) => `/marketing/projects/${encodeURIComponent(track)}`
@@ -130,10 +131,10 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
     ...base,
     name: 'nudge_marketing_task',
     title: 'Nudge whoever holds a task',
-    about: 'Reminds whoever a Marketing task waits on now, once an hour at most.',
+    about: 'Reminds whoever a Marketing task waits on now, once an hour at most: for whoever waits for it, or a manager.',
     also: 'remind chase follow up late overdue push',
-    pages: ['/marketing/projects/[id]', '/marketing/tracking'],
-    may: mayDo(['/marketing/projects/[id]', '/marketing/tracking'], 'marketing', 'manage'),
+    pages: NUDGED,
+    may: user => mayDo(NUDGED, 'marketing', 'edit')(user) || mayDo(NUDGED, 'marketing', 'manage')(user),
     input: { task: TASK },
     async settle(a, ctx) {
       const task = await taskOf(ctx, a.task)
@@ -144,6 +145,8 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       const [task, { waitsNow }] = await Promise.all([taskOf(ctx, s.task), import('@/lib/marketing/board')]), stage = stageNow(task)
       const who = stage.status === 'review' ? waitsNow(stage).find(id => task.team.some(p => p.id === id)) : stage.owner
       if (!who) throw new ToolProblem('It waits for the PIC: there is nobody here to nudge.')
+      if (who === task.me) throw new ToolProblem('It waits for this person.')
+      if (!mayDo(NUDGED, 'marketing', 'manage')(ctx.user) && !waitsOn(task.project, task.stages, task.me ?? '')) throw new ToolProblem('Only whoever waits for it, or Marketing’s managers, may nudge.')
       return { title: `Nudge ${nameIn(task, who)}`, lines: [{ label: 'Task', after: taskName(task) }, { label: 'Waiting for', after: stage.status === 'review' ? `Approval of ${stage.name}` : stage.name }] }
     },
     async run(s) {
@@ -207,7 +210,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       }
     },
     async run(s) {
-      done(await (await actions()).decideMktStage(s.task, s.approve, s.reason ?? undefined))
+      done(await (await actions()).decideMktStage(s.task, s.approve, s.reason ?? undefined, { stage: s.stage, ver: s.ver, level: null }))
       return { said: s.approve ? 'Approved.' : 'Sent back with the changes.', path: onPage(s.track) }
     },
   }),

@@ -19,11 +19,11 @@ export default function Beside({ task, can, mates, box, page, onPage }: {
   page: RefObject<HTMLDivElement | null>
   onPage: (next: MktTaskPage) => void
 }) {
-  const { read, keep } = useBeside(task)
+  const { read, keep, again } = useBeside(task)
   const inside = useMemo<TaskInside>(() => ({
-    whole: true, onPage: next => { keep(next); onPage(next) },
+    whole: true, again, onPage: next => { keep(next); onPage(next) },
     scroller: { get current() { const el = box.current; return el && el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible' ? el : page.current } },
-  }), [box, page, keep, onPage])
+  }), [box, page, keep, again, onPage])
   return (
     <div className={s.task} ref={box} role="region" aria-label="Task" data-task={task} tabIndex={-1}>
       {read ? <TaskPage key={task} initial={read.page} at={read.at} can={can} mates={mates} files={read.files} lists={read.lists} inside={inside} /> : <div className={s.wait} aria-busy={read === undefined} />}

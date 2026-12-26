@@ -24,10 +24,8 @@ import { BuddiesHere } from '../buddy/here'
 import MySpace, { type MySpaceProps } from './MySpace'
 
 const props = (over: Partial<MySpaceProps> = {}): MySpaceProps => ({
-  name: 'Mei Ling', role: 'Videographer', letter: 'M', avatarBg: 'var(--mk-team-content-bg)', greeting: 'Good morning', first: 'Mei',
-  plateLine: 'your plate is clear',
-  tasks: { mine: [], assigned: [], pending: [] },
-  week: [], plans: [], canEdit: true, space: spaceFromRow(null), trophies: null,
+  name: 'Mei Ling', role: 'Videographer', letter: 'M', avatarBg: 'var(--mk-team-content-bg)', first: 'Mei',
+  week: [], canEdit: true, space: spaceFromRow(null), trophies: null,
   buddy: buddyFromRow({ set: { on: true, who: ['tiger', 'pig'], names: { pig: 'Bao' } }, first: 'MEI', tasks: [] }), lobby: [], me: null, chat: chatListFromRow(null), chatWith: null, chatTasks: [], ...over,
 })
 /** What the database answers a save: the space with what was sent. */
@@ -50,12 +48,10 @@ describe('My Space as its owner left it', () => {
     render(<MySpace {...props()} />)
     expect([root()?.dataset.bg, root()?.dataset.accent, root()?.dataset.corners]).toEqual(['linen', 'orange', 'soft'])
     expect(['room', 'turn', 'waiting', 'delegated', 'week'].map(id => !!tile(id))).toEqual([true, false, false, false, true])
-    expect(screen.getByRole('region', { name: 'Tasks' })).toBeTruthy()
     // The trophies and This week moved up into My turn's room beside the room.
     const trophies = tile('trophies') as HTMLElement
     expect([trophies.style.left, trophies.style.top, trophies.style.width, trophies.style.height]).toEqual(['50.000%', '0px', 'calc(25.000% - 12px)', '170px'])
     expect(tile('week')?.style.top).toBe('182px')
-    expect(screen.getByText(/Good morning, Mei/)).toBeTruthy()
     expect(screen.queryByRole('complementary', { name: 'Edit layout' })).toBeNull()
   })
 

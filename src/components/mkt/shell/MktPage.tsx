@@ -7,7 +7,7 @@ import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import NewCampaign from '../campaign/NewCampaign'
 import NewMinutes from '../minutes/NewMinutes'
-import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
+import { lookFamily, nunito, plex } from '../fonts'
 import Bar, { useFrame, type BarProps } from '../frame/Bar'
 import { DropHost } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -19,7 +19,7 @@ import s from './shell.module.css'
 // shell puts the page on it (`MktPage`, from PortalFrame), so no page carries the tokens by itself.
 
 /** Marketing's tokens (`.mkt-shell`, globals.css), its faces, and its words' size, ink and line. */
-export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable} ${playfair.variable} ${dmSerif.variable} ${grotesk.variable}`
+export const MKT_GROUND = `mkt-shell ${s.ground} ${nunito.variable} ${plex.variable}`
 
 /** The Appearance chosen in Marketing's Settings, as its pages read it. */
 export const groundStyle = (look: Look) =>
@@ -36,12 +36,13 @@ export function MktBare({ look, children }: { look: Look; children: ReactNode })
 }
 
 /** A page still in its former dress at an address of the new look (a product project, its plan): under a bar of its own, on
- * the white card — in another view's frame, on the card alone, as every page of the former dress there. */
-export function MktFormer({ children, ...bar }: BarProps & { children: ReactNode }) {
+ * the white card — in another view's frame, on the card alone, as every page of the former dress there; `always`: with its
+ * bar there too, where the bar is the way to the page's other views. */
+export function MktFormer({ children, always, ...bar }: BarProps & { always?: boolean; children: ReactNode }) {
   const own = useFrame().bell !== null
   return (
     <div className={s.stand}>
-      {own ? <div className={`${f.mv} ${s.bar} print:hidden`} data-mv=""><Bar {...bar} /></div> : null}
+      {own || always ? <div className={`${f.mv} ${s.bar} print:hidden`} data-mv=""><Bar {...bar} /></div> : null}
       <div className={own ? s.frame : s.plain} data-hrv-overlay=""><div className={s.content}>{children}</div></div>
     </div>
   )
