@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { CAMP_KINDS, type CampKit } from '@/lib/marketing/campaigns'
 import type { CampFields } from '@/lib/marketing/campaign-edit'
 import { Icon } from '../frame/icons'
+import { Marks } from '../talk'
 import Offers, { type Put } from './Offers'
 import Period from './Period'
 import Products from './Products'
@@ -38,6 +39,7 @@ export default function CampForm({ now, put, settle, can, kit, holidays, today, 
               <Icon name={k.icon} />{k.name}
             </button>
           ))}
+          <Marks part="type" className={s.onType} />
         </div>
         <label className={s.row} data-part="theme" data-name="Theme">
           <span>Theme</span>
@@ -45,10 +47,11 @@ export default function CampForm({ now, put, settle, can, kit, holidays, today, 
             className={s.in} aria-label="Theme" placeholder={can ? undefined : '–'} maxLength={120} readOnly={!can} value={now.theme}
             onChange={e => { const theme = e.target.value; put(() => ({ theme }), true) }} onBlur={settle} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); settle() } }}
           />
+          <Marks part="theme" className={s.onRow} />
         </label>
-        <div className={s.row} data-part="product" data-name="Product"><span>Product</span><Products products={now.products} put={put} kit={kit} sub={sub} onSub={onSub} most={most} can={can} /></div>
-        <div className={s.row} data-part="offer" data-name="Offer"><span>Offer</span><Offers offers={now.offers} put={put} settle={settle} can={can} /></div>
-        <div className={s.row} data-part="photo" data-name="Photo"><span>Photo</span>{photos}</div>
+        <div className={s.row} data-part="product" data-name="Product"><span>Product</span><Products products={now.products} put={put} kit={kit} sub={sub} onSub={onSub} most={most} can={can} /><Marks part="product" className={s.onRow} /></div>
+        <div className={s.row} data-part="offer" data-name="Offer"><span>Offer</span><Offers offers={now.offers} put={put} settle={settle} can={can} /><Marks part="offer" className={s.onRow} /></div>
+        <div className={s.row} data-part="photo" data-name="Photo"><span>Photo</span>{photos}<Marks part="photo" className={s.onRow} /></div>
       </div>
       <Period from={now.from} until={now.until} today={today} holidays={holidays} can={can} start={start} onHalf={onHalf} onPick={(from, until) => { put(() => ({ from, until })) }} />
     </div>

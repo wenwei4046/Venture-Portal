@@ -42,6 +42,7 @@ export interface DocLine {
 
 export interface DocSub {
   id: string
+  code: string
   href: string
   name: string
   /** The field it is for. */
@@ -196,7 +197,7 @@ function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
 function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
   const stand = subtaskStand(t, now)
   return {
-    id: t.id, href: taskHref(t.code), name: t.title, field: t.field, who: names(t.assignee) || '–', stand,
+    id: t.id, code: t.code, href: taskHref(t.code), name: t.title, field: t.field, who: names(t.assignee) || '–', stand,
     when: stand.lane === 'done' ? 'Done' : stand.late ? stand.says : t.dueOn ? shortDay(t.dueOn) : '–',
   }
 }

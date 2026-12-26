@@ -668,6 +668,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
   // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit', 'mkt_campaign_save', 'mkt_campaign_link', 'mkt_campaign_delete', 'mkt_campaign_restore',
+  // Marketing's comments (mig 20261227040000): whoever may open a page reads and writes there — Marketing · View; one's own
+  // words are taken back by whoever wrote them alone.
+  'mkt_talk', 'mkt_talk_counts', 'mkt_talk_say', 'mkt_talk_done', 'mkt_talk_cut', 'mkt_talk_read',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.
   'mkt_post_mark', 'mkt_post_unmark',
   // Share order (mig 20261021150100): a bill's share sheet, a request sent and withdrawn by the salesperson on the bill

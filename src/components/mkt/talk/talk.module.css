@@ -1,0 +1,133 @@
+/* Comments — Marketing View v2 (note 07), the prototype's `talk.css` value for value: the mark at a part, the conversation
+   beside it, all of a page's behind the bubble in its head. */
+
+/* ── The window ── beside the mark; over a photo that stands large, over that. */
+.box {
+  position: fixed; left: 0; top: 0; z-index: 48; display: flex; flex-direction: column; width: 320px; max-height: 540px; padding: 6px; border-radius: 24px;
+  background: rgb(var(--mv-sheet)); box-shadow: var(--mv-line), 0 24px 54px -14px rgb(var(--mv-black) / .36); zoom: var(--mv-zoom, 1);
+}
+.box[data-over] { z-index: 61; }
+.box:focus-visible { outline: 0; }
+.boxAll { width: 360px; max-height: 460px; }
+.head { display: flex; align-items: center; flex: none; min-height: 36px; padding: 0 0 0 12px; }
+.head > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.head > button { width: 32px; height: 32px; color: rgb(var(--mv-grey)); }
+.head > button:hover { color: rgb(var(--mv-ink)); }
+
+/* The photo it is on, whole. */
+.photo {
+  position: relative; flex: none; width: min(100%, calc(var(--high, 308px) * var(--ratio, 1.5))); aspect-ratio: var(--ratio, 1.5); margin: 0 auto 6px; border-radius: 18px;
+  background: rgb(var(--mv-black) / .05);
+}
+.photo > :is(img, video) { display: block; width: 100%; height: 100%; border-radius: 18px; object-fit: contain; }
+.photo > svg { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; color: rgb(var(--mv-white)); opacity: .92; }
+.photoMove { cursor: crosshair; }
+.mark.here { transition: left .18s cubic-bezier(.2, .8, .2, 1), top .18s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
+.quote {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; margin: 0 12px 8px; padding: 0 0 0 10px; quotes: none;
+  color: rgb(var(--mv-grey)); box-shadow: inset 2px 0 0 rgb(var(--mv-black) / .16);
+}
+
+/* What was said. */
+.says { display: grid; gap: 14px; min-height: 0; margin: 0; padding: 6px 12px 12px; list-style: none; overflow: hidden auto; scrollbar-width: thin; }
+.says > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; }
+.says > li > b { width: 28px; height: 28px; font-size: 12px; }
+.by { display: flex; align-items: baseline; gap: 8px; line-height: 18px; }
+.by > b { font-weight: 650; }
+.by > time, .row > time { font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.at { font-weight: 600; color: var(--mv-run); }
+/* One's own words, taken back: there for whoever points at them. */
+.cut { align-self: center; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -4px -3px auto; border-radius: 12px; color: rgb(var(--mv-grey)); opacity: 0; transition: opacity .12s; }
+.cut > svg { width: 14px; height: 14px; }
+.cut:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
+.says > li:hover .cut, .cut:focus-visible { opacity: 1; }
+
+/* ── All of a page's ── */
+.rows { display: grid; gap: 2px; min-height: 0; margin-bottom: 6px; overflow: hidden auto; scrollbar-width: thin; }
+.row {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; min-height: 52px; padding: 7px 12px; border-radius: 18px; text-align: left;
+}
+.row:is(:hover, :focus-visible) { outline: 0; background: rgb(var(--mv-black) / .05); }
+.row > b { width: 28px; height: 28px; font-size: 12px; }
+.row > span { min-width: 0; }
+.row > span > :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > span > b { font-weight: 550; }
+.row > span > small { font-size: 13px; color: rgb(var(--mv-grey)); }
+.row > time { align-self: start; padding-top: 2px; }
+.rowNew > span > b { font-weight: 650; }
+.rowNew > time::after { content: ''; display: block; width: 8px; height: 8px; margin: 4px 0 0 auto; border-radius: 50%; background: var(--mv-run); }
+.rowOld > b { filter: grayscale(1); }
+.rowOld > span > b { font-weight: 400; color: rgb(var(--mv-grey)); }
+.hint { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px 22px; color: rgb(var(--mv-grey)); }
+.old {
+  display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; flex: none; height: 30px; margin: 0 0 6px 4px; padding: 0 10px; border-radius: 15px; font-size: 13px;
+  color: rgb(var(--mv-grey));
+}
+.old:hover { background: rgb(var(--mv-black) / .05); }
+.old > svg { width: 14px; height: 14px; }
+.old[aria-expanded='true'] > svg { rotate: 180deg; }
+
+/* ── What is written ── */
+.people { flex: none; margin: 0 0 6px; padding: 4px; border-radius: 18px; background: rgb(var(--mv-black) / .035); }
+.people > button { height: 34px; }
+.people > button > b { margin: 0; }
+.people > .pick { background: rgb(var(--mv-black) / .07); }
+.write { display: flex; align-items: flex-end; gap: 4px; flex: none; padding: 4px; border-radius: 20px; background: rgb(var(--mv-black) / .05); }
+.write > textarea {
+  flex: 1; min-width: 0; height: 32px; min-height: 32px; max-height: 120px; padding: 6px 4px 6px 12px; resize: none; line-height: 20px; outline: 0; color: rgb(var(--mv-ink)); background: none;
+  field-sizing: content; scrollbar-width: none;
+}
+@supports (field-sizing: content) { .write > textarea { height: auto; } }
+.write > textarea::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+.send { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); transition: opacity .15s; }
+.send:disabled { opacity: .22; cursor: default; }
+.send > svg { width: 17px; height: 17px; }
+
+/* ── The mark ── the face of whoever spoke last, with a small tip that points at the part. A blue ring: not read yet. */
+.marks { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.mark {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 26px; height: 26px; padding: 2px; border-radius: 13px 13px 13px 3px;
+  background: rgb(var(--mv-sheet)); box-shadow: 0 0 0 .5px rgb(var(--mv-black) / .18), 0 3px 9px -2px rgb(var(--mv-black) / .3); transition: transform .15s;
+  animation: talkIn .32s cubic-bezier(.3, 1.6, .4, 1);
+}
+button.mark:hover { transform: translateY(-1px) scale(1.06); }
+.mark > b { width: 22px; height: 22px; font-size: 10.5px; }
+.mark > small { padding: 0 6px 0 4px; font-size: 11px; line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.new { box-shadow: 0 0 0 2px var(--mv-run), 0 3px 9px -2px rgb(var(--mv-black) / .3); }
+@keyframes talkIn { from { opacity: 0; transform: scale(.4); } }
+.pin { position: absolute; z-index: 1; translate: 0 -100%; }
+.pins { position: absolute; inset: 0; pointer-events: none; }
+.pins > * { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .mark { animation: none; transition: none; } }
+
+/* The bubble in the head of a page, and the small one on a card and in a row. */
+.all { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: auto; min-width: 28px; height: 28px; margin: 0 -4px 0 0; padding: 0 6px; color: rgb(var(--mv-grey)); }
+.all > b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.all.allNew { color: var(--mv-run); }
+.n {
+  position: relative; display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: var(--mv-s); line-height: 16px; font-weight: 550; letter-spacing: 0; color: rgb(var(--mv-grey));
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.n > svg { width: 14px; height: 14px; }
+.n.nNew { color: var(--mv-run); font-weight: 650; }
+.n::before { content: ''; position: absolute; inset: -9px -8px; border-radius: 12px; }
+.n:hover { color: rgb(var(--mv-ink)); }
+
+@media (hover: hover) and (min-width: 701px) { .head > .x { display: none; } }
+@media (hover: none) { .cut { opacity: 1; } }
+/* A sheet on a phone. */
+@media (max-width: 700px) {
+  .box {
+    inset: auto 0 0; width: 100%; max-height: 74vh; padding: 10px 10px calc(10px + var(--safe-bottom, 0px)); border-radius: 28px 28px 0 0;
+  }
+  .photo { --high: 30vh; }
+  .write > textarea { min-height: 36px; padding: 8px 4px 8px 12px; font-size: 16px; }
+  .head > button { width: 44px; height: 44px; }
+  .send { width: 40px; height: 40px; }
+  .mark { min-width: 32px; height: 32px; border-radius: 16px 16px 16px 4px; }
+  .mark > b { width: 28px; height: 28px; font-size: 12px; }
+  .all { min-width: 40px; height: 40px; }
+  .people > button { height: 44px; }
+  .cut { width: 36px; height: 36px; }
+}

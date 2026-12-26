@@ -19,7 +19,10 @@ vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
 vi.mock('@/lib/marketing/calendar-actions', () => moves)
 const bucket = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn() }))
-vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => bucket } }) }))
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => bucket } }) }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -30,6 +33,7 @@ const camp = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => camp)
 
 import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
+import { fieldPart, filePart } from '@/lib/marketing/talk'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { DropHost } from '../frame/Drop'
 import TaskPage from './TaskPage'
@@ -73,6 +77,8 @@ const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, bucket.upload, bucket.remove]) f.mockReset()
   campActions.linkMktCampaign.mockResolvedValue({ ok: true })
+  talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
+  db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
@@ -647,9 +653,86 @@ describe('open on a campaign’s page', () => {
     actions.acceptMktStage.mockResolvedValue({ ok: true, page: next })
     await press(button('Accept'))
     expect(onPage).toHaveBeenCalledExactlyOnceWith(next)
-    // A right click in it is the campaign's own menu, or none.
+    // A right click in it is about the task: a comment on that part, nothing of what stands behind its dots.
     fireEvent.contextMenu(screen.getByText('A family swaps its sofa.'))
-    expect(screen.queryByRole('menu')).toBeNull()
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
+  })
+})
+
+// 2026-12-27 — note 07: on any part of it by a right click; the mark stays where it was written.
+describe('its comments', () => {
+  const PHOTO = { path: 'stage/0b5f1c3e-0000-4000-8000-000000000077/poster.jpg', name: 'poster.jpg', size: 9, mime: 'image/jpeg', field: 'Draft video' }
+  const given = { vals: { 'Edit notes': '28 s cut, two endings', 'Music licensed': true }, files: [PHOTO] }
+  const DRAFT = fieldPart(1, 0, 'Draft video')
+  const thread = (n: number, part: string, who: string, body: string, more: Row = {}) => ({
+    id: `0b5f1c3e-0000-4000-8000-00000000000${n}`, part, name: 'Draft video', x: null, y: null, quote: null, gone: null, doneAt: null, doneBy: null, fresh: false,
+    says: [{ id: `0b5f1c3e-0000-4000-8000-00000000010${n}`, by: who.toLowerCase(), who, mine: false, body, names: [], at: '2026-12-24T07:40:00Z' }], ...more,
+  })
+  const reads = (threads: Row[]) => db.rpc.mockImplementation(async (fn: string, a?: { p_key?: string }) => ({
+    data: fn === 'mkt_talk' ? { doc: { kind: 'task', id: 'p1', code: a?.p_key, name: 'CNY reels' }, user: 'u-rachel', me: RACHEL, people: [], threads } : null, error: null,
+  }))
+  const settle = () => act(async () => { await Promise.resolve() })
+  const lines = () => screen.getAllByRole('menuitem').map(x => x.textContent)
+
+  it('stand on what they are about: a photo’s on its spot, an answer’s at its end, a stage’s beside its name, the rest on the title', async () => {
+    reads([
+      thread(1, filePart(DRAFT, PHOTO.path), 'Mei', 'The logo comes in late', { x: 0.72, y: 0.42 }), thread(2, fieldPart(1, 1, 'Edit notes'), 'Ali', 'Two endings'),
+      thread(3, 's:2', 'Siti', 'When does it go up'), thread(4, 'offer:gone', 'Jason', 'About nothing here'),
+    ])
+    draw(page(RACHEL, { status: 'review', ver: 1, work: given }), MANAGER)
+    await settle()
+    const on = (words: RegExp) => screen.getByRole('button', { name: words }).closest('[data-part]')?.getAttribute('data-part')
+    expect([on(/^Mei: /), on(/^Ali: /), on(/^Siti: /), on(/^Jason: /)]).toEqual([filePart(DRAFT, PHOTO.path), fieldPart(1, 1, 'Edit notes'), 's:2', 'top'])
+    expect(screen.getByRole('button', { name: '4 comments' })).toBeInTheDocument()
+    // Pressed, the photo opens large on the page, with the mark on it.
+    await press(screen.getByRole('link', { name: 'poster.jpg' }))
+    const large = screen.getByRole('dialog', { name: 'poster.jpg' })
+    expect(within(large).getByRole('button', { name: /^Mei: / })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a right click on what is asked for: a comment first, whose it is; then what may be done with it', async () => {
+    reads([])
+    draw(page(ALI), STAFF)
+    await settle()
+    const asked = document.querySelector(`[data-part="${CSS.escape(fieldPart(1, 1, 'Edit notes'))}"]`) as HTMLElement
+    fireEvent.contextMenu(asked)
+    expect(lines()).toEqual(['Comment', 'Create sub-task'])
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = screen.getByRole('dialog', { name: 'Comment' })
+    expect(within(box).getByText('Edit notes')).toBeInTheDocument()
+    fireEvent.change(within(box).getByRole('textbox', { name: 'Comment to Ali' }), { target: { value: 'Shorter?' } })
+    await act(async () => { fireEvent.keyDown(within(box).getByRole('textbox'), { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      do: 'say', page: 'TSK-CAR-2612-014', body: 'Shorter?', at: { part: fieldPart(1, 1, 'Edit notes'), name: 'Edit notes', x: null, y: null, quote: null },
+    }))
+  })
+
+  it('a field one is writing in keeps the browser’s own list', async () => {
+    draw(page(ALI), STAFF)
+    const notes = screen.getByRole('textbox', { name: 'Edit notes' })
+    notes.focus()
+    fireEvent.pointerDown(notes, { button: 2 })
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
+    await act(async () => { notes.dispatchEvent(e) })
+    expect([e.defaultPrevented, screen.queryByRole('menu')]).toEqual([false, null])
+  })
+
+  it('a sub-task has its own', async () => {
+    reads([])
+    draw(page(ALI, {}, { subtasks: [{ id: 'u1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: 'u-s-ali', createdAt: '2026-12-23T01:00:00Z', dueOn: '2026-12-28', status: 'working', returns: 0, acceptedAt: null, startedAt: null, work: {}, v: 0 }] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    await settle()
+    expect(db.rpc).toHaveBeenCalledWith('mkt_talk', { p_key: 'TSK-CAR-2612-014-S1' })
+    expect(db.rpc).not.toHaveBeenCalledWith('mkt_talk', { p_key: 'TSK-CAR-2612-014' })
+  })
+
+  it('the stage in hand is where a notice about the task leads; not on a campaign’s page, which has many', () => {
+    const { unmount } = draw(page(ALI), STAFF)
+    expect(document.getElementById('now')).toBe(stage('Edit'))
+    unmount()
+    draw(page(ALI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn() } })
+    expect(document.getElementById('now')).toBeNull()
   })
 })
 
@@ -700,7 +783,7 @@ describe('behind the dots', () => {
     actions.detachMktTaskFile.mockResolvedValue({ ok: true, files: [] })
     draw(page(ALI), STAFF, { files: [file] })
     fireEvent.contextMenu(screen.getByText('CNY reels'))
-    expect(list()).toEqual(['New Task from this', 'Link campaign', 'Map', 'Audit trail'])
+    expect(list()).toEqual(['Comment', 'New Task from this', 'Link campaign', 'Map', 'Audit trail'])
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Logo.png' }))
     await press(screen.getByRole('menuitem', { name: 'Take off the task' }))
     expect(actions.detachMktTaskFile).toHaveBeenCalledExactlyOnceWith('p1', 'f1')

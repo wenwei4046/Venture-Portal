@@ -7,6 +7,7 @@ import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
 import Link from 'next/link'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import { TalkCount } from '../talk'
 import TaskPage from '../task/TaskPage'
 import type { TaskRead } from './useOpened'
 import s from './campaign.module.css'
@@ -53,7 +54,7 @@ export default function CampTask({ line, open, read, can, mates, scroller, onFli
   const inner = (
     <>
       <Sign look={line.stand} part={line.stand.part} />
-      <span className={s.what}>{line.name}</span>
+      <span className={s.what}><span>{line.name}</span><TalkCount id={line.id} code={line.code} /></span>
       <span className={s.stage}>{line.stage}</span>
       <span className={s.who}>{line.who}</span>
       <time className={line.stand.late ? s.late : undefined} title={line.stand.late ? line.stand.says : undefined}>{line.day}</time>

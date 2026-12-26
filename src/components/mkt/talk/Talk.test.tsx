@@ -1,0 +1,399 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TalkAnswer, TalkWrite } from '@/lib/marketing/talk-actions'
+
+// 2026-12-27 — Marketing View v2, comments (note 07): on any part of a page by a right click; the mark stays where it was
+// written; what is said stands there at once and is sent once; what is typed and not sent waits with its part; nothing is ever
+// marked read but by the person's own move; viewing as somebody it is all only read.
+
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+const write = vi.hoisted(() => vi.fn<(w: TalkWrite) => Promise<TalkAnswer>>())
+const push = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc }) }))
+vi.mock('@/lib/marketing/talk-actions', () => ({ writeMktTalk: write }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+
+import { fieldPart, filePart, talkFromRow } from '@/lib/marketing/talk'
+import { DropHost, useMenu, type DropList } from '../frame/Drop'
+import { forgetDrafts } from './drafts'
+import { Marks, openTalk, Pins, Talk, TalkAll, TalkCount, useTalk } from './index'
+import { forgetTalks } from './store'
+
+const id = (n: number) => `0b5f1c3e-0000-4000-8000-${String(n).padStart(12, '0')}`
+const [T1, T2, T3] = [id(1), id(2), id(3)]
+const ART = fieldPart(0, 0, 'Artwork')
+const SHOT = filePart(ART, `stage/${id(77)}/poster.jpg`)
+const say = (n: number, who: string, body: string, more: object = {}) => ({ id: id(100 + n), by: who.toLowerCase(), who, mine: who === 'Rachel', body, names: [], at: `2026-12-24T08:${10 + n}:00Z`, ...more })
+const row = (threads: object[], more: object = {}) => ({
+  doc: { kind: 'task', id: id(9), code: 'TSK-CAR-2612-014', name: 'CNY banner' }, user: 'u-rachel', me: 'rachel',
+  people: [['ali', 'Ali', true], ['mei', 'Mei', false], ['rachel', 'Rachel', true], ['siti', 'Siti', true]].map(([i, first, login]) => ({ id: i, first, full: first, login })), threads, ...more,
+})
+const t1 = (more: object = {}) => ({ id: T1, part: SHOT, name: 'Artwork', x: 0.62, y: 0.5, quote: null, gone: null, doneAt: null, doneBy: null, fresh: true, says: [say(1, 'Siti', 'Sofa moved left. OK?')], ...more })
+const t2 = (more: object = {}) => ({ id: T2, part: fieldPart(0, 1, 'Copy'), name: 'Copy', x: null, y: null, quote: 'Old sofa out', gone: null, doneAt: '2026-12-24T09:00:00Z', doneBy: 'Rachel', fresh: false, says: [say(2, 'Rachel', 'Add the last day.'), say(3, 'Ali', 'Added.')], ...more })
+
+/** What the database would answer, changed by what is written. */
+let page: ReturnType<typeof row>
+const answers = (w: TalkWrite): TalkAnswer => {
+  const all = page.threads as ReturnType<typeof t1>[]
+  if (w.do === 'say') {
+    const mine = say(50, 'Rachel', w.body, { id: w.say, names: w.names, at: new Date().toISOString() })
+    const was = all.find(t => t.id === w.thread)
+    page = row(was ? all.map(t => (t === was ? { ...t, doneAt: null, says: [...t.says, mine] } : t)) : [{ id: w.thread, ...w.at, name: w.at?.name ?? '', gone: null, doneAt: null, doneBy: null, fresh: false, says: [mine] }, ...all])
+  } else if (w.do === 'done') page = row(all.map(t => (t.id === w.thread ? { ...t, doneAt: w.on ? '2026-12-24T10:00:00Z' : null } : t)))
+  else if (w.do === 'read') {
+    page = row(all.map(t => (!w.threads || w.threads.includes(t.id) ? { ...t, fresh: false } : t)))
+    return { ok: true, talk: null }
+  }
+  return { ok: true, talk: talkFromRow(page) }
+}
+
+const own = vi.fn()
+const OWN: DropList = { label: 'Task', items: [{ name: 'Delete', icon: 'trash', do: own }] }
+function Page() {
+  const talk = useTalk()
+  const hands = useMenu((el, at) => talk.menu(el, at, { el, list: OWN }), { words: true })
+  return (
+    <article {...hands} data-testid="page" data-part="top">
+      <header><TalkAll /></header>
+      <h2>CNY banner<Marks part="top" /></h2>
+      <section data-part="s:0" data-name="Design" data-to="Siti">
+        <h3>Design<Marks part="s:0" /></h3>
+        <div data-part={ART} data-name="Artwork" data-testid="field"><span>Artwork</span><Marks part={ART} />
+          <span data-shot="cover" data-part={SHOT} data-name="Artwork" data-testid="shot"><a href="/x" target="_blank" rel="noreferrer"><img src="/poster.jpg" alt="poster" /></a><Pins part={SHOT} /></span>
+        </div>
+        <p data-part={fieldPart(0, 1, 'Copy')} data-name="Copy" data-testid="copy">Old sofa out, new sofa in.<Marks part={fieldPart(0, 1, 'Copy')} /></p>
+        <textarea aria-label="Note" defaultValue="" />
+      </section>
+    </article>
+  )
+}
+const draw = async (first: object[] = [t1(), t2()]) => {
+  page = row(first)
+  render(<DropHost><Talk page="TSK-CAR-2612-014"><Page /></Talk></DropHost>)
+  await act(async () => { await Promise.resolve() })
+}
+const right = (el: Element, at: object = {}) => {
+  fireEvent.pointerDown(el, { button: 2, pointerType: 'mouse' })
+  fireEvent.contextMenu(el, { button: 2, clientX: 10, clientY: 10, ...at })
+}
+const window_ = (name = 'Comment') => screen.getByRole('dialog', { name })
+const type = (words: string) => {
+  const box = screen.getByRole('textbox', { name: /Reply|Comment/ })
+  fireEvent.change(box, { target: { value: words, selectionStart: words.length } })
+  return box
+}
+const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  sessionStorage.clear()
+  forgetDrafts()
+  forgetTalks()
+  document.cookie = 'vp-viewing-as=; max-age=0'
+  window.history.replaceState(null, '', '/marketing/projects/TSK-CAR-2612-014')
+  db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: true, one: T1 }], unread: 1, news: null }, error: null }))
+  write.mockImplementation(async w => answers(w))
+})
+afterEach(cleanup)
+
+describe('what stands on a page', () => {
+  it('the mark of an open conversation on its part — who spoke last, blue while unread —, its number in the head; a closed one is off the page', async () => {
+    await draw()
+    const mark = screen.getByRole('button', { name: 'Siti: Sofa moved left. OK?' })
+    expect(screen.getByTestId('shot')).toContainElement(mark)
+    expect(mark.className).toMatch(/new/)
+    expect(screen.queryByRole('button', { name: /Added/ })).toBeNull()
+    expect(screen.getByRole('button', { name: '1 comment' })).toHaveTextContent('1')
+  })
+  it('one whose photo is gone stands on its field, one whose field is gone on its stage, else on the page', async () => {
+    await draw([t1({ part: filePart(ART, `stage/${id(78)}/old.jpg`) }), t1({ id: T2, part: fieldPart(0, 9, 'Gone'), says: [say(4, 'Ali', 'On the stage')] }), t1({ id: T3, part: 'offer:o1', says: [say(5, 'Mei', 'Nowhere')] })])
+    expect(screen.getByTestId('field')).toContainElement(screen.getByRole('button', { name: /Sofa moved/ }))
+    expect(screen.getByRole('heading', { name: /Design/ })).toContainElement(screen.getByRole('button', { name: /On the stage/ }))
+    expect(screen.getByRole('heading', { name: /CNY banner/ })).toContainElement(screen.getByRole('button', { name: /Nowhere/ }))
+  })
+})
+
+describe('a conversation', () => {
+  it('opens beside its mark: what was said, whom it names told apart; pressing it is reading it, once', async () => {
+    await draw([t1({ says: [say(1, 'Siti', '@Rachel bigger price?', { names: ['rachel'] })] })])
+    fireEvent.click(screen.getByRole('button', { name: /bigger price/ }))
+    const box = window_()
+    expect(within(box).getByText('@Rachel').className).toMatch(/at/)
+    expect(within(box).getByText('Artwork')).toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Reply' }))
+    await flush()
+    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+    expect(screen.getByRole('button', { name: /^Siti: @Rachel/ }).className).not.toMatch(/new/)
+    // Its part is lit while it stands open; Esc closes it and gives the focus back.
+    expect(screen.getByTestId('shot')).toHaveAttribute('data-lit')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByTestId('shot')).not.toHaveAttribute('data-lit')
+  })
+  it('a reply stands there at once, is sent once however often one presses, and the mark takes its writer’s face', async () => {
+    await draw()
+    let answer: (a: TalkAnswer) => void = () => undefined
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    await flush()
+    write.mockImplementationOnce(w => new Promise(r => { answer = () => r(answers(w)) }))
+    const box = type('@Siti yes.')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(box).toHaveValue('')
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(2)
+    expect(write.mock.calls.filter(([w]) => w.do === 'say')).toEqual([[expect.objectContaining({ do: 'say', thread: T1, body: '@Siti yes.', names: ['siti'] })]])
+    await act(async () => { answer({ ok: true, talk: null }); await Promise.resolve() })
+    await flush()
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Rachel: @Siti yes.' })).toHaveTextContent('2')
+  })
+  it('Shift and Enter begin a line; the Enter that ends a word being put together sends nothing', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    const box = type('价钱')
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })
+    expect(write.mock.calls.filter(([w]) => w.do === 'say')).toEqual([])
+    expect(box).toHaveValue('价钱')
+  })
+  it('refused, its words stand where they were typed, and why is said', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    await flush()
+    write.mockResolvedValueOnce({ ok: false, reason: 'That page is not there any more.' })
+    fireEvent.keyDown(type('Bigger'), { key: 'Enter' })
+    await flush()
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Bigger')
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByRole('status')).toHaveTextContent('That page is not there any more.')
+  })
+  it('resolved it goes from the page, and Undo brings it back', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Sofa moved/ })).toBeNull()
+    await flush()
+    expect(write).toHaveBeenCalledWith({ do: 'done', thread: T1, on: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'done', thread: T1, on: false })
+    expect(screen.getByRole('button', { name: /Sofa moved/ })).toBeInTheDocument()
+  })
+  it('one’s own words are taken back alone; nobody else’s', async () => {
+    await draw([t1({ says: [say(1, 'Rachel', 'Oops'), say(2, 'Siti', 'What?'), say(3, 'Rachel', 'Never mind')] })])
+    fireEvent.click(screen.getByRole('button', { name: /Never mind/ }))
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    const cuts = screen.getAllByRole('button', { name: 'Delete this comment' })
+    expect(cuts).toHaveLength(2)
+    fireEvent.click(cuts[0])
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(2)
+    await flush()
+    expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
+  })
+  it('the only words of a conversation: it goes with them', async () => {
+    await draw([t1({ says: [say(1, 'Rachel', 'Oops')] })])
+    fireEvent.click(screen.getByRole('button', { name: /Oops/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Oops/ })).toBeNull()
+  })
+})
+
+describe('a right click', () => {
+  it('Comment comes first, then what else can be done there; it stands on the part, for whoever has it', async () => {
+    await draw([])
+    right(screen.getByText('Old sofa out, new sofa in.'))
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    expect(within(window_()).getByText('Copy')).toBeInTheDocument()
+    fireEvent.keyDown(type('First month only?'), { key: 'Enter' })
+    await flush()
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ do: 'say', page: 'TSK-CAR-2612-014', body: 'First month only?', at: { part: 'f:0:1:Copy', name: 'Copy', x: null, y: null, quote: null } }))
+    expect(screen.getByTestId('copy')).toContainElement(screen.getByRole('button', { name: 'Rachel: First month only?' }))
+  })
+  it('on a photo: on the very spot of it, as it was shot; a press on it there moves the spot', async () => {
+    await draw([])
+    const img = screen.getByAltText('poster')
+    // A poster 1080 × 1350 in a tile 72 × 48.
+    Object.defineProperties(img, { naturalWidth: { value: 1080 }, naturalHeight: { value: 1350 } })
+    img.getBoundingClientRect = () => ({ left: 100, top: 200, width: 72, height: 48, right: 172, bottom: 248, x: 100, y: 200, toJSON: () => ({}) })
+    right(img, { clientX: 136, clientY: 200 })
+    // Its own list, not the browser's for a picture; its link can be copied.
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    fireEvent.keyDown(type('Here'), { key: 'Enter' })
+    await flush()
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({ at: { part: SHOT, name: 'Artwork', x: 0.5, y: 0.2333, quote: null } }))
+  })
+  it('words that were selected are kept as a quote, or copied; nothing else is offered', async () => {
+    await draw([])
+    const p = screen.getByTestId('copy')
+    const sel = { toString: () => 'new  sofa\nin', anchorNode: p.firstChild, focusNode: p.firstChild, removeAllRanges: vi.fn() } as unknown as Selection
+    const get = vi.spyOn(window, 'getSelection').mockReturnValue(sel)
+    vi.stubGlobal('getSelection', () => sel)
+    right(p)
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment', 'Copy'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    get.mockRestore()
+    vi.unstubAllGlobals()
+    expect(within(window_()).getByText('new sofa in')).toBeInTheDocument()
+  })
+  it('a field somebody writes in keeps the browser’s own list, for its paste; one just pressed has ours', async () => {
+    await draw([])
+    const box = screen.getByRole('textbox', { name: 'Note' })
+    right(box)
+    expect(screen.getByRole('menuitem', { name: 'Comment' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    act(() => box.focus())
+    right(box)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('@ and a name', () => {
+  it('offers people, walks them with the arrows, writes the name; Esc closes that list first', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    const box = type('ask @')
+    expect(screen.getAllByRole('option').map(x => x.textContent)).toEqual(['AAli', 'MMeiNo login', 'SSiti'])
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(box).toHaveValue('ask @Siti ')
+    expect(screen.queryByRole('listbox')).toBeNull()
+    type('ask @a')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(window_()).toBeInTheDocument()
+  })
+})
+
+describe('the list of all of them', () => {
+  it('the open ones, then the resolved behind a press; a comment there is on the whole page', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: '1 comment' }))
+    const box = window_('Comments')
+    expect(within(box).getAllByRole('button', { name: /Artwork|Copy/ })).toHaveLength(1)
+    fireEvent.click(within(box).getByRole('button', { name: '1 resolved' }))
+    fireEvent.click(within(box).getByRole('button', { name: /Copy/ }))
+    expect(within(window_()).getByText('Old sofa out')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open again' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: '1 comment' }))
+    const all = screen.getByRole('textbox', { name: 'Comment on the whole page' })
+    fireEvent.change(all, { target: { value: 'Looks good' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await flush()
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ do: 'say', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    expect(screen.getByRole('heading', { name: /CNY banner/ })).toContainElement(screen.getByRole('button', { name: 'Rachel: Looks good' }))
+  })
+  it('nothing yet: how one begins; pressed again it closes', async () => {
+    await draw([])
+    fireEvent.click(screen.getByRole('button', { name: 'Comments' }))
+    expect(screen.getByText('Right click any part to comment on it')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Comments' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('what is typed and not sent', () => {
+  it('waits with its part — another conversation, the list, a page loaded again', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    type('Half a')
+    fireEvent.pointerDown(screen.getByRole('button', { name: '1 comment' }))
+    fireEvent.click(screen.getByRole('button', { name: '1 comment' }))
+    expect(screen.getByRole('textbox', { name: 'Comment on the whole page' })).toHaveValue('')
+    // A press beside it closes it.
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    cleanup()
+    forgetDrafts()
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Half a')
+  })
+})
+
+describe('led there', () => {
+  it('by its address: open on it, the address forgets it; read only once somebody does something in it', async () => {
+    window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014?x=1#talk-${T1}`)
+    await draw()
+    await waitFor(() => expect(window_()).toBeInTheDocument())
+    expect(window.location.hash).toBe('')
+    expect(window.location.search).toBe('?x=1')
+    await flush()
+    expect(write).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Reply' }), { key: 'o' })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Reply' }), { key: 'k' })
+    await flush()
+    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+  })
+  it('by the bell, on the page already; another page’s is not taken', async () => {
+    await draw()
+    act(() => { expect(openTalk('TSK-CAR-2612-099', T1)).toBe(false) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { expect(openTalk('TSK-CAR-2612-014', T1)).toBe(true) })
+    expect(window_()).toBeInTheDocument()
+  })
+  it('to one that is gone: says so', async () => {
+    window.history.replaceState(null, '', `/marketing/projects/TSK-CAR-2612-014#talk-${T3}`)
+    await draw()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('That comment is not there any more'))
+  })
+})
+
+describe('viewing as somebody', () => {
+  it('is only reading: no Comment, no field, nothing marked', async () => {
+    document.cookie = 'vp-viewing-as=1'
+    await draw()
+    right(screen.getByTestId('copy'))
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Delete'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    expect(within(window_()).queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Resolve' })).toBeNull()
+    await flush()
+    expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe('in a list', () => {
+  function Rows() {
+    const talk = useTalk()
+    const hands = useMenu((el, at) => ({ el, list: { label: 'CNY banner', items: [...talk.row(el, at, { code: 'TSK-CAR-2612-014', name: 'CNY banner' }), { name: 'Delete', gap: true }] } }))
+    return <ul {...hands}><li data-testid="row">CNY banner <TalkCount id={id(9)} code="TSK-CAR-2612-014" /></li><li>Other <TalkCount id={id(8)} code="TSK-CAR-2612-015" /></li></ul>
+  }
+  it('a small bubble says how many are open and leads there, to the one when it is one', async () => {
+    page = row([t1()])
+    render(<DropHost><Talk><Rows /></Talk></DropHost>)
+    await flush()
+    const bubble = screen.getByRole('img', { name: '1 comment' })
+    expect(bubble.className).toMatch(/nNew/)
+    fireEvent.click(bubble)
+    expect(push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-CAR-2612-014#talk-${T1}`)
+  })
+  it('a comment on a row is about the whole of it, under its name; its bubble counts it', async () => {
+    page = row([])
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [], unread: 0, news: null }, error: null }))
+    render(<DropHost><Talk><Rows /></Talk></DropHost>)
+    await flush()
+    right(screen.getByTestId('row'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    await flush()
+    expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
+    type('@')
+    expect(screen.getAllByRole('option')).toHaveLength(3)
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: page, error: null } : { data: { rows: [{ doc: id(9), n: 1, fresh: false, one: T3 }], unread: 0, news: null }, error: null }))
+    fireEvent.keyDown(type('Urgent'), { key: 'Enter' })
+    await flush()
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'TSK-CAR-2612-014', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    expect(within(window_()).getByText('Urgent')).toBeInTheDocument()
+    expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: '1 comment' })).toBeInTheDocument()
+  })
+})

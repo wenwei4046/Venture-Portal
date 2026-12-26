@@ -2,12 +2,14 @@
 
 import type { ReactNode, Ref, SyntheticEvent } from 'react'
 import Link from 'next/link'
+import { fieldPart, stagePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askedOf, askSign, NOBODY, type DocLine, type DocStage, type DocSub, type TaskDoc } from '@/lib/marketing/task-doc'
 import type { FormField } from '@/lib/marketing/tasks'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import { Marks, TalkCount } from '../talk'
 import Given from './Given'
 import t from './page.module.css'
 
@@ -32,7 +34,7 @@ export function Record({ line, onPress }: { line: DocLine; onPress?: Press }) {
 function SubLine({ sub }: { sub: DocSub }) {
   return (
     <Link href={sub.href} prefetch={false} className={t.sub}>
-      <span className={t.subName}><Sign look={sub.stand} part={sub.stand.part} /><span>{sub.name}</span></span>
+      <span className={t.subName}><Sign look={sub.stand} part={sub.stand.part} /><span>{sub.name}</span><TalkCount id={sub.id} code={sub.code} /></span>
       <span className={t.by}><span className={t.who}>{sub.who}</span><time className={sub.stand.late ? t.isLate : undefined}>{sub.when}</time></span>
     </Link>
   )
@@ -42,10 +44,12 @@ export function Mark({ n, done }: { n: number; done: boolean }) {
   return <b className={t.mark}>{done ? <Icon name="check" /> : n}</b>
 }
 
-export default function Stage({ stage: g, doc, box, fields, after, extraOf, onWho, onDue, onLine, foot }: {
+export default function Stage({ stage: g, doc, box, id, fields, after, extraOf, onWho, onDue, onLine, foot }: {
   stage: DocStage
   doc: TaskDoc
   box: Ref<HTMLElement>
+  /** Where an address leads to on the page. */
+  id?: string
   /** Its fields to fill in, for its person. */
   fields: ReactNode
   /** Beside a thing handed in: what may still be done with it. */
@@ -63,9 +67,9 @@ export default function Stage({ stage: g, doc, box, fields, after, extraOf, onWh
   const own = g.shows === 'fill' ? g.subs.filter(u => !u.field || !g.form.some(x => x.label === u.field)) : g.subs
   const look = `${t.sec} ${g.at === 'done' ? t.done : g.at === 'now' ? t.now : t.next}${ask ? ` ${t.ask}` : ''}`
   return (
-    <section className={look} aria-label={g.name} ref={box} tabIndex={-1}>
+    <section className={look} aria-label={g.name} ref={box} id={id} tabIndex={-1} data-part={stagePart(g.idx)} data-name={g.name} data-to={g.staff ? g.who : undefined} data-mild="">
       <Mark n={g.idx + 1} done={g.at === 'done'} />
-      <h3>{g.name}</h3>
+      <h3>{g.name}<Marks part={stagePart(g.idx)} className={t.inName} /></h3>
       <div className={t.by}>
         {g.may.pass ? (
           <button type="button" className={`${f.choice} ${t.pick}`} title="Assignee" aria-haspopup="listbox" onClick={onWho}><span>{g.who}</span><Icon name="pick" /></button>
@@ -77,8 +81,13 @@ export default function Stage({ stage: g, doc, box, fields, after, extraOf, onWh
         ) : <time className={g.late ? t.isLate : undefined}>{g.when}</time>}
       </div>
       <div className={t.work}>
-        {g.shows === 'fill' ? fields : g.shows === 'gave' ? <Given form={g.form} work={g.work} big={ask} extraOf={extraOf} sid={g.sid} after={after} /> : (
-          <div className={t.bits}>{askedOf(g.form).map(x => <span key={x.label} className={t.bit}><Icon name={askSign(x)} />{x.label}</span>)}</div>
+        {g.shows === 'fill' ? fields : g.shows === 'gave' ? <Given stage={g.idx} form={g.form} work={g.work} big={ask} extraOf={extraOf} sid={g.sid} after={after} /> : (
+          <div className={t.bits}>
+            {askedOf(g.form).map(x => {
+              const part = fieldPart(g.idx, g.form.indexOf(x), x.label)
+              return <span key={x.label} className={t.bit} data-part={part} data-name={x.label}><Icon name={askSign(x)} />{x.label}<Marks part={part} className={t.inWords} /></span>
+            })}
+          </div>
         )}
       </div>
       <div className={t.told}>

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../frame/icons'
-import See, { type Sight } from '../frame/See'
+import type { Sight } from '../frame/See'
+import { Pins, SeeTalk } from '../talk'
 import type { Shot } from './photo'
 import s from './campaign.module.css'
 
@@ -18,7 +19,7 @@ export default function Shots({ shots, most, onAdd, onCut }: {
   onCut?: (key: string) => void
 }) {
   const [see, setSee] = useState<string | null>(null)
-  const sights: Sight[] = shots.flatMap(x => (x.full ? [{ key: x.key, name: x.name, src: x.full, film: x.film }] : []))
+  const sights: Sight[] = shots.flatMap(x => (x.full ? [{ key: x.key, name: x.name, src: x.full, film: x.film, part: `photo:${x.key}`, of: x.name }] : []))
   const at = sights.findIndex(x => x.key === see)
   const [all, setAll] = useState(false)
   const cut = all || shots.length <= most ? shots.length : most - 1
@@ -44,10 +45,11 @@ export default function Shots({ shots, most, onAdd, onCut }: {
           </>
         )
         return (
-          <span key={x.key} className={s.shot} data-part={`photo:${x.key}`} data-name={x.name}>
+          <span key={x.key} className={s.shot} data-shot="cover" data-part={`photo:${x.key}`} data-name={x.name}>
             {x.full || !x.href ? (
               <button type="button" className={look} title={x.name} aria-label={x.busy ? `${x.name}, uploading` : x.name} aria-busy={x.busy || undefined} onClick={() => { if (x.full) setSee(x.key) }}>{inner}</button>
             ) : <a className={look} href={x.href} target="_blank" rel="noreferrer" title={x.name} aria-label={x.name}>{inner}</a>}
+            <Pins part={`photo:${x.key}`} />
             {onCut && !x.busy ? <button type="button" className={s.cut} title="Remove" aria-label={`Remove ${x.name}`} onClick={() => onCut(x.key)}><Icon name="x" /></button> : null}
           </span>
         )
@@ -61,7 +63,7 @@ export default function Shots({ shots, most, onAdd, onCut }: {
           <input type="file" multiple aria-label="Add photo" onChange={e => { onAdd([...(e.target.files ?? [])]); e.target.value = '' }} />
         </label>
       ) : null}
-      {at >= 0 ? <See list={sights} at={at} onAt={i => setSee(sights[i].key)} onClose={() => setSee(null)} /> : null}
+      {at >= 0 ? <SeeTalk list={sights} at={at} onAt={i => setSee(sights[i].key)} onClose={() => setSee(null)} /> : null}
     </div>
   )
 }
