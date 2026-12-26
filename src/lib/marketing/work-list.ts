@@ -1,15 +1,18 @@
 // The Work List (Marketing View v2, 2026-12-26 — note 05; the prototype's `TotalTask`): everything Marketing is doing, of
-// everybody, in one list — a task at the stage it is on, each sub-task by itself, every minutes — with the audit trail a
-// row shows beside the pointer. One row type for all, made on the server; the page searches and sorts it. Pure.
+// everybody, in one list — a task at the stage it is on, each sub-task by itself, every minutes, every campaign (note 10) —
+// with the audit trail a row shows beside the pointer. One row type for all, made on the server; the page searches and sorts
+// it. Pure.
 
+import type { IconName } from '@/components/mkt/frame/icons'
 import { indexBoard, isSeries, shortDay, type MktBoard, type MktPerson, type MktProject, type MktStage, type MktSubtask } from './board'
+import { campDays, campFinds, campHref, campLength, campStand, daysWords, giveOf, kindOf, offersOf, type CampRow } from './campaigns'
 import type { MinutesRow } from './minutes-list'
 import { ownTask } from './projects'
 import { calledName, personHue } from './shell'
-import { standOf, subtaskStand, taskStand, type Lane, type Stand } from './stand'
+import { standOf, subtaskStand, taskStand, type Lane, type Stand, type StandLook } from './stand'
 import { officeTime } from '../office-time'
 
-export type WorkTab = 'all' | 'task' | 'min'
+export type WorkTab = 'all' | 'task' | 'min' | 'camp'
 export type WorkSort = 'co' | 'code' | 'name' | 'who' | 'rank' | 'due'
 
 /** One line of a row's audit trail. */
@@ -24,9 +27,20 @@ export interface WorkStep {
   why?: string
 }
 
+/** One line of what a campaign is, at a glance: its sign, its words, whose it is, a day or a figure. */
+export interface GistLine {
+  icon: IconName | null
+  /** Where a task made for it stands, in the sign's place. */
+  sign: StandLook | null
+  part: number
+  name: string
+  who: string
+  when: string
+}
+
 export interface WorkRow {
   key: string
-  kind: 'task' | 'part' | 'min'
+  kind: 'task' | 'part' | 'min' | 'camp'
   code: string
   name: string
   href: string
@@ -39,7 +53,11 @@ export interface WorkRow {
   day: string
   /** Minutes linked to it, in words. */
   minutes: string | null
+  /** The campaigns it is for, by name. */
+  campaigns: string | null
   steps: WorkStep[]
+  /** A campaign's: its first day, what it is at a glance, its pictures. */
+  camp: { from: string; gist: GistLine[]; pics: string[] } | null
   /** What the search looks through, in lower case. */
   find: string
   /** What a right click changes: the task and its stage now, or the sub-task; who has it. */
@@ -107,7 +125,7 @@ export const partOf = (key: string): { task: string; part: string } | null => {
   return m && { task: m[1], part: m[0] }
 }
 
-export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer: WorkViewer, now: Date): WorkRow[] {
+export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer: WorkViewer, now: Date, camps: readonly CampRow[] = []): WorkRow[] {
   const ix = indexBoard(board)
   const first = (id: string | null | undefined) => calledBy(ix.person(id)) || '–'
   const byLogin = new Map(board.team.flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
@@ -121,8 +139,9 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
     const n = written.get(p.id) ?? (p.series ? written.get(p.series) : 0) ?? 0
     return n ? (n === 1 ? 'Minutes linked' : `${n} minutes linked`) : null
   }
-  const made = (r: Omit<WorkRow, 'find'>, more = ''): WorkRow => ({
-    ...r, find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
+  const campsOf = (id: string) => camps.filter(c => c.tasks.includes(id) || c.minutes.includes(id)).map(c => c.name).join(', ') || null
+  const made = (r: Omit<WorkRow, 'find' | 'campaigns' | 'camp'> & { camp?: WorkRow['camp'] }, more = ''): WorkRow => ({
+    ...r, camp: r.camp ?? null, campaigns: r.camp ? null : campsOf(r.key), find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
   })
 
   // A series is its runs; with none open its own row leads to it. What was cancelled is nobody's work.
@@ -166,10 +185,34 @@ export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer
       due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.of, under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: false },
     }, m.find)
   })
+  const at = new Map(tasks.map(r => [r.key, r]))
+  const deals = camps.map((c): WorkRow => {
+    const stand = campStand(c, board.today)
+    return made({
+      key: c.id, kind: 'camp', code: c.code, name: c.name, href: campHref(c.code), co: c.co, who: c.by || '–', stand, due: board.today < c.from ? c.from : c.until, day: campDays(c), minutes: null, steps: [],
+      camp: { from: c.from, gist: campGist(c, c.tasks.flatMap(id => at.get(id) ?? [])), pics: c.pics },
+      task: '', under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: c.mine && viewer.own },
+    }, campFinds(c))
+  })
   // A task, then what it was split into: they stand together while nothing else tells them apart.
   const split = new Map<string, WorkRow[]>()
   for (const r of parts) split.set(r.task, [...(split.get(r.task) ?? []), r])
-  return [...tasks.flatMap(r => [r, ...(split.get(r.task) ?? [])]), ...written_]
+  return [...tasks.flatMap(r => [r, ...(split.get(r.task) ?? [])]), ...written_, ...deals]
+}
+
+/** A campaign at a glance: how long, what about, on what, what the customer gets, what is being done for it. */
+function campGist(c: CampRow, made: readonly WorkRow[]): GistLine[] {
+  const line = (icon: IconName, name: string, when = ''): GistLine => ({ icon, sign: null, part: 0, name, who: '', when })
+  const more = (n: number, shown: number) => (n > shown ? `+${n - shown}` : '')
+  const goods = c.products.map(p => p.name)
+  const offers = offersOf(c)
+  return [
+    line('date', campDays(c), daysWords(campLength(c))),
+    ...(c.theme ? [line(kindOf(c.kind).icon, c.theme)] : []),
+    ...(goods.length ? [line('sofa', goods.slice(0, 3).join(', '), more(goods.length, 3))] : []),
+    ...offers.slice(0, 4).map((o, i) => line(giveOf(o.kind).icon, o.text || giveOf(o.kind).name, o.kind === 'voucher' && o.value !== null ? `RM ${o.value.toLocaleString('en-MY')}` : i === 3 ? more(offers.length, 4) : '')),
+    ...made.slice(0, 4).map((t): GistLine => ({ icon: null, sign: t.stand, part: t.stand.part, name: t.name, who: t.who, when: t.stand.lane === 'done' ? '' : t.day })),
+  ]
 }
 
 type Named = (id: string | null) => string
@@ -202,19 +245,24 @@ function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver:
 }
 
 /** What goes when a row is deleted: a task with its sub-tasks, a product project or a series with its tasks. */
-export const goesWith = (r: WorkRow, gone: WorkRow) => (gone.part ? r.key === gone.key : r.kind !== 'min' && (r.task === gone.task || r.under === gone.task))
+export const goesWith = (r: WorkRow, gone: WorkRow) =>
+  (gone.part || gone.kind === 'camp' ? r.key === gone.key : r.kind !== 'min' && r.kind !== 'camp' && (r.task === gone.task || r.under === gone.task))
+
+/** The tab a row stands under, beside All. */
+export const TAB_OF: Record<WorkRow['kind'], WorkTab> = { task: 'task', part: 'task', min: 'min', camp: 'camp' }
 
 /** What the tab and the words typed leave. */
 export function findWork(rows: readonly WorkRow[], tab: WorkTab, q: string): WorkRow[] {
   const words = q.trim().toLowerCase()
-  return rows.filter(r => (tab === 'all' || (r.kind === 'min') === (tab === 'min')) && (!words || r.find.includes(words)))
+  return rows.filter(r => (tab === 'all' || TAB_OF[r.kind] === tab) && (!words || r.find.includes(words)))
 }
 
-/** By the head pressed. By the day, what is done goes last, the latest of it first. */
-export function sortWork(rows: readonly WorkRow[], by: WorkSort, down: boolean): WorkRow[] {
+/** By the head pressed. By the day, what is done goes last, the latest of it first; campaigns by themselves go by the day they start. */
+export function sortWork(rows: readonly WorkRow[], by: WorkSort, down: boolean, tab: WorkTab = 'all'): WorkRow[] {
   const dir = down ? -1 : 1
+  const day = (r: WorkRow) => (tab === 'camp' && r.camp ? r.camp.from : r.due) || '9999'
   const done = (r: WorkRow) => Number(r.stand.lane === 'done')
-  const due = (a: WorkRow, b: WorkRow) => (a.due || '9999').localeCompare(b.due || '9999')
+  const due = (a: WorkRow, b: WorkRow) => day(a).localeCompare(day(b))
   const key: Record<Exclude<WorkSort, 'due' | 'rank'>, (r: WorkRow) => string> = {
     co: r => r.co?.name ?? 'Marketing', code: r => r.code, name: r => r.name, who: r => r.who,
   }

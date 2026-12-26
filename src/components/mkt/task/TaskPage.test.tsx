@@ -24,7 +24,13 @@ vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
+const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), saveMktCampaign: vi.fn() }))
+vi.mock('@/lib/marketing/campaign-actions', () => campActions)
+const camp = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
+vi.mock('../campaign/open-new', () => camp)
 
+import { campaignsFromRow, type CampRow } from '@/lib/marketing/campaigns'
+import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { DropHost } from '../frame/Drop'
 import TaskPage from './TaskPage'
 
@@ -65,7 +71,8 @@ const said = () => screen.getByRole('status').textContent
 const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), bucket.upload, bucket.remove]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), ...Object.values(campActions), camp.openNewCampaign, bucket.upload, bucket.remove]) f.mockReset()
+  campActions.linkMktCampaign.mockResolvedValue({ ok: true })
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
@@ -618,12 +625,69 @@ describe('a recurring task’s own page', () => {
   })
 })
 
+// 2026-12-27 — note 10: a task made for a campaign says so, and is linked to one here.
+describe('the campaign it is for', () => {
+  const CAMPS = campaignsFromRow(sampleCampaigns()).rows
+  const for_ = (id: string): CampRow[] => CAMPS.map(c => ({ ...c, tasks: c.id === id ? ['p1'] : [] }))
+  const linked = () => screen.queryByRole('link', { name: 'CNY sofa subscription' })
+
+  it('stands as a capsule under its name, and leads there; nobody is asked to link another', () => {
+    draw(page(MEI), STAFF, { camps: for_('CMP-CAR-2612-001') })
+    expect(linked()).toHaveAttribute('href', '/marketing/campaigns/CMP-CAR-2612-001')
+    expect(linked()).toHaveAttribute('title', 'Festive, CMP-CAR-2612-001')
+    expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+  })
+
+  it('+ Campaign links one: drawn at once, Undo beside it; refused, it is gone again', async () => {
+    draw(page(MEI), STAFF, { camps: for_('') })
+    await press(button('Link campaign'))
+    const list = screen.getByRole('menu', { name: 'Link a campaign' })
+    // Its own company's first, then the others' by their days; over, last.
+    expect(within(list).getAllByRole('menuitemcheckbox').map(x => x.querySelector('span')?.textContent)).toEqual([
+      'CNY sofa subscription', 'Year-end clearance', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    await press(within(list).getByRole('menuitemcheckbox', { name: /CNY sofa/ }))
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-CAR-2612-001', 'task', 'p1', true)
+    expect(linked()).toBeTruthy()
+    campActions.linkMktCampaign.mockResolvedValueOnce({ ok: false, reason: 'Linking is not open to you.' })
+    await press(button('Undo'))
+    expect(campActions.linkMktCampaign).toHaveBeenLastCalledWith('CMP-CAR-2612-001', 'task', 'p1', false)
+    expect([said(), !!linked()]).toEqual(['Linking is not open to you.', true])
+  })
+
+  it('a new one is made for this task; whoever may only look links nothing', async () => {
+    const { unmount } = draw(page(MEI), STAFF)
+    await press(button('Link campaign'))
+    await press(screen.getByRole('menuitem', { name: 'New Campaign' }))
+    expect(camp.openNewCampaign).toHaveBeenCalledExactlyOnceWith({ sub: 'sub', task: 'p1' })
+    unmount()
+    draw(page(MEI), { edit: false, approve: false, manage: false, create: false }, { camps: for_('') })
+    expect(screen.queryByRole('button', { name: 'Link campaign' })).toBeNull()
+  })
+})
+
+// 2026-12-27 — note 10: opened under its line on a campaign's page, the task is worked on there.
+describe('open on a campaign’s page', () => {
+  it('brings no bar of its own, no name, no dots; what is done to it is told', async () => {
+    const onPage = vi.fn()
+    draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage } })
+    expect([screen.queryByRole('heading', { level: 1 }), screen.queryByRole('heading', { name: 'CNY reels' }), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Link campaign' })]).toEqual([null, null, null, null])
+    expect(screen.getByRole('link', { name: 'Full page' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014')
+    const next = page(ALI, { startedAt: null })
+    actions.acceptMktStage.mockResolvedValue({ ok: true, page: next })
+    await press(button('Accept'))
+    expect(onPage).toHaveBeenCalledExactlyOnceWith(next)
+    // A right click in it is the campaign's own menu, or none.
+    fireEvent.contextMenu(screen.getByText('A family swaps its sofa.'))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
 describe('behind the dots', () => {
   const list = () => screen.getAllByRole('menuitem').map(x => x.textContent)
   it('whoever opened it: who is told, and Delete — asked once, said on the Work List', async () => {
     const { unmount } = draw(page(MEI), STAFF)
     await press(button('More'))
-    expect(list()).toEqual(['New Task from this', 'Notify when done', 'Map', 'Audit trail', 'Delete'])
+    expect(list()).toEqual(['New Task from this', 'Link campaign', 'Notify when done', 'Map', 'Audit trail', 'Delete'])
     await press(screen.getByRole('menuitem', { name: 'Notify when done' }))
     await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
     expect(taskActions.setMktTaskNotify).toHaveBeenLastCalledWith('p1', [RACHEL])
@@ -642,7 +706,7 @@ describe('behind the dots', () => {
     unmount()
     draw(page(ALI), STAFF)
     await press(button('More'))
-    expect(list()).toEqual(['New Task from this', 'Map', 'Audit trail'])
+    expect(list()).toEqual(['New Task from this', 'Link campaign', 'Map', 'Audit trail'])
   })
 
   it('the PIC’s link stands there too, and on the line that waits for them', async () => {
@@ -665,7 +729,7 @@ describe('behind the dots', () => {
     actions.detachMktTaskFile.mockResolvedValue({ ok: true, files: [] })
     draw(page(ALI), STAFF, { files: [file] })
     fireEvent.contextMenu(screen.getByText('CNY reels'))
-    expect(list()).toEqual(['New Task from this', 'Map', 'Audit trail'])
+    expect(list()).toEqual(['New Task from this', 'Link campaign', 'Map', 'Audit trail'])
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Logo.png' }))
     await press(screen.getByRole('menuitem', { name: 'Take off the task' }))
     expect(actions.detachMktTaskFile).toHaveBeenCalledExactlyOnceWith('p1', 'f1')

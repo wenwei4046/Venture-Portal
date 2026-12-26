@@ -112,6 +112,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_minutes_list',
   // Marketing's finished tasks and its Ideation Bank (mig 20261220180000) — STABLE.
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_contents_list', 'mkt_task_contents',
+  // Marketing's campaigns (mig 20261227050000): the list, one whole, what one is made with — STABLE.
+  'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit',
   // Marketing's Minutes Builder (mig 20261023235800): the minutes templates, their drafts and versions — STABLE.
   'mkt_minutes_templates',
   // Marketing's Product Builder (mig 20261023235900): the products, their prices and versions — STABLE.
@@ -151,6 +153,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_chat_list', 'mkt_chat_thread',
   // Replace Person (mig 20261025036000): who stands where, one person's places — STABLE.
   'mkt_replace_people', 'mkt_replace_places',
+  // The Tracking Dashboard (mig 20261227080000): everybody's figures and what is in hand — STABLE.
+  'mkt_tracking',
   // Billing (mig 20261025121000): the month's lines, an outside client's billing details — STABLE.
   'mkt_billing', 'mkt_client_bill',
   // What Finance's import would bring in (mig 20261026023000) — STABLE; the Invoice hub reads it.

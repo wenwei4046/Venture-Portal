@@ -8,8 +8,9 @@ import { lateDays } from './flow'
 
 /** new: not accepted · todo: accepted, not begun · way: begun · back: sent back · ok: waits for a yes · off: neither open nor done. */
 export type Lane = 'new' | 'todo' | 'way' | 'back' | 'ok' | 'done' | 'off'
-export type StandSign = 'late' | 'inbox' | 'empty' | 'ring' | 'back' | 'stamp' | 'tick' | 'date'
-export type StandTone = 'late' | 'ink' | 'grey' | 'run' | 'redo' | 'wait' | 'done'
+export type StandSign = 'late' | 'inbox' | 'empty' | 'ring' | 'back' | 'stamp' | 'tick' | 'date' | 'live'
+/** `camp`: a campaign's own colour, while it runs. */
+export type StandTone = 'late' | 'ink' | 'grey' | 'run' | 'redo' | 'wait' | 'done' | 'camp'
 
 export interface StandLook {
   says: string
