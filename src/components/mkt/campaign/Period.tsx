@@ -5,6 +5,7 @@ import { addDays, addMonths, daysBetween, MONTH_NAMES, shortDay, weekdayOf } fro
 import { CAMP_MAX_SPAN, campDays, campLength, daysWords } from '@/lib/marketing/campaigns'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { Marks } from '../talk'
 import s from './campaign.module.css'
 
 // The days a campaign runs (note 10; the prototype's `pickDay`): one press is the first day, the next one the last, in
@@ -64,10 +65,11 @@ export default function Period({ from, until, today, holidays, can, start = '', 
   }
   const says = !a ? 'First day – last day' : a === b ? `${shortDay(a)}${half ? ' –' : ''}` : campDays({ from: a, until: b })
   return (
-    <div className={s.when} role="group" aria-label="Period" data-part="period" data-name="Period">
+    <div className={s.when} role="group" aria-label="Period" data-part="period" data-name="Period" data-mild="">
       <div className={`${s.span}${a ? '' : ` ${s.none}`}`} aria-live="polite">
         <b>{says}</b>
         {a && !(half && a === b) ? <small>{daysWords(campLength({ from: a, until: b }))}</small> : null}
+        <Marks part="period" className={s.onSpan} />
       </div>
       <div className={f.calHead}>
         <button type="button" className={f.round} aria-label="Month before" onClick={() => setTurned(addMonths(month, -1))}><Icon name="left" /></button>

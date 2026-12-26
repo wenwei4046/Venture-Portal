@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The browser's own reads and the session's: drawn here without them.
 const reads = vi.hoisted(() => ({ task: vi.fn(async () => null), lists: vi.fn(async () => ({})), visit: vi.fn(async () => null) }))
@@ -10,6 +10,10 @@ vi.mock('@/lib/marketing/actions', () => ({ saveMktBuddy: vi.fn() }))
 vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: () => <div data-testid="buddies" /> }))
 vi.mock('@/lib/payment-requests/upload', () => ({ uploadRequestFile: vi.fn(), removeRequestUpload: vi.fn() }))
 vi.mock('@/components/pwa/PortalPushAsk', () => ({ default: () => null }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn(async () => ({ ok: true, talk: null })), rpc: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => ({ writeMktTalk: talk.writeMktTalk }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: talk.rpc }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => '/mkt-app' }))
 vi.mock('@/components/layout/view-as-actions', () => ({ stopViewingAsPerson: vi.fn() }))
 // Me (components/me) reads from the browser: drawn here as its layer only.
 vi.mock('@/components/me/useMe', () => ({ useMe: () => ({ s: { today: null, todayAt: 0 } }), useClock: () => 0 }))
@@ -245,6 +249,86 @@ describe('the Marketing app', () => {
     await act(async () => { window.history.back() })
     await tick()
     expect(screen.getByRole('heading', { name: 'Tasks' })).toBeTruthy()
+  })
+
+  // 2026-12-27 — Marketing View v2, note 07.
+  describe('a comment’s notice', () => {
+    const T1 = '0b5f1c3e-0000-4000-8000-000000000001'
+    const notice = (ref: string, more = {}) => ({ id: 'n1', title: 'SITI commented on Artwork', body: 'Sofa moved left. OK?', ref, at: '2026-11-26T03:00:00Z', read: false, type: 'comment', refKind: 'mkt_project' as const, talk: { thread: T1, say: 's1', code: ref, page: 'CNY sofa', by: null }, ...more })
+    const older = { id: 'n0', title: 'Your turn: Design', body: '', ref: P1, at: '2026-11-26T03:30:00Z', read: false, type: 'open', refKind: 'mkt_project' as const }
+    const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    beforeEach(() => {
+      talk.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({
+        data: fn === 'mkt_talk' ? {
+          doc: { kind: 'task', id: P1, code: a?.p_key, name: 'CNY sofa' }, user: 'u', me: MEI, people: [],
+          threads: [{ id: T1, part: 'top', name: 'Artwork', x: null, y: null, quote: null, gone: null, doneAt: null, doneBy: null, fresh: true, says: [{ id: 's1', by: RACHEL, who: 'Siti', mine: false, body: 'Sofa moved left. OK?', names: [], at: '2026-11-26T03:00:00Z' }] }],
+        } : null, error: null,
+      }))
+    })
+    const open = (n: ReturnType<typeof notice>) => {
+      const act_ = actions()
+      render(<MktApp data={data({ notices: [older, n] })} actions={act_} platform="ios" />)
+      fireEvent.click(screen.getByRole('button', { name: /Notifications/ }))
+      // Those nobody has read stand first.
+      expect(screen.getAllByRole('button', { name: /commented|Your turn/ })[0]).toHaveTextContent('SITI commented')
+      fireEvent.click(screen.getByRole('button', { name: /SITI commented/ }))
+      expect(act_.noticesRead).toHaveBeenCalledExactlyOnceWith(['n1'])
+    }
+
+    it('opens the task it stands on, the conversation over it as a sheet; the phone’s Back closes the sheet alone', async () => {
+      open(notice('TSK-CAR-2611-001'))
+      await settle()
+      expect(reads.task).toHaveBeenCalledWith('TSK-CAR-2611-001')
+      const sheet = screen.getByRole('dialog', { name: 'Comment' })
+      expect(within(sheet).getByText('Sofa moved left. OK?')).toBeInTheDocument()
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
+      // Looked at: read.
+      expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith({ do: 'read', says: ['s1'] })
+      // Back again: the task goes, and nothing of it stays over what is under it.
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      await settle()
+      expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
+      expect(screen.getByText('Notifications')).toBeInTheDocument()
+    })
+
+    // 2026-12-27, the review: three lines of one conversation stand as one, and count as one.
+    it('the bell counts the lines its list shows', () => {
+      render(<MktApp data={data({ notices: [older, notice('TSK-CAR-2611-001'), notice('TSK-CAR-2611-001', { id: 'n2', at: '2026-11-26T02:00:00Z' }), notice('TSK-CAR-2611-001', { id: 'n3', at: '2026-11-26T01:00:00Z' })] })} actions={actions()} platform="ios" />)
+      const bell = screen.getByRole('button', { name: /Notifications/ })
+      expect(bell).toHaveTextContent(/2/)
+      fireEvent.click(bell)
+      expect(screen.getAllByRole('button', { name: /commented|Your turn/ })).toHaveLength(2)
+    })
+
+    it('left for another task and come back to, the conversation does not open again', async () => {
+      reads.task.mockResolvedValue(null)
+      open(notice('TSK-CAR-2611-001'))
+      await settle()
+      expect(screen.getByRole('dialog', { name: 'Comment' })).toBeInTheDocument()
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
+      fireEvent.click(screen.getByRole('button', { name: /Your turn/ }))
+      await settle()
+      expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
+    })
+
+    it('on a campaign, which the phone has no screen for yet: its name and the conversation', async () => {
+      open(notice('CMP-CAR-2611-001'))
+      await settle()
+      expect([screen.getByText('Campaign').className, !!screen.getByText('CNY sofa')]).toEqual([expect.stringMatching(/pushTitle/), true])
+      expect(within(screen.getByRole('dialog', { name: 'Comment' })).getByText('Sofa moved left. OK?')).toBeInTheDocument()
+      expect(reads.task).not.toHaveBeenCalled()
+    })
+
+    it('a tapped push opens it there too', async () => {
+      window.history.replaceState(null, '', `/mkt-app?open=task:TSK-CAR-2611-001&talk=${T1}`)
+      render(<MktApp data={data()} actions={actions()} platform="ios" />)
+      await settle()
+      expect(within(screen.getByRole('dialog', { name: 'Comment' })).getByText('Sofa moved left. OK?')).toBeInTheDocument()
+      expect(window.location.search).toBe('')
+    })
   })
 
   it('viewing as a person: their screen, read only — no ＋', () => {

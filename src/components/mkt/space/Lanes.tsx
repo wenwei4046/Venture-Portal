@@ -9,6 +9,7 @@ import {
 import CoMark from '../frame/CoMark'
 import { Icon, type IconName } from '../frame/icons'
 import f from '../frame/frame.module.css'
+import { TalkCount } from '../talk'
 import type { Held } from './useCarry'
 import s from './space.module.css'
 
@@ -71,6 +72,7 @@ const Slot = memo(function Slot({ t, lane, me, faces, now, on, fresh, held, work
     <article className={s.slot} data-row={key} data-spot={key} data-on={on || undefined} data-fresh={fresh || undefined} data-held={held || undefined}>
       <div className={s.top}>
         <CoMark co={t.row.co ?? { code: '', name: 'Marketing' }} className={s.mark} />
+        <TalkCount id={key} code={t.row.code} className={s.talks} />
         {c.since ? <time title={c.since.says} data-tone={c.since.tone ?? undefined}>{c.since.icon ? <Icon name={c.since.icon} /> : null}{c.since.text}</time> : null}
         {c.from ? <span className={s.from} role="img" aria-label={`From ${c.from.name}`} title={`From ${c.from.name}`}><Letter of={c.from} /></span> : null}
         {bell ? (
@@ -101,7 +103,7 @@ const Line = memo(function Line({ t, faces, now, on, fresh }: { t: SpaceTask; fa
   return (
     <Link href={t.row.href} prefetch={false} className={s.row} data-row={t.row.key} data-spot={t.row.key} data-on={on || undefined} data-fresh={fresh || undefined}>
       {t.done ? <LaneSign lane="done" /> : <i className={f.ring} style={{ '--p': `${t.row.stand.part}%` } as CSSProperties} aria-hidden="true" />}
-      <span>{t.row.name}</span>
+      <span>{t.row.name}<TalkCount id={t.row.key} code={t.row.code} className={s.talks} /></span>
       <small>{l.sub}</small>
       <time title={l.says || undefined} data-tone={l.bad ? 'late' : undefined}>{t.done ? null : <Icon name={l.bad ? 'late' : 'flag'} />}{l.when}</time>
     </Link>
