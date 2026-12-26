@@ -1,0 +1,264 @@
+/**
+ * PAYMENT TRANCHES (2026-12-26 — the user, of IR's and DC's commission, asked how much the first and the last payment
+ * let out: "不用跟着 The Conts erp 一样比，就由我们这边来选 … 在 scheme rules 上边加多一个 payment channel，我可以分为 1、2、3、4
+ * 这样子，然后我设多少 percent，多少 percent 就开始 payout").
+ *
+ * Rules › Scheme rules says, tranche by tranche, how much of an order its customer must have paid and how much of the
+ * order's commission is paid out then. An order of RM 11,000 at 3% is RM 330; with 15% → 50% and 100% → 50% it pays
+ * RM 165 once RM 1,650 is in and RM 165 once all of it is.
+ *
+ *   - The SALE counts once, whole, in the month its first tranche opens (its holder's rung, the group's sales).
+ *   - The rate is the one that month paid: a rung climbed or lost later changes nothing of an order already begun, for
+ *     the salesperson and for whoever overrides them.
+ *   - Every close keeps what it paid each person on each order (`PayoutPart`). A later month pays what is open NOW less
+ *     what was paid BEFORE — so a total that changes meanwhile (a variation order) is settled by the next tranche, and
+ *     two people closed in different months each get exactly their own.
+ *
+ * Pure: the engine, the ledger, the close and the app all read it here. Its SQL twin is `comm_payout_share`
+ * (mig 20261226080000): the two must open the same share of the same order.
+ */
+
+export interface PayoutStep {
+  /** The share of the order's total the customer has paid by then, 0–1. */
+  paid: number
+  /** The share of its commission paid out then, 0–1. The tranches' shares add up to 1. */
+  pays: number
+}
+
+export const MAX_PAYOUT_STEPS = 12
+
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+/** Hundredths of a per cent and sen: whole numbers, so nothing is compared or added up in floating point. */
+const points = (share: number) => Math.round(share * 10_000)
+const sen = (amount: number) => Math.round(amount * 100)
+
+/** "15%", "33.33%". */
+export const shareLabel = (share: number): string => `${points(share) / 100}%`
+
+/** What a set of tranches must be before it is saved, in the words the page shows; null when it is fine. The database checks the same. */
+export function payoutStepsProblem(steps: readonly PayoutStep[]): string | null {
+  if (steps.length === 0) return 'Fill in at least one tranche, or switch it off'
+  if (steps.length > MAX_PAYOUT_STEPS) return `At most ${MAX_PAYOUT_STEPS} tranches`
+  for (const [i, step] of steps.entries()) {
+    const n = `Tranche ${i + 1}`
+    if (![step.paid, step.pays].every(v => Number.isFinite(v) && points(v) >= 0 && points(v) <= 10_000)) return `${n}: both figures are 0 to 100%`
+    if (i > 0 && points(step.paid) <= points(steps[i - 1].paid)) {
+      return `${n} must be more than tranche ${i}’s ${shareLabel(steps[i - 1].paid)}: it is all the customer has paid by then`
+    }
+  }
+  const total = steps.reduce((sum, step) => sum + points(step.pays), 0)
+  return total === 10_000 ? null : `The commission paid out adds up to ${total / 100}%. It must come to 100%`
+}
+
+/** The scheme's tranches as the database keeps them (`comm_schemes.payout_steps`); null when there are none, or they are not a set the page could have saved. */
+export function payoutStepsOf(raw: unknown): PayoutStep[] | null {
+  if (!Array.isArray(raw)) return null
+  const steps = raw.map(step => {
+    const { paid, pays } = (step ?? {}) as Record<string, unknown>
+    return { paid: Number(paid ?? NaN), pays: Number(pays ?? NaN) }
+  })
+  return payoutStepsProblem(steps) === null ? steps : null
+}
+
+/** What the customer must have paid for a tranche to open. */
+export const stepNeeds = (step: Pick<PayoutStep, 'paid'>, total: number): number => round2(total * step.paid)
+
+/** Short by under a ringgit is in, as the ERP itself reads a payment. */
+function isIn(step: PayoutStep, total: number, collected: number): boolean {
+  const needed = sen(stepNeeds(step, total))
+  return needed <= 0 || (sen(collected) > 0 && sen(collected) > needed - 100)
+}
+
+/** The share of an order's commission that is open, 0–1. An order of nothing, or a credit, waits for nothing. */
+export function openShare(steps: readonly PayoutStep[], total: number, collected: number): number {
+  if (total <= 0) return 1
+  return steps.reduce((sum, step) => sum + (isIn(step, total, collected) ? points(step.pays) : 0), 0) / 10_000
+}
+
+/** The next tranche that pays something. */
+export interface PayoutNext {
+  /** The share of the order it asks for, 0–1. */
+  paid: number
+  /** What that comes to, and how much of it is still to come in. */
+  needed: number
+  short: number
+  /** The share of the commission it opens. */
+  pays: number
+}
+
+/** What an order's commission waits for now; null when all of it is open. */
+export function nextStep(steps: readonly PayoutStep[], total: number, collected: number): PayoutNext | null {
+  if (total <= 0) return null
+  const step = steps.find(s => points(s.pays) > 0 && !isIn(s, total, collected))
+  if (!step) return null
+  const needed = stepNeeds(step, total)
+  return { paid: step.paid, needed, short: Math.max(0, round2(needed - collected)), pays: step.pays }
+}
+
+/** What an order waits for before ANY of its commission is paid: its first tranche that pays. */
+export const firstNeeds = (steps: readonly PayoutStep[], total: number): number =>
+  stepNeeds(steps.find(s => points(s.pays) > 0) ?? { paid: 1 }, total)
+
+// ─── An order's commission, paid in parts ───────────────────────────────────
+
+/** Where an order stands in its own ERP now (`sales_orders.standing`). */
+export interface OrderStanding {
+  total: number
+  /** Money its finance has confirmed. */
+  collected: number
+  /** Why it no longer counts there (cancelled, on hold …): nothing more is paid on it while it says so. */
+  stopped: string | null
+}
+
+export function standingOf(raw: unknown): OrderStanding | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { total, collected, stopped } = raw as Record<string, unknown>
+  const figures = [Number(total ?? NaN), Number(collected ?? NaN)]
+  if (!figures.every(Number.isFinite)) return null
+  return { total: figures[0], collected: figures[1], stopped: typeof stopped === 'string' && stopped.trim() ? stopped : null }
+}
+
+/** What one close paid one person on one order — `comm_salesperson_closes.payout_parts`, an element. */
+export interface PayoutPart {
+  order_id: string
+  order_no: string
+  order_date: string
+  /** The month its sale was counted in, YYYY-MM-01. */
+  sale_month: string
+  /** Their own commission on it, or the override on somebody's under them. */
+  component: 'own' | 'override'
+  /** Whose sale it is: the person themselves, or the one under them. */
+  seller_id: string
+  brand: string | null
+  /** The whole order's total then. */
+  total: number
+  /** Their part of it that earns, at `rate`; `factor` is what a director's ratio, half comm or no commission leaves of that. */
+  basis: number
+  rate: number
+  factor: number
+  /** The share of the commission open once this close had paid, 0–1. */
+  share: number
+  /** RM this close paid, and RM the closes before it had. */
+  amount: number
+  paid_before: number
+}
+
+/** A part with the close it is of. */
+export interface ClosedPart extends PayoutPart {
+  staffId: string
+  /** YYYY-MM-01. */
+  periodMonth: string
+}
+
+/** A close as its parts are read back. */
+export interface PayoutCloseRow {
+  staff_id: string
+  period_month: string
+  payout_parts?: unknown
+}
+
+const num = (v: unknown) => { const n = Number(v ?? NaN); return Number.isFinite(n) ? n : 0 }
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+/** The parts of standing closes, one a person, an order and a sale. One that names no order is left out. */
+export function closedParts(closes: readonly PayoutCloseRow[]): ClosedPart[] {
+  return closes.flatMap(close => (Array.isArray(close.payout_parts) ? close.payout_parts : []).flatMap((raw): ClosedPart[] => {
+    const p = (raw ?? {}) as Record<string, unknown>
+    if (!str(p.order_no) || !str(p.seller_id)) return []
+    return [{
+      staffId: close.staff_id, periodMonth: close.period_month.slice(0, 10),
+      order_id: str(p.order_id), order_no: str(p.order_no), order_date: str(p.order_date), sale_month: str(p.sale_month).slice(0, 10),
+      component: p.component === 'override' ? 'override' : 'own', seller_id: str(p.seller_id), brand: str(p.brand) || null,
+      total: num(p.total), basis: num(p.basis), rate: num(p.rate), factor: num(p.factor), share: num(p.share), amount: num(p.amount), paid_before: num(p.paid_before),
+    }]
+  }))
+}
+
+/** The whole of a person's commission on an order. */
+export const wholePay = (basis: number, rate: number, factor: number): number => round2(round2(basis * rate) * factor)
+
+/** One person's commission on an order begun in an earlier month. */
+interface Begun {
+  orderId: string
+  orderNo: string
+  orderDate: string
+  saleMonth: string
+  component: 'own' | 'override'
+  payeeStaffId: string
+  sellerStaffId: string
+  brandCode: string | null
+  /** The order's total now, what of it earns for this person, and what the whole comes to for them. */
+  total: number
+  basis: number
+  rate: number
+  factor: number
+  whole: number
+  /** RM earlier months paid, and the share that was. */
+  paidBefore: number
+  shareFrom: number
+}
+
+/** What this month pays of it (`EngineInput.balances`). */
+export interface PayoutBalance extends Begun {
+  shareTo: number
+  /** RM: what is open now less what was paid. Below zero when the order's total came down. */
+  amount: number
+  next: PayoutNext | null
+}
+
+/** What nobody is paid yet, and why. */
+export interface PayoutWaiting extends Begun {
+  next: PayoutNext | null
+  stopped: string | null
+}
+
+/**
+ * What a month pays, and what still waits, of the commission earlier months began (`parts`: every standing close's).
+ * Each person's is their own: a month pays it once their last closed month is before it (`paysHere`, carry.ts), and one
+ * already closed keeps exactly what its close paid. With no tranches set any more the rest of it is open.
+ */
+export function payoutBalances({ period, parts, standings, steps, paysHere }: {
+  period: string
+  parts: readonly ClosedPart[]
+  standings: ReadonlyMap<string, OrderStanding>
+  steps: readonly PayoutStep[] | null
+  paysHere: (part: { staffId: string; periodMonth: string }) => boolean
+}): { due: PayoutBalance[]; waiting: PayoutWaiting[] } {
+  const due: PayoutBalance[] = [], waiting: PayoutWaiting[] = []
+  const chains = new Map<string, ClosedPart[]>()
+  for (const part of parts) {
+    const key = [part.staffId, part.order_no, part.component, part.seller_id].join('|')
+    chains.set(key, [...(chains.get(key) ?? []), part])
+  }
+  for (const chain of chains.values()) {
+    const before = chain.filter(p => p.periodMonth < period).sort((a, b) => a.periodMonth.localeCompare(b.periodMonth))
+    const last = before.at(-1)
+    if (!last) continue
+    const begun = (now: Pick<ClosedPart, 'total' | 'basis' | 'rate' | 'factor'>, paidBefore: number): Begun => ({
+      orderId: last.order_id, orderNo: last.order_no, orderDate: last.order_date, saleMonth: last.sale_month, component: last.component,
+      payeeStaffId: last.staffId, sellerStaffId: last.seller_id, brandCode: last.brand,
+      total: now.total, basis: now.basis, rate: now.rate, factor: now.factor, whole: wholePay(now.basis, now.rate, now.factor), paidBefore, shareFrom: last.share,
+    })
+    const here = chain.find(p => p.periodMonth === period)
+    if (here) {
+      due.push({ ...begun(here, here.paid_before), shareTo: here.share, amount: here.amount, next: null })
+      continue
+    }
+    if (chain.some(p => p.periodMonth > period) || !paysHere({ staffId: last.staffId, periodMonth: last.periodMonth })) continue
+    const standing = standings.get(last.order_no)
+    const total = standing?.total ?? last.total
+    // The same part of the order as before, of what it comes to now.
+    const basis = total === last.total || last.total === 0 ? last.basis : round2(last.basis * total / last.total)
+    const row = begun({ ...last, total, basis }, round2(before.reduce((sum, p) => sum + p.amount, 0)))
+    const stopped = standing ? standing.stopped : 'No longer on Comm Cal'
+    const collected = standing?.collected ?? 0
+    const open = steps ? openShare(steps, total, collected) : 1
+    const next = steps ? nextStep(steps, total, collected) : null
+    const amount = round2(round2(row.whole * open) - row.paidBefore)
+    // Never taken back for a share that closed again (a variation makes the same money a smaller part of the order).
+    if (stopped === null && points(open) >= points(last.share) && amount !== 0) due.push({ ...row, shareTo: open, amount, next })
+    else if (round2(row.whole - row.paidBefore) !== 0) waiting.push({ ...row, next, stopped })
+  }
+  const order = (a: Begun, b: Begun) => a.orderNo.localeCompare(b.orderNo) || a.payeeStaffId.localeCompare(b.payeeStaffId)
+  return { due: due.sort(order), waiting: waiting.sort(order) }
+}
