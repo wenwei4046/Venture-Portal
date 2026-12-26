@@ -148,6 +148,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 /* The buddies stand at the foot of the page: what is last on it ends above them. */
 :global(.has-bd) .scroll { padding-bottom: 72px; }
+/* What is on it fills the place, and scrolls by itself. */
+.still { display: flex; flex-direction: column; overflow: hidden; }
+:global(.has-bd) .still { padding-bottom: 12px; }
+.still > :is(.edge, .bar) { flex: none; }
 /* The part a comment is open on (components/mkt/talk); of one with a name of its own (`data-mild`) only that lights up. */
 .page [data-lit]:not([data-shot], [data-mild]) {
   border-radius: 10px; background-color: color-mix(in srgb, var(--mv-run) 9%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mv-run) 9%, transparent);
@@ -232,6 +236,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 4px; }
 }
 @container mv (max-width: 860px) {
+  .still { display: block; overflow: hidden auto; }
+  :global(.has-bd) .still { padding-bottom: 72px; }
+  /* A side of it that has the screen to itself brings its own way back. */
+  .still:has([data-looking]) > :is(.edge, .bar) { display: none; }
   .titleBeside > .long { display: none; }
   .titleBeside > .short { display: inline; }
 }

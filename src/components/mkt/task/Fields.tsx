@@ -10,7 +10,7 @@ import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
 import type { TaskCol } from '@/lib/marketing/task'
 import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
-import type { FormField, WorkLink } from '@/lib/marketing/tasks'
+import type { FieldAsk, FormField, WorkLink } from '@/lib/marketing/tasks'
 import type { MktMate } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import DayPick from '../frame/DayPick'
@@ -144,7 +144,10 @@ function Choice({ field, work, help }: { field: FormField; work: Work; help: Fie
   )
 }
 
-function Answer({ field, part, work, help, sid }: { field: FormField; part: string; work: Work; help: FieldHelp; sid: string | null }) {
+/** What stands in the empty line of a thing that is one line long. */
+const ONE_LINE: Partial<Record<FieldAsk, string>> = { link: 'Paste link', place: 'Add location' }
+
+export function Answer({ field, part = '', work, help, sid }: { field: FormField; /** Its key on a task's page (lib/marketing/talk.ts). */ part?: string; work: Work; help: FieldHelp; sid: string | null }) {
   const { choose } = useDrop()
   const v = work.now.vals[field.label]
   const text = typeof v === 'string' ? v : ''
@@ -181,6 +184,10 @@ function Answer({ field, part, work, help, sid }: { field: FormField; part: stri
   }
   if (field.type === 'Number') {
     return <input className={t.ans} inputMode="decimal" aria-label={field.label} value={text} maxLength={40} onChange={e => work.answer(field.label, e.target.value)} onBlur={() => void work.flush()} />
+  }
+  const hint = field.ask && ONE_LINE[field.ask]
+  if (hint) {
+    return <input className={t.ans} type="text" inputMode={field.ask === 'link' ? 'url' : undefined} placeholder={hint} aria-label={field.label} value={text} maxLength={2000} onChange={e => work.answer(field.label, e.target.value)} onBlur={() => void work.flush()} />
   }
   return <Lines label={field.label} value={text} onChange={x => work.answer(field.label, x)} onBlur={() => void work.flush()} />
 }

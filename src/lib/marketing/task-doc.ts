@@ -107,16 +107,16 @@ export const NOBODY = 'Choose later'
 /** What a stage asks for by name: its fields but the words between them. */
 export const askedOf = (form: readonly FormField[]) => form.filter(f => f.type !== 'Note')
 
-export type AskSign = 'text' | 'hash' | 'list' | 'date' | 'user' | 'file' | 'photo' | 'video' | 'link' | 'tick' | 'table'
+export type AskSign = 'text' | 'hash' | 'list' | 'date' | 'user' | 'file' | 'photo' | 'video' | 'link' | 'place' | 'tick' | 'table'
 const SIGNS: Readonly<Record<FormField['type'], AskSign>> = {
   Text: 'text', Number: 'hash', Select: 'list', 'Multi-select': 'list', Date: 'date', Person: 'user', File: 'file', Checkbox: 'tick', Table: 'table', Note: 'text',
 }
-/** The sign of what is asked for: its kind — a file by what it holds, or what its name says it will be; a text that is a link. */
-export function askSign(f: Pick<FormField, 'type' | 'label'>, files: readonly { mime: string }[] = []): AskSign {
-  if (f.type === 'File') {
-    if (files.length) return files.every(x => x.mime.startsWith('image/')) ? 'photo' : files.every(x => x.mime.startsWith('video/')) ? 'video' : 'file'
-    return /video|footage|reel/i.test(f.label) ? 'video' : /photo|image|artwork|poster|banner/i.test(f.label) ? 'photo' : 'file'
-  }
+/** The sign of what is asked for: its kind — a file by what it holds; what its workflow says it takes, else what its name says
+ * it will be; a text that is a link. */
+export function askSign(f: Pick<FormField, 'type' | 'label' | 'ask'>, files: readonly { mime: string }[] = []): AskSign {
+  if (f.type === 'File' && files.length) return files.every(x => x.mime.startsWith('image/')) ? 'photo' : files.every(x => x.mime.startsWith('video/')) ? 'video' : 'file'
+  if (f.ask) return f.ask
+  if (f.type === 'File') return /video|footage|reel/i.test(f.label) ? 'video' : /photo|image|artwork|poster|banner/i.test(f.label) ? 'photo' : 'file'
   return f.type === 'Text' && /\b(link|url)\b/i.test(f.label) ? 'link' : SIGNS[f.type]
 }
 

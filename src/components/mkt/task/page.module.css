@@ -257,7 +257,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 .cell > .full { color: rgb(var(--mv-ink)); }
 .cellOff { opacity: .5; }
 .grid :is(input, textarea):focus-visible { outline-offset: -2px; }
-.gridFoot { display: flex; margin-top: 4px; }
+.gridFoot { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: 4px; }
 .gridFoot > .add { margin: 0; }
 
 /* ── The small window of a sub-task: what it is, who does it, by when ── */

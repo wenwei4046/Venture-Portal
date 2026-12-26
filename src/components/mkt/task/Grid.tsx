@@ -16,7 +16,35 @@ import t from './page.module.css'
 const SIGN: Partial<Record<FormCol['type'], IconName>> = { Checkbox: 'tick', Date: 'date', Person: 'user' }
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A cell in words, as it is read. */
-const says = (type: FormCol['type'], v: string) => (type === 'Checkbox' ? (v === 'true' ? 'Yes' : v === 'false' ? 'No' : '') : type === 'Date' && DAY.test(v) ? shortDay(v) : v)
+export const cellWords = (type: FormCol['type'], v: string) => (type === 'Checkbox' ? (v === 'true' ? 'Yes' : v === 'false' ? 'No' : '') : type === 'Date' && DAY.test(v) ? shortDay(v) : v)
+
+/** A cell its person fills in, as its column asks. */
+export function GridCell({ type, label, v, mates, today, put }: {
+  type: FormCol['type']
+  label: string
+  v: string
+  mates: readonly MktMate[]
+  today: string
+  put: (v: string, atOnce?: boolean) => void
+}) {
+  const { choose } = useDrop()
+  const sign = SIGN[type]
+  if (!sign) return <textarea rows={1} aria-label={label} value={v} maxLength={500} inputMode={type === 'Number' ? 'decimal' : undefined} onChange={e => put(e.target.value)} />
+  return (
+    <button
+      type="button" aria-label={label} aria-haspopup="menu" className={v ? t.full : undefined}
+      onClick={e => choose(e, type === 'Date' ? {
+        label, body: ({ close }) => <DayPick day={DAY.test(v) ? v : null} today={today} from={null} pick={d => { close(true); put(d, true) }} clear={() => { close(true); put('', true) }} />,
+      } : type === 'Checkbox' ? {
+        label, now: v, pick: x => put(x, true), items: [{ v: 'true', name: 'Yes' }, { v: 'false', name: 'No' }, ...clearLine(!!v, () => put('', true))],
+      } : {
+        label, now: v, pick: x => put(x, true), items: [...mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!v, () => put('', true))],
+      })}
+    >
+      <Icon name={sign} /><span>{cellWords(type, v) || (type === 'Checkbox' ? 'Yes / No' : type)}</span>
+    </button>
+  )
+}
 
 export default function Grid({ f, value, extra, sid, edit }: {
   f: FormField
@@ -28,7 +56,6 @@ export default function Grid({ f, value, extra, sid, edit }: {
   /** Its person fills it in. */
   edit?: { mates: readonly MktMate[]; today: string; put: (rows: string[][], atOnce?: boolean) => void }
 }) {
-  const { choose } = useDrop()
   const cols: Pick<FormCol, 'name' | 'type' | 'stage'>[] = [...(f.cols ?? []), ...extra.map(c => ({ name: c.name, type: c.type }))]
   const preset = f.rows ?? []
   const kept = tableRows(value)
@@ -47,31 +74,8 @@ export default function Grid({ f, value, extra, sid, edit }: {
     const v = rows[r][c] ?? ''
     const label = `${named && rows[r][0] ? rows[r][0] : `Row ${r + 1}`}, ${name || `Column ${c + 1}`}`
     const fixed = !edit || !!(preset[r]?.[c] ?? '').trim() || (!!stage && !!sid && stage !== sid)
-    if (fixed || !edit) return <td key={c} className={`${t.cell}${edit && !v ? ` ${t.cellOff}` : ''}`}><span>{says(type, v)}</span></td>
-    const sign = SIGN[type]
-    if (!sign) {
-      return (
-        <td key={c} className={t.cell}>
-          <textarea rows={1} aria-label={label} value={v} maxLength={500} inputMode={type === 'Number' ? 'decimal' : undefined} onChange={e => put(r, c, e.target.value)} />
-        </td>
-      )
-    }
-    return (
-      <td key={c} className={t.cell}>
-        <button
-          type="button" aria-label={label} aria-haspopup="menu" className={v ? t.full : undefined}
-          onClick={e => choose(e, type === 'Date' ? {
-            label, body: ({ close }) => <DayPick day={DAY.test(v) ? v : null} today={edit.today} from={null} pick={d => { close(true); put(r, c, d, true) }} clear={() => { close(true); put(r, c, '', true) }} />,
-          } : type === 'Checkbox' ? {
-            label, now: v, pick: x => put(r, c, x, true), items: [{ v: 'true', name: 'Yes' }, { v: 'false', name: 'No' }, ...clearLine(!!v, () => put(r, c, '', true))],
-          } : {
-            label, now: v, pick: x => put(r, c, x, true), items: [...edit.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!v, () => put(r, c, '', true))],
-          })}
-        >
-          <Icon name={sign} /><span>{says(type, v) || (type === 'Checkbox' ? 'Yes / No' : type)}</span>
-        </button>
-      </td>
-    )
+    if (fixed || !edit) return <td key={c} className={`${t.cell}${edit && !v ? ` ${t.cellOff}` : ''}`}><span>{cellWords(type, v)}</span></td>
+    return <td key={c} className={t.cell}><GridCell type={type} label={label} v={v} mates={edit.mates} today={edit.today} put={(x, atOnce) => put(r, c, x, atOnce)} /></td>
   }
 
   return (

@@ -21,11 +21,13 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
+import { useNewTask } from '../newtask/open'
 import { Talk, TalkCount, useTalk, useTalkOn } from '../talk'
 import AuditLook from './AuditLook'
 import CampLook from './CampLook'
 import { markFresh, useFresh } from './fresh'
 import { goneNow } from './gone'
+import { MADE, madeNow } from './made'
 import { usePeek } from './usePeek'
 import s from './work.module.css'
 
@@ -123,11 +125,14 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
   const talk = useTalk()
   const talking = useTalkOn()
   const { say, said } = useSay()
+  const openTask = useNewTask()
   const [view, setView] = useState<View>(first)
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
   const [gone, setGone] = useState<readonly WorkRow[]>([])
+  /** Just made in New Task: on top until one looks elsewhere in the list. */
+  const [onTop, setOnTop] = useState<readonly string[]>([])
   const links = useLinks(camps, say)
   const scroller = useRef<HTMLDivElement>(null)
   const top = useRef<number | null>(null)
@@ -143,8 +148,25 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
     setSort({ by: left.by, down: left.down })
     top.current = left.top
   }, [])
+  useLayoutEffect(() => {
+    const see = () => {
+      const ids = madeNow()
+      if (!ids.length) return
+      setOnTop(ids)
+      setQ('')
+      setTab(t => (t === 'task' ? t : 'all'))
+      top.current = 0
+    }
+    see()
+    window.addEventListener(MADE, see)
+    return () => window.removeEventListener(MADE, see)
+  }, [])
   const all = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
-  const rows = useMemo(() => sortWork(findWork(all, tab, q), sort.by, sort.down, tab), [all, tab, q, sort])
+  const rows = useMemo(() => {
+    const found = sortWork(findWork(all, tab, q), sort.by, sort.down, tab)
+    const first = onTop.flatMap(id => found.filter(r => r.task === id && !r.part))
+    return first.length ? [...first, ...found.filter(r => !first.includes(r))] : found
+  }, [all, tab, q, sort, onTop])
   useLayoutEffect(() => {
     if (top.current === null || !scroller.current) return
     scroller.current.scrollTop = top.current
@@ -165,6 +187,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
   useEffect(() => {
     if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'center' })
   }, [made])
+  const isNew = (r: WorkRow) => r.key === made || (!r.part && onTop.includes(r.task))
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const near = peek.on ? at.get(peek.on) : undefined
   useEscape(!!near, hide)
@@ -239,7 +262,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
         name: 'Link a task', icon: 'link' as const,
         do: (next => next(taskList({
           tasks: all.flatMap(t => (t.kind === 'task' ? [{ id: t.key, code: t.code, name: t.name, co: t.co, due: t.due, done: t.stand.lane === 'done', find: t.find }] : [])),
-          co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? () => router.push(task) : null,
+          co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? () => openTask(task) : null,
         }))) as NonNullable<DropItem['do']>,
       }] : []),
     ]
@@ -306,6 +329,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
   }
   const pick = (v: WorkTab) => {
     hide()
+    setOnTop([])
     markFresh(null)
     setTab(v)
   }
@@ -322,7 +346,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
   const search = (
     <label className={f.search}>
       <Icon name="find" />
-      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setQ(e.target.value) }} />
+      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setOnTop([]); setQ(e.target.value) }} />
     </label>
   )
   return (
@@ -353,7 +377,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
       <div className={s.findRow}>{kinds('')}{search}</div>
       {!rows.length ? <div className={f.none}>{tab === 'camp' && !q.trim() ? 'No campaigns yet' : 'No results'}</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
-          {rows.map(r => <Card key={r.key} r={r} on={lit(r)} fresh={r.key === made} />)}
+          {rows.map(r => <Card key={r.key} r={r} on={lit(r)} fresh={isNew(r)} />)}
         </div>
       ) : (
         <div className={f.sheet}>
@@ -364,7 +388,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
                   const on = sort.by === h.v
                   return (
                     <th key={h.v} scope="col" aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
-                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => setSort({ by: h.v, down: on && !sort.down })}>
+                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => { setOnTop([]); setSort({ by: h.v, down: on && !sort.down }) }}>
                         {h.v === 'name' ? NAME[tab] : h.v === 'due' ? DATE[tab] : h.name}<Icon name={on && sort.down ? 'down' : 'up'} />
                       </button>
                     </th>
@@ -373,7 +397,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', ho
               </tr>
             </thead>
             <tbody {...hands}>
-              {rows.map(r => <Row key={r.key} r={r} on={lit(r)} fresh={r.key === made} />)}
+              {rows.map(r => <Row key={r.key} r={r} on={lit(r)} fresh={isNew(r)} />)}
             </tbody>
           </table>
         </div>

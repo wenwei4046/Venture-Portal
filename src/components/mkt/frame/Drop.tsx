@@ -258,6 +258,17 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
       return
     }
+    // A letter goes to the next line that begins with it, as in any list of the computer's own.
+    if (!list.body && !list.find && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-opt]:not(:disabled)')]
+      const from = all.indexOf(document.activeElement as HTMLElement) + 1
+      const to = [...all.slice(from), ...all.slice(0, from)].find(x => x.querySelector('span')?.textContent?.toLowerCase().startsWith(e.key.toLowerCase()))
+      if (to) {
+        e.preventDefault()
+        to.focus()
+      }
+      return
+    }
     if (!list.body) rove(e)
   }
 

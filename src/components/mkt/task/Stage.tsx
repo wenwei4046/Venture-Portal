@@ -44,12 +44,17 @@ export function Mark({ n, done }: { n: number; done: boolean }) {
   return <b className={t.mark}>{done ? <Icon name="check" /> : n}</b>
 }
 
-export default function Stage({ stage: g, doc, box, id, fields, after, extraOf, onWho, onDue, onLine, foot }: {
+export default function Stage({ stage: g, doc, box, id, title, look = '', onGo, fields, after, extraOf, onWho, onDue, onLine, foot }: {
   stage: DocStage
   doc: TaskDoc
   box: Ref<HTMLElement>
   /** Where an address leads to on the page. */
   id?: string
+  /** In the place of its name: the line it is written in, where its workflow is being built. */
+  title?: ReactNode
+  look?: string
+  /** A press on it shows it, there. */
+  onGo?: () => void
   /** Its fields to fill in, for its person. */
   fields: ReactNode
   /** Beside a thing handed in: what may still be done with it. */
@@ -65,11 +70,11 @@ export default function Stage({ stage: g, doc, box, id, fields, after, extraOf, 
   const ask = g.at === 'now' && doc.sent
   // A thing given to somebody else stands in its field while its person fills the stage in.
   const own = g.shows === 'fill' ? g.subs.filter(u => !u.field || !g.form.some(x => x.label === u.field)) : g.subs
-  const look = `${t.sec} ${g.at === 'done' ? t.done : g.at === 'now' ? t.now : t.next}${ask ? ` ${t.ask}` : ''}`
+  const stands = `${t.sec} ${g.at === 'done' ? t.done : g.at === 'now' ? t.now : t.next}${ask ? ` ${t.ask}` : ''} ${look}`
   return (
-    <section className={look} aria-label={g.name} ref={box} id={id} tabIndex={-1} data-part={stagePart(g.idx)} data-name={g.name} data-to={g.staff ? g.who : undefined} data-mild="">
+    <section className={stands} aria-label={g.name} ref={box} id={id} tabIndex={-1} data-part={stagePart(g.idx)} data-name={g.name} data-to={g.staff ? g.who : undefined} data-mild="" onClick={onGo}>
       <Mark n={g.idx + 1} done={g.at === 'done'} />
-      <h3>{g.name}<Marks part={stagePart(g.idx)} className={t.inName} /></h3>
+      {title ?? <h3>{g.name}<Marks part={stagePart(g.idx)} className={t.inName} /></h3>}
       <div className={t.by}>
         {g.may.pass ? (
           <button type="button" className={`${f.choice} ${t.pick}`} title="Assignee" aria-haspopup="listbox" onClick={onWho}><span>{g.who}</span><Icon name="pick" /></button>

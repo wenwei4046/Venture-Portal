@@ -452,7 +452,8 @@ describe('the manager’s money and templates', () => {
 
   it('reads the templates at the version running, not the draft', async () => {
     expect(await ask('marketing_builders')).toMatchObject({ option_lists: { Locations: ['Showroom', 'LRT'] }, rows: [
-      { workflow: 'Image post · Standard', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'TAN MEI LING & PIC' }] },
+      // One name since 2026-12-27: its category's, where the template's own says nothing.
+      { workflow: 'Image post', working_days: 4, draft_not_published: '2 stages', warnings: ['Longer than product promise (4 > 3 days)'], stages: [{ name: 'Design', group: 'Design', approval: 'TAN MEI LING & PIC' }] },
       { minutes_template: 'Kickoff', used_by_products: ['Launch pack'], rules: ['Every attendee signs', 'PIC signs off on the link'] }] })
   })
 
