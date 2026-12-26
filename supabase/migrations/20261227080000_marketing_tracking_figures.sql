@@ -137,20 +137,21 @@ BEGIN
       SELECT r.staff_id, r.user_id, r.full_name, r.first_name, r.title, r.role_label, greatest(v_first, coalesce(h.hire_date, v_first)) AS since
         FROM public.mkt_roster() r JOIN public.hr_staff_costs h ON h.id = r.staff_id
     ),
-    -- Every working day of everybody: how much of it is theirs to work, how much they were away. It counts from the first
-    -- task, or from the day they joined, up to today.
+    -- Every day of everybody: how much of it is theirs to work (none of a weekend or a holiday), how much they were away, and
+    -- how many days they had worked by then. It counts from the first task, or from the day they joined, up to today.
     cal AS MATERIALIZED (
-      SELECT t.staff_id, d.day, 1 - coalesce(o.part, 0) AS work, coalesce(o.part, 0) AS away, d.day BETWEEN t.since AND v_today AS counts
+      SELECT t.staff_id, d.day, x.work, x.away, sum(x.work) OVER (PARTITION BY t.staff_id ORDER BY d.day) AS upto, d.day BETWEEN t.since AND v_today AS counts
         FROM team t
-        CROSS JOIN (SELECT g.d::date AS day FROM generate_series(v_a, v_z, interval '1 day') g(d)
-                     WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))) d
-        LEFT JOIN (SELECT x.day, x.staff, x.part FROM public.mkt_days_off(v_a, v_z) x WHERE x.staff IS NOT NULL) o ON o.staff = t.staff_id AND o.day = d.day
+        CROSS JOIN (SELECT g.d::date AS day, (extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut)))::integer AS open
+                      FROM generate_series(v_a, v_z, interval '1 day') g(d)) d
+        LEFT JOIN (SELECT o.day, o.staff, o.part FROM public.mkt_days_off(v_a, v_z) o WHERE o.staff IS NOT NULL) o ON o.staff = t.staff_id AND o.day = d.day
+        CROSS JOIN LATERAL (SELECT d.open * (1 - coalesce(o.part, 0)) AS work, d.open * coalesce(o.part, 0) AS away) x
     ),
     -- The stages finished: handed in when its last version was sent — with nobody to say yes, when it was done. `ver`: how many
-    -- versions it took where somebody had to say yes, else none.
+    -- versions it took where somebody had to say yes, else none. `over`: their own working days from its due day until then;
+    -- due while they were away, it is due on the day they are back.
     done AS MATERIALIZED (
-      SELECT f.*, CASE WHEN f.sent > f.due_on THEN coalesce((SELECT sum(c.work) FROM cal c WHERE c.staff_id = f.owner_staff AND c.day > f.due_on AND c.day <= f.sent), 0)
-                       ELSE 0 END AS over
+      SELECT f.*, CASE WHEN f.sent > f.due_on THEN greatest(0, b.upto - coalesce(a.upto, 0) - CASE WHEN a.away = 1 THEN 1 ELSE 0 END) ELSE 0 END AS over
         FROM (SELECT p.track_id, p.title, p.subsidiary_id, s.name, s.owner_staff, s.sla, s.due_on, (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,
                      CASE WHEN s.ver > 0 AND s.appr_ok <> '{}'::jsonb THEN s.ver ELSE 0 END AS ver,
                      (CASE WHEN s.ver > 0 AND s.appr_ok <> '{}'::jsonb THEN coalesce(s.submitted_at, s.done_at) ELSE s.done_at END AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS sent
@@ -158,6 +159,8 @@ BEGIN
                WHERE s.status = 'done' AND p.deleted_at IS NULL
                  AND s.done_at >= v_lo::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND s.done_at < (v_hi + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
                  AND s.owner_staff IN (SELECT t.staff_id FROM team t)) f
+        LEFT JOIN cal a ON a.staff_id = f.owner_staff AND a.day = f.due_on
+        LEFT JOIN cal b ON b.staff_id = f.owner_staff AND b.day = f.sent
     ),
     worked AS (
       SELECT x.o, c.staff_id, sum(c.work) AS days, sum(c.away) AS away
@@ -269,13 +272,14 @@ BEGIN
                                            'who', h.who, 'plan', h.plan, 'due', h.due_on, 'lane', h.lane, 'came', h.came, 'waits', to_jsonb(h.waits), 'pic', h.pic_name,
                                            'since', h.since,
                                            -- The working days its person has left for it after today.
-                                           'left', coalesce((SELECT sum(c.work) FROM cal c WHERE c.staff_id = h.who AND c.day > v_today AND c.day <= h.due_on),
-                                                            (SELECT count(*) FROM generate_series(v_today + 1, least(h.due_on, v_z), interval '1 day') g(d)
-                                                              WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut)))),
+                                           'left', greatest(0, coalesce(b.upto - a.upto, (SELECT count(*) FROM generate_series(v_today + 1, least(h.due_on, v_z), interval '1 day') g(d)
+                                                                                           WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))))),
                                            'nudged', (SELECT max(e.at) FROM public.mkt_events e
                                                        WHERE e.project_id = h.project AND e.action = 'nudged' AND e.stage_idx = h.idx AND e.at >= coalesce(h.since, h.came)
                                                          AND e.data ->> 'subtask' IS NOT DISTINCT FROM h.part::text)) ORDER BY h.code)
-                          FROM hands h), '[]'::jsonb),
+                          FROM hands h
+                          LEFT JOIN cal a ON a.staff_id = h.who AND a.day = v_today
+                          LEFT JOIN cal b ON b.staff_id = h.who AND b.day = least(h.due_on, v_z)), '[]'::jsonb),
       'answers', coalesce((SELECT jsonb_agg(jsonb_build_object('who', z.staff_id, 'name', z.name, 'n', z.n, 'hours', z.hours) ORDER BY z.name)
                              FROM (SELECT t.staff_id, min(coalesce(t.first_name, s.actor_name)) AS name, count(*) AS n,
                                           round(sum(public.mkt_office_hours(s.since, s.at, v_shut)), 2) AS hours
