@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minutes Builder</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="height: {{ tall }}" ref="{{ rootRef }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<div class="{{ boxLook }}" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass ap_barTabs">
+			<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="All templates" aria-label="All templates" onClick="{{ leave }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+			<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button></sc-if>
+			<h1>Builder</h1><nav class="ap_seg ap_segWords ap_tabs" aria-label="Builder"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><a href="{{ t.href }}" aria-current="{{ t.on }}" onClick="{{ t.go }}">{{ t.name }}</a></sc-for></nav><i class="ap_barGap"></i>
+			<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}"><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search templates" value="{{ q }}" onChange="{{ setQ }}"></label><button type="button" class="ap_btn ap_newFlow" onClick="{{ addNew }}"><i class="ap_i ap_i-plus"></i>New Template</button></sc-if>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+		<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}">
+			<div class="ap_findRow"><label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search templates" value="{{ q }}" onChange="{{ setQ }}"></label><button type="button" class="ap_btn ap_newFlow" onClick="{{ addNew }}"><i class="ap_i ap_i-plus"></i>New Template</button></div>
+			<div class="ap_shelf">
+				<sc-for list="{{ shelf }}" as="w" hint-placeholder-count="5">
+					<article class="ap_card ap_flowCard" onClick="{{ w.open }}" onContextMenu="{{ w.right }}">
+						<div class="ap_flowTop"><b class="ap_flowIcon"><i class="{{ w.icon }}"></i></b><button type="button" class="ap_round" title="Edit, duplicate, delete" aria-label="{{ w.moreLabel }}" aria-haspopup="listbox" onClick="{{ w.more }}"><i class="ap_i ap_i-more"></i></button></div>
+						<button type="button" class="ap_flowName">{{ w.name }}</button>
+						<small>{{ w.note }}</small>
+						<div class="ap_mini" aria-hidden="true"><sc-for list="{{ w.mini }}" as="m" hint-placeholder-count="6"><i class="{{ m.look }}"></i></sc-for></div>
+					</article>
+				</sc-for>
+			</div>
+			<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">No results</div></sc-if>
+		</sc-if>
+		<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}"><div class="ap_two" ref="{{ twoRef }}">
+			<section class="ap_left" aria-label="Sections">
+				<div class="ap_paneHead">
+					<sc-if value="{{ naming }}" hint-placeholder-val="{{ false }}"><input class="ap_paneName" placeholder="Template name" aria-label="Template name" maxLength="40" ref="{{ nameRef }}" value="{{ ownName }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ named }}"></sc-if>
+					<sc-if value="{{ notNaming }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_choice ap_paneChoice" title="Template" aria-haspopup="listbox" onClick="{{ pickOne }}"><i class="{{ ownIcon }}"></i><span>{{ ownTitle }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+					<button type="button" class="ap_round" title="Rename, duplicate, delete" aria-label="Rename, duplicate, delete" aria-haspopup="listbox" onClick="{{ moreOne }}"><i class="ap_i ap_i-more"></i></button>
+					<button type="button" class="{{ saveLook }}" disabled="{{ isSaved }}" onClick="{{ save }}"><sc-if value="{{ isSaved }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-check"></i></sc-if>{{ saveSays }}</button>
+					<button type="button" class="ap_round ap_lookBtn" title="The template" aria-label="The template" onClick="{{ lookOn }}"><i class="ap_i ap_i-note"></i></button>
+				</div>
+				<div class="ap_sheet ap_pane">
+					<ol class="ap_lines">
+						<sc-for list="{{ rows }}" as="g" hint-placeholder-count="6">
+							<li class="{{ g.look }}" ref="{{ g.ref }}" onClick="{{ g.open }}" onContextMenu="{{ g.right }}">
+								<button type="button" class="ap_type" title="{{ g.kind }}" aria-label="{{ g.kindSays }}" aria-haspopup="listbox" onClick="{{ g.pickKind }}"><i class="{{ g.icon }}"></i></button>
+								<input class="ap_partName" placeholder="{{ g.kind }}" aria-label="Section" maxLength="40" value="{{ g.name }}" onChange="{{ g.setName }}" onFocus="{{ g.open }}">
+								<button type="button" class="ap_mark1" title="Has to be filled in" aria-label="Has to be filled in" aria-pressed="{{ g.req }}" onClick="{{ g.flipReq }}"><i class="ap_i ap_i-star"></i></button>
+								<sc-if value="{{ g.picOn }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_mark1" title="{{ g.picSays }}" aria-label="{{ g.picSays }}" aria-pressed="{{ g.pic }}" onClick="{{ g.flipPic }}"><i class="{{ g.picIcon }}"></i></button></sc-if>
+								<button type="button" class="ap_round ap_rowMore" title="Move, duplicate, delete" aria-label="Move, duplicate, delete" aria-haspopup="listbox" onClick="{{ g.more }}"><i class="ap_i ap_i-more"></i></button>
+							</li>
+						</sc-for>
+					</ol>
+					<button type="button" class="ap_addStage" aria-haspopup="listbox" onClick="{{ addPart }}"><b class="ap_no"><i class="ap_i ap_i-plus"></i></b><span>Section</span></button>
+					<div class="ap_priceRow"><i class="{{ okIcon }}"></i><span>Approval</span><button type="button" class="ap_choice" title="Who approves the minutes" aria-haspopup="listbox" onClick="{{ pickOk }}"><span>{{ okSays }}</span><i class="ap_i ap_i-pick"></i></button></div>
+				</div>
+			</section>
+			<section class="ap_right" aria-label="The template">
+				<div class="ap_paneHead">
+					<button type="button" class="ap_round ap_back" aria-label="Back to the list" onClick="{{ back }}"><i class="ap_i ap_i-left"></i></button>
+					<i class="ap_i ap_i-note ap_eye" aria-hidden="true"></i>
+					<span class="ap_headName">Template</span>
+				</div>
+				<div class="ap_pane" ref="{{ paperRef }}"><article class="ap_leaf ap_task ap_mins">
+					<div class="ap_taskTop" style="margin-top: 0"><h2>{{ ownTitle }}</h2><span class="ap_leafDue"><i class="ap_i ap_i-date"></i>Date</span></div>
+					<button type="button" class="ap_crew" title="Who is always there" aria-haspopup="listbox" onClick="{{ pickCrew }}"><sc-for list="{{ crew }}" as="c" hint-placeholder-count="4"><span><b class="ap_av" style="{{ c.tint }}">{{ c.av }}</b>{{ c.name }}</span></sc-for><span class="ap_crewAdd"><b class="ap_av ap_avNone"><i class="ap_i ap_i-plus"></i></b>{{ crewSays }}</span></button>
+					<sc-for list="{{ parts }}" as="g" hint-placeholder-count="6">
+						<section class="{{ g.look }}" aria-label="{{ g.name }}" ref="{{ g.ref }}" onClick="{{ g.mark }}" onContextMenu="{{ g.right }}">
+							<h3>{{ g.name }}<sc-if value="{{ g.star }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-star" title="Has to be filled in"></i></sc-if><sc-if value="{{ g.hid }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-eyeoff" title="Hidden from the PIC"></i></sc-if></h3>
+							<div class="ap_partBody">
+								<sc-if value="{{ g.isText }}" hint-placeholder-val="{{ true }}"><textarea class="{{ g.boxLook }}" rows="1" placeholder="{{ g.hint }}" aria-label="{{ g.name }}" value="{{ g.v }}" onChange="{{ g.type }}"></textarea></sc-if>
+								<sc-if value="{{ g.isPoints }}" hint-placeholder-val="{{ false }}"><ol class="ap_points"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><b class="ap_no">{{ x.n }}</b><div><input placeholder="Topic" aria-label="Topic" value="{{ x.h }}" onChange="{{ x.setH }}" onKeyDown="{{ x.keys }}"><textarea rows="1" placeholder="Notes" aria-label="Notes" value="{{ x.t }}" onChange="{{ x.setT }}"></textarea></div><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove topic" onClick="{{ x.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></li></sc-for></ol></sc-if>
+								<sc-if value="{{ g.isDecide }}" hint-placeholder-val="{{ false }}"><ol class="ap_decided"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><i class="ap_todo"></i><input placeholder="{{ g.hint }}" aria-label="{{ g.name }}" value="{{ x.h }}" onChange="{{ x.setH }}" onKeyDown="{{ x.keys }}"><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove line" onClick="{{ x.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></li></sc-for></ol></sc-if>
+								<sc-if value="{{ g.isGrid }}" hint-placeholder-val="{{ false }}"><div class="ap_gridBox"><table class="ap_grid ap_mgrid" aria-label="{{ g.name }}">
+									<thead><tr><sc-for list="{{ g.cols }}" as="c" hint-placeholder-count="3"><th scope="col" style="{{ c.wide }}"><sc-if value="{{ c.free }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_type ap_gridType" title="{{ c.kind }}" aria-label="{{ c.kind }}" aria-haspopup="listbox" onClick="{{ c.pickKind }}"><i class="{{ c.icon }}"></i></button><input placeholder="Column" aria-label="Column" maxLength="30" value="{{ c.name }}" onChange="{{ c.set }}"><sc-if value="{{ c.canDrop }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_gridX" title="Remove column" aria-label="Remove column" onClick="{{ c.drop }}"><i class="ap_i ap_i-x"></i></button></sc-if></sc-if><sc-if value="{{ c.fixed }}" hint-placeholder-val="{{ true }}"><span>{{ c.name }}</span></sc-if></th></sc-for></tr></thead>
+									<tbody><sc-for list="{{ g.lines }}" as="r" hint-placeholder-count="2"><tr><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="3"><td class="ap_gridCell"><sc-if value="{{ x.write }}" hint-placeholder-val="{{ true }}"><textarea rows="1" aria-label="{{ x.label }}" value="{{ x.v }}" onChange="{{ x.type }}"></textarea></sc-if><sc-if value="{{ x.who }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ x.look }}" title="{{ x.label }}" aria-label="{{ x.label }}" aria-haspopup="listbox" onClick="{{ x.fill }}"><sc-if value="{{ x.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ x.tint }}">{{ x.av }}</b></sc-if><sc-if value="{{ x.none }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-user"></i></sc-if><span>{{ x.v }}</span></button></sc-if><sc-if value="{{ x.day }}" hint-placeholder-val="{{ false }}"><span class="ap_gridBtn"><i class="ap_i ap_i-date"></i></span></sc-if><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove row" onClick="{{ r.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></td></sc-for></tr></sc-for></tbody>
+								</table></div></sc-if>
+								<sc-if value="{{ g.isBox }}" hint-placeholder-val="{{ false }}"><div class="ap_ans ap_ansBox"><i class="{{ g.icon }}"></i>{{ g.says }}</div></sc-if>
+								<sc-if value="{{ g.isSign }}" hint-placeholder-val="{{ false }}"><ol class="ap_signs"><sc-for list="{{ g.people }}" as="c" hint-placeholder-count="2"><li><b class="ap_av ap_avNone"><i class="ap_i ap_i-user"></i></b><span>{{ c }}</span></li></sc-for></ol></sc-if>
+								<sc-if value="{{ g.canAdd }}" hint-placeholder-val="{{ false }}"><div class="ap_gridFoot"><button type="button" class="ap_addTodo" onClick="{{ g.add }}"><i class="ap_i ap_i-plus"></i>{{ g.addSays }}</button><sc-if value="{{ g.canCol }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_addTodo" onClick="{{ g.addCol }}"><i class="ap_i ap_i-plus"></i>Column</button></sc-if></div></sc-if>
+							</div>
+						</section>
+					</sc-for>
+				</article></div>
+			</section>
+		</div></sc-if>
+	</div>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" aria-multiselectable="{{ drop.many }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ o.tint }}">{{ o.av }}</b></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+	</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onGo":{"editor":null},"at":{"editor":null},"onAt":{"editor":null},"kept":{"editor":null},"onKeep":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// at: the template that is open, '' = the showcase; on: the section chosen, on both sides
+	state = { at: '', q: '', on: '', look: false, naming: false, kept: { saved: {}, drafts: {} }, drop: null, dropQ: '' };
+	secs = {}; rowEls = {};
+	componentDidMount() { this.settle(); }
+	componentDidUpdate() { this.settle(); }
+
+	// what a section can be: its name, its icon
+	kinds = { text: ['Text', 'text'], points: ['Discussion', 'list'], decide: ['Decisions', 'decide'], action: ['Action items', 'task'], table: ['Table', 'table'], date: ['Date', 'date'], place: ['Location', 'place'], photo: ['Photo', 'photo'], file: ['File', 'file'], sign: ['Signatures', 'sign'] };
+	cellKinds = { text: ['Text', 'text'], num: ['Number', 'hash'], who: ['Person', 'user'], date: ['Date', 'date'] };
+	acts = [['What', 'text'], ['Who', 'who'], ['Due', 'date']];
+	// A template belongs to no brand and to no meeting: the sections in order, and what is already written each time new minutes start from it.
+	// req = has to be filled in, pic = the PIC sees it, cols = a table's columns, pre = what is already written; people = who is always there; ok = who approves
+	base = [
+		{ id: 'weekly', name: 'Weekly meeting', icon: 'repeat', people: ['Rachel', 'Mei', 'Ali', 'Siti', 'Jason', 'Wei Lun'], ok: '', parts: [
+			{ k: 'a', t: 'text', name: 'Since last week', req: false, pic: true },
+			{ k: 'b', t: 'points', name: 'Discussion', req: true, pic: true, pre: [['Late tasks', ''], ['This week', ''], ['Leave', '']] },
+			{ k: 'c', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true },
+			{ k: 'e', t: 'date', name: 'Next meeting', req: false, pic: true } ] },
+		{ id: 'kickoff', name: 'Kickoff', icon: 'flag', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'text', name: 'Objective', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Deliverables', req: true, pic: true, cols: [['Item', 'text'], ['Qty', 'num'], ['Due', 'date']] },
+			{ k: 'c', t: 'points', name: 'Discussion', req: false, pic: true, pre: [['Look and tone', ''], ['Where to shoot', '']] },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'e', t: 'text', name: 'Budget', req: false, pic: false },
+			{ k: 'f', t: 'action', name: 'Action items', req: true, pic: true },
+			{ k: 'g', t: 'date', name: 'Next meeting', req: false, pic: true },
+			{ k: 'h', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'fair', name: 'Fair briefing', icon: 'store', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'place', name: 'Venue', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Booth', req: true, pic: true, cols: [['Area', 'text'], ['What goes there', 'text'], ['Who', 'who']], pre: [['Back wall', '', ''], ['Front left', '', ''], ['Counter', '', '']] },
+			{ k: 'c', t: 'points', name: 'Promotion', req: false, pic: true, pre: [['Fair price', ''], ['Free gift', '']] },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true, pre: [['Print the backdrop', 'Hafiz', ''], ['Set up the booth', 'Aina', ''], ['Lead ads live', 'Wei Lun', '']] },
+			{ k: 'e', t: 'file', name: 'Floor plan', req: false, pic: true },
+			{ k: 'f', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'monthly', name: 'Monthly review', icon: 'pie', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'table', name: 'Results', req: true, pic: true, cols: [['Channel', 'text'], ['Reach', 'num'], ['Leads', 'num']], pre: [['Facebook', '', ''], ['Instagram', '', ''], ['TikTok', '', '']] },
+			{ k: 'b', t: 'text', name: 'What worked', req: true, pic: true },
+			{ k: 'c', t: 'text', name: 'What to change', req: true, pic: true },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'e', t: 'action', name: 'Next month', req: true, pic: true },
+			{ k: 'f', t: 'date', name: 'Next meeting', req: false, pic: true },
+			{ k: 'g', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'shoot', name: 'Photo shoot', icon: 'camera', people: [], ok: 'PIC', parts: [
+			{ k: 'z', t: 'date', name: 'Shoot date', req: true, pic: true },
+			{ k: 'a', t: 'place', name: 'Location', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Shot list', req: true, pic: true, cols: [['Product', 'text'], ['Angle', 'text'], ['Photos', 'num']] },
+			{ k: 'c', t: 'decide', name: 'To bring', req: false, pic: true, pre: ['Bedding', 'Lamp and rug', 'Colour card'] },
+			{ k: 'd', t: 'photo', name: 'Reference', req: false, pic: true },
+			{ k: 'e', t: 'action', name: 'Action items', req: true, pic: true, pre: [['Move the products', 'Ali', ''], ['Retouch', 'Siti', '']] } ] },
+	];
+	// the people: name, colour, tasks in hand
+	team = [['Aina', 190, 0], ['Ali', 300, 3], ['Hafiz', 350, 2], ['Jason', 230, 1], ['Mei', 60, 1], ['Rachel', 30, 2], ['Siti', 330, 2], ['Wei Lun', 265, 1]];
+	faces(load) { return this.team.map(([name, hue, n]) => ({ v: name, name, av: name[0], tint: 'background: oklch(.91 .05 ' + hue + '); color: oklch(.4 .09 ' + hue + ')', note: !load ? '' : n ? n + (n > 1 ? ' tasks' : ' task') : 'Free' })); }
+
+	// What is changed is a draft until Save.
+	kept() {
+		const { saved, drafts } = (this.props.onKeep ? this.props.kept : this.state.kept) || { saved: {}, drafts: {} }, plain = f => (f && 'when' in f ? { id: f.id, name: f.name, icon: f.icon, people: [], ok: f.who ? 'PIC' : '', parts: f.parts.map(({ say, ...p }) => p) } : f), each = l => Object.fromEntries(Object.entries(l).map(([id, f]) => [id, plain(f)]));
+		return { saved: each(saved), drafts: each(drafts) };
+	}
+	keep(saved, drafts) { if (this.props.onKeep) this.props.onKeep(saved, drafts); else this.setState({ kept: { saved, drafts } }); }
+	// the samples, with what was saved over them (null = deleted)
+	own(saved) { return [...this.base.map(f => (f.id in saved ? saved[f.id] : f)), ...Object.keys(saved).filter(id => !this.base.some(f => f.id === id)).map(id => saved[id])].filter(Boolean); }
+	all() { const { saved, drafts } = this.kept(), own = this.own(saved); return [...own.map(f => drafts[f.id] || f), ...Object.values(drafts).filter(f => !own.some(x => x.id === f.id))]; }
+	savedOf(id) { return this.own(this.kept().saved).find(f => f.id === id); }
+	draft(c) { const { saved, drafts } = this.kept(), next = { ...drafts }, was = this.savedOf(c.id); if (was && this.code(was) === this.code(c)) delete next[c.id]; else next[c.id] = c; this.keep(saved, next); }
+	// the same content reads the same, whatever was typed first
+	code(f) { return JSON.stringify(f, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v)); }
+	undo(id) { const { saved, drafts } = this.kept(), next = { ...drafts }; delete next[id]; this.keep(saved, next); }
+	save() {
+		const f = this.one(), { saved, drafts } = this.kept(), name = f.name.trim(); if (!drafts[f.id]) return;
+		if (!name) { this.wantName = true; return this.setState({ naming: true }); }
+		// two never share a name: the second gets a number
+		const taken = this.own(saved).filter(x => x.id !== f.id).map(x => x.name.toLowerCase()); let as = name; for (let n = 2; taken.includes(as.toLowerCase()); n++) as = name + ' ' + n;
+		const rest = { ...drafts }; delete rest[f.id]; this.keep({ ...saved, [f.id]: { ...f, name: as } }, rest); this.setState({ naming: false });
+	}
+	remove(f) { const { saved, drafts } = this.kept(), rest = { ...drafts }, own = { ...saved }; delete rest[f.id]; if (this.base.some(b => b.id === f.id)) own[f.id] = null; else delete own[f.id]; this.keep(own, rest); this.go(''); }
+	edit(fn) { const c = JSON.parse(JSON.stringify(this.one())); fn(c); this.draft(c); }
+
+	// the three builders are one tab; on its own artboard a tab opens the other artboard
+	tabs(here) { return [['WorkflowBuilder', 'Workflow'], ['ProductBuilder', 'Product'], ['MinutesBuilder', 'Minutes']].map(([to, name]) => ({ name, on: to === here ? 'page' : undefined, href: this.props.onGo ? '#' : to + '.dc.html', go: e => { if (this.props.onGo) { e.preventDefault(); this.props.onGo(to); } } })); }
+	// ── The showcase, and one opened from it ──
+	at() { const id = this.props.onAt ? this.props.at : this.state.at; return id && this.all().some(f => f.id === id) ? id : ''; }
+	go(id, more) { if (id && !this.at() && this.box) this.left = this.box.scrollTop; if (this.props.onAt) this.props.onAt(id); else this.setState({ at: id }); this.setState({ on: '', look: false, naming: false, ...more }); }
+	leave() { const f = this.one(); if (this.blank(f)) this.undo(f.id); this.go(''); }
+	one() { const all = this.all(), at = this.at(); return all.find(f => f.id === at) || all[0]; }
+	add(from) { const id = 'n' + Date.now(), f = from ? { ...JSON.parse(JSON.stringify(from)), id, name: (from.name || 'New template') + ' copy' } : this.fresh(id); this.draft(f); this.wantName = true; this.go(id, { naming: true }); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+	settle() {
+		this.settleDrop();
+		if (this.wantName && this.nameEl) { this.wantName = false; this.nameEl.focus(); this.nameEl.select(); }
+		// one opens at its top, the showcase comes back where it was left
+		const at = this.at(); if (at !== this.atWas) { const from = this.atWas; this.atWas = at; if (this.box) this.box.scrollTop = at ? 0 : this.left || 0; if (from === '' && at && this.two && this.two.animate && !this.calm()) this.two.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+		const seen = [at, this.state.look].join(); if (this.seen !== seen && this.state.look && this.box && this.root && this.root.offsetWidth <= 860) this.box.scrollTop = 0; this.seen = seen;
+		if (this.after2) this.after2();
+	}
+	// the bar, the showcase's cards and the head of the left side
+	common(here, icon) {
+		const s = this.state, all = this.all(), at = this.at(), f = this.one(), { drafts } = this.kept(), dirty = !!drafts[f.id], title = w => w.name || 'New template', q = s.q.trim().toLowerCase();
+		const less = w => () => this.setState({ dropQ: '', drop: { label: 'Delete', end: !at, items: [{ name: 'Delete ' + title(w), icon: 'trash', do: () => this.remove(w) }, { name: 'Keep', icon: 'x', do: () => {} }] } });
+		const shelf = all.filter(w => !this.blank(w) && (!q || this.words(w).toLowerCase().includes(q)));
+		const cardMenu = w => ({ label: title(w), end: true, items: [{ name: 'Edit', icon: 'pencil', do: () => this.go(w.id) }, { name: 'Duplicate', icon: 'copy', do: () => this.add(w) }, { name: 'Delete', icon: 'trash', gap: true, off: all.length < 2, do: less(w) }] });
+		return {
+			...this.dropVals(), tabs: this.tabs(here), isShelf: !at, isOpen: !!at, tall: this.props.onGo ? '100%' : '100vh', boxLook: 'ap_scroll' + (at ? ' ap_panes' : ''), rootRef: el => { this.root = el; }, boxRef: el => { this.box = el; }, twoRef: el => { this.two = el; }, nameRef: el => { this.nameEl = el; },
+			q: s.q, setQ: e => this.setState({ q: e.target.value }), none: !!q && !shelf.length, addNew: () => this.add(), leave: () => this.leave(), lookOn: () => this.setState({ look: true }), back: () => this.setState({ look: false }),
+			shelf: shelf.map(w => ({ ...this.card(w), icon: icon(w), name: title(w), note: (!this.savedOf(w.id) ? 'Draft · ' : drafts[w.id] ? 'Edited · ' : '') + this.note(w), open: () => { this.unchoose(); this.go(w.id); }, moreLabel: title(w) + ', more',
+				more: e => this.choose(e, cardMenu(w)), right: e => this.right(e, cardMenu(w)) })),
+			save: () => this.save(), isSaved: !dirty, saveSays: dirty ? 'Save' : 'Saved', saveLook: 'ap_btn ap_save ' + (dirty ? 'ap_btnDark' : 'ap_saved'),
+			naming: s.naming, notNaming: !s.naming, ownName: f.name, ownTitle: title(f), ownIcon: icon(f), setName: e => { const v = e.target.value; this.edit(w => { w.name = v; }); }, named: () => this.setState({ naming: false }), nameKeys: e => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); this.wantHead = true; this.setState({ naming: false }); } },
+			pickOne: e => this.choose(e, { label: 'Template', find: all.length > 7, now: f.id, pick: id => this.go(id), items: [...all.filter(w => w.id === f.id || !this.blank(w)).sort((a, b) => title(a).localeCompare(title(b))).map(w => ({ v: w.id, name: title(w), icon: icon(w).split('ap_i-')[1], note: !this.savedOf(w.id) ? 'Draft' : drafts[w.id] ? 'Edited' : this.brief(w) })), { name: 'New template', icon: 'plus', gap: true, always: true, do: () => this.add() }] }),
+			moreOne: e => this.choose(e, { label: 'Template', items: [{ name: 'Rename', icon: 'pencil', do: () => { this.wantName = true; this.setState({ naming: true }); } }, { name: 'Duplicate', icon: 'copy', do: () => this.add(f) }, { name: 'Undo changes', icon: 'back', off: !drafts[f.id] || !this.savedOf(f.id), do: () => this.undo(f.id) }, { name: 'Delete', icon: 'trash', gap: true, off: all.length < 2, do: less(f) }] }),
+			away: () => this.unchoose(), keys: e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (at) this.save(); } },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); },
+		};
+	}
+	// a new template starts with what every meeting needs
+	starts = [['points', 'Discussion', true], ['decide', 'Decisions', true], ['action', 'Action items', true], ['date', 'Next meeting', false]];
+	fresh(id) { return { id, name: '', icon: 'note', people: [], ok: 'PIC', parts: this.starts.map(([t, name, req], i) => ({ k: 's' + i, t, name, req, pic: true })) }; }
+	blank(f) { return !this.savedOf(f.id) && !f.name.trim() && this.code({ ...f, id: '' }) === this.code(this.fresh('')); }
+	words(f) { return [f.name, ...f.parts.map(p => p.name)].join(' '); }
+	note(f) { return f.parts.length + (f.parts.length === 1 ? ' section' : ' sections'); }
+	brief(f) { return this.note(f); }
+	card(f) { return { mini: f.parts.map(p => ({ look: 'ap_mini-' + p.t })) }; }
+
+	// ── What is written on the template is there each time new minutes start from it ──
+	colsOf(p) { return p.t === 'action' ? this.acts : p.cols || [['Item', 'text'], ['Note', 'text']]; }
+	empty(p) { return p.t === 'points' ? [['', '']] : p.t === 'decide' ? [''] : p.t === 'action' || p.t === 'table' ? [this.colsOf(p).map(() => ''), this.colsOf(p).map(() => '')] : ''; }
+	written(p) { return p.pre === undefined ? this.empty(p) : p.pre; }
+	part(k, fn) { this.edit(w => fn(w.parts.find(p => p.k === k), w.parts, w.parts.findIndex(p => p.k === k))); }
+	write(k, fn) { this.part(k, x => { const v = fn(this.written(x)); if (!v.length || JSON.stringify(v) === JSON.stringify(this.empty(x))) delete x.pre; else x.pre = v; }); }
+	person(name) { const p = this.faces().find(x => x.v === name); return { name, av: name[0], tint: p ? p.tint : '' }; }
+	// bring a section into view on the right, only as far as needed
+	see(k) {
+		const el = this.secs[k], box = this.paper; if (!el || !box || box.scrollHeight <= box.clientHeight + 1) return;
+		const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = b.height / box.offsetHeight || 1, y = (a.top - b.top) / z; if (y >= 12 && y + a.height / z <= box.clientHeight - 12) return;
+		box.scrollTo({ top: box.scrollTop + y - 20, behavior: this.calm() ? 'auto' : 'smooth' });
+	}
+	after2() {
+		if (this.wantHead && !this.state.naming) { this.wantHead = false; const h = this.root && this.root.querySelector('.ap_paneChoice'); if (h) h.focus({ preventScroll: true }); }
+		if (this.wantSee) { const k = this.wantSee; this.wantSee = ''; this.see(k); }
+		const row = this.wantPart && this.rowEls[this.wantPart]; if (row) { const k = this.wantPart; this.wantPart = ''; const i = row.querySelector('input'); if (i) { i.focus({ preventScroll: true }); i.select(); } this.see(k); }
+		if (this.wantLine) { const [k, i] = this.wantLine, sec = this.secs[k]; this.wantLine = null; const l = sec && sec.querySelectorAll('.ap_partBody ol > li, .ap_partBody tbody > tr')[i], el = l && l.querySelector('input, textarea, button'); if (el) { el.focus({ preventScroll: true }); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } }
+	}
+	// ── A list to choose from: one look for every choice. It opens at what was clicked and never covers it ──
+	right(e, list) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return e.stopPropagation(); this.dropBy = null; this.choose(e, list, [e.clientX, e.clientY]); }
+	choose(e, list, at) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.dropAt = at || null; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || (this.dropWas === d && !d.many)) return; const again = this.dropWas === d; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), Q = by.closest('.ap_pane') ? by.closest('.ap_pane').getBoundingClientRect() : P, R = { left: Math.max(P.left, Q.left), right: Math.min(P.right, Q.right), top: P.top, bottom: P.bottom }, was = by.getBoundingClientRect(), pt = this.dropAt, c = pt ? { left: pt[0], right: pt[0], top: pt[1], bottom: pt[1] } : was, z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over);
+		const x = Math.max(R.left + M, Math.min(d.end && !pt ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		if (again) return;
+		// it goes when what opened it is scrolled away
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - was.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.always || o.name.toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop', find: !!d.find, list: true, many: d.many ? 'true' : undefined, rows: rows.map(o => { const on = d.many ? d.many(o.v) : o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', av: o.av || '', tint: o.tint || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); if (d.many) return d.pick(o.v); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+	renderVals() {
+		const s = this.state, f = this.one(), icon = t => 'ap_i ap_i-' + t, pic = f.ok === 'PIC', on = k => { if (s.on !== k) this.setState({ on: k }); };
+		const pickKind = (e, p) => this.choose(e, { label: 'Section', now: p.t, pick: t => this.part(p.k, x => { if (x.t === t) return; const was = this.kinds[x.t][0]; x.t = t; delete x.pre; delete x.cols; if (!x.name || x.name === was) x.name = t === 'text' ? '' : this.kinds[t][0]; }), items: this.kindList() });
+		const menu = p => { const i = f.parts.findIndex(x => x.k === p.k); return { label: 'Section', end: true, items: [{ name: 'Move up', icon: 'mup', off: !i, do: () => this.part(p.k, (x, l, n) => l.splice(n - 1, 0, l.splice(n, 1)[0])) }, { name: 'Move down', icon: 'mdown', off: i === f.parts.length - 1, do: () => this.part(p.k, (x, l, n) => l.splice(n + 1, 0, l.splice(n, 1)[0])) }, { name: 'Duplicate', icon: 'copy', do: () => this.part(p.k, (x, l, n) => l.splice(n + 1, 0, { ...JSON.parse(JSON.stringify(x)), k: 'p' + Date.now() })) }, { name: 'Delete', icon: 'trash', gap: true, off: f.parts.length < 2, do: () => this.part(p.k, (x, l, n) => l.splice(n, 1)) }] }; };
+		return {
+			...this.common('MinutesBuilder', w => icon(w.icon)), rootLook: 'ap ap_page ap_kindMins' + (this.at() && s.look ? ' ap_lookOn' : ''), paperRef: el => { this.paper = el; },
+			// the sections in order
+			rows: f.parts.map(p => ({
+				name: p.name, kind: this.kinds[p.t][0], kindSays: 'Type: ' + this.kinds[p.t][0], icon: icon(this.kinds[p.t][1]), look: 'ap_partRow' + (s.on === p.k ? ' ap_stageOn' : '') + (pic ? '' : ' ap_partAll'), picOn: pic, ref: el => { if (el) this.rowEls[p.k] = el; else delete this.rowEls[p.k]; },
+				open: () => { this.wantSee = p.k; this.setState({ on: p.k }); }, setName: e => { const v = e.target.value; this.part(p.k, x => { x.name = v; }); }, pickKind: e => pickKind(e, p),
+				req: p.req ? 'true' : 'false', flipReq: e => { e.stopPropagation(); this.part(p.k, x => { x.req = !x.req; }); }, pic: p.pic ? 'true' : 'false', flipPic: e => { e.stopPropagation(); this.part(p.k, x => { x.pic = !x.pic; }); }, picIcon: icon(p.pic ? 'eye' : 'eyeoff'), picSays: p.pic ? 'The PIC sees it' : 'Hidden from the PIC',
+				more: e => this.choose(e, menu(p)), right: e => this.right(e, menu(p)),
+			})),
+			addPart: e => this.choose(e, { label: 'Section', items: this.kindList(), pick: t => { const k = 'p' + Date.now(); this.wantPart = k; this.edit(w => w.parts.push({ k, t, name: t === 'text' ? '' : this.kinds[t][0], req: false, pic: true })); this.setState({ on: k }); } }),
+			okIcon: icon(pic ? 'stamp' : 'none'), okSays: pic ? 'PIC' : 'No approval', pickOk: e => this.choose(e, { label: 'Approval', end: true, now: f.ok, items: [{ v: '', name: 'No approval', icon: 'none' }, { v: 'PIC', name: 'PIC', icon: 'user' }], pick: v => this.edit(w => { w.ok = v; }) }),
+
+			// the template: what is written on it is already there in every new minutes
+			crew: f.people.map(n => this.person(n)), crewSays: f.people.length ? '' : 'People', pickCrew: e => this.choose(e, { label: 'Who is always there', items: this.faces(), many: v => this.one().people.includes(v), pick: v => this.edit(w => { w.people = this.team.map(t => t[0]).filter(n => (n === v) !== w.people.includes(n)); }) }),
+			parts: f.parts.map(p => {
+				const t = p.t, v = this.written(p), cols = this.colsOf(p), grid = t === 'action' || t === 'table', list = t === 'points' || t === 'decide', free = t === 'table', name = p.name || this.kinds[t][0], full = x => (Array.isArray(x) ? x.some(full) : !!x);
+				const line = (i, fn) => this.write(p.k, l => l.map((x, n) => (n === i ? fn(x) : x))), add = at => { this.wantLine = [p.k, at + 1]; this.write(p.k, l => [...l.slice(0, at + 1), t === 'points' ? ['', ''] : t === 'decide' ? '' : cols.map(() => ''), ...l.slice(at + 1)]); }, less = i => this.write(p.k, l => l.filter((_, n) => n !== i));
+				// a column and what stands under it change together
+				const setCols = (fn, row) => this.part(p.k, x => { x.cols = this.colsOf(x).map(c => [...c]); fn(x.cols); if (x.pre && row) x.pre = x.pre.map(r => row([...r])); });
+				const cell = (r, c) => { const kind = cols[c][1], q = v[r][c] || '', set = z => line(r, l => l.map((y, n) => (n === c ? z : y))), who = kind === 'who' && q ? this.person(q) : null; return { v: q, label: cols[c][0] || 'Column ' + (c + 1), write: kind === 'text' || kind === 'num', day: kind === 'date', who: kind === 'who', type: e => set(e.target.value), av: who ? who.av : '', tint: who ? who.tint : '', none: !who, look: 'ap_gridBtn' + (who ? ' ap_ansFull' : ''), fill: e => this.choose(e, { label: 'Person', now: q, pick: set, items: [...this.faces(), { v: '', name: 'Choose in the meeting', icon: 'none', gap: true }] }) }; };
+				return {
+					name, look: 'ap_part' + (s.on === p.k ? ' ap_partOn' : ''), ref: el => { if (el) this.secs[p.k] = el; else delete this.secs[p.k]; }, mark: () => on(p.k), right: e => this.right(e, menu(p)), star: p.req, hid: pic && !p.pic, icon: icon(this.kinds[t][1]),
+					isText: t === 'text' || t === 'place', isPoints: t === 'points', isDecide: t === 'decide', isGrid: grid, isBox: ['date', 'photo', 'file'].includes(t), isSign: t === 'sign',
+					v: list || grid ? '' : v, hint: t === 'place' ? 'Location' : t === 'decide' ? (name === 'Decisions' ? 'Decision' : name) : '', type: e => { const q = e.target.value; this.write(p.k, () => q); }, boxLook: 'ap_ans' + (t === 'text' ? ' ap_ansLines' : ''), says: { date: 'Date', photo: 'Photos', file: 'File' }[t] || '',
+					items: !list ? [] : v.map((x, i) => ({
+						n: i + 1, h: t === 'points' ? x[0] : x, t: t === 'points' ? x[1] : '', setH: e => { const q = e.target.value; line(i, o => (t === 'points' ? [q, o[1]] : q)); }, setT: e => { const q = e.target.value; line(i, o => [o[0], q]); },
+						// Enter starts the next one, Backspace takes an empty one away
+						keys: e => { if (e.key === 'Enter') { e.preventDefault(); add(i); } else if (e.key === 'Backspace' && !full(x) && v.length > 1) { e.preventDefault(); this.wantLine = [p.k, Math.max(0, i - 1)]; less(i); } }, canCut: v.length > 1 || full(x), cut: e => { e.stopPropagation(); less(i); },
+					})),
+					cols: !grid ? [] : cols.map(([name, kind], c) => ({ name, free, fixed: !free, wide: { date: 'width: 88px', who: 'width: 118px', num: 'width: 96px' }[kind] || '', kind: 'Type: ' + this.cellKinds[kind][0], icon: icon(this.cellKinds[kind][1]), pickKind: e => this.choose(e, { label: 'Column', now: kind, pick: z => setCols(l => { l[c][1] = z; }, r => r.map((q, n) => (n === c && z !== kind ? '' : q))), items: Object.entries(this.cellKinds).map(([v, [name, i]]) => ({ v, name, icon: i })) }), set: e => { const q = e.target.value; setCols(l => { l[c][0] = q; }); }, canDrop: cols.length > 1, drop: () => setCols(l => l.splice(c, 1), r => r.filter((_, n) => n !== c)) })),
+					lines: !grid ? [] : v.map((_, r) => ({ cells: cols.map((_, c) => ({ ...cell(r, c), canCut: v.length > 1 && c === cols.length - 1 })), cut: e => { e.stopPropagation(); less(r); } })),
+					canAdd: list || grid, add: () => add(v.length - 1), addSays: t === 'points' ? 'Topic' : t !== 'decide' ? 'Row' : name === 'Decisions' ? 'Decision' : 'Line', canCol: free && cols.length < 5, addCol: () => setCols(l => l.push(['', 'text']), r => [...r, '']),
+					people: ['Marketing', ...(pic ? ['PIC'] : [])],
+				};
+			}),
+		};
+	}
+	kindList() { return Object.entries(this.kinds).map(([v, [name, icon]]) => ({ v, name, icon })); }
+}
+</script>
+</body>
+</html>

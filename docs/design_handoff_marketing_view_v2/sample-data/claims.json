@@ -1,0 +1,743 @@
+{
+ "_note": "Made up: people, suppliers, account numbers and invoices.",
+ "claims": [
+  {
+   "id": "PRQ-2612-0019",
+   "kind": "c",
+   "by": "Aina",
+   "what": "Paint, tape and brushes",
+   "rm": 186.4,
+   "link": [
+    "task",
+    "TSK-HC-2612-020"
+   ],
+   "sent": "2026-12-24 11:20",
+   "ok": "",
+   "paid": "",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s12-0019",
+     "n": "Receipt R-20418",
+     "doc": [
+      "r",
+      "Hardware shop",
+      "R-20418",
+      [
+       [
+        "White paint 5 L",
+        98
+       ],
+       [
+        "Masking tape ×6",
+        32.4
+       ],
+       [
+        "Brushes ×4",
+        56
+       ]
+      ]
+     ],
+     "on": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0018",
+   "kind": "p",
+   "by": "Aina",
+   "what": "Backdrop print, 50% deposit",
+   "rm": 1425,
+   "link": [
+    "task",
+    "TSK-HC-2612-021"
+   ],
+   "sent": "2026-12-24 09:40",
+   "ok": "",
+   "paid": "",
+   "back": null,
+   "to": [
+    "Bright Print",
+    "CIMB Bank",
+    "8001 2345 67"
+   ],
+   "files": [
+    {
+     "id": "s12-0018",
+     "n": "Invoice BP-1182",
+     "doc": [
+      "i",
+      "Bright Print",
+      "BP-1182",
+      [
+       [
+        "Fabric backdrop 6 m × 3 m, 50% deposit",
+        1425
+       ]
+      ]
+     ],
+     "on": "2026-12-24"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0017",
+   "kind": "c",
+   "by": "Rachel",
+   "what": "Fuel and toll, hall visit",
+   "rm": 124.6,
+   "link": [
+    "camp",
+    "CMP-HC-2612-002"
+   ],
+   "sent": "2026-12-23 16:30",
+   "ok": "",
+   "paid": "",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s12-0017",
+     "n": "Receipt 88310",
+     "doc": [
+      "r",
+      "Petrol station",
+      "88310",
+      [
+       [
+        "Fuel",
+        86
+       ],
+       [
+        "Toll",
+        38.6
+       ]
+      ]
+     ],
+     "on": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0016",
+   "kind": "c",
+   "by": "Ali",
+   "what": "Props for the reels",
+   "rm": 268.9,
+   "link": [
+    "task",
+    "TSK-CAR-2612-014"
+   ],
+   "sent": "2026-12-23 14:05",
+   "ok": "",
+   "paid": "",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s12-0016",
+     "n": "Receipt T-5527",
+     "doc": [
+      "r",
+      "Home store",
+      "T-5527",
+      [
+       [
+        "Tea set",
+        89.9
+       ],
+       [
+        "Cushion covers ×4",
+        119
+       ],
+       [
+        "Mandarin oranges",
+        60
+       ]
+      ]
+     ],
+     "on": "2026-12-23"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0015",
+   "kind": "p",
+   "by": "Siti",
+   "what": "Price book print",
+   "rm": 2360,
+   "link": [
+    "task",
+    "TSK-CAR-2612-012"
+   ],
+   "sent": "2026-12-22 10:15",
+   "ok": "2026-12-22",
+   "paid": "",
+   "back": null,
+   "to": [
+    "Bright Print",
+    "CIMB Bank",
+    "8001 2345 67"
+   ],
+   "files": [
+    {
+     "id": "s12-0015",
+     "n": "Invoice BP-1176",
+     "doc": [
+      "i",
+      "Bright Print",
+      "BP-1176",
+      [
+       [
+        "Price book, 24 pages, 400 copies",
+        2360
+       ]
+      ]
+     ],
+     "on": "2026-12-22"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0013",
+   "kind": "p",
+   "by": "Mei",
+   "what": "Lanterns and red backdrop",
+   "rm": 650,
+   "link": [
+    "camp",
+    "CMP-CAR-2612-001"
+   ],
+   "sent": "2026-12-21 15:20",
+   "ok": "",
+   "paid": "",
+   "back": null,
+   "to": [
+    "Kapas Props",
+    "Maybank",
+    "5142 0098 7731"
+   ],
+   "files": [
+    {
+     "id": "s12-0013",
+     "n": "Invoice KP-0394",
+     "doc": [
+      "i",
+      "Kapas Props",
+      "KP-0394",
+      [
+       [
+        "Lanterns ×20, 3 days",
+        380
+       ],
+       [
+        "Red backdrop, 3 days",
+        270
+       ]
+      ]
+     ],
+     "on": "2026-12-21"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0011",
+   "kind": "p",
+   "by": "Rachel",
+   "what": "Booth space, second half",
+   "rm": 3800,
+   "link": [
+    "camp",
+    "CMP-HC-2612-001"
+   ],
+   "sent": "2026-12-14 11:00",
+   "ok": "",
+   "paid": "2026-12-18",
+   "back": null,
+   "to": [
+    "Grand Hall Events",
+    "RHB Bank",
+    "2126 4500 1188"
+   ],
+   "files": [
+    {
+     "id": "s12-0011",
+     "n": "Invoice GH-2611-07B",
+     "doc": [
+      "i",
+      "Grand Hall Events",
+      "GH-2611-07B",
+      [
+       [
+        "Booth 6 m × 3 m, 2 of 2",
+        3800
+       ]
+      ]
+     ],
+     "on": "2026-12-14"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0009",
+   "kind": "p",
+   "by": "Hafiz",
+   "what": "Window sticker print",
+   "rm": 780,
+   "link": [
+    "task",
+    "TSK-HC-2612-006"
+   ],
+   "sent": "2026-12-08 10:40",
+   "ok": "2026-12-08",
+   "paid": "2026-12-11",
+   "back": null,
+   "to": [
+    "Bright Print",
+    "CIMB Bank",
+    "8001 2345 67"
+   ],
+   "files": [
+    {
+     "id": "s12-0009",
+     "n": "Invoice BP-1159",
+     "doc": [
+      "i",
+      "Bright Print",
+      "BP-1159",
+      [
+       [
+        "Window sticker ×12",
+        780
+       ]
+      ]
+     ],
+     "on": "2026-12-08"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0008",
+   "kind": "c",
+   "by": "Hafiz",
+   "what": "Sticker samples",
+   "rm": 45.6,
+   "link": [
+    "task",
+    "TSK-HC-2612-006"
+   ],
+   "sent": "2026-12-04 17:10",
+   "ok": "2026-12-07",
+   "paid": "2026-12-11",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s12-0008",
+     "n": "Receipt 0317",
+     "doc": [
+      "r",
+      "Print corner",
+      "0317",
+      [
+       [
+        "Vinyl sample A3 ×4",
+        45.6
+       ]
+      ]
+     ],
+     "on": "2026-12-04"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0006",
+   "kind": "c",
+   "by": "Jason",
+   "what": "Ink for the label printer",
+   "rm": 78,
+   "link": null,
+   "sent": "2026-12-03 14:25",
+   "ok": "2026-12-03",
+   "paid": "2026-12-11",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s12-0006",
+     "n": "Receipt A-9921",
+     "doc": [
+      "r",
+      "Office shop",
+      "A-9921",
+      [
+       [
+        "Label printer ink ×2",
+        78
+       ]
+      ]
+     ],
+     "on": "2026-12-03"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2612-0004",
+   "kind": "p",
+   "by": "Mei",
+   "what": "Photo studio, half day",
+   "rm": 900,
+   "link": [
+    "camp",
+    "CMP-2990-2612-001"
+   ],
+   "sent": "2026-12-02 09:30",
+   "ok": "",
+   "paid": "2026-12-09",
+   "back": null,
+   "to": [
+    "Studio Nine",
+    "Hong Leong Bank",
+    "3060 0214 559"
+   ],
+   "files": [
+    {
+     "id": "s12-0004",
+     "n": "Invoice SN-771",
+     "doc": [
+      "i",
+      "Studio Nine",
+      "SN-771",
+      [
+       [
+        "Studio, half day",
+        900
+       ]
+      ]
+     ],
+     "on": "2026-12-02"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2611-0021",
+   "kind": "c",
+   "by": "Ali",
+   "what": "Taxi to the site",
+   "rm": 38.5,
+   "link": [
+    "task",
+    "TSK-DC-2611-003"
+   ],
+   "sent": "2026-11-24 18:20",
+   "ok": "2026-11-25",
+   "paid": "2026-11-30",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s11-0021",
+     "n": "Receipt 24-1180",
+     "doc": [
+      "r",
+      "Taxi",
+      "24-1180",
+      [
+       [
+        "Two trips",
+        38.5
+       ]
+      ]
+     ],
+     "on": "2026-11-24"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2611-0017",
+   "kind": "c",
+   "by": "Hafiz",
+   "what": "Sample boxes",
+   "rm": 132,
+   "link": [
+    "task",
+    "TSK-CONTS-2611-002"
+   ],
+   "sent": "2026-11-19 12:00",
+   "ok": "2026-11-19",
+   "paid": "2026-11-25",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s11-0017",
+     "n": "Receipt B-0642",
+     "doc": [
+      "r",
+      "Box shop",
+      "B-0642",
+      [
+       [
+        "Kit box, 3 sizes",
+        132
+       ]
+      ]
+     ],
+     "on": "2026-11-19"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2611-0012",
+   "kind": "p",
+   "by": "Aina",
+   "what": "Booth build, second half",
+   "rm": 4200,
+   "link": [
+    "task",
+    "TSK-HC-2611-003"
+   ],
+   "sent": "2026-11-10 16:45",
+   "ok": "2026-11-11",
+   "paid": "2026-11-13",
+   "back": null,
+   "to": [
+    "Boothworks",
+    "Public Bank",
+    "3187 4502 10"
+   ],
+   "files": [
+    {
+     "id": "s11-0012",
+     "n": "Invoice BW-0288",
+     "doc": [
+      "i",
+      "Boothworks",
+      "BW-0288",
+      [
+       [
+        "Booth build, 2 of 2",
+        4200
+       ]
+      ]
+     ],
+     "on": "2026-11-10"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2611-0010",
+   "kind": "p",
+   "by": "Siti",
+   "what": "Banner print",
+   "rm": 560,
+   "link": [
+    "task",
+    "TSK-2990-2610-011"
+   ],
+   "sent": "2026-11-05 11:30",
+   "ok": "2026-11-05",
+   "paid": "2026-11-10",
+   "back": null,
+   "to": [
+    "Bright Print",
+    "CIMB Bank",
+    "8001 2345 67"
+   ],
+   "files": [
+    {
+     "id": "s11-0010",
+     "n": "Invoice BP-1121",
+     "doc": [
+      "i",
+      "Bright Print",
+      "BP-1121",
+      [
+       [
+        "Banner 3 m × 1 m ×4",
+        560
+       ]
+      ]
+     ],
+     "on": "2026-11-05"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2611-0008",
+   "kind": "p",
+   "by": "Rachel",
+   "what": "Booth space, first half",
+   "rm": 3800,
+   "link": [
+    "camp",
+    "CMP-HC-2612-001"
+   ],
+   "sent": "2026-11-03 10:10",
+   "ok": "",
+   "paid": "2026-11-06",
+   "back": null,
+   "to": [
+    "Grand Hall Events",
+    "RHB Bank",
+    "2126 4500 1188"
+   ],
+   "files": [
+    {
+     "id": "s11-0008",
+     "n": "Invoice GH-2611-07A",
+     "doc": [
+      "i",
+      "Grand Hall Events",
+      "GH-2611-07A",
+      [
+       [
+        "Booth 6 m × 3 m, 1 of 2",
+        3800
+       ]
+      ]
+     ],
+     "on": "2026-11-03"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2610-0014",
+   "kind": "p",
+   "by": "Mei",
+   "what": "Photo studio, half day",
+   "rm": 900,
+   "link": [
+    "task",
+    "TSK-2990-2610-011"
+   ],
+   "sent": "2026-10-30 09:50",
+   "ok": "",
+   "paid": "2026-11-04",
+   "back": null,
+   "to": [
+    "Studio Nine",
+    "Hong Leong Bank",
+    "3060 0214 559"
+   ],
+   "files": [
+    {
+     "id": "s10-0014",
+     "n": "Invoice SN-742",
+     "doc": [
+      "i",
+      "Studio Nine",
+      "SN-742",
+      [
+       [
+        "Studio, half day",
+        900
+       ]
+      ]
+     ],
+     "on": "2026-10-30"
+    }
+   ]
+  },
+  {
+   "id": "PRQ-2610-0009",
+   "kind": "c",
+   "by": "Jason",
+   "what": "Website name, one year",
+   "rm": 62,
+   "link": null,
+   "sent": "2026-10-21 15:00",
+   "ok": "2026-10-21",
+   "paid": "2026-10-28",
+   "back": null,
+   "to": null,
+   "files": [
+    {
+     "id": "s10-0009",
+     "n": "Receipt D-3301",
+     "doc": [
+      "r",
+      "Name shop",
+      "D-3301",
+      [
+       [
+        "Website name, 1 year",
+        62
+       ]
+      ]
+     ],
+     "on": "2026-10-21"
+    }
+   ]
+  }
+ ],
+ "team": [
+  [
+   "Aina",
+   190,
+   "CIMB Bank",
+   "2210"
+  ],
+  [
+   "Ali",
+   300,
+   "Maybank",
+   "7745"
+  ],
+  [
+   "Hafiz",
+   350,
+   "RHB Bank",
+   "0931"
+  ],
+  [
+   "Jason",
+   230,
+   "Public Bank",
+   "5508"
+  ],
+  [
+   "Mei",
+   60,
+   "Maybank",
+   "1187"
+  ],
+  [
+   "Rachel",
+   30,
+   "Maybank",
+   "4821"
+  ],
+  [
+   "Siti",
+   330,
+   "Bank Islam",
+   "6402"
+  ],
+  [
+   "Wei Lun",
+   265,
+   "Hong Leong Bank",
+   "3316"
+  ]
+ ],
+ "banks": [
+  "Affin Bank",
+  "Alliance Bank",
+  "AmBank",
+  "Bank Islam",
+  "Bank Muamalat",
+  "Bank Rakyat",
+  "BSN",
+  "CIMB Bank",
+  "Hong Leong Bank",
+  "HSBC Bank",
+  "Maybank",
+  "OCBC Bank",
+  "Public Bank",
+  "RHB Bank",
+  "Standard Chartered",
+  "UOB Bank"
+ ]
+}

@@ -1,0 +1,1738 @@
+{
+ "_note": "Made up. The Work List, My Space, the Calendar and Tracking all read these.",
+ "shape": "path = the stages: [stage, who, due, planned days, done at, records, what it asks for [type, name, , table], who says yes]. A record = [when, who, what, why].",
+ "tasks": [
+  {
+   "id": "TSK-HC-2612-019",
+   "name": "CNY window display",
+   "co": "Houzs Century",
+   "status": "In progress",
+   "made": [
+    "2026-12-18 09:00",
+    "Rachel"
+   ],
+   "said": {
+    "0": {
+     "Theme": "Reunion dinner, red and gold",
+     "Window size": "Window size.pdf"
+    }
+   },
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-21",
+     2,
+     "2026-12-21 15:30",
+     [],
+     [
+      [
+       "text",
+       "Theme"
+      ],
+      [
+       "file",
+       "Window size"
+      ]
+     ],
+     []
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-24",
+     3,
+     "",
+     [
+      [
+       "2026-12-21 16:10",
+       "Hafiz",
+       "accepted"
+      ]
+     ],
+     [
+      [
+       "photo",
+       "Artwork"
+      ]
+     ],
+     []
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-28",
+     1,
+     "",
+     [],
+     [
+      [
+       "tick",
+       "Size and price checked"
+      ]
+     ],
+     []
+    ],
+    [
+     "Print",
+     "Aina",
+     "2026-12-30",
+     2,
+     "",
+     [],
+     [
+      [
+       "photo",
+       "Print proof"
+      ]
+     ],
+     []
+    ],
+    [
+     "Set up",
+     "Aina",
+     "2027-01-04",
+     2,
+     "",
+     [],
+     [
+      [
+       "photo",
+       "Photo on site"
+      ]
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2612-012",
+   "name": "January price book",
+   "co": "Carres",
+   "status": "In progress",
+   "made": [
+    "2026-12-11 09:00",
+    "Rachel"
+   ],
+   "said": {
+    "0": {
+     "What changes": "Two new sofas, new monthly prices"
+    },
+    "2": {
+     "Size and price checked": "Yes"
+    }
+   },
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-14",
+     1,
+     "2026-12-14 15:00",
+     [],
+     [
+      [
+       "text",
+       "What changes"
+      ]
+     ],
+     []
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-18",
+     4,
+     "2026-12-18 16:00",
+     [],
+     [
+      [
+       "photo",
+       "Pages"
+      ]
+     ],
+     []
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-21",
+     1,
+     "2026-12-21 11:20",
+     [],
+     [
+      [
+       "tick",
+       "Size and price checked"
+      ]
+     ],
+     []
+    ],
+    [
+     "Print",
+     "Aina",
+     "2026-12-29",
+     3,
+     "",
+     [
+      [
+       "2026-12-21 14:05",
+       "Aina",
+       "accepted"
+      ]
+     ],
+     [
+      [
+       "photo",
+       "Print proof"
+      ]
+     ],
+     []
+    ],
+    [
+     "Deliver",
+     "Jason",
+     "2026-12-31",
+     2,
+     "",
+     [],
+     [
+      [
+       "photo",
+       "Photo on site"
+      ]
+     ],
+     []
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2612-008",
+   "name": "New year price tags",
+   "co": "2990 Home",
+   "status": "Assigned",
+   "made": [
+    "2026-12-15 10:00",
+    "Mei"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-12-17",
+     1,
+     "2026-12-17 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-24",
+     2,
+     "2026-12-24 16:20",
+     [
+      [
+       "2026-12-24 15:30",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-24 16:20",
+       "Mei",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-28",
+     1,
+     "",
+     [],
+     [],
+     []
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2026-12-30",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-020",
+   "name": "Penang fair booth",
+   "co": "Houzs Century",
+   "status": "Assigned",
+   "made": [
+    "2026-12-22 09:00",
+    "Mei"
+   ],
+   "startAt": 1,
+   "start": {
+    "Booth size": "6 m x 3 m, on a corner",
+    "Floor plan": "Floor plan.pdf"
+   },
+   "path": [
+    [
+     "Booking",
+     "Aina",
+     "2026-12-24",
+     2,
+     "2026-12-24 15:10"
+    ],
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-29",
+     2
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2027-01-04",
+     3
+    ],
+    [
+     "Print & install",
+     "Aina",
+     "2027-01-08",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2612-013",
+   "name": "Sofa care card",
+   "co": "Carres",
+   "status": "Pending",
+   "made": [
+    "2026-12-14 09:00",
+    "Mei"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-12-16",
+     1,
+     "2026-12-16 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-23",
+     2,
+     "2026-12-23 16:00",
+     [
+      [
+       "2026-12-23 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-23 16:00",
+       "Mei",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-30",
+     1,
+     "",
+     [
+      [
+       "2026-12-24 09:10",
+       "Rachel",
+       "accepted"
+      ]
+     ]
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2027-01-04",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "TSK-DC-2612-004",
+   "name": "Before / after reno video",
+   "co": "Dreamcrafter",
+   "status": "Changes requested",
+   "made": [
+    "2026-12-10 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Script",
+     "Mei",
+     "2026-12-14",
+     2,
+     "2026-12-14 16:00",
+     [
+      [
+       "2026-12-14 15:00",
+       "Mei",
+       "submitted v1"
+      ],
+      [
+       "2026-12-14 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Shoot",
+     "Ali",
+     "2026-12-16",
+     1,
+     "2026-12-16 15:00"
+    ],
+    [
+     "Edit",
+     "Ali",
+     "2026-12-22",
+     3,
+     "",
+     [
+      [
+       "2026-12-22 10:30",
+       "Ali",
+       "submitted v1"
+      ],
+      [
+       "2026-12-22 14:10",
+       "Rachel",
+       "asked for changes",
+       "Music is too loud in the first 3 seconds."
+      ],
+      [
+       "2026-12-23 11:45",
+       "Ali",
+       "submitted v2"
+      ],
+      [
+       "2026-12-23 17:20",
+       "Rachel",
+       "asked for changes",
+       "Open on the wide living-room shot, then the before clip."
+      ]
+     ]
+    ],
+    [
+     "Caption",
+     "Jason",
+     "2026-12-29",
+     1
+    ],
+    [
+     "Post",
+     "Jason",
+     "2026-12-30",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2612-009",
+   "name": "Outlet year-end clearance banner",
+   "co": "2990 Home",
+   "status": "In progress",
+   "made": [
+    "2026-12-16 09:00",
+    "Rachel"
+   ],
+   "startAt": 2,
+   "start": {
+    "Size and price checked": "Yes"
+   },
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-12-17",
+     1,
+     "2026-12-17 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-21",
+     2,
+     "2026-12-21 16:00",
+     [
+      [
+       "2026-12-21 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-21 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-23",
+     1
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2026-12-28",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "RCR-CONTS-2612-002-R04",
+   "name": "Weekly occupancy post",
+   "co": "The Conts",
+   "status": "In progress",
+   "made": [
+    "2026-12-21 09:00",
+    "Weekly run 4"
+   ],
+   "path": [
+    [
+     "Numbers",
+     "Jason",
+     "2026-12-22",
+     1,
+     "2026-12-22 15:00"
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-23",
+     1
+    ],
+    [
+     "Post",
+     "Jason",
+     "2026-12-24",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2612-014",
+   "name": "CNY sofa subscription reels",
+   "co": "Carres",
+   "status": "Needs your approval",
+   "made": [
+    "2026-12-15 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Script",
+     "Mei",
+     "2026-12-16",
+     2,
+     "2026-12-16 16:00",
+     [
+      [
+       "2026-12-16 15:00",
+       "Mei",
+       "submitted v1"
+      ],
+      [
+       "2026-12-16 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Shoot",
+     "Ali",
+     "2026-12-17",
+     1,
+     "2026-12-17 15:00"
+    ],
+    [
+     "Edit",
+     "Ali",
+     "2026-12-24",
+     3,
+     "",
+     [
+      [
+       "2026-12-24 15:05",
+       "Ali",
+       "submitted v1 to Rachel"
+      ]
+     ]
+    ],
+    [
+     "Caption",
+     "Jason",
+     "2026-12-28",
+     1
+    ],
+    [
+     "Post",
+     "Jason",
+     "2026-12-29",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-018",
+   "name": "Mattress fair lead ads",
+   "co": "Houzs Century",
+   "status": "Needs your approval",
+   "made": [
+    "2026-12-14 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Ad copy",
+     "Wei Lun",
+     "2026-12-16",
+     2,
+     "2026-12-16 16:00",
+     [
+      [
+       "2026-12-16 15:00",
+       "Wei Lun",
+       "submitted v1"
+      ],
+      [
+       "2026-12-16 16:00",
+       "Mei",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Creative",
+     "Siti",
+     "2026-12-21",
+     3,
+     "2026-12-21 16:00",
+     [
+      [
+       "2026-12-21 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-21 16:00",
+       "Mei",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Ads setup",
+     "Wei Lun",
+     "2026-12-24",
+     1,
+     "",
+     [
+      [
+       "2026-12-24 11:40",
+       "Wei Lun",
+       "submitted v1 to Rachel, Mei"
+      ]
+     ]
+    ],
+    [
+     "Monitor & report",
+     "Wei Lun",
+     "2027-01-12",
+     8
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-021-S1",
+   "name": "Measure the 6 m booth wall",
+   "co": "Houzs Century",
+   "part": "Mid Valley fair booth backdrop",
+   "status": "Needs your review",
+   "who": "Aina",
+   "made": [
+    "2026-12-24 09:05",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Accepted",
+     "Aina",
+     "2026-12-24",
+     0,
+     "2026-12-24 09:20"
+    ],
+    [
+     "Delivered",
+     "Aina",
+     "2026-12-24",
+     0,
+     "2026-12-24 12:15"
+    ],
+    [
+     "Review",
+     "Rachel",
+     "2026-12-24",
+     0
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-021",
+   "name": "Mid Valley fair booth backdrop",
+   "co": "Houzs Century",
+   "status": "In progress",
+   "made": [
+    "2026-12-24 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-28",
+     2,
+     "",
+     [
+      [
+       "2026-12-24 09:05",
+       "Rachel",
+       "asked Aina to measure the 6 m booth wall"
+      ],
+      [
+       "2026-12-24 09:06",
+       "Rachel",
+       "asked Ali to pick 5 photos from the last fair"
+      ],
+      [
+       "2026-12-24 12:15",
+       "Aina",
+       "delivered the booth wall sizes"
+      ]
+     ]
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-31",
+     3
+    ],
+    [
+     "Print & install",
+     "Aina",
+     "2027-01-06",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-021-S2",
+   "name": "Pick 5 photos from the last fair",
+   "co": "Houzs Century",
+   "part": "Mid Valley fair booth backdrop",
+   "status": "In progress",
+   "made": [
+    "2026-12-24 09:06",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Accepted",
+     "Ali",
+     "2026-12-24",
+     0,
+     "2026-12-24 10:30"
+    ],
+    [
+     "Delivery",
+     "Ali",
+     "2026-12-28",
+     0
+    ],
+    [
+     "Review",
+     "Rachel",
+     "2026-12-28",
+     0
+    ]
+   ]
+  },
+  {
+   "id": "MKT-CAR-2612-003-D02",
+   "name": "Image post 2/4",
+   "co": "Carres",
+   "status": "Waiting for Kelvin (PIC)",
+   "made": [
+    "2026-12-17 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Design",
+     "Siti",
+     "2026-12-21",
+     2,
+     "2026-12-21 16:00",
+     [
+      [
+       "2026-12-21 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-21 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Caption & schedule",
+     "Jason",
+     "2026-12-28",
+     1,
+     "",
+     [
+      [
+       "2026-12-18 11:20",
+       "Rachel",
+       "moved the due date, 26 Dec → 28 Dec"
+      ],
+      [
+       "2026-12-22 18:00",
+       "Jason",
+       "sent v1 to Kelvin (PIC)"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "MKT-CAR-2612-003-D03",
+   "name": "Image post 3/4",
+   "co": "Carres",
+   "status": "Assigned",
+   "made": [
+    "2026-12-23 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Design",
+     "Siti",
+     "2026-12-28",
+     2
+    ],
+    [
+     "Caption & schedule",
+     "Jason",
+     "2026-12-30",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "MKT-CAR-2612-003-D05",
+   "name": "Reels 1/2",
+   "co": "Carres",
+   "status": "Pending",
+   "made": [
+    "2026-12-23 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Script",
+     "Mei",
+     "2026-12-28",
+     2,
+     "",
+     [
+      [
+       "2026-12-23 10:10",
+       "Mei",
+       "accepted"
+      ]
+     ]
+    ],
+    [
+     "Shoot",
+     "Ali",
+     "2026-12-30",
+     1
+    ],
+    [
+     "Edit",
+     "Ali",
+     "2027-01-05",
+     3
+    ],
+    [
+     "Caption",
+     "Jason",
+     "2027-01-06",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HK-2612-006",
+   "name": "Bed frame product photos",
+   "co": "Hookka Industries",
+   "status": "In progress",
+   "made": [
+    "2026-12-21 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Shoot",
+     "Ali",
+     "2026-12-29",
+     2
+    ],
+    [
+     "Retouch",
+     "Siti",
+     "2026-12-31",
+     2
+    ],
+    [
+     "Upload",
+     "Jason",
+     "2027-01-04",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-LUME-2612-001",
+   "name": "Menu board redesign",
+   "co": "Lumen Café",
+   "status": "In progress",
+   "made": [
+    "2026-12-17 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-12-21",
+     1,
+     "2026-12-21 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-29",
+     4
+    ],
+    [
+     "Print",
+     "Aina",
+     "2027-01-05",
+     3
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CONTS-2612-003",
+   "name": "Host sign-up landing visuals",
+   "co": "The Conts",
+   "status": "In progress",
+   "made": [
+    "2026-12-18 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Wireframe",
+     "Mei",
+     "2026-12-23",
+     2,
+     "2026-12-23 15:00"
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-30",
+     4,
+     "",
+     [
+      [
+       "2026-12-23 17:30",
+       "Rachel",
+       "reassigned it, Siti → Hafiz"
+      ]
+     ]
+    ],
+    [
+     "Handover",
+     "Wei Lun",
+     "2027-01-04",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2612-011",
+   "name": "Subscription price card refresh",
+   "co": "Carres",
+   "status": "Done",
+   "made": [
+    "2026-12-09 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-14",
+     3,
+     "2026-12-14 16:00",
+     [
+      [
+       "2026-12-14 15:00",
+       "Hafiz",
+       "submitted v1"
+      ],
+      [
+       "2026-12-14 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Upload",
+     "Jason",
+     "2026-12-18",
+     1,
+     "2026-12-18 16:00"
+    ]
+   ]
+  },
+  {
+   "id": "MKT-CAR-2612-003-D01",
+   "name": "Image post 1/4",
+   "co": "Carres",
+   "status": "Done",
+   "made": [
+    "2026-12-14 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Design",
+     "Siti",
+     "2026-12-16",
+     2,
+     "2026-12-16 16:00",
+     [
+      [
+       "2026-12-16 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-16 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Caption & schedule",
+     "Jason",
+     "2026-12-18",
+     1,
+     "2026-12-18 14:40",
+     [
+      [
+       "2026-12-18 14:00",
+       "Jason",
+       "sent v1 to Kelvin (PIC)"
+      ],
+      [
+       "2026-12-18 14:40",
+       "Kelvin (PIC)",
+       "approved v1"
+      ]
+     ]
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-017",
+   "name": "February fair booth",
+   "co": "Houzs Century",
+   "status": "Pending",
+   "made": [
+    "2026-12-21 09:00",
+    "Mei"
+   ],
+   "startAt": 1,
+   "path": [
+    [
+     "Booking",
+     "Aina",
+     "2026-12-23",
+     2,
+     "2026-12-23 15:00"
+    ],
+    [
+     "Brief",
+     "Rachel",
+     "2027-01-07",
+     2,
+     "",
+     [
+      [
+       "2026-12-23 16:10",
+       "Rachel",
+       "accepted"
+      ]
+     ]
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2027-01-13",
+     3
+    ],
+    [
+     "Print & install",
+     "Aina",
+     "2027-01-19",
+     4
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2612-009",
+   "name": "Raya campaign visuals",
+   "co": "Carres",
+   "status": "Pending",
+   "made": [
+    "2026-12-22 09:00",
+    "Mei"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2027-01-14",
+     2,
+     "",
+     [
+      [
+       "2026-12-22 11:30",
+       "Rachel",
+       "accepted"
+      ]
+     ],
+     [
+      [
+       "text",
+       "What changes"
+      ]
+     ],
+     []
+    ],
+    [
+     "Design",
+     "Siti",
+     "2027-01-20",
+     4,
+     "",
+     [],
+     [
+      [
+       "photo",
+       "Artwork"
+      ]
+     ],
+     [
+      "Rachel"
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2027-01-21",
+     1
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2612-006",
+   "name": "Outlet signboard refresh",
+   "co": "2990 Home",
+   "status": "Pending",
+   "made": [
+    "2026-12-21 10:00",
+    "Mei"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2027-01-19",
+     2,
+     "",
+     [
+      [
+       "2026-12-21 14:20",
+       "Rachel",
+       "accepted"
+      ]
+     ],
+     [
+      [
+       "text",
+       "What changes"
+      ]
+     ],
+     []
+    ],
+    [
+     "Design",
+     "Siti",
+     "2027-01-25",
+     4,
+     "",
+     [],
+     [
+      [
+       "photo",
+       "Artwork"
+      ]
+     ],
+     [
+      "Rachel"
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2027-01-26",
+     1
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2027-01-28",
+     2
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HK-2612-002",
+   "name": "Sofa swatch book",
+   "co": "Hookka Industries",
+   "status": "Done",
+   "made": [
+    "2026-12-08 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-10",
+     2,
+     "2026-12-10 15:00"
+    ],
+    [
+     "Shoot",
+     "Ali",
+     "2026-12-14",
+     2,
+     "2026-12-14 15:00"
+    ],
+    [
+     "Retouch",
+     "Siti",
+     "2026-12-16",
+     2,
+     "2026-12-16 16:00",
+     [
+      [
+       "2026-12-16 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-16 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-17",
+     1,
+     "2026-12-17 11:20"
+    ],
+    [
+     "Print",
+     "Aina",
+     "2026-12-22",
+     3,
+     "2026-12-22 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2612-006",
+   "name": "Christmas window sticker",
+   "co": "Houzs Century",
+   "status": "Done",
+   "made": [
+    "2026-11-30 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-12-02",
+     2,
+     "2026-12-02 15:00"
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-12-07",
+     3,
+     "2026-12-07 16:00",
+     [
+      [
+       "2026-12-07 15:00",
+       "Hafiz",
+       "submitted v1"
+      ],
+      [
+       "2026-12-07 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-08",
+     1,
+     "2026-12-08 11:20"
+    ],
+    [
+     "Print",
+     "Aina",
+     "2026-12-11",
+     3,
+     "2026-12-11 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2612-002",
+   "name": "12.12 sale banner",
+   "co": "2990 Home",
+   "status": "Done",
+   "made": [
+    "2026-12-01 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-12-02",
+     1,
+     "2026-12-02 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-12-04",
+     2,
+     "2026-12-04 16:00",
+     [
+      [
+       "2026-12-04 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-04 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-12-07",
+     1,
+     "2026-12-07 11:20"
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2026-12-09",
+     2,
+     "2026-12-09 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-DC-2611-003",
+   "name": "Kitchen reno photo set",
+   "co": "Dreamcrafter",
+   "status": "Done",
+   "made": [
+    "2026-11-19 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Shoot",
+     "Ali",
+     "2026-11-23",
+     2,
+     "2026-11-23 15:00"
+    ],
+    [
+     "Retouch",
+     "Siti",
+     "2026-11-25",
+     2,
+     "2026-11-25 16:00",
+     [
+      [
+       "2026-11-25 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-11-25 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-11-26",
+     1,
+     "2026-11-26 11:20"
+    ],
+    [
+     "Upload",
+     "Jason",
+     "2026-11-27",
+     1,
+     "2026-11-27 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CONTS-2611-002",
+   "name": "Host welcome kit",
+   "co": "The Conts",
+   "status": "Done",
+   "made": [
+    "2026-11-10 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Brief",
+     "Rachel",
+     "2026-11-12",
+     2,
+     "2026-11-12 15:00"
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-11-18",
+     4,
+     "2026-11-18 16:00",
+     [
+      [
+       "2026-11-18 15:00",
+       "Hafiz",
+       "submitted v1"
+      ],
+      [
+       "2026-11-18 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-11-19",
+     1,
+     "2026-11-19 11:20"
+    ],
+    [
+     "Print",
+     "Aina",
+     "2026-11-24",
+     3,
+     "2026-11-24 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-CAR-2611-004",
+   "name": "Subscription FAQ card",
+   "co": "Carres",
+   "status": "Done",
+   "made": [
+    "2026-11-09 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-11-10",
+     1,
+     "2026-11-10 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-11-13",
+     3,
+     "2026-11-13 16:00",
+     [
+      [
+       "2026-11-13 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-11-13 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-11-16",
+     1,
+     "2026-11-16 11:20"
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2026-11-18",
+     2,
+     "2026-11-18 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-HC-2611-003",
+   "name": "November fair booth",
+   "co": "Houzs Century",
+   "status": "Done",
+   "made": [
+    "2026-11-03 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Booking",
+     "Aina",
+     "2026-11-04",
+     1,
+     "2026-11-04 15:00"
+    ],
+    [
+     "Brief",
+     "Rachel",
+     "2026-11-06",
+     2,
+     "2026-11-06 15:00"
+    ],
+    [
+     "Design",
+     "Hafiz",
+     "2026-11-11",
+     3,
+     "2026-11-11 16:00",
+     [
+      [
+       "2026-11-11 15:00",
+       "Hafiz",
+       "submitted v1"
+      ],
+      [
+       "2026-11-11 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Print & install",
+     "Aina",
+     "2026-11-17",
+     4,
+     "2026-11-17 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2610-011",
+   "name": "11.11 sale banner",
+   "co": "2990 Home",
+   "status": "Done",
+   "made": [
+    "2026-10-29 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Copy",
+     "Jason",
+     "2026-10-30",
+     1,
+     "2026-10-30 15:00"
+    ],
+    [
+     "Design",
+     "Siti",
+     "2026-11-03",
+     2,
+     "2026-11-03 16:00",
+     [
+      [
+       "2026-11-03 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-11-03 16:00",
+       "Rachel",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Final check",
+     "Rachel",
+     "2026-11-04",
+     1,
+     "2026-11-04 11:20"
+    ],
+    [
+     "Print & deliver",
+     "Aina",
+     "2026-11-06",
+     2,
+     "2026-11-06 15:00"
+    ]
+   ]
+  },
+  {
+   "id": "TSK-2990-2612-005",
+   "name": "Google review QR standee",
+   "co": "2990 Home",
+   "status": "Done",
+   "made": [
+    "2026-12-07 09:00",
+    "Rachel"
+   ],
+   "path": [
+    [
+     "Design",
+     "Siti",
+     "2026-12-10",
+     3,
+     "2026-12-10 16:00",
+     [
+      [
+       "2026-12-10 15:00",
+       "Siti",
+       "submitted v1"
+      ],
+      [
+       "2026-12-10 16:00",
+       "Mei",
+       "approved v1"
+      ]
+     ]
+    ],
+    [
+     "Print & install",
+     "Aina",
+     "2026-12-15",
+     3,
+     "2026-12-15 12:00"
+    ]
+   ]
+  }
+ ],
+ "briefs": {
+  "TSK-HC-2612-019": "The showroom windows for Chinese New Year, up on 4 January.",
+  "TSK-CAR-2612-012": "The price book for every showroom, with the January prices.",
+  "TSK-2990-2612-008": "New price tags for every showroom, up on 1 January.",
+  "TSK-HC-2612-020": "A 6 m x 3 m booth on a corner, ready for the first fair of the year.",
+  "TSK-CAR-2612-013": "A card in every delivery: how to keep the sofa clean.",
+  "TSK-CAR-2612-014": "30-second reel: a family swaps its old sofa for a new one, on subscription.",
+  "TSK-DC-2612-004": "One kitchen, before and after, in under a minute.",
+  "TSK-2990-2612-009": "3 m banner for the outlet front, up until 10 January.",
+  "TSK-HC-2612-018": "Lead ads for the mattress fair, 2 to 11 January.",
+  "TSK-HC-2612-021": "Backdrop for the 6 m booth wall.",
+  "TSK-HC-2612-021-S1": "Width and height, in metres.",
+  "TSK-HC-2612-021-S2": "Wide shots with the old backdrop in view.",
+  "TSK-HK-2612-006": "12 bed frames on white, two angles each.",
+  "TSK-LUME-2612-001": "New menu board with the January prices.",
+  "TSK-CONTS-2612-003": "Pictures for the page where owners sign up their unit.",
+  "TSK-CAR-2612-011": "Price card for the showrooms, with the new monthly prices.",
+  "TSK-2990-2612-005": "QR standee for the counter. It opens the Google review page."
+ },
+ "holidays": {
+  "2026-12-25": "Christmas",
+  "2027-01-01": "New Year",
+  "2027-01-22": "Thaipusam",
+  "2027-02-01": "Federal Territory Day",
+  "2027-02-06": "Chinese New Year",
+  "2027-02-07": "Chinese New Year",
+  "2027-03-10": "Hari Raya",
+  "2027-03-11": "Hari Raya"
+ }
+}

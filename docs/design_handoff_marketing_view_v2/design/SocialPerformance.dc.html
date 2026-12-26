@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Social Media Performance</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./perf.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="height: {{ tall }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<div class="ap_scroll" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass">
+			<button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button>
+			<h1><span class="so_long">Social Media Performance</span><span class="so_short">Social Media</span></h1>
+			<button type="button" class="ap_choice pf_when" title="Dates" aria-haspopup="dialog" onClick="{{ pickWhen }}"><i class="ap_i ap_i-date"></i><span>{{ dates }}</span><i class="ap_i ap_i-pick"></i></button>
+			<button type="button" class="pf_fresh" title="Read the numbers again" aria-label="Read the numbers again" onClick="{{ again }}"><i class="{{ againLook }}"></i><span>{{ at }}</span></button>
+			<label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search posts" value="{{ q }}" onChange="{{ setQ }}"></label>
+			<div class="ap_seg" role="group" aria-label="View">
+				<i style="{{ thumb }}"></i>
+				<button type="button" title="Overview" aria-label="Overview" aria-pressed="{{ lookOn }}" onClick="{{ toLook }}"><i class="ap_i ap_i-perf"></i></button>
+				<button type="button" title="Posts, list" aria-label="Posts, list" aria-pressed="{{ listOn }}" onClick="{{ toList }}"><i class="ap_i ap_i-list"></i></button>
+				<button type="button" title="Posts, cards" aria-label="Posts, cards" aria-pressed="{{ cardOn }}" onClick="{{ toCard }}"><i class="ap_i ap_i-cards"></i></button>
+			</div>
+			<button type="button" class="ap_btn ap_btnMain ap_plus" title="New" aria-label="New" aria-haspopup="listbox" onClick="{{ newOne }}"><i class="ap_i ap_i-plus"></i></button>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+
+		<div class="so_phone">
+			<button type="button" class="ap_choice pf_when" title="Dates" aria-haspopup="dialog" onClick="{{ pickWhen }}"><i class="ap_i ap_i-date"></i><span>{{ dates }}</span><i class="ap_i ap_i-pick"></i></button>
+			<div class="ap_seg" role="group" aria-label="View">
+				<i style="{{ thumb }}"></i>
+				<button type="button" title="Overview" aria-label="Overview" aria-pressed="{{ lookOn }}" onClick="{{ toLook }}"><i class="ap_i ap_i-perf"></i></button>
+				<button type="button" title="Posts, list" aria-label="Posts, list" aria-pressed="{{ listOn }}" onClick="{{ toList }}"><i class="ap_i ap_i-list"></i></button>
+				<button type="button" title="Posts, cards" aria-label="Posts, cards" aria-pressed="{{ cardOn }}" onClick="{{ toCard }}"><i class="ap_i ap_i-cards"></i></button>
+			</div>
+		</div>
+		<div class="pf_here">
+			<button type="button" class="pf_chip" title="Brand" aria-haspopup="listbox" onClick="{{ pickBrand }}"><sc-if value="{{ brandLogo }}" hint-placeholder-val="{{ false }}"><span class="{{ brandLogo }}" role="img" aria-label="{{ brand }}"></span></sc-if><sc-if value="{{ allBrands }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-all"></i><b>{{ brand }}</b></sc-if><i class="ap_i ap_i-pick"></i></button>
+			<div class="ap_seg ap_segWords so_nets" role="group" aria-label="Platform"><sc-for list="{{ nets }}" as="x" hint-placeholder-count="5"><button type="button" aria-pressed="{{ x.on }}" aria-label="{{ x.name }}" onClick="{{ x.pick }}"><sc-if value="{{ x.dot }}" hint-placeholder-val="{{ true }}"><i class="so_dot" style="{{ x.dot }}"></i></sc-if><span>{{ x.name }}</span></button></sc-for></div>
+			<span class="pf_chip so_sample" title="These figures are made up until the accounts are connected">Sample figures</span>
+		</div>
+
+		<sc-if value="{{ isLook }}" hint-placeholder-val="{{ true }}">
+			<div class="ap_sheet">
+				<div class="so_tops" role="group" aria-label="What to look at"><sc-for list="{{ tops }}" as="t" hint-placeholder-count="5"><button type="button" class="{{ t.look }}" aria-pressed="{{ t.on }}" onClick="{{ t.pick }}"><span class="pf_label">{{ t.name }}</span><b>{{ t.v }}</b><small><span>{{ t.line }}</span><sc-if value="{{ t.was }}" hint-placeholder-val="{{ false }}"><span class="{{ t.wasLook }}" title="{{ versus }}"><i class="{{ t.arrow }}"></i>{{ t.was }}</span></sc-if></small></button></sc-for></div>
+				<div class="so_charts">
+					<section aria-label="{{ week.name }}">
+						<h3>{{ week.name }}<span class="so_keys"><sc-for list="{{ week.keys }}" as="k" hint-placeholder-count="4"><span><i class="so_dot" style="{{ k.dot }}"></i>{{ k.name }}</span></sc-for></span></h3>
+						<div class="{{ week.look }}" style="{{ week.n }}" role="img" aria-label="{{ week.says }}"><sc-for list="{{ week.cols }}" as="w" hint-placeholder-count="8"><span class="{{ w.look }}" tabIndex="0"><i style="{{ w.tall }}"><b>{{ w.v }}</b><sc-for list="{{ w.parts }}" as="p" hint-placeholder-count="4"><i style="{{ p.look }}"></i></sc-for></i><small>{{ w.k }}</small><span class="{{ w.tipLook }}"><em>{{ w.name }}</em><sc-for list="{{ w.parts }}" as="p" hint-placeholder-count="4"><span><i class="so_dot" style="{{ p.dot }}"></i>{{ p.name }}<b>{{ p.v }}</b></span></sc-for></span></span></sc-for></div>
+					</section>
+					<section aria-label="{{ kind.name }}">
+						<h3>{{ kind.name }}</h3>
+						<div class="pf_list pf_listWide"><sc-for list="{{ kind.list }}" as="x" hint-placeholder-count="3"><p title="{{ x.tip }}"><span><sc-if value="{{ x.icon }}" hint-placeholder-val="{{ true }}"><i class="{{ x.icon }}"></i></sc-if><sc-if value="{{ x.dot }}" hint-placeholder-val="{{ false }}"><i class="so_dot" style="{{ x.dot }}"></i></sc-if>{{ x.k }}</span><i><i class="{{ x.look }}" style="{{ x.bar }}"></i></i><b>{{ x.v }}</b></p></sc-for></div>
+					</section>
+				</div>
+			</div>
+
+			<div class="ap_sheet so_by"><table class="so_tab so_tabGo">
+				<thead><tr><th scope="col">Platform</th><th scope="col">Views</th><th scope="col">Posts</th><th scope="col">Reach</th><th scope="col">Engagement</th><th scope="col">Rate</th><th scope="col">Followers</th><th scope="col">Read</th></tr></thead>
+				<tbody><sc-for list="{{ byNet }}" as="x" hint-placeholder-count="4"><tr class="{{ x.look }}" onClick="{{ x.pick }}">
+					<td><button type="button" aria-pressed="{{ x.on }}"><i class="so_dot" style="{{ x.dot }}"></i>{{ x.name }}</button></td>
+					<td><span class="so_money"><i><i style="{{ x.bar }}"></i></i><b>{{ x.views }}</b></span></td><td>{{ x.posts }}</td><td>{{ x.reach }}</td><td>{{ x.eng }}</td><td>{{ x.rate }}</td><td>{{ x.fans }}<small>{{ x.more }}</small></td>
+					<td><sc-if value="{{ x.read }}" hint-placeholder-val="{{ true }}"><span class="so_read">{{ x.read }}</span></sc-if><sc-if value="{{ x.file }}" hint-placeholder-val="{{ false }}"><button type="button" class="so_file" title="{{ x.fileTip }}" onClick="{{ x.upload }}"><i class="ap_i so_i-up"></i>{{ x.file }}</button></sc-if></td>
+				</tr></sc-for></tbody>
+			</table></div>
+		</sc-if>
+
+		<div class="so_head">
+			<h2>{{ count }}</h2>
+			<sc-if value="{{ isLook }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_choice" onClick="{{ toCard }}"><span>See all</span><i class="ap_i ap_i-right"></i></button></sc-if>
+			<sc-if value="{{ isCard }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_choice" title="Order" aria-haspopup="listbox" onClick="{{ pickSort }}"><span>{{ sortName }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+		</div>
+		<sc-if value="{{ isPosts }}" hint-placeholder-val="{{ false }}"><label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search posts" value="{{ q }}" onChange="{{ setQ }}"></label></sc-if>
+
+		<sc-if value="{{ showCards }}" hint-placeholder-val="{{ true }}"><div class="{{ cardsLook }}"><sc-for list="{{ posts }}" as="p" hint-placeholder-count="5"><button type="button" class="{{ p.look }}" aria-haspopup="dialog" onClick="{{ p.open }}">
+			<span class="so_pic"><img src="{{ p.pic }}" alt="" loading="lazy"><sc-if value="{{ p.film }}" hint-placeholder-val="{{ false }}"><i class="so_play"></i></sc-if><sc-if value="{{ p.deck }}" hint-placeholder-val="{{ false }}"><i class="so_deck"><i class="ap_i so_i-deck"></i></i></sc-if></span>
+			<span class="so_title" title="{{ p.title }}">{{ p.title }}</span>
+			<span class="so_line"><b>{{ p.views }}</b><small>views</small><span class="{{ p.logo }}" role="img" aria-label="{{ p.brand }}"></span></span>
+			<span class="so_each"><sc-for list="{{ p.nets }}" as="n" hint-placeholder-count="4"><span title="{{ n.tip }}"><i class="so_dot" style="{{ n.dot }}"></i>{{ n.v }}</span></sc-for></span>
+		</button></sc-for></div></sc-if>
+
+		<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}"><div class="ap_sheet"><table class="so_tab so_tabGo so_all">
+			<thead><tr><th scope="col">Post</th><sc-for list="{{ heads }}" as="h" hint-placeholder-count="7"><th scope="col" aria-sort="{{ h.sort }}"><button type="button" class="{{ h.look }}" onClick="{{ h.pick }}">{{ h.name }}<i class="ap_i ap_i-down"></i></button></th></sc-for></tr></thead>
+			<tbody><sc-for list="{{ posts }}" as="p" hint-placeholder-count="10"><tr onClick="{{ p.open }}">
+				<td><button type="button" class="so_who" title="{{ p.title }}"><span class="pf_pic"><img src="{{ p.pic }}" alt="" loading="lazy"></span><span><b>{{ p.title }}</b><small><span class="{{ p.logo }}" role="img" aria-label="{{ p.brand }}"></span>{{ p.when }}<span class="so_dots"><sc-for list="{{ p.nets }}" as="n" hint-placeholder-count="4"><i class="so_dot" style="{{ n.dot }}" title="{{ n.tip }}"></i></sc-for></span></small></span></button></td>
+				<sc-for list="{{ p.cells }}" as="c" hint-placeholder-count="7"><td>{{ c.v }}</td></sc-for>
+			</tr></sc-for></tbody>
+		</table></div></sc-if>
+		<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">No posts</div></sc-if>
+	</div>
+
+	<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}"><div class="so_dim" onClick="{{ shut }}"></div>
+	<section class="ap_sheet so_win" role="dialog" aria-modal="true" aria-label="{{ one.title }}" tabIndex="-1" ref="{{ winRef }}">
+		<div class="so_pic so_winPic"><img src="{{ one.pic }}" alt=""><sc-if value="{{ one.film }}" hint-placeholder-val="{{ false }}"><i class="so_play"></i></sc-if></div>
+		<div class="so_winIn">
+			<div class="so_winTop"><span class="{{ one.logo }}" role="img" aria-label="{{ one.brand }}"></span><span>{{ one.about }}</span><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ shut }}"><i class="ap_i ap_i-x"></i></button></div>
+			<h2>{{ one.title }}</h2>
+			<div class="pf_figs"><sc-for list="{{ one.figs }}" as="f" hint-placeholder-count="3"><p><b>{{ f.v }}</b>{{ f.k }}</p></sc-for></div>
+			<div class="so_rows"><sc-for list="{{ one.nets }}" as="n" hint-placeholder-count="4"><div>
+				<button type="button" title="{{ n.go }}" onClick="{{ n.open }}"><i class="so_dot" style="{{ n.dot }}"></i>{{ n.name }}<i class="ap_i ap_i-open"></i></button><span class="so_bar"><i style="{{ n.bar }}"></i></span><b>{{ n.views }}</b>
+				<p><sc-for list="{{ n.says }}" as="x" hint-placeholder-count="4"><span title="{{ x.name }}"><i class="{{ x.icon }}"></i>{{ x.v }}</span></sc-for><span class="so_rate" title="Engagement out of views">{{ n.rate }}</span></p>
+			</div></sc-for></div>
+		</div>
+	</section></sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="{{ drop.role }}" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="4"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" onClick="{{ o.pick }}"><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.cal }}" hint-placeholder-val="{{ false }}">
+			<div class="pf_calRuns" role="group" aria-label="Quick choices"><sc-for list="{{ cal.runs }}" as="r" hint-placeholder-count="8"><button type="button" aria-pressed="{{ r.on }}" onClick="{{ r.pick }}">{{ r.name }}</button></sc-for></div>
+			<div class="pf_calMain">
+				<button type="button" class="ap_round pf_calBack" aria-label="Month before" disabled="{{ cal.low }}" onClick="{{ cal.back }}"><i class="ap_i ap_i-left"></i></button><button type="button" class="ap_round pf_calNext" aria-label="Month after" disabled="{{ cal.high }}" onClick="{{ cal.next }}"><i class="ap_i ap_i-right"></i></button>
+				<div class="pf_calMonths" onPointerLeave="{{ cal.leave }}"><sc-for list="{{ cal.months }}" as="m" hint-placeholder-count="2"><div class="pf_calMonth"><button type="button" class="pf_calName" title="{{ m.tip }}" disabled="{{ m.none }}" onClick="{{ m.pick }}">{{ m.name }}</button><div class="ap_calGrid"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><sc-for list="{{ m.days }}" as="d" hint-placeholder-count="31"><button type="button" class="{{ d.look }}" style="{{ d.at }}" data-day="{{ d.id }}" aria-label="{{ d.label }}" aria-selected="{{ d.on }}" disabled="{{ d.off }}" onClick="{{ d.pick }}" onPointerEnter="{{ d.over }}">{{ d.n }}</button></sc-for></div></div></sc-for></div>
+				<p class="pf_calSay" role="status"><b>{{ cal.span }}</b><span>{{ cal.say }}</span></p>
+			</div>
+		</sc-if>
+	</div></sc-if>
+	<sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}"><div class="mk-toast"><div role="status">{{ toast }}</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"at":{"editor":null},"onGo":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	state = { view: 'look', from: '2026-12-01', to: '2026-12-25', calAt: '', calFrom: '', calOver: '', brand: '', net: '', see: 'views', sort: 'views', q: '', open: '', spin: false, read: '10:41 pm', toast: '', drop: null };
+	componentDidMount() { this.settleDrop(); this.calCome(); this.arrive(); }
+	// the Overview sent somebody here for one post
+	arrive() { const at = String(this.props.at || ''); if (this.came === at) return; this.came = at; if (at && this.all.some(p => p.id === at)) this.setState({ open: at }); }
+	componentWillUnmount() { clearTimeout(this.timer); clearTimeout(this.spun); }
+	componentDidUpdate() {
+		this.arrive(); this.settleDrop(); const o = this.state.open; if (o && this.wasOpen !== o && this.win) { this.win.focus({ preventScroll: true }); if (this.win.animate && !this.calm()) this.win.animate([{ opacity: 0, transform: 'translate(-50%, -50%) scale(.95)' }, { opacity: 1, transform: 'translate(-50%, -50%)' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+		if (!o && this.wasOpen && this.by && this.by.isConnected) this.by.focus({ preventScroll: true }); this.wasOpen = o;
+	}
+	calm() { return typeof matchMedia !== 'undefined' && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 640px)').matches); }
+	say(words) { clearTimeout(this.timer); this.setState({ toast: words }); this.timer = setTimeout(() => this.setState({ toast: '' }), 2600); }
+
+	// Made-up figures on the brands' own pictures. For each post: day, brand, kind, title, picture, and on each platform its views, reach, likes, comments, shares and saves; a platform that does not give one has none.
+	data = {"posts":[["2026-11-04","2990","c","16 sofa designs, all RM2,990","ad-9b29b1ff.jpg",{"f":[5244,3815,127,21,22,null],"i":[6583,5336,290,24,54,152]}],["2026-11-06","carres","p","买 1 送 1，年终优惠","ad-6e5698a5.jpg",{"f":[2528,1897,65,7,13,null],"i":[2207,1704,102,5,14,23],"x":[1039,null,41,8,5,45]}],["2026-11-11","dream","c","同一间 condo：30K、60K、90K","ad-d64bce30.jpg",{"f":[5306,3856,109,19,20,null],"i":[9369,6791,327,24,59,184],"x":[7315,null,492,76,38,349]}],["2026-11-13","carres","c","床垫还可以买一送一？","ad-6117d5f4.jpg",{"f":[4317,3449,85,15,15,null],"i":[5365,4224,239,21,43,95]}],["2026-11-18","2990","r","卷价格，还是卷品质？","ad-aa0dc191.jpg",{"f":[15891,13118,251,44,77,null],"i":[27049,20426,1088,106,156,403],"x":[4789,null,319,43,25,165],"t":[42025,null,2167,150,213,null]}],["2026-11-20","carres","p","Hotel Series，买一送一","ad-f16b2da1.jpg",{"f":[2725,1945,62,9,9,null],"i":[2542,1867,128,8,15,29],"x":[915,null,42,9,4,45]}],["2026-11-24","dream","r","乱报价，是不是很熟悉？","ad-f9dbc90c.jpg",{"f":[7952,5911,145,30,29,null],"i":[12332,9385,495,38,106,195],"x":[2699,null,168,31,11,154],"t":[24843,null,1095,70,144,null]}],["2026-11-26","carres","p","买 King，送 Queen","ad-5045b5b7.jpg",{"f":[4235,3032,106,12,21,null],"i":[2508,1785,105,9,13,43]}],["2026-12-01","dream","c","三个地方，装修花错算白做","ad-dc6af275.jpg",{"f":[7962,6195,171,28,32,null],"i":[10046,7965,478,34,61,146],"x":[8655,null,411,66,38,525]}],["2026-12-03","2990","p","5-star hotel bed, buy 1 free 1","ad-4f1a5e71.jpg",{"f":[6844,5390,173,29,21,null],"i":[3885,2776,137,13,32,65]}],["2026-12-05","carres","c","你是不是也一样，特别喜欢酒店的床？","ad-415afddf.jpg",{"f":[3759,3082,76,13,13,null],"i":[5899,4648,210,16,30,147],"x":[6038,null,281,59,32,430]}],["2026-12-07","2990","r","床垫怎么选？","ad-365f9a99.jpg",{"f":[23474,18699,640,105,103,null],"i":[29409,23771,1343,83,158,311],"x":[9116,null,421,73,42,439],"t":[41605,null,2415,102,281,null]}],["2026-12-09","carres","p","别人买床送枕头，我们送床","ad-44770c2b.jpg",{"f":[2997,2361,52,12,12,null],"i":[2101,1650,89,8,15,18]}],["2026-12-11","carres","r","走进 Carres 展厅","ad-3cfb7a50.jpg",{"f":[8472,6394,177,32,28,null],"i":[12234,9525,369,30,99,173],"x":[2335,null,117,28,14,77],"t":[18767,null,733,67,92,null]}],["2026-12-12","2990","c","Lotti, L-shape with pushback","ad-2133def4.jpg",{"f":[9841,7189,175,36,50,null],"i":[11437,8498,339,29,92,217],"x":[8475,null,567,96,42,387]}],["2026-12-15","2990","c","16 款沙发，闭眼任选","ad-c76dcc9f.jpg",{"f":[8525,6557,151,32,30,null],"i":[13605,11170,679,35,112,204],"x":[10964,null,681,97,46,670]}],["2026-12-17","dream","c","RM60K 装修 800 sqft condo，够吗？","ad-270c54cb.jpg",{"f":[8419,6535,179,27,29,null],"i":[8598,6182,400,28,64,157],"x":[8332,null,526,79,52,657]}],["2026-12-18","carres","p","今年圣诞，我们送你床垫","ad-5715a9d4.jpg",{"f":[5304,4186,141,17,22,null],"i":[3218,2655,104,9,25,55],"x":[1439,null,81,16,8,73]}],["2026-12-19","2990","r","市面上的 latex，薄薄一层","ad-d05ee7cc.jpg",{"f":[32365,25897,811,137,152,null],"i":[38517,27667,1762,146,332,430],"x":[10161,null,412,74,66,558],"t":[90399,null,5019,286,473,null]}],["2026-12-22","2990","p","Christmas Spend & Win","ad-d8c2838c.jpg",{"f":[5279,4352,108,21,22,null],"i":[3767,2921,158,14,32,59],"x":[1405,null,89,11,7,80]}]],"fans":{"2990":{"f":14820,"i":9460,"x":3180,"t":6740},"carres":{"f":11230,"i":5120,"x":1940,"t":2360},"dream":{"f":4610,"i":3870,"x":2450,"t":1120}},"new":{"2990":{"f":[29,28,22,40,22,30,19,27],"i":[34,74,56,48,43,60,52,34],"x":[80,76,70,81,45,94,89,32],"t":[104,74,181,177,151,181,188,81]},"carres":{"f":[5,7,13,8,10,7,14,8],"i":[30,27,35,36,20,29,28,16],"x":[30,25,25,25,41,30,32,13],"t":[51,51,45,44,28,37,45,37]},"dream":{"f":[9,5,10,4,11,5,5,5],"i":[17,19,39,33,42,17,48,26],"x":[26,45,37,56,70,33,66,51],"t":[13,16,11,15,10,14,15,9]}}};
+	net = { f: ['Facebook', '#2a6fdb'], i: ['Instagram', '#c94fa3'], x: ['Xiaohongshu', '#e0532c'], t: ['TikTok', '#0a8f86'] };
+	brands = { 2990: ['2990 Home', 'ap_l-n2990'], carres: ['Carres', 'ap_l-carres'], dream: ['Dreamcrafter', 'ap_l-dream'] };
+	kinds = { r: ['Reel', 'ap_i ap_i-video'], c: ['Carousel', 'ap_i so_i-deck'], p: ['Photo', 'ap_i ap_i-photo'] };
+	// any days since the sample starts, and what they are held against: the same days of the month before, or as many days just before them
+	today = '2026-12-25';
+	start = '2026-11-02';
+	calFirst() { return '2026-11-01'; }
+	calNow() { return [this.state.from, this.state.to]; }
+	pickDays(from, to) { this.setState({ from, to }); }
+	before(from, to) {
+		let a, b; if (from.slice(8) === '01') { const k = +to.slice(5, 7) - +from.slice(5, 7) + 1, m = this.calMonth(to, -k), end = this.calEnd(m); a = this.calMonth(from, -k); b = to === this.calEnd(to) || +to.slice(8) > +end.slice(8) ? end : this.calOn(m, +to.slice(8) - 1); } else { const n = this.calLong(from, to); a = this.calOn(from, -n); b = this.calOn(from, -1); }
+		return a < this.calFirst() ? null : [a, b];
+	}
+	// new followers are kept a week at a time: some days of a week get their share of it
+	fans(k, whos, a, b) { let t = 0; for (let i = 0; i < 8; i++) { const from = this.calOn(this.start, 7 * i), end = this.calOn(from, 6), to = end > this.today ? this.today : end, x = a > from ? a : from, y = b < to ? b : to; if (x <= y) t += whos.reduce((n, w) => n + this.data.new[w][k][i], 0) * this.calLong(x, y) / this.calLong(from, to); } return Math.round(t); }
+	figs = { views: 0, reach: 1, likes: 2, comments: 3, shares: 4, saves: 5 };
+	sorts = { views: 'Most viewed', eng: 'Most engagement', rate: 'Best rate', day: 'Newest' };
+
+	n(x) { return Math.round(x).toLocaleString('en-MY'); }
+	short(x) { const one = v => v.toFixed(1).replace(/\.0$/, ''); return x >= 1e6 ? one(x / 1e6) + 'M' : x >= 1e4 ? Math.round(x / 1e3) + 'K' : x >= 1e3 ? one(x / 1e3) + 'K' : this.n(x); }
+	pct(a, b) { return b ? (a / b * 100).toFixed(1) + '%' : '–'; }
+	day(d) { return this.calSay(d, d); }
+	dot(k) { return '--dot: ' + this.net[k][1]; }
+	// one figure of a post on the platforms that are on; null when none of them gives it
+	sum(p, i, nets) { const l = nets.filter(k => p.on[k] && p.on[k][i] !== null).map(k => p.on[k][i]); return l.length ? l.reduce((a, x) => a + x, 0) : null; }
+	eng(p, nets) { return [2, 3, 4, 5].reduce((a, i) => a + (this.sum(p, i, nets) || 0), 0); }
+	of(p, what, nets) { return what === 'posts' ? nets.filter(k => p.on[k]).length : what === 'eng' ? this.eng(p, nets) : this.sum(p, this.figs[what], nets); }
+	all = this.data.posts.map(([day, brand, kind, title, pic, on], i) => ({ id: 'p' + i, day, brand, kind, title, pic: './pictures/' + pic, on }));
+
+	// ── A list to choose from, the same one as everywhere ──
+	choose(e, list) { e.stopPropagation(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.setState({ drop: list }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (this.calFocus && el) { const b = el.querySelector('[data-day="' + this.calFocus + '"]'); if (b) { b.focus({ preventScroll: true }); this.calFocus = ''; } } if (!el || !by || this.dropWas === d) return; this.dropWas = d; this.calSeen(el);
+		el.style.left = el.style.top = '0px'; const P = by.closest('.ap_page').getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = P.bottom - M - c.bottom - G, below = z.height <= under || under >= c.top - P.top, h = Math.min(z.height, below ? under : c.top - G - P.top - M), x = Math.max(P.left + M, Math.min(c.left, P.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		const box = this.box, off = () => { if (Math.abs(by.getBoundingClientRect().top - c.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('[aria-selected="true"]') || el.querySelector('button'); if (on) on.focus({ preventScroll: true });
+		if (el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop;
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop' + (d.cal ? ' pf_cal' : ''), role: d.cal ? 'dialog' : 'listbox', cal: !!d.cal, list: !d.cal, rows: (d.items || []).map(o => { const on = o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', note: o.note || '', on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : ''), pick: e => { e.stopPropagation(); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); return this.unchoose(true); } if (d && d.cal && /^Arrow/.test(e.key)) return this.calKeys(e); if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('.ap_opt')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+
+	// ── From what was posted: the five figures, week by week, by kind, by platform ──
+	lookVals(posts, before, mine, nets, W) {
+		const s = this.state, whos = s.brand ? [s.brand] : Object.keys(this.brands), add = (l, what, on = nets) => { const v = l.map(p => this.of(p, what, on)).filter(x => x !== null); return v.length ? v.reduce((a, x) => a + x, 0) : null; };
+		const fans = (k, a, b) => this.fans(k, whos, a, b), base = k => whos.reduce((a, b) => a + this.data.fans[b][k], 0), more = nets.reduce((a, k) => a + fans(k, W.from, W.to), 0), was = W.old ? nets.reduce((a, k) => a + fans(k, ...W.old), 0) : 0, views = add(posts, 'views') || 0, eng = add(posts, 'eng') || 0;
+		const change = (a, b) => { if (!b || a === null) return { was: '' }; const p = Math.round((a - b) / b * 100); return { was: Math.abs(p) + '%', wasLook: p < 0 ? 'pf_less' : 'pf_up', arrow: 'ap_i ap_i-m' + (p < 0 ? 'down' : 'up') }; };
+		const reach = add(posts, 'reach'), tile = (k, name, v, line, old) => ({ name, v: v === null ? '–' : this.n(v), line, look: 'so_top' + (s.see === k ? ' pf_topOn' : ''), on: s.see === k ? 'true' : 'false', pick: () => this.setState({ see: k }), ...change(v, old) });
+		const tops = [tile('views', 'Views', views, this.n(views / Math.max(1, posts.length)) + ' a post', add(before, 'views')), tile('reach', 'Reach', reach, reach === null ? 'Not given' : 'Facebook, Instagram'.split(', ').filter((x, i) => nets.includes('fi'[i])).join(', '), add(before, 'reach')), tile('eng', 'Engagement', eng, this.pct(eng, views) + ' of views', add(before, 'eng')), tile('fans', 'New followers', more, this.n(nets.reduce((a, k) => a + base(k), 0)) + ' in all', was), tile('posts', 'Posts', posts.length, posts.length === 1 ? '1 piece' : this.n(add(posts, 'posts') || 0) + ' on ' + (nets.length === 1 ? this.net[nets[0]][0] : nets.length + ' platforms'), before.length)];
+		const name = { views: 'Views', reach: 'Reach', eng: 'Engagement', fans: 'New followers', posts: 'Posts' }[s.see], gives = nets.filter(k => s.see !== 'reach' || 'fi'.includes(k)), bars = this.calBars(W.from, W.to, this.start), inBar = x => mine.filter(p => p.day >= x.a && p.day <= (x.b === this.today ? '2026-12-31' : x.b));
+		const cols = bars.list.map((c, i) => { const parts = gives.map(x => ({ x, n: s.see === 'fans' ? fans(x, c.a, c.b) : add(inBar(c), s.see, [x]) || 0 })); return { ...c, i, parts, all: parts.reduce((a, p) => a + p.n, 0) }; }), max = Math.max(1, ...cols.map(c => c.all));
+		const kinds = Object.keys(this.kinds).map(k => { const l = posts.filter(p => p.kind === k), t = s.see === 'posts' ? l.length : (add(l, s.see) || 0) / Math.max(1, l.length); return [k, t, l.length]; }).filter(x => x[2]), top = Math.max(1, ...kinds.map(x => x[1])), crowd = nets.map(k => [k, base(k)]).sort((a, b) => b[1] - a[1]), most = Math.max(1, ...crowd.map(x => x[1]));
+		const every = Object.keys(this.net), seen = every.map(k => add(posts, 'views', [k]) || 0), high = Math.max(1, ...seen);
+		return {
+			tops, week: { name: name + ' by ' + bars.unit, look: 'so_weeks' + (bars.thin ? ' so_thin' : cols.length > 8 ? ' so_many' : ''), n: '--n: ' + cols.length, keys: gives.length > 1 ? gives.map(k => ({ name: this.net[k][0], dot: this.dot(k) })) : [], says: cols.map(c => c.name + ': ' + this.n(c.all)).join(', '),
+				cols: cols.map(c => ({ k: c.k, v: c.all && (!bars.thin || c.all === max) ? this.short(c.all) : '', name: c.name, look: c.lit ? '' : 'so_past', tall: 'height: ' + (c.all / max * 100).toFixed(1) + '%', tipLook: 'so_tip' + (c.i > cols.length * .55 ? ' so_tipLeft' : ''), parts: [...c.parts].reverse().filter(p => p.n).map(p => ({ name: this.net[p.x][0], v: this.n(p.n), dot: this.dot(p.x), look: 'flex: ' + p.n + ' 1 0; background: ' + this.net[p.x][1] })) })) },
+			kind: s.see === 'fans' ? { name: 'Followers', list: crowd.map(([k, v]) => ({ k: this.net[k][0], v: this.n(v), dot: this.dot(k), icon: '', tip: '', look: '', bar: 'width: ' + v / most * 100 + '%; background: ' + this.net[k][1] })) } : { name: s.see === 'posts' ? 'By type' : name + ' a post, by type', list: kinds.sort((a, b) => b[1] - a[1]).map(([k, v, l], i) => ({ k: this.kinds[k][0], v: this.n(v), icon: this.kinds[k][1], dot: '', tip: l + (l === 1 ? ' post' : ' posts'), look: i ? '' : 'pf_first', bar: 'width: ' + v / top * 100 + '%' })) },
+			byNet: every.map((k, i) => { const e = add(posts, 'eng', [k]) || 0, r = add(posts, 'reach', [k]), on = s.net === k; return { name: this.net[k][0], dot: this.dot(k), on: on ? 'true' : 'false', look: on ? 'so_rowOn' : s.net ? 'so_rowOff' : '', pick: () => this.setState({ net: on ? '' : k }), posts: posts.filter(p => p.on[k]).length, views: this.n(seen[i]), bar: 'width: ' + (seen[i] / high * 100).toFixed(1) + '%; background: ' + this.net[k][1], reach: r === null ? '–' : this.n(r), eng: this.n(e), rate: this.pct(e, seen[i]), fans: this.n(base(k)), more: '+' + this.n(fans(k, W.from, W.to)),
+				read: k === 'x' ? '' : s.read, file: k === 'x' ? 'Upload' : '', fileTip: 'Last file: 22 Dec', upload: ev => { ev.stopPropagation(); this.say('Takes the file from Xiaohongshu’s creator centre'); } }; }),
+		};
+	}
+
+	// ── The days: two months to choose from and the runs asked for most, any days from `calFirst` to `today`. The same on every Performance page ──
+	calDay(t) { return new Date(t).toISOString().slice(0, 10); }
+	calOn(d, n) { return this.calDay(Date.parse(d) + n * 864e5); }
+	calLong(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; }
+	calMonth(d, n) { const [y, m] = d.split('-'); return this.calDay(Date.UTC(+y, +m - 1 + n, 1)); }
+	calEnd(d) { return this.calOn(this.calMonth(d, 1), -1); }
+	calSay(a, b) { const w = d => +d.slice(8) + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+d.slice(5, 7) - 1]; return a === b ? w(a) : (a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8) : w(a)) + ' – ' + w(b); }
+	// the bars some days are shown in: one a day up to 31 days, one a week for a month as such and up to two months, else one a month. Those outside the days stand back, to compare with
+	calBars(from, to, first) {
+		const t = this.today, days = this.calLong(from, to), whole = from.slice(8) === '01' && (to === t || to === this.calEnd(to)), unit = days <= 14 || (days <= 31 && !whole) ? 'day' : days <= 62 ? 'week' : 'month', out = [], bar = (a, z, k) => { const b = z > t ? t : z, x = a > from ? a : from, y = b < to ? b : to, over = x <= y ? this.calLong(x, y) : 0; return { a, b, z, k, name: this.calSay(a, b), days: this.calLong(a, b), lit: over > (unit === 'week' ? 3 : 0), open: z > t || (unit === 'day' && a === t) }; };
+		if (unit === 'month') { let m = this.calMonth(to, -5); if (this.calMonth(from, 0) < m) m = this.calMonth(from, 0); for (; m <= to; m = this.calMonth(m, 1)) if (this.calEnd(m) >= first) out.push(bar(m, this.calEnd(m), this.calSay(m, m).slice(2))); return { unit, list: out, thin: false }; }
+		const mon = d => this.calOn(d, -((new Date(d).getUTCDay() + 6) % 7)), step = unit === 'day' ? 1 : 7; let last = unit === 'day' ? to : mon(to); if (unit === 'week' && this.calLong(last, to) < 4) last = this.calOn(last, -7);
+		const n = unit === 'day' ? Math.max(7, days) : Math.max(8, Math.ceil(this.calLong(mon(from), last) / 7)), all = Array.from({ length: n }, (_, i) => this.calOn(last, step * (i - n + 1))).filter(a => this.calOn(a, step - 1) >= first); if (!all.length) all.push(unit === 'day' ? from : mon(from));
+		while (all.length < n && this.calOn(all[all.length - 1], step) <= t) all.push(this.calOn(all[all.length - 1], step));
+		// more days than there is room to name: the Mondays are named, and the first day where it does not stand beside one
+		const named = all.filter((a, i) => n < 15 || unit !== 'day' || mon(a) === a || (!i && this.calLong(a, mon(this.calOn(a, 7))) > 3));
+		all.forEach(a => { const i = named.indexOf(a); out.push(bar(a, this.calOn(a, step - 1), i < 0 ? '' : !i || a.slice(5, 7) !== named[i - 1].slice(5, 7) ? this.calSay(a, a) : String(+a.slice(8)))); }); return { unit, list: out, thin: unit === 'day' && n > 14 };
+	}
+	calRuns() {
+		const t = this.today, f = this.calFirst(), jan = t.slice(0, 4) + '-01-01', m = n => this.calMonth(t, n);
+		return [['Today', t, t], ['Yesterday', this.calOn(t, -1), this.calOn(t, -1)], ['Last 7 days', this.calOn(t, -6), t], ['Last 30 days', this.calOn(t, -29), t], ['This month', m(0), t], ['Last month', m(-1), this.calOn(m(0), -1)], ['Last 3 months', m(-2), t], f > jan ? ['Since ' + this.calSay(f, f), f, t] : ['This year', jan, t]].filter(r => r[1] >= f);
+	}
+	// the days somebody chose go along to the next Performance page, as far back as that one is read
+	calCome() { const d = typeof window !== 'undefined' && window.pfDays, f = this.calFirst(); if (d && d[1] >= f) this.pickDays(d[0] < f ? f : d[0], d[1]); }
+	calNarrow() { const el = this.root || this.box; return !!el && el.clientWidth <= 640; }
+	openCal(e) { this.setState({ calAt: this.calNow()[1], calFrom: '', calOver: '' }); this.choose(e, { label: 'Dates', cal: true }); }
+	calVals() {
+		const s = this.state; if (!s.drop || !s.drop.cal) return { cal: { runs: [], months: [] } };
+		const [from, to] = this.calNow(), t = this.today, f = this.calFirst(), one = this.calNarrow(), low = this.calMonth(f, 0), top = this.calMonth(t, 0); let right = this.calMonth(s.calAt || to, 0); if (!one && right <= low && low < top) right = this.calMonth(low, 1);
+		const left = this.calMonth(right, -1), [a, b] = s.calFrom ? [s.calFrom, s.calOver || s.calFrom].sort() : [from, to], n = this.calLong(a, b), done = (x, y) => e => { e.stopPropagation(); this.unchoose(!e.detail); if (typeof window !== 'undefined') window.pfDays = [x, y]; this.pickDays(x, y); }, turn = k => e => { e.stopPropagation(); this.setState({ calAt: this.calMonth(right, k) }); };
+		const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], days = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+		return { cal: {
+			runs: this.calRuns().map(([name, x, y]) => ({ name, on: !s.calFrom && x === from && y === to ? 'true' : 'false', pick: done(x, y) })), low: (one ? right : left) <= low, high: right >= top, back: turn(-1), next: turn(1), leave: () => { if (s.calFrom && s.calOver !== s.calFrom) this.setState({ calOver: s.calFrom }); },
+			span: s.calFrom && a === b ? this.calSay(a, a) + ' –' : this.calSay(a, b), say: s.calFrom && a === b ? 'Choose the last day' : n + (n === 1 ? ' day' : ' days'),
+			months: (one ? [right] : [left, right]).map(m => { const end = this.calEnd(m), name = names[+m.slice(5, 7) - 1], lead = (new Date(m).getUTCDay() + 6) % 7; return { name: name + ' ' + m.slice(0, 4), tip: 'Choose all of ' + name, none: end < f, pick: done(m < f ? f : m, end > t ? t : end), days: Array.from({ length: +end.slice(8) }, (_, i) => {
+				const d = this.calOn(m, i), w = (lead + i) % 7, off = d < f || d > t; return { id: d, n: i + 1, off, at: i ? '' : 'grid-column: ' + (lead + 1), label: days[(w + 1) % 7] + ', ' + (i + 1) + ' ' + name, on: d === b && !off ? 'true' : 'false', over: () => { if (s.calFrom && !off && s.calOver !== d) this.setState({ calOver: d }); },
+					look: 'ap_day pf_day' + (d === t ? ' ap_dayNow' : '') + (off ? '' : (d === a ? ' pf_dayFrom' : '') + (d === b ? ' pf_dayTo' : '') + (d > a && d < b ? ' pf_dayIn' : '')) + (w === 0 || !i ? ' pf_dayL' : '') + (w === 6 || i === +end.slice(8) - 1 ? ' pf_dayR' : ''),
+					pick: e => { e.stopPropagation(); if (!s.calFrom) return this.setState({ calFrom: d, calOver: d }); done(...[s.calFrom, d].sort())(e); } }; }) }; }),
+		} };
+	}
+	// on a phone the runs stand in one row: the one that is on comes into sight
+	calSeen(el) { const r = el.querySelector('.pf_calRuns [aria-pressed="true"]'), l = r && r.parentElement; if (l && l.scrollWidth > l.clientWidth) l.scrollLeft = r.offsetLeft - l.offsetLeft - (l.clientWidth - r.offsetWidth) / 2; }
+	calKeys(e) {
+		const d = document.activeElement && document.activeElement.getAttribute('data-day'), n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; e.preventDefault();
+		if (!d) { const l = [...this.dropEl.querySelectorAll('.pf_calRuns button')], i = l.indexOf(document.activeElement); if (i >= 0 && l[i + Math.sign(n)]) l[i + Math.sign(n)].focus(); return; }
+		const f = this.calFirst(), x = this.calOn(d, n), to = x < f ? f : x > this.today ? this.today : x, seen = this.dropEl.querySelector('[data-day="' + to + '"]'); this.calFocus = to; this.setState({ ...(seen ? {} : { calAt: n < 0 && !this.calNarrow() ? this.calMonth(to, 1) : to }), ...(this.state.calFrom ? { calOver: to } : {}) });
+	}
+
+	renderVals() {
+		const s = this.state, W = { from: s.from, to: s.to, old: this.before(s.from, s.to) }, nets = s.net ? [s.net] : Object.keys(this.net), word = s.q.trim().toLowerCase(), mine = this.all.filter(p => (!s.brand || p.brand === s.brand) && (!s.net || p.on[s.net])), within = (a, b) => (a ? mine.filter(p => p.day >= a && p.day <= b) : []), now = within(W.from, W.to === this.today ? '2026-12-31' : W.to), before = W.old ? within(...W.old) : [];
+		const val = (p, k) => (k === 'day' ? p.day : k === 'rate' ? this.eng(p, nets) / Math.max(1, this.of(p, 'views', nets)) : this.of(p, k, nets)), found = now.filter(p => !word || (p.title + ' ' + this.brands[p.brand][0] + ' ' + this.kinds[p.kind][0]).toLowerCase().includes(word)).sort((a, b) => { const x = val(a, s.sort), y = val(b, s.sort); return x === y ? b.day.localeCompare(a.day) : x === null ? 1 : y === null ? -1 : x < y ? 1 : -1; });
+		const card = p => ({ title: p.title, pic: p.pic, film: p.kind === 'r', deck: p.kind === 'c', brand: this.brands[p.brand][0], logo: 'ap_logo ' + this.brands[p.brand][1], when: this.day(p.day), look: 'so_card' + (s.open === p.id ? ' ap_on' : ''), views: this.n(this.of(p, 'views', nets)), nets: nets.filter(k => p.on[k]).map(k => ({ dot: this.dot(k), v: this.short(p.on[k][0]), tip: this.net[k][0] + ', ' + this.n(p.on[k][0]) + ' views' })), open: e => { this.by = e.currentTarget.querySelector('button') || e.currentTarget; this.setState({ open: p.id }); }, cells: ['views', 'reach', 'likes', 'comments', 'shares', 'saves', 'rate'].map(k => { const v = val(p, k); return { v: v === null ? '–' : k === 'rate' ? (v * 100).toFixed(1) + '%' : this.n(v) }; }) });
+		const p = this.all.find(x => x.id === s.open), on = p ? Object.keys(this.net).filter(k => p.on[k]) : [], views = p ? this.sum(p, 0, on) : 0, high = p ? Math.max(...on.map(k => p.on[k][0])) : 1, view = { look: 0, list: 1, card: 2 }[s.view];
+		return {
+			tall: this.props.onGo ? '100%' : '100vh', rootLook: 'ap ap_page so_page', boxRef: el => { this.box = el; }, winRef: el => { this.win = el; }, toast: s.toast, toastOn: !!s.toast, ...this.dropVals(), ...this.calVals(), away: () => this.unchoose(), keys: e => { if (e.key === 'Escape' && s.open) { e.stopPropagation(); this.setState({ open: '' }); } },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); }, newOne: e => { const to = (page, name) => () => { if (this.props.onGo) this.props.onGo(page, {}); else this.say(name + ' opens in Work List'); }; this.choose(e, { label: 'New', items: [{ name: 'New Task', icon: 'task', do: to('NewTask', 'New Task') }, { name: 'New Minutes', icon: 'note', do: to('NewMinutes', 'New Minutes') }, { name: 'New Campaign', icon: 'ads', do: to('NewCampaign', 'New Campaign') }] }); },
+			dates: this.calSay(W.from, W.to), versus: W.old ? 'Against ' + this.calSay(...W.old) : '', pickWhen: e => this.openCal(e),
+			at: s.read, againLook: 'ap_i ap_i-again' + (s.spin ? ' pf_turn' : ''), again: () => { clearTimeout(this.spun); this.setState({ spin: true }); this.spun = setTimeout(() => { const t = new Date(), h = t.getHours(); this.setState({ spin: false, read: (h % 12 || 12) + ':' + String(t.getMinutes()).padStart(2, '0') + (h < 12 ? ' am' : ' pm') }); }, 720); },
+			q: s.q, setQ: e => { const q = e.target.value; this.setState(o => ({ q, view: q && o.view === 'look' ? 'card' : o.view })); }, thumb: 'transform: translateX(' + view * 40 + 'px)', lookOn: String(s.view === 'look'), listOn: String(s.view === 'list'), cardOn: String(s.view === 'card'), toLook: () => this.setState({ view: 'look', q: '' }), toList: () => this.setState({ view: 'list' }), toCard: () => this.setState({ view: 'card' }),
+			brand: s.brand ? this.brands[s.brand][0] : 'All brands', allBrands: !s.brand, brandLogo: s.brand ? 'ap_logo ' + this.brands[s.brand][1] : '', pickBrand: e => this.choose(e, { label: 'Brand', now: s.brand, items: [{ v: '', name: 'All brands' }, ...Object.entries(this.brands).map(([v, x]) => ({ v, name: x[0] }))], pick: v => this.setState({ brand: v }) }),
+			nets: [{ name: 'All', dot: '', on: String(!s.net), pick: () => this.setState({ net: '' }) }, ...Object.keys(this.net).map(k => ({ name: this.net[k][0], dot: this.dot(k), on: String(s.net === k), pick: () => this.setState({ net: k }) }))],
+			isLook: s.view === 'look', isCard: s.view === 'card', isList: s.view === 'list', isPosts: s.view !== 'look', showCards: s.view !== 'list', cardsLook: 'so_cards' + (s.view === 'look' ? ' so_row' : ''), ...this.lookVals(now, before, mine, nets, W),
+			count: found.length ? found.length + (found.length === 1 ? ' post' : ' posts') : '', none: !found.length, posts: (s.view === 'look' ? found.slice(0, 5) : found).map(card), sortName: this.sorts[s.sort] || this.sorts.views, pickSort: e => this.choose(e, { label: 'Order', now: s.sort, items: Object.entries(this.sorts).map(([v, name]) => ({ v, name })), pick: v => this.setState({ sort: v }) }),
+			heads: [['views', 'Views'], ['reach', 'Reach'], ['likes', 'Likes'], ['comments', 'Comments'], ['shares', 'Shares'], ['saves', 'Saves'], ['rate', 'Rate']].map(([k, name]) => ({ name, look: 'pf_sort' + (s.sort === k ? ' pf_sortOn' : ''), sort: s.sort === k ? 'descending' : 'none', pick: () => this.setState({ sort: k }) })),
+			isOpen: !!p, shut: () => this.setState({ open: '' }), one: !p ? { figs: [], nets: [] } : { title: p.title, pic: p.pic, film: p.kind === 'r', brand: this.brands[p.brand][0], logo: 'ap_logo ' + this.brands[p.brand][1], about: this.kinds[p.kind][0] + ' · ' + this.day(p.day), figs: [{ v: this.n(views), k: 'views' }, { v: this.n(this.eng(p, on)), k: 'engagement' }, { v: this.pct(this.eng(p, on), views), k: 'rate' }],
+				nets: [...on].sort((a, b) => p.on[b][0] - p.on[a][0]).map(k => ({ name: this.net[k][0], dot: this.dot(k), views: this.n(p.on[k][0]), bar: 'width: ' + (p.on[k][0] / high * 100).toFixed(1) + '%; background: ' + this.net[k][1], rate: this.pct(this.eng(p, [k]), p.on[k][0]), go: 'Open on ' + this.net[k][0], open: () => this.say('Opens the post on ' + this.net[k][0]), says: [['Likes', 'heart', 2], ['Comments', 'talk', 3], ['Shares', 'send', 4], ['Saves', 'keep', 5]].filter(x => p.on[k][x[2]] !== null).map(([name, i, at]) => ({ name, icon: 'ap_i so_i-' + i, v: this.n(p.on[k][at]) })) })) },
+		};
+	}
+}
+</script>
+</body>
+</html>

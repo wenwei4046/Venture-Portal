@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product Builder</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="height: {{ tall }}" ref="{{ rootRef }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<div class="{{ boxLook }}" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass ap_barTabs">
+			<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="All products" aria-label="All products" onClick="{{ leave }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+			<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button></sc-if>
+			<h1>Builder</h1><nav class="ap_seg ap_segWords ap_tabs" aria-label="Builder"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><a href="{{ t.href }}" aria-current="{{ t.on }}" onClick="{{ t.go }}">{{ t.name }}</a></sc-for></nav><i class="ap_barGap"></i>
+			<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}"><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label><button type="button" class="ap_btn ap_newFlow" onClick="{{ addNew }}"><i class="ap_i ap_i-plus"></i>New Product</button></sc-if>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+		<sc-if value="{{ isShelf }}" hint-placeholder-val="{{ true }}">
+			<div class="ap_findRow"><label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label><button type="button" class="ap_btn ap_newFlow" onClick="{{ addNew }}"><i class="ap_i ap_i-plus"></i>New Product</button></div>
+			<div class="ap_shelf">
+				<sc-for list="{{ shelf }}" as="w" hint-placeholder-count="6">
+					<article class="ap_card ap_flowCard" onClick="{{ w.open }}" onContextMenu="{{ w.right }}">
+						<div class="ap_flowTop"><div class="ap_tiles2"><sc-for list="{{ w.icons }}" as="p" hint-placeholder-count="2"><b class="ap_flowIcon" title="{{ p.name }}"><i class="{{ p.icon }}"></i></b></sc-for></div><button type="button" class="ap_round" title="Provide, edit, duplicate, delete" aria-label="{{ w.moreLabel }}" aria-haspopup="listbox" onClick="{{ w.more }}"><i class="ap_i ap_i-more"></i></button></div>
+						<button type="button" class="ap_flowName">{{ w.name }}</button>
+						<small>{{ w.note }}</small>
+						<p class="ap_cardPrice">{{ w.price }}<small>{{ w.per }}</small></p>
+					</article>
+				</sc-for>
+			</div>
+			<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">No results</div></sc-if>
+		</sc-if>
+		<sc-if value="{{ isOpen }}" hint-placeholder-val="{{ false }}"><div class="ap_two" ref="{{ twoRef }}">
+			<section class="ap_left" aria-label="What is in it">
+				<div class="ap_paneHead">
+					<sc-if value="{{ naming }}" hint-placeholder-val="{{ false }}"><input class="ap_paneName" placeholder="Product name" aria-label="Product name" maxLength="40" ref="{{ nameRef }}" value="{{ ownName }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ named }}"></sc-if>
+					<sc-if value="{{ notNaming }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_choice ap_paneChoice" title="Product" aria-haspopup="listbox" onClick="{{ pickOne }}"><i class="{{ ownIcon }}"></i><span>{{ ownTitle }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+					<button type="button" class="ap_round" title="Rename, duplicate, delete" aria-label="Rename, duplicate, delete" aria-haspopup="listbox" onClick="{{ moreOne }}"><i class="ap_i ap_i-more"></i></button>
+					<button type="button" class="{{ saveLook }}" disabled="{{ isSaved }}" onClick="{{ save }}"><sc-if value="{{ isSaved }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-check"></i></sc-if>{{ saveSays }}</button>
+					<button type="button" class="ap_round ap_lookBtn" title="How it looks" aria-label="How it looks" onClick="{{ lookOn }}"><i class="ap_i ap_i-eye"></i></button>
+				</div>
+				<div class="ap_sheet ap_pane">
+					<ol class="ap_lines">
+						<sc-for list="{{ lines }}" as="g" hint-placeholder-count="2">
+							<li class="ap_lineRow">
+								<b class="ap_wfIcon"><i class="{{ g.icon }}"></i></b>
+								<button type="button" class="ap_name" title="Open this workflow" onClick="{{ g.open }}">{{ g.name }}</button>
+								<div class="ap_count" role="group" aria-label="{{ g.label }}"><button type="button" title="{{ g.lessSays }}" aria-label="{{ g.lessSays }}" onClick="{{ g.less }}"><i class="{{ g.lessIcon }}"></i></button><b>{{ g.n }}</b><button type="button" title="One more" aria-label="One more" onClick="{{ g.more }}"><i class="ap_i ap_i-plus"></i></button></div>
+							</li>
+						</sc-for>
+					</ol>
+					<button type="button" class="ap_addStage" aria-haspopup="listbox" onClick="{{ addLine }}"><b class="ap_no"><i class="ap_i ap_i-plus"></i></b><span>Workflow</span></button>
+					<div class="ap_priceRow"><i class="ap_i ap_i-tag"></i><span>Price</span><label class="ap_priceIn">RM<input inputMode="numeric" placeholder="0" aria-label="Price in RM" maxLength="9" value="{{ price }}" onChange="{{ setPrice }}"></label><button type="button" class="ap_choice" title="How often" aria-haspopup="listbox" onClick="{{ pickPer }}"><span>{{ per }}</span><i class="ap_i ap_i-pick"></i></button></div>
+				</div>
+			</section>
+			<section class="ap_right" aria-label="How it looks">
+				<div class="ap_paneHead">
+					<button type="button" class="ap_round ap_back" aria-label="Back to the list" onClick="{{ back }}"><i class="ap_i ap_i-left"></i></button>
+					<i class="ap_i ap_i-eye ap_eye" aria-hidden="true"></i>
+					<span style="font-weight: 600">Preview</span>
+				</div>
+				<div class="ap_pane" onScroll="{{ unpeek }}"><article class="ap_leaf ap_task" onContextMenu="{{ rightOne }}">
+					<div class="ap_taskTop" style="margin-top: 0"><h2>{{ ownTitle }}</h2></div>
+					<ol class="ap_jobs">
+						<sc-for list="{{ jobs }}" as="j" hint-placeholder-count="2">
+							<li onClick="{{ j.open }}" onMouseEnter="{{ j.peek }}" onMouseMove="{{ movePeek }}" onMouseLeave="{{ unpeek }}">
+								<i class="{{ j.icon }}"></i><span class="ap_jobName">{{ j.name }} <span style="font-weight: 400; color: rgb(var(--ap-grey))">{{ j.n }}</span></span>
+								<ol class="ap_relay"><sc-for list="{{ j.track }}" as="p" hint-placeholder-count="4"><li class="{{ p.look }}" aria-label="{{ p.title }}"><b class="ap_av" style="{{ p.tint }}">{{ p.av }}</b></li></sc-for></ol>
+							</li>
+						</sc-for>
+					</ol>
+					<div class="ap_total"><span>Price</span><b>{{ money }}</b><small>{{ perSays }}</small></div>
+				</article></div>
+			</section>
+		</div></sc-if>
+	</div>
+	<sc-if value="{{ peekOn }}" hint-placeholder-val="{{ false }}"><div class="ap_drop ap_peek" role="tooltip" ref="{{ peekRef }}"><ol style="list-style: none"><sc-for list="{{ peekRows }}" as="p" hint-placeholder-count="5"><li><b class="ap_no">{{ p.n }}</b><span class="ap_peekName"><b>{{ p.name }}</b><small>{{ p.days }}</small></span><span>{{ p.who }}</span><sc-if value="{{ p.ok }}" hint-placeholder-val="{{ false }}"><span class="ap_peekOk"><i class="ap_i ap_i-stamp"></i>{{ p.ok }}</span></sc-if></li></sc-for></ol></div></sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.give }}" hint-placeholder-val="{{ false }}"><div class="ap_giveHead"><i class="ap_i ap_i-store"></i><b>{{ drop.title }}</b></div></sc-if>
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ o.tint }}">{{ o.av }}</b></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.give }}" hint-placeholder-val="{{ false }}"><div class="ap_giveFoot"><button type="button" class="ap_btn ap_btnDark" style="flex: 1; justify-content: center" disabled="{{ drop.noStart }}" onClick="{{ drop.start }}">Start</button></div></sc-if>
+	</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onGo":{"editor":null},"at":{"editor":null},"onAt":{"editor":null},"kept":{"editor":null},"onKeep":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"flows":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// at: the product that is open, '' = the showcase; peek: the workflow pointed at in the preview
+	state = { at: '', q: '', to: '', peek: '', look: false, naming: false, kept: { saved: {}, drafts: {} }, drop: null, dropQ: '' };
+	componentDidMount() { this.settle(); }
+	componentDidUpdate() { this.settle(); this.placePeek(); }
+	componentWillUnmount() { clearTimeout(this.peekTimer); }
+
+	// Point at a workflow in the preview and its trail shows at the upper right of the pointer, or at its left near the right edge
+	peek(e, id) { if (!id || !matchMedia('(hover: hover)').matches) return; this.peekBy = e.currentTarget; this.peekX = e.clientX; clearTimeout(this.peekTimer); this.peekTimer = setTimeout(() => this.setState({ peek: id }), 160); }
+	unpeek() { clearTimeout(this.peekTimer); if (this.state.peek) this.setState({ peek: '' }); }
+	placePeek() {
+		const el = this.peekEl, by = this.peekBy; if (!this.state.peek || !el || !by) return;
+		el.style.left = el.style.top = '0px';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 8 * k;
+		const right = this.peekX + 14 * k, x = Math.max(P.left + M, right + z.width <= P.right - M ? right : this.peekX - 14 * k - z.width);
+		const over = c.top - G - z.height, y = over >= P.top + M ? over : c.bottom + G;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px';
+	}
+
+	// A product: the workflows in it and how many of each, then what it sells for. per '' = one-time, 'month' = every month.
+	base = [
+		{ id: 'posts', name: '2 posts', lines: [['reels', 2]], price: 2400, per: '' },
+		{ id: 'social', name: 'Social media package', lines: [['reels', 2], ['poster', 4]], price: 3900, per: 'month' },
+		{ id: 'fair', name: 'Fair package', lines: [['booth', 1], ['banner', 2], ['ads', 1]], price: 2600, per: '' },
+		{ id: 'launch', name: 'Product launch', lines: [['shots', 1], ['landing', 1], ['reels', 1]], price: 4500, per: '' },
+		{ id: 'ads', name: 'Monthly ads', lines: [['ads', 1], ['poster', 2]], price: 1900, per: 'month' },
+		{ id: 'outlet', name: 'Outlet opening', lines: [['banner', 2], ['reels', 1], ['poster', 3]], price: 3200, per: '' },
+	];
+	pers = [['', 'One-time'], ['month', 'Per month']];
+	// the workflows, as the Workflow tab has them
+	flows = [
+		{ id: 'reels', name: 'Reels video', icon: 'video', stages: [
+			{ name: 'Script', who: 'Mei', days: 2, ok: ['Rachel'] },
+			{ name: 'Shoot', who: 'Ali', days: 1, ok: [] },
+			{ name: 'Edit', who: 'Ali', days: 3, ok: ['Rachel'] },
+			{ name: 'Caption', who: 'Jason', days: 1, ok: [] },
+			{ name: 'Post', who: 'Jason', days: 1, ok: [] } ] },
+		{ id: 'poster', name: 'Social media poster', icon: 'share', stages: [
+			{ name: 'Copy', who: 'Jason', days: 1, ok: [] },
+			{ name: 'Design', who: 'Siti', days: 2, ok: ['Rachel'] },
+			{ name: 'Post', who: 'Jason', days: 1, ok: [] } ] },
+		{ id: 'photo', name: 'Design photo', icon: 'photo', stages: [
+			{ name: 'Design', who: 'Siti', days: 2, ok: ['Rachel'] },
+			{ name: 'Caption & schedule', who: 'Jason', days: 1, ok: ['PIC'] } ] },
+		{ id: 'ads', name: 'Media buying', icon: 'ads', stages: [
+			{ name: 'Ad copy', who: 'Wei Lun', days: 2, ok: ['Mei'] },
+			{ name: 'Creative', who: 'Siti', days: 3, ok: ['Mei'] },
+			{ name: 'Ads setup', who: 'Wei Lun', days: 1, ok: ['Rachel', 'Mei'] },
+			{ name: 'Monitor & report', who: 'Wei Lun', days: 8, ok: [] } ] },
+		{ id: 'shots', name: 'Product photos', icon: 'camera', stages: [
+			{ name: 'Shoot', who: 'Ali', days: 2, ok: [] },
+			{ name: 'Retouch', who: 'Siti', days: 2, ok: ['Rachel'] },
+			{ name: 'Upload', who: 'Jason', days: 1, ok: [] } ] },
+		{ id: 'booth', name: 'Fair booth', icon: 'store', stages: [
+			{ name: 'Brief', who: 'Rachel', days: 2, ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 3, ok: ['Rachel'] },
+			{ name: 'Print & install', who: 'Aina', days: 4, ok: ['Rachel'] } ] },
+		{ id: 'banner', name: 'Banner', icon: 'flag', stages: [
+			{ name: 'Copy', who: 'Jason', days: 1, ok: [] },
+			{ name: 'Design', who: 'Siti', days: 2, ok: ['Rachel'] },
+			{ name: 'Final check', who: 'Rachel', days: 1, ok: [] },
+			{ name: 'Print & deliver', who: 'Aina', days: 2, ok: [] } ] },
+		{ id: 'weekly', name: 'Weekly post', icon: 'repeat', stages: [
+			{ name: 'Numbers', who: 'Jason', days: 1, ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 1, ok: ['Rachel'] },
+			{ name: 'Post', who: 'Jason', days: 1, ok: [] } ] },
+		{ id: 'landing', name: 'Landing page', icon: 'globe', stages: [
+			{ name: 'Wireframe', who: 'Mei', days: 2, ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 4, ok: ['Rachel'] },
+			{ name: 'Handover', who: 'Wei Lun', days: 1, ok: [] } ] },
+	];
+	allFlows() { const own = this.props.flows || {}; return [...this.flows.map(f => (f.id in own ? own[f.id] : f)), ...Object.keys(own).filter(id => !this.flows.some(f => f.id === id)).map(id => own[id])].filter(Boolean); }
+	flow(id) { return this.allFlows().find(f => f.id === id) || { id: '', name: 'Deleted workflow', icon: 'none', stages: [] }; }
+	// the people: name, colour, tasks in hand
+	team = [['Aina', 190, 0], ['Ali', 300, 3], ['Hafiz', 350, 2], ['Jason', 230, 1], ['Mei', 60, 1], ['Rachel', 30, 2], ['Siti', 330, 2], ['Wei Lun', 265, 1]];
+	faces(load) { return this.team.map(([name, hue, n]) => ({ v: name, name, av: name[0], tint: 'background: oklch(.91 .05 ' + hue + '); color: oklch(.4 .09 ' + hue + ')', note: !load ? '' : n ? n + (n > 1 ? ' tasks' : ' task') : 'Free' })); }
+	// A product belongs to no brand. It is provided to one, and Start turns its workflows into tasks in New Task
+	brands = (window.mktFirms || (x => x))(['2990 Home', 'Carres', 'Dreamcrafter', 'Hookka Industries', 'Houzs Century', 'The Conts', 'Lumen Café']);
+	provide(w) {
+		const unsaved = !this.savedOf(w.id) || !!this.kept().drafts[w.id], jobs = w.lines.filter(l => this.flow(l[0]).id).flatMap(([id, n]) => Array.from({ length: n }, () => id));
+		return { name: 'Provide to a brand', icon: 'store', note: unsaved ? 'Save first' : '', off: unsaved || !jobs.length, do: () => this.setState({ to: '', dropQ: '', drop: { label: 'Provide ' + w.name + ' to', give: true, title: 'Provide ' + w.name + ' to', items: this.brands.map(v => ({ v, name: (window.mktCalled || (x => x))(v) })), start: co => { if (this.props.onGo) this.props.onGo('NewTask', { pack: { name: w.name, co, jobs, every: w.per === 'month' ? 'month' : '' } }); } } }) };
+	}
+	money(n) { return n ? 'RM ' + n.toLocaleString('en-US') : 'No price'; }
+
+	// What is changed is a draft until Save.
+	kept() { const p = this.props; return p.onKeep ? p.kept || { saved: {}, drafts: {} } : this.state.kept; }
+	keep(saved, drafts) { if (this.props.onKeep) this.props.onKeep(saved, drafts); else this.setState({ kept: { saved, drafts } }); }
+	// the samples, with what was saved over them (null = deleted)
+	own(saved) { return [...this.base.map(f => (f.id in saved ? saved[f.id] : f)), ...Object.keys(saved).filter(id => !this.base.some(f => f.id === id)).map(id => saved[id])].filter(Boolean); }
+	all() { const { saved, drafts } = this.kept(), own = this.own(saved); return [...own.map(f => drafts[f.id] || f), ...Object.values(drafts).filter(f => !own.some(x => x.id === f.id))]; }
+	savedOf(id) { return this.own(this.kept().saved).find(f => f.id === id); }
+	draft(c) { const { saved, drafts } = this.kept(), next = { ...drafts }, was = this.savedOf(c.id); if (was && JSON.stringify(was) === JSON.stringify(c)) delete next[c.id]; else next[c.id] = c; this.keep(saved, next); }
+	undo(id) { const { saved, drafts } = this.kept(), next = { ...drafts }; delete next[id]; this.keep(saved, next); }
+	save() {
+		const f = this.one(), { saved, drafts } = this.kept(), name = f.name.trim(); if (!drafts[f.id]) return;
+		if (!name) { this.wantName = true; return this.setState({ naming: true }); }
+		// two never share a name: the second gets a number
+		const taken = this.own(saved).filter(x => x.id !== f.id).map(x => x.name.toLowerCase()); let as = name; for (let n = 2; taken.includes(as.toLowerCase()); n++) as = name + ' ' + n;
+		const rest = { ...drafts }; delete rest[f.id]; this.keep({ ...saved, [f.id]: { ...f, name: as } }, rest); this.setState({ naming: false });
+	}
+	remove(f) { const { saved, drafts } = this.kept(), rest = { ...drafts }, own = { ...saved }; delete rest[f.id]; if (this.base.some(b => b.id === f.id)) own[f.id] = null; else delete own[f.id]; this.keep(own, rest); this.go(''); }
+	edit(fn) { const c = JSON.parse(JSON.stringify(this.one())); fn(c); this.draft(c); }
+
+	// the three builders are one tab; on its own artboard a tab opens the other artboard
+	tabs(here) { return [['WorkflowBuilder', 'Workflow'], ['ProductBuilder', 'Product'], ['MinutesBuilder', 'Minutes']].map(([to, name]) => ({ name, on: to === here ? 'page' : undefined, href: this.props.onGo ? '#' : to + '.dc.html', go: e => { if (this.props.onGo) { e.preventDefault(); this.props.onGo(to); } } })); }
+	// ── The showcase, and one opened from it ──
+	at() { const id = this.props.onAt ? this.props.at : this.state.at; return id && this.all().some(f => f.id === id) ? id : ''; }
+	go(id, more) { if (id && !this.at() && this.box) this.left = this.box.scrollTop; if (this.props.onAt) this.props.onAt(id); else this.setState({ at: id }); clearTimeout(this.peekTimer); this.setState({ peek: '', look: false, naming: false, ...more }); }
+	leave() { const f = this.one(); if (this.blank(f)) this.undo(f.id); this.go(''); }
+	one() { const all = this.all(), at = this.at(); return all.find(f => f.id === at) || all[0]; }
+	add(from) { const id = 'n' + Date.now(), f = from ? { ...JSON.parse(JSON.stringify(from)), id, name: (from.name || 'New product') + ' copy' } : this.fresh(id); this.draft(f); this.wantName = true; this.go(id, { naming: true }); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+	settle() {
+		this.settleDrop();
+		if (this.wantName && this.nameEl) { this.wantName = false; this.nameEl.focus(); this.nameEl.select(); }
+		// one opens at its top, the showcase comes back where it was left
+		const at = this.at(); if (at !== this.atWas) { const from = this.atWas; this.atWas = at; if (this.box) this.box.scrollTop = at ? 0 : this.left || 0; if (from === '' && at && this.two && this.two.animate && !this.calm()) this.two.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+		const seen = [at, this.state.look].join(); if (this.seen !== seen && this.state.look && this.box && this.root && this.root.offsetWidth <= 860) this.box.scrollTop = 0; this.seen = seen;
+		if (this.after2) this.after2();
+	}
+	// the bar, the showcase's cards and the head of the left side
+	common(here, icon) {
+		const s = this.state, all = this.all(), at = this.at(), f = this.one(), { drafts } = this.kept(), dirty = !!drafts[f.id], title = w => w.name || 'New product', q = s.q.trim().toLowerCase();
+		const less = w => () => this.setState({ dropQ: '', drop: { label: 'Delete', end: !at, items: [{ name: 'Delete ' + title(w), icon: 'trash', do: () => this.remove(w) }, { name: 'Keep', icon: 'x', do: () => {} }] } });
+		const cardMenu = w => ({ label: title(w), end: true, items: [this.provide(w), { name: 'Edit', icon: 'pencil', gap: true, do: () => this.go(w.id) }, { name: 'Duplicate', icon: 'copy', do: () => this.add(w) }, { name: 'Delete', icon: 'trash', gap: true, off: all.length < 2, do: less(w) }] });
+		const oneMenu = () => ({ label: 'Product', items: [this.provide(f), { name: 'Rename', icon: 'pencil', gap: true, do: () => { this.wantName = true; this.setState({ naming: true }); } }, { name: 'Duplicate', icon: 'copy', do: () => this.add(f) }, { name: 'Undo changes', icon: 'back', off: !drafts[f.id] || !this.savedOf(f.id), do: () => this.undo(f.id) }, { name: 'Delete', icon: 'trash', gap: true, off: all.length < 2, do: less(f) }] });
+		const shelf = all.filter(w => !this.blank(w) && (!q || this.words(w).toLowerCase().includes(q)));
+		return {
+			...this.dropVals(), tabs: this.tabs(here), isShelf: !at, isOpen: !!at, tall: this.props.onGo ? '100%' : '100vh', boxLook: 'ap_scroll' + (at ? ' ap_panes' : ''), rootRef: el => { this.root = el; }, boxRef: el => { this.box = el; }, twoRef: el => { this.two = el; }, nameRef: el => { this.nameEl = el; },
+			q: s.q, setQ: e => this.setState({ q: e.target.value }), none: !!q && !shelf.length, addNew: () => this.add(), leave: () => this.leave(), lookOn: () => this.setState({ look: true }), back: () => this.setState({ look: false }),
+			shelf: shelf.map(w => ({ ...this.card(w), icon: icon(w), name: title(w), note: (!this.savedOf(w.id) ? 'Draft · ' : drafts[w.id] ? 'Edited · ' : '') + this.note(w), open: () => { this.unchoose(); this.go(w.id); }, moreLabel: title(w) + ', more',
+				more: e => this.choose(e, cardMenu(w)), right: e => this.right(e, cardMenu(w)) })),
+			save: () => this.save(), isSaved: !dirty, saveSays: dirty ? 'Save' : 'Saved', saveLook: 'ap_btn ap_save ' + (dirty ? 'ap_btnDark' : 'ap_saved'),
+			naming: s.naming, notNaming: !s.naming, ownName: f.name, ownTitle: title(f), ownIcon: icon(f), setName: e => { const v = e.target.value; this.edit(w => { w.name = v; }); }, named: () => this.setState({ naming: false }), nameKeys: e => { if (e.key === 'Enter' || e.key === 'Escape') { e.stopPropagation(); this.setState({ naming: false }); } },
+			pickOne: e => this.choose(e, { label: 'Product', find: all.length > 7, now: f.id, pick: id => this.go(id), items: [...all.filter(w => w.id === f.id || !this.blank(w)).sort((a, b) => title(a).localeCompare(title(b))).map(w => ({ v: w.id, name: title(w), icon: icon(w).split('ap_i-')[1], note: !this.savedOf(w.id) ? 'Draft' : drafts[w.id] ? 'Edited' : this.brief(w) })), { name: 'New product', icon: 'plus', gap: true, always: true, do: () => this.add() }] }),
+			moreOne: e => this.choose(e, oneMenu()), rightOne: e => { this.unpeek(); this.right(e, oneMenu()); },
+			away: () => this.unchoose(), keys: e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (at) this.save(); } },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); },
+		};
+	}
+	fresh(id) { return { id, name: '', lines: [], price: 0, per: '' }; }
+	blank(f) { return !this.savedOf(f.id) && !f.name.trim() && !f.lines.length && !f.price; }
+	words(f) { return [f.name, ...f.lines.map(l => this.flow(l[0]).name)].join(' '); }
+	note(f) { return f.lines.map(([id, n]) => this.flow(id).name + (n > 1 ? ' ×' + n : '')).join(', ') || 'No workflow yet'; }
+	brief(f) { return f.price ? this.money(f.price) : ''; }
+	card(f) { const l = f.lines.map(([id]) => ({ icon: 'ap_i ap_i-' + this.flow(id).icon, name: this.flow(id).name })); return { icons: l.length > 4 ? [...l.slice(0, 3), { icon: 'ap_i ap_i-more', name: l.slice(3).map(x => x.name).join(', ') }] : l.length ? l : [{ icon: 'ap_i ap_i-pack', name: '' }], price: this.money(f.price), per: f.price && f.per ? 'per month' : '' }; }
+	// open a workflow in its own tab; what was changed here is kept as a draft
+	openFlow(id) { if (id && this.props.onGo) this.props.onGo('WorkflowBuilder', { flow: id, back: this.at() }); }
+
+	// ── A list to choose from: one look for every choice. It opens at what was clicked and never covers it ──
+	right(e, list) { this.dropBy = null; this.choose(e, list, [e.clientX, e.clientY]); }
+	choose(e, list, at) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.dropAt = at || null; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || this.dropWas === d) return; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), Q = by.closest('.ap_pane') ? by.closest('.ap_pane').getBoundingClientRect() : P, R = { left: Math.max(P.left, Q.left), right: Math.min(P.right, Q.right), top: P.top, bottom: P.bottom }, was = by.getBoundingClientRect(), pt = this.dropAt, c = pt ? { left: pt[0], right: pt[0], top: pt[1], bottom: pt[1] } : was, z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over);
+		const x = Math.max(R.left + M, Math.min(d.end && !pt ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		// it goes when what opened it is scrolled away
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - was.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.always || o.name.toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, give: !!d.give, title: d.title || '', noStart: !this.state.to, start: e => { e.stopPropagation(); const to = this.state.to; if (!to) return; this.unchoose(); d.start(to); }, look: 'ap_drop' + (d.cal ? ' ap_cal' : d.give ? ' ap_give' : ''), find: !!d.find, list: !d.cal, cal: !!d.cal, rows: rows.map(o => { const on = o.v !== undefined && o.v === (d.give ? this.state.to : d.now); return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', av: o.av || '', tint: o.tint || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); if (d.give) return this.setState({ to: o.v }); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled), .ap_giveFoot .ap_btn:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+	renderVals() {
+		const s = this.state, f = this.one(), hue = Object.fromEntries(this.faces().map(p => [p.v, p.tint])), length = w => w.stages.reduce((t, x) => t + x.days, 0);
+		const track = w => w.stages.map((g, m) => { const name = g.name || 'Stage ' + (m + 1); return { name, av: g.who ? g.who[0] : '', tint: hue[g.who] || '', look: (g.ok.length && m < w.stages.length - 1 ? 'ap_relayYes ap_i-stamp' : '') + (g.who ? '' : ' ap_relayNone'), title: [name, g.who || 'Choose later', ...g.ok.map(who => who + ' approves')].join(', ') }; });
+		const lines = f.lines.map(([id, n]) => ({ w: this.flow(id), id, n })), seen = lines.find(l => l.w.id && l.w.id === s.peek);
+		return {
+			...this.common('ProductBuilder', () => 'ap_i ap_i-pack'), rootLook: 'ap ap_page ap_kindProd' + (this.at() && s.look ? ' ap_lookOn' : ''),
+			lines: lines.map((l, i) => ({ name: l.w.name, icon: 'ap_i ap_i-' + l.w.icon, n: l.n, label: 'How many: ' + l.w.name, open: () => this.openFlow(l.w.id), more: () => this.edit(p => { p.lines[i][1]++; }), less: () => this.edit(p => { if (p.lines[i][1] > 1) p.lines[i][1]--; else p.lines.splice(i, 1); }), lessIcon: 'ap_i ap_i-' + (l.n > 1 ? 'minus' : 'trash'), lessSays: l.n > 1 ? 'One less' : 'Remove' })),
+			addLine: e => this.choose(e, { label: 'Workflow', find: this.allFlows().length > 7, items: this.allFlows().sort((a, b) => a.name.localeCompare(b.name)).map(w => ({ v: w.id, name: w.name, icon: w.icon, note: length(w) + 'd' })), pick: id => this.edit(p => { const was = p.lines.find(l => l[0] === id); if (was) was[1]++; else p.lines.push([id, 1]); }) }),
+			price: f.price ? f.price.toLocaleString('en-US') : '', setPrice: e => { const n = +e.target.value.replace(/\D/g, '').slice(0, 7); this.edit(p => { p.price = n; }); }, per: this.pers.find(p => p[0] === f.per)[1], pickPer: e => this.choose(e, { label: 'How often', end: true, now: f.per, pick: v => this.edit(p => { p.per = v; }), items: this.pers.map(([v, name]) => ({ v, name })) }),
+			// one preview: the work, who passes it to whom, and the price
+			peekOn: !!seen, peekRef: el => { this.peekEl = el; }, unpeek: () => this.unpeek(), movePeek: e => { this.peekX = e.clientX; this.placePeek(); }, peekRows: (seen ? seen.w.stages : []).map((g, i) => ({ n: i + 1, name: g.name || 'Stage ' + (i + 1), days: g.days + 'd', who: g.who || 'Choose later', ok: g.ok.join(', ') })),
+			jobs: lines.map(j => ({ icon: 'ap_i ap_i-' + j.w.icon, name: j.w.name, n: '×' + j.n, peek: e => this.peek(e, j.w.id), track: track(j.w), open: () => { this.unpeek(); this.openFlow(j.w.id); } })), money: this.money(f.price), perSays: f.price && f.per ? 'per month' : '',
+		};
+	}
+}
+</script>
+</body>
+</html>

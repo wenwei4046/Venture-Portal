@@ -1,0 +1,798 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Library</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./ads.css">
+<link rel="stylesheet" href="./library.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="{{ paint }}" tabIndex="-1" ref="{{ rootRef }}" onClick="{{ away }}" onKeyDown="{{ keys }}" onDragOver="{{ dragOver }}" onDragLeave="{{ dragOff }}" onDrop="{{ dropped }}">
+	<div class="ap_scroll" ref="{{ boxRef }}" onScroll="{{ moved }}">
+		<sc-if value="{{ isPage }}" hint-placeholder-val="{{ true }}">
+			<div class="ap_edge" aria-hidden="true"></div>
+			<header class="ap_bar ap_glass">
+				<sc-if value="{{ isTop }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button></sc-if>
+				<sc-if value="{{ isIn }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Back" aria-label="Back" onClick="{{ up }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+				<sc-for list="{{ path }}" as="p" hint-placeholder-count="0"><span class="lb_crumb"><button type="button" class="{{ p.look }}" title="{{ p.firm }}" aria-label="{{ p.name }}" onClick="{{ p.go }}" onDragOver="{{ p.over }}" onDragLeave="{{ p.out }}" onDrop="{{ p.drop }}"><sc-if value="{{ p.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ p.logo }}"></span></sc-if><sc-if value="{{ p.word }}" hint-placeholder-val="{{ true }}"><span>{{ p.word }}</span></sc-if></button><i class="ap_i ap_i-right"></i></span></sc-for>
+				<h1><sc-if value="{{ now.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ now.logo }}" role="img" aria-label="{{ now.firm }}"></span></sc-if><sc-if value="{{ now.word }}" hint-placeholder-val="{{ true }}"><span>{{ now.word }}</span></sc-if><sc-if value="{{ now.of }}" hint-placeholder-val="{{ false }}"><span class="{{ now.of }}" role="img" aria-label="{{ now.firm }}"></span></sc-if></h1>
+				<label class="ap_search lb_find"><i class="ap_i ap_i-find"></i><input type="search" placeholder="{{ hint }}" aria-label="{{ hint }}" value="{{ q }}" onChange="{{ setQ }}"><sc-if value="{{ q }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_clear" title="Clear" aria-label="Clear the search" onClick="{{ clearQ }}"><i class="ap_i ap_i-x"></i></button></sc-if></label>
+				<div class="ap_seg" role="group" aria-label="View">
+					<i style="{{ thumb }}"></i>
+					<button type="button" title="Covers" aria-label="Covers" aria-pressed="{{ cardOn }}" onClick="{{ toCards }}"><i class="ap_i ap_i-cards"></i></button>
+					<button type="button" title="List" aria-label="List" aria-pressed="{{ listOn }}" onClick="{{ toList }}"><i class="ap_i ap_i-list"></i></button>
+				</div>
+				<button type="button" class="ap_btn ap_btnMain" aria-label="New" aria-haspopup="listbox" ref="{{ newRef }}" onClick="{{ make }}"><i class="ap_i ap_i-plus"></i><span>New</span></button>
+				<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+			</header>
+			<label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="{{ hint }}" aria-label="{{ hint }}" value="{{ q }}" onChange="{{ setQ }}"><sc-if value="{{ q }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_clear" title="Clear" aria-label="Clear the search" onClick="{{ clearQ }}"><i class="ap_i ap_i-x"></i></button></sc-if></label>
+		</sc-if>
+		<sc-if value="{{ isPick }}" hint-placeholder-val="{{ false }}">
+			<div class="lb_pickHead">
+				<div><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="{{ hint }}" aria-label="{{ hint }}" value="{{ q }}" onChange="{{ setQ }}"><sc-if value="{{ q }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_clear" title="Clear" aria-label="Clear the search" onClick="{{ clearQ }}"><i class="ap_i ap_i-x"></i></button></sc-if></label><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ done }}"><i class="ap_i ap_i-x"></i></button></div>
+				<div class="lb_pickPath">
+					<sc-if value="{{ isIn }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Back" aria-label="Back" onClick="{{ up }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+					<h2><sc-if value="{{ now.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ now.logo }}" role="img" aria-label="{{ now.firm }}"></span></sc-if><sc-if value="{{ now.word }}" hint-placeholder-val="{{ true }}"><span>{{ now.word }}</span></sc-if><sc-if value="{{ now.of }}" hint-placeholder-val="{{ false }}"><span class="{{ now.of }}" role="img" aria-label="{{ now.firm }}"></span></sc-if></h2>
+					<sc-if value="{{ gotText }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnDark" onClick="{{ done }}">{{ gotText }}</button></sc-if>
+				</div>
+			</div>
+		</sc-if>
+
+		<div ref="{{ wallRef }}">
+			<sc-if value="{{ isFirm }}" hint-placeholder-val="{{ false }}"><section class="{{ b.look }}" style="{{ b.hue }}" aria-label="{{ b.name }}">
+				<div class="lb_brandPic">
+					<sc-if value="{{ b.photo }}" hint-placeholder-val="{{ true }}"><img src="{{ b.photo }}" alt="" style="{{ b.photoAt }}"></sc-if>
+					<div class="lb_brandSet"><button type="button" class="ap_round lb_glass" title="Colour" aria-label="{{ b.tintTip }}" aria-haspopup="listbox" onClick="{{ b.tint }}"><i class="lb_spot"></i></button><button type="button" class="ap_round lb_glass" title="Change the background" aria-label="Change the background" aria-haspopup="listbox" onClick="{{ b.setPhoto }}"><i class="ap_i ap_i-photo"></i></button><button type="button" class="ap_round lb_glass" title="More" aria-label="{{ b.moreTip }}" aria-haspopup="listbox" ref="{{ b.moreRef }}" onClick="{{ b.more }}"><i class="ap_i ap_i-more"></i></button></div>
+					<div class="lb_brandName">
+						<button type="button" class="lb_tile" title="Change the logo" aria-label="Change the logo" onClick="{{ b.setLogo }}"><span class="{{ b.logo }}"></span><span class="lb_badge"><i class="ap_i ap_i-photo"></i></span></button>
+						<sc-if value="{{ b.named }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_brandTitle" title="Rename" onClick="{{ b.rename }}"><h2>{{ b.name }}</h2></button></sc-if>
+						<sc-if value="{{ b.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Company name" maxLength="40" value="{{ draft }}" ref="{{ nameRef }}" onClick="{{ stop }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if>
+					</div>
+				</div>
+				<div class="lb_brandInfo">
+					<sc-for list="{{ b.says }}" as="x" hint-placeholder-count="2"><div class="lb_part">
+						<sc-if value="{{ x.on }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_say" title="{{ x.text }}" aria-label="{{ x.tip }}" onClick="{{ x.edit }}"><small>{{ x.name }}</small><span>{{ x.text }}</span></button></sc-if>
+						<sc-if value="{{ x.off }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_add" onClick="{{ x.edit }}"><i class="ap_i ap_i-plus"></i>{{ x.name }}</button></sc-if>
+						<sc-if value="{{ x.writing }}" hint-placeholder-val="{{ false }}"><label class="lb_say lb_saying"><small>{{ x.name }}</small><textarea rows="1" maxLength="400" aria-label="{{ x.name }}" value="{{ text }}" ref="{{ textRef }}" onClick="{{ stop }}" onChange="{{ setText }}" onKeyDown="{{ textKeys }}" onBlur="{{ keepText }}"></textarea></label></sc-if>
+					</div></sc-for>
+					<div class="lb_part">
+						<sc-if value="{{ b.book }}" hint-placeholder-val="{{ true }}"><div class="lb_book"><button type="button" class="lb_say" aria-label="{{ b.bookTip }}" ref="{{ b.bookRef }}" onClick="{{ b.openBook }}"><span class="{{ b.bookLook }}"><span class="{{ b.bookPaper }}"></span></span><span><small>Brand book</small><b>{{ b.book }}</b></span></button><button type="button" class="ap_round" title="Change the brand book" aria-label="Change the brand book" aria-haspopup="listbox" onClick="{{ b.setBook }}"><i class="ap_i ap_i-swap"></i></button></div></sc-if>
+						<sc-if value="{{ b.noBook }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_add" aria-haspopup="listbox" onClick="{{ b.setBook }}"><i class="ap_i ap_i-plus"></i>Brand book</button></sc-if>
+					</div>
+				</div>
+			</section></sc-if>
+			<sc-if value="{{ showFirms }}" hint-placeholder-val="{{ true }}"><div class="lb_firms" style="{{ firmsFit }}">
+				<sc-for list="{{ firms }}" as="d" hint-placeholder-count="7">
+					<div class="{{ d.look }}" style="{{ d.hue }}" ref="{{ d.ref }}" onContextMenu="{{ d.more }}" onDragOver="{{ d.over }}" onDragLeave="{{ d.out }}" onDrop="{{ d.drop }}">
+						<button type="button" class="lb_firmGo" aria-label="{{ d.tip }}" onClick="{{ d.open }}"><span class="lb_cover"><sc-if value="{{ d.photo }}" hint-placeholder-val="{{ true }}"><img src="{{ d.photo }}" alt="" draggable="false" style="{{ d.photoAt }}"></sc-if><sc-if value="{{ d.noPhoto }}" hint-placeholder-val="{{ false }}"><span class="{{ d.logo }}"></span></sc-if></span></button>
+						<div class="lb_firmLine"><button type="button" class="lb_firmBig" tabIndex="-1" aria-hidden="true" onClick="{{ d.open }}"></button><span class="{{ d.logo }}"></span><sc-if value="{{ d.named }}" hint-placeholder-val="{{ true }}"><b>{{ d.word }}</b><small>{{ d.n }}</small><small class="lb_unit">{{ d.unit }}</small></sc-if><sc-if value="{{ d.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Company name" maxLength="40" value="{{ draft }}" ref="{{ nameRef }}" onClick="{{ stop }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if></div>
+						<sc-if value="{{ d.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round lb_dots" title="More" aria-label="{{ d.moreTip }}" aria-haspopup="listbox" onClick="{{ d.more }}"><i class="ap_i ap_i-more"></i></button></sc-if>
+						<sc-if value="{{ d.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round lb_hue" title="Colour" aria-label="{{ d.tintTip }}" aria-haspopup="listbox" onClick="{{ d.tint }}"><i class="lb_spot"></i></button></sc-if>
+					</div>
+				</sc-for>
+				<sc-if value="{{ canCo }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_plus" onClick="{{ newCo }}"><i class="ap_i ap_i-plus"></i>New company</button></sc-if>
+			</div></sc-if>
+			<sc-if value="{{ showDirs }}" hint-placeholder-val="{{ false }}"><div class="{{ dirsLook }}" style="{{ dirsFit }}">
+				<sc-for list="{{ folders }}" as="d" hint-placeholder-count="8">
+					<div class="{{ d.look }}" style="{{ d.hue }}" ref="{{ d.ref }}" draggable="true" onDragStart="{{ d.drag }}" onDragEnd="{{ dragEnd }}" onDragOver="{{ d.over }}" onDragLeave="{{ d.out }}" onDrop="{{ d.drop }}" onContextMenu="{{ d.more }}">
+						<button type="button" class="{{ d.mosaic }}" aria-label="{{ d.tip }}" onClick="{{ d.open }}"><sc-for list="{{ d.cells }}" as="c" hint-placeholder-count="3"><span class="{{ c.cover }}"><sc-if value="{{ c.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ c.pic }}" alt="" draggable="false"></sc-if><sc-if value="{{ c.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ c.paper }}"></span></sc-if><sc-if value="{{ c.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ c.mark }}"></span></span></sc-if><sc-if value="{{ c.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ c.reel }}"></i></span></sc-if></span></sc-for><sc-if value="{{ d.bare }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-dir"></i></sc-if></button>
+						<div class="lb_line">
+							<i class="ap_i ap_i-dir"></i>
+							<sc-if value="{{ d.named }}" hint-placeholder-val="{{ true }}"><b onClick="{{ d.open }}">{{ d.name }}</b><sc-if value="{{ d.where }}" hint-placeholder-val="{{ false }}"><small class="lb_where">{{ d.where }}</small></sc-if><sc-if value="{{ d.of }}" hint-placeholder-val="{{ false }}"><span class="{{ d.of }}" role="img" aria-label="{{ d.firm }}"></span></sc-if><small>{{ d.n }}</small></sc-if>
+							<sc-if value="{{ d.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Folder name" maxLength="60" value="{{ draft }}" ref="{{ nameRef }}" onClick="{{ stop }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if>
+						</div>
+						<sc-if value="{{ d.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round lb_dots" title="More" aria-label="{{ d.moreTip }}" aria-haspopup="listbox" onClick="{{ d.more }}"><i class="ap_i ap_i-more"></i></button></sc-if>
+					</div>
+				</sc-for>
+				<sc-if value="{{ canMake }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_plus" onClick="{{ newDir }}"><i class="ap_i ap_i-newdir"></i>New folder</button></sc-if>
+				<sc-if value="{{ canUsual }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_plus lb_usual" title="{{ usualTip }}" onClick="{{ addUsual }}"><span><sc-for list="{{ usuals }}" as="u" hint-placeholder-count="7"><i class="ap_i ap_i-dir" style="{{ u.hue }}"></i></sc-for></span>Usual folders</button></sc-if>
+			</div></sc-if>
+			<sc-if value="{{ head }}" hint-placeholder-val="{{ true }}"><h2 class="lb_head">{{ head }}</h2></sc-if>
+			<sc-if value="{{ showFiles }}" hint-placeholder-val="{{ true }}"><div class="{{ filesLook }}">
+				<sc-if value="{{ isPick }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_up" onClick="{{ upload }}"><i class="ap_i ap_i-upload"></i>Upload</button></sc-if>
+				<sc-for list="{{ cards }}" as="a" hint-placeholder-count="12">
+					<div class="{{ a.look }}" ref="{{ a.ref }}" draggable="true" onDragStart="{{ a.drag }}" onDragEnd="{{ dragEnd }}" onContextMenu="{{ a.more }}">
+						<button type="button" class="lb_go" aria-label="{{ a.tip }}" aria-expanded="{{ a.on }}" onClick="{{ a.open }}">
+							<span class="{{ a.cover }}"><sc-if value="{{ a.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ a.pic }}" alt="" draggable="false"></sc-if><sc-if value="{{ a.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ a.paper }}"></span></sc-if><sc-if value="{{ a.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ a.mark }}"></span></span></sc-if><sc-if value="{{ a.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ a.reel }}"></i></span></sc-if><sc-if value="{{ a.film }}" hint-placeholder-val="{{ false }}"><i class="ad_play"></i></sc-if></span>
+							<span class="ad_title">{{ a.name }}</span>
+							<sc-if value="{{ a.where }}" hint-placeholder-val="{{ false }}"><span class="ad_line"><sc-if value="{{ a.of }}" hint-placeholder-val="{{ false }}"><span class="{{ a.of }}" role="img" aria-label="{{ a.firm }}"></span></sc-if><i class="ap_i ap_i-dir" style="{{ a.hue }}"></i><span>{{ a.where }}</span></span></sc-if>
+						</button>
+						<sc-if value="{{ a.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_tick" role="checkbox" title="Select" aria-label="{{ a.tickTip }}" aria-checked="{{ a.ticked }}" onClick="{{ a.tick }}"><i class="ap_i ap_i-check"></i></button></sc-if>
+						<sc-if value="{{ a.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round lb_dots" title="More" aria-label="{{ a.moreTip }}" aria-haspopup="listbox" onClick="{{ a.more }}"><i class="ap_i ap_i-more"></i></button></sc-if>
+						<sc-if value="{{ a.got }}" hint-placeholder-val="{{ false }}"><span class="lb_gotTick"><i class="ap_i ap_i-check"></i></span></sc-if>
+					</div>
+				</sc-for>
+				<sc-if value="{{ canUp }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_plus" onClick="{{ upload }}"><i class="ap_i ap_i-upload"></i>Upload</button></sc-if>
+			</div></sc-if>
+
+			<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+				<div class="ap_sheet lb_sheet"><table class="lb_table">
+					<thead><tr><sc-for list="{{ heads }}" as="h" hint-placeholder-count="4"><th scope="col" aria-sort="{{ h.way }}"><button type="button" class="{{ h.look }}" onClick="{{ h.sort }}">{{ h.name }}<i class="{{ h.arrow }}"></i></button></th></sc-for><th></th></tr></thead>
+					<tbody>
+						<sc-for list="{{ firms }}" as="d" hint-placeholder-count="6"><tr class="{{ d.row }}" style="{{ d.hue }}" ref="{{ d.ref }}" onClick="{{ d.open }}" onContextMenu="{{ d.more }}" onDragOver="{{ d.over }}" onDragLeave="{{ d.out }}" onDrop="{{ d.drop }}">
+							<td><div class="lb_nm"><span class="lb_firmSmall"><span class="{{ d.logo }}"></span></span><sc-if value="{{ d.named }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ d.open }}">{{ d.name }}</button></sc-if><sc-if value="{{ d.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Company name" maxLength="40" value="{{ draft }}" ref="{{ nameRef }}" onClick="{{ stop }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if></div></td>
+							<td>{{ d.files }}</td><td><button type="button" class="ap_round" title="Colour" aria-label="{{ d.tintTip }}" aria-haspopup="listbox" onClick="{{ d.tint }}"><i class="lb_spot"></i></button></td><td>{{ d.date }}</td><td><button type="button" class="ap_round" title="More" aria-label="{{ d.moreTip }}" aria-haspopup="listbox" onClick="{{ d.more }}"><i class="ap_i ap_i-more"></i></button></td>
+						</tr></sc-for>
+						<sc-for list="{{ folders }}" as="d" hint-placeholder-count="0"><tr class="{{ d.row }}" style="{{ d.hue }}" ref="{{ d.ref }}" onClick="{{ d.open }}" onContextMenu="{{ d.more }}" onDragOver="{{ d.over }}" onDragLeave="{{ d.out }}" onDrop="{{ d.drop }}">
+							<td><div class="lb_nm"><span class="lb_dirSmall"><i class="ap_i ap_i-dir"></i></span><sc-if value="{{ d.named }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ d.open }}">{{ d.name }}</button></sc-if><sc-if value="{{ d.of }}" hint-placeholder-val="{{ false }}"><small><span class="{{ d.of }}" role="img" aria-label="{{ d.firm }}"></span></small></sc-if><sc-if value="{{ d.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Folder name" maxLength="60" value="{{ draft }}" ref="{{ nameRef }}" onClick="{{ stop }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if></div></td>
+							<td>{{ d.files }}</td><td></td><td>{{ d.date }}</td><td><button type="button" class="ap_round" title="More" aria-label="{{ d.moreTip }}" aria-haspopup="listbox" onClick="{{ d.more }}"><i class="ap_i ap_i-more"></i></button></td>
+						</tr></sc-for>
+						<sc-for list="{{ cards }}" as="a" hint-placeholder-count="6"><tr class="{{ a.row }}" ref="{{ a.ref }}" draggable="true" onDragStart="{{ a.drag }}" onDragEnd="{{ dragEnd }}" onClick="{{ a.open }}" onContextMenu="{{ a.more }}">
+							<td><div class="lb_nm"><span class="{{ a.cover }}"><sc-if value="{{ a.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ a.pic }}" alt="" draggable="false"></sc-if><sc-if value="{{ a.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ a.paper }}"></span></sc-if><sc-if value="{{ a.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ a.mark }}"></span></span></sc-if><sc-if value="{{ a.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ a.reel }}"></i></span></sc-if><sc-if value="{{ a.film }}" hint-placeholder-val="{{ false }}"><i class="ad_play"></i></sc-if></span><button type="button" aria-expanded="{{ a.on }}" onClick="{{ a.open }}">{{ a.name }}</button><sc-if value="{{ a.where }}" hint-placeholder-val="{{ false }}"><small><sc-if value="{{ a.of }}" hint-placeholder-val="{{ false }}"><span class="{{ a.of }}" role="img" aria-label="{{ a.firm }}"></span></sc-if><i class="ap_i ap_i-dir" style="{{ a.hue }}"></i>{{ a.where }}</small></sc-if></div></td>
+							<td>{{ a.kindName }}</td><td>{{ a.by }}</td><td>{{ a.date }}</td><td><button type="button" class="ap_round" title="More" aria-label="{{ a.moreTip }}" aria-haspopup="listbox" onClick="{{ a.more }}"><i class="ap_i ap_i-more"></i></button></td>
+						</tr></sc-for>
+					</tbody>
+				</table></div>
+			</sc-if>
+			<sc-if value="{{ bare }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_bare" onClick="{{ upload }}"><i class="ap_i ap_i-upload"></i><b>Upload</b><span>or drop files here</span></button></sc-if>
+			<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">{{ none }}</div></sc-if>
+			<sc-if value="{{ more }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_binGo" onClick="{{ toAll }}"><i class="ap_i ap_i-find"></i>In other companies<small>{{ more }}</small></button></sc-if>
+			<sc-if value="{{ binN }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_binGo" onClick="{{ toBin }}"><i class="ap_i ap_i-trash"></i>Recently deleted<small>{{ binN }}</small></button></sc-if>
+		</div>
+	</div>
+
+	<sc-if value="{{ showFile }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_pop lb_pop" role="dialog" aria-label="{{ f.name }}" tabIndex="-1" ref="{{ popRef }}" onClick="{{ stop }}">
+			<button type="button" class="{{ f.cover }}" style="{{ f.shape }}" title="Full screen" aria-label="Full screen" onClick="{{ toBig }}"><sc-if value="{{ f.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ f.pic }}" alt="{{ f.name }}"></sc-if><sc-if value="{{ f.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ f.paper }}"></span></sc-if><sc-if value="{{ f.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ f.mark }}"></span></span></sc-if><sc-if value="{{ f.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ f.reel }}"></i></span></sc-if><sc-if value="{{ f.film }}" hint-placeholder-val="{{ false }}"><i class="ad_play"></i></sc-if></button>
+			<button type="button" class="ap_round lb_shut" aria-label="Close" onClick="{{ close }}"><i class="ap_i ap_i-x"></i></button>
+			<div class="lb_about">
+				<sc-if value="{{ f.named }}" hint-placeholder-val="{{ true }}"><div class="lb_top"><button type="button" class="lb_name" title="Rename" onClick="{{ f.rename }}"><h2>{{ f.name }}</h2></button><button type="button" class="lb_whose" title="{{ f.firm }}" aria-label="{{ f.firm }}" onClick="{{ f.toFirm }}"><span class="{{ f.of }}"></span></button></div></sc-if>
+				<sc-if value="{{ f.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" aria-label="Name" maxLength="120" value="{{ draft }}" ref="{{ nameRef }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if>
+				<p><button type="button" class="lb_in" title="Open the folder" onClick="{{ f.toDir }}"><i class="ap_i ap_i-dir" style="{{ f.hue }}"></i>{{ f.dir }}</button><span>{{ f.facts }}</span></p>
+				<sc-if value="{{ f.used }}" hint-placeholder-val="{{ false }}"><div class="lb_used" role="group" aria-label="Used in"><sc-for list="{{ f.links }}" as="l" hint-placeholder-count="1"><button type="button" title="{{ l.title }}" onClick="{{ l.go }}"><i class="{{ l.icon }}"></i>{{ l.name }}</button></sc-for></div></sc-if>
+			</div>
+			<div class="lb_foot">
+				<sc-if value="{{ f.gone }}" hint-placeholder-val="{{ false }}"><i></i><button type="button" class="ap_btn ap_btnDark" onClick="{{ f.back }}">Put back</button></sc-if>
+				<sc-if value="{{ f.here }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round" title="What AI reads" aria-label="What AI reads" onClick="{{ f.ai }}"><i class="ap_i ap_i-ai"></i></button><button type="button" class="ap_round" title="Download" aria-label="Download" onClick="{{ f.save }}"><i class="ap_i ap_i-dl"></i></button><button type="button" class="ap_round" title="Share a link" aria-label="Share a link" aria-haspopup="listbox" onClick="{{ f.share }}"><i class="ap_i ap_i-share"></i></button><button type="button" class="ap_round" title="Move" aria-label="Move" aria-haspopup="listbox" onClick="{{ f.move }}"><i class="ap_i ap_i-into"></i></button><button type="button" class="ap_round" title="Delete" aria-label="Delete" onClick="{{ f.cut }}"><i class="ap_i ap_i-trash"></i></button><i></i><button type="button" class="ap_btn ap_btnDark" aria-haspopup="listbox" onClick="{{ f.attach }}"><i class="ap_i ap_i-clip"></i>Attach</button></sc-if>
+			</div>
+		</div>
+	</sc-if>
+
+	<sc-if value="{{ showAi }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_pop lb_pop lb_ai" role="dialog" aria-label="{{ ai.label }}" tabIndex="-1" ref="{{ popRef }}" onClick="{{ stop }}">
+			<header class="lb_aiHead"><sc-if value="{{ ai.canBack }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Back" aria-label="Back" onClick="{{ ai.back }}"><i class="ap_i ap_i-left"></i></button></sc-if><span class="lb_ring" style="{{ ai.ring }}" aria-hidden="true"><i class="ap_i ap_i-ai"></i></span><h2>{{ ai.says }}<sc-if value="{{ ai.of }}" hint-placeholder-val="{{ false }}"><small>{{ ai.of }}</small></sc-if></h2><button type="button" class="ap_round lb_shut" aria-label="Close" onClick="{{ close }}"><i class="ap_i ap_i-x"></i></button></header>
+			<sc-if value="{{ ai.isFile }}" hint-placeholder-val="{{ true }}"><dl class="lb_aiList"><sc-for list="{{ ai.parts }}" as="g" hint-placeholder-count="3"><div><dt>{{ g.name }}</dt><dd>
+				<sc-if value="{{ g.text }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_read" title="Correct it" onClick="{{ g.edit }}">{{ g.text }}</button></sc-if>
+				<sc-if value="{{ g.gap }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_gap" onClick="{{ g.edit }}"><i class="ap_i ap_i-plus"></i>Add</button></sc-if>
+				<sc-if value="{{ g.writing }}" hint-placeholder-val="{{ false }}"><textarea class="lb_read lb_reading" rows="1" maxLength="4000" aria-label="{{ g.name }}" value="{{ text }}" ref="{{ textRef }}" onChange="{{ setText }}" onKeyDown="{{ textKeys }}" onBlur="{{ keepText }}"></textarea></sc-if>
+			</dd></div></sc-for></dl></sc-if>
+			<div class="lb_facts"><sc-for list="{{ ai.facts }}" as="c" hint-placeholder-count="5"><button type="button" class="{{ c.look }}" style="{{ c.hue }}" title="{{ c.tip }}" aria-label="{{ c.tip }}" disabled="{{ c.still }}" onClick="{{ c.go }}"><sc-if value="{{ c.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ c.logo }}"></span></sc-if><sc-if value="{{ c.icon }}" hint-placeholder-val="{{ true }}"><i class="{{ c.icon }}"></i></sc-if><sc-if value="{{ c.name }}" hint-placeholder-val="{{ true }}"><span>{{ c.name }}</span></sc-if></button></sc-for></div>
+			<sc-if value="{{ ai.hasRest }}" hint-placeholder-val="{{ false }}"><ul class="lb_rest"><sc-for list="{{ ai.rest }}" as="a" hint-placeholder-count="4"><li><button type="button" onClick="{{ a.go }}"><span class="{{ a.cover }}"><sc-if value="{{ a.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ a.pic }}" alt=""></sc-if><sc-if value="{{ a.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ a.paper }}"></span></sc-if><sc-if value="{{ a.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ a.mark }}"></span></span></sc-if><sc-if value="{{ a.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ a.reel }}"></i></span></sc-if></span><b>{{ a.name }}</b><span class="lb_gap"><i class="ap_i ap_i-plus"></i>{{ a.gap }}</span></button></li></sc-for></ul></sc-if>
+		</div>
+	</sc-if>
+
+	<sc-if value="{{ many }}" hint-placeholder-val="{{ false }}"><div class="lb_many ap_glass" role="toolbar" aria-label="Selected files" onClick="{{ stop }}">
+		<button type="button" class="ap_round" title="Clear" aria-label="Clear" onClick="{{ untick }}"><i class="ap_i ap_i-x"></i></button><b>{{ many }}</b><i></i>
+		<button type="button" class="ap_round" title="Download" aria-label="Download" onClick="{{ manySave }}"><i class="ap_i ap_i-dl"></i></button><button type="button" class="ap_round" title="Move" aria-label="Move" aria-haspopup="listbox" onClick="{{ manyMove }}"><i class="ap_i ap_i-into"></i></button><button type="button" class="ap_round" title="Delete" aria-label="Delete" onClick="{{ manyCut }}"><i class="ap_i ap_i-trash"></i></button><button type="button" class="ap_btn ap_btnDark" aria-haspopup="listbox" onClick="{{ manyAttach }}"><i class="ap_i ap_i-clip"></i>Attach</button>
+	</div></sc-if>
+
+	<sc-if value="{{ linking }}" hint-placeholder-val="{{ false }}"><div class="ap_drop lb_link" role="dialog" aria-label="Add a link" ref="{{ linkRef }}" onClick="{{ stop }}" onKeyDown="{{ linkKeys }}"><i class="ap_i ap_i-link"></i><input placeholder="Paste a link" aria-label="Paste a link" value="{{ url }}" ref="{{ urlRef }}" onChange="{{ setUrl }}"><button type="button" class="ap_btn ap_btnDark" disabled="{{ noUrl }}" onClick="{{ addUrl }}">Add</button></div></sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="ap_drop lb_drop" role="listbox" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ stop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.title }}" hint-placeholder-val="{{ false }}"><div class="lb_dropTitle"><sc-if value="{{ drop.back }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Back" aria-label="Back" onClick="{{ drop.toBack }}"><i class="ap_i ap_i-left"></i></button></sc-if><span>{{ drop.title }}</span><sc-if value="{{ drop.dots }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Add or change a company" aria-label="Add or change a company" onClick="{{ drop.toCos }}"><i class="ap_i ap_i-more"></i></button></sc-if></div></sc-if>
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.grid }}" hint-placeholder-val="{{ false }}"><div class="lb_grid"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="8"><button type="button" role="option" class="{{ o.cell }}" style="{{ o.dye }}" title="{{ o.name }}" aria-label="{{ o.name }}" aria-selected="{{ o.on }}" onClick="{{ o.pick }}"><sc-if value="{{ o.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ o.pic }}" alt=""></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><sc-if value="{{ o.sign }}" hint-placeholder-val="{{ false }}"><b>{{ o.sign }}</b></sc-if></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" style="{{ o.pad }}" aria-selected="{{ o.on }}" onClick="{{ o.pick }}"><sc-if value="{{ o.back }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-left"></i></sc-if><sc-if value="{{ o.logo }}" hint-placeholder-val="{{ false }}"><span class="lb_optLogo"><span class="{{ o.logo }}"></span></span></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.of }}" hint-placeholder-val="{{ false }}"><span class="lb_optLogo"><span class="{{ o.of }}"></span></span></sc-if><sc-if value="{{ o.next }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-right"></i></sc-if><sc-if value="{{ o.ticks }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-check ap_optTick"></i></sc-if></button></sc-for></div></sc-if>
+	</div></sc-if>
+	<sc-if value="{{ cosOn }}" hint-placeholder-val="{{ false }}"><div class="ap_drop lb_cos" role="dialog" aria-label="Companies" tabIndex="-1" ref="{{ cosRef }}" onClick="{{ stop }}">
+		<div class="lb_dropTitle"><button type="button" class="ap_round" title="Back" aria-label="Back" onClick="{{ cosBack }}"><i class="ap_i ap_i-left"></i></button><span>Companies</span></div>
+		<div class="lb_coList"><sc-for list="{{ cos }}" as="c" hint-placeholder-count="7"><div class="lb_coRow">
+			<button type="button" class="{{ c.tile }}" title="Change the logo" aria-label="{{ c.logoTip }}" onClick="{{ c.setLogo }}"><sc-if value="{{ c.logo }}" hint-placeholder-val="{{ true }}"><span class="{{ c.logo }}"></span></sc-if><span class="lb_badge"><i class="ap_i ap_i-photo"></i></span></button>
+			<sc-if value="{{ c.named }}" hint-placeholder-val="{{ true }}"><button type="button" class="lb_coName" title="Rename" onClick="{{ c.rename }}">{{ c.name }}</button></sc-if>
+			<sc-if value="{{ c.naming }}" hint-placeholder-val="{{ false }}"><input class="lb_nameIn" placeholder="Company name" aria-label="Company name" maxLength="40" value="{{ draft }}" ref="{{ nameRef }}" onChange="{{ setName }}" onKeyDown="{{ nameKeys }}" onBlur="{{ keepName }}"></sc-if>
+			<sc-if value="{{ c.can }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Delete" aria-label="{{ c.cutTip }}" onClick="{{ c.cut }}"><i class="ap_i ap_i-trash"></i></button></sc-if>
+			<sc-if value="{{ c.named }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round" style="{{ c.hue }}" title="Colour" aria-label="{{ c.tintTip }}" aria-haspopup="listbox" onClick="{{ c.tint }}"><i class="lb_spot"></i></button></sc-if>
+		</div></sc-for></div>
+		<button type="button" class="lb_coRow lb_coNew" onClick="{{ newCo }}"><span class="lb_coLogo lb_coBare"><i class="ap_i ap_i-plus"></i></span><span>New company</span></button>
+	</div></sc-if>
+	<sc-if value="{{ big }}" hint-placeholder-val="{{ false }}"><div class="lb_big" role="dialog" aria-label="{{ f.name }}" tabIndex="-1" ref="{{ bigRef }}" onClick="{{ shutBig }}">
+		<sc-if value="{{ f.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ f.pic }}" alt="{{ f.name }}"></sc-if><sc-if value="{{ f.noPic }}" hint-placeholder-val="{{ false }}"><span class="{{ f.cover }}"><sc-if value="{{ f.paper }}" hint-placeholder-val="{{ false }}"><span class="{{ f.paper }}"></span></sc-if><sc-if value="{{ f.mark }}" hint-placeholder-val="{{ false }}"><span class="lb_mark"><span class="{{ f.mark }}"></span></span></sc-if><sc-if value="{{ f.reel }}" hint-placeholder-val="{{ false }}"><span class="lb_reel"><i class="{{ f.reel }}"></i></span></sc-if></span></sc-if>
+		<b>{{ f.name }}</b>
+		<button type="button" class="ap_round lb_prev" aria-label="Previous" onClick="{{ prev }}"><i class="ap_i ap_i-left"></i></button><button type="button" class="ap_round lb_next" aria-label="Next" onClick="{{ next }}"><i class="ap_i ap_i-right"></i></button><button type="button" class="ap_round lb_bigX" aria-label="Close" onClick="{{ shutBig }}"><i class="ap_i ap_i-x"></i></button>
+	</div></sc-if>
+	<input type="file" multiple="{{ yes }}" hidden="{{ yes }}" ref="{{ upRef }}" onChange="{{ took }}" aria-label="Upload files">
+	<input type="file" hidden="{{ yes }}" ref="{{ oneRef }}" onClick="{{ stop }}" onChange="{{ tookOne }}" aria-label="Choose one file">
+	<sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"><div class="ad_toast"><div role="status">{{ toast }}<sc-if value="{{ canUndo }}" hint-placeholder-val="{{ false }}"><button type="button" class="lb_undo" onClick="{{ undo }}">Undo</button></sc-if></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mode":{"editor":null},"ask":{"editor":null},"co":{"editor":null},"links":{"editor":null},"open":{"editor":null},"onLink":{"editor":null},"onDone":{"editor":null},"onGo":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1208,"height":900}}'>
+class Component extends DCLogic {
+	// Marketing's own files: first the company, then its folders, which anybody on the team can make. Every file is in a folder, so it always belongs to one company.
+	// mode = 'pick' when another page wants an attachment: ask = the task it is for, co = whose task it is, links = what is attached so far. open = a file to open at once ({ id } or { ad }).
+	// at = where we are: '' the companies, a company, a folder, or 'bin:' and whose deleted files
+	state = { view: 'cards', at: this.props.co || '', q: '', sort: 'day', down: true, panel: '', big: false, naming: '', draft: '', writing: '', text: '', ai: false, aiFrom: '', cos: false, ticked: [], drop: null, dropQ: '', url: null, over: '', toast: '', undo: null, fresh: [], cols: 6, fit: [3, 4], lib: this.kept() };
+	spots = {};
+	// Real, read on 25 Dec 2026: the product photos (2990 POS, Carres Portal), the posters and the films (Lead Gen OS). Drawn for this design: the characters, the storyboards, and the pictures of Hookka, Houzs Century and The Conts. Made up: the papers, who added what, and the links to tasks.
+	// a folder: id, name, what it is in, its colour. What is in nothing is a company
+	dirs = [
+		["n2990","2990 Home"],
+		["carres","Carres"],
+		["dream","Dreamcrafter"],
+		["hookka","Hookka Industries"],
+		["century","Houzs Century"],
+		["conts","The Conts"],
+		["lumen","Lumen Café"],
+		["n2990.char","Character","n2990",340],
+		["n2990.brand","Brand","n2990",300],
+		["n2990.photo","Product photos","n2990",55],
+		["n2990.ads","Ads & posters","n2990",235],
+		["n2990.video","Video","n2990",20],
+		["n2990.board","Storyboard","n2990",195],
+		["n2990.camp","Campaign","n2990",150],
+		["carres.char","Character","carres",340],
+		["carres.brand","Brand","carres",300],
+		["carres.photo","Product photos","carres",55],
+		["carres.ads","Ads & posters","carres",235],
+		["carres.video","Video","carres",20],
+		["carres.board","Storyboard","carres",195],
+		["carres.camp","Campaign","carres",150],
+		["dream.brand","Brand","dream",300],
+		["dream.ads","Ads & posters","dream",235],
+		["dream.video","Video","dream",20],
+		["hookka.brand","Brand","hookka",300],
+		["hookka.make","Factory","hookka",85],
+		["century.brand","Brand","century",300],
+		["century.fair","Fair booths","century",275],
+		["century.camp","Campaign","century",150],
+		["conts.brand","Brand","conts",300],
+		["conts.room","Rooms","conts",105],
+		["n2990.tan","Uncle Tan","n2990.char"],
+		["n2990.momo","Momo","n2990.char"],
+		["carres.mia","Mia","carres.char"],
+		["carres.dealer","Dealer recruitment","carres.ads"],
+		["carres.raw","Raw footage","carres.video"],
+		["dream.raw","Raw footage","dream.video"],
+		["dream.board","Storyboard","dream.video"],
+		["n2990.xmas","Christmas 2026","n2990.camp"],
+		["n2990.clear","Year-end clearance","n2990.camp"],
+		["carres.cny","CNY 2027","carres.camp"],
+		["carres.xmas","Christmas 2026","carres.camp"]
+	];
+	// a file: id, name, folder, added by, day, format, picture, kind, its shape, what uses it
+	files = [
+		["f001","Uncle Tan, front","n2990.tan","Mei","2026-12-10","png","file-b046b986.webp","I",1,[]],
+		["f002","Uncle Tan, laughing","n2990.tan","Mei","2026-12-10","png","file-35860860.webp","I",1,[]],
+		["f003","Uncle Tan, surprised","n2990.tan","Mei","2026-12-10","png","file-b1ea1d75.webp","I",1,[]],
+		["f004","Uncle Tan, thinking","n2990.tan","Mei","2026-12-10","png","file-3c9c59c8.webp","I",1,[]],
+		["f005","Momo, front","n2990.momo","Mei","2026-12-10","png","file-9136738f.webp","I",1,[]],
+		["f006","Momo, happy","n2990.momo","Mei","2026-12-10","png","file-5214891f.webp","I",1,[]],
+		["f007","Momo, surprised","n2990.momo","Mei","2026-12-10","png","file-3a6eab1f.webp","I",1,[]],
+		["f008","Momo, asleep","n2990.momo","Mei","2026-12-24","png","file-69deea2b.webp","I",1,[]],
+		["f009","Mia, front","carres.mia","Mei","2026-12-09","png","file-d4b37c4c.webp","I",1,[]],
+		["f010","Mia, laughing","carres.mia","Mei","2026-12-09","png","file-df9b1893.webp","I",1,[]],
+		["f011","Mia, surprised","carres.mia","Mei","2026-12-09","png","file-10fdf306.webp","I",1,[]],
+		["f012","Mia, thinking","carres.mia","Mei","2026-12-09","png","file-108f19f4.webp","I",1,[]],
+		["f013","Mia, on the sofa","carres.mia","Mei","2026-12-23","png","file-38685fbe.webp","I",1,[["task","TSK-CAR-2612-014"]]],
+		["f014","跟酒店睡感一样的床，竟然买一送一！","carres.ads","Siti","2026-10-19","jpg","ad-f16b2da1.jpg","I",1.003,[["ad","pg.a7"],["ad","jb.a5"],["ad","kj.a32"],["ad","kj.a35"]]],
+		["f015","别人送枕头，我们送你床！","carres.ads","Siti","2026-12-07","jpg","ad-44770c2b.jpg","I",0.951,[["ad","pg.a8"]]],
+		["f016","今年圣诞，我们送你床垫!","carres.xmas","Siti","2026-12-18","jpg","ad-5715a9d4.jpg","I",1,[["ad","pg.a9"],["ad","jb.a11"],["ad","kj.a51"]]],
+		["f017","2990的床","n2990.video","Ali","2026-06-09","mp4","ad-d05ee7cc.jpg","V",1.003,[["ad","pj.a4"]]],
+		["f018","卷价格","n2990.video","Ali","2026-06-10","mp4","ad-aa0dc191.jpg","V",1,[["ad","pj.a6"]]],
+		["f019","Ms Apple","n2990.video","Ali","2026-11-20","mp4","ad-58fad606.jpg","V",0.997,[["ad","pj.a74"]]],
+		["f020","2990s_如何选床","n2990.video","Ali","2026-11-23","mp4","ad-365f9a99.jpg","V",0.948,[["ad","pj.a76"]]],
+		["f021","五星级酒店床，买一送一！","n2990.ads","Siti","2026-12-04","jpg","ad-3d53cbf4.jpg","I",1,[["ad","pj.a86"]]],
+		["f022","5-Star Hotel Mattress at RM2,990","n2990.ads","Siti","2026-12-04","jpg","ad-4f1a5e71.jpg","I",0.951,[["ad","pj.a87"]]],
+		["f023","在 2990’s，选 Sofa 不用将就","n2990.ads","Siti","2026-12-04","jpg","ad-c76dcc9f.jpg","I",1.003,[["ad","pj.a90"]]],
+		["f024","16 Sofa Designs, ALL RM2,990!","n2990.ads","Siti","2026-12-04","jpg","ad-9b29b1ff.jpg","I",1,[["ad","pj.a91"]]],
+		["f025","单款沙发介绍 2","n2990.ads","Siti","2026-12-04","jpg","ad-2133def4.jpg","I",0.951,[["ad","pj.a92"]]],
+		["f026","Christmas Spend & Win","n2990.xmas","Siti","2026-12-11","jpg","ad-d8c2838c.jpg","I",1,[["ad","pj.a101"]]],
+		["f027","新系列沙发  (Shopping Cart)","carres.ads","Siti","2026-08-15","jpg","ad-dcdbc98a.jpg","I",1,[["ad","kj.a5"]]],
+		["f028","谁说好看一定不好坐？","carres.ads","Siti","2026-08-27","jpg","ad-7d40a70d.jpg","I",0.951,[["ad","kj.a6"]]],
+		["f029","有经验的人都这样选沙发","carres.ads","Siti","2026-08-27","jpg","ad-a95cd87d.jpg","I",1,[["ad","kj.a7"]]],
+		["f030","只能“坐”的沙发过时了","carres.ads","Siti","2026-08-26","jpg","ad-c4c3e7c5.jpg","I",0.997,[["ad","kj.a8"]]],
+		["f031","Highlight Boaat","carres.ads","Siti","2026-12-14","jpg","ad-e161860c.jpg","I",0.951,[["ad","kj.a11"]]],
+		["f032","Highlight Boaat (Single Sofa)","carres.ads","Siti","2026-12-02","jpg","ad-4fec9490.jpg","I",1,[["ad","kj.a14"]]],
+		["f033","买 King，送 Queen！","carres.ads","Siti","2026-11-02","jpg","ad-5045b5b7.jpg","I",1.003,[["ad","kj.a34"]]],
+		["f034","床垫还可以买一送一？","carres.ads","Siti","2026-11-16","jpg","ad-6117d5f4.jpg","I",0.948,[["ad","kj.a43"]]],
+		["f035","你是不是也一样，喜欢睡酒店的床！","carres.ads","Siti","2026-11-23","jpg","ad-415afddf.jpg","I",1,[["ad","kj.a45"]]],
+		["f036","家庭系列床褥","carres.video","Ali","2026-12-11","mp4","ad-3cfb7a50.jpg","V",1.003,[["ad","kj.a47"]]],
+		["f037","BUY 1 FREE 1","carres.ads","Siti","2026-12-11","jpg","ad-6e5698a5.jpg","I",0.948,[["ad","kj.a50"]]],
+		["f038","独家研发 国际酒店级床褥","carres.ads","Siti","2026-12-08","jpg","ad-44fe5849.jpg","I",0.997,[["ad","kj.a54"]]],
+		["f039","B1F1 年终优惠","carres.xmas","Siti","2026-12-08","jpg","ad-15030b99.jpg","I",0.951,[["ad","kj.a55"]]],
+		["f040","Akemi Sleep Studio 新店开张级床褥","carres.ads","Siti","2026-12-09","jpg","ad-94762701.jpg","I",1.003,[["ad","kj.a56"]]],
+		["f041","Akemi Sleep Studio New Launch Offer","carres.ads","Siti","2026-12-09","jpg","ad-79198a8f.jpg","I",1,[["ad","kj.a57"]]],
+		["f042","乱报价的危险","dream.video","Ali","2026-10-02","mp4","ad-875ffbba.jpg","V",1,[["ad","dc.a2"]]],
+		["f043","乱报价的危险，第二版","dream.video","Ali","2026-12-04","mp4","ad-f9dbc90c.jpg","V",0.948,[["ad","dc.a17"]]],
+		["f044","只有 RM60K 装修预算？其实也能做不少！","dream.ads","Hafiz","2026-12-22","jpg","ad-270c54cb.jpg","I",1.003,[["ad","dc.a21"]]],
+		["f045","装修最怕的不是花多是花错","dream.ads","Hafiz","2026-12-22","jpg","ad-dc6af275.jpg","I",1.003,[["ad","dc.a22"]]],
+		["f046","你的预算 能装出怎样的家？","dream.ads","Hafiz","2026-12-22","jpg","ad-d64bce30.jpg","I",1,[["ad","dc.a25"]]],
+		["f047","工程设计","dream.video","Ali","2026-12-22","mp4","ad-2a21cf43.jpg","V",0.951,[["ad","dc.a26"]]],
+		["f048","低资本零经验 也能开家私店","carres.dealer","Siti","2026-06-13","jpg","ad-9637eed2.jpg","I",1,[["ad","bd.a0"]]],
+		["f049","手上有 RM100K，你会放 FD 还是开一间店?","carres.dealer","Siti","2026-11-27","jpg","ad-627ed000.jpg","I",1.003,[["ad","bd.a12"]]],
+		["f050","花几十万加盟，签约先查这5件事！","carres.dealer","Siti","2026-12-11","jpg","ad-c9733b17.jpg","I",0.997,[["ad","bd.a14"]]],
+		["f051","越来越多人愿意花钱买好觉","carres.dealer","Siti","2026-12-11","jpg","ad-e3c117e0.jpg","I",1,[["ad","bd.a15"]]],
+		["f052","大家都在算你能赚多少，我们先算你最多会赔多少","carres.dealer","Siti","2026-12-11","jpg","ad-e55d05b2.jpg","I",1.003,[["ad","bd.a16"]]],
+		["f053","开一间床褥店，老板要做什么？","carres.dealer","Siti","2026-12-11","jpg","ad-f988d514.jpg","I",0.951,[["ad","bd.a17"]]],
+		["f054","超过90%老板都在用时间换经验","carres.dealer","Siti","2026-12-11","jpg","ad-c80632a1.jpg","I",1,[["ad","bd.a18"],["ad","bd.a19"]]],
+		["f055","2392","n2990.photo","Aina","2026-11-26","webp","file-aa99ae69.webp","I",1,[]],
+		["f056","Makoto, bronze","n2990.photo","Aina","2026-11-26","webp","file-e46ff0c0.webp","I",1,[]],
+		["f057","Makoto","n2990.photo","Aina","2026-11-26","webp","file-3099dc6d.webp","I",1,[]],
+		["f058","Booqit","n2990.photo","Aina","2026-11-12","webp","file-7b3c92fa.webp","I",1,[]],
+		["f059","Lotti","n2990.photo","Aina","2026-11-12","webp","file-35c7b484.webp","I",1,[]],
+		["f060","Qubbu","n2990.photo","Aina","2026-11-12","webp","file-885b1161.webp","I",1,[]],
+		["f061","Lyyar","n2990.photo","Aina","2026-11-12","webp","file-8b9699ac.webp","I",1,[]],
+		["f062","Pantti","n2990.photo","Aina","2026-11-12","webp","file-071a66d2.webp","I",1,[]],
+		["f063","Telluc","n2990.photo","Aina","2026-11-12","webp","file-9e7a172b.webp","I",1,[]],
+		["f064","Annsa","n2990.photo","Aina","2026-11-12","webp","file-e671296c.webp","I",1,[]],
+		["f065","Pllao","n2990.photo","Aina","2026-11-13","webp","file-4ce9bce5.webp","I",1,[]],
+		["f066","Boontal","n2990.photo","Aina","2026-11-13","webp","file-be480be7.webp","I",1,[]],
+		["f067","Lobbi","n2990.photo","Aina","2026-11-13","webp","file-a670003d.webp","I",1,[]],
+		["f068","AceCool","n2990.photo","Aina","2026-11-18","webp","file-9bf72ad1.webp","I",1,[["task","TSK-2990-2612-009"]]],
+		["f069","FrostCool","n2990.photo","Aina","2026-11-18","webp","file-2a9788a0.webp","I",1,[]],
+		["f070","GridCool","n2990.photo","Aina","2026-11-18","webp","file-495c1265.webp","I",1,[]],
+		["f071","Akka","n2990.photo","Aina","2026-11-19","webp","file-bdeae5b8.webp","I",1,[]],
+		["f072","Cody","n2990.photo","Aina","2026-11-24","webp","file-53434d82.webp","I",1,[]],
+		["f073","Jager","n2990.photo","Aina","2026-11-24","webp","file-7d097dad.webp","I",1,[]],
+		["f074","Trion","n2990.photo","Aina","2026-11-24","webp","file-d7be76d7.webp","I",1,[]],
+		["f075","Aria","n2990.photo","Aina","2026-11-24","webp","file-dadbd4e6.webp","I",1,[]],
+		["f076","Fenrir","n2990.photo","Aina","2026-11-24","webp","file-ffecc5e8.webp","I",1,[]],
+		["f077","Memory contour pillow","n2990.photo","Aina","2026-11-27","webp","file-57127a0f.webp","I",1,[]],
+		["f078","L1201","carres.photo","Aina","2026-12-02","webp","file-80cfecb6.webp","I",1,[["task","MKT-CAR-2612-003-D02"]]],
+		["f079","B1201","carres.photo","Aina","2026-12-02","webp","file-84165858.webp","I",1,[]],
+		["f080","Xammar","carres.photo","Aina","2026-11-20","webp","file-bda19745.webp","I",1,[["task","MKT-CAR-2612-003-D01"]]],
+		["f081","Logo","n2990.brand","Siti","2026-10-24","svg","","logo",1.4,[["task","TSK-2990-2612-009"]]],
+		["f082","Brand guide","n2990.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f083","Fonts","n2990.brand","Siti","2026-10-26","zip","","page",0.72,[]],
+		["f084","Logo","carres.brand","Siti","2026-10-24","svg","","logo",1.4,[["task","MKT-CAR-2612-003-D01"]]],
+		["f085","Brand guide","carres.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f086","Fonts","carres.brand","Siti","2026-10-26","zip","","page",0.72,[]],
+		["f087","Logo","dream.brand","Siti","2026-10-24","svg","","logo",1.4,[["task","TSK-DC-2612-004"]]],
+		["f088","Brand guide","dream.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f089","Logo","hookka.brand","Siti","2026-10-24","svg","","logo",1.4,[]],
+		["f090","Brand guide","hookka.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f091","Logo","century.brand","Siti","2026-10-24","svg","","logo",1.4,[["task","TSK-HC-2612-021"]]],
+		["f092","Brand guide","century.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f093","Logo","conts.brand","Siti","2026-10-24","svg","","logo",1.4,[["task","TSK-CONTS-2612-003"]]],
+		["f094","Brand guide","conts.brand","Siti","2026-10-26","pdf","","brand",0.72,[]],
+		["f095","CNY sofa swap, shoot day","carres.raw","Ali","2026-12-17","link","","link",0.72,[["task","TSK-CAR-2612-014"]]],
+		["f096","Kelana Jaya showroom walk","carres.raw","Ali","2026-12-09","link","","link",0.72,[]],
+		["f097","Before / after, site clips","dream.raw","Ali","2026-12-16","link","","link",0.72,[["task","TSK-DC-2612-004"]]],
+		["f098","CNY sofa swap, 30 s","carres.board","Mei","2026-12-15","png","file-04b946ca.webp","I",1,[["task","TSK-CAR-2612-014"]]],
+		["f099","Lotti pushback, 15 s","n2990.board","Mei","2026-12-18","png","file-2716e739.webp","I",1,[]],
+		["f100","Before / after reno, 45 s","dream.board","Mei","2026-12-14","png","file-f85a58f3.webp","I",1,[["task","TSK-DC-2612-004"]]],
+		["f101","CNY 2027 plan","carres.cny","Mei","2026-12-11","pdf","","plan",0.72,[["task","TSK-CAR-2612-014"]]],
+		["f102","Year-end clearance plan","n2990.clear","Mei","2026-12-08","pdf","","plan",0.72,[["task","TSK-2990-2612-009"]]],
+		["f103","Mid Valley fair plan","century.camp","Mei","2026-12-14","pdf","","plan",0.72,[["task","TSK-HC-2612-021"],["task","TSK-HC-2612-018"]]],
+		["f104","Booth layout","century.fair","Mei","2026-12-14","pdf","","sheet",0.72,[["task","TSK-HC-2612-021"]]],
+		["f105","Booth, front","century.fair","Aina","2026-12-19","png","file-5ac281a5.webp","I",1,[["task","TSK-HC-2612-021"]]],
+		["f106","Booth, corner","century.fair","Aina","2026-12-19","png","file-3eb3e239.webp","I",1,[]],
+		["f107","Mattress, layer by layer","century.fair","Aina","2026-12-12","png","file-3787fb16.webp","I",1,[["task","TSK-HC-2612-018"]]],
+		["f108","Bed frame, front","hookka.make","Aina","2026-12-18","png","file-90446bca.webp","I",1,[["task","TSK-HK-2612-006"]]],
+		["f109","Sofa frame","hookka.make","Aina","2026-12-13","png","file-39e290fa.webp","I",1,[]],
+		["f110","Fabric wall","hookka.make","Aina","2026-12-13","png","file-654588b7.webp","I",1,[]],
+		["f111","Living room","conts.room","Aina","2026-12-20","png","file-63885a7d.webp","I",1,[["task","TSK-CONTS-2612-003"]]],
+		["f112","Bedroom","conts.room","Aina","2026-12-20","png","file-a141d601.webp","I",1,[]],
+		["f113","Welcome set","conts.room","Aina","2026-12-20","png","file-9dca83c0.webp","I",1,[]]
+	];
+	ads = {"pg.a7":"pg","jb.a5":"jb","kj.a32":"kj","kj.a35":"kj","pg.a8":"pg","pg.a9":"pg","jb.a11":"jb","kj.a51":"kj","pj.a4":"pj","pj.a6":"pj","pj.a74":"pj","pj.a76":"pj","pj.a86":"pj","pj.a87":"pj","pj.a90":"pj","pj.a91":"pj","pj.a92":"pj","pj.a101":"pj","kj.a5":"kj","kj.a6":"kj","kj.a7":"kj","kj.a8":"kj","kj.a11":"kj","kj.a14":"kj","kj.a34":"kj","kj.a43":"kj","kj.a45":"kj","kj.a47":"kj","kj.a50":"kj","kj.a54":"kj","kj.a55":"kj","kj.a56":"kj","kj.a57":"kj","dc.a2":"dc","dc.a17":"dc","dc.a21":"dc","dc.a22":"dc","dc.a25":"dc","dc.a26":"dc","bd.a0":"bd","bd.a12":"bd","bd.a14":"bd","bd.a15":"bd","bd.a16":"bd","bd.a17":"bd","bd.a18":"bd","bd.a19":"bd"};
+	outlets = {"pj":"Petaling Jaya","kj":"Kelana Jaya","pg":"Perai","jb":"Taman Molek","bd":"BD Recruitment","dc":"Dreamcrafter"};
+	tasks = {"MKT-CAR-2612-003-D03":["Image post 3/4","carres"],"TSK-CAR-2612-014":["CNY sofa subscription reels","carres"],"MKT-CAR-2612-003-D05":["Reels 1/2","carres"],"MKT-CAR-2612-003-D02":["Image post 2/4","carres"],"TSK-2990-2612-009":["Outlet year-end clearance banner","n2990"],"TSK-DC-2612-004":["Before / after reno video","dream"],"TSK-HC-2612-018":["Mattress fair lead ads","century"],"TSK-HC-2612-021":["Mid Valley fair booth backdrop","century"],"TSK-HK-2612-006":["Bed frame product photos","hookka"],"TSK-CONTS-2612-003":["Host sign-up landing visuals","conts"],"MKT-CAR-2612-003-D01":["Image post 1/4","carres",1],"TSK-CAR-2612-011":["Subscription price card refresh","carres",1],"TSK-2990-2612-005":["Google review QR standee","n2990",1]};
+	// what an AI reads in a file: what it shows, then the words on it or in it
+	reads = {
+		f001: ["Uncle Tan facing you with a small smile: grey hair, moustache, round glasses, blue cardigan"],
+		f002: ["Uncle Tan laughing, eyes shut"],
+		f003: ["Uncle Tan surprised, mouth open"],
+		f004: ["Uncle Tan looking up, not sure"],
+		f005: ["Momo, an orange cat with a red scarf, facing you"],
+		f006: ["Momo smiling, eyes shut"],
+		f007: ["Momo surprised, eyes wide"],
+		f008: ["Momo asleep on a green sofa"],
+		f009: ["Mia facing you with a small smile: brown hair to the shoulders, gold earrings, green top"],
+		f010: ["Mia laughing, eyes shut"],
+		f011: ["Mia surprised, mouth open"],
+		f012: ["Mia looking up, not happy"],
+		f013: ["Mia on a cream sofa with a hot drink"],
+		f014: ["A woman lying on a white hotel mattress, smiling","Hotel Series · 现在买一送一 · 南极冰丝，8小时持续凉感 · 100% 天然胶，15年都不坍塌 · 4D记忆棉 · 9区支撑"],
+		f015: ["Two white beds side by side, a pillow as the gift","别人买床送枕头，我们买床送床+枕头！ · 买King送Queen床垫 · 11月优惠价 RM3490 · 再送 Pillow or Mattress Protector"],
+		f016: ["Two white beds beside a Christmas tree, one tied with a red ribbon","Christmas Deal · 买King送Queen · 今年圣诞，我们送你床垫！ · Offer price RM3,490 · 仅首20位 · PM Lock Promo"],
+		f017: ["A woman talking in a showroom, a mattress behind her","市面上的 Latex 薄薄一层"],
+		f018: ["A woman on a cream sofa, hand to her ear, frowning"],
+		f019: ["A woman bending down to read a price stand"],
+		f020: ["A man with glasses pointing at the camera in a showroom","很多"],
+		f021: ["Two beds in a hotel-style bedroom","五星级酒店床 · RM2990 · Buy 1 Free 1 · 抑菌防异味 · 软硬款都有 · 凉感面料科技 · 零翻身干扰 · FREE Gifts: 枕头 + Mattress Protector · 100D · 15Y"],
+		f022: ["Two beds in a hotel-style bedroom","5-Star Hotel Bed · RM2990 · Buy 1 Free 1 · Antibacterial · Soft / Firm · Cooling Fabric · Zero Motion · FREE Gifts: Pillow + Mattress Protector · 100N Sleep Trial · 15Y Guarantee"],
+		f023: ["A woman shouting into a red megaphone in a sofa showroom","16款沙发，闭眼任选 · 最低只需 RM2990！"],
+		f024: ["A woman shouting into a red megaphone in a sofa showroom","16 Sofa Designs · Lowest from RM2990!"],
+		f025: ["A woman with a mug on a cream L-shape sofa, a cat asleep beside her","Lotti · L-Shape with Pushback · RM2990 · More layouts: 1 Seater, 2 Seater, 3 Seater"],
+		f026: ["Gifts on red stands under a Christmas tree: kitchen gadgets, a projector, vouchers","Christmas Special SPEND & WIN · 7th Dec – 3rd Jan 2027 · Sofa & Mattress frm RM2990"],
+		f027: ["A shopping basket full of sofas","The Couch · 新系列沙发 · L-Shape, 3 Seater, 2 Seater · 只需 RM2990 · 3年机械保固 · 5年坐垫保固 · 终身框架保固"],
+		f028: ["A beige two-seater with its backs up, in a sunlit living room","#谁说好看一定不好坐？ · 这款设计早烂大街，但坐感舒服的只有我们家 · The Couch"],
+		f029: ["A woman reading under a blanket on a beige sofa","The Couch · 买沙发踩雷？ · 有经验的人都这样选！ · 查看更多"],
+		f030: ["A beige two-seater, and three small photos of how it is used","只能“坐”的沙发过时了 · 现在主打能坐又能躺 · 不浪费客厅空间 · 追剧滑手机都适合 · 功能+好看的设计 · The Couch Factory @ Kelana Jaya"],
+		f031: ["A couple resting on a cream two-seater, one side slid out","The Couch · 小户型首选 · 2 Seater + Power Slide · 仅需 RM2,990"],
+		f032: ["A couple resting on a cream two-seater, with four close-ups below","The Couch · 双人电动SLIDER · 仅需 RM2,990 · 船形轮廓 · 32\"寸座宽 · Power Slide · 30+布料选择"],
+		f033: ["Two white beds with beige throws on a plain background","酒店级睡感 · 买 King 送 Queen · 一次搞定主人房和客房 · 14\"床垫 RM3XXX 起"],
+		f034: ["Two white beds in a bright bedroom","床垫还可以买一送一？ · 买 KING 送 QUEEN · RM3,490 两间房一次搞定 · 9区承托 · 冰丝凉布 · 4D记忆棉 · 15Y Guarantee"],
+		f035: ["One white bed in a hotel-style bedroom","你是不是也一样，特别喜欢酒店的床？"],
+		f036: ["A woman with crossed arms smiling in a mattress showroom","Carress · Deep Sleep, Vibrant Life"],
+		f037: ["Two white beds, one marked BUY and one marked FREE","买1送1 · 买King，送Queen · 主人房、客房、一次搞定！ · RM3,490 年终优惠（原价 RM12,598）"],
+		f038: ["A bed with a knitted throw at night, the Twin Towers in the window","AKEMI · 酒店级床垫系列 · 独家研发 · 4款任选"],
+		f039: ["A plain cream poster, the corner of a bed at its edge","B1F1 年终优惠！ · 买14\"床，送14\"床 · AKEMI"],
+		f040: ["Two beds in a showroom, with close-ups of latex and blue fabric","Kelana Jaya 新店开张 · 这里有5星酒店床褥同款！ · AKEMI · 100% 天然乳胶 · SENSEICE 科技冷布"],
+		f041: ["A bed in a showroom, and three small photos of the offers","Kelana Jaya 也有 Akemi Sleep Studio?! · 独家床垫款式 · 开张优惠 · 买14\"床送14\"床 · 床架 PWP 优惠 · 赠送 Hotel Pillow x2, Mattress Protector x1"],
+		f042: ["A woman in a denim shirt crying out, one hand up","透明报价，拒绝套路"],
+		f043: ["A woman in a denim shirt talking in front of a window","是不是很熟悉嘞"],
+		f044: ["A man scratching his head over a plan in a half-finished flat","RM60K 装修 800sqft Condo，够吗？ · 我们帮你算了一遍！ · Dream Crafter"],
+		f045: ["A dining table and kitchen in light wood","三个地方装修花错算白做 · 空间规划 | 装修设计 | 材质选择 · Dream Crafter"],
+		f046: ["One living room in three finishes, side by side","同一间 Condo，30k, 60k, 90k 装修能做到什么效果？ · Dream Crafter"],
+		f047: ["Green plants in the sun. No person, no product"],
+		f048: ["A man in a Carres polo shirt in front of a Carres shop, three small photos below","“低资本，零经验”也能开家私店 · 仅需 20 x 70 普通店面 · 六个月就能回本 · 首20位送装修补贴 · 被动收入模式 · 全方位扶持 · 产品信心保证"],
+		f049: ["A man thinking at a desk with a laptop and a notebook","手上有 RM100K，你会放FD还是开店做生意？"],
+		f050: ["A woman with a file, a Carres shop and a small bed beside her","花几十万加盟，签约先查这5件事！"],
+		f051: ["A woman asleep in a white bed","越来越多人愿意花钱买好觉，但大部分床褥店还在卖便宜"],
+		f052: ["Two lists side by side: a normal shop and a mattress shop","大家都在算你能赚多少，我们先算，你最多会赔多少 · 一般开店亏在哪：货压仓库、货会过期、机器要养、人留不住 · 床褥店：零囤货、不怕过期、没有机器、1个店长+2个人"],
+		f053: ["A woman thinking beside three question cards","开一间床褥店，老板要做什么？ · 我的区开放吗？ · 开店要准备什么？ · 开业后怎样经营？ · 投资资金 RM100K 起"],
+		f054: ["The front of a Carres shop under a red sign","超过90%老板都在用时间换经验！ · 别人摸索一年，你6个月内就能回本 · Carres 直接把成熟的模式交给你 · 总部全程帮扶，免费领取启动策划书！"],
+		f055: ["A light grey two-seater recliner in a warm living room"],
+		f056: ["A rust-orange low armchair in a warm living room"],
+		f057: ["A grey low armchair in a warm living room"],
+		f058: ["A white corner sofa on black legs, plain background"],
+		f059: ["A white L-shape sofa, chaise on the right, plain background"],
+		f060: ["A light grey three-seater on black legs, plain background"],
+		f061: ["A white two-seater with a small table between the seats, plain background"],
+		f062: ["A beige two-seater with a console between the seats, plain background"],
+		f063: ["A grey L-shape sofa, chaise on the right, plain background"],
+		f064: ["A cream two-seater with two headrests on black legs, plain background"],
+		f065: ["A dark grey curved sofa with loose cushions, plain background"],
+		f066: ["A turquoise leather three-seater, plain background"],
+		f067: ["A black leather two-seater, one headrest up, plain background"],
+		f068: ["A white mattress on a dark grey bed, beside a window","Happi Sleep | AceCool"],
+		f069: ["A white mattress on a dark grey bed, beside a window","Happi Sleep | ForestCool"],
+		f070: ["A white mattress on a dark blue-grey bed, beside a window","Happi Sleep | GridCool"],
+		f071: ["A beige bed in a warm bedroom, a tall mirror and a plant beside it"],
+		f072: ["A light grey bed with a ribbed headboard and white bedding"],
+		f073: ["A white bed, its headboard in two square panels"],
+		f074: ["A white bed with a box base and a padded headboard"],
+		f075: ["A white bed on black legs with a wide padded headboard"],
+		f076: ["A white bed, its headboard in five wide bands"],
+		f077: ["A white contour pillow standing beside its box","Cervical Memory Foam Pillow · Ergonomic Contour for Neck Pain Relief · 2990"],
+		f078: ["A white bed with a ribbed headboard in a wood-panelled room, a garden outside"],
+		f079: ["A white bed with a thick mattress in a wood-panelled room, a garden outside"],
+		f080: ["A white L-shape sofa, chaise on the left, plain background"],
+		f081: ["The number 2990 in thick orange figures","2990"],
+		f084: ["The word CARRES in red capitals","CARRES"],
+		f087: ["A black capybara in an open door, gold bars on the left"],
+		f089: ["The word HOOKKA in dark grey capitals","HOOKKA"],
+		f091: ["The letters HC, cut at a slant, in black","HC"],
+		f093: ["A row of gold towers over a roof line"],
+		f082: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f085: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f088: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f090: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f092: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f094: ["","Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"],
+		f098: ["Six frames: an old sofa, Mia not happy, a truck, a new sofa, Mia with a drink, Momo asleep"],
+		f099: ["Six frames: Uncle Tan, a blue sofa, Uncle Tan surprised, Momo asleep, Uncle Tan and Mia laughing"],
+		f100: ["Six frames: an empty room, Uncle Tan not sure, a truck, the finished room, Mia surprised, Mia at home"],
+		f101: ["","CNY 2027 · Theme: a new sofa for the family · Teaser from 11 Jan · 2 reels, 4 image posts · Offer ends on day 15"],
+		f102: ["","Year-end clearance · Banner outside, price tags inside · Display sets only · Ends 31 Dec"],
+		f103: ["","Mid Valley fair · Booth, lead ads, staff · Set up the day before · Leads go to WhatsApp"],
+		f104: ["","6 m x 3 m · Bed wall at the back · Sofa corner on the right · Cashier at the entrance"],
+		f105: ["A fair booth: one bed under three spotlights, a plant and a price board"],
+		f106: ["A fair booth from its corner: a small blue bed, a brown sofa and a lamp"],
+		f107: ["A mattress taken apart, five layers, springs in the middle"],
+		f108: ["A brown bed with a ribbed headboard, seen from the front"],
+		f109: ["A wooden sofa frame with springs, not covered yet"],
+		f110: ["Three shelves of fabric rolls in many colours"],
+		f111: ["A green sofa, a lamp and a plant, the Twin Towers in the window"],
+		f112: ["A brown bed and a lamp at night, the Twin Towers in the window"],
+		f113: ["A gold key, folded towels and a red mug on a tray"]
+	};
+	// what a company's page starts with: its background, its brand book, what it stands for
+	firms = {"n2990":{"cover":"f055","at":72,"book":"f082"},"carres":{"cover":"f078","at":62,"book":"f085","vision":"搬新家，只需付首付和装修款；全屋家具和电器，每月 RM1,000 以内搞定。","mission":"家是放松的港湾，不该被现金流拖累。定期上门维护，让家一直干净、健康。"},"dream":{"cover":"f046","at":10,"book":"f088"},"hookka":{"cover":"f108","at":70,"book":"f090"},"century":{"cover":"f105","at":60,"book":"f092"},"conts":{"cover":"f111","at":55,"book":"f094"},"lumen":{}};
+	looks = ['page', 'plan', 'sheet', 'grid', 'board', 'face', 'tick', 'sign', 'brand'];
+	hues = [85, 175, 320, 215, 110, 285, 40, 250];
+	worded = ['n2990', 'carres', 'hookka', 'lumen'];
+	// a company is its logo; where the logo has no name in it, the name stands beside it
+	firm(d, small) { const b = this.state.lib.firm[d.id] || {}, own = !!b.logo, drawn = own || this.dirs.some(x => x[0] === d.id); return { logo: 'ap_logo lb_logo ap_l-' + d.id, of: 'ap_logo lb_logo lb_logoS ap_l-' + d.id, word: (small && drawn) || (own ? b.wide >= 2.2 : this.worded.includes(d.id)) ? '' : d.name, firm: d.name }; }
+	tone(d) { const v = this.tintOf(d.id); return d.up ? '--c: oklch(.62 .13 ' + d.hue + '); --t: oklch(.93 .035 ' + d.hue + ')' : '--c: rgb(' + v + '); --t: rgb(' + v + ' / .16)'; }
+	// a company's colour: here, and on its campaigns in the Calendar. first = what each has until another is chosen
+	colours = [['Orange', '238 108 53'], ['Red', '206 38 84'], ['Gold', '178 142 28'], ['Green', '44 142 88'], ['Teal', '20 142 152'], ['Blue', '44 104 196'], ['Purple', '132 84 196'], ['Pink', '222 84 164'], ['Brown', '134 90 58'], ['Grey', '96 100 110']];
+	first = { n2990: '238 108 53', carres: '206 38 84', dream: '178 142 28', century: '44 104 196', hookka: '44 142 88', conts: '132 84 196', lumen: '20 142 152' };
+	tintOf(id) { return this.state.lib.hues[id] || this.first[id] || '96 100 110'; }
+	tint(by, d, back) {
+		if (!back && this.state.drop && this.dropBy === by) return this.unchoose(true); const all = this.shared(this.all()), now = this.tintOf(d.id);
+		this.setState({ cos: false }); this.show(by, { label: 'Colour of ' + d.name, title: 'Colour of ' + d.name, end: true, grid: true, back, now, items: this.colours.map(([name, v]) => { const l = all.filter(x => this.tintOf(x[0]) === v); return { v, name: [name, ...l.map(x => x[1])].join(', '), dye: '--c: rgb(' + v + ')', sign: l.length ? l[0][3] : '' }; }), pick: v => { if (v !== now) this.change(l => ({ ...l, hues: { ...l.hues, [d.id]: v } }), d.name + ' is ' + this.colours.find(c => c[1] === v)[0].toLowerCase() + ' now, in the Calendar too'); if (back) back(); } });
+	}
+
+	// ── What is made, moved, renamed or deleted here stays in this browser, so the next page and the next visit show it too ──
+	kept() { const box = this.constructor; if (!box.lib) try { box.lib = JSON.parse(localStorage.getItem('mkt-library-2')); } catch { /* it still works until the page is closed */ } return { dirs: [], files: [], names: {}, to: {}, gone: [], tied: {}, firm: {}, read: {}, hues: {}, ...(box.lib || {}) }; }
+	keep() { const l = this.state.lib; if (this.libWas === l) return; const first = !this.libWas, t = this.all(), css = this.marks(t); this.libWas = l; this.mark(css); if (first) return; this.constructor.lib = l; try { localStorage.setItem('mkt-companies-1', JSON.stringify({ list: this.shared(t), css })); } catch { /* the same as below */ } try { localStorage.setItem('mkt-library-2', JSON.stringify({ ...l, files: l.files.map(f => (/^blob:/.test(f[6]) ? f.map((v, i) => (i === 6 ? '' : v)) : f)) })); } catch { /* the same */ } }
+	// ── The companies: one list for the Library and for New Task. A task knows a company by the first name it had, so a new name breaks nothing ──
+	shared(t) { const has = { n2990: '2990', carres: 'CAR', dream: 'DC', hookka: 'HK', century: 'HC', conts: 'CONTS', lumen: 'LUME' }, taken = Object.values(has); return t.dirs.filter(d => !d.up && !d.gone && d.name).map(d => { const own = this.state.lib.dirs.find(x => x[0] === d.id), was = (own || this.dirs.find(x => x[0] === d.id))[1]; let code = has[d.id]; if (!code) { code = this.code(was, taken); taken.push(code); } return [d.id, d.name, was, code]; }); }
+	code(name, taken) { const w = name.normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().split(' ').filter(Boolean), base = (w.length > 1 ? w.map(x => x[0]).join('') : w[0] || 'CO').slice(0, 4); let c = base; for (let i = 2; taken.includes(c); i++) c = base.slice(0, 3) + i; return c; }
+	// a logo that was added here is drawn wherever that company's logo is; until there is one, the first letter of the name
+	marks(t) { return t.dirs.filter(d => !d.up && d.name).map(d => { const b = this.state.lib.firm[d.id] || {}, own = !this.dirs.some(x => x[0] === d.id), v = this.tintOf(d.id), hue = (this.state.lib.hues[d.id] ? ':root{--co-' + d.id + ':' + v + '}' : '') + (own ? '.lb_co-' + d.id + '{--co:var(--co-' + d.id + ')}.cal_c-' + d.id + '{--ap-camp:rgb(var(--co-' + d.id + '))}' : ''); if (!b.logo && !own) return hue; const a = ([...d.name.trim()][0] || '').toUpperCase().replace(/[<&]/g, ''), pic = b.logo || 'data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='rgb(" + v.replace(/ /g, ',') + ")'/><text x='12' y='17' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-weight='700' font-size='14' fill='#fff'>" + a + '</text></svg>'); return hue + '.ap_logo.ap_l-' + d.id + '{background-image:url("' + pic + '")!important;background-size:contain!important;background-repeat:no-repeat}.ap_logo.ap_l-' + d.id + '::before{content:none!important}.lb_logo.ap_l-' + d.id + '{width:calc(var(--z)*' + (b.logo ? b.wide || 1 : 1) + ')}'; }).join(''); }
+	mark(css) { const at = this.root && this.root.getRootNode ? this.root.getRootNode() : document, box = at.head || at; let el = box.querySelector('#mkt-marks'); if (!el) { if (!css) return; el = document.createElement('style'); el.id = 'mkt-marks'; box.appendChild(el); } if (el.textContent !== css) el.textContent = css; }
+	brand(d) { return { ...(this.firms[d.id] || {}), ...(this.state.lib.firm[d.id] || {}) }; }
+	setBrand(id, x, words) { this.change(l => ({ ...l, firm: { ...l.firm, [id]: { ...(l.firm[id] || {}), ...x } } }), words); }
+	// its background: a picture that is in the Library, or one that was put here
+	photo(d, t) { const b = this.brand(d), c = b.cover; if (!c) return { photo: '', noPhoto: true, photoAt: '' }; const f = /[:/]/.test(c) ? { pic: c } : t.files.find(x => x.id === c && !x.gone && x.pic); return { photo: f ? f.pic : '', noPhoto: !f, photoAt: 'object-position: 50% ' + (b.at ?? 50) + '%' }; }
+	newCo() { const t = this.all(), n = t.dirs.filter(d => !d.up).length, id = 'c' + Date.now().toString(36); const used = t.dirs.filter(d => !d.up && !d.gone && d.name).map(d => this.tintOf(d.id)), v = (this.colours.find(c => !used.includes(c[1])) || this.colours[n % this.colours.length])[1]; this.change(l => ({ ...l, dirs: [...l.dirs.filter(d => d[2] || d[1]), [id, '', '', this.hues[n % this.hues.length]]], hues: { ...l.hues, [id]: v } })); this.call(id, ''); }
+	// a company goes only while nothing is in it: its files, and the tasks made for it, always have an owner
+	canCut(d, t) { return !d.up && this.state.lib.dirs.some(x => x[0] === d.id) && !t.files.some(f => f.dir.co === d && !f.gone); }
+	editCos(by, back) { this.dropBy = by; this.cosBack = back; this.setState({ drop: null, dropQ: '', cos: true, naming: '' }); }
+	newIn(by) { this.show(by, { label: 'New folder in', title: 'New folder in', end: true, dots: () => this.editCos(by, () => this.newIn(by)), items: this.all().dirs.filter(x => !x.up && !x.gone && x.name).map(x => ({ name: x.name, logo: this.firm(x).logo, do: () => this.newDir(x.id) })) }); }
+	// one file from the computer, for a company: its logo, its background or its brand book
+	take(id, what) { this.wants = [id, what]; const el = this.oneEl; if (!el) return; el.accept = what === 'book' ? '' : 'image/*'; el.click(); }
+	tookOne(file) {
+		const [id, what] = this.wants || []; if (!file || !id) return; const name = this.all().dir[id].name;
+		if (what === 'book') { const dir = this.brandDir(id), made = this.rowOf(file, dir, 'u' + Date.now().toString(36)); return this.change(l => ({ ...l, files: [made, ...l.files], firm: { ...l.firm, [id]: { ...(l.firm[id] || {}), book: made[0] } } }), name + ' has a brand book'); }
+		const img = new Image(), url = URL.createObjectURL(file); img.onerror = () => this.say('This picture cannot be opened'); img.onload = () => {
+			const w = img.naturalWidth || 240, h = img.naturalHeight || 240, logo = what === 'logo', k = Math.min(1, logo ? Math.min(420 / w, 200 / h) : 1400 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); let pic = url; try { c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); pic = logo ? c.toDataURL('image/png') : c.toDataURL('image/webp', .8); } catch { /* the picture itself is shown */ }
+			this.setBrand(id, logo ? { logo: pic, wide: Math.max(1, Math.min(3.8, +(w / h).toFixed(2))) } : { cover: pic, at: 50 }, name + (logo ? ' has a new logo' : ' has a new background'));
+		}; img.src = url;
+	}
+	brandDir(id) { const d = this.all().dirs.find(x => x.up === id && !x.gone && /^brand$/i.test(x.name)); if (d) return d.id; const made = 'd' + Date.now().toString(36); this.change(l => ({ ...l, dirs: [...l.dirs, [made, 'Brand', id, 300]] })); return made; }
+	choosePhoto(by, id) {
+		const t = this.all(), d = t.dir[id], plain = f => ((this.reads[f.id] || [])[1] ? 1 : 0) + (/board|char|tan|momo|mia/.test(f.dir.id) ? 2 : 0), l = this.inside(t, d).filter(f => f.pic && f.kind === 'I').sort((a, b) => plain(a) - plain(b)); if (!l.length) return this.take(id, 'cover');
+		this.show(by, { label: 'Background', title: 'Background', end: true, grid: true, now: this.brand(d).cover, items: [{ name: 'Upload', icon: 'upload', do: () => this.take(id, 'cover') }, ...l.map(f => ({ v: f.id, name: f.name, pic: f.pic }))], pick: v => this.setBrand(id, { cover: v, at: 55 }, d.name + ' has a new background') });
+	}
+	chooseBook(by, id) {
+		const t = this.all(), d = t.dir[id], now = this.brand(d).book, l = this.inside(t, d).filter(f => !f.pic && f.fmt !== 'zip' && !['logo', 'link', 'V', 'I'].includes(f.kind)); if (!l.length) return this.take(id, 'book');
+		this.show(by, { label: 'Brand book', title: 'Brand book', end: true, now, items: [...l.map(f => ({ v: f.id, name: f.name, icon: 'file' })), { name: 'Upload', icon: 'upload', gap: true, do: () => this.take(id, 'book') }, ...(now ? [{ name: 'Take off', icon: 'x', do: () => this.setBrand(id, { book: '' }, d.name + ' has no brand book now') }] : [])], pick: v => { if (v !== now) this.setBrand(id, { book: v }, d.name + ' has a brand book'); } });
+	}
+	// words written on the page itself: a vision, a mission, or what an AI should know about a file
+	write(key, text) { this.wantText = true; this.setState({ writing: key, text, drop: null, naming: '' }); }
+	keepText() {
+		const { writing: key, text } = this.state; if (!key) return; const [what, id] = key.split(':'), v = text.trim(); this.setState({ writing: '' });
+		if (what === 'vision' || what === 'mission') { const d = this.all().dir[id]; if (v !== (this.brand(d)[what] || '')) this.setBrand(id, { [what]: v }); } else if (what === 'name') { if (v) this.change(l => ({ ...l, names: { ...l.names, [id]: v } })); }
+		else { const f = this.all().files.find(x => x.id === id); if (f && v !== this.reading(f)[what]) this.change(l => ({ ...l, read: { ...l.read, [id]: { ...(l.read[id] || {}), [what]: v } } })); }
+	}
+	grow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
+
+	// ── What an AI reads in a file: what a picture shows and the words on it, the text of a paper. need = without this it does not know what the file says ──
+	reading(f) {
+		const l = this.state.lib.read[f.id] || {}, [see, words] = this.reads[f.id] || [], kind = f.kind === 'V' ? 'film' : f.kind === 'link' ? 'link' : f.kind === 'I' || f.kind === 'logo' ? 'photo' : f.fmt === 'zip' ? 'zip' : 'paper', need = { film: 'script', link: 'inside', zip: 'inside', photo: 'see', paper: 'words' }[kind];
+		const r = { see: l.see ?? see ?? '', words: l.words ?? words ?? '', script: l.script || '', inside: l.inside || '' }; return { ...r, kind, need, full: !!r[need] };
+	}
+	openAi(key, from) { this.held = from === undefined ? null : this.held || this.spots[this.state.panel]; if (from === undefined) this.point = null; else this.hold = true; this.unchoose(); this.setState({ panel: key, ai: true, aiFrom: from || '', naming: '', writing: '', url: null, cos: false, big: false }); }
+	aiOfFile(f, t) {
+		const r = this.reading(f), s = this.state, names = { see: r.kind === 'film' ? 'Cover' : 'Picture', words: 'Words', script: 'Script', inside: 'Inside' }, part = (k, name, v, must) => { const key = k + ':' + f.id, on = s.writing === key; return v || must || on ? [{ name, text: on ? '' : v, gap: !on && !v, writing: on, edit: e => { e.stopPropagation(); this.write(key, v); } }] : []; }, show = { film: ['see', 'words', 'script'], link: ['inside'], zip: ['inside'], photo: ['see', 'words'], paper: ['words'] }[r.kind];
+		const fact = (icon, name, tip, x) => ({ icon: icon ? 'ap_i ap_i-' + icon : '', name, tip, logo: '', hue: '', look: 'lb_fact', still: true, go: () => {}, ...x }), co = this.firm(f.dir.co), back = s.aiFrom;
+		return {
+			label: 'What AI reads in ' + f.name, isFile: true, hasRest: false, rest: [], of: '', says: r.full ? 'AI can read this' : r.kind === 'film' && r.see ? 'AI sees only the cover' : r.kind === 'link' ? 'AI sees only the link' : 'AI sees only the name', ring: '--p: ' + (r.full ? 100 : r.kind === 'film' ? 50 : 14) + '%; --k: var(--ap-' + (r.full ? 'done' : 'wait') + ')',
+			parts: [...part('name', 'Name', f.name), ...show.flatMap(k => part(k, names[k], r[k], k === r.need))],
+			facts: [fact('', co.word, f.dir.co.name, { logo: co.logo }), fact('dir', f.dir.name, 'Folder', { hue: '--c: oklch(.62 .13 ' + f.dir.hue + ')', look: 'lb_fact lb_factDir' }), fact({ film: 'video', link: 'link', photo: 'photo' }[r.kind] || 'file', this.kind(f), 'Kind'), fact('cal', this.short(f.day), 'Added on'), fact('user', f.by, 'Added by'), ...f.links.map(([k, v]) => fact(k === 'ad' ? 'ads' : 'task', k === 'ad' ? this.outlets[this.ads[v]] : (this.tasks[v] || [v])[0], k === 'ad' ? 'Used in an ad' : 'Used in a task'))],
+			canBack: !!back, back: () => { if (back === 'file') { this.hold = true; this.setState({ ai: false, aiFrom: '', writing: '' }); } else this.openAi(back, ''); },
+		};
+	}
+	aiOfDir(d, t) {
+		const l = this.inside(t, d).map(f => [f, this.reading(f)]), bad = l.filter(x => !x[1].full), n = l.length, ok = n - bad.length, b = this.brand(d), co = this.firm(d.co), page = this.state.at === d.id, has = (k, name, v, go) => ({ icon: v ? '' : 'ap_i ap_i-plus', logo: '', name, tip: v ? name + ': ' + v : 'Add ' + name.toLowerCase(), hue: '', look: v ? 'lb_fact lb_factOn' : 'lb_gap', still: !!v, go: v ? () => {} : go }), add = k => () => { this.close(); if (!page) this.go(d.id); setTimeout(() => this.write(k + ':' + d.id, ''), 160); };
+		const book = b.book && t.files.find(f => f.id === b.book && !f.gone);
+		return {
+			label: 'What AI reads in ' + d.name, isFile: false, parts: [], says: !n ? 'Nothing here yet' : bad.length ? 'AI can read ' + ok : 'AI can read all ' + n, of: bad.length ? ' of ' + n : '', ring: '--p: ' + (n ? Math.round(ok / n * 100) : 0) + '%; --k: var(--ap-' + (n && !bad.length ? 'done' : 'wait') + ')',
+			facts: d.up ? [{ icon: '', name: co.word, logo: co.logo, tip: co.firm, hue: '', look: 'lb_fact', still: true, go: () => {} }, { icon: 'ap_i ap_i-dir', logo: '', name: d.name, tip: 'Folder', hue: this.tone(d), look: 'lb_fact lb_factDir', still: true, go: () => {} }] : [has('name', d.name, d.name), has('vision', 'Vision', b.vision, add('vision')), has('mission', 'Mission', b.mission, add('mission')), has('book', 'Brand book', book && book.name, () => { this.close(); if (!page) this.go(d.id); this.take(d.id, 'book'); })],
+			hasRest: bad.length > 0, rest: bad.map(([f, r]) => ({ ...this.face(f), name: f.name, gap: { script: 'Script', inside: 'Inside', see: 'Picture', words: 'Words' }[r.need], go: () => this.openAi(f.id, this.state.panel) })), canBack: false, back: () => {},
+		};
+	}
+	change(fn, words) { const was = this.state.lib; this.setState(s => ({ lib: fn(s.lib) })); if (words) this.say(words, was); }
+	// every folder with its way down from the top, every file with the folder it is in, as they are now
+	all() {
+		const l = this.state.lib, out = new Set(l.gone), name = (id, n) => l.names[id] || n, to = (id, d) => (id in l.to ? l.to[id] : d || '');
+		const dirs = [...this.dirs, ...l.dirs].map(([id, n, up, hue]) => ({ id, name: name(id, n), up: to(id, up), hue: hue || 0 })), dir = Object.fromEntries(dirs.map(d => [d.id, d]));
+		dirs.forEach(d => { d.way = []; for (let x = d; x && !d.way.includes(x); x = dir[x.up]) d.way.unshift(x); d.co = d.way[0]; d.gone = d.way.some(x => out.has(x.id)); }); dirs.forEach(d => { if (d.way.length > 2) d.hue = d.way[1].hue; });
+		const files = [...l.files, ...this.files].map(([id, n, d, by, day, fmt, pic, kind, shape, links]) => { const at = dir[to(id, d)] || dir[d] || dirs.find(x => x.up); return { id, name: name(id, n), dir: at, by, day, fmt, kind, co: (dir[d] || at).co.id, shape, pic: pic && !/[:/]/.test(pic) ? './pictures/' + pic : pic, gone: out.has(id) || at.gone, links: [...links, ...(l.tied[id] || []).map(k => ['task', k]), ...(this.props.links || []).filter(x => x.id === id).map(x => ['task', x.key])].filter((x, i, a) => a.findIndex(y => y[1] === x[1]) === i) }; });
+		return { dirs, dir, files };
+	}
+	inside(t, d) { return t.files.filter(f => !f.gone && f.dir.way.includes(d)); }
+	// a folder shows what is in it: one from each folder inside, then the next ones. A company shows first what it has most of
+	covers(t, d) { let alive = t.files.filter(f => (!f.gone || d.gone) && f.dir.way.includes(d)); if (alive.some(f => f.pic)) alive = alive.filter(f => f.pic); const l = [alive.filter(f => f.dir === d), ...t.dirs.filter(x => x.up === d.id && (!x.gone || d.gone)).map(x => alive.filter(f => f.dir.way.includes(x)))].filter(x => x.length), out = []; if (!d.up) l.sort((a, b) => b.length - a.length); for (let i = 0; out.length < 3 && l.some(x => x[i]); i++) l.forEach(x => { if (x[i] && out.length < 3) out.push(x[i]); }); return out; }
+	// a file shows its picture, its logo, or a paper whose lines say what it is
+	face(f) { const paper = !f.pic && !['logo', 'link', 'V'].includes(f.kind); return { cover: 'ad_pic lb_co-' + f.co, pic: f.pic, noPic: !f.pic, paper: paper ? 'lb_paper lb_p-' + (this.looks.includes(f.kind) ? f.kind : 'page') : '', mark: f.kind === 'logo' ? 'ap_logo lb_logo ap_l-' + f.co : '', reel: f.pic ? '' : f.kind === 'link' ? 'ap_i ap_i-link' : f.kind === 'V' ? 'lb_no' : '', film: f.kind === 'V' }; }
+	kind(f) { return f.kind === 'I' ? 'Photo' : f.kind === 'V' ? 'Video' : f.kind === 'link' ? 'Link' : f.kind === 'logo' ? 'Logo' : f.fmt.toUpperCase(); }
+	short(d) { return +d.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1]; }
+	today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+	isDir(id) { return this.dirs.some(d => d[0] === id) || this.state.lib.dirs.some(d => d[0] === id); }
+	files_(n) { return n + (n === 1 ? ' file' : ' files'); }
+
+	componentDidMount() {
+		this.keep(); this.arrive(); const look = () => { const w = this.root ? this.root.offsetWidth : 0, n = !w || w <= 640 ? 6 : Math.max(2, Math.floor((w - 12) / 196)), fit = w ? [Math.max(1, Math.ceil((w - 12) / 440)), Math.max(1, Math.floor((w - 12) / 250))] : [3, 4]; if (n !== this.state.cols || fit.join() !== this.state.fit.join()) this.setState({ cols: n, fit }); };
+		if (this.root && typeof ResizeObserver !== 'undefined') { this.sizes = new ResizeObserver(look); this.sizes.observe(this.root); } look(); if (this.root) ['pointerdown', 'keydown'].forEach(k => this.root.addEventListener(k, () => { this.used = true; }, true));
+	}
+	componentDidUpdate() {
+		this.keep(); this.arrive(); const s = this.state, place = s.at + (s.q ? '?' : '');
+		if (this.placeWas !== undefined && this.placeWas !== place) { if (this.box) this.box.scrollTop = 0; const el = this.wall; if (el && el.animate && !this.calm() && !s.q) el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }); } this.placeWas = place;
+		this.settle(); this.settleDrop(); this.settleCos(); this.settleLink(); if (this.used && this.root && document.activeElement === document.body) this.root.focus({ preventScroll: true });
+	}
+	componentWillUnmount() { clearTimeout(this.timer); if (this.sizes) this.sizes.disconnect(); }
+	// another page sent somebody here for one file
+	arrive() { const o = this.props.open; if (!o || this.came === o) return; this.came = o; const f = this.all().files.find(f => !f.gone && (o.ad ? f.links.some(l => l[0] === 'ad' && l[1] === o.ad) : f.id === o.id)); if (f) this.setState({ at: f.dir.id, q: '', ticked: [], panel: f.id, view: 'cards' }); }
+	say(words, undo) { clearTimeout(this.timer); this.setState({ toast: words, undo: undo || null }); this.timer = setTimeout(() => this.setState({ toast: '', undo: null }), undo ? 5000 : 2600); }
+	across(slim) { const [lo, hi] = this.state.fit; return slim ? hi : Math.min(hi, lo > 4 ? 6 : 4); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+	go(id) { this.held = null; this.setState({ at: id, q: '', panel: '', ai: false, aiFrom: '', writing: '', cos: false, drop: null, url: null, ticked: [], naming: '' }); }
+
+	// ── Making a folder, and putting things in it ──
+	usual() { const n = {}; this.all().dirs.forEach(d => { if (d.up && !d.gone && !t0(d)) { const k = d.name.toLowerCase(); (n[k] = n[k] || { name: d.name, hue: d.hue, of: new Set() }).of.add(d.up); } }); function t0(d) { return !!d.co && d.up !== d.co.id; } return Object.values(n).filter(x => x.of.size > 1); }
+	addUsual(up) { const l = this.usual(), at = Date.now().toString(36); this.change(x => ({ ...x, dirs: [...x.dirs, ...l.map((u, i) => ['d' + at + i, u.name, up, u.hue])] }), l.length + ' folders are added'); }
+	newDir(up) {
+		const t = this.all(), id = 'd' + Date.now().toString(36), taken = t.dirs.filter(d => d.up === up && !d.gone).map(d => d.name.toLowerCase()); let name = 'New folder'; for (let i = 2; taken.includes(name.toLowerCase()); i++) name = 'New folder ' + i;
+		this.change(l => ({ ...l, dirs: [...l.dirs, [id, name, up, this.hues[t.dirs.filter(d => d.up === up).length % this.hues.length]]] })); this.call(id, name); if (this.state.at !== up || this.state.q) this.setState({ at: up, q: '', panel: '' }); return id;
+	}
+	// where something goes: the company first, then one of its folders. Typing looks through every company
+	where(by, o) {
+		const t = this.all(), co = t.dir[o.co], firms = t.dirs.filter(d => !d.up && !d.gone && d.name), fine = d => !d.gone && !(o.skip && d.way.some(x => o.skip.includes(x.id)));
+		const tree = c => { const out = [], walk = (up, n) => t.dirs.filter(d => d.up === up && fine(d)).forEach(d => { out.push({ v: d.id, name: d.name, dir: true, words: c.name + ' ' + d.name, of: this.firm(c).of, pad: '--c: oklch(.62 .13 ' + d.hue + ')', far: n }); walk(d.id, n + 1); }); walk(c.id, 0); return out; };
+		this.show(by, { label: o.title, title: o.title, find: true, end: true, now: o.now, pick: v => o.pick(v), all: firms.flatMap(tree), items: co
+			? [{ name: co.name, logo: this.firm(co).logo, back: true, do: () => this.where(by, { ...o, co: '' }) }, ...(o.top ? [{ v: co.id, name: 'Top level', icon: 'lib' }] : []), ...tree(co), { name: 'New folder', icon: 'newdir', gap: true, do: () => o.pick(this.newDir(co.id), co.id) }]
+			: firms.map(d => ({ name: d.name, logo: this.firm(d).logo, next: true, do: () => this.where(by, { ...o, co: d.id }) })), dots: co ? null : () => this.editCos(by, () => this.where(by, { ...o, co: '' })) });
+	}
+	call(id, name) { this.wantName = true; this.setState({ naming: id, draft: name }); }
+	keepName() {
+		const { naming: id, draft } = this.state, t = this.all(), d = t.dir[id], own = d && !d.up; let name = draft.trim(); if (!id) return; this.setState({ naming: '' });
+		if (own && name) for (let i = 2, n = name; t.dirs.some(x => !x.up && x.id !== id && x.name.toLowerCase() === name.toLowerCase()); i++) name = n + ' ' + i;
+		if (own && !d.name) return name ? this.change(l => ({ ...l, dirs: l.dirs.map(x => (x[0] === id ? [id, name, '', x[3]] : x)) }), 'Added, in New Task too') : this.setState(s => ({ lib: { ...s.lib, dirs: s.lib.dirs.filter(x => x[0] !== id) } }));
+		if (name && (!d || d.name !== name)) this.change(l => ({ ...l, names: { ...l.names, [id]: name } }));
+	}
+	rowOf(f, dir, id) { const type = f.type || '', n = f.name.lastIndexOf('.'), image = type.startsWith('image'); return [id, (n > 0 ? f.name.slice(0, n) : f.name).replace(/_+/g, ' ').trim() || 'File', dir, 'Rachel', this.today(), n > 0 ? f.name.slice(n + 1).toLowerCase() : 'file', image ? URL.createObjectURL(f) : '', image ? 'I' : type.startsWith('video') ? 'V' : 'page', 1, []]; }
+	save(list, dir, beside) {
+		if (!list.length) return; const to = this.all().dir[dir]; if (!beside && (!to || !to.up)) return this.where(this.upBy && this.upBy.isConnected ? this.upBy : this.newEl || this.root.querySelector('.lb_pickPath'), { title: 'Save ' + this.files_(list.length) + ' to', co: to ? to.id : '', pick: (v, co) => this.save(list, v, co) });
+		const now = Date.now().toString(36), made = list.map((f, i) => this.rowOf(f, dir, 'u' + now + String(i).padStart(3, '0'))); list.forEach((f, i) => { if (f.text && (/^text\//.test(f.type) || /\.(txt|md|csv)$/i.test(f.name))) f.text().then(v => { if (v.trim()) this.change(l => ({ ...l, read: { ...l.read, [made[i][0]]: { words: v.trim().slice(0, 4000) } } })); }).catch(() => {}); });
+		this.change(l => ({ ...l, files: [...made, ...l.files] })); this.setState({ at: beside || dir, q: '', panel: '', fresh: made.map(a => a[0]) }); this.say(list.length === 1 ? made[0][1] + ' is saved' : this.files_(list.length) + ' saved'); made.forEach(a => { if (a[6]) this.shrink(a[0], a[6]); });
+		if (this.props.mode === 'pick' && this.props.onLink) made.forEach(a => this.props.onLink({ id: a[0], name: a[1], ...this.face({ pic: a[6], kind: a[7], co: to ? to.co.id : beside }) }, this.props.ask, true));
+	}
+	// a small copy is kept, so a photo is still there on the next visit
+	shrink(id, url) { const img = new Image(), set = (pic, kind, shape) => this.change(l => ({ ...l, files: l.files.map(f => (f[0] === id ? f.map((v, i) => (i === 6 ? pic : i === 7 ? kind : i === 8 ? shape : v)) : f)) })); img.onload = () => { const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 760 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); let small = url; try { c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); small = c.toDataURL('image/webp', .82); } catch { /* the picture itself is shown instead */ } set(small, 'I', +(w / h).toFixed(3)); }; img.onerror = () => set('', 'page', .72); img.src = url; }
+	addUrl(dir, beside) { const url = (this.state.url || '').trim(), to = this.all().dir[dir]; if (!url) return; if (!beside && (!to || !to.up)) return this.where(this.newEl, { title: 'Save the link to', co: to ? to.id : '', pick: (v, co) => this.addUrl(v, co) }); const id = 'u' + Date.now().toString(36), name = url.replace(/^https?:\/\/(www\.)?/, '').split(/[/?#]/)[0] || 'Link'; this.change(l => ({ ...l, files: [[id, name, dir, 'Rachel', this.today(), 'link', '', 'link', 1.4, []], ...l.files] })); if (beside) this.setState({ url: null, at: beside, q: '', fresh: [id] }); else { this.setState({ url: null, at: dir, q: '', panel: id, fresh: [id] }); this.call(id, name); } }
+	named(t, ids) { const x = t.dir[ids[0]] || t.files.find(f => f.id === ids[0]); return ids.length === 1 ? x.name : this.files_(ids.length); }
+	move(ids, to, beside) { const t = this.all(), d = t.dir[to]; this.change(l => ({ ...l, to: { ...l.to, ...Object.fromEntries(ids.map(id => [id, to])) } }), this.named(t, ids) + (ids.length === 1 ? ' is' : ' are') + ' in ' + (!d ? t.dir[beside].name : d.up && d.co !== this.here(t) ? d.co.name + ', ' + d.name : d.name) + ' now'); this.setState({ ticked: [], panel: '', drop: null }); }
+	here(t) { const d = t.dir[this.state.at]; return d ? d.co : null; }
+	// what a task still needs is not deleted under its feet
+	cut(ids) {
+		const t = this.all(), own = ids.flatMap(id => (t.dir[id] ? this.inside(t, t.dir[id]) : t.files.filter(f => f.id === id))), held = own.filter(f => f.links.some(l => l[0] === 'task' && !(this.tasks[l[1]] || [])[2]));
+		if (held.length) return this.say(own.length === 1 ? 'Still used in ' + this.tasks[held[0].links.find(l => l[0] === 'task')[1]][0] : held.length + ' of these ' + (held.length === 1 ? 'is' : 'are') + ' still used in a task');
+		this.change(l => ({ ...l, gone: [...l.gone, ...ids] }), this.named(t, ids) + (ids.length === 1 ? ' is' : ' are') + ' deleted'); this.setState({ ticked: [], panel: '', drop: null });
+	}
+	back(id) { const t = this.all(), x = t.dir[id] || t.files.find(f => f.id === id); this.change(l => ({ ...l, gone: l.gone.filter(v => v !== id) })); this.setState({ panel: '' }); this.say(x.name + ' is back'); }
+	saveOut(ids) { const t = this.all(), f = t.files.find(x => x.id === ids[0]); this.say('Downloading ' + (ids.length > 1 ? this.files_(ids.length) + ', in one ZIP' : f ? f.name + '.' + f.fmt : t.dir[ids[0]].name + '.zip')); }
+	share(by) { this.show(by, { label: 'Share a link', title: 'Link works for', items: ['24 hours', '7 days', '30 days', 'No end'].map(v => ({ v, name: v, icon: 'link' })), pick: v => this.say(v === 'No end' ? 'Link copied' : 'Link copied, it works for ' + v) }); }
+	moveTo(by, ids, co) { const t = this.all(), dirs = ids.filter(id => t.dir[id]), x = t.dir[ids[0]], at = x ? t.dir[x.up] : t.files.find(f => f.id === ids[0]).dir, one = ids.length === 1 ? at.id : ''; this.where(by, { title: 'Move to', co: co || at.co.id, skip: dirs, top: dirs.length > 0, now: one, pick: (v, beside) => { if (v !== one) this.move(ids, v, beside); } }); }
+	attach(by, ids) {
+		const t = this.all(), l = ids.map(id => t.files.find(f => f.id === id)), has = l.length === 1 ? l[0].links.map(x => x[1]) : [];
+		this.show(by, { label: 'Attach to', title: 'Attach to', find: true, end: true, items: Object.entries(this.tasks).filter(([k, x]) => !x[2] && !has.includes(k)).sort((a, b) => (b[1][1] === l[0].dir.co.id) - (a[1][1] === l[0].dir.co.id)).map(([v, x]) => ({ v, name: x[0], logo: 'ap_logo lb_logo ap_l-' + x[1] })), pick: v => { l.forEach(f => { if (this.props.onLink) this.props.onLink(this.slim(f), v, true); }); if (!this.props.onLink) this.change(o => ({ ...o, tied: { ...o.tied, ...Object.fromEntries(ids.map(id => [id, [...(o.tied[id] || []), v]])) } })); this.setState({ ticked: [] }); this.say((l.length > 1 ? this.files_(l.length) : l[0].name) + ' → ' + this.tasks[v][0]); } });
+	}
+	slim(f) { return { id: f.id, name: f.name, ...this.face(f) }; }
+	menuOf(e, x, isDir) {
+		e.preventDefault(); e.stopPropagation(); const box = e.currentTarget.closest('.lb_firm, .lb_brandSet, .lb_dir, .lb_file, tr'), by = box.querySelector('[title="More"]') || e.currentTarget, id = x.id, ai = { name: 'What AI reads', icon: 'ai', do: () => this.openAi((isDir ? 'd:' : '') + id) }, gone = this.state.lib.gone.includes(id); if (this.state.drop && this.dropBy === by) return this.unchoose(true);
+		if (isDir && !x.up && !gone) { const t = this.all(); return this.show(by, { label: x.name, end: true, items: [ai, { name: 'Rename', icon: 'pencil', do: () => this.call(id, x.name) }, { name: 'Change logo', icon: 'swap', do: () => this.take(id, 'logo') }, { name: 'Change background', icon: 'photo', do: () => this.choosePhoto(by, id) }, { name: 'Colour', icon: 'hue', do: () => this.tint(by, x) }, ...(this.canCut(x, t) ? [{ name: 'Delete', icon: 'trash', gap: true, do: () => { if (this.state.at === id) this.go(''); this.cut([id]); } }] : [])] }); }
+		this.show(by, { label: x.name, end: true, items: gone ? [{ name: 'Put back', icon: 'back', do: () => this.back(id) }] : [...(isDir ? [] : [{ name: 'Attach to a task', icon: 'clip', do: () => this.attach(by, [id]) }]), ai, { name: 'Rename', icon: 'pencil', do: () => { if (!isDir) this.setState({ panel: id, ai: false }); this.call(id, x.name); } }, { name: 'Move', icon: 'into', do: () => this.moveTo(by, [id]) }, { name: 'Share a link', icon: 'share', do: () => this.share(by) }, { name: 'Download', icon: 'dl', do: () => this.saveOut([id]) }, { name: 'Delete', icon: 'trash', gap: true, do: () => this.cut([id]) }] });
+	}
+
+	// ── Dragging: a file or a folder onto a folder, or files from the computer ──
+	carries(e) { return [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files'); }
+	drag(e, ids) { this.dragged = ids; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ids.join(' ')); this.setState({ panel: '', drop: null }); }
+	target(d) {
+		const id = d.id, ok = e => (this.dragged ? !this.dragged.some(x => x === id || d.way.some(w => w.id === x)) : this.carries(e));
+		return { over: e => { if (!ok(e)) return; e.preventDefault(); e.stopPropagation(); if (this.state.over !== 'd' + id) this.setState({ over: 'd' + id }); }, out: e => { if (!e.currentTarget.contains(e.relatedTarget) && this.state.over === 'd' + id) this.setState({ over: '' }); }, drop: e => {
+			if (!ok(e)) return; e.preventDefault(); e.stopPropagation(); const by = e.currentTarget, ids = this.dragged, files = [...e.dataTransfer.files]; this.dragged = null; this.setState({ over: '' });
+			if (!ids) { this.upBy = by; this.save(files, id); } else if (!d.up && !ids.every(x => this.isDir(x))) this.moveTo(by, ids, id); else this.move(ids, id);
+		} };
+	}
+
+	// ── The file's window: beside what was pressed, never over it ──
+	open(e, id) { this.held = null; this.point = e && (e.clientX || e.clientY) ? [e.clientX, e.clientY] : null; this.setState({ panel: id, ai: false, aiFrom: '', naming: '', writing: '', drop: null, url: null, cos: false, big: false }); }
+	close() {
+		const pop = this.pop, shut = () => { this.held = null; this.setState({ panel: '', ai: false, aiFrom: '', naming: '', writing: '', big: false }); }; if (!this.state.panel) return; if (!pop || !pop.animate || this.calm()) return shut();
+		this.leaving = pop.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' }); this.leaving.onfinish = shut;
+	}
+	settle() {
+		if (this.key === this.was) return this.put(); this.was = this.key; if (this.leaving) { this.leaving.onfinish = null; this.leaving.cancel(); this.leaving = null; } if (!this.key || !this.pop) return; if (this.hold) { this.hold = false; this.put(); this.pop.scrollTop = 0; this.pop.focus({ preventScroll: true }); if (this.pop.animate && !this.calm()) this.pop.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 160 }); return; }
+		this.put(true); if (!this.wantName && !this.state.naming) this.pop.focus({ preventScroll: true }); if (this.pop.animate && !this.calm()) this.pop.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	put(first) {
+		const pop = this.pop, root = this.root, near = this.held && this.held.isConnected ? this.held : this.spots[this.state.panel]; if (!pop || !root || !this.key) return; if (!near) { pop.style.left = pop.style.top = '84px'; return; }
+		const R = root.getBoundingClientRect(), k = R.width / root.offsetWidth || 1, W = root.offsetWidth, H = root.offsetHeight, G = 8, top = 72, end = H - 12, box = this.box;
+		const at = () => { const c = near.getBoundingClientRect(); return { l: (c.left - R.left) / k, r: (c.right - R.left) / k, t: (c.top - R.top) / k, b: (c.bottom - R.top) / k }; };
+		let c = at(); if (first && box && (c.t < top || c.b > end)) { box.scrollTop += c.t < top ? c.t - top - 50 : c.b - end; c = at(); }
+		const px = this.point ? (this.point[0] - R.left) / k : (c.l + c.r) / 2, py = this.point ? (this.point[1] - R.top) / k : (c.t + c.b) / 2, fit = (v, a, b) => Math.max(a, Math.min(v, b)); pop.style.maxHeight = ''; let x = 0, y = 0;
+		if (W > 640) {
+			const w = pop.offsetWidth, h = pop.scrollHeight; let room = end - top;
+			if ((this.state.view === 'cards' || near.tagName === 'BUTTON') && (c.r + G + w <= W - 12 || c.l - G - w >= 12)) { x = c.r + G + w <= W - 12 ? c.r + G : c.l - G - w; y = first ? fit(c.t, top, Math.max(top, end - h)) : Math.max(top, Math.min(this.y, end - h)); if (first) this.y = y; }
+			else { const under = end - c.b - G, over = c.t - G - top, below = h <= under || under >= over; room = below ? under : over; if (Math.max(under, over) < 300) { room = end - top; x = fit(c.l + W * .4, 12, W - w - 12); y = fit(c.t, top, Math.max(top, end - h)); } else { x = first ? fit(px - w / 2, 12, W - w - 12) : this.x; y = below ? c.b + G : c.t - G - Math.min(h, room); } }
+			this.x = x; pop.style.maxHeight = Math.max(200, Math.round(room)) + 'px'; pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(y) + 'px';
+		} else pop.style.left = pop.style.top = ''; if (first) pop.style.transformOrigin = Math.round(px - x) + 'px ' + Math.round(py - y) + 'px';
+	}
+	step(by) { const l = this.shown || [], i = l.indexOf(this.state.panel); if (i >= 0 && l.length > 1) this.setState({ panel: l[(i + by + l.length) % l.length] }); }
+
+	// ── A list to choose from: the same one as everywhere in the view ──
+	pin(el, by, end, most = 432) {
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = ''; const R = (by.closest('.ap_page') || document.documentElement).getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k, under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, up = Math.min(z.height, most * k) > under && over > under;
+		const h = Math.min(z.height, up ? over : under, most * k), x = Math.max(R.left + M, Math.min(end ? c.right - z.width : c.left, R.right - M - z.width)), y = up ? c.top - G - h : c.bottom + G;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (up ? '100%' : '0');
+	}
+	show(by, list) { this.dropBy = by; this.setState({ drop: list, dropQ: '' }); }
+	choose(e, list) { e.stopPropagation(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.show(by, list); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected && by.tagName === 'BUTTON') by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (!d) { this.dropWas = null; return; } if (!el || !by || this.dropWas === d) return; const again = this.dropWas; this.dropWas = d; this.pin(el, by, d.end);
+		(el.querySelector('.ap_dropFind input') || el.querySelector('button') || el).focus({ preventScroll: true }); if (!again && el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	half(e) { return !!(e.nativeEvent || e).isComposing || e.keyCode === 229; }
+	dropKeys(e) {
+		if (this.half(e)) return e.stopPropagation();
+		if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); return this.unchoose(true); }
+		if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); return; }
+		const cells = [...this.dropEl.querySelectorAll('.lb_cell')], wide = cells.filter(c => c.offsetTop === cells[0].offsetTop).length, step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: wide, ArrowUp: -wide }[e.key]; if (cells.length && step) { e.preventDefault(); const c = cells[cells.indexOf(document.activeElement) + step]; if (c) c.focus(); return; }
+		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+		e.preventDefault(); const l = [...this.dropEl.querySelectorAll('.ap_opt')], t = l[(l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+	}
+	// the companies to add to and change stand where the list of them stood
+	settleCos() { const el = this.cosEl; if (!this.state.cos || !el || !this.dropBy) { this.cosWas = false; return; } const n = this.all().dirs.filter(d => !d.up && !d.gone).length, first = !this.cosWas; if (this.cosWas === n) return; this.cosWas = n; const list = el.querySelector('.lb_coList'), at = list ? list.scrollTop : 0; this.pin(el, this.dropBy, true, Math.min(580, this.root.offsetHeight - 160)); if (list) list.scrollTop = at; if (first) el.focus({ preventScroll: true }); else { const input = el.querySelector('.lb_nameIn'); if (input) input.scrollIntoView({ block: 'nearest' }); } }
+	settleLink() { const on = this.state.url !== null, el = this.linkEl; if (!on || !el) { this.linkWas = false; return; } if (this.newEl) this.pin(el, this.newEl, true); if (this.linkWas) return; this.linkWas = true; if (this.urlEl) this.urlEl.focus({ preventScroll: true }); if (el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+
+	renderVals() {
+		const s = this.state, t = this.all(), pick = this.props.mode === 'pick', yes = v => (v ? 'true' : 'false'), words = s.q.trim().toLowerCase().split(/\s+/).filter(Boolean), looking = words.length > 0, bin = s.at.startsWith('bin:'), isBin = bin && !looking, spot = t.dir[bin ? s.at.slice(4) : s.at], place = spot && !spot.gone ? spot : null, co = place ? place.co : null, here = isBin || looking ? null : place, top = !place && !isBin && !looking, list = !pick && s.view === 'list', mixed = !co;
+		const fits = text => words.every(w => text.toLowerCase().includes(w)), said = way => way.map(d => d.name).join(' '), mine = x => !co || x.co === co;
+		const got = new Set((this.props.links || []).filter(l => l.key === this.props.ask).map(l => l.id)), dir = s.down ? -1 : 1, by = { day: f => f.day + f.id, name: f => f.name.toLowerCase(), kind: f => this.kind(f), by: f => f.by }[s.sort], cmp = (a, b) => (by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : 0) * dir || (a.id < b.id ? -1 : 1);
+		// the companies come first, then the folders of one company, then the files. A search in a company looks in all its folders
+		const last = d => this.inside(t, d).reduce((m, f) => (f.day > m ? f.day : m), ''), firms = t.dirs.filter(d => !d.up && !d.gone && (d.name || (s.naming === d.id && !s.cos)) && (top || (looking && !co && fits(d.name)))), dirs = looking ? t.dirs.filter(d => d.up && !d.gone && mine(d) && words.some(w => d.name.toLowerCase().includes(w)) && fits(said(d.way))) : isBin ? t.dirs.filter(d => s.lib.gone.includes(d.id) && mine(d)) : here ? t.dirs.filter(d => !d.gone && d.up === here.id) : [];
+		if (list) { const n = d => this.inside(t, d).length, v = { day: last, name: d => d.name.toLowerCase(), kind: n, by: () => 0 }[s.sort]; if (s.sort !== 'by') [firms, dirs].forEach(l => { const at = new Map(l.map((d, i) => [d, i])); l.sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * dir || at.get(a) - at.get(b)); }); }
+		const hits = looking ? t.files.filter(f => !f.gone && fits(f.name + ' ' + said(f.dir.way) + ' ' + this.kind(f))) : [], own = here ? t.files.filter(f => !f.gone && f.dir === here) : [], files = looking ? hits.filter(f => !co || f.dir.co === co) : isBin ? t.files.filter(f => s.lib.gone.includes(f.id) && (!co || f.dir.co === co)) : own.length || (here && !dirs.length) ? own : list ? [] : t.files.filter(f => !f.gone && (!here || f.dir.way.includes(here))).sort((a, b) => (a.day + a.id < b.day + b.id ? 1 : -1)).slice(0, pick ? 9 : s.cols * (s.cols < 4 ? 3 : 2)), recent = !looking && !isBin && !own.length && files.length > 0; if (!recent) files.sort(cmp);
+		const file = s.panel ? t.files.find(f => f.id === s.panel) : null, aiDir = s.ai && s.panel.startsWith('d:') ? t.dir[s.panel.slice(2)] : null, page = here && !here.up && !pick ? here : null; this.key = pick ? '' : file ? file.id + (s.ai ? ' ai' : '') : aiDir ? s.panel : ''; this.shown = files.map(f => f.id); const marking = s.ticked.length > 0;
+		const folder = d => {
+			const c = this.covers(t, d).map(f => this.face(f)), n = this.inside(t, d).length, open = e => { e.stopPropagation(); if (s.naming === d.id) return; if (isBin) return this.menuOf(e, d, true); this.go(d.id); }, on = s.over === 'd' + d.id, id = this.firm(d.co, true);
+			return { name: d.name, ...(d.up ? { of: mixed ? id.of : '', firm: id.firm } : this.firm(d)), n: isBin ? '' : String(n), unit: n === 1 ? 'file' : 'files', files: list && !files.length ? String(n) : this.files_(n), date: last(d) ? this.short(last(d)) : '', tip: 'Open ' + d.name + ', ' + this.files_(n), moreTip: 'More for ' + d.name, ...(d.up ? {} : { tintTip: 'Colour of ' + d.name, tint: e => { e.stopPropagation(); this.tint(e.currentTarget, d); } }), where: looking && !mixed && d.way.length > 2 ? d.way[d.way.length - 2].name : '', hue: this.tone(d), ...(d.up ? {} : this.photo(d, t)), look: (d.up ? 'lb_dir' : 'lb_firm') + (on ? ' lb_into' : ''), row: on ? 'lb_into' : '', mosaic: 'lb_mosaic lb_m' + c.length, cells: c, bare: !c.length, named: s.naming !== d.id || (!d.up && s.cos), naming: s.naming === d.id && (!!d.up || !s.cos), can: !pick, ref: el => { if (el) this.spots['d:' + d.id] = el; else delete this.spots['d:' + d.id]; }, open, ...(isBin || pick ? {} : this.target(d)), drag: e => { if (pick || isBin || s.naming) return e.preventDefault(); this.drag(e, [d.id]); }, more: e => { if (pick) return; this.menuOf(e, d, true); } };
+		};
+		const card = f => {
+			const on = !pick && f.id === s.panel, taken = got.has(f.id), ticked = s.ticked.includes(f.id), tick = e => { e.stopPropagation(); this.setState({ panel: '', drop: null, ticked: ticked ? s.ticked.filter(x => x !== f.id) : [...s.ticked, f.id] }); };
+			return { ...this.face(f), name: f.name, tip: f.name + ', ' + this.kind(f), moreTip: 'More for ' + f.name, tickTip: 'Select ' + f.name, where: looking || recent || isBin ? f.dir.name : '', of: mixed ? this.firm(f.dir.co).of : '', firm: f.dir.co.name, hue: '--c: oklch(.62 .13 ' + f.dir.hue + ')', kindName: this.kind(f), by: f.by, date: this.short(f.day), on: yes(on || taken), got: taken, ticked: yes(ticked), can: !pick && !isBin, look: 'lb_file' + (on ? ' ap_on' : '') + (ticked || taken ? ' lb_got' : '') + (s.fresh.includes(f.id) ? ' lb_new' : ''), row: on || ticked ? 'ap_on' : '', ref: el => { if (el) this.spots[f.id] = el; else delete this.spots[f.id]; }, tick, drag: e => { if (pick || isBin) return e.preventDefault(); this.drag(e, ticked ? s.ticked : [f.id]); }, more: e => { if (!pick) this.menuOf(e, f); },
+				open: e => { e.stopPropagation(); if (pick) return this.props.onLink && this.props.onLink(this.slim(f), this.props.ask, !taken); if (marking) return tick(e); this.unchoose(); if (on) this.close(); else this.open(e, f.id); } };
+		};
+		const binN = [...t.dirs, ...t.files.map(f => ({ id: f.id, co: f.dir.co }))].filter(x => s.lib.gone.includes(x.id) && mine(x)).length, others = looking && co ? hits.length - files.length : 0, way = looking || isBin ? [] : place ? place.way.slice(0, -1) : [], now = looking ? (co ? { ...this.firm(co), of: '' } : { word: 'Library' }) : isBin ? { word: 'Recently deleted', of: co ? this.firm(co).of + ' lb_ofPhone' : '', firm: co ? co.name : '' } : !place ? { word: 'Library' } : place.up ? { word: place.name, of: this.firm(co).of + ' lb_ofPhone', firm: co.name } : { ...this.firm(place), of: '' }, crumbs = !place && !isBin ? [] : looking ? [null] : isBin ? [null, ...(co ? [co] : [])] : [null, ...way], d = s.drop, dq = s.dropQ.trim().toLowerCase(), set = x => this.setState({ ...x, panel: '', drop: null }), empty = !firms.length && !dirs.length && !files.length, up = isBin ? s.at.slice(4) : place ? place.up : '', hint = co ? 'Search ' + co.name : 'Search', put = here && here.id;
+		return {
+			yes: true, isPage: !pick, isPick: pick, isTop: !place && !isBin, isIn: !!place || isBin, hint, now, rootLook: 'ap ap_page lb' + (pick ? ' lb_pick' : '') + (s.over === 'page' ? ' lb_over' : '') + (marking ? ' lb_marking' : ''), paint: 'height: ' + (this.props.onGo || pick ? '100%' : '100vh') + Object.entries(s.lib.hues).map(([k, v]) => '; --co-' + k + ': ' + v).join(''), stop: e => e.stopPropagation(),
+			rootRef: el => { this.root = el; }, boxRef: el => { this.box = el; }, wallRef: el => { this.wall = el; }, popRef: el => { this.pop = el; }, dropRef: el => { this.dropEl = el; }, newRef: el => { this.newEl = el; }, upRef: el => { this.upEl = el; }, linkRef: el => { this.linkEl = el; }, urlRef: el => { this.urlEl = el; }, bigRef: el => { if (el && !this.bigWas) el.focus({ preventScroll: true }); this.bigWas = !!el; }, nameRef: el => { if (el && this.wantName) { this.wantName = false; el.focus({ preventScroll: true }); el.select(); el.scrollIntoView({ block: 'nearest' }); } },
+			away: () => { this.unchoose(); if (s.cos) this.setState({ cos: false }); if (s.url !== null) this.setState({ url: null }); this.close(); }, moved: () => { if (this.state.drop) this.unchoose(); this.put(); },
+			oneRef: el => { this.oneEl = el; }, tookOne: e => { const f = e.target.files[0]; e.target.value = ''; this.tookOne(f); }, cosRef: el => { this.cosEl = el; }, text: s.text, setText: e => { this.setState({ text: e.target.value }); this.grow(e.target); }, keepText: () => this.keepText(), textKeys: e => { e.stopPropagation(); if (this.half(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.blur(); } if (e.key === 'Escape') this.setState({ writing: '' }); }, textRef: el => { if (!el) return; this.grow(el); if (this.wantText) { this.wantText = false; el.focus({ preventScroll: true }); el.setSelectionRange(el.value.length, el.value.length); } },
+			isFirm: !!page, b: page ? this.pageOf(page, t) : { says: [] }, showAi: !pick && s.ai && !!(file || aiDir), ai: s.ai && file ? this.aiOfFile(file, t) : aiDir ? this.aiOfDir(aiDir, t) : { parts: [], facts: [], rest: [] }, firmsFit: '--n: ' + this.across(), canCo: top && !pick,
+			cosOn: s.cos, cosBack: e => { e.stopPropagation(); const back = this.cosBack; this.setState({ cos: false, naming: '' }); if (back) back(); }, newCo: e => { e.stopPropagation(); this.newCo(); },
+			cos: s.cos ? t.dirs.filter(d => !d.up && !d.gone).map(d => { const drawn = this.firm(d, true).word === ''; return { name: d.name, logo: drawn ? this.firm(d).logo : '', tile: 'lb_coLogo' + (drawn ? '' : ' lb_coBare'), logoTip: 'Change the logo of ' + (d.name || 'the new company'), setLogo: e => { e.stopPropagation(); if (d.name) this.take(d.id, 'logo'); }, named: s.naming !== d.id, naming: s.naming === d.id, rename: e => { e.stopPropagation(); this.call(d.id, d.name); }, hue: this.tone(d), tintTip: 'Colour of ' + d.name, tint: e => { e.stopPropagation(); const by = this.dropBy, back = this.cosBack; this.tint(by, d, () => this.editCos(by, back)); }, can: !!d.name && this.canCut(d, t), cutTip: 'Delete ' + d.name, cut: e => { e.stopPropagation(); this.cut([d.id]); } }; }) : [],
+			keys: e => {
+				if (s.big && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); return this.step(e.key === 'ArrowLeft' ? -1 : 1); } if (e.key !== 'Escape') return;
+				if (s.big) this.setState({ big: false }); else if (s.drop) this.unchoose(true); else if (s.cos) { this.setState({ cos: false }); if (this.dropBy && this.dropBy.isConnected) this.dropBy.focus({ preventScroll: true }); } else if (s.url !== null) this.setState({ url: null }); else if (s.panel) { const el = this.spots[s.panel], b = el && (el.tagName === 'BUTTON' ? el : el.querySelector('button')); this.close(); if (b) b.focus({ preventScroll: true }); } else if (marking) this.setState({ ticked: [] }); else if (pick && this.props.onDone) this.props.onDone(); else return; e.stopPropagation();
+			},
+			dragOver: e => { if (this.dragged || !this.carries(e)) return; e.preventDefault(); if (s.over !== 'page') this.setState({ over: 'page' }); }, dragOff: e => { if (s.over && !e.currentTarget.contains(e.relatedTarget)) this.setState({ over: '' }); }, dropped: e => { if (this.dragged || !e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); this.setState({ over: '' }); this.upBy = null; this.save([...e.dataTransfer.files], place && !bin ? place.id : ''); }, dragEnd: () => { this.dragged = null; if (this.state.over) this.setState({ over: '' }); },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); }, done: () => { if (this.props.onDone) this.props.onDone(); },
+			path: crumbs.map(x => (x ? { name: x.name, ...(x.up ? { word: x.name } : this.firm(x, true)), look: s.over === 'd' + x.id ? 'lb_into' : '', go: () => this.go(x.id), ...(isBin ? {} : this.target(x)) } : { name: 'Library', word: 'Library', look: '', go: () => this.go('') })), up: () => this.go(up),
+			q: s.q, clearQ: e => { e.preventDefault(); this.setState({ q: '' }); }, setQ: e => this.setState({ q: e.target.value, panel: '', drop: null, ticked: [] }), thumb: 'transform: translateX(' + (s.view === 'list' ? 40 : 0) + 'px)', cardOn: yes(!list), listOn: yes(list), toCards: () => set({ view: 'cards' }), toList: () => set({ view: 'list' }),
+			make: e => { this.upBy = null; this.choose(e, { label: 'New', end: true, items: [{ name: 'New folder', icon: 'newdir', do: () => { if (place && !bin) this.newDir(place.id); else this.newIn(this.newEl); } }, { name: 'Upload files', icon: 'upload', do: () => this.upEl && this.upEl.click() }, { name: 'Add a link', icon: 'link', do: () => this.setState({ url: '', panel: '' }) }] }); }, upload: e => { e.stopPropagation(); this.upBy = e.currentTarget; if (this.upEl) this.upEl.click(); }, took: e => { const l = [...e.target.files]; e.target.value = ''; this.save(l, place && !bin ? place.id : ''); },
+			firms: firms.map(folder), showFirms: !list && firms.length > 0, folders: dirs.map(folder), cards: files.map(card), showDirs: (!list && (dirs.length > 0 || (!!here && !here.up && !pick))) || (!!page && empty), dirsLook: 'lb_dirs' + (own.length ? ' lb_slim' : '') + (page && !dirs.length ? ' lb_dirsNone' : ''), dirsFit: '--n: ' + this.across(own.length > 0), showFiles: !list && (files.length > 0 || (pick && !looking)), isList: list && !empty, filesLook: 'lb_files' + (looking || recent || isBin ? ' lb_two' : ''), head: recent ? 'Recent' : '', canMake: !pick && !looking && !isBin, newDir: e => { e.stopPropagation(); this.newDir(put); }, canUp: !pick && own.length > 0, canUsual: !!page && empty, usuals: page && empty ? this.usual().map(u => ({ hue: '--c: oklch(.62 .13 ' + u.hue + ')' })) : [], usualTip: page && empty ? this.usual().map(u => u.name).join(', ') : '', addUsual: e => { e.stopPropagation(); this.addUsual(put); },
+			heads: [['name', 'Name'], ['kind', 'Kind'], ['by', 'Added by'], ['day', 'Added']].map(([k, name]) => { const on = s.sort === k; return { name: k === 'kind' && !files.length ? 'Files' : name, look: 'ap_sort' + (on ? ' ap_sortOn' : '') + (k === 'by' && !files.length ? ' lb_hide' : ''), arrow: 'ap_i ap_i-' + (on && !s.down ? 'mup' : 'mdown'), way: on ? (s.down ? 'descending' : 'ascending') : 'none', sort: () => set({ sort: k, down: on ? !s.down : k === 'day' }) }; }),
+			bare: !!here && !!here.up && empty && !pick, none: looking && empty ? (co ? 'Nothing found in ' + co.name : 'Nothing found') : isBin && empty ? 'Nothing here' : '', more: others ? String(others) : '', toAll: () => this.setState({ at: '', panel: '' }), binN: (top || (here && !here.up)) && !pick && binN ? String(binN) : '', toBin: () => this.go('bin:' + (co ? co.id : '')), gotText: pick && got.size ? 'Done, ' + got.size : '',
+			draft: s.draft, setName: e => this.setState({ draft: e.target.value }), keepName: () => this.keepName(), nameKeys: e => { e.stopPropagation(); if (this.half(e)) return; if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') this.setState({ naming: '' }); },
+			showFile: !!file && !pick && !s.ai, f: file && !s.ai ? this.about(file, t) : {}, close: () => this.close(), big: s.big && !!file, toBig: e => { e.stopPropagation(); this.setState({ big: true, drop: null }); }, shutBig: e => { e.stopPropagation(); this.setState({ big: false }); }, prev: e => { e.stopPropagation(); this.step(-1); }, next: e => { e.stopPropagation(); this.step(1); },
+			many: marking ? s.ticked.length + ' selected' : '', untick: () => this.setState({ ticked: [], drop: null }), manySave: () => this.saveOut(s.ticked), manyMove: e => { const el = e.currentTarget; if (s.drop && this.dropBy === el) return this.unchoose(true); this.moveTo(el, s.ticked); }, manyCut: () => this.cut(s.ticked), manyAttach: e => { const el = e.currentTarget; if (s.drop && this.dropBy === el) return this.unchoose(true); this.attach(el, s.ticked); },
+			linking: s.url !== null, url: s.url || '', noUrl: !(s.url || '').trim(), setUrl: e => this.setState({ url: e.target.value }), addUrl: () => this.addUrl(place && !bin ? place.id : ''), linkKeys: e => { if (this.half(e)) return e.stopPropagation(); if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); this.addUrl(place && !bin ? place.id : ''); } if (e.key === 'Escape') { e.stopPropagation(); this.setState({ url: null }); } },
+			dropOn: !!d, dropQ: s.dropQ, setDropQ: e => this.setState({ dropQ: e.target.value }), dropKeys: e => this.dropKeys(e), drop: d ? { label: d.label, title: d.title || '', find: !!d.find, grid: !!d.grid, list: !d.grid, back: !!d.back, toBack: e => { e.stopPropagation(); this.unchoose(); d.back(); }, dots: !!d.dots, toCos: e => { e.stopPropagation(); d.dots(); }, rows: (dq && d.all ? d.all : d.items).filter(o => !dq || dq.split(/\s+/).every(w => (o.words || o.name).toLowerCase().includes(w))).map(o => { const on = !!d.now && o.v === d.now; return { name: o.name, pic: o.pic || '', dye: o.dye || '', sign: o.sign || '', cell: 'lb_cell' + (on ? ' lb_cellOn' : '') + (o.dye ? ' lb_dye' : o.pic ? '' : ' lb_cellUp'), logo: o.logo || '', of: dq && d.all ? o.of : '', back: !!o.back, next: !!o.next, ticks: !o.back && !o.next, pad: o.pad ? o.pad + (dq ? '' : '; padding-left: ' + (12 + o.far * 24) + 'px') : '', icon: o.dir ? 'ap_i ap_i-dir' : o.icon ? 'ap_i ap_i-' + o.icon : '', on: yes(on), look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : '') + (o.back ? ' lb_optBack' : ''), pick: e => { e.stopPropagation(); this.unchoose(true); (o.do || d.pick)(o.v); } }; }) } : { rows: [], list: true },
+			toast: s.toast, canUndo: !!s.undo, undo: () => { const lib = s.undo; clearTimeout(this.timer); this.setState({ lib, toast: '', undo: null }); },
+		};
+	}
+	// the page of one company: what it is comes before its folders
+	pageOf(d, t) {
+		const s = this.state, id = d.id, b = this.brand(d), f = b.book && t.files.find(x => x.id === b.book && !x.gone), at = fn => e => { e.stopPropagation(); const el = e.currentTarget; this.close(); if (this.state.drop && this.dropBy === el) return this.unchoose(true); fn(el); }, face = f ? this.face(f) : {};
+		const say = (k, name) => { const key = k + ':' + id, on = s.writing === key, v = b[k] || ''; return { name, text: v, tip: name + ': ' + v, on: !on && !!v, off: !on && !v, writing: on, edit: e => { e.stopPropagation(); this.close(); this.write(key, v); } }; }, ph = this.photo(d, t);
+		return {
+			tintTip: 'Colour of ' + d.name, tint: e => { e.stopPropagation(); this.tint(e.currentTarget, d); }, name: d.name, look: 'lb_brand' + (ph.photo ? '' : ' lb_brandBare'), hue: this.tone(d), ...ph, logo: this.firm(d).logo, named: s.naming !== id || s.cos, naming: s.naming === id && !s.cos, rename: e => { e.stopPropagation(); this.close(); this.call(id, d.name); }, setLogo: e => { e.stopPropagation(); this.close(); this.unchoose(); this.take(id, 'logo'); }, setPhoto: at(el => this.choosePhoto(el, id)), moreTip: 'More for ' + d.name, moreRef: el => { if (el) this.spots['d:' + id] = el; }, more: e => { this.close(); this.menuOf(e, d, true); },
+			says: [say('vision', 'Vision'), say('mission', 'Mission')], book: f ? f.name : '', noBook: !f, bookTip: f ? 'Open the brand book, ' + f.name : '', bookLook: face.cover || '', bookPaper: face.paper || 'lb_paper lb_p-page', bookRef: el => { if (el && f) this.bookAt = el; }, openBook: e => { e.stopPropagation(); this.unchoose(); this.open(e, f.id); this.held = e.currentTarget; }, setBook: at(el => this.chooseBook(el, id)),
+		};
+	}
+	// the file that is open
+	about(f, t) {
+		const s = this.state, id = f.id, own = s.lib.gone.includes(id), at = fn => e => { e.stopPropagation(); const el = e.currentTarget; if (this.state.drop && this.dropBy === el) return this.unchoose(true); fn(el); }, go = (to, p) => () => { if (this.props.onGo) this.props.onGo(to, p); else this.say('This page is on the HOUZS Marketing View canvas'); };
+		return {
+			...this.face(f), name: f.name, shape: 'aspect-ratio: ' + Math.max(.8, Math.min(1.6, f.pic || f.kind === 'logo' ? f.shape : 1.3)), dir: f.dir.name, hue: '--c: oklch(.62 .13 ' + f.dir.hue + ')', of: this.firm(f.dir.co).of, firm: f.dir.co.name, toFirm: () => this.go(f.dir.co.id), facts: f.by + ', ' + this.short(f.day) + (f.kind === 'link' ? '' : ' · ' + f.fmt.toUpperCase()), named: s.naming !== id, naming: s.naming === id, rename: e => { e.stopPropagation(); if (!own) this.call(id, f.name); }, toDir: () => this.go(f.dir.gone ? 'bin:' + f.dir.co.id : f.dir.id),
+			used: f.links.length > 0, links: f.links.map(([k, v]) => (k === 'ad' ? { icon: 'ap_i ap_i-ads', name: this.outlets[this.ads[v]], title: 'Open the ad', go: go('Ad', { id: v, o: this.ads[v] }) } : { icon: 'ap_i ap_i-task', name: (this.tasks[v] || [v])[0], title: 'Open the task', go: go('Task', { t: v, name: (this.tasks[v] || [v])[0] }) })),
+			gone: own, here: !own, ai: e => { e.stopPropagation(); this.openAi(id, 'file'); }, back: () => this.back(id), save: () => this.saveOut([id]), share: at(el => this.share(el)), move: at(el => this.moveTo(el, [id])), cut: () => this.cut([id]), attach: at(el => this.attach(el, [id])),
+		};
+	}
+}
+</script>
+</body>
+</html>
