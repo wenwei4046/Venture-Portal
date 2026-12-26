@@ -19,7 +19,7 @@ export default function Strip({ cos, at, waiting, pick, reread }: { cos: readonl
   const says = `${cos.length} ${cos.length === 1 ? 'company' : 'companies'}, from Venture’s own list`
   return (
     <nav className={b.strip} aria-label="Company" ref={strip}>
-      <button type="button" className={b.tile} aria-current={at ? undefined : 'true'} title="All companies" aria-label="All companies" onClick={() => pick('')}><b>All</b></button>
+      <button type="button" className={b.tile} aria-current={at ? undefined : 'true'} title="All companies" aria-label="All companies" onClick={() => pick('')}><b className={b.all}>All</b></button>
       {cos.map(co => {
         const says = co.name + (waiting(co) ? ', to submit' : '')
         return (

@@ -11,7 +11,7 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import Bill from './Bill'
 import Goods from './Goods'
-import Groups from './Groups'
+import Groups, { PickCo } from './Groups'
 import Month, { MonthNav } from './Month'
 import Strip from './Strip'
 import { useBillAt } from './useBillAt'
@@ -87,8 +87,8 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
         sells ? <button type="button" className={`${f.btn} ${f.make} ${b.make} ${b.onlyNarrow}`} title="Add a product" aria-label="Add a product" onClick={() => { settle(); setOpen(''); setList(true) }}><Icon name="plus" /><span>Product</span></button> : null
       ) : (
         <button
-          type="button" className={`${f.btn} ${f.make} ${b.make}`} title="New bill" aria-label="New bill" aria-haspopup="listbox"
-          onClick={e => choose(e, { label: 'New bill', end: true, items: book.cos.filter(c => c.group).map(c => ({ v: c.code, name: c.name, co: c })), pick: v => pick(v, gone ? book.now : undefined) })}
+          type="button" className={`${f.btn} ${f.make} ${b.make}`} title="New bill" aria-label="New bill" aria-haspopup="dialog"
+          onClick={e => choose(e, { label: 'New bill', end: true, look: b.pickCo, body: ({ close }) => <PickCo cos={book.cos.filter(c => c.group)} pick={v => { close(); pick(v, gone ? book.now : undefined) }} /> })}
         >
           <Icon name="plus" /><span>New bill</span>
         </button>

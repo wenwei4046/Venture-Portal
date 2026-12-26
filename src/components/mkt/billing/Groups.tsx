@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { monthShort, ready, rm, totalOf, type CoSum, type StandGroup } from '@/lib/marketing/bill-book'
+import { monthShort, ready, rm, totalOf, type BookCo, type CoSum, type StandGroup } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -27,7 +27,7 @@ export default function Groups({ groups, month, pick, submit }: { groups: readon
               {submit && can.length > 1 ? (
                 <button
                   type="button" className={`${f.btn} ${f.dark} ${b.small}`} aria-haspopup="dialog"
-                  onClick={e => choose(e, { label: 'Submit all', end: true, look: b.give, body: ({ close }) => <SubmitAll cos={can} go={picked => { close(true); submit(picked) }} /> })}
+                  onClick={e => choose(e, { label: 'Submit all', end: true, look: `${b.pickCo} ${b.give}`, body: ({ close }) => <SubmitAll cos={can} go={picked => { close(true); submit(picked) }} /> })}
                 >
                   Submit all
                 </button>
@@ -51,12 +51,25 @@ export default function Groups({ groups, month, pick, submit }: { groups: readon
   )
 }
 
+/** Whose bill it is to be: New bill's list. */
+export function PickCo({ cos, pick }: { cos: readonly BookCo[]; pick: (co: string) => void }) {
+  return (
+    <div className={b.cos} onKeyDown={rove}>
+      <div className={f.opts} role="listbox" aria-label="Company">
+        {cos.map(c => (
+          <button key={c.id} type="button" role="option" data-opt="" className={f.opt} aria-selected="false" onClick={() => pick(c.code)}><Mark co={c} /><span>{c.name}</span></button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Whose bills go, all of them ticked to begin with; how much, at the foot. */
 function SubmitAll({ cos, go }: { cos: readonly CoSum[]; go: (cos: readonly CoSum[]) => void }) {
   const [off, setOff] = useState<readonly string[]>([])
   const on = cos.filter(c => !off.includes(c.co.id))
   return (
-    <div className={b.giveList} onKeyDown={rove}>
+    <div className={b.cos} onKeyDown={rove}>
       <div className={f.opts} role="listbox" aria-label="Whose bills" aria-multiselectable="true">
         {cos.map(c => {
           const picked = !off.includes(c.co.id)
