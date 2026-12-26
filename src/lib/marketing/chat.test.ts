@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  anyUnread, chatListFromRow, chatMessageFromRow, chatThreadFromRow, chatTime, messageLine, peerPreview, peersInOrder, tidyMessage, type ChatPeer,
+  anyUnread, chatExtraFromRow, chatListFromRow, chatMessageFromRow, chatThreadFromRow, chatTime, isNote, messageLine, peerPreview, peersInOrder, saidOn, threadAgain,
+  tidyMessage, type ChatPeer, type ChatThread,
 } from './chat'
 
 // 2026-10-24 — ⑦-3: My Space's chat — the lobby's thread and direct messages (the user's answers 35, 36, 37 and 39), as
@@ -43,6 +44,44 @@ describe('read from the database', () => {
     expect(chatThreadFromRow({ with: 'lobby', messages: [msg(1, MEI, 'a'), msg(2, ALI, null), msg(3, ALI, 'b')], more: true }))
       .toEqual({ with: 'lobby', messages: [chatMessageFromRow(msg(1, MEI, 'a')), chatMessageFromRow(msg(3, ALI, 'b'))], more: true })
     expect(chatThreadFromRow(null)).toBeNull()
+  })
+})
+
+// 2026-12-27 — the buddies' Home (Marketing View v2, note 03; mig 20261227130000).
+describe('what goes to the chat by itself', () => {
+  const PATH = 'space/00000000-0000-4000-8000-0000000000aa/photo.webp'
+  it('a sticker, a photo, a snack given, a home liked — each with its words for whoever reads words alone', () => {
+    expect(chatMessageFromRow({ ...msg(1, MEI, 'Hi'), data: { stick: 'wave', pet: 'snake' } })).toMatchObject({ body: 'Hi', extra: { kind: 'stick', stick: 'wave', pet: 'snake' } })
+    expect(chatExtraFromRow({ photo: PATH, w: 864, h: 622, of: ALI })).toEqual({ kind: 'photo', path: PATH, w: 864, h: 622, of: ALI })
+    expect(chatExtraFromRow({ photo: PATH })).toEqual({ kind: 'photo', path: PATH, w: 1, h: 1, of: null })
+    expect(chatExtraFromRow({ fed: ALI, pet: 'dog', food: 'cake' })).toEqual({ kind: 'fed', staff: ALI, pet: 'dog', food: 'cake' })
+    expect(chatExtraFromRow({ liked: ALI })).toEqual({ kind: 'liked', staff: ALI })
+  })
+  it('what it does not know is words, no more: a picture from elsewhere, an animal there is not', () => {
+    for (const data of [null, 'x', {}, { stick: 'dance', pet: 'dog' }, { stick: 'wave', pet: 'cat' }, { photo: 'https://x.my/a.webp' }, { photo: 'mine/a/b.webp' }, { fed: ALI, pet: 'dog', food: 'sushi' }]) expect(chatExtraFromRow(data)).toBeNull()
+    expect(chatMessageFromRow({ ...msg(2, MEI, 'Hi'), data: { stick: 'dance' } })).not.toHaveProperty('extra')
+  })
+  it('a snack and a heart are a line in the middle, a sticker is somebody’s', () => {
+    const of = (data: unknown) => isNote(chatMessageFromRow({ ...msg(1, MEI, 'x'), data })!)
+    expect([of({ liked: ALI }), of({ fed: ALI, pet: 'dog', food: 'cake' }), of({ stick: 'wave', pet: 'dog' }), of(null)]).toEqual([true, true, false, false])
+  })
+  it('said on by the same person within some minutes goes without their name again — not after a note, not after somebody else', () => {
+    const m = (id: number, from: string, at: string, data: unknown = null) => chatMessageFromRow({ ...msg(id, from, 'x', null, at), data })!
+    const first = m(1, MEI, '2026-12-27T01:00:00Z')
+    expect(saidOn(first, m(2, MEI, '2026-12-27T01:02:00Z'))).toBe(true)
+    expect(saidOn(undefined, first)).toBe(false)
+    expect(saidOn(first, m(2, ALI, '2026-12-27T01:00:30Z'))).toBe(false)
+    expect(saidOn(first, m(2, MEI, '2026-12-27T05:00:00Z'))).toBe(false)
+    expect(saidOn(m(1, MEI, '2026-12-27T01:00:00Z', { liked: ALI }), m(2, MEI, '2026-12-27T01:00:30Z'))).toBe(false)
+  })
+  it('read again, what was read before the newest fifty stays; what one just sent too', () => {
+    const t = (ids: number[], more = false): ChatThread => ({ with: 'lobby', more, messages: ids.map(id => chatMessageFromRow(msg(id, MEI, String(id)))!) })
+    const ids = (x: ChatThread) => x.messages.map(m => m.id)
+    expect(ids(threadAgain(undefined, t([3, 4])))).toEqual([3, 4])
+    const read = threadAgain(t([1, 2, 3, 4], false), t([3, 4, 5], true))
+    expect([ids(read), read.more]).toEqual([[1, 2, 3, 4, 5], false])
+    // Sent here a moment ago, by the time an older answer lands.
+    expect(ids(threadAgain(t([3, 4, 6]), t([3, 4, 5])))).toEqual([3, 4, 5, 6])
   })
 })
 

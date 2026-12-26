@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { chatListFromRow, chatMessageFromRow, chatThreadFromRow, type ChatList, type ChatMessage } from '@/lib/marketing/chat'
+import { homesOf } from '@/lib/marketing/home/room'
+import { sampleStaff } from '@/test/mkt-sample'
+import { sampleChats, sampleHomes, sampleTalk } from '@/test/mkt-sample-home'
+
+// 2026-12-27 — the team chat on the wall of the buddies' Home (Marketing View v2, note 03; ⑦-3): the team's thread, stickers,
+// photos and notes, what one sends, one's direct messages and the review, by its title. Kept for good, marked read only by the
+// person's own move, as before (24 Oct 2026).
+
+const actions = vi.hoisted(() => ({ sendMktChat: vi.fn(), readMktChat: vi.fn() }))
+vi.mock('@/lib/marketing/actions', () => actions)
+const now = vi.hoisted(() => ({ readChatThread: vi.fn(), readChatListNow: vi.fn() }))
+vi.mock('@/lib/marketing/chat-read', () => now)
+const flash = vi.hoisted(() => vi.fn())
+vi.mock('@/components/hrv/toast', () => ({ flash }))
+vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
+
+import { DropHost } from '../frame/Drop'
+import TeamChat from './TeamChat'
+import { useTalk } from './useTalk'
+
+const id = (name: string) => sampleStaff(name) as string
+const people = homesOf(sampleHomes()).people
+const PHOTO = 'space/00000000-0000-4000-8000-0000000000aa/photo.webp'
+const heard = { onHide: vi.fn(), onSay: vi.fn(), onStick: vi.fn(), onPhoto: vi.fn() }
+const said = (n: number, from: string, body: string, data: unknown = null): ChatMessage => chatMessageFromRow({ id: n, from: id(from), first: from, body, project: null, data, at: `2026-12-27T01:${String(n % 60).padStart(2, '0')}:00Z` })!
+
+function Chat({ list = chatListFromRow(sampleChats()), more = [], canSpeak = true, openWith = null }: { list?: ChatList; more?: ChatMessage[]; canSpeak?: boolean; openWith?: string | null }) {
+  const talk = useTalk({ list, talk: { ...chatThreadFromRow(sampleTalk())!, messages: [...chatThreadFromRow(sampleTalk())!.messages, ...more] }, canSpeak, openWith })
+  return <TeamChat talk={talk} who={{ people, nameOf: (kind, who) => (who === id('Rachel') ? `my ${kind}` : kind), own: 'rabbit' }} phone={false} {...heard} />
+}
+const draw = (p: Parameters<typeof Chat>[0] = {}) => render(<DropHost><Chat {...p} /></DropHost>)
+const box = () => screen.getByRole('textbox') as HTMLInputElement
+const lines = () => [...screen.getByRole('log').querySelectorAll('p')].map(p => p.textContent)
+const type = (text: string, key: object = { key: 'Enter' }) => { fireEvent.change(box(), { target: { value: text } }); fireEvent.keyDown(box(), key) }
+const later = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+beforeEach(() => {
+  for (const f of [...Object.values(actions), ...Object.values(now), ...Object.values(heard), flash]) f.mockReset()
+  now.readChatThread.mockResolvedValue(null)
+  now.readChatListNow.mockResolvedValue(null)
+  actions.readMktChat.mockResolvedValue({ ok: true })
+  actions.sendMktChat.mockImplementation(async (_to: string, body: string) => ({ ok: true, message: said(50, 'Rachel', body) }))
+})
+afterEach(cleanup)
+
+describe('the team’s thread', () => {
+  it('by the faces and names of its people; a snack given is a line in the middle', () => {
+    draw()
+    expect(lines()).toContain('Year end reel is approved!! Snacks for everyone')
+    expect(lines()).toContain('Siti fed my rabbit an ice cream')
+    expect(actions.readMktChat).not.toHaveBeenCalled()
+  })
+  it('a sticker is a picture that says its word, a photo opens larger, a heart is said to whom', () => {
+    draw({ more: [said(20, 'Mei', 'Hi', { stick: 'wave', pet: 'snake' }), said(21, 'Ali', 'A photo of my home', { photo: PHOTO, w: 864, h: 622, of: id('Ali') }), said(22, 'Mei', 'likes', { liked: id('Rachel') }), said(23, 'Rachel', 'likes', { liked: id('Mei') })] })
+    expect(screen.getByRole('img', { name: 'Hi' })).toBeInTheDocument()
+    const photo = screen.getByRole('button', { name: 'A photo of my home' })
+    expect(photo.querySelector('img')).toHaveAttribute('src', `/files/marketing/${PHOTO}`)
+    fireEvent.click(photo)
+    expect(heard.onPhoto).toHaveBeenCalledWith(expect.objectContaining({ id: 21 }))
+    expect(lines().slice(-2)).toEqual(['Mei likes your home', 'You like Mei’s home'])
+  })
+})
+
+describe('what one says', () => {
+  it('goes tidied, stands there at once, and one’s buddy says it out loud', async () => {
+    draw()
+    type('  Lunch   at one? ')
+    expect([box().value, lines().at(-1), heard.onSay.mock.calls]).toEqual(['', 'Lunch at one?', [['Lunch   at one?']]])
+    await later()
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith('lobby', 'Lunch at one?')
+    expect(lines().filter(l => l === 'Lunch at one?')).toHaveLength(1)
+  })
+  it('refused, it is said why and back in the box — not over what one typed meanwhile', async () => {
+    actions.sendMktChat.mockResolvedValue({ ok: false, reason: 'Only the team speaks here.' })
+    draw()
+    type('Hello')
+    await later()
+    expect([flash.mock.calls, box().value, lines().includes('Hello')]).toEqual([[['Only the team speaks here.']], 'Hello', false])
+    let answer = (_: unknown) => {}
+    actions.sendMktChat.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    type('Hello')
+    fireEvent.change(box(), { target: { value: 'Something else' } })
+    await act(async () => { answer({ ok: false, reason: 'x' }) })
+    expect(box().value).toBe('Something else')
+  })
+  it('an Enter that ends a Chinese word sends nothing; blank neither', () => {
+    draw()
+    type('你好', { key: 'Enter', isComposing: true })
+    type('你好', { key: 'Enter', keyCode: 229 })
+    type('   ')
+    expect(actions.sendMktChat).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  })
+  it('stickers are one’s own buddy’s movements; Esc closes them', () => {
+    draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Stickers' }))
+    expect(within(screen.getByRole('group', { name: 'Stickers' })).getAllByRole('button')).toHaveLength(8)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('group', { name: 'Stickers' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Stickers' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yay' }))
+    expect(heard.onStick).toHaveBeenCalledExactlyOnceWith('cheer')
+  })
+})
+
+describe('direct messages, by its title', () => {
+  const list = (reviewer = false) => {
+    const l = chatListFromRow({ ...sampleChats(), reviewer })
+    return { ...l, dms: l.dms.map(d => (d.staff === id('Mei') ? { ...d, last: said(30, 'Mei', 'Are you in?'), unread: true } : d)) }
+  }
+  it('the unread one first, with New; opened, it is read and marked; a word there is to them alone', async () => {
+    now.readChatThread.mockResolvedValue({ with: id('Mei'), messages: [said(30, 'Mei', 'Are you in?')], more: false })
+    draw({ list: list() })
+    const title = screen.getByRole('button', { name: /Team chat.*New messages/ })
+    fireEvent.click(title)
+    const rows = screen.getAllByRole('option').map(o => o.textContent)
+    expect([rows[0], rows[1]]).toEqual(['Team chat', expect.stringMatching(/Mei.*New/)])
+    fireEvent.click(screen.getByRole('option', { name: /Mei/ }))
+    await later()
+    expect(now.readChatThread).toHaveBeenCalledExactlyOnceWith(id('Mei'))
+    expect(actions.readMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 30)
+    expect([screen.getByRole('heading').textContent, lines()]).toEqual(['Mei', ['Are you in?']])
+    expect(screen.queryByRole('button', { name: 'Stickers' })).toBeNull()
+    type('Yes')
+    expect(heard.onSay).not.toHaveBeenCalled()
+    await later()
+    expect(actions.sendMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 'Yes')
+  })
+  it('opened from the address, on a colleague — read, not marked by itself', async () => {
+    now.readChatThread.mockResolvedValue({ with: id('Mei'), messages: [said(30, 'Mei', 'Are you in?')], more: false })
+    draw({ list: list(), openWith: id('Mei') })
+    await later()
+    expect([screen.getByRole('heading').textContent, actions.readMktChat.mock.calls.length]).toEqual(['Mei', 0])
+    fireEvent.focus(box())
+    expect(actions.readMktChat).toHaveBeenCalledExactlyOnceWith(id('Mei'), 30)
+  })
+  it('the review of a chat is there for whoever may, and nobody else', () => {
+    const { unmount } = draw({ list: list(true) })
+    fireEvent.click(screen.getByRole('button', { name: /Team chat/ }))
+    expect(document.querySelector('a[href="/marketing/chat-review"]')).toHaveTextContent('Review a chat')
+    unmount()
+    draw({ list: list() })
+    fireEvent.click(screen.getByRole('button', { name: /Team chat/ }))
+    expect(document.querySelector('a[href="/marketing/chat-review"]')).toBeNull()
+  })
+})
+
+it('only read by who may not speak: no box, no stickers', () => {
+  draw({ canSpeak: false, list: chatListFromRow(sampleChats(null)) })
+  expect([screen.queryByRole('textbox'), screen.queryByRole('button', { name: 'Stickers' })]).toEqual([null, null])
+  expect(screen.getByRole('heading')).toHaveTextContent('Team chat')
+})

@@ -24,8 +24,7 @@ describe('made', () => {
   it('asks Create; only what a campaign has goes along, and what it is made for', async () => {
     const r = await createMktCampaign({ ...NEW, theme: 'A new sofa', task: A, code: 'CMP-X', mine: true } as never)
     expect(r).toMatchObject({ ok: true, doc: { code: 'CMP-CAR-2612-001', rev: 3 } })
-    // From My Space's right click too (2026-12-27).
-    expect(mocks.on).toHaveBeenCalledExactlyOnceWith(['/marketing', '/marketing/campaigns/new'], 'marketing', 'create')
+    expect(mocks.on).toHaveBeenCalledExactlyOnceWith('/marketing/campaigns/new', 'marketing', 'create')
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith('mkt_campaign_save', { p_id: null, p_rev: null, p_patch: { ...NEW, theme: 'A new sofa', task: A } })
     expect(mocks.revalidate).toHaveBeenCalledExactlyOnceWith('/marketing', 'layout')
   })

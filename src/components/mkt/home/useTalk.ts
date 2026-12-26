@@ -41,9 +41,14 @@ export function useTalk({ list: first, talk, canSpeak, openWith }: { list: ChatL
     void load(w, true)
   }, [load])
 
-  // The thread it opens on, unless the page brought it; then again and again while somebody looks.
-  const has = !!thread
-  useEffect(() => { if (!has) void load(to) }, [has, load, to])
+  // The thread it opens on, unless the page brought it — one opened by hand is read as it is opened; then again and again
+  // while somebody looks.
+  const begun = useRef(false)
+  useEffect(() => {
+    if (begun.current) return
+    begun.current = true
+    if (!thread) void load(to)
+  }, [thread, load, to])
   useEffect(() => {
     const thr = window.setInterval(() => { if (!document.hidden) void load(to) }, CHAT_POLL_MS)
     const all = window.setInterval(() => { if (!document.hidden) void readChatListNow().then(l => { if (l) setList(l) }) }, CHAT_POLL_MS * 2)
