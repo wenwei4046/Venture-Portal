@@ -41,6 +41,7 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useAgain } from '../frame/useAgain'
+import Pick from '../library/Pick'
 import { Marks, TalkAll, useTalk } from '../talk'
 import Talk from '../talk/Talk'
 import { GONE } from '../work/gone'
@@ -508,7 +509,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
               box={el => { if (el) secs.current.set(i, el); else secs.current.delete(i) }}
               fields={
                 <Fields stage={g} work={work} help={{
-                  co: page.sub?.id ?? null,
+                  co: page.sub?.id ?? null, Library: Pick,
                   mates, today, lists, say, onList: (name, opts) => setLists(l => ({ ...l, [name]: opts })), extraOf: x => extraColsOf(p, x),
                   handOver: doc.splits ? (e, x) => choose(e, subList(x, true)) : undefined,
                   addOption: doc.part ? undefined : async (x, option) => {

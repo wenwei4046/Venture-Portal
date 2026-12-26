@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState, type DragEvent, type SyntheticEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentType, type DragEvent, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
@@ -18,7 +18,7 @@ import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
-import Pick from '../library/Pick'
+import type { PickProps } from '../library/Pick'
 import { Marks } from '../talk'
 import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
@@ -34,6 +34,9 @@ import t from './page.module.css'
 export interface FieldHelp {
   /** Whose task it is: the Library opens there. */
   co: string | null
+  /** The Library's window, from the page that files what is picked in it; none where nothing is kept — the Builder draws these fields
+   * too, and imported here the window would make its writes the Builder's (src/lib/write-pages.test.ts). */
+  Library?: ComponentType<PickProps>
   mates: readonly MktMate[]
   today: string
   lists: OptionLists
@@ -76,7 +79,7 @@ function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'pho
 }
 
 /** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, from the Library, or a link. */
-function FileBox({ field, part, work, co, say }: { field: FormField | null; part: string; work: Work; co: string | null; say: (words: string) => void }) {
+function FileBox({ field, part, work, help: { co, say, Library } }: { field: FormField | null; part: string; work: Work; help: FieldHelp }) {
   const { choose } = useDrop()
   const pick = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
@@ -91,7 +94,7 @@ function FileBox({ field, part, work, co, say }: { field: FormField | null; part
   const sign = askSign(field ?? { type: 'File', label: '' })
   const items: DropItem[] = [
     { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
-    { name: 'Library', icon: 'lib', off: !room && !files.length, do: () => setPicking(true) },
+    ...(Library ? [{ name: 'Library', icon: 'lib' as const, off: !room && !files.length, do: () => setPicking(true) }] : []),
     ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
   ]
   const hands = {
@@ -108,8 +111,8 @@ function FileBox({ field, part, work, co, say }: { field: FormField | null; part
       </button>
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
-      {picking ? (
-        <Pick co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
+      {picking && Library ? (
+        <Library co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
           setPicking(false)
           if (late.length) say(leftBehind(late, 'task'))
           work.pick(label, add, off)
@@ -168,7 +171,7 @@ export function Answer({ field, part = '', work, help, sid }: { field: FormField
   if (field.type === 'Table') {
     return <Grid f={field} value={v} extra={help.extraOf(field)} sid={sid} edit={{ mates: help.mates, today: help.today, put: (rows, atOnce) => work.answer(field.label, JSON.stringify(rows), atOnce) }} />
   }
-  if (field.type === 'File') return <FileBox field={field} part={part} work={work} co={help.co} say={help.say} />
+  if (field.type === 'File') return <FileBox field={field} part={part} work={work} help={help} />
   if (field.type === 'Select' || field.type === 'Multi-select') return <Choice field={field} work={work} help={help} />
   if (field.type === 'Checkbox') {
     return (
@@ -250,7 +253,7 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
           </div>
           <div className={t.field} data-part={papers} data-name="File">
             {top('file', 'File', papers)}
-            <FileBox field={null} part={papers} work={work} co={help.co} say={help.say} />
+            <FileBox field={null} part={papers} work={work} help={help} />
           </div>
         </>
       )}
