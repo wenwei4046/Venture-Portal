@@ -58,7 +58,7 @@ describe("Insight › Personal", () => {
     const vm = contsMain({ book: book(), period: DEC, who: LIM, label: "My sales", today });
     expect(vm.rows.map(r => [r.customer, r.sub, r.amount, r.status])).toEqual([
       ["Wong", "TC-SO-2612-008 · 18 Dec", "RM 85,594", "1st payment part paid"],
-      ["Jocelyn O'ng", "TC-SO-2612-006 · 12 Dec", "RM 55,855.50", "No payment terms"],
+      ["Janice O'Lim", "TC-SO-2612-006 · 12 Dec", "RM 55,855.50", "No payment terms"],
     ]);
     expect(vm.earlier.map(r => [r.customer, r.status])).toEqual([["Old Tan", "1 of 4 payments in"]]);
     // Everybody's says who sold it.
@@ -108,7 +108,7 @@ describe("one sales order", () => {
   it("draws each payment, what is in and to come, and what it lets be paid", () => {
     const vm = contsSheet(order({ doc: "TC-SO-2612-008", total: 85_594, paid: 3_000 }), { who: LIM });
     expect([vm.total, vm.received, vm.toCome, vm.own, vm.noTerms]).toEqual(["RM 85,594", "RM 3,000", "RM 82,594", true, null]);
-    expect(vm.where).toBe("Wong · Villa Manja");
+    expect(vm.where).toBe("Wong · Villa Satu");
     expect(vm.sold).toBe("LIM YAU WEI · 18 Dec 2026");
     expect(vm.steps.map(s => [s.name, s.pct, s.amount, s.state, s.pays, s.line])).toEqual([
       ["1st payment", "15%", "RM 12,839.10", "part", "Commission", "RM 3,000 in · RM 9,839.10 to come"],

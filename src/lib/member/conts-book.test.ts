@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nearestFirst, readContsBook, whoFromRow, type ContsContactRow } from "./conts-book";
 
 const raw = {
-  doc: "TC-SO-2612-001", id: "b1", date: "2026-12-05", month: "2026-12", customer: " zq ", project: "Skyline", total: "11000.00", paid: 0, balance: 11000,
+  doc: "TC-SO-2612-001", id: "b1", date: "2026-12-05", month: "2026-12", customer: " Mr Goh ", project: "Skyline", total: "11000.00", paid: 0, balance: 11000,
   steps: [{ label: "1ST PAYMENT", bp: 1500, amount: 1650, paid: 0, waiting: 0, received: false }], payments: [], firstIn: false, firstOn: null, paidUp: false, fullOn: null, stopped: null,
   seller: { id: "h", name: "HECTOR" }, holders: [{ id: "h", name: "HECTOR", part: 1 }], chat: null, canLink: true,
 };
@@ -11,7 +11,7 @@ describe("the sales orders as the database hands them", () => {
   it("reads an order, its figures as numbers", () => {
     const book = readContsBook({ syncedAt: "2026-12-26T07:38:00Z", orders: [raw] });
     expect(book?.syncedAt).toBe("2026-12-26T07:38:00Z");
-    expect(book?.orders[0]).toMatchObject({ doc: "TC-SO-2612-001", customer: "zq", total: 11000, balance: 11000, chat: null, canLink: true });
+    expect(book?.orders[0]).toMatchObject({ doc: "TC-SO-2612-001", customer: "Mr Goh", total: 11000, balance: 11000, chat: null, canLink: true });
   });
   it("reads a link with its customer still to be named", () => {
     expect(readContsBook({ orders: [{ ...raw, chat: { contact: "c1", by: "HECTOR", at: "2026-12-26T00:00:00Z" } }] })?.orders[0].chat).toEqual({ contact: "c1", by: "HECTOR", at: "2026-12-26T00:00:00Z", who: null });

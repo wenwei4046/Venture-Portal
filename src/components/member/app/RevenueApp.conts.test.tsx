@@ -87,7 +87,7 @@ describe("IR's and DC's Insight", () => {
     fireEvent.click(screen.getByRole("button", { name: "View STANLEY" }));
     await act(async () => {});
     expect(screen.getByRole("heading", { name: "STANLEY" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Ms xin qi, TC-SO-2612-005/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Ms Mei Fong, TC-SO-2612-005/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "My team" }));
     expect(screen.getByRole("button", { name: "View STANLEY" })).toBeInTheDocument();
   });
