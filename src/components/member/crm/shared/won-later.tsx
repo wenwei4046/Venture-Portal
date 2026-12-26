@@ -2,8 +2,8 @@
 /**
  * Won after the visit (the owner, 2026-12-23: "AFTER APPT MEET CUSTOMER APP CANT PICK WON"). The Calendar asks what happened
  * once; a visit marked Follow up then left every list and nothing could make the customer Won. A chat's ⋮ now offers
- * *Mark as Won* for a customer whose visit has been: the same amount, quotation and bank slip as the Calendar's Won, on the
- * same visit (crm_set_won_files → crm_visit_outcome, mig 20261223150000). Mounted once by CrmApp, and by DeskScreens on a
+ * *Mark as Won* for a customer whose visit has been: the same quotation as the Calendar's Won, on the same visit
+ * (crm_set_won_files → crm_visit_outcome, mig 20261223150000). Mounted once by CrmApp, and by DeskScreens on a
  * computer (which does not draw CrmApp's shell).
  * Marking a visit again as Lost (shared/visit-result.ts, 2026-12-24) asks its reason in this same sheet.
  */
@@ -12,8 +12,6 @@ import { createPortal } from "react-dom";
 import { CRM_LOST_REASONS, lostReasonComplete, type CrmLostReason } from "@/lib/member/crm";
 import type { CrmCustomer, CrmData, CrmVisit } from "@/lib/member/crm-data";
 import type { SalesActions } from "../sales/actions";
-import { amountOf } from "../sales/vm/add-customer";
-import { money } from "../sales/vm/common";
 import { useBackCloses } from "./back";
 import { oneAtATime } from "./once";
 import { typePx } from "./type";
@@ -108,25 +106,19 @@ function LostSheet({ a, busy, setBusy, close }: SheetProps<LostAsk>) {
 }
 
 function Sheet({ a, busy, setBusy, close }: SheetProps<WonAsk>) {
-  const [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
-  const amt = amountOf(amount), ok = amt > 0 && !!quote && !!slip && !busy;
+  const [quote, setQuote] = useState<File | null>(null), ok = !!quote && !busy;
   const save = async () => {
-    if (!ok || !quote || !slip) return;
+    if (!ok || !quote) return;
     setBusy(true);
     try {
-      const saved = await oneAtATime(`won:${a.visitId}`, async () => (await a.act.wonFiles(a.visitId, quote, slip)) && a.act.outcome(a.visitId, true, "won", { amount: amt }));
-      // Refused (its own toast says why): what was typed and picked stays, to try again.
-      if (saved) { if (ask === a) put(null); a.act.toast(`${a.name} marked Won · ${money(amt)}`); }
+      const saved = await oneAtATime(`won:${a.visitId}`, async () => (await a.act.wonFiles(a.visitId, quote)) && a.act.outcome(a.visitId, true, "won"));
+      // Refused (its own toast says why): what was picked stays, to try again.
+      if (saved) { if (ask === a) put(null); a.act.toast(`${a.name} marked Won`); }
     } finally { setBusy(false); }
   };
   return (
     <Frame title="Mark as Won" name={a.name} close={close}>
-      <label style={{ display: "flex", alignItems: "center", gap: "8px", height: "52px", boxSizing: "border-box", padding: "0 14px", borderRadius: "14px", border: "1px solid var(--crm-line)" }}>
-        <span style={{ fontSize: typePx(16), fontWeight: 650, color: "var(--crm-muted)" }}>RM</span>
-        <input value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d,.]/g, ""))} inputMode="decimal" placeholder="0" aria-label="Amount"
-          style={{ flex: 1, minWidth: 0, border: 0, outline: "none", background: "transparent", font: "inherit", fontSize: typePx(18), fontWeight: 650, color: "var(--crm-ink)" }} />
-      </label>
-      <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote }, slip: { label: "Bank slip", name: slip?.name ?? null, pick: setSlip } }} />
+      <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote } }} />
       <Buttons ok={ok} busy={busy} bg="var(--crm-brown)" save={() => void save()} close={close} />
     </Frame>
   );

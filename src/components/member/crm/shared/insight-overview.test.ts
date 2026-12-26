@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CrmData } from "@/lib/member/crm-data";
+import { ordersFrom } from "@/lib/member/crm-orders";
 import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
-import { avgReplyOf, change, metaKey, NOBODY, overviewFigures, overviewTiles, type OverviewIn } from "./insight-overview";
+import { avgReplyOf, change, metaKey, NOBODY, OUTSIDE, overviewFigures, overviewTiles, type OverviewIn } from "./insight-overview";
 
 // Insight › Overview (the owner, 2026-11-17: "我想在 insight 加 Overview，主要是整合 ads performance + team performance").
 const d = (day: number, h = 10, min = 0, m = 11) => new Date(2026, m - 1, day, h, min);
@@ -109,6 +110,51 @@ describe("Insight › Overview's team", () => {
     expect(f.work.leads).toBe(1);
     expect(f.adRows.map(a => a.name)).toEqual(["DC Reel"]);
     expect(f.teams.map(t => [t.name, t.leads])).toEqual([["Revenue Director", 1], ["Team Ann", 0]]);
+  });
+});
+
+// The user, 2026-12-26: "那边的 Sales figure 改成从 The Conts ERP 那边拉过来 … 不要错乱，因为那边的 figure 就会显示从 The Conts ERP 那边拉过来的
+// total figure"; and the reason to link an order to a chat: "知道是哪一个广告带来的顾客成功开完单了".
+describe("Insight › Overview's sales are The Conts ERP's orders", () => {
+  const order = (doc: string, brand: string, date: string, total: number, contact: string | null, holders: [string, number][], stopped: string | null = null) =>
+    ({ doc, brand, date, customer: doc, total, stopped, seller: holders[0][0], sellerName: holders[0][0], holders: holders.map(([id, part]) => ({ id, name: id, part })), contact });
+  const withOrders = (over: Partial<OverviewIn> = {}) => overviewFigures(base({ ...over, data: { ...data(), ...(over.data ?? {}), orders: ordersFrom([
+    order("SO-1", "conts", "2026-11-09", 10_000, "c1", [["p1", 1]]), // the ad's lead of this month, sold by whoever has them
+    order("SO-2", "conts", "2026-11-10", 4_000, "c0", [["p1", 0.5], ["p2", 0.5]]), // the ad's lead of October, signed now; shared
+    order("SO-3", "dc", "2026-11-11", 6_000, null, [["dir", 1]]), // no chat linked
+    order("SO-4", "dc", "2026-11-12", 500, null, [["gone", 1]]), // somebody no team here has
+    order("SO-5", "conts", "2026-10-30", 900, "c1", [["p1", 1]]), order("SO-6", "conts", "2026-11-13", 77_000, "c2", [["p1", 1]], "On hold"),
+  ]) } as CrmData }));
+  it("the total is every order signed in the period, linked or not; the period before, its own", () => {
+    const f = withOrders();
+    expect([f.work.sales, f.work.wonPaid, f.linked, f.workPrev.sales]).toEqual([20_500, 4, 2, 900]);
+    // Won stays the period's leads marked won: a sale and a Won are not the same thing.
+    expect(f.work.won).toBe(1);
+    expect(overviewTiles(f, false).find(t => t.label === "AOV")!.value).toBe("RM 5,125");
+  });
+  it("the teams' and each person's add up to it, a shared order by its parts", () => {
+    const f = withOrders();
+    expect(f.teams.map(t => [t.name, t.sales, t.wonPaid])).toEqual([["Revenue Director", 6_000, 1], ["Team Ann", 14_000, 2], [NOBODY, 0, 0], [OUTSIDE, 500, 1]]);
+    expect(f.teams[1].people.map(p => [p.name, p.sales, p.wonPaid])).toEqual([["ANN", 12_000, 1.5], ["BEN", 2_000, 0.5]]);
+    expect(f.teams.reduce((n, t) => n + t.sales, 0)).toBe(f.work.sales);
+  });
+  it("a brand's are its company's; an ad's, the orders linked to whoever it brought — whenever they came", () => {
+    const f = withOrders();
+    expect(f.brands.map(b => [b.label, b.sales])).toEqual([["The Conts", 14_000], ["Dream Crafter", 6_500]]);
+    expect(f.adRows.map(a => [a.name, a.sales, a.wonPaid])).toEqual([["Conts Video", 14_000, 2], ["DC Reel", 0, 0], ["No ad · WhatsApp", 0, 0]]);
+    expect(f.adTeams.find(a => a.id === AD_C)!.teams).toMatchObject([{ name: "Team Ann", leads: 2, sales: 14_000, wonPaid: 2 }]);
+  });
+  it("an ad with no new lead still shows for the sale it made", () => {
+    const d = data();
+    d.customers = d.customers.filter(c => c.id !== "c1" && c.id !== "c2"); // the ad's only lead came in October
+    const f = overviewFigures(base({ money: false, data: { ...d, orders: ordersFrom([order("SO-2", "conts", "2026-11-10", 4_000, "c0", [["p1", 1]])]) } as CrmData }));
+    expect(f.adRows.find(a => a.id === AD_C)).toMatchObject({ leads: 0, sales: 4_000 });
+    expect(f.adTeams.find(a => a.id === AD_C)!.teams).toMatchObject([{ name: "Team Ann", leads: 0, sales: 4_000 }]);
+  });
+  it("none read (a copy kept from before): no sales, and nothing breaks", () => {
+    const f = overviewFigures(base());
+    expect([f.work.sales, f.linked]).toEqual([0, 0]);
+    expect(overviewTiles(f, true).find(t => t.label === "Total sales")!.tip.sub[1]).toBe("No sales order in the period yet");
   });
 });
 

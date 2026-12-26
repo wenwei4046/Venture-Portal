@@ -28,6 +28,7 @@ import { byTeam, downlineOf, jobTitle } from "./shared/people";
 import PanelScreens from "./panel/PanelScreens";
 import DeskScreens from "./desk/DeskScreens";
 import { DeskLoading } from "./desk/DeskLoading";
+import { ordersOf } from "@/lib/member/crm-orders";
 import { inView, personInView, teamsInView } from "@/lib/member/crm-view";
 import { brandOf, type SourceBrand } from "@/lib/member/crm-source";
 import type { DeskApp as DeskAppFrame } from "./desk/vm/ctx";
@@ -253,8 +254,8 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   useEffect(() => {
     if (live && onScreenChat.current) void closeNotices(crmChatTag(onScreenChat.current));
   }, [live, ui.chat, panelUi.lead, hodMode, viewing, teamAs]);
-  // A tapped notice opens its place once the customers are read: one's own chat in Mine; a chat one may only watch
-  // (CRM · View at All) on the Team side; an invitation, Mine's notifications.
+  // A tapped notice — or a sales order's chat, from Insight (2026-12-26) — opens its place once the customers are read: one's own
+  // chat in Mine; another's (CRM · View at All, a leader's own line) on the Team side; an invitation, Mine's notifications.
   // A chat the phone's kept copy does not have yet — a new lead's first message, a customer handed over since that
   // copy (2026-10-17, the user: a tapped notice did not open the chat) — is looked for again in the network's answer.
   const opened = useRef(false);
@@ -286,11 +287,11 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       setViewing(null); setTeamAs(null); setHodMode("crm");
       setUi(u => ({ ...initialSalesUi(), toast: u.toast, tab: "inbox", chat: c.id }));
       act.openChat(c.id);
-    } else if (data.can.viewAll) {
+    } else if (data.can.viewAll || (shownAll ?? data).people.some(p => p.uplineId === me.id)) {
       setViewing(null); setTeamAs(null); setHodMode("panel");
       setPanelUi(u => ({ ...u, tab: "inbox", lead: c.id, nfOpen: false }));
     }
-  }, [data, open, act, viewKey, onViewOf]);
+  }, [data, shownAll, open, act, viewKey, onViewOf]);
 
   // The phone's Back steps back through the CRM (2026-10-20, shared/nav-history.ts): every screen — the side, its tab,
   // a chat, a sub-page, a sheet — is a step, and Back puts the one before it back. The desktop keeps desk/nav.ts.
@@ -401,12 +402,13 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     // cells, as the database gives them when they sign in (user 2026-10-11: View as showed the whole company).
     // A cross-team viewer: what their own cells give — everybody's at View · All, else nobody's (no line, nothing given
     // to them); never the signed-in account's Edit or Manage.
-    const pdata: CrmData = vw ? { ...shownData, viewerId: vw.id, can: vw.can, ...(vw.can.viewAll ? {} : { customers: [], visits: [] }) }
+    const pdata: CrmData = vw ? { ...shownData, viewerId: vw.id, can: vw.can, ...(vw.can.viewAll ? {} : { customers: [], visits: [], orders: [] }) }
       : panelFor.id === me.id || wide ? shownData : (() => {
       const shared = new Set(shownData.shares.filter(s => mine.has(s.staffId)).map(s => s.customerId));
       const customers = shownData.customers.filter(c => (c.assignedTo && mine.has(c.assignedTo)) || (c.teamId && mine.has(c.teamId)) || shared.has(c.id));
       const ids = new Set(customers.map(c => c.id));
-      return { ...shownData, viewerId: panelFor.id, can: canFromRole(panelFor.role), customers, visits: shownData.visits.filter(v => ids.has(v.customerId)) };
+      return { ...shownData, viewerId: panelFor.id, can: canFromRole(panelFor.role), customers, visits: shownData.visits.filter(v => ids.has(v.customerId)),
+        orders: ordersOf(shownData.orders, mine) };
     })();
     // The teams as the view has them (2026-11-23): each with its people of the view's brand — Dream Crafter's view, Team
     // Stanley is LIM YAU WEI — and none drawn with nobody of it (the dealer gives none of its leads there).

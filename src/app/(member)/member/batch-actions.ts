@@ -31,6 +31,7 @@ import { fetchMemberNotices } from "./bell-actions";
 import { fetchItDesk, fetchMyItRequests } from "./it-actions";
 import { fetchShareRequests } from "./share-actions";
 import { fetchNotMineRequests } from "./not-mine-actions";
+import { fetchContsBook } from "./conts-actions";
 
 /** One of the Revenue app's reads, named by the action it calls. */
 export type MemberRead =
@@ -69,7 +70,9 @@ export type MemberRead =
   // Share order (2026-10-21): the share requests one sent and was sent — or, View as, the viewed member's.
   | { kind: "shareRequests"; context?: MemberReadContext }
   // Not my order (2026-11-14): the requests one sent — or, View as, the viewed member's.
-  | { kind: "notMineRequests"; context?: MemberReadContext };
+  | { kind: "notMineRequests"; context?: MemberReadContext }
+  // IR's and DC's Insight (2026-12-26): The Conts ERP's sales orders — `whole`: the Principal viewing nobody.
+  | { kind: "contsBook"; subDepartmentId: string; context?: MemberReadContext; whole?: boolean };
 
 /** A read's answer, or the message of what it threw — the client rejects that read alone. */
 export type MemberReadSlot = { value: unknown } | { thrown: string };
@@ -126,6 +129,7 @@ function readOne(read: MemberRead): Promise<unknown> {
     case "itDesk": return fetchItDesk();
     case "shareRequests": return fetchShareRequests(read.context);
     case "notMineRequests": return fetchNotMineRequests(read.context);
+    case "contsBook": return fetchContsBook(read.subDepartmentId, read.context, read.whole === true);
     default: return Promise.reject(new Error("Unknown read."));
   }
 }

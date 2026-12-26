@@ -16,12 +16,10 @@ export interface OutcomeAsk {
   mode?: "noshow";
   wonStep?: boolean;
   lostStep?: boolean;
-  amount?: string;
   reason?: string;
   otherText?: string;
-  /** Won's quotation and bank slip, picked on the phone (both required — the owner, 2026-11-19). */
+  /** Won's quotation, picked on the phone (required — the owner, 2026-11-19). */
   quote?: File;
-  slip?: File;
   /** A phone appointment: Picked up rather than Show up. */
   call?: boolean;
 }

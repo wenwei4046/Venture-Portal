@@ -30,7 +30,7 @@ import { customerForm } from "../../sales/vm/customer";
 import { DAY, day0 } from "../../sales/vm/common";
 import { openCustomerPick } from "../../shared/customer-pick";
 import type { KeyboardEvent } from "react";
-import { allClosedDeals, dealsView } from "../../sales/vm/deals";
+import { allClosedDeals, dealsView, ordersIn } from "../../sales/vm/deals";
 import { createClient } from "@/lib/supabase/client";
 import { DIRECTOR, first, ini, periodRange, type PanelCtx } from "./common";
 import type { PhoneOverviewProps } from "../../shared/phone-overview";
@@ -69,8 +69,8 @@ function profile6(ctx: PanelCtx, house: boolean) {
       // IR Quote's settings (the handoff: "CRM → Profile → below Ads performance → Quotation settings").
       ...(ctx.openQuoteSettings ? [{ label: "Quotation settings", icon: "file-text" as const, open: ctx.openQuoteSettings, n: "", badge: false }] : []),
     ] : [] }, { title: "Sales", rows: [
-      // Closed deals: every deal the Team side reads, each with who closed it (the owner, 2026-11-20: "principal 也能看到").
-      { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ pDeals: true }), n: n(allClosedDeals(data).length), badge: false },
+      // Closed deals: every sales order the Team side reads, each with who sold it (the owner, 2026-11-20: "principal 也能看到").
+      { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ pDeals: true }), n: n(ordersIn(allClosedDeals(data))), badge: false },
     ] }],
   };
 }

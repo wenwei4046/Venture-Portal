@@ -27,6 +27,10 @@ import { cancelNotMineRequest, fetchNotMineContext, sendNotMineRequest, type fet
 import type { NotMineContext, NotMineRequest } from "@/lib/member/not-mine-requests";
 import { fetchCommRatioContext, setBillCommRatio } from "@/app/(member)/member/comm-ratio-actions";
 import type { CommRatioContext, CommRatioSaved } from "@/lib/member/comm-ratio";
+import { searchContsCustomers, type fetchContsBook } from "@/app/(member)/member/conts-actions";
+import { crmWrite } from "@/app/(member)/member/crm-actions";
+import type { ContsBook, ContsCustomer } from "@/lib/member/conts-book";
+import type { SourceBrand } from "@/lib/member/crm-source";
 import type { fetchMemberCrmUnread } from "@/app/(member)/member/chat-badge-actions";
 import type { fetchMemberNotices } from "@/app/(member)/member/bell-actions";
 import type { Notices } from "@/lib/push/notices";
@@ -94,6 +98,7 @@ export const ask = {
   itDesk: (): MemberRead => ({ kind: "itDesk" }),
   shareRequests: (context?: MemberReadContext): MemberRead => ({ kind: "shareRequests", context }),
   notMineRequests: (context?: MemberReadContext): MemberRead => ({ kind: "notMineRequests", context }),
+  contsBook: (subDepartmentId: string, context?: MemberReadContext, whole = false): MemberRead => ({ kind: "contsBook", subDepartmentId, context, whole: whole || undefined }),
 };
 
 /**
@@ -227,6 +232,15 @@ export interface RevenueSource {
   /** Set a bill's ratio (0–1), or take it off (null). */
   commRatioSet?(orderId: string, ratio: number | null, note: string | null): Promise<Outcome<CommRatioSaved>>;
   /**
+   * IR's and DC's Insight (2026-12-26): The Conts ERP's sales orders, every month at once — the member's and their team's
+   * (View as: the viewed member's), or, `whole`, everybody's (the Principal viewing nobody).
+   */
+  contsBook?(subDepartmentId: string, context?: MemberReadContext, whole?: boolean): Promise<Outcome<ContsBook>>;
+  /** The CRM customers one of those orders may be linked to: what is typed, or the likeliest of it. Never kept. */
+  contsCustomers?(brand: SourceBrand, query: string, order: { customer: string; seller: string }): Promise<Outcome<ContsCustomer[]>>;
+  /** Link an order to the customer it is of; null takes the link off. */
+  contsLink?(doc: string, contactId: string | null): Promise<Outcome<unknown>>;
+  /**
    * What the phone kept from an earlier open (the live app only, 2026-10-08):
    * the last answer to a read (`ask.*`), shown while it is read again.
    */
@@ -350,6 +364,10 @@ export function createLiveSource(account?: string, store: ReadStore | null = idb
     // A bill's commission ratio (2026-11-27): read fresh, never kept, as a share request.
     commRatioContext: orderId => fetchCommRatioContext(orderId),
     commRatioSet: (orderId, ratio, note) => setBillCommRatio(orderId, ratio, note),
+    contsBook: (subDepartmentId, context, whole) => go<Answer<typeof fetchContsBook>>(ask.contsBook(subDepartmentId, context, whole)),
+    contsCustomers: (brand, query, order) => searchContsCustomers(brand, query, order),
+    // The CRM's write (CRM · Edit, own): the order's customer is Won with it.
+    contsLink: (doc, contactId) => crmWrite("conts_order_chat_set", { p_doc: doc, p_contact: contactId }),
     ...(memory ? {
       peek: <T,>(request: MemberRead) => memory.get<T>(readKey(request)),
       keep: (request: MemberRead, value: unknown) => memory.put(readKey(request), value),

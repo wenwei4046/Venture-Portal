@@ -160,7 +160,7 @@ export const CRM_CHANGES: readonly PortalChange[] = [
     ...base,
     name: 'set_crm_status',
     title: 'Set a customer’s status',
-    about: 'Marks a CRM customer New, Follow up, or Lost with why. A sale is marked Won in the CRM, with its quotation and bank slip.',
+    about: 'Marks a CRM customer New, Follow up, or Lost with why. A sale is marked Won in the CRM, with its quotation.',
     also: 'mark lost follow up new stage outcome reason',
     input: {
       customer: CUSTOMER,

@@ -1,8 +1,8 @@
 "use client";
 /**
- * Won's quotation and bank slip (the owner, 2026-11-19: "close sell 的 won 除了输入金额之外，要可以附上 quotation & bank
- * slip" — both required). Two rows under the amount, each a tap to pick a photo or a PDF; a picked one shows its name and
- * may be picked again. The database refuses Won without both (crm_visit_outcome, mig 20261119230000).
+ * Won's quotation (the owner, 2026-11-19; required): a row to tap for a photo or a PDF; a picked one shows its name and may be
+ * picked again. The database refuses Won without it (crm_visit_outcome). Until 2026-12-26 Won also asked the amount and the
+ * bank slip — "不需要去 upload payment slip": The Conts ERP keeps the sale and its payments (mig 20261226060000).
  */
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
@@ -10,7 +10,7 @@ import { typePx } from "./type";
 import { Ic } from "./icons4a";
 
 export interface WonFilePick { label: string; name: string | null; pick: (f: File) => void }
-export interface WonFilesVM { quote: WonFilePick; slip: WonFilePick }
+export interface WonFilesVM { quote: WonFilePick }
 
 const ACCEPT = "image/*,application/pdf";
 
@@ -43,7 +43,6 @@ export function WonFiles({ v }: { v: WonFilesVM | null }) {
   return (
     <div data-won-files="" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       <Row f={v.quote} />
-      <Row f={v.slip} />
     </div>
   );
 }

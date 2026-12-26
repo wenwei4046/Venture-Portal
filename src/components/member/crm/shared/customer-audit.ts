@@ -88,6 +88,7 @@ export function customerLog(x: CustomerLogIn): AuditLine[] {
     else if (k === "status") line(e.at, "Status changed", [String(e.data.from_status ?? "") && `${label(String(e.data.from_status))} → ${label(String(e.data.to_status ?? ""))}`, who].filter(Boolean).join(" · "), "ink");
     else if (k === "won") line(e.at, "Won", [e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "", who].filter(Boolean).join(" · "), "green");
     else if (k === "lost") line(e.at, "Lost", [e.data.note ? String(e.data.note) : e.data.reason ? String(e.data.reason) : "", who].filter(Boolean).join(" · "), "oxblood");
+    else if (k === "order") line(e.at, e.data.on === false ? "Sales order unlinked" : "Sales order linked", [String(e.data.doc ?? ""), e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "", who].filter(Boolean).join(" · "), e.data.on === false ? "ink" : "green");
     else if (k === "reminded") line(e.at, `Reminded ${nameOf(String(e.data.to ?? e.owner ?? ""))} to reply`, who, "ink");
   }
   // A show-up the visit itself records (no `visit` event on the phone's read).

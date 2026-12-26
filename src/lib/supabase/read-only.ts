@@ -43,6 +43,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'person_crm_brands',
   // What the CRM's screens ask every 5 seconds — has anything changed, and what (mig 20261225050500): all STABLE.
   'crm_pulse', 'crm_contacts_since', 'crm_messages_since', 'crm_events_since', 'crm_contacts_seen',
+  // …and The Conts ERP's orders its sales figures are (mig 20261226060000): STABLE; IR's and DC's Insight reads its own.
+  'crm_sales_orders', 'member_conts_orders',
   // A number's or Page's sub-department (mig 20261124210000): STABLE — whose templates a chat's template sheet lists.
   'crm_sub_of',
   // Lead View's outlets per person (mig 20261119200000): STABLE — a person's window.

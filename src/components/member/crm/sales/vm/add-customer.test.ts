@@ -7,7 +7,7 @@ import type { SalesCtx } from "./common";
 
 // Contacts' + (the owner, 2026-11-30: "帮我手机版的contacts 加一个+ 的功能，业务可以自行加一个名单进来，mark 开单"): a
 // salesperson adds a customer (crm_add_contact, as the desktop's Add customer) and may mark the sale Won at once — through
-// the writes Won already goes through: a Phone appointment, its quotation and bank slip, then Won with the amount.
+// the writes Won already goes through: a Phone appointment, its quotation, then Won.
 const net = vi.hoisted(() => ({
   crmWrite: vi.fn(async (name: string, _args: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> => {
     if (name === "crm_add_contact_on") return { ok: true, data: "c-new" };
@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ storage: { from
 
 import type { SourceBrand } from "@/lib/member/crm-source";
 import { addedAccount, addedPhone, makeSalesActions, viewAccount, wonApptType } from "../actions";
-import { addCustomerVM, addProblem, amountOf, emptyAdd, phoneOk } from "./add-customer";
+import { addCustomerVM, addProblem, emptyAdd, phoneOk } from "./add-customer";
 import { contactsVM } from "./contacts";
 
 const pdf = (name: string) => new File(["%PDF-1.4"], name, { type: "application/pdf" });
@@ -41,7 +41,7 @@ function world(opts: { live?: boolean; editOwn?: boolean; viewingOther?: boolean
     refs: {} as never, slotCounts: {}, embedded: undefined as never,
   });
   const vm = () => addCustomerVM(ctx())!;
-  const type = (k: "setName" | "setPhone" | "setAmount", value: string) => vm()[k]({ target: { value } } as never);
+  const type = (k: "setName" | "setPhone", value: string) => vm()[k]({ target: { value } } as never);
   return { act, me, vm, type, ctx, toast, get data() { return data; }, get ui() { return ui; } };
 }
 
@@ -58,15 +58,10 @@ describe("what Add asks", () => {
     expect(addProblem({ ...emptyAdd(), name: "Mr Lim", phone: "01" })).toMatch(/phone/);
     expect(addProblem({ ...emptyAdd(), name: "Mr Lim", phone: "0123456789" })).toBe("");
   });
-  it("Won asks what a visit's Won asks: the amount, the quotation and the bank slip", () => {
+  it("Won asks what a visit's Won asks: the quotation", () => {
     const d = { ...emptyAdd(), name: "Mr Lim", phone: "0123456789", won: true };
-    expect(addProblem(d)).toBe("Enter the amount of the sale.");
-    expect(amountOf("12,000.50")).toBe(12000.5);
-    expect(amountOf("RM 800")).toBe(800);
-    expect(Number.isNaN(amountOf("12k"))).toBe(true);
-    expect(addProblem({ ...d, amount: "12000" })).toBe("Attach the quotation and the bank slip.");
-    expect(addProblem({ ...d, amount: "12000", quote: pdf("q.pdf") })).toBe("Attach the quotation and the bank slip.");
-    expect(addProblem({ ...d, amount: "12000", quote: pdf("q.pdf"), slip: pdf("s.pdf") })).toBe("");
+    expect(addProblem(d)).toBe("Attach the quotation.");
+    expect(addProblem({ ...d, quote: pdf("q.pdf") })).toBe("");
   });
   it("shows at once on the number crm_add_contact keeps it on — the newest WhatsApp customer's", () => {
     const c = (channel: "whatsapp" | "messenger", accountId: string | null, createdAt: string) => ({ channel, accountId, createdAt });
@@ -165,12 +160,13 @@ describe("the + on Contacts", () => {
     form().cfExtra[0].fields[0].set({ target: { value: "Friend" } } as never);
     expect(typeof form().cfSave).toBe("function");
   });
-  it("adds, fills Customer info, then marks Won (demo): a Phone appointment marked Won with both files", async () => {
+  it("adds, fills Customer info, then marks Won (demo): a Phone appointment marked Won with its quotation, no amount typed", async () => {
     const w = world();
     const form = () => contactsVM(w.ctx());
     w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
-    w.vm().statuses.find(x => x.value === "won")!.pick(); w.type("setAmount", "12,000");
-    w.vm().files.quote.pick(pdf("quote.pdf")); w.vm().files.slip.pick(pdf("slip.pdf"));
+    w.vm().statuses.find(x => x.value === "won")!.pick();
+    expect(Object.keys(w.vm().files)).toEqual(["quote"]);
+    w.vm().files.quote.pick(pdf("quote.pdf"));
     const n = w.data.customers.length;
     await w.vm().save();
     expect(w.data.customers.length).toBe(n);
@@ -178,38 +174,38 @@ describe("the + on Contacts", () => {
     await form().cfSave!();
     await vi.waitFor(() => expect(w.ui.cAdd).toBeNull());
     const c = w.data.customers[0];
-    expect(c).toMatchObject({ name: "Mr Lim", status: "won", wonAmount: 12000 });
+    expect(c).toMatchObject({ name: "Mr Lim", status: "won", wonAmount: null });
     const v = w.data.visits.find(x => x.customerId === c.id)!;
     expect(v).toMatchObject({ typeId: "phone", state: "attended", outcome: "won" });
-    expect(v.wonFiles?.quote.name).toBe("quote.pdf");
-    expect(v.wonFiles?.slip.name).toBe("slip.pdf");
+    expect(v.wonFiles).toMatchObject({ quote: { name: "quote.pdf" } });
     expect(w.toast).toHaveBeenCalledWith("Mr Lim added · marked Won");
   });
 });
 
 describe("live: the existing writes, in Won's order", () => {
-  it("crm_add_contact → crm_book_typed (Phone, now) → files → crm_set_won_files → crm_visit_outcome", async () => {
+  it("crm_add_contact → crm_book_typed (Phone, now) → the quotation → crm_set_won_files → crm_visit_outcome", async () => {
     const w = world({ live: true });
-    const r = await w.act.addCustomer("Mr Lim", "0123456789", { amount: 12000, quote: pdf("q.pdf"), slip: pdf("s.pdf") });
+    const r = await w.act.addCustomer("Mr Lim", "0123456789", { quote: pdf("q.pdf") });
     expect(r).toMatchObject({ id: "c-new", won: true });
     const calls = net.crmWrite.mock.calls.map(c => c[0]);
     expect(calls).toEqual(["crm_add_contact_on", "crm_book_typed", "crm_set_won_files", "crm_visit_outcome"]);
     expect(net.crmWrite.mock.calls[0][1]).toEqual({ p_name: "Mr Lim", p_phone: "0123456789", p_assign: null, p_account: null });
     expect(net.crmWrite.mock.calls[1][1]).toMatchObject({ p_contact: "c-new", p_type: "phone", p_minutes: 60 });
-    expect(net.crmWrite.mock.calls[3][1]).toMatchObject({ p_appointment: "v-new", p_came: true, p_outcome: "won", p_amount: 12000 });
-    expect(net.upload).toHaveBeenCalledTimes(2);
-    expect(w.data.customers.find(c => c.id === "c-new")).toMatchObject({ status: "won", wonAmount: 12000 });
+    expect(net.crmWrite.mock.calls[2][1]).toMatchObject({ p_appointment: "v-new", p_quote_name: "q.pdf", p_slip_path: null, p_slip_name: null });
+    expect(net.crmWrite.mock.calls[3][1]).toMatchObject({ p_appointment: "v-new", p_came: true, p_outcome: "won", p_amount: null });
+    expect(net.upload).toHaveBeenCalledTimes(1);
+    expect(w.data.customers.find(c => c.id === "c-new")).toMatchObject({ status: "won", wonAmount: null });
   });
   it("Won refused after the customer was added: the next press neither adds nor books again", async () => {
     const w = world({ live: true });
     net.crmWrite.mockImplementationOnce(async () => ({ ok: true, data: "c-new" }))
       .mockImplementationOnce(async () => ({ ok: true, data: { id: "v-new", contact_id: "c-new", showroom: "Phone", start_at: new Date().toISOString(), minutes: 60, state: "booked" } }))
       .mockImplementationOnce(async () => ({ ok: true, data: null }))
-      .mockImplementationOnce(async () => ({ ok: false, error: "Enter the amount of the sale." }));
-    const won = { amount: 12000, quote: pdf("q.pdf"), slip: pdf("s.pdf") };
+      .mockImplementationOnce(async () => ({ ok: false, error: "This visit is already marked." }));
+    const won = { quote: pdf("q.pdf") };
     const first = await w.act.addCustomer("Mr Lim", "0123456789", won);
     expect(first).toMatchObject({ id: "c-new", won: false, resume: { id: "c-new", visitId: "v-new" } });
-    expect(w.toast).toHaveBeenCalledWith("Enter the amount of the sale.");
+    expect(w.toast).toHaveBeenCalledWith("This visit is already marked.");
     net.crmWrite.mockClear();
     const again = await w.act.addCustomer("Mr Lim", "0123456789", won, first.resume);
     expect(again.won).toBe(true);
@@ -221,8 +217,8 @@ describe("live: the existing writes, in Won's order", () => {
       .mockImplementationOnce(async () => ({ ok: true, data: null })) // crm_save_details — Customer info
       .mockImplementationOnce(async () => ({ ok: false, error: "That appointment type is not in use." }));
     w.vm().openSheet(); w.type("setName", "Mr Lim"); w.type("setPhone", "0123456789");
-    w.vm().statuses.find(x => x.value === "won")!.pick(); w.type("setAmount", "500");
-    w.vm().files.quote.pick(pdf("q.pdf")); w.vm().files.slip.pick(pdf("s.pdf"));
+    w.vm().statuses.find(x => x.value === "won")!.pick();
+    w.vm().files.quote.pick(pdf("q.pdf"));
     await w.vm().save();
     await contactsVM(w.ctx()).cfSave!();
     await vi.waitFor(() => expect(w.vm().open).toBe(true));

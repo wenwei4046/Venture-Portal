@@ -3,10 +3,11 @@ import type { MemberPay } from "@/lib/member/income-pay";
 import type { MemberOrderBook } from "@/lib/member/order-book";
 import type { ShareRequest } from "@/lib/member/share-requests";
 import { marginStanding, noMarginTag, ownOnlyScore } from "../insight/insight-model";
+import type { ContsFigures } from "../insight/conts/conts-model";
 import type { MemberKpiSummary } from "@/lib/member/kpi-summary";
 import { arenaIncentive, arenaMonthFridays, arenaRankings, arenaWeekFriday, type ArenaMetric, type MemberArenaSnapshot } from "@/lib/member/arena";
 import type { ChampStanding } from "@/lib/member/championship";
-import { arenaLead } from "../arena/arena-model";
+import { arenaLead, tracked } from "../arena/arena-model";
 import { dayLabel, dayRange, firstName, monthName, ordinalSuffix, rm2 } from "../format";
 import { ICON } from "../icons";
 
@@ -73,6 +74,12 @@ export interface TodayInput {
   requestCode: (request: MemberRequest) => string;
   /** Share order (2026-10-21): bills shared with them, waiting for their answer. */
   shares?: readonly ShareRequest[];
+  /**
+   * IR and DC (2026-12-26 — the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status"): this month's sales
+   * orders of The Conts ERP, in place of Sales / Margin / KPI, and no Margin nor KPI board. Absent: a sub-department that
+   * counts margins.
+   */
+  conts?: ContsFigures | "loading" | "failed";
 }
 
 export type TodoTone = "memo" | "request" | "weeks";
@@ -85,7 +92,8 @@ export interface TodayTodo {
   /** Share order (2026-10-21): the share request to answer. */
   shareId?: string;
 }
-export interface TodayMetric { key: "sales" | "margin" | "kpi"; label: string; value: string; tag: string; tagTone: "sub" | "good"; loading?: boolean }
+/** `first` / `last`: the 1st and the last payment of the month's sales orders (IR and DC, 2026-12-26). */
+export interface TodayMetric { key: "sales" | "margin" | "kpi" | "first" | "last"; label: string; value: string; tag: string; tagTone: "sub" | "good"; loading?: boolean }
 /**
  * `ranked` shows the place; `unranked` says so in words (nothing on that board yet); `loading` is a placeholder;
  * `off` is KPI not counted this period — nobody will ever have a place there; `lead` (a director, or the Principal
@@ -163,6 +171,18 @@ function teamMetrics(input: TodayInput, team: string): TodayMetric[] {
     { key: "margin", label: "Margin", value: margin === null ? "—" : `${margin.toFixed(1)}%`,
       tag: margin === null ? noMarginTag(g.blindOrders > 0, ownOnlyScore(g)) : tag, tagTone: "sub" },
     { key: "kpi", label: "KPI", value: kpiOff ? "—" : String(g.kpiQty), tag: kpiOff ? "Not counted" : tag, tagTone: "sub" },
+  ];
+}
+
+/** IR's and DC's: what was signed, and how many of those orders have the payment in that lets a commission be paid. */
+function contsMetrics(f: ContsFigures | "loading" | "failed", team: string | undefined): TodayMetric[] {
+  if (f === "loading") return CONTS_METRICS.map(m => ({ ...m, loading: true }));
+  if (f === "failed") return CONTS_METRICS.map(m => ({ ...m, value: "—", tag: "Not available" }));
+  const n = f.orders.length, of = (done: number) => (n ? `${done} of ${n}` : "—");
+  return [
+    { key: "sales", label: "Sales", value: team ? teamAmount(f.sales) : `RM ${thousands(f.sales)}`, tag: `${n} sales order${n === 1 ? "" : "s"}`, tagTone: "sub" },
+    { key: "first", label: "1st payment", value: of(f.first.length), tag: "Commission", tagTone: "sub" },
+    { key: "last", label: f.lastLabel, value: of(f.full.length), tag: "Balance commission", tagTone: "sub" },
   ];
 }
 
@@ -270,7 +290,7 @@ const BOARDS: { id: TodayBoard["id"]; label: string; metric?: ArenaMetric }[] = 
 ];
 
 function boards(input: TodayInput, championRank: number | null, standings: readonly ChampStanding[] | null): TodayBoard[] {
-  return BOARDS.map(({ id, label, metric }) => {
+  return BOARDS.filter(b => tracked(b.id, input.conts !== undefined)).map(({ id, label, metric }) => {
     if (input.arenaLoading && !input.arena) return { id, label, rankNum: "", rankSuf: "", state: "loading" as const };
     if (id === "kpi" && input.kpi && !input.kpi.enabled) return { id, label, rankNum: "—", rankSuf: "", state: "off" as const };
     const people = input.arena?.people ?? [];
@@ -285,6 +305,11 @@ function boards(input: TodayInput, championRank: number | null, standings: reado
   });
 }
 
+const CONTS_METRICS: TodayMetric[] = [
+  { key: "sales", label: "Sales", value: "", tag: "", tagTone: "sub" },
+  { key: "first", label: "1st payment", value: "", tag: "", tagTone: "sub" },
+  { key: "last", label: "Last payment", value: "", tag: "", tagTone: "sub" },
+];
 const LOADING_METRICS: TodayMetric[] = [
   { key: "sales", label: "Sales", value: "", tag: "", tagTone: "sub", loading: true },
   { key: "margin", label: "Margin", value: "", tag: "", tagTone: "sub", loading: true },
@@ -347,7 +372,8 @@ export function todayModel(input: TodayInput, championRank: number | null = null
       : pay ? (pay.fixed > 0 ? `Basic ${rm2(pay.fixed)} + balance commission ${rmSigned(pay.balance)}` : "Commission only")
       : commission === null ? `Fixed salary ${rm2(fixed)} · commission shows once ${month} is computed`
       : `Fixed salary ${rm2(fixed)} + commission ${rm2(commission)}`,
-    metrics: input.metricsLoading && !input.insight ? LOADING_METRICS
+    metrics: input.conts !== undefined ? contsMetrics(input.conts, input.team)
+      : input.metricsLoading && !input.insight ? LOADING_METRICS
       : input.team ? teamMetrics(input, input.team) : [salesMetric(input), marginMetric(input), kpiMetric(input)],
     todo: todos(input),
     week: thisWeek(input),

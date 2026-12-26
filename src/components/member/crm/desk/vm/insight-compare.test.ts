@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { CrmData } from "@/lib/member/crm-data";
+import { ordersFrom } from "@/lib/member/crm-orders";
 import { BRAND_WHATSAPP } from "@/lib/member/crm-source";
 import type { DeskCtx, DeskUi } from "./ctx";
 import { initialDeskUi } from "./ctx";
@@ -114,16 +115,20 @@ describe("the phone's Overview", () => {
 });
 
 describe("sales, conversion, AOV and ROAS (the owner, 2026-11-17: 新增 conversion rate, total sales, ROAS, AOV)", () => {
-  // a and b won (RM 5,000 + RM 3,000); a, b and d came to a visit in November.
+  // a and b won; a, b and d came to a visit in November. Two of The Conts ERP's sales orders were signed in it (2026-12-26): RM
+  // 5,000 linked to a's chat, RM 3,000 to none; October's and a cancelled one are not November's sales.
+  const order = (doc: string, date: string, total: number, contact: string | null, stopped: string | null = null) =>
+    ({ doc, brand: "conts", date, customer: doc, total, stopped, seller: "p1", sellerName: "ANN", holders: [{ id: "p1", name: "ANN", part: 1 }], contact });
+  const orders = ordersFrom([order("SO-1", "2026-11-05", 5000, "a"), order("SO-2", "2026-11-17", 3000, null), order("SO-3", "2026-10-20", 700, null), order("SO-4", "2026-11-06", 900, null, "Cancelled")]);
   const came = (id: string, d: number) => ({ id: `v${id}`, customerId: id, start: new Date(2026, 10, d, 14).toISOString(), state: "attended" });
-  const won = { ...data, customers: data.customers.map((c, i) => (i < 2 ? { ...c, status: "won", wonAmount: i ? 3000 : 5000 } : c)), visits: [came("a", 5), came("b", 6), came("d", 7)] } as unknown as CrmData;
+  const won = { ...data, orders, customers: data.customers.map((c, i) => (i < 2 ? { ...c, status: "won", wonAmount: i ? null : 5000 } : c)), visits: [came("a", 5), came("b", 6), came("d", 7)] } as unknown as CrmData;
   function vmWon(over: Partial<DeskUi> = {}) {
     let ui: DeskUi = { ...initialDeskUi(), stage: "op", tab: "insight", insPer: "custom", insRange: NOV, ...over };
     const patch = (p: Partial<DeskUi>) => { ui = { ...ui, ...p }; };
     const ctx = () => ({ ui, data: won, now: new Date(2026, 10, 17, 12), nameOf: (x: string) => x, act: {}, deskAct: {}, set: () => {}, patch, teams, directors: [], me: { id: "boss", name: "Boss" } } as unknown as DeskCtx);
     return { run: () => deskOverviewVM(ctx()), ui: () => ui };
   }
-  it("are cards, worked out on hover from the Won amount", () => {
+  it("are cards, worked out on hover from The Conts ERP's sales orders", () => {
     const tiles = vmWon().run().tiles, tile = (l: string) => tiles.find(t => t.label === l)!;
     expect(tile("Total sales").value).toBe("RM 8,000");
     expect(tile("Conversion").value).toBe("2"); // 2 won of the 3 who showed up
@@ -133,13 +138,13 @@ describe("sales, conversion, AOV and ROAS (the owner, 2026-11-17: 新增 convers
     expect(tile("AOV").tip.sub[1]).toBe("RM 8,000.00 ÷ 2 = RM 4,000.00");
     expect(tile("ROAS").value).toBe("—"); // no spend read yet
     expect(tile("ROAS").tip.sub[1]).toBe("No ads cost read for the period yet");
-    expect(tile("Total sales").tip.sub).toContain("Recorded only · commission is unchanged");
+    expect(tile("Total sales").tip).toEqual({ sub: ["Total sales = The Conts ERP's sales orders signed in the period", "2 sales orders · RM 8,000.00", "1 linked to a chat"], title: "vs 15–31 Oct: RM 700" });
   });
   it("ROAS is total sales over total cost, its hover on ads spend alone too", async () => {
     const { overviewTiles } = await import("../../shared/insight-overview");
     const m = { spend: 4834, fee: 2500, cost: 7334, cpl: 125, leads: 10, appt: 0, won: 2, sales: 0, ready: true };
     const w = { leads: 10, avgReply: 12, booked: 4, apptRate: 40, came: 3, due: 4, showRate: 75, won: 2, sales: 12000, wonPaid: 2 };
-    const tiles = overviewTiles({ ads: m, adsPrev: m, work: w, workPrev: { ...w, sales: 0, wonPaid: 0 } } as never, true, "vs Oct");
+    const tiles = overviewTiles({ ads: m, adsPrev: m, linked: 0, work: w, workPrev: { ...w, sales: 0, wonPaid: 0 } } as never, true, "vs Oct");
     const roas = tiles.find(x => x.label === "ROAS")!;
     expect(roas.value).toBe("1.64×");
     expect(roas.tip.sub).toEqual(["ROAS = total sales ÷ total cost (ads spend + marketing fee's share)", "RM 12,000 ÷ RM 7,334 = 1.64× (ads + fee)", "RM 12,000 ÷ RM 4,834 = 2.48× (ads only)"]);

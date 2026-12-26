@@ -11,6 +11,7 @@ import { goneAtMeta } from "@/lib/whatsapp/media";
 import type { CrmContactRow, CrmMessageRow, CrmPeopleRow } from "./crm-live";
 import type { TemplateParts } from "@/lib/whatsapp/template-import";
 import type { SourceBrand } from "./crm-source";
+import { ordersFrom, type CrmOrder } from "./crm-orders";
 
 export type CrmChannel = "whatsapp" | "messenger";
 
@@ -160,6 +161,7 @@ export interface CrmCustomer {
   status: CrmStatus;
   lost?: { reason: CrmLostReason; note?: string };
   previous?: "won" | "lost";
+  /** RM: the total of The Conts ERP's sales orders linked to them (mig 20261226060000); null while none is. */
   wonAmount: number | null;
   assignedTo: string | null;
   /** Over the limit (rev 1011 §6.6): a By max team was full, so the customer waits, kept in that team, nobody yet. */
@@ -207,9 +209,9 @@ export interface CrmVisit {
    * after it — each a file in crm-media under the customer’s folder. A Show up needs the key returned; a No show too once collected. */
   keyOut?: CrmKeyPhoto;
   keyBack?: CrmKeyPhoto;
-  /** A visit marked Won carries its quotation and bank slip (the owner, 2026-11-19; mig 20261119230000) — files in crm-media
-   * under the customer's folder, both required before Won. */
-  wonFiles?: { quote: CrmWonFile; slip: CrmWonFile };
+  /** A visit marked Won carries its quotation (the owner, 2026-11-19; mig 20261119230000) — a file in crm-media under the
+   * customer's folder, required before Won. The bank slip is one marked before 2026-12-26: The Conts ERP keeps the payments. */
+  wonFiles?: { quote: CrmWonFile; slip?: CrmWonFile };
 }
 export interface CrmWonFile { path: string; name: string }
 /** `by`: the staff member who took the photo (crm_appointments.key_*_by). */
@@ -299,7 +301,9 @@ export interface CrmEvent {
   id: number;
   kind: "won" | "lost" | "moved" | "shared" | "share_declined" | "move_declined"
     // CRM Desktop rev 1 (B1 / B2, mig 20261013100000): a customer's journey, and the Control panel's reminders.
-    | "assigned" | "first_reply" | "appt_booked" | "appt_changed" | "appt_cancelled" | "visit" | "status" | "reminded";
+    | "assigned" | "first_reply" | "appt_booked" | "appt_changed" | "appt_cancelled" | "visit" | "status" | "reminded"
+    // A sales order of The Conts ERP linked to them, or taken off (mig 20261226060000): { doc, amount, on }.
+    | "order";
   customerId: string;
   actor: string | null;
   owner: string | null;
@@ -382,6 +386,8 @@ export interface CrmData {
   /** View as's cross-team viewers (CrmViewer) — only for whoever sees everybody's CRM; none before mig 20261112010000. */
   viewers?: CrmViewer[];
   customers: CrmCustomer[];
+  /** The Conts ERP's sales orders of the people one sees here (crm-orders.ts); absent on a copy kept before 2026-12-26. */
+  orders?: CrmOrder[];
   visits: CrmVisit[];
   rooms: CrmRoom[];
   prefs: Record<string, CrmPrefs>;
@@ -692,6 +698,8 @@ export interface CrmDataRows {
     source?: "crm" | "meta"; parts?: TemplateParts | null; header_path?: string | null; header_name?: string | null; sub_department_id?: string | null; group_ids?: string[] | null }[];
   /** crm_my_can()'s answer; null when the database did not give one. */
   can?: unknown;
+  /** crm_sales_orders()'s answer. */
+  orders?: unknown;
 }
 
 /* ── Rows → screens ────────────────────────────────────────────────────── */
@@ -800,7 +808,7 @@ export const visitFromRow = (a: CrmVisitRow): CrmVisit => {
     ...(a.remarks ? { remarks: a.remarks } : {}),
     ...(a.key_out_path ? { keyOut: { path: a.key_out_path, at: a.key_out_at ?? "", by: a.key_out_by ?? null } } : {}),
     ...(a.key_back_path ? { keyBack: { path: a.key_back_path, at: a.key_back_at ?? "", by: a.key_back_by ?? null } } : {}),
-    ...(a.won_quote_path && a.won_slip_path ? { wonFiles: { quote: { path: a.won_quote_path, name: a.won_quote_name ?? "Quotation" }, slip: { path: a.won_slip_path, name: a.won_slip_name ?? "Bank slip" } } } : {}),
+    ...(a.won_quote_path ? { wonFiles: { quote: { path: a.won_quote_path, name: a.won_quote_name ?? "Quotation" }, ...(a.won_slip_path ? { slip: { path: a.won_slip_path, name: a.won_slip_name ?? "Bank slip" } } : {}) } } : {}),
   };
 };
 /** The room an online / elsewhere visit is named by. */
@@ -863,6 +871,7 @@ export function crmDataFromRows(rows: CrmDataRows): CrmData {
       const cu = customerFromRow(c, rows.messages), nm = c.ad_source_id ? adNames[c.ad_source_id]?.name : undefined;
       return nm ? { ...cu, ad: nm } : cu;
     }),
+    orders: ordersFrom(rows.orders, personName),
     adNames,
     lockedStaff: rows.locked ?? [],
     visits: rows.visits.map(visitFromRow),

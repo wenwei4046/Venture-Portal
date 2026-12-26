@@ -49,20 +49,20 @@ export interface SalesActions {
   bookCustom(customerId: string, f: CustomVisit, notify?: boolean): Promise<boolean>;
   moveCustom(visitId: string, f: CustomVisit, notify?: boolean): Promise<boolean>;
   cancelVisit(visitId: string, notify?: boolean): Promise<boolean>;
-  outcome(visitId: string, came: boolean, outcome: "follow_up" | "won" | "lost" | "rebooked", extra?: { amount?: number; reason?: string; note?: string }): Promise<boolean>;
+  outcome(visitId: string, came: boolean, outcome: "follow_up" | "won" | "lost" | "rebooked", extra?: { reason?: string; note?: string }): Promise<boolean>;
   remind(visitId: string): Promise<boolean>;
   /** The unit’s key handed over with a photo (the owner, 2026-10-28; mig 20261028130000): "out" collected before the visit,
    * "back" returned after it. The photo goes upright and smaller into crm-media under the customer’s folder, then crm_set_key_photo. */
   keyPhoto(visitId: string, kind: "out" | "back", file: File): Promise<boolean>;
   /** A key photo’s address to look at it: a link signed for an hour (the demo keeps the phone’s own copy). */
   keyPhotoUrl(path: string): Promise<string | null>;
-  /** Won's quotation and bank slip (the owner, 2026-11-19; mig 20261119230000): both into crm-media under the customer's
-   * folder, then crm_set_won_files — before `outcome(…, "won")`, which refuses Won without them. */
-  wonFiles(visitId: string, quote: File, slip: File): Promise<boolean>;
+  /** Won's quotation (the owner, 2026-11-19; mig 20261119230000): into crm-media under the customer's folder, then
+   * crm_set_won_files — before `outcome(…, "won")`, which refuses Won without it. */
+  wonFiles(visitId: string, quote: File): Promise<boolean>;
   /** Contacts' + (the owner, 2026-11-30: "业务可以自行加一个名单进来，mark 开单"): a customer added by hand — the desktop's
    * Add customer (crm_add_contact, given to oneself) — and, with `won`, marked Won at once the way a sale closed on the phone
-   * is: a Phone appointment now, not announced (crm_book_typed), its quotation and bank slip (crm_set_won_files), then Won with
-   * its amount (crm_visit_outcome). No write of its own. `resume` carries what an earlier try already did, so a retry after a
+   * is: a Phone appointment now, not announced (crm_book_typed), its quotation (crm_set_won_files), then Won
+   * (crm_visit_outcome). No write of its own. `resume` carries what an earlier try already did, so a retry after a
    * failed step neither books twice nor adds twice. */
   addCustomer(name: string, phone: string, won?: AddWon | null, resume?: AddResume | null): Promise<AddResult>;
   /** A customer's status set straight (crm_set_status — Follow up, Lost with its reason, back to New): the Add customer
@@ -111,7 +111,7 @@ const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? cry
 export interface CustomVisit { type: ApptType; start: string; answers: Record<string, string> }
 
 /** Contacts' + › Won: the sale's amount and its two files, as a visit's Won asks. */
-export interface AddWon { amount: number; quote: File; slip: File }
+export interface AddWon { quote: File }
 /** What a try of addCustomer got done: the customer, and the Phone appointment booked for the Won. */
 export interface AddResume { id?: string; visitId?: string }
 /** `id`: the customer (added, or the one already on that phone); `won`: marked Won; `resume`: carried into the next try. */
@@ -191,27 +191,17 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
   const visit = (id: string) => data().visits.find(v => v.id === id);
   const askVisit = (id: string, kind: AskKind) => askInvite(data().customers.find(x => x.id === visit(id)?.customerId)?.name ?? "", kind);
   const setVisit = (id: string, f: (v: CrmVisit) => CrmVisit) => setData(d => ({ ...d, visits: d.visits.map(v => (v.id === id ? f(v) : v)) }));
-  /** Won's quotation and bank slip into crm-media under the customer's folder, then crm_set_won_files on the visit — what the
-   * files become on screen, or null (and why, said) when either did not go. */
-  const putWonFiles = async (visitId: string, customerId: string, quote: File, slip: File): Promise<NonNullable<CrmVisit["wonFiles"]> | null> => {
-    if (!live) {
-      const own = (f: File) => ({ path: typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(f) : "demo", name: f.name });
-      return { quote: own(quote), slip: own(slip) };
-    }
-    const up = async (f: File, fallback: string) => {
-      if (f.size > 25 * 1024 * 1024) { toast(`${f.name} is over 25 MB.`); return null; }
-      const file = f.type.startsWith("image/") && f.type !== "image/gif" ? await prepareImage(f, false) : f;
-      const mime = (file.type || "application/octet-stream").split(";")[0];
-      const path = mediaPath(customerId, file.name || fallback, mime);
-      const r = await createClient().storage.from("crm-media").upload(path, file, { contentType: mime, upsert: false });
-      if (r.error) { toast(`${f.name || fallback} could not be uploaded. Check the connection and try again.`); return null; }
-      return path;
-    };
-    const [q, s] = await Promise.all([up(quote, "quotation"), up(slip, "bank-slip")]);
-    if (!q || !s) return null;
-    const r = await write("crm_set_won_files", { p_appointment: visitId, p_quote_path: q, p_quote_name: quote.name, p_slip_path: s, p_slip_name: slip.name });
-    if (!r.ok) return null;
-    return { quote: { path: q, name: quote.name }, slip: { path: s, name: slip.name } };
+  /** Won's quotation into crm-media under the customer's folder, then crm_set_won_files on the visit — what it becomes on
+   * screen, or null (and why, said) when it did not go. */
+  const putWonFiles = async (visitId: string, customerId: string, quote: File): Promise<NonNullable<CrmVisit["wonFiles"]> | null> => {
+    if (!live) return { quote: { path: typeof URL !== "undefined" && URL.createObjectURL ? URL.createObjectURL(quote) : "demo", name: quote.name } };
+    if (quote.size > 25 * 1024 * 1024) { toast(`${quote.name} is over 25 MB.`); return null; }
+    const file = quote.type.startsWith("image/") && quote.type !== "image/gif" ? await prepareImage(quote, false) : quote;
+    const mime = (file.type || "application/octet-stream").split(";")[0], path = mediaPath(customerId, file.name || "quotation", mime);
+    const up = await createClient().storage.from("crm-media").upload(path, file, { contentType: mime, upsert: false });
+    if (up.error) { toast(`${quote.name || "The quotation"} could not be uploaded. Check the connection and try again.`); return null; }
+    if (!(await write("crm_set_won_files", { p_appointment: visitId, p_quote_path: path, p_quote_name: quote.name, p_slip_path: null, p_slip_name: null })).ok) return null;
+    return { quote: { path, name: quote.name } };
   };
   // Only the owner reads a chat (crm_mark_read clears it for its owner alone): an upline looking at a downline's chat on
   // the Team side leaves it unread for them (the owner, 2026-10-17: "Team 那边，我点进去任意的 chat 都不应该标记为已读").
@@ -393,15 +383,14 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
     async outcome(visitId, came, outcome, extra = {}) {
       const v = visit(visitId);
       if (!v) return false;
-      if (!(await write("crm_visit_outcome", { p_appointment: visitId, p_came: came, p_outcome: outcome, p_amount: extra.amount ?? null, p_reason: extra.reason ?? null, p_note: extra.note ?? null })).ok) return false;
+      if (!(await write("crm_visit_outcome", { p_appointment: visitId, p_came: came, p_outcome: outcome, p_amount: null, p_reason: extra.reason ?? null, p_note: extra.note ?? null })).ok) return false;
       setVisit(visitId, x => ({ ...x, state: came ? "attended" : "no_show", outcome }));
       if (outcome !== "rebooked") patchCustomer(v.customerId, c => ({
         ...c,
         status: outcome === "won" ? "won" : outcome === "lost" ? "lost" : "follow_up",
-        wonAmount: outcome === "won" ? extra.amount ?? null : c.wonAmount,
         lost: outcome === "lost" && extra.reason ? { reason: extra.reason as NonNullable<typeof c.lost>["reason"], ...(extra.note ? { note: extra.note } : {}) } : undefined,
       }));
-      if (!live && (outcome === "won" || outcome === "lost")) setData(d => ({ ...d, events: [{ id: Date.now(), kind: outcome, customerId: v.customerId, actor: me, owner: me, data: outcome === "won" ? { amount: extra.amount } : { reason: extra.reason }, at: new Date().toISOString() }, ...d.events] }));
+      if (!live && (outcome === "won" || outcome === "lost")) setData(d => ({ ...d, events: [{ id: Date.now(), kind: outcome, customerId: v.customerId, actor: me, owner: me, data: outcome === "won" ? {} : { reason: extra.reason }, at: new Date().toISOString() }, ...d.events] }));
       return true;
     },
     async keyPhoto(visitId, kind, file) {
@@ -430,10 +419,10 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
       if (r.error || !r.data?.signedUrl) { toast("The photo could not be opened."); return null; }
       return r.data.signedUrl;
     },
-    async wonFiles(visitId, quote, slip) {
+    async wonFiles(visitId, quote) {
       const v = visit(visitId);
       if (!v) return false;
-      const files = await putWonFiles(visitId, v.customerId, quote, slip);
+      const files = await putWonFiles(visitId, v.customerId, quote);
       if (!files) return false;
       setVisit(visitId, x => ({ ...x, wonFiles: files }));
       return true;
@@ -472,13 +461,13 @@ export function makeSalesActions({ live, me, data, setData, toast, viewBrands }:
         done.visitId = v.id;
       }
       const visitId = done.visitId;
-      const files = await putWonFiles(visitId, id, won.quote, won.slip);
+      const files = await putWonFiles(visitId, id, won.quote);
       if (!files) return fail();
-      const r = await write("crm_visit_outcome", { p_appointment: visitId, p_came: true, p_outcome: "won", p_amount: won.amount, p_reason: null, p_note: null });
+      const r = await write("crm_visit_outcome", { p_appointment: visitId, p_came: true, p_outcome: "won", p_amount: null, p_reason: null, p_note: null });
       if (!r.ok) return fail();
       setVisit(visitId, x => ({ ...x, wonFiles: files, state: "attended", outcome: "won" }));
-      patchCustomer(id, c => ({ ...c, status: "won", wonAmount: Math.round(won.amount * 100) / 100, lost: undefined, previous: undefined }));
-      if (!live) setData(d => ({ ...d, events: [{ id: Date.now(), kind: "won", customerId: id, actor: me, owner: me, data: { amount: won.amount }, at: new Date().toISOString() }, ...d.events] }));
+      patchCustomer(id, c => ({ ...c, status: "won", lost: undefined, previous: undefined }));
+      if (!live) setData(d => ({ ...d, events: [{ id: Date.now(), kind: "won", customerId: id, actor: me, owner: me, data: {}, at: new Date().toISOString() }, ...d.events] }));
       return { id, won: true, resume: done };
     },
     async remind(visitId) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { ICON, Svg } from "../icons";
-import { amountParts, type TodayBoard, type TodayModel, type TodayTodo } from "./today-model";
+import { amountParts, type TodayBoard, type TodayMetric, type TodayModel, type TodayTodo } from "./today-model";
 import s from "./today.module.css";
 
 /**
@@ -12,7 +12,7 @@ import s from "./today.module.css";
  */
 export interface TodayActions {
   toggleHide?: () => void;
-  openMetric?: (key: "sales" | "margin" | "kpi") => void;
+  openMetric?: (key: TodayMetric["key"]) => void;
   openTodo: (todo: TodayTodo) => void;
   openOrders?: () => void;
   openArena?: () => void;

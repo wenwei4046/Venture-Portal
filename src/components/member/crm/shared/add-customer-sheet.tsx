@@ -2,8 +2,8 @@
 /**
  * Contacts' + and its Add customer sheet (the owner, 2026-11-30: "帮我手机版的contacts 加一个+ 的功能，业务可以自行加一个名单
  * 进来，mark 开单"). The round + sits at the right of Contacts' title (as the Calendar's Book appt); the sheet asks the desktop's
- * Add customer's two things — Name and Phone — a Status (New · Follow up · Won · Lost; Won asks what it always asks: the amount,
- * the quotation and the bank slip; Lost asks why) (the Calendar's own rows, WonFiles). Behaviour: sales/vm/add-customer.ts. Mounted in the
+ * Add customer's two things — Name and Phone — a Status (New · Follow up · Won · Lost; Won asks what it always asks, the
+ * quotation — the Calendar's own row, WonFiles; Lost asks why). Behaviour: sales/vm/add-customer.ts. Mounted in the
  * generated Contacts by phone-4a.cjs › contacts.
  */
 import type { CSSProperties } from "react";
@@ -59,8 +59,8 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
                 </div>
               )}
             </div>
-            {/* Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)"): Won asks the amount and the
-                files as before, Lost asks why. */}
+            {/* Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)"): Won asks the
+                quotation, Lost asks why. */}
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               <span style={LABEL}>STATUS</span>
               <div role="radiogroup" aria-label="Status" style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -88,15 +88,7 @@ export function AddCustomer({ v }: { v: AddCustomerVM | null }) {
                 )}
               </div>
             )}
-            {v.won && (
-              <>
-                <label style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                  <span style={LABEL}>AMOUNT (RM) <b style={{ color: "var(--crm-oxblood)" }}>*</b></span>
-                  <input value={v.amount} onChange={v.setAmount} placeholder="e.g. 12,000" inputMode="decimal" autoComplete="off" style={FIELD} />
-                </label>
-                <WonFiles v={v.files} />
-              </>
-            )}
+            {v.won && <WonFiles v={v.files} />}
             {!!v.note && <span style={{ fontSize: typePx(13), color: "var(--crm-oxblood)" }}>{v.note}</span>}
             <button type="button" onClick={() => void v.save()} disabled={!ok} data-add-save=""
               style={{ ...BTN, height: "50px", borderRadius: "25px", background: ok ? "var(--crm-rust)" : "var(--crm-line)", color: "#fff", fontSize: typePx(16), fontWeight: 650 }}>

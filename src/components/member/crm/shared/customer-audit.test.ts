@@ -66,6 +66,15 @@ describe("one audit log per customer", () => {
     expect(lines.at(-1)).toMatchObject({ title: "Won", detail: "RM 12,000 · by Cyrus", tone: "green" });
   });
 
+  it("a sales order of The Conts ERP linked, and taken off (2026-12-26)", () => {
+    const lines = customerLog({ data: DATA([
+      ev("assigned", at("14:00"), null, { to: "cyrus" }),
+      ev("order", at("15:00"), "cyrus", { doc: "TC-SO-2612-008", amount: 85594, on: true }), ev("order", at("15:30"), "peter", { doc: "TC-SO-2612-008", on: false }),
+    ]), customer: customer({ assignedTo: "cyrus", status: "won" }), nameOf, now: NOW });
+    expect(lines.filter(l => l.title.startsWith("Sales order")).map(l => [l.title, l.detail, l.tone])).toEqual([
+      ["Sales order linked", "TC-SO-2612-008 · RM 85,594 · by Cyrus", "green"], ["Sales order unlinked", "TC-SO-2612-008 · by Peter", "ink"]]);
+  });
+
   it("one time format", () => {
     expect([waitWords(4), waitWords(65), waitWords(585), waitWords(1620)]).toEqual(["4m", "1h 05m", "9h 45m", "1d 3h"]);
   });

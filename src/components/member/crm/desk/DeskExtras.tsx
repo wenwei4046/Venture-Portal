@@ -12,7 +12,7 @@ const XBTN: CSSProperties = { border: 0, background: "transparent", font: "inher
 const TIGHT_X = "var(--font-display-rv), 'Inter Tight', Inter, sans-serif";
 import DX from "./desk-extras.module.css";
 import { WonFiles } from "../shared/won-files";
-import { ADD_STATUSES, amountOf, phoneOk, type AddStatus } from "../sales/vm/add-customer";
+import { ADD_STATUSES, phoneOk, type AddStatus } from "../sales/vm/add-customer";
 import { CRM_LOST_REASONS, type CrmLostReason } from "@/lib/member/crm";
 import { InfoValue } from "../shared/AdLink";
 import SalesCustomerForm from "../sales/SalesCustomerForm";
@@ -1137,7 +1137,7 @@ export interface AddCustomerSteps {
   sections: { id: string; title: string; fields: AddCustomerField[] }[];
   add: (name: string, phone: string, assign: string | null) => Promise<string | false>;
   saveInfo: (id: string, vals: Record<string, string>, name: string) => Promise<boolean>;
-  markWon: (id: string, name: string, phone: string, won: { amount: number; quote: File; slip: File }, resume: { id?: string; visitId?: string }) => Promise<{ id: string | null; won: boolean; resume: { id?: string; visitId?: string } }>;
+  markWon: (id: string, name: string, phone: string, won: { quote: File }, resume: { id?: string; visitId?: string }) => Promise<{ id: string | null; won: boolean; resume: { id?: string; visitId?: string } }>;
   /** Follow up / Lost (with its reason) set once the customer and their info are saved — Won goes through markWon. */
   setStatus: (id: string, status: "follow_up" | "lost", lost: { reason: CrmLostReason; note?: string } | null) => Promise<boolean>;
   done: (id: string, name: string, won: boolean, status?: AddStatus) => void;
@@ -1153,14 +1153,13 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
   // Status (the owner, 2026-12-09: "won 那边改成status (New, Follow Up, won ,lost)").
   const [status, setStatus] = useState<AddStatus>("new"), [lostReason, setLostReason] = useState<CrmLostReason | "">(""), [lostNote, setLostNote] = useState("");
   const won = status === "won";
-  const [amount, setAmount] = useState(""), [quote, setQuote] = useState<File | null>(null), [slip, setSlip] = useState<File | null>(null);
+  const [quote, setQuote] = useState<File | null>(null);
   const [id, setId] = useState<string | null>(null), [step, setStep] = useState<"add" | "info">("add"), [resume, setResume] = useState<{ id?: string; visitId?: string }>({});
   const [vals, setVals] = useState<Record<string, string>>({}), [source, setSource] = useState("");
   const S = v.steps ?? null, added = !!id;
   const digits = phone.replace(/\D/g, "");
-  const amt = amountOf(amount);
   const problem = !name.trim() ? "Give the customer a name." : !phoneOk(phone) || digits.length < 9 ? "Type the phone, e.g. 012-345 6789."
-    : S && won && !(amt > 0) ? "Enter the amount of the sale." : S && won && (!quote || !slip) ? "Attach the quotation and the bank slip."
+    : S && won && !quote ? "Attach the quotation."
     : S && status === "lost" && !lostReason ? "Pick why they were lost." : S && status === "lost" && lostReason === "other" && !lostNote.trim() ? "Say what happened." : "";
   const ok = !problem && !busy;
   const fields = S ? S.sections.flatMap(s => s.fields) : [];
@@ -1181,9 +1180,9 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
       if (!ok) { setStep("add"); return; }
       S.done(cid, name, false, status); return;
     }
-    if (!won || !quote || !slip) { S.done(cid, name, false); return; }
+    if (!won || !quote) { S.done(cid, name, false); return; }
     setBusy(true);
-    const r = await S.markWon(cid, name.trim(), phone, { amount: amt, quote, slip }, res);
+    const r = await S.markWon(cid, name.trim(), phone, { quote }, res);
     setBusy(false);
     if (r.won) { S.done(cid, name, true); return; }
     // The Won refused (said by its toast): back on the first step with what was done, Mark Won to try again.
@@ -1259,12 +1258,7 @@ export function DeskAddCustomer({ v }: { v: AddCustomerV }) {
                 {lostReason === "other" && <input value={lostNote} onChange={e => setLostNote(e.target.value)} placeholder="What happened?" maxLength={200} aria-label="What happened" style={box} />}
               </div>
             )}
-            {S && won && (
-              <>
-                <label style={label}>Amount (RM) *<input value={amount} onChange={e => setAmount(e.target.value)} placeholder="e.g. 12,000" inputMode="decimal" style={box} /></label>
-                <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote }, slip: { label: "Bank slip", name: slip?.name ?? null, pick: setSlip } }} />
-              </>
-            )}
+            {S && won && <WonFiles v={{ quote: { label: "Quotation", name: quote?.name ?? null, pick: setQuote } }} />}
             {added && status !== "new" && <span style={{ font: "400 12px Inter, sans-serif", color: "var(--crm-oxblood)" }}>{name.trim()} is added. {won ? "Mark Won again to save the sale." : "Press Done to set the status again."}</span>}
             {!added && <span style={{ font: "400 11px Inter, sans-serif", color: "var(--crm-muted)" }}>Added on the CRM&apos;s WhatsApp number. Until they write, a message to them goes as an approved template.{S ? " Customer info comes next." : ""}</span>}
           </div>

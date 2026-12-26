@@ -1,6 +1,6 @@
 /**
  * Closed deals on the desktop (the owner, 2026-11-20: "电脑版也做 closed deals"): the phone Profile's page as a sidebar
- * page under REPORTS — every deal this screen reads (the Team side's `allClosedDeals`, so View at All sees everybody's and a
+ * page under REPORTS — every sales order this screen reads (the Team side's `allClosedDeals`, so View at All sees everybody's and a
  * leader their line's), the period, a seller to narrow it to, and a click into the chat. One view model with the phone
  * (`dealsView`, sales/vm/deals.ts); drawn by DeskDeals.tsx.
  *

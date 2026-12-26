@@ -1,9 +1,10 @@
 "use client";
 /**
- * Profile › Closed deals (the owner, 2026-11-20): one's own Won customers, newest first, a month at a time — the period
- * (This month · 3 months · This year · All), a summary card (the total, how many, the average), then each month with its
- * total and every deal: the customer, the day and where it was won, the amount, its Quotation and Bank slip (opened in the
- * CRM's viewer) and a tap into the chat. The data is sales/vm/deals.ts.
+ * Profile › Closed deals (the owner, 2026-11-20): one's own sales orders of The Conts ERP (2026-12-26), newest first, a month
+ * at a time — the period (This month · 3 months · This year · All), a summary card (the total, how many, the average), then
+ * each month with its total and every deal: the customer, the day, its number, the amount, and of one linked to a chat its
+ * Quotation (opened in the CRM's viewer) and a tap into the chat; then the Won customers with no sales order yet. The data
+ * is sales/vm/deals.ts.
  */
 import { Ic } from "./icons4a";
 import { typePx } from "./type";
@@ -21,13 +22,16 @@ export interface DealsVM {
   people?: { label: string; on: boolean; pick: () => void }[];
   periods: { label: string; on: boolean; pick: () => void }[];
   total: string; count: string; avg: string;
-  months: { key: string; label: string; total: string; n: number; rows: DealRow[] }[];
+  /** Each month's sales orders; last, with no total, the Won customers who have none yet. */
+  months: { key: string; label: string; total: string; n: number; noun: string; rows: DealRow[] }[];
   empty: string;
 }
 export interface DealRow {
   key: string; name: string; ini: string; when: string; where: string; amount: string;
-  /** The desktop's columns: the day ("18 Nov") and who closed it (the Team side). */
-  day?: string; by?: string;
+  /** "No chat linked", "50% share" — or nothing. */
+  note?: string;
+  /** The desktop's columns: the day ("18 Nov"), the ERP's number and who sold it (the Team side). */
+  day?: string; doc?: string; by?: string;
   /** First contact ("3 Nov"), how long it took ("18 days"), unit size, where the lead came from (the owner, 2026-11-23). */
   first?: string; took?: string; unit?: string; ad?: string;
   files: { label: string; file: CrmWonFile; open: () => void }[];
@@ -81,7 +85,7 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
       {v.months.map(m => (
         <section key={m.key} data-deals-month={m.key} style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", padding: "0 4px" }}>
-            <span style={{ fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)" }}>{m.label}<span style={{ fontWeight: 400, color: "var(--crm-muted)" }}> · {m.n} {m.n === 1 ? "deal" : "deals"}</span></span>
+            <span style={{ fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)" }}>{m.label}<span style={{ fontWeight: 400, color: "var(--crm-muted)" }}> · {m.n} {m.noun}</span></span>
             <span style={{ fontSize: fs(13), fontWeight: 600, color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums" }}>{m.total}</span>
           </div>
           <div style={{ borderRadius: "16px", background: "#fff", boxShadow: "0 1px 2px rgba(42,22,12,.04), 0 6px 18px rgba(42,22,12,.06)", overflow: "hidden" }}>
@@ -95,8 +99,9 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
                   </span>
                   <span style={{ flex: "none", fontSize: fs(15), fontWeight: 600, color: "var(--crm-st-won)", fontVariantNumeric: "tabular-nums" }}>{r.amount}</span>
                 </button>
-                {r.files.length > 0 && (
-                  <div style={{ display: "flex", gap: "6px", paddingLeft: "50px" }}>
+                {(r.files.length > 0 || r.doc || r.note) && (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", paddingLeft: "50px" }}>
+                    {(r.doc || r.note) && <span data-deal-note="" style={{ fontSize: fs(12), color: "var(--crm-faint)", fontVariantNumeric: "tabular-nums" }}>{[r.doc, r.note].filter(Boolean).join(" · ")}</span>}
                     {r.files.map(f => (
                       <button key={f.label} type="button" onClick={f.open} title={f.file.name}
                         style={{ ...BTN, display: "flex", alignItems: "center", gap: "5px", height: "28px", padding: "0 10px", borderRadius: "999px", background: "var(--crm-tint-cold)", fontSize: fs(12), fontWeight: 500, color: "var(--crm-ink)" }}>

@@ -36,8 +36,10 @@ const CRM_WRITES = [
   "crm_save_showroom_full", "crm_slot_counts", "crm_mark_reminded",
   // The key handed over with a photo (mig 20261028130000).
   "crm_set_key_photo",
-  // A Won visit's quotation and bank slip (mig 20261119230000).
+  // A Won visit's quotation (mig 20261119230000; no bank slip since 20261226060000).
   "crm_set_won_files",
+  // A sales order of The Conts ERP and the customer it is of (mig 20261226060000), CRM · Edit (own) on both.
+  "conts_order_chat_set",
   // The Control panel (mig 20261009180000).
   "crm_send_to", "crm_save_ad_assign", "crm_save_fulltime", "crm_read_notifs",
   // Save and apply to all's window: the ads ticked, each on its own or counted together (mig 20261025134700), CRM · Manage.
@@ -209,7 +211,7 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
 ]);
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",
-  "crm_visit_outcome", "crm_save_details", "crm_invite", "crm_answer_invite", "crm_mark_reminded", "crm_set_key_photo", "crm_set_won_files",
+  "crm_visit_outcome", "crm_save_details", "crm_invite", "crm_answer_invite", "crm_mark_reminded", "crm_set_key_photo", "crm_set_won_files", "conts_order_chat_set",
   "crm_add_note", "crm_add_contact", "crm_add_contact_on",
   // Insight › Up next: CRM · Manage, or a leader ticked for CRM · Up next on their own line — the database decides (crm_up_next_may).
   "crm_up_next_skip", "crm_up_next_pause", "crm_up_next_give", "crm_up_next_undo", "crm_up_next_save_leave", "crm_up_next_end_leave", "crm_set_person_days",
@@ -260,7 +262,7 @@ async function drawnMessages(db: Db, rows: MessageRow[], contacts: ContactRow[])
 /** Everything but the customers, their messages and their events: the people, the calendar, the lists and settings. */
 async function readRest(db: Db): Promise<CrmRest> {
   type RoomRow = CrmDataRows["rooms"][number] & { photo_path: string | null; deleted_at: string | null; key_handover: boolean | null };
-  const [people, can, visits, rooms, roomDrafts, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, staff, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, partnerLinks, settings, apptTypes, upNextEvents] = await Promise.all([
+  const [people, can, visits, rooms, roomDrafts, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, staff, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, partnerLinks, settings, apptTypes, upNextEvents, orders] = await Promise.all([
     rowsOf<CrmDataRows["people"]>(db.rpc("crm_people")),
     // What they may do (mig 20261010030000) — the screens follow it.
     rowsOf<unknown>(db.rpc("crm_my_can")),
@@ -309,9 +311,11 @@ async function readRest(db: Db): Promise<CrmRest> {
     rowsOf<unknown>(db.rpc("crm_appt_types_read")),
     // Up next's actions, for the Audit log (mig 20261108120000; the row policy gives them to whoever sees everybody's CRM).
     rowsOf<NonNullable<CrmDataRows["upNextEvents"]>>(db.from("crm_events").select("id, at, actor, data").eq("kind", "up_next").order("at", { ascending: false }).limit(500)),
+    // The Conts ERP's sales orders: what every sales figure adds up (mig 20261226060000).
+    rowsOf<unknown>(db.rpc("crm_sales_orders")),
   ]);
   const d: Partial<CrmData> = withRoomDrafts(roomDrafts ?? [], crmDataFromRows({
-    people, can, visits, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, settings, apptTypes, upNextEvents,
+    people, can, visits, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, settings, apptTypes, upNextEvents, orders,
     contacts: [], messages: [], events: [], partnerLinks: partnerLinks ?? [],
     locked: staff.filter(m => m.locked).map(m => m.staff_id), upNextStaff: staff.filter(m => m.up_next).map(m => m.staff_id),
     rooms: rooms.map(r => ({ ...r, remarks: r.remarks ?? "", deleted: !!r.deleted_at, keys: !!r.key_handover, photo_url: r.photo_path ? `/member/crm-room-photo/${encodeURIComponent(r.id)}?v=${encodeURIComponent(r.photo_path)}` : null })),

@@ -3,7 +3,8 @@
    the app's tokens only. */
 
 /* The bill's ⋯: beside its deposit chip, and the menu it opens under it. */
-.headEnd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; position: relative; }
+.headEnd { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.menuWrap { position: relative; }
 .more {
   width: 32px;
   height: 32px;

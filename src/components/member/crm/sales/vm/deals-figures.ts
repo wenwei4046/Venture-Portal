@@ -1,34 +1,67 @@
-// Whose each closed deal is and when it closed (deals.ts hands these on), apart from the page that opens its files.
-import type { CrmData, CrmVisit } from "@/lib/member/crm-data";
+// What a closed deal is and whose it is (deals.ts hands these on), apart from the page that opens its files.
+import type { CrmCustomer, CrmData, CrmVisit } from "@/lib/member/crm-data";
+import { signedAt } from "@/lib/member/crm-orders";
 
+/**
+ * A closed deal is a sales order of The Conts ERP (2026-12-26 — "那边的 figure 就会显示从 The Conts ERP 那边拉过来的 total figure"):
+ * its day, its total and who sold it, with the CRM customer it is linked to once it is. A customer marked Won with no sales
+ * order linked is listed apart, without an amount.
+ */
 export interface ClosedDeal {
-  customerId: string;
+  /** The ERP's number, else the customer's id. */
+  key: string;
+  /** The ERP's number; null: marked Won, no sales order linked yet. */
+  doc: string | null;
+  /** The CRM customer; null: no chat linked. */
+  customerId: string | null;
   name: string;
+  /** What of the order's total is of the people listed: all of it, but for a shared one. */
   amount: number | null;
-  /** When it was won: the journey's status event to won, else the Won visit's start. */
+  /** The day it was signed; of a customer with no order, when they were won. */
   at: string;
+  sellers: { id: string; name: string; part: number }[];
+  /** The visit it was won at. */
   visit: CrmVisit | null;
   /** The customer's first contact (their chat's start) — how long the deal took (the owner, 2026-11-23). */
   firstAt?: string;
   /** Unit size and where the lead came from, for the desktop's table (2026-11-23). */
   unit?: string; ad?: string;
 }
+type Read = Pick<CrmData, "customers" | "visits" | "events" | "orders">;
 
-export function closedDeals(data: Pick<CrmData, "customers" | "visits" | "events">, ownerId: string): ClosedDeal[] {
-  const out: ClosedDeal[] = [];
-  for (const c of data.customers) {
-    if (c.status !== "won") continue;
-    const ev = data.events
-      .filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won")))
-      .sort((a, b) => b.at.localeCompare(a.at))[0];
-    if ((ev?.owner ?? c.assignedTo) !== ownerId) continue;
-    const visit = data.visits.filter(v => v.customerId === c.id && v.outcome === "won").sort((a, b) => b.start.localeCompare(a.start))[0] ?? null;
-    const at = ev?.at ?? visit?.start;
-    if (!at) continue;
-    out.push({ customerId: c.id, name: c.name, amount: c.wonAmount, at, visit, firstAt: c.createdAt, unit: c.details?.size || "", ad: c.ad || "" });
-  }
-  return out.sort((a, b) => b.at.localeCompare(a.at));
+const cents = (n: number) => Math.round(n * 100) / 100;
+export const partsOf = (d: Pick<ClosedDeal, "sellers">) => d.sellers.reduce((s, x) => s + x.part, 0);
+
+/** Every sales order the CRM reads, and every Won customer with none, newest first (the Team side's Closed deals, 2026-11-20). */
+export function allClosedDeals(data: Read): ClosedDeal[] {
+  const customers = new Map(data.customers.map(c => [c.id, c])), orders = (data.orders ?? []).filter(o => !o.stopped);
+  const wonAt = (id: string) => data.visits.filter(v => v.customerId === id && v.outcome === "won").sort((a, b) => b.start.localeCompare(a.start))[0] ?? null;
+  const from = (c: CrmCustomer) => ({ customerId: c.id, name: c.name, visit: wonAt(c.id), firstAt: c.createdAt, unit: c.details?.size || "", ad: c.ad || "" });
+  const sold = orders.map((o): ClosedDeal => {
+    const c = o.contact ? customers.get(o.contact) : undefined;
+    return { customerId: null, name: o.customer || o.doc, visit: null, ...(c ? from(c) : {}), key: o.doc, doc: o.doc, amount: cents(o.total * partsOf({ sellers: o.holders })), at: signedAt(o), sellers: o.holders };
+  });
+  const linked = new Set(orders.map(o => o.contact));
+  const waiting = data.customers.filter(c => c.status === "won" && c.wonAmount == null && !linked.has(c.id)).flatMap((c): ClosedDeal[] => {
+    // Whoever held the customer when they were won (the journey names them as `owner`), else whoever holds them now.
+    const ev = data.events.filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won"))).sort((a, b) => b.at.localeCompare(a.at))[0];
+    const about = from(c), at = ev?.at ?? about.visit?.start, seller = ev?.owner ?? c.assignedTo;
+    return at ? [{ ...about, key: c.id, doc: null, amount: null, at, sellers: seller ? [{ id: seller, name: "", part: 1 }] : [] }] : [];
+  });
+  return [...sold, ...waiting].sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key));
 }
+
+/** These people's, each at their part. */
+export function dealsOf(deals: ClosedDeal[], who: ReadonlySet<string>): ClosedDeal[] {
+  return deals.flatMap(d => {
+    const sellers = d.sellers.filter(s => who.has(s.id)), all = partsOf(d), part = partsOf({ sellers });
+    return part ? [{ ...d, sellers, amount: d.amount == null ? null : cents((d.amount * part) / all) }] : [];
+  });
+}
+export const closedDeals = (data: Read, ownerId: string): ClosedDeal[] => dealsOf(allClosedDeals(data), new Set([ownerId]));
+
+/** How many sales orders a list holds. */
+export const ordersIn = (deals: Pick<ClosedDeal, "doc">[]) => deals.filter(d => d.doc).length;
 
 /** How long a deal took, first contact to won: "Same day", "1 day", "18 days". */
 export function tookOf(firstAt: string | undefined, at: string): string {
@@ -36,14 +69,4 @@ export function tookOf(firstAt: string | undefined, at: string): string {
   const a = new Date(firstAt), b = new Date(at);
   const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime() - new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime()) / 86_400_000);
   return days <= 0 ? "Same day" : days === 1 ? "1 day" : `${days} days`;
-}
-
-/** Every Won customer the CRM reads, each credited to its seller (the Team side's Closed deals, 2026-11-20). */
-export function allClosedDeals(data: Pick<CrmData, "customers" | "visits" | "events">): (ClosedDeal & { seller: string | null })[] {
-  const sellers = new Set<string | null>();
-  for (const c of data.customers) if (c.status === "won") {
-    const ev = data.events.filter(e => e.customerId === c.id && (e.kind === "won" || (e.kind === "status" && e.data?.to === "won"))).sort((a, b) => b.at.localeCompare(a.at))[0];
-    sellers.add(ev?.owner ?? c.assignedTo);
-  }
-  return [...sellers].flatMap(s => (s ? closedDeals(data, s).map(d => ({ ...d, seller: s })) : [])).sort((a, b) => b.at.localeCompare(a.at));
 }

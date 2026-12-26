@@ -1,8 +1,8 @@
 /**
  * Contacts' + (the owner, 2026-11-30: "帮我手机版的contacts 加一个+ 的功能，业务可以自行加一个名单进来，mark 开单"): a
  * salesperson adds a customer themselves — a name and a WhatsApp phone, as the desktop's Add customer asks — and may mark the
- * sale Won there and then, with what Won always asks: the amount, the quotation and the bank slip. The writes are the
- * existing ones (actions.ts › addCustomer: crm_add_contact, then a Phone appointment, its files and Won).
+ * sale Won there and then, with what Won always asks: the quotation. The writes are the existing ones (actions.ts ›
+ * addCustomer: crm_add_contact, then a Phone appointment, its file and Won).
  */
 import type { ChangeEvent } from "react";
 import type { SalesCtx } from "./common";
@@ -30,9 +30,7 @@ export interface AddDraft {
   /** Lost asks why, as every Lost does (crm_set_status); Other asks what happened. */
   lostReason?: CrmLostReason | "";
   lostNote?: string;
-  amount: string;
   quote: File | null;
-  slip: File | null;
   busy: boolean;
   /** What an earlier press already did (the customer added, the appointment booked) — the next press goes on from there. */
   resume: AddResume | null;
@@ -40,18 +38,13 @@ export interface AddDraft {
    * owner, 2026-11-30: "+contact的要填customer info". The Won, when ticked, is saved after it. */
   step?: "add" | "info";
 }
-export const emptyAdd = (): AddDraft => ({ name: "", phone: "", source: "", status: "new", won: false, lostReason: "", lostNote: "", amount: "", quote: null, slip: null, busy: false, resume: null, step: "add" });
+export const emptyAdd = (): AddDraft => ({ name: "", phone: "", source: "", status: "new", won: false, lostReason: "", lostNote: "", quote: null, busy: false, resume: null, step: "add" });
 
 /** The phone as crm_add_contact reads it: 9 to 15 digits once a leading 0 is Malaysia's 60. */
 export function phoneOk(phone: string): boolean {
   let d = phone.replace(/\D/g, "");
   if (d.startsWith("0")) d = `6${d}`;
   return d.length >= 9 && d.length <= 15;
-}
-/** The amount typed (RM, commas allowed), or NaN. */
-export function amountOf(s: string): number {
-  const t = s.replace(/[,\s]/g, "").replace(/^RM/i, "");
-  return t && /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
 }
 /** What still stops Add, in the order the sheet asks it; "" when nothing does. */
 export function addProblem(d: AddDraft): string {
@@ -62,10 +55,7 @@ export function addProblem(d: AddDraft): string {
     if (d.lostReason === "other" && !d.lostNote?.trim()) return "Say what happened.";
     return "";
   }
-  if (!d.won) return "";
-  if (!(amountOf(d.amount) > 0)) return "Enter the amount of the sale.";
-  if (!d.quote || !d.slip) return "Attach the quotation and the bank slip.";
-  return "";
+  return d.won && !d.quote ? "Attach the quotation." : "";
 }
 
 export interface AddCustomerVM {
@@ -81,14 +71,12 @@ export interface AddCustomerVM {
   /** Phone and name can be changed only until the customer is added (a retry of the Won goes on with that customer). */
   locked: boolean;
   won: boolean;
-  /** New · Follow up · Won · Lost — Won asks the amount and the files, Lost its reason. */
+  /** New · Follow up · Won · Lost — Won asks the quotation, Lost its reason. */
   statuses: { value: AddStatus; label: string; on: boolean; pick: () => void }[];
   lost: boolean;
   lostReasons: { value: CrmLostReason; label: string; on: boolean; pick: () => void }[];
   lostNote: string;
   setLostNote: (e: ChangeEvent<HTMLInputElement>) => void;
-  amount: string;
-  setAmount: (e: ChangeEvent<HTMLInputElement>) => void;
   files: WonFilesVM;
   /** "" when Add can be pressed, else what is missing (shown under the button). */
   problem: string;
@@ -121,11 +109,7 @@ export function addCustomerVM(ctx: SalesCtx): AddCustomerVM | null {
     lost: cur.status === "lost",
     lostReasons: CRM_LOST_REASONS.map(x => ({ ...x, on: cur.lostReason === x.value, pick: () => put({ lostReason: x.value }) })),
     lostNote: cur.lostNote ?? "", setLostNote: e => put({ lostNote: e.target.value }),
-    amount: cur.amount, setAmount: e => put({ amount: e.target.value }),
-    files: {
-      quote: { label: "Quotation", name: cur.quote?.name ?? null, pick: f => put({ quote: f }) },
-      slip: { label: "Bank slip", name: cur.slip?.name ?? null, pick: f => put({ slip: f }) },
-    },
+    files: { quote: { label: "Quotation", name: cur.quote?.name ?? null, pick: f => put({ quote: f }) } },
     problem, busy: cur.busy,
     // Step 1 only moves on: nothing is stored until Customer info's Save (the owner, 2026-12-09: "只有当save了才会储存"),
     // which adds the customer, keeps their info, then the Won. A Won refused after that comes back here.
@@ -147,7 +131,7 @@ export const ADD_DRAFT_ID = "add-draft";
 async function finishAdd(ctx: SalesCtx, cur: AddDraft): Promise<void> {
   const { set, act } = ctx, id = cur.resume?.id, nm = cur.name.trim();
   if (!id) return;
-  const won = cur.won && cur.quote && cur.slip ? { amount: amountOf(cur.amount), quote: cur.quote, slip: cur.slip } : null;
+  const won = cur.won && cur.quote ? { quote: cur.quote } : null;
   if (!won) {
     const st = cur.status ?? "new";
     if (st === "follow_up" || st === "lost") {

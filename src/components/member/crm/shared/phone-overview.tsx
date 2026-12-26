@@ -51,7 +51,7 @@ export function PhoneOverview(p: PhoneOverviewProps) {
   const [src, setSrc] = useState<SourcePick>("all");
   const [openTeam, setOpenTeam] = useState<string | null>(null), [openAd, setOpenAd] = useState<string | null>(null), [allAds, setAllAds] = useState(false);
   const [meta, setMeta] = useState<Record<string, Record<string, MetaFig | null>>>(() => (p.live ? kept() : {}));
-  const data = useMemo(() => { const d = withoutHiddenAds(p.data); return src === "all" ? d : { ...d, customers: d.customers.filter(c => inSource(c, src)) }; }, [p.data, src]);
+  const data = useMemo(() => { const d = withoutHiddenAds(p.data); return src === "all" ? d : { ...d, customers: d.customers.filter(c => inSource(c, src)), orders: d.orders?.filter(o => o.brand === src.split(":")[0]) }; }, [p.data, src]);
   // Up to date (2026-11-25, the owner: "所有的数据都要 up to date"): what the phone kept shows at once, but every range is read
   // again for every ad once each time the Overview opens, and a range still running again every 10 minutes while it is open.
   // Until then a range's kept figure was never asked again — "This month" kept the spend it first read all month (its fee,
