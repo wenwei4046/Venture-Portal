@@ -1,12 +1,13 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { byPart, namedIn, PART_TOP, QUOTE_MAX, spotAt, talkAsked, type TalkDoc, type TalkSay, type TalkSpot, type TalkThread } from '@/lib/marketing/talk'
 import { writeMktTalk, type TalkWrite } from '@/lib/marketing/talk-actions'
-import type { DropItem, DropList, Pressed } from '../frame/Drop'
+import type { DropItem, Pressed } from '../frame/Drop'
 import { useSay } from '../frame/Say'
 import Box from './Box'
 import { keepDraft } from './drafts'
+import { HandsContext, StateContext, WHOLE, type Anchor, type TalkHands, type TalkOpen, type TalkState } from './hands'
 import { askCounts, countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk } from './store'
 
 // Comments on a page of Marketing's (Marketing View v2, 2026-12-27 — note 07; the prototype's `Talk`): on any part of it, by a
@@ -17,46 +18,6 @@ import { askCounts, countsOf, hostTalk, justRead, onlyLooking, readNow, readTalk
 //
 // All of it is read in the browser (store.ts); what is said stands there at once and is sent after.
 
-/** Where a new one was asked for: a point of a part, which may scroll. */
-export interface Anchor { el: HTMLElement; dx: number; dy: number }
-export interface Fresh extends TalkSpot {
-  page: string
-  /** What it is called while its part has no name: the row it is about. */
-  title: string
-  /** Whose the part is. */
-  to: string
-  anchor: Anchor
-  /** Asked for on the photo opened large. */
-  large: boolean
-}
-/** What stands open: a conversation, one about to begin, or all of the page's. `came`: an address asked for it, nobody pressed it yet. */
-export type TalkOpen = { id: string; from?: Anchor; came?: boolean } | { fresh: Fresh } | { list: true }
-
-type Found = { el: HTMLElement; list: DropList } | null
-export interface TalkHands {
-  /** What a right click opens: *Comment* first, then the page's own lines — words that were selected are kept, or copied. */
-  menu: (el: HTMLElement, at: Pressed, own: Found) => Found
-  /** *Comment* on what a row of a list is, to go before the row's own lines; none while viewing as somebody. */
-  row: (el: HTMLElement, at: Pressed, of: { code: string; name: string }) => DropItem[]
-  show: (open: TalkOpen | null) => void
-  /** Says that a part is on the page: its marks stand there. */
-  stands: (part: string) => () => void
-  uid: string
-}
-interface TalkState { doc: TalkDoc | null; by: ReadonlyMap<string, readonly TalkThread[]>; open: TalkOpen | null }
-
-const NONE: TalkState = { doc: null, by: new Map(), open: null }
-const HandsContext = createContext<TalkHands>({ menu: (_el, _at, own) => own, row: () => [], show: () => undefined, stands: () => () => undefined, uid: '' })
-const StateContext = createContext<TalkState>(NONE)
-export const useTalk = () => useContext(HandsContext)
-export const useTalkState = () => useContext(StateContext)
-/** In a list: the page a comment stands open on, by its ID — its row is marked meanwhile. */
-export function useTalkOn(): string | null {
-  const { doc, open } = useContext(StateContext)
-  return open ? ('fresh' in open ? open.fresh.page : doc?.code ?? null) : null
-}
-
-const WHOLE: TalkSpot = { part: PART_TOP, name: '', x: null, y: null, quote: null }
 const UNSENT = 'It could not be sent. Please try again.'
 /** How often it is read again: with a conversation open, and else. */
 const NEAR = 20_000

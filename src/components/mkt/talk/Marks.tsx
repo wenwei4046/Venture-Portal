@@ -2,19 +2,21 @@
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { initialOf } from '@/lib/marketing/shell'
-import { lastSay, manyWords, openTalks, pinAt, talkHref, type TalkThread } from '@/lib/marketing/talk'
+import { initialOf, personHue } from '@/lib/marketing/shell'
+import { lastSay, manyWords, openTalks, pinAt, talkHref, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
-import { hueOf } from './Box'
+import { useTalk, useTalkState } from './hands'
 import { openTalk, useTalkCount } from './store'
-import { useTalk, useTalkState } from './Talk'
 import s from './talk.module.css'
 
 // Where conversations stand on a page (note 07): the face of whoever spoke last, with a small tip that points at the part, how
 // many said something when it is more than one, and a blue ring while it is unread; on a photo on the very spot. In the page's
 // head the bubble of all of them; in a list a small one, blue while something is unread.
+
+/** The tint of whoever said it. */
+export const hueOf = (m: Pick<TalkSay, 'by' | 'who'>) => personHue(m.by ?? m.who)
 
 function Mark({ t, pin }: { t: TalkThread; pin?: CSSProperties }) {
   const { show, uid } = useTalk()

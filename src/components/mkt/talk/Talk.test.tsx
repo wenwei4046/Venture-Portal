@@ -16,8 +16,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 import { fieldPart, filePart, talkFromRow } from '@/lib/marketing/talk'
 import { DropHost, useMenu, type DropList } from '../frame/Drop'
 import { forgetDrafts } from './drafts'
-import { Marks, openTalk, Pins, Talk, TalkAll, TalkCount, useTalk } from './index'
+import { Marks, openTalk, Pins, TalkAll, TalkCount, useTalk } from './index'
 import { forgetTalks } from './store'
+import Talk from './Talk'
 
 const id = (n: number) => `0b5f1c3e-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [T1, T2, T3] = [id(1), id(2), id(3)]

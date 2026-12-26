@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
-import { personHue, initialOf } from '@/lib/marketing/shell'
+import { initialOf } from '@/lib/marketing/shell'
 import { lastSay, namesAt, openTalks, PART_TOP, SAY_MAX, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
 import { stampWords } from '@/lib/marketing/work-list'
 import { Face } from '../frame/Drop'
@@ -10,8 +10,9 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Focus, keepIn, Layer } from '../frame/Layer'
 import { draftOf, keepDraft } from './drafts'
+import type { Anchor, TalkOpen } from './hands'
+import { hueOf } from './Marks'
 import { onlyLooking } from './store'
-import type { Anchor, TalkOpen } from './Talk'
 import s from './talk.module.css'
 
 // The window of a conversation (note 07; the prototype's `Talk`): beside its mark, on the side that has room, never over it —
@@ -36,7 +37,6 @@ function draftKey(open: TalkOpen, doc: TalkDoc | null): string {
   if ('id' in open) return `id:${open.id}`
   return 'fresh' in open ? `new:${open.fresh.page}/${open.fresh.part}` : `all:${doc?.code ?? ''}`
 }
-export const hueOf = (m: Pick<TalkSay, 'by' | 'who'>) => personHue(m.by ?? m.who)
 const Who = ({ m }: { m: Pick<TalkSay, 'by' | 'who'> }) => <Face letter={initialOf(m.who)} hue={hueOf(m)} />
 
 export default function Box({ uid, open, doc, listed, again, show, send, done, cut, touched }: {

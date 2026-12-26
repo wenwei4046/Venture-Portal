@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from 'react'
 import { GroundProvider } from '@/components/mkt/frame/Layer'
-import { Talk, useTalk, useTalkState } from '@/components/mkt/talk'
+import { useTalk, useTalkState } from '@/components/mkt/talk'
+import Talk from '@/components/mkt/talk/Talk'
 import { BackStep } from './kit'
 
 // The comments of a page on the phone (Marketing View v2, 2026-12-27 — note 07; components/mkt/talk): a sheet over the screen

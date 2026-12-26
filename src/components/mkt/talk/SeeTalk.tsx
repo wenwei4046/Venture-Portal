@@ -3,8 +3,8 @@
 import type { ComponentProps } from 'react'
 import { useMenu } from '../frame/Drop'
 import See from '../frame/See'
+import { useTalk } from './hands'
 import { Pins } from './Marks'
-import { useTalk } from './Talk'
 
 /** A photo opened large, with the comments on it, each on its spot; a right click there begins another. */
 export default function SeeTalk(props: Omit<ComponentProps<typeof See>, 'over' | 'hands'>) {

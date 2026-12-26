@@ -1,3 +1,5 @@
+'use client'
+
 import { useEffect, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { NO_TALKS, talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc, type TalkNews } from '@/lib/marketing/talk'
