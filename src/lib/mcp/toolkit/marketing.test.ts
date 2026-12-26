@@ -11,15 +11,37 @@ vi.mock('server-only', () => ({}))
 vi.mock('@/lib/marketing/performance-server', () => ({
   readPosts: async () => ({
     posts: [
-      { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'Photo', url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
-      { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'Reel', url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
+      { id: '1_2', channel: 'facebook', page: 'Carres', day: '2026-12-20', text: 'Raya is coming', kind: 'photo', photo: null, url: 'https://www.facebook.com/1/posts/2', views: 900, reach: null, likes: 40, comments: 3, shares: 2, saves: null },
+      { id: '9', channel: 'instagram', page: '@carres', day: '2026-12-21', text: 'Reel', kind: 'reel', photo: null, url: 'https://www.instagram.com/reel/DAbc/', views: null, reach: null, likes: null, comments: null, shares: null, saves: null },
     ],
     refused: ['@carres · views, reach: (#10) Application does not have permission'],
   }),
-  readAds: async () => ({ ads: [
-    { id: 'a1', name: 'Raya video', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 120.5, impressions: 9000, reach: 5000, clicks: 60, messages: 12 },
-    { id: 'a2', name: 'Raya image', campaign: 'Raya', account: '7', accountName: 'Carres ads', spend: 30, impressions: 1000, reach: 900, clicks: 0, messages: 0 },
-  ], refused: [] }),
+}))
+vi.mock('@/lib/marketing/ads-server', () => ({
+  readAdsFeed: async (from: string, _today: string, to: string) => {
+    const ad = (id: string, name: string, camp: string, as: string, days: number[][]) => ({ id, name, set: 's', camp, outlet: 'KJ', account: '7', as, goal: 'chat', kind: 'video', slides: 0, photo: null, on: true, since: null, url: null, days })
+    return {
+      from, to, outlets: {}, accounts: { 7: 'Carres ads' }, sets: {}, sst: 0.08, refused: [],
+      camps: { r: { name: 'Raya', budget: null, on: true }, h: { name: 'Hiring', budget: null, on: true } },
+      ads: [
+        ad('a1', 'Raya video', 'r', 'lead', [[3, 100, 10, 8000, 50, 0], [4, 20.5, 2, 1000, 10, 0]]), ad('a2', 'Raya image', 'r', 'lead', [[3, 30, 0, 1000, 0, 0]]), ad('a3', 'Join us', 'h', 'out', [[5, 40, 4, 500, 5, 0]]),
+      ],
+    }
+  },
+}))
+
+const outlets = vi.hoisted(() => ({ noOrders: null as string | null, unsaid: [] as { from: string; to: string }[] }))
+vi.mock('@/lib/marketing/outlets-server', () => ({
+  readOutlets: async (from: string, to: string, oneByOne: boolean) => {
+    if (from !== '2026-11-01' || to !== '2026-12-25' || !oneByOne) throw new Error('the month before too, for what it is held against; one heavy read after the other')
+    // [day, spend, of it for inquiries, inquiries, of them from ads, visits, orders, sales, orders of no amount]
+    const outlet = (id: string, name: string, brand: string, days: unknown[][], unsaid: unknown[] = []) => ({ id, name, brand: { code: id, name: brand }, also: [], days, unsaid })
+    return {
+      ok: true, goods: { own: null, carres: null }, noOrders: outlets.noOrders, readAt: null,
+      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 20, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 15, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 20, 0, 2, 0, 2]], outlets.unsaid)],
+      sellers: [{ outlet: 'kj', name: 'Ana Lim', days: [['2026-12-02', 4, 2, 7000]] }],
+    }
+  },
 }))
 
 /** One month of Marketing as the database answers it: production has no minutes, products, files or Ads reports to try yet. */
@@ -189,6 +211,7 @@ describe('whose Marketing tools they are', () => {
 
   it('keeps what the ads cost to managers, and a client’s billing and WhatsApp too', async () => {
     await expect(ask('marketing_performance', { show: 'ads' }, STAFF)).rejects.toThrow('managers only')
+    await expect(ask('marketing_performance', { show: 'outlets' }, STAFF)).rejects.toThrow('managers only')
     expect(await ask('marketing_subsidiary', { subsidiary: 'Acme' })).toMatchObject({ pic: [{ name: 'Kelvin Tan', whatsapp: '0123456789' }], billing_details: ['Acme Sdn Bhd', '03-1234567'] })
     const staff = await ask('marketing_subsidiary', { subsidiary: 'Acme' }, STAFF)
     expect(staff.pic).toEqual([{ name: 'Kelvin Tan' }])
@@ -348,8 +371,39 @@ describe('what is kept', () => {
     const posts = await ask('marketing_performance')
     expect(posts).toMatchObject({ not_read_from_meta: ['@carres · views, reach: (#10) Application does not have permission'], totals: { posts: 2, views: 900, likes: 40, engagement: 45 }, by_page: [{ page: 'Carres' }, { page: '@carres' }] })
     expect((posts.rows as object[])[0]).not.toHaveProperty('views')
-    expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({ totals: { ads: 2, spend: 150.5 }, by_campaign: [{ campaign: 'Raya', spend: 150.5, conversations: 12, cost_per_conversation: 12.54 }] })
+    // As the page: a campaign that is not the outlet's money is listed, and in no total.
+    expect(await ask('marketing_performance', { show: 'ads' })).toMatchObject({
+      totals: { ads: 2, spend: 150.5, inquiries: 12, cost_per_inquiry: 12.54 },
+      by_campaign: [{ campaign: 'Raya', counts_as: 'Lead Gen', spend: 150.5, inquiries: 12 }, { campaign: 'Hiring', counts_as: 'Excluded', spend: 40 }],
+      rows: [{ ad: 'Raya video', spend: 120.5, cost_per_inquiry: 10.04, type: 'Video' }, { ad: 'Join us' }, { ad: 'Raya image' }],
+    })
     await expect(ask('marketing_performance', { month: '2027-01' })).rejects.toThrow('still to come')
+  })
+
+  it('answers from money to sales as the Overview works it out, outlet by outlet', async () => {
+    const got = await ask('marketing_performance', { show: 'outlets' })
+    expect(got).toMatchObject({
+      from: '2026-12-01', to: '2026-12-25',
+      all_outlets: { sales: 9000, orders: 5, orders_without_an_amount: 2, average_order: 1800, ad_spend: 1000, roas: 9, inquiries: 35, cost_per_inquiry: 27.71, visits: 6, ad_spend_of_sales_pct: 11.11 },
+      days_before: { from: '2026-11-01', to: '2026-11-25', sales: 4000, ad_spend: 200 }, salespeople: [{ name: 'Ana Lim', outlet: 'Kelana Jaya', visits: 4, orders: 2, sales: 7000 }],
+      rows: [{ outlet: 'Kelana Jaya', brand: 'Carres', sales: 9000, days_before: { sales: 4000 } }, { outlet: 'Petaling Jaya', orders: 2, orders_without_an_amount: 2 }],
+    })
+    // Two orders, and neither has its amount: what was sold is not known, never nought.
+    expect((got.rows as object[])[1]).not.toHaveProperty('sales')
+    expect(await ask('marketing_performance', { show: 'outlets', search: 'carres' })).toMatchObject({ all_outlets: { ad_spend: 300 }, rows: [{ outlet: 'Kelana Jaya' }] })
+    await expect(ask('marketing_performance', { show: 'outlets', month: '2025-06' })).rejects.toThrow('The outlets are read from 2025-12-01 on.')
+    expect(got).not.toHaveProperty('inquiries_nobody_counted')
+  })
+  it('says which days nobody counted the inquiries of and that 2990’s orders were not read, and works no rate out of them', async () => {
+    Object.assign(outlets, { noOrders: '2990’s orders could not be read. Try again in a moment.', unsaid: [{ from: '2026-12-01', to: '2026-12-06' }] })
+    try {
+      const got = await ask('marketing_performance', { show: 'outlets' })
+      expect(got).toMatchObject({
+        inquiries_nobody_counted: ['Petaling Jaya: 1 – 6 Dec'], orders_not_read: '2990’s orders could not be read. Try again in a moment. Its sales here are the visit log\'s.',
+        all_outlets: { ad_spend: 1000, inquiries: 15, cost_per_inquiry: 18 },
+      })
+      expect((got.rows as object[])[1]).not.toHaveProperty('inquiries')
+    } finally { Object.assign(outlets, { noOrders: null, unsaid: [] }) }
   })
 
   it('answers the person’s own space', async () => {

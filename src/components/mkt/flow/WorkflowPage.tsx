@@ -205,7 +205,7 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
       </>
     ) : <h2 className={s.winName}><Icon name={flowSign(open)} /><span>{open.name || NEW_FLOW}</span></h2>
     return (
-      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all workflows', press: () => go(null) }} plus={null} still scroller={scroller} over={said}>
+      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all workflows', go: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(null) } }} plus={null} still scroller={scroller} over={said}>
         <FlowEditor key={open.key} doc={open.doc} onDoc={edit ? put : null} head={head} people={people} today={today} lists={lists} later />
       </MvPage>
     )

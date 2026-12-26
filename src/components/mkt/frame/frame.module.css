@@ -26,7 +26,10 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .round + .title { padding-left: 4px; }
+/* The menu's button that is not there takes nothing from the title. */
+.narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 12px; }
 .titleBeside { min-width: 148px; }
+.titleAway { min-width: 0; }
 .short { display: none; }
 .gap { flex: 1; }
 /* ── Controls ── */
@@ -116,6 +119,8 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 .dropFind > svg { width: 15px; height: 15px; }
 .dropFind > input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
+/* The field around it wears the ring. */
+:is(.dropFind, .search) > input:focus-visible { outline: 0; }
 .dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 :is(.dropFind, .search) > input:focus-visible { outline: 0; }
 .dropOwn { width: 268px; }
@@ -221,6 +226,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 
 @container mktshell (max-width: 900px) {
   .round.narrow { display: inline-grid; }
+  .narrow + .title:not(.titleTabs, .titleBeside) { padding-left: 4px; }
 }
 @container mv (max-width: 860px) {
   .still { display: block; overflow: hidden auto; }
@@ -239,6 +245,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .title { flex: 1 1 auto; padding-left: 4px; }
   .titleTabs { display: none; }
   .titleBeside { min-width: 0; }
+  .titleAway { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .words :is(button, a) { padding: 0 11px; }
   .scroll { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
   .bar .search { display: none; }
