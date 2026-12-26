@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { dropMktDraft, saveMktDraft } from '@/lib/marketing/actions'
 import { openDraftFromRow, type OpenDraft } from '@/lib/marketing/drafts'
 import { ideasFromRow, type Idea } from '@/lib/marketing/ideas'
-import { blankForm, draftOf, sheetFromRow, typedIn, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import { blankForm, draftOf, sameForm, sheetFromRow, typedIn, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { createClient } from '@/lib/supabase/client'
 
@@ -21,11 +21,16 @@ export interface Kept {
   /** As its draft holds it. */
   saved: TaskForm | null
   draft: { id: string | null; rev: number }
+  /** What each task of it was first asked to be made from. */
+  asked: Record<string, string>
   /** That it cannot be kept was said already. */
   told: boolean
 }
 export const freshKept = (who: string, form: TaskForm = blankForm(), draft: OpenDraft | null = null): Kept =>
-  ({ who, form, saved: draft ? form : null, draft: { id: draft?.id ?? null, rev: draft?.rev ?? 0 }, told: false })
+  ({ who, form, saved: draft ? form : null, draft: { id: draft?.id ?? null, rev: draft?.rev ?? 0 }, asked: {}, told: false })
+/** What a task of it is made from: the draft it is typed in, or an id of this window's own. The same however often it is asked for,
+ * whatever was typed since: one of them makes one task (mkt_task_make). */
+export const askedFrom = (k: Kept, key: string, draft: string | null) => (k.asked[key] ??= draft ?? crypto.randomUUID())
 
 const db = () => createClient() as unknown as SupabaseClient
 
@@ -54,11 +59,22 @@ const UNSAVED = 'The draft could not be saved. Please try again.'
 let line: Promise<boolean> = Promise.resolve(true)
 let timer = 0
 
-const save = (k: Kept, id: string | null, form: TaskForm) => saveMktDraft(id, id ? k.draft.rev : null, draftOf(form)).catch(() => ({ ok: false as const, reason: UNSAVED }))
+/** The same, in whatever order its keys come back. */
+const plain = (v: unknown): unknown => (Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, plain(x)])) : v)
+const sameData = (a: unknown, b: unknown) => JSON.stringify(plain(JSON.parse(JSON.stringify(a)))) === JSON.stringify(plain(b))
+
+async function save(k: Kept, id: string | null, form: TaskForm) {
+  const data = draftOf(form)
+  const r = await saveMktDraft(id, id ? k.draft.rev : null, data).catch(() => null)
+  if (r) return r
+  // No answer: it may have been kept all the same, and is then the draft one goes on from.
+  const there = id ? await readDraft(id) : null
+  return there && there.rev === k.draft.rev + 1 && sameData(data, there.data) ? { ok: true as const, id: there.id, rev: there.rev, at: there.at } : { ok: false as const, reason: UNSAVED }
+}
 
 async function send(k: Kept, say: Say): Promise<boolean> {
   const { form } = k
-  if (form === k.saved) return true
+  if (sameForm(form, k.saved)) return true
   if (!typedIn(form)) {
     // Everything was taken out again: nothing is worth keeping.
     if (k.draft.id) await dropMktDraft(k.draft.id).catch(() => undefined)
@@ -109,7 +125,9 @@ export function madeKept(k: Kept) {
   going = null
 }
 /** Something typed that no draft holds yet. */
-export const unkept = (k: Kept) => k.form !== k.saved && typedIn(k.form)
+export const unkept = (k: Kept) => !sameForm(k.form, k.saved) && typedIn(k.form)
+/** Another draft than the one its task was made from: it held the same. */
+export const dropLeft = (id: string) => void dropMktDraft(id).catch(() => undefined)
 
 // ── What it reads ──
 
@@ -148,15 +166,6 @@ export async function readDraft(id: string): Promise<OpenDraft | null> {
     return error ? null : openDraftFromRow(data)
   } catch {
     return null
-  }
-}
-/** Whether a draft went with a task that was made, where no answer came back. */
-export async function draftGone(id: string): Promise<boolean> {
-  try {
-    const { data, error } = await db().rpc('mkt_new_draft', { p_id: id })
-    return !error && !openDraftFromRow(data)
-  } catch {
-    return false
   }
 }
 export async function readIdea(id: string): Promise<Idea | null> {

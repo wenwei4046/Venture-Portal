@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ideaBrief } from '@/lib/marketing/ideas'
-import { blankForm, formOfDraft, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import { blankForm, formOfDraft, sameForm, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
-import { draftHere, dropKept, freshKept, keepNow, keepSoon, keptFor, madeKept, readDraft, readIdea, readSheet, setKept, sheetNow, unkept, type Kept, type Say } from './keep'
+import { askedFrom, draftHere, dropKept, dropLeft, freshKept, keepNow, keepSoon, keptFor, madeKept, readDraft, readIdea, readSheet, setKept, sheetNow, unkept, type Kept, type Say } from './keep'
 
 /** What stands in New Task's window: what it reads, what is typed in it, and the drafts one may go on with. */
 export function useNewForm(who: string, links: TaskLinks, say: Say) {
@@ -23,6 +23,8 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
   const [tries, setTries] = useState(0)
   /** A pack's tasks are Billing's to begin again: no draft of one's own. */
   const loose = useRef(false)
+  /** Its task is made: whatever is still taken back after that is taken back of nothing. */
+  const over = useRef(false)
 
   /** Another one in its place. */
   const start = useCallback((next: Kept) => {
@@ -32,7 +34,7 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
   }, [])
   const put = useCallback((change: (f: TaskForm) => TaskForm) => {
     const next = change(k.current.form)
-    if (next === k.current.form) return
+    if (next === k.current.form || over.current) return
     k.current.form = next
     setForm(next)
     if (loose.current) return
@@ -50,12 +52,15 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
         loose.current = true
         k.current = freshKept(who)
       }
+      // What it is opened with is nobody's typing: a draft that is only looked at stays as it was kept.
+      const looked = sameForm(k.current.form, k.current.saved)
       const next = withLinks(k.current.form, todo, s)
       rest.current = {
         ...(todo.sub && !s.subs.some(x => x.code === todo.sub!.toUpperCase()) ? { sub: todo.sub } : {}),
         ...(todo.flow && !s.flows.some(x => x.id === todo.flow) ? { flow: todo.flow } : {}),
       }
       k.current.form = next
+      if (looked) k.current.saved = next
       setForm(next)
       setSheet(s)
       setDrafts(s.drafts)
@@ -90,7 +95,7 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
     return () => window.removeEventListener('beforeunload', ask)
   }, [])
   // The window closed: kept now.
-  useEffect(() => () => { if (!loose.current && k.current.form !== k.current.saved && (unkept(k.current) || k.current.draft.id)) void keepNow(k.current, say) }, [say])
+  useEffect(() => () => { if (!loose.current && !sameForm(k.current.form, k.current.saved) && (unkept(k.current) || k.current.draft.id)) void keepNow(k.current, say) }, [say])
 
   /** One of the drafts, in the place of this one — which is kept first. */
   const openDraft = useCallback(async (id: string) => {
@@ -118,6 +123,15 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
     drafts: drafts.filter(d => d.id !== k.current.draft.id), openDraft, startOver,
     /** The draft it is typed in, once everything typed is kept. */
     keep: useCallback(async () => (loose.current ? null : (await keepNow(k.current, say)) ? k.current.draft.id : null), [say]),
-    made: useCallback(() => { if (loose.current) return; madeKept(k.current); k.current = freshKept(who) }, [who]),
+    /** What a task of it is made from: one of a pack's by its own key, else the draft it is typed in. */
+    fromOf: useCallback((key: string, draft: string | null) => askedFrom(k.current, loose.current ? key : '', draft), []),
+    /** Made. `left`: a draft of the same words that did not go with it. */
+    made: useCallback((left: string | null) => {
+      over.current = true
+      if (loose.current) return
+      if (left) dropLeft(left)
+      madeKept(k.current)
+      k.current = freshKept(who)
+    }, [who]),
   }
 }

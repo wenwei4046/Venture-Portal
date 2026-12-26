@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, type MouseEvent } from 'react'
-import { addStage, copyStage, cutStage, flowDays, moveStage, setDays, setWho, setYes, titled, whoOf, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { addStage, backStage, copyStage, cutStage, flowDays, holds, moveStage, setDays, setWho, setYes, titled, whoOf, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import { WF_MAX_STAGES } from '@/lib/marketing/workflows'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
@@ -17,7 +17,7 @@ import s from './flow.module.css'
 export default function StageList({ doc, onDoc, people, nameOf, at, eye, later, onOpen, onSee }: {
   doc: FlowDoc
   /** Null: only read. */
-  onDoc: ((next: FlowDoc) => void) | null
+  onDoc: PutDoc | null
   people: readonly FlowPerson[]
   nameOf: (id: string) => string
   /** The stage whose page is shown; one past the last: the task is done. */
@@ -45,7 +45,8 @@ export default function StageList({ doc, onDoc, people, nameOf, at, eye, later, 
         {
           name: 'Delete', icon: 'trash', gap: true, off: last === 0,
           do: () => {
-            put(cutStage(doc, i), Math.max(0, i === last ? i - 1 : i))
+            onDoc?.(cutStage(doc, i), holds(doc, i) ? now => backStage(now, doc, doc.stages[i].sid) : undefined)
+            onSee(Math.max(0, i === last ? i - 1 : i))
             // Its dots went with it: the keys go on from the stage that took its place.
             requestAnimationFrame(() => { if (document.activeElement === document.body) list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true }) })
           },

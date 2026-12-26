@@ -18,6 +18,8 @@ export interface FlowDoc {
   stages: WfStage[]
   canvas: WfCanvas
 }
+/** How it is changed. `back`: something of it was taken out, and this puts it back into whatever it is by then. */
+export type PutDoc = (next: FlowDoc, back?: (now: FlowDoc) => FlowDoc) => void
 
 /** What can be asked for (note 06). */
 export type AskKind = 'text' | 'table' | 'file' | 'link' | 'photo' | 'video' | 'tick' | 'date' | 'place'
@@ -101,6 +103,8 @@ const untouched = (d: FlowDoc, i: number) => {
   const s = d.stages[i]
   return !s.name.trim() && !s.who.cands.length && !s.appr.length && !asksOf(d, i).length
 }
+/** A row that would be missed: its name, who does it, how long, who says yes or what is handed in was somebody's to say. */
+export const holds = (d: FlowDoc, i: number) => !untouched(d, i) || d.stages[i].sla !== 1
 /** One just added and left empty. */
 export const isBlank = (d: FlowDoc) => d.stages.every((_, i) => untouched(d, i))
 
@@ -142,6 +146,40 @@ export function cutStage(d: FlowDoc, i: number): FlowDoc {
     return fields.length ? [{ ...sec, stage: null, fields }] : []
   })
   return { stages: removeWfStage(d.stages, i), canvas: { ...d.canvas, sections } }
+}
+
+/** Where one of a list goes among those that are left of it: after the last of those that stood before it. */
+function placeOf(left: readonly string[], was: readonly string[], id: string): number {
+  const before = was.slice(0, was.indexOf(id))
+  return left.reduce((at, x, i) => (before.includes(x) ? i + 1 : at), 0)
+}
+const insert = <T,>(list: readonly T[], at: number, x: T): T[] => [...list.slice(0, at), x, ...list.slice(at)]
+const putBack = (left: readonly CanvasField[], was: readonly CanvasField[], f: CanvasField) => insert(left, placeOf(left.map(x => x.id), was.map(x => x.id), f.id), f)
+
+/** A stage taken out, put back where it stood with all it asked for; whatever was changed since stays as it is. */
+export function backStage(now: FlowDoc, was: FlowDoc, sid: string): FlowDoc {
+  const i = was.stages.findIndex(s => s.sid === sid)
+  if (i < 0 || now.stages.some(s => s.sid === sid) || now.stages.length >= WF_MAX_STAGES) return now
+  const sids = was.stages.map(s => s.sid)
+  const at = placeOf(now.stages.map(s => s.sid), sids, sid)
+  const put = insertWfStage(now.stages, at, { ...was.stages[i], back: null })
+  // Where changes went back to: from this one, and to it.
+  const own = was.stages[i].back
+  const to = own === null ? -1 : put.findIndex(s => s.sid === sids[own])
+  const stages = put.map((s, k) => (s.sid === sid ? { ...s, back: to >= 0 && to < k ? to : null } : s.back === null && k > at && was.stages.find(w => w.sid === s.sid)?.back === i ? { ...s, back: at } : s))
+  const mine = new Set(asksOf(was, i).map(a => a.field.id))
+  const cols = new Set(was.canvas.sections.flatMap(s => s.fields.flatMap(f => (f.cols ?? []).filter(c => c.stage === sid).map(c => c.id))))
+  const order = was.canvas.sections.map(s => s.id)
+  const sections = was.canvas.sections.reduce<CanvasSection[]>((list, sec) => {
+    const fields = sec.fields.filter(f => mine.has(f.id))
+    if (!fields.length && sec.stage !== sid) return list
+    if (!list.some(s => s.id === sec.id)) return insert(list, placeOf(list.map(s => s.id), order, sec.id), { ...sec, fields })
+    return list.map(s => (s.id === sec.id ? { ...s, stage: sec.stage === sid ? sid : s.stage, fields: fields.reduce<CanvasField[]>((l, f) => putBack(l, sec.fields, f), s.fields) } : s))
+  }, now.canvas.sections)
+  return {
+    stages,
+    canvas: { ...now.canvas, sections: sections.map(s => ({ ...s, fields: s.fields.map(f => (f.cols?.some(c => cols.has(c.id) && c.stage !== sid) ? { ...f, cols: f.cols.map(c => (cols.has(c.id) ? { ...c, stage: sid } : c)) } : f)) })) },
+  }
 }
 
 /** The stage's own section, made where it has none; its place among the sections is its stage's. */
@@ -209,6 +247,15 @@ export function addAsk(d: FlowDoc, i: number, label = '', after: string | null =
 export const setAskName = (d: FlowDoc, id: string, label: string) => mapAsk(d, id, f => [{ ...f, label: label.slice(0, NAME_MAX) }])
 export const setAskKind = (d: FlowDoc, id: string, kind: AskKind) => mapAsk(d, id, f => (askKind(f) === kind && (f.ask || kind === 'table' || kind === 'tick' || kind === 'date') ? [f] : [kindFields(f, kind)]))
 export const cutAsk = (d: FlowDoc, id: string) => mapAsk(d, id, () => [])
+/** …and put back where it stood, while its section is there. */
+export function backAsk(now: FlowDoc, was: FlowDoc, id: string): FlowDoc {
+  const sec = was.canvas.sections.find(s => s.fields.some(f => f.id === id))
+  if (!sec || !now.canvas.sections.some(s => s.id === sec.id) || now.canvas.sections.some(s => s.fields.some(f => f.id === id))) return now
+  const field = sec.fields.find(f => f.id === id)!
+  return { ...now, canvas: { ...now.canvas, sections: now.canvas.sections.map(s => (s.id === sec.id ? { ...s, fields: putBack(s.fields, sec.fields, field) } : s)) } }
+}
+/** A line of text nobody wrote on: it asks for nothing, and is not missed. */
+export const bareAsk = (f: CanvasField) => f.type !== 'Note' && !f.label.trim() && askKind(f) === 'text'
 
 // ── A table: names on top and on the left ────────────────────────────────────────
 
@@ -275,9 +322,15 @@ export const swapTable = (d: FlowDoc, id: string) => mapAsk(d, id, f => {
 
 // ── Made ready ───────────────────────────────────────────────────────────────────
 
+/** What a thing to hand in is called while nobody has said: its kind. */
+const KIND_NAMES: Partial<Record<FieldType, string>> = { Number: 'Number', Select: 'Choice', 'Multi-select': 'Choices', Person: 'Person' }
+const kindName = (f: CanvasField) => ASK_KINDS.find(k => k.kind === askKind(f))?.name ?? KIND_NAMES[f.type] ?? f.type
+
 /** Every row named or none, every column named, one column at least. */
 function tidyTable(f: CanvasField): CanvasField {
   const v = tableOf(f)
+  // One column of words, every row of it filled in by the workflow: there is nothing left to fill in, and nothing is added.
+  if (!v.cols.length && f.cols?.length) return f.cols[0].name.trim() ? f : { ...f, cols: [{ ...f.cols[0], name: 'Part' }] }
   const named = v.heads.some(h => h.trim())
   if (v.cols.length && v.cols.every(c => c.name.trim()) && (named ? v.heads.every(h => h.trim()) : !isHeads(f))) return f
   const heads = v.heads.map((h, r) => (named ? h.trim() || String(r + 1) : ''))
@@ -287,8 +340,8 @@ function tidyTable(f: CanvasField): CanvasField {
   return { ...f, cols, rows: f.rows?.length ? cells : [] }
 }
 
-/** As it is saved, or made into a task: a stage without a name is called by its number, a line that asks for nothing goes, two
- * of one name get numbers. */
+/** As it is saved, or made into a task: a stage without a name is called by its number, a thing to hand in by its kind — only an
+ * empty line of text, which asks for nothing, goes —, two of one name get numbers. */
 export function tidyDoc(d: FlowDoc): FlowDoc {
   const stages = d.stages.map((s, i) => ({ ...s, name: titled(s, i) }))
   const canvas = stages.reduce((c, s, i) => renameStageSection(c, s.sid, d.stages[i].name, s.name), d.canvas)
@@ -300,8 +353,8 @@ export function tidyDoc(d: FlowDoc): FlowDoc {
       fields: sec.fields.flatMap(f => {
         const stage = homeOf(d, sec, f)
         if (f.type === 'Note') return f.block || f.label.trim() ? [{ ...f, stage }] : []
-        const label = f.label.trim()
-        if (!label) return []
+        if (bareAsk(f)) return []
+        const label = f.label.trim() || kindName(f)
         const taken = inStage.get(stage) ?? new Set<string>()
         inStage.set(stage, taken)
         let as = label

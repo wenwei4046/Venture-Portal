@@ -4,12 +4,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useEscape } from '@/components/hrv/overlay'
 import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
-import { flowSize, isBlank, usedDoc, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { flowSize, isBlank, usedDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
 import { asksPic, daysOf, dueWords, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
-import { EVERY, everyNote } from '@/lib/marketing/recur'
-import { officeDay } from '@/lib/office-time'
+import { EVERY, everyNote, everyOf, ruleName, type Every } from '@/lib/marketing/recur'
+import { officeDay, officeToday } from '@/lib/office-time'
 import FlowEditor from '../flow/FlowEditor'
 import { composing } from '../flow/lists'
 import fl from '../flow/flow.module.css'
@@ -19,7 +19,7 @@ import { useDrop, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Layer } from '../frame/Layer'
-import { draftGone, type Say } from './keep'
+import type { Say } from './keep'
 import type { MadeTask, OpenHow } from './open'
 import Rows from './Rows'
 import { briefList, picList } from './small'
@@ -40,6 +40,9 @@ const MADE_FOR = [{ v: 'campaign', title: 'Campaign', icon: 'ads' }, { v: 'minut
 const MANY = 7
 const OPENS = 'cubic-bezier(.2, .8, .2, 1)'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+/** So long until what nobody answered is asked once more. */
+const PAUSE = 600
+const UNHEARD = 'No answer came back. Please try again.'
 
 /** Where it stands: the page beside the menu — the whole window where no page of Marketing's says where it is. */
 const stage = () => document.querySelector<HTMLElement>('[data-mv-stage]') ?? document.querySelector<HTMLElement>('main[data-mkt-own]')
@@ -73,7 +76,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   onMade: (made: MadeTask[]) => void
 }) {
   const { choose, shut } = useDrop()
-  const { form, put, sheet, failed, again, drafts, openDraft, startOver, keep, made } = useNewForm(who, links, say)
+  const { form, put, sheet, failed, again, drafts, openDraft, startOver, keep, fromOf, made } = useNewForm(who, links, say)
   const at = usePlace()
   const room = useRef<HTMLDivElement>(null)
   const win = useRef<HTMLDivElement>(null)
@@ -148,13 +151,18 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   const people = useMemo(() => sheet?.people ?? [], [sheet])
   const nameOf = useMemo(() => { const by = new Map(people.map(p => [p.id, p.name])); return (id: string) => by.get(id) ?? '' }, [people])
 
-  const onDoc = (next: FlowDoc) => {
-    if (!task) return
+  const onDoc: PutDoc = (next, back) => {
+    if (!task || !sheet) return
     const was = form
     const to = withDoc(was, task, next)
     put(() => to)
     // A saved workflow's stages changed: they are this task's own now, in the place of any written here before.
-    if (task.pick && !to.flow && !isBlank(was.own)) say('Replaced the stages written here', () => put(now => ({ ...now, flow: was.flow, own: was.own, tuned: was.tuned })))
+    const over = !!task.pick && !to.flow && !isBlank(was.own)
+    if (!over && !back) return
+    const at = (now: TaskForm) => readTask(now, sheet, pack ? task.key : now.flow)
+    say(over ? 'Replaced the stages written here' : 'Removed', () => put(now => (back && (now.own !== to.own || now.flow !== to.flow || now.tuned !== to.tuned)
+      // Changed since: only what was taken out comes back.
+      ? withDoc(now, at(now), back(at(now).doc)) : { ...now, flow: was.flow, own: was.own, tuned: was.tuned })))
   }
 
   // ── The Builder in this window: the stages as they stand, one of them open ──
@@ -192,12 +200,16 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     const draft = await keep()
     const list: Record<string, MadeTask> = { ...done }
     let refused = ''
+    let left: string | null = null
     for (const t of all) {
-      const r = await createMktTask(taskInput(now, sheet, t, draft)).catch(() => null)
-      if (r?.ok) list[t.key] = { id: r.id, track: r.track, open: r.open }
-      // No answer: it may have been made all the same, and then its draft went with it.
-      else if (!r && draft && (await draftGone(draft))) list[t.key] = { id: '', track: '', open: '' }
-      else { refused = r ? r.reason : 'The task could not be created. Please try again.'; break }
+      const from = fromOf(t.key, draft)
+      const input = taskInput(now, sheet, t, from, officeToday())
+      const ask = () => createMktTask(input).catch(() => null)
+      // No answer: asked once more. However often it is asked, one task is made of what it is made from.
+      const r = (await ask()) ?? (await new Promise(next => window.setTimeout(next, PAUSE)).then(ask))
+      if (!r?.ok) { refused = r ? r.reason : UNHEARD; break }
+      list[t.key] = { id: r.id, track: r.track, open: r.open }
+      if (draft && draft !== from && !r.again) left = draft
     }
     busy.current = false
     setSending(false)
@@ -207,9 +219,9 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
       requestAnimationFrame(() => createBtn.current?.focus({ preventScroll: true }))
       return
     }
-    made()
+    made(left)
     // The first of them on top.
-    onMade(Object.values(list).filter(m => m.id))
+    onMade(Object.values(list))
   }
   const submit = () => {
     if (waits || !sheet) return
@@ -249,6 +261,8 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     ...(typedIn(form) ? [{ name: 'Start over', icon: 'back' as const, do: startOver }] : []),
     ...drafts.map((d, i): DropItem => ({ v: d.id, name: d.title || 'Untitled', icon: 'note', note: d.at ? shortDay(officeDay(d.at).format('YYYY-MM-DD')) : undefined, gap: i === 0, do: () => void openDraft(d.id) })),
   ]
+  /** How an older draft repeats, whole: it stands until somebody picks another. */
+  const older = form.every ? form.rule : null
   const once = () => {
     const writes = !pack && (!form.every || !task?.pick)
     put(now => ({ ...now, every: '', ...(writes ? { flow: '' } : {}) }))
@@ -316,12 +330,16 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
             <div className={s.line}>
               <div className={`${f.seg} ${f.words}`} role="group" aria-label="How often">
                 <button type="button" aria-pressed={!form.every} onClick={once}>One-time</button>
-                <button type="button" aria-pressed={!!form.every} onClick={() => { if (!form.every) put(now => ({ ...now, every: 'week' })) }}><Icon name="repeat" />Recurring</button>
+                <button type="button" aria-pressed={!!form.every} onClick={() => { if (!form.every) put(now => ({ ...now, every: (now.rule && everyOf(now.rule)) || 'week' })) }}><Icon name="repeat" />Recurring</button>
               </div>
               {form.every ? (
-                <button type="button" className={`${f.choice} ${s.every}`} title="Repeat" aria-haspopup="listbox"
-                  onClick={e => choose(e, { label: 'Repeat', now: form.every, items: EVERY.map(v => ({ ...v, note: everyNote(v.v, task.due) })), pick: v => put(now => ({ ...now, every: v as TaskForm['every'] })) })}>
-                  <span>{EVERY.find(v => v.v === form.every)?.name}</span><Icon name="pick" />
+                <button type="button" className={`${f.choice} ${s.every}`} title={older ? ruleName(older) : 'Repeat'} aria-haspopup="listbox"
+                  onClick={e => choose(e, {
+                    label: 'Repeat', now: older ? 'older' : form.every,
+                    items: [...(older ? [{ v: 'older', name: ruleName(older) }] : []), ...EVERY.map((v, i) => ({ ...v, note: everyNote(v.v, task.due), gap: !!older && !i }))],
+                    pick: v => { if (v !== 'older') put(now => ({ ...now, every: v as Every, rule: null })) },
+                  })}>
+                  <span>{older ? ruleName(older) : EVERY.find(v => v.v === form.every)?.name}</span><Icon name="pick" />
                 </button>
               ) : null}
               {!pack && sheet.flows.length > MANY ? (

@@ -3,7 +3,7 @@ import { SAMPLE_FLOWS, sampleFlowDoc } from '@/test/mkt-sample-newtask'
 import { sampleStaff } from '@/test/mkt-sample'
 import { stagesPayload } from './tasks'
 import {
-  addAsk, addCol, addRow, addStage, asksOf, askKind, blankDoc, canSwap, copyStage, cutAsk, cutCol, cutRow, cutStage, docFromRow, docPatch, docPayload, flowIcon, flowSize, formOf, guessKind,
+  addAsk, addCol, addRow, addStage, asksOf, askKind, backAsk, backStage, bareAsk, blankDoc, canSwap, copyStage, cutAsk, cutCol, cutRow, cutStage, docFromRow, docPatch, docPayload, flowIcon, flowSize, formOf, guessKind, holds,
   isBlank, moveStage, sameWork, setAskKind, setAskName, setCol, setDays, setHead, setName, setWho, setYes, swapTable, tableAnswer, tableOf, taskStages, tidyDoc, usedDoc, whoOf, yesText, type FlowDoc,
 } from './flow-doc'
 
@@ -104,6 +104,29 @@ describe('its stages', () => {
     // Its table's rows are named still.
     expect(tableOf(asksOf(d, 1)[1].field).heads).toEqual(['Opening', 'Middle', 'Ending'])
   })
+  // 27 Dec 2026: Backspace held down emptied a whole task, with no way back.
+  it('one taken out is put back whole, wherever it stood', () => {
+    // Changes that go back to a stage, a field that lies in another stage's section, a column another stage fills in.
+    const cross = docFromRow([stage('saaaaaaa', 'A', 'design', 1), { ...stage('sbbbbbbb', 'B', 'design', 2), back: 0 }, { ...stage('sccccccc', 'C', '', 1), back: 1 }], { req: { pic: true }, sections: [
+      section('saaaaaaa', 'A', [field('f1aaa', 'Text', 'saaaaaaa'), field('f2aaa', 'File', 'sbbbbbbb'), field('f3aaa', 'Table', 'saaaaaaa', { cols: [{ id: 'k1', name: 'One', type: 'Text', stage: 'saaaaaaa', req: true, pic: true }, { id: 'k2', name: 'Two', type: 'Text', stage: 'sbbbbbbb', req: true, pic: true }], rows: [] })]),
+      section(null, 'Both', [field('f4aaa', 'Text', 'sbbbbbbb'), field('f5aaa', 'Text', 'sccccccc')], 'xboth'), section('sbbbbbbb', 'B', [field('f6aaa', 'Text', 'sbbbbbbb')]), section('sccccccc', 'C'),
+    ] })
+    for (const d of [cross, ...SAMPLE_FLOWS.map(w => doc(w.id)), docFromRow(PROD.video.stages, PROD.video.canvas)]) {
+      d.stages.forEach((s, i) => { expect(docPayload(backStage(cutStage(d, i), d, s.sid))).toEqual(docPayload(d)) })
+    }
+  })
+  it('…and what was changed meanwhile stays; there already, it is not put there twice', () => {
+    const [shoot] = [reels.stages[1].sid]
+    const since = addStage(setName(cutStage(reels, 1), 0, 'Script it'), 1, 'Casting')
+    const d = backStage(since, reels, shoot)
+    expect(d.stages.map(s => s.name)).toEqual(['Script it', 'Shoot', 'Casting', 'Edit', 'Caption', 'Post'])
+    expect(labels(d, 1)).toEqual(['Raw footage'])
+    expect(backStage(d, reels, shoot)).toBe(d)
+  })
+  it('a row is missed once anything of it was somebody’s to say', () => {
+    const d = blankDoc()
+    expect([d, setName(d, 0, 'Copy'), setWho(d, 0, MEI), setDays(d, 0, 3), setYes(d, 0, 0, RACHEL), addAsk(d, 0).doc].map(x => holds(x, 0))).toEqual([false, true, true, true, true, true])
+  })
   it('20 at the most', () => {
     const many = Array.from({ length: 30 }).reduce<FlowDoc>((d, _, i) => addStage(d, d.stages.length, `S${i}`), blankDoc())
     expect(many.stages).toHaveLength(20)
@@ -155,10 +178,27 @@ describe('what a stage asks for', () => {
     expect(asksOf(d, 0)[1].field).toMatchObject({ label: 'Take the photos', type: 'File', ask: 'photo' })
     expect(labels(cutAsk(d, one.id), 0)).toEqual(['Take the photos', 'Caption'])
   })
-  it('on Save a line without words goes, two of one name are numbered', () => {
+  it('on Save an empty line goes, two of one name are numbered', () => {
     const d = add(blankDoc(), 0, 'Budget', '', 'Budget')
     expect(labels(tidyDoc(d), 0)).toEqual(['Budget', 'Budget (2)'])
     expect(tidyDoc(d).stages[0].name).toBe('Stage 1')
+  })
+  // 27 Dec 2026: a photo asked for without a word was dropped on Save, and nothing said so.
+  it('one without words that says what kind it is stays, called by its kind', () => {
+    const d = (['text', 'table', 'file', 'link', 'photo', 'video', 'tick', 'date', 'place', 'photo'] as const).reduce((x, kind) => addAsk(x, 0, ' ', null, kind).doc, blankDoc())
+    expect(labels(tidyDoc(d), 0)).toEqual(['Table', 'File', 'Link', 'Photo', 'Video', 'Yes / No', 'Date', 'Location', 'Photo (2)'])
+    expect(asksOf(d, 0).map(a => bareAsk(a.field))).toEqual([true, ...Array(9).fill(false)])
+    const older = docFromRow([stage('saaaaaaa', 'A', '', 1)], { sections: [section('saaaaaaa', 'A', ['Number', 'Select', 'Person'].map((type, i) => field(`f${i}aaa`, type, 'saaaaaaa', { label: '' })))] })
+    expect(labels(tidyDoc(older), 0)).toEqual(['Number', 'Choice', 'Person'])
+  })
+  it('one taken away is put back where it stood; its stage gone since, it stays away', () => {
+    const d = doc('reels')
+    for (const { field: x } of asksOf(d, 0)) expect(docPayload(backAsk(cutAsk(d, x.id), d, x.id))).toEqual(docPayload(d))
+    const hook = asksOf(d, 0)[0].field.id
+    const since = addAsk(cutAsk(d, hook), 0, 'Music').doc
+    expect(labels(backAsk(since, d, hook), 0)).toEqual(['Hook', 'Shot list', 'Script doc', 'Music'])
+    const none = cutStage(since, 0)
+    expect(backAsk(none, d, hook)).toBe(none)
   })
 })
 
@@ -191,6 +231,15 @@ describe('a table asked for', () => {
     expect(table(d).cols.map(c => c.name)).toEqual(['Column 1', 'Voice', 'Column 3'])
     expect(table(d).heads).toEqual(['Opening', '2', '3'])
     expect(table(tidyDoc(made.doc)).heads).toEqual(['', '', ''])
+  })
+  // 27 Dec 2026: a list of fixed rows, saved here, asked its person for a "Column 1" nobody had made.
+  it('one column whose rows the workflow fills in gains nothing on Save; one without a column gets its first', () => {
+    const list = (cols: object[], rows: string[][]) => docFromRow([stage('saaaaaaa', 'A', '', 1)], { sections: [section('saaaaaaa', 'A', [field('f1aaa', 'Table', 'saaaaaaa', { label: 'Sizes', cols, rows })])] })
+    const col = { id: 'k1', name: 'Size', type: 'Text', stage: 'saaaaaaa', req: false, pic: true }
+    const d = list([col], [['A1'], ['A3']])
+    expect(tidyDoc(d)).toEqual(d)
+    expect(asksOf(tidyDoc(list([{ ...col, name: '' }], [['A1'], ['A3']])), 0)[0].field).toMatchObject({ cols: [{ id: 'k1', name: 'Part', req: false }], rows: [['A1'], ['A3']] })
+    expect(asksOf(tidyDoc(list([], [])), 0)[0].field.cols).toMatchObject([{ name: 'Column 1', req: true }])
   })
   it('what its person typed is led by each row’s name', () => {
     expect(tableAnswer(asksOf(named, 0)[0].field, [['Sofa', 'Hi', '8']])).toEqual([['Opening', 'Sofa', 'Hi', '8'], ['Middle', '', '', ''], ['Ending', '', '', '']])

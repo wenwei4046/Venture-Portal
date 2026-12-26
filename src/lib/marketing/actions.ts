@@ -26,6 +26,7 @@ import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
 import type { TaskFor } from './new-task-links'
 import { linkNewTask } from './task-for'
+import { isAnswer } from './heard'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
 import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
@@ -52,6 +53,11 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const words = (error: { message?: string } | null, fallback: string) => (error?.message?.trim() ? error.message.trim() : fallback)
+/** Where asking again is safe — a save has its key, a task what it is made from —, no answer is thrown as none, and the page asks
+ * again. */
+function heard(error: { message?: string; code?: string } | null) {
+  if (error && !isAnswer(error)) throw new Error(`No answer: ${error.message ?? ''}`)
+}
 /** A ringgit amount as sent: null for none, undefined for one that is not an amount (above zero, two decimals). */
 const amountOf = (v: unknown): number | null | undefined =>
   v == null ? null : typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e13 && Math.round(v * 100) === v * 100 ? v : undefined
@@ -84,7 +90,8 @@ export interface NewTaskInput {
   recur: Record<string, unknown> | null
   /** The project it is opened from (④-4c — answer 23), none for none. */
   from?: string | null
-  /** The draft it was typed in (mig 20261025211000), dropped once the task is made. */
+  /** What it is made from (mig 20261227030000): the draft it was typed in, which goes with it, or an id of the window's own. One
+   * of them makes one task: asked again, the task already made is the answer. */
   draft?: string | null
   /** Its meeting minutes instead of what is written (②a-3 — mkt_task_create's p_minutes): { template, vals, notes, sign,
    * pic } — pic { name, whatsapp, name2?, whatsapp2? } when the PIC approves them (②a-4), else null. */
@@ -102,11 +109,6 @@ export interface NewTaskInput {
   links?: TaskFor
 }
 
-/** The draft a project was made from, dropped — what fails here leaves it on the list, to discard by hand. */
-async function dropDraft(db: SupabaseClient, draft: string | null | undefined) {
-  if (draft && isId(draft)) await db.rpc('mkt_new_draft_drop', { p_id: draft })
-}
-
 /** New Project kept as it is typed (mig 20261025211000 — the user: "一有输入就会自动进 draft"): a new draft (id null), or
  * the viewer's own on the count it was last saved on — another window's save is never written over. Nothing else changes,
  * so no page is drawn again. */
@@ -116,6 +118,7 @@ export async function saveMktDraft(id: string | null, rev: number | null, data: 
   if (id != null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the page and try again.' }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'Nothing to keep.' }
   const { data: r, error } = await (await client()).rpc('mkt_new_draft_save', { p_id: id, p_rev: id == null ? null : rev, p_data: data })
+  heard(error)
   if (error) return { ok: false, reason: words(error, 'The draft could not be saved. Please try again.') }
   const out = (r ?? {}) as { id?: string; rev?: number; updatedAt?: string }
   return { ok: true, id: String(out.id ?? ''), rev: Number(out.rev ?? 1), at: String(out.updatedAt ?? '') }
@@ -132,7 +135,7 @@ export async function dropMktDraft(id: string): Promise<Done> {
 
 /** New Task: a one-time task, or a recurring one and its runs — opened from another, or from nowhere (mkt_task_make, mig
  * 20261227030000). The phone's quick task and the connector's come this way too. */
-export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: string; track: string; open: string }>> {
+export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: string; track: string; open: string; again: boolean }>> {
   await requireActionOn('/marketing/new', 'marketing', 'create')
   if (!isId(input.sub)) return { ok: false, reason: 'Pick who the task is for.' }
   if (input.kind !== 'quick' && input.kind !== 'recurring') return { ok: false, reason: 'Pick a quick task or a recurring task.' }
@@ -150,6 +153,7 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   if (tpl !== null && (typeof tpl !== 'object' || !isId(tpl.id) || !Number.isInteger(tpl.version))) return { ok: false, reason: 'Pick the workflow again.' }
   const due = input.due ?? null
   if (due !== null && !(typeof due === 'string' && DAY.test(due))) return { ok: false, reason: 'Pick the day it is due.' }
+  const from = typeof input.draft === 'string' && isId(input.draft) ? input.draft : null
   const db = await client()
   const { data, error } = await db.rpc('mkt_task_make', {
     p_subsidiary: input.sub,
@@ -164,16 +168,17 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
     ...(pic ? { p_pic: pic } : {}),
     ...(tpl ? { p_workflow: tpl.id, p_version: tpl.version } : {}),
     ...(due && input.kind === 'quick' ? { p_due: due } : {}),
+    ...(from ? { p_draft: from } : {}),
   })
+  if (from) heard(error)
   if (error) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
-  const r = (data ?? {}) as { id?: string; track?: string; open?: string }
+  const r = (data ?? {}) as { id?: string; track?: string; open?: string; again?: boolean }
   // The task is made whatever this answers: its page says who is told, and changes it.
   const notify = (Array.isArray(input.notify) ? input.notify : []).filter(isId)
   if (notify.length && r.id) await db.rpc('mkt_task_notify', { p_project: r.id, p_people: notify })
   if (input.links && r.id) await linkNewTask(db, { id: r.id, track: String(r.track ?? '') }, input.links).catch(e => console.error('[marketing] a new task was not linked', e))
-  await dropDraft(db, input.draft)
   freshen()
-  return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }
+  return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? ''), again: r.again === true }
 }
 
 /** Accept the stage that is yours. */
@@ -429,21 +434,36 @@ export async function saveMktWorkflow(id: string | null, rev: number | null, pat
   return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1) }
 }
 
-/** Builder › Workflow (mig 20261227030000): a workflow made (`id` null), or what changed of its draft kept — its name, its icon,
- * its stages, its canvas — on the count it was read at: one somebody changed since is not written over. With `publish`, Save: what
- * New Task offers from then on. */
-export async function saveMktFlow(id: string | null, rev: number | null, patch: { name?: string; icon?: string; stages?: unknown; canvas?: unknown }, publish = false): Promise<Done<{ id: string; rev: number; version: number; name: string }>> {
+/** Builder › Workflow (mig 20261227030000): a workflow made (`rev` null, under the id its page calls it by), or what changed of its
+ * draft kept — its name, its icon, its stages, its canvas — on the count it was read at: one somebody changed since is not written
+ * over. With `publish`, Save: what New Task offers from then on. `key` is this save's own: asked again with it, for want of an
+ * answer, it is done once. */
+export async function saveMktFlow(id: string, rev: number | null, patch: { name?: string; icon?: string; stages?: unknown; canvas?: unknown }, publish: boolean, key: string): Promise<Done<{ id: string; rev: number; version: number; name: string }>> {
   await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (id !== null && !isId(id)) return { ok: false, reason: 'That workflow is not there any more.' }
-  if (id !== null && !Number.isInteger(rev)) return { ok: false, reason: 'Reload the page and try again.' }
+  if (!isId(id)) return { ok: false, reason: 'That workflow is not there any more.' }
+  if ((rev !== null && !Number.isInteger(rev)) || !isId(key)) return { ok: false, reason: 'Reload the page and try again.' }
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
-  const { data, error } = await (await client()).rpc('mkt_flow_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch, p_publish: publish })
+  const { data, error } = await (await client()).rpc('mkt_flow_save', { p_id: id, p_rev: rev, p_patch: patch, p_publish: publish, p_key: key })
+  heard(error)
   if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
   // A draft is this page's alone; what is saved is New Task's and the Product Builder's too.
   if (publish) revalidatePath('/marketing', 'layout')
   else revalidatePath('/marketing/workflows')
   const r = (data ?? {}) as { id?: string; rev?: number; version?: number; name?: string }
   return { ok: true, id: String(r.id ?? ''), rev: Number(r.rev ?? 1), version: Number(r.version ?? 0), name: String(r.name ?? '') }
+}
+
+/** A copy of one as its draft stands, with what the page does not show (mkt_workflow_clone), under the id the page calls it by. */
+export async function copyMktFlow(id: string, to: string): Promise<Done<{ flow: Flow | null }>> {
+  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
+  if (!isId(id) || !isId(to)) return { ok: false, reason: 'That workflow is not there any more.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_flow_copy', { p_id: id, p_new: to })
+  heard(error)
+  if (error) return { ok: false, reason: words(error, 'It could not be copied. Please try again.') }
+  revalidatePath('/marketing/workflows')
+  const { data } = await db.rpc('mkt_workflows')
+  return { ok: true, flow: flowsFromRow(data).find(f => f.id === to) ?? null }
 }
 
 /** What was changed since it was last saved, taken back; the workflow as it then stands. */

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { FLOW_ICONS, flowDays } from '@/lib/marketing/flow-doc'
+import { FLOW_ICONS, flowDays, type PutDoc } from '@/lib/marketing/flow-doc'
 import { byName, flowSign, flowWords, NEW_FLOW, unnamed, type Flow, type FlowPerson } from '@/lib/marketing/flows'
 import { BUILDER_TABS } from '@/lib/marketing/nav'
 import type { OptionLists } from '@/lib/marketing/options'
@@ -40,7 +40,7 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
   const { say, said } = useSay()
   const { flows, change, add, leave, save, undo, remove, reread } = useFlows(sent, say)
   const at = useSearchParams()?.get('w') ?? ''
-  const open = flows.find(w => w.id === at || w.key === at) ?? null
+  const open = flows.find(w => w.key === at) ?? null
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const [naming, setNaming] = useState<{ key: string; text: string; then: boolean } | null>(null)
@@ -56,18 +56,13 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
       if (fromShelf.current) return window.history.back()
       return window.history.replaceState(null, '', PAGE)
     }
-    const to = `${PAGE}?w=${flows.find(w => w.key === key)?.id ?? key}`
+    const to = `${PAGE}?w=${key}`
     if (open) return window.history.replaceState(null, '', to)
     shelfAt.current = scroller.current?.scrollTop ?? 0
     fromShelf.current = true
     window.history.pushState(null, '', to)
   }
   const key = open?.key ?? null
-  const id = open?.id ?? null
-  // Kept for the first time, it is known by its own address.
-  useEffect(() => {
-    if (key && id && at !== id) window.history.replaceState(null, '', `${PAGE}?w=${id}`)
-  }, [key, id, at])
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = key ? 0 : shelfAt.current
     if (!key) fromShelf.current = false
@@ -186,6 +181,10 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
 
   const tabs = BUILDER_TABS.map(t => ({ ...t, on: t.href === PAGE }))
   if (open) {
+    const put: PutDoc = (doc, back) => {
+      change(open.key, { doc })
+      if (back) say('Removed', () => change(open.key, w => ({ doc: back(w.doc) })))
+    }
     const dirty = isEdited(open) || (naming?.key === open.key && !!naming.text.trim() && naming.text.trim() !== open.name)
     const head = edit ? (
       <>
@@ -206,8 +205,8 @@ export default function WorkflowPage({ flows: sent, people, today, lists, edit }
       </>
     ) : <h2 className={s.winName}><Icon name={flowSign(open)} /><span>{open.name || NEW_FLOW}</span></h2>
     return (
-      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all workflows', press: () => go(null) }} plus={null} still scroller={scroller} over={said}>
-        <FlowEditor key={open.key} doc={open.doc} onDoc={edit ? doc => change(open.key, { doc }) : null} head={head} people={people} today={today} lists={lists} later />
+      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all workflows', go: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(null) } }} plus={null} still scroller={scroller} over={said}>
+        <FlowEditor key={open.key} doc={open.doc} onDoc={edit ? put : null} head={head} people={people} today={today} lists={lists} later />
       </MvPage>
     )
   }

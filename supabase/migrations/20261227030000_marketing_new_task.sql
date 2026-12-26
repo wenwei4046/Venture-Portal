@@ -4,15 +4,18 @@
 --   1. A DUE DAY COUNTS THE STAGES BACK. New Task asks when the work is due, not when it begins: its last stage is due that
 --      day and each one before it as many working days earlier as the next one takes (mkt_shift_work_days). A day too early
 --      is let through — stages whose day is past already say so. mkt_task_make makes the task as New Task sends it (through
---      mkt_task_create or mkt_task_from_template, which stay) and dates it in the same transaction.
+--      mkt_task_create or mkt_task_from_template, which stay) and dates it in the same transaction. One draft makes one task:
+--      the draft goes with it, its id stays on the task (mkt_projects.draft_id), and asked again — the answer was lost, or it
+--      stood in a second tab — the task already made is the answer.
 --   2. A RECURRING TASK REPEATS ON THE DAY IT IS FIRST DUE: every working day, week, 2 weeks, or month on that day of the
 --      month (the last day where a month is shorter). The rule keeps `first` — its first due day — and `lead`, the working
 --      days its stages take: a run opens that much before its day. A rule without them is what it was: its days are the
---      days a run opens on.
+--      days a run opens on. The day it is reckoned from is the database's to say where it is not given, or has gone by.
 --   3. ONE NAME, AN ICON, A DRAFT UNTIL SAVE. A workflow is called by its category alone (its template is then `Standard`) or
 --      "category · template"; two never share a name. mkt_workflows.icon is its sign. A version keeps the name and the icon
 --      it was saved with, so New Task offers a workflow as it was last saved. mkt_flow_save saves a draft or — Save — saves
---      and publishes in one step; mkt_flow_undo puts the draft back to the version last saved.
+--      and publishes in one step; mkt_flow_undo puts the draft back to the version last saved; mkt_flow_copy copies one with
+--      everything it holds. The versions saved before are given the name and the icon they had.
 --   4. A STAGE MAY NAME ITS PERSON. `who {mode: 'assign', cands: [one]}` is that person, and publishing keeps them (it emptied
 --      the list); a handoff's shortlist is what it was.
 --   5. NINE KINDS. A Text is words, a link or a place, a File a paper, a photo or a video: the field says which (`ask`).
@@ -27,8 +30,8 @@
 --   mkt_workflow_picker     241940d4   mkt_workflows           243969d4   mkt_task_from_template  c2b13a40
 --   mkt_task_create         959ff356   mkt_recur_days          34f4a5af   mkt_run_make            e4aff100
 --   mkt_replace_person      1084ebe0
--- New: mkt_task_make, mkt_new_task, mkt_flow_save, mkt_flow_undo; helpers nobody calls but these: mkt_date_back, mkt_run_due,
--- mkt_flow_called, mkt_flow_free.
+-- New: mkt_task_make, mkt_new_task, mkt_flow_save, mkt_flow_undo, mkt_flow_copy; helpers nobody calls but these: mkt_date_back,
+-- mkt_run_due, mkt_recur_on, mkt_flow_called, mkt_flow_free.
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-new-task.mjs.
 
 BEGIN;
@@ -80,23 +83,72 @@ BEGIN
 END
 $fn$;
 
+ALTER TABLE public.mkt_projects ADD COLUMN IF NOT EXISTS draft_id uuid;
+COMMENT ON COLUMN public.mkt_projects.draft_id IS 'What it was made from in New Task (2026-12-27): its draft, gone with it, or an id of that window''s own. One of them makes one task.';
+CREATE UNIQUE INDEX IF NOT EXISTS mkt_projects_draft ON public.mkt_projects (created_by, draft_id) WHERE draft_id IS NOT NULL;
+
+-- A rule from the day it is made on. New Task may have stood open past midnight, or gone on from a draft of last month: the day
+-- the rule is reckoned from — the one it is first due; in a rule of the older kind the one it starts —, not given or gone by, is
+-- the next its repeat says, in the weeks it always counted. One that is not whole is left as it is: mkt_task_create says what is
+-- wrong with it.
+CREATE OR REPLACE FUNCTION public.mkt_recur_on(p_rule jsonb, p_today date)
+RETURNS jsonb
+LANGUAGE plpgsql IMMUTABLE
+SET search_path = public
+AS $fn$
+DECLARE
+  v_by   text := CASE WHEN coalesce(p_rule ->> 'first', '') <> '' THEN 'first' ELSE 'start' END;
+  v_rule jsonb;
+BEGIN
+  IF jsonb_typeof(p_rule) IS DISTINCT FROM 'object' OR coalesce(p_rule ->> 'freq', '') NOT IN ('daily', 'weekly', 'monthly')
+     OR coalesce(p_rule ->> 'start', '') !~ '^(\d{4}-\d{2}-\d{2})?$' OR coalesce(p_rule ->> 'first', '') !~ '^(\d{4}-\d{2}-\d{2})?$'
+     OR coalesce(p_rule ->> 'every', '1') !~ '^[124]$'
+     OR (p_rule ->> 'freq' = 'monthly' AND coalesce(p_rule ->> 'mday', '') !~ '^([1-9]|[12][0-9]|3[01]|last)$')
+     OR (p_rule ->> 'freq' = 'weekly' AND NOT coalesce((SELECT bool_and(d ~ '^[1-7]$') FROM jsonb_array_elements_text(
+           CASE WHEN jsonb_typeof(p_rule -> 'days') = 'array' THEN p_rule -> 'days' ELSE '[]'::jsonb END) d), false)) THEN
+    RETURN p_rule;
+  END IF;
+  v_rule := p_rule || jsonb_build_object('start', coalesce(nullif(p_rule ->> 'start', '')::date, p_today));
+  IF (v_rule ->> v_by)::date < p_today THEN
+    v_rule := v_rule || jsonb_build_object(v_by, coalesce(
+      (SELECT min(d) FROM unnest(public.mkt_recur_days((v_rule - 'first') || jsonb_build_object('start', v_rule ->> v_by, 'endMode', 'never'), p_today + 400, 999)) d
+        WHERE d >= p_today), p_today));
+  END IF;
+  RETURN v_rule || jsonb_build_object('start', greatest((v_rule ->> 'start')::date, p_today));
+END
+$fn$;
+
 -- New Task's one write: the task made as mkt_task_create makes it — or mkt_task_from_template, for a saved workflow's version —
 -- and, a one-time task, dated back from the day it is due. One whose minutes wait for the PIC has no dates yet: it is dated the
--- day its work starts, as before.
+-- day its work starts, as before. p_draft is what it is made from: one of them makes one task, however often it is asked for.
 CREATE OR REPLACE FUNCTION public.mkt_task_make(
   p_subsidiary uuid, p_kind text, p_title text, p_q_type text, p_brief text, p_stages jsonb, p_recur jsonb DEFAULT NULL,
   p_source uuid DEFAULT NULL, p_minutes jsonb DEFAULT NULL, p_pic jsonb DEFAULT NULL,
-  p_workflow uuid DEFAULT NULL, p_version integer DEFAULT NULL, p_due date DEFAULT NULL)
+  p_workflow uuid DEFAULT NULL, p_version integer DEFAULT NULL, p_due date DEFAULT NULL, p_draft uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
   v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+  v_recur jsonb := p_recur;
   v_made  jsonb;
   v_id    uuid;
+  v_track text;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.create'], 'Starting a task is not open to your account.');
+  IF p_draft IS NOT NULL THEN
+    -- One at a time: whoever asks second waits, and finds it made.
+    PERFORM pg_advisory_xact_lock(hashtext('mkt_task_make:' || p_draft::text));
+    SELECT p.id, p.track_id INTO v_id, v_track FROM public.mkt_projects p
+     WHERE p.created_by = auth.uid() AND p.draft_id = p_draft AND p.deleted_at IS NULL;
+    IF FOUND THEN
+      RETURN jsonb_build_object('id', v_id, 'track', v_track, 'again', true,
+        'open', coalesce((SELECT r.id FROM public.mkt_projects r WHERE r.series_id = v_id AND r.run_no = 1), v_id));
+    END IF;
+    -- One made from it and deleted since is no answer: it may be made again.
+    UPDATE public.mkt_projects SET draft_id = NULL WHERE created_by = auth.uid() AND draft_id = p_draft;
+  END IF;
   IF p_due IS NOT NULL THEN
     IF p_kind IS DISTINCT FROM 'quick' THEN
       RAISE EXCEPTION 'A recurring task is due as its repeat says.' USING ERRCODE = '22023';
@@ -105,14 +157,21 @@ BEGIN
       RAISE EXCEPTION 'Pick the day it is due — today or later.' USING ERRCODE = '22023';
     END IF;
   END IF;
+  IF p_kind = 'recurring' THEN
+    v_recur := public.mkt_recur_on(p_recur, v_today);
+  END IF;
   v_made := CASE WHEN p_workflow IS NULL
-                 THEN public.mkt_task_create(p_subsidiary, p_kind, p_title, p_q_type, p_brief, p_stages, p_recur, p_source, p_minutes, p_pic)
-                 ELSE public.mkt_task_from_template(p_workflow, p_version, p_subsidiary, p_kind, p_title, p_q_type, p_brief, p_stages, p_recur,
+                 THEN public.mkt_task_create(p_subsidiary, p_kind, p_title, p_q_type, p_brief, p_stages, v_recur, p_source, p_minutes, p_pic)
+                 ELSE public.mkt_task_from_template(p_workflow, p_version, p_subsidiary, p_kind, p_title, p_q_type, p_brief, p_stages, v_recur,
                                                     p_source, p_minutes, p_pic) END;
   v_id := (v_made ->> 'id')::uuid;
   IF p_due IS NOT NULL AND EXISTS (SELECT 1 FROM public.mkt_projects p WHERE p.id = v_id AND p.status = 'active') THEN
     PERFORM public.mkt_date_back(v_id, p_due, v_today);
     UPDATE public.mkt_projects SET due_on = p_due WHERE id = v_id;
+  END IF;
+  IF p_draft IS NOT NULL THEN
+    UPDATE public.mkt_projects SET draft_id = p_draft WHERE id = v_id;
+    DELETE FROM public.mkt_new_drafts WHERE id = p_draft AND user_id = auth.uid();
   END IF;
   RETURN v_made;
 END
@@ -189,7 +248,9 @@ ALTER TABLE public.mkt_workflows ADD COLUMN IF NOT EXISTS icon text CHECK (icon 
 ALTER TABLE public.mkt_workflow_versions ADD COLUMN IF NOT EXISTS icon text CHECK (icon ~ '^[a-z]{2,16}$');
 ALTER TABLE public.mkt_workflow_versions ADD COLUMN IF NOT EXISTS name text CHECK (length(name) BETWEEN 1 AND 124);
 COMMENT ON COLUMN public.mkt_workflows.icon IS 'Its sign, by name (2026-12-27); none: its name tells.';
-COMMENT ON COLUMN public.mkt_workflow_versions.name IS 'What it was called when this version was saved (2026-12-27); none on an older version: what it is called now.';
+COMMENT ON COLUMN public.mkt_workflow_versions.name IS 'What it was called when this version was saved (2026-12-27).';
+ALTER TABLE public.mkt_workflows ADD COLUMN IF NOT EXISTS last_save jsonb;
+COMMENT ON COLUMN public.mkt_workflows.last_save IS 'The Builder''s last save of it (2026-12-27): {key — that save''s own, rev — the draft count it left}. The same save asked again is answered, not done again.';
 
 -- What a workflow is called: its category, and its template's name after it unless that says nothing.
 CREATE OR REPLACE FUNCTION public.mkt_flow_called(p_action text, p_tname text)
@@ -201,6 +262,12 @@ BEGIN
   RETURN CASE WHEN lower(p_tname) = 'standard' THEN p_action ELSE p_action || ' · ' || p_tname END;
 END
 $fn$;
+
+-- What was saved before tonight was called, and signed, as it is now: a draft renamed since is no new name until it is saved.
+UPDATE public.mkt_workflow_versions v
+   SET name = left(public.mkt_flow_called(w.action, w.tname), 124), icon = w.icon
+  FROM public.mkt_workflows w
+ WHERE w.id = v.workflow_id AND v.name IS NULL;
 
 -- A name nobody else has: the second of two gets a number. What it is saved as counts, and what it is called in its draft.
 CREATE OR REPLACE FUNCTION public.mkt_flow_free(p_name text, p_id uuid)
@@ -224,10 +291,12 @@ BEGIN
 END
 $fn$;
 
--- A workflow saved: made (p_id null), or what changed of its draft — name, icon, stages, canvas and whatever else
--- mkt_workflow_save takes — on the draft count it was read at; and with p_publish, published in the same step: what New Task
--- offers from then on. Nothing sent and nothing to publish: nothing happens.
-CREATE OR REPLACE FUNCTION public.mkt_flow_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false)
+-- A workflow saved: made (p_rev null; p_id, where given, is the id its browser calls it by), or what changed of its draft — name,
+-- icon, stages, canvas and whatever else mkt_workflow_save takes — on the draft count it was read at; and with p_publish,
+-- published in the same step: what New Task offers from then on. Nothing sent and nothing to publish: nothing happens. p_key is
+-- this save's own: asked again with it, since no answer came back, it is answered as it was and done once — unless somebody
+-- has changed the workflow since.
+CREATE OR REPLACE FUNCTION public.mkt_flow_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false, p_key uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -240,7 +309,8 @@ DECLARE
   v_icon  text;
   v_was   uuid;
   v_alone boolean;
-  v_id    uuid := p_id;
+  v_new   boolean := p_rev IS NULL;
+  v_id    uuid;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Workflow Builder is the manager''s.');
   IF jsonb_typeof(v_patch) IS DISTINCT FROM 'object' THEN
@@ -250,20 +320,26 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('mkt_workflows:name'));
   IF p_id IS NOT NULL THEN
     SELECT * INTO v_w FROM public.mkt_workflows WHERE id = p_id FOR UPDATE;
-    IF NOT FOUND THEN
+    IF FOUND THEN
+      IF v_w.last_save ->> 'key' = p_key::text AND (v_w.last_save ->> 'rev')::integer = v_w.draft_rev THEN
+        RETURN jsonb_build_object('id', v_w.id, 'rev', v_w.draft_rev, 'version', v_w.version, 'name', public.mkt_flow_called(v_w.action, v_w.tname));
+      END IF;
+      IF p_rev IS DISTINCT FROM v_w.draft_rev THEN
+        RAISE EXCEPTION '% changed this workflow since you opened it — reload to see it.',
+          coalesce((SELECT u.name FROM public.users u WHERE u.id = v_w.updated_by), 'Somebody') USING ERRCODE = 'PT409';
+      END IF;
+    ELSIF NOT v_new THEN
       RAISE EXCEPTION 'That workflow is not there any more.' USING ERRCODE = 'P0002';
     END IF;
-    IF p_rev IS DISTINCT FROM v_w.draft_rev THEN
-      RAISE EXCEPTION '% changed this workflow since you opened it — reload to see it.',
-        coalesce((SELECT u.name FROM public.users u WHERE u.id = v_w.updated_by), 'Somebody') USING ERRCODE = 'PT409';
-    END IF;
+  ELSIF NOT v_new THEN
+    RAISE EXCEPTION 'That workflow is not there any more.' USING ERRCODE = 'P0002';
   END IF;
   v_icon := nullif(v_patch ->> 'icon', '');
   IF v_icon !~ '^[a-z]{2,16}$' THEN
     RAISE EXCEPTION 'Not an icon.' USING ERRCODE = '22023';
   END IF;
 
-  IF p_id IS NULL OR (v_patch ? 'name' AND btrim(coalesce(v_patch ->> 'name', '')) IS DISTINCT FROM public.mkt_flow_called(v_w.action, v_w.tname)) THEN
+  IF v_new OR (v_patch ? 'name' AND btrim(coalesce(v_patch ->> 'name', '')) IS DISTINCT FROM public.mkt_flow_called(v_w.action, v_w.tname)) THEN
     -- Its name is its category's: that one renamed while it is this workflow's alone, else one of its own — or the one it is in
     -- with others, called by that one's name.
     v_name := public.mkt_flow_free(v_patch ->> 'name', p_id);
@@ -284,9 +360,9 @@ BEGIN
   END IF;
   v_patch := v_patch - 'name' - 'icon' - 'action' - 'emoji';
 
-  IF p_id IS NULL OR v_patch <> '{}'::jsonb OR (v_icon IS NOT NULL AND v_icon IS DISTINCT FROM v_w.icon) THEN
-    v_id := (public.mkt_workflow_save(p_id, p_rev, v_patch) ->> 'id')::uuid;
-    UPDATE public.mkt_workflows SET icon = coalesce(v_icon, icon) WHERE id = v_id RETURNING * INTO v_w;
+  IF v_new OR v_patch <> '{}'::jsonb OR (v_icon IS NOT NULL AND v_icon IS DISTINCT FROM v_w.icon) THEN
+    v_id := (public.mkt_workflow_save(CASE WHEN NOT v_new THEN p_id END, p_rev, v_patch) ->> 'id')::uuid;
+    UPDATE public.mkt_workflows SET icon = coalesce(v_icon, icon), id = coalesce(p_id, id) WHERE id = v_id RETURNING * INTO v_w;
     -- A category left with nothing in it said only what this workflow was called.
     IF v_was IS NOT NULL AND v_was <> v_w.category_id THEN
       DELETE FROM public.mkt_workflow_categories c
@@ -298,6 +374,42 @@ BEGIN
     PERFORM public.mkt_workflow_publish(v_w.id, v_w.draft_rev);
     SELECT * INTO v_w FROM public.mkt_workflows WHERE id = v_w.id;
   END IF;
+  IF p_key IS NOT NULL THEN
+    UPDATE public.mkt_workflows SET last_save = jsonb_build_object('key', p_key, 'rev', draft_rev) WHERE id = v_w.id;
+  END IF;
+  RETURN jsonb_build_object('id', v_w.id, 'rev', v_w.draft_rev, 'version', v_w.version, 'name', public.mkt_flow_called(v_w.action, v_w.tname));
+END
+$fn$;
+
+-- A copy of one as its draft stands, with everything the Builder does not show — the lock, the promise, overdue, finish, handoffs
+-- (mkt_workflow_clone) —, a draft under the id its browser calls it by (p_new; asked twice, one copy). It is called "… copy": a
+-- name of its own; one template of a category's several stays beside the others.
+CREATE OR REPLACE FUNCTION public.mkt_flow_copy(p_id uuid, p_new uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_w  public.mkt_workflows;
+  v_id uuid;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Workflow Builder is the manager''s.');
+  IF p_new IS NULL THEN
+    RAISE EXCEPTION 'Nothing to copy it to.' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('mkt_workflows:name'));
+  IF NOT EXISTS (SELECT 1 FROM public.mkt_workflows WHERE id = p_new) THEN
+    SELECT * INTO v_w FROM public.mkt_workflows WHERE id = p_id;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'That workflow is not there any more.' USING ERRCODE = 'P0002';
+    END IF;
+    v_id := (public.mkt_workflow_clone(p_id) ->> 'id')::uuid;
+    UPDATE public.mkt_workflows SET id = p_new, icon = v_w.icon WHERE id = v_id;
+    IF lower(v_w.tname) = 'standard' THEN
+      PERFORM public.mkt_flow_save(p_new, 1, jsonb_build_object('name', left(v_w.action, 55) || ' copy'));
+    END IF;
+  END IF;
+  SELECT * INTO v_w FROM public.mkt_workflows WHERE id = p_new;
   RETURN jsonb_build_object('id', v_w.id, 'rev', v_w.draft_rev, 'version', v_w.version, 'name', public.mkt_flow_called(v_w.action, v_w.tname));
 END
 $fn$;
@@ -324,9 +436,9 @@ BEGIN
   END IF;
   v_r := public.mkt_flow_save(p_id, p_rev, jsonb_build_object('stages', v_v.stages, 'canvas', v_v.canvas, 'locked', v_v.locked, 'promise', v_v.promise,
                                                               'overdue', v_v.overdue, 'finish', v_v.finish)
-             || CASE WHEN v_v.name IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('name', v_v.name) END
-             || CASE WHEN v_v.icon IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('icon', v_v.icon) END);
-  UPDATE public.mkt_workflows SET published_rev = draft_rev WHERE id = p_id;
+             || CASE WHEN v_v.name IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('name', v_v.name) END);
+  -- Its sign as it was saved: none, too.
+  UPDATE public.mkt_workflows SET published_rev = draft_rev, icon = v_v.icon WHERE id = p_id;
   RETURN v_r;
 END
 $fn$;
@@ -351,7 +463,7 @@ $q$'emoji', w.emoji, 'icon', w.icon, 'pubName', v.name, 'pubIcon', v.icon, 'note
 
 SELECT pg_temp.swap_check('public.mkt_workflow_picker()',
 $q$'note', w.note, 'version', v.version,$q$,
-$q$'note', w.note, 'called', coalesce(v.name, public.mkt_flow_called(w.action, w.tname)), 'icon', coalesce(v.icon, w.icon), 'version', v.version,$q$);
+$q$'note', w.note, 'called', coalesce(v.name, public.mkt_flow_called(w.action, w.tname)), 'icon', v.icon, 'version', v.version,$q$);
 
 -- A task says which workflow it was made from by the name that version was saved with.
 SELECT pg_temp.swap_check(
@@ -526,20 +638,24 @@ $do$;
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_date_back(uuid, date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_run_due(jsonb, integer) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_recur_on(jsonb, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_flow_called(text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_flow_free(text, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_date_back(uuid, date, date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_run_due(jsonb, integer) TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_recur_on(jsonb, date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_called(text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_free(text, uuid) TO service_role;
 
-REVOKE ALL ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_new_task(jsonb) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_flow_copy(uuid, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_flow_undo(uuid, integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_new_task(jsonb) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_flow_copy(uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_undo(uuid, integer) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';

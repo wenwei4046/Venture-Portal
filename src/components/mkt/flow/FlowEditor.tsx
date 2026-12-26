@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { whoOf, yesText, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { whoOf, yesText, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { LOOK, type Look } from '@/lib/marketing/flow-preview'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import type { OptionLists } from '@/lib/marketing/options'
@@ -20,7 +20,7 @@ const NO_LISTS: OptionLists = {}
 export default function FlowEditor({ doc, onDoc, head, people, today, task = null, lists = NO_LISTS, later = false, first = null }: {
   doc: FlowDoc
   /** Null: only read. */
-  onDoc: ((next: FlowDoc) => void) | null
+  onDoc: PutDoc | null
   /** What stands over its stages. */
   head: ReactNode
   people: readonly FlowPerson[]

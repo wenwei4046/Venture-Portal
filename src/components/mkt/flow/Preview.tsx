@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { shortDay } from '@/lib/marketing/board'
-import { setName, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { setName, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import { lookOn, previewDoc, type Look, type LookFor } from '@/lib/marketing/flow-preview'
 import type { OptionLists } from '@/lib/marketing/options'
 import type { MktMate } from '@/lib/marketing/work-list'
@@ -30,7 +30,7 @@ const OVER = 16
 export default function Preview({ doc, onDoc, look, onLook, whole, nameOf, mates, today, task, lists, fresh, pane }: {
   doc: FlowDoc
   /** Null: only read. */
-  onDoc: ((next: FlowDoc) => void) | null
+  onDoc: PutDoc | null
   look: Look
   onLook: (next: Look) => void
   /** Every stage, not the chosen one alone. */
