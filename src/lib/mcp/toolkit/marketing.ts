@@ -625,7 +625,7 @@ const TEAM: readonly PortalTool[] = [
           person: p.full, role: p.role, ...figures(p.id), jobs_in_hand: m.jobsOf(t, p.id).length, on_leave_today: m.isOut(t, p.id) || null, free_now: m.isFree(t, p.id) || null, next_free: m.nextFree(t, p.id),
         })),
         rows: jobs.map(j => said({
-          track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, `${j.yes.name} (PIC)`),
+          track_id: j.code, task: j.name, subsidiary: j.co?.name, stage: j.stage, doing_it: j.doer && nameOf(j.doer.id, j.doer.name), waits_for: j.yes && nameOf(j.yes.id, j.yes.id ? j.yes.name : `${j.yes.name} (PIC)`),
           state: STATE_WORDS[j.mood], why: j.why, due: j.due, planned_days: j.plan || null,
         })),
         ...onPortal(ctx, '/marketing/tracking', { days: a.from || run ? daysWord(t.days) : undefined, co: sub?.code, who: person?.id }),

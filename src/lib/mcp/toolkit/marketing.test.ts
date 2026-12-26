@@ -247,6 +247,12 @@ describe('tasks and dates', () => {
     expect(week).toMatchObject({ person: 'ALI BIN ABU', figures_over: { from: '2026-12-19', to: '2026-12-25' }, by_person: [{ days_of_work_finished: 9 }], open_in_portal: 'https://portal.test/marketing/tracking?days=2026-12-19%7E2026-12-25&who=ali' })
     expect((week.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
     expect(week.rows).toHaveLength(2)
+    // Waited for: a client's PIC is said to be one, somebody who left the team is not.
+    const usual = ANSWERS.mkt_tracking as (a: object) => { jobs: object[] }
+    ANSWERS.mkt_tracking = (a: object) => { const r = usual(a); return { ...r, others: { zul: 'ZUL' }, jobs: r.jobs.map((j, i) => ({ ...j, lane: 'ok', waits: [i ? 'pic' : 'zul'], pic: 'KELVIN TAN', since: '2026-12-24T02:00:00Z' })) } }
+    const waiting = (await ask('marketing_tracking')).rows as { waits_for: string }[]
+    ANSWERS.mkt_tracking = usual
+    expect(waiting.map(j => j.waits_for)).toEqual(['Zul', 'Kelvin Tan (PIC)'])
     expect(await ask('marketing_handover', { person: 'Siti' })).toMatchObject({ places: 1, stands_in: [{ where: 'In Siti’s hands now', places: [{ what: 'Raya visual — Stage 2 Final art', late: true }] }] })
   })
 })
