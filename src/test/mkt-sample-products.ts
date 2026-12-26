@@ -65,7 +65,7 @@ const lineOf = (brand: '2990' | 'carres', l: Line): Row => {
 
 /** mkt_product_list(). */
 export const sampleShop = (brand: '2990' | 'carres', from?: string): Row => ({
-  co: { code: brand === '2990' ? '2990' : 'CAR', name: brand === '2990' ? '2990 Home' : 'Carres' }, feed: brand === '2990', series: brand === '2990' ? sampleSeries() : [], names: sampleNames(),
+  co: { id: brand === '2990' ? 'co-2990' : 'co-carres', code: brand === '2990' ? '2990' : 'CAR', name: brand === '2990' ? '2990 Home' : 'Carres' }, feed: brand === '2990', series: brand === '2990' ? sampleSeries() : [], names: sampleNames(),
   rows: LINES[brand].map(l => ({ ...lineOf(brand, l), face: l[5] ? { url: picture(l[5], from) } : null })),
 })
 

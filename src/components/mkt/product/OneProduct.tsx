@@ -1,13 +1,15 @@
 'use client'
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import dynamic from 'next/dynamic'
 import { useEscape } from '@/components/hrv/overlay'
 import { copyText } from '@/lib/leads/clipboard'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import {
   arrange, faceOf, factsOf, IS, isFilm, isOf, kindName, MAX_PHOTOS, onWords, priceWords, productHref, sameWords, seriesPrice, shortSeries, twoOf, wordFor,
   type Brand, type Goal, type Laid, type NameGroup, type ProductDoc, type ProductRow, type Section, type Series, type Shot, type StoryItem,
 } from '@/lib/marketing/stories'
-import { rebaseProduct, standing, undone, type ProductFields } from '@/lib/marketing/story-edit'
+import { rebaseProduct, standing, undone, withoutPhotos, type ProductFields } from '@/lib/marketing/story-edit'
 import { officeDay } from '@/lib/office-time'
 import { useFiles } from '../campaign/useFiles'
 import type { Tell } from '../campaign/useTell'
@@ -19,7 +21,7 @@ import { PRODUCT_BOOK } from './books'
 import HomesTab from './HomesTab'
 import NameWindow from './NameWindow'
 import { Mark, Pic, seriesList, SeriesPick } from './parts'
-import { sendPhotos } from './photo'
+import { sendPhotos, shotsOf } from './photo'
 import PhotosTab from './PhotosTab'
 import SalesView from './SalesView'
 import SpecTab from './SpecTab'
@@ -34,12 +36,19 @@ import { calm, newId, opened, type Look, type Tab, type ViewAt } from './view'
 // and what an AI knows. Kept as it is typed. Published says Marketing and its AI may tell it; nothing here reaches the POS: its
 // tablets show the POS's own story.
 
+/** The Library's window: read the first time it is asked for. */
+const Pick = dynamic(() => import('../library/Pick'), { ssr: false })
+/** What it is open for: the product's photos, the homes, or an item, on the position that is on. */
+type Into = 'photos' | 'homes' | { item: string; side: 'm' | 'p1' }
+
 const NARROW = 640
 const LOOKS: readonly { v: Look; name: string; short?: string }[] = [{ v: 'sales', name: 'Sales view', short: 'Sales' }, { v: 'page', name: 'Full story' }, { v: 'phone', name: 'Phone' }, { v: 'ai', name: 'AI' }]
 const PUBLISHED = 'Marketing and its AI may tell it. The tablets show the POS’s own story.'
 
-export default function OneProduct({ brand, doc: read, rows, series: all, names, can, say, onOpen, onRow, onName, onAbout, onList, onDelete }: {
+export default function OneProduct({ brand, co, doc: read, rows, series: all, names, can, say, onOpen, onRow, onName, onAbout, onList, onDelete }: {
   brand: Brand
+  /** Which of Marketing's companies it is: whose files the Library opens on. */
+  co: string
   /** As it was last read. */
   doc: ProductDoc
   rows: readonly ProductRow[]
@@ -141,8 +150,27 @@ export default function OneProduct({ brand, doc: read, rows, series: all, names,
     const side = item.two && v.side === 1 ? 'p1' : 'm'
     void bring(files, false, shots => put(here => ({ ...first(here, shots), items: here.items.map(x => (x.id === item.id ? { ...x, [side]: shots[0].id } : x)) })))
   }
+  // Out of the Library: its one copy, named here. One the product has already is not put on it twice.
+  const [picking, setPicking] = useState<Into | null>(null)
+  const libs = (l: readonly Shot[]) => l.flatMap(x => x.lib ?? [])
+  const picked = (into: Into, add: readonly LibFile[], off: readonly string[], late: readonly string[]) => {
+    setPicking(null)
+    if (late.length) edit.tell(leftBehind(late, 'product'))
+    const home = into === 'homes'
+    const room = MAX_PHOTOS - (home ? now.homes : now.photos).length + off.length
+    if (add.length > room) edit.tell(`At most ${MAX_PHOTOS} photos`)
+    const shots = shotsOf(add.slice(0, Math.max(0, room)), edit.tell, !home)
+    if (!shots.length && !off.length) return
+    put(here => {
+      if (home) return { homes: [...here.homes.filter(h => !h.lib || !off.includes(h.lib)), ...shots.map(x => ({ ...x, area: '', lay: '', say: '', ok: false }))] }
+      const left = { ...here, ...(off.length ? withoutPhotos(here, here.photos.flatMap(p => (p.lib && off.includes(p.lib) ? p.id : []))) : {}) }
+      const next = { items: left.items, ...(left.secs === here.secs ? {} : { secs: left.secs }), ...first(left, shots.filter(x => !libs(left.photos).includes(x.lib!))) }
+      const one = typeof into === 'object' && shots[0] ? next.photos.find(p => p.lib === shots[0].lib) : undefined
+      return one && typeof into === 'object' ? { ...next, items: next.items.map(x => (x.id === into.item ? { ...x, [into.side]: one.id } : x)) } : next
+    })
+  }
   const openItem = v.tab === 'story' ? now.items.find(x => x.id === v.at) : undefined
-  const dropping = useFiles(can ? files => (v.tab === 'homes' ? toHomes(files) : openItem ? toItem(openItem, files) : toPhotos(files)) : null)
+  const dropping = useFiles(can && !picking ? files => (v.tab === 'homes' ? toHomes(files) : openItem ? toItem(openItem, files) : toPhotos(files)) : null)
 
   // ── Its story ──
   const addItem = (name: string) => {
@@ -242,10 +270,10 @@ export default function OneProduct({ brand, doc: read, rows, series: all, names,
           <div className={`${f.seg} ${f.words} ${s.tabs}`} role="group" aria-label="What to fill in">
             {tabs.map(t => <button key={t.v} type="button" aria-pressed={v.tab === t.v} onClick={() => toTab(t.v)}>{t.name}{t.n ? <small>{t.n}</small> : null}</button>)}
           </div>
-          {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} busy={!!busy} />
+          {v.tab === 'story' ? <StoryTab d={d} can={can} v={v} go={go} put={put} cut={cut} names={names[d.kind] ?? []} onName={(name, on) => onName(d.kind, name, on)} onAdd={addItem} onFiles={toItem} onLibrary={x => setPicking({ item: x.id, side: x.two && v.side === 1 ? 'p1' : 'm' })} busy={!!busy} />
             : v.tab === 'spec' ? <SpecTab d={d} can={can} put={put} cut={cut} />
-              : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} busy={!!busy} />
-                : <HomesTab d={d} can={can} put={put} cut={cut} onFiles={toHomes} busy={!!busy} />}
+              : v.tab === 'photos' ? <PhotosTab d={d} can={can} put={put} cut={cut} onFiles={toPhotos} onLibrary={() => setPicking('photos')} busy={!!busy} />
+                : <HomesTab d={d} can={can} put={put} cut={cut} onFiles={toHomes} onLibrary={() => setPicking('homes')} busy={!!busy} />}
         </div>
       </section>
       <section className={s.right} aria-label="What customers see">
@@ -268,6 +296,12 @@ export default function OneProduct({ brand, doc: read, rows, series: all, names,
               : <StoryView d={v.see === 'page' ? d : later} series={series} brand={brand} phone={v.see === 'phone'} sec={v.sec} onPick={pick} change={can ? sections : null} onTidy={() => { cut('Arranged again', () => ({ secs: null })); go({ sec: '' }) }} paper={paper} />}
         </div>
       </section>
+      {picking ? (
+        <Pick
+          co={co || null} several={typeof picking === 'string'} kinds={picking === 'homes' ? ['photo'] : ['photo', 'video']} taken={typeof picking === 'string' ? libs(now[picking]) : undefined}
+          onDone={(add, off, late) => picked(picking, add, off, late)}
+        />
+      ) : null}
       {naming ? <NameWindow brand={brand} was={{ name: d.name, kind: d.kind }} busy={false} onDone={(name, kind) => void rename(name, kind)} onClose={() => setNaming(false)} /> : null}
     </div>
   )

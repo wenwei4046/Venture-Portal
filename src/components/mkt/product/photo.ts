@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { LIB_MAX_BYTES } from '@/lib/marketing/library'
+import { LIB_MAX_BYTES, type LibFile } from '@/lib/marketing/library'
 import { isFilm, productPath, type Shot } from '@/lib/marketing/stories'
 import { fileRoute } from '@/lib/storage/browser'
 import { createClient } from '@/lib/supabase/client'
@@ -20,12 +20,21 @@ export const tileSrc = (f: Shot): string | null => (isFilm(f) ? (f.preview ? fil
 const DRAWN = /^image\/(jpeg|png|gif|webp|avif|svg\+xml|bmp)$/
 const bucket = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
 
-/** Sends them, a few at a time; what could not go is said. A picture the browser cannot draw (HEIC) is no use on a page. */
+/** A picture the browser cannot draw (HEIC) is no use on a page: said, and left out. */
+function drawn(f: { name: string }, mime: string, films: boolean, say: (words: string) => void) {
+  if (DRAWN.test(mime) || (films && mime.startsWith('video/'))) return true
+  say(`${f.name} is not a ${films ? 'photo or a video' : 'photo'} a browser can draw`)
+  return false
+}
+/** Files of the Library's as its photos: named, never copied. */
+export const shotsOf = (files: readonly LibFile[], say: (words: string) => void, films = true): Shot[] =>
+  files.filter(f => f.path && drawn(f, f.mime, films, say)).map(f => ({ id: crypto.randomUUID(), lib: f.id, path: f.path!, ...(f.preview ? { preview: f.preview } : {}), name: f.name, mime: f.mime, size: f.size }))
+
+/** Sends them, a few at a time; what could not go is said. */
 export async function sendPhotos(files: readonly File[], say: (words: string) => void, films = true): Promise<Shot[]> {
   const fit = files.filter(f => {
     if (f.size > LIB_MAX_BYTES) say(`${f.name} is over 2 GB`)
-    else if (!DRAWN.test(f.type) && !(films && f.type.startsWith('video/'))) say(`${f.name} is not a ${films ? 'photo or a video' : 'photo'} a browser can draw`)
-    else return f.size > 0
+    else return drawn(f, f.type, films, say) && f.size > 0
     return false
   })
   const out: (Shot | null)[] = fit.map(() => null)

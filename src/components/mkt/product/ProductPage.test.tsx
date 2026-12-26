@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { LibFile } from '@/lib/marketing/library'
 import type { SeriesPatch, ProductPatch } from '@/lib/marketing/story-edit'
 import { productFromRow, rowOf, shopFromRow, type BrandId, type ProductDoc, type Series, type Shop as ShopData, type Shot } from '@/lib/marketing/stories'
 import { productKey, sampleProduct, sampleShop, SERIES_IDS, type Row } from '@/test/mkt-sample-products'
@@ -16,6 +17,9 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, st
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 vi.mock('../campaign/photo', () => ({ smallPicture: async () => new Blob(['s'], { type: 'image/jpeg' }) }))
 vi.mock('./fonts', () => ({ STORY_FACES: 'faces' }))
+// The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; kinds?: readonly string[]; several?: boolean; taken?: readonly string[]; onDone: (add: LibFile[], off: string[], late: string[]) => void } }))
+vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 const nav = vi.hoisted(() => ({ ears: new Set<() => void>() }))
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
@@ -493,6 +497,44 @@ describe('its photos', () => {
     expect([path, small]).toEqual([expect.stringMatching(/^product\/[0-9a-f-]{36}\/Up[- ]right\.jpg$/), expect.stringMatching(/^product\/[0-9a-f-]{36}\/small\.jpg$/)])
     const d = docOf('Annsa')
     expect([d.items[0].p1, d.items[0].m, d.hero, d.photos.map(p => p.path)]).toEqual([d.photos[0].id, null, d.photos[0].id, [path]])
+  })
+  const lib = (id: string, more: Partial<LibFile> = {}) => ({ id, name: `${id}.jpg`, path: `library/${id}/${id}.jpg`, preview: `library/${id}/small.jpg`, mime: 'image/jpeg', size: 9, ...more }) as LibFile
+  /** The tile that takes photos → Library, and what is picked there. */
+  const fromLibrary = async (tile: string, list: LibFile[], off: string[] = [], late: string[] = []) => {
+    await press(button(tile, written()))
+    await choose('Library')
+    // The window is read as it is asked for.
+    for (let i = 0; i < 5 && !screen.queryByRole('dialog', { name: 'Library' }); i++) await pass(0)
+    const { co, kinds, several, taken } = library.asked!
+    await act(async () => { library.asked!.onDone(list, off, late) })
+    await pass(0)
+    return { co, kinds, several, taken }
+  }
+  it('or out of the Library, on its own company: named, never copied, and never twice', async () => {
+    change('Annsa', { photos: [], hero: null, face: null })
+    await draw('?brand=2990&model=Annsa')
+    await press(button('Recliner'))
+    expect(await fromLibrary('Add a photo or video', [lib('chair')])).toEqual({ co: 'co-2990', kinds: ['photo', 'video'], several: false, taken: undefined })
+    let d = docOf('Annsa')
+    expect([db.upload.mock.calls.length, d.photos.map(p => p.lib), d.items[0].m === d.photos[0].id, d.hero === d.photos[0].id]).toEqual([0, ['chair'], true, true])
+    expect(sent().at(-1)!.photos).toEqual([{ id: d.photos[0].id, lib: 'chair' }])
+    // The same one for its other position: it is on the product already.
+    fireEvent.focus(field('Button 1'))
+    await fromLibrary('Add a photo or video', [lib('chair')])
+    d = docOf('Annsa')
+    expect([d.photos.length, d.items[0].p1 === d.photos[0].id]).toEqual([1, true])
+    // Many at once on its photos: those it has are ticked, one is taken off, one had not arrived, one cannot be drawn.
+    await tab('Photos')
+    expect(await fromLibrary('Add photos or videos', [lib('side'), lib('old', { name: 'IMG_2.HEIC', mime: 'image/heic' })], ['chair'], ['late.jpg'])).toEqual({ co: 'co-2990', kinds: ['photo', 'video'], several: true, taken: ['chair'] })
+    d = docOf('Annsa')
+    expect([d.photos.map(p => p.lib), d.items[0].m, d.items[0].p1, d.hero === d.photos[0].id]).toEqual([['side'], null, null, true])
+    expect(said()).toBe('IMG_2.HEIC is not a photo or a video a browser can draw')
+  })
+  it('a customer’s home out of the Library waits for its yes as any other', async () => {
+    await draw('?brand=2990&model=Annsa')
+    await tab('Homes')
+    expect((await fromLibrary('Add photos from customers’ homes', [lib('kajang')])).kinds).toEqual(['photo'])
+    expect(docOf('Annsa').homes.map(h => [h.lib, h.ok, h.area])).toEqual([['kajang', false, '']])
   })
   it('a file no browser can draw is said, and nothing goes', async () => {
     await draw('?brand=2990&model=2392')

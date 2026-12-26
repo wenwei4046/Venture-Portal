@@ -11,7 +11,7 @@ import s from './story.module.css'
 // Photos out of customers' homes (note 15). *Customer agreed* is asked of each: without it nobody but Marketing sees the home,
 // and no AI reads of it.
 
-export default function HomesTab({ d, can, put, cut, onFiles, busy }: { d: ProductDoc; can: boolean; put: Put; cut: CutOff; onFiles: (files: File[]) => void; busy: boolean }) {
+export default function HomesTab({ d, can, put, cut, onFiles, onLibrary, busy }: { d: ProductDoc; can: boolean; put: Put; cut: CutOff; onFiles: (files: File[]) => void; onLibrary: () => void; busy: boolean }) {
   const set = (id: string, to: Partial<Home>, typed = false) => put(now => ({ homes: now.homes.map(h => (h.id === id ? { ...h, ...to } : h)) }), typed)
   const field = (h: Home, k: 'area' | 'lay' | 'say', name: string, max: number) => (
     <input className={s.in} aria-label={name} placeholder={name} maxLength={max} readOnly={!can} value={h[k]} onChange={e => set(h.id, { [k]: e.target.value }, true)} />
@@ -36,7 +36,7 @@ export default function HomesTab({ d, can, put, cut, onFiles, busy }: { d: Produ
           </div>
         </div>
       ))}
-      {can ? <AddPhotos label="Upload photos from customers’ homes" className={s.homeAdd} busy={busy} onFiles={onFiles}>Photos from customers’ homes</AddPhotos> : d.homes.length ? null : <p className={f.none}>No homes yet</p>}
+      {can ? <AddPhotos label="photos from customers’ homes" className={s.homeAdd} busy={busy} onFiles={onFiles} onLibrary={onLibrary}>Photos from customers’ homes</AddPhotos> : d.homes.length ? null : <p className={f.none}>No homes yet</p>}
     </>
   )
 }

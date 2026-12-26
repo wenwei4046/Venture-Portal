@@ -86,8 +86,6 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .shotAdd { cursor: pointer; background: rgb(var(--mv-black) / .045); }
 .item[data-on] .shotAdd { background: rgb(var(--mv-white) / .65); }
 .shotAdd:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .08); }
-.shotAdd:focus-within { outline: 2px solid rgb(var(--mv-ink)); outline-offset: 2px; }
-.shotAdd > input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .shotAdd[data-busy] > svg { animation: prTurn 1.1s linear infinite; }
 @keyframes prTurn { to { transform: rotate(360deg); } }
 .tag {

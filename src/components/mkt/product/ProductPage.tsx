@@ -256,7 +256,7 @@ export default function ProductPage({ shops, first, can }: {
       <div className={`${STORY_FACES}${model ? ` ${s.whole}` : ''}`} ref={sheet}>
         {!brand ? <Brands counts={{ 2990: data['2990'].rows.length, carres: data.carres.rows.length }} onOpen={openBrand} /> : model ? (
           <Opened
-            key={`${brand.id}:${model.key}`} brand={brand} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} can={can} say={say}
+            key={`${brand.id}:${model.key}`} brand={brand} co={shop.co} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} can={can} say={say}
             onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={onRow} onName={(kind, word, on) => void setName(kind, word, on)}
             onAbout={(to, field) => { openSeries(to, field); toList() }} onList={toList} onDelete={() => void remove(model)}
             onLost={() => { say('It could not be opened. Please try again.'); toList() }}

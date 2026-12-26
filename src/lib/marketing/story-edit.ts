@@ -108,6 +108,16 @@ export function undone(now: ProductFields, before: ProductFields): Partial<Produ
   return { ...Object.fromEntries(keys.filter(k => !same(now[k], before[k])).map(k => [k, before[k]])), ...(pos ? { here: false } : {}) }
 }
 
+/** Photos taken off: named nowhere any more. */
+export const withoutPhotos = (now: ProductFields, ids: readonly string[]): Partial<ProductFields> => {
+  const off = (id: string | null | undefined) => (id && ids.includes(id) ? null : id ?? null)
+  return {
+    photos: now.photos.filter(x => !ids.includes(x.id)), hero: off(now.hero),
+    items: now.items.map(x => (off(x.m) === x.m && off(x.p1) === x.p1 ? x : { ...x, m: off(x.m), p1: off(x.p1) })),
+    ...(now.secs?.some(e => e.m && ids.includes(e.m)) ? { secs: now.secs.map(e => (e.m && ids.includes(e.m) ? { ...e, m: null } : e)) } : {}),
+  }
+}
+
 /** What stands on the screen (`mine`), changed over `was`, now that the product reads `theirs`. */
 export function rebaseProduct(mine: ProductFields, was: ProductFields, theirs: ProductFields): ProductFields {
   const one = <K extends keyof ProductFields>(k: K): ProductFields[K] => (same(mine[k], was[k]) ? theirs[k] : mine[k])

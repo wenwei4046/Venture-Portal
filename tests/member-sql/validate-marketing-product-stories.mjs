@@ -5,11 +5,12 @@
 import { createHash } from 'node:crypto'
 import { id, MANAGER, marketingDb, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb({ until: '20261227080000' })
+const m = await marketingDb({ until: '20261227090000' })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
-// It starts from production's body (md5(prosrc) without \r, read 2026-12-27).
-check(await peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.mkt_lib_unfiled(text)'::regprocedure`), '4c9b31cb3a4fc570bb968e21fe9b029c', 'mkt_lib_unfiled: production’s own')
+// It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27).
+for (const [f, md5] of [['mkt_lib_unfiled(text)', '56731a5db482813d5dfe9625bdc18262'], ['mkt_lib_uses(uuid[])', '9fa35b08c3685536cf94db62007214cb']])
+  check(await peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`), md5, `${f}: production’s own`)
 
 // The ERP's catalogue and the POS's stories stand in, with the columns production has.
 await q(`CREATE TABLE public.erp_product_models (erp_id uuid PRIMARY KEY, erp_company_id bigint NOT NULL DEFAULT 2, model_code text NOT NULL, name text, category text,
@@ -52,7 +53,7 @@ const MIG = '20261227110000_marketing_product_stories.sql'
 await asSystem()
 await m.run(MIG)
 await m.run(MIG)
-check((await peek(`SELECT prosrc FROM pg_proc WHERE oid = 'public.mkt_lib_unfiled(text)'::regprocedure`))[0].prosrc.split('mkt_product_stories').length, 2, 'swapped once, however often it runs')
+for (const f of ['mkt_lib_unfiled(text)', 'mkt_lib_uses(uuid[])']) check((await peek(`SELECT prosrc FROM pg_proc WHERE oid = 'public.${f}'::regprocedure`))[0].prosrc.split('mkt_product_stories').length, 2, `${f}: swapped once, however often it runs`)
 check(await peek1(`SELECT count(*)::int FROM public.permission_page_tabs WHERE page = '/marketing/product' AND tab_id = 'mkt.projects'`), 1, 'its page stands on the Projects tab')
 check((await peek(`SELECT t, mode FROM public.audit_registered WHERE t LIKE 'mkt_product\\_s%' OR t = 'mkt_product_names' ORDER BY t`)).map(x => `${x.t} ${x.mode}`), ['mkt_product_names all', 'mkt_product_series all', 'mkt_product_stories all'], 'its tables are in the history')
 check(await peek1(`SELECT omit FROM public.audit_registered WHERE t = 'mkt_product_stories'`), ['story', 'spec', 'photos', 'homes', 'gone', 'pos_seen'], 'but not every letter typed')
@@ -71,7 +72,7 @@ const codeOf = async (text, params) => { try { await q(text, params); return 'no
 
 // ── The list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const all = await list()
-check([all.co, all.feed], [{ code: '2990', name: '2990' }, true], '2990’s list comes by itself')
+check([all.co.code, all.co.id === await peek1(`SELECT id FROM public.mkt_subsidiaries WHERE code = '2990'`), all.feed], ['2990', true, true], '2990’s list comes by itself; which company’s files the Library opens on')
 check(all.rows.map(r => r.name), ['2392', 'AKKA-FIRM', 'ARIA', 'Makoto', 'MEMORY  CONTOUR PILLOW', 'Victoria'], 'every model of the POS, no fee, none of another company’s, none taken off')
 const row = (rows, key) => rows.find(r => r.key === key)
 check([K.sofa, K.aria, K.off, K.makoto].map(k => row(all.rows, k).on), [true, true, false, false], 'on while the model is, and one of its SKUs is on sale')
@@ -293,16 +294,37 @@ let home = await save(K.aria, less.rev, { homes: [{ id: F(6), path: H6, area: 'K
 check(home.homes.map(h => [h.id, h.path, h.area, h.ok]), [[F(6), H6, 'Kepong', false]], 'a customer’s home, without a yes until somebody ticks it')
 home = await save(K.aria, home.rev, { homes: [{ ...home.homes[0], ok: true }], homesOn: false })
 check([home.homes[0].ok, home.homesOn, await peek1(`SELECT public.mkt_lib_unfiled($1)`, [H6])], [true, false, false], 'agreed, and shown or not')
+// The Library's: its one copy, wherever it lies there; the Library knows who uses it, and keeps it.
 await q(`RESET ROLE`)
-const folder = await peek1(`INSERT INTO public.mkt_lib_folders (type_id, subsidiary_id) SELECT t.id, s.id FROM public.mkt_lib_types t, public.mkt_subsidiaries s WHERE s.code = '2990' AND NOT t.link ORDER BY t.sort_order LIMIT 1 RETURNING id`)
+const lay = (name, parent = null) => peek1(`INSERT INTO public.mkt_lib_folders (subsidiary_id, name, color, parent_id) SELECT s.id, $1, 'oklch(0.62 0.13 55)', $2 FROM public.mkt_subsidiaries s WHERE s.code = '2990' RETURNING id`, [name, parent])
+const shelf = await lay('Product photos'), box = await lay('Beds', shelf)
 const L8 = await send(8, 'lib.jpg', U.ali, 'image/jpeg', `library/${F(8)}`)
-const file = await peek1(`INSERT INTO public.mkt_lib_files (folder_id, name, path, size, mime) VALUES ($1, 'Catalogue.jpg', $2, 99, 'image/jpeg') RETURNING id`, [folder, L8])
+const libFile = (name, path, mime, more = '') => peek1(`INSERT INTO public.mkt_lib_files (folder_id, name, path, size, mime, preview) VALUES ($1, $2, $3, 99, $4, $5) RETURNING id`, [box, name, path, mime, more || null])
+const file = await libFile('Catalogue.jpg', L8, 'image/jpeg', `library/${F(8)}/small.jpg`), film = await libFile('Film.mp4', `library/${F(9)}/film.mp4`, 'video/mp4'), paper = await libFile('Prices.pdf', `library/${F(10)}/prices.pdf`, 'application/pdf')
+const L8_IS = { id: F(8), lib: file, path: L8, preview: `library/${F(8)}/small.jpg`, name: 'Catalogue.jpg', size: 99, mime: 'image/jpeg' }
 let lib = await save(K.aria, home.rev, { photos: [{ id: F(8), lib: file }, ...home.photos] })
-check([lib.photos[0], row((await list()).rows, K.aria).face.path], [{ id: F(8), lib: file, path: L8, name: 'Catalogue.jpg', size: 99, mime: 'image/jpeg' }, P1], 'one of the Library’s, its one copy')
+check([lib.photos[0], row((await list()).rows, K.aria).face.path], [L8_IS, P1], 'one of the Library’s, its one copy')
+await saveNo(K.aria, lib.rev, { photos: [{ id: F(10), lib: paper }] }, /not in the Library/, 'a photo or a film, no paper')
+await saveNo(K.aria, lib.rev, { homes: [{ id: F(9), lib: film }] }, /A photo of the home/, 'no film as a home either')
+lib = await save(K.aria, lib.rev, { homes: [{ id: F(11), lib: file, area: 'Ipoh', ok: true }] })
+check([lib.homes.map(h => [h.path, h.area, h.ok])], [[[L8, 'Ipoh', true]]], 'a home may be one of the Library’s')
+await as(U.mei, STAFF)
+await refuses(`SELECT public.mkt_lib_uses(ARRAY[$1]::uuid[])`, [file], /permission denied/, 'who uses it is the Library’s to say')
+await asSystem()
+check(await peek(`SELECT used_by, track, title, open FROM public.mkt_lib_uses(ARRAY[$1]::uuid[])`, [file]), [{ used_by: K.aria, track: 'Product 2990', title: 'ARIA', open: true }], 'the Library says which product uses it, once')
+await as(U.mei, STAFF)
+await refuses(`SELECT public.mkt_lib_gone(ARRAY[$1]::uuid[])`, [file], /Still used in ARIA/, 'and does not delete it from under it')
+await refuses(`SELECT public.mkt_lib_gone(ARRAY[$1]::uuid[])`, [shelf], /1 of these is still used/, 'nor with the folder it lies in')
 await q(`RESET ROLE`)
-await q(`UPDATE public.mkt_lib_files SET trashed_at = now() WHERE id = $1`, [file])
-check((await read(K.aria)).photos.length, 2, 'not while it is in the bin')
-await saveNo(K.akka, 2, { photos: [{ id: F(8), lib: file }] }, /not in the Library/, 'nor from it')
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = now() WHERE id = $1`, [shelf])
+check([(await read(K.aria)).photos.length, (await read(K.aria)).homes.length], [2, 0], 'not while a folder above it is deleted')
+await saveNo(K.akka, 2, { photos: [{ id: F(8), lib: file }] }, /not in the Library/, 'nor from there')
+await q(`RESET ROLE`)
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = NULL WHERE id = $1`, [shelf])
+check((await read(K.aria)).photos[0], L8_IS, 'back in the Library, it stands here again')
+lib = await save(K.aria, lib.rev, { photos: [], homes: [] })
+await asSystem()
+check([await peek(`SELECT 1 FROM public.mkt_lib_uses(ARRAY[$1]::uuid[])`, [file]), await peek1(`SELECT count(*)::int FROM public.mkt_lib_files WHERE id = $1 AND trashed_at IS NULL`, [file])], [[], 1], 'taken off the product, it stays in the Library, used by nothing')
 
 // ── Carres: typed here ──────────────────────────────────────────────────────────────────────────────────────────────
 const C = { brand: 'CAR' }, NEW = id(3001)
@@ -369,7 +391,7 @@ await refuses(`SELECT public.mkt_product_name('2990', 'SOFA', 'x', true)`, [], /
 
 // ── What stays shut, and what was never touched ─────────────────────────────────────────────────────────────────────
 await as(U.josiah, MANAGER)
-for (const [f, args] of [['mkt_product_word', `'x'`], ['mkt_product_rows', `NULL, '2990', NULL, true`], ['mkt_product_pos', 'NULL'], ['mkt_product_sweep', ''], ['mkt_product_brand', `'2990'`], ['mkt_product_file', `'{}', '[]'`], ['mkt_product_shots', `'[]', '[]', '[]', false`],
+for (const [f, args] of [['mkt_product_word', `'x'`], ['mkt_product_lib', `'[]'`], ['mkt_product_rows', `NULL, '2990', NULL, true`], ['mkt_product_pos', 'NULL'], ['mkt_product_sweep', ''], ['mkt_product_brand', `'2990'`], ['mkt_product_file', `'{}', '[]'`], ['mkt_product_shots', `'[]', '[]', '[]', false`],
   ['mkt_product_items', `'[]', '{}'`], ['mkt_product_secs', `'[]', '{}'`], ['mkt_product_spec', `'[]'`]]) await refuses(`SELECT public.${f}(${args})`, [], /permission denied/, `${f} is nobody’s to call`)
 await q(`RESET ROLE`)
 await q(`DELETE FROM public.pos_product_stories WHERE story_id IN ('st-2', 'st-3')`)

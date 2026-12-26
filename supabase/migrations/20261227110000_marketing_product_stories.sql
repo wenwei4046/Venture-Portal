@@ -22,8 +22,10 @@
 -- mkt_product_series_save, mkt_product_series_drop, mkt_product_name (Edit). A product is saved by the parts that changed, on
 -- the version it was read (PT409). No cost and no margin is read anywhere here; a price is its series' own.
 --
--- One live function changes, by one statement swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs):
---   mkt_lib_unfiled(text)   4c9b31cb3a4fc570bb968e21fe9b029c   a product's photo is filed: its sender cannot take it back
+-- Two live functions change, by one statement each swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs;
+-- both with the Library's 20261227090000, which has to be there):
+--   mkt_lib_unfiled(text)   56731a5db482813d5dfe9625bdc18262   a product's photo is filed: its sender cannot take it back
+--   mkt_lib_uses(uuid[])    9fa35b08c3685536cf94db62007214cb   a product uses a file of the Library: it says so, and keeps it
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-product-stories.mjs.
 
 BEGIN;
@@ -210,6 +212,18 @@ $q$NOT EXISTS (SELECT 1 FROM public.mkt_product_stories ps CROSS JOIN LATERAL js
                       WHERE p_name IN (pf ->> 'path', pf ->> 'preview'))
      AND NOT EXISTS (SELECT 1 FROM public.mkt_subtasks t$q$);
 
+-- A product uses what stands among its photos and homes: "Product 2990", the ERP's model, its name — while its story is the one
+-- written here.
+SELECT pg_temp.swap_check('public.mkt_lib_uses(uuid[])',
+$q$SELECT DISTINCT x.f, p.id, p.track_id, p.title, p.status NOT IN ('done', 'cancelled')$q$,
+$q$SELECT DISTINCT (e ->> 'lib')::uuid, ps.model_key::uuid, 'Product ' || ss.code, ps.name, ps.written
+    FROM public.mkt_product_stories ps
+    JOIN public.mkt_subsidiaries ss ON ss.id = ps.subsidiary_id
+   CROSS JOIN LATERAL jsonb_array_elements(ps.photos || ps.homes) e
+   WHERE ps.deleted_at IS NULL AND e ->> 'lib' = ANY (p_ids::text[])
+  UNION ALL
+  SELECT DISTINCT x.f, p.id, p.track_id, p.title, p.status NOT IN ('done', 'cancelled')$q$);
+
 -- ── Helpers (nobody's to call) ──────────────────────────────────────────────────────────────────────────────────────
 
 -- A name as anybody writes it: "AM-9015", "am 9015" and "AM9015" are one. Letters of any language count.
@@ -298,6 +312,25 @@ BEGIN
 END
 $fn$;
 
+-- Photos, or homes, as they are kept: one of the Library's is named as it is there now, and is not among them while it or a
+-- folder above it is deleted there.
+CREATE OR REPLACE FUNCTION public.mkt_product_lib(p jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+BEGIN
+  IF NOT p @? '$[*].lib' THEN
+    RETURN p;
+  END IF;
+  RETURN coalesce((
+    SELECT jsonb_agg(CASE WHEN e.v ? 'lib' THEN e.v || jsonb_strip_nulls(jsonb_build_object('path', l.path, 'preview', l.preview, 'name', l.name, 'size', l.size, 'mime', l.mime)) ELSE e.v END ORDER BY e.o)
+      FROM jsonb_array_elements(p) WITH ORDINALITY e(v, o)
+      LEFT JOIN public.mkt_lib_files l ON l.id::text = e.v ->> 'lib' AND l.trashed_at IS NULL AND l.path IS NOT NULL
+     WHERE NOT e.v ? 'lib' OR public.mkt_lib_way(l.folder_id) IS NOT NULL), '[]'::jsonb);
+END
+$fn$;
+
 -- The products of a company: every one of them for its list, or the ones asked for. A light row says what a list needs; whole, a
 -- product is everything written of it, and what SKU Master knows of it (its options, never a cost).
 CREATE OR REPLACE FUNCTION public.mkt_product_rows(p_sub uuid, p_code text, p_keys text[] DEFAULT NULL, p_whole boolean DEFAULT false)
@@ -332,7 +365,7 @@ BEGIN
              CASE WHEN r.written THEN r.story -> 'secs' END AS secs,
              CASE WHEN r.written THEN r.photos ELSE coalesce(pos.photos, '[]'::jsonb) END AS shots,
              CASE WHEN r.written THEN r.hero ELSE pos.hero END AS hero,
-             CASE WHEN r.written THEN r.homes ELSE coalesce(pos.homes, '[]'::jsonb) END AS homes,
+             CASE WHEN r.written THEN r.homes ELSE coalesce(pos.homes, '[]'::jsonb) END AS stays,
              CASE WHEN r.written THEN r.homes_on ELSE true END AS homes_on,
              CASE WHEN r.written THEN r.published_at ELSE pos.at END AS live_at,
              pos.seen, pos.at AS told_at
@@ -342,15 +375,7 @@ BEGIN
         LEFT JOIN pos ON pos.key = m.key
         LEFT JOIN public.mkt_product_series ps ON ps.subsidiary_id = p_sub AND ps.pos_no = pos.series AND ps.deleted_at IS NULL
     ), x AS (
-      -- A photo of the Library's is named as it is there now, and not while it or its folder is in the bin (its small picture,
-      -- once the Library keeps one: read by name, so this works before and after).
-      SELECT d.*, CASE WHEN d.shots @? '$[*].lib' THEN coalesce((
-               SELECT jsonb_agg(CASE WHEN e.v ? 'lib' THEN e.v || jsonb_strip_nulls(jsonb_build_object('path', l.path, 'preview', to_jsonb(l) -> 'preview', 'name', l.name, 'size', l.size, 'mime', l.mime)) ELSE e.v END ORDER BY e.o)
-                 FROM jsonb_array_elements(d.shots) WITH ORDINALITY e(v, o)
-                 LEFT JOIN public.mkt_lib_files l ON l.id::text = e.v ->> 'lib' AND l.trashed_at IS NULL
-                 LEFT JOIN public.mkt_lib_folders g ON g.id = l.folder_id AND g.trashed_at IS NULL
-                WHERE NOT e.v ? 'lib' OR g.id IS NOT NULL), '[]'::jsonb) ELSE d.shots END AS photos
-        FROM d
+      SELECT d.*, public.mkt_product_lib(d.shots) AS photos, public.mkt_product_lib(d.stays) AS homes FROM d
     ), k AS (
       -- What a fabric list covers: a colour named by its code, or every colour of a series named; one the fabric list does not
       -- know counts as itself, one no longer sold does not count.
@@ -413,8 +438,8 @@ BEGIN
     RETURN v_kept - '{area,lay,say,ok,off}'::text[];
   END IF;
   IF p ? 'lib' THEN
-    IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l JOIN public.mkt_lib_folders g ON g.id = l.folder_id
-                    WHERE l.id::text = p ->> 'lib' AND l.trashed_at IS NULL AND g.trashed_at IS NULL AND l.mime ~ '^(image|video)/') THEN
+    IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l
+                    WHERE l.id::text = p ->> 'lib' AND l.trashed_at IS NULL AND l.path IS NOT NULL AND l.mime ~ '^(image|video)/' AND public.mkt_lib_way(l.folder_id) IS NOT NULL) THEN
       RAISE EXCEPTION 'That photo is not in the Library.' USING ERRCODE = 'P0002';
     END IF;
     RETURN jsonb_build_object('id', v_id, 'lib', p ->> 'lib');
@@ -457,7 +482,7 @@ BEGIN
     CONTINUE WHEN v_f ->> 'id' = ANY (v_seen);
     v_seen := v_seen || (v_f ->> 'id');
     IF p_homes THEN
-      IF v_f ->> 'mime' LIKE 'video/%' THEN
+      IF v_f ->> 'mime' LIKE 'video/%' OR EXISTS (SELECT 1 FROM public.mkt_lib_files l WHERE l.id::text = v_f ->> 'lib' AND l.mime LIKE 'video/%') THEN
         RAISE EXCEPTION 'A photo of the home.' USING ERRCODE = '22023';
       END IF;
       IF length(coalesce(x ->> 'area', '')) > 200 OR length(coalesce(x ->> 'lay', '')) > 200 OR length(coalesce(x ->> 'say', '')) > 1000 THEN
@@ -602,7 +627,7 @@ BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
   v_sub := public.mkt_product_brand(p_brand);
   RETURN jsonb_build_object(
-    'co', jsonb_build_object('code', v_sub.code, 'name', v_sub.name), 'feed', v_sub.code = '2990',
+    'co', jsonb_build_object('id', v_sub.id, 'code', v_sub.code, 'name', v_sub.name), 'feed', v_sub.code = '2990',
     'series', coalesce((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'no', s.pos_no, 'name', s.name, 'text', s.description, 'tone', s.tone, 'feat', s.features, 'price', s.price,
                                  'from', s.price_from, 'shade', s.shade, 'rev', s.rev, 'by', s.by_name, 'at', s.updated_at) ORDER BY s.pos_no NULLS LAST, s.created_at, s.id)
                           FROM public.mkt_product_series s WHERE s.subsidiary_id = v_sub.id AND s.deleted_at IS NULL), '[]'::jsonb),
@@ -1091,6 +1116,7 @@ COMMENT ON FUNCTION public.mkt_product(text, text) IS 'One product of 2990 or CA
 REVOKE ALL ON FUNCTION public.mkt_product_word(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_brand(text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_pos(text[]) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.mkt_product_lib(jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_rows(uuid, text, text[], boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_file(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_product_shots(jsonb, jsonb, jsonb, boolean) FROM PUBLIC, anon, authenticated;
@@ -1101,6 +1127,7 @@ REVOKE ALL ON FUNCTION public.mkt_product_sweep() FROM PUBLIC, anon, authenticat
 GRANT EXECUTE ON FUNCTION public.mkt_product_word(text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_brand(text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_pos(text[]) TO service_role;
+GRANT EXECUTE ON FUNCTION public.mkt_product_lib(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_rows(uuid, text, text[], boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_file(jsonb, jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_product_shots(jsonb, jsonb, jsonb, boolean) TO service_role;

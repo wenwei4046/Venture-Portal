@@ -19,7 +19,7 @@ import type { Go, ViewAt } from './view'
 export type Put = (change: (now: ProductFields) => Partial<ProductFields>, typed?: boolean) => void
 export type CutOff = (words: string, change: (now: ProductFields) => Partial<ProductFields>) => void
 
-export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd, onFiles, busy }: {
+export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd, onFiles, onLibrary, busy }: {
   d: ProductDoc
   can: boolean
   v: ViewAt
@@ -34,6 +34,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
   onAdd: (name: string) => void
   /** Photos for this item, for the position that is on. */
   onFiles: (item: StoryItem, files: File[]) => void
+  onLibrary: (item: StoryItem) => void
   busy: boolean
 }) {
   const { choose } = useDrop()
@@ -106,7 +107,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
                 </button>
               )
             })}
-            {can ? <AddPhotos label="Upload a photo or video" films busy={busy} onFiles={files => onFiles(x, files)} /> : null}
+            {can ? <AddPhotos label="a photo or video" films busy={busy} onFiles={files => onFiles(x, files)} onLibrary={() => onLibrary(x)} /> : null}
           </div>
         ) : null}
       </div>

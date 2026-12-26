@@ -1,6 +1,7 @@
 'use client'
 
 import { isFilm, MAX_PHOTOS, type ProductDoc, type Shot } from '@/lib/marketing/stories'
+import { withoutPhotos } from '@/lib/marketing/story-edit'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -12,17 +13,13 @@ import s from './story.module.css'
 // Its photos and films (note 15): the main one first, large — the face a list and a customer know it by. Pressed, one is made
 // the main one, or taken off everywhere it stands.
 
-export default function PhotosTab({ d, can, put, cut, onFiles, busy }: { d: ProductDoc; can: boolean; put: Put; cut: CutOff; onFiles: (files: File[]) => void; busy: boolean }) {
+export default function PhotosTab({ d, can, put, cut, onFiles, onLibrary, busy }: { d: ProductDoc; can: boolean; put: Put; cut: CutOff; onFiles: (files: File[]) => void; onLibrary: () => void; busy: boolean }) {
   const { choose } = useDrop()
   const main = d.face?.id ?? null
   const items = (p: Shot): DropItem[] => [
     { name: 'Make it the main photo', icon: 'main', off: p.id === main || isFilm(p), do: () => put(() => ({ hero: p.id })) },
     ...(srcOf(p) ? [{ name: 'Open', icon: 'eye' as const, do: () => { window.open(srcOf(p)!, '_blank', 'noopener') } }] : []),
-    { name: 'Delete', icon: 'trash', gap: true, do: () => cut(isFilm(p) ? 'The video is deleted' : 'The photo is deleted', now => ({
-      photos: now.photos.filter(x => x.id !== p.id), hero: now.hero === p.id ? null : now.hero,
-      items: now.items.map(x => (x.m === p.id || x.p1 === p.id ? { ...x, m: x.m === p.id ? null : x.m, p1: x.p1 === p.id ? null : x.p1 } : x)),
-      ...(now.secs?.some(e => e.m === p.id) ? { secs: now.secs.map(e => (e.m === p.id ? { ...e, m: null } : e)) } : {}),
-    })) },
+    { name: 'Delete', icon: 'trash', gap: true, do: () => cut(isFilm(p) ? 'The video is deleted' : 'The photo is deleted', now => withoutPhotos(now, [p.id])) },
   ]
   const hands = useMenu(el => {
     const tile = can ? el.closest<HTMLElement>('[data-photo]') : null
@@ -48,7 +45,7 @@ export default function PhotosTab({ d, can, put, cut, onFiles, busy }: { d: Prod
           ? <button key={p.id} type="button" className={s.shot} data-photo={p.id} title={p.name} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
           : <a key={p.id} className={s.shot} title={p.name} aria-label={name} href={srcOf(p) ?? undefined} target="_blank" rel="noreferrer">{inner}</a>
       })}
-      {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="Upload photos or videos" films busy={busy} onFiles={onFiles} /> : null}
+      {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="photos or videos" films busy={busy} onFiles={onFiles} onLibrary={onLibrary} /> : null}
     </div>
   )
 }

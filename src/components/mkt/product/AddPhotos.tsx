@@ -1,20 +1,38 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import s from './story.module.css'
 
-// The tile that takes photos (note 15): pressed, it asks this computer for them; while they go up it says so.
+// The tile that takes photos (note 15): pressed, from this computer or out of the Library (note 14); while they go up it says so.
 
-export default function AddPhotos({ label, films, busy, onFiles, className = '', children }: { label: string; /** Videos too. */ films?: boolean; busy: boolean; onFiles: (files: File[]) => void; className?: string; children?: ReactNode }) {
+export default function AddPhotos({ label, films, busy, onFiles, onLibrary, className = '', children }: {
+  /** "photos or videos": what it adds. */
+  label: string
+  /** Videos too. */
+  films?: boolean
+  busy: boolean
+  onFiles: (files: File[]) => void
+  onLibrary: () => void
+  className?: string
+  children?: ReactNode
+}) {
+  const { choose } = useDrop()
+  const disk = useRef<HTMLInputElement>(null)
   return (
-    <label className={`${s.shot} ${s.shotAdd} ${className}`} title={busy ? 'On its way' : 'Upload'} data-busy={busy || undefined}>
-      <Icon name={busy ? 'repeat' : children ? 'camera' : 'plus'} />
-      {children}
+    <>
+      <button
+        type="button" className={`${s.shot} ${s.shotAdd} ${className}`} title={busy ? 'On its way' : `Add ${label}`} aria-label={`Add ${label}`} aria-haspopup="menu" data-busy={busy || undefined}
+        onClick={e => choose(e, { label: `Add ${label}`, items: [{ name: 'Upload', icon: 'upload', do: () => disk.current?.click() }, { name: 'Library', icon: 'lib', do: onLibrary }] })}
+      >
+        <Icon name={busy ? 'repeat' : children ? 'camera' : 'plus'} />
+        {children}
+      </button>
       <input
-        type="file" accept={films ? 'image/*,video/*' : 'image/*'} multiple aria-label={label}
+        ref={disk} type="file" hidden accept={films ? 'image/*,video/*' : 'image/*'} multiple aria-label={`Upload ${label}`}
         onChange={e => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) onFiles(files) }}
       />
-    </label>
+    </>
   )
 }

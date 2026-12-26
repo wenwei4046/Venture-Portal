@@ -96,8 +96,9 @@ export interface ProductDoc extends ProductRow {
 
 export interface Series { id: string; no: number | null; name: string; text: string; tone: string; feat: string; price: number | null; from: boolean; shade: number; rev: number; by: string; at: string }
 export interface NameGroup { name: string; items: string[] }
-/** A brand's page: its series, its products, the names an item of a story is offered, by kind. */
-export interface Shop { feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; rows: ProductRow[] }
+/** A brand's page: which of Marketing's companies it is (its files in the Library), its series, its products, the names an item
+ * of a story is offered, by kind. */
+export interface Shop { co: string; feed: boolean; series: Series[]; names: Record<string, NameGroup[]>; rows: ProductRow[] }
 
 // ── What each kind is asked in its spec, until somebody writes it otherwise ──
 
@@ -190,11 +191,11 @@ export const seriesFromRow = (s: Row): Series => ({
   id: str(s.id), no: num(s.no), name: str(s.name), text: str(s.text), tone: str(s.tone), feat: str(s.feat), price: num(s.price), from: s.from === true, shade: num(s.shade) ?? 0, rev: num(s.rev) ?? 1, by: str(s.by), at: str(s.at),
 })
 export const groupsFromRow = (v: unknown): NameGroup[] => rowsOf(v).map(g => ({ name: str(g.name), items: strings(g.items) }))
-export const EMPTY_SHOP: Shop = { feed: false, series: [], names: {}, rows: [] }
+export const EMPTY_SHOP: Shop = { co: '', feed: false, series: [], names: {}, rows: [] }
 export function shopFromRow(v: unknown): Shop {
   if (!isObj(v)) return EMPTY_SHOP
   return {
-    feed: v.feed === true, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
+    co: isObj(v.co) ? str(v.co.id) : '', feed: v.feed === true, series: rowsOf(v.series).map(seriesFromRow), rows: rowsOf(v.rows).map(rowFromRow),
     names: Object.fromEntries(Object.entries(isObj(v.names) ? v.names : {}).map(([k, g]) => [k, groupsFromRow(g)])),
   }
 }
