@@ -40,12 +40,13 @@ function field<T>(schema: Record<string, unknown>, required: boolean, whenMissin
   }
 }
 
-const word = (value: unknown, name: string): string => {
+const upTo = (most: number) => (value: unknown, name: string): string => {
   if (typeof value !== 'string' && typeof value !== 'number') throw new ToolProblem(`${name} is a text.`)
   const text = String(value).trim()
-  if (text.length > 200) throw new ToolProblem(`${name} is too long.`)
+  if (text.length > most) throw new ToolProblem(`${name} is too long: ${most} characters at most.`)
   return text
 }
+const word = upTo(200)
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/
 const readMonth = (value: unknown, name: string): string => {
   // "2026-11-01" is the month's first day, as the database writes a month.
@@ -63,17 +64,27 @@ const never = () => { throw new ToolProblem('Give every argument it needs.') }
 /** A text the tool cannot do without, and one it can. */
 export const needText = (about: string): Field<string> => field({ type: 'string', description: about }, true, never, word)
 export const text = (about: string): Field<string | undefined> => field<string | undefined>({ type: 'string', description: about }, false, () => undefined, word)
+/** …and a longer one: a note, a message. */
+export const needWords = (about: string, most: number): Field<string> => field({ type: 'string', maxLength: most, description: about }, true, never, upTo(most))
+export const words = (about: string, most: number): Field<string | undefined> => field<string | undefined>({ type: 'string', maxLength: most, description: about }, false, () => undefined, upTo(most))
 /** A month: the office's own when left out. */
 export const month = (about = 'YYYY-MM. This month when left out.'): Field<string> => field({ type: 'string', description: about }, false, officeMonth, readMonth)
 export const optionalMonth = (about: string): Field<string | undefined> => field<string | undefined>({ type: 'string', description: about }, false, () => undefined, readMonth)
 /** A day: the office's today when left out. */
 export const day = (about = 'YYYY-MM-DD. Today when left out.'): Field<string> => field({ type: 'string', description: about }, false, officeToday, readDay)
 export const optionalDay = (about: string): Field<string | undefined> => field<string | undefined>({ type: 'string', description: about }, false, () => undefined, readDay)
+const oneOf = <const C extends readonly string[]>(of: C) => (value: unknown, name: string): C[number] => {
+  if (!of.includes(value as string)) throw new ToolProblem(`${name} is one of ${of.join(', ')}.`)
+  return value as C[number]
+}
 export function choice<const C extends readonly string[]>(about: string, of: C, whenMissing: C[number]): Field<C[number]> {
-  return field<C[number]>({ type: 'string', enum: of, description: about }, false, () => whenMissing, (value, name) => {
-    if (!of.includes(value as string)) throw new ToolProblem(`${name} is one of ${of.join(', ')}.`)
-    return value as C[number]
-  })
+  return field<C[number]>({ type: 'string', enum: of, description: about }, false, () => whenMissing, oneOf(of))
+}
+export function needChoice<const C extends readonly string[]>(about: string, of: C): Field<C[number]> {
+  return field<C[number]>({ type: 'string', enum: of, description: about }, true, never, oneOf(of))
+}
+export function optionalChoice<const C extends readonly string[]>(about: string, of: C): Field<C[number] | undefined> {
+  return field<C[number] | undefined>({ type: 'string', enum: of, description: about }, false, () => undefined, oneOf(of))
 }
 export const flag = (about: string): Field<boolean> => field({ type: 'boolean', description: about }, false, () => false, (value, name) => {
   if (typeof value !== 'boolean') throw new ToolProblem(`${name} is true or false.`)

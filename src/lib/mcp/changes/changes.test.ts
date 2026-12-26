@@ -35,7 +35,9 @@ describe('every change', () => {
   })
 
   it('opens by a tab its page opens from — of a queue several pages lead to, its own alone', () => {
-    const from = (c: PortalChange) => c.pages.flatMap(p => (PAGE_TABS as Readonly<Record<string, readonly string[]>>)[p])
+    const of_ = PAGE_TABS as Readonly<Record<string, readonly string[]>>, portal = new Set(Object.values(of_).flat())
+    // A screen of the Revenue app is no page of the portal: its tab is named by hand, and is no portal page's either.
+    const from = (c: PortalChange) => (c.pages.length ? c.pages.flatMap(p => of_[p]) : c.tabs.filter(t => t.startsWith('rev.') && !portal.has(t)))
     expect(CHANGES.filter(c => c.tabs.some(t => !from(c).includes(t))).map(c => c.name)).toEqual([])
     expect(of('approve_requests').tabs).toEqual(['fin.approvals', 'pri.approvals'])
   })

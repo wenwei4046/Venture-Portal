@@ -51,13 +51,13 @@ function named<T>(asked: string, all: readonly T[], names: (x: T) => readonly st
   throw new ToolProblem(found.length ? `Which ${what} is ${asked}: ${list}?` : `There is no ${what} ${asked}. It is one of: ${list || 'none yet'}.`)
 }
 
-function personOf(board: MktBoard, asked: string): MktPerson {
+export function personOf(board: Pick<MktBoard, 'team' | 'me'>, asked: string): MktPerson {
   if (!/^(me|mine|myself)$/i.test(asked)) return named(asked, board.team, p => [p.full, p.first], 'person on Marketing\'s team')
   const me = board.team.find(p => p.id === board.me)
   if (!me) throw new ToolProblem('This login is nobody on Marketing\'s team, so nothing there is its own. Name a person instead, or ask for everybody.')
   return me
 }
-const subOf = (board: MktBoard, asked: string): MktSub => named(asked, board.subs, s => [s.name, s.code], 'subsidiary or client')
+export const subOf = (board: Pick<MktBoard, 'subs'>, asked: string): MktSub => named(asked, board.subs, s => [s.name, s.code], 'subsidiary or client')
 /** For a list that knows its subsidiaries by name alone: the board knows their codes too. */
 const askedSub = async (asked: string | undefined) => (asked ? subOf(await (await server()).readBoard(), asked) : null)
 
@@ -105,7 +105,7 @@ async function trackOf(ctx: ToolContext, asked: string): Promise<string> {
 
 type Opened = { task: MktTaskPage; product: null } | { task: null; product: ProductProjectPage }
 /** A project as its page opens it: by its Track ID or its id — here by its title too. */
-async function openProject(ctx: ToolContext, asked: string): Promise<Opened> {
+export async function openProject(ctx: ToolContext, asked: string): Promise<Opened> {
   const { readProductProject, readTask } = await server()
   const key = /^(MKT|TSK|RCR)-/i.test(asked) ? asked.toUpperCase() : /^[0-9a-f-]{36}$/i.test(asked) ? asked : await trackOf(ctx, asked)
   const task = PRODUCT_TRACK.test(key) ? null : await readTask(key)
