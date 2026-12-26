@@ -552,6 +552,33 @@ const WORK: readonly PortalTool[] = [
     },
   }),
   tool({
+    name: 'marketing_comments',
+    title: 'Comments',
+    area: 'Marketing',
+    about: 'What people said on a task, a sub-task, a campaign or meeting minutes: each conversation with the part it stands on, the words it quotes, who said what and when, and whether it is still open.',
+    also: 'comment comments reply remark feedback said conversation discussion thread open resolved question answered photo artwork',
+    pages: ['/marketing/projects/[id]', '/marketing/campaigns/[id]'],
+    may: reads,
+    input: {
+      page: needText('The ID of a task (TSK-CAR-2612-014), a sub-task (TSK-CAR-2612-014-S1), a campaign (CMP-CAR-2612-001) or minutes (MIN-2612-004) — or a task\'s title.'),
+      show: choice('open, resolved or all.', ['open', 'resolved', 'all'], 'all'),
+    },
+    async run(a, ctx) {
+      const [{ readTalkOf }, { talkHref, talkName }] = await Promise.all([server(), import('@/lib/marketing/talk')])
+      const doc = await readTalkOf(/^[A-Z]{3}-[A-Z0-9-]+$/i.test(a.page) || /^[0-9a-f-]{36}$/i.test(a.page) ? a.page : await trackOf(ctx, a.page))
+      if (!doc) throw new ToolProblem(`There is no page ${a.page}. marketing_projects and marketing_campaigns list them with their IDs.`)
+      const open = doc.threads.filter(t => !t.doneAt)
+      return {
+        id: doc.code, page: doc.name, open: open.length, resolved: doc.threads.length - open.length,
+        conversations: doc.threads.filter(t => a.show === 'all' || (a.show === 'open') === !t.doneAt).map(t => said({
+          about: talkName(t) || 'The whole page', on_a_spot_of_the_photo: t.x === null ? null : true, quotes: t.quote, status: t.doneAt ? 'Resolved' : 'Open', resolved_by: t.doneBy, resolved: dayOf(t.doneAt),
+          said: t.says.map(m => `${minute(m.at)} ${m.who}: ${m.body}`),
+        })),
+        ...onPortal(ctx, talkHref(doc.code)),
+      }
+    },
+  }),
+  tool({
     name: 'marketing_subsidiary',
     title: 'Subsidiaries',
     area: 'Marketing',
