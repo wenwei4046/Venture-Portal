@@ -16,7 +16,7 @@ import {
  * named, moved, deleted and put back; what an AI reads in a file; a company's page. Marketing · Edit; a client is added,
  * renamed and taken off, and a thing deleted goes for good, by a manager (Marketing · Manage). Each asks its gate here and
  * its cell again in the database. A refusal answers `{ ok: false, reason }` in words (production masks a thrown message).
- * The picker files what is uploaded in it from a task's page, so those two gates name both pages.
+ * The picker files what is uploaded in it from a task's page, a campaign's and New Campaign, so those gates name them too.
  */
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
@@ -40,7 +40,7 @@ const freshenAll = () => revalidatePath('/marketing', 'layout')
 /** Several files about to go up at once: where each goes, or why not. One question for all of them — the browser's actions
  * wait for one another — and their bytes go from the browser straight to R2 (lib/storage). */
 export async function prepareMktFiles(list: { path: string; size: number; type: string }[]): Promise<Done<{ plans: UploadPlan[] }>> {
-  await requireActionOn(['/marketing/library', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn(['/marketing/library', '/marketing/projects/[id]', '/marketing/campaigns/[id]', '/marketing/campaigns/new'], 'marketing', 'edit')
   const files = (Array.isArray(list) ? list : []).slice(0, LIB_BATCH * 2)
   if (!files.length || files.some(f => !/^(library|brand)\/[0-9a-f-]{36}\/[^/]+$/.test(String(f?.path)))) return { ok: false, reason: 'Pick a file.' }
   const db = await client()
@@ -53,7 +53,7 @@ export interface LibNew { name: string; path?: string; preview?: string | null; 
 
 /** Files just sent, or links, into a folder — then read by an AI, once this has answered. */
 export async function fileMktLib(folder: string, list: LibNew[]): Promise<Done<{ files: LibFile[] }>> {
-  await requireActionOn(['/marketing/library', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn(['/marketing/library', '/marketing/projects/[id]', '/marketing/campaigns/[id]', '/marketing/campaigns/new'], 'marketing', 'edit')
   if (!isId(folder)) return { ok: false, reason: 'That folder is not there any more.' }
   const clean = (Array.isArray(list) ? list : []).slice(0, LIB_BATCH).map(f => ({
     name: String(f.name ?? '').slice(0, 300),
@@ -98,7 +98,7 @@ export interface NewDir { id: string; name: string; color: string; sub: string; 
 
 /** A folder of a company, or in another folder. */
 export async function newMktFolder(sub: string, parent: string | null, name: string): Promise<Done<{ folder: NewDir }>> {
-  await requireActionOn(['/marketing/library', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn(['/marketing/library', '/marketing/projects/[id]', '/marketing/campaigns/[id]', '/marketing/campaigns/new'], 'marketing', 'edit')
   if (!isId(sub) || (parent != null && !isId(parent))) return { ok: false, reason: 'That folder is not there any more.' }
   const { data, error } = await (await client()).rpc('mkt_lib_folder_new', { p_sub: sub, p_parent: parent, p_name: String(name ?? '').slice(0, 200) })
   if (error || !data) return { ok: false, reason: words(error, 'The folder could not be made. Please try again.') }

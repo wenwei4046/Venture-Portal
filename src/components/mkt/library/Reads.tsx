@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import Link from 'next/link'
-import { dirTone, kindName, libDay, missingName, readingOf, readSource, type LibCo, type LibDir, type LibFile, type LibPage, type ReadKey } from '@/lib/marketing/library'
+import { byCampaign, dirTone, kindName, libDay, missingName, placeOfUse, readingOf, readSource, type LibCo, type LibDir, type LibFile, type LibPage, type ReadKey } from '@/lib/marketing/library'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
 import { beside, CoLogo, Cover } from './Covers'
@@ -125,7 +125,7 @@ export function FileReads({ file, onBack, onClose }: { file: LibFile; onBack?: (
         <Fact icon={({ photo: 'photo', video: 'video', link: 'link' } as Partial<Record<LibFile['kind'], IconName>>)[file.kind] ?? 'note'} name={kindName(file)} tip="Kind" />
         <Fact icon="cal" name={libDay(file.at, lib.today)} tip="Added on" />
         {file.by ? <Fact icon="user" name={file.by} tip="Added by" /> : null}
-        {file.uses.map(u => <Fact key={u.id} icon="task" name={u.title} tip="Used in a task" href={`/marketing/projects/${u.track}`} />)}
+        {file.uses.map(u => <Fact key={u.id} icon={byCampaign(u) ? 'ads' : 'task'} name={u.title} tip={byCampaign(u) ? 'Used in a campaign' : 'Used in a task'} href={placeOfUse(u)} />)}
       </div>
     </>
   )

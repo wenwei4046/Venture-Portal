@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({ rpc: vi.fn(), upload: vi.fn(), remove: vi.fn() })
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, storage: { from: () => ({ upload: db.upload, remove: db.remove }) } }) }))
 const nav = vi.hoisted(() => ({ path: '/marketing/calendar', push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => nav.path }))
+const library = vi.hoisted(() => ({ asked: null as null | { co: string | null; taken?: readonly string[]; onDone: (add: unknown[], off: string[]) => void } }))
+vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 
 import { guardHolds } from '@/lib/app-update'
 import { DropHost } from '../frame/Drop'
@@ -332,6 +334,28 @@ describe('New Campaign', () => {
     await waitFor(() => expect(acts.createMktCampaign).toHaveBeenCalledTimes(1))
     expect(db.upload.mock.calls.map(c => (c[1] as File).name)).toEqual(['Plan A.pdf', 'Plan B.pdf', 'Plan B.pdf'])
     expect(acts.createMktCampaign.mock.calls[0][0].files.add).toEqual([{ path: db.upload.mock.calls[0][0], name: 'Plan A.pdf' }, { path: db.upload.mock.calls[2][0], name: 'Plan B.pdf' }])
+  })
+
+  it('with files of the Library’s, picked for the company chosen: named as it is made, never sent', async () => {
+    draw()
+    await open()
+    await fill()
+    const ask = async () => {
+      await press(within(box()).getByRole('button', { name: 'Add a photo' }))
+      await press(screen.getByRole('menuitem', { name: 'Library' }))
+      await screen.findByRole('dialog', { name: 'Library' })
+    }
+    const of = (id: string, name: string) => ({ id, kind: 'paper', name, path: `library/u/${id}.pdf`, preview: null, mime: 'application/pdf', size: 5, by: 'Mei', at: '' })
+    await ask()
+    expect([library.asked!.co, library.asked!.taken]).toEqual([campKitFromRow(sampleCampKit()).subs.find(c => c.code === 'CAR')!.id, []])
+    await act(async () => library.asked!.onDone([of('a', 'Terms'), of('b', 'Key visual')], []))
+    expect(within(box()).getByRole('link', { name: 'Terms' })).toHaveAttribute('target', '_blank')
+    await ask()
+    expect(library.asked!.taken).toEqual(['a', 'b'])
+    await act(async () => library.asked!.onDone([], ['a']))
+    await press(make())
+    await waitFor(() => expect(acts.createMktCampaign).toHaveBeenCalledTimes(1))
+    expect([acts.createMktCampaign.mock.calls[0][0].files, db.upload.mock.calls.length]).toEqual([{ add: [{ lib: 'b' }] }, 0])
   })
 
   it('by its address it opens over the Work List, and closed the address is the list’s again', async () => {

@@ -2,20 +2,21 @@
 // one another, files that say what is in them, a company's page, the files of a task filed in the Library. Marketing's
 // migrations run in production's order (marketing-db.mjs), what the page before made is there when this one comes; then it
 // runs, twice. No live I/O.
-import { id, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
+import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-db.mjs'
 
-const m = await marketingDb({ until: '20261227010000' })
+const m = await marketingDb({ until: '20261227050000' })
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 
 // ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
 const PRODUCTION = {
   'mkt_work_keep(jsonb,jsonb,jsonb,jsonb,text,uuid,integer,uuid)': '6a73fa5d19f608b0d9b83098bc066614', 'mkt_subtask_deliver(uuid)': '4a693c5a7c7f15d72d1f81d26c3c3d0b',
-  'mkt_subtask_remove(uuid)': 'ece45baebd8666e7ff7b7526768172cf', 'mkt_lib_unfiled(text)': '3b6d3f9a7d70a357cfc380109f16f8c0', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
+  'mkt_subtask_remove(uuid)': 'ece45baebd8666e7ff7b7526768172cf', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
   'mkt_shell()': 'e0054e5b97c13a4773594cb5d2e7b843', 'mkt_sub_add(text,text,jsonb)': '19aec49575667a608506dfcc3533b452', 'mkt_task_attach(uuid,uuid[])': '6b2af7bd3742353e521652ff3ca0db4b',
   'mkt_lib_folder_add(uuid,uuid,text)': '017d9a6c4b256e74e5d7295d7f0c2dca', 'mkt_lib_profile_save(uuid,jsonb)': '719e33415a57d1bfd6b4840554a27da9',
   'mkt_lib_shared_file(text,uuid)': '9c246859305c67f2240b3f9c13a5feac', 'mkt_lib_purge()': 'ca6a5da895eb8407a3ecfa83731d72b0', 'mkt_lib_move(text,uuid,uuid)': '2b3199169e8429080c76aa9a743b6895',
   'mkt_lib_bin(text,uuid)': '86b4857aecdcf21d6042e7ec31cd8b76', 'mkt_lib_restore(text,uuid)': '07ad9725999a0a99092d38b9e1d9b0a2', 'mkt_lib_delete(text,uuid)': '2e7aa424c264642c2f9ffd55e3de2337',
   'mkt_lib_shared(text)': '8f68954c2eb97702f73faab17bf4701f', 'mkt_lib_share_may_read(text)': 'f12ddf6f02a3daeeda84a9f023d026d5', 'mkt_task_library(uuid)': 'aa090658ca5dd4f7049f19c2e1e86e91',
+  'mkt_campaign_whole(uuid)': 'e3c836c87fad462f396195ff5b98ccd0', 'mkt_campaign_list(date,date)': 'f017525ffe69e189eef416f9026f46eb', 'mkt_campaign_save(uuid,integer,jsonb)': '6be75e4ebe5b5e8eccfa1c7729dcf728',
 }
 for (const [fn, md5] of Object.entries(PRODUCTION)) {
   check(await peek1(`SELECT md5(replace(prosrc, chr(13), '')) FROM pg_proc WHERE oid = $1::regprocedure`, [`public.${fn}`]), md5, `${fn}: production's own`)
@@ -278,8 +279,8 @@ const back = (ids, user = U.mei, actions = STAFF) => as(user, actions).then(() =
 const noGone = (ids, pattern, what, actions = STAFF) => no(U.mei, `SELECT public.mkt_lib_gone($1::uuid[])`, [ids], pattern, what, actions)
 await noGone([momo.id], /^Still used in Raya reel$/, 'what an open task needs is not deleted: it says which')
 await noGone([sofa.id], /^Still used in Raya reel$/, 'put on it, or named by a field')
-await noGone([momo.id, plain.id, sofa.id], /^2 of these are still used in a task$/, 'several: how many')
-await noGone([MIA.id], /^1 of these is still used in a task$/, 'nor a folder it stands in')
+await noGone([momo.id, plain.id, sofa.id], /^2 of these are still used$/, 'several: how many')
+await noGone([MIA.id], /^1 of these is still used$/, 'nor a folder it stands in')
 await noGone([id(97)], /not there any more/, 'what is not there')
 await noGone([plain.id], /not open to your account/, 'Edit deletes', VIEW)
 await gone([plain.id])
@@ -325,6 +326,28 @@ await one(`SELECT public.mkt_lib_purge()`)
 check([await there(poster.path), await there(poster.preview), await peek1(`SELECT count(*)::int FROM public.mkt_lib_files WHERE id = $1`, [poster.id]), await peek1(`SELECT count(*)::int FROM public.mkt_lib_folders WHERE id = ANY ($1)`, [[FACES.id, PHOTOS2.id]])],
   [0, 0, 0, 1], 'the cron: what waited sixty days goes, its bytes’ rows with it; the rest waits')
 await back([PHOTOS2.id])
+
+// ── On a campaign (20261227050000) ──────────────────────────────────────────────────────────────────────────────────
+const FEST = await folder('Festive')
+const RAYA = await folder('Raya 2027', FEST.id)
+const [kv] = await file(RAYA.id, [await sent('Key visual.webp')])
+const campaign = (patch, c = null, rev = null) => mei(`SELECT public.mkt_campaign_save($1, $2, $3::jsonb)`, [c, rev, JSON.stringify(patch)], MAKER)
+const cmp = await campaign({ sub: CAR, name: 'Raya sofas', from: today, until: today, files: { add: [{ lib: kv.id }] } })
+const camp = async () => { await as(U.ali, VIEW); return [(await one(`SELECT public.mkt_campaign($1)`, [cmp.code])).files.map(f => f.lib), (await one(`SELECT public.mkt_campaign_list()`)).rows.find(r => r.id === cmp.id).pics] }
+check(cmp.files.map(f => [f.name, f.lib, f.path, f.preview]), [['Key visual', kv.id, kv.path, kv.preview]], 'a Library file on a campaign, drawn by its small picture')
+check(await camp(), [[kv.id], [kv.preview]], 'and so on the list')
+await no(U.mei, `SELECT public.mkt_campaign_save($1, 1, $2::jsonb)`, [cmp.id, JSON.stringify({ files: { add: [{ lib: link.id }] } })], /not in the Library/, 'a link has nothing to show', MAKER)
+check((await list({ in: 'ids', ids: [kv.id] })).files[0].uses, [{ id: cmp.id, track: cmp.code, title: 'Raya sofas', open: true }], 'its window says which campaign uses it')
+await noGone([kv.id], /^Still used in Raya sofas$/, 'a campaign that is not over needs it')
+await noGone([FEST.id], /^Still used in Raya sofas$/, 'nor goes a folder above it')
+await asSystem()
+await q(`UPDATE public.mkt_campaigns SET starts_on = $2::date - 3, ends_on = $2::date - 1 WHERE id = $1`, [cmp.id, today])
+await gone([FEST.id])
+check(await camp(), [[], []], 'over: it goes with the folder above its own')
+await no(U.mei, `SELECT public.mkt_campaign_save($1, 1, $2::jsonb)`, [cmp.id, JSON.stringify({ files: { add: [{ lib: kv.id }] } })], /not in the Library/, 'and goes on no other', MAKER)
+await back([FEST.id])
+check(await camp(), [[kv.id], [kv.preview]], 'back with it')
+check([await one(`SELECT public.mkt_lib_unfiled($1)`, [kv.path]), await one(`SELECT public.mkt_lib_unfiled($1)`, [kv.preview])], [false, false], 'filed, itself and its small picture')
 
 // ── A company's page ────────────────────────────────────────────────────────────────────────────────────────────────
 const brand = (patch, was = null, user = U.mei, actions = STAFF) => as(user, actions).then(() => one(`SELECT public.mkt_sub_brand($1, $2::jsonb, $3::jsonb)`, [CAR, JSON.stringify(patch), was && JSON.stringify(was)]))

@@ -842,7 +842,7 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_library',
     title: 'Library',
     area: 'Marketing',
-    about: 'Marketing\'s Library: each company\'s folders and the files in them — who added one and when, which tasks use it, and what is in it: what a picture or a film shows, the words printed on it, a film\'s script, a paper\'s text, what is inside a link or a ZIP. A search looks through those words too. The file itself is opened on the page.',
+    about: 'Marketing\'s Library: each company\'s folders and the files in them — who added one and when, which tasks and campaigns use it, and what is in it: what a picture or a film shows, the words printed on it, a film\'s script, a paper\'s text, what is inside a link or a ZIP. A search looks through those words too. The file itself is opened on the page.',
     also: 'files folders logo brand assets photos pictures videos films documents posters storyboard characters where is the file which picture shows what does it say script brand book vision mission drive recently deleted dustbin storage',
     pages: ['/marketing/library'],
     may: reads,

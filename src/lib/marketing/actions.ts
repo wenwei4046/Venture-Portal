@@ -268,7 +268,8 @@ export async function saveMktWork(project: string, stage: number, work: Omit<Mkt
 }
 
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the Library's picked for it,
- * the ones just sent — each a File field's (field: its label) or the stage's own Files (null); one left out is taken off. Answered with the task as it now stands (each file's size, who sent it, when). */
+ * the ones just sent — each a File field's (field: its label) or the stage's own Files (null); one left out is taken off.
+ * Answered with the task as it now stands (each file's size, who sent it, when). */
 export async function saveMktStageFiles(project: string, stage: number, files: Listed): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
@@ -339,7 +340,8 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
   return { ok: true, page: await fresh(db, project) }
 }
 
-/** What stands in your sub-task, only what changed — its files the whole list, as a stage's. Answered with the task as it now stands once its files changed, else with nothing new. */
+/** What stands in your sub-task, only what changed — its files the whole list, as a stage's. Answered with the task as it now
+ * stands once its files changed, else with nothing new. */
 export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }

@@ -30,8 +30,11 @@ export interface LibFace {
   /** Its picture's width by its height. */
   shape: number | null
 }
-/** A task that names a file: put on it, or an answer of one of its stages. */
+/** What uses a file: a task — it was put on it, or answers one of its stages — or a campaign; `open`: it still needs it. */
 export interface LibUse { id: string; track: string; title: string; open: boolean }
+export const byCampaign = (u: Pick<LibUse, 'track'>) => u.track.startsWith('CMP-')
+/** Its page. */
+export const placeOfUse = (u: Pick<LibUse, 'track'>) => `/marketing/${byCampaign(u) ? 'campaigns' : 'projects'}/${encodeURIComponent(u.track)}`
 export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
 export type LibReads = Partial<Record<ReadKey, string>>
 export interface LibFile extends LibFace {

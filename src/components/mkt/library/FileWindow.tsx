@@ -3,7 +3,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
-import { binLeft, dirTone, extOf, factsOf, type LibFile } from '@/lib/marketing/library'
+import { binLeft, byCampaign, dirTone, extOf, factsOf, placeOfUse, type LibFile } from '@/lib/marketing/library'
 import { fileRoute } from '@/lib/storage/browser'
 import { useDrop, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -67,7 +67,7 @@ export default function FileWindow({ file, lists, onReads, onBig, onClose }: {
         </p>
         {file.uses.length ? (
           <div className={s.used} role="group" aria-label="Used in">
-            {file.uses.map(u => <Link key={u.id} href={`/marketing/projects/${u.track}`} prefetch={false} title="Open the task"><Icon name="task" /><span>{u.title}</span></Link>)}
+            {file.uses.map(u => <Link key={u.id} href={placeOfUse(u)} prefetch={false} title={byCampaign(u) ? 'Open the campaign' : 'Open the task'}><Icon name={byCampaign(u) ? 'ads' : 'task'} /><span>{u.title}</span></Link>)}
           </div>
         ) : null}
       </div>

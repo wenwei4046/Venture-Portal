@@ -12,13 +12,15 @@
 --      mkt_subsidiaries.profile beside what a share page wears. An outside client goes while nothing is in it.
 --   4. A TASK'S FILES ARE THE LIBRARY'S. A field may name a Library file by its path (library/…); one sent straight from a
 --      task is filed in its company's *Tasks* folder by the same save. A file an open task still needs is not deleted.
+--   5. A CAMPAIGN'S MAY BE (20261227050000): asked by the way down to its folder, drawn by its small picture, and not
+--      deleted while the campaign has not ended.
 --
 -- Every function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc)):
 --   statements swapped (pg_temp.swap_check — production's own statement, whitespace-blind, exactly once):
 --     mkt_work_keep          6a73fa5d19f608b0d9b83098bc066614
 --     mkt_subtask_deliver    4a693c5a7c7f15d72d1f81d26c3c3d0b
 --     mkt_subtask_remove     ece45baebd8666e7ff7b7526768172cf
---     mkt_lib_unfiled        3b6d3f9a7d70a357cfc380109f16f8c0
+--     mkt_lib_unfiled        4c9b31cb3a4fc570bb968e21fe9b029c
 --     mkt_pic_may_read       180cc4d11f519d7591215ce6e477add3
 --     mkt_shell              e0054e5b97c13a4773594cb5d2e7b843
 --     mkt_sub_add            19aec49575667a608506dfcc3533b452
@@ -26,6 +28,9 @@
 --     mkt_lib_folder_add     017d9a6c4b256e74e5d7295d7f0c2dca
 --     mkt_lib_profile_save   719e33415a57d1bfd6b4840554a27da9
 --     mkt_lib_shared_file    9c246859305c67f2240b3f9c13a5feac
+--     mkt_campaign_whole     e3c836c87fad462f396195ff5b98ccd0
+--     mkt_campaign_list      f017525ffe69e189eef416f9026f46eb
+--     mkt_campaign_save      6be75e4ebe5b5e8eccfa1c7729dcf728
 --   written whole, from the copy production runs (most of each changes: folders in folders, a name of their own):
 --     mkt_lib_purge          ca6a5da895eb8407a3ecfa83731d72b0
 --     mkt_lib_move           2b3199169e8429080c76aa9a743b6895
@@ -213,9 +218,10 @@ BEGIN
 END
 $fn$;
 
-/* The tasks that name each of these files: put on the task, or an answer of one of its stages or sub-tasks. */
+/* What uses each of these files: a task — it was put on it, or answers one of its stages or sub-tasks — or a campaign.
+   `open`: it is not over, and needs it still. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_uses(p_ids uuid[])
-RETURNS TABLE (file uuid, project uuid, track text, title text, open boolean)
+RETURNS TABLE (file uuid, used_by uuid, track text, title text, open boolean)
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
@@ -232,7 +238,11 @@ BEGIN
             JOIN public.mkt_subtasks s ON s.work -> 'files' @> jsonb_build_array(jsonb_build_object('path', l.path))
                                        OR s.delivery -> 'files' @> jsonb_build_array(jsonb_build_object('path', l.path))
            WHERE l.id = ANY (p_ids) AND l.path IS NOT NULL) x
-    JOIN public.mkt_projects p ON p.id = x.pr AND p.deleted_at IS NULL;
+    JOIN public.mkt_projects p ON p.id = x.pr AND p.deleted_at IS NULL
+  UNION ALL
+  SELECT k.lib_file_id, c.id, c.code, c.name, c.ends_on >= (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date
+    FROM public.mkt_campaign_files k JOIN public.mkt_campaigns c ON c.id = k.campaign_id AND c.deleted_at IS NULL
+   WHERE k.lib_file_id = ANY (p_ids);
 END
 $fn$;
 
@@ -246,7 +256,7 @@ BEGIN
   RETURN coalesce((
     -- A dozen at most: those still open first, then the newest.
     WITH used AS (
-      SELECT u.file, jsonb_agg(jsonb_build_object('id', u.project, 'track', u.track, 'title', u.title, 'open', u.open) ORDER BY u.r) AS l
+      SELECT u.file, jsonb_agg(jsonb_build_object('id', u.used_by, 'track', u.track, 'title', u.title, 'open', u.open) ORDER BY u.r) AS l
         FROM (SELECT x.*, row_number() OVER (PARTITION BY x.file ORDER BY x.open DESC, x.track DESC) AS r FROM public.mkt_lib_uses(p_ids) x) u
        WHERE u.r <= 12 GROUP BY u.file)
     SELECT jsonb_agg(jsonb_build_object(
@@ -912,7 +922,7 @@ BEGIN
 END
 $fn$;
 
-/* Deleted: 60 days in *Recently deleted*, a folder with all that is in it. What an open task still needs is not. */
+/* Deleted: 60 days in *Recently deleted*, a folder with all that is in it. What an open task or a campaign still needs is not. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_gone(p_ids uuid[])
 RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER
@@ -923,7 +933,7 @@ DECLARE
   v_files uuid[];
   v_all   uuid[];
   v_n     integer;
-  v_task  text;
+  v_in    text;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.edit'], 'Changing the Library is not open to your account.');
   PERFORM pg_advisory_xact_lock(hashtext('mkt_lib_folders'));
@@ -937,10 +947,10 @@ BEGIN
     UNION SELECT d.id FROM down JOIN public.mkt_lib_folders d ON d.parent_id = down.id AND d.trashed_at IS NULL)
   SELECT coalesce(array_agg(f.id), '{}') INTO v_all FROM public.mkt_lib_files f
    WHERE f.trashed_at IS NULL AND (f.id = ANY (v_files) OR f.folder_id IN (SELECT down.id FROM down));
-  SELECT count(DISTINCT u.file)::integer, min(u.title) INTO v_n, v_task FROM public.mkt_lib_uses(v_all) u WHERE u.open;
+  SELECT count(DISTINCT u.file)::integer, min(u.title) INTO v_n, v_in FROM public.mkt_lib_uses(v_all) u WHERE u.open;
   IF v_n > 0 THEN
-    RAISE EXCEPTION '%', CASE WHEN cardinality(v_all) = 1 THEN 'Still used in ' || v_task
-                              ELSE v_n || ' of these ' || CASE WHEN v_n = 1 THEN 'is' ELSE 'are' END || ' still used in a task' END USING ERRCODE = '22023';
+    RAISE EXCEPTION '%', CASE WHEN cardinality(v_all) = 1 THEN 'Still used in ' || v_in
+                              ELSE v_n || ' of these ' || CASE WHEN v_n = 1 THEN 'is' ELSE 'are' END || ' still used' END USING ERRCODE = '22023';
   END IF;
   UPDATE public.mkt_lib_files SET trashed_at = now(), trashed_by = public.mkt_actor() WHERE id = ANY (v_files);
   UPDATE public.mkt_lib_folders SET trashed_at = now(), trashed_by = public.mkt_actor() WHERE id = ANY (v_dirs);
@@ -1228,6 +1238,26 @@ BEGIN
                     WHERE tf.project_id = p_project AND public.mkt_lib_way(d.id) IS NOT NULL), '[]'::jsonb);
 END
 $fn$;
+
+-- A campaign's: there while the Library's file is, every folder it stands in too; its small picture is the Library's. A link
+-- has nothing to show, and is none of its photos.
+SELECT pg_temp.swap_check('public.mkt_campaign_whole(uuid)', '''preview'', f.preview,', '''preview'', coalesce(f.preview, l.preview),');
+SELECT pg_temp.swap_check('public.mkt_campaign_whole(uuid)',
+  'LEFT JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                          WHERE f.campaign_id = c.id AND l.trashed_at IS NULL AND d.trashed_at IS NULL',
+  'WHERE f.campaign_id = c.id AND (l.id IS NULL OR (l.trashed_at IS NULL AND public.mkt_lib_way(l.folder_id) IS NOT NULL))');
+SELECT pg_temp.swap_check('public.mkt_campaign_list(date, date)', 'coalesce(f.preview, f.path, l.path) AS at', 'coalesce(f.preview, l.preview, f.path, l.path) AS at');
+SELECT pg_temp.swap_check('public.mkt_campaign_list(date, date)',
+  'LEFT JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                                        WHERE f.campaign_id = c.id AND l.trashed_at IS NULL AND d.trashed_at IS NULL
+                                          AND (f.preview IS NOT NULL OR',
+  'WHERE f.campaign_id = c.id AND (l.id IS NULL OR (l.trashed_at IS NULL AND public.mkt_lib_way(l.folder_id) IS NOT NULL))
+                                          AND (coalesce(f.preview, l.preview) IS NOT NULL OR');
+SELECT pg_temp.swap_check('public.mkt_campaign_save(uuid, integer, jsonb)',
+  'IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                      WHERE l.id::text = x ->> ''lib'' AND l.trashed_at IS NULL AND d.trashed_at IS NULL) THEN',
+  'IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l
+                      WHERE l.id::text = x ->> ''lib'' AND l.path IS NOT NULL AND l.trashed_at IS NULL AND public.mkt_lib_way(l.folder_id) IS NOT NULL) THEN');
 
 -- ── A guest's link (/l/<code>): a folder with the folders in it ──
 

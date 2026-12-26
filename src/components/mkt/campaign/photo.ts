@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { campaignPath, fileWord, isDrawn, isFilm, type CampFile } from '@/lib/marketing/campaigns'
-import { LIB_MAX_BYTES } from '@/lib/marketing/library'
+import { LIB_MAX_BYTES, type LibFile } from '@/lib/marketing/library'
 import { fileRoute } from '@/lib/storage/browser'
 import { createClient } from '@/lib/supabase/client'
 
@@ -24,6 +24,10 @@ export interface Shot {
 }
 /** One of this computer, not on a campaign yet. */
 export interface Fresh { key: string; file: File; small: Blob | null; url: string | null; sent?: Sent }
+/** One of the Library's, picked for it: it stays where it is, and is only named. */
+export interface Kept { key: string; lib: LibFile }
+export const isKept = (x: Fresh | Kept): x is Kept => 'lib' in x
+export const keptOf = (lib: LibFile): Kept => ({ key: `lib-${lib.id}`, lib })
 export interface Sent { path: string; preview?: string; name: string }
 
 const SMALL = 640
@@ -35,10 +39,14 @@ export function shotOf(f: CampFile): Shot {
   const film = isFilm(f)
   const own = fileRoute('marketing', f.path)
   const small = f.preview ? fileRoute('marketing', f.preview) : null
-  return { key: f.id, name: f.name, pic: small ?? (isDrawn(f) ? own : null), full: film || isDrawn(f) ? own : small, film, href: own, word: fileWord(f.name) }
+  return { key: f.id, name: f.name, pic: small ?? (isDrawn(f) ? own : null), full: film || isDrawn(f) ? own : small, film, href: own, word: fileWord(f.lib ? f.path : f.name) }
 }
-/** Of one still here. */
-export function freshShot(f: Fresh, busy: boolean): Shot {
+/** Of one not on it yet. */
+export function freshShot(f: Fresh | Kept, busy: boolean): Shot {
+  if (isKept(f)) {
+    const { lib } = f
+    return { ...shotOf({ id: lib.id, lib: lib.id, name: lib.name, path: lib.path ?? '', preview: lib.preview, size: lib.size, mime: lib.mime, by: lib.by, at: lib.at }), key: f.key, busy }
+  }
   const film = f.file.type.startsWith('video/')
   return { key: f.key, name: f.file.name, pic: f.url, full: film || !f.url ? null : f.url, film, href: null, word: fileWord(f.file.name), busy }
 }
@@ -93,7 +101,7 @@ export async function freshOf(files: readonly File[], say: (words: string) => vo
     return { key: `new-${++made}`, file, small, url: small ? URL.createObjectURL(small) : null }
   }))
 }
-export const letGo = (l: readonly Fresh[]) => l.forEach(f => { if (f.url) URL.revokeObjectURL(f.url) })
+export const letGo = (l: readonly (Fresh | Kept)[]) => l.forEach(f => { if (!isKept(f) && f.url) URL.revokeObjectURL(f.url) })
 
 /** Sends one and its small picture. Refused: said, null. */
 export async function sendShot(f: Fresh, say: (words: string) => void): Promise<Sent | null> {
