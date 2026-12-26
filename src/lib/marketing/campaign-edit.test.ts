@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CampOffer } from './campaigns'
-import { clashes, nothing, offersKept, patchOf, rebase, type CampFields } from './campaign-edit'
+import { clashes, nothing, offersKept, partsOf, patchOf, rebase, withoutRefused, type CampFields } from './campaign-edit'
 
 // 2026-12-27 — Marketing View v2, note 10: a campaign's page keeps every change at once, only what changed; two people at
 // once lose nothing.
@@ -32,6 +32,16 @@ describe('what is sent', () => {
     expect(patchOf(WAS, on({ offers: [...WAS.offers, offer('o3', '', { kind: 'voucher', value: 50 })] })).offers?.map(o => o.id)).toEqual(['o1', 'o2', 'o3'])
     // Its words taken away: the line goes, and comes back under its own id once there are words again.
     expect(patchOf(WAS, on({ offers: [offer('o1', ' '), WAS.offers[1]] })).offers?.map(o => o.id)).toEqual(['o2'])
+  })
+
+  // 2026-12-27, the review: one value the database refused went along with every later save, and stopped them all.
+  it('its changes one by one, its two days as one; what was refused waits until it is written over', () => {
+    const patch = patchOf(WAS, on({ theme: 'x', kind: 'fair', until: '2030-01-01' }))
+    expect(partsOf(patch)).toEqual([{ theme: 'x' }, { kind: 'fair' }, { from: '2026-12-29', until: '2030-01-01' }])
+    expect(withoutRefused(patch, { from: '2026-12-29', until: '2030-01-01' })).toEqual({ theme: 'x', kind: 'fair' })
+    expect(withoutRefused(patch, { from: '2026-12-29', until: '2031-01-01' })).toEqual(patch)
+    expect(withoutRefused(patchOf(WAS, on({ products: [{ name: 'a' }] })), { products: [{ name: 'a' }] })).toEqual({})
+    expect(withoutRefused({}, {})).toEqual({})
   })
 })
 

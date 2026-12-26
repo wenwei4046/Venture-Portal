@@ -1,36 +1,38 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { campKitFromRow, EMPTY_KIT, type CampKit } from '@/lib/marketing/campaigns'
 import { createClient } from '@/lib/supabase/client'
 
-// What a campaign is made with, read in the browser as its window opens and kept five minutes, as the router keeps a page.
+// What a campaign is made with, read in the browser each time its window opens — a company added since, a name typed on the last
+// one, is there —, what was read before standing in it until then.
 
-const FRESH = 5 * 60_000
 let kit = EMPTY_KIT
-let at = 0
-let going = false
+let going: Promise<boolean> | null = null
 const ears = new Set<() => void>()
 
 /** The kit a page of the server's brought along. */
 export function seedKit(next: CampKit) {
   kit = next
-  at = Date.now()
   ears.forEach(e => e())
 }
-/** A name was typed that the list has not yet: it is read again when a window opens next. */
-export const forgetKit = () => { at = 0 }
-async function read() {
-  if (going || Date.now() - at < FRESH) return
-  going = true
-  const { data, error } = await (createClient() as unknown as SupabaseClient).rpc('mkt_campaign_kit').then(r => r, () => ({ data: null, error: true }))
-  going = false
-  if (!error) seedKit(campKitFromRow(data))
+/** One read at a time; false when it did not come. */
+function read(): Promise<boolean> {
+  going ??= (async () => (createClient() as unknown as SupabaseClient).rpc('mkt_campaign_kit'))()
+    .then(({ data, error }) => {
+      if (!error) seedKit(campKitFromRow(data))
+      return !error
+    }, () => false)
+    .finally(() => { going = null })
+  return going
 }
 const hear = (e: () => void) => {
   ears.add(e)
   return () => { ears.delete(e) }
 }
-export function useKit(on: boolean): CampKit {
-  useEffect(() => { if (on) void read() }, [on])
+/** `on`: what the window was opened with — another, and it is read again; `missed`: told when it could not be. */
+export function useKit(on: object | null, missed: () => void): CampKit {
+  const tell = useRef(missed)
+  useEffect(() => { tell.current = missed })
+  useEffect(() => { if (on) void read().then(ok => { if (!ok) tell.current() }) }, [on])
   return useSyncExternalStore(hear, () => kit, () => EMPTY_KIT)
 }

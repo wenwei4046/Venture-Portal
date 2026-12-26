@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, type KeyboardEvent } from 'react'
-import { addDays, addMonths, MONTH_NAMES, shortDay, weekdayOf } from '@/lib/marketing/board'
-import { campDays, campLength, daysWords } from '@/lib/marketing/campaigns'
+import { addDays, addMonths, daysBetween, MONTH_NAMES, shortDay, weekdayOf } from '@/lib/marketing/board'
+import { CAMP_MAX_SPAN, campDays, campLength, daysWords } from '@/lib/marketing/campaigns'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import s from './campaign.module.css'
@@ -79,11 +79,12 @@ export default function Period({ from, until, today, holidays, can, start = '', 
         {Array.from({ length: days.length ? weekdayOf(month) : 0 }, (_, i) => <i key={`lead${i}`} />)}
         {days.map(d => {
           const end = d === a || d === b
+          const far = !!half && Math.abs(daysBetween(half, d)) > CAMP_MAX_SPAN
           const feast = holidays.get(d)
-          const look = [s.day, end && s.on, a && a !== b && d >= a && d <= b && s.inside, a !== b && d === a && s.first, a !== b && d === b && s.last, d === today && s.now, feast && s.fest]
+          const look = [s.day, end && s.on, a && a !== b && d >= a && d <= b && s.inside, a !== b && d === a && s.first, a !== b && d === b && s.last, d === today && s.now, feast && s.fest, far && s.far]
           return (
             <button
-              key={d} type="button" data-day={d} className={look.filter(Boolean).join(' ')} disabled={!can} tabIndex={d === enter ? 0 : -1} title={feast}
+              key={d} type="button" data-day={d} className={look.filter(Boolean).join(' ')} disabled={!can || far} tabIndex={d === enter ? 0 : -1} title={far ? 'At most two years' : feast}
               aria-label={`${+d.slice(8)} ${MONTH_NAMES[+d.slice(5, 7) - 1]}${feast ? `, ${feast}` : ''}`} aria-pressed={end}
               onClick={() => pick(d)} onMouseEnter={() => { if (half) setOver(d) }}
             >

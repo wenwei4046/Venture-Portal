@@ -32,6 +32,9 @@ import { resetToast, useCurrentToast } from '@/components/hrv/toast'
 import { DropHost } from '../frame/Drop'
 import { goneNow } from '../work/gone'
 import CampaignPage from './CampaignPage'
+import { keepDraft } from './draft'
+import NewCampaign from './NewCampaign'
+import { closeNewCampaign, openNewCampaign } from './open-new'
 
 const board = boardFromRow(sampleBoard())
 const kit = campKitFromRow(sampleCampKit())
@@ -189,6 +192,28 @@ describe('nothing typed is lost', () => {
     expect(sent().at(-1)).toEqual({ theme: 'Mine', kind: 'launch' })
   })
 
+  // 2026-12-27, the review: one value the database refused went along with every later save, and stopped them all.
+  it('one thing not taken is said, waits on the screen, and holds nothing else back; written over, it is sent again', async () => {
+    const { unmount } = draw()
+    acts.saveMktCampaign.mockImplementation(async (id: string, rev: number, patch: CampPatch) => (patch.theme?.includes('long') ? { ok: false, reason: 'The theme is one line.', bad: true } : save(id, rev, patch)))
+    type(field('Campaign name'), 'CNY sofa weeks')
+    type(field('Theme'), 'Too long')
+    await pass(1000)
+    expect([sent(), said()]).toEqual([[{ name: 'CNY sofa weeks', theme: 'Too long' }, { name: 'CNY sofa weeks' }, { theme: 'Too long' }], 'The theme is one line.'])
+    expect([base.name, field('Theme').value, field('Campaign name').value]).toEqual(['CNY sofa weeks', 'Too long', 'CNY sofa weeks'])
+    await press(screen.getByRole('radio', { name: 'Launch' }))
+    await pass(0)
+    expect([sent().at(-1), base.kind, field('Theme').value]).toEqual([{ kind: 'launch' }, 'launch', 'Too long'])
+    // Left so, it stands there again when the page is opened next.
+    unmount()
+    await pass(0)
+    render(drawn(base))
+    expect(field('Theme').value).toBe('Too long')
+    type(field('Theme'), 'Short')
+    await pass(1000)
+    expect([sent().at(-1), base.theme]).toEqual([{ theme: 'Short' }, 'Short'])
+  })
+
   it('left while it could not be saved: said in the shell, there again when it is opened next, and sent', async () => {
     const { unmount } = draw()
     render(<Toast />)
@@ -260,6 +285,74 @@ describe('its photos', () => {
     expect(db.upload).not.toHaveBeenCalled()
     expect(await paste(document.body, '')).toBe(true)
     expect(db.upload).toHaveBeenCalledTimes(1)
+  })
+
+  const paste = async (on: Element) => {
+    const e = new Event('paste', { bubbles: true, cancelable: true })
+    Object.assign(e, { clipboardData: { files: [photo('Shot.pdf')], getData: () => '' } })
+    await act(async () => { on.dispatchEvent(e) })
+    await pass(0)
+  }
+
+  // 2026-12-27, the review: a task open in here lost its screenshot to the campaign.
+  it('pasted or let go in a task that is open on it, it is none of the campaign’s', async () => {
+    draw()
+    await press(screen.getByRole('button', { name: /Image post 3\/4/ }))
+    await pass(0)
+    const task = document.querySelector('[data-task] [data-part], [data-task] section, [data-task] article') ?? (document.querySelector('[data-task]') as Element)
+    await paste(task)
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [photo('Shot.pdf')] } })
+    await act(async () => { task.dispatchEvent(drop) })
+    await pass(0)
+    // …and the browser does not open the file in the place of the page.
+    expect([db.upload.mock.calls.length, sent(), drop.defaultPrevented]).toEqual([0, [], true])
+    await paste(document.body)
+    expect(db.upload).toHaveBeenCalledTimes(1)
+  })
+
+  it('pasted while New Campaign over it is being made, it is nobody’s', async () => {
+    db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_campaign_kit' ? sampleCampKit() : [], error: null }))
+    draw()
+    render(<DropHost><NewCampaign who="rachel" /></DropHost>)
+    await act(async () => openNewCampaign({ sub: 'CAR', from: '2027-01-04', until: '2027-01-08' }))
+    await pass(0)
+    const box = screen.getByRole('dialog', { name: 'New Campaign' })
+    type(within(box).getByRole('textbox', { name: 'Campaign name' }) as HTMLInputElement, 'Another one')
+    let done: (v: unknown) => void = () => undefined
+    acts.createMktCampaign.mockImplementationOnce(() => new Promise(r => { done = r }))
+    await press(within(box).getByRole('button', { name: 'Create' }))
+    await paste(document.body)
+    await act(async () => done({ ok: false, reason: 'x' }))
+    expect([db.upload.mock.calls.length, sent(), within(box).queryByRole('button', { name: 'Shot.pdf' })]).toEqual([0, [], null])
+    await act(async () => closeNewCampaign())
+    keepDraft('rachel', null)
+  })
+
+  // 2026-12-27, the review: what stood behind +2 could be neither opened nor taken off when it was a paper.
+  it('+N lays the rest out: each is there to be opened and taken off', async () => {
+    const [pic] = read().files
+    draw({ files: [...Array.from({ length: 12 }, (_, i) => ({ ...pic, id: `p${i}`, name: `Photo ${i}.jpg` })), { ...pic, id: 'pdf', name: 'Contract.pdf', path: 'campaign/x/c.pdf', preview: null, mime: 'application/pdf' }] })
+    const tiles = () => document.querySelectorAll('[data-part^="photo:"]').length
+    expect([tiles(), screen.queryByRole('link', { name: 'Contract.pdf' })]).toEqual([11, null])
+    await press(screen.getByRole('button', { name: '2 more' }))
+    expect([tiles(), screen.queryByRole('dialog'), document.activeElement]).toEqual([13, null, screen.getByRole('button', { name: 'Photo 11.jpg' })])
+    expect(screen.getByRole('link', { name: 'Contract.pdf' })).toHaveAttribute('target', '_blank')
+    await press(screen.getByRole('button', { name: 'Remove Contract.pdf' }))
+    await pass(0)
+    expect(sent()).toEqual([{ files: { drop: ['pdf'] } }])
+  })
+
+  it('a right click on one opened large is the browser’s own, and Esc closes the photo', async () => {
+    draw()
+    await press(screen.getAllByRole('button', { name: /\.(webp|jpg|png)$/i })[0])
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })
+    await act(async () => { within(screen.getByRole('dialog')).getByRole('img').dispatchEvent(e) })
+    expect([e.defaultPrevented, screen.queryByRole('menu')]).toEqual([false, null])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // On the page itself it is the campaign's.
+    fireEvent.contextMenu(screen.getByText('CMP-CAR-2612-001'))
+    expect(screen.getByRole('menu', { name: 'Campaign' })).toBeInTheDocument()
   })
 
   it('one opens large; the arrows go round, Esc closes it alone', async () => {

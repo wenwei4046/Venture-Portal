@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../frame/icons'
 import See, { type Sight } from '../frame/See'
 import type { Shot } from './photo'
 import s from './campaign.module.css'
 
 // Its photos (note 10): a tile each — a film with its sign on it, a file with its ending —, then the tile that takes more. One
-// opens large; a file that cannot be drawn opens beside the page.
+// opens large; a file that cannot be drawn opens beside the page. *+5* lays the rest out: each is seen, opened and taken off there.
 
 export default function Shots({ shots, most, onAdd, onCut }: {
   shots: readonly Shot[]
@@ -20,10 +20,19 @@ export default function Shots({ shots, most, onAdd, onCut }: {
   const [see, setSee] = useState<string | null>(null)
   const sights: Sight[] = shots.flatMap(x => (x.full ? [{ key: x.key, name: x.name, src: x.full, film: x.film }] : []))
   const at = sights.findIndex(x => x.key === see)
-  const cut = shots.length > most ? most - 1 : most
+  const [all, setAll] = useState(false)
+  const cut = all || shots.length <= most ? shots.length : most - 1
+  // The keys go on from the first of those that came out.
+  const box = useRef<HTMLDivElement>(null)
+  const came = useRef(-1)
+  useEffect(() => {
+    if (!all || came.current < 0) return
+    box.current?.querySelectorAll<HTMLElement>('[data-part] > :first-child')[came.current]?.focus({ preventScroll: true })
+    came.current = -1
+  }, [all])
   if (!onAdd && !shots.length) return <span className={s.nothing}>–</span>
   return (
-    <div className={s.shots}>
+    <div className={s.shots} ref={box}>
       {shots.slice(0, cut).map(x => {
         const look = `${s.open}${x.film ? ` ${s.film}` : ''}${x.busy ? ` ${s.busy}` : ''}`
         const inner = (
@@ -44,7 +53,7 @@ export default function Shots({ shots, most, onAdd, onCut }: {
         )
       })}
       {shots.length > cut ? (
-        <button type="button" className={`${s.open} ${s.more}`} aria-label={`${shots.length - cut} more`} onClick={() => setSee((shots.slice(cut).find(x => x.full) ?? shots.find(x => x.full))?.key ?? null)}>+{shots.length - cut}</button>
+        <button type="button" className={`${s.open} ${s.more}`} aria-label={`${shots.length - cut} more`} onClick={() => { came.current = cut; setAll(true) }}>+{shots.length - cut}</button>
       ) : null}
       {onAdd ? (
         <label className={s.add} title="Add photo">

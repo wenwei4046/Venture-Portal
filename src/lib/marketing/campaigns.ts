@@ -109,6 +109,8 @@ export const campHref = (code: string) => `/marketing/campaigns/${encodeURICompo
 
 /** How many days it runs, both ends counted. */
 export const campLength = (c: { from: string; until: string }) => daysBetween(c.from, c.until) + 1
+/** Its last day is within two years of its first (`mkt_campaign_save`). */
+export const CAMP_MAX_SPAN = 730
 export const daysWords = (n: number) => `${n} day${n === 1 ? '' : 's'}`
 /** "29 Dec – 5 Feb", "24 Dec" for a day. */
 export const campDays = (c: { from: string; until: string }) => `${shortDay(c.from)}${c.until > c.from ? ` – ${shortDay(c.until)}` : ''}`
@@ -152,6 +154,14 @@ export const campsFor = (camps: readonly CampRow[], task: string, today: string)
 
 // ── What the customer gets ──────────────────────────────────────────────────
 
+/** At most this many lines (`mkt_campaign_offers`). */
+export const CAMP_MAX_OFFERS = 30
+/** A figure of a voucher as it is typed or pasted: whole, of so many digits — what stands behind a decimal point is not one of
+ * them ("299.90" is 299, never 29,990). */
+export function wholeFigure(typed: string, digits: number): number | null {
+  const n = typed.replace(/(\d)\.[\s\S]*$/, '$1').replace(/\D/g, '').slice(0, digits)
+  return n ? Number(n) : null
+}
 const count = (n: number) => n.toLocaleString('en-MY', { maximumFractionDigits: 2 })
 /** Nothing written on its line, nor on a voucher's figures. */
 export const noOffer = (o: CampOffer) => !o.text.trim() && (o.kind !== 'voucher' || (o.value === null && o.stock === null && o.min === null))
@@ -211,6 +221,9 @@ export function shelfOf(kit: CampKit, sub: string): Good[] {
     ...own.map(m => ({ sub, id: m.id, name: m.name, ...(m.kind ? { cat: sayKind(m.kind)[0] } : {}), pic: m.pic, brand: m.brand })),
   ]
 }
+/** At most this many, each name of so many letters (`mkt_campaign_products`). */
+export const CAMP_MAX_PRODUCTS = 100
+export const PRODUCT_NAME_MAX = 120
 /** Two of the same: by its id, or by the name typed. */
 export const productKey = (p: CampProduct) => p.id ?? `name:${p.name.trim().toLowerCase()}`
 

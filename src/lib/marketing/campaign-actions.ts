@@ -11,14 +11,16 @@ import { campaignFromDoc, type CampDoc } from './campaigns'
  * A campaign's writes (Marketing View v2, 2026-12-27 — note 10, mig 20261227050000): made with Marketing · Create, changed with
  * Edit — only what changed, on the version it was read —, linked to a task or to minutes with either, deleted and put back
  * as a task is. Each asks its gate here and its cell again in the database. A refusal answers in words (production masks a
- * thrown message); a change made on a version somebody has moved on from answers with the campaign as it stands now.
+ * thrown message) — `bad`: one of the values sent is not taken, sent again it would not be either —; a change made on a version
+ * somebody has moved on from answers with the campaign as it stands now.
  */
-export type CampDone = { ok: true; doc: CampDoc } | { ok: false; reason: string; fresh?: CampDoc }
+export type CampDone = { ok: true; doc: CampDoc } | { ok: false; reason: string; fresh?: CampDoc; bad?: boolean }
 export type CampAnswer = { ok: true } | { ok: false; reason: string }
 /** Its photos and files: put on once they are in the bucket, or the Library's; taken off by their id. */
 export interface CampFilesPatch { add?: ({ path: string; preview?: string; name: string } | { lib: string })[]; drop?: string[] }
-/** A new one: whose, its first and last day, and what it is made for. */
-export type NewCamp = CampPatch & { sub: string; name: string; from: string; until: string; files?: CampFilesPatch; task?: string; minutes?: string }
+/** A new one: whose, its first and last day, and what it is made for. `id`: its window's own — Create pressed again after its
+ * answer was lost on the way finds the campaign it made. */
+export type NewCamp = CampPatch & { id: string; sub: string; name: string; from: string; until: string; files?: CampFilesPatch; task?: string; minutes?: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
@@ -38,9 +40,10 @@ function patchOf(sent: object): Record<string, unknown> {
 export async function createMktCampaign(input: NewCamp): Promise<CampDone> {
   await requireActionOn('/marketing/campaigns/new', 'marketing', 'create')
   if (!input || !isId(input.sub)) return { ok: false, reason: 'Pick whose campaign it is.' }
+  if (!isId(input.id)) return { ok: false, reason: 'Open New Campaign again.' }
   if ((input.task && !isId(input.task)) || (input.minutes && !isId(input.minutes))) return { ok: false, reason: 'Open it from the task again.' }
   const { data, error } = await (await client()).rpc('mkt_campaign_save', {
-    p_id: null, p_rev: null, p_patch: { ...patchOf(input), sub: input.sub, ...(input.task ? { task: input.task } : {}), ...(input.minutes ? { minutes: input.minutes } : {}) },
+    p_id: null, p_rev: null, p_patch: { ...patchOf(input), id: input.id, sub: input.sub, ...(input.task ? { task: input.task } : {}), ...(input.minutes ? { minutes: input.minutes } : {}) },
   })
   const doc = error ? null : campaignFromDoc(data)
   if (!doc) return { ok: false, reason: words(error, 'The campaign could not be made. Please try again.') }
@@ -60,7 +63,7 @@ export async function saveMktCampaign(id: string, rev: number, patch: CampPatch 
     return { ok: false, reason: words(error, UNSAVED), fresh: campaignFromDoc(now.data) ?? undefined }
   }
   const doc = error ? null : campaignFromDoc(data)
-  if (!doc) return { ok: false, reason: words(error, UNSAVED) }
+  if (!doc) return { ok: false, reason: words(error, UNSAVED), ...(error?.code === '22023' ? { bad: true } : {}) }
   if (!quiet) revalidatePath('/marketing', 'layout')
   return { ok: true, doc }
 }

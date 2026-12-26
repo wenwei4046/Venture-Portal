@@ -13,7 +13,7 @@ export default async function WorkListRead({ user }: { user: User }) {
   const viewer = { me: board.me, own: may('create') || may('edit'), manage: may('manage') }
   return (
     <WorkList
-      rows={workRows(board, minutes.rows, viewer, new Date(), camps.rows)} camps={camps.rows} mates={mktMates(board)} today={board.today} can={{ create: may('create'), link: viewer.own }}
+      rows={workRows(board, minutes.rows, viewer, new Date(), camps.rows)} camps={camps.rows} mates={mktMates(board)} today={board.today} holidays={board.holidays.map(h => h.day)} can={{ create: may('create'), link: viewer.own }}
       view={jar.get(MKT_WORK_COOKIE)?.value === 'card' ? 'card' : 'list'}
     />
   )

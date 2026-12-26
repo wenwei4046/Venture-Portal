@@ -127,6 +127,15 @@ await q(`UPDATE public.mkt_lib_files SET trashed_at = now() WHERE id = $1`, [id(
 check((await read(cny.code)).files.map(f => f.name), ['Film.mp4'], 'in the Library’s Dustbin: it waits off the campaign')
 await asSystem()
 await q(`UPDATE public.mkt_lib_files SET trashed_at = NULL WHERE id = $1`, [id(651)])
+const picsOf = async () => (await list()).rows.find(x => x.id === cny.id).pics
+check(await picsOf(), [`library/${id(652)}/logo.png`], 'back, and among its pictures')
+// 2026-12-27, the review: its folder in the Dustbin, the file itself still says it is there.
+await asSystem()
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = now() WHERE id = $1`, [id(650)])
+check([(await read(cny.code)).files.map(f => f.name), await picsOf()], [['Film.mp4'], []], 'its folder in the Dustbin: neither on its page nor in a list')
+await saveNo(plain.id, 1, { files: { add: [{ lib: id(651) }] } }, /not in the Library/, 'nor put on another')
+await asSystem()
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = NULL WHERE id = $1`, [id(650)])
 const logo = (await read(cny.code)).files.find(f => f.lib)
 c = await save(cny.id, 8, { files: { drop: [logo.id] } })
 check([c.files.length, await there(`library/${id(652)}/logo.png`)], [1, 1], 'taken off the campaign: the Library keeps it')
@@ -223,6 +232,25 @@ await asSystem()
 await q(`UPDATE public.mkt_campaigns SET deleted_at = now() - interval '61 minutes' WHERE id = $1`, [over.id])
 await no(U.josiah, MANAGER, `SELECT public.mkt_campaign_restore($1)`, [over.id], /no longer be put back/, 'within the hour')
 check((await make({ name: 'After' })).code, `CMP-CAR-${ym}-005`, 'a deleted one keeps its number')
+
+// ── Create pressed again, its answer lost on the way (2026-12-27, the review) ───────────────────────────────────────
+const KEY = id(901)
+const many = () => peek1(`SELECT count(*)::int FROM public.mkt_campaigns`)
+const before = await many()
+const once = await make({ id: KEY, name: 'Once', offers: [{ id: 'o1', kind: 'gift', text: 'A pillow' }], task: t1.id })
+check([once.id, once.name, once.rev, once.tasks.map(t => t.trackId)], [KEY, 'Once', 1, [t1.track]], 'a new one takes the id its window gave it')
+const again = await make({ id: KEY.toUpperCase(), name: 'Once more', theme: 'Typed since', task: t1.id })
+check([again.id, again.code, again.name, again.theme, again.offers.length, again.rev, again.tasks.length], [KEY, once.code, 'Once more', 'Typed since', 1, 2, 1], 'pressed again: the one made already, with what the window has by then')
+const third = await make({ id: KEY, name: 'A third time', task: t1.id })
+check([third.code, third.name, third.rev, third.tasks.length], [once.code, 'Once more', 2, 1], 'changed since it was made: it stands as it is')
+await makeNo({ id: KEY, sub: POS }, new RegExp(`made already, as ${once.code}`), 'its company stays: said, not made twice')
+check(await many(), before + 1, 'one campaign, however often it was pressed')
+const theirs = await make({ id: KEY, name: 'Ali’s' }, U.ali)
+check([theirs.id === KEY, theirs.by, await many()], [false, 'Ali', before + 2], 'nobody else’s is touched by it')
+await del(KEY, U.mei, STAFF)
+const anew = await make({ id: KEY, name: 'Made anew' })
+check([anew.id === KEY, anew.name, (await read(once.code))], [false, 'Made anew', null], 'deleted since: another one')
+check((await make({ id: 'x', name: 'No id' })).name, 'No id', 'what is no id is none')
 
 // ── Who may call what, and touch the tables ─────────────────────────────────────────────────────────────────────────
 for (const t of ['mkt_campaigns', 'mkt_campaign_files', 'mkt_campaign_links']) {

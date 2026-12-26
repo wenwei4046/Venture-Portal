@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 
 describe('made', () => {
-  const NEW = { sub: B, name: 'CNY sofas', from: '2026-12-29', until: '2027-02-05' }
+  const NEW = { id: A, sub: B, name: 'CNY sofas', from: '2026-12-29', until: '2027-02-05' }
   it('asks Create; only what a campaign has goes along, and what it is made for', async () => {
     const r = await createMktCampaign({ ...NEW, theme: 'A new sofa', task: A, code: 'CMP-X', mine: true } as never)
     expect(r).toMatchObject({ ok: true, doc: { code: 'CMP-CAR-2612-001', rev: 3 } })
@@ -31,6 +31,7 @@ describe('made', () => {
   it('refused in words, before the database for what it cannot read', async () => {
     expect(await createMktCampaign({ ...NEW, sub: 'CAR' })).toEqual({ ok: false, reason: 'Pick whose campaign it is.' })
     expect(await createMktCampaign({ ...NEW, minutes: 'x' })).toEqual({ ok: false, reason: 'Open it from the task again.' })
+    expect(await createMktCampaign({ ...NEW, id: '' })).toEqual({ ok: false, reason: 'Open New Campaign again.' })
     expect(mocks.rpc).not.toHaveBeenCalled()
     mocks.rpc.mockResolvedValue({ data: null, error: { message: 'A campaign needs a name.' } })
     expect(await createMktCampaign(NEW)).toEqual({ ok: false, reason: 'A campaign needs a name.' })
@@ -51,9 +52,11 @@ describe('changed', () => {
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: 'PT409', message: 'Siti changed this campaign meanwhile.' } }).mockResolvedValueOnce({ data: { ...ROW, rev: 7 }, error: null })
     expect(await saveMktCampaign(A, 2, { theme: 'x' })).toMatchObject({ ok: false, reason: 'Siti changed this campaign meanwhile.', fresh: { rev: 7 } })
     expect(mocks.rpc).toHaveBeenLastCalledWith('mkt_campaign', { p_key: A })
-    // Any other refusal brings nothing.
+    // Any other refusal brings nothing; a value that is not taken is told from one that may be sent again.
     mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'At most 30 offers.' } })
-    expect(await saveMktCampaign(A, 2, { offers: [] })).toEqual({ ok: false, reason: 'At most 30 offers.' })
+    expect(await saveMktCampaign(A, 2, { offers: [] })).toEqual({ ok: false, reason: 'At most 30 offers.', bad: true })
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'Changing a campaign is not open to your account.' } })
+    expect(await saveMktCampaign(A, 2, { theme: 'x' })).toEqual({ ok: false, reason: 'Changing a campaign is not open to your account.' })
     expect((await saveMktCampaign('x', 2, {})).ok).toBe(false)
   })
 })

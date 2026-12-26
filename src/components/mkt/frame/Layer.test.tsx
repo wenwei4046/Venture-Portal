@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DropHost, useDrop } from './Drop'
 import FormWindow from './FormWindow'
 import { MvWindow } from './Layer'
+import See from './See'
 
 // 2026-12-27: the Work List opens minutes at /marketing/projects/<id>?minutes=1 — that page comes from the server with its
 // window open. Drawing it there asked the document who had the focus, and the browser found a window the server had not sent:
@@ -94,5 +95,19 @@ describe('a window something new is made in', () => {
     last.focus()
     fireEvent.keyDown(box, { key: 'Tab' })
     expect(document.activeElement).toBe(first)
+  })
+
+  // 2026-12-27, the review: Shift Tab in a photo opened large went to the last button of the window under it.
+  it('what is opened over it keeps its own keys', () => {
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
+    render(<DropHost><FormWindow label="New Campaign" onClose={() => {}}><button type="button">Create</button><See list={[{ key: 'a', name: 'a.jpg', src: '/a.jpg' }]} at={0} onAt={() => {}} onClose={() => {}} /></FormWindow></DropHost>)
+    const large = screen.getByRole('dialog', { name: 'a.jpg' })
+    const close = screen.getByRole('button', { name: 'Close' })
+    for (const shiftKey of [true, false]) {
+      close.focus()
+      fireEvent.keyDown(close, { key: 'Tab', shiftKey })
+      expect(large.contains(document.activeElement)).toBe(true)
+    }
+    rects.mockRestore()
   })
 })

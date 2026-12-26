@@ -342,6 +342,8 @@ export function useMenu(list: (el: HTMLElement) => { el: HTMLElement; list: Drop
   const { menu } = useDrop()
   const held = useRef<{ timer: number; x: number; y: number } | null>(null)
   const opened = useRef(false)
+  /** What stands over the page (a photo opened large) is told here too, and is no part of what lies under it. */
+  const over = (e: { currentTarget: Element; target: EventTarget }) => !(e.target instanceof Node && e.currentTarget.contains(e.target))
   const open = (e: { clientX: number; clientY: number; preventDefault: () => void }, target: EventTarget) => {
     const found = target instanceof Element ? list(target as HTMLElement) : null
     if (found) menu(e, found.el, found.list)
@@ -354,13 +356,14 @@ export function useMenu(list: (el: HTMLElement) => { el: HTMLElement; list: Drop
   return {
     onContextMenu: (e: MouseEvent<HTMLElement>) => {
       drop()
+      if (over(e)) return
       if (opened.current) return e.preventDefault()
       if (String(getSelection() ?? '').trim() && e.target instanceof Element && !e.target.closest('button, a')) return
       open(e, e.target)
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       opened.current = false
-      if (e.pointerType !== 'touch') return
+      if (e.pointerType !== 'touch' || over(e)) return
       const { clientX, clientY, target } = e
       held.current = {
         x: clientX, y: clientY,

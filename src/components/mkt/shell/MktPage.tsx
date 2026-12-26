@@ -57,7 +57,7 @@ export function MktOpened({ children }: { children: ReactNode }) {
  * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The
  * Working Buddies stay in Marketing's own view.
  */
-export default function MktPage({ look, children }: { look: Look; children: ReactNode }) {
+export default function MktPage({ look, who, children }: { look: Look; /** The login. */ who: string; children: ReactNode }) {
   const pathname = usePathname() ?? ''
   const framed = mktFramedPage(pathname)
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
@@ -68,7 +68,7 @@ export default function MktPage({ look, children }: { look: Look; children: Reac
           <GroundProvider value={ground}>
             <DropHost at={pathname}>
               <MktBare look={look}>{children}</MktBare>
-              <NewCampaign />
+              <NewCampaign who={who} />
             </DropHost>
           </GroundProvider>
         ) : <MktCard>{children}</MktCard>}

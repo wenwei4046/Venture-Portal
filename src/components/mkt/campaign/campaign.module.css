@@ -46,6 +46,7 @@
 .in::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 .plus { margin: 2px 0; background: rgb(var(--mv-black) / .045); }
 .plus > svg { width: 16px; height: 16px; }
+.plus:disabled { opacity: .3; cursor: default; }
 .nothing { line-height: 40px; color: rgb(var(--mv-grey)); }
 
 /* ── On which products ── */
@@ -133,6 +134,8 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 .grid > span { text-align: center; }
 .day { position: relative; width: auto; height: 34px; font-variant-numeric: tabular-nums; }
 .day:disabled { cursor: default; }
+/* Further than two years from the first one picked. */
+.day.far { color: rgb(var(--mv-black) / .25); }
 .day > b { position: relative; display: grid; place-items: center; width: 34px; height: 34px; margin: 0 auto; border-radius: 50%; font-weight: inherit; }
 .day:not(:disabled, .on):hover > b { background: rgb(var(--mv-black) / .06); }
 .now > b { box-shadow: inset 0 0 0 1.5px rgb(var(--mv-black) / .2); }

@@ -51,6 +51,17 @@ export function patchOf(was: CampFields, now: CampFields): CampPatch {
 }
 export const nothing = (p: CampPatch) => !Object.keys(p).length
 
+/** Its changes one by one — its two days are one. */
+export function partsOf({ from, until, ...rest }: CampPatch): CampPatch[] {
+  return [...Object.entries(rest).map(([k, v]): CampPatch => ({ [k]: v })), ...(from && until ? [{ from, until }] : [])]
+}
+/** What is left to send: what the database would not take (`refused`) waits on the screen until it is written over, and holds
+ * nothing else back. */
+export function withoutRefused(patch: CampPatch, refused: CampPatch): CampPatch {
+  const same = (p: CampPatch) => Object.entries(p).every(([k, v]) => JSON.stringify(v) === JSON.stringify(refused[k as keyof CampPatch]))
+  return Object.assign({}, ...partsOf(patch).filter(p => !same(p)))
+}
+
 /** Line by line: ours put on, taken off or written over stands; the rest is theirs, in their order. */
 function merge<T>(mine: readonly T[], was: readonly T[], theirs: readonly T[], key: (x: T) => string, same: (x: T, y: T) => boolean): T[] {
   const at = (l: readonly T[]) => new Map(l.map(x => [key(x), x]))

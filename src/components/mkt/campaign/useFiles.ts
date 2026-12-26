@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 
 // A screenshot pasted, a file let go, anywhere on the page: it is the page's. With a window open over it, it is the window's —
-// whoever listened last. A field that takes files itself comes first.
+// whoever listened last. A field that takes files itself comes first, and a task opened in place keeps to itself: what is
+// pasted or let go in there is none of the campaign's.
 
 const ears: symbol[] = []
+const inTask = (e: Event) => e.target instanceof Element && !!e.target.closest('[data-task]')
 
 export function useFiles(take: ((files: File[]) => void) | null): boolean {
   const [over, setOver] = useState(false)
@@ -20,7 +22,7 @@ export function useFiles(take: ((files: File[]) => void) | null): boolean {
     const has = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
     const paste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files ?? [])]
-      if (!files.length || e.defaultPrevented || !mine()) return
+      if (!files.length || e.defaultPrevented || !mine() || inTask(e)) return
       // Cells or words copied out of Excel or Word bring a picture of themselves along: in a field they are words.
       if (e.target instanceof Element && e.target.closest('input, textarea') && e.clipboardData?.getData('text/plain')) return
       e.preventDefault()
@@ -28,7 +30,7 @@ export function useFiles(take: ((files: File[]) => void) | null): boolean {
     }
     const drag = (e: DragEvent) => {
       if (!has(e)) return
-      setOver(!e.defaultPrevented && mine())
+      setOver(!e.defaultPrevented && mine() && !inTask(e))
       e.preventDefault()
     }
     const away = (e: DragEvent) => { if (!e.relatedTarget) setOver(false) }
@@ -36,7 +38,7 @@ export function useFiles(take: ((files: File[]) => void) | null): boolean {
       setOver(false)
       if (!has(e) || e.defaultPrevented) return
       e.preventDefault()
-      if (mine()) to.current?.([...(e.dataTransfer?.files ?? [])])
+      if (mine() && !inTask(e)) to.current?.([...(e.dataTransfer?.files ?? [])])
     }
     window.addEventListener('paste', paste)
     window.addEventListener('dragover', drag)
