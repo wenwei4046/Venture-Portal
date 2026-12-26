@@ -177,6 +177,8 @@ export interface SpaceWeek {
 export interface SpaceMonth {
   /** Months from this one. */
   k: number
+  /** 'YYYY-MM'. */
+  month: string
   name: string
   from: string
   to: string
@@ -194,9 +196,15 @@ export function monthAt(today: string, k: number): SpaceMonth {
   for (; from < next; from = addDays(from, 7)) weeks.push({ n: weeks.length + 1, from, to: addDays(from, 6) })
   const year = first.slice(0, 4)
   return {
-    k, weeks, from: weeks[0].from, to: weeks[weeks.length - 1].to,
+    k, month: first.slice(0, 7), weeks, from: weeks[0].from, to: weeks[weeks.length - 1].to,
     name: MONTH_NAMES[+first.slice(5, 7) - 1] + (year === today.slice(0, 4) ? '' : ` ${year}`),
   }
+}
+
+/** How many months from this one a month ('YYYY-MM') is. */
+export function monthsTo(month: string, today: string): number {
+  const now = mondayOf(today)
+  return (+month.slice(0, 4) - +now.slice(0, 4)) * 12 + +month.slice(5, 7) - +now.slice(5, 7)
 }
 
 /** "7–13 Dec", "28 Dec – 3 Jan". */
@@ -458,6 +466,12 @@ export function movesOf(t: SpaceTask, lane: SpaceLane, me: string): Partial<Reco
   const to = laneOf(stepOn(t, 'send', me, 'now'), me)
   return !to || to === 'way' ? undefined : { [to]: 'send' }
 }
+
+/** Passed on: new to whoever has it now — accepted already when they took it for themselves. A part of it stays with whoever
+ * passed it on, and with `me` when they had taken it. */
+export const passOn = (t: SpaceTask, staff: string, by: SpaceWho, at: string, me: string): SpaceTask => ({
+  ...t, had: t.had || by.id === me || t.lane !== 'new', from: by, came: at, lane: staff === by.id ? 'todo' : 'new', nudge: null, stages: t.stages.map((s, i) => (i === t.at ? { ...s, who: staff } : s)),
+})
 
 /** Where a task stands once a step is taken: what the page draws while the answer is on its way — the database decides. */
 export function stepOn(t: SpaceTask, what: SpaceStep, me: string, at: string, pick: string | null = null): SpaceTask {

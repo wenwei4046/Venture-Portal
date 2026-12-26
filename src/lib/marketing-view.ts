@@ -30,3 +30,6 @@ export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
+
+/** `week` while My Space is seen by week. */
+export const MKT_SPACE_COOKIE = 'vp-mkt-space'
