@@ -3,19 +3,19 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { LOOK_ZOOM, type Look } from '@/lib/marketing/look'
-import { NEW_TASK, taskLinks, type TaskLinks } from '@/lib/marketing/new-task'
+import { NEW_TASK, taskLinks, type TaskLinks } from '@/lib/marketing/new-task-links'
 import { DropHost, useDrop } from '../frame/Drop'
 import { GroundProvider } from '../frame/Layer'
 import { useSay } from '../frame/Say'
 import { groundStyle, MKT_GROUND } from '../shell/MktPage'
 import { madeRows, WORK_PAGE } from '../work/made'
-import { readSheet, sheetNow } from './keep'
 import { NewTaskProvider, type MadeTask, type OpenHow, type OpenTask } from './open'
 
 // Holds New Task over every page of Marketing's (note 08): `useNewTask()` opens it, and so does a plain press on any link to its
 // address — in place, over the page one is on. It is read as soon as one is about to press. Once a task is made the Work List
 // opens with it on top, unless the page that opened it asked to hear of it. No page may import this file: the writes in it are
-// New Task's alone (src/lib/write-pages.test.ts).
+// New Task's alone (src/lib/write-pages.test.ts). The frame carries none of the window until then: what this file names of it,
+// it names through `load`.
 
 const load = () => import('./NewTaskWindow')
 const Window = lazy(load)
@@ -52,10 +52,7 @@ export default function NewTaskHost({ who, may, look, children }: {
   const opener = useRef(by)
   opener.current = by
 
-  const warm = useCallback(() => {
-    void load()
-    if (!sheetNow(who)) void readSheet(who)
-  }, [who])
+  const warm = useCallback(() => void load().then(m => m.warm(who)).catch(() => undefined), [who])
   const start = useCallback<OpenTask>((links = {}, how = {}) => {
     const on = document.activeElement
     const from = opener.current ?? (on instanceof HTMLElement && on !== document.body ? on : null)
@@ -77,7 +74,7 @@ export default function NewTaskHost({ who, may, look, children }: {
     document.addEventListener('pointerover', near, { passive: true })
     document.addEventListener('focusin', near)
     // Its code, once there is nothing better to do.
-    const idle = window.setTimeout(() => void load(), 3000)
+    const idle = window.setTimeout(() => void load().catch(() => undefined), 3000)
     return () => {
       document.removeEventListener('click', press, true)
       document.removeEventListener('pointerover', near)

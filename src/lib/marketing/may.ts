@@ -1,7 +1,7 @@
 import type { User } from '@/types'
 import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
-import { NEW_TASK } from './new-task'
+import { NEW_TASK } from './new-task-links'
 
 /** Who may open New Task: Marketing · Create as its page keeps it — never while viewing as somebody. `tabs`: as the view lists them. */
 export function mayNewTask(user: User, tabs: readonly string[] | undefined = user.tabs): boolean {

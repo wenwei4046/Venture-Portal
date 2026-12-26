@@ -139,10 +139,10 @@ describe('where a page stands', () => {
 })
 
 describe('the bar', () => {
-  it('+ makes a task or minutes, for Marketing · Create — never while viewing as somebody', () => {
+  it('+ makes a task, for Marketing · Create — never while viewing as somebody', () => {
     draw()
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
-    expect(within(screen.getByRole('menu', { name: 'New' })).getAllByRole('menuitem').map(a => a.getAttribute('href'))).toEqual(['/marketing/new', '/marketing/new?minutes=1'])
+    expect(within(screen.getByRole('menu', { name: 'New' })).getAllByRole('menuitem').map(a => a.getAttribute('href'))).toEqual(['/marketing/new'])
     cleanup()
     draw(josiah({ actions: { 'marketing.view': 'all' } } as Partial<User>))
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull()

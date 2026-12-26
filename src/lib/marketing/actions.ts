@@ -24,7 +24,7 @@ import { productBookFromRow, type ProductBook, type ProductStatus } from './prod
 import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
-import type { TaskFor } from './new-task'
+import type { TaskFor } from './new-task-links'
 import { linkNewTask } from './task-for'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'

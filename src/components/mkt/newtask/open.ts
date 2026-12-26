@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext } from 'react'
 import { useRouter } from 'next/navigation'
-import { newTaskHref, type TaskLinks } from '@/lib/marketing/new-task'
+import { newTaskHref, type TaskLinks } from '@/lib/marketing/new-task-links'
 
 // New Task from anywhere (Marketing View v2, 2026-12-27 — note 08): `const newTask = useNewTask()`, then
 // `newTask({ sub: 'CAR', day: '2026-12-28' }, e)` over the page one is on. A plain link to `/marketing/new?…` does the same: the

@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ideaBrief } from '@/lib/marketing/ideas'
-import { blankForm, formOfDraft, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm, type TaskLinks } from '@/lib/marketing/new-task'
+import { blankForm, formOfDraft, typedIn, withLinks, type DraftLine, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { draftHere, dropKept, freshKept, keepNow, keepSoon, keptFor, madeKept, readDraft, readIdea, readSheet, setKept, sheetNow, unkept, type Kept, type Say } from './keep'
 
 /** What stands in New Task's window: what it reads, what is typed in it, and the drafts one may go on with. */

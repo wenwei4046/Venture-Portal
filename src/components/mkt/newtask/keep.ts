@@ -135,6 +135,8 @@ export function readSheet(who: string, from = ''): Promise<NewTaskSheet | null> 
   going = { who, from, at: Date.now(), answer }
   return answer
 }
+/** Read before it is asked for: somebody is about to open it. */
+export const warm = (who: string) => { if (!sheetNow(who)) void readSheet(who) }
 export async function readDraft(id: string): Promise<OpenDraft | null> {
   try {
     const { data, error } = await db().rpc('mkt_new_draft', { p_id: id })

@@ -1,5 +1,5 @@
 import { requireActionOn, requirePage } from '@/lib/auth'
-import { newTaskHref, taskLinks } from '@/lib/marketing/new-task'
+import { newTaskHref, taskLinks } from '@/lib/marketing/new-task-links'
 import NewTaskAt from '@/components/mkt/newtask/NewTaskAt'
 import WorkListRead from '@/components/mkt/work/WorkListRead'
 

@@ -6,7 +6,8 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type FlowDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, dueWords, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm, type TaskLinks } from '@/lib/marketing/new-task'
+import { asksPic, dueWords, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote } from '@/lib/marketing/recur'
 import { officeDay } from '@/lib/office-time'
 import FlowEditor from '../flow/FlowEditor'
@@ -30,6 +31,8 @@ import s from './newtask.module.css'
 // it is, how often; the work, written on the spot or a saved workflow's; the day it is due — the stages are counted back from
 // it — and Create. It opens out of what was pressed. Enter goes on to whatever is still missing, and what is typed stays until
 // the task is made.
+
+export { warm } from './keep'
 
 /** So many workflows that a search stands over them. */
 const MANY = 7

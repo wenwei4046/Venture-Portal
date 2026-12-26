@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import type { TaskLinks } from '@/lib/marketing/new-task'
+import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { useNewTaskHere } from './open'
 
 /** New Task by its address: it opens over the Work List, which is what is left once it is closed. */
