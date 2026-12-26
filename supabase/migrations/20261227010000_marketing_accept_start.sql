@@ -564,8 +564,11 @@ BEGIN
   IF v_s.due_on IS NOT NULL AND p_due > greatest(v_s.due_on, v_today) THEN
     RAISE EXCEPTION 'Must be on or before % — the % stage deadline.', to_char(greatest(v_s.due_on, v_today), 'FMDD Mon'), v_s.name USING ERRCODE = '22023';
   END IF;
-  v_code := v_p.track_id || '-S' || (SELECT coalesce(max(substring(t.code FROM '-S([0-9]+)$')::integer), 0) + 1
-                                       FROM public.mkt_subtasks t WHERE t.project_id = v_p.id);
+  -- The next number — never one given before: a notice about a part taken back must not open somebody else's.
+  v_code := v_p.track_id || '-S' || (SELECT coalesce(max(substring(x.code FROM '-S([0-9]+)$')::integer), 0) + 1
+                                       FROM (SELECT t.code FROM public.mkt_subtasks t WHERE t.project_id = v_p.id
+                                             UNION ALL
+                                             SELECT e.data ->> 'code' FROM public.mkt_events e WHERE e.project_id = v_p.id AND e.action = 'subtask') x);
   INSERT INTO public.mkt_subtasks (project_id, stage_idx, title, assignee, due_on, created_by, code, field, ask, work, status)
   VALUES (v_p.id, v_s.idx, v_title, p_assignee, p_due, auth.uid(), v_code, v_field, v_ask, v_work, 'todo')
   RETURNING id INTO v_id;
