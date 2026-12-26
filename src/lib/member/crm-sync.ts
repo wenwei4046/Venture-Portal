@@ -12,7 +12,7 @@ import { chatMessage, customerFromRow, type CrmChatMessage, type CrmContactRowX,
 
 /** What the phone lists of crm_events; the desktop also reads a customer's journey (CRM Desktop rev 1, B1). */
 export const LISTED_EVENTS = ["won", "lost", "moved", "shared", "share_declined", "move_declined", "reminded"];
-export const JOURNEY_EVENTS = ["assigned", "first_reply", "appt_booked", "appt_changed", "appt_cancelled", "visit", "status"];
+export const JOURNEY_EVENTS = ["assigned", "first_reply", "appt_booked", "appt_changed", "appt_cancelled", "visit", "status", "order"];
 
 /** crm_pulse()'s answer, kept by the screen and handed back: each part's stamp, and the transaction to read on from. */
 export interface CrmKnown { me: string | null; tx: number; at: string; contacts: string; messages: string; events: string; rest: string; access: string }

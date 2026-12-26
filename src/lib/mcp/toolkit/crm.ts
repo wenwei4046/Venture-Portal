@@ -291,7 +291,7 @@ export const CRM: readonly PortalTool[] = [
     name: 'crm_overview',
     title: 'CRM Insight',
     area: 'CRM',
-    about: 'The Revenue team\'s CRM at a glance, IR (The Conts) and DC (Dream Crafter) apart: a period\'s leads, average reply, appointments, show-ups, won and sales, beside the period before and team by team — and as it stands now: chats by Inbox status, unread, waiting for our reply, the leads that came in today, the appointments ahead.',
+    about: 'The Revenue team\'s CRM at a glance, IR (The Conts) and DC (Dream Crafter) apart: a period\'s leads, average reply, appointments, show-ups, won, and the sales orders signed in The Conts ERP, beside the period before and team by team — and as it stands now: chats by Inbox status, unread, waiting for our reply, the leads that came in today, the appointments ahead.',
     also: 'dashboard summary leads today new enquiries unread team report',
     tabs: TABS,
     may: inCrm,
@@ -308,7 +308,7 @@ export const CRM: readonly PortalTool[] = [
       })
       const figures = (w: OvWork) => said({
         leads: w.leads, average_reply_minutes: w.avgReply, appointments: w.booked, appointment_rate_percent: percent(w.booked, w.leads),
-        visits_due: w.due, showed_up: w.came, show_up_rate_percent: percent(w.came, w.due), won: w.won, won_amount: r2(w.sales),
+        visits_due: w.due, showed_up: w.came, show_up_rate_percent: percent(w.came, w.due), won: w.won, sales: r2(w.sales), sales_orders: r2(w.wonPaid),
       })
       const crms = await Promise.all(read.crms.map(async crm => {
         const clock = onOfficeClock(withoutHiddenAds(crm.data))
@@ -321,9 +321,9 @@ export const CRM: readonly PortalTool[] = [
         return {
           crm: crm.key,
           brand: crm.key === 'IR' ? 'The Conts' : 'Dream Crafter',
-          period: figures(f.work),
+          period: { ...figures(f.work), sales_orders_linked_to_a_chat: r2(f.linked) },
           period_before: figures(f.workPrev),
-          by_team: f.teams.filter(t => t.leads || t.came || t.won).map(t => ({ team: t.name, ...figures(t) })),
+          by_team: f.teams.filter(t => t.leads || t.came || t.won || t.sales).map(t => ({ team: t.name, ...figures(t) })),
           now: said({
             customers: customers.length,
             by_inbox_status: counted((await inboxWords(crm, read.now)).values()),
@@ -346,7 +346,7 @@ export const CRM: readonly PortalTool[] = [
     name: 'crm_performance',
     title: 'Salespeople\'s performance',
     area: 'CRM',
-    about: 'How each salesperson is doing on the leads that came in during a period and are theirs now: how many, where they stand, never answered and waiting for our reply, first reply (from when the lead was given to them to their own first message) and average reply, appointments, show-ups, won with the amount, lost with the reasons. An auto-reply is no answer; a person who wrote on two channels is one lead.',
+    about: 'How each salesperson is doing on the leads that came in during a period and are theirs now: how many, where they stand, never answered and waiting for our reply, first reply (from when the lead was given to them to their own first message) and average reply, appointments, show-ups, won with the total of the sales orders linked to them, lost with the reasons. An auto-reply is no answer; a person who wrote on two channels is one lead.',
     also: 'team activity salesperson report leads given replied follow up conversion first response time won lost reasons ranking',
     tabs: TABS,
     may: inCrm,
@@ -545,6 +545,9 @@ export const CRM: readonly PortalTool[] = [
         inbox_status: inbox.get(c.id), unread: c.unread || null,
         waiting_for_our_reply_since: needsReply(state.kind) ? minute(state.since) : null, waited: needsReply(state.kind) ? howLong(read.now.getTime() - state.since) : null,
         won_amount: c.status === 'won' ? c.wonAmount : null, lost_because: c.status === 'lost' ? lostWhy(c) : null,
+        sales_orders: (data.orders ?? []).filter(o => o.contact === id).map(o => said({
+          order: o.doc, date: o.date, total: r2(o.total), received: r2(o.paid), salesperson: o.sellerName, standing: o.stopped ?? (o.paidUp ? 'Paid in full' : o.firstIn ? '1st payment in' : 'Waiting for the 1st payment'),
+        })),
         // The Customer form's answers, each under the question as the form asks it.
         details: Object.fromEntries(infoRows(c, data).filter(r => r.v !== '—' && !['Phone', 'First contact', 'Last chat', 'Source', 'Ad', 'Status'].includes(r.k)).map(r => [r.k, r.v])),
         labels: (data.customerLabels[id] ?? []).map(l => data.labels.find(x => x.id === l)?.name).filter(Boolean),
@@ -619,13 +622,13 @@ export const CRM: readonly PortalTool[] = [
     name: 'crm_closed_deals',
     title: 'Closed deals',
     area: 'CRM',
-    about: 'The customers the Revenue team won, newest first: the amount, the salesperson who had them when they were won, the day, how long it took from the first message, the unit and the ad, and whether the quotation and the bank slip are attached — with the total by salesperson.',
-    also: 'won customers sales amount closed deal revenue renovation aov average order',
+    about: 'The sales orders of The Conts ERP as the CRM lists them, newest first: the number, the day, the total and who sold it, and of one linked to a chat the customer, the ad that brought them, how long it took from the first message, the unit and the quotation — with the total by salesperson; then the customers marked Won with no sales order linked yet, in no total.',
+    also: 'won customers sales orders amount closed deal revenue renovation aov average order',
     tabs: TABS,
     may: inCrm,
     input: { crm: WHICH, salesperson: WHOSE, ...daysAsked('this_month') },
     async run(a, ctx) {
-      const [{ allClosedDeals, tookOf }, { eventFromRow }, { fetchByKeys }] = await Promise.all([import('@/components/member/crm/sales/vm/deals-figures'), import('@/lib/member/crm-data'), import('@/lib/paginate')])
+      const [{ allClosedDeals, dealsOf, ordersIn, partsOf, tookOf }, { eventFromRow }, { fetchByKeys }] = await Promise.all([import('@/components/member/crm/sales/vm/deals-figures'), import('@/lib/member/crm-data'), import('@/lib/paginate')])
       const days = daysOf(a, ctx.today)
       const read = await readCrm(ctx, a.crm, async customers => ({
         events: (await fetchByKeys(customers.filter(c => c.status === 'won').map(c => c.id),
@@ -634,21 +637,24 @@ export const CRM: readonly PortalTool[] = [
       const only = whose(read, a.salesperson)
       const deals = read.crms.flatMap(crm => {
         const clock = onOfficeClock(crm.data), rooms = new Map(crm.data.rooms.map(r => [r.id, r.name]))
-        return allClosedDeals(crm.data).filter(d => within(d.at, days) && (!only || (!!d.seller && only.has(d.seller)))).map(d => ({
-          at: d.at, amount: d.amount, seller: nameIn(crm, d.seller) ?? 'Nobody',
+        const all = allClosedDeals(crm.data)
+        const sellerIn = (s: (typeof all)[number]['sellers'][number]) => crm.data.people.find(p => p.id === s.id)?.name ?? (s.name || nameIn(crm, s.id) || 'Nobody')
+        return (only ? dealsOf(all, only) : all).filter(d => within(d.at, days)).map(d => ({
+          at: d.at, doc: d.doc, amount: d.amount, sellers: d.sellers.map(s => ({ name: sellerIn(s), amount: ((d.amount ?? 0) * s.part) / partsOf(d) })),
           row: said({
-            won_at: minute(d.at), id: d.customerId, customer: d.name, amount: d.amount === null ? null : r2(Number(d.amount)), salesperson: nameIn(crm, d.seller), team: teamIn(crm, d.seller), crm: crm.key,
+            sales_order: d.doc ?? 'None linked yet', [d.doc ? 'signed_on' : 'won_at']: d.doc ? dayOf(d.at) : minute(d.at), id: d.customerId, customer: d.name, chat: d.customerId ? null : 'No chat linked',
+            amount: d.amount === null ? null : r2(d.amount), salesperson: d.sellers.map(sellerIn).join(' + '), team: teamIn(crm, d.sellers[0]?.id), crm: crm.key,
             unit: d.unit, ad: d.ad, first_message: d.firstAt ? minute(d.firstAt) : null,
             took: d.firstAt ? tookOf(new Date(clock.at(Date.parse(d.firstAt))).toISOString(), new Date(clock.at(Date.parse(d.at))).toISOString()) : null,
             won_at_appointment: d.visit ? `${minute(d.visit.start)}, ${rooms.get(d.visit.showroomId) ?? 'Showroom'}` : null,
-            quotation_attached: !!d.visit?.wonFiles?.quote, bank_slip_attached: !!d.visit?.wonFiles?.slip,
+            quotation_attached: d.customerId ? !!d.visit?.wonFiles?.quote : null,
           }),
         }))
       }).sort((x, y) => y.at.localeCompare(x.at))
-      const priced = deals.filter(d => d.amount !== null), total = sum(deals, d => Number(d.amount ?? 0))
+      const orders = ordersIn(deals), total = sum(deals, d => d.amount ?? 0)
       return {
-        whose: read.covers, days, deals: deals.length, total_amount: total, average_amount: priced.length ? r2(total / priced.length) : null,
-        by_salesperson: [...groupsOf(deals, d => d.seller)].map(([salesperson, ds]) => ({ salesperson, deals: ds.length, amount: sum(ds, d => Number(d.amount ?? 0)) })).sort((x, y) => y.amount - x.amount),
+        whose: read.covers, days, sales_orders: orders, total_amount: total, average_amount: orders ? r2(total / orders) : null, won_with_no_sales_order_linked: deals.length - orders,
+        by_salesperson: [...groupsOf(deals.filter(d => d.doc).flatMap(d => d.sellers), s => s.name)].map(([salesperson, ss]) => ({ salesperson, sales_orders: ss.length, amount: sum(ss, s => s.amount) })).sort((x, y) => y.amount - x.amount),
         ...crmLink(ctx), rows: deals.map(d => d.row),
       }
     },
@@ -657,7 +663,7 @@ export const CRM: readonly PortalTool[] = [
     name: 'crm_ads',
     title: 'Ads Performance',
     area: 'CRM',
-    about: 'Each Facebook ad of the CRM over a period, the most leads first: running or paused, the leads it brought and who has them, how many of those wrote back after our first message, how many booked an appointment, how many were won and for how much; showed_up is the visits of its customers in those days, whenever they came in. From Meta: spend, cost per lead, impressions, clicks, conversations started. A person who wrote on two channels is one lead.',
+    about: 'Each Facebook ad of the CRM over a period, the most leads first: running or paused, the leads it brought and who has them, how many of those wrote back after our first message, how many booked an appointment, how many were won; showed_up is the visits of its customers in those days, and sales the sales orders of The Conts ERP signed in those days that are linked to its customers, whenever they came in. From Meta: spend, cost per lead, impressions, clicks, conversations started. A person who wrote on two channels is one lead.',
     also: 'leads by ad facebook instagram campaign spend cost per lead cpl roas marketing performance advertisement',
     tabs: TABS,
     may: readsAdFigures,
@@ -695,7 +701,7 @@ export const CRM: readonly PortalTool[] = [
             row: said({
               ad: ad.name, ad_id: ad.paid ? ad.id : null, crm: crm.key, status: ad.paid ? adStatusOf(named, last, read.now) : null, run: ad.paid ? adRunLine(named, read.now) : null,
               leads: ad.leads, replied_to_us: ad.repliedIds.length, not_replied_to_us: ad.noReplyIds.length,
-              appointments: ad.appt, appointment_rate_percent: percent(ad.appt, ad.leads), showed_up: ad.came, won: ad.won, won_amount: r2(ad.sales),
+              appointments: ad.appt, appointment_rate_percent: percent(ad.appt, ad.leads), showed_up: ad.came, won: ad.won, sales: r2(ad.sales), sales_orders: r2(ad.wonPaid),
               spend: ad.spend === null ? null : r2(ad.spend), cost_per_lead: ad.cpl === null ? null : r2(ad.cpl),
               impressions: ad.fig?.impr, reach: ad.fig?.reach, link_clicks: ad.fig?.clicks, conversations_started: ad.fig?.msgconv,
               daily_budget: ad.fig?.budget?.daily,

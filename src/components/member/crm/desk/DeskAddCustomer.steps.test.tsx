@@ -45,22 +45,20 @@ describe("the desktop's Add customer: Customer info, then Won", () => {
     expect(s.done).toHaveBeenCalledWith("c1", "Mr Lim", false);
   });
 
-  it("with Won ticked asks the amount and both files, then marks Won after Customer info", async () => {
+  it("with Won ticked asks the quotation, then marks Won after Customer info", async () => {
     const s = steps();
     render(<DeskAddCustomer v={view(s)} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
     await press(document.querySelector("[data-add-status=won]")!);
-    type("e.g. 12,000", "12,000");
     expect((go() as HTMLButtonElement).disabled).toBe(true);
-    const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
-    const file = (n: string) => new File(["x"], n, { type: "application/pdf" });
-    fireEvent.change(q, { target: { files: [file("quote.pdf")] } });
-    fireEvent.change(b, { target: { files: [file("slip.pdf")] } });
+    const picks = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
+    expect(picks.length).toBe(1);
+    fireEvent.change(picks[0], { target: { files: [new File(["x"], "quote.pdf", { type: "application/pdf" })] } });
     await press(go());
     await press(screen.getByText("Landed"));
     expect(save().textContent).toBe("Save & mark Won");
     await press(save());
-    expect(s.markWon).toHaveBeenCalledWith("c1", "Mr Lim", "0123456789", expect.objectContaining({ amount: 12000 }), { id: "c1" });
+    expect(s.markWon).toHaveBeenCalledWith("c1", "Mr Lim", "0123456789", { quote: expect.objectContaining({ name: "quote.pdf" }) }, { id: "c1" });
     expect(s.done).toHaveBeenCalledWith("c1", "Mr Lim", true);
   });
 
@@ -72,10 +70,7 @@ describe("the desktop's Add customer: Customer info, then Won", () => {
     render(<DeskAddCustomer v={view(s)} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
     await press(document.querySelector("[data-add-status=won]")!);
-    type("e.g. 12,000", "500");
-    const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
-    fireEvent.change(q, { target: { files: [new File(["x"], "q.pdf")] } });
-    fireEvent.change(b, { target: { files: [new File(["x"], "s.pdf")] } });
+    fireEvent.change(document.querySelector("[data-won-files] input[type=file]")!, { target: { files: [new File(["x"], "q.pdf")] } });
     await press(go());
     await press(save());
     expect(go().textContent).toBe("Mark Won");
@@ -120,10 +115,7 @@ describe("the desktop's Add customer: Source, and no cancel after Next", () => {
     render(<DeskAddCustomer v={v} />);
     type("e.g. Tan Mei Ling", "Mr Lim"); type("012-345 6789", "0123456789");
     await press(document.querySelector("[data-add-status=won]")!);
-    type("e.g. 12,000", "500");
-    const [q, b] = Array.from(document.querySelectorAll("[data-won-files] input[type=file]")) as HTMLInputElement[];
-    fireEvent.change(q, { target: { files: [new File(["x"], "q.pdf")] } });
-    fireEvent.change(b, { target: { files: [new File(["x"], "s.pdf")] } });
+    fireEvent.change(document.querySelector("[data-won-files] input[type=file]")!, { target: { files: [new File(["x"], "q.pdf")] } });
     await press(go());
     await press(save());
     expect(go().textContent).toBe("Mark Won");

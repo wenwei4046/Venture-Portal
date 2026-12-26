@@ -35,35 +35,34 @@ describe("which visit a Won goes on", () => {
 const pdf = (n: string) => new File(["x"], n, { type: "application/pdf" });
 const acts = (filed = true, marked = true) => ({ wonFiles: vi.fn(async () => filed), outcome: vi.fn(async () => marked), toast: vi.fn() });
 const open = (a: ReturnType<typeof acts>) => { render(<WonLaterHost />); rAct(() => askWon({ visitId: "b", name: "Martin Choo", act: a as never })); };
-const fill = () => {
-  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "RM 25,800.50" } });
-  const files = document.querySelectorAll<HTMLInputElement>('input[type="file"]');
-  fireEvent.change(files[0], { target: { files: [pdf("quote.pdf")] } });
-  fireEvent.change(files[1], { target: { files: [pdf("slip.pdf")] } });
-};
+const files = () => document.querySelectorAll<HTMLInputElement>('input[type="file"]');
+const fill = () => fireEvent.change(files()[0], { target: { files: [pdf("quote.pdf")] } });
 const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
 
 describe("the Mark as Won sheet", () => {
-  it("Save waits for the amount and both files, then files them and marks the same visit Won", async () => {
+  // The user, 2026-12-26: "Won 的 button 可以保留，但是不需要去 upload payment slip … Quotation 可以保留" — the sale's figure is The
+  // Conts ERP's.
+  it("Save waits for the quotation alone, then files it and marks the same visit Won", async () => {
     const a = acts(); open(a);
     expect(save().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "25800" } });
-    expect(save().disabled).toBe(true);
+    expect(files().length).toBe(1);
+    expect(screen.queryByLabelText("Amount")).toBeNull();
+    expect(screen.queryByText("Bank slip")).toBeNull();
     fill();
     expect(save().disabled).toBe(false);
     fireEvent.click(save());
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(a.wonFiles).toHaveBeenCalledWith("b", expect.objectContaining({ name: "quote.pdf" }), expect.objectContaining({ name: "slip.pdf" }));
-    expect(a.outcome).toHaveBeenCalledWith("b", true, "won", { amount: 25800.5 });
-    expect(a.toast).toHaveBeenCalledTimes(1);
+    expect(a.wonFiles).toHaveBeenCalledWith("b", expect.objectContaining({ name: "quote.pdf" }));
+    expect(a.outcome).toHaveBeenCalledWith("b", true, "won");
+    expect(a.toast.mock.calls).toEqual([["Martin Choo marked Won"]]);
   });
-  it("refused: it stays open with what was typed; files refused, nothing is marked", async () => {
+  it("refused: it stays open with what was picked; the file refused, nothing is marked", async () => {
     const a = acts(false); open(a); fill();
     fireEvent.click(save());
     await waitFor(() => expect(save().disabled).toBe(false));
     expect(a.outcome).not.toHaveBeenCalled();
     expect(a.toast).not.toHaveBeenCalled();
-    expect(screen.getByLabelText<HTMLInputElement>("Amount").value).toBe("25,800.50");
+    expect(screen.getByText("quote.pdf")).toBeTruthy();
   });
   it("is one Back step, and Cancel writes nothing", () => {
     const a = acts(); open(a);

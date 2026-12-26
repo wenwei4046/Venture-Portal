@@ -216,10 +216,12 @@ begin
   return coalesce((
     with mine as materialized (select l.brand, l.staff from crm_my_lines() l where not v_all)
     select jsonb_agg(jsonb_build_object('doc', r.doc_no, 'brand', r.brand, 'date', r.so_date, 'customer', r.customer, 'project', r.project, 'total', r.total, 'paid', r.paid, 'firstIn', r.first_in, 'paidUp', r.paid_up,
-                                        'stopped', r.stopped, 'seller', r.seller_id, 'sellerName', r.seller_name, 'holders', r.holders, 'contact', l.contact_id) order by r.so_date desc, r.doc_no desc)
+                                        'stopped', r.stopped, 'seller', r.seller_id, 'sellerName', r.seller_name, 'holders', h.held, 'contact', l.contact_id) order by r.so_date desc, r.doc_no desc)
       from conts_sales_rows(null, null) r left join conts_order_chats l on l.doc_no = r.doc_no
-     where r.brand = any (v_brands)
-       and (v_all or exists (select 1 from jsonb_array_elements(r.holders) h join mine on mine.brand = r.brand and mine.staff = (h ->> 'id')::uuid))), '[]'::jsonb);
+      -- A shared order: only the parts of one's own line, so its figures are the line's.
+      cross join lateral (select case when v_all then r.holders else (select jsonb_agg(x.held order by x.n) from jsonb_array_elements(r.holders) with ordinality x(held, n)
+                                                                        join mine on mine.brand = r.brand and mine.staff = (x.held ->> 'id')::uuid) end as held) h
+     where r.brand = any (v_brands) and h.held is not null), '[]'::jsonb);
 end $function$;
 
 -- ── The CRM's own functions: production's bodies, the statements named swapped and nothing else ──

@@ -8,7 +8,7 @@ import type { ChangeEvent } from "react";
 import { autoReplySet, DEFAULT_QUICK_REPLIES, type CrmAutoReplySet } from "@/lib/member/crm-data";
 import { downlineOf, jobTitle, teamName, teamOf, titleOf } from "../../shared/people";
 import { CHANNEL, firstName, ini, stop, type SalesCtx } from "./common";
-import { closedDeals, dealsView } from "./deals";
+import { closedDeals, dealsView, ordersIn } from "./deals";
 import type { DealsVM } from "../../shared/closed-deals";
 import { openSummary } from "../../shared/notif-summary";
 import { lastWordsOf, summaryFor } from "../../shared/notif-summary-data";
@@ -85,7 +85,7 @@ export function profileVM(ctx: SalesCtx, onExit?: () => void) {
         { label: "Auto-reply", icon: "bot" as const, open: () => patch({ profSub: "auto" }), n: AR.welcome.on || AR.after.on || AR.kws.some(k => k.on) ? "On" : "Off", badge: false },
         { label: "Quick replies", icon: "message-square-text" as const, open: () => patch({ profSub: "quick", qrDraft: null }), n: String(qrs.length), badge: false },
       ] }, { title: "Sales", rows: [
-        { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ profSub: "deals" }), n: deals.length ? String(deals.length) : "", badge: false },
+        { label: "Closed deals", icon: "trending-up" as const, open: () => patch({ profSub: "deals" }), n: ordersIn(deals) ? String(ordersIn(deals)) : "", badge: false },
       ] }],
     },
     meRankX: owner.role === "rs" ? (owner.fullTime ? "Full time" : "Part time") : "—",

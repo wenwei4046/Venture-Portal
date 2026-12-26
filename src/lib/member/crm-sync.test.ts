@@ -287,20 +287,24 @@ describe("any run of changes", () => {
 /** A table the screens read and the pulse does not watch would show its changes 10 minutes late. */
 describe("crm_pulse watches every table the CRM is read from", () => {
   const actions = readFileSync(resolve(process.cwd(), "src/app/(member)/member/crm-actions.ts"), "utf8").replace(/\r\n/g, "\n");
-  const sql = readFileSync(resolve(process.cwd(), "supabase/migrations/20261225050500_crm_only_what_changed.sql"), "utf8");
+  const migration = (name: string) => readFileSync(resolve(process.cwd(), "supabase/migrations", name), "utf8").replace(/\r\n/g, "\n");
+  const sql = migration("20261225050500_crm_only_what_changed.sql"), orders = migration("20261226060000_a_sales_order_names_its_chat.sql");
   const reading = actions.slice(actions.indexOf("/* ── Reading the CRM"), actions.indexOf("export async function syncCrm"));
   /** What the functions it calls read (production's bodies, 2026-12-25). */
   const BEHIND: Record<string, string[]> = {
     crm_people: ["crm_staff", "crm_role_map", "crm_settings", "crm_sub_settings", "hr_staff_costs", "titles", "users", "comm_hierarchy", "comm_schemes", "comm_sub_departments", "comm_sub_department_directors", "user_crm_brands", "user_sub_department_reach", "permission_template_grants", "user_permission_cells"],
     crm_my_can: ["permission_templates", "permission_template_grants", "permission_key_actions", "permission_cell_keys", "role_default_permissions", "title_permissions", "user_permissions", "user_permission_cells"],
     crm_settings_read: ["crm_settings", "crm_sub_settings"], crm_appt_types_read: ["crm_sub_settings"], crm_partner_links_read: ["crm_partner_links"], crm_showroom_drafts_read: ["crm_showroom_drafts"],
+    crm_sales_orders: ["conts_orders", "conts_salespeople", "conts_order_chats", "sales_orders", "sales_order_shares"],
     crm_contacts_since: ["crm_contacts"], crm_messages_since: ["crm_messages"], crm_events_since: ["crm_events"],
   };
   it("the tables it names, and those behind the functions it calls", () => {
     const tables = [...reading.matchAll(/\.from\("([a-z_]+)"\)/g)].map(m => m[1]), calls = [...reading.matchAll(/\.rpc\("([a-z_]+)"/g)].map(m => m[1]);
     expect(tables.length).toBeGreaterThan(20);
     expect(calls.filter(c => !(c in BEHIND))).toEqual([]);
-    const pulse = sql.slice(sql.indexOf("FUNCTION public.crm_pulse()"), sql.indexOf("-- ── What was written since a look"));
+    const pulse = sql.slice(sql.indexOf("FUNCTION public.crm_pulse()"), sql.indexOf("-- ── What was written since a look"))
+      // …and what 20261226060000 swapped into it.
+      + orders.slice(orders.indexOf("swap_all('public.crm_pulse()'"));
     const watched = new Set([...pulse.matchAll(/FROM public\.([a-z_]+)/g)].map(m => m[1]));
     expect([...new Set([...tables, ...calls.flatMap(c => BEHIND[c] ?? [])])].filter(t => !watched.has(t))).toEqual([]);
   });

@@ -3,8 +3,8 @@
  * Closed deals on the desktop (the owner, 2026-11-20: "电脑版也做 closed deals"; vm/deals.ts). Drawn as Reports draws
  * itself: the title row with CRM alerts, a filter row — Insight's periods with Custom's calendar (RpPeriods) and the seller —
  * the summary tiles (total · deals · average), then ONE table for every month so the columns line up (the owner,
- * 2026-11-23: "排版整齐"), each month a band with its total: Customer · First contact · Won · Took · Unit size · Ad · Sold by
- * · Where · Files · Amount. A row opens the chat.
+ * 2026-11-23: "排版整齐"), each month a band with its total: Customer (the sales order's number under the name) · First contact
+ * · Date · Took · Unit size · Ad · Sold by · Where · Files · Amount. A row opens the chat it is linked to.
  */
 import type { CSSProperties } from "react";
 import { Ic } from "../shared/icons4a";
@@ -19,7 +19,7 @@ const TD: CSSProperties = { padding: "11px 12px", font: "500 13.5px Inter, sans-
 const SOFT: CSSProperties = { color: "var(--crm-muted)" };
 // Column widths (%), Customer and Ad taking what is left; fixed so every month's rows sit under the same heads.
 const COLS: [string, string, CSSProperties?][] = [
-  ["Customer", "17%"], ["First contact", "8.5%"], ["Won", "7%"], ["Took", "7%"], ["Unit size", "8%"], ["Ad", "15%"],
+  ["Customer", "17%"], ["First contact", "8.5%"], ["Date", "7%"], ["Took", "7%"], ["Unit size", "8%"], ["Ad", "15%"],
   ["Sold by", "11%"], ["Where", "8%"], ["Files", "11%"], ["Amount", "7.5%", { textAlign: "right" }],
 ];
 
@@ -68,7 +68,7 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                 <tbody key={m.key} data-deals-month={m.key}>
                   <tr>
                     <td colSpan={COLS.length - 1} style={{ ...TD, background: "var(--crm-field)", font: "600 13px Inter, sans-serif" }}>
-                      {m.label}<span style={{ fontWeight: 400, color: "var(--crm-muted)" }}> · {m.n} {m.n === 1 ? "deal" : "deals"}</span>
+                      {m.label}<span style={{ fontWeight: 400, color: "var(--crm-muted)" }}> · {m.n} {m.noun}</span>
                     </td>
                     <td style={{ ...TD, background: "var(--crm-field)", font: "600 13px Inter, sans-serif", textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{m.total}</td>
                   </tr>
@@ -78,14 +78,17 @@ export function DeskDeals({ v }: { v: DeskDealsVM }) {
                       <td style={TD}>
                         <span style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
                           <span style={{ flex: "none", width: "30px", height: "30px", borderRadius: "50%", display: "grid", placeItems: "center", background: "var(--crm-sel)", color: "var(--crm-rust)", font: "600 11.5px Inter, sans-serif" }}>{r.ini}</span>
-                          <span title={r.name} style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                          <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: "1px" }}>
+                            <span title={r.name} style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</span>
+                            {r.doc && <span data-deal-doc="" title={r.doc} style={{ font: "500 11.5px Inter, sans-serif", color: "var(--crm-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{r.doc}</span>}
+                          </span>
                         </span>
                       </td>
                       <td style={{ ...TD, ...SOFT }} data-deal-first="">{r.first || dash}</td>
                       <td style={{ ...TD, ...SOFT }}>{r.day}</td>
                       <td style={TD} data-deal-took="">{r.took || dash}</td>
                       <td style={TD} title={r.unit}>{r.unit || dash}</td>
-                      <td style={{ ...TD, ...SOFT }} title={r.ad}>{r.ad || dash}</td>
+                      <td style={{ ...TD, ...SOFT }} title={r.ad || r.note}>{r.ad || (r.note ? <span data-deal-note="" style={{ color: "var(--crm-faint)" }}>{r.note}</span> : dash)}</td>
                       <td style={TD} title={r.by}>{r.by || dash}</td>
                       <td style={{ ...TD, ...SOFT }} title={r.where}>{r.where || dash}</td>
                       <td style={TD}>

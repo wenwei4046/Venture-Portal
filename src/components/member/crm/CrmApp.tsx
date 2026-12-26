@@ -28,6 +28,7 @@ import { byTeam, downlineOf, jobTitle } from "./shared/people";
 import PanelScreens from "./panel/PanelScreens";
 import DeskScreens from "./desk/DeskScreens";
 import { DeskLoading } from "./desk/DeskLoading";
+import { ordersOf } from "@/lib/member/crm-orders";
 import { inView, personInView, teamsInView } from "@/lib/member/crm-view";
 import { brandOf, type SourceBrand } from "@/lib/member/crm-source";
 import type { DeskApp as DeskAppFrame } from "./desk/vm/ctx";
@@ -407,7 +408,7 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       const customers = shownData.customers.filter(c => (c.assignedTo && mine.has(c.assignedTo)) || (c.teamId && mine.has(c.teamId)) || shared.has(c.id));
       const ids = new Set(customers.map(c => c.id));
       return { ...shownData, viewerId: panelFor.id, can: canFromRole(panelFor.role), customers, visits: shownData.visits.filter(v => ids.has(v.customerId)),
-        orders: shownData.orders?.filter(o => o.holders.some(h => mine.has(h.id))) };
+        orders: ordersOf(shownData.orders, mine) };
     })();
     // The teams as the view has them (2026-11-23): each with its people of the view's brand — Dream Crafter's view, Team
     // Stanley is LIM YAU WEI — and none drawn with nobody of it (the dealer gives none of its leads there).

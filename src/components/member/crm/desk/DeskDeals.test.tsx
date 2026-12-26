@@ -4,11 +4,15 @@ import { DeskDeals } from "./DeskDeals";
 import { allClosedDeals, dealsView } from "../sales/vm/deals";
 import { NAV_GROUPS, PANEL_TABS } from "./vm/tokens";
 import type { CrmData } from "@/lib/member/crm-data";
+import { ordersFrom } from "@/lib/member/crm-orders";
 
-// The owner, 2026-11-20: "电脑版也做 closed deals".
+// The owner, 2026-11-20: "电脑版也做 closed deals"; the deals are The Conts ERP's sales orders since 2026-12-26.
 const C = (id: string, assignedTo: string, wonAmount: number) => ({ id, name: id.toUpperCase() + " Tan", status: "won", assignedTo, wonAmount,
   createdAt: id === "a" ? "2026-11-01T02:00:00Z" : "2026-10-03T01:00:00Z", ad: id === "a" ? "Video Ads-15/10" : "WhatsApp · no ad", details: { size: id === "a" ? "800 sqft" : "" } });
+const order = (doc: string, date: string, total: number, seller: string, contact: string | null) => ({ doc, brand: "conts", date, customer: "Mr Lee", project: "", total, paid: 0, seller, sellerName: seller,
+  holders: [{ id: seller, name: seller, part: 1 }], contact });
 const data = {
+  orders: ordersFrom([order("TC-SO-2611-009", "2026-11-18", 12000, "me", "a"), order("TC-SO-2610-002", "2026-10-03", 30000, "other", "b"), order("TC-SO-2610-001", "2026-10-02", 500, "other", null)]),
   customers: [C("a", "me", 12000), C("b", "other", 30000)],
   visits: [{ id: "v1", customerId: "a", start: "2026-11-18T06:00:00Z", outcome: "won", showroomId: "kl", wonFiles: { quote: { path: "a/q.pdf", name: "Q" }, slip: { path: "a/s.jpg", name: "S" } } }],
   events: [{ id: 1, kind: "status", customerId: "b", actor: "other", owner: "other", data: { to: "won" }, at: "2026-10-03T02:00:00Z" }],
@@ -26,9 +30,14 @@ describe("Closed deals on the desktop", () => {
       fileUrl: async () => null, openChat: id => (id === "a" ? open : null), back: () => {}, nameOf: id => (id === "me" ? "JIA HUI" : "KELVIN"), who: null, setWho });
     render(<DeskDeals v={{ ...v, alertsN: "", openAlerts: () => {}, rangeText: "", picker: null }} />);
     expect(screen.getByText("Closed deals")).toBeTruthy();
-    expect(document.querySelector('[data-deals-tile="Total closed"]')!.textContent).toBe("RM 42,000");
+    expect(document.querySelector('[data-deals-tile="Total closed"]')!.textContent).toBe("RM 42,500");
     expect(document.querySelectorAll("[data-deals-month]").length).toBe(2);
     const rows = document.querySelectorAll("[data-deal]");
+    expect([...document.querySelectorAll("[data-deal-doc]")].map(x => x.textContent)).toEqual(["TC-SO-2611-009", "TC-SO-2610-002", "TC-SO-2610-001"]);
+    // One no chat is linked to: the ERP's name, no way in, and it says so where the ad would be.
+    expect(within(rows[2] as HTMLElement).getByText("Mr Lee")).toBeTruthy();
+    expect(rows[2].querySelector("[data-deal-note]")!.textContent).toBe("No chat linked");
+    expect(rows[2].getAttribute("role")).toBeNull();
     expect(within(rows[0] as HTMLElement).getByText("JIA HUI")).toBeTruthy();
     expect(within(rows[0] as HTMLElement).getByText("Kuala Lumpur")).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText("KELVIN")).toBeTruthy();

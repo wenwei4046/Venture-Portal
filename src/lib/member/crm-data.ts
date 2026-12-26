@@ -301,7 +301,9 @@ export interface CrmEvent {
   id: number;
   kind: "won" | "lost" | "moved" | "shared" | "share_declined" | "move_declined"
     // CRM Desktop rev 1 (B1 / B2, mig 20261013100000): a customer's journey, and the Control panel's reminders.
-    | "assigned" | "first_reply" | "appt_booked" | "appt_changed" | "appt_cancelled" | "visit" | "status" | "reminded";
+    | "assigned" | "first_reply" | "appt_booked" | "appt_changed" | "appt_cancelled" | "visit" | "status" | "reminded"
+    // A sales order of The Conts ERP linked to them, or taken off (mig 20261226060000): { doc, amount, on }.
+    | "order";
   customerId: string;
   actor: string | null;
   owner: string | null;

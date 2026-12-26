@@ -2,6 +2,7 @@ import type { InsightInput } from '@/components/member/app/insight/insight-model
 import type { PeriodKind } from '@/components/member/app/insight/period'
 import type { TeamKidVM } from '@/components/member/app/profile/profile-vm'
 import type { ArenaMetric, ArenaRankedPerson, MemberArenaSnapshot } from '@/lib/member/arena'
+import type { ContsBook } from '@/lib/member/conts-book'
 import type { MemberMembership, MemberPerson, MemberReadContext, OptionCharge } from '@/lib/member/types'
 import { hasTab } from '@/lib/page-tabs'
 import { isPrincipalAccount } from '@/lib/view-as'
@@ -72,10 +73,25 @@ function ownPage(who: Whose, theirs: string, everybodys: string): void {
 const inTheApp = (ctx: ToolContext, who: Whose, query: Record<string, string>) =>
   onPortal(ctx, '/member', { ...query, department: who.sub.id, staff: who.context?.staffId })
 
-/** Insight over a period, as the app reads it, for whoever it is. A whole sub-department's bills only a month at a time: a year of Fair's is thousands. */
-async function insight(ctx: ToolContext, a: { month: string; period: 'month' | 'quarter' | 'year'; sub_department: string | undefined; person: string | undefined }) {
+interface Asked { month: string; period: 'month' | 'quarter' | 'year'; sub_department: string | undefined; person: string | undefined }
+/** Whose Insight is asked for, and — of IR and DC — The Conts ERP's orders it is made of (2026-12-26): no margin, no KPI. */
+async function whoseInsight(ctx: ToolContext, a: Asked): Promise<{ who: Whose; conts: ContsBook | null }> {
   if (a.month > ctx.month) throw new ToolProblem(`${a.month} has not come yet.`)
-  const who = await whose(ctx, a)
+  const [who, { crmBrandsOfView }] = await Promise.all([whose(ctx, a), import('@/lib/member/crm-view')])
+  if (!crmBrandsOfView(who.sub.code || who.sub.name)?.length) return { who, conts: null }
+  const { loadContsBook } = await import('@/lib/member/conts-book-server')
+  return { who, conts: got(await loadContsBook(who.sub.id, who.context, who.whole)) }
+}
+
+/** IR's or DC's Insight over a period: these people's orders in it (one's own; a whole sub-department's), as its page counts them. */
+async function contsInsight(ctx: ToolContext, a: Asked, who: Whose, book: ContsBook) {
+  const [{ periodOf }, model] = await Promise.all([import('@/components/member/app/insight/period'), import('@/components/member/app/insight/conts/conts-model')])
+  const period = periodOf(KIND[a.period], a.month, ctx.month), staff = who.person?.id ?? (who.whole ? null : who.data.profile.id)
+  return { period, model, staff, figures: (ids: readonly string[] | null) => model.contsFigures(book, period, ids && new Set(ids)) }
+}
+
+/** Insight over a period, as the app reads it, for whoever it is. A whole sub-department's bills only a month at a time: a year of Fair's is thousands. */
+async function insight(ctx: ToolContext, a: Asked, who: Whose) {
   const [{ periodOf }, member, { loadMemberKpiSummary, loadMemberTeamKpiSummary }, { firstName }] = await Promise.all([
     import('@/components/member/app/insight/period'), import('@/lib/member/server'), import('@/lib/member/kpi-summary-server'), import('@/components/member/app/format'),
   ])
@@ -89,7 +105,7 @@ async function insight(ctx: ToolContext, a: { month: string; period: 'month' | '
     const all = got(await member.loadDepartmentInsight(sub.id, period.from, period.through))
     const book = monthly ? got(await member.loadDepartmentOrderBook(sub.id, period.from, period.through)) : null
     const input: InsightInput = { ...base, book, me: null, downline: all.people, target: null, kpi: monthly ? departmentKpi(all) : null, kpiEnabled: all.kpi.enabled, whole: sub.name }
-    return { who, input, team: all.team }
+    return { input, team: all.team }
   }
   if (person && !context) {
     // A member reading somebody of their team: that person's bills and KPI items, as Insight › My team opens them.
@@ -99,7 +115,7 @@ async function insight(ctx: ToolContext, a: { month: string; period: 'month' | '
     ])
     const rule = kpi.ok ? kpi.data : null
     const input: InsightInput = { ...base, book: got(book), me: null, downline: [], target: null, kpi: monthly ? rule : null, kpiEnabled: rule?.enabled, of: firstName(person.name) }
-    return { who, input, team: null }
+    return { input, team: null }
   }
   const [book, kpi, own, range] = await Promise.all([
     member.loadMemberOrderBook(sub.id, period.from, period.through, context),
@@ -121,7 +137,7 @@ async function insight(ctx: ToolContext, a: { month: string; period: 'month' | '
     const codes = arena.ok ? ownSchemeBrandCodes(arena.data.brands) : []
     if (arena.ok && codes.length) input.ownSchemeKpi = new Map(arena.data.people.map(p => [p.id, ownSchemeKpiQty(p, codes)]))
   }
-  return { who, input, team: block?.team ?? null }
+  return { input, team: block?.team ?? null }
 }
 
 /** The Arena's boards of a window, and every fair's booths when a board needs them. */
@@ -149,13 +165,26 @@ export const REVENUE_APP: readonly PortalTool[] = [
     name: 'my_sales',
     title: 'Revenue app · Insight',
     area: 'Revenue',
-    about: 'The Revenue app’s Insight over a month, a quarter or a year: counted sales against the target, what waits for a deposit, KPI items against the threshold, the margin by brand and the tier it reaches, and the team with each person’s sales. Oneself, or somebody of the team; the Principal may name anybody, or nobody for a whole sub-department.',
+    about: 'The Revenue app’s Insight over a month, a quarter or a year: counted sales against the target, what waits for a deposit, KPI items against the threshold, the margin by brand and the tier it reaches, and the team with each person’s sales. IR’s and DC’s are The Conts ERP’s sales orders: what was signed, what has come in, and how many have their 1st payment in (its commission may be paid) and their last (the balance of it). Oneself, or somebody of the team; the Principal may name anybody, or nobody for a whole sub-department.',
     also: 'today my month sales target kpi margin tier brand team downline salesperson performance insight group sales streak promotion',
     tabs: ['rev.insight'],
     may: inApp('member_insight'),
     input: { month: month(), period: PERIOD, person: PERSON, sub_department: SUB },
     async run(a, ctx) {
-      const [{ who, input, team }, model, { blendedMargin, gateProgress }] = await Promise.all([insight(ctx, a), import('@/components/member/app/insight/insight-model'), import('@/lib/member/insight')])
+      const { who, conts } = await whoseInsight(ctx, a)
+      if (conts) {
+        const { period, staff, figures } = await contsInsight(ctx, a, who, conts)
+        const f = figures(staff ? [staff] : null), sellers = [...new Map(figures(null).orders.flatMap(o => o.holders).map(h => [h.id, h.name]))].map(([id, name]) => ({ name, f: figures([id]) }))
+        const totals = (x: typeof f) => ({ sales: r2(x.sales), sales_orders: x.orders.length, received: r2(x.received), first_payment_in: x.first.length, paid_in_full: x.full.length })
+        return {
+          ...said({ who: who.name, title: who.whole ? '' : who.person?.title ?? who.sub.title, sub_department: who.sub.name, period: period.label, from: period.from, until: period.through }),
+          ...totals(f), to_come: r2(f.sales - f.received),
+          note: 'The Conts ERP’s sales orders, from the day each is signed. The 1st payment in: its commission may be paid; paid in full: the balance of it. No margin, target or KPI is kept for them.',
+          ...(sellers.length > 1 ? { by_salesperson: sellers.sort((x, y) => y.f.sales - x.f.sales).map(s => ({ name: s.name, ...totals(s.f) })) } : {}),
+          ...inTheApp(ctx, who, { page: 'insight' }),
+        }
+      }
+      const [{ input, team }, model, { blendedMargin, gateProgress }] = await Promise.all([insight(ctx, a, who), import('@/components/member/app/insight/insight-model'), import('@/lib/member/insight')])
       const { book, target, period } = input
       const view = model.insightMain(input)
       const kpi = model.kpiView(input, who.sub.name)
@@ -202,17 +231,39 @@ export const REVENUE_APP: readonly PortalTool[] = [
     name: 'my_sales_orders',
     title: 'Revenue app · My sales orders',
     area: 'Revenue',
-    about: 'The bills behind the Revenue app’s Insight: number, customer, venue and week, brand, sales, whether the deposit is in, margin with its tier, KPI items, and what is shared, cut or topped up. Oneself, or somebody of the team; the Principal may name anybody, or nobody for a whole sub-department’s month. Five bills or fewer come with their items.',
+    about: 'The bills behind the Revenue app’s Insight: number, customer, venue and week, brand, sales, whether the deposit is in, margin with its tier, KPI items, and what is shared, cut or topped up. Oneself, or somebody of the team; the Principal may name anybody, or nobody for a whole sub-department’s month. Five bills or fewer come with their items. IR’s and DC’s are The Conts ERP’s sales orders: the total, each payment of its terms and what is in, and the CRM customer and the ad it is linked to.',
     also: 'my bills orders order book deposit due cost pending customer fair week brand share order commission ratio',
     tabs: ['rev.insight'],
     may: inApp('member_insight'),
     input: {
       month: month(), period: PERIOD, person: PERSON, sub_department: SUB,
-      status: choice('counted (the deposit is in), waiting_for_deposit, cost_pending (no margin yet), or all.', BILLS, 'all'),
+      status: choice('counted (the deposit is in; of IR and DC, the 1st payment), waiting_for_deposit, cost_pending (no margin yet), or all.', BILLS, 'all'),
       search: text('Words in the number, paper reference, customer, venue, brand or salesperson.'),
     },
     async run(a, ctx) {
-      const [{ who, input }, model] = await Promise.all([insight(ctx, a), import('@/components/member/app/insight/insight-model')])
+      const { who, conts } = await whoseInsight(ctx, a)
+      if (conts) {
+        const { period, model, staff } = await contsInsight(ctx, a, who, conts)
+        const rows = conts.orders
+          .filter(o => o.month >= period.from && o.month <= period.through && (!staff || o.holders.some(h => h.id === staff)))
+          .filter(o => a.status === 'all' || (model.counts(o) && (a.status === 'counted' ? o.firstIn : a.status === 'waiting_for_deposit' && !o.firstIn)))
+          .filter(o => finds(a.search, o.doc, o.customer, o.project, o.seller.name, o.chat?.who?.name, o.chat?.who?.ad))
+          .sort((x, y) => y.date.localeCompare(x.date) || y.doc.localeCompare(x.doc))
+        const signed = rows.filter(model.counts)
+        return {
+          who: who.name, sub_department: who.sub.name, period: period.label,
+          sales_orders: signed.length, total: sum(signed, o => o.total), received: sum(signed, o => o.paid),
+          ...inTheApp(ctx, who, { page: 'insight' }),
+          rows: rows.map(o => said({
+            order: o.doc, date: o.date, customer: o.customer, project: o.project === o.customer ? null : o.project, salesperson: o.seller.name,
+            shared: o.holders.length > 1 ? o.holders.map(h => `${h.name} ${Math.round(h.part * 100)}%`).join(', ') : null,
+            total: r2(o.total), received: r2(o.paid), to_come: r2(Math.max(0, o.balance)), standing: model.standing(o).text,
+            payments: o.steps.map((s, i) => said({ payment: model.stepName(s, i), percent: s.bp === null ? null : s.bp / 100, amount: r2(s.amount), received: r2(s.paid), waiting_to_be_confirmed: s.waiting ? r2(s.waiting) : null, in: s.received })),
+            chat: !o.chat ? 'No chat linked' : o.chat.who ? said({ customer: o.chat.who.name, ad: o.chat.who.ad || 'No ad', first_message: moment(o.chat.who.since) }) : 'Linked to a customer outside this CRM',
+          })),
+        }
+      }
+      const [{ input }, model] = await Promise.all([insight(ctx, a, who), import('@/components/member/app/insight/insight-model')])
       const { book } = input
       if (!book) throw new ToolProblem(`The bills of all of ${who.sub.name} are read a month at a time: ask with period = month, or name somebody.`)
       const week = new Map(model.billGroups(input).flatMap(g => g.orders.map(o => [o.id, g.title] as const)))

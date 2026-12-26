@@ -41,6 +41,7 @@ export function auditEvents(ctx: DeskCtx): E[] {
     else if (k === "appt_cancelled") add("Appointment cancelled", name, String(e.data.room ?? ""));
     else if (k === "won") add("Marked as won", name, e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "");
     else if (k === "lost") add("Marked as lost", name, String(e.data.note ?? e.data.reason ?? ""));
+    else if (k === "order") add(e.data.on === false ? "Sales order unlinked" : "Sales order linked", `${name} · ${String(e.data.doc ?? "")}`, e.data.amount != null ? `RM ${Number(e.data.amount).toLocaleString("en-MY")}` : "");
     else if (k === "reminded") add("Reminder sent", `${to} · reply to ${name}`, "");
   }
   // Marketing: an ad's first lead ("New ad found"), then every split saved.

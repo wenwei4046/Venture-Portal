@@ -11,13 +11,13 @@ import { TAB_READS } from './tab-reads.generated'
 const CRM = [
   'crm_ad_assign', 'crm_ad_names', 'crm_appointments', 'crm_contact_labels', 'crm_contact_shares', 'crm_contacts', 'crm_events',
   'crm_forms', 'crm_labels', 'crm_messages', 'crm_my_can', 'crm_my_unread', 'crm_notes', 'crm_partner_bookings', 'crm_people',
-  'crm_settings_read', 'crm_showrooms', 'crm_staff', 'crm_staff_leave', 'crm_templates', 'crm_up_next',
+  'crm_sales_orders', 'crm_settings_read', 'crm_showrooms', 'crm_staff', 'crm_staff_leave', 'crm_templates', 'crm_up_next',
 ]
 
 const APP_READS: Readonly<Record<string, readonly string[]>> = {
-  'rev.today': ['member_data_snapshot', 'member_order_book', 'member_principal_snapshot', 'member_principal_order_book', 'member_principal_department_order_book'],
+  'rev.today': ['member_data_snapshot', 'member_conts_orders', 'member_order_book', 'member_principal_snapshot', 'member_principal_order_book', 'member_principal_department_order_book'],
   'rev.insight': [
-    'member_insight_snapshot', 'member_insight_range', 'member_kpi_summary', 'member_team_kpi_summary', 'member_team_order_book',
+    'member_conts_orders', 'member_insight_snapshot', 'member_insight_range', 'member_kpi_summary', 'member_team_kpi_summary', 'member_team_order_book',
     'member_principal_insight_snapshot', 'member_principal_insight_range', 'member_principal_department_insight', 'member_principal_kpi_summary',
   ],
   'rev.quote': ['ir_quote_read', 'conts_sku_for_quote'],
