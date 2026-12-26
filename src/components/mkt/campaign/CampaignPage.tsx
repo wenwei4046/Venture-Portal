@@ -6,7 +6,7 @@ import { deleteMktCampaign } from '@/lib/marketing/campaign-actions'
 import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
 } from '@/lib/marketing/campaigns'
-import type { LibFile } from '@/lib/marketing/library'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
@@ -68,7 +68,8 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   const [up, setUp] = useState<readonly Fresh[]>([])
   const [picked, setPicked] = useState<readonly Kept[]>([])
   /** The Library's, picked for it or taken off again. */
-  const pick = async (more: LibFile[], off: string[]) => {
+  const pick = async (more: LibFile[], off: string[], late: string[]) => {
+    if (late.length) say(leftBehind(late, 'campaign'))
     const drop = doc.files.flatMap(x => (x.lib && off.includes(x.lib) ? x.id : []))
     const room = CAMP_MAX_FILES - doc.files.length - up.length + drop.length
     if (more.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
@@ -181,7 +182,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           photos={
             <Shots
               shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined}
-              library={{ co: doc.sub, taken: doc.files.flatMap(x => x.lib ?? []), onPick: (more, off) => void pick(more, off) }}
+              library={{ co: doc.sub, taken: doc.files.flatMap(x => x.lib ?? []), onPick: (more, off, late) => void pick(more, off, late) }}
             />
           }
         />

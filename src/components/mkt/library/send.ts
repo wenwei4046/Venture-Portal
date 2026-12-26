@@ -5,16 +5,21 @@ import type { UploadPlan } from '@/lib/storage/server'
 import { createClient } from '@/lib/supabase/client'
 import { looksOf } from './looks'
 
-// Bytes on their way into the Library: one question for all of them, then each straight to R2, a few at a time; beside them
-// the small pictures made of them meanwhile (looks.ts). What comes out is ready to be filed — in a folder here
-// (sending.ts), or by the task it answers (components/mkt/task/useWork.ts). Nothing is filed here.
+// Bytes on their way into the Library: where they go is asked for as their turn comes, then each goes straight to R2, a few
+// at a time; beside them the small pictures made of them meanwhile (looks.ts). What comes out is ready to be filed — in a
+// folder here (sending.ts), or by the task it answers (components/mkt/task/useWork.ts). Nothing is filed here.
 
 /** How many go at once: the bytes, and the small pictures. */
 const AT_ONCE = 4
 const MAKING = 3
+/** A film: it goes alone, one after another, beside the rest — twenty photos do not wait for it. */
+export const LARGE = 40 * 1024 * 1024
+/** What is asked for in one question. A link lets a file start for a quarter of an hour (lib/storage/server.ts): no more of
+ * them than are on their way by then, however slow the line; a film's just before it goes. */
+const HAND = { files: 40, bytes: 60 * 1024 * 1024 }
 
-/** A file that has arrived: what goes with it as it is filed. */
-export interface Brought extends LibNew { path: string }
+/** A file that has arrived: what goes with it as it is filed, and `read`, the picture an AI is shown of it. */
+export interface Brought extends LibNew { path: string; read?: string }
 export type Outcome = { ok: true; file: Brought } | { ok: false; reason: string }
 
 interface Going { path: string; body: Blob; type: string; part?: (n: number) => void }
@@ -41,28 +46,48 @@ function put(plan: Extract<UploadPlan, { backend: 'r2' }>, x: Going): Promise<bo
 }
 
 const CUT = 'It could not be sent. Check the connection and try again.'
+const storage = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
+
+/** The line cut into what one question asks for. */
+function hands(line: readonly Going[]): Going[][] {
+  const out: Going[][] = []
+  let bytes = 0
+  for (const x of line) {
+    const last = out.at(-1)
+    bytes += x.body.size
+    if (last && last.length < HAND.files && bytes <= HAND.bytes) last.push(x)
+    else {
+      out.push([x])
+      bytes = x.body.size
+    }
+  }
+  return out
+}
 
 /** Sends these: null where one arrived, else why it did not. */
 async function sendAll(list: readonly Going[]): Promise<(string | null)[]> {
-  if (!list.length) return []
-  const answer = await prepareMktFiles(list.map(x => ({ path: x.path, size: x.body.size, type: x.type }))).catch(() => ({ ok: false as const, reason: CUT }))
-  if (!answer.ok) return list.map(() => answer.reason)
-  const out: (string | null)[] = list.map(() => CUT)
-  const storage = () => (createClient() as unknown as SupabaseClient).storage.from('marketing')
-  await few(list, AT_ONCE, async (x, i) => {
-    const plan = answer.plans[i]
-    if (!plan) return
-    if (!plan.ok) { out[i] = plan.message; return }
-    if (plan.backend === 'supabase') {
-      const { error } = await storage().upload(x.path, x.body, { contentType: x.type })
-      out[i] = error ? error.message : null
-      return
-    }
-    out[i] = (await put(plan, x)) ? null : CUT
-    // Its row goes again, where it is still this person's to take off; the hourly sweep takes what stays.
-    if (out[i]) void storage().remove([x.path]).catch(() => undefined)
-  })
-  return out
+  const said = new Map<Going, string | null>()
+  const send = async (hand: readonly Going[]) => {
+    const answer = await prepareMktFiles(hand.map(x => ({ path: x.path, size: x.body.size, type: x.type }))).catch(() => ({ ok: false as const, reason: CUT }))
+    if (!answer.ok) return hand.forEach(x => said.set(x, answer.reason))
+    await few(hand, AT_ONCE, async (x, i) => {
+      const plan = answer.plans[i]
+      if (!plan) return
+      if (!plan.ok) return void said.set(x, plan.message)
+      if (plan.backend === 'supabase') {
+        const { error } = await storage().upload(x.path, x.body, { contentType: x.type })
+        return void said.set(x, error ? error.message : null)
+      }
+      const there = await put(plan, x)
+      said.set(x, there ? null : CUT)
+      // Its row goes again, where it is still this person's to take off; the hourly sweep takes what stays.
+      if (!there) void storage().remove([x.path]).catch(() => undefined)
+    })
+  }
+  await Promise.all([list.filter(x => x.body.size < LARGE), list.filter(x => x.body.size >= LARGE)].map(async line => {
+    for (const hand of hands(line)) await send(hand)
+  }))
+  return list.map(x => { const s = said.get(x); return s === undefined ? CUT : s })
 }
 
 const typeOf = (f: Blob, name = '') => f.type || (/\.pdf$/i.test(name) ? 'application/pdf' : 'application/octet-stream')
@@ -82,12 +107,12 @@ export async function bring(files: readonly File[], hear: { part?: (i: number, n
       const picture = made[i]?.preview
       if (picture) hear.drawn?.(i, picture)
     })
-    const going: (Going & { i: number; as: 'preview' | 'look' })[] = made.flatMap((m, i) => {
+    const going: (Going & { i: number; as: 'preview' | 'look' | 'read' })[] = made.flatMap((m, i) => {
       const at = smallPaths(paths[i], m?.cut)
-      return (['preview', 'look'] as const).flatMap(as => (m?.[as] ? [{ i, as, path: at[as], body: m[as], type: m[as].type }] : []))
+      return (['preview', 'look', 'read'] as const).flatMap(as => (m?.[as] ? [{ i, as, path: at[as], body: m[as], type: m[as].type }] : []))
     })
     const said = await sendAll(going)
-    const got = files.map((_, i) => ({ preview: null as string | null, look: null as string | null, shape: made[i]?.shape ?? null }))
+    const got = files.map((_, i): Pick<Brought, 'preview' | 'look' | 'shape' | 'read'> => ({ preview: null, look: null, shape: made[i]?.shape ?? null }))
     going.forEach((x, n) => { if (!said[n]) got[x.i][x.as] = x.path })
     return got
   })().catch(() => files.map(() => ({ preview: null, look: null, shape: null })))
@@ -95,6 +120,10 @@ export async function bring(files: readonly File[], hear: { part?: (i: number, n
   const [sent, looks, texts] = await Promise.all([bytes, small, words])
   return files.map((f, i) => (sent[i] ? { ok: false, reason: sent[i]! } : { ok: true, file: { name: f.name, path: paths[i], ...looks[i], text: texts[i] } }))
 }
+
+/** What was just sent, out of the bucket again: what it was for was refused. The bucket keeps what something names by now. */
+export const takeBack = (list: readonly Brought[]): Promise<unknown> =>
+  storage().remove(list.flatMap(x => [x.path, x.preview, x.look, x.read].filter(p => !!p) as string[])).catch(() => undefined)
 
 /** One picture for a company's page — its logo, its background — under brand/. Null: it did not arrive. */
 export async function bringDress(blob: Blob, path: string): Promise<string | null> {

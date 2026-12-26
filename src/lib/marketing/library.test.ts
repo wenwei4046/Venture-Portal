@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sampleId, sampleLibList, sampleLibTree } from '@/test/mkt-sample-library'
 import {
   askKey, askOf, BIN_DAYS, binLeft, coAt, coFromRow, coHistory, CO_COLOURS, colourName, dirLines, dirTone, drawnWhole, extOf, factsOf, fileFromRow, files, findDirs, freshName, isText, kindName, kindOfUpload,
-  libAt, libDay, libHref, libIx, libraryPath, linkHost, linkOf, listedName, missingName, NO_PAGE, NO_TREE, pageFromRow, paperLook, readingOf, readSource, shareAddress, shareEnds, shareOf, sizeLabel, smallPaths,
+  libAt, libDay, libHref, libIx, libraryPath, linkHost, linkOf, listedName, leftBehind, missingName, NO_PAGE, NO_TREE, notArrived, pageFromRow, paperLook, readingOf, readSize, readSource, shareAddress, shareEnds, shareOf, sizeLabel, smallPaths,
   taskFilesFromRow, treeFromRow, unmade, usualFor, zipNames, type LibFile, type LibTree,
 } from './library'
 
@@ -132,6 +132,17 @@ describe('what an AI reads', () => {
     expect([readSource(file({ kind: 'zip', path: 'library/k/a.zip' })), readSource(file({ kind: 'link', path: null, url: 'https://x.co' }))]).toEqual([null, null])
     expect([isText({ name: 'a.md', type: '' }), isText({ name: 'a.docx', type: '' })]).toEqual([true, false])
   })
+  it('a picture is shown to an AI as large as it needs, no larger — it is paid for by its size', () => {
+    const tokens = ([w, h]: readonly [number, number]) => Math.ceil(w / 28) * Math.ceil(h / 28)
+    const seen = [[6000, 4000], [1600, 1600], [1280, 1600], [900, 1600], [1080, 1920], [12000, 900], [1075, 1520]] as const
+    for (const [w, h] of seen) {
+      const to = readSize(w, h)
+      expect([tokens(to) <= 1568, Math.max(...to) <= 1568, Math.abs(to[0] / to[1] / (w / h) - 1) < 0.02], `${w} × ${h} → ${to}`).toEqual([true, true, true])
+    }
+    // Not far under it either: the words on a poster are read.
+    expect(seen.slice(0, 5).every(([w, h]) => tokens(readSize(w, h)) > 1480)).toBe(true)
+    expect([readSize(800, 600), readSize(200, 4000)[0] > 0]).toEqual([[800, 600], true])
+  })
 })
 
 describe('how a file is drawn and called', () => {
@@ -160,9 +171,13 @@ describe('how a file is drawn and called', () => {
     expect([linkOf('drive.google.com/x'), linkOf(' https://a.co '), linkOf('javascript:alert(1)'), linkOf('hello'), linkOf('two words.com'), linkOf('')]).toEqual(['https://drive.google.com/x', 'https://a.co', null, null, null, null])
     expect(['https://docs.google.com/a', 'https://www.dropbox.com/s', 'https://canva.com/d', 'nonsense', null].map(linkHost)).toEqual(['Google Drive', 'Dropbox', 'canva.com', 'Link', 'Link'])
   })
-  it('its place in the bucket, the two small pictures beside it', () => {
+  it('says what did not arrive, and what it is not on', () => {
+    expect([notArrived(['Lobby']), notArrived(['a', 'b', 'c'])]).toEqual(['Lobby did not arrive', '3 files did not arrive'])
+    expect([leftBehind(['Lobby'], 'task'), leftBehind(['a', 'b'], 'campaign')]).toEqual(['Lobby is not on the task, it has not arrived yet', '2 files are not on the campaign, they have not arrived yet'])
+  })
+  it('its place in the bucket, the small pictures beside it', () => {
     expect(libraryPath('Poster, KL (final).JPG', 'u1')).toBe('library/u1/Poster-KL-final.jpg')
-    expect(smallPaths('library/u1/a.jpg')).toEqual({ preview: 'library/u1/preview~.webp', look: 'library/u1/look~.webp' })
+    expect(smallPaths('library/u1/a.jpg')).toEqual({ preview: 'library/u1/preview~.webp', look: 'library/u1/look~.webp', read: 'library/u1/read~.webp' })
     expect(drawnWhole({ kind: 'photo', preview: smallPaths('library/u1/a.png', true).preview, shape: 1 })).toBe(true)
     expect([listedName('Poster_KL final.jpg'), listedName('.jpg')]).toEqual(['Poster KL final', 'File'])
   })

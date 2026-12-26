@@ -306,7 +306,7 @@ function Companies({ lib, take, api, colours }: { lib: Lib; take: Take; api: Dro
               <CoLogo co={co} />
               <span className={s.badge}><Icon name="photo" /></span>
             </button>
-            {naming?.what === 'co' && naming.id === co.id && naming.list ? <NameIn value={co.name} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+            {naming?.what === 'co' && naming.id === co.id && naming.list ? <NameIn value={co.name} typed={naming.typed} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
               : can.manage && co.client && !isNew(co.id) ? <button type="button" className={s.coName} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name, list: true })}>{co.name}</button>
               : <span className={s.coName}>{co.name}</span>}
             {can.manage && co.client && co.empty && !ix.count(co.id) ? <button type="button" className={f.round} title="Delete" aria-label={`Delete ${co.name}`} onClick={() => lib.dropCo(co)}><Icon name="trash" /></button> : null}

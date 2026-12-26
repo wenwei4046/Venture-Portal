@@ -55,7 +55,7 @@ export default function FileWindow({ file, lists, onReads, onBig, onClose }: {
       <Picture x={file} onBig={onBig} />
       <button type="button" className={`${f.round} ${s.shut}`} title="Close" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
       <div className={s.about}>
-        {naming?.what === 'file' && naming.id === file.id ? <NameIn key={file.id} value={naming.name} label="Name" most={200} onKeep={lib.keepName} onLeave={() => lib.name(null)} /> : (
+        {naming?.what === 'file' && naming.id === file.id ? <NameIn key={file.id} value={naming.name} typed={naming.typed} label="Name" most={200} onKeep={lib.keepName} onLeave={() => lib.name(null)} /> : (
           <div className={s.top}>
             {can.edit && !file.gone ? <button type="button" className={s.name} title="Rename" onClick={() => lib.name({ what: 'file', id: file.id, name: file.name })}><h2>{file.name}</h2></button> : <div className={s.name}><h2>{file.name}</h2></div>}
             {co ? <button type="button" className={s.whose} title={co.name} aria-label={`Open ${co.name}`} onClick={() => lib.go({ t: 'co', id: co.id })}><CoLogo co={co} /></button> : null}

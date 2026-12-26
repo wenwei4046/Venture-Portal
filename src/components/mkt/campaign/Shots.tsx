@@ -18,8 +18,9 @@ const Pick = dynamic(() => import('../library/Pick'), { ssr: false })
 /** A link has nothing to show. */
 const KINDS: readonly LibKind[] = ['photo', 'video', 'paper', 'zip']
 
-/** Whose files the Library opens on, which of them are on it already, and what was picked and taken off again. */
-export interface FromLibrary { co: string | null; taken: readonly string[]; onPick: (add: LibFile[], off: string[]) => void }
+/** Whose files the Library opens on, which of them are on it already, and what was picked and taken off again — `late`: sent up in
+ * it, and not arrived as it was closed. */
+export interface FromLibrary { co: string | null; taken: readonly string[]; onPick: (add: LibFile[], off: string[], late: string[]) => void }
 
 export default function Shots({ shots, most, onAdd, onCut, library }: {
   shots: readonly Shot[]
@@ -80,7 +81,7 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
           <input ref={disk} type="file" multiple hidden aria-label="Add photo" onChange={e => { onAdd([...(e.target.files ?? [])]); e.target.value = '' }} />
         </>
       ) : null}
-      {picking ? <Pick co={library.co} kinds={KINDS} several taken={library.taken} onDone={(add, off) => { setPicking(false); if (add.length || off.length) library.onPick(add, off) }} /> : null}
+      {picking ? <Pick co={library.co} kinds={KINDS} several taken={library.taken} onDone={(add, off, late = []) => { setPicking(false); if (add.length || off.length || late.length) library.onPick(add, off, late) }} /> : null}
       {at >= 0 ? <See list={sights} at={at} onAt={i => setSee(sights[i].key)} onClose={() => setSee(null)} /> : null}
     </div>
   )

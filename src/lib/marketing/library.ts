@@ -344,8 +344,22 @@ export function readingOf(f: Pick<LibFile, 'kind'> & { reads?: LibReads }): Read
 /** What a file still needs before an AI knows it: *Picture*, *Script* … */
 export const missingName = (kind: LibKind) => READING[kind].parts.find(p => p[0] === READING[kind].need)![1]
 
-/** The largest paper read whole: a PDF of this size, with the rest of the question, stays under what one request may weigh. */
+/** The largest paper read: a PDF of this size, with the rest of the question, stays under what one request may weigh. */
 export const READ_BYTES = 20 * 1024 * 1024
+/** The pages of a PDF an AI is shown, its first: each costs as a picture does, and its words besides. */
+export const READ_PAGES = 10
+/** What a picture may cost: an AI counts a token for every 28 × 28 px of one. This many are what it is given of a PDF's page
+ * too, enough to read the words on a poster — the picture its window opens would cost up to twice that. */
+const READ_TOKENS = 1568
+const READ_EDGE = 1568
+const tokensOf = ([w, h]: readonly [number, number]) => Math.ceil(w / 28) * Math.ceil(h / 28)
+/** How large an AI is shown a picture of this size: about 1,270 × 950 px of a photo, a smaller one as it is. */
+export function readSize(w: number, h: number): readonly [number, number] {
+  let k = Math.min(1, READ_EDGE / Math.max(w, h), 28 * Math.sqrt(READ_TOKENS / (w * h)))
+  const size = () => [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))] as const
+  while (tokensOf(size()) > READ_TOKENS) k *= 0.995
+  return size()
+}
 /** What is read in a file by itself when it comes in: its larger picture and a PDF by an AI, a Word or Excel file's own words
  * as they stand in it — nothing in what has none of these. */
 export function readSource(f: Pick<LibFile, 'kind' | 'path' | 'look' | 'size'>): { path: string; as: 'picture' | 'pdf' | 'words' } | null {
@@ -389,6 +403,11 @@ export function sizeLabel(bytes: number): string {
   return `${bytes} B`
 }
 export const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+/** Of files sent up: which did not arrive. */
+export const notArrived = (names: readonly string[]) => `${names.length === 1 ? names[0] : files(names.length)} did not arrive`
+/** The Library's window closed before they were in: they are not on what it was opened for. */
+export const leftBehind = (names: readonly string[], of: 'task' | 'campaign') =>
+  (names.length === 1 ? `${names[0]} is not on the ${of}, it has not arrived yet` : `${files(names.length)} are not on the ${of}, they have not arrived yet`)
 /** The day, the office's: "2 Oct" — with its year when that is not this one. */
 export function libDay(at: string, today = ''): string {
   const t = at ? officeTime(at) : null
@@ -625,11 +644,12 @@ export function tidyFileName(name: string): string {
 }
 /** library/<uuid>/<name> — the bucket's INSERT policy asks for library/, the Library's row for this shape. */
 export const libraryPath = (fileName: string, uuid: string) => `library/${uuid}/${tidyFileName(fileName)}`
-/** Beside it, the two pictures made of it (`~` is in no tidied name): the small one every list draws, the larger one its
- * window opens. `cut`: nothing stands round what is on it, and the small one's name says so (drawnWhole). */
+/** Beside it, the pictures made of it (`~` is in no tidied name): the small one every list draws, the larger one its window
+ * opens, and — where that one is larger than an AI needs — the one it is shown (readSize), which the Library's row does not
+ * name. `cut`: nothing stands round what is on it, and the small one's name says so (drawnWhole). */
 export const smallPaths = (path: string, cut = false) => {
   const at = path.split('/').slice(0, 2).join('/')
-  return { preview: `${at}/preview~${cut ? 'cut' : ''}.webp`, look: `${at}/look~.webp` }
+  return { preview: `${at}/preview~${cut ? 'cut' : ''}.webp`, look: `${at}/look~.webp`, read: `${at}/read~.webp` }
 }
 /** brand/<uuid>/<name> — a company's logo, or a background put there for it. */
 export const brandPath = (fileName: string, uuid: string) => `brand/${uuid}/${tidyFileName(fileName)}`

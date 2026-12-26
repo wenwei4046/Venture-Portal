@@ -72,23 +72,31 @@ export function Cover({ of, tone, book, children }: { of: LibFace; tone?: string
 
 // ── A name being written ────────────────────────────────────────────────────────────
 
-/** Enter or a press elsewhere keeps it, Esc leaves it as it was. What is half written by an input method is not kept yet. */
-export function NameIn({ value, label, most, placeholder, onKeep, onLeave }: {
+/** Whether somebody is writing in a box now: nothing that opens by itself takes that from them. */
+export const typing = () => !!document.activeElement?.matches('input, textarea')
+
+/** Enter or a press elsewhere keeps it, Esc leaves it as it was. What is half written by an input method is not kept yet.
+ * `typed`: what a save did not take, there again. */
+export function NameIn({ value, typed, label, most, placeholder, onKeep, onLeave }: {
   value: string
+  typed?: string
   label: string
   most: number
   placeholder?: string
   onKeep: (name: string) => void
   onLeave: () => void
 }) {
-  const [draft, setDraft] = useState(value)
+  const [draft, setDraft] = useState(typed ?? value)
   const box = useRef<HTMLInputElement>(null)
   const over = useRef(false)
   useLayoutEffect(() => {
+    if (typed !== undefined && typing()) return
     const el = box.current
     el?.focus({ preventScroll: true })
     el?.select()
     el?.scrollIntoView?.({ block: 'nearest' })
+    // As it opens alone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const end = (keep: boolean) => {
     if (over.current) return
@@ -230,8 +238,9 @@ export const FileCard = memo(function FileCard({ file, tone, where, hue, of, on,
   )
 })
 
-/** One on its way up: its own picture, how far it is — or what to do when it did not arrive. */
-export function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: () => void; onLeave: () => void }) {
+/** One on its way up: its own picture, how far it is — or what to do when it did not arrive. Drawn again only as it changes
+ * itself: of a thousand sent together four move at a time. */
+export const GoingCard = memo(function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: (id: string) => void; onLeave: (id: string) => void }) {
   return (
     <div className={`${s.file} ${s.sending}`}>
       <div className={s.go}>
@@ -239,8 +248,8 @@ export function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: () => vo
           {g.picture ? <img src={g.picture} alt="" /> : g.kind === 'paper' || g.kind === 'zip' ? <Paper look={paperLook(g.file.name)} first={null} /> : <Icon name={g.kind === 'video' ? 'video' : 'photo'} />}
           {g.failed ? (
             <span className={s.again}>
-              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={onAgain}><Icon name="repeat" /></button>
-              <button type="button" className={f.round} title="Leave it" aria-label={`Leave ${g.name}`} onClick={onLeave}><Icon name="x" /></button>
+              <button type="button" className={f.round} title={g.failed} aria-label={`Send ${g.name} again`} onClick={() => onAgain(g.id)}><Icon name="repeat" /></button>
+              <button type="button" className={f.round} title="Leave it" aria-label={`Leave ${g.name}`} onClick={() => onLeave(g.id)}><Icon name="x" /></button>
             </span>
           ) : (
             <i className={s.gauge} style={{ '--p': `${Math.round(g.part * 100)}%` } as CSSProperties} role="progressbar" aria-label={`Sending ${g.name}`} aria-valuenow={Math.round(g.part * 100)} aria-valuemin={0} aria-valuemax={100} />
@@ -250,4 +259,4 @@ export function GoingCard({ g, onAgain, onLeave }: { g: Going; onAgain: () => vo
       </div>
     </div>
   )
-}
+})

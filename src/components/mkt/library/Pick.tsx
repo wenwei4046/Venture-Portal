@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react'
-import { findDirs, type LibAt, type LibFile, type LibKind, type LibTree } from '@/lib/marketing/library'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type RefObject } from 'react'
+import { findDirs, notArrived, type LibAt, type LibFile, type LibKind, type LibTree } from '@/lib/marketing/library'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -9,14 +9,15 @@ import { MvWindow } from '../frame/Layer'
 import { beside, CoLogo, DirCard, FileCard, FirmCard, GoingCard } from './Covers'
 import { saveTo, useLists } from './lists'
 import { readTree } from './read'
-import { letGo, sendAgain, useGoing } from './sending'
+import { letGo, sendAgain, stillOut, useGoing } from './sending'
 import { useGrow } from './useFiles'
 import { useLibrary, useOwnPlace, type Can } from './useLibrary'
 import s from './library.module.css'
 
 // Files picked from the Library for something else (note 14 › From a task): the same companies, folders and files in a
-// window, opened on the company it is for. What is uploaded in it is filed in the folder it stands in, and picked at once.
-// However it is closed, what is picked stays picked: it has no Cancel, as the design.
+// window, opened on the company it is for. What is uploaded in it is filed in the folder it stands in, and picked as it
+// arrives. However it is closed, what is picked stays picked: it has no Cancel, as the design. Done waits for what is on its
+// way, and stays, naming it, where something did not arrive; closed before that with ✕, whoever opened it says what is missing.
 
 export interface PickProps {
   /** Whose files it opens on; null: the companies. */
@@ -27,8 +28,9 @@ export interface PickProps {
   several?: boolean
   /** Those picked before, by their ids. */
   taken?: readonly string[]
-  /** What was added, and which of `taken` were taken off. */
-  onDone: (add: LibFile[], drop: string[]) => void
+  /** What was added, which of `taken` were taken off, and — by their names — those sent from here that had not arrived: they
+   * are not on it (leftBehind says so). */
+  onDone: (add: LibFile[], drop: string[], late: string[]) => void
 }
 
 /** Whoever may pick may file; a company is changed on its own page. */
@@ -48,11 +50,13 @@ export default function Pick({ co, kinds, several = false, taken, onDone }: Pick
   // What is picked; one picked before is known by its id alone.
   const [got, setGot] = useState<ReadonlyMap<string, LibFile | null>>(() => new Map((taken ?? []).map(id => [id, null])))
   const out = useRef(false)
+  /** Sent up from here. */
+  const sent = useRef<string[]>([])
   const done = (last = got) => {
     if (out.current) return
     out.current = true
     const was = taken ?? []
-    onDone([...last].flatMap(([id, x]) => (x && !was.includes(id) ? x : [])), was.filter(id => !last.has(id)))
+    onDone([...last].flatMap(([id, x]) => (x && !was.includes(id) ? x : [])), was.filter(id => !last.has(id)), stillOut(sent.current).map(g => g.name))
   }
   const pick = (list: readonly LibFile[]) => {
     if (!several && list[0]) return done(new Map([[list[0].id, list[0]]]))
@@ -64,25 +68,33 @@ export default function Pick({ co, kinds, several = false, taken, onDone }: Pick
       return next
     })
   }
+  // What is let go over it, or beside it, is its own alone: never the field's, nor the page's, that opened it.
+  const mine = (e: DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
   return (
-    <MvWindow label="Library" wide onClose={() => done()}>
-      <div className={s.pick}>
-        {tree ? <Wall tree={tree} co={co} kinds={kinds} got={got} onPick={pick} onDone={() => done()} /> : (
-          <>
-            <div className={s.pickHead}><div><i style={{ flex: 1 }} /><button type="button" className={f.round} title="Close" aria-label="Close" onClick={() => done()}><Icon name="x" /></button></div></div>
-            {failed ? <div className={f.none}><p>It could not be read</p><button type="button" className={f.btn} onClick={load}>Try again</button></div> : <div className={f.none} role="status" aria-label="Opening the Library" />}
-          </>
-        )}
-      </div>
-    </MvWindow>
+    <div className="contents" onDragOver={mine} onDragLeave={mine} onDrop={mine}>
+      <MvWindow label="Library" wide onClose={() => done()}>
+        <div className={s.pick}>
+          {tree ? <Wall tree={tree} co={co} kinds={kinds} got={got} sent={sent} onPick={pick} onDone={() => done()} /> : (
+            <>
+              <div className={s.pickHead}><div><i style={{ flex: 1 }} /><button type="button" className={f.round} title="Close" aria-label="Close" onClick={() => done()}><Icon name="x" /></button></div></div>
+              {failed ? <div className={f.none}><p>It could not be read</p><button type="button" className={f.btn} onClick={load}>Try again</button></div> : <div className={f.none} role="status" aria-label="Opening the Library" />}
+            </>
+          )}
+        </div>
+      </MvWindow>
+    </div>
   )
 }
 
-function Wall({ tree, co: first, kinds, got, onPick, onDone }: {
+function Wall({ tree, co: first, kinds, got, sent: ids, onPick, onDone }: {
   tree: LibTree
   co: string | null
   kinds?: readonly LibKind[]
   got: ReadonlyMap<string, LibFile | null>
+  sent: RefObject<string[]>
   onPick: (list: readonly LibFile[]) => void
   onDone: () => void
 }) {
@@ -102,6 +114,10 @@ function Wall({ tree, co: first, kinds, got, onPick, onDone }: {
   const [coming, setComing] = useState(0)
   const [leaving, setLeaving] = useState(false)
   const [over, setOver] = useState(false)
+  const wait = (came: Promise<unknown>) => {
+    setComing(n => n + 1)
+    void came.then(() => setComing(n => n - 1))
+  }
   const save = (list: readonly File[], to: LibAt) => {
     if (!list.length) return
     if (to.t !== 'dir') {
@@ -109,14 +125,28 @@ function Wall({ tree, co: first, kinds, got, onPick, onDone }: {
       return
     }
     if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
-    setComing(n => n + 1)
-    void lib.send(list, to.id).then(came => {
-      setComing(n => n - 1)
-      if (came.length) onPick(came)
-    })
+    const going = lib.send(list, to.id, onPick)
+    ids.current.push(...going.ids)
+    wait(going.came)
+  }
+  const again = (id: string) => {
+    if (!ids.current.includes(id)) ids.current.push(id)
+    wait(sendAgain(id, onPick))
+  }
+  /** Those it has named as not arrived: Done once more, and it goes without them. */
+  const told = useRef('')
+  const leave = () => {
+    const lost = stillOut(ids.current)
+    const which = lost.map(g => g.id).join()
+    if (!lost.length || told.current === which) return onDone()
+    told.current = which
+    setLeaving(false)
+    const { folder } = lost[0]
+    if (at.t !== 'dir' || at.id !== folder || q) lib.go({ t: 'dir', id: folder })
+    lib.tell(notArrived(lost.map(g => g.name)))
   }
   // Done, pressed while some are still on their way: it closes once they are in.
-  useEffect(() => { if (leaving && !coming) onDone() }, [leaving, coming, onDone])
+  useEffect(() => { if (leaving && !coming) leave() })
 
   const page = files.page
   const cards = recent ? (page?.files ?? []).slice(0, NEWEST) : page?.files ?? []
@@ -166,7 +196,7 @@ function Wall({ tree, co: first, kinds, got, onPick, onDone }: {
                 : <><span>{(!looking && dir?.name) || 'Library'}</span>{co ? <CoLogo co={co} className={s.small} said /> : null}</>}
             </h2>
             {got.size || coming ? (
-              <button type="button" className={`${f.btn} ${f.dark}`} disabled={leaving} onClick={() => (coming ? setLeaving(true) : onDone())}>{leaving ? 'Sending' : `Done${got.size ? `, ${got.size}` : ''}`}</button>
+              <button type="button" className={`${f.btn} ${f.dark}`} disabled={leaving} onClick={() => (coming ? setLeaving(true) : leave())}>{leaving ? 'Sending' : `Done${got.size ? `, ${got.size}` : ''}`}</button>
             ) : null}
           </div>
         </div>
@@ -179,9 +209,9 @@ function Wall({ tree, co: first, kinds, got, onPick, onDone }: {
           ) : null}
           {recent && cards.length ? <h3 className={s.head}>Recent</h3> : null}
           {cards.length || going.length || !looking ? (
-            <div className={`${s.files}${looking || recent ? ` ${s.two}` : ''}${cards.length > 60 ? ` ${s.many}` : ''}`}>
+            <div className={`${s.files}${looking || recent ? ` ${s.two}` : ''}${cards.length + going.length > 60 ? ` ${s.many}` : ''}`}>
               {looking ? null : <button type="button" className={s.up} onClick={() => up.current?.click()}><Icon name="upload" />Upload</button>}
-              {going.map(g => <GoingCard key={g.id} g={g} onAgain={() => void sendAgain(g.id).then(came => { if (came.length) onPick(came) })} onLeave={() => letGo(g.id)} />)}
+              {going.map(g => <GoingCard key={g.id} g={g} onAgain={again} onLeave={letGo} />)}
               {cards.map(x => {
                 const c = ix.co(ix.dir(x.folder)?.sub)
                 return <FileCard key={x.id} file={x} tone={c?.dot ?? ''} of={mixed ? c : undefined} got={got.has(x.id)} fresh={lib.fresh.has(x.id)} />

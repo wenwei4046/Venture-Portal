@@ -34,6 +34,7 @@ interface Panel {
   from?: 'file' | (string & {})
 }
 
+const again = (id: string) => void sendAgain(id)
 /** How many of the newest fit: two rows of them, three where they are few across. */
 const fits = (wide: number) => {
   const across = !wide || wide <= 616 ? 6 : Math.max(2, Math.floor((wide + 12) / 196))
@@ -122,7 +123,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   const save = (picked: readonly File[], to: LibAt) => {
     if (!picked.length) return
     if (to.t === 'dir') {
-      void lib.send(picked, to.id)
+      lib.send(picked, to.id)
       if (at.t !== 'dir' || at.id !== to.id || q) lib.go(to)
       return
     }
@@ -348,7 +349,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   }
 
   // ── The things themselves ───────────────────────────────────────────────────────
-  const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+  const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} typed={naming && 'typed' in naming ? naming.typed : undefined} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
   const firm = (c: LibCo) => (
     <FirmCard key={c.id} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id}
       naming={naming?.what === 'co' && naming.id === c.id && !naming.list ? nameIn('Company name', c.name) : undefined} />
@@ -366,7 +367,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
         fresh={lib.fresh.has(x.id)} can={!bin} drag={free && !bin} tip={x.gone ? `${binLeft(x.gone, Date.now())} days left` : undefined} />
     )
   }
-  const coming = going.map(g => <GoingCard key={g.id} g={g} onAgain={() => void sendAgain(g.id)} onLeave={() => letGo(g.id)} />)
+  const coming = going.map(g => <GoingCard key={g.id} g={g} onAgain={again} onLeave={letGo} />)
   const fresh = naming?.what === 'new' ? naming : null
   const tiles = (!!own || !!dir) && !looking && can.edit && !fresh
   const newDir = () => (dir ? lib.newFolder(dir.sub, dir.id) : own ? lib.newFolder(own.id, null) : undefined)
@@ -437,7 +438,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
                 ) : null}
                 {recent && cards.length ? <h2 className={s.head}>Recent</h2> : null}
                 {cards.length || coming.length ? (
-                  <div className={`${s.files}${looking || recent || bin ? ` ${s.two}` : ''}${cards.length > 60 ? ` ${s.many}` : ''}`}>
+                  <div className={`${s.files}${looking || recent || bin ? ` ${s.two}` : ''}${cards.length + coming.length > 60 ? ` ${s.many}` : ''}`}>
                     {coming}
                     {cards.map(file)}
                     {mine && can.edit ? <button type="button" className={s.plus} onClick={upload}><Icon name="upload" />Upload</button> : null}

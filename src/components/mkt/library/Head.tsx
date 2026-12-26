@@ -8,7 +8,8 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { CoLogo, Cover, NameIn } from './Covers'
 import type { Lists, Take } from './lists'
-import { WordsIn } from './Reads'
+import { NowThere, WordsIn } from './Reads'
+import { leaveWords, useUnsaved, wordsKey } from './unsaved'
 import { useLib } from './useLibrary'
 import s from './library.module.css'
 
@@ -29,6 +30,7 @@ export default function Head({ co, lists, take, writing, write }: {
   const lib = useLib()
   const { choose } = useDrop()
   const { ix, can, naming } = lib
+  const unsaved = useUnsaved()
   const sending = lib.dressing?.co === co.id ? lib.dressing.what : null
   const listOf = (of: () => DropList) => (e: MouseEvent<HTMLElement>) => choose(e, of())
   /** From what the company has in the Library; where that is nothing, straight from the disk. */
@@ -52,7 +54,7 @@ export default function Head({ co, lists, take, writing, write }: {
           {can.edit ? (
             <button type="button" className={s.tile} title="Change the logo" aria-label="Change the logo" data-sending={sending === 'logo' || undefined} onClick={() => take(co, 'logo')}>{logo}<span className={s.badge}><Icon name="photo" /></span></button>
           ) : <span className={s.tile}>{logo}</span>}
-          {naming?.what === 'co' && naming.id === co.id && !naming.list ? <NameIn value={co.name} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+          {naming?.what === 'co' && naming.id === co.id && !naming.list ? <NameIn value={co.name} typed={naming.typed} label="Company name" most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
             : can.manage && co.client ? <button type="button" className={s.brandTitle} title="Rename" onClick={() => lib.name({ what: 'co', id: co.id, name: co.name })}><h2>{co.name}</h2></button>
             : <div className={s.brandTitle}><h2>{co.name}</h2></div>}
         </div>
@@ -61,10 +63,12 @@ export default function Head({ co, lists, take, writing, write }: {
         <div className={s.brandInfo}>
           {SAYS.map(([k, name]) => (
             <div key={k} className={s.part}>
-              {writing === k ? (
+              {can.edit && (writing === k || unsaved[wordsKey(co.id, k)]) ? (
                 <label className={`${s.say} ${s.saying}`}>
                   <small>{name}</small>
-                  <WordsIn label={name} value={co[k]} most={400} onKeep={v => { write(null); if (v !== co[k]) void lib.say(co, k, v) }} onLeave={() => write(null)} />
+                  <WordsIn label={name} value={co[k]} typed={unsaved[wordsKey(co.id, k)]?.text} most={400}
+                    onKeep={(v, was) => { write(null); void lib.say(co, k, v, was) }} onLeave={() => { write(null); leaveWords(wordsKey(co.id, k)) }} />
+                  <NowThere now={co[k]} held={unsaved[wordsKey(co.id, k)]} className={s.words} />
                 </label>
               ) : co[k] ? (
                 can.edit ? <button type="button" className={s.say} title={co[k]} aria-label={`${name}: ${co[k]}`} onClick={() => write(k)}><small>{name}</small><span className={s.words}>{co[k]}</span></button>

@@ -5,8 +5,9 @@ import Link from 'next/link'
 import { byCampaign, dirTone, kindName, libDay, missingName, placeOfUse, readingOf, readSource, type LibCo, type LibDir, type LibFile, type LibPage, type ReadKey } from '@/lib/marketing/library'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { beside, CoLogo, Cover } from './Covers'
+import { beside, CoLogo, Cover, typing } from './Covers'
 import { readList } from './read'
+import { leaveWords, useUnsaved, wordsKey, type Unsaved } from './unsaved'
 import { useLib } from './useLibrary'
 import s from './library.module.css'
 
@@ -27,14 +28,28 @@ function Head({ says, of, ring, full, busy, ask, onBack, onClose }: { says: stri
   )
 }
 
-/** Words written where they stand: Enter or a press elsewhere keeps them, Shift + Enter is a new line, Esc leaves them. */
-export function WordsIn({ label, value, most, className, onKeep, onLeave }: { label: string; value: string; most: number; className?: string; onKeep: (v: string) => void; onLeave: () => void }) {
-  const [draft, setDraft] = useState(value)
+/** Words written where they stand: Enter or a press elsewhere keeps them, Shift + Enter is a new line, Esc leaves them. `typed`:
+ * those a save did not take, there again. What was not touched is not saved: something may have come there meanwhile. */
+export function WordsIn({ label, value, typed, most, className, onKeep, onLeave }: {
+  label: string
+  value: string
+  typed?: string
+  most: number
+  className?: string
+  /** `was`: what they were written over. */
+  onKeep: (v: string, was: string) => void
+  onLeave: () => void
+}) {
+  const [draft, setDraft] = useState(typed ?? value)
   const box = useRef<HTMLTextAreaElement>(null)
   const over = useRef(false)
+  const was = useRef(value)
+  // Those stand beside what is there now: written once more, they go over that.
+  if (typed !== undefined) was.current = value
   useLayoutEffect(() => {
+    if (typed !== undefined && typing()) return
     box.current?.focus({ preventScroll: true })
-    box.current?.setSelectionRange(value.length, value.length)
+    box.current?.setSelectionRange(draft.length, draft.length)
     // As it opens alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -47,7 +62,8 @@ export function WordsIn({ label, value, most, className, onKeep, onLeave }: { la
   const end = (keep: boolean) => {
     if (over.current) return
     over.current = true
-    if (keep) onKeep(draft.trim())
+    const v = draft.trim()
+    if (keep && v !== was.current) onKeep(v, was.current)
     else onLeave()
   }
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -66,6 +82,9 @@ export function WordsIn({ label, value, most, className, onKeep, onLeave }: { la
   return <textarea ref={box} rows={1} className={className} aria-label={label} maxLength={most} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keys} onBlur={() => end(true)} />
 }
 
+/** Beside words that were not saved: what somebody else has put there since. */
+export const NowThere = ({ now, held, className }: { now: string; held?: Unsaved; className?: string }) => (held && now !== held.was ? <span className={className} title="As it is now">{now || '–'}</span> : null)
+
 function Fact({ icon, logo, name, tip, tone, href }: { icon?: IconName; logo?: ReactNode; name?: string; tip: string; tone?: string; href?: string }) {
   const inner = <>{logo}{icon ? <Icon name={icon} /> : null}{name ? <span>{name}</span> : null}</>
   const look = { className: s.fact, title: tip, style: tone ? (dirTone(tone) as CSSProperties) : undefined }
@@ -80,6 +99,7 @@ export function FileReads({ file, onBack, onClose }: { file: LibFile; onBack?: (
   const lib = useLib()
   const { ix, can, naming } = lib
   const [writing, write] = useState<ReadKey | null>(null)
+  const unsaved = useUnsaved()
   const [busy, setBusy] = useState(false)
   const dir = ix.dir(file.folder)
   const co = ix.co(dir?.sub)
@@ -94,7 +114,8 @@ export function FileReads({ file, onBack, onClose }: { file: LibFile; onBack?: (
     setBusy(false)
   }
   const part = (key: ReadKey | 'name', name: string, text: string, must: boolean) => {
-    const on = key === 'name' ? named : writing === key
+    const held = key === 'name' ? undefined : unsaved[wordsKey(file.id, key)]
+    const on = key === 'name' ? named : writing === key || !!held
     if (!text && !must && !on) return null
     const open = key === 'name' ? () => lib.name({ what: 'file', id: file.id, name: file.name }) : () => write(key)
     return (
@@ -102,8 +123,12 @@ export function FileReads({ file, onBack, onClose }: { file: LibFile; onBack?: (
         <dt>{name}</dt>
         <dd>
           {on ? (
-            <WordsIn label={name} value={text} most={key === 'name' ? 200 : 4000} className={s.read}
-              onKeep={v => { if (key === 'name') return lib.keepName(v); write(null); if (v !== text) void lib.correct(file, key, v) }} onLeave={() => (key === 'name' ? lib.name(null) : write(null))} />
+            <>
+              <WordsIn label={name} value={text} typed={key === 'name' ? naming?.what === 'file' ? naming.typed : undefined : held?.text} most={key === 'name' ? 200 : 4000} className={s.read}
+                onKeep={(v, was) => { if (key === 'name') return lib.keepName(v); write(null); void lib.correct(file, key, v, was) }}
+                onLeave={() => { if (key === 'name') return lib.name(null); write(null); leaveWords(wordsKey(file.id, key)) }} />
+              <NowThere now={text} held={held} className={s.read} />
+            </>
           ) : !mayWrite ? <span className={text ? s.read : s.gap}>{text || '–'}</span>
             : text ? <button type="button" className={s.read} title="Correct it" onClick={open}>{text}</button>
             : <button type="button" className={s.gap} onClick={open}><Icon name="plus" />Add</button>}

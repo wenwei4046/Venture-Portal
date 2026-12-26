@@ -122,6 +122,9 @@ export async function usualMktFolders(sub: string, back: string[] | null = null)
 
 export type LibPatch = Partial<Record<'name' | 'color' | ReadKey, string>>
 
+/** Somebody else was faster: the page comes back with what is there now, so that it can be looked at and written over. */
+const meanwhile = (error: { code?: string } | null) => error?.code === 'PT409'
+
 /** A name, a folder's colour, or one part of what an AI reads in a file — on what it was as it was read. */
 export async function editMktLib(id: string, patch: LibPatch, was: LibPatch): Promise<Done<{ file: LibFile | null }>> {
   await requireActionOn('/marketing/library', 'marketing', 'edit')
@@ -129,20 +132,21 @@ export async function editMktLib(id: string, patch: LibPatch, was: LibPatch): Pr
   const keys = ['name', 'color', ...READ_KEYS] as const
   const only = (v: LibPatch) => Object.fromEntries(keys.filter(k => typeof v?.[k] === 'string').map(k => [k, v[k]!.slice(0, 5000)]))
   const { data, error } = await (await client()).rpc('mkt_lib_edit', { p_id: id, p_patch: only(patch), p_was: only(was) })
+  if (!error || meanwhile(error)) freshen()
   if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
-  freshen()
   return { ok: true, file: (data as { kind?: unknown } | null)?.kind ? fileFromRow(data) : null }
 }
 
-/** Where each goes: into a folder, or — no folder — a folder to the top of a company. */
-export interface LibMove { id: string; folder: string | null; sub?: string | null }
+/** Where each goes: into a folder, or — no folder — a folder to the top of a company. `tasks`, on the way back: it was the
+ * folder of what the company's tasks were sent. */
+export interface LibMove { id: string; folder: string | null; sub?: string | null; tasks?: boolean }
 
 /** Files and folders somewhere else; it answers where each was, which sent back is its Undo. */
 export async function moveMktLib(moves: LibMove[]): Promise<Done<{ was: LibMove[] }>> {
   await requireActionOn('/marketing/library', 'marketing', 'edit')
   const clean = (Array.isArray(moves) ? moves : []).filter(m => isId(m?.id) && (m.folder == null || isId(m.folder)) && (m.sub == null || isId(m.sub))).slice(0, 500)
   if (!clean.length) return { ok: false, reason: GONE }
-  const { data, error } = await (await client()).rpc('mkt_lib_put_in', { p_moves: clean.map(m => ({ id: m.id, folder: m.folder, sub: m.sub ?? null })) })
+  const { data, error } = await (await client()).rpc('mkt_lib_put_in', { p_moves: clean.map(m => ({ id: m.id, folder: m.folder, sub: m.sub ?? null, ...(m.tasks === true ? { tasks: true } : {}) })) })
   if (error) return { ok: false, reason: words(error, 'It could not be moved. Please try again.') }
   const was = (data as { was?: unknown } | null)?.was
   freshen()
@@ -221,9 +225,8 @@ export async function saveMktCompany(sub: string, patch: CoPatch, was: Partial<R
   if (!isId(sub) || !patch || typeof patch !== 'object') return { ok: false, reason: 'That company is not there any more.' }
   const { data, error } = await (await client()).rpc('mkt_sub_brand', { p_sub: sub, p_patch: patch, p_was: was })
   const co = error ? null : coFromRow(data)
-  if (!co) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
-  freshenAll()
-  return { ok: true, co }
+  if (co || meanwhile(error)) freshenAll()
+  return co ? { ok: true, co } : { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
 }
 
 /** A client of Marketing's own, outside the group: its code and its colour the database's. */

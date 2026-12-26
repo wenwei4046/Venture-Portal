@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createMktCampaign } from '@/lib/marketing/campaign-actions'
 import { offersKept, tidy } from '@/lib/marketing/campaign-edit'
-import type { LibFile } from '@/lib/marketing/library'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { CAMP_MAX_FILES, campHref, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
 import { officeToday } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
@@ -99,7 +99,8 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     set({ ...live.current, files: [...live.current.files, ...got] })
   }
   /** The Library's: they stay there, and are named as it is made. */
-  const pick = (more: LibFile[], off: string[]) => {
+  const pick = (more: LibFile[], off: string[], late: string[]) => {
+    if (late.length) say(leftBehind(late, 'campaign'))
     const left = live.current.files.filter(x => !isKept(x) || !off.includes(x.lib.id))
     const room = CAMP_MAX_FILES - left.length
     if (more.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)

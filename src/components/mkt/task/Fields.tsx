@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type DragEvent, type SyntheticEvent 
 import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
-import { STAGE_MAX_FILES } from '@/lib/marketing/library'
+import { leftBehind, STAGE_MAX_FILES } from '@/lib/marketing/library'
 import { choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
 import { linkPlace } from '@/lib/marketing/posts'
 import type { TaskCol } from '@/lib/marketing/task'
@@ -95,7 +95,7 @@ function FileBox({ field, work, co, say }: { field: FormField | null; work: Work
   }
   return (
     <div {...hands}>
-      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(x.path)} />)}
+      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(label, x.path)} />)}
       {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => link(l.url, false)} />)}
       <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={!!busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
         <Icon name={sign} /><span>{busy ? busy : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
@@ -103,8 +103,9 @@ function FileBox({ field, work, co, say }: { field: FormField | null; work: Work
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
       {picking ? (
-        <Pick co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off) => {
+        <Pick co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
           setPicking(false)
+          if (late.length) say(leftBehind(late, 'task'))
           work.pick(label, add, off)
           // A link kept in the Library answers as a link does: a field takes one.
           for (const x of label ? add.filter(a => a.url).slice(-1) : add) if (x.url) link(x.url, true)
