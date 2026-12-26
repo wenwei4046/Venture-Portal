@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -9,8 +8,6 @@ import { saveMktSpace } from '@/lib/marketing/actions'
 import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
 import { waiting, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { WeekRow } from '@/lib/marketing/my-space'
-import type { MktNotice } from '@/lib/marketing/shell'
-import type { TaskRow, TaskTableData } from '@/lib/marketing/task-table'
 import {
   addedTile, DEFAULT_LAYOUT, DEFAULT_THEME, knownAfter, newPiece, pictureProblem, removedTile, ROOM_MAX_PIECES, sameLayout, spacePicturePath,
   withoutTaskTiles, type Buddies, type LobbyMate, type PieceKind, type Room, type Space, type SpacePatch, type SpacePicture, type SpaceTheme,
@@ -30,18 +27,14 @@ import RoomTile from './RoomTile'
 import SpaceBoard, { type BoardTile } from './SpaceBoard'
 import SpaceCover from './SpaceCover'
 import SpaceDrawer, { type DrawerTab } from './SpaceDrawer'
-import TaskTable from './TaskTable'
 import TrophiesTile from './TrophiesTile'
 import WeekTile from './WeekTile'
 import s from './myspace.module.css'
 
-// My Space (`My Space.dc.html` → `My Space Bento.dc.html`, ⑦-1 to ⑦-5): the viewer's cover, avatar (and their buddies
-// beside it), name, role and status, *✥ Edit layout*, the greeting with what is on their plate, and their board — the
-// room, the buddies, the chat (the lobby's thread and direct messages), the
-// trophies, the lobby (a teammate's buddies open their space), This week, Notes and Photo, laid out as they left it. Over
-// the board, the task table (2026-12-20 — it took the place of the My turn, Waiting and Delegated tiles).
-// Above it, an
-// Assignment plan that put them on a project, while it is unread. The buddies
+// My Space's Home in its former dress (`My Space.dc.html` → `My Space Bento.dc.html`, ⑦-1 to ⑦-5; its tasks are the lanes'
+// since 2026-12-27 — components/mkt/space): the viewer's cover, avatar (and their buddies beside it), name, role and status,
+// *✥ Edit layout*, and their board — the room, the buddies, the chat (the lobby's thread and direct messages), the
+// trophies, the lobby (a teammate's buddies open their space), This week, Notes and Photo, laid out as they left it. The buddies
 // are chosen in their own settings (components/mkt/buddy). What they change is saved as they change it (only that part); what is drawn is theirs from
 // then on — a page drawn again by the server never takes it back.
 
@@ -55,16 +48,9 @@ export interface MySpaceProps {
   role: string | null
   letter: string
   avatarBg: string
-  greeting: string
   first: string
-  plateLine: string
-  /** The task table's three views. */
-  tasks: TaskTableData
-  /** The viewer's finished tasks, the newest first. */
-  done?: TaskRow[]
   week: WeekRow[]
-  plans: MktNotice[]
-  /** Marketing · Edit: the space is laid out and dressed, a stage to accept accepted on its tile. */
+  /** Marketing · Edit: the space is laid out and dressed. */
   canEdit: boolean
   space: Space
   /** This quarter's trophies; null off Marketing's roster. */
@@ -287,13 +273,6 @@ export default function MySpace(p: MySpaceProps) {
 
   return (
     <div className={s.page} data-bg={space.theme.bg} data-accent={space.theme.accent} data-corners={space.theme.corners}>
-      {p.plans.map(n => (
-        <Link key={n.id} href={n.ref ? `/marketing/projects/${n.ref}` : '/marketing/projects'} className={s.plan}>
-          <span className={s.planIcon} aria-hidden="true">📋</span>
-          <span className={s.planKicker}>Assignment plan</span>
-          <span>{n.title}</span>
-        </Link>
-      ))}
       <div className={s.frame}>
         <div className={s.space}>
           <SpaceCover cover={space.cover} coverPath={space.coverPath} avatarPath={space.avatarPath} letter={p.letter} avatarBg={p.avatarBg}
@@ -322,10 +301,6 @@ export default function MySpace(p: MySpaceProps) {
               </button>
             ) : null}
           </div>
-          <div className={s.greet}>
-            {p.greeting}, {p.first} ☀️ <span className={s.greetRest}>— {p.plateLine}</span>
-          </div>
-          <TaskTable data={p.tasks} done={p.done} />
           <div className={s.boardPad}>
             <SpaceBoard layout={space.layout} tiles={tiles} editing={drawer === 'layout'} onMove={l => setLayout(l, false)} onPlace={placed}
               onRemove={id => setLayout(removedTile(latest.current.layout, id), true)} />

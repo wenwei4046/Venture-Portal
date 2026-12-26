@@ -11,7 +11,7 @@ import FormWindow from '../frame/FormWindow'
 import f from '../frame/frame.module.css'
 import w from '../frame/form.module.css'
 import { Icon } from '../frame/icons'
-import { useSay } from '../frame/Say'
+import { UNSAVED, useSay } from '../frame/Say'
 import { markFresh } from '../work/fresh'
 import CampForm from './CampForm'
 import { blank, holdsDraft, keepDraft, keptDraft, type Draft } from './draft'
@@ -21,7 +21,6 @@ import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset 
 import { freshOf, freshShot, letGo, sendShot, takeBack } from './photo'
 import Shots from './Shots'
 import { useFiles } from './useFiles'
-import { UNSAVED } from './useCampaign'
 import s from './campaign.module.css'
 
 // New Campaign (note 10, picture 10a): the campaign's own page as a window — its name, whose it is, then the same parts —, made

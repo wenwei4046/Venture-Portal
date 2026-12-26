@@ -17,7 +17,7 @@ import s from './campaign.module.css'
 const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function CampTask({ line, open, read, can, mates, scroller, onFlip, onWarm, onPage }: {
+export default function CampTask({ line, open, read, can, mates, scroller, onFlip, onWarm, onPage, onAgain }: {
   line: CampLine
   open: boolean
   read: TaskRead | undefined
@@ -27,6 +27,7 @@ export default function CampTask({ line, open, read, can, mates, scroller, onFli
   onFlip: () => void
   onWarm: () => void
   onPage: (page: MktTaskPage) => void
+  onAgain: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const was = useRef(0)
@@ -70,7 +71,7 @@ export default function CampTask({ line, open, read, can, mates, scroller, onFli
       {open ? (
         <div ref={box}>
           {read ? (
-            <TaskPage key={line.id} initial={read.page} at={read.at} can={can} mates={mates} files={read.files} lists={read.lists} inside={{ scroller, onPage }} />
+            <TaskPage key={line.id} initial={read.page} at={read.at} can={can} mates={mates} files={read.files} lists={read.lists} inside={{ scroller, onPage, again: onAgain }} />
           ) : <div className={s.waits} aria-busy="true" />}
         </div>
       ) : null}

@@ -7,6 +7,9 @@ import s from './frame.module.css'
 // What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds. `word`: what
 // that button is called where it does something else.
 
+/** No answer came. */
+export const UNSAVED = 'It could not be saved. Please try again.'
+
 export function useSay(): { say: (text: string, undo?: () => void, word?: string) => void; said: ReactNode } {
   const [line, setLine] = useState<{ id: number; text: string; undo?: () => void; word?: string } | null>(null)
   const timer = useRef(0)
