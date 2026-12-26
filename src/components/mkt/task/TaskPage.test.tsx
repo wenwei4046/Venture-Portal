@@ -338,6 +338,50 @@ describe('changes made at once', () => {
     expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('')
   })
 
+  it('typed on while the words before are being kept: both are, and nothing is taken out of the box', async () => {
+    const answers: (() => void)[] = []
+    actions.saveMktWork.mockImplementation(() => new Promise(r => { answers.push(() => r({ ok: true, missing: [], at: clock() })) }))
+    draw(page(ALI, { work: FULL }), STAFF)
+    const notes = () => screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
+    fireEvent.change(notes(), { target: { value: 'Two' } })
+    fireEvent.blur(notes())
+    await wait(0)
+    fireEvent.change(notes(), { target: { value: 'Two endings' } })
+    await act(async () => answers[0]())
+    expect(notes().value).toBe('Two endings')
+    fireEvent.blur(notes())
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]())
+    expect([actions.saveMktWork.mock.calls.map(c => c[2].vals['Edit notes']), notes().value]).toEqual([['Two', 'Two endings'], 'Two endings'])
+  })
+
+  it('a link refused is taken off again and said, and the words typed after it are kept', async () => {
+    draw(page(ALI, { spec: { form: [] }, work: { notes: 'Ready' } }), STAFF)
+    actions.saveMktWork.mockResolvedValueOnce({ ok: false, reason: 'At most 20 links.' })
+    await press(button('Add file'))
+    await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value: 'https://drive.google.com/one' } })
+    await press(button('Add'))
+    expect([said(), removes()]).toEqual(['At most 20 links.', []])
+    const note = screen.getByRole('textbox', { name: 'Note' })
+    fireEvent.change(note, { target: { value: 'Ready now' } })
+    fireEvent.blur(note)
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: {}, notes: 'Ready now' }))
+  })
+
+  it('leaving the app is asked about while a file is on its way up, and not once it is kept', async () => {
+    let arrive = () => {}
+    bucket.upload.mockImplementation(() => new Promise(r => { arrive = () => r({ data: { path: 'x' }, error: null }) }))
+    draw(page(ALI), STAFF)
+    const leaves = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented }
+    expect(leaves()).toBe(true)
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    expect(leaves()).toBe(false)
+    await act(async () => arrive())
+    await waitFor(() => expect(leaves()).toBe(true))
+    expect(removes()).toEqual(['Remove cut.mp4'])
+  })
+
   it('a table: a row left empty asks for nothing, though it stays on the page', async () => {
     const form = [{ id: 'f1', label: 'Shot list', type: 'Table', req: true, cols: [{ id: 'c1', name: 'Visual', type: 'Text', req: true }, { id: 'c2', name: 'Voice', type: 'Text' }] }]
     draw(page(ALI, { spec: { form } }), STAFF)
