@@ -46,8 +46,8 @@ export function Photos({ files, going, label, onAdd, onMore, onCut }: Props) {
   if (!files.length && !going.length) {
     if (!onAdd) return null
     return onMore
-      ? <button type="button" className={`${s.ans} ${s.box}`} aria-haspopup="menu" onClick={onMore} {...dropOn(onAdd)}><Icon name="photo" /><span>Add photo</span></button>
-      : <div {...dropOn(onAdd)}><Pick says="Add photo" words="Add photo" icon="photo" only="image/*,video/*,.heic" look={`${s.ans} ${s.box}`} onAdd={onAdd} /></div>
+      ? <button type="button" className={`${s.ans} ${s.box} ${s.takes}`} aria-haspopup="menu" onClick={onMore} {...dropOn(onAdd)}><Icon name="photo" /><span>Add photo</span></button>
+      : <div {...dropOn(onAdd)}><Pick says="Add photo" words="Add photo" icon="photo" only="image/*,video/*,.heic" look={`${s.ans} ${s.box} ${s.takes}`} onAdd={onAdd} /></div>
   }
   return (
     <div className={s.shots} {...dropOn(onAdd)}>
@@ -68,8 +68,8 @@ export function Photos({ files, going, label, onAdd, onMore, onCut }: Props) {
         // eslint-disable-next-line @next/next/no-img-element -- of this computer, on its way up
         <span key={x.key} className={`${s.shot} ${s.busy}`} role="img" aria-label={`${x.name}, uploading`} title={x.name}>{x.url ? <img src={x.url} alt="" /> : null}</span>
       ))}
-      {onMore ? <button type="button" className={s.addShot} title="Add photo" aria-label={`Add photo to ${label}`} aria-haspopup="menu" onClick={onMore}><Icon name="plus" /></button>
-        : onAdd ? <Pick says={`Add photo to ${label}`} icon="plus" only="image/*,video/*,.heic" look={s.addShot} onAdd={onAdd} /> : null}
+      {onMore ? <button type="button" className={`${s.addShot} ${s.takes}`} title="Add photo" aria-label={`Add photo to ${label}`} aria-haspopup="menu" onClick={onMore}><Icon name="plus" /></button>
+        : onAdd ? <Pick says={`Add photo to ${label}`} icon="plus" only="image/*,video/*,.heic" look={`${s.addShot} ${s.takes}`} onAdd={onAdd} /> : null}
       {i >= 0 ? <See list={sights} at={i} onAt={n => setSee(sights[n].key)} onClose={() => setSee(null)} /> : null}
     </div>
   )
@@ -88,8 +88,8 @@ export function Papers({ files, going, label, onAdd, onMore, onCut }: Props) {
         </span>
       ))}
       {going.map(x => <span key={x.key} className={`${s.paper} ${s.busy}`}><span className={`${s.ans} ${s.box}`} aria-label={`${x.name}, uploading`}><Icon name="file" /><span>{x.name}</span></span></span>)}
-      {onMore ? <button type="button" className={`${s.ans} ${s.box}`} aria-haspopup="menu" onClick={onMore}><Icon name={none ? 'file' : 'plus'} /><span>Add file</span></button>
-        : onAdd ? <Pick says={`Add file to ${label}`} words="Add file" icon={none ? 'file' : 'plus'} look={`${s.ans} ${s.box}`} onAdd={onAdd} /> : null}
+      {onMore ? <button type="button" className={`${s.ans} ${s.box} ${s.takes}`} aria-haspopup="menu" onClick={onMore}><Icon name={none ? 'file' : 'plus'} /><span>Add file</span></button>
+        : onAdd ? <Pick says={`Add file to ${label}`} words="Add file" icon={none ? 'file' : 'plus'} look={`${s.ans} ${s.box} ${s.takes}`} onAdd={onAdd} /> : null}
     </div>
   )
 }

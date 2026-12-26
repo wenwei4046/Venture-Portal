@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, 
 import { colKind, COLS, lines, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
 import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type FormDoc } from '@/lib/marketing/minutes-form'
 import { MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
-import { calledName, personHue } from '@/lib/marketing/shell'
+import { personHue } from '@/lib/marketing/shell'
 import type { MktMate } from '@/lib/marketing/work-list'
 import fl from '../flow/flow.module.css'
 import { useDrop, useMenu, type DropList } from '../frame/Drop'
@@ -126,7 +126,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
   // ── The page ──
   const hands = useMemo<Hands>(() => {
     const by = new Map(mates.map(m => [m.id, m]))
-    return { mates, today, who: id => { const m = by.get(id); return m ? { name: m.name, hue: m.hue } : { name: calledName('') || 'Somebody', hue: personHue(id) } } }
+    return { mates, today, who: id => { const m = by.get(id); return m ? { name: m.name, hue: m.hue } : { name: 'Somebody', hue: personHue(id) } } }
   }, [mates, today])
   const headsOf = (p: MinPart): HeadHands => ({
     name: (i, x) => edit(d => onPart(d, p.k, q => nameCol(q, i, x))),
@@ -182,7 +182,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
           <div className={fl.head}>
             <button type="button" className={`${f.round} ${fl.back}`} data-back="" title="Sections" aria-label="Back to the sections" onClick={() => setSeeing(false)}><Icon name="left" /></button>
             <span className={fl.eye}><Icon name="note" /></span>
-            <b className={s.paneSays}>Template</b>
+            <b>Template</b>
           </div>
           <div className={fl.pane} ref={paper}>
             <article className={`${t.task} ${s.sheet} ${s.write} ${s.forms}`} onClick={press} {...menu} inert={!change}>

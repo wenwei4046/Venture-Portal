@@ -85,6 +85,8 @@ button.box:hover { background: rgb(var(--mv-black) / .07); }
 .pickFile:hover { background: rgb(var(--mv-black) / .07); }
 .pickFile:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .pickFile > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* A photo or a file held over the page: where it may be let go. */
+.dropping .takes, .dropping .shots > .takes { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .1); box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .names { display: grid; justify-items: start; gap: 4px; }
 .names > a { text-decoration: underline; text-decoration-color: rgb(var(--mv-black) / .25); text-underline-offset: 3px; }
 .names > a:hover { text-decoration-color: currentColor; }
