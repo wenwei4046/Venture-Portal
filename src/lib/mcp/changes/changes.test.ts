@@ -122,8 +122,8 @@ describe('a meeting room', () => {
 })
 
 describe('what waits for approval', () => {
-  const row = (over: object = {}) => ({ key: 'a1', id: 'a1', groupId: null, voucherNo: 'HV-PV-202612-0975', description: 'Office rent', typeLabel: 'Payment voucher', requestTypes: ['payment_voucher'], amount: 1200, hasAmount: true, payee: 'Landlord Sdn Bhd', pool: 'Venture Pool', category: 'Rental', submitterName: 'Finance', members: [{ id: 'a1', voucherNo: 'HV-PV-202612-0975' }], voucherIds: ['v1'], ...over })
-  const group = row({ key: 'g:g1', id: null, groupId: 'g1', voucherNo: 'HV-PV-202612-0980', description: 'Salary WEI', amount: 9000, payee: 'WEI + 1 more', category: '', members: [{ id: 's1', voucherNo: 'HV-PV-202612-0980' }, { id: 's2', voucherNo: 'HV-PV-202612-0981' }], voucherIds: ['v2', 'v3'] })
+  const row = (over: object = {}) => ({ key: 'a1', id: 'a1', groupId: null, voucherNo: 'HV-PV-202612-0975', description: 'Office rent', typeLabel: 'Payment voucher', requestTypes: ['payment_voucher'], amount: 1200, hasAmount: true, payee: 'Landlord Sdn Bhd', pool: 'Venture Pool', category: 'Rental', payBy: 'Bank transfer · Maybank', submitterName: 'Finance', members: [{ id: 'a1', voucherNo: 'HV-PV-202612-0975', typeLabel: 'Payment voucher', amount: 1200, description: 'Office rent' }], voucherIds: ['v1'], ...over })
+  const group = row({ key: 'g:g1', id: null, groupId: 'g1', voucherNo: 'HV-PV-202612-0980', description: 'Salary WEI', amount: 9000, payee: 'WEI + 1 more', category: '', members: [{ id: 's1', voucherNo: 'HV-PV-202612-0980', typeLabel: 'Payment voucher', amount: 5000, description: 'Salary WEI' }, { id: 's2', voucherNo: 'HV-PV-202612-0981', typeLabel: 'Payment voucher', amount: 4000, description: 'Salary HANA' }], voucherIds: ['v2', 'v3'] })
   const loan = row({ key: 'l1', id: 'l1', voucherNo: null, description: 'Loan to Carres', typeLabel: 'New loan', requestTypes: ['new_loan'], amount: 50_000, payee: '', pool: '', category: '', members: [{ id: 'l1', voucherNo: null }], voucherIds: [] })
   beforeEach(() => {
     m.queue.mockResolvedValue({ queue: [row(), group, loan], undecidable: { l1: 'You raised it, so somebody else decides it.' } })
@@ -134,8 +134,9 @@ describe('what waits for approval', () => {
     const { settled, card } = await ask('approve_requests', { requests: 'HV-PV-202612-0975, hv-pv-202612-0981', note: 'ok' })
     expect(card).toBe([
       'Approve 2 requests · RM 10,200.00',
-      'HV-PV-202612-0975: RM 1,200.00 · Landlord Sdn Bhd · Office rent · Venture Pool · sent by Finance',
-      'HV-PV-202612-0980: RM 9,000.00 · Payroll disbursement Nov 2026 · Venture Pool · 2 requests together · sent by Finance',
+      'HV-PV-202612-0975: RM 1,200.00 · Landlord Sdn Bhd · Office rent · Venture Pool · Rental · Bank transfer · Maybank · sent by Finance',
+      'HV-PV-202612-0980: RM 9,000.00 · Payroll disbursement Nov 2026 · Venture Pool · Bank transfer · Maybank · sent by Finance',
+      '↳: 2 requests together',
       'Note: ok',
       'Approving a payment voucher pays it: the bank, the pools and the books move at once.',
     ].join('\n'))
@@ -143,6 +144,22 @@ describe('what waits for approval', () => {
     expect(await of('approve_requests').run(settled as never, ctx())).toEqual({ said: 'Approved 2 requests. Not: HV-PV-202612-0981: The bank holds less.', path: '/approvals' })
     // Never over what a pool or a bank holds: that is ticked on the page, by a person.
     expect(m.approve).toHaveBeenCalledWith({ ids: ['a1'], groupIds: ['g1'], notes: 'ok' })
+  })
+
+  it('is read as the hub draws it: what is paid, to whom, from where — and each request of a combined one', async () => {
+    expect((await ask('approve_requests', { requests: 'HV-PV-202612-0975' })).card).toBe([
+      'Approve HV-PV-202612-0975', 'Amount: RM 1,200.00', 'Pay to: Landlord Sdn Bhd', 'For: Office rent', 'From: Venture Pool · Rental', 'Paid by: Bank transfer · Maybank', 'Sent by: Finance',
+      'Approving a payment voucher pays it: the bank, the pools and the books move at once.',
+    ].join('\n'))
+    const boss = ctx({ permissions: ['payroll_payouts', 'hr_costing'], actions: { 'hr_costing.view': 'all' } })
+    expect((await ask('approve_requests', { requests: 'HV-PV-202612-0980' }, boss)).card).toContain('↳ HV-PV-202612-0980: RM 5,000.00 · Salary WEI\n↳ HV-PV-202612-0981: RM 4,000.00 · Salary HANA')
+  })
+
+  it('goes to the very rows on its card, whatever else is kept beside them', async () => {
+    const { settled } = await ask('approve_requests', { requests: 'HV-PV-202612-0975' })
+    m.approve.mockResolvedValue({ approved: 1, failed: [] })
+    await of('approve_requests').run({ ...settled, ids: ['l1'], groupIds: ['g1'] } as never, ctx())
+    expect(m.approve).toHaveBeenCalledWith({ ids: ['a1'], groupIds: [], notes: undefined })
   })
 
   it('is refused where the person may not decide, or it waits no more', async () => {

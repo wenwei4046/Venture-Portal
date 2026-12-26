@@ -85,12 +85,14 @@ describe('/ai/changes', () => {
     await waitFor(() => expect(m.ran).toEqual([120]))
   })
 
-  it('never takes the row’s word for what it is, nor does what the account may not', async () => {
-    has([filed({ risk: 'normal' })])
-    const { unmount } = await open(ID)
-    fireEvent.click(screen.getByRole('button', { name: 'Do it' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('That change is not open to this account.')
-    unmount()
+  it('never takes the row’s word for what it is or whose page it is, nor does what the account may not', async () => {
+    for (const lie of [{ risk: 'normal' }, { tab: 'hr.meeting_rooms' }] as const) {
+      has([filed(lie)])
+      const { unmount } = await open(ID)
+      fireEvent.click(screen.getByRole('button', { name: 'Do it' }))
+      expect((await screen.findByRole('alert')).textContent).toBe('That change is not open to this account.')
+      unmount()
+    }
     has([filed()])
     m.user = { id: 'u1', name: 'WEI', permissions: [] }
     await open(ID)
@@ -113,6 +115,13 @@ describe('/ai/changes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Do it' }))
     expect((await screen.findByRole('alert')).textContent).toBe('That change is not open to this AI any more.')
     expect(m.ran).toEqual([])
+  })
+
+  it('does not call it undone when no answer came back', async () => {
+    await open(ID)
+    m.user = new Proxy({}, { get() { throw new Error('offline') } })
+    fireEvent.click(screen.getByRole('button', { name: 'Do it' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('No answer came back. Reload the page to see how it came out.')
   })
 
   it('drops it at No', async () => {

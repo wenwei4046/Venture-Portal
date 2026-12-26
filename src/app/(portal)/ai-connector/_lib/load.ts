@@ -33,6 +33,9 @@ export const loadPeople = () => ask<ConnectorPerson[]>('ai_connector_people')
 /** The main switch: may anybody's AI change anything? */
 export const loadMain = () => ask<boolean>('ai_connector_main')
 
+/** The tools off for everybody's AI. */
+export const loadToolsOff = () => ask<string[]>('ai_connector_tools')
+
 /** The questions, newest first; `after`: the last line of the page before. */
 export async function loadActivity(filter: ActivityFilter, after?: { at: string; id: string }, limit = 60): Promise<ActivityPage> {
   const page = await ask<{ more: boolean; rows: AskedRow[] }>('ai_connector_activity', {
@@ -43,7 +46,7 @@ export async function loadActivity(filter: ActivityFilter, after?: { at: string;
 
 /** Every tool, on or off, and whose AI has it. */
 export async function loadTools(): Promise<ToolRow[]> {
-  const [people, usage, off] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince(), ask<string[]>('ai_connector_tools')])
+  const [people, usage, off] = await Promise.all([ask<LetIn[]>('ai_connector_persons'), usageSince(), loadToolsOff()])
   return toolRows({ toolkit: TOOLKIT, changes: CHANGES, general: TOOLS, withChanges: CHANGE_TOOLS, people, usage, off })
 }
 

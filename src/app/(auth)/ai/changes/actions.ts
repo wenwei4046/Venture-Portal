@@ -4,10 +4,9 @@ import { revalidatePath } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getUser } from '@/lib/auth'
 import { sameWords, wordsOf, type Card } from '@/lib/mcp/card'
-import { changeByName, runOnce, stands } from '@/lib/mcp/changing'
+import { changeByName, runOnce, shownCard, stands } from '@/lib/mcp/changing'
 import { isChangeId } from '@/lib/mcp/consent'
 import { changeDesk } from '@/lib/mcp/filed'
-import { hidePrivate } from '@/lib/mcp/hide'
 import { inWords } from '@/lib/mcp/named'
 import { ToolProblem } from '@/lib/mcp/tool'
 import { officeMonth, officeToday } from '@/lib/office-time'
@@ -42,9 +41,9 @@ export async function doAiChange(id: string, seen: string): Promise<Decided> {
     const over = stands(filed)
     if (over) return { ok: false, reason: over }
     const c = changeByName.get(filed.tool)
-    if (!c || c.risk !== filed.risk || !c.may(user)) return { ok: false, reason: 'That change is not open to this account.' }
+    if (!c || c.risk !== filed.risk || !c.tabs.includes(filed.tab) || !c.may(user)) return { ok: false, reason: 'That change is not open to this account.' }
     const ctx = { db, user, today: officeToday(), month: officeMonth(), link: (path: string) => path }
-    const card = hidePrivate(await inWords(() => c.card(filed.settled as never, ctx))) as Card
+    const card = await inWords(() => shownCard(c, filed.settled, ctx))
     if (typeof seen !== 'string' || !sameWords(wordsOf(card), seen)) return { ok: false, reason: 'It changed since you were asked. Read it again.', card }
     const done = await runOnce(c, id, desk, work => inWords(() => work(ctx)))
     revalidatePath('/ai/changes')

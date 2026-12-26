@@ -2,9 +2,11 @@ import { redirect } from 'next/navigation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/types'
 import type { AgentCaller } from './caller'
+import { cardFrom, readable, wordsOf } from './card'
 import { change } from './change'
-import type { ChangeDesk, FiledChange } from './filed'
-import { ToolProblem, needText } from './tool'
+import { changeDesk, type ChangeDesk, type FiledChange } from './filed'
+import { hideInText } from './hide'
+import { ToolProblem, needText, text } from './tool'
 
 vi.mock('server-only', () => ({}))
 
@@ -25,8 +27,8 @@ vi.mock('./toolkit', () => ({ TOOLKIT: [] }))
 // The storage wrapper would hide which session it is.
 vi.mock('@/lib/storage/server', () => ({ withFileStorage: (db: unknown) => db }))
 const spec = {
-  area: 'Everyone', pages: ['/admin/rooms'], may: (u: User) => u.permissions.includes('meeting_rooms'), input: { to: needText('The new price.') },
-  settle: async (a: { to: string }) => { if (!Number(a.to)) throw new ToolProblem('to is a price.'); return { to: Number(a.to) } },
+  area: 'Everyone', pages: ['/admin/rooms'], may: (u: User) => u.permissions.includes('meeting_rooms'), input: { to: needText('The new price.'), note: text('A note.') },
+  settle: async (a: { to: string; note?: string }) => { if (!Number(a.to)) throw new ToolProblem('to is a price.'); return { to: Number(a.to) } },
   card: async (s: { to: number }) => ({ title: 'Change the price', lines: [{ label: 'Price', before: `RM ${room.price}`, after: `RM ${s.to}` }], also: ['Tell 900101-14-5555.'] }),
   run: async (s: { to: number }) => { await setPrice(s.to); return { said: `Now RM ${s.to}.`, path: '/admin/rooms' } },
 } as const
@@ -100,6 +102,31 @@ describe('what an AI may ask to change', () => {
     expect(filed.get(ID(1))).toMatchObject({ tool: 'set_price', tab: 'hr.meeting_rooms', risk: 'normal', settled: { to: 120 }, asked: 'line-1' })
     await expect(call(c, 'set_price', { to: 'much' })).rejects.toThrow('to is a price.')
     expect(filed.size).toBe(1)
+  })
+})
+
+describe('the card', () => {
+  it('hides what is private in its words, and never an amount for what somebody called a thing', () => {
+    const card = readable({ title: 'Approve 1', lines: [{ label: 'New loan: Token payment to Carres', after: 'RM 500,000.00' }, { label: 'Company secretary', before: 'RM 1', after: 'IC 900101-14-5555' }] }, hideInText)
+    expect(wordsOf(card)).toBe('Approve 1\nNew loan: Token payment to Carres: RM 500,000.00\nCompany secretary: RM 1 → IC [hidden]')
+  })
+
+  it('is one line a label whatever was typed into it, with nothing unseen or read backwards', () => {
+    const card = readable({ title: 'Approve\u202E 1', lines: [{ label: 'Landlord\nAmount: RM 1.00', after: 'RM 9,000\r\nAmount: RM 1.00' }], also: ['It\u2028is paid.'] })
+    expect(wordsOf(card)).toBe('Approve 1\nLandlord Amount: RM 1.00: RM 9,000\n  Amount: RM 1.00\nIt is paid.')
+  })
+
+  it('is words to draw, whatever the database hands back', async () => {
+    expect([{}, null, { title: 1, lines: [{ label: { a: 1 } }, null], also: 'x' }].map(c => cardFrom(c))).toEqual([
+      { title: '', lines: [] }, { title: '', lines: [] }, { title: '1', lines: [{ label: '{"a":1}', after: '' }, { label: '', after: '' }] },
+    ])
+    const db = { rpc: async () => ({ data: { waiting: [{ id: 'x', card: {} }], decided: [] }, error: null }) } as never
+    expect((await changeDesk(db).mine()).waiting).toEqual([{ id: 'x', card: { title: '', lines: [] } }])
+  })
+
+  it('has no hole in it: a private thing is refused at the door', async () => {
+    for (const note of ['His IC is 900101-14-5555', 'door code 4471#']) await expect(call(caller(), 'set_price', { to: '120', note })).rejects.toThrow('note holds an NRIC, a password or a code. The person puts that in on the portal themselves.')
+    expect(filed.size).toBe(0)
   })
 })
 

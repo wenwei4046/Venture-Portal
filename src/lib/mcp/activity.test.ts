@@ -41,7 +41,7 @@ describe('a change', () => {
   const came = (over: Partial<AskedRow>) => outcomeOf(lineOf(row({ outcome: 'ok', ...over }), new Map([['confirm_change', 'Make a change']])))
 
   it('says where it stands, not that the asking was answered', () => {
-    expect([came({ tool: 'book_room', change: 'waiting' }), came({ tool: 'book_room', change: 'failed' }), came({ tool: 'book_room' })]).toEqual(['Waiting', 'Not done', 'Answered'])
+    expect([came({ tool: 'book_room', change: 'waiting' }), came({ tool: 'book_room', change: 'failed' }), came({ tool: 'book_room' })]).toEqual(['Waiting', 'Did not finish', 'Answered'])
   })
 
   it('names what was said yes to by its first line, never by its key', () => {

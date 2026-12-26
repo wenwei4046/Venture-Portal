@@ -3,7 +3,7 @@ import { actionsOnPages, type PageRoute } from '@/lib/page-tabs'
 import { canSeePayrollPayouts } from '@/lib/roles'
 import type { User } from '@/types'
 import type { QueueItem } from '@/app/(portal)/approvals/_lib/queue-read'
-import type { Card } from '../card'
+import type { Card, CardLine } from '../card'
 import { change, type PortalChange } from '../change'
 import { ToolProblem, needText, text, type ToolContext } from '../tool'
 import { list, many, plain, rm } from './shape'
@@ -25,18 +25,25 @@ async function queueNow(ctx: ToolContext): Promise<Waiting> {
   return { rows: queue, why: undecidable, salaries }
 }
 
+/** Its batch, where the reader is not shown who is paid what. */
 const salaryOf = (q: QueueItem, w: Waiting) => q.voucherIds.map(id => w.salaries.get(id)).find(Boolean)
 /** What a request goes by: its number, else what it is. */
 const nameOf = (q: QueueItem, w: Waiting) => q.voucherNo ?? salaryOf(q, w) ?? `${q.typeLabel}: ${q.description}`
-const lineOf = (q: QueueItem, w: Waiting) => {
+/** One request, as the hub's row and its details say it: whatever of these moves while it waits, the card is another. */
+function linesOf(q: QueueItem, w: Waiting, alone: boolean): CardLine[] {
   const salary = salaryOf(q, w)
-  return {
-    label: nameOf(q, w),
-    after: [
-      q.hasAmount ? rm(q.amount) : null, salary ? null : q.payee, salary ?? (q.voucherNo ? q.description : null), q.pool,
-      q.members.length > 1 ? `${q.members.length} requests together` : null, `sent by ${q.submitterName}`,
-    ].filter(Boolean).join(' · '),
-  }
+  const facts: Array<[string, string | null]> = [
+    ['Amount', q.hasAmount ? rm(q.amount) : null], ['Pay to', salary ? null : q.payee], ['For', salary ?? (q.voucherNo ? q.description : null)],
+    ['From', [q.pool, q.category].filter(Boolean).join(' · ')], ['Paid by', q.payBy], ['Sent by', q.submitterName],
+  ]
+  const own: CardLine[] = alone
+    ? facts.flatMap(([label, after]) => (after ? [{ label, after }] : []))
+    : [{ label: nameOf(q, w), after: facts.flatMap(([label, after]) => (after ? [label === 'Sent by' ? `sent by ${after}` : after] : [])).join(' · ') }]
+  if (q.members.length < 2) return own
+  // One person's pay goes by its batch alone.
+  const inside = salary ? [{ label: '↳', after: `${q.members.length} requests together` }]
+    : q.members.map(m => ({ label: `↳ ${m.voucherNo ?? m.typeLabel}`, after: [m.amount === null ? null : rm(m.amount), m.description].filter(Boolean).join(' · ') }))
+  return [...own, ...inside]
 }
 
 /** The rows these name — by number, by id, or a request inside a combined one, which is decided whole. */
@@ -53,7 +60,12 @@ function asked(names: readonly string[], w: Waiting): QueueItem[] {
 
 /** What follows the decision, by the kind of request (`performApproval`, `performRejection`). */
 const ALSO: Readonly<Record<'Approve' | 'Reject', ReadonlyArray<[types: readonly string[], words: string]>>> = {
-  Approve: [[['payment_voucher'], 'Approving a payment voucher pays it: the bank, the pools and the books move at once.']],
+  Approve: [
+    [['payment_voucher'], 'Approving a payment voucher pays it: the bank, the pools and the books move at once.'],
+    [['new_loan'], 'Approving a loan starts it.'], [['new_fund_source'], 'Approving a fund source starts it.'],
+    [['terms_change'], 'The deal’s terms change at once.'], [['fund_contra'], 'Both deals’ repayments are written at once.'],
+    [['loan_cancel'], 'It is cancelled at once.'], [['invoice_pool_release'], 'The money leaves the Invoice Pool at once.'],
+  ],
   Reject: [[['payment_voucher'], 'A rejected payment voucher is voided.'], [['new_loan', 'new_fund_source'], 'A rejected loan or fund source is cancelled.']],
 }
 
@@ -83,7 +95,7 @@ async function cardFor(s: Settled, ctx: ToolContext, verb: 'Approve' | 'Reject')
   const total = rows.reduce((n, q) => n + (q.hasAmount ? q.amount : 0), 0)
   return {
     title: rows.length === 1 ? `${verb} ${nameOf(rows[0], w)}` : `${verb} ${many(rows.length, 'request')}${total ? ` · ${rm(total)}` : ''}`,
-    lines: [...rows.map(q => lineOf(q, w)), ...(s.note ? [{ label: verb === 'Reject' ? 'Reason' : 'Note', after: s.note }] : [])],
+    lines: [...rows.flatMap(q => linesOf(q, w, rows.length === 1)), ...(s.note ? [{ label: verb === 'Reject' ? 'Reason' : 'Note', after: s.note }] : [])],
     also: ALSO[verb].filter(([types]) => rows.some(q => q.requestTypes.some(t => types.includes(t)))).map(([, words]) => words),
   }
 }

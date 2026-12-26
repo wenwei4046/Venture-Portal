@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Card, ChangeStatus } from './card'
+import { cardFrom, type Card, type ChangeStatus } from './card'
 import type { Risk, Settled } from './change'
 import { ToolProblem } from './tool'
 
@@ -41,11 +41,18 @@ export function changeDesk(session: SupabaseClient): ChangeDesk {
     if (error) throw new ToolProblem(['42501', 'P0001', 'P0002'].includes(error.code) ? error.message : 'The change could not be kept. Try again shortly.')
     return data as T
   }
+  const filed = (row: FiledChange): FiledChange => ({ ...row, card: cardFrom(row.card) })
   return {
     file: w => ask('ai_connector_change_file', { p_tool: w.tool, p_tab: w.tab, p_risk: w.risk, p_settled: w.settled, p_card: w.card, p_asked: w.asked }),
-    read: id => ask('ai_connector_change_read', { p_id: id }, { get: true }),
-    mine: () => ask('ai_connector_changes_mine', {}, { get: true }),
-    take: id => ask('ai_connector_change_take', { p_id: id }),
+    read: async id => {
+      const row = await ask<FiledChange | null>('ai_connector_change_read', { p_id: id }, { get: true })
+      return row && filed(row)
+    },
+    mine: async () => {
+      const { waiting, decided } = await ask<{ waiting: FiledChange[]; decided: FiledChange[] }>('ai_connector_changes_mine', {}, { get: true })
+      return { waiting: waiting.map(filed), decided: decided.map(filed) }
+    },
+    take: async id => filed(await ask<FiledChange>('ai_connector_change_take', { p_id: id })),
     end: async (id, ok, said) => { await ask('ai_connector_change_end', { p_id: id, p_ok: ok, p_said: said.slice(0, 500) }) },
     drop: async id => { await ask('ai_connector_change_drop', { p_id: id }) },
   }

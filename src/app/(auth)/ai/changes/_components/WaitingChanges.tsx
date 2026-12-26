@@ -67,7 +67,7 @@ function Change({ change, came, onDone }: { change: ShownChange; came: Extract<D
     setProblem(null)
     setPressed(yes ? 'yes' : 'no')
     start(async () => {
-      const r = await (yes ? doAiChange(change.id, wordsOf(card)) : dropAiChange(change.id)).catch(() => ({ ok: false as const, reason: 'That did not go through. Try again.', card: undefined }))
+      const r = await (yes ? doAiChange(change.id, wordsOf(card)) : dropAiChange(change.id)).catch(() => ({ ok: false as const, reason: 'No answer came back. Reload the page to see how it came out.', card: undefined }))
       if (r.ok) return onDone(r)
       if (r.card) setCard(r.card)
       setProblem(r.reason)

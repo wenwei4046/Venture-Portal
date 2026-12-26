@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn(), tools: vi.fn(), main: vi.fn() }))
+const m = vi.hoisted(() => ({ allowed: vi.fn(), load: vi.fn(), pages: vi.fn(), disconnect: vi.fn(), activity: vi.fn(), data: vi.fn(), tools: vi.fn(), main: vi.fn(), switches: vi.fn() }))
 vi.mock('../actions', () => ({
   setConnectorAllowed: m.allowed, loadConnectorPages: m.load, setConnectorLevels: m.pages, setConnectorMain: m.main, disconnectConnector: m.disconnect,
-  loadConnectorActivity: m.activity, loadConnectorData: m.data, setConnectorTools: m.tools,
+  loadConnectorActivity: m.activity, loadConnectorData: m.data, setConnectorTools: m.tools, loadConnectorSwitches: m.switches,
 }))
 // Next syncs useSearchParams with the browser's own history; here the test does.
 const nav = vi.hoisted(() => ({ heard: new Set<() => void>() }))
@@ -40,9 +40,9 @@ const TOOLS = [
   tool({ name: 'pay_salaries', title: 'Pay salaries', area: 'HR', brief: 'Pays a month', risk: 'high', pages: ['Payment'], tabs: ['hr.payment'], can: ['b'], who: [] }),
   tool({ name: 'send_letter', title: 'File a letter', area: 'HR', brief: 'Files a letter', risk: 'normal', pages: ['Documentation'], tabs: ['hr.documentation', 'hr.payment'], can: ['b'], who: [] }),
 ]
-const show = (canEdit = true, main = true) => render(
+const show = (canEdit = true, main = true, tools = TOOLS) => render(
   <AiConnectorView
-    people={PEOPLE} tools={TOOLS} main={main} without={[{ page: 'Dept Pool', where: '/dept-pool', why: 'Reads through the service role.' }]}
+    people={PEOPLE} tools={tools} main={main} without={[{ page: 'Dept Pool', where: '/dept-pool', why: 'Reads through the service role.' }]}
     activity={{ more: true, lines: [line({}), line({ id: 'l2', what: 'Table loans', detail: null, outcome: 'refused', note: 'There is no table loans.' })] }}
     address="https://portal.test/api/mcp/v1" canEdit={canEdit}
   />,
@@ -90,11 +90,11 @@ describe('who is connected', () => {
 describe('what each may do', () => {
   const pages = () => screen.getAllByRole('radiogroup').map(g => `${g.getAttribute('aria-label')}: ${within(g).getByRole('radio', { checked: true }).textContent}`)
   const press = (page: string, level: string) => fireEvent.click(within(screen.getByRole('radiogroup', { name: page })).getByRole('radio', { name: level }))
-  const open = async (canEdit = true) => {
-    show(canEdit)
+  const open = async (canEdit = true, main = true, tools = TOOLS) => {
+    show(canEdit, main, tools)
     fireEvent.click(screen.getByRole('button', { name: 'Permission · Bob' }))
     act(() => nav.heard.forEach(l => l()))
-    await screen.findByText(/^2 of 3 pages on/)
+    await screen.findByText(/^2 of \d pages on/)
   }
 
   it('opens on the person whose row was pressed: every page of theirs with its level, and where one off is still read', async () => {
@@ -147,6 +147,42 @@ describe('what each may do', () => {
     expect(screen.getByText('2 of 3 pages on')).toBeTruthy()
     expect(pages()).toContain('Payment: Normal')
     expect(screen.getAllByRole('radio').filter(r => r.dataset.idle).map(r => r.textContent)).toEqual(['Normal', '+ High-risk', 'Normal'])
+  })
+
+  it('never says less than an AI was given: with no answer, what is saved is read again', async () => {
+    await open()
+    m.pages.mockRejectedValueOnce(new Error('offline'))
+    m.load.mockResolvedValueOnce({ ok: true, off: [], changes: { 'hr.payment': 'high' }, pages: [{ id: 'hr.payroll', also: [] }, { id: 'hr.payment', also: [] }, { id: 'hr.documentation', also: [] }] })
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Payment' })).getByRole('radio', { name: '+ High-risk' }))
+    await waitFor(() => expect(m.load).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(pages()).toEqual(['Payroll: Read', 'Payment: + High-risk', 'Documentation: Read']))
+    // The same of the main switch.
+    m.main.mockRejectedValueOnce(new Error('offline'))
+    m.switches.mockResolvedValueOnce({ ok: true, main: false, off: [] })
+    fireEvent.click(screen.getByRole('switch', { name: 'AI may change data' }))
+    await waitFor(() => expect(m.switches).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'AI may change data' }).getAttribute('aria-checked')).toBe('false'))
+  })
+
+  it('keeps a switch pressed while its tab is left, before the answer is back', async () => {
+    await open(true, false)
+    let answer = (_: { ok: true }) => {}
+    m.main.mockReturnValueOnce(new Promise(done => { answer = done }))
+    fireEvent.click(screen.getByRole('switch', { name: 'AI may change data' }))
+    tab(/^People/)
+    tab(/^Permission/)
+    expect(screen.getByRole('switch', { name: 'AI may change data' }).getAttribute('aria-checked')).toBe('true')
+    await act(async () => answer({ ok: true }))
+    expect(screen.getByRole('switch', { name: 'AI may change data' }).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows a level that was given while its changes are off on Tools: they come back with it', async () => {
+    m.load.mockResolvedValue({ ok: true, off: [], changes: { 'hr.payment': 'high' }, pages: [{ id: 'hr.payment', also: [] }, { id: 'hr.documentation', also: [] }] })
+    await open(true, true, TOOLS.map(t => (t.risk ? { ...t, on: false } : t)))
+    expect(pages()).toEqual(['Payment: + High-risk', 'Documentation: Read'])
+    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Off', 'Read', '+ High-risk', 'Off', 'Read'])
+    expect(screen.getByText('2 of 2 pages on')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'All + High-risk' })).toBeNull()
   })
 
   it('finds a page, and shows only what is on', async () => {

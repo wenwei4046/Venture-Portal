@@ -14,7 +14,7 @@ import type { Level, PageLevel } from '@/lib/mcp/level'
 import type { ConnectorPage } from '@/lib/mcp/people'
 import type { DataRow } from '@/lib/mcp/tool-list'
 import { TOOLS } from '@/lib/mcp/tools'
-import { loadActivity, loadData } from './_lib/load'
+import { loadActivity, loadData, loadMain, loadToolsOff } from './_lib/load'
 
 type Result<T extends object = object> = ({ ok: true } & T) | { ok: false; reason: string }
 
@@ -40,6 +40,17 @@ export async function loadConnectorPages(userId: string): Promise<Result<{ pages
   // A page with neither a tool nor a table of its own is nothing to set.
   const own = heldPages(data as Holder).filter(id => withData.includes(id) || pagesWithTools.has(id) || CHANGED_ON.has(id))
   return { ok: true, pages: own.map(id => ({ id, also: withData.includes(id) ? alsoReadOn(id, withData) : [] })), off: mine.off, changes: { ...mine.changes } }
+}
+
+/** The main switch, and the tools that are off, as they are saved now. */
+export async function loadConnectorSwitches(): Promise<Result<{ main: boolean; off: string[] }>> {
+  await requireActionOn('/ai-connector', 'settings', 'view')
+  try {
+    const [main, off] = await Promise.all([loadMain(), loadToolsOff()])
+    return { ok: true, main, off }
+  } catch {
+    return { ok: false, reason: 'They could not be read. Try again.' }
+  }
 }
 
 /** The questions a filter finds, newest first; the next page after the last line shown. */

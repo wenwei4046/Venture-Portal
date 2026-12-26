@@ -7,9 +7,8 @@ import { flash } from '@/components/hrv/toast'
 import type { WithoutTool } from '@/lib/mcp/coverage'
 import type { ConnectorPerson } from '@/lib/mcp/people'
 import type { DataRow, ToolRow } from '@/lib/mcp/tool-list'
-import { loadConnectorData, setConnectorTools } from '../actions'
+import { loadConnectorData } from '../actions'
 import ToolWindow from './ToolWindow'
-import { useSaved } from './useSaved'
 import s from './ai-connector.module.css'
 
 const DATA_COLS = 'minmax(240px, 1.4fr) minmax(240px, 2fr) 120px'
@@ -20,20 +19,19 @@ const DATA = [['report', 'Reports'], ['table', 'Tables']] as const
 const CHANGES = 'changes'
 /** The two that read the rows behind a tool, whether it is on or not. */
 const RAW = ['read_table', 'run_report']
-type State = 'on' | 'off'
-const at = (moved: Array<[string, State]>, state: State) => moved.filter(([, v]) => v === state).map(([name]) => name)
 
 const total = (t: ToolRow) => t.asked.reduce((n, a) => n + a.times, 0)
 const first = (names: readonly string[], most: number) => (names.length > most ? `${names.slice(0, most).join(', ')} +${names.length - most}` : names.join(', '))
 
 /** Every function an AI can ask, by the view it belongs to, each on or off for everybody's AI at a press (2026-12-26 — the owner, with the 2990 POS's own: "do like this also can"). The rest of what it says is in its drawer. */
-export default function ToolsTab({ people, tools, without, person, canEdit, onPerson }: {
+export default function ToolsTab({ people, tools, without, person, canEdit, onPerson, onTurn }: {
   people: ConnectorPerson[]
   tools: ToolRow[]
   without: WithoutTool[]
   person: string | null
   canEdit: boolean
   onPerson: (person: string | null) => void
+  onTurn: (name: string, on: boolean) => void
 }) {
   const [show, setShow] = useState<string>('all')
   const [query, setQuery] = useState('')
@@ -41,7 +39,6 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
   const [missing, setMissing] = useState(false)
   const [data, setData] = useState<DataRow[] | null>(null)
   const [loading, start] = useTransition()
-  const { shown: state, put } = useSaved<State>(moved => setConnectorTools(at(moved, 'off'), at(moved, 'on')), new Map(tools.map(t => [t.name, t.on ? 'on' : 'off'])))
 
   const areas = useMemo(() => [...new Set(tools.map(t => t.area))], [tools])
   const nameOf = useMemo(() => new Map(people.map(p => [p.id, p.name])), [people])
@@ -50,10 +47,10 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
   const finds = (...of: Array<string | null>) => words.every(w => of.some(v => v?.toLowerCase().includes(w)))
 
   // One person's: what their AI has now. A press is for everybody, so there is none here.
-  const theirs = tools.filter(t => !person || (t.who.includes(person) && state.get(t.name) === 'on'))
+  const theirs = tools.filter(t => !person || (t.who.includes(person) && t.on))
   const rows = theirs.filter(t => (show === 'all' || (show === CHANGES ? t.risk : t.area === show)) && finds(t.title, t.name, t.about, t.area, ...t.pages))
   const sections = areas.map(area => ({ area, tools: rows.filter(t => t.area === area) })).filter(x => x.tools.length)
-  const raw = tools.filter(t => RAW.includes(t.name) && state.get(t.name) === 'on').map(t => t.title)
+  const raw = tools.filter(t => RAW.includes(t.name) && t.on).map(t => t.title)
   const kind = DATA.find(([k]) => k === show)?.[0]
   const listed = kind ? (data ?? []).filter(d => d.kind === kind && finds(d.name, d.about, ...d.pages)) : []
   const tool = tools.find(t => t.name === open)
@@ -118,7 +115,6 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
               <span className={s.pill}>{list.length} {list.length === 1 ? 'tool' : 'tools'}</span>
             </div>
             {list.map(t => {
-              const on = state.get(t.name) === 'on'
               const who = t.who.length === allowed.length ? 'Everyone allowed' : t.who.length ? first(t.who.map(id => nameOf.get(id) ?? '—'), 3) : 'Nobody yet'
               return (
                 <div key={t.name} className={s.toolRow}>
@@ -127,13 +123,13 @@ export default function ToolsTab({ people, tools, without, person, canEdit, onPe
                     <span className={s.about}>{t.brief}</span>
                     <span className={s.sub}>
                       {[first(t.pages, 2), who, total(t) ? `${total(t)} in 30 days` : ''].filter(Boolean).join(' · ')}
-                      {!on && t.raw && raw.length ? <span className={s.still}> · data still in {raw.join(', ')}</span> : null}
+                      {!t.on && t.raw && raw.length ? <span className={s.still}> · data still in {raw.join(', ')}</span> : null}
                     </span>
                   </button>
                   {person ? null : (
-                    <button type="button" role="switch" aria-checked={on} aria-label={t.title} disabled={!canEdit} className={s.switch} onClick={() => put([t.name], on ? 'off' : 'on')}>
-                      {on ? 'On' : 'Off'}
-                      <Toggle on={on} />
+                    <button type="button" role="switch" aria-checked={t.on} aria-label={t.title} disabled={!canEdit} className={s.switch} onClick={() => onTurn(t.name, !t.on)}>
+                      {t.on ? 'On' : 'Off'}
+                      <Toggle on={t.on} />
                     </button>
                   )}
                 </div>

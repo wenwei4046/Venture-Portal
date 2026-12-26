@@ -123,8 +123,10 @@ export const ROOMS: readonly PortalChange[] = [
         also: othersTold(s.internal.filter(id => id !== s.bookedBy).length),
       }
     },
-    async run({ as: _, ...s }) {
-      const done = await (await rooms())[2].bookRoom({ ...s, source: 'portal' })
+    async run(s) {
+      const done = await (await rooms())[2].bookRoom({
+        room: s.room, day: s.day, from: s.from, to: s.to, title: s.title, department: s.department, bookedBy: s.bookedBy, internal: s.internal, guests: s.guests, pax: s.pax, source: 'portal',
+      })
       if (!done.ok) throw new ToolProblem(done.reason)
       return { said: `Booked: ${done.ref}, ${done.room}, ${dayWords(s.day)}, ${done.time}.`, path: onDay(s.day) }
     },

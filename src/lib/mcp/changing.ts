@@ -1,10 +1,10 @@
 import type { AgentCaller } from './caller'
-import { sameWords, wordsOf, type Card, type ChangeStatus } from './card'
+import { readable, sameWords, wordsOf, type Card, type ChangeStatus } from './card'
 import { pageFor, type Done, type PortalChange, type Settled } from './change'
 import { CHANGES } from './changes'
 import { changePath, isChangeId } from './consent'
 import type { ChangeDesk, FiledChange } from './filed'
-import { hidePrivate } from './hide'
+import { hideInText, hidePrivate } from './hide'
 import { asPerson } from './named'
 import { ToolProblem, readInput, schemaOf, type ToolContext } from './tool'
 import { officeTime } from '@/lib/office-time'
@@ -63,11 +63,19 @@ export const CHANGE_TOOLS = [
 const IN_CHAT = 'Nothing has changed yet. Show the person this change as it is. Only when they say yes to it in this chat, call confirm_change with the change_id and the same words. It waits 15 minutes.'
 const ON_PORTAL = 'Nothing has changed yet. Only the person can approve this one, signed in to the portal: show them the change and give them the link. It waits 3 days; my_changes says how it came out.'
 
-const cardOf = async (caller: AgentCaller, c: PortalChange, settled: Settled) =>
-  hidePrivate(await asPerson(caller, caller.db, ctx => c.card(settled as never, ctx))) as Card
+/** What this change does, now, as its person reads it. By its words alone: a label is whatever somebody called a thing ("Token payment"), never a field's name that would hide the amount beside it. */
+export const shownCard = async (c: PortalChange, settled: Settled, ctx: ToolContext): Promise<Card> => readable(await c.card(settled as never, ctx), hideInText)
+const cardOf = (caller: AgentCaller, c: PortalChange, settled: Settled) => asPerson(caller, caller.db, ctx => shownCard(c, settled, ctx))
+
+/** Nothing private goes in through an AI: the person would agree to a card with a hole in it. */
+function nothingPrivate(args: Record<string, unknown>) {
+  const name = Object.keys(args).find(key => typeof args[key] === 'string' && hideInText(args[key]) !== args[key])
+  if (name) throw new ToolProblem(`${name} holds an NRIC, a password or a code. The person puts that in on the portal themselves.`)
+}
 
 export async function fileChange(caller: AgentCaller, c: PortalChange, given: Record<string, unknown>, asked: string) {
   const args = readInput(c, given)
+  nothingPrivate(args)
   const settled = await asPerson(caller, caller.db, ctx => c.settle(args as never, ctx))
   const card = await cardOf(caller, c, settled)
   const { id } = await caller.desk.file({ tool: c.name, tab: page(caller, c)!, risk: c.risk, settled, card, asked })
@@ -86,7 +94,7 @@ const STANDS: Readonly<Record<Exclude<ChangeStatus, 'waiting'>, (said: string | 
   running: () => 'It is being done now.',
   unsure: () => 'It was started and never said how it came out. Look at the record before asking again.',
   done: said => `It is done already. ${said ?? ''}`.trim(),
-  failed: said => `It was tried and did not go through. ${said ?? ''}`.trim(),
+  failed: said => `It was tried and did not finish. ${said ?? ''}`.trim(),
   dropped: () => 'It was dropped.',
   expired: () => 'It waited too long. Ask for it again and show the person the new one.',
 }

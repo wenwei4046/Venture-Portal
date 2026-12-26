@@ -10,7 +10,7 @@
 .lines { margin: 12px 0 0; }
 .lines > div { display: grid; grid-template-columns: minmax(96px, 30%) 1fr; gap: 12px; padding: 8px 0; border-top: 1px solid rgb(var(--hv-hairline)); font-size: 13.5px; line-height: 1.45; }
 .lines dt { color: rgb(var(--hv-brown)); overflow-wrap: anywhere; }
-.lines dd { margin: 0; overflow-wrap: anywhere; }
+.lines dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .lines del { color: rgb(var(--hv-brown)); }
 /* What it will be stays in one piece. */
 .lines dd > span { display: inline-block; }

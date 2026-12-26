@@ -17,6 +17,7 @@
 --   ai_connector_change_take(id)          once: waiting → running; thirty a day a person (the office's day)
 --   ai_connector_change_end(id, ok, said), ai_connector_change_drop(id)
 --   ai_connector_activity(…)              + where the change a question filed stands
+--   ai_connector_may_set()                this connector's own settings are set at a browser, never by an AI app's key
 -- The table: RLS on, no policy and no client grants — every read and write is one of these.
 
 ALTER TABLE public.ai_connector_access ADD COLUMN IF NOT EXISTS changes jsonb NOT NULL DEFAULT '{}'::jsonb;
@@ -54,6 +55,19 @@ CREATE OR REPLACE FUNCTION public.ai_connector_client()
 RETURNS text LANGUAGE sql STABLE SET search_path TO 'public'
 AS $fn$ SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'client_id' $fn$;
 
+-- May the caller set what AIs may do? Never an AI app's key, the Principal's own included: it would open itself.
+CREATE OR REPLACE FUNCTION public.ai_connector_may_set()
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO 'public'
+AS $fn$
+BEGIN
+  RETURN public.ai_connector_client() IS NULL AND coalesce(public.has_any_action(ARRAY['settings.manage']), false);
+END
+$fn$;
+
 -- May the caller's AI change something of this kind on this page, now? No row: nobody gave it a level.
 CREATE OR REPLACE FUNCTION public.ai_connector_may_change(p_tab text, p_risk text)
 RETURNS boolean
@@ -88,9 +102,13 @@ BEGIN
   IF v_client IS NULL OR p_risk IS NULL OR p_risk NOT IN ('normal', 'high') OR public.ai_connector_may_change(p_tab, p_risk) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'That change is not open to this AI. The Principal opens it on AI Connector.' USING ERRCODE = '42501';
   END IF;
-  IF p_tool IS NULL OR p_tool !~ '^[a-z][a-z0-9_]{2,59}$' OR p_settled IS NULL OR jsonb_typeof(p_settled) <> 'object' OR p_card IS NULL OR jsonb_typeof(p_card) <> 'object'
+  IF p_tool IS NULL OR p_tool !~ '^[a-z][a-z0-9_]{2,59}$' OR jsonb_typeof(p_settled) IS DISTINCT FROM 'object'
+     OR jsonb_typeof(p_card -> 'title') IS DISTINCT FROM 'string' OR jsonb_typeof(p_card -> 'lines') IS DISTINCT FROM 'array'
      OR length(p_settled::text) > 60000 OR length(p_card::text) > 60000 THEN
     RAISE EXCEPTION 'That change cannot be filed.' USING ERRCODE = '22023';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.ai_connector_switch w WHERE p_tool = ANY (w.tools_off)) THEN
+    RAISE EXCEPTION 'The Principal turned that off.' USING ERRCODE = '42501';
   END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('ai_connector_change:' || auth.uid()::text, 0));
   IF (SELECT count(*) FROM public.ai_connector_changes c WHERE c.user_id = auth.uid() AND c.status = 'waiting' AND c.expires_at > now()) >= 30 THEN
@@ -168,7 +186,8 @@ BEGIN
   IF v_row.risk = 'high' AND v_app THEN
     RAISE EXCEPTION 'This one the person approves themselves, on the portal.' USING ERRCODE = '42501';
   END IF;
-  IF public.ai_connector_may_change(v_row.tab, v_row.risk) IS DISTINCT FROM true THEN
+  IF public.ai_connector_may_change(v_row.tab, v_row.risk) IS DISTINCT FROM true
+     OR EXISTS (SELECT 1 FROM public.ai_connector_switch w WHERE v_row.tool = ANY (w.tools_off)) THEN
     RAISE EXCEPTION 'That change is not open to this AI any more.' USING ERRCODE = '42501';
   END IF;
   IF (SELECT count(*) FROM public.ai_connector_changes c WHERE c.user_id = auth.uid() AND c.status IN ('running', 'done') AND c.decided_at >= v_today) >= 30 THEN
@@ -213,7 +232,7 @@ SECURITY DEFINER
 SET search_path TO 'public'
 AS $fn$
 BEGIN
-  IF public.has_any_action(CASE WHEN p_on IS NULL THEN ARRAY['settings.view'] ELSE ARRAY['settings.manage'] END) IS DISTINCT FROM true THEN
+  IF (CASE WHEN p_on IS NULL THEN public.has_any_action(ARRAY['settings.view']) ELSE public.ai_connector_may_set() END) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Not open to your account' USING ERRCODE = '42501';
   END IF;
   IF p_on IS NOT NULL THEN
@@ -234,7 +253,7 @@ DECLARE
   v_off     text[];
   v_changes jsonb;
 BEGIN
-  IF public.has_any_action(ARRAY['settings.manage']) IS DISTINCT FROM true THEN
+  IF public.ai_connector_may_set() IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Not open to your account' USING ERRCODE = '42501';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = p_user AND u.is_active) THEN
@@ -257,7 +276,8 @@ BEGIN
 END
 $fn$;
 
--- Production's bodies (20261226020000, 20261225200000), one swap each: the levels, and where a filed change stands.
+-- Production's bodies (20261226020000, 20261225200000, 20261224200000), one swap each: the levels, where a filed change stands,
+-- and the settings set at a browser alone.
 DO $do$
 DECLARE
   r record; v_def text;
@@ -277,7 +297,13 @@ BEGIN
     ('public.ai_connector_activity(uuid, text, text, text, date, date, timestamptz, uuid, integer)',
      $o$'ms', (k.metadata ->> 'ms')::integer, 'note', k.metadata ->> 'note')$o$,
      $n$'ms', (k.metadata ->> 'ms')::integer, 'note', k.metadata ->> 'note',
-                 'change', (SELECT public.ai_connector_change_row(c) ->> 'status' FROM public.ai_connector_changes c WHERE c.asked_id = k.id LIMIT 1))$n$)
+                 'change', (SELECT public.ai_connector_change_row(c) ->> 'status' FROM public.ai_connector_changes c WHERE c.asked_id = k.id LIMIT 1))$n$),
+    ('public.ai_connector_set(uuid, boolean, text[], text[])',
+     $o$IF public.has_any_action(ARRAY['settings.manage']) IS DISTINCT FROM true THEN$o$, $n$IF public.ai_connector_may_set() IS DISTINCT FROM true THEN$n$),
+    ('public.ai_connector_tools(text[], text[])',
+     $o$IF public.has_any_action(ARRAY['settings.manage']) IS DISTINCT FROM true THEN$o$, $n$IF public.ai_connector_may_set() IS DISTINCT FROM true THEN$n$),
+    ('public.ai_connector_disconnect(uuid)',
+     $o$IF public.has_any_action(ARRAY['settings.manage']) IS DISTINCT FROM true THEN$o$, $n$IF public.ai_connector_may_set() IS DISTINCT FROM true THEN$n$)
     ) AS s(fn, was, now_is)
   LOOP
     v_def := replace(pg_get_functiondef(r.fn::regprocedure), E'\r', '');
@@ -290,8 +316,8 @@ BEGIN
 END
 $do$;
 
-REVOKE ALL ON FUNCTION public.ai_connector_client(), public.ai_connector_may_change(text, text), public.ai_connector_change_row(public.ai_connector_changes) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.ai_connector_client(), public.ai_connector_may_change(text, text), public.ai_connector_change_row(public.ai_connector_changes) TO service_role;
+REVOKE ALL ON FUNCTION public.ai_connector_client(), public.ai_connector_may_set(), public.ai_connector_may_change(text, text), public.ai_connector_change_row(public.ai_connector_changes) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.ai_connector_client(), public.ai_connector_may_set(), public.ai_connector_may_change(text, text), public.ai_connector_change_row(public.ai_connector_changes) TO service_role;
 REVOKE ALL ON FUNCTION public.ai_connector_change_file(text, text, text, jsonb, jsonb, uuid), public.ai_connector_change_read(uuid), public.ai_connector_changes_mine(),
   public.ai_connector_change_take(uuid), public.ai_connector_change_end(uuid, boolean, text), public.ai_connector_change_drop(uuid),
   public.ai_connector_main(boolean), public.ai_connector_level(uuid, jsonb) FROM PUBLIC, anon;
