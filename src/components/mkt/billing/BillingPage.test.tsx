@@ -12,12 +12,13 @@ const actions = vi.hoisted(() => ({
   readMktBills: vi.fn(), addMktSold: vi.fn(), saveMktSold: vi.fn(), cutMktSold: vi.fn(), restoreMktSold: vi.fn(), submitMktBills: vi.fn(), takeBackMktBills: vi.fn(),
 }))
 vi.mock('@/lib/marketing/bill-actions', () => actions)
-const nav = vi.hoisted(() => ({ ears: new Set<() => void>() }))
+const nav = vi.hoisted(() => ({ ears: new Set<() => void>(), router: { refresh: vi.fn() } }))
 vi.mock('next/navigation', async () => {
   const { useMemo, useSyncExternalStore } = await import('react')
   const hear = (ear: () => void) => { nav.ears.add(ear); return () => { nav.ears.delete(ear) } }
   return {
     usePathname: () => '/marketing/billing',
+    useRouter: () => nav.router,
     useSearchParams: () => { const q = useSyncExternalStore(hear, () => window.location.search, () => ''); return useMemo(() => new URLSearchParams(q), [q]) },
   }
 })
@@ -326,6 +327,24 @@ describe('two at once, and nobody', () => {
     const old = bookFromRow(sampleBookRow()) as Book
     rerender(<DropHost><BillingPage book={{ ...old, read: 2 }} may /></DropHost>)
     expect(screen.getByRole('contentinfo').textContent).toBe('RM 12,700Submitted')
+  })
+
+  it('the window back: read again once nothing is on its way — what Finance billed meanwhile shows, what is typed stays', async () => {
+    const { rerender } = draw({ at: CARRES })
+    const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await back()
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
+    await press(line(19))
+    await type(within(line(19)).getByRole('textbox', { name: 'What for' }), 'Raya')
+    await back()
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
+    await wait(800)
+    expect([actions.saveMktSold.mock.calls.length, nav.router.refresh.mock.calls.length]).toEqual([1, 2])
+    await type(within(line(19)).getByRole('textbox', { name: 'What for' }), 'Raya sofa')
+    change(sampleLine(9), l => ({ ...l, months: l.months.map(c => (c.month === '2026-12' && c.bill ? { ...c, is: 'paid' as const, bill: { ...c.bill, no: 'HV-INV-202612-0999', paid: '2026-12-24' } } : c)) }))
+    rerender(<DropHost><BillingPage book={{ ...db, read: later() }} may /></DropHost>)
+    expect(within(line(9)).getByTitle(/HV-INV-202612-0999/)).toBeInTheDocument()
+    expect((within(line(19)).getByRole('textbox', { name: 'What for' }) as HTMLInputElement).value).toBe('Raya sofa')
   })
 
   it('while viewing as somebody: everything to read, nothing to change', async () => {

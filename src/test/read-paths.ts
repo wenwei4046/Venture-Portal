@@ -561,13 +561,13 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Marketing · Manage.
   'mkt_minutes_templates', 'mkt_minutes_save', 'mkt_minutes_publish',
   'mkt_minutes_duplicate', 'mkt_minutes_discard', 'mkt_minutes_move', 'mkt_minutes_folder_save', 'mkt_minutes_folder_delete',
-  // Marketing's Product Builder (mig 20261023235900): the products — and their prices — read, saved, published, retired
-  // and reactivated, all by Marketing · Manage.
-  'mkt_products', 'mkt_product_save', 'mkt_product_publish', 'mkt_product_status',
-  // The Product Builder's three tabs (mig 20261113100000): the Product List, quotations (sent, accepted, their tasks
-  // assigned), a product duplicated or its status set from the list — all Marketing · Manage; the bell's quotation states.
+  // Marketing's products (mig 20261023235900) — and their prices — read by Marketing · Manage; what is written of them is Builder ›
+  // Product's, below.
+  'mkt_products',
+  // The price list and the quotations (mig 20261113100000): sent, accepted, their tasks assigned — all Marketing · Manage; the
+  // bell's quotation states.
   'mkt_quote_book', 'mkt_item_save', 'mkt_item_delete', 'mkt_catalogue_rename', 'mkt_quote_save', 'mkt_quote_send', 'mkt_quote_accept',
-  'mkt_quote_assign', 'mkt_quote_duplicate', 'mkt_quote_states', 'mkt_product_duplicate', 'mkt_product_set_status',
+  'mkt_quote_assign', 'mkt_quote_duplicate', 'mkt_quote_states',
   // A draft quotation deleted (mig 20261114010000) — Marketing · Manage.
   'mkt_quote_delete',
   // A project or a task soft-deleted from Projects and put back by Undo (mig 20261117120000) — Marketing · Manage.
@@ -648,11 +648,11 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // a product project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
   'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
   'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
-  // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, its changes taken back.
+  // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, copied, its changes taken back.
   'mkt_pack_save', 'mkt_pack_copy', 'mkt_pack_undo',
-  // Finance imports them (mig 20261026023000): a product's revenue account set by Marketing · Manage; the month's
-  // confirmed lines read by Billing · View or Create, imported onto drafts by Billing · Create (the invoice page's box).
-  'mkt_product_account', 'mkt_bill_import_preview', 'mkt_bill_import',
+  // Finance imports them (mig 20261026023000): the month's submitted lines read by Billing · View or Create, imported onto
+  // drafts by Billing · Create (the invoice page's box).
+  'mkt_bill_import_preview', 'mkt_bill_import',
   // A recurring product's months (mig 20261025131000): its run day moved by Marketing · Manage; the months due made by the
   // hourly sweep (the service role) as by every Marketing write; paused and resumed by Marketing · Manage (mig 20261025181000).
   'mkt_product_run_day', 'mkt_product_runs_due', 'mkt_product_pause',

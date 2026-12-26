@@ -28,7 +28,7 @@ export interface PackPatch { name?: string; groups?: unknown; price?: number | n
  * somebody changed since is not written over. With `publish`, Save: on Billing's list from then on. `key` is this save's own: asked again
  * with it, for want of an answer, it is done once. */
 export async function saveMktPack(id: string, rev: number | null, patch: PackPatch, publish: boolean, key: string): Promise<Done<{ rev: number; version: number; name: string }>> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/products', 'marketing', 'manage')
   if (!isId(id)) return { ok: false, reason: GONE }
   if ((rev !== null && !Number.isInteger(rev)) || !isId(key)) return { ok: false, reason: AGAIN }
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
@@ -44,7 +44,7 @@ export async function saveMktPack(id: string, rev: number | null, patch: PackPat
 
 /** A copy of one as its draft stands, with what the page does not show, under the id the page calls it by. */
 export async function copyMktPack(id: string, to: string): Promise<Done<{ pack: Pack | null }>> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/products', 'marketing', 'manage')
   if (!isId(id) || !isId(to)) return { ok: false, reason: GONE }
   const db = await client()
   const { error } = await db.rpc('mkt_pack_copy', { p_id: id, p_new: to })
@@ -56,7 +56,7 @@ export async function copyMktPack(id: string, to: string): Promise<Done<{ pack: 
 
 /** What was changed since it was last saved, taken back; the product as it then stands. */
 export async function undoMktPack(id: string, rev: number): Promise<Done<{ pack: Pack | null }>> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/products', 'marketing', 'manage')
   if (!isId(id)) return { ok: false, reason: GONE }
   if (!Number.isInteger(rev)) return { ok: false, reason: AGAIN }
   const db = await client()
@@ -68,7 +68,7 @@ export async function undoMktPack(id: string, rev: number): Promise<Done<{ pack:
 
 /** Off Billing's list and out of draft quotations; the versions something was sold on stay (mkt_product_delete). */
 export async function deleteMktPack(id: string, rev: number): Promise<Done> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/products', 'marketing', 'manage')
   if (!isId(id)) return { ok: false, reason: GONE }
   if (!Number.isInteger(rev)) return { ok: false, reason: AGAIN }
   const { error } = await (await client()).rpc('mkt_product_delete', { p_id: id, p_rev: rev })

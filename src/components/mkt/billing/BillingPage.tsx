@@ -9,6 +9,7 @@ import { Icon } from '../frame/icons'
 import { Focus, keepIn } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
+import { useAgain } from '../frame/useAgain'
 import Bill from './Bill'
 import Goods from './Goods'
 import Groups, { PickCo } from './Groups'
@@ -23,10 +24,12 @@ import b from './billing.module.css'
 // and takes it back until an invoice of theirs has it. The managers' alone. What is on it follows its address (useBillAt.ts).
 
 export default function BillingPage({ book: sent, may }: { book: Book; may: boolean }) {
-  const { choose, shut } = useDrop()
+  const { choose, isOpen, shut } = useDrop()
   const { say, said } = useSay()
-  const { book, lines, change, settle, add, cut, submit, back, reread } = useBook(sent, say)
+  const { book, lines, waits, change, settle, add, cut, submit, back, reread } = useBook(sent, say)
   const { month, co, go, turn } = useBillAt(book)
+  // What Finance did with a bill meanwhile shows once the window comes back.
+  useAgain(() => waits || isOpen())
   /** The line that is open, and the one just added; the product list over the page, where there is no room beside it. */
   const [open, setOpen] = useState('')
   const [fresh, setFresh] = useState('')

@@ -48,14 +48,14 @@ async function answer(db: SupabaseClient, ids: readonly string[], more: Partial<
 
 /** The page read again (its Venture button). */
 export async function readMktBills(): Promise<{ ok: true; book: Book } | { ok: false; reason: string }> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   const now = await book(await client())
   return now ? { ok: true, book: now } : { ok: false, reason: 'It could not be read. Please try again.' }
 }
 
 /** A product on a company's bill, at its list price, from this month on. `id` is the page's own: sent twice, it is there once. */
 export async function addMktSold(id: string, sub: string, product: string, month: string): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   if (!isId(id) || !isId(sub) || !isId(product) || !isMonth(month)) return { ok: false, reason: UNSAVED }
   const db = await client()
   const { error } = await db.rpc('mkt_sold_add', { p_id: id, p_sub: sub, p_product: product, p_month: `${month}-01` })
@@ -66,7 +66,7 @@ export async function addMktSold(id: string, sub: string, product: string, month
 
 /** What changed of a line. `quiet`: words or a price still being typed — the page is not drawn again for them. */
 export async function saveMktSold(id: string, rev: number, patch: LinePatch, quiet = false): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !patch || typeof patch !== 'object') return { ok: false, reason: GONE }
   const { note, kind, over, last, price } = patch
   if ((last && !isMonth(last)) || (price && !isMonth(price.month))) return { ok: false, reason: 'Pick the month.' }
@@ -84,7 +84,7 @@ export async function saveMktSold(id: string, rev: number, patch: LinePatch, qui
 
 /** Off the bill from this month on: removed, or stopped — then `was` is what its last month was. */
 export async function cutMktSold(id: string, rev: number, month: string): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   if (!isId(id) || !Number.isInteger(rev) || !isMonth(month)) return { ok: false, reason: GONE }
   const db = await client()
   const { data, error } = await db.rpc('mkt_sold_cut', { p_id: id, p_rev: rev, p_month: `${month}-01` })
@@ -96,7 +96,7 @@ export async function cutMktSold(id: string, rev: number, month: string): Promis
 
 /** One removed put back, within the hour. */
 export async function restoreMktSold(id: string): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   if (!isId(id)) return { ok: false, reason: GONE }
   const db = await client()
   const { error } = await db.rpc('mkt_sold_restore', { p_id: id })
@@ -107,7 +107,7 @@ export async function restoreMktSold(id: string): Promise<BillAnswer> {
 
 /** Submit bill: these lines' month handed to Finance, each at the amount that stood on the page — another by now, and none is. */
 export async function submitMktBills(month: string, lines: readonly { id: string; amount: number }[]): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   const list = Array.isArray(lines) ? lines.filter(l => isId(l?.id) && Number.isFinite(l.amount)) : []
   if (!isMonth(month) || !list.length || list.length !== lines.length) return { ok: false, reason: 'Pick what to submit.' }
   const db = await client()
@@ -128,7 +128,7 @@ export async function submitMktBills(month: string, lines: readonly { id: string
 
 /** Taken back from Finance, one or a whole submission — until an invoice of theirs has it. `lines`: whose they are. */
 export async function takeBackMktBills(bills: readonly string[], lines: readonly string[]): Promise<BillAnswer> {
-  await requireActionOn(PAGE, 'marketing', 'manage')
+  await requireActionOn('/marketing/billing', 'marketing', 'manage')
   const ids = Array.isArray(bills) ? bills.filter(isId) : []
   if (!ids.length || ids.length !== bills.length || !Array.isArray(lines) || !lines.every(isId)) return { ok: false, reason: 'Pick what to take back.' }
   const db = await client()
