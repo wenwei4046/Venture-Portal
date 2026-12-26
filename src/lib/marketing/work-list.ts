@@ -255,9 +255,10 @@ function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver:
   ]
 }
 
-/** What goes when a row is deleted: a task with its sub-tasks, a product project or a series with its tasks. */
+/** What goes when a row is deleted: a task with its sub-tasks and the minutes it starts from, a product project or a series with its
+ * tasks. Minutes that stand on their own go by themselves. */
 export const goesWith = (r: WorkRow, gone: WorkRow) =>
-  (gone.part || gone.kind === 'camp' ? r.key === gone.key : r.kind !== 'min' && r.kind !== 'camp' && (r.task === gone.task || r.under === gone.task))
+  (gone.part || gone.kind === 'camp' || gone.kind === 'min' ? r.key === gone.key : (r.kind !== 'min' || r.intake) && r.kind !== 'camp' && (r.task === gone.task || r.under === gone.task))
 
 /** The tab a row stands under, beside All. */
 export const TAB_OF: Record<WorkRow['kind'], WorkTab> = { task: 'task', part: 'task', min: 'min', camp: 'camp' }

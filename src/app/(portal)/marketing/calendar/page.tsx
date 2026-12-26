@@ -1,54 +1,64 @@
+import { cookies } from 'next/headers'
 import { mayActOn, requireAuth, requirePage } from '@/lib/auth'
+import Calendar from '@/components/mkt/calendar/Calendar'
+import { calendarWork } from '@/lib/marketing/cal-days'
+import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
+import { readWindow } from '@/lib/marketing/calendar'
+import { minutesPicks } from '@/lib/marketing/minutes-list'
+import { readBoard, readCalendar, readCampaigns, readMinutesList } from '@/lib/marketing/server'
+import { mktMates } from '@/lib/marketing/work-list'
+import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
 import { officeToday } from '@/lib/office-time'
-import { calendarEvents, isView, readWindow } from '@/lib/marketing/calendar'
-import { projectOf, taskPaths } from '@/lib/marketing/calendar-cards'
-import { dashOf } from '@/lib/marketing/dash'
-import { movableOf } from '@/lib/marketing/move'
-import { isPlanView, stageDays, type AnyView } from '@/lib/marketing/plan-weeks'
-import { readBoard } from '@/lib/marketing/server'
-import MktCalendar from '@/components/mkt/calendar/MktCalendar'
 
 export const dynamic = 'force-dynamic'
 
 const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : '')
-const DAY = /^\d{4}-\d{2}-\d{2}$/
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+/** What an address asks to see it as: this look's own words, and those of the one before (a link kept somewhere, the connector's). */
+const VIEW: Record<string, CalView> = { days: 'days', full: 'full', co: 'co', month: 'full', list: 'days', week: 'days', todo: 'days', board: 'co', workload: 'co' }
 
-/** The Calendar — the team's dates across every subsidiary (2026-10-23, the handoff's `Calendar.dc.html`). */
+/** The Calendar (Marketing View v2, 2026-12-27 — note 11): when who has to do what, and which campaign runs. */
 export default async function MarketingCalendarPage({ searchParams }: {
   searchParams: Promise<{ d?: string | string[]; view?: string | string[]; who?: string | string[] }>
 }) {
   await requirePage('/marketing/calendar')
   const user = await requireAuth()
-  const query = await searchParams
+  const [query, jar] = await Promise.all([searchParams, cookies()])
+  const today = officeToday()
   const asked = one(query.d)
-  // The day it opens on: the one asked for, else the office's today.
-  const day = DAY.test(asked) ? asked : officeToday()
-  const window = readWindow(day)
-  const may = (action: 'create' | 'edit' | 'manage') => (user.viewingAs ? false : mayActOn('/marketing/calendar', 'marketing', action))
-  const [board, create, edit, manage] = await Promise.all([readBoard(window), may('create'), may('edit'), may('manage')])
-  const events = calendarEvents(board)
-  const whoId = one(query.who)
-  const shown = one(query.view)
-  const view: AnyView = isView(shown) || isPlanView(shown) ? shown : 'month'
-  const paths = taskPaths(board, new Set(events.map(projectOf)))
-  const person = board.team.find(t => t.id === whoId)
+  const day = DAY.test(asked) ? asked : ''
+  // Four months back and eight ahead of the day it opens on; further on it is read again (`?d=`).
+  const read = readWindow(day || today)
+  const may = (action: 'create' | 'edit' | 'manage') => mayActOn('/marketing/calendar', 'marketing', action)
+  const [board, extra, minutes, camps, create, edit, manages, makes] = await Promise.all([
+    readBoard(read), readCalendar(read), readMinutesList(), readCampaigns(), may('create'), may('edit'), may('manage'), mayActOn('/marketing/new', 'marketing', 'create'),
+  ])
+  // Looked at as somebody: read, nothing else.
+  const writes = !user.viewingAs
+  const own = writes && (create || edit)
+  const manage = writes && manages
+  // Whoever is looked at while viewing as somebody; a login that is nobody on Marketing's team has no days of its own.
+  const me = board.team.find(p => (user.viewingAs ? p.user === user.id : p.id === board.me))?.id ?? null
+  const { rows, work } = calendarWork({
+    board: { ...board, me }, read: extra, minutes: minutes.rows, camps: camps.rows, viewer: { me, own, manage }, may: { manage, edit: own }, now: new Date(), from: read.from, to: read.to,
+  })
+  const view = VIEW[one(query.view)] ?? VIEW[jar.get(MKT_CAL_COOKIE)?.value ?? ''] ?? 'days'
+  const home = homePlace('days', today)
+  const whose = one(query.who)
   return (
-    <MktCalendar
-      key={`${day}|${whoId}`}
-      events={events}
-      paths={paths}
-      subs={board.subs}
-      today={board.today}
-      me={board.me}
-      who={person ? { id: person.id, name: person.first || person.full } : null}
-      people={Object.fromEntries(board.team.map(t => [t.id, t.first || t.full]))}
-      days={stageDays(board)}
-      view={view}
-      day={day}
-      window={window}
-      movable={movableOf(board, { manage, edit: edit || create })}
-      canAdd={create}
-      dash={board.today >= window.from && board.today <= window.to ? dashOf(events, paths, board.today) : null}
+    <Calendar
+      rows={rows}
+      work={work}
+      camps={camps.rows}
+      minutes={minutesPicks(minutes.rows)}
+      mates={mktMates(board)}
+      companies={board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot }))}
+      holidays={extra.holidays.map(h => h.day)}
+      today={today}
+      me={me}
+      read={read}
+      opens={{ place: seen(day ? onDay(home, day, today) : home, view, today), who: board.team.some(p => p.id === whose) ? whose : null }}
+      can={{ create: writes && makes, link: own, all: manages || !me }}
     />
   )
 }

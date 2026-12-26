@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { calendarEvents } from './calendar'
-import { dayAt, movableOf, movedWords, refusal, withMoves } from './move'
+import { dayAt, movableOf, movedWords, refusal } from './move'
 
 // A stage's card dragged on the Calendar (2026-12-24): whose may be lifted, where they may land, what a week stands for.
 
@@ -43,10 +42,7 @@ describe('moving a stage on the Calendar', () => {
     expect(dayAt({ week: '2026-12-21' }, '2026-12-22', T)).toBe('2026-12-22')
     expect(dayAt({}, '2026-12-22', T)).toBeNull()
   })
-  it('draws a dropped card on its new day, and says what came along', () => {
-    const evs = calendarEvents(board)
-    expect(withMoves(evs, {})).toBe(evs)
-    expect(withMoves(evs, { 's:mine:1': '2026-12-21' }).find(e => e.id === 's:mine:1')?.day).toBe('2026-12-21')
+  it('says where it went, and what came along', () => {
     expect(movedWords('Script', '2026-12-21', 1)).toBe('Script is due 21 Dec · 1 later stage moved too')
     expect(movedWords('Edit', '2026-12-21', 0)).toBe('Edit is due 21 Dec')
   })

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
-import { minutesListFromRow } from '@/lib/marketing/minutes-list'
+import { minutesListFromRow, minutesPicks } from '@/lib/marketing/minutes-list'
 import { mktMates, workRows } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
@@ -17,8 +17,12 @@ const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
 const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampaign: vi.fn(), restoreMktCampaign: vi.fn(), saveMktCampaign: vi.fn(), createMktCampaign: vi.fn() }))
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
+const minActions = vi.hoisted(() => ({ linkMktMinutes: vi.fn(), removeMktMinutes: vi.fn(), restoreMktMinutes: vi.fn() }))
+vi.mock('@/lib/marketing/minutes-actions', () => minActions)
 const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => made)
+const madeMin = vi.hoisted(() => ({ openNewMinutes: vi.fn() }))
+vi.mock('../minutes/open-new', () => madeMin)
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
@@ -34,7 +38,7 @@ const draw = (view: 'list' | 'card' = 'list') => render(<DropHost><WorkList rows
 const CAMPS = campaignsFromRow(sampleCampaigns()).rows
 const WITH = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW, CAMPS)
 const drawAll = (can = { create: true, link: true }) =>
-  render(<DropHost><WorkList rows={WITH} camps={CAMPS} mates={mktMates(board)} today={board.today} can={can} view="list" /></DropHost>)
+  render(<DropHost><WorkList rows={WITH} camps={CAMPS} minutes={minutesPicks(minutesListFromRow(sampleMinutes()).rows)} mates={mktMates(board)} today={board.today} can={can} view="list" /></DropHost>)
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-row]')]
 const row = (name: string) => rows().find(r => within(r).queryByText(name)) as HTMLElement
 const press = async (el: HTMLElement, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
@@ -42,8 +46,8 @@ const BACKDROP = 'Mid Valley fair booth backdrop'
 const WALL = 'Measure the 6 m booth wall'
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(minActions), ...Object.values(made), ...Object.values(madeMin), ...Object.values(router)]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(minActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
   sessionStorage.clear()
 })
 afterEach(cleanup)
@@ -329,6 +333,78 @@ describe('campaigns', () => {
     fireEvent.change(find(), { target: { value: 'sofa' } })
     expect([find().value, row('Mid Valley fair')]).toEqual(['sofa', undefined])
     await act(async () => markFresh(null))
+  })
+})
+
+// 2026-12-27 — note 09: minutes stand on their own, linked to no task, to one or to many.
+describe('minutes', () => {
+  const FAIR = 'Mid Valley fair briefing'
+  const names = (list: HTMLElement) => within(list).getAllByRole('menuitemcheckbox').map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked')])
+
+  it('a right click: a new task of them, one there is linked or let go, a campaign, opened to be changed, deleted', async () => {
+    drawAll()
+    fireEvent.contextMenu(row(FAIR))
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['New Task', 'Link a task', 'Edit', 'Link campaign', 'Delete'])
+    expect([screen.getByRole('menuitem', { name: 'New Task' }).getAttribute('href'), screen.getByRole('menuitem', { name: 'Edit' }).getAttribute('href')]).toEqual(['/marketing/new?minutes=MIN-2612-004', '/marketing/meeting-minutes/MIN-2612-004?edit=1'])
+    await press(screen.getByRole('menuitem', { name: 'Link a task' }))
+    // The two they are linked to stand on top; let go of one, the other keeps them.
+    expect(names(screen.getByRole('menu', { name: 'Link a task' })).slice(0, 3).map(x => x[1])).toEqual(['true', 'true', 'false'])
+    await press(screen.getByRole('menuitemcheckbox', { name: new RegExp(BACKDROP) }))
+    expect(minActions.linkMktMinutes).toHaveBeenCalledExactlyOnceWith('MIN-2612-004', 'TSK-HC-2612-021', false)
+    expect(screen.getByRole('status')).toHaveTextContent(`Taken off ${BACKDROP}`)
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(minActions.linkMktMinutes).toHaveBeenLastCalledWith('MIN-2612-004', 'TSK-HC-2612-021', true)
+  })
+
+  it('from a task: linked by a right click, new ones made for it at the foot', async () => {
+    drawAll()
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'Link minutes' }))
+    expect(names(screen.getByRole('menu', { name: 'Link minutes' }))[0]).toEqual([FAIR, 'true'])
+    await press(screen.getByRole('menuitemcheckbox', { name: /November review/ }))
+    expect(minActions.linkMktMinutes).toHaveBeenCalledExactlyOnceWith('MIN-2612-001', 'TSK-HC-2612-021', true)
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'Link minutes' }))
+    await press(screen.getByRole('menuitem', { name: 'New Minutes' }))
+    expect(madeMin.openNewMinutes).toHaveBeenCalledExactlyOnceWith({ task: { id: 'TSK-HC-2612-021', name: BACKDROP } })
+    // A sub-task has none of its own; whoever may change nothing links nothing.
+    fireEvent.contextMenu(row(WALL))
+    expect(screen.queryByRole('menuitem', { name: 'Link minutes' })).toBeNull()
+    cleanup()
+    drawAll({ create: false, link: false })
+    fireEvent.contextMenu(row(FAIR))
+    expect(screen.queryByRole('menuitem', { name: /Link|New|Edit/ })).toBeNull()
+  })
+
+  it('deleted — asked once more — and given back; refused, they stay as they are', async () => {
+    drawAll()
+    fireEvent.contextMenu(row(FAIR))
+    await press(screen.getByRole('menuitem', { name: 'Delete' }))
+    await press(screen.getByRole('menuitem', { name: `Delete ${FAIR}` }))
+    expect(minActions.removeMktMinutes).toHaveBeenCalledExactlyOnceWith('MIN-2612-004')
+    // Their tasks stay.
+    expect([row(FAIR), row(BACKDROP)]).toEqual([undefined, expect.any(HTMLElement)])
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(minActions.restoreMktMinutes).toHaveBeenCalledExactlyOnceWith('MIN-2612-004')
+    expect([row(FAIR) === undefined, actions.deleteMktProject.mock.calls.length]).toEqual([false, 0])
+    // Deleted on their own page: said here.
+    cleanup()
+    sessionStorage.setItem('mkt-gone', JSON.stringify({ minutes: 'm9', name: 'Old notes' }))
+    drawAll()
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted “Old notes”')
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(minActions.restoreMktMinutes).toHaveBeenLastCalledWith('m9')
+  })
+
+  it('pointed at, they say what was decided and who does what', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    drawAll()
+    fireEvent.pointerOver(row('CNY campaign kickoff').children[4], { pointerType: 'mouse', clientX: 700, clientY: 300 })
+    const look = await screen.findByRole('tooltip')
+    expect(look).toHaveAccessibleName('CNY campaign kickoff, minutes')
+    expect(within(look).getAllByRole('listitem').map(l => [...l.children].slice(1).map(x => x.textContent).filter(Boolean).join(' | '))).toEqual([
+      'The reel goes live on 29 Dec', 'Kelvin approves within one day', 'Script | Mei | 16 Dec', 'Shoot at the house | Ali | 17 Dec', 'Caption and post | Jason | 29 Dec'])
+    width.mockRestore()
   })
 })
 
