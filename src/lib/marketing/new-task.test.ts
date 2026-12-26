@@ -3,7 +3,7 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { sampleFlowId, sampleNewTask } from '@/test/mkt-sample-newtask'
 import { addAsk, addStage, asksOf, setDays, setName, setWho, setYes, whoOf } from './flow-doc'
 import {
-  asksPic, blankForm, draftOf, dueWords, formOfDraft, notFor, picOf, readAll, readTask, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
+  asksPic, blankForm, draftOf, dueWords, formOfDraft, notFor, picOf, readAll, readTask, sameForm, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
 } from './new-task'
 
 // 2026-12-27 — New Task as one window (Marketing View v2, note 08): what it reads, the days it makes, what Create waits for, the
@@ -70,6 +70,12 @@ describe('the day it is due', () => {
   it('lines nobody touched count for nothing', () => {
     expect(readTask(form({ own: addStage(addStage(written(), 2), 3) }), S).work.stages).toHaveLength(2)
   })
+  // 27 Dec 2026: "First due Sat, 2 Jan", and the first run was due on the Monday.
+  it('every working day: picked at a weekend, the first is due the Monday after; anything else stands on the day picked', () => {
+    const at = (every: TaskForm['every'], due: string) => { const t = readTask(form({ own: written(), every, due }), S); return [t.due, t.rule?.first] }
+    expect([at('day', '2027-01-02'), at('day', '2027-01-04'), at('week', '2027-01-02'), at('month', '2027-01-31'), at('', '2027-01-02')])
+      .toEqual([['2027-01-04', '2027-01-04'], ['2027-01-04', '2027-01-04'], ['2027-01-02', '2027-01-02'], ['2027-01-31', '2027-01-31'], ['2027-01-02', undefined]])
+  })
   it('says it with its weekday', () => { expect(dueWords('2026-12-25')).toBe('Fri, 25 Dec') })
 })
 
@@ -120,6 +126,12 @@ describe('the task it makes', () => {
     expect(i).toMatchObject({ sub: CAR, kind: 'quick', title: 'New year banner', type: 'other', brief: 'Two sizes', due: '2026-12-29', recur: null, from: 'p1', template: null, pic: null, links: { campaign: 'c1' }, draft: 'd1' })
     expect(i.stages).toMatchObject([{ name: 'Copy', who: MEI, sla: 1, appr: [] }, { name: 'Design', who: SITI, sla: 2, appr: [{ ids: [RACHEL], rule: 'any' }] }])
   })
+  it('open since yesterday or longer: a day nobody picked is the database’s to say again, a day somebody picked is sent as it is', () => {
+    const f = form({ name: 'X', sub: CAR, own: written() })
+    expect([taskInput(f, S, readTask(f, S), null, '2026-12-29').due, taskInput(f, S, readTask(f, S), null, '2026-12-30').due]).toEqual(['2026-12-29', null])
+    const own = { ...f, due: '2026-12-28' }
+    expect(taskInput(own, S, readTask(own, S), null, '2026-12-30').due).toBe('2026-12-28')
+  })
   it('recurring: from today, on the day it is first due', () => {
     const f = form({ name: 'Weekly post', sub: CAR, every: 'week', flow: sampleFlowId('Weekly post') })
     const i = taskInput(f, S, readTask(f, S), null)
@@ -159,6 +171,10 @@ describe('kept as a draft', () => {
     expect(typedIn(form({ sub: CAR, flow: REELS, due: '2027-01-08', every: 'week' }))).toBe(false)
     expect([form({ name: 'R' }), form({ brief: 'x' }), form({ own: written() }), form({ tuned: { [REELS]: written() } })].map(typedIn)).toEqual([true, true, true, true])
   })
+  it('opened and looked at it is the same; a word, a day, a person make it another', () => {
+    const f = form({ name: 'X', sub: CAR, own: written() })
+    expect([sameForm(f, back(f)), sameForm(f, { ...f }), sameForm(f, null), sameForm(f, { ...f, name: 'Y' }), sameForm(f, { ...f, due: '2027-01-08' }), sameForm(f, { ...f, own: setWho(f.own, 0, ALI) })]).toEqual([true, true, false, false, false, false])
+  })
   it('put back as it was', () => {
     const f = form({ name: 'New year banner', brief: 'Two sizes', sub: CAR, every: 'two', due: '2027-01-08', own: addAsk(written(), 0, 'Hook').doc, pic: { name: 'Lim', whatsapp: '019' }, from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' } } })
     expect(back(f)).toEqual(f)
@@ -179,5 +195,27 @@ describe('kept as a draft', () => {
     expect(f).toMatchObject({ name: 'Weekly reel', brief: 'Every Monday', sub: CAR, every: 'week', from: { id: 'p0', track: 'TSK-1', title: 'Banner' } })
     expect(f.own.stages.map(s => [s.name, whoOf(s), s.sla, s.appr.map(l => l.ids[0])])).toEqual([['Draft', MEI, 2, [RACHEL, 'pic']], ['Post', null, 1, []]])
     expect(asksOf(f.own, 0).map(a => a.field.label)).toEqual(['Canva link'])
+  })
+  // 27 Dec 2026: production holds one, every Monday until 31 Jan 2027; it lost its end without a word.
+  it('…and how it repeats, whole: its weekdays and the day it ends stand until somebody changes how often', () => {
+    const rule = { count: 12, days: [1], end: '2027-01-31', endMode: 'date', every: 1, freq: 'weekly', mday: '1', start: '2026-11-02' }
+    const old = (more = {}) => ({ ...formOfDraft({ v: 1, title: 'Weekly reel', sub: CAR, mode: 'recurring', rule: { ...rule, ...more }, stages: [] }, S), own: written() })
+    const f = old()
+    const t = readTask(f, S)
+    // A run opens on the Monday, and is due once its three days are over.
+    expect([f.every, t.due, t.picked]).toEqual(['week', '2026-12-31', false])
+    expect(taskInput(f, S, t, null).recur).toEqual({ freq: 'weekly', days: [1], every: 1, start: '2026-11-02', endMode: 'date', end: '2027-01-31' })
+    // Kept again as a draft of this window, it is the same.
+    expect([back(f).rule, sameForm(f, back(f))]).toEqual([f.rule, true])
+    // A first day picked: from that day, and it ends when it did.
+    const day = { ...f, due: '2027-01-08' }
+    expect(taskInput(day, S, readTask(day, S), null).recur).toEqual({ freq: 'weekly', days: [5], every: 1, start: '2026-12-24', endMode: 'date', end: '2027-01-31', first: '2027-01-08' })
+    const two = { ...old({ days: [1, 5], every: 4 }), due: '2027-01-08' }
+    expect(taskInput(two, S, readTask(two, S), null).recur).toMatchObject({ days: [1, 5], every: 4, first: '2027-01-08' })
+    // How often changed: this window's own.
+    const now = { ...f, every: 'week' as const, rule: null }
+    expect(taskInput(now, S, readTask(now, S), null).recur).toMatchObject({ days: [2], endMode: 'never', first: '2026-12-29' })
+    // It ended before today: nothing to be due; the database says so.
+    expect(readTask(old({ end: '2026-12-01' }), S).due).toBe('2026-12-29')
   })
 })

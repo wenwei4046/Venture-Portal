@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
+import { setName } from '@/lib/marketing/flow-doc'
 import { flowPeople, flowsFromRow } from '@/lib/marketing/flows'
 import { sampleBoard, sampleStaff, SAMPLE_TODAY } from '@/test/mkt-sample'
 import { sampleFlowId, sampleWorkflows } from '@/test/mkt-sample-newtask'
@@ -8,7 +9,7 @@ import { sampleFlowId, sampleWorkflows } from '@/test/mkt-sample-newtask'
 // 2026-12-27 — Builder › Workflow (Marketing View v2, note 08), drawn with the handoff's nine workflows: a card each, one open with
 // its stages at the left and what each person will see at the right; a draft until Save, and nothing lost on the way there.
 
-const actions = vi.hoisted(() => ({ saveMktFlow: vi.fn(), undoMktFlow: vi.fn(), deleteMktFlow: vi.fn() }))
+const actions = vi.hoisted(() => ({ saveMktFlow: vi.fn(), copyMktFlow: vi.fn(), undoMktFlow: vi.fn(), deleteMktFlow: vi.fn() }))
 vi.mock('@/lib/marketing/actions', () => actions)
 const db = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db }))
@@ -51,6 +52,9 @@ const open = async (name: string) => { await press(button(name)) }
 const left = () => within(screen.getByRole('region', { name: 'Stages' }))
 const right = () => within(screen.getByRole('region', { name: 'What the person sees' }))
 const sent = () => actions.saveMktFlow.mock.calls
+/** The id a new one is known by, from its first moment. */
+const ID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/
+const here = () => url.q.replace('w=', '')
 const back = () => screen.getByRole('link', { name: 'Back to all workflows' })
 const dots = () => button('Rename, duplicate, delete')
 const names = () => left().getAllByRole('button', { pressed: undefined }).filter(b => b.hasAttribute('aria-pressed')).map(b => b.textContent)
@@ -63,8 +67,8 @@ beforeEach(() => {
   vi.spyOn(window.history, 'replaceState').mockImplementation((_, __, to) => url.set(String(to)))
   vi.spyOn(window.history, 'back').mockImplementation(() => url.set(''))
   for (const f of [...Object.values(actions), db.rpc, url.push]) f.mockReset()
-  let n = 0
-  actions.saveMktFlow.mockImplementation(async (id: string | null, rev: number | null, patch: { name?: string }, publish: boolean) => ({ ok: true, id: id ?? `n${++n}`, rev: (rev ?? 0) + 1, version: publish ? 2 : 1, name: patch.name ?? flows().find(w => w.id === id)?.name ?? 'New workflow' }))
+  actions.saveMktFlow.mockImplementation(async (id: string, rev: number | null, patch: { name?: string }, publish: boolean) => ({ ok: true, id, rev: (rev ?? 0) + 1, version: publish ? 2 : 1, name: patch.name ?? flows().find(w => w.id === id)?.name ?? 'New workflow' }))
+  actions.copyMktFlow.mockImplementation(async (id: string, to: string) => { const f = flows().find(w => w.id === id)!; return { ok: true, flow: { ...f, id: to, name: `${f.name} copy`, rev: 2, version: 0, edited: true, inUse: false } } })
   actions.deleteMktFlow.mockResolvedValue({ ok: true })
 })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
@@ -145,7 +149,7 @@ describe('a new one', () => {
     draw()
     await press(screen.getAllByRole('button', { name: 'New Workflow' })[0])
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Workflow name' }))
-    expect(url.q).toBe('w=new1')
+    expect(here()).toMatch(ID)
     await press(back())
     await wait()
     expect([sent().length, cards().length]).toEqual([0, 9])
@@ -166,15 +170,16 @@ describe('a new one', () => {
     await press(left().getByRole('button', { name: /^Choose, assignee of Stage 1/ }))
     await press(screen.getByRole('option', { name: /Siti/ }))
     await wait()
-    expect(sent()[0]).toMatchObject([null, null, { stages: [{ who: { mode: 'assign', cands: [SITI] } }] }, false])
-    expect(url.q).toBe('w=n1')
+    const id = here()
+    expect(sent()[0]).toMatchObject([id, null, { stages: [{ who: { mode: 'assign', cands: [SITI] } }] }, false, expect.stringMatching(ID)])
     await press(button('Save'))
     const name = screen.getByRole('textbox', { name: 'Workflow name' })
     expect(document.activeElement).toBe(name)
     await write(name, 'Standee')
     await key(name, 'Enter')
     await wait(0)
-    expect(sent().at(-1)).toMatchObject(['n1', 1, { name: 'Standee' }, true])
+    expect(sent().at(-1)).toMatchObject([id, 1, { name: 'Standee' }, true, expect.stringMatching(ID)])
+    expect([here(), sent()[0][4] === sent().at(-1)![4]]).toEqual([id, false])
     expect(button('Saved')).toBeDisabled()
   })
   it('a copy is one of its own, called so, with the same stages', async () => {
@@ -184,8 +189,37 @@ describe('a new one', () => {
     await press(screen.getByRole('menuitem', { name: 'Duplicate' }))
     await wait(0)
     expect(screen.getByRole('textbox', { name: 'Workflow name' })).toHaveValue('Reels video copy')
-    expect(sent()[0]).toMatchObject([null, null, { name: 'Reels video copy', icon: 'video' }, false])
+    // The database copies it, with the lock, the promise and the rules no page shows; nothing is left to send but its name.
+    expect(actions.copyMktFlow).toHaveBeenCalledExactlyOnceWith(REELS, here())
+    expect(sent()).toHaveLength(0)
     expect(names()).toEqual(['Script', 'Shoot', 'Edit', 'Caption', 'Post'])
+    await write(screen.getByRole('textbox', { name: 'Workflow name' }), 'Reels short')
+    await key(screen.getByRole('textbox', { name: 'Workflow name' }), 'Enter')
+    await wait()
+    expect(sent().map(c => c.slice(0, 4))).toEqual([[here(), 2, { name: 'Reels short' }, false]])
+  })
+  it('…of what was typed a moment ago; a second copy of that name is called what the database called it', async () => {
+    draw()
+    await open('Reels video')
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Script it')
+    actions.copyMktFlow.mockImplementationOnce(async (id: string, to: string) => { const f = flows().find(w => w.id === id)!; return { ok: true, flow: { ...f, id: to, name: 'Reels video copy 2', rev: 2, version: 0, edited: true, doc: setName(f.doc, 0, 'Script it') } } })
+    await press(dots())
+    await press(screen.getByRole('menuitem', { name: 'Duplicate' }))
+    await wait(0)
+    expect(sent().map(c => [c[0], (c[2] as { stages: { name: string }[] }).stages[0].name])).toEqual([[REELS, 'Script it']])
+    expect(sent()[0][0]).not.toBe(here())
+    await key(screen.getByRole('textbox', { name: 'Workflow name' }), 'Escape')
+    expect(names()[0]).toBe('Script it')
+  })
+  it('…of one that was never kept: it is made of what stands here', async () => {
+    draw()
+    await press(screen.getAllByRole('button', { name: 'New Workflow' })[0])
+    await key(screen.getByRole('textbox', { name: 'Workflow name' }), 'Escape')
+    await press(dots())
+    await press(screen.getByRole('menuitem', { name: 'Duplicate' }))
+    await wait()
+    expect(actions.copyMktFlow).not.toHaveBeenCalled()
+    expect(sent().map(c => c.slice(0, 4))).toMatchObject([[here(), null, { name: 'New workflow copy' }, false]])
   })
 })
 
@@ -199,12 +233,12 @@ describe('a draft until Save', () => {
     expect(button('Save')).toBeEnabled()
     await wait()
     expect(sent()).toHaveLength(1)
-    expect(sent()[0]).toMatchObject([REELS, 1, { stages: [{ sla: 3 }, {}, {}, {}, {}] }, false])
+    expect(sent()[0]).toMatchObject([REELS, 1, { stages: [{ sla: 3 }, {}, {}, {}, {}] }, false, expect.stringMatching(ID)])
     expect(sent()[0][2]).not.toHaveProperty('canvas')
     // Kept is not saved: New Task still offers what was saved before.
     await press(button('Save'))
     await wait(0)
-    expect(sent().at(-1)).toEqual([REELS, 2, {}, true])
+    expect(sent().at(-1)).toEqual([REELS, 2, {}, true, expect.stringMatching(ID)])
     expect(button('Saved')).toBeDisabled()
   })
   it('Ctrl S saves; two at once are one', async () => {
@@ -238,6 +272,80 @@ describe('a draft until Save', () => {
     await press(button('Reload'))
     expect(names()[0]).toBe('Theirs')
     expect(button('Saved')).toBeDisabled()
+  })
+  // 27 Dec 2026: one answer lost on the way, and the next save was refused: only Reload was left, which threw the words away.
+  it('no answer: the same save is asked again, and what was typed since follows on the count it left', async () => {
+    draw()
+    await open('Reels video')
+    actions.saveMktFlow.mockRejectedValueOnce(new Error('network'))
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Script it')
+    await wait()
+    expect(sent()).toHaveLength(2)
+    expect(sent()[1]).toEqual(sent()[0])
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Script it well')
+    await wait()
+    expect(sent()[2].slice(0, 4)).toMatchObject([REELS, 2, { stages: [{ name: 'Script it well' }, {}, {}, {}, {}] }, false])
+    expect([screen.queryByRole('status'), screen.queryByRole('button', { name: 'Reload' })]).toEqual([null, null])
+  })
+  it('none for a while: said once, asked again until there is one, never as another save; not a word is lost', async () => {
+    draw()
+    await open('Reels video')
+    const works = actions.saveMktFlow.getMockImplementation()!
+    actions.saveMktFlow.mockRejectedValue(new Error('network'))
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Script it')
+    await wait()
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be saved')
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Script it well')
+    await wait(20_000)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(sent().length).toBeGreaterThan(6)
+    expect(new Set(sent().map(c => JSON.stringify(c))).size).toBe(1)
+    actions.saveMktFlow.mockImplementation(works)
+    const before = sent().length
+    await wait(5000)
+    // First the one nobody answered, then what was typed since.
+    expect(sent().slice(before).map(c => [c[1], (c[2] as { stages: { name: string }[] }).stages[0].name])).toEqual([[1, 'Script it'], [2, 'Script it well']])
+    expect(names()[0]).toBe('Script it well')
+    expect(button('Save')).toBeEnabled()
+  })
+  it('a new one whose answer was lost is asked for by the same id, and stands on the shelf once', async () => {
+    const view = draw()
+    await press(screen.getAllByRole('button', { name: 'New Workflow' })[0])
+    actions.saveMktFlow.mockRejectedValue(new Error('network'))
+    await write(screen.getByRole('textbox', { name: 'Workflow name' }), 'Standee')
+    await key(screen.getByRole('textbox', { name: 'Workflow name' }), 'Enter')
+    await wait()
+    const id = here()
+    expect(sent().every(c => c[0] === id && c[1] === null && c[4] === sent()[0][4])).toBe(true)
+    // It was made after all: the page read again brings it.
+    await act(async () => { view.rerender(page([...flows(), { ...flows()[0], id, name: 'Standee', version: 0, edited: true, inUse: false }])) })
+    await press(back())
+    expect(cards().filter(n => n === 'Standee')).toHaveLength(1)
+  })
+  it('taken back, or deleted, and no answer: what the database holds says which it was', async () => {
+    const edited = flows().map(w => (w.id === BANNER ? { ...w, edited: true, icon: 'store', doc: { ...w.doc, stages: w.doc.stages.slice(0, 2) } } : w))
+    draw(edited)
+    await open('Banner')
+    actions.undoMktFlow.mockRejectedValue(new Error('network'))
+    const row = (rev: number) => { const x = sampleWorkflows() as { workflows: { id: string; rev: number; icon: string | null }[] }; const w = x.workflows.find(y => y.id === BANNER)!; w.rev = rev; w.icon = null; return x }
+    const undo = async () => { await press(dots()); await press(screen.getByRole('menuitem', { name: 'Undo changes' })); await wait(0) }
+    db.rpc.mockResolvedValueOnce({ data: row(1), error: null })
+    await undo()
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be taken back')
+    expect(names()).toHaveLength(2)
+    db.rpc.mockResolvedValueOnce({ data: row(2), error: null })
+    await undo()
+    expect([names().length, screen.getByRole('status').textContent]).toEqual([4, 'Changes taken backUndo'])
+    // Its icon went back to none: what its name says.
+    expect(button('Banner').querySelector('[data-icon]')).toHaveAttribute('data-icon', 'flag')
+    actions.deleteMktFlow.mockRejectedValue(new Error('network'))
+    const gone = async () => { await press(dots()); await press(screen.getByRole('menuitem', { name: 'Delete' })); await press(screen.getByRole('menuitem', { name: 'Delete Banner' })); await wait(0) }
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'x' } })
+    await gone()
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be deleted')
+    db.rpc.mockResolvedValueOnce({ data: { workflows: [] }, error: null })
+    await gone()
+    expect(cards()).not.toContain('Banner')
   })
   it('leaving it keeps what was typed at once; the page read again never takes it away', async () => {
     const view = draw()
@@ -277,7 +385,7 @@ describe('a draft until Save', () => {
     // Another has the name: it is called what the database made of it.
     actions.saveMktFlow.mockResolvedValueOnce({ ok: true, id: BANNER, rev: 2, version: 1, name: 'Bunting 2' })
     await wait()
-    expect(sent()[0]).toEqual([BANNER, 1, { icon: 'store', name: 'Bunting' }, false])
+    expect(sent()[0]).toEqual([BANNER, 1, { icon: 'store', name: 'Bunting' }, false, expect.stringMatching(ID)])
     expect(button(/^Bunting 2/)).toBeInTheDocument()
   })
 })
@@ -326,6 +434,13 @@ describe('its stages', () => {
     expect(names()).toEqual(['Shoot', 'Script', 'Script', 'Edit', 'Caption'])
     // What it asked for went with it, and the stage before is the one shown.
     expect(right().getByRole('textbox', { name: 'Stage name' })).toHaveValue('Caption')
+    // It comes back with all it asked for; what was typed since stays.
+    await write(right().getByRole('textbox', { name: 'Stage name' }), 'Caption it')
+    expect(screen.getByRole('status')).toHaveTextContent('Removed')
+    await press(button('Undo'))
+    expect(names()).toEqual(['Shoot', 'Script', 'Script', 'Edit', 'Caption it', 'Post'])
+    await press(left().getByRole('button', { name: 'Post' }))
+    expect(right().getAllByRole('textbox', { name: 'To do' }).map(x => (x as HTMLInputElement).value)).toEqual(['Post link'])
   })
 })
 
@@ -379,6 +494,32 @@ describe('what a stage asks for', () => {
     expect(asks()).toEqual(['Hook', 'Shot list', 'Script doc', 'Poster artwork', 'Post link'])
     await wait()
     expect((sent().at(-1)![2] as { canvas: { sections: { fields: { label: string; type: string; ask?: string }[] }[] } }).canvas.sections[0].fields.slice(3).map(f => [f.label, f.type, f.ask])).toEqual([['Poster artwork', 'File', 'photo'], ['Post link', 'Text', 'link']])
+  })
+  // 27 Dec 2026: Backspace held down went through one thing to hand in after another, with no way back.
+  it('Backspace held down empties a line and stops there; one that says anything goes with a way back', async () => {
+    draw()
+    await open('Reels video')
+    await write(ask(1), '')
+    await act(async () => { for (let n = 0; n < 9; n++) fireEvent.keyDown(document.activeElement === document.body ? ask(1) : document.activeElement!, { key: 'Backspace', repeat: true }) })
+    expect(asks()).toEqual(['Hook', '', 'Script doc'])
+    // A table without a word: it holds its columns and its rows.
+    await key(ask(1), 'Backspace')
+    expect([asks(), screen.getByRole('status').textContent]).toEqual([['Hook', 'Script doc'], 'RemovedUndo'])
+    await write(ask(0), 'The hook')
+    await press(button('Undo'))
+    expect(asks()).toEqual(['The hook', '', 'Script doc'])
+    expect((right().getByRole('textbox', { name: 'Column 1' }) as HTMLInputElement).value).toBe('Visual')
+    await press(right().getByRole('button', { name: 'Remove Script doc' }))
+    await press(button('Undo'))
+    expect(asks()).toEqual(['The hook', '', 'Script doc'])
+    // Saved, it is called by its kind.
+    await press(button('Save'))
+    await wait(0)
+    expect(asks()).toEqual(['The hook', 'Table', 'Script doc'])
+    // An empty line of text is not missed.
+    await key(ask(0), 'Enter')
+    await key(ask(1), 'Backspace')
+    expect([asks().length, screen.queryByRole('button', { name: 'Undo' })]).toEqual([3, null])
   })
   it('what kind it is, its words say — until somebody picks one', async () => {
     draw()

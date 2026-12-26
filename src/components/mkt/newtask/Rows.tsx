@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { shortDay } from '@/lib/marketing/board'
-import { addStage, asksOf, cutStage, moveStage, setDays, setName, setWho, setYes, titled, whoOf, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { addStage, asksOf, backStage, cutStage, holds, moveStage, setDays, setName, setWho, setYes, titled, whoOf, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import type { FlowPerson } from '@/lib/marketing/flows'
 import { daysOf, type OneTask } from '@/lib/marketing/new-task'
 import { askSign } from '@/lib/marketing/task-doc'
@@ -16,9 +16,10 @@ import { Icon } from '../frame/icons'
 import s from './newtask.module.css'
 
 // The stages of a new task, a line each (note 08): Enter makes the next — in an empty one it goes on to what is still missing —
-// Backspace in an empty one takes it away, a pasted list is one stage a line, a number pulled up or down — or Alt with an arrow — changes the order. Beside each: what has to be
-// handed in, how many working days, who, who says yes. A day too early is let through: the days of the stages that would be
-// past before today stand in red, in the place of how long they take.
+// Backspace in an empty one takes it away (pressed for that, not held down since the last letter), a pasted list is one stage a
+// line, a number pulled up or down — or Alt with an arrow — changes the order. One that says anything is taken away with a way
+// back. Beside each: what has to be handed in, how many working days, who, who says yes. A day too early is let through: the days
+// of the stages that would be past before today stand in red, in the place of how long they take.
 
 const NAME = 60
 
@@ -28,7 +29,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNex
   today: string
   /** One of a pack's: its stages are its workflow's, only people, days and approvals are picked. */
   fixed: boolean
-  onDoc: (next: FlowDoc) => void
+  onDoc: PutDoc
   /** Opens a stage in the Builder. */
   onBuild: (at: number) => void
   /** On to whatever is still missing. */
@@ -68,6 +69,11 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNex
     if (next && next !== doc) onDoc(next)
     else settle()
   }
+  /** Taken away; `by`: the keys go on from the one before it. */
+  const cut = (i: number, by: boolean) => {
+    if (by) want.current = Math.max(0, i - 1)
+    onDoc(cutStage(doc, i), holds(doc, i) ? now => backStage(now, doc, doc.stages[i].sid) : undefined)
+  }
 
   const add = (at: number) => {
     const next = doc.stages[at]
@@ -84,7 +90,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNex
       else onNext()
     } else if (e.key === 'Backspace' && !name && n > 1) {
       e.preventDefault()
-      to(Math.max(0, i - 1), cutStage(doc, i))
+      if (!e.repeat) cut(i, true)
     } else if (step && e.altKey && i + step >= 0 && i + step < n) {
       e.preventDefault()
       to(i + step, moveStage(doc, i, i + step))
@@ -162,7 +168,7 @@ export default function Rows({ task, people, today, fixed, onDoc, onBuild, onNex
               <button type="button" className={`${f.choice} ${s.who}${says ? '' : ` ${fl.none}`}`} data-needs={!says && dayOf.has(g.sid) ? '' : undefined} title={says || 'Assignee'} aria-label={`${says || 'Choose'}, assignee of ${name}`} aria-haspopup="listbox"
                 onClick={e => choose(e, whoList(people, who, id => onDoc(setWho(doc, i, id))))}><span>{says || 'Choose'}</span><Icon name="pick" /></button>
               <span className={s.yes}><Yeses stage={g} called={name} people={people} nameOf={nameOf} max={1} put={(k, id) => onDoc(setYes(doc, i, k, id))} /></span>
-              {fixed || n < 2 ? null : <button type="button" className={`${f.round} ${s.cut}`} title="Remove" aria-label={`Remove ${name}`} onClick={() => onDoc(cutStage(doc, i))}><Icon name="x" /></button>}
+              {fixed || n < 2 ? null : <button type="button" className={`${f.round} ${s.cut}`} title="Remove" aria-label={`Remove ${name}`} onClick={e => cut(i, e.detail === 0)}><Icon name="x" /></button>}
             </li>
           )
         })}

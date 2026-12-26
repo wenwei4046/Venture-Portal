@@ -8,7 +8,7 @@ import { shortDay, WEEKDAYS, weekdayOf } from './board'
 import { addWorkDays, ASSIGN_ID, datesBack, PIC_ID } from './flow'
 import { blankDoc, docFromRow, docPayload, flowDays, flowIcon, isBlank, sameWork, taskStages, tidyDoc, usedDoc, whoOf, type FlowDoc } from './flow-doc'
 import { byName, flowCalled, peopleFromRow, type FlowPerson } from './flows'
-import { EVERY, everyOf, everyRule, ruleFromRow, rulePayload, type Every } from './recur'
+import { EVERY, everyOf, everyRule, nextOf, ruleFromRow, rulePayload, type Every, type RecurRule } from './recur'
 import { formFromRow, type TaskType } from './tasks'
 import type { NewTaskInput } from './actions'
 import type { TaskFor, TaskLinks } from './new-task-links'
@@ -122,6 +122,8 @@ export interface TaskForm {
   brief: string
   sub: string
   every: Every | ''
+  /** How a draft of the older page repeats — more weekdays, a day it ends —, kept until somebody changes how often. */
+  rule: RecurRule | null
   /** The saved workflow picked; '' for stages written here. */
   flow: string
   /** The day picked; '' while nobody has: the earliest it can be done by. */
@@ -138,7 +140,7 @@ export interface TaskForm {
 }
 
 export const blankForm = (): TaskForm => ({
-  name: '', brief: '', sub: '', every: '', flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, pic: null, from: null, to: {},
+  name: '', brief: '', sub: '', every: '', rule: null, flow: '', due: '', own: blankDoc(), tuned: {}, dues: {}, pic: null, from: null, to: {},
 })
 
 /** Something is in it that would be missed: worth keeping as a draft. A company, a tile or a day alone is not. */
@@ -181,12 +183,28 @@ export interface OneTask {
   doc: FlowDoc
   /** Without the rows nobody has touched. */
   work: FlowDoc
+  /** The day it is due — first due, where it repeats. */
   due: string
+  /** Somebody picked that day. */
+  picked: boolean
   days: string[]
+  /** How it repeats; null for once. */
+  rule: RecurRule | null
+}
+
+/** How it repeats, first due on that day. An older draft's own rule stands as it was; on a day picked since, it is reckoned from
+ * that day — on its weekdays, where that is one of them — and ends when it did. */
+function ruleOf(f: TaskForm, first: string, today: string, picked: boolean): RecurRule | null {
+  if (!f.every) return null
+  const old = f.rule
+  if (!old) return everyRule(f.every, first, today)
+  if (!picked) return old
+  const on = weekdayOf(first) + 1
+  return { ...old, start: today, first, days: old.days.includes(on) ? old.days : [on], mday: old.freq === 'monthly' ? `${+first.slice(8, 10)}` : old.mday }
 }
 
 /** Due, until somebody picks a day, the earliest it can be done by — for a campaign the working day before it begins, unless the
- * work takes longer. */
+ * work takes longer. One that repeats is first due on the first day its rule falls on: every working day, never at a weekend. */
 export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTask {
   const job = sheet.pack?.jobs.find(j => j.key === key) ?? null
   const pick = sheet.flows.find(x => x.id === (job ? job.flow : key)) ?? null
@@ -195,8 +213,19 @@ export function readTask(f: TaskForm, sheet: NewTaskSheet, key = f.flow): OneTas
   const work = pick ? doc : usedDoc(doc)
   const soon = addWorkDays(sheet.today, flowDays(work))
   const day = f.to.campaign?.day ?? ''
-  const due = (job ? f.dues[key] : f.due) || (day > soon ? day : soon)
-  return { key, pick, doc, work, due, days: datesBack(due, work.stages.map(s => s.sla)) }
+  const own = (job ? f.dues[key] : f.due) || ''
+  const at = own || (day > soon ? day : soon)
+  let rule = ruleOf(f, at, sheet.today, !!own)
+  let due = at
+  if (rule?.first) {
+    due = nextOf({ ...rule, start: rule.first }, rule.first) || at
+    rule = { ...rule, first: due }
+  } else if (rule) {
+    // The older kind: its days are those a run opens on, and each is due once its stages have had theirs.
+    const opens = nextOf(rule, sheet.today)
+    due = opens ? addWorkDays(opens, flowDays(work)) : at
+  }
+  return { key, pick, doc, work, due, picked: !!own, days: datesBack(due, work.stages.map(s => s.sla)), rule }
 }
 /** The day of each of its stages, by the stage's key. */
 export const daysOf = (t: OneTask): ReadonlyMap<string, string> => new Map(t.work.stages.map((g, k) => [g.sid, t.days[k]]))
@@ -236,12 +265,14 @@ const idsOf = (to: MadeFor): TaskFor => Object.fromEntries(FOR.flatMap(k => (to[
 /** The kind of work, as the tables still ask for it: read from its workflow's sign. */
 const TYPES: Partial<Record<IconName, TaskType>> = { video: 'content', camera: 'content', photo: 'content', ads: 'ads', share: 'social', repeat: 'social', store: 'brand', flag: 'brand' }
 
-export function taskInput(f: TaskForm, sheet: NewTaskSheet, t: OneTask, draft: string | null): NewTaskInput {
+/** The task as createMktTask takes it. `draft`: what it is made from, once — its draft, or an id of the window's own. `now`: the
+ * day it is made on; a due day nobody picked, gone by since the window opened, is the database's to say again. */
+export function taskInput(f: TaskForm, sheet: NewTaskSheet, t: OneTask, draft: string | null, now = sheet.today): NewTaskInput {
   const work = tidyDoc(t.work.stages.length === 1 && !t.work.stages[0].name.trim() ? { ...t.work, stages: [{ ...t.work.stages[0], name: 'To do' }] } : t.work)
   const job = sheet.pack?.jobs.find(j => j.key === t.key)
   return {
     sub: f.sub, kind: f.every ? 'recurring' : 'quick', title: [f.name.trim(), job?.name].filter(Boolean).join(' · ').slice(0, 140), type: (t.pick && TYPES[t.pick.icon]) || 'other', brief: f.brief,
-    stages: taskStages(work, !!t.pick), recur: f.every ? rulePayload(everyRule(f.every, t.due, sheet.today)) : null, due: f.every ? null : t.due,
+    stages: taskStages(work, !!t.pick), recur: t.rule && rulePayload(t.rule), due: f.every || (!t.picked && t.due < now) ? null : t.due,
     from: f.from?.id ?? null, template: t.pick ? { id: t.pick.id, version: t.pick.version } : null, pic: asksPic([t]) ? picOf(f, sheet) : null, links: idsOf(f.to), draft,
   }
 }
@@ -253,9 +284,12 @@ export const dueWords = (day: string) => `${WEEKDAYS[weekdayOf(day)]}, ${shortDa
 
 /** The form as a draft keeps it. `title`, `sub` and `mode` are read by the list of them (mkt_new_drafts). */
 export const draftOf = (f: TaskForm): Record<string, unknown> => ({
-  v: 2, title: f.name, sub: f.sub, mode: f.every ? 'recurring' : 'task', brief: f.brief, every: f.every, flow: f.flow, due: f.due, own: docPayload(f.own),
+  v: 2, title: f.name, sub: f.sub, mode: f.every ? 'recurring' : 'task', brief: f.brief, every: f.every, rule: f.rule && rulePayload(f.rule), flow: f.flow, due: f.due, own: docPayload(f.own),
   tuned: f.tuned[f.flow] ? docPayload(f.tuned[f.flow]) : null, pic: f.pic, from: f.from, to: f.to,
 })
+
+/** As a draft holds them, one is what the other is: opened and closed again, nothing was changed. */
+export const sameForm = (a: TaskForm, b: TaskForm | null) => a === b || (!!b && JSON.stringify(draftOf(a)) === JSON.stringify(draftOf(b)))
 
 const docOf = (v: unknown): FlowDoc | null => {
   const d = isObj(v) ? docFromRow(v.stages, v.canvas) : null
@@ -263,7 +297,7 @@ const docOf = (v: unknown): FlowDoc | null => {
 }
 
 /** A draft put back: whatever it holds that this window cannot take stays blank. One of the older page (v 1) brings its title, its
- * company, how often, and its stages with whoever does them. */
+ * company, how it repeats, whole, and its stages with whoever does them. */
 export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
   const f = blankForm()
   if (!isObj(data)) return f
@@ -271,7 +305,7 @@ export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
   if (data.v !== 2) {
     const rule = data.mode === 'recurring' ? ruleFromRow(data.rule) : null
     const src = isObj(data.source) ? { id: str(data.source.id), track: str(data.source.trackId), title: str(data.source.title) } : null
-    return { ...base, every: rule ? everyOf(rule) ?? 'week' : '', own: olderDoc(data.stages) ?? f.own, from: src?.id ? src : null }
+    return { ...base, every: rule ? everyOf(rule) ?? 'week' : '', rule: rule && ruleFromRow(rulePayload(rule)), own: olderDoc(data.stages) ?? f.own, from: src?.id ? src : null }
   }
   const flow = sheet.flows.some(x => x.id === data.flow) ? str(data.flow) : ''
   const tuned = flow ? docOf(data.tuned) : null
@@ -283,7 +317,7 @@ export function formOfDraft(data: unknown, sheet: NewTaskSheet): TaskForm {
     return isObj(x) && str(x.id) ? [[k, { id: str(x.id), name: str(x.name), ...(DAY.test(str(x.day)) ? { day: str(x.day) } : {}) }]] : []
   }))
   return {
-    ...base, every: EVERY.find(e => e.v === data.every)?.v ?? '', flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
+    ...base, every: EVERY.find(e => e.v === data.every)?.v ?? '', rule: ruleFromRow(data.rule), flow, due: DAY.test(str(data.due)) && str(data.due) >= sheet.today ? str(data.due) : '',
     own: docOf(data.own) ?? f.own, tuned: tuned ? { [flow]: tuned } : {}, pic, from, to,
   }
 }

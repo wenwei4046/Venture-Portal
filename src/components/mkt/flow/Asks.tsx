@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { addAsk, askKind, asksOf, cutAsk, formOf, guessKind, NAME_MAX, setAskKind, setAskName, type AskKind, type FlowDoc } from '@/lib/marketing/flow-doc'
+import { addAsk, askKind, asksOf, backAsk, bareAsk, cutAsk, formOf, guessKind, NAME_MAX, setAskKind, setAskName, type AskKind, type FlowDoc, type PutDoc } from '@/lib/marketing/flow-doc'
 import type { OptionLists } from '@/lib/marketing/options'
 import { askSign } from '@/lib/marketing/task-doc'
 import { EMPTY_WORK, tableRows, type FormField, type StageWork } from '@/lib/marketing/tasks'
@@ -18,16 +18,16 @@ import { composing, kindList, pasted } from './lists'
 import s from './flow.module.css'
 
 // What a stage asks for, on the page its person gets (note 08): a line for each, its kind and its words changed where they
-// stand — Enter makes the next, Backspace on an empty one takes it away, a pasted list is one line each. What kind a new line
-// is, its own words say, until somebody picks one. Under each stands what they will fill in, and it works: nothing typed there
-// is kept.
+// stand — Enter makes the next, Backspace on an empty one takes it away (pressed for that, not held down since the last letter), a
+// pasted list is one line each. One that says anything is taken away with a way back. What kind a new line is, its own words say,
+// until somebody picks one. Under each stands what they will fill in, and it works: nothing typed there is kept.
 
 const ADD: Partial<Record<ReturnType<typeof askSign>, string>> = { photo: 'Add photo', video: 'Add video or link' }
 
 export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists }: {
   doc: FlowDoc
   /** Null: only read. */
-  onDoc: ((next: FlowDoc) => void) | null
+  onDoc: PutDoc | null
   at: number
   /** What stands in them while the page is looked at. */
   said: StageWork | undefined
@@ -77,7 +77,11 @@ export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists
     }
     onDoc?.(next)
   }
-  const cut = (id: string, to: string | null) => { want.current = to; onDoc?.(cutAsk(doc, id)) }
+  const cut = (id: string, to: string | null) => {
+    want.current = to
+    const x = asks.find(a => a.field.id === id)?.field
+    onDoc?.(cutAsk(doc, id), x && !bareAsk(x) ? now => backAsk(now, doc, id) : undefined)
+  }
   /** The line the keys go on from, once this one is gone. */
   const near = (k: number) => asks[k - 1]?.field.id ?? asks[k + 1]?.field.id ?? null
   const rename = (id: string, name: string) => {
@@ -99,7 +103,7 @@ export default function Asks({ doc, onDoc, at, said, onSaid, mates, today, lists
       if (label.trim()) make(id, [''])
     } else if (e.key === 'Backspace' && !label) {
       e.preventDefault()
-      cut(id, near(k))
+      if (!e.repeat) cut(id, near(k))
     }
   }
   const paste = (id: string, label: string) => (e: ClipboardEvent<HTMLInputElement>) => {

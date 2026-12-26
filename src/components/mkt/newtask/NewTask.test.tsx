@@ -87,7 +87,7 @@ beforeEach(() => {
   sessionStorage.clear()
   for (const f of [...Object.values(actions), nav.push, nav.replace, db.rpc]) f.mockReset()
   db.rpc.mockImplementation(async (fn: string, args: { p_id?: string }) => ({ data: fn === 'mkt_new_task' ? sheet : fn === 'mkt_new_draft' ? kept[args.p_id ?? ''] ?? null : null, error: null }))
-  actions.createMktTask.mockResolvedValue({ ok: true, id: 't1', track: 'TSK-CAR-2612-020', open: 't1' })
+  actions.createMktTask.mockResolvedValue({ ok: true, id: 't1', track: 'TSK-CAR-2612-020', open: 't1', again: false })
   let n = 0
   actions.saveMktDraft.mockImplementation(async (id: string | null, rev: number | null) => ({ ok: true, id: id ?? `d${++n}`, rev: (rev ?? 0) + 1, at: '' }))
   actions.dropMktDraft.mockResolvedValue({ ok: true })
@@ -218,6 +218,44 @@ describe('its stages', () => {
     expect(stages()).toEqual(['Print', 'Copy'])
     expect(document.activeElement).toBe(at().getByRole('textbox', { name: 'Stage 2' }))
   })
+  // 27 Dec 2026: Backspace held down went through the name and on through every stage, with no way back.
+  it('Backspace held down empties a line and stops there', async () => {
+    await open()
+    await write('Stage 1', 'Copy')
+    await act(async () => { fireEvent.keyDown(at().getByRole('textbox', { name: 'Stage 1' }), { key: 'Enter' }) })
+    await act(async () => { for (let n = 0; n < 9; n++) fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Backspace', repeat: true }) })
+    expect(stages()).toEqual(['Copy', ''])
+    await act(async () => { fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Backspace' }) })
+    // A line that says nothing is not missed.
+    expect([stages(), screen.queryByRole('status')]).toEqual([['Copy'], null])
+  })
+  it('one that says anything goes with a way back, by its × too; what was changed meanwhile stays', async () => {
+    await open()
+    await act(async () => { fireEvent.paste(at().getByRole('textbox', { name: 'Stage 1' }), { clipboardData: { getData: () => 'Copy\nDesign\nPrint' } }) })
+    await press(at().getByRole('button', { name: /^Choose, assignee of Design/ }))
+    await press(screen.getByRole('option', { name: /Siti/ }))
+    await write('Stage 2', '')
+    await act(async () => { fireEvent.keyDown(at().getByRole('textbox', { name: 'Stage 2' }), { key: 'Backspace' }) })
+    expect([stages(), screen.getByRole('status').textContent]).toEqual([['Copy', 'Print'], 'RemovedUndo'])
+    await write('Stage 1', 'Words')
+    await write('Task name', 'Banner')
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(stages()).toEqual(['Words', '', 'Print'])
+    expect(at().getByRole('button', { name: 'Siti, assignee of Stage 2' })).toBeInTheDocument()
+    expect(at().getByRole('textbox', { name: 'Task name' })).toHaveValue('Banner')
+    await press(at().getByRole('button', { name: 'Remove Print' }))
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(stages()).toEqual(['Words', '', 'Print'])
+  })
+  it('a saved workflow’s stage taken away: Undo, and the task follows the workflow again', async () => {
+    await open()
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(at().getByRole('button', { name: 'Remove Shoot' }))
+    expect([stages(), (at().getByRole('radio', { name: /^New workflow/ }) as HTMLElement).ariaChecked ?? at().getByRole('radio', { name: /^New workflow/ }).getAttribute('aria-checked')]).toEqual([['Script', 'Edit', 'Caption', 'Post'], 'true'])
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(at().getByRole('radio', { name: /^Reels video/ })).toBeChecked()
+    expect(stages()).toEqual(['Script', 'Shoot', 'Edit', 'Caption', 'Post'])
+  })
   it('a word being composed is not one line yet', async () => {
     await open()
     const one = at().getByRole('textbox', { name: 'Stage 1' })
@@ -302,6 +340,46 @@ describe('a saved workflow', () => {
   })
 })
 
+describe('how often', () => {
+  it('every working day: a day at the weekend shows the Monday the first is due', async () => {
+    await open(<PlainOpener />)
+    await write('Stage 1', 'Numbers')
+    await press(at().getByRole('button', { name: 'Recurring' }))
+    await press(at().getByRole('button', { name: 'Every week' }))
+    await press(screen.getByRole('option', { name: /^Every working day/ }))
+    await press(at().getByRole('button', { name: /^First due/ }))
+    await press(screen.getByRole('option', { name: '26 Dec' }))
+    expect(at().getByRole('button', { name: 'First due Mon, 28 Dec' })).toBeInTheDocument()
+  })
+  // 27 Dec 2026: production holds a draft of the older page that repeats every Monday until 31 January.
+  it('an older draft repeats as it did, its end said, until somebody picks another', async () => {
+    sheet = sampleNewTask({ drafts: [{ id: 'd5', title: 'Weekly reel', sub: '', mode: 'recurring', updatedAt: '2026-11-02T02:00:00Z' }] })
+    kept = { d5: { id: 'd5', rev: 8, updatedAt: '', data: { v: 1, title: 'Weekly reel', sub: sampleNewTaskSub('CAR'), mode: 'recurring', rule: { freq: 'weekly', days: [1], every: 1, start: '2026-11-02', endMode: 'date', end: '2027-01-31' }, stages: [{ name: 'Post', who: MEI, sla: 1 }] } } }
+    await open(<PlainOpener />)
+    await press(at().getByRole('button', { name: 'More' }))
+    await press(screen.getByRole('menuitem', { name: /^Weekly reel/ }))
+    const repeat = () => at().getByRole('button', { name: /^Every/ })
+    await waitFor(() => expect(repeat()).toHaveTextContent('Every week on Monday until 31 Jan 2027'))
+    expect(at().getByRole('button', { name: 'First due Tue, 29 Dec' })).toBeInTheDocument()
+    await press(at().getByRole('button', { name: 'One-time' }))
+    await press(at().getByRole('button', { name: 'Recurring' }))
+    expect(repeat()).toHaveTextContent('until 31 Jan 2027')
+    await press(repeat())
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['Every week on Monday until 31 Jan 2027', 'Every working day', 'Every weekTue', 'Every 2 weeksTue', 'Every monthDay 29'])
+    await press(screen.getByRole('option', { name: /until 31 Jan/ }))
+    await press(create())
+    expect(made()[0].recur).toEqual({ freq: 'weekly', days: [1], every: 1, start: '2026-11-02', endMode: 'date', end: '2027-01-31' })
+  })
+  it('…and once another is picked, it is that one', async () => {
+    kept = { d5: { id: 'd5', rev: 8, updatedAt: '', data: { v: 1, title: 'Weekly reel', mode: 'recurring', rule: { freq: 'weekly', days: [1, 4], every: 1, start: '2026-11-02', endMode: 'never' }, stages: [] } } }
+    localStorage.setItem(`mkt-new-task:login${who}`, 'd5')
+    await open(<PlainOpener />)
+    await press(await at().findByRole('button', { name: 'Every week on Monday, Thursday' }))
+    await press(screen.getByRole('option', { name: /^Every 2 weeks/ }))
+    expect(at().getByRole('button', { name: 'Every 2 weeks' })).toBeInTheDocument()
+  })
+})
+
 describe('the Builder in this window', () => {
   it('a stage’s clip opens it; what is asked for goes with the task; Done and Esc lead back', async () => {
     await open()
@@ -367,16 +445,67 @@ describe('made', () => {
     await act(async () => { done({ ok: true, id: 't1', track: 'T', open: 't1' }) })
     expect(screen.queryByRole('dialog', { name: 'New Task' })).toBeNull()
   })
-  it('refused, it says why and stands as it was; nothing answered, it asks whether its draft went with it', async () => {
+  it('refused, it says why and stands as it was', async () => {
     await ready()
     actions.createMktTask.mockResolvedValueOnce({ ok: false, reason: 'Pick the workflow again: it was saved with other stages.' })
     await press(create())
     expect(screen.getByRole('status')).toHaveTextContent('Pick the workflow again')
     expect(at().getByRole('textbox', { name: 'Task name' })).toHaveValue('CNY reels')
-    // The draft it was typed in is gone: it was made after all.
-    actions.createMktTask.mockRejectedValueOnce(new Error('network'))
     await press(create())
     expect(screen.queryByRole('dialog', { name: 'New Task' })).toBeNull()
+  })
+  // 27 Dec 2026: an answer lost on the way made a second task at the next press.
+  it('no answer: it is asked once more, from the same draft; the one already made is the one that opens', async () => {
+    await ready()
+    vi.useFakeTimers()
+    actions.createMktTask.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ ok: true, id: 't7', track: 'T7', open: 't7', again: true })
+    await press(create())
+    expect(made()).toHaveLength(1)
+    await wait(700)
+    expect(made().map(m => m.draft)).toEqual(['d1', 'd1'])
+    expect(screen.queryByRole('dialog', { name: 'New Task' })).toBeNull()
+    expect(sessionStorage.getItem('mkt-made')).toBe('["t7"]')
+  })
+  it('none again: said, and however much is typed before the next press, it is asked from what it was first', async () => {
+    await ready()
+    vi.useFakeTimers()
+    actions.createMktTask.mockRejectedValueOnce(new Error('network')).mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ ok: true, id: 't7', track: 'T7', open: 't7', again: true })
+    await press(create())
+    await wait(700)
+    expect(screen.getByRole('status')).toHaveTextContent('No answer came back')
+    // Its draft went with the task that was made: what is typed since goes on as one of its own, and stays.
+    actions.saveMktDraft.mockResolvedValueOnce({ ok: false, reason: 'That draft is not there any more.' })
+    await write('Task name', 'CNY reels, two')
+    await wait(800)
+    expect(actions.saveMktDraft.mock.calls.map(c => c[0])).toEqual([null, 'd1', null])
+    await press(create())
+    expect(made().map(m => [m.title, m.draft])).toEqual([['CNY reels', 'd1'], ['CNY reels', 'd1'], ['CNY reels, two', 'd1']])
+    expect(actions.dropMktDraft).not.toHaveBeenCalled()
+  })
+  it('its draft could not be kept: an id of the window’s own does; the draft kept since goes with the task', async () => {
+    await ready()
+    vi.useFakeTimers()
+    actions.saveMktDraft.mockResolvedValueOnce({ ok: false, reason: 'You have 30 drafts — discard one to keep another.' })
+    actions.createMktTask.mockResolvedValueOnce({ ok: false, reason: 'Try once more' })
+    await press(create())
+    await press(create())
+    const [one, two] = made().map(m => m.draft)
+    expect([one, two]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), one])
+    expect(actions.dropMktDraft).toHaveBeenCalledExactlyOnceWith('d1')
+  })
+  it('made, nothing of it is taken back any more', async () => {
+    await open()
+    await write('Task name', 'Banner')
+    await act(async () => { fireEvent.paste(at().getByRole('textbox', { name: 'Stage 1' }), { clipboardData: { getData: () => 'Copy\nDesign' } }) })
+    await press(at().getByRole('button', { name: /^Choose, assignee of Copy/ }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(at().getByRole('button', { name: 'Remove Design' }))
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    await press(create())
+    vi.useFakeTimers()
+    if (undo.isConnected) await press(undo)
+    await wait(2000)
+    expect(actions.saveMktDraft).toHaveBeenCalledTimes(1)
   })
   it('one of its stages asks the PIC, and the company names none: who they are, once', async () => {
     await open(<PlainOpener />)
@@ -442,6 +571,36 @@ describe('what is typed stays', () => {
     await write('Task name', 'From yesterday, today')
     await wait(800)
     expect(actions.saveMktDraft).toHaveBeenLastCalledWith('d7', 4, expect.objectContaining({ title: 'From yesterday, today' }))
+  })
+  // 27 Dec 2026: a draft only looked at was written again, and jumped to the top of the list.
+  it('one that is opened and closed again is as it was, also with a company and a day handed to it', async () => {
+    kept = { d7: { id: 'd7', rev: 4, updatedAt: '2026-12-23T09:00:00Z', data: { v: 2, title: 'From yesterday', sub: '', own: { stages: [{ sid: 'saaaaaaa', name: 'Copy', who: { mode: 'assign', cands: [MEI] }, sla: 2 }], canvas: {} } } } }
+    for (const inside of [<PlainOpener key="a" />, <Opener key="b" />]) {
+      cleanup()
+      localStorage.setItem(`mkt-new-task:login${who}`, 'd7')
+      await open(inside)
+      expect(await screen.findByDisplayValue('From yesterday')).toBeInTheDocument()
+      await press(at().getByRole('button', { name: 'Close' }))
+      await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+      who++
+    }
+    expect([actions.saveMktDraft.mock.calls.length, actions.dropMktDraft.mock.calls.length]).toEqual([0, 0])
+  })
+  it('a draft whose answer was lost is read back, and gone on from', async () => {
+    await open()
+    vi.useFakeTimers()
+    await write('Task name', 'Raya')
+    await wait(800)
+    actions.saveMktDraft.mockImplementationOnce(async (_id: string, _rev: number, data: Record<string, unknown>) => {
+      kept = { d1: { id: 'd1', rev: 2, updatedAt: '', data: Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(data))).reverse()) } }
+      throw new Error('network')
+    })
+    await write('Task name', 'Raya 2')
+    await wait(800)
+    await write('Task name', 'Raya 3')
+    await wait(800)
+    expect(actions.saveMktDraft.mock.calls.map(c => [c[0], c[1]])).toEqual([[null, null], ['d1', 1], ['d1', 2]])
+    expect(screen.queryByRole('status')).toBeNull()
   })
   it('one changed in another window meanwhile is never written over: this goes on as one of its own', async () => {
     await open()
@@ -527,6 +686,9 @@ describe('what it is made for', () => {
     await press(create())
     expect(made().map(m => m.title)).toEqual(['Launch pack · Reels video', 'Launch pack · Design photo', 'Launch pack · Design photo'])
     expect(sessionStorage.getItem('mkt-made')).toBe('["a","t1"]')
+    // Each is made from an id of its own, the same at the second press.
+    const [a, b, c] = made().map(m => m.draft)
+    expect([a === b, b === c]).toEqual([false, true])
     // It is Billing's to begin again: no draft of one's own.
     expect(actions.saveMktDraft).not.toHaveBeenCalled()
   })

@@ -4,7 +4,7 @@
 // `lead`, the working days its stages take, and each run opens that much before it is due. The days it opens a run on are
 // the database's to reckon (mkt_recur_days). Pure.
 
-import { MONTH_SHORT, WEEKDAYS, weekdayOf } from './board'
+import { addDays, addMonths, daysBetween, MONTH_SHORT, mondayOf, WEEKDAYS, weekdayOf } from './board'
 
 export type RecurFreq = 'daily' | 'weekly' | 'monthly'
 export type RecurEnd = 'date' | 'count' | 'never'
@@ -49,6 +49,21 @@ export function everyOf(r: RecurRule): Every | null {
   return r.days.length === 1 && r.every !== 4 ? (r.every === 2 ? 'two' : 'week') : null
 }
 const WORKDAYS = (r: Pick<RecurRule, 'freq' | 'days' | 'every'>) => r.freq === 'weekly' && r.every === 1 && [...r.days].sort().join() === '1,2,3,4,5'
+
+const lastOf = (d: string) => +addDays(addMonths(d, 1), -1).slice(8, 10)
+/** The first day from `from` on that a rule falls on, as mkt_recur_days reckons them; '' once it has ended. */
+export function nextOf(r: RecurRule, from: string): string {
+  const week = mondayOf(r.start)
+  for (let d = r.start > from ? r.start : from, n = 0; n < 400 && (r.endMode !== 'date' || d <= r.end); d = addDays(d, 1), n++) {
+    const on = r.freq === 'daily' ? true
+      : r.freq === 'weekly' ? r.days.includes(weekdayOf(d) + 1) && Math.floor(daysBetween(week, d) / 7) % r.every === 0
+      : +d.slice(8, 10) === (r.mday === 'last' ? lastOf(d) : Math.min(+r.mday, lastOf(d)))
+    if (on) return d
+  }
+  return ''
+}
+/** A rule kept from before, and how it ends: "Every week on Monday until 31 Jan 2027" · "Every month on the 15th · 12 times". */
+export const ruleName = (r: RecurRule) => `${ruleText(r)}${r.endMode === 'date' ? ` until ${fullDay(r.end)}` : r.endMode === 'count' ? ` · ${r.count} times` : ''}`
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
