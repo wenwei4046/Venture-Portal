@@ -1394,9 +1394,9 @@ html[data-nav-pending] .route-surface {
    app, the Finance app and its sheets (2026-10-15), the guest page — nor in the
    soft dropdown's menu (portaled to <body>), which keep their prototypes' own
    focus (2026-10-11). */
-input:not([type="checkbox"]):not([type="radio"]):focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-lead-app] *, [data-report-app] *)),
-textarea:focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-lead-app] *, [data-report-app] *)),
-select:focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-lead-app] *, [data-report-app] *)) {
+input:not([type="checkbox"]):not([type="radio"]):focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-mv] *, [data-lead-app] *, [data-report-app] *)),
+textarea:focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-mv] *, [data-lead-app] *, [data-report-app] *)),
+select:focus:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-own] *, [data-mkt-app] *, [data-mv] *, [data-lead-app] *, [data-report-app] *)) {
   border-color: rgb(var(--accent));
   box-shadow: 0 0 0 3px rgb(var(--accent) / 0.12);
   outline: none;
@@ -1787,7 +1787,7 @@ tr:hover .icon-btn { opacity: 1; }
 }
 /* Lead View draws its own titles (its own face, `--lv-font-title` on `[data-lead-view]`, 2026-10-27): left out here as the two apps are —
    and the Marketing app (2026-11-28), whose titles are its shell's own face, never the display serif. */
-h1:not(.sr-only):not(:where([data-revenue-app] *, [data-hr-app] *, [data-lead-view] *, [data-mkt-app] *)), .page-title {
+h1:not(.sr-only):not(:where([data-revenue-app] *, [data-hr-app] *, [data-lead-view] *, [data-mkt-app] *, [data-mv] *)), .page-title {
   font-family: var(--font-display);
   font-weight: 400;
   font-style: normal;
@@ -2042,7 +2042,7 @@ table.ledger-table tr.lt-detail {
   .statement-amount, .num-hero { font-size: 23px; }
 }
 @media (max-width: 680px) {
-  h1:not(.sr-only):not(:where([data-revenue-app] *, [data-hr-app] *, [data-lead-view] *, [data-mkt-app] *)), .page-title { font-size: 30px; }
+  h1:not(.sr-only):not(:where([data-revenue-app] *, [data-hr-app] *, [data-lead-view] *, [data-mkt-app] *, [data-mv] *)), .page-title { font-size: 30px; }
   .statement-amount, .num-hero { font-size: 21px; }
 }
 
@@ -2074,9 +2074,9 @@ table.ledger-table tr.lt-detail {
     font-size: 16px !important;
   }
   /* The Revenue app, the HR phone app, the Finance phone app and its sheets (2026-10-15), the guest page, the soft dropdown's menu, Lead View (desktop-first, its own control sizes — 2026-11-10: the Inbox filter's search box) and the Marketing app (2026-11-28) keep their prototypes' own control heights. */
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *)),
-  select:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *)),
-  textarea:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *)) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *, [data-mv] *)),
+  select:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *, [data-mv] *)),
+  textarea:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-lead-view] *, [data-mkt-app] *, [data-mv] *)) {
     min-height: 44px;
   }
   /* Checkboxes stay small but get a bigger hit area via padding on the label
@@ -2086,7 +2086,7 @@ table.ledger-table tr.lt-detail {
     width: 18px;
     height: 18px;
   }
-  textarea:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-app] *, [data-lead-app] *, [data-report-app] *)) {
+  textarea:not(:where([data-revenue-app] *, [data-hr-app] *, [data-fin-app] *, [data-sheet] *, [data-guest-page] *, [data-soft-menu] *, [data-mkt-app] *, [data-mv] *, [data-lead-app] *, [data-report-app] *)) {
     min-height: 88px;
   }
   /* Money inputs inside a folded table panel are laid out by width utility
@@ -8017,6 +8017,25 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mk-gl-smooth: linear(0, .044, .143, .262, .382, .493, .591, .674, .742, .798, .843, .879, .907, .929, .946, .959, .969, .976, .982, .987, .99, .992, .994, .996, .997, .998, 1);
   --mk-gl-snappy: linear(0, .04, .136, .256, .383, .503, .611, .704, .78, .842, .89, .926, .953, .973, .986, .995, 1.001, 1.004, 1.006, 1.006, 1.006, 1.006, 1.005, 1.004, 1.003, 1.003, 1);
   --mk-gl-bouncy: linear(0, .054, .18, .338, .5, .647, .772, .87, .942, .992, 1.023, 1.04, 1.046, 1.045, 1.04, 1.033, 1.025, 1.018, 1.012, 1.007, 1.004, 1.001, .999, .998, .998, .998, 1);
+  /* Marketing View v2 (2026-12-26, docs/design_handoff_marketing_view_v2, note 01): the calm look the frame and every
+     rebuilt page stand in — a white menu, sand ground, white sheets, one orange for + and New, each state one colour,
+     each menu row its own. Channels, but where a colour is an oklch. Sizes: three of type, one control, two radii. */
+  --mv-ground: 239 232 222; --mv-sheet: 255 255 255; --mv-ink: 29 29 31; --mv-grey: 104 104 110; --mv-black: 0 0 0; --mv-white: 255 255 255;
+  --mv-brand: 233 154 83; --mv-brand-on: 226 143 70; --mv-dark-on: 60 60 64; --mv-dim: 33 27 20; --mv-quiet: 90 86 82;
+  --mv-late: 200 16 30; --mv-run: oklch(.5 .14 250); --mv-wait: oklch(.5 .11 65); --mv-redo: oklch(.5 .16 305); --mv-done: oklch(.5 .12 155);
+  --mv-new: oklch(.55 .17 250);
+  --mv-s: 12px; --mv-m: 14px; --mv-l: 17px; --mv-c: 36px; --mv-g: 8px; --mv-in: 18px; --mv-out: 26px;
+  --mv-line: 0 0 0 .5px rgb(var(--mv-black) / .14);
+  --mv-shadow-list: var(--mv-line), 0 4px 12px rgb(var(--mv-black) / .06), 0 20px 44px -12px rgb(var(--mv-black) / .32);
+  --mv-shadow-pop: var(--mv-line), 0 28px 60px -14px rgb(var(--mv-black) / .34);
+  --mv-shadow-window: 0 44px 90px -24px rgb(var(--mv-black) / .5);
+  --mv-shadow-glass: inset 0 0 0 1px rgb(var(--mv-white) / .55), 0 0 0 .5px rgb(var(--mv-black) / .1), 0 10px 30px -10px rgb(var(--mv-black) / .16);
+  --mv-shadow-thumb: 0 1px 3px rgb(var(--mv-black) / .14);
+  --mv-sample: radial-gradient(120% 90% at 50% 0, oklch(.96 .035 85), oklch(.9 .05 70));
+  --mv-h-space: oklch(.62 .15 50); --mv-h-work: oklch(.55 .17 250); --mv-h-cal: oklch(.58 .18 350); --mv-h-claim: oklch(.56 .13 155);
+  --mv-h-perf: oklch(.55 .18 295); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
+  --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);
+  --mv-h-billing: oklch(.56 .13 145); --mv-h-pool: oklch(.56 .13 240);
   background: rgb(var(--mk-app));
 }
 /* Working Buddy (2026-12-23, InHub's): the little ones, their plate and their settings stand in the page's body, outside
