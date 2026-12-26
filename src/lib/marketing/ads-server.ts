@@ -4,6 +4,7 @@ import { after } from 'next/server'
 import { unstable_cache } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pages } from '@/lib/leads/ad-spend-server'
+import { SST } from '@/lib/leads/overview'
 import type { RawBranch } from '@/lib/report/load'
 import { spendRanges } from '@/lib/report/spend-merge'
 import { createClient } from '@/lib/supabase/server'
@@ -65,7 +66,7 @@ const accountsOf = cache(async (today: string): Promise<{ accounts: { id: string
 
 /** Every ad's days from a day on, to today or to the month that is asked. Never throws: what Meta does not give is said. */
 export const readAdsFeed = cache(async (from: string, today: string, to: string = today): Promise<AdsFeed> => {
-  const none = (why: string): AdsFeed => ({ ...NO_ADS, from, to, refused: [why] })
+  const none = (why: string): AdsFeed => ({ ...NO_ADS, from, to, sst: SST, refused: [why] })
   const token = process.env.META_SYSTEM_USER_TOKEN?.trim()
   if (!token) return none('Meta is not connected on this server.')
   const mine = await accountsOf(today)
@@ -81,10 +82,10 @@ export const readAdsFeed = cache(async (from: string, today: string, to: string 
       return null
     }
     const [list, ...days] = await Promise.all([
-      ask('pictures, what runs', ['mkt-ad-list-v1', a.id], KEEP.month, () => listOf(a.id, token)),
+      ask('pictures, what runs', ['mkt-ad-list-v2', a.id], KEEP.month, () => listOf(a.id, token)),
       ...spendRanges(from, today).filter(r => r.since <= to).map(r => ask('', ['mkt-ad-days-v1', a.id, r.since, r.until], r.kind === 'recent' ? KEEP.recent : r.until < addDays(today, -7) ? KEEP.past : KEEP.month, () => daysOf(a.id, r.since, r.until, token))),
     ])
-    return { id: a.id, outlet: a.outlet, days: days.flatMap(d => d ?? []), list }
+    return { id: a.id, name: a.name, outlet: a.outlet, days: days.flatMap(d => d ?? []), list }
   }))
-  return feedOf({ from, to }, outlets, got, refusalLines(refused))
+  return feedOf({ from, to }, { outlets, sst: SST }, got, refusalLines(refused))
 })

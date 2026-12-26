@@ -15,7 +15,7 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import f from '../frame/frame.module.css'
 import { BedSide, canDraw, SofaPlan } from './Drawings'
-import { Ask, BrandChip, DaysTools, Mini, Moved, Shot, TimeBars, Wait } from './parts'
+import { BrandChip, Cautions, DaysTools, Mini, Moved, Shot, TimeBars, Wait } from './parts'
 import { useDays, type PageDays } from './useDays'
 import s from './perf.module.css'
 
@@ -80,8 +80,6 @@ function Money({ outlets: read, days, today, first, brand, onBrand }: At & { out
   const before = daysBefore(days, first)
   const now = pathOf(mine, days)
   const was = before && pathOf(mine, before)
-  const quiet = days.to === today && long <= 7 && !pathOf(mine, { from: today, to: today }).spend
-  const blanks = mine.map(o => [o.name, pathOf([o], days).blank] as const).filter(x => x[1])
 
   const tile = (key: FigureKey) => {
     const m = FIGURES[key]
@@ -96,12 +94,7 @@ function Money({ outlets: read, days, today, first, brand, onBrand }: At & { out
     <>
       <div className={s.pfHere}>
         <BrandChip brands={outletBrands(got.outlets)} now={brand} onPick={onBrand} />
-        {quiet ? <Ask>No ad figures for {sayDay(today)} yet</Ask> : null}
-        {now.blank ? (
-          <Ask title={`${blanks.map(b => b.join(' ')).join(', ')}: sales and AOV read too low until the amounts are in`}>
-            {count(now.blank)} {now.blank === 1 ? 'order' : 'orders'} without an amount
-          </Ask>
-        ) : null}
+        <Cautions outlets={mine} days={days} today={today} />
       </div>
       <div className={f.sheet}>
         <div className={s.ovTops} role="group" aria-label="What to look at">

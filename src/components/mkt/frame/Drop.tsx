@@ -217,7 +217,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       e.preventDefault()
       if (!list.body) return close(true)
       // A window of its own: Tab goes round inside it.
-      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled)')].filter(x => x.tabIndex >= 0)
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled), a[href]')].filter(x => x.tabIndex >= 0)
       const i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus()
       return

@@ -51,7 +51,7 @@ export default function Products({ goods, today, read }: ProductsProps) {
   const open = (key: string) => window.history.pushState(null, '', key ? `${HOME}?brand=${key}` : HOME)
   if (!brand) {
     return (
-      <MvPage title="Products Performance" short="Products">
+      <MvPage title="Products Performance">
         <section className={s.prBrands} aria-label="Brand">
           {BRANDS.map(b => (
             <button key={b.key} type="button" className={s.prBrand} onClick={() => open(b.key)}>
@@ -76,7 +76,7 @@ export default function Products({ goods, today, read }: ProductsProps) {
 const bar = (b: Brand, open: (key: string) => void) => ({
   title: 'Products Performance', short: 'Products',
   back: { href: HOME, label: 'the brands', go: (e: MouseEvent<HTMLAnchorElement>) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); open('') } },
-  beside: <CoMark co={b} className={s.prMark} />,
+  beside: <CoMark co={b} className={s.prMark} />, besideOnly: true,
 })
 
 function Total({ goods, own }: { goods: ProductsProps['goods']; own: boolean }) {
@@ -154,7 +154,7 @@ function Sold({ brand, g, first, today, read, asked, asks, open }: { brand: Bran
             <Icon name="all" /><b>{here.name}</b><Icon name="pick" />
           </button>
         ) : <span className={s.pfChip} title="Where it was sold"><Icon name="store" /><b>{g.places[0].name}</b></span>}
-        {g.missing ? <Ask title="The ERP sent them before the portal kept 2990’s orders; they count once they are sent again">{orders(g.missing)} not in yet</Ask> : null}
+        {g.missing ? <Ask more="The ERP sent them before the portal kept 2990’s orders; they count once they are sent again">{orders(g.missing)} not in yet</Ask> : null}
         {g.own ? null : <span className={s.pfSays} title="Kelana Jaya’s visit log names the model: how many of it, its price and its size are not written there">From the visit log: orders, not pieces</span>}
       </div>
       <div className={`${f.sheet} ${s.pfTops}`} role="group" aria-label="What to look at">
@@ -431,17 +431,14 @@ function Who({ g, list, buyers, lays, onSee }: { g: Goods; list: readonly GoodsO
   const source = buyers.sources[0]
   return (
     <div className={s.pfParts}>
-      <section className={`${f.sheet} ${s.pfBox} ${s.pfWide} ${s.pfNone}`} aria-label="Race and age">
-        <Icon name="user" />
-        <p>{g.own ? 'The ERP does not send a buyer’s race or age' : 'The visit log has no race or age'}</p>
-      </section>
-      {buyers.states.length ? <Box name="Where they live" unit="orders" look={s.pfSlim}><Rows rows={rowsOf(buyers.states)} of="orders" /></Box> : null}
+      {buyers.states.length ? <Box name="Where they live" unit="orders" look={s.pfWide}><Rows rows={rowsOf(buyers.states)} of="orders" /></Box> : null}
       {g.own ? null : source ? (
-        <Box name="Where they came from" unit="orders" look={s.pfSlim}>
+        <Box name="Where they came from" unit="orders" look={s.pfWide}>
           <Stat n={source[1]} of={list.length} says={`${source[0]} · ${count(source[1])} of ${orders(list.length)}`} />
           {buyers.sources.length > 1 ? <div className={s.pfUnder}><Rows rows={rowsOf(buyers.sources)} of="orders" /></div> : null}
         </Box>
       ) : null}
+      <Box name="Race and age" look={s.pfSlim}><p className={s.pfWhy}><b>–</b>{g.own ? 'The ERP does not send a buyer’s race or age' : 'The visit log does not say a buyer’s race or age'}</p></Box>
       {buyers.groups.length ? (
         <Box name="What each state buys" look="">
           <div className={s.pfGroups}>

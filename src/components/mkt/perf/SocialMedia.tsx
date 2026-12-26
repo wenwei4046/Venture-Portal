@@ -120,7 +120,7 @@ function Posts({ social, open: asked, days, today, first, read, view, onView, br
           <button type="button" aria-pressed={!net} onClick={() => onNet('')}>All</button>
           {NET_KEYS.map(k => <button key={k} type="button" aria-pressed={net === k} onClick={() => onNet(k)}><i className={s.soDot} style={{ background: NETS[k].hue }} />{NETS[k].name}</button>)}
         </div>
-        {why ? <Ask title={why}>Not everything came from Meta</Ask> : null}
+        {why ? <Ask more={why}>Not everything came from Meta</Ask> : null}
       </div>
       {view === 'look' ? (
         <Look got={got} posts={now} nets={nets} brand={brand} days={days} today={today} first={first} read={read} see={see ?? known} onSee={setSee} net={net} onNet={onNet} why={why} />
@@ -176,7 +176,7 @@ function Look({ got, posts, nets, brand, days, today, first, read, see, onSee, n
   const tiles: { k: See; v: number | null; line: string; was: number | null; tip?: string }[] = [
     { k: 'views', v: views, line: views === null ? 'Not given' : `${count(views / Math.max(1, posts.length))} a post`, was: old('views'), tip: views === null ? why : undefined },
     { k: 'reach', v: reach, line: reach === null ? 'Not given' : 'Added up by post', was: old('reach'), tip: reach === null ? why : undefined },
-    { k: 'eng', v: eng, line: eng === null ? 'Not given' : rate === null ? 'Likes and what follows' : `${pct(rate)} of views`, was: old('eng'), tip: eng === null ? why : 'Likes, comments, shares and saves' },
+    { k: 'eng', v: eng, line: eng === null ? 'Not given' : rate === null ? `${count(eng / Math.max(1, posts.length))} a post` : `${pct(rate)} of views`, was: old('eng'), tip: eng === null ? why : 'Likes, comments, shares and saves' },
     { k: 'fans', v: null, line: all === null ? 'Not given' : `${count(all)} in all`, was: null, tip: NO_FANS },
     { k: 'posts', v: posts.length, line: posts.length ? `${count(places)} on ${nets.length === 1 ? NETS[nets[0]].name : `${nets.length} platforms`}` : 'None', was: was ? was.length : null },
   ]

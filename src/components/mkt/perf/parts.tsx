@@ -1,8 +1,8 @@
 'use client'
 
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import type { Change } from '@/lib/marketing/outlets'
-import type { Bars, Days } from '@/lib/marketing/range'
+import { count, pathOf, type Change, type Outlet } from '@/lib/marketing/outlets'
+import { daysLong, sayDay, type Bars, type Days } from '@/lib/marketing/range'
 import CoMark from '../frame/CoMark'
 import { useDrop, type DropItem } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
@@ -25,7 +25,7 @@ export function DaysTools({ days, today, first, read, busy, onPick, onAgain, bar
 }) {
   return (
     <>
-      <span className={`${s.pfWhen}${barOnly ? ` ${s.barOnly}` : ''}`}><RangePick days={days} today={today} first={first} onPick={onPick} /></span>
+      <span className={barOnly ? s.barOnly : undefined}><RangePick days={days} today={today} first={first} onPick={onPick} /></span>
       <button type="button" className={s.pfFresh} title="Read the numbers again" aria-label={`Read at ${read}. Read the numbers again`} disabled={busy} onClick={onAgain}>
         <Icon name="again" className={busy ? s.pfTurn : undefined} />
         <span>{read}</span>
@@ -47,8 +47,30 @@ export function BrandChip({ brands, now, onPick }: { brands: readonly { code: st
   )
 }
 
-export function Ask({ children, title }: { children: ReactNode; title?: string }) {
-  return <span className={`${s.pfChip} ${s.pfChipAsk}`} title={title}><Icon name="late" />{children}</span>
+/** What to mind beside the page's chips; pressed, it says the rest under them. */
+export function Ask({ children, more }: { children: ReactNode; more?: string }) {
+  const [open, setOpen] = useState(false)
+  const look = `${s.pfChip} ${s.pfChipAsk}`
+  if (!more) return <span className={look}><Icon name="late" />{children}</span>
+  return (
+    <>
+      <button type="button" className={look} title={more} aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="late" />{children}</button>
+      {open ? <p className={s.pfAskMore} role="status">{more}</p> : null}
+    </>
+  )
+}
+
+/** What to mind about some outlets' days: today's ad figures are not in yet, or orders are without their amount. */
+export function Cautions({ outlets, days, today }: { outlets: readonly Outlet[]; days: Days; today: string }) {
+  const { blank } = pathOf(outlets, days)
+  const quiet = days.to === today && daysLong(days) <= 7 && !pathOf(outlets, { from: today, to: today }).spend
+  const where = outlets.flatMap(o => { const n = pathOf([o], days).blank; return n ? [`${o.name} ${n}`] : [] }).join(', ')
+  return (
+    <>
+      {quiet ? <Ask>No ad figures for {sayDay(today)} yet</Ask> : null}
+      {blank ? <Ask more={`${where}: sales, and what is worked out from them, read too low until the amounts are in`}>{count(blank)} {blank === 1 ? 'order' : 'orders'} without an amount</Ask> : null}
+    </>
+  )
 }
 
 /** What moved since the days before. */
@@ -64,7 +86,7 @@ export function Moved({ by, title }: { by: Change | null; title?: string }) {
 }
 
 /** A picture from where it stands, or its sign where there is none or it does not come. */
-export function Shot({ src, icon, film, deck, className, children }: { src: string | null; icon: IconName; film?: boolean; deck?: boolean; className: string; children?: ReactNode }) {
+export function Shot({ src, icon, film, deck, over, className, children }: { src: string | null; icon: IconName; film?: boolean; deck?: boolean; /** What stands over it. */ over?: ReactNode; className: string; children?: ReactNode }) {
   const [gone, setGone] = useState<string | null>(null)
   return (
     <span className={className}>
@@ -74,6 +96,7 @@ export function Shot({ src, icon, film, deck, className, children }: { src: stri
       ) : children ?? <Icon name={icon} />}
       {film ? <i className={s.soPlay} aria-hidden="true" /> : null}
       {deck ? <i className={s.soDeck} aria-hidden="true"><Icon name="deck" /></i> : null}
+      {over}
     </span>
   )
 }

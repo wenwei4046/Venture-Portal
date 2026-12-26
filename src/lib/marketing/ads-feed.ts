@@ -35,6 +35,8 @@ export interface FeedAd {
   /** What an inquiry is: a chat, or a form filled in. */
   goal: 'chat' | 'lead'
   kind: AdKind | null
+  /** Pictures a carousel turns through. */
+  slides: number
   photo: string | null
   /** Running now; null: not said. */
   on: boolean | null
@@ -50,13 +52,17 @@ export interface AdsFeed {
   to: string
   /** Whose the ads are: the branches of the report that have an ad account, by their id. */
   outlets: Record<string, { name: string; brand: OutletBrand }>
+  /** The ad accounts, by their number. */
+  accounts: Record<string, string>
   sets: Record<string, AdGroup>
   camps: Record<string, AdGroup>
   ads: FeedAd[]
+  /** The tax on top of what Meta charges: an outlet's spend has it in, an ad's and a budget do not. */
+  sst: number
   /** Whose days did not come, and why, in its own words. */
   refused: string[]
 }
-export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, sets: {}, camps: {}, ads: [], refused: [] }
+export const NO_ADS: AdsFeed = { from: '', to: '', outlets: {}, accounts: {}, sets: {}, camps: {}, ads: [], sst: 0, refused: [] }
 
 // ── From Meta's own rows ──
 
@@ -110,6 +116,7 @@ export interface MetaAdRow {
   on: boolean | null
   since: string | null
   kind: AdKind | null
+  slides: number
   photo: string | null
   url: string | null
   goal: 'chat' | 'lead' | null
@@ -125,12 +132,13 @@ export function adListRows(rows: readonly unknown[]): MetaAdRow[] {
     const story = isObj(c.object_story_spec) ? c.object_story_spec : {}
     const link = isObj(story.link_data) ? story.link_data : {}
     const film = !!str(c.video_id) || isObj(story.video_data) || str(c.object_type) === 'VIDEO'
-    const deck = Array.isArray(link.child_attachments) && link.child_attachments.length > 1
+    const slides = Array.isArray(link.child_attachments) ? link.child_attachments.length : 0
+    const deck = slides > 1
     const post = /^\d+_\d+$/.test(str(c.effective_object_story_id)) ? `https://www.facebook.com/${str(c.effective_object_story_id)}` : ''
     return [{
       id: str(r.id), name: str(r.name), on: running(r.effective_status), since: /^\d{4}-\d\d-\d\d/.exec(str(r.created_time))?.[0] ?? null,
       kind: film ? 'video' as const : deck ? 'deck' as const : str(c.thumbnail_url) || str(c.image_url) ? 'photo' as const : null,
-      photo: picture(c.thumbnail_url) ?? picture(c.image_url), url: post || (/^https:\/\/www\.instagram\.com\//.test(str(c.instagram_permalink_url)) ? str(c.instagram_permalink_url) : null),
+      slides: deck && !film ? slides : 0, photo: picture(c.thumbnail_url) ?? picture(c.image_url), url: post || (/^https:\/\/www\.instagram\.com\//.test(str(c.instagram_permalink_url)) ? str(c.instagram_permalink_url) : null),
       goal: /LEAD|QUALITY_LEAD/.test(str(set.optimization_goal)) ? 'lead' as const : /CONVERSATIONS|REPLIES/.test(str(set.optimization_goal)) ? 'chat' as const : null,
       set: { id: str(set.id), name: str(set.name), budget: budgetOf(set.daily_budget), on: running(set.effective_status) },
       camp: { id: str(camp.id), name: str(camp.name), budget: budgetOf(camp.daily_budget), on: running(camp.effective_status) },
@@ -139,8 +147,8 @@ export function adListRows(rows: readonly unknown[]): MetaAdRow[] {
 }
 
 /** Meta's rows of some accounts, made the feed. */
-export function feedOf(span: Days, outlets: AdsFeed['outlets'], accounts: readonly { id: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null }[], refused: string[]): AdsFeed {
-  const feed: AdsFeed = { ...span, outlets, sets: {}, camps: {}, ads: [], refused }
+export function feedOf(span: Days, { outlets, sst }: Pick<AdsFeed, 'outlets' | 'sst'>, accounts: readonly { id: string; name: string; outlet: string; days: readonly MetaDayRow[]; /** null: not given; every ad that runs is in one that is */ list: readonly MetaAdRow[] | null }[], refused: string[]): AdsFeed {
+  const feed: AdsFeed = { ...span, outlets, accounts: Object.fromEntries(accounts.map(a => [a.id, a.name])), sets: {}, camps: {}, ads: [], sst, refused }
   for (const a of accounts) {
     const listed = new Map((a.list ?? []).map(r => [r.id, r]))
     const rows = new Map<string, MetaDayRow[]>()
@@ -161,7 +169,7 @@ export function feedOf(span: Days, outlets: AdsFeed['outlets'], accounts: readon
       feed.ads.push({
         id, name: l?.name || last?.name || id, set, camp, outlet: a.outlet, account: a.id,
         as: leftOut(campName) ? 'out' : isBrandingCampaign(campName) ? 'brand' : 'lead',
-        goal, kind: l?.kind ?? null, photo: l?.photo ?? null, on: l?.on ?? (a.list ? false : null), since: l?.since ?? null, url: l?.url ?? null,
+        goal, kind: l?.kind ?? null, slides: l?.slides ?? 0, photo: l?.photo ?? null, on: l?.on ?? (a.list ? false : null), since: l?.since ?? null, url: l?.url ?? null,
         days: days.sort((x, y) => x.day.localeCompare(y.day)).map(d => [daysBetween(span.from, d.day), sen(d.rm), goal === 'lead' ? d.leads : d.chats, d.shown, d.clicks, d.plays]),
       })
     }
@@ -210,6 +218,19 @@ export function cheapest(feed: AdsFeed, ads: readonly FeedAd[], days: Days, most
   const few = fewIn(days)
   return ads.filter(a => a.as === 'lead').map(ad => ({ ad, ...adSum(feed, [ad], days) })).filter(r => r.got >= few)
     .sort((a, b) => a.rm / a.got - b.rm / b.got || a.ad.name.localeCompare(b.ad.name)).slice(0, most)
+}
+
+/** Marketing names an ad "[产品USP] …": what sort it is, and what it says. The sort in one spelling, whoever typed it. */
+const SORTS: Record<string, string> = { 产品USP: '产品 USP', 介绍型短视频: '介绍型', 教育性: '教育型', 痛点: '痛点型', UGC型: 'UGC', UGC型短视频: 'UGC' }
+export function adName(name: string): { sort: string; says: string } {
+  const [, sort = '', says = ''] = /^(?:[A-Z]+-\d+@)?\s*[【[]\s*([^】\]]+?)\s*[】\]]\s*(.*)$/.exec(name) ?? []
+  return says ? { sort: SORTS[sort] ?? sort, says } : { sort: '', says: name }
+}
+/** An outlet in a few letters: Kelana Jaya is KJ; one that goes by its brand is known by the brand's code. */
+export function shortPlace(at: { name: string; brand: OutletBrand } | undefined): string {
+  if (!at) return ''
+  const words = at.name.split(/\s+/).filter(Boolean)
+  return at.name === at.brand.name ? at.brand.code : words.length > 1 ? words.map(w => w[0].toUpperCase()).join('') : at.name
 }
 
 /** What the Overview shows of them: the ads for inquiries, and of their days what each cost and brought. */
