@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createMktCampaign } from '@/lib/marketing/campaign-actions'
 import { offersKept, tidy } from '@/lib/marketing/campaign-edit'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { CAMP_MAX_FILES, campHref, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
 import { officeToday } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
@@ -11,17 +12,16 @@ import FormWindow from '../frame/FormWindow'
 import f from '../frame/frame.module.css'
 import w from '../frame/form.module.css'
 import { Icon } from '../frame/icons'
-import { useSay } from '../frame/Say'
+import { UNSAVED, useSay } from '../frame/Say'
 import { markFresh } from '../work/fresh'
 import CampForm from './CampForm'
 import { blank, holdsDraft, keepDraft, keptDraft, type Draft } from './draft'
 import { useKit } from './kit'
 import type { Put } from './Offers'
 import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
-import { freshOf, freshShot, letGo, sendShot, takeBack } from './photo'
+import { freshOf, freshShot, isKept, keptOf, letGo, sendShot, takeBack, type Fresh, type Sent } from './photo'
 import Shots from './Shots'
 import { useFiles } from './useFiles'
-import { UNSAVED } from './useCampaign'
 import s from './campaign.module.css'
 
 // New Campaign (note 10, picture 10a): the campaign's own page as a window — its name, whose it is, then the same parts —, made
@@ -97,10 +97,18 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     const got = await freshOf(files.slice(0, Math.max(0, room)), say)
     set({ ...live.current, files: [...live.current.files, ...got] })
   }
+  /** The Library's: they stay there, and are named as it is made. */
+  const pick = (more: LibFile[], off: string[], late: string[]) => {
+    if (late.length) say(leftBehind(late, 'campaign'))
+    const left = live.current.files.filter(x => !isKept(x) || !off.includes(x.lib.id))
+    const room = CAMP_MAX_FILES - left.length
+    if (more.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
+    set({ ...live.current, files: [...left, ...more.slice(0, Math.max(0, room)).map(keptOf)] })
+  }
   const cut = (key: string) => {
     const gone = live.current.files.filter(x => x.key === key)
     letGo(gone)
-    void takeBack(gone.flatMap(x => (x.sent ? [x.sent] : [])))
+    void takeBack(gone.flatMap(x => (!isKept(x) && x.sent ? [x.sent] : [])))
     set({ ...live.current, files: live.current.files.filter(x => x.key !== key) })
   }
   // While it is made it takes no more, and what is pasted then is not the page's under it either.
@@ -122,7 +130,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     e.preventDefault()
     if (!whole || !sub || busy) return
     const { fields } = live.current
-    const todo = live.current.files.filter(x => !x.sent)
+    const todo = live.current.files.filter((x): x is Fresh => !isKept(x) && !x.sent)
     for (const [i, x] of todo.entries()) {
       setBusy(todo.length > 1 ? `Uploading ${i + 1} of ${todo.length}` : 'Uploading')
       const sent = await sendShot(x, say)
@@ -133,7 +141,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     setBusy('Creating')
     const r = await createMktCampaign({
       id: live.current.id, sub, name: tidy(fields.name), theme: tidy(fields.theme), kind: fields.kind, products: fields.products, offers: offersKept(fields.offers), from: fields.from, until: fields.until,
-      files: { add: live.current.files.flatMap(x => (x.sent ? [x.sent] : [])) }, task: preset.task, minutes: preset.minutes,
+      files: { add: live.current.files.flatMap((x): (Sent | { lib: string })[] => (isKept(x) ? [{ lib: x.lib.id }] : x.sent ? [x.sent] : [])) }, task: preset.task, minutes: preset.minutes,
     }).catch(() => ({ ok: false as const, reason: UNSAVED }))
     setBusy('')
     if (!r.ok) return say(r.reason)
@@ -167,7 +175,12 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
         <CampForm
           now={now} put={put} settle={() => undefined} can={!busy} kit={kit} holidays={holidays} today={kit.today || officeToday()} sub={sub} onSub={choose} most={5}
           start={preset.from && !preset.until ? preset.from : undefined} onHalf={setHalf}
-          photos={<Shots shots={draft.files.map(x => freshShot(x, !!busy && !x.sent))} most={6} onAdd={busy ? undefined : files => void add(files)} onCut={busy ? undefined : cut} />}
+          photos={
+            <Shots
+              shots={draft.files.map(x => freshShot(x, !!busy && !isKept(x) && !x.sent))} most={6} onAdd={busy ? undefined : files => void add(files)} onCut={busy ? undefined : cut}
+              library={{ co: sub, taken: draft.files.flatMap(x => (isKept(x) ? x.lib.id : [])), onPick: pick }}
+            />
+          }
         />
         <div className={w.foot}>
           <button type="submit" className={`${f.btn} ${f.dark}`} disabled={!whole || !!busy}>{busy || 'Create'}</button>

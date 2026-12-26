@@ -6,6 +6,7 @@ import { deleteMktCampaign } from '@/lib/marketing/campaign-actions'
 import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
 } from '@/lib/marketing/campaigns'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
@@ -17,7 +18,7 @@ import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
-import { useSay } from '../frame/Say'
+import { UNSAVED, useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useNewTask } from '../newtask/open'
 import t from '../task/page.module.css'
@@ -26,9 +27,9 @@ import AiReads from './AiReads'
 import CampForm from './CampForm'
 import CampTask from './CampTask'
 import { taskList } from './lists'
-import { freshOf, freshShot, letGo, sendShot, shotOf, takeBack, type Fresh } from './photo'
+import { freshOf, freshShot, keptOf, letGo, sendShot, shotOf, takeBack, type Fresh, type Kept } from './photo'
 import Shots from './Shots'
-import { UNSAVED, useCampaign } from './useCampaign'
+import { useCampaign } from './useCampaign'
 import { useFiles } from './useFiles'
 import { useLinks } from './useLinks'
 import { useOpened } from './useOpened'
@@ -67,6 +68,19 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
 
   // ── Its photos ──
   const [up, setUp] = useState<readonly Fresh[]>([])
+  const [picked, setPicked] = useState<readonly Kept[]>([])
+  /** The Library's, picked for it or taken off again. */
+  const pick = async (more: LibFile[], off: string[], late: string[]) => {
+    if (late.length) say(leftBehind(late, 'campaign'))
+    const drop = doc.files.flatMap(x => (x.lib && off.includes(x.lib) ? x.id : []))
+    const room = CAMP_MAX_FILES - doc.files.length - up.length + drop.length
+    if (more.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
+    const got = more.slice(0, Math.max(0, room)).map(keptOf)
+    if (!got.length && !drop.length) return
+    setPicked(got)
+    await edit.files({ ...(got.length ? { add: got.map(x => ({ lib: x.lib.id })) } : {}), ...(drop.length ? { drop } : {}) })
+    setPicked([])
+  }
   const add = async (files: File[]) => {
     const room = CAMP_MAX_FILES - doc.files.length - up.length
     if (files.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
@@ -141,7 +155,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
     if (min && minutes) return mayLink ? { el: min, list: { label: minutes.title, items: [{ name: 'Take off the campaign', icon: 'x', do: () => links.link(doc, 'minutes', minutes.id, false) }] } } : null
     return article.current && items.length ? { el: article.current, list: { label: 'Campaign', items } } : null
   })
-  const shots = [...doc.files.map(shotOf), ...up.map(x => freshShot(x, true))]
+  const shots = [...doc.files.map(shotOf), ...[...picked, ...up].map(x => freshShot(x, true))]
   return (
     <MvPage title={came.label} back={came} scroller={scroller} over={said}>
       <article className={`${s.page}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part="top" {...hands}>
@@ -167,14 +181,19 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
         ) : null}
         <CampForm
           now={now} put={edit.put} settle={edit.settle} can={can.edit} kit={kit} holidays={holidays} today={today} sub={doc.sub} most={8}
-          photos={<Shots shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined} />}
+          photos={
+            <Shots
+              shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined}
+              library={{ co: doc.sub, taken: doc.files.flatMap(x => x.lib ?? []), onPick: (more, off, late) => void pick(more, off, late) }}
+            />
+          }
         />
         <section className={s.tasks} aria-label="Tasks">
           <h3>Tasks<small>{linesDone(lines)}</small></h3>
           {lines.map(l => (
             <CampTask
               key={l.id} line={l} open={opened.open.includes(l.id)} read={opened.readOf(l.id)} can={can} mates={mates} scroller={scroller}
-              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask}
+              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask} onAgain={() => opened.again(l.id)}
             />
           ))}
           {mayLink ? <button type="button" className={s.addTask} aria-haspopup="menu" onClick={e => choose(e, tasks())}><Icon name="plus" />Task</button> : null}

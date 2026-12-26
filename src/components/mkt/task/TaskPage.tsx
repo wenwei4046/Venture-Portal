@@ -8,7 +8,8 @@ import {
   reviewMktSubtask, setMktSeries, startMktStage, submitMktStage, takeMktSubtask, unmarkMktPost,
 } from '@/lib/marketing/actions'
 import type { AdsPage } from '@/lib/marketing/ads'
-import { isSeries, longDay, shortDay } from '@/lib/marketing/board'
+import { isSeries, longDay, shortDay, type StageAt } from '@/lib/marketing/board'
+import { calledName } from '@/lib/marketing/shell'
 import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
 import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
 import type { TaskContent } from '@/lib/marketing/contents'
@@ -34,15 +35,17 @@ import DayPick from '../frame/DayPick'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { Layer, MvWindow } from '../frame/Layer'
+import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
+import { useAgain } from '../frame/useAgain'
+import Pick from '../library/Pick'
 import { GONE } from '../work/gone'
+import Cheer from './Cheer'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
 import Stage, { Mark, Record } from './Stage'
-import TaskFlowCelebration from './TaskFlowCelebration'
 import TaskMinutes from './TaskMinutes'
 import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
@@ -65,6 +68,8 @@ const RUNS = 8
 export interface TaskInside {
   scroller: RefObject<HTMLDivElement | null>
   onPage: (next: MktTaskPage) => void
+  /** Reads it again. */
+  again: () => void
 }
 
 export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: {
@@ -137,6 +142,14 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   const whyBox = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (asking) whyBox.current?.focus({ preventScroll: true }) }, [asking])
 
+  // What is typed and not kept yet lies over whatever the page is read with (useWork.ts).
+  const reread = useAgain(() => busy || Object.keys(work.sending).length > 0, inside?.again)
+  /** The stage the page shows: a step on it is for that one, whatever is in hand by the time it gets there. */
+  const seenAt = (): StageAt | null => {
+    const s = page.stages.find(x => x.idx === p.cur)
+    return s ? { stage: s.idx, ver: s.ver, level: s.apprIdx } : null
+  }
+
   /** Sends a change; the task comes back as it now stands. */
   const run = async (send: () => Promise<Answered>, done?: string) => {
     setBusy(true)
@@ -144,6 +157,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     setBusy(false)
     if (!r.ok) {
       say(r.reason)
+      reread()
       return false
     }
     if (r.page) show(r.page)
@@ -188,21 +202,24 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   }, [view, doc.at])
 
   // ── The buttons ──
-  const send = (pick: string | null) => runKept(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick)))
+  const send = (pick: string | null, at = seenAt()) => runKept(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick, at)))
   const go = (e: SyntheticEvent<HTMLElement>) => {
-    if (doc.act === 'accept' || doc.act === 'start') return void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, true) : startMktStage(doc.project)))
-    if (asking) return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, false, why.trim()) : decideMktStage(doc.project, false, why.trim())))
-    if (doc.act === 'ok') return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, true) : decideMktStage(doc.project, true)))
+    if (doc.act === 'accept' || doc.act === 'start') return void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, true) : startMktStage(doc.project, seenAt())))
+    if (asking) return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, false, why.trim()) : decideMktStage(doc.project, false, why.trim(), seenAt())))
+    if (doc.act === 'ok') return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, true) : decideMktStage(doc.project, true, undefined, seenAt())))
     const pick = doc.go.pick
     if (!pick) return void send(null)
     choose(e, { label: next?.name ?? 'Next', end: true, pick: v => void send(v), items: people(m => pick.includes(m.id)) })
   }
-  const accept = () => void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, false) : acceptMktStage(doc.project)))
+  const accept = () => void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, false) : acceptMktStage(doc.project, seenAt())))
   const nudge = async () => {
-    const r = await nudgeMkt(p.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
-    if (!r.ok) return say(r.reason)
-    say(r.already ? `${r.who} was nudged within the hour` : `Nudged ${r.who}`)
-    router.refresh()
+    const r = await (doc.part ? nudgeMkt(p.id, doc.part) : nudgeMkt(p.id)).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    if (!r.ok) {
+      reread()
+      return say(r.reason)
+    }
+    const who = calledName(r.who)
+    say(r.already ? `${who} was nudged within the hour` : `Nudged ${who}`)
   }
   const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
   const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
@@ -370,13 +387,13 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
     ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
     ...(p.source ? [{ key: 'from', icon: 'link' as const, name: p.source.title, title: `Opened from ${p.source.trackId}`, href: taskHref(p.source.trackId) }] : []),
-    ...papers.map(x => ({ key: x.id, icon: 'file' as const, name: x.name, title: x.folder, href: fileRoute('marketing', x.path), out: true, paper: x.id })),
+    ...papers.map(x => ({ key: x.id, icon: x.path ? 'file' as const : 'link' as const, name: x.name, title: x.folder, href: x.path ? fileRoute('marketing', x.path) : x.url ?? '', out: true, paper: x.id })),
     ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
   ]
 
   /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
-  const waitsOn = doc.sent ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
-  const waiting = !doc.part && doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && can.manage && !series && p.status === 'active'
+  const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
+  const waiting = doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && doc.rings && !series && p.status === 'active'
     && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
     if (g.at !== 'now' || !(doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start' || waiting)) return null
@@ -408,12 +425,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           ) : win === 'ads' && ads ? (
             <Window name="Ads report" close={() => setWin(null)}><AdsReport project={p.id} title={p.title} initial={ads} edit={can.edit} say={say} /></Window>
           ) : null}
-          {cheer && p.finish ? (
-            <Layer>
-              <TaskFlowCelebration kind={p.finish.celebration} gif={p.finish.gifPath ? fileRoute('marketing', p.finish.gifPath) : null} category={p.wf?.category || p.title}
-                finished={null} team={[...new Set(doc.stages.flatMap(g => (g.staff ? [g.who] : [])))].join(', ')} onClose={() => setCheer(false)} />
-            </Layer>
-          ) : null}
+          {cheer ? <Cheer page={page} onClose={() => setCheer(false)} /> : null}
           {sheet ? <ProjectSheet project={p.id} track={p.trackId} title={p.title} page={page} tab={sheet} manage={can.manage} onClose={() => setSheet(null)} /> : null}
         </>
   )
@@ -480,6 +492,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
               box={el => { if (el) secs.current.set(i, el); else secs.current.delete(i) }}
               fields={
                 <Fields stage={g} work={work} help={{
+                  co: page.sub?.id ?? null, Library: Pick,
                   mates, today, lists, say, onList: (name, opts) => setLists(l => ({ ...l, [name]: opts })), extraOf: x => extraColsOf(p, x),
                   handOver: doc.splits ? (e, x) => choose(e, subList(x, true)) : undefined,
                   addOption: doc.part ? undefined : async (x, option) => {

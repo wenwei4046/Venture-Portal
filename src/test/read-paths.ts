@@ -523,10 +523,13 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'rev_test_attempt', 'rev_tests_to_mark', 'rev_test_mark',
   // Marketing's view (mig 20261023214100): its board, sidebar and search by Marketing · View; one's own notices.
   'mkt_board', 'mkt_shell', 'mkt_search', 'mkt_notices',
+  // My Space (mig 20261227020000): what the board does not say of one's own work by Marketing · View — somebody else's by
+  // Manage; a nudge (mkt_nudge too) by whoever waits, Marketing · Edit, or Manage — the database deciding whose.
+  'mkt_space_work', 'mkt_subtask_nudge',
   // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, started (mig
   // 20261227010000), worked, handed on by Marketing · Edit as its owner; decided by Marketing · Approve as its approver
-  // now; Nudge and a series paused or ended by Manage; one project read by View.
-  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
+  // now; Nudge by whoever waits or Manage; a series paused or ended by Manage; one project read by View.
+  'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_step', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
   // New Task is one window (mig 20261227030000): what it reads, and the task it makes (mkt_task_create, due on the day
   // picked) — Marketing · Create. Builder › Workflow: a workflow kept and published in one step, its changes taken back —
@@ -608,13 +611,10 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // A project's formal log (mig 20261024006000): every line of its trail, by Marketing · View; a record of it corrected
   // by a record of its own, Marketing · Manage (mig 20261025171000).
   'mkt_project_log', 'mkt_log_correct',
-  // Marketing's Library (mig 20261024007000): read by View; folders added, files filed, moved, binned and restored by
-  // Edit; folder types made and the Dustbin emptied for good by Manage.
-  'mkt_library', 'mkt_lib_type_add', 'mkt_lib_folder_add', 'mkt_lib_file_add', 'mkt_lib_move', 'mkt_lib_bin', 'mkt_lib_restore',
-  'mkt_lib_delete',
-  // A subsidiary's brand profile in the Library (mig 20261024007200): saved whole by Edit (Manage until mig
-  // 20261025004000 — the user: "人人都能改 · but with audit log").
-  'mkt_lib_profile_save',
+  // Marketing's Library (mig 20261227090000): read by View; folders made, files filed, read by an AI, named, moved, deleted
+  // and put back, a company's page changed by Edit; a client added or taken off, a file gone for good by Manage.
+  'mkt_lib_tree', 'mkt_lib_list', 'mkt_lib_folder_new', 'mkt_lib_usual', 'mkt_lib_unmake', 'mkt_lib_files_new', 'mkt_lib_ai_read', 'mkt_lib_edit', 'mkt_lib_put_in',
+  'mkt_lib_gone', 'mkt_lib_back', 'mkt_sub_brand', 'mkt_sub_drop', 'mkt_lib_delete',
   // A template or a product never published, deleted by Marketing · Manage (mig 20261025004100 — the user's answer 8).
   'mkt_workflow_delete', 'mkt_minutes_delete', 'mkt_product_delete',
   // A Library file's or folder's guest link (mig 20261024007300): made, changed and stopped by Edit; the page /l/<code>

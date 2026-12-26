@@ -178,7 +178,7 @@ describe('the jobs that stand one way, and a nudge', () => {
     expect([side().getAttribute('aria-label'), rows().length]).toEqual(['Aina', 8])
   })
 
-  it('the bell nudges once, says so, and has done with it; oneself, the PIC and a sub-task have none', async () => {
+  it('the bell nudges once, says so, and has done with it; oneself and the PIC have none', async () => {
     draw({ at: '?only=risk' })
     expect(screen.getAllByRole('button', { name: /^Nudge / }).map(b => b.title)).toEqual(['Nudge Hafiz', 'Nudge Siti', 'Nudge Mei'])
     await press(screen.getByTitle('Nudge Siti'))
@@ -186,6 +186,13 @@ describe('the jobs that stand one way, and a nudge', () => {
     await press(screen.getByTitle('Nudged Siti'))
     expect(actions.nudgeMkt).toHaveBeenCalledExactlyOnceWith('MKT-CAR-2612-003-D03')
     expect(nav.router.push).not.toHaveBeenCalled()
+  })
+
+  it('a sub-task is nudged by itself, not its task (2026-12-27, My Space)', async () => {
+    const late = (r: TrackRow): TrackRow => ({ ...r, jobs: r.jobs.map(j => (j.part === 'TSK-HC-2612-021-S2' ? { ...j, due: '2026-12-22' } : j)) })
+    draw({ at: '?only=late', change: late })
+    await press(screen.getByRole('button', { name: 'Nudge Ali: Pick 5 photos from the last fair' }))
+    expect(actions.nudgeMkt).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2')
   })
 
   it('says whom the database told: the job may have gone on to somebody else meanwhile', async () => {

@@ -331,6 +331,11 @@ describe('what is hidden', () => {
   it('takes out a public link’s code where a report calls it by a harmless name', () => {
     const project = { project: { title: 'Fair', pics: [{ name: 'Ann', link: 'k3Jx', link2: null }] } }
     expect(hidePrivate(project, LINK_CODES.mkt_project)).toEqual({ project: { title: 'Fair', pics: [{ name: 'Ann', link: '[hidden]', link2: null }] } })
+    // A link kept in the Library opens what it leads to, wherever it is read: in its folder, on a task, by the reader before.
+    for (const report of ['mkt_lib_list', 'mkt_task_library', 'mkt_library']) {
+      expect(hidePrivate([{ name: 'Raw footage', url: 'https://drive.google.com/x', path: null }], LINK_CODES[report]), report).toEqual([{ name: 'Raw footage', url: '[hidden]', path: null }])
+    }
+    for (const report of ['mkt_lib_tree', 'mkt_library']) expect(hidePrivate({ shares: [{ code: 'a'.repeat(32) }] }, LINK_CODES[report]), report).toEqual({ shares: [{ code: '[hidden]' }] })
     expect(hidePrivate(project)).toEqual(project)
   })
 

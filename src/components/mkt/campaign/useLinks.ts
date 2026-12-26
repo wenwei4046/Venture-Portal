@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { linkMktCampaign } from '@/lib/marketing/campaign-actions'
 import type { CampRow } from '@/lib/marketing/campaigns'
-import { UNSAVED } from './useCampaign'
+import { UNSAVED } from '../frame/Say'
 
 // What a campaign is linked to, as a press leaves it (note 10): drawn at once and kept behind it — the page drawn again says the
 // same —, taken back where it is refused, and Undo stands with what was done.

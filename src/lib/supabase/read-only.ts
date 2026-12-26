@@ -101,7 +101,7 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   // …an attempt with its marks, and what waits for marking (2026-11-17) — STABLE.
   'rev_test_attempt', 'rev_tests_to_mark',
   // Marketing's view (mig 20261023214100): its board, sidebar, search and one's own notices — all STABLE.
-  'mkt_board', 'mkt_shell', 'mkt_search', 'mkt_notices',
+  'mkt_board', 'mkt_shell', 'mkt_search', 'mkt_notices', 'mkt_space_work',
   // Marketing's task page (mig 20261023234000): one project, its stages' work and trail — STABLE.
   'mkt_project',
   // Marketing's Workflow Builder (mig 20261023235500): the templates, their drafts and versions — STABLE.
@@ -141,8 +141,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_ads_page', 'mkt_ads_choices', 'mkt_ads_crm',
   // A Marketing project's formal log (mig 20261024006000): every line of its trail — STABLE.
   'mkt_project_log',
-  // Marketing's Library (mig 20261024007000): its folder types, folders, files and Dustbin — STABLE.
-  'mkt_library',
+  // Marketing's Library (mig 20261227090000): its companies and their folders; its files, 200 at a time — STABLE.
+  'mkt_lib_tree', 'mkt_lib_list',
   // A Marketing task's files from the Library (mig 20261024007400) — STABLE.
   'mkt_task_library',
   // My Space's own side (mig 20261024007500): the caller's own space — STABLE.

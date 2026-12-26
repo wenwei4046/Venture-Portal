@@ -12,7 +12,7 @@ import { adsPageFromRow, type AdsPage } from './ads'
 import { draftsFromRow, type DraftRow } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
-import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
+import { pageFromRow, taskFilesFromRow, treeFromRow, type LibAsk, type LibPage, type LibTree, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { contentsFromRow, type ContentBook, taskContentsFromRow, type TaskContent } from './contents'
@@ -27,6 +27,7 @@ import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
+import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
 import { taskFromRow, type MktTaskPage } from './task'
@@ -44,6 +45,15 @@ export async function readBoard(range?: { from: string; to: string }): Promise<M
   const { data, error } = await db.rpc('mkt_board', range ? { p_from: range.from, p_to: range.to } : {})
   if (error) throw new Error(error.message)
   return boardFromRow(data)
+}
+
+/** What the board does not say of one person's work (mig 20261227020000): their hand in each task, what they still have to fill
+ * in, the last nudges — one's own, or, for a manager, `staff`'s; null: nobody on the team. `from`: since when finished ones count. */
+export async function readSpaceWork(staff: string | null = null, from: string | null = null): Promise<SpaceWork | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_space_work', { p_staff: staff, p_from: from })
+  if (error) throw new Error(error.message)
+  return spaceWorkFromRow(data)
 }
 
 /** The viewer's own Marketing notices, newest first. */
@@ -205,12 +215,21 @@ export async function readSubKeyDates(sub: string): Promise<MktKeyDate[]> {
   return keyDatesFromRow(data)
 }
 
-/** The Library — its folder types, folders, files and the Dustbin's last 30 days (mig 20261024007000). */
-export async function readLibrary(): Promise<Library> {
+/** The Library but for its files (mig 20261227090000): the companies and their folders, the links that are out, the tasks
+ * a file may go on. */
+export async function readLibTree(): Promise<LibTree> {
   const db = await client()
-  const { data, error } = await db.rpc('mkt_library')
+  const { data, error } = await db.rpc('mkt_lib_tree')
   if (error) throw new Error(error.message)
-  return libraryFromRow(data)
+  return treeFromRow(data)
+}
+
+/** Its files, as asked, 200 at a time: a folder's, the newest of a place, a search's, what was deleted. */
+export async function readLibPage(ask: LibAsk): Promise<LibPage> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_lib_list', { p_ask: ask })
+  if (error) throw new Error(error.message)
+  return pageFromRow(data)
 }
 
 /** Finished tasks (2026-12-20, mig 20261220180000): the viewer's, or every one in Marketing. */
