@@ -6,6 +6,7 @@ import CoMark from '../frame/CoMark'
 import { Face } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import f from '../frame/frame.module.css'
+import { TalkCount } from '../talk'
 import { dayKeys, dayLabel, entryLabel, EntrySign, RowLink, timeOf, type CalSeen } from './Bits'
 import type { Pulled } from './usePull'
 import s from './cal.module.css'
@@ -43,9 +44,9 @@ export default function DayByDay({ place, plan, camps, named, lit, seen, onDay, 
     if (!row) return null
     const mate = e.who ? mates.get(e.who) : undefined
     return (
-      <RowLink key={e.key} row={row} className={s.line} label={entryLabel(row, e, mate?.name)} data-card={e.card?.id} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
+      <RowLink key={e.key} row={row} className={s.line} label={entryLabel(row, e, mate?.name)} data-card={e.card?.id} data-step={e.step ?? ''} data-at={e.at} style={colour(row.co?.code)} {...look(e.key)}>
         {row.co ? <CoMark co={row.co} className={s.mark} /> : <b className={s.own}>Marketing</b>}
-        <span className={s.name}><b>{row.name}</b>{e.late ? <em><Icon name="late" />{lateWords(e.late)}</em> : null}</span>
+        <span className={s.name}><b>{row.name}</b><TalkCount id={row.key} code={row.code} />{e.late ? <em><Icon name="late" />{lateWords(e.late)}</em> : null}</span>
         <span className={s.part} title={e.says}><EntrySign sign={e.sign} at={e.at} part={row.stand.part} /><span>{e.says}</span></span>
         {mate ? <span className={s.who} title={mate.name}><Face letter={mate.name.charAt(0)} hue={mate.hue} /></span> : null}
       </RowLink>
@@ -56,7 +57,7 @@ export default function DayByDay({ place, plan, camps, named, lit, seen, onDay, 
     return row ? (
       <RowLink key={`${c.key} ${says}`} row={row} className={cls(s.line, s.whole)} label={`${c.name}, ${c.co.name}, ${says}`} style={colour(c.co.code)} {...look(c.key)}>
         <CoMark co={c.co} className={s.mark} />
-        <span className={s.name}><b>{c.name}</b></span>
+        <span className={s.name}><b>{c.name}</b><TalkCount id={row.key} code={row.code} /></span>
         <span className={s.part}><Icon name="ads" /><span>{says}</span></span>
       </RowLink>
     ) : null

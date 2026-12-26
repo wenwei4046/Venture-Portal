@@ -51,7 +51,7 @@ describe('what falls on a day', () => {
     expect([...planOf(null).values()].flat().some(e => e.sign === 'note')).toBe(true)
   })
 
-  const step = (more: Partial<CalStep>): CalStep => ({ idx: 0, name: 'Design', who: 'ann', due: '2026-12-28', done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null, ...more })
+  const step = (more: Partial<CalStep>): CalStep => ({ idx: 0, name: 'Design', who: 'ann', due: '2026-12-28', done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null, pass: false, ...more })
   const job = (key: string, steps: CalStep[], more: Partial<CalJob> = {}): CalJob => ({ key, runs: true, late: 0, hands: ['ann'], steps, ...more })
   const only = (jobs: CalJob[], marks: CalWork['marks'] = []): CalWork => ({ jobs, marks, camps: [], named: [] })
   const names: ReadonlyMap<string, CalRow> = new Map(['a', 'b'].map(k => [k, { name: k, co: { code: 'CAR', name: 'Carres' } }]))
@@ -59,7 +59,7 @@ describe('what falls on a day', () => {
   it('a task stands on a day once, by what presses; a date beside its stage is named with it', () => {
     const move = { from: TODAY, before: null }
     const w = only([job('a', [step({ move }), step({ idx: 1, name: 'Print', at: 'next', sign: 'empty' })])], [{ key: 'a', day: '2026-12-28', name: 'Shoot day', sign: 'date', at: 'turn', who: 'ann', people: ['ann'] }])
-    expect(plan(w).get('2026-12-28')).toEqual([{ key: 'a', says: 'Design, Shoot day', sign: 'ring', at: 'turn', late: 0, who: 'ann', card: { id: 'a:0', job: 'a', idx: 0, due: '2026-12-28', on: '2026-12-28', move } }])
+    expect(plan(w).get('2026-12-28')).toEqual([{ key: 'a', step: 0, says: 'Design, Shoot day', sign: 'ring', at: 'turn', late: 0, who: 'ann', card: { id: 'a:0', job: 'a', idx: 0, due: '2026-12-28', on: '2026-12-28', move } }])
   })
   it('what has passed stands on today: red for whose turn it is, pale for whoever waits for it; a paused task stays on its day', () => {
     const w = only([
@@ -77,13 +77,13 @@ describe('what falls on a day', () => {
   })
   it('a late post says by how much, on today', () => {
     const w = only([], [{ key: 'a', day: '2026-12-22', name: 'Post day', sign: 'date', at: 'late', who: 'ann', people: ['ann'] }])
-    expect(plan(w).get(TODAY)).toEqual([{ key: 'a', says: 'Post day', sign: 'date', at: 'late', late: 2, who: 'ann', card: null }])
+    expect(plan(w).get(TODAY)).toEqual([{ key: 'a', step: null, says: 'Post day', sign: 'date', at: 'late', late: 2, who: 'ann', card: null }])
     expect(plan(w, 'ben').size).toBe(0)
   })
 })
 
 describe('something just made', () => {
-  const step = (idx: number, who: string | null, due: string, more: Partial<CalStep> = {}): CalStep => ({ idx, name: `Stage ${idx + 1}`, who, due, done: null, at: idx ? 'next' : 'now', yes: [], asks: [], sign: 'empty', move: null, ...more })
+  const step = (idx: number, who: string | null, due: string, more: Partial<CalStep> = {}): CalStep => ({ idx, name: `Stage ${idx + 1}`, who, due, done: null, at: idx ? 'next' : 'now', yes: [], asks: [], sign: 'empty', move: null, pass: false, ...more })
   const task = (steps: CalStep[], hands = ['ann', 'ben']): CalWork => ({ jobs: [{ key: 'a', runs: true, late: 0, hands, steps }], marks: [], camps: [], named: [] })
   const names: ReadonlyMap<string, CalRow> = new Map([['a', { name: 'a', co: { code: 'CAR', name: 'Carres' } }]])
   const lands = (w: CalWork, who: string | null, view: 'days' | 'full' | 'co' = 'days', key = 'a') => landsOn(w, names, key, view, who, TODAY)
@@ -233,6 +233,17 @@ describe('By company', () => {
     expect(mine.flatMap(r => r.cells).flatMap(c => c.items).every(i => work.jobs.find(j => j.key === i.key)?.hands.includes(sampleStaff('Hafiz') ?? ''))).toBe(true)
     expect(board4('nobody', '', { ...homePlace('co', TODAY), from: '2027-06-07' })).toHaveLength(board.subs.length)
     expect(board4(null, 'CAR').map(r => r.co.code)).toEqual(['CAR'])
+  })
+  // The review, 2026-12-27: it stood on today in the other two views, and nowhere here.
+  it('a late report of a finished task stands in this week, once, by its own name', () => {
+    const done = work.jobs.find(j => j.steps.every(s => s.at === 'done') && at.get(j.key)?.co?.code === 'CAR')!
+    const late = (key: string, day: string): CalWork['marks'][number] => ({ key, day, name: `Report ${day.slice(8)}`, sign: 'date', at: 'late', who: RACHEL, people: [RACHEL ?? ''] })
+    const open = work.jobs.find(j => j.steps.some(s => s.at === 'now'))!
+    const w = { ...work, marks: [...work.marks, late(done.key, '2026-12-14'), late(done.key, '2026-12-21'), late(open.key, '2026-12-21')] }
+    const items = (who: string | null) => coRows({ place: homePlace('co', TODAY), weeks: 4, work: w, rows: at, camps: [], who, co: '', companies: board.subs, today: TODAY }).flatMap(r => r.cells).flatMap(c => c.items)
+    expect(items(null).filter(i => i.key === done.key)).toEqual([{ key: done.key, day: TODAY, late: true, sign: 'late', says: 'Report 14', card: null }])
+    expect(items(null).filter(i => i.key === open.key)).toHaveLength(1)
+    expect([items(RACHEL), items(sampleStaff('Hafiz'))].map(l => l.some(i => i.key === done.key))).toEqual([true, false])
   })
   it('the last of its card is what one may take to another week', () => {
     const reels = board4(null)[1].cells[0].items.find(i => name(i.key) === 'CNY sofa subscription reels')

@@ -67,6 +67,8 @@ export function RowLink({ row, className, label, children, ...rest }: {
   children: ReactNode
   style?: CSSProperties
   'data-card'?: string
+  /** The stage a line stands for; '' for a date that is none. */
+  'data-step'?: number | ''
   'data-at'?: string
   'data-time'?: string
   'data-starts'?: true
@@ -82,7 +84,7 @@ export const entryLabel = (row: WorkRow, e: CalEntry, who: string | undefined) =
 
 /** The company's mark in one small box, minutes their sign. */
 export function Tiny({ co }: { co: { code: string; name: string } | null }) {
-  return co ? <CoMark co={co} className={s.tiny} /> : <Icon name="note" className={s.tiny} />
+  return co ? <CoMark co={co} className={s.tiny} small /> : <Icon name="note" className={s.tiny} />
 }
 
 /** Every line of a day, in the one list a +3 opens. */

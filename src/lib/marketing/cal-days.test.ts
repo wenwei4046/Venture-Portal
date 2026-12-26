@@ -52,6 +52,16 @@ describe('a task’s stages', () => {
     expect(work(rows, NO_CALENDAR, { manage: false, edit: true }).work.jobs.map(j => !!j.steps[0].move)).toEqual([true, false])
     expect(work(rows, NO_CALENDAR, { manage: false, edit: false }).work.jobs.map(j => !!j.steps[0].move)).toEqual([false, false])
   })
+  // The review, 2026-12-27: Pass to on any of its lines changed whoever had it in hand.
+  it('the stage in hand and the later ones may each be passed on, by a manager; none that is done or waits for a yes', () => {
+    const rows = {
+      projects: [task('a', { cur: 1 }), task('b'), task('c', { status: 'paused' })],
+      stages: [stage('a', 0, { status: 'done', doneAt: '2026-12-21T01:00:00Z' }), stage('a', 1, { status: 'accepted' }), stage('a', 2), stage('b', 0, { status: 'review', levels: [{ ids: ['ann'], rule: 'any' }] }), stage('b', 1), stage('c', 0)],
+      subtasks: [{ id: 's1', code: 'A-S1', project: 'a', stage: 1, title: 's1', assignee: 'ben', dueOn: '2026-12-29', status: 'working', startedAt: '2026-12-22T01:00:00Z' }],
+    }
+    expect(work(rows).work.jobs.map(j => [j.key, j.steps.map(s => s.pass)])).toEqual([['a', [false, true, true]], ['b', [false, true]], ['c', [false]], ['s1', [true, false]]])
+    expect(work(rows, NO_CALENDAR, { manage: false, edit: true }).work.jobs.filter(j => j.key !== 's1').flatMap(j => j.steps.map(s => s.pass))).toEqual([false, false, false, false, false, false])
+  })
   it('a sub-task is delivered by whoever has it and reviewed by whoever gave it', () => {
     const sub = (id: string, status: string, more: Row = {}) => ({ id, code: `A-${id}`, project: 'a', stage: 0, title: id, assignee: 'ben', dueOn: '2026-12-29', status, startedAt: '2026-12-22T01:00:00Z', ...more })
     const { work: w } = work({ projects: [task('a')], stages: [stage('a', 0)], subtasks: [sub('s1', 'working'), sub('s2', 'ready', { sentAt: '2026-12-23T03:00:00Z' }), sub('s3', 'approved', { sentAt: '2026-12-22T03:00:00Z' })] })
@@ -89,6 +99,8 @@ describe('the dates that are no stage', () => {
     })
     expect(w.marks.map(m => [m.key, m.name, m.day, m.sign, m.people])).toEqual([['s', 'Run 2', '2026-12-28', 'repeat', ['ben']], ['s', 'Run 3', '2027-01-04', 'repeat', ['ben']]])
     expect(rows.find(r => r.key === 's')?.href).toBe('/marketing/projects/S')
+    // A line of a run to come is no place to delete the whole of it (the review, 2026-12-27).
+    expect(rows.map(r => [r.key, r.may.remove])).toEqual(expect.arrayContaining([['s', false], ['p', false], ['r1', true]]))
     expect(w.jobs.map(j => j.key)).toEqual(['r1'])
   })
   // Found with New Task on main: its rule keeps the day a run is due, and its stages' days before that a run opens.

@@ -28,6 +28,14 @@ export const MKT_NAV_COOKIE = 'vp-mkt-nav'
 /** The Appearance panel's choices — font size, face and density (lib/marketing/look.ts). */
 export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
+/** What a page was last seen by, the usual one first. The server reads the same cookie; the page the router kept from a moment ago
+ * does not know what was chosen since, so the browser asks it again. */
+export function viewKept<V extends string>(cookie: string, views: readonly V[], first: V): V {
+  if (typeof document === 'undefined') return first
+  const was = new RegExp(`(?:^|; )${cookie}=([^;]*)`).exec(document.cookie)?.[1]
+  return views.find(v => v === was) ?? views[0]
+}
+
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
 

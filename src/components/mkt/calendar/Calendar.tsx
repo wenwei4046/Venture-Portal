@@ -12,7 +12,7 @@ import {
 import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { reduced } from '@/lib/marketing/motion'
-import { MKT_CAL_COOKIE } from '@/lib/marketing-view'
+import { MKT_CAL_COOKIE, viewKept } from '@/lib/marketing-view'
 import { loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { openNewCampaign, type NewCampPreset } from '../campaign/open-new'
 import { FrameProvider, useFrame } from '../frame/Bar'
@@ -22,6 +22,7 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { openNewMinutes } from '../minutes/open-new'
 import { useNewTask } from '../newtask/open'
+import Talk from '../talk/Talk'
 import AuditLook from '../work/AuditLook'
 import CampLook, { hasLook } from '../work/CampLook'
 import { markFresh, useFresh } from '../work/fresh'
@@ -91,7 +92,12 @@ const leftAt = (): Left | null => {
   }
 }
 
-export default function Calendar({ rows: sent, work, camps, minutes, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
+/** A comment on a line is about the whole of what it is — the task, not its stage of that day (note 07). */
+export default function Calendar(props: CalendarProps) {
+  return <Talk><Days {...props} /></Talk>
+}
+
+function Days({ rows: sent, work, camps, minutes, mates, companies, holidays, today, me, read, opens, can }: CalendarProps) {
   const router = useRouter()
   const query = useSearchParams()?.toString() ?? ''
   const [waiting, start] = useTransition()
@@ -103,7 +109,9 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
   const narrow = !!room && room.w <= PHONE
   const weeks = room ? weeksIn(room.w) : 4
 
-  const [place, setPlace] = useState(opens.place)
+  /** As the address asks, else as it was last seen. */
+  const home = () => (/(^|&)view=/.test(query) ? opens.place : seenAs(opens.place, viewKept(MKT_CAL_COOKIE, ['days', 'full', 'co'], opens.place.view), today))
+  const [place, setPlace] = useState(home)
   /** Whose, once picked: somebody's id, or everyone's. */
   const [chosen, setChosen] = useState<string | null>(opens.who)
   const [co, setCo] = useState('')
@@ -116,7 +124,7 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
     setAsked(own < 0 ? [] : asked.slice(own + 1))
     // Any other — the menu's Calendar pressed far from today — shows what it asks for: the days it had are not read any more.
     if (own < 0) {
-      setPlace(opens.place)
+      setPlace(home())
       setChosen(opens.who)
       setCo('')
     }
@@ -131,8 +139,9 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
     markFresh(it.open)
   }, [])
   const onTask = useCallback((l: readonly { open: string; id: string }[]) => onMade(l[0]), [onMade])
-  const { rows, camps: linked, menuOf } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, onTask })
-  const { moved, move } = useMoves(work, say)
+  const held = useRef<() => boolean>(() => false)
+  const { rows, camps: linked, listOf, talking, again } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: () => isOpen() || held.current(), onTask })
+  const { moved, move, moving } = useMoves(work, say, again)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
   const data = useMemo(() => withMoved(work, moved), [work, moved])
@@ -150,7 +159,7 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
   }, [place.view, board, plan, moved])
 
   // ── As it was left, before the first paint; a day chosen, what was just made come into view ──
-  const top = useRef<number | null>(null)
+  const [top, setTop] = useState<number | null>(null)
   const toDay = useRef('')
   const toMade = useRef(false)
   const fresh = useFresh()
@@ -172,16 +181,18 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
     setPlace(left.place)
     setChosen(left.who)
     setCo(left.co)
-    top.current = left.top
+    setTop(left.top)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, [])
+  // The list it was left at is drawn with it: before that there was nothing to scroll to.
+  useLayoutEffect(() => {
+    if (top === null || !scroller.current) return
+    scroller.current.scrollTop = top
+    setTop(null)
+  }, [top])
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    if (top.current !== null) {
-      el.scrollTop = top.current
-      top.current = null
-    }
     bring()
     const group = toDay.current && el.querySelector<HTMLElement>(`section[data-day="${toDay.current}"]`)
     if (!group) return
@@ -203,13 +214,13 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
   }, [landed])
 
   // ── What is pointed at: told beside the pointer, its kin and its days light up ──
-  const peek = usePeek(isOpen)
+  const peek = usePeek(useCallback(() => isOpen() || !!talking, [isOpen, talking]))
   const { hide } = peek
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const menuDay = by && !menuOn ? by.closest<HTMLElement>('[data-day]')?.dataset.day ?? null : null
   useEscape(!!peek.on, hide)
-  useEffect(() => { if (by) hide() }, [by, hide])
-  const on = peek.on ?? menuOn
+  useEffect(() => { if (by || talking) hide() }, [by, talking, hide])
+  const on = peek.on ?? menuOn ?? (talking ? rows.find(r => r.code === talking)?.key ?? null : null)
   const deal = on ? linked.find(c => c.id === on) : undefined
   const kin = useMemo(() => new Set(!on ? [] : deal ? [...deal.tasks, ...deal.minutes] : linked.flatMap(c => (c.tasks.includes(on) || c.minutes.includes(on) ? [c.id] : []))), [on, deal, linked])
   const near = peek.on ? at.get(peek.on) : undefined
@@ -272,24 +283,30 @@ export default function Calendar({ rows: sent, work, camps, minutes, mates, comp
   const mayMake = can.create
 
   const { span, pull } = usePull({
-    may: () => mayMake && !isOpen() && !lifted(), from: place.from, weeks, co, onStart: hide,
+    may: () => mayMake && !isOpen() && !lifted(), from: place.from, weeks, columns: !narrow, co, onStart: hide,
     onPulled: p => newCampaign({ sub: p.co || undefined, from: p.from, until: p.until }),
   })
   const { grab, lifted } = useLift({
-    page: peek.page, scroller, card: id => cards.get(id), today, from: place.from, weeks, busy: isOpen, onLift: hide, onRefused: say,
+    page: peek.page, scroller, card: id => cards.get(id), today, from: place.from, weeks, columns: !narrow, busy: isOpen, onLift: hide, onRefused: say,
     onDrop: (c, day) => {
       setLanded(c.job)
       move(c, at.get(c.job)?.name ?? 'It', day)
     },
   })
 
-  const menu = useMenu(el => {
+  held.current = () => !!span || lifted() || moving()
+
+  /** The stage a line stands for; by company the one in hand, as its sign says. */
+  const stageAt = (line: HTMLElement) => {
+    const { row: key, step } = line.dataset
+    return data.jobs.find(j => j.key === key)?.steps.find(s => (step === undefined ? s.at === 'now' : `${s.idx}` === step)) ?? null
+  }
+  const menu = useMenu((el, point) => {
     if (lifted()) return null
     const line = el.closest<HTMLElement>('[data-row]')
     if (line) {
       const r = at.get(line.dataset.row ?? '')
-      const items = r ? menuOf(r) : []
-      return r && items.length ? { el: line, list: { label: r.name, items } } : null
+      return r ? listOf(line, point, r, stageAt(line)) : null
     }
     const day = el.closest<HTMLElement>('[data-day]')
     return day && mayMake ? { el: day, list: newOn(day.dataset.day ?? '') } : null

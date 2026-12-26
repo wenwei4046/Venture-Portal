@@ -49,7 +49,7 @@ export default function ByCompany({ board, from, weeks, lit, seen }: {
                 {c.items.map(i => {
                   const row = rows.get(i.key)
                   return row ? (
-                    <RowLink key={`${i.key} ${i.day}`} row={row} className={s.item} label={`${row.name}, ${row.co?.name}, ${row.stand.says}, ${shortDay(i.day)}`} data-card={i.card?.id} data-at={i.late ? 'late' : i.sign ? 'soon' : 'turn'} {...look(i.key)}>
+                    <RowLink key={`${i.key} ${i.day}`} row={row} className={s.item} label={`${row.name}, ${row.co?.name}, ${i.says ?? row.stand.says}, ${shortDay(i.day)}`} data-card={i.card?.id} data-at={i.late ? 'late' : i.sign ? 'soon' : 'turn'} {...look(i.key)}>
                       {i.sign ? <EntrySign sign={i.sign} part={0} /> : <Sign className={s.sign} look={row.stand} part={row.stand.part} />}
                       <b>{row.name}</b>
                       <time dateTime={i.day}>{+i.day.slice(8)}<small> {shortDay(i.day).split(' ')[1]}</small></time>

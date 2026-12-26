@@ -8,7 +8,7 @@ import { writeCookie } from '@/lib/hr-view'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import { findWork, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
-import { MKT_WORK_COOKIE } from '@/lib/marketing-view'
+import { MKT_WORK_COOKIE, viewKept } from '@/lib/marketing-view'
 import { NO_CAMPS } from '../campaign/useLinks'
 import { NO_MINUTES } from '../minutes/useMinLinks'
 import CoMark from '../frame/CoMark'
@@ -18,7 +18,7 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
-import { TalkCount, useTalk, useTalkOn } from '../talk'
+import { TalkCount } from '../talk'
 import Talk from '../talk/Talk'
 import AuditLook from './AuditLook'
 import CampLook, { hasLook } from './CampLook'
@@ -121,14 +121,12 @@ export default function WorkList(props: WorkListProps) {
 function List({ rows: sent, mates, view: first, camps = NO_CAMPS, minutes = NO_MINUTES, today = '', holidays = NO_DAYS, can = NOTHING }: WorkListProps) {
   const router = useRouter()
   const { by, isOpen, shut } = useDrop()
-  const talk = useTalk()
-  const talking = useTalkOn()
   const { say, said } = useSay()
-  const [view, setView] = useState<View>(first)
+  const [view, setView] = useState<View>(() => viewKept(MKT_WORK_COOKIE, ['list', 'card'], first))
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
-  const { rows: all, menuOf } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say })
+  const { rows: all, listOf, talking } = useWorkMenu({ rows: sent, mates, camps, minutes, today, holidays, can, say, busy: isOpen })
   /** Just made in New Task: on top until one looks elsewhere in the list. */
   const [onTop, setOnTop] = useState<readonly string[]>([])
   const scroller = useRef<HTMLDivElement>(null)
@@ -208,9 +206,7 @@ function List({ rows: sent, mates, view: first, camps = NO_CAMPS, minutes = NO_M
   const menu = useMenu((el, point) => {
     const row = el.closest<HTMLElement>('[data-row]')
     const r = row && at.get(row.dataset.row ?? '')
-    if (!row || !r) return null
-    const items = [...talk.row(row, point, { code: r.code, name: r.name }), ...menuOf(r).map((o, i) => (i ? o : { ...o, gap: true }))]
-    return items.length ? { el: row, list: { label: r.name, items } } : null
+    return row && r ? listOf(row, point, r) : null
   })
   const lit = (r: WorkRow) => r.key === peek.on || r.key === menuOn || r.code === talking
 

@@ -4,12 +4,12 @@ import { useEffect, useRef, type PointerEvent as Press, type RefObject } from 'r
 import { addDays } from '@/lib/marketing/board'
 import type { CalCard } from '@/lib/marketing/cal-views'
 import { reduced } from '@/lib/marketing/motion'
-import { dayAt, refusal } from '@/lib/marketing/move'
+import { dayInWeek, refusal } from '@/lib/marketing/move'
 import { dayUnder, weekUnder } from './usePull'
 import s from './cal.module.css'
 
 // Take a stage's card to another day (note 11 keeps 24 December's drag): to a day, or in By company to another week of its own
-// company. A mouse lifts it once it moves, a finger once it has held it and moves — held still it gets its list instead. The day it
+// company. A mouse lifts it once it moves, a finger or a pen once it has held it and moves — held still it gets its list instead. The day it
 // may land on lights up, near an edge the page scrolls along; let go where it may not land, or Esc, it goes back.
 
 const LIFT = 300
@@ -20,7 +20,7 @@ const OFF = 12
 const EDGE = 72
 const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 
-export function useLift({ page, scroller, card, today, from, weeks, busy, onLift, onDrop, onRefused }: {
+export function useLift({ page, scroller, card, today, from, weeks, columns, busy, onLift, onDrop, onRefused }: {
   page: RefObject<HTMLElement | null>
   scroller: RefObject<HTMLElement | null>
   /** The card on an element (its `data-card`), where one may take it anywhere. */
@@ -29,6 +29,8 @@ export function useLift({ page, scroller, card, today, from, weeks, busy, onLift
   /** By company: the Monday of its first week, and how many it shows. */
   from: string
   weeks: number
+  /** …side by side: a phone has them one after the other, and no place there is a week. */
+  columns: boolean
   /** Asked as the press comes, and as a held finger moves: something else has it. */
   busy: () => boolean
   onLift: () => void
@@ -57,8 +59,9 @@ export function useLift({ page, scroller, card, today, from, weeks, busy, onLift
     const root = page.current
     if (!el || !c || !root) return
     const { pointerId, pointerType, clientX: x0, clientY: y0 } = e
-    const touch = pointerType === 'touch'
+    const touch = pointerType !== 'mouse'
     const board = el.closest<HTMLElement>('[data-board]')
+    if (board && !columns) return
     let x = x0
     let y = y0
     let ghost: HTMLElement | null = null
@@ -74,7 +77,7 @@ export function useLift({ page, scroller, card, today, from, weeks, busy, onLift
         const box = board.getBoundingClientRect()
         if (y < box.top - 24 || y > box.bottom + 24 || x < box.left || x > box.right) return null
         const week = weekUnder(board, x, n)
-        const day = dayAt({ week: addDays(f, week * 7) }, c.on, t)
+        const day = dayInWeek(addDays(f, week * 7), c, t)
         return day ? { day, at: board } : null
       }
       const day = dayUnder(x, y)

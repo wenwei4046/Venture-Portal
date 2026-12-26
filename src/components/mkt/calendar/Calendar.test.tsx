@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
 import { calendarFromRow, calendarWork } from '@/lib/marketing/cal-days'
 import { homePlace, onDay, seen, type CalView } from '@/lib/marketing/cal-views'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow } from '@/lib/marketing/minutes-list'
+import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCalBoard, sampleCalendar } from '@/test/mkt-sample-calendar'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
+import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 // 2026-12-27 — the Calendar of Marketing View v2 (note 11), drawn with the handoff's sample: the same days three ways, one person's
 // or everybody's, one company's or all; something new on a day, days pulled over, a stage's card taken to another day with its
@@ -31,8 +33,14 @@ vi.mock('../newtask/open', () => ({ useNewTask: () => tasks.newTask }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const nav = vi.hoisted(() => ({ query: '', router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, useSearchParams: () => new URLSearchParams(nav.query) }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc }) }))
 
+import { LogosProvider } from '../frame/CoMark'
 import { DropHost } from '../frame/Drop'
+import { forgetTalks } from '../talk/store'
 import { markFresh } from '../work/fresh'
 import Calendar, { type CalendarProps } from './Calendar'
 
@@ -59,7 +67,7 @@ const withRow = (p: CalendarProps, kind: 'task' | 'camp', key: string, name: str
 const withTask = (p: CalendarProps, key: string, who: string, due: string): CalendarProps => {
   const id = sampleStaff(who) ?? ''
   const next = withRow(p, 'task', key, 'Raya poster')
-  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null }] }] } }
+  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null, pass: true }] }] } }
 }
 const withRuns = (p: CalendarProps, key: string, who: string, days: string[]): CalendarProps => {
   const id = sampleStaff(who) ?? ''
@@ -71,7 +79,12 @@ const withCamp = (p: CalendarProps, key: string, from: string, until: string): C
   return { ...next, work: { ...p.work, camps: [...p.work.camps, { key, co: CAR, name: 'Raya sofa fair', from, until }] } }
 }
 const show = (p: CalendarProps) => <DropHost><Calendar {...p} /></DropHost>
-const draw = (o: Parameters<typeof props>[0] = {}) => render(show(props(o)))
+/** As it was last seen: the server and the browser read the one cookie. */
+const seenAs = (view: CalView) => { document.cookie = `vp-mkt-cal=${view}; path=/${view === 'days' ? '; max-age=0' : ''}` }
+const draw = (o: Parameters<typeof props>[0] = {}) => {
+  seenAs(o.view ?? 'days')
+  return render(show(props(o)))
+}
 
 const press = async (el: Element, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
 /** The bar's own; a phone has the same under it. */
@@ -112,11 +125,15 @@ beforeEach(() => {
   moves.moveMktStage.mockResolvedValue({ ok: true, event: 7, later: 1 })
   moves.undoMktMove.mockResolvedValue({ ok: true })
   actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
+  taskActions.reassignMktStage.mockResolvedValue({ ok: true, page: null })
+  talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
+  db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  forgetTalks()
   nav.query = ''
   under = null
   document.elementsFromPoint = () => (under ? [under] : [])
   sessionStorage.clear()
-  document.cookie = 'vp-mkt-cal=; max-age=0; path=/'
+  seenAs('days')
 })
 afterEach(() => {
   cleanup()
@@ -195,6 +212,19 @@ describe('the same days, three ways', () => {
     expect(within(group('2026-12-25')).getByText('Christmas')).toBeInTheDocument()
   })
 
+  // 2026-12-27, with the Library: a company's own logo is drawn wherever the company is.
+  it('a company’s own logo stands in the list; where a month has room for a letter, a logo that is a word gives way to one', async () => {
+    const mark = (r: Element | null | undefined) => { const m = r?.querySelector('[title="Carres"]'); return m && [m.tagName, m.getAttribute('style') ?? '', m.textContent] }
+    const own = (wide: number) => <LogosProvider value={[{ code: 'CAR', name: 'Carres', logo: 'brand/c.png', wide }]}>{show(props())}</LogosProvider>
+    const { rerender } = render(own(4))
+    const REELS = 'CNY sofa subscription reels'
+    expect(mark(row(REELS))?.[1]).toContain('/files/marketing/brand/c.png')
+    await press(tool('Full month'))
+    expect(mark(row(REELS))).toEqual(['B', '', 'Carres'])
+    rerender(own(1.4))
+    expect(mark(row(REELS))?.[1]).toContain('/files/marketing/brand/c.png')
+  })
+
   it('back and forth, and home again; days that were not read are read', async () => {
     draw()
     const page = document.querySelector('[data-mv-scroll]') as HTMLElement
@@ -262,6 +292,40 @@ describe('the same days, three ways', () => {
     draw({ whose: sampleStaff('Mei') })
     expect(tool(/^Whose days/)).toHaveAccessibleName('Whose days: Mei')
     expect(screen.queryByText('18 Jan – 28 Feb')).toBeNull()
+  })
+})
+
+// The review, 2026-12-27.
+describe('come back to', () => {
+  it('it is as it was last seen, whatever the page the router kept says — but for an address that asks', () => {
+    const { unmount } = draw()
+    unmount()
+    seenAs('co')
+    const back = render(show(props()))
+    expect(tool('By company')).toHaveAttribute('aria-pressed', 'true')
+    back.unmount()
+    nav.query = 'view=full'
+    render(show(props({ view: 'full' })))
+    expect(tool('Full month')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('the list stands where it was: it is scrolled once what was left is drawn, not before', async () => {
+    // As a browser: no further down than what is drawn goes.
+    const tops = new WeakMap<Element, number>()
+    const own = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get() { return tops.get(this as Element) ?? 0 }, set(v: number) { tops.set(this as Element, Math.min(v, screen.queryAllByText('18 Jan – 28 Feb').length ? 900 : 100)) } })
+    try {
+      const { unmount } = draw()
+      await press(tool('Later'))
+      const page = () => document.querySelector('[data-mv-scroll]') as HTMLElement
+      page().scrollTop = 640
+      await press(document.querySelector('[data-row]') as HTMLElement)
+      unmount()
+      draw()
+      expect(page().scrollTop).toBe(640)
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollTop', own)
+    }
   })
 })
 
@@ -408,6 +472,17 @@ describe('something new', () => {
     expect(made.openNewCampaign).toHaveBeenCalledTimes(2)
   })
 
+  // The review, 2026-12-27: past Sunday the pointer is over the list, whose days were taken for the month's.
+  it('pulled on over the list beside the month, it stays at the last of the month’s days', async () => {
+    draw()
+    await carry(small('2026-12-30'), small('2027-01-03'))
+    under = group(TODAY)
+    await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 400, clientY: 60 }) })
+    await letGo()
+    await later()
+    expect(made.openNewCampaign).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ from: '2026-12-30', until: '2027-01-03' }))
+  })
+
   it('By company, a company’s weeks: a campaign of theirs', async () => {
     draw({ view: 'co' })
     const board = document.querySelector('[data-board="CAR"]') as HTMLElement
@@ -458,6 +533,36 @@ describe('a piece of work', () => {
     expect(screen.getByRole('status')).toHaveTextContent(`Deleted “${BACKDROP}”`)
   })
 
+  // The review, 2026-12-27: whichever line was right clicked, the stage in hand changed hands.
+  it('passed on, it is the stage the line stands for, by its name; a date that is no stage passes nothing on', async () => {
+    const DISPLAY = 'CNY window display'
+    const p = props()
+    const job = p.work.jobs.find(j => p.rows.find(r => r.key === j.key)?.name === DISPLAY)!
+    const final = job.steps.find(s => s.name === 'Final check')!
+    expect(final.at).toBe('next')
+    render(show({ ...p, work: { ...p.work, marks: [...p.work.marks, { key: job.key, day: '2027-01-02', name: 'Post day', sign: 'date', at: 'soon', who: RACHEL, people: [RACHEL ?? ''] }] } }))
+    const line = (day: string) => within(group(day)).getByText(DISPLAY).closest('[data-row]') as HTMLElement
+    fireEvent.contextMenu(line('2026-12-28'))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Rachel')
+    await press(screen.getByRole('option', { name: /^Siti/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith(job.key, final.idx, sampleStaff('Siti'))
+    expect(screen.getByRole('status')).toHaveTextContent(`${DISPLAY} · Final check → Siti`)
+    fireEvent.contextMenu(line('2027-01-02'))
+    expect(screen.getByRole('menuitem', { name: 'Link campaign' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Pass to' })).toBeNull()
+  })
+
+  it('by company it is the one in hand, as its sign says', async () => {
+    draw({ view: 'co' })
+    const now = props().work.jobs.find(j => j.key === 'TSK-HC-2612-021')!.steps.find(s => s.at === 'now')!
+    fireEvent.contextMenu(row(BACKDROP))
+    await press(screen.getByRole('menuitem', { name: 'Pass to' }))
+    await press(screen.getByRole('option', { name: /^Mei/ }))
+    expect(taskActions.reassignMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', now.idx, sampleStaff('Mei'))
+    expect(screen.getByRole('status')).toHaveTextContent(`${BACKDROP} · ${now.name} → Mei`)
+  })
+
   it('its stage taken to another day is there at once, and Undo puts it back', async () => {
     draw()
     const card = row(BACKDROP)
@@ -490,15 +595,29 @@ describe('a piece of work', () => {
     expect(moves.undoMktMove).toHaveBeenCalledTimes(1)
   })
 
-  it('a day it may not land on is said and sends nothing; refused, it is back where it was', async () => {
+  it('a day it may not land on is said and sends nothing; refused, it is back where it was and the page read again', async () => {
     draw()
     await drag(row(BACKDROP), small('2026-12-22'))
     expect(moves.moveMktStage).not.toHaveBeenCalled()
     expect(screen.getByRole('status')).toHaveTextContent('Pick today or a later day')
+    expect(nav.router.refresh).not.toHaveBeenCalled()
     moves.moveMktStage.mockResolvedValue({ ok: false, reason: 'Aina moved it a moment ago.' })
     await drag(row(BACKDROP), small('2026-12-29'))
     expect(screen.getByRole('status')).toHaveTextContent('Aina moved it a moment ago.')
     expect(lines('2026-12-28')).toContain(BACKDROP)
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('the window comes back: the page is read again, once nothing is held or on its way', async () => {
+    let answer: (v: unknown) => void = () => undefined
+    moves.moveMktStage.mockReturnValue(new Promise(r => { answer = r }))
+    draw()
+    await carry(row(BACKDROP), small('2026-12-29'))
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await letGo()
+    expect([moves.moveMktStage.mock.calls.length, nav.router.refresh.mock.calls.length]).toEqual([1, 0])
+    await act(async () => answer({ ok: true, event: 7, later: 0 }))
+    expect(nav.router.refresh).toHaveBeenCalledTimes(1)
   })
 
   it('late work dropped on another day is late no more; let go where it stands, nothing changes', async () => {
@@ -508,6 +627,41 @@ describe('a piece of work', () => {
     await drag(row(BANNER), small('2026-12-29'))
     expect(moves.moveMktStage).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.any(Number), '2026-12-29', '2026-12-23')
     expect(within(group('2026-12-29')).getByText(BANNER).closest('[data-row]')).toHaveAttribute('data-at', 'turn')
+  })
+
+  // The review, 2026-12-27: it was given the weekday late work stands on, today's.
+  it('by company, late work taken to another week keeps the weekday it was due on', async () => {
+    // Due on Tuesday the 22nd; today is a Thursday.
+    const p = withTask(props({ view: 'co' }), 't9', 'Siti', '2026-12-22')
+    const job = p.work.jobs.at(-1)!
+    seenAs('co')
+    render(show({ ...p, work: { ...p.work, jobs: [...p.work.jobs.slice(0, -1), { ...job, late: 2, steps: [{ ...job.steps[0], move: { from: TODAY, before: null } }] }] } }))
+    const board = document.querySelector('[data-board="CAR"]') as HTMLElement
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 400, top: 0, bottom: 100, width: 400, height: 100 } as DOMRect)
+    const card = row('Raya poster')
+    expect(card.dataset.at).toBe('late')
+    fireEvent.pointerDown(card, { ...at, clientX: 10, clientY: 10 })
+    await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 150, clientY: 10 }) })
+    await act(async () => { fireEvent.pointerUp(window, { ...at, clientX: 150, clientY: 10 }) })
+    await later()
+    expect(moves.moveMktStage).toHaveBeenCalledExactlyOnceWith('t9', 0, '2026-12-29', '2026-12-22')
+  })
+
+  it('a pen holds it first, as a finger does; moved at once, it lifts nothing', async () => {
+    draw()
+    const pen = { ...at, pointerType: 'pen' }
+    const go = async (wait: number) => {
+      under = row(BACKDROP)
+      fireEvent.pointerDown(row(BACKDROP), { ...pen, clientX: 10, clientY: 10 })
+      await act(async () => { await new Promise(r => setTimeout(r, wait)) })
+      under = small('2026-12-29')
+      await act(async () => { fireEvent.pointerMove(window, { ...pen, clientX: 60, clientY: 60 }) })
+      await act(async () => { fireEvent.pointerUp(window, { ...pen, clientX: 60, clientY: 60 }) })
+    }
+    await go(0)
+    expect(moves.moveMktStage).not.toHaveBeenCalled()
+    await go(340)
+    expect(moves.moveMktStage).toHaveBeenCalledTimes(1)
   })
 
   it('somebody else’s stays where it is for whoever manages nobody', async () => {
@@ -530,10 +684,137 @@ describe('a piece of work', () => {
   })
 })
 
+// 2026-12-27 — note 07, carried over from the Work List: a comment on a line is about the whole of what it is.
+describe('comments', () => {
+  const DISPLAY = 'CNY window display'
+  const reads = () => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts() : sampleTalk(a?.p_key ?? ''), error: null }))
+  const right = (el: HTMLElement) => { fireEvent.pointerDown(el, { button: 2, pointerType: 'mouse' }); fireEvent.contextMenu(el, { button: 2 }) }
+  const says = () => screen.queryAllByRole('menuitem').map(x => x.textContent)
+  const window_ = () => screen.queryByRole('dialog', { name: 'Comment' })
+  const comment = async (el: HTMLElement) => {
+    right(el)
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    return window_() as HTMLElement
+  }
+  /** As a mouse does it: down, then the click; what is left of it for the page. */
+  const pressed = async (el: Element) => {
+    fireEvent.pointerDown(el, at)
+    const click = createEvent.click(el, { detail: 1 })
+    await act(async () => { fireEvent(el, click) })
+    return !click.defaultPrevented
+  }
+
+  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, a card by company — minutes once they have a page', async () => {
+    const p = withRuns(props({ whose: '' }), 'r1', 'Rachel', ['2026-12-29'])
+    render(show(p))
+    for (const name of [BACKDROP, 'Measure the 6 m booth wall', 'Weekly price check', 'Year-end clearance']) {
+      right(row(name))
+      expect(says()[0]).toBe('Comment')
+      fireEvent.keyDown(window, { key: 'Escape' })
+    }
+    const minutes = [...document.querySelectorAll<HTMLElement>('[data-row]')].find(el => p.rows.find(r => r.key === el.dataset.row)?.kind === 'min') as HTMLElement
+    right(minutes)
+    expect(says()).toEqual(['Link campaign'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(tool('By company'))
+    right(row(BACKDROP))
+    expect(says()).toEqual(['Comment', 'Pass to', 'Link campaign', 'Delete'])
+  })
+
+  it('it is about the task, not its stage of that day: all its lines stand out, it goes under the task’s ID; the press that closes it opens nothing', async () => {
+    reads()
+    draw({ whose: '' })
+    await act(async () => { await Promise.resolve() })
+    const code = props().rows.find(r => r.name === DISPLAY)?.code ?? ''
+    const line = within(group('2026-12-28')).getByText(DISPLAY).closest('[data-row]') as HTMLElement
+    const its = [...document.querySelectorAll<HTMLElement>(`[data-row="${line.dataset.row}"]`)]
+    expect(its.length).toBeGreaterThan(1)
+    const box = await comment(line)
+    expect(within(box).getByText(DISPLAY).tagName).toBe('B')
+    expect(its.every(l => l.dataset.on === 'true')).toBe(true)
+    // Nothing comes up beside it, nor is the page read again under what is being written.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    fireEvent.pointerOver(row(BACKDROP), { pointerType: 'mouse' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise(r => setTimeout(r, 260))
+    })
+    expect([row(BACKDROP).dataset.on, nav.router.refresh.mock.calls.length]).toEqual([undefined, 0])
+    talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
+      const was = sampleTalk(code)
+      const mine = { id: w.thread, part: 'top', name: '', says: [{ id: w.say, by: was.me, who: 'Rachel', mine: true, body: w.body, names: [], at: SAMPLE_NOW.toISOString() }] }
+      return { ok: true, talk: talkFromRow({ ...was, threads: [mine] }) }
+    })
+    const write = within(box).getByRole('textbox')
+    fireEvent.change(write, { target: { value: 'Red or gold?' } })
+    await act(async () => { fireEvent.keyDown(write, { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: code, body: 'Red or gold?', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    expect(within(window_() as HTMLElement).getByText('Red or gold?')).toBeInTheDocument()
+    expect(await pressed(row(BACKDROP))).toBe(false)
+    expect([window_(), sessionStorage.getItem('mkt-calendar'), nav.router.refresh.mock.calls.length]).toEqual([null, null, 1])
+    await pressed(row(BACKDROP))
+    expect(sessionStorage.getItem('mkt-calendar')).toBeTruthy()
+  })
+
+  it('nearly all of a month is days: pressed to close it, a day opens nothing either', async () => {
+    draw({ view: 'full' })
+    await comment(row(DISPLAY))
+    expect(window_()).toBeInTheDocument()
+    await pressed(small('2026-12-30'))
+    expect([window_(), screen.queryByRole('menu')]).toEqual([null, null])
+    await pressed(small('2026-12-30'))
+    expect(says()).toEqual(['New Task', 'New Campaign'])
+  })
+
+  it('how many are open stands on its line, day by day; pressed, its page with that one — and the calendar stays as it was', async () => {
+    reads()
+    draw()
+    await act(async () => { await Promise.resolve() })
+    const bubble = within(row(BANNER)).getByRole('img', { name: '1 comment' })
+    expect(bubble.className).toMatch(/nNew/)
+    expect(within(row(BACKDROP)).queryByRole('img', { name: /comment/ })).toBeNull()
+    expect(await pressed(bubble)).toBe(false)
+    expect(nav.router.push).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/marketing\/projects\/TSK-2990-2612-009#talk-/))
+    expect(sessionStorage.getItem('mkt-calendar')).toBeTruthy()
+  })
+
+  it('whoever may only look may still say something; while viewing as somebody, nobody does', () => {
+    draw({ own: false, manage: false })
+    right(row(BACKDROP))
+    expect(says()).toEqual(['Comment'])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    document.cookie = 'vp-viewing-as=Rachel; Path=/'
+    try {
+      right(row(BACKDROP))
+      expect(says()).toEqual([])
+    } finally {
+      document.cookie = 'vp-viewing-as=; Max-Age=0; Path=/'
+    }
+  })
+})
+
 describe('on a phone', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700)
+  })
+
+  // The review, 2026-12-27: there the weeks stand one after the other, and where one pressed sideways moved the day.
+  it('by company nothing is taken to another week, nor pulled over', async () => {
+    draw({ view: 'co' })
+    const board = document.querySelector('[data-board="HC"]') as HTMLElement
+    vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 400, top: 0, bottom: 100, width: 400, height: 100 } as DOMRect)
+    // As far as the fourth week would be: one the card may go to.
+    const sideways = async (from: Element) => {
+      fireEvent.pointerDown(from, { ...at, clientX: 10, clientY: 10 })
+      await act(async () => { fireEvent.pointerMove(window, { ...at, clientX: 390, clientY: 10 }) })
+      await act(async () => { fireEvent.pointerUp(window, { ...at, clientX: 390, clientY: 10 }) })
+      await later()
+    }
+    expect(row(BACKDROP).dataset.card).toBeTruthy()
+    await sideways(row(BACKDROP))
+    await sideways(board)
+    expect([moves.moveMktStage.mock.calls.length, made.openNewCampaign.mock.calls.length]).toEqual([0, 0])
   })
 
   it('a day of the full month opens day by day', async () => {
