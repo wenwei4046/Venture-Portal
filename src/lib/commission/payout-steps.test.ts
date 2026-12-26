@@ -69,8 +69,10 @@ describe('how much of an order’s commission is open', () => {
 
 describe('what is kept and read back', () => {
   it('reads where an order stands', () => {
-    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, stopped: null })
-    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP' })).toEqual({ total: 11_000, collected: 0, stopped: 'On hold in the ERP' })
+    expect(standingOf({ total: 11000, collected: '1650.00', stopped: null })).toEqual({ total: 11_000, collected: 1650, stopped: null, cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, stopped: 'On hold in the ERP', cancelled_on: null })).toEqual({ total: 11_000, collected: 0, stopped: 'On hold in the ERP', cancelledOn: null })
+    expect(standingOf({ total: 11000, collected: 0, stopped: 'Cancelled in the ERP', cancelled_on: '2027-02-10' })).toMatchObject({ stopped: 'Cancelled in the ERP', cancelledOn: '2027-02-10' })
+    expect(standingOf({ total: 11000, collected: 0, stopped: null, cancelled_on: 'yes' })).toMatchObject({ cancelledOn: null })
     for (const bad of [null, undefined, 'x', {}, { total: 'x', collected: 0 }]) expect(standingOf(bad)).toBeNull()
   })
 
@@ -89,7 +91,7 @@ const part = (over: Partial<ClosedPart> = {}): ClosedPart => ({
   total: 11_000, basis: 11_000, rate: 0.03, factor: 1, share: 0.5, amount: 165, paid_before: 0, ...over,
 })
 const over = (o: Partial<ClosedPart> = {}) => part({ staffId: 'ada', component: 'override', rate: 0.005, amount: 27.5, ...o })
-const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, stopped: null, ...standing }]])
+const stands = (standing: Partial<OrderStanding> = {}) => new Map([['TC-1', { total: 11_000, collected: 11_000, stopped: null, cancelledOn: null, ...standing }]])
 const closedIn = (...months: [string, string][]) => ({ closes: months.map(([staffId, periodMonth]) => ({ staffId, periodMonth })), appliedRuns: [] })
 const month = (period: string, parts: ClosedPart[], standings = stands(), steps: PayoutStep[] | null = HALVES, closes = closedIn(...parts.map((p): [string, string] => [p.staffId, p.periodMonth]))) =>
   payoutBalances({ period, parts, standings, steps, paysHere: carriesInto(period, closes) })
@@ -176,6 +178,64 @@ describe('the balance of an order begun in an earlier month', () => {
     const second = month(JAN, parts, stands({ total, collected: total / 2 }), steps).due[0]
     const third = month(FEB, [...parts, part({ ...terms, periodMonth: JAN, share: second.shareTo, amount: second.amount, paid_before: 651.58 })], stands({ total, collected: total }), steps).due[0]
     expect(round(651.58 + second.amount + third.amount)).toBe(1954.94)
+  })
+})
+
+// 2026-12-26 — the user, asked whether what was paid on an order the ERP cancels should come back by itself: "need auto deduct".
+describe('an order its ERP cancelled', () => {
+  const cancelled = (on: string, standing: Partial<OrderStanding> = {}) => stands({ collected: 1650, stopped: 'Cancelled in the ERP', cancelledOn: on, ...standing })
+
+  it('takes back all that was paid on it, from each person their own', () => {
+    const { due, waiting } = month(JAN, [part(), over()], cancelled('2027-01-20'))
+    expect(waiting).toEqual([])
+    expect(due.map(b => [b.payeeStaffId, b.amount, b.paidBefore, b.shareFrom, b.shareTo, b.whole, b.stopped])).toEqual([
+      ['ada', -27.5, 27.5, 0.5, 0, 0, 'Cancelled in the ERP'], ['hector', -165, 165, 0.5, 0, 0, 'Cancelled in the ERP']])
+    // With no tranches the same: what was paid whole comes back whole.
+    expect(month(JAN, [part({ share: 1, amount: 330 })], cancelled('2027-01-20'), null).due[0]).toMatchObject({ amount: -330 })
+  })
+
+  it('does it in the month it was cancelled in, never in an earlier one still open', () => {
+    // Cancelled in February while January is still being closed: January is not touched, and February does not wait for it.
+    const feb = cancelled('2027-02-10')
+    expect(month(JAN, [part()], feb)).toEqual({ due: [], waiting: [] })
+    expect(month(FEB, [part()], feb).due.map(b => b.amount)).toEqual([-165])
+    expect(month(MAR, [part()], feb)).toEqual({ due: [], waiting: [] })
+    // February closed before it was seen: the first month after it still open for them.
+    const closes = closedIn(['hector', DEC], ['hector', JAN], ['hector', FEB])
+    expect(month(FEB, [part()], feb, HALVES, closes).due).toEqual([])
+    expect(month(MAR, [part()], feb, HALVES, closes).due.map(b => b.amount)).toEqual([-165])
+    // In the month that paid it, after that was closed: the next.
+    expect(month(JAN, [part()], cancelled('2026-12-30')).due.map(b => b.amount)).toEqual([-165])
+  })
+
+  it('leaves to a later month what a month could not take back, and stops at nothing', () => {
+    const some = [part(), part({ periodMonth: JAN, share: 0, amount: -100, paid_before: 165 })]
+    expect(month(FEB, some, cancelled('2027-01-20')).due[0]).toMatchObject({ amount: -65, paidBefore: 65, shareFrom: 0, shareTo: 0 })
+    expect(month(JAN, some, cancelled('2027-01-20')).due).toEqual([expect.objectContaining({ amount: -100, paidBefore: 165, whole: 0, settled: true })])
+    const all = [part(), part({ periodMonth: JAN, share: 0, amount: -165, paid_before: 165 })]
+    expect(month(FEB, all, cancelled('2027-01-20'))).toEqual({ due: [], waiting: [] })
+  })
+
+  it('pays it again once the ERP has it back, of its size again too', () => {
+    // The ERP may empty an order it cancels: what it was before says what is theirs of it.
+    const back = [part(), part({ periodMonth: JAN, share: 0, amount: -165, paid_before: 165, total: 0, basis: 0 })]
+    expect(month(FEB, back, stands({ collected: 1650 })).due[0]).toMatchObject({ amount: 165, whole: 330, shareFrom: 0, shareTo: 0.5, stopped: null })
+    expect(month(FEB, back, stands({ total: 22_000, collected: 22_000 })).due[0]).toMatchObject({ amount: 660, basis: 22_000 })
+  })
+
+  it('is not one on hold: nothing more is paid, and nothing comes back', () => {
+    expect(month(JAN, [part()], stands({ stopped: 'On hold in the ERP' })).due).toEqual([])
+  })
+})
+
+describe('a sen of rounding', () => {
+  it('is nobody’s pay while nothing of the order moved', () => {
+    // An override is one figure over a month's orders, shared out among them: one of them may be a sen off its own rounding.
+    const off = over({ share: 1, amount: 54.99 })
+    expect(month(JAN, [off])).toEqual({ due: [], waiting: [] })
+    expect(month(JAN, [off], stands(), null)).toEqual({ due: [], waiting: [] })
+    // It is put right with the next payment.
+    expect(month(JAN, [over({ amount: 27.49 })]).due[0]).toMatchObject({ amount: 27.51 })
   })
 })
 

@@ -91,6 +91,17 @@ describe("boardModel", () => {
 
 // 2026-10-08: the board being read and a board with nobody on it looked the same (a giant dash, "No counted
 // sales yet"). Loading is a placeholder now, and no place is said in words.
+// IR and DC (2026-12-26 — the user: "once got sales order, then consider sales"): their boards count a signed order.
+describe("what a board counts", () => {
+  it("says a signed order counts where the orders are The Conts ERP's, and names no margin there", () => {
+    const conts = { salesOnly: true, final: true, openMonths: [] };
+    expect(boardModel(input(conts)).basis).toBe("Signed sales orders. Each counts once, in the month it was signed; one cancelled or on hold does not count.");
+    expect(boardModel(input({ ...conts, board: "champ" })).basis).not.toMatch(/margin|KPI/i);
+    expect(boardModel(input({ final: true, openMonths: [] })).basis).toMatch(/^Deposit-cleared/);
+    expect(boardModel(input({ board: "champ", final: true, openMonths: [] })).basis).toMatch(/seven contributions/);
+  });
+});
+
 describe("loading versus no place", () => {
   it("a board still being read is a placeholder, not \"No counted sales yet\"", () => {
     const vm = boardModel(input({ snapshot: null }));

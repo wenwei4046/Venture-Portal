@@ -284,6 +284,19 @@ describe("a commission paid out in tranches", () => {
     expect(vm.sheets["m:o0"]).toMatchObject({ tag: "Taken back", tone: "warn" });
   });
 
+  // 2026-12-26: an order cancelled after its commission was given pays back what it paid ("need auto deduct").
+  it("says an order was cancelled, and what of it comes back when", () => {
+    const gone = { share: 0, whole: 0, paidBefore: 165, from: 0.5, soldIn: "2026-12-01" };
+    const all = incomeOrdersVM(data({ ...jan, bills: [{ ...rest, personal: -165, pay: -165, payout: gone }], overrides: [{ ...over, amount: -55, payout: { ...gone, paidBefore: 55 } }] }), null, [], false);
+    expect(all.mine.rows.map(r => [r.no, r.meta, r.sub])).toEqual([["TC-0", "Dec 2026 order", "Taken back"]]);
+    expect(all.sheets["m:o0"]).toMatchObject({ tag: "Taken back", tone: "warn", note: "The order was cancelled. RM 165.00 was paid on it for December, and it is taken back." });
+    expect(all.override.rows[0].sub).toBe("Taken back · Dec 2026 order");
+    expect(all.sheets["o:o0"]).toMatchObject({ tag: "Taken back", tone: "warn", note: "The order was cancelled. RM 55.00 was paid on it for December, and it is taken back." });
+    // As much as the month's commission covered.
+    const some = incomeOrdersVM(data({ ...jan, bills: [{ ...rest, personal: -100, pay: -100, payout: gone }], overrides: [] }), null, [], false);
+    expect(some.sheets["m:o0"].note).toBe("The order was cancelled. RM 165.00 was paid on it for December, and it is taken back: RM 100.00 this month, RM 65.00 later.");
+  });
+
   // IR and DC keep no margin (the user, 2026-12-26: "暂时不需要开放 track margins"): no ladder, no cost to wait for.
   it("waits for no cost where no brand has a ladder", () => {
     const whole = bill({ brand: null, marginPct: null });

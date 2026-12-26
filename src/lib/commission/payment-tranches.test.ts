@@ -22,8 +22,8 @@ const RANKS = [rank('c', 0.03, 1), rank('b', 0.035, 2), rank('a', 0.04, 3), rank
 const at = (staff: string, up: string | null, key: string): RunSourceRows['hierarchy'][number] => ({ staff_id: staff, upline_staff_id: up, rate_mode: 'fixed', comm_ranks: { rank_key: key }, title_id: `t-${key}` })
 const TEAM = [at('hector', 'alex', 'c'), at('alex', null, 'a'), at('may', 'alex', 'b')]
 
-/** An order of The Conts ERP: what it comes to and what its customer has paid NOW, whichever month asks. */
-interface Book { [no: string]: { month: string; total: number; paid: number; staff?: string; stopped?: string | null; shares?: Array<[string, number]>; half?: boolean; noComm?: boolean; ratio?: number } }
+/** An order of The Conts ERP: what it comes to and what its customer has paid NOW, whichever month asks. `cancelled`: the day it was found cancelled. */
+interface Book { [no: string]: { month: string; total: number; paid: number; staff?: string; stopped?: string | null; cancelled?: string | null; shares?: Array<[string, number]>; half?: boolean; noComm?: boolean; ratio?: number } }
 
 /** Comm Cal over a few months: what each close kept is what the next month reads. */
 function comm(options: { steps?: unknown; team?: RunSourceRows['hierarchy']; scheme?: Partial<RunSourceRows['scheme']> } = {}) {
@@ -39,13 +39,13 @@ function comm(options: { steps?: unknown; team?: RunSourceRows['hierarchy']; sch
       const total = counted?.total ?? o.total
       return {
         id: `id-${no}`, order_no: no, staff_id: o.staff ?? 'hector', order_date: `${o.month.slice(0, 7)}-10`, event_date: `${o.month.slice(0, 7)}-10`, period_month: o.month,
-        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: true, standing: { total: o.total, collected: o.paid, stopped: o.stopped ?? null },
+        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: true, standing: { total: o.total, collected: o.paid, stopped: o.stopped ?? (o.cancelled ? 'Cancelled in the ERP' : null), cancelled_on: o.cancelled ?? null },
         manual_margin_pct: null, brand_code: 'DC', source: 'conts_erp', half_comm: o.half, no_comm: o.noComm, ...(o.ratio !== undefined ? { comm_ratio: { ratio: o.ratio, by: 'KRIS' } } : {}),
         sales_order_lines: [{ id: `line-${no}`, item_group: 'RENOVATION', product_code: 'RENO', product_name: 'Renovation', qty: 1, line_amount: total, brand_code: 'DC', cost_amount: null }],
       }
     }
     const paysHere = carriesInto(period, { closes: closes.map(c => ({ staffId: c.staff_id, periodMonth: c.period_month })), appliedRuns: [] })
-    const live = Object.keys(book).filter(no => !book[no].stopped || here.has(no) || before.has(no))
+    const live = Object.keys(book).filter(no => !(book[no].stopped || book[no].cancelled) || here.has(no) || before.has(no))
     const orders = live.filter(no => book[no].month === period || (book[no].month < period && !before.has(no) && (here.has(no) || paysHere({ staffId: book[no].staff ?? 'hector', periodMonth: book[no].month })))).map(row)
     const payouts = payoutBalances({
       period, parts: closedParts(closes), steps: payoutStepsOf(settings.steps),
@@ -192,9 +192,10 @@ describe('an order that changes while it is being paid', () => {
     c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
     c.close(DEC, 'hector')
     c.book['SO-1'] = { month: DEC, total: 5_000, paid: 5_000 }
-    const jan = c.month(JAN), [row] = jan.of('hector')!.personalRows
-    expect(jan.pay('hector')).toBe(-15)
-    expect(ledgerOrigins(JAN, { orders: [] }, new Map())(row)).toMatchObject({ kind: 'taken_back', label: 'Taken back' })
+    c.book['SO-2'] = { month: JAN, total: 1_000, paid: 1_000 }
+    const jan = c.month(JAN), row = jan.of('hector')!.personalRows.find(r => r.orderNo === 'SO-1')!
+    expect([jan.pay('hector'), row.totalCommission]).toEqual([30 - 15, -15])
+    expect(ledgerOrigins(JAN, { orders: [] }, new Map())(row)).toMatchObject({ kind: 'taken_back', label: 'Taken back', detail: 'Dec 2026 order · 50% → 100%' })
   })
 
   it('never takes back a share that only closed again because the order grew', () => {
@@ -207,18 +208,141 @@ describe('an order that changes while it is being paid', () => {
     expect(jan.board.toCome.filter(t => t.component === 'own')).toEqual([expect.objectContaining({ whole: 900, paid: 165, left: 735, next: expect.objectContaining({ paid: 0.15, short: 2_850 }) })])
   })
 
-  it('pays nothing more on one the ERP stopped, and says why', () => {
+  it('pays nothing more on one the ERP put on hold, takes nothing back, and says why', () => {
     const c = comm()
     c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
     c.close(DEC, 'hector')
-    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 11_000, stopped: 'Cancelled in The Conts ERP' }
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 11_000, stopped: 'On hold in the ERP' }
     const jan = c.month(JAN)
     expect(jan.pay('hector')).toBe(0)
-    expect(jan.board.toCome).toEqual([expect.objectContaining({ stopped: 'Cancelled in The Conts ERP', paid: 165 })])
+    expect(jan.board.toCome).toEqual([expect.objectContaining({ stopped: 'On hold in the ERP', paid: 165 })])
     expect(toComeTotal(jan.board.toCome)).toBe(0)
+    // The month that began it says so too, in the place of what it waited for.
+    expect(c.month(DEC).board.toCome.find(t => t.component === 'own')).toMatchObject({ stopped: 'On hold in the ERP', left: 165 })
     // Back in the ERP, the rest is paid.
     c.book['SO-1'].stopped = null
     expect(c.month(JAN).pay('hector')).toBe(165)
+  })
+})
+
+// 2026-12-26 — the user, asked whether what was paid on an order the ERP cancels should come back by itself, as Fair's does: "need auto deduct".
+describe('an order the ERP cancels after its commission was given', () => {
+  it('takes back what it paid, from its salesperson and from the one above, off the month’s other commission', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector', 'alex')
+    c.book['SO-1'].cancelled = '2027-01-20'
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }
+    const jan = c.month(JAN)
+    // 600 less 165; ALEX's 1% over him: 200 less 55.
+    expect([jan.pay('hector'), jan.pay('alex')]).toEqual([435, 145])
+    expect(jan.board.toCome).toEqual([])
+    const row = jan.of('hector')!.personalRows.find(r => r.orderNo === 'SO-1')!
+    expect(row).toMatchObject({ productCommission: -165, commissionOnly: true, payout: { share: 0, from: 0.5, paidBefore: 165, stopped: 'Cancelled in the ERP' } })
+    expect(ledgerOrigins(JAN, { orders: [] }, new Map())(row)).toMatchObject({ kind: 'taken_back', label: 'Taken back', detail: 'Dec 2026 order · cancelled in the ERP', paysHere: true })
+    expect(jan.of('hector')!.statement!.lines.map(l => l.note)).toContain('SO-1 · 2026-12-10 · taken back: Cancelled in the ERP, 165.00 paid · sold in 2026-12')
+    expect(jan.of('hector')!.reconciliationDifference).toBe(0)
+    // No sale of January's is touched: neither his figures nor the group's.
+    expect([jan.of('hector')!.statement!.productRevenue, jan.of('alex')!.statement!.groupRevenue]).toEqual([20_000, 20_000])
+    expect(jan.board.result.warnings).toEqual([])
+
+    c.close(JAN, 'hector', 'alex')
+    const feb = c.month(FEB)
+    expect([feb.pay('hector'), feb.pay('alex'), feb.board.toCome]).toEqual([0, 0, []])
+  })
+
+  it('does the same where no tranches are set: paid whole, taken back whole', () => {
+    const c = comm({ steps: null })
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector', 'alex')
+    c.book['SO-1'].cancelled = '2027-01-05'
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 3_000 }
+    const jan = c.month(JAN)
+    expect([jan.pay('hector'), jan.pay('alex')]).toEqual([600 - 330, 200 - 110])
+  })
+
+  it('never pays a month less than nothing: it takes what there is, and the rest comes off a later one', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector')
+    c.book['SO-1'].cancelled = '2027-01-20'
+    // January: nothing sold, nothing to take it off.
+    let jan = c.month(JAN)
+    expect([jan.pay('hector'), jan.of('hector')!.personalRows]).toEqual([0, []])
+    expect(jan.board.toCome).toEqual([expect.objectContaining({ orderNo: 'SO-1', payeeName: 'HECTOR', whole: 0, paid: 165, left: -165, stopped: 'Cancelled in the ERP' })])
+    expect(toComeTotal(jan.board.toCome)).toBe(-165)
+    expect(jan.board.result.warnings).toEqual([])
+    // RM 3,000 sold pays 90: all of it goes, and 75 is left.
+    c.book['SO-2'] = { month: JAN, total: 3_000, paid: 3_000 }
+    jan = c.month(JAN)
+    expect(jan.pay('hector')).toBe(0)
+    expect(jan.of('hector')!.personalRows.map(r => [r.orderNo, r.totalCommission])).toEqual([['SO-2', 90], ['SO-1', -90]])
+    expect(jan.board.toCome.map(t => [t.orderNo, t.left])).toEqual([['SO-1', -75]])
+    expect(c.close(JAN, 'hector')[0]).toMatchObject({ total_commission: 0, payout_parts: [{ order_no: 'SO-2', amount: 90, share: 1 }, { order_no: 'SO-1', amount: -90, share: 0, paid_before: 165 }] })
+    // February has enough for the rest, once.
+    c.book['SO-3'] = { month: FEB, total: 10_000, paid: 10_000 }
+    expect(c.month(FEB).pay('hector')).toBe(300 - 75)
+    c.close(FEB, 'hector')
+    expect([c.month(MAR).pay('hector'), c.month(MAR).board.toCome]).toEqual([0, []])
+    // A closed month still reads as it was closed.
+    expect([c.month(JAN).pay('hector'), c.month(FEB).pay('hector')]).toEqual([0, 225])
+  })
+
+  it('comes off everything a month pays: an override, a group’s package, a balance of another order', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.book['SO-2'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector')
+    c.book['SO-1'].cancelled = '2027-01-20'
+    c.book['SO-2'].paid = 11_000
+    expect(c.month(JAN).pay('hector')).toBe(0)
+    expect(c.month(JAN).of('hector')!.personalRows.map(r => [r.orderNo, r.totalCommission])).toEqual([['SO-1', -165], ['SO-2', 165]])
+  })
+
+  it('is taken back in the month it was cancelled in, though an earlier one is still open', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector')
+    c.book['SO-1'].cancelled = '2027-02-10'
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }
+    c.book['SO-3'] = { month: FEB, total: 10_000, paid: 10_000 }
+    expect([c.month(JAN).pay('hector'), c.month(FEB).pay('hector')]).toEqual([600, 300 - 165])
+  })
+
+  it('pays nothing of one cancelled before anybody was closed on it', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650, cancelled: '2026-12-20' }
+    expect([c.month(DEC).pay('hector'), c.month(JAN).pay('hector'), c.month(JAN).board.toCome]).toEqual([0, 0, []])
+  })
+
+  it('pays it again when the ERP has it back, before the deduction was closed or after', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector')
+    c.book['SO-1'].cancelled = '2027-01-20'
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }
+    expect(c.month(JAN).pay('hector')).toBe(435)
+    c.book['SO-1'].cancelled = null
+    expect(c.month(JAN).pay('hector')).toBe(600)
+    c.book['SO-1'].cancelled = '2027-01-20'
+    c.close(JAN, 'hector')
+    c.book['SO-1'].cancelled = null
+    const [row] = c.month(FEB).of('hector')!.personalRows
+    expect(row).toMatchObject({ orderNo: 'SO-1', totalCommission: 165, payout: { from: 0, share: 0.5, paidBefore: 0 } })
+    c.book['SO-1'].paid = 11_000
+    expect(c.month(FEB).pay('hector')).toBe(330)
+  })
+
+  it('takes back each holder’s part of a shared one, and leaves whoever was not paid alone', () => {
+    const c = comm()
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650, shares: [['may', 0.5]] }
+    c.close(DEC, 'hector', 'may')
+    c.book['SO-1'].cancelled = '2027-01-20'
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }
+    c.book['SO-3'] = { month: JAN, total: 20_000, paid: 20_000, staff: 'may' }
+    const jan = c.month(JAN)
+    expect([jan.pay('hector'), jan.pay('may')]).toEqual([600 - 82.5, 700 - 96.25])
+    expect(jan.board.personalRows.filter(r => r.orderNo === 'SO-1').map(r => r.staffId)).toEqual(['hector', 'may'])
   })
 })
 
@@ -330,10 +454,44 @@ describe('where there are no tranches', () => {
     c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
     const dec = c.month(DEC)
     expect([dec.pay('hector'), dec.pay('alex')]).toEqual([330, 110])
-    expect(dec.board.personalRows[0].payout).toBeUndefined()
+    // Nothing on it says tranches; the close keeps what it paid, for the ERP is followed after it.
+    expect(dec.board.personalRows[0].payout).toMatchObject({ share: 1, whole: 330, next: null })
     expect(dec.board.toCome).toEqual([])
     expect(dec.input.payoutSteps).toBeUndefined()
-    expect(c.close(DEC, 'hector')[0].payout_parts).toEqual([])
+    expect(c.close(DEC, 'hector')[0].payout_parts).toEqual([expect.objectContaining({ order_no: 'SO-1', share: 1, amount: 330 })])
+    c.book['SO-1'].paid = 11_000
+    expect([c.month(JAN).pay('hector'), c.month(JAN).board.toCome.filter(t => t.component === 'own')]).toEqual([0, []])
+  })
+
+  it('settles in a later month what a variation, or a smaller total, moved of an order already paid', () => {
+    const c = comm({ steps: null })
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    c.close(DEC, 'hector')
+    c.book['SO-1'].total = 16_000
+    expect(c.month(JAN).pay('hector')).toBe(150)
+    c.book['SO-1'].total = 10_000
+    c.book['SO-2'] = { month: JAN, total: 20_000, paid: 20_000 }
+    expect(c.month(JAN).pay('hector')).toBe(600 - 30)
+  })
+
+  it('leaves no sen of an override’s rounding for a later month', () => {
+    const c = comm({ steps: null })
+    for (const [i, total] of [1_001.4, 1_001.4, 1_001.4].entries()) c.book[`SO-${i}`] = { month: DEC, total, paid: total }
+    const dec = c.month(DEC)
+    expect(dec.pay('alex')).toBe(30.04)
+    expect(dec.of('alex')!.overridingRows.map(r => r.overrideAmount).sort()).toEqual([10.01, 10.01, 10.02])
+    expect(dec.board.toCome).toEqual([])
+    c.close(DEC, 'hector', 'alex')
+    expect([c.month(JAN).pay('alex'), c.month(JAN).board.toCome]).toEqual([0, []])
+  })
+
+  it('leaves an order whose ERP says nothing of where it stands as it always was', () => {
+    const c = comm({ steps: null })
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_650 }
+    const { input } = c.month(DEC), [order] = input.orders
+    const { payout, ...plain } = order
+    expect(payout).toMatchObject({ share: 1 })
+    expect(buildCommissionWorkbench({ ...input, orders: [plain] }, { people: PEOPLE }).people.map(p => [p.staffId, p.totalCommission])).toEqual(c.month(DEC).board.people.map(p => [p.staffId, p.totalCommission]))
   })
 
   it('reads a set nobody could have saved as none', () => {

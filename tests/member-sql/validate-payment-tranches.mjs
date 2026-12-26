@@ -3,7 +3,9 @@
 // (payment-tranches-production.sql, md5-checked) and stand-ins for who is who and for payroll's tables.
 // Under test: which tranches may be saved, and where; an order waits for our first tranche and not the ERP's first batch; the
 // database and the engine open the same share of the same order; a close keeps what it paid on each order, a later one pays the rest
-// once, and months are reopened last first; an order begun stays as it was counted while its ERP moves on. No live I/O.
+// once, and months are reopened last first; an order begun stays as it was counted while its ERP moves on. Then 20261226100000 (a
+// cancelled order's commission comes back), VERBATIM, twice, on top: the day it was cancelled is kept, and nothing waits for a person.
+// No live I/O.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -272,5 +274,48 @@ check(await Promise.all(inside.flatMap(fn => [may('anon', fn), may('authenticate
 check([await may('anon', 'comm_payout_steps_ok(jsonb)'), await may('authenticated', 'comm_payout_steps_ok(jsonb)')], [false, true], 'the check runs as whoever saves the rules')
 check(await q(`SELECT proname FROM pg_proc WHERE proname ~ '^(comm_payout|conts_collected|conts_order_standing)' AND NOT coalesce(proconfig::text LIKE '%search_path=%', false)`), [], 'every one of them fixes its search path')
 
+// ── 20261226100000: a cancelled order's commission comes back by itself ──────
+const second = await migration('20261226100000_a_cancelled_order_s_commission_comes_back')
+const two = async () => (await bodies()).filter(r => r.proname.startsWith('conts_'))
+check(await two(), [{ proname: 'conts_order_bill', md5: '217ea6255d6089c9b1782884741301fe' }, { proname: 'conts_orders_finish', md5: '4355797d8a95ab357bc748cd9f3fcdab' }], 'the two it changes are production’s, as the tranches left them')
+await db.exec(second)
+const later = await two()
+await db.exec(second)
+check(await two(), later, 'run again, it changes nothing')
+check([(await bill('SO-1')).standing, (await bill('SO-2')).standing.cancelled_on, (await bill('SO-3')).standing.cancelled_on], [{ total: 17000, collected: 16000, stopped: null, cancelled_on: null }, TODAY, null], 'the orders already here say it: one standing, one cancelled, one standing')
+check([await one(`SELECT to_regprocedure('conts_order_standing(conts_orders,text)')::text`), await may('anon', 'conts_order_standing(conts_orders,text,jsonb)'), await may('authenticated', 'conts_order_standing(conts_orders,text,jsonb)')], [null, false, false], 'one reading of where an order stands, the database’s own')
+
+await as(HR)
+await put(order('SO-1', 17_000, 16_000, { status: 'CANCELLED' }))
+const BACK = 'Cancelled in the ERP: what was paid of its commission is taken back'
+check([await bill('SO-1'), await state('SO-1')], [{ total: 11000, paid: 16000, needs: 1650, open: true, cancelled: false, standing: { total: 17000, collected: 16000, stopped: 'Cancelled in the ERP', cancelled_on: TODAY } }, ['out', BACK]],
+  'cancelled after October paid on it: its bill stands as it was counted, the day is kept, and nobody has to look')
+await root(`UPDATE sales_orders SET standing = standing || '{"cancelled_on": "2026-11-20"}' WHERE order_no = 'SO-1'`)
+await put(order('SO-1', 17_000, 0, { status: 'CANCELLED' }))
+check([(await bill('SO-1')).standing.collected, (await bill('SO-1')).standing.cancelled_on], [0, '2026-11-20'], 'its money given back later: the day stays the first')
+await put(order('SO-1', 17_000, 16_000))
+check([(await bill('SO-1')).standing.cancelled_on, (await state('SO-1'))[0]], [null, 'written'], 'back in the ERP: it stands again')
+await put(order('SO-1', 17_000, 16_000, { onHold: true }))
+check([(await bill('SO-1')).standing.stopped, (await bill('SO-1')).standing.cancelled_on, (await state('SO-1'))[0]], ['On hold in the ERP', null, 'held'], 'on hold is no cancellation: a person looks, as before')
+ERP = ERP.filter(o => o.docNo !== 'SO-1')
+await sync()
+check([(await bill('SO-1')).standing.cancelled_on, (await state('SO-1'))[0], /^No longer one of our people’s in the ERP: what was paid/.test((await state('SO-1'))[1])], [TODAY, 'out', true], 'gone from the ERP: the same as cancelled')
+await put(order('SO-3', 20_000, 3000, { status: 'CANCELLED' }))
+check(await state('SO-3'), ['held', 'Changed in the ERP after its commission was given in October 2026: cancelled in the ERP'], 'one whose close kept nothing of it (from before there were parts) still waits for a person')
+
+// A month reopened takes the ERP's word at the next sync, though nothing has changed there since.
+await put(order('SO-1', 17_000, 16_000, { status: 'CANCELLED' }))
+check([await reopen(ADA, '2026-10-01'), (await bill('SO-1')).cancelled], [1, false], 'October reopened')
+await sync()
+check([(await bill('SO-1')).cancelled, (await bill('SO-1')).standing.cancelled_on, await state('SO-1')], [true, TODAY, ['out', 'Cancelled in the ERP']], 'the cancelled order leaves it')
+await put(order('SO-1', 11_000, 11_000))
+await close(ADA, '2026-10-01', [part('SO-1')], ['SO-1'])
+await put(order('SO-1', 12_000, 11_000))
+check([(await bill('SO-1')).total, await state('SO-1')], [11000, ['written', 'Its total changed after its commission was given: a later month settles it']], 'a total that moved is the next month’s to settle')
+await reopen(ADA, '2026-10-01')
+await sync()
+check([(await bill('SO-1')).total, (await state('SO-1'))[1]], [12000, null], 'and reopened, October counts it as it is now')
+
 console.log(`payment tranches: ${checks} checks passed`)
+console.log(Object.fromEntries(later.map(r => [r.proname, r.md5])))
 console.log(Object.fromEntries(once.map(r => [r.proname, r.md5])))

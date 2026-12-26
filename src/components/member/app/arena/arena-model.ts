@@ -389,7 +389,9 @@ function basisText(input: ArenaInput, isFair: boolean): string {
   const base = isFair
     ? "Counts how often each person finished 1st, 2nd or 3rd in their own completed weekly fairs. Ranked by firsts, then seconds, then thirds. People with the same three counts share the place, and the next place is skipped."
     : board === "champ"
-      ? "Championship adds seven contributions: Sales by brand, Fair results, Total sales, Margin by brand, Total margin, KPI and Highest Fair Record. It is a points total, not an average."
+      ? input.salesOnly
+        ? "Championship adds up the sales contributions: Sales by brand, Fair results, Total sales and Highest Fair Record. It is a points total, not an average."
+        : "Championship adds seven contributions: Sales by brand, Fair results, Total sales, Margin by brand, Total margin, KPI and Highest Fair Record. It is a points total, not an average."
       : board === "kpi"
         ? input.kpiEnabled
           ? "All eligible KPI quantities together, including eligible giveaway items. Shows actual quantities; KPI points sit in Championship."
@@ -397,6 +399,8 @@ function basisText(input: ArenaInput, isFair: boolean): string {
         : board === "margin"
           // Never how the cost is made up (user 2026-10-05: that leaks our numbers).
           ? "Margin uses commissionable goods revenue. Anyone with an uncosted bill stays pending until it is costed."
+          // IR and DC (2026-12-26 — the user: "once got sales order, then consider sales"): a signed order is a sale.
+          : input.salesOnly ? "Signed sales orders. Each counts once, in the month it was signed; one cancelled or on hold does not count."
           : "Deposit-cleared, commissionable sales. Each order counts once, in its released commission month.";
   if (input.final) return base;
   // Until everybody on the boards is closed, a place is not final.

@@ -13,6 +13,10 @@
  *   - Every close keeps what it paid each person on each order (`PayoutPart`). A later month pays what is open NOW less
  *     what was paid BEFORE — so a total that changes meanwhile (a variation order) is settled by the next tranche, and
  *     two people closed in different months each get exactly their own.
+ *   - An order its ERP CANCELLED, or has no more, is owed nothing (2026-12-26, the user, asked whether what was paid on it should
+ *     come back by itself as Fair's does: "need auto deduct"): everything paid on it is taken back, each person's from their own
+ *     pay, in the month it was cancelled in or the first after it still open for them. An order with no tranches is followed the
+ *     same way. No month pays less than nothing: it takes back what the person's commission covers, a later month the rest.
  *
  * Pure: the engine, the ledger, the close and the app all read it here. Its SQL twin is `comm_payout_share`
  * (mig 20261226080000): the two must open the same share of the same order.
@@ -154,14 +158,19 @@ export interface OrderStanding {
   collected: number
   /** Why it no longer counts there (cancelled, on hold …): nothing more is paid on it while it says so. */
   stopped: string | null
+  /** The day it was found cancelled there, or gone (YYYY-MM-DD): what was paid on it comes back. Null while it stands, or is held. */
+  cancelledOn: string | null
 }
 
 export function standingOf(raw: unknown): OrderStanding | null {
   if (!raw || typeof raw !== 'object') return null
-  const { total, collected, stopped } = raw as Record<string, unknown>
+  const { total, collected, stopped, cancelled_on: cancelledOn } = raw as Record<string, unknown>
   const figures = [Number(total ?? NaN), Number(collected ?? NaN)]
   if (!figures.every(Number.isFinite)) return null
-  return { total: figures[0], collected: figures[1], stopped: typeof stopped === 'string' && stopped.trim() ? stopped : null }
+  return {
+    total: figures[0], collected: figures[1], stopped: typeof stopped === 'string' && stopped.trim() ? stopped : null,
+    cancelledOn: typeof cancelledOn === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(cancelledOn) ? cancelledOn : null,
+  }
 }
 
 /** What one close paid one person on one order — `comm_salesperson_closes.payout_parts`, an element. */
@@ -182,7 +191,7 @@ export interface PayoutPart {
   basis: number
   rate: number
   factor: number
-  /** The share of the commission open once this close had paid, 0–1. */
+  /** The share of the commission open once this close had paid, 0–1; 0 where it took back a cancelled order's. */
   share: number
   /** RM this close paid, and RM the closes before it had. */
   amount: number
@@ -220,6 +229,9 @@ export function closedParts(closes: readonly PayoutCloseRow[]): ClosedPart[] {
   }))
 }
 
+/** What rounding an override over a month's orders may leave on one of them. */
+export const SEN = 0.01
+
 /** The whole of a person's commission on an order. */
 export const wholePay = (basis: number, rate: number, factor: number): number => round2(round2(basis * rate) * factor)
 
@@ -247,10 +259,15 @@ interface Begun {
 
 /** What this month pays of it (`EngineInput.balances`). */
 export interface PayoutBalance extends Begun {
+  /** 0: its ERP cancelled it, and nothing of it is owed. */
   shareTo: number
-  /** RM: what is open now less what was paid. Below zero when the order's total came down. */
+  /** RM: what is open now less what was paid. Below zero it is taken back: the order was cancelled, or its total came down. */
   amount: number
   next: PayoutNext | null
+  /** Why its ERP has it no more; null while it stands. */
+  stopped: string | null
+  /** This month's own close made it: it stays what that close paid. */
+  settled?: true
 }
 
 /** What nobody is paid yet, and why. */
@@ -262,7 +279,7 @@ export interface PayoutWaiting extends Begun {
 /**
  * What a month pays, and what still waits, of the commission earlier months began (`parts`: every standing close's).
  * Each person's is their own: a month pays it once their last closed month is before it (`paysHere`, carry.ts), and one
- * already closed keeps exactly what its close paid. With no tranches set any more the rest of it is open.
+ * already closed keeps exactly what its close paid. With no tranches set (any more) the rest of it is open.
  */
 export function payoutBalances({ period, parts, standings, steps, paysHere }: {
   period: string
@@ -282,6 +299,7 @@ export function payoutBalances({ period, parts, standings, steps, paysHere }: {
     const last = before.at(-1)
     if (!last) continue
     const standing = standings.get(last.order_no), collected = standing?.collected ?? 0
+    const cancelled = standing?.cancelledOn ? `${standing.cancelledOn.slice(0, 7)}-01` : null
     const begun = (now: Pick<ClosedPart, 'total' | 'basis' | 'rate' | 'factor'>, paidBefore: number): Begun => ({
       orderId: last.order_id, orderNo: last.order_no, orderDate: last.order_date, saleMonth: last.sale_month, component: last.component,
       payeeStaffId: last.staffId, sellerStaffId: last.seller_id, brandCode: last.brand,
@@ -289,21 +307,30 @@ export function payoutBalances({ period, parts, standings, steps, paysHere }: {
     })
     const here = chain.find(p => p.periodMonth === period)
     if (here) {
-      due.push({ ...begun(here, here.paid_before), shareTo: here.share, amount: here.amount, next: null })
+      const row = begun(here, here.paid_before)
+      due.push({ ...row, whole: here.share === 0 ? 0 : row.whole, shareTo: here.share, amount: here.amount, next: null, stopped: here.share === 0 ? standing?.stopped ?? 'Cancelled in the ERP' : null, settled: true })
       continue
     }
-    if (chain.some(p => p.periodMonth > period) || !paysHere({ staffId: last.staffId, periodMonth: last.periodMonth })) continue
+    // Taken back in the month it was cancelled in (the user, of Fair's: "放在当月"), never in an earlier one still open.
+    if (chain.some(p => p.periodMonth > period) || !paysHere({ staffId: last.staffId, periodMonth: cancelled && cancelled > last.periodMonth ? cancelled : last.periodMonth })) continue
     const total = standing?.total ?? last.total
     // The same part of the order as before, of what it comes to now.
-    const basis = total === last.total || last.total === 0 ? last.basis : round2(last.basis * total / last.total)
+    const sized = before.findLast(p => p.total > 0) ?? last
+    const basis = total === sized.total || sized.total === 0 ? sized.basis : round2(sized.basis * total / sized.total)
     const row = begun({ ...last, total, basis }, round2(before.reduce((sum, p) => sum + p.amount, 0)))
     const stopped = standing ? standing.stopped : 'No longer on Comm Cal'
+    if (cancelled) {
+      if (row.paidBefore !== 0) due.push({ ...row, whole: 0, shareTo: 0, amount: round2(-row.paidBefore), next: null, stopped })
+      continue
+    }
     const open = steps ? openShare(steps, total, collected) : 1
     const next = steps ? nextStep(steps, total, collected) : null
     const amount = round2(round2(row.whole * open) - row.paidBefore)
+    // A sen, where nothing of the order moved, is a month's rounding: nobody's pay.
+    const moved = total !== last.total || points(open) !== points(last.share) || Math.abs(amount) > SEN
     // Never taken back for a share that closed again (a variation makes the same money a smaller part of the order).
-    if (stopped === null && points(open) >= points(last.share) && amount !== 0) due.push({ ...row, shareTo: open, amount, next })
-    else if (round2(row.whole - row.paidBefore) !== 0) waiting.push({ ...row, next, stopped })
+    if (stopped === null && points(open) >= points(last.share) && amount !== 0 && moved) due.push({ ...row, shareTo: open, amount, next, stopped: null })
+    else if (Math.abs(round2(row.whole - row.paidBefore)) > SEN) waiting.push({ ...row, next, stopped })
   }
   const order = (a: Begun, b: Begun) => a.orderNo.localeCompare(b.orderNo) || a.payeeStaffId.localeCompare(b.payeeStaffId)
   return { due: due.sort(order), waiting: waiting.sort(order) }

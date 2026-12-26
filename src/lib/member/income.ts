@@ -33,7 +33,8 @@ export type IncomeBillStatus = "eligible" | "deposit_pending" | "already_release
 
 /**
  * A commission paid out in tranches (2026-12-26, `payout-steps.ts`: IR's and DC's): what the month's payment is a part of.
- * `from` on the rest of an order an earlier month began — `soldIn` counted its sale, and this one does not again.
+ * `from` on the rest of an order an earlier month began — `soldIn` counted its sale, and this one does not again. At a share of 0
+ * its ERP cancelled the order, and what was paid on it comes back.
  */
 export interface IncomePayout {
   /** The share of it open with this payment, 0–1, and what the whole comes to. */

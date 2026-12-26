@@ -401,8 +401,24 @@ describe('payment tranches', () => {
   })
 
   it('lists it as waiting while its ERP has stopped it', async () => {
-    const input = await load({ standing: { total: 1000, collected: 1000, stopped: 'Cancelled in The Conts ERP' } })
+    const input = await load({ standing: { total: 1000, collected: 1000, stopped: 'On hold in the ERP', cancelled_on: null } })
     expect(input.balances).toBeUndefined()
-    expect(input.balancesWaiting).toEqual([expect.objectContaining({ orderNo: 'dec', stopped: 'Cancelled in The Conts ERP' })])
+    expect(input.balancesWaiting).toEqual([expect.objectContaining({ orderNo: 'dec', stopped: 'On hold in the ERP' })])
+  })
+
+  // "need auto deduct" (2026-12-26).
+  it('takes back what was paid on it once its ERP cancelled it — also when its own month, reopened, has dropped the bill', async () => {
+    const standing = { total: 1000, collected: 200, stopped: 'Cancelled in the ERP', cancelled_on: '2026-09-12' }
+    for (const cancelled of [false, true]) {
+      const input = await load({ standing, cancelled })
+      expect([cancelled, input.balances]).toEqual([cancelled, [expect.objectContaining({ orderNo: 'dec', payeeStaffId: 'person-a', amount: -25, paidBefore: 25, shareTo: 0, stopped: 'Cancelled in the ERP' })]])
+      expect(input.balancesWaiting).toBeUndefined()
+    }
+  })
+
+  it('reads nothing more for a month whose orders are all on it', async () => {
+    const db = database(tables())
+    await loadCommissionInput('2026-09-01', 'sub-1', db.client)
+    expect(db.requests.filter(r => r.table === 'sales_orders')).toHaveLength(2)
   })
 })
