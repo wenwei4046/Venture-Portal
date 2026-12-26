@@ -52,6 +52,33 @@ export interface RequestFile {
   name: string
   contentType: string | null
   size: number | null
+  /** Where it lies in the bucket (2026-12-27): opened under the reader's own session, the bucket's policy deciding. */
+  path?: string | null
+}
+
+/** Whose it is, as Marketing knows a company: its code, its name, its colour. */
+export interface AttachedCo { code: string; name: string; dot: string }
+/**
+ * What a request is for (2026-12-27, Marketing View v2 — mig 20261227070000): a task of Marketing's, or a campaign, as it
+ * stands now. Said to whoever reads Marketing, and to whoever sent it.
+ */
+export interface Attached {
+  kind: 'task' | 'campaign'
+  id: string
+  /** TSK-CAR-2612-014, CMP-CAR-2612-001. */
+  code: string
+  name: string
+  co: AttachedCo | null
+  /** Deleted since: it keeps the name it had. */
+  gone: boolean
+  /** A task's: where it stands, the step it is at and by when; the campaign it is part of. */
+  status: string
+  step: string
+  due: string
+  campaign: { id: string; code: string; name: string; co: AttachedCo | null } | null
+  /** A campaign's days. */
+  from: string
+  until: string
 }
 
 export interface PaymentRequest {
@@ -101,6 +128,17 @@ export interface PaymentRequest {
   items: RequestItem[]
   shares: RequestShare[]
   files: RequestFile[]
+  // Since 2026-12-27 (mig 20261227070000); Marketing's Claim page draws them.
+  /** What it is for: a task or a campaign; null for none, or not asked. */
+  attached?: Attached | null
+  /** None was chosen: it is for no task and no campaign. */
+  unattached?: boolean
+  /** Whoever sent it, on People. */
+  requesterStaffId?: string | null
+  /** The day it was paid, as its voucher says it. */
+  paidOn?: string | null
+  /** A payment not paid yet whose payee this department paid before, the last time into another account. */
+  accountMoved?: boolean
 }
 
 /** What the New request window offers (`payment_request_context`). */
@@ -142,6 +180,21 @@ const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(obj) : [])
 /** A list of names as the database hands it — none (null) when it is not a list. */
 const names = (v: unknown): string[] | null => (Array.isArray(v) ? v.flatMap((x) => (str(x) ? [str(x)!] : [])) : null)
 const STATUSES: readonly RequestStatus[] = ['draft', 'pending_approval', 'with_finance', 'rejected', 'in_pv', 'paid', 'cancelled']
+
+const coOf = (v: unknown): AttachedCo | null => {
+  const c = obj(v)
+  return str(c.code) ? { code: str(c.code)!, name: str(c.name) ?? str(c.code)!, dot: str(c.dot) ?? '' } : null
+}
+function attachedOf(v: unknown): Attached | null {
+  const a = obj(v)
+  if (!str(a.id) || (a.kind !== 'task' && a.kind !== 'campaign')) return null
+  const up = obj(a.campaign)
+  return {
+    kind: a.kind, id: str(a.id)!, code: str(a.code) ?? '', name: str(a.name) ?? '', co: coOf(a.co), gone: a.gone === true,
+    status: str(a.status) ?? '', step: str(a.step) ?? '', due: str(a.due) ?? '', from: str(a.from) ?? '', until: str(a.until) ?? '',
+    campaign: str(up.id) ? { id: str(up.id)!, code: str(up.code) ?? '', name: str(up.name) ?? '', co: coOf(up.co) } : null,
+  }
+}
 
 export function parseRequest(raw: unknown): PaymentRequest | null {
   const r = obj(raw)
@@ -206,7 +259,13 @@ export function parseRequest(raw: unknown): PaymentRequest | null {
       name: str(f.name) ?? 'file',
       contentType: str(f.contentType),
       size: typeof f.size === 'number' ? f.size : f.size == null ? null : n(f.size),
+      path: str(f.path),
     })),
+    attached: attachedOf(r.attached),
+    unattached: r.unattached === true,
+    requesterStaffId: str(r.requesterStaffId),
+    paidOn: str(r.paidOn),
+    accountMoved: r.accountMoved === true,
   }
 }
 
@@ -251,6 +310,15 @@ export const requestDay = (r: PaymentRequest): string => {
 
 /** What it was for, in a line: its items' words (the request's description), else the kind. */
 export const whatOf = (r: PaymentRequest): string => r.description || (r.kind === 'claim' ? 'Claim' : 'Direct payment')
+
+/** The Marketing task or campaign it was for, in a line (the connector's): its number, its name, whose — and the campaign a task
+ * is part of. "none" where that was chosen; null where nobody was asked. */
+export function attachedLine(r: PaymentRequest): string | null {
+  const a = r.attached
+  if (!a) return r.unattached ? 'none' : null
+  const own = `${a.kind} ${a.code} ${a.name}${a.co ? ` (${a.co.name})` : ''}${a.gone ? ', deleted since' : ''}`
+  return a.campaign ? `${own}, part of campaign ${a.campaign.code} ${a.campaign.name}` : own
+}
 
 /** Who is paid: the name on a request, a claim's sender when it names nobody (saved before Pay to was asked). */
 export const payeeOf = (r: PaymentRequest): string | null => r.payeeName ?? (r.kind === 'claim' ? r.requesterName : null)
@@ -576,6 +644,9 @@ export interface UploadedFile {
   size: number
 }
 
+/** What a request is for, as it is saved: null for not chosen yet. */
+export type AttachPayload = { kind: 'task' | 'campaign'; id: string } | { kind: 'none' } | null
+
 /** What payment_request_save takes. */
 export interface SavePayload {
   kind: RequestKind
@@ -588,6 +659,15 @@ export interface SavePayload {
   byHeadcount?: boolean
   files: UploadedFile[]
   removeFiles: string[]
+  // Marketing's Claim page sends these too (2026-12-27); a page that does not leaves what there is.
+  /** What it is for. */
+  attach?: AttachPayload
+  /** A new one's own id, given before it is made: sent again after a lost answer, it is found and not made twice. */
+  id?: string
+  /** Its `updatedAt` as it was read: changed since, it is refused (PT409). */
+  seen?: string
+  /** `files` are all it has: any other on the request is taken off. */
+  filesAll?: boolean
 }
 
 const digits = (s: string) => s.replace(/[\s-]/g, '')
