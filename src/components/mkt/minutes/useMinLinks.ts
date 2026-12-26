@@ -44,21 +44,22 @@ export function useMinLinks(sent: readonly MinutesPick[], say: (words: string, u
 }
 
 /** Link minutes: what is linked on top, then the ones still being written by their day, then the finished, the latest first. */
-export function minList({ minutes, task, link, make }: {
+export function minList({ minutes, task = '', has = m => m.tasks.includes(task), link, make }: {
   minutes: readonly MinutesPick[]
-  /** Whose minutes they are to be. */
-  task: string
+  /** The task whose minutes they are to be… */
+  task?: string
+  /** …or what says that they are linked already: a campaign's. */
+  has?: (m: MinutesPick) => boolean
   link: (m: MinutesPick, on: boolean) => void
   /** Makes new ones, for whoever may. */
   make: (() => void) | null
 }): DropList {
-  const has = (m: MinutesPick) => m.tasks.includes(task)
   const all = [...minutes].sort((a, b) => Number(has(b)) - Number(has(a)) || Number(a.written) - Number(b.written) || (a.written ? b.day.localeCompare(a.day) : a.day.localeCompare(b.day)))
   return {
     label: 'Link minutes', find: true, has: id => all.some(m => m.id === id && has(m)),
     items: [
       // The minutes a task starts from stay with it.
-      ...all.map((m): DropItem => ({ v: m.id, name: m.title, icon: 'note', note: m.day ? shortDay(m.day) : undefined, words: m.find, off: m.of === task, do: () => link(m, !has(m)) })),
+      ...all.map((m): DropItem => ({ v: m.id, name: m.title, icon: 'note', note: m.day ? shortDay(m.day) : undefined, words: m.find, off: !!task && m.of === task, do: () => link(m, !has(m)) })),
       ...(make ? [{ name: 'New Minutes', icon: 'plus' as const, gap: true, always: true, do: make }] : []),
     ],
   }

@@ -4,7 +4,8 @@ import type { User } from '@/types'
 import { requirePage, requirePermission } from '@/lib/auth'
 import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
-import { readBoard, readCampaigns, readLobby, readSpaceWork } from '@/lib/marketing/server'
+import { minutesPicks } from '@/lib/marketing/minutes-list'
+import { readBoard, readCampaigns, readLobby, readMinutesList, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, spaceTasks } from '@/lib/marketing/space-tasks'
 import { mktMates } from '@/lib/marketing/work-list'
@@ -32,6 +33,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
   const reading = startRead(readBoard(read))
   const lobby = startRead(readLobby())
   const camps = startRead(readCampaigns())
+  const minutes = startRead(readMinutesList())
   const jar = await cookies()
   let staff = picks ? asked : null
   if (!acts && !staff) {
@@ -54,6 +56,7 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
       mates={mktMates(board)}
       camps={(await camps).rows}
+      minutes={minutesPicks((await minutes).rows)}
       can={{ create, link: edit || create }}
       viewer={{ id, edit, manage }}
       picks={picks}

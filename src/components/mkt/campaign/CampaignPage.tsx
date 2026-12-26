@@ -7,6 +7,7 @@ import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
 } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
+import { minutesHref, type MinutesPick } from '@/lib/marketing/minutes-list'
 import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
@@ -20,6 +21,8 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
 import { State } from '../frame/State'
+import { openNewMinutes } from '../minutes/open-new'
+import { minList, NO_MINUTES } from '../minutes/useMinLinks'
 import { useNewTask } from '../newtask/open'
 import t from '../task/page.module.css'
 import { GONE } from '../work/gone'
@@ -39,12 +42,14 @@ import s from './campaign.module.css'
 // products, what the customer gets, its photos, its days — and the tasks made for it, each opened right under its line. Every
 // change is kept at once. It never changes a price: what works at the till is made in the POS, here is what was planned.
 
-export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
+export default function CampaignPage({ initial, kit, picks, notes = NO_MINUTES, mates, can, at }: {
   initial: CampDoc
   /** What it is made with: its company's products, the holidays. */
   kit: CampKit
   /** The tasks it may be linked to, each with its line: drawn at once where it is linked. */
   picks: readonly (TaskPick & { line: CampLine })[]
+  /** The minutes it may be linked to. */
+  notes?: readonly MinutesPick[]
   mates: readonly MktMate[]
   can: TaskViewer
   /** When it was read, by the server's clock: the first drawing is the same in the browser. */
@@ -126,6 +131,20 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
     tasks: picks, co: doc.co.code, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => openTask(newTask) : null,
   })
 
+  // ── The minutes it was talked over in ──
+  const minutes = useMemo(() => {
+    const all = new Map([
+      ...notes.map(m => [m.id, m] as const),
+      ...doc.minutes.map(m => [m.id, { id: m.id, code: m.code, title: m.title, href: m.trackId ? `${taskHref(m.trackId)}?minutes=1` : minutesHref(m.code) }] as const),
+    ])
+    return linked.minutes.flatMap(id => all.get(id) ?? [])
+  }, [notes, doc.minutes, linked.minutes])
+  const mayMin = !!can.create || (can.edit && notes.length > 0)
+  const minutesList = (): DropList => minList({
+    minutes: notes, has: m => linked.minutes.includes(m.id), link: (m, on) => links.link(doc, 'minutes', m.id, on),
+    make: can.create ? () => openNewMinutes({ campaign: { id: doc.id, name: now.name.trim() || doc.name } }) : null,
+  })
+
   // ── What can be done with it ──
   const remove = async () => {
     const r = await deleteMktCampaign(doc.id, true).catch(() => ({ ok: false as const, reason: UNSAVED }))
@@ -138,6 +157,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   const items: DropItem[] = [
     ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, href: newTask }] : []),
     ...(mayLink ? [{ name: 'Link a task', icon: 'link' as const, do: (next: (l: DropList) => void) => next({ ...tasks(), end: true }) }] : []),
+    ...(mayMin ? [{ name: 'Link minutes', icon: 'note' as const, do: (next: (l: DropList) => void) => next({ ...minutesList(), end: true }) }] : []),
     ...(doc.mine && mayLink ? [{ name: 'Delete', icon: 'trash' as const, gap: mayLink, do: (next: (l: DropList) => void) => next({ label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${doc.name}`, icon: 'trash', do: () => void remove() }] }) }] : []),
   ]
   const article = useRef<HTMLElement>(null)
@@ -151,8 +171,8 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
       return { el: line, list: { label: own.name, items: [{ name: 'Full page', icon: 'right', href: taskHref(own.code) }, ...(mayLink ? [{ name: 'Take off the campaign', icon: 'x' as const, gap: true, do: () => links.link(doc, 'task', own.id, false) }] : [])] } }
     }
     const min = el.closest<HTMLElement>('[data-min]')
-    const minutes = min && doc.minutes.find(m => m.id === min.dataset.min)
-    if (min && minutes) return mayLink ? { el: min, list: { label: minutes.title, items: [{ name: 'Take off the campaign', icon: 'x', do: () => links.link(doc, 'minutes', minutes.id, false) }] } } : null
+    const note = min && minutes.find(m => m.id === min.dataset.min)
+    if (min && note) return mayLink ? { el: min, list: { label: note.title, items: [{ name: 'Take off the campaign', icon: 'x', do: () => links.link(doc, 'minutes', note.id, false) }] } } : null
     return article.current && items.length ? { el: article.current, list: { label: 'Campaign', items } } : null
   })
   const shots = [...doc.files.map(shotOf), ...[...picked, ...up].map(x => freshShot(x, true))]
@@ -172,11 +192,10 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           className={s.name} placeholder="Campaign name" aria-label="Campaign name" maxLength={80} readOnly={!can.edit} value={now.name}
           onChange={e => { const name = e.target.value; edit.put(() => ({ name }), true) }} onBlur={edit.settle} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
         />
-        {linked.minutes.length ? (
+        {minutes.length ? (
           <div className={`${t.links} ${s.mins}`} role="group" aria-label="Linked">
-            {doc.minutes.filter(m => linked.minutes.includes(m.id)).map(m => (
-              <Link key={m.id} className={t.link} title={m.code} href={m.trackId ? `${taskHref(m.trackId)}?minutes=1` : `/marketing/meeting-minutes/${encodeURIComponent(m.code)}`} prefetch={false} data-min={m.id}><Icon name="note" /><span>{m.title}</span></Link>
-            ))}
+            {minutes.map(m => <Link key={m.id} className={t.link} title={m.code} href={m.href} prefetch={false} data-min={m.id}><Icon name="note" /><span>{m.title}</span></Link>)}
+            {mayMin ? <button type="button" className={`${t.link} ${t.linkAdd} ${t.linkMore}`} title="Link minutes" aria-label="Link minutes" aria-haspopup="menu" onClick={e => choose(e, minutesList())}><Icon name="plus" /></button> : null}
           </div>
         ) : null}
         <CampForm

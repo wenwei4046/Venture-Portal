@@ -69,7 +69,7 @@ export async function finishMktMinutes(id: string, rev: number, pic: { name: str
 
 /** Linked to a task, or let go of it. */
 export async function linkMktMinutes(minutes: string, project: string, on: boolean): Promise<MinAnswer> {
-  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(minutes) || !isId(project)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_link', { p_minutes: minutes, p_project: project, p_on: on === true })
   if (error) return { ok: false, reason: words(error, UNSAVED) }
