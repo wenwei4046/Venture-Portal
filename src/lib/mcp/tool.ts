@@ -72,6 +72,7 @@ export const month = (about = 'YYYY-MM. This month when left out.'): Field<strin
 export const optionalMonth = (about: string): Field<string | undefined> => field<string | undefined>({ type: 'string', description: about }, false, () => undefined, readMonth)
 /** A day: the office's today when left out. */
 export const day = (about = 'YYYY-MM-DD. Today when left out.'): Field<string> => field({ type: 'string', description: about }, false, officeToday, readDay)
+export const needDay = (about = 'YYYY-MM-DD.'): Field<string> => field({ type: 'string', description: about }, true, never, readDay)
 export const optionalDay = (about: string): Field<string | undefined> => field<string | undefined>({ type: 'string', description: about }, false, () => undefined, readDay)
 const oneOf = <const C extends readonly string[]>(of: C) => (value: unknown, name: string): C[number] => {
   if (!of.includes(value as string)) throw new ToolProblem(`${name} is one of ${of.join(', ')}.`)

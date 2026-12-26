@@ -5,7 +5,7 @@ import { canDo } from '@/lib/permission-actions'
 import type { User } from '@/types'
 import type { Card, CardLine } from '../card'
 import { change, type PortalChange } from '../change'
-import { ToolProblem, needChoice, needText, needWords, optionalChoice, optionalDay, text, words, type ToolContext } from '../tool'
+import { ToolProblem, needChoice, needDay, needText, needWords, optionalChoice, optionalDay, text, words, type ToolContext } from '../tool'
 import { dayWords, theOne } from './shape'
 
 /**
@@ -111,9 +111,9 @@ async function visitOf(db: Db, c: Customer, day: string | undefined): Promise<Vi
   if (found.length === 1) return found[0]
   throw new ToolProblem(found.length ? `${nameOf(c)} has ${found.length} visits booked: ${found.map(v => at(v.start_at)).join('; ')}. Say which day.` : `${nameOf(c)} has no visit booked${day ? ' that day' : ''}.`)
 }
-async function visitNow(db: Db, id: string): Promise<Visit> {
+async function visitNow(db: Db, id: string, customer: string): Promise<Visit> {
   const v = await answerOf<Visit | null>(db.from('crm_appointments').select(VISIT).eq('id', id).maybeSingle())
-  if (!v || v.state !== 'booked') throw new ToolProblem('That visit is not booked any more.')
+  if (!v || v.state !== 'booked' || v.contact_id !== customer) throw new ToolProblem('That visit is not booked any more.')
   return v
 }
 async function placeOf(db: Db, v: Visit): Promise<string> {
@@ -241,7 +241,7 @@ export const CRM_CHANGES: readonly PortalChange[] = [
     title: 'Book a showroom visit',
     about: 'Books a CRM customer’s visit to a showroom, on one of its visit times. crm_showroom_details lists them.',
     also: 'appointment booking schedule viewing showroom',
-    input: { customer: CUSTOMER, showroom: needText('The showroom, by name.'), day: needText('YYYY-MM-DD.'), time: needText('HH:MM, one of its visit times.') },
+    input: { customer: CUSTOMER, showroom: needText('The showroom, by name.'), day: needDay(), time: needText('HH:MM, one of its visit times.') },
     async settle(a, ctx) {
       const [c, rooms] = await Promise.all([customerOf(ctx.db, a.customer), showrooms(ctx.db)])
       const room = theOne(a.showroom, rooms, r => r.name, 'showroom')
@@ -288,7 +288,7 @@ export const CRM_CHANGES: readonly PortalChange[] = [
       return { id: c.id, visit: v.id, room: room.id, start }
     },
     async card(s, ctx): Promise<Card> {
-      const [c, v, rooms] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit), showrooms(ctx.db)]), was = await placeOf(ctx.db, v)
+      const [c, v, rooms] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id), showrooms(ctx.db)]), was = await placeOf(ctx.db, v)
       const room = rooms.find(r => r.id === s.room)
       if (!room) throw new ToolProblem('That showroom takes no bookings any more.')
       const lines = [{ label: 'Showroom', before: was, after: room.name }, { label: 'When', before: at(v.start_at), after: at(s.start) }].filter(l => l.before !== l.after)
@@ -311,7 +311,7 @@ export const CRM_CHANGES: readonly PortalChange[] = [
       return { id: c.id, visit: (await visitOf(ctx.db, c, a.booked_on)).id }
     },
     async card(s, ctx): Promise<Card> {
-      const [c, v] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit)])
+      const [c, v] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id)])
       return { title: `Cancel ${nameOf(c)}’s visit`, lines: [{ label: 'Showroom', after: await placeOf(ctx.db, v) }, { label: 'When', after: `${dayWords(officeTime(v.start_at).format('YYYY-MM-DD'))}, ${officeTime(v.start_at).format('HH:mm')}` }, { label: 'Status', before: 'Booked', after: 'Cancelled' }], also: [NOT_TOLD] }
     },
     async run(s) {

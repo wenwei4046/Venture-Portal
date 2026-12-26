@@ -97,7 +97,7 @@ describe('a task under way', () => {
     me = MEI
     stage = art({ status: 'review', ver: 2, work: { notes: 'Blue one', links: [{ url: 'https://canva.com/x', label: 'Canva' }], files: [{ path: 'a/b.png', name: 'raya.png' }], vals: {} } })
     const { s, words } = await card('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes', reason: 'Bigger logo' })
-    expect(words).toBe(`Ask for changes to Final art\nTask: ${TRACK} · Raya visual\nDone by: ALI BIN ABU\nVersion: v2\nFiles: raya.png\nLinks: Canva\nNotes: Blue one\nChanges: Bigger logo\nALI BIN ABU is told.`)
+    expect(words).toBe(`Ask for changes to Final art\nTask: ${TRACK} · Raya visual\nDone by: ALI BIN ABU\nVersion: v2\nFiles: raya.png\nLinks: Canva (canva.com)\nNotes: Blue one\nChanges: Bigger logo\nALI BIN ABU is told.`)
     await run('decide_marketing_stage', s)
     expect(sentTo('mkt_stage_decide')).toEqual([{ p_project: TASK, p_approve: false, p_reason: 'Bigger logo' }])
     await expect(settle('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes' })).rejects.toThrow('Give reason: what to change.')
