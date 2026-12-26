@@ -90,13 +90,27 @@ describe('a task under way', () => {
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art is ALI BIN ABU’s stage, not this person’s.')
   })
 
-  it('has whoever it waits on nudged: the one doing it, or its approver', async () => {
+  it('has whoever it waits on nudged: the one doing it, or its approver — by whoever waits, or a manager', async () => {
+    me = MEI
     const { s, words } = await card('nudge_marketing_task', { task: 'raya visual' })
     expect(words).toBe(`Nudge ALI BIN ABU\nTask: ${TRACK} · Raya visual\nWaiting for: Final art`)
     expect(await run('nudge_marketing_task', s)).toMatchObject({ said: 'ALI BIN ABU is nudged.' })
     expect(sentTo('mkt_nudge')).toEqual([{ p_project: TASK }])
     stage = art({ status: 'review', ver: 1 })
+    me = ALI
     expect((await card('nudge_marketing_task', { task: TRACK })).words).toBe(`Nudge TAN MEI LING\nTask: ${TRACK} · Raya visual\nWaiting for: Approval of Final art`)
+    stage = art()
+    await expect(card('nudge_marketing_task', { task: TRACK })).rejects.toThrow('It waits for this person.')
+    // Marketing · Edit alone: what they wait for, nothing else.
+    const { 'marketing.manage': _, ...staff } = USER.actions as Record<string, string>
+    const nudge = of('nudge_marketing_task')
+    const by = { ...USER, actions: staff } as unknown as User
+    expect([nudge.may(by), nudge.may({ ...USER, actions: { 'marketing.view': 'all' } } as unknown as User)]).toEqual([true, false])
+    const asks = async () => asPerson({ user: by, origin: 'https://portal.test' }, db, (async (ctx: never) => nudge.card(await nudge.settle(readInput(nudge, { task: TRACK } as never) as never, ctx) as never, ctx)) as never)
+    me = SITI
+    await expect(asks()).rejects.toThrow('Only whoever waits for it, or Marketing’s managers, may nudge.')
+    me = MEI
+    expect(wordsOf(await asks() as never)).toContain('Nudge ALI BIN ABU')
   })
 
   it('is approved by whom it waits for, that version alone — on the portal', async () => {

@@ -523,9 +523,12 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'rev_test_attempt', 'rev_tests_to_mark', 'rev_test_mark',
   // Marketing's view (mig 20261023214100): its board, sidebar and search by Marketing · View; one's own notices.
   'mkt_board', 'mkt_shell', 'mkt_search', 'mkt_notices',
+  // My Space (mig 20261227020000): what the board does not say of one's own work by Marketing · View — somebody else's by
+  // Manage; a nudge (mkt_nudge too) by whoever waits, Marketing · Edit, or Manage — the database deciding whose.
+  'mkt_space_work', 'mkt_subtask_nudge',
   // Marketing's tasks (mig 20261023234000): started by Marketing · Create; a stage accepted, started (mig
   // 20261227010000), worked, handed on by Marketing · Edit as its owner; decided by Marketing · Approve as its approver
-  // now; Nudge and a series paused or ended by Manage; one project read by View.
+  // now; Nudge by whoever waits or Manage; a series paused or ended by Manage; one project read by View.
   'mkt_task_create', 'mkt_stage_accept', 'mkt_stage_start', 'mkt_stage_save', 'mkt_stage_submit', 'mkt_stage_decide', 'mkt_nudge',
   'mkt_series_set', 'mkt_project',
   // New Project kept as a draft while it is typed (mig 20261025211000): the login's own drafts listed, opened, saved on

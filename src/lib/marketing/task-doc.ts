@@ -3,7 +3,7 @@
 // sub-tasks — and what whoever looks may do on it now. A sub-task is a small task of its own: Delivery, then Review by
 // whoever gave it. The database decides again whatever is pressed. Pure.
 
-import { isSeries, shortDay, waitsNow, type MktStage } from './board'
+import { isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import { calledName } from './shell'
 import { subtaskStand, taskStand, type Stand } from './stand'
@@ -99,6 +99,8 @@ export interface TaskDoc {
   back: string | null
   /** A part of it may be given to somebody else. */
   splits: boolean
+  /** Whoever looks may nudge whoever has it: they wait for it, or manage. */
+  rings: boolean
 }
 
 export const NOBODY = 'Choose later'
@@ -214,6 +216,12 @@ export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic:
   }
 }
 
+/** Somebody waits for a task when it is theirs, when what they handed in waits for a yes, or when a stage or a yes of theirs is
+ * still to come — as `mkt_waits_on` has it. */
+export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
+  p.owner === me || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
+    || s.levels.some((l, k) => levelIds(l).includes(me) && (s.idx > p.cur || s.status !== 'review' || k > s.apprIdx))))
+
 /** A stage's work is open to be done: its task running, its day come. */
 const running = (page: MktTaskPage) => {
   const p = page.project
@@ -272,6 +280,7 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     go: { says, stamp: act === 'ok' || (act === 'do' && !!on?.asks), pick: act === 'do' ? on?.pick ?? null : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
     splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
+    rings: v.manage || (v.edit && !!v.me && waitsOn(p, stages, v.me)),
   }
 }
 
@@ -309,6 +318,6 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
       },
     ],
     go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
-    back: null, splits: false,
+    back: null, splits: false, rings: open && (v.manage || (v.edit && !!v.me && (at ? t.assignee : giver) === v.me)),
   }
 }

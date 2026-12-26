@@ -183,10 +183,9 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   }
   const accept = () => void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, false) : acceptMktStage(doc.project)))
   const nudge = async () => {
-    const r = await nudgeMkt(p.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    const r = await (doc.part ? nudgeMkt(p.id, doc.part) : nudgeMkt(p.id)).catch(() => ({ ok: false as const, reason: UNSAVED }))
     if (!r.ok) return say(r.reason)
     say(r.already ? `${r.who} was nudged within the hour` : `Nudged ${r.who}`)
-    router.refresh()
   }
   const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
   const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
@@ -348,8 +347,8 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   ]
 
   /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
-  const waitsOn = doc.sent ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
-  const waiting = !doc.part && doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && can.manage && !series && p.status === 'active'
+  const waitsOn = doc.sent && !doc.part ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
+  const waiting = doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && doc.rings && !series && p.status === 'active'
     && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
   const footOf = (g: DocStage) => {
     if (g.at !== 'now' || !(doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start' || waiting)) return null
