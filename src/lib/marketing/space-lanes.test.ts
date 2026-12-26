@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_NOW, SAMPLE_TODAY, sampleStaff } from '@/test/mkt-sample'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
-import { boardFromRow, type MktBoard } from './board'
+import { boardFromRow, indexBoard, type MktBoard } from './board'
 import {
-  actOf, agoWords, aheadOf, badOf, cardOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, movesOf, nextOf, rungLately, spanWords, stepOn,
+  actOf, agoWords, aheadOf, badOf, cardOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nextOf, passOn, rungLately, spanWords, stepOn,
   turnsOf, waitsFor, weekBoard, type Lanes, type SpaceLane, type SpaceTask, type SpaceViewer,
 } from './space-lanes'
 import { spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
+import { waitsOn } from './task-doc'
 import { mktMates } from './work-list'
 
 // My Space on the handoff's own tasks, Thursday 24 December 2026, 5:05 pm: the same lanes, weeks and words as its pictures
@@ -167,9 +168,13 @@ describe('a card', () => {
     expect([drawn(post), post.since?.says]).toEqual(['yes ask Kelvin', 'Sent to Kelvin, 22 Dec, 6:00 pm'])
   })
 
-  it('draws a sub-task as its task’s, given by whoever has the stage', () => {
+  it('draws a sub-task as its task’s, given by whoever has the stage: accepted, delivered, looked at', () => {
     const c = card('Measure the 6 m booth wall')
-    expect([c.stage, drawn(c), c.from?.name]).toEqual(['Mid Valley fair booth backdrop', 'yes ask', 'Aina'])
+    expect([c.stage, drawn(c), c.from?.name]).toEqual(['Mid Valley fair booth backdrop', 'yes yes ask', 'Aina'])
+    expect(drawn(card('Pick 5 photos from the last fair'))).toBe('yes Ali now Rachel next')
+    const unsaid = { ...named('Pick 5 photos from the last fair'), lane: 'new' as const }
+    expect(drawn(cardOf(unsaid, 'wait', R, faces, SAMPLE_NOW))).toBe('Ali now next Rachel next')
+    expect(drawn(cardOf(unsaid, 'new', id('Ali'), faces, SAMPLE_NOW))).toBe('now next next')
     const ali = tasksOf('Ali')
     const photos = named('Pick 5 photos from the last fair', ali)
     expect(cardOf(photos, 'way', id('Ali'), faces, SAMPLE_NOW)).toMatchObject({ stage: 'Mid Valley fair booth backdrop', from: { name: 'Rachel' }, act: { kind: 'send', says: 'Pass to Rachel' } })
@@ -227,6 +232,39 @@ describe('a step', () => {
     const own = { ...t, stages: t.stages.map((s, i) => ({ ...s, yes: [], who: i > 1 ? R : s.who })) }
     expect([movesOf(own, 'way', R), actOf(stepOn(own, 'send', R, SAMPLE_NOW.toISOString()), 'way')?.kind]).toEqual([undefined, 'open'])
   })
+})
+
+describe('passed on', () => {
+  it('is new to whoever has it now; a part of it stays with whoever passed it on', () => {
+    const at = SAMPLE_NOW.toISOString()
+    const banner = named('Outlet year-end clearance banner')
+    const on = passOn(banner, id('Mei'), { id: R, name: 'Rachel' }, at, R)
+    expect([laneOf(on, id('Mei')), laneOf(on, R), cardOf(on, 'new', id('Mei'), faces, SAMPLE_NOW).from?.name]).toEqual(['new', 'follow', 'Rachel'])
+    // Taken for oneself it is accepted already; not accepted before, whoever had it had no part in it.
+    expect(passOn(banner, R, { id: R, name: 'Rachel' }, at, R).lane).toBe('todo')
+    const post = named('Image post 3/4', tasksOf('Siti'))
+    expect([laneOf(post, id('Siti')), laneOf(passOn(post, id('Hafiz'), { id: R, name: 'Rachel' }, at, id('Siti')), id('Siti'))]).toEqual(['new', null])
+  })
+
+  it('counts what goes with it when it is deleted, whoever has that', () => {
+    expect([named('Mid Valley fair booth backdrop').more, named('CNY window display').more, named('Pick 5 photos from the last fair').more]).toEqual([2, 0, 0])
+  })
+})
+
+it('counts the months to one by its name', () => {
+  expect(['2026-12', '2027-01', '2027-12', '2025-12', '2026-11'].map(m => monthsTo(m, SAMPLE_TODAY))).toEqual([0, 1, 12, -12, -1])
+  // The first days of a month that begins inside a week are still the month before's.
+  expect([monthsTo('2027-01', '2027-01-02'), monthAt('2027-01-02', monthsTo('2027-01', '2027-01-02')).name]).toEqual([1, 'January'])
+})
+
+// The task's page asks it of the task's own rows (task-doc.ts), the database of its tables (mkt_waits_on).
+it('says who waits for a task as its page does', () => {
+  const ix = indexBoard(board)
+  for (const who of ['Rachel', 'Ali', 'Mei', 'Siti', 'Hafiz', 'Aina', 'Jason', 'Wei Lun']) {
+    const their = tasksOf(who)
+    const by = (waits: (p: MktBoard['projects'][number]) => boolean) => board.projects.filter(p => p.status === 'active' && waits(p)).map(p => p.trackId)
+    expect(by(p => their.some(t => t.row.key === p.id && waitsFor(t, id(who)))), who).toEqual(by(p => waitsOn(p, ix.stagesOf(p.id), id(who))))
+  }
 })
 
 describe('nudge', () => {

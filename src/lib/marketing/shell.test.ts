@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, noticeWords, titleWords } from './shell'
 import { DEFAULT_LOOK, lookFromCookie, lookToCookie, lookWords } from './look'
-import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle } from './nav'
+import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle } from './nav'
 import { isMarketingView } from '../marketing-view'
 
 describe("Marketing's shell", () => {
@@ -72,6 +72,16 @@ describe("Marketing's shell", () => {
     expect(['/marketing', '/marketing/billing', '/marketing/projects/TSK-1', '/marketing/analysis'].map(mktOwnPage)).toEqual([true, true, true, true])
     expect(['/marketing/pool', '/marketing/pool?view=pnl', '/claims', '/admin/rooms', '/marketing-x'].map(mktOwnPage)).toEqual([false, false, false, false, false])
     expect(['/marketing/pool', '/marketing/pool/export', '/marketing/billing', '/claims'].map(mktFinancePage)).toEqual([true, true, false, false])
+  })
+
+  it('gives the pages of the new look the whole place, My Space by its own address alone', () => {
+    expect(['/marketing', '/marketing?home=1', '/marketing/projects', '/marketing/projects/TSK-1'].map(mktFramedPage)).toEqual([true, true, true, true])
+    expect(['/marketing/chat-review', '/marketing/pool', '/claims', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
+  })
+
+  it('My Space counts what is given to one and not accepted; the chat review leads back to its Home', () => {
+    expect(mktNavRows(STAFF).find(r => r.key === 'myspace')?.count).toEqual({ key: 'myspace', word: 'to accept' })
+    expect(mktTitle('/marketing/chat-review', null).back).toEqual({ href: '/marketing?home=1', label: 'My Space' })
   })
 
   it('lights the row a page is under, a page with no row the one it is reached from', () => {

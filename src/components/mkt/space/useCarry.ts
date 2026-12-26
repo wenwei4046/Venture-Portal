@@ -94,8 +94,19 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
         if (back && was && !calm()) el.animate?.([{ transform: was, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: 220, easing: EASE })
       },
     }
+    /** Over before the button came up: letting go of it opens nothing, whenever that is. */
+    const mute = () => {
+      const after = () => {
+        quiet()
+        window.removeEventListener('pointerup', after)
+        window.removeEventListener('pointercancel', after)
+      }
+      window.addEventListener('pointerup', after)
+      window.addEventListener('pointercancel', after)
+    }
     const no = () => {
       g.end(false)
+      mute()
       const b = el.querySelector<HTMLElement>('button')
       const ink = 'rgb(var(--mv-ink))'
       if (!calm()) el.animate?.([0, -5, 5, -3, 3, 0].map(n => ({ transform: `translateX(${n}px)` })), { duration: 280 })
@@ -149,7 +160,6 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
       if (!g.up) {
         // A finger that moves first scrolls the page.
         if (touch) return g.end(false)
-        if (!may) quiet()
         lift()
         if (!may) return
       }
@@ -174,8 +184,8 @@ export function useCarry({ board, scroller, moves, onLift, onDrop, onHeld }: {
       if (ev.key !== 'Escape' || !g.up) return
       ev.preventDefault()
       ev.stopImmediatePropagation()
-      quiet()
       g.end(true)
+      mute()
     }
     const timer = window.setTimeout(lift, LIFT)
     grip.current = g

@@ -8,7 +8,7 @@ import MvPage from './Page'
 import s from './frame.module.css'
 
 /** A page of the new look on its way: its bar stands already, the skeleton — or what went wrong — on its sheet. A page still
- * in its former dress has its bar and its card from the shell: there, what is handed in alone. */
+ * in its former dress has its bar and its card from the shell: there, only what is handed in. */
 export default function MvLoading({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ''
   const { came } = useFrame()

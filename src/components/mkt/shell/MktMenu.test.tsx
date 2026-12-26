@@ -37,7 +37,7 @@ describe('Marketing’s menu', () => {
   it('lights the page one is on and counts what waits', () => {
     draw()
     expect(menu().getByRole('link', { current: 'page' })).toHaveTextContent('Work List')
-    expect(menu().getByLabelText('2 waiting for you')).toHaveTextContent('2')
+    expect(menu().getByLabelText('2 to accept')).toHaveTextContent('2')
     expect(menu().getByLabelText('120 to approve')).toHaveTextContent('99+')
     fireEvent.click(menu().getByRole('link', { name: 'Library' }))
     expect(on.onPick).toHaveBeenCalledWith('library')

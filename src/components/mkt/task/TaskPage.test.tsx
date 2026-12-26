@@ -173,6 +173,21 @@ describe('from one state to the next', () => {
     expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
     expect(screen.queryByRole('textbox')).toBeNull()
   })
+
+  // 2026-12-27 (note 02): Nudge is for whoever waits, not a manager's alone.
+  it('whoever waits for it nudges too — a stage or a yes of theirs is still to come; nobody else', async () => {
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Ali', already: true })
+    const { unmount } = draw(page(MEI, {}, { project: { owner: RACHEL } }), STAFF)
+    await press(button('Nudge'))
+    expect(actions.nudgeMkt.mock.calls).toEqual([['p1']])
+    unmount()
+    const yes = draw(page(RACHEL), STAFF)
+    expect(button('Nudge')).toBeEnabled()
+    yes.unmount()
+    // Her yes is not asked for any more, and nothing else of it is hers.
+    draw(page(RACHEL, { levels: [] }), STAFF)
+    expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
+  })
 })
 
 describe('what a stage asks for', () => {
@@ -536,6 +551,20 @@ describe('a part for somebody else', () => {
     await press(screen.getByRole('menuitem', { name: 'Take back Subtitles' }))
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1')
     expect(router.replace).toHaveBeenCalledWith('/marketing/projects/TSK-CAR-2612-014')
+  })
+
+  it('is nudged by itself: its person by whoever gave it; once it is sent, whoever gave it by its person', async () => {
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Mei', already: false })
+    const { unmount } = draw(page(ALI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    await press(button('Nudge'))
+    expect([actions.nudgeMkt.mock.calls, said()]).toEqual([[['p1', 't1']], 'Nudged Mei'])
+    unmount()
+    const sent = draw(page(MEI, {}, { subtasks: [PART({ status: 'ready', v: 1, sentAt: '2026-12-24T04:00:00Z' })] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(button('Nudge')).toBeEnabled()
+    sent.unmount()
+    // In her own hands, there is nobody to nudge.
+    draw(page(MEI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
   })
 })
 

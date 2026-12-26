@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { boardFromRow } from '@/lib/marketing/board'
+import { spaceWorkFromRow } from '@/lib/marketing/space-tasks'
+import { sampleStaff } from '@/test/mkt-sample'
+import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
+
+// 2026-12-27 — My Space (Marketing View v2, note 02): whose space the page reads and for whom. Managers anybody's, staff their
+// own whatever the address says; seen as somebody, theirs and nothing to press. What it draws is Space.test.tsx's.
+
+const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), home: vi.fn(), visit: vi.fn(), cookie: vi.fn() }))
+vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requirePermission: m.user }))
+vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby }))
+vi.mock('./_home', () => ({ homePage: m.home, visitPage: m.visit }))
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: m.cookie }) }))
+vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`to ${to}`) } }))
+vi.mock('@/components/mkt/space/Space', () => ({ default: () => null }))
+vi.mock('@/lib/office-time', async orig => ({ ...(await orig<object>()), officeToday: () => '2026-12-24' }))
+
+import type { SpaceProps } from '@/components/mkt/space/Space'
+import MarketingMySpacePage from './page'
+
+/** The sample's people by ids as the database gives them. */
+const PEOPLE = { Ali: '00000000-0000-4000-8000-0000000000a1', Aina: '00000000-0000-4000-8000-0000000000a2', Rachel: '00000000-0000-4000-8000-0000000000a3' }
+const id = (name: keyof typeof PEOPLE) => PEOPLE[name]
+const by = <T,>(v: T): T => JSON.parse(Object.entries(PEOPLE).reduce((s, [name, uuid]) => s.replaceAll(sampleStaff(name) as string, uuid), JSON.stringify(v))) as T
+const boardOf = (who: string, more = {}) => boardFromRow(by({ ...sampleSpaceBoard(who), ...more }))
+const workOf = (who: string) => spaceWorkFromRow(by(sampleSpaceWork(who)))
+const open = async (query: Record<string, string> = {}) => ((await MarketingMySpacePage({ searchParams: Promise.resolve(query) })) as { props: SpaceProps }).props
+const user = (name: keyof typeof PEOPLE, manage: boolean, more = {}) => ({
+  id: `login-${id(name)}`, name, role: 'staff', permissions: ['marketing'], actions: { 'marketing.view': 'all', 'marketing.edit': 'all', ...(manage ? { 'marketing.manage': 'all' } : {}) }, ...more,
+})
+
+beforeEach(() => {
+  for (const f of Object.values(m)) f.mockReset()
+  m.board.mockResolvedValue(boardOf('Ali'))
+  m.work.mockImplementation(async (staff: string | null) => workOf(Object.entries(PEOPLE).find(([, uuid]) => uuid === staff)?.[0] ?? 'Ali'))
+  m.lobby.mockResolvedValue([{ staff: id('Ali'), first: 'Ali', title: null, buddies: { who: ['rat', 'pig'], names: { rat: 'Kopi' } } }])
+  m.user.mockResolvedValue(user('Ali', false))
+})
+
+describe('whose', () => {
+  it('staff have their own, whatever the address asks', async () => {
+    const p = await open({ who: id('Aina') })
+    expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
+    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, self: null, month: null, by: 'lane', buddy: { kind: 'rat', name: 'Kopi' } })
+    expect(p.tasks.map(t => t.row.name)).toContain('Bed frame product photos')
+  })
+
+  it('a manager anybody’s on the team; nobody by that id leads back to their own', async () => {
+    m.user.mockResolvedValue(user('Rachel', true))
+    m.board.mockResolvedValue(boardOf('Rachel'))
+    const p = await open({ who: id('Aina').toUpperCase() })
+    expect(m.work).toHaveBeenCalledExactlyOnceWith(id('Aina'), '2026-08-01')
+    expect(p).toMatchObject({ who: id('Aina'), viewer: { id: id('Rachel'), manage: true }, picks: true })
+    m.work.mockResolvedValue(null)
+    await expect(open({ who: id('Aina') })).rejects.toThrow('to /marketing')
+    // What is no staff id is not asked for.
+    m.work.mockClear().mockResolvedValue(workOf('Rachel'))
+    await open({ who: 'x' })
+    expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
+  })
+
+  it('a manager on nobody’s team may go back to what is theirs', async () => {
+    m.user.mockResolvedValue(user('Rachel', true, { name: 'LIM WEI' }))
+    m.board.mockResolvedValue(boardOf('Rachel', { me: 'boss' }))
+    m.work.mockResolvedValue(workOf('Aina'))
+    expect(await open()).toMatchObject({ who: id('Aina'), viewer: { id: 'boss' }, self: { id: 'boss', name: 'Lim' } })
+  })
+})
+
+describe('seen as somebody', () => {
+  it('theirs, asked by the login that looks; nothing to press', async () => {
+    // The board is read as the Principal: `me` is nobody on the team.
+    m.board.mockResolvedValue(boardOf('Ali', { me: null }))
+    m.user.mockResolvedValue(user('Ali', false, { viewingAs: { id: `login-${id('Ali')}`, name: 'Ali' } }))
+    const p = await open({ who: id('Aina') })
+    expect(m.work).toHaveBeenCalledExactlyOnceWith(id('Ali'), '2026-08-01')
+    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: false, manage: false }, picks: false })
+    expect(p.tasks.some(t => t.row.may.pass || t.row.may.remove)).toBe(false)
+  })
+
+  it('a manager looks at anybody’s, as they may; somebody on nobody’s team has none — never the space of the login that looks', async () => {
+    m.board.mockResolvedValue(boardOf('Rachel', { me: null }))
+    m.user.mockResolvedValue(user('Rachel', true, { viewingAs: { id: `login-${id('Rachel')}`, name: 'Rachel' } }))
+    expect(await open({ who: id('Aina') })).toMatchObject({ who: id('Aina'), viewer: { id: id('Rachel'), edit: false, manage: false }, picks: true })
+    m.work.mockClear()
+    m.user.mockResolvedValue(user('Ali', false, { id: 'login-else', viewingAs: { id: 'login-else', name: 'Else' } }))
+    expect(await open()).toMatchObject({ who: '', tasks: [], viewer: { id: '' }, buddy: null })
+    expect(m.work).not.toHaveBeenCalled()
+  })
+})
+
+it('a month further than the eight ahead is read around itself; anything else in its place is this month', async () => {
+  expect(await open({ month: '2027-11' })).toMatchObject({ month: '2027-11', read: { from: '2027-07-01', to: '2028-07-31' } })
+  expect(m.board).toHaveBeenLastCalledWith({ from: '2027-07-01', to: '2028-07-31' })
+  expect(m.work).toHaveBeenLastCalledWith(null, '2027-07-01')
+  expect((await open({ month: '2027-13' })).month).toBeNull()
+  m.cookie.mockReturnValue({ value: 'week' })
+  expect((await open()).by).toBe('week')
+})
+
+it('its Home, a teammate’s and a chat stay at their addresses', async () => {
+  await open({ home: '1' }).catch(() => undefined)
+  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null)
+  await open({ chat: id('Aina') }).catch(() => undefined)
+  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), id('Aina'))
+  await open({ visit: id('Aina') }).catch(() => undefined)
+  expect(m.visit).toHaveBeenLastCalledWith(expect.anything(), id('Aina'))
+  expect(m.board).not.toHaveBeenCalled()
+})

@@ -26,7 +26,7 @@ const Line = memo(function Line({ r, on, fresh }: { r: WeekRow; on: boolean; fre
     <Link href={t.row.href} prefetch={false} className={s.week} data-row={t.row.key} data-spot={r.key} data-was={kind === 'done' || undefined} data-on={on || undefined} data-fresh={fresh || undefined}>
       <CoMark co={t.row.co ?? { code: '', name: 'Marketing' }} className={s.mark} />
       <strong>{t.row.name}</strong>
-      <span title={r.sign}><Sign kind={kind} part={t.row.stand.part} says={r.sign} /><span>{r.stage}</span></span>
+      <span title={r.sign} data-kind={kind}><Sign kind={kind} part={t.row.stand.part} says={r.sign} /><span>{r.stage}</span></span>
       <time title={r.says || undefined} data-tone={r.late ? 'late' : undefined}>{r.late ? <Icon name="late" /> : null}{r.day}</time>
     </Link>
   )

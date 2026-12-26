@@ -4,7 +4,9 @@
 
 /* ── The bar: whose space, the month, what it is seen by ── */
 .who { height: var(--mv-c); margin: 0; padding: 0 10px 0 6px; border-radius: var(--mv-in); }
+.who { flex: 0 1 auto; min-width: 64px; }
 .who > b { margin-right: 2px; }
+.who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 h1:has(~ .who) { min-width: 0; }
 .nav { display: flex; align-items: center; gap: 4px; }
 .nav > b { min-width: 104px; font-weight: 600; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -30,9 +32,9 @@ h1:has(~ .who) { min-width: 0; }
   background: rgb(var(--mv-ground));
 }
 .head > small { font-size: var(--mv-m); font-weight: 400; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
-.head > :is(svg, i) { width: 16px; height: 16px; }
+.head > svg, .head > i { width: 16px; height: 16px; }
 .lane[data-lane='todo'] > .head > i { border-color: rgb(var(--mv-black) / .4); }
-.lane[data-lane='way'] > .head > i { color: var(--mv-run); }
+.lane[data-lane='way'] > .head > i { width: 14px; height: 14px; margin: 1px; color: var(--mv-run); }
 .lane[data-lane='ok'] > .head > svg { color: var(--mv-wait); }
 .lane[data-lane='done'] > .head > i { color: var(--mv-done); }
 .fold, .bad { display: none; }
@@ -70,7 +72,7 @@ h1:has(~ .who) { min-width: 0; }
 .way > i[data-bar='ask'] { background: var(--mv-wait); }
 .way > i[data-bar='back'] { background: var(--mv-redo); }
 .lane:is([data-lane='new'], [data-lane='todo']) .way > i[data-bar='now'] { background: linear-gradient(90deg, var(--mv-run) 4px, rgb(var(--mv-black) / .1) 0); }
-.act { width: 100%; margin-top: 14px; padding: 0 12px; }
+.act { position: relative; width: 100%; margin-top: 14px; padding: 0 12px; }
 .act > svg { width: 16px; height: 16px; color: var(--mv-wait); }
 .act > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* A nudge for who has it: only on what is late or not accepted. */
@@ -148,12 +150,16 @@ h1:has(~ .who) { min-width: 0; }
 .week > span:not(.mark) { grid-area: part; display: flex; align-items: center; gap: 7px; min-width: 0; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 .week > span:not(.mark) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .week > span:not(.mark) > :is(i, svg) { width: 16px; height: 16px; }
+.week > [data-kind='todo'] > i { border-color: rgb(var(--mv-black) / .2); }
+.week > [data-kind='way'] > i { color: var(--mv-run); }
+.week > [data-kind='back'] > svg { color: var(--mv-redo); }
+.week > :is([data-kind='ok'], [data-kind='sent']) > svg { color: var(--mv-wait); }
+.week > [data-kind='done'] > i { color: var(--mv-done); }
 .week > time { grid-area: day; display: inline-flex; align-items: center; justify-content: flex-end; gap: 5px; font-size: var(--mv-s); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .week > time > svg { width: 14px; height: 14px; }
 .week > time[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
 .week[data-was] > :is(strong, time) { color: rgb(var(--mv-grey)); }
 .week[data-was] > .mark { opacity: .5; }
-.week[data-was] > span:not(.mark) > i { color: var(--mv-done); }
 
 /* A wide screen: what came in and what is taken stand side by side. */
 @container mv (min-width: 1480px) {
@@ -174,10 +180,12 @@ h1:has(~ .who) { min-width: 0; }
 /* A phone: one after the other, first what is this person's turn. */
 @container mv (max-width: 640px) {
   header > .nav, header > .tools { display: none; }
-  .under { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .under { display: flex; align-items: center; justify-content: space-between; margin: 0 4px 12px 0; }
+  .board { --mv-out: 26px; }
   .nav > b { min-width: 96px; }
-  .who { padding: 0 6px; }
+  .who { flex: none; min-width: 0; padding: 0 6px; }
   .who > span { display: none; }
+  .who ~ i { display: none; }
   .lanes { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .col, .part { display: contents; }
   .lane[data-lane='ok'] { order: 1; }
@@ -185,9 +193,12 @@ h1:has(~ .who) { min-width: 0; }
   .lane[data-lane='follow'] { order: 3; }
   .lane[data-lane='done'] { order: 4; }
   .empty { height: 96px; }
-  .head { position: relative; height: var(--mv-c); border-radius: var(--mv-in); }
+  /* As high as they are drawn, 44 px to press. */
+  .act { height: 36px; }
+  .act::after { content: ''; position: absolute; inset: -4px 0; }
+  .head { position: relative; top: auto; height: 36px; border-radius: var(--mv-in); }
   .fold { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; color: rgb(var(--mv-grey)); }
-  .fold::after { content: ''; position: absolute; inset: 0; }
+  .fold::after { content: ''; position: absolute; inset: -4px 0; }
   .fold > svg { transition: rotate .2s; }
   .fold[aria-expanded='true'] > svg { rotate: 90deg; }
   .lane[data-shut] .bad { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: var(--mv-m); font-weight: 600; color: rgb(var(--mv-late)); }
@@ -195,7 +206,7 @@ h1:has(~ .who) { min-width: 0; }
   .lane[data-shut] > :not(.head) { display: none; }
 
   .weeks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .label { position: relative; height: var(--mv-c); padding: 0 16px; }
+  .label { position: relative; height: 36px; padding: 0 16px; }
   .label > small { flex: none; margin-left: 0; }
   .label > span { display: inline; }
   .label > :is(span, i) { order: 2; margin-left: auto; }
@@ -205,4 +216,6 @@ h1:has(~ .who) { min-width: 0; }
   .weekCol:is([data-shut], [data-free]) > .parts { display: none; }
   .weekCol[data-free] > .label { color: rgb(var(--mv-grey)); }
   .week { grid-template: 'logo name day' auto 'logo part day' auto / 52px minmax(0, 1fr) auto; gap: 2px 12px; }
+  .week > span:not(.mark) > :is(i, svg) { width: 13px; height: 13px; }
+  .week > [data-kind='way'] > i { padding: 1.5px; }
 }

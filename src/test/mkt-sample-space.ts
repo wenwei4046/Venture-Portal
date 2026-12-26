@@ -44,7 +44,7 @@ export function sampleSpaceWork(who = 'Rachel', nudges: Row[] = []): Row {
     parts: TASKS.filter(t => opener(t) === who || t.path.some(p => (p[4] && p[1] === who) || (p[5] ?? []).some(l => l[1] === who && !l[2].startsWith('nudged')))).map(t => t.id),
     hands: TASKS.filter(t => now(t) >= 0 && (t.who ?? t.path[now(t)][1]) === who).map(t => {
       const by = (t.path[now(t)][5] ?? []).filter(l => l[2].startsWith('reassigned')).at(-1)?.[1]
-      return { key: t.id, open: 0, missing: [], ...MISSING[t.id], from: by ? { staff: sampleStaff(by), name: by } : null }
+      return { key: t.id, open: MISSING[t.id]?.open ?? 0, missing: MISSING[t.id]?.missing ?? [], from: by ? { staff: sampleStaff(by), name: by } : null }
     }),
   }
 }

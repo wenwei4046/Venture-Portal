@@ -36,7 +36,7 @@ export async function visitPage(user: User, staff: string) {
   // Nobody to visit: off Marketing's roster, or without a login.
   if (!visit) notFound()
   return (
-    <MktFormer title="My Space" tools={<SpaceTools at="home" />} always>
+    <MktFormer key={staff} title="My Space" short="Home" tools={<SpaceTools at="home" />} always>
       <VisitSpace
         visit={visit}
         letter={initialOf(visit.first)}
@@ -61,7 +61,7 @@ export async function homePage(user: User, chatWith: string | null) {
   const me = indexBoard(board).person(board.me)
   const first = me?.first || (user.name ?? '').split(/\s+/)[0] || 'there'
   return (
-    <MktFormer title="My Space" tools={<SpaceTools at="home" />} always>
+    <MktFormer key="home" title="My Space" short="Home" tools={<SpaceTools at="home" />} always>
       <MySpace
         name={me?.full || user.name || 'Marketing'}
         role={me ? me.role || me.title : null}

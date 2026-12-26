@@ -46,7 +46,8 @@ export function useGlide(root: RefObject<HTMLElement | null>, scroller: RefObjec
     const shown = !!own && !!box && own.offsetWidth > 0
     landed(b.key, shown && !(R && (box.top < R.top + 60 || box.top > R.bottom - 60)))
     if (b.keys && shown && (!document.activeElement || document.activeElement === document.body)) {
-      own.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true })
+      const step = own.querySelector<HTMLElement>('button:not(:disabled)') ?? own.querySelector<HTMLElement>('a[href]') ?? own
+      step.focus({ preventScroll: true })
     }
     if (calm()) return
     for (const el of now) {

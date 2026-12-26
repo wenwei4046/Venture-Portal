@@ -68,6 +68,8 @@ export interface SpaceTask {
   go: { says: string; pick: string[] | null }
   /** The last nudge since it came. */
   nudge: { at: string; by: string; to: string } | null
+  /** How many go with it when it is deleted: what it was split into, whoever has that. */
+  more: number
 }
 
 /** One's name and tint, by staff id. */
@@ -405,14 +407,17 @@ export function cardOf(t: SpaceTask, lane: SpaceLane, me: string, faces: Faces, 
   const giver: SpaceWho | string | null | undefined = asked ? doer : t.from ?? (t.at ? t.stages[t.at - 1]?.who : t.opener)
   const mine = !giver || (typeof giver === 'string' ? giver : giver.id) === me
   const next = wait ? nextOf(t, me) : null
+  // A sub-task's begins with its person's yes: accepted, delivered, looked at.
+  const unsaid = !!t.row.part && t.lane === 'new'
   const way = t.stages.flatMap((s, i): WayPiece[] => {
-    const on = i === t.at
+    const on = i === t.at && !unsaid
     const out: WayPiece[] = [{ bar: i < t.at ? 'yes' : !on ? 'next' : asked ? 'ask' : back ? 'back' : 'now' }]
     // Who has it stands at its stage — after it when they are asked for a yes — and this person where it is theirs again.
     if (wait && on) out[asked && s.who !== has ? 'push' : 'unshift']({ face: faces(has, t) })
     if (next?.i === i) out[next.yes ? 'push' : 'unshift']({ face: faces(me) })
     return out
   })
+  if (t.row.part) way.unshift(...(unsaid && wait ? [{ face: faces(has, t) }] : []), { bar: unsaid ? 'now' : 'yes' })
   return {
     stage: t.over ?? t.stages[t.at]?.name ?? '', late: stand.late > 0, day: stand.late ? stand.says : t.stages[t.at]?.due ? shortDay(t.stages[t.at].due as string) : '–',
     since, from: wait || mine ? null : faces(giver, t), way,

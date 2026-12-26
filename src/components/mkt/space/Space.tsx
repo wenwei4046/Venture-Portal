@@ -180,18 +180,20 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
   const steps = useRef(0)
   const stamp = useRef(at)
   stamp.current = at
-  /** Drawn at once as `next`, then as the database has it; refused, as it was. */
-  const run = async (t: SpaceTask, next: SpaceTask, send: () => Promise<Answer>): Promise<boolean> => {
+  /** Drawn at once as `next`, then as the database has it; refused, as it was. `stays`: it is no step, the card keeps its place. */
+  const run = async (t: SpaceTask, next: SpaceTask, send: () => Promise<Answer>, stays = false): Promise<boolean> => {
     const key = t.row.key
     const n = ++steps.current
     const from = stamp.current
     hide()
-    note(key)
-    setLast(key)
+    if (!stays) {
+      note(key)
+      setLast(key)
+    }
     setOver(o => ({ ...o, [key]: { n, task: next, sure: false } }))
     const r = await send().catch((): Answer => ({ ok: false, reason: UNSAVED }))
     if (!r.ok) {
-      note(key)
+      if (!stays) note(key)
       setOver(o => (o[key]?.n === n ? without(o, key) : o))
       say(r.reason)
       return false
@@ -225,7 +227,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
       const r = await (part ? nudgeMkt(task, part) : nudgeMkt(task))
       if (r.ok) already = r.already
       return r
-    })
+    }, true)
     if (ok) say(already ? `${has} was nudged within the hour` : `Nudged ${has}`)
   }
   const pass = (t: SpaceTask, staff: string) => {
@@ -302,10 +304,8 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
     if (r.may.remove) {
       const name = r.part ? 'Take back' : 'Delete'
       const icon = r.part ? 'back' as const : 'trash' as const
-      items.push({
-        name, icon, gap: items.length > 0,
-        do: next => next({ label: name, items: [{ name: 'Keep', icon: 'x' }, { name: `${name} ${r.name}`, icon, do: () => (r.part ? void takeBack(t) : remove(t)) }] }),
-      })
+      const sure: DropItem = { name: `${name} ${r.name}`, icon, note: t.more ? `and ${t.more} more` : undefined, do: () => (r.part ? void takeBack(t) : remove(t)) }
+      items.push({ name, icon, gap: items.length > 0, do: next => next({ label: name, items: [{ name: 'Keep', icon: 'x' }, sure] }) })
     }
     return items
   }
