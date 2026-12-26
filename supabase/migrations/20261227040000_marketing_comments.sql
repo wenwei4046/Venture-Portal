@@ -168,10 +168,15 @@ DECLARE
   v_me  uuid := auth.uid();
   v_doc uuid := (p_doc ->> 'id')::uuid;
   v_sub uuid := (p_doc ->> 'sub')::uuid;
+  v_who jsonb;
 BEGIN
   IF v_doc IS NULL THEN
     RETURN NULL;
   END IF;
+  -- What each of them is called now: asked once a person, not once a say.
+  v_who := (SELECT jsonb_object_agg(w.id, public.mkt_staff_name(w.id))
+              FROM (SELECT DISTINCT s.by_staff AS id FROM public.mkt_threads t JOIN public.mkt_thread_says s ON s.thread_id = t.id
+                     WHERE t.doc_id = v_doc AND s.by_staff IS NOT NULL) w);
   RETURN jsonb_build_object(
     'doc', jsonb_build_object('kind', p_doc -> 'kind', 'id', coalesce(v_sub, v_doc), 'code', p_doc -> 'code', 'name', p_doc -> 'name'),
     'user', v_me,
@@ -189,7 +194,7 @@ BEGIN
                'fresh', coalesce(q.mine > coalesce(r.last, 0), false), 'says', q.says) ORDER BY q.last DESC)
         FROM public.mkt_threads t
         CROSS JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', s.id, 'by', s.by_staff, 'who', coalesce(public.mkt_staff_name(s.by_staff), s.by_name),
+          SELECT jsonb_agg(jsonb_build_object('id', s.id, 'by', s.by_staff, 'who', coalesce(v_who ->> s.by_staff::text, s.by_name),
                                               'mine', coalesce(s.created_by = v_me, false), 'body', s.body, 'names', to_jsonb(s.mentions), 'at', s.at) ORDER BY s.seq) AS says,
                  max(s.seq) AS last, max(s.seq) FILTER (WHERE v_me = ANY (s.told)) AS mine
             FROM public.mkt_thread_says s WHERE s.thread_id = t.id AND s.deleted_at IS NULL) q
@@ -270,7 +275,7 @@ BEGIN
       'unread', (SELECT count(*) FROM standing z WHERE z.fresh),
       'news', (SELECT jsonb_build_object('thread', z.id, 'kind', z.kind, 'code', z.code, 'page', z.name, 'name', z.part_name,
                         'who', coalesce(public.mkt_staff_name(s.by_staff), s.by_name), 'words', s.body, 'at', s.at)
-                 FROM standing z JOIN public.mkt_thread_says s ON s.seq = z.mine
+                 FROM standing z JOIN public.mkt_thread_says s ON s.thread_id = z.id AND s.seq = z.mine
                 WHERE z.fresh ORDER BY z.mine DESC LIMIT 1)));
 END
 $fn$;

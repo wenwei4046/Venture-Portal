@@ -74,6 +74,14 @@ check([p.threads[0].fresh, p.threads[0].says[0].mine], [true, false], 'unread to
 check((await talk(t.track, U.ali)).threads[0].fresh, false, 'nobody else has it unread')
 check(await counts(U.mei), { rows: [{ doc: t.id, n: 1, fresh: true, one: c1 }], unread: 1, news: { thread: c1, kind: 'task', code: t.track, page: 'CNY banner', name: 'Artwork', who: 'Siti', words: 'Sofa moved left.\n\nOK?', at: p.threads[0].says[0].at } }, 'the lists’ small bubble, and what the buddies bring')
 check(await counts(U.ali), { rows: [{ doc: t.id, n: 1, fresh: false, one: c1 }], unread: 0, news: null }, 'to Ali it is open, not unread')
+// Whoever wrote it is called by the name they go by now; the line in the bell keeps the one it was sent under.
+await asSystem()
+const [was] = await peek('SELECT first_name AS name FROM public.hr_staff_costs WHERE id = $1', [S.siti])
+await asSystem()
+await q('UPDATE public.hr_staff_costs SET first_name = $2 WHERE id = $1', [S.siti, 'Nor'])
+check([(await talk(t.track, U.mei)).threads[0].says[0].who, (await counts(U.mei)).news.who, (await lines(U.mei))[0].title], ['Nor', 'Nor', 'Siti commented on Artwork'], 'called by the name they go by now')
+await asSystem()
+await q('UPDATE public.hr_staff_costs SET first_name = $2 WHERE id = $1', [S.siti, was.name])
 
 // Sent again after its answer was lost on the way: there once.
 const own = randomUUID()
