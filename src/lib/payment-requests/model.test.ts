@@ -76,6 +76,16 @@ describe('what the database hands', () => {
     expect(parseRequests([raw(), { id: 'x', status: 'nonsense' }, null]).map((x) => x.id)).toEqual(['r1'])
   })
 
+  it('reads what it is for (2026-12-27): a task with its step, its day and its campaign; a campaign with its days; nothing from an answer that does not say', () => {
+    const co = { code: 'HC', name: 'Houzs Century', dot: '#2c68c4' }
+    const task = { kind: 'task', id: 't1', code: 'TSK-HC-2612-021', name: 'Booth backdrop', co, gone: false, status: 'active', step: 'Brief', due: '2026-12-28', campaign: { id: 'c1', code: 'CMP-HC-2612-001', name: 'Mid Valley fair', co } }
+    expect(req({ attached: task, requesterStaffId: 's1', paidOn: '2026-12-28', accountMoved: true, unattached: false })).toMatchObject({ attached: task, requesterStaffId: 's1', paidOn: '2026-12-28', accountMoved: true, unattached: false })
+    expect(req({ attached: { kind: 'campaign', id: 'c1', code: 'CMP-HC-2612-001', name: 'Mid Valley fair', co, gone: true, from: '2027-01-07', until: '2027-01-11' } }).attached)
+      .toMatchObject({ kind: 'campaign', gone: true, from: '2027-01-07', until: '2027-01-11', campaign: null, step: '' })
+    expect(req()).toMatchObject({ attached: null, unattached: false, requesterStaffId: null, paidOn: null, accountMoved: false })
+    expect([req({ attached: { kind: 'project', id: 'x' } }).attached, req({ attached: { kind: 'task' } }).attached, req({ unattached: true }).unattached]).toEqual([null, null, true])
+  })
+
   it('reads the window’s lists, the salary account only when HR has one', () => {
     expect(parseContext({ ...CTX, salaryAccount: null })?.salaryAccount).toBeNull()
     expect(parseContext(CTX)?.salaryAccount).toEqual({ bank: 'Hong Leong Bank', last4: '4821' })

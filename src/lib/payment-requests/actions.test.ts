@@ -9,7 +9,7 @@ vi.mock('@/lib/auth', () => ({ requireActionOn: mocks.requireActionOn, requireAu
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ rpc: mocks.rpc }) }))
 vi.mock('next/cache', () => ({ revalidatePath: mocks.revalidate }))
 
-import { approveRequests, sendBackRequests } from './actions'
+import { approveRequests, saveRequest, sendBackRequests } from './actions'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -49,5 +49,24 @@ describe('sendBackRequests', () => {
     mocks.rpc.mockResolvedValue({ data: 1, error: null })
     expect(await sendBackRequests([A], ' The receipt is for September ')).toEqual({ ok: true, data: { sentBack: 1 } })
     expect(mocks.rpc).toHaveBeenCalledWith('payment_request_send_back', { p_ids: [A], p_reason: 'The receipt is for September' })
+  })
+})
+
+// 2026-12-27 (Marketing View v2, note 12): saved on the version that was read.
+describe('saveRequest', () => {
+  const said = { kind: 'claim', items: [{ description: 'Glue', amount: '20' }], attach: { kind: 'none' }, id: A, seen: '2026-12-24T09:40:00+00:00' }
+  it('hands on what it is for, its own id and the version read', async () => {
+    mocks.rpc.mockResolvedValue({ data: { id: A, status: 'draft', kind: 'claim' }, error: null })
+    expect((await saveRequest(null, said, false)).ok).toBe(true)
+    expect(mocks.requireActionOn).toHaveBeenCalledWith('/claims', 'claims', 'create', 'own')
+    expect(mocks.rpc).toHaveBeenCalledWith('payment_request_save', { p_request: null, p_submit: false, p_data: expect.objectContaining({ attach: { kind: 'none' }, id: A, seen: said.seen }) })
+  })
+  it('changed somewhere else since: said in the database’s words, and marked, so that nothing typed is lost', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: 'PT409', message: 'It was changed somewhere else since you opened it.' } })
+    expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'It was changed somewhere else since you opened it.', stale: true })
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '22023', message: 'Add the receipt first.' } })
+    expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'Add the receipt first.' })
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '23505', message: 'duplicate key value violates …' } })
+    expect(await saveRequest(A, said, true)).toEqual({ ok: false, reason: 'The request could not be saved. Please try again.' })
   })
 })

@@ -54,6 +54,17 @@ describe('the one list', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('stands at the toggle its opener is one part of, as wide as that', () => {
+    const On = () => {
+      const { choose } = useDrop()
+      return <div data-testid="toggle" ref={el => { if (el) Object.defineProperty(el, 'offsetWidth', { value: 320, configurable: true }) }}><button type="button" onClick={e => choose(e, { ...LIST, on: e.currentTarget.parentElement })}>Open</button></div>
+    }
+    render(<DropHost><On /></DropHost>)
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
+    const box = screen.getByRole('listbox').closest<HTMLElement>('[style]')!
+    expect([box.style.width, box.style.maxWidth]).toEqual(['320px', 'none'])
+  })
+
   it('a press elsewhere closes it, a press inside does not', () => {
     draw()
     fireEvent.pointerDown(screen.getByRole('option', { name: 'Aina' }))

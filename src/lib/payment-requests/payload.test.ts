@@ -67,4 +67,20 @@ describe('what a save hands the database', () => {
     expect(cleanPayload(draftPayload(draft({ bears: 'headcount' }), [], []))?.byHeadcount).toBe(true)
     expect(cleanPayload({ ...draftPayload(draft(), [], []), byHeadcount: 'yes' })?.byHeadcount).toBeUndefined()
   })
+
+  // 2026-12-27 (Marketing View v2, note 12): Marketing's Claim page says also what it is for, which one it is and the version it read.
+  it('says what it is for only when the page asks: a page that does not leaves what there is', () => {
+    const plain = draftPayload(draft(), [], [])
+    expect(['attach', 'id', 'seen'].filter(k => k in cleanPayload(plain)!)).toEqual([])
+    const of = (attach: unknown) => cleanPayload({ ...plain, attach })?.attach
+    expect([of({ kind: 'task', id: VO, name: 'x' }), of({ kind: 'campaign', id: HR }), of({ kind: 'none', id: VO }), of(null)]).toEqual([{ kind: 'task', id: VO }, { kind: 'campaign', id: HR }, { kind: 'none' }, null])
+    // Neither another kind nor an id that is none: not chosen.
+    expect([of({ kind: 'project', id: VO }), of({ kind: 'task', id: 'TSK-1' }), of('task')]).toEqual([null, null, null])
+  })
+  it('its own id and the version it read, as the database writes one; nothing else', () => {
+    const plain = draftPayload(draft(), [], [])
+    expect(cleanPayload({ ...plain, id: VO, seen: '2026-12-24T09:40:00.123456+00:00' })).toMatchObject({ id: VO, seen: '2026-12-24T09:40:00.123456+00:00' })
+    const bad = cleanPayload({ ...plain, id: 'x', seen: 'yesterday' })!
+    expect(['id', 'seen'].filter(k => k in bad)).toEqual([])
+  })
 })
