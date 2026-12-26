@@ -273,7 +273,9 @@ b.logo { font-size: 11px; line-height: 20px; }
 .payee { display: grid; grid-template: 'icon name' 21px 'icon acct' 18px / 40px minmax(0, 1fr); align-items: center; column-gap: 12px; margin-top: 18px; padding: 0 2px; }
 .payee > :is(.shop, .av) { grid-area: icon; }
 .payee > b:not(.av) { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; letter-spacing: -.012em; }
-.payee > small { grid-area: acct; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: rgb(var(--mv-grey)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.payee > small { grid-area: acct; display: flex; gap: .3em; font-size: 13px; color: rgb(var(--mv-grey)); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.payee > small > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.payee > small > span:empty { display: none; }
 .cause { overflow: hidden; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .035); }
 .cause > .to { border-radius: 0; background: none; }
 .cause > :is(.to, .kin):hover { background: rgb(var(--mv-black) / .035); }

@@ -87,6 +87,8 @@ const field = (name: string | RegExp) => within(win()!).getByLabelText(name) as 
 /** At the foot of the page; a warning in the window is not it. */
 const said = () => [...document.querySelectorAll('[role="status"]')].find(x => !x.closest('[role="dialog"]'))?.querySelector('span')?.textContent ?? ''
 const list = () => screen.getByRole('listbox')
+/** Into which account the money of the one that is open goes. */
+const into = () => win()!.querySelector('b[title] + small')?.textContent ?? ''
 const listField = () => list().closest('[data-mv]')!.querySelector<HTMLInputElement>('input')!
 const option = (name: string | RegExp) => within(list()).getByRole('option', { name })
 const menuItem = (name: string | RegExp) => screen.getByRole('menuitem', { name })
@@ -162,13 +164,13 @@ describe('one of them, beside its invoice', () => {
     await press(line('PRQ-2612-0018'))
     expect([win()?.getAttribute('aria-label'), window.location.search, stack.length]).toEqual(['Backdrop print, 50% deposit', `?open=${claimId('PRQ-2612-0018')}`, 2])
     // Whose, how much, into which account: of somebody else's the last four alone.
-    expect(within(win()!).getByText('CIMB Bank •••• 4567')).toBeInTheDocument()
+    expect(into()).toBe('CIMB Bank •••• 4567')
     expect(within(win()!).getByText('1,425.00')).toBeInTheDocument()
     await press(inWin('Close'))
     expect([win(), on]).toEqual([null, 0])
     await press(line('PRQ-2612-0011'))
     // One's own is whole.
-    expect(within(win()!).getByText('RHB Bank 2126 4500 1188')).toBeInTheDocument()
+    expect(into()).toBe('RHB Bank 2126 4500 1188')
     await key('Escape')
     expect([win(), on]).toEqual([null, 0])
     await press(line('PRQ-2612-0009'))
@@ -206,8 +208,8 @@ describe('one of them, beside its invoice', () => {
   it('a claim says whether it goes to the salary account or to another one: whoever says yes has to see which', async () => {
     const other = { ...no('PRQ-2612-0019'), id: claimId('PRQ-2612-0098'), payToSalary: false, payeeBank: 'Public Bank', payeeAccount: '•••• 4567' }
     draw({ rows: [...all, other, { ...other, id: claimId('PRQ-2612-0097'), payeeBank: null, payeeAccount: null }] })
-    const into = async (n: string) => { await press(line(n)); const words = within(win()!).getByText('Aina’s account').parentElement!.querySelector('small')!.textContent; await press(inWin('Close')); return words }
-    expect([await into('PRQ-2612-0019'), await into('PRQ-2612-0098'), await into('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank •••• 2210', 'Public Bank •••• 4567', 'Another account'])
+    const of = async (n: string) => { await press(line(n)); const words = into().trim(); await press(inWin('Close')); return words }
+    expect([await of('PRQ-2612-0019'), await of('PRQ-2612-0098'), await of('PRQ-2612-0097')]).toEqual(['Salary account · CIMB Bank •••• 2210', 'Public Bank •••• 4567', 'Another account'])
     // A payment is somebody else's: of an account that is not known nothing is said.
     await press(line('PRQ-2612-0018'))
     expect(within(win()!).queryByText(/Salary account/)).toBeNull()
@@ -284,7 +286,7 @@ describe('a yes, and a no', () => {
     draw({}, { me: 'Aina' })
     await press(line('PRQ-2612-0018'))
     expect(within(win()!).queryByRole('button', { name: 'Approve' })).toBeNull()
-    expect(within(win()!).getByText('8001 2345 67', { exact: false })).toBeInTheDocument()
+    expect(into()).toBe('CIMB Bank 8001 2345 67')
   })
   it('for whoever approves it, the same amount to the same payee is pointed out', async () => {
     draw({ rows: [...all, { ...no('PRQ-2612-0018'), id: claimId('PRQ-2612-0002'), requestNo: 'PRQ-2612-0002', submittedAt: '2026-12-02T10:00:00+08:00', status: 'paid' }] })
@@ -646,7 +648,7 @@ describe('the answer to Submit was lost', () => {
     expect(within(win()!).getByText('Same amount sent on 24 Dec')).toBeInTheDocument()
     await press(button('See it'))
     await settle()
-    expect([win()?.getAttribute('aria-label'), !!within(win()!).getByText('CIMB Bank 8001 2345 67')]).toEqual(['Backdrop', true])
+    expect([win()?.getAttribute('aria-label'), into()]).toEqual(['Backdrop', 'CIMB Bank 8001 2345 67'])
     // What was written is a draft of its own.
     expect(db.all().map(r => [r.status, r.payeeAccount])).toEqual([['with_finance', '8001234567'], ['draft', '8001234599']])
     await press(inWin('Close'))
@@ -873,8 +875,11 @@ describe('a notice pressed while one is on Claim', () => {
     expect([win(), said(), nav.router.refresh.mock.calls.length]).toEqual([null, '', 1])
     again({ rows: all })
     expect([win()?.getAttribute('aria-label'), window.location.search]).toEqual(['Paint, tape and brushes', `?open=${claimId('PRQ-2612-0019')}`])
-    await link(`?open=${claimId('PRQ-2612-0099')}`)
-    expect(said()).toBe('')
+    // …also where its address and older rows came in one: what a link brings may have been kept by the browser for a while.
+    await press(inWin('Close'))
+    await act(async () => { stack = [...stack.slice(0, on + 1), `${HOME}?open=${claimId('PRQ-2612-0099')}`]; move(on + 1); again({ rows: [...all] }) })
+    await settle()
+    expect([said(), nav.router.refresh.mock.calls.length]).toEqual(['', 2])
     again({ rows: [...all] })
     await settle()
     expect([win(), said(), window.location.search, nav.router.refresh.mock.calls.length]).toEqual([null, 'It is not here any more', '', 2])

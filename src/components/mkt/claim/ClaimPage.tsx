@@ -115,8 +115,8 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
   // ── What is open ──
   const live = useRef<Win | null>(null)
   const sendingNow = useRef(new Set<string>())
-  /** Looked for and not among what was read: the page is read again once, for it may be older than what is asked for. */
-  const sought = useRef<ClaimAt | null>(null)
+  /** Looked for, and not `among` what was read by then: the page is read again once, for it may be older than what is asked for. */
+  const sought = useRef<{ at: ClaimAt; among: ClaimData['rows'] } | null>(null)
   const discard = (id: string) => {
     setGone(was => new Set(was).add(id))
     void dropPaper(id).then(r => {
@@ -176,7 +176,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     show(next)
     if (next || !(at.open || at.write)) return
     if (none || rowOf(at.open || at.write)) return missed(at)
-    sought.current = at
+    sought.current = { at, among: read }
     router.refresh()
   })
   const missed = (at: ClaimAt) => {
@@ -185,12 +185,12 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     if (!none && id.length > 7) tell(rowOf(id) ? 'It was cancelled' : 'It is not here any more')
   }
   useEffect(() => {
-    const at = sought.current
-    if (!at) return
+    const was = sought.current
+    if (!was || was.among === read) return
     sought.current = null
-    const next = asked(at)
+    const next = asked(was.at)
     if (next) show(next)
-    else missed(at)
+    else missed(was.at)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the page was read again
   }, [read])
   const goTo = (next: Win | null, sideways = false) => {

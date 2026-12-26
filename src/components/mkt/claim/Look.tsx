@@ -53,9 +53,9 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
   // The salary account is HR's: its last four, also to whoever it is of. It says that it is that one: a claim may be paid into
   // another, and whoever says yes has to see it.
   const salary = r.kind === 'claim' && r.payToSalary
-  const no = r.payeeAccount ?? ''
-  const where = [r.payeeBank, salary ? last4(no) : no.includes('•') ? no : spacedNo(no)].filter(Boolean).join(' ')
-  const into = salary ? ['Salary account', where].filter(Boolean).join(' · ') : where || (pays ? '' : 'Another account')
+  const typed = r.payeeAccount ?? ''
+  const no = salary ? last4(typed) : typed.includes('•') ? typed : spacedNo(typed)
+  const bank = [salary && 'Salary account', r.payeeBank].filter(Boolean).join(' · ') || (pays || no ? '' : 'Another account')
   const a = r.attached
   const cause = causeOf(r)
   const kin = whole ? kinOf(r, rows) : []
@@ -84,7 +84,8 @@ export default function Look({ r, rows, names, whole, asks, own, busy, onYes, on
       <div className={s.payee}>
         {pays ? <Shop /> : <Who name={toSender(r) ? who : name} hue={personHue(r.requesterStaffId ?? r.requesterName)} />}
         <b title={name}>{name}</b>
-        <small title={into}>{into}</small>
+        {/* A long bank gives way, its number never. */}
+        <small title={`${bank} ${no}`.trim()}><span>{bank}</span>{' '}<span>{no}</span></small>
       </div>
       {r.accountMoved ? <Warn>Not the account paid before</Warn> : null}
       <h3>Attached to</h3>
