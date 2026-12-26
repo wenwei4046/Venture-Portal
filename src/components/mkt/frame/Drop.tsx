@@ -6,6 +6,7 @@ import {
 } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
+import CoMark, { type MarkedCo } from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, rove } from './Layer'
 import s from './frame.module.css'
@@ -30,6 +31,15 @@ export interface DropItem {
   href?: string
   /** What else the search finds it by. */
   words?: string
+  /** A company: its mark before the words — or, `of`, whose it is, after them. */
+  co?: MarkedCo
+  of?: MarkedCo
+  /** The colour of its sign. */
+  tone?: string
+  /** How far in it stands, for what stands in something else. */
+  deep?: number
+  /** A line that leads to the next list, or back to the one before. */
+  way?: 'next' | 'back'
   /** `next` opens another list in this one's place. */
   do?: (next: (list: DropList) => void) => void
 }
@@ -48,8 +58,12 @@ export interface DropList {
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
   end?: boolean
-  /** A field on top that searches it. */
+  /** A field on top that searches it — over all of these, where the list shows only some. */
   find?: boolean
+  all?: readonly DropItem[]
+  /** What it is, on top of it; beside it one more thing to do there. */
+  title?: string
+  more?: { label: string; do: (next: (list: DropList) => void) => void }
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
   /** What Esc goes back to, for a window opened from another. */
@@ -66,6 +80,8 @@ interface Open {
 interface Drop {
   /** Opens a list at what was pressed; pressed again, closes it. */
   choose: (e: SyntheticEvent<HTMLElement>, list: DropList) => void
+  /** Opens a list at an element, asked by the page: files dropped on a company, where do they go? */
+  open: (el: HTMLElement, list: DropList) => void
   /** Opens a list at the pointer, on what was right clicked (or held). */
   menu: (e: { clientX: number; clientY: number; preventDefault: () => void }, el: HTMLElement, list: DropList) => void
   /** The opener of the list that is open. */
@@ -76,7 +92,7 @@ interface Drop {
   shut: () => boolean
 }
 
-const DropContext = createContext<Drop>({ choose: () => undefined, menu: () => undefined, by: null, isOpen: () => false, shut: () => false })
+const DropContext = createContext<Drop>({ choose: () => undefined, open: () => undefined, menu: () => undefined, by: null, isOpen: () => false, shut: () => false })
 export const useDrop = () => useContext(DropContext)
 
 const FAR = 16
@@ -127,6 +143,7 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
         const el = e.currentTarget
         setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null }))
       },
+      open: (el, list) => setOpen({ list, by: el, at: null }),
       menu: (e, el, list) => {
         e.preventDefault()
         const box = el.getBoundingClientRect()
@@ -231,13 +248,13 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const choice = !!list.pick
   const ticks = choice || list.now !== undefined || !!list.has
   const typed = q.trim().toLowerCase()
-  const items = (list.items ?? []).filter(o => !typed || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
+  const items = ((typed && list.all) || list.items || []).filter(o => !typed || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
   const rows = (
     <div className={s.opts}>
       {items.map(o => {
         const on = o.v !== undefined && (list.has ? list.has(o.v) : o.v === list.now)
-        const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}`
-        const inner = <OptionLook {...o} tick={ticks} />
+        const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}${o.way === 'back' ? ` ${s.optBack}` : ''}`
+        const inner = <OptionLook {...o} of={typed ? o.of : undefined} deep={typed ? 0 : o.deep} tick={ticks && !o.way} />
         if (o.href && !o.off) {
           return (
             <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
@@ -286,6 +303,13 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         tabIndex={-1}
         onKeyDown={keys}
       >
+        {list.title ? (
+          <div className={s.dropTitle}>
+            {list.back ? <button type="button" className={s.round} title="Back" aria-label="Back" onClick={() => next(list.back!())}><Icon name="left" /></button> : null}
+            <span>{list.title}</span>
+            {list.more ? <button type="button" className={s.round} title={list.more.label} aria-label={list.more.label} onClick={() => list.more!.do(next)}><Icon name="more" /></button> : null}
+          </div>
+        ) : null}
         {list.find ? (
           <label className={s.dropFind}>
             <Icon name="find" />
@@ -298,13 +322,18 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
 }
 
-/** What a line of a list shows: its sign or its person, its words, a note, its tick. */
-export function OptionLook({ face, icon, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'name' | 'note'> & { tick: boolean }) {
+/** What a line of a list shows: its sign, its person or its company, its words, a note, its tick. */
+export function OptionLook({ face, icon, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
   return (
     <>
+      {deep ? <i style={{ width: deep * 24 - 10 }} aria-hidden="true" /> : null}
+      {way === 'back' ? <Icon name="left" className={s.wayOn} /> : null}
       {face ? <Face {...face} /> : null}
-      {icon ? <Icon name={icon} /> : null}
+      {co ? <CoMark co={co} className={s.optCo} /> : null}
+      {icon ? <Icon name={icon} tone={tone} /> : null}
       <span>{name}</span>
+      {of ? <CoMark co={of} className={s.optCo} /> : null}
+      {way === 'next' ? <Icon name="right" className={s.wayOn} /> : null}
       {note ? <small>{note}</small> : null}
       {tick ? <Icon name="check" className={s.tick} /> : null}
     </>

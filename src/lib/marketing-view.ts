@@ -30,3 +30,6 @@ export const MKT_LOOK_COOKIE = 'vp-mkt-look'
 
 /** `card` while the Work List is seen as cards. */
 export const MKT_WORK_COOKIE = 'vp-mkt-work'
+
+/** `list` while the Library is seen as a list. */
+export const MKT_LIB_COOKIE = 'vp-mkt-lib'

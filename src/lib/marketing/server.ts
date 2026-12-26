@@ -9,7 +9,7 @@ import { adsPageFromRow, type AdsPage } from './ads'
 import { draftsFromRow, openDraftFromRow, type DraftRow, type OpenDraft } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
-import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
+import { pageFromRow, taskFilesFromRow, treeFromRow, type LibAsk, type LibPage, type LibTree, type TaskFile } from './library'
 import { mktNoticesFromRow, type MktNotice } from './shell'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { contentsFromRow, type ContentBook, taskContentsFromRow, type TaskContent } from './contents'
@@ -192,12 +192,21 @@ export async function readSubKeyDates(sub: string): Promise<MktKeyDate[]> {
   return keyDatesFromRow(data)
 }
 
-/** The Library — its folder types, folders, files and the Dustbin's last 30 days (mig 20261024007000). */
-export async function readLibrary(): Promise<Library> {
+/** The Library but for its files (mig 20261227090000): the companies and their folders, the links that are out, the tasks
+ * a file may go on. */
+export async function readLibTree(): Promise<LibTree> {
   const db = await client()
-  const { data, error } = await db.rpc('mkt_library')
+  const { data, error } = await db.rpc('mkt_lib_tree')
   if (error) throw new Error(error.message)
-  return libraryFromRow(data)
+  return treeFromRow(data)
+}
+
+/** Its files, as asked, 200 at a time: a folder's, the newest of a place, a search's, what was deleted. */
+export async function readLibPage(ask: LibAsk): Promise<LibPage> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_lib_list', { p_ask: ask })
+  if (error) throw new Error(error.message)
+  return pageFromRow(data)
 }
 
 /** Finished tasks (2026-12-20, mig 20261220180000): the viewer's, or every one in Marketing. */

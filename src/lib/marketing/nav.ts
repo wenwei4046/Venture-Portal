@@ -94,7 +94,7 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
-const FRAMED = ['/marketing/projects']
+const FRAMED = ['/marketing/projects', '/marketing/library']
 export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
 /** A task's own page: opened from a list, which its ‹ leads back to. */
 export const mktTaskPage = (pathname: string) => bare(pathname).startsWith('/marketing/projects/')

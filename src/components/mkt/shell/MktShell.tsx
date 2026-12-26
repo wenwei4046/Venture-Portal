@@ -20,6 +20,7 @@ import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
 import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
+import { LogosProvider } from '../frame/CoMark'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
@@ -158,12 +159,14 @@ export default function MktShell({
     [make, fresh, panel, came],
   )
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
+  // A logo given in the Library is drawn wherever that company is.
+  const logos = useMemo(() => (shell?.subs ?? []).filter(x => x.logo), [shell])
 
   return (
     <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
       <GroundProvider value={ground}>
         <DropHost at={pathname}>
-          <FrameProvider value={frame}>
+          <FrameProvider value={frame}><LogosProvider value={logos}>
             <div className="print:hidden contents">
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
               <MktMenu
@@ -232,7 +235,7 @@ export default function MktShell({
             <Suspense fallback={null}>
               <RouteFreshener />
             </Suspense>
-          </FrameProvider>
+          </LogosProvider></FrameProvider>
         </DropHost>
       </GroundProvider>
     </div>

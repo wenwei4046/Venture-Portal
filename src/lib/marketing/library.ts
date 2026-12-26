@@ -1,76 +1,496 @@
-// The Library (`Library.dc.html`, ⑥-1): each subsidiary's folders — one of each folder type, the types shared by every
-// subsidiary — their files (in R2, ≤ 2 GB) and link folders (Google Drive …); every file under its folder type's
-// category; search across every folder; the Dustbin's 60 days. Read from mkt_library(); its writes are the actions'.
-// Pure.
+// The Library (Marketing View v2, 2026-12-27 — note 14; mig 20261227090000): first the company, then its folders — free
+// ones, one in another — then their files, and what an AI reads in each. What mkt_lib_tree() and mkt_lib_list() answer,
+// and everything its page, the picker, a share link and the connector reckon from it. Pure.
 
 import { officeTime } from '@/lib/office-time'
-import { indexBoard, isSeries, longDay, shortDay, type MktBoard } from './board'
+import { longDay, shortDay } from './board'
 import type { CalEvent } from './calendar'
 
-export type LibCat = 'Brand' | 'Product' | 'Photo' | 'Video' | 'Content' | 'Minutes'
-export const LIB_CATS: readonly LibCat[] = ['Brand', 'Product', 'Photo', 'Video', 'Content', 'Minutes']
 /** A file up to 2 GB is uploaded (the bucket's limit, mig 20261024007100 — the user: "make the size more bigger for all");
- * a bigger one goes in as a link folder. */
+ * a bigger one goes in as a link. */
 export const LIB_MAX_BYTES = 2 * 1024 * 1024 * 1024
-/** A new folder type's colours (the handoff's six; the database takes no other). */
-export const LIB_TYPE_COLORS = [
-  'oklch(0.55 0.12 300)', 'oklch(0.58 0.12 50)', 'oklch(0.50 0.08 175)', 'oklch(0.52 0.09 260)', 'oklch(0.62 0.10 80)', 'oklch(0.55 0.12 340)',
-] as const
-/** How long the Dustbin keeps what is put in it — the user (2026-10-24): "60 days , auto clean" (mig 20261025004000;
- * the hourly cron purges it too). */
+/** How long *Recently deleted* keeps what is put in it — the user (2026-10-24): "60 days , auto clean" (the hourly cron
+ * purges it too). */
 export const BIN_DAYS = 60
+/** Files the database answers at a time. */
+export const LIB_PAGE = 200
+/** Files filed by one save (mkt_lib_files_new). */
+export const LIB_BATCH = 50
 
-export interface LibType { id: string; name: string; color: string; cat: LibCat; link: boolean }
-export interface LibSub { id: string; code: string; name: string; emoji: string; dot: string; client: boolean; profile: LibProfile }
-export interface LibFolder { id: string; sub: string; type: string; url: string | null; at: string }
-export interface LibFile { id: string; folder: string; name: string; path: string; size: number; mime: string; by: string; at: string }
-export interface LibTrash { kind: 'file' | 'folder'; id: string; name: string; sub: string; type: string; n: number | null; size: number | null; by: string; at: string }
+// ── What the database answers ─────────────────────────────────────────────────────
+
+export type LibKind = 'photo' | 'video' | 'link' | 'zip' | 'paper'
+/** Enough of a file to draw it: never its bytes, only the small picture made as it came in. */
+export interface LibFace { id: string; kind: LibKind; preview: string | null; path: string | null; at: string }
+/** A task that names a file: put on it, or an answer of one of its stages. */
+export interface LibUse { id: string; track: string; title: string; open: boolean }
+export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
+export type LibReads = Partial<Record<ReadKey, string>>
+export interface LibFile extends LibFace {
+  folder: string
+  name: string
+  url: string | null
+  /** The larger picture, for its window and the whole screen. */
+  look: string | null
+  /** Its picture's width by its height. */
+  shape: number | null
+  size: number
+  mime: string
+  by: string
+  /** Whether an AI knows what is in it, not its name alone. */
+  known: boolean
+  /** Whether an AI has read it, or tried to. */
+  asked: boolean
+  /** When it was deleted. */
+  gone: string | null
+  uses: LibUse[]
+  /** Read with its window. */
+  reads?: LibReads
+}
+export interface LibCover { file: string | null; path: string; at: number }
+export interface LibCo {
+  id: string
+  code: string
+  name: string
+  dot: string
+  /** Marketing's own client, not one of the group's companies. */
+  client: boolean
+  /** The logo it was given here, and its width by its height. */
+  logo: string | null
+  wide: number | null
+  vision: string
+  mission: string
+  cover: LibCover | null
+  book: LibFile | null
+  /** A client nothing stands on yet: it may go. */
+  empty: boolean
+}
+export interface LibDir {
+  id: string
+  sub: string
+  parent: string | null
+  name: string
+  color: string
+  /** Where what its tasks were sent is filed. */
+  tasks: boolean
+  /** Its own files, not those of the folders in it. */
+  n: number
+  last: string
+  faces: LibFace[]
+}
 export type ShareExpiry = '24h' | '7d' | '30d' | 'never'
-/** A live guest link (⑥-3): the file or folder it opens, its code, download, what expiry was picked and when it ends. */
+/** A live guest link: the file or folder it opens, its code, whether what it opens may be saved, when it ends. */
 export interface LibShare { kind: 'file' | 'folder'; id: string; code: string; download: boolean; expiry: ShareExpiry; expires: string | null }
-export interface Library { today: string; types: LibType[]; subs: LibSub[]; folders: LibFolder[]; files: LibFile[]; trash: LibTrash[]; shares: LibShare[] }
+export interface LibTask { id: string; track: string; title: string; sub: string }
+export interface LibTree {
+  today: string
+  subs: LibCo[]
+  folders: LibDir[]
+  /** What *Usual folders* would add to a company that has none of them. */
+  usual: { name: string; color: string }[]
+  /** How much each company has in *Recently deleted*. */
+  bin: Record<string, number>
+  shares: LibShare[]
+  /** The tasks open now, the newest first: a file may go on them. */
+  tasks: LibTask[]
+}
+export interface BinDir extends Pick<LibDir, 'id' | 'sub' | 'parent' | 'name' | 'color' | 'faces'> { at: string; by: string }
+export interface LibPage {
+  total: number
+  /** Found in the other companies. */
+  others: number
+  files: LibFile[]
+  /** The folders deleted whole. */
+  folders: BinDir[]
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const orNull = (v: unknown) => str(v) || null
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0)
 const rows = (v: unknown) => (Array.isArray(v) ? v : []).filter(isObj)
-const cat = (v: unknown): LibCat => (LIB_CATS as readonly string[]).includes(str(v)) ? (v as LibCat) : 'Content'
+const KINDS: readonly LibKind[] = ['photo', 'video', 'link', 'zip', 'paper']
+const kindOf = (v: unknown): LibKind => (KINDS.includes(v as LibKind) ? (v as LibKind) : 'paper')
+const INSIDE = /^library\/[0-9a-f-]{36}\/[^/]+$/
+const inBucket = (v: unknown) => (INSIDE.test(str(v)) ? str(v) : null)
 
-export const EMPTY_LIBRARY: Library = { today: '', types: [], subs: [], folders: [], files: [], trash: [], shares: [] }
+const faceOf = (v: Record<string, unknown>): LibFace => ({ id: str(v.id), kind: kindOf(v.kind), preview: inBucket(v.preview), path: inBucket(v.path), at: str(v.at) })
+export const READ_KEYS: readonly ReadKey[] = ['shows', 'words', 'script', 'text', 'inside']
+const readsOf = (v: unknown): LibReads => {
+  const out: LibReads = {}
+  if (isObj(v)) for (const k of READ_KEYS) if (str(v[k])) out[k] = str(v[k])
+  return out
+}
 
-/** mkt_library(). */
-export function libraryFromRow(v: unknown): Library {
-  if (!isObj(v)) return EMPTY_LIBRARY
+/** One file as mkt_lib_rows gives it. */
+export function fileFromRow(v: unknown): LibFile | null {
+  if (!isObj(v) || !str(v.id)) return null
+  return {
+    ...faceOf(v), folder: str(v.folder), name: str(v.name), url: orNull(v.url), look: inBucket(v.look), shape: num(v.shape) || null,
+    size: num(v.size), mime: str(v.mime), by: str(v.by), known: v.known === true, asked: v.asked === true, gone: orNull(v.gone),
+    uses: rows(v.uses).filter(u => str(u.id)).map(u => ({ id: str(u.id), track: str(u.track), title: str(u.title), open: u.open === true })),
+    ...(isObj(v.reads) ? { reads: readsOf(v.reads) } : {}),
+  }
+}
+export const filesFromRows = (v: unknown): LibFile[] => rows(v).flatMap(x => fileFromRow(x) ?? [])
+
+/** One company as mkt_lib_companies gives it. */
+export function coFromRow(v: unknown): LibCo | null {
+  if (!isObj(v) || !str(v.id) || !str(v.code)) return null
+  const c = isObj(v.cover) && str(v.cover.path) ? v.cover : null
+  return {
+    id: str(v.id), code: str(v.code), name: str(v.name) || str(v.code), dot: str(v.dot) || GREY, client: v.client === true,
+    logo: orNull(v.logo), wide: num(v.wide) || null, vision: str(v.vision), mission: str(v.mission),
+    cover: c ? { file: orNull(c.file), path: str(c.path), at: num(c.at) } : null, book: fileFromRow(v.book), empty: v.empty === true,
+  }
+}
+
+export const NO_TREE: LibTree = { today: '', subs: [], folders: [], usual: [], bin: {}, shares: [], tasks: [] }
+export const NO_PAGE: LibPage = { total: 0, others: 0, files: [], folders: [] }
+
+/** mkt_lib_tree(). */
+export function treeFromRow(v: unknown): LibTree {
+  if (!isObj(v)) return NO_TREE
   return {
     today: str(v.today),
-    types: rows(v.types).filter(t => str(t.id)).map(t => ({ id: str(t.id), name: str(t.name), color: str(t.color), cat: cat(t.cat), link: t.link === true })),
-    subs: rows(v.subs).filter(s => str(s.id) && str(s.code)).map(s => ({
-      id: str(s.id), code: str(s.code), name: str(s.name), emoji: str(s.emoji) || '🏢', dot: str(s.dot), client: s.client === true,
-      profile: profileFromRow(s.profile),
+    subs: rows(v.subs).flatMap(s => coFromRow(s) ?? []),
+    folders: rows(v.folders).filter(d => str(d.id)).map(d => ({
+      id: str(d.id), sub: str(d.sub), parent: orNull(d.parent), name: str(d.name), color: str(d.color), tasks: d.tasks === true, n: num(d.n), last: str(d.last),
+      faces: rows(d.faces).map(faceOf),
     })),
-    folders: rows(v.folders).filter(f => str(f.id)).map(f => ({ id: str(f.id), sub: str(f.sub), type: str(f.type), url: str(f.url) || null, at: str(f.at) })),
-    files: rows(v.files).filter(f => str(f.id) && str(f.path)).map(f => ({
-      id: str(f.id), folder: str(f.folder), name: str(f.name), path: str(f.path), size: num(f.size), mime: str(f.mime), by: str(f.by), at: str(f.at),
-    })),
-    trash: rows(v.trash).filter(t => str(t.id)).map(t => ({
-      kind: t.kind === 'folder' ? 'folder' : 'file', id: str(t.id), name: str(t.name), sub: str(t.sub), type: str(t.type),
-      n: t.n == null ? null : num(t.n), size: t.size == null ? null : num(t.size), by: str(t.by), at: str(t.at),
-    })),
+    usual: rows(v.usual).filter(u => str(u.name)).map(u => ({ name: str(u.name), color: str(u.color) })),
+    bin: isObj(v.bin) ? Object.fromEntries(Object.entries(v.bin).map(([k, n]) => [k, num(n)])) : {},
     shares: rows(v.shares).filter(s => str(s.id) && isShareCode(str(s.code))).map(s => ({
       kind: s.kind === 'folder' ? 'folder' : 'file', id: str(s.id), code: str(s.code), download: s.download !== false,
-      expiry: oneOf(SHARE_EXPIRIES.map(e => e.key), s.expiry) ?? '7d', expires: str(s.expires) || null,
+      expiry: SHARE_FOR.find(e => e.key === s.expiry)?.key ?? '7d', expires: orNull(s.expires),
+    })),
+    tasks: rows(v.tasks).filter(t => str(t.id)).map(t => ({ id: str(t.id), track: str(t.track), title: str(t.title), sub: str(t.sub) })),
+  }
+}
+
+/** mkt_lib_list(ask). */
+export function pageFromRow(v: unknown): LibPage {
+  if (!isObj(v)) return NO_PAGE
+  return {
+    total: num(v.total), others: num(v.others), files: filesFromRows(v.files),
+    folders: rows(v.folders).filter(d => str(d.id)).map(d => ({
+      id: str(d.id), sub: str(d.sub), parent: orNull(d.parent), name: str(d.name), color: str(d.color), at: str(d.at), by: str(d.by), faces: rows(d.faces).map(faceOf),
     })),
   }
 }
 
-// ── A guest share link (⑥-3) ───────────────────────────────────────────────────────
-/** The handoff's four, 7 days its default. */
-export const SHARE_EXPIRIES: readonly { key: ShareExpiry; label: string }[] = [
-  { key: '24h', label: '24 hours' }, { key: '7d', label: '7 days' }, { key: '30d', label: '30 days' }, { key: 'never', label: 'Never' },
+// ── The folders, one in another ───────────────────────────────────────────────────
+
+export interface LibIx {
+  tree: LibTree
+  co: (id: string | null | undefined) => LibCo | undefined
+  dir: (id: string | null | undefined) => LibDir | undefined
+  /** The folders that stand in a company or in a folder. */
+  inside: (id: string) => readonly LibDir[]
+  /** The way down to a folder, itself last. */
+  way: (id: string) => readonly LibDir[]
+  /** The files in a company or a folder, and in all the folders in it. */
+  count: (id: string) => number
+  /** When the newest of them came in. */
+  last: (id: string) => string
+  /** A folder's colour: the one at the top of its way down. */
+  hue: (d: Pick<LibDir, 'id' | 'color' | 'parent'>) => string
+  /** Three files to draw it by. */
+  faces: (id: string) => LibFace[]
+}
+
+const newest = (a: LibFace, b: LibFace) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id)
+
+export function libIx(tree: LibTree): LibIx {
+  const cos = new Map(tree.subs.map(s => [s.id, s]))
+  const dirs = new Map(tree.folders.map(d => [d.id, d]))
+  const under = new Map<string, LibDir[]>()
+  for (const d of tree.folders) {
+    const at = d.parent ?? d.sub
+    const l = under.get(at)
+    if (l) l.push(d)
+    else under.set(at, [d])
+  }
+  const inside = (id: string): readonly LibDir[] => under.get(id) ?? []
+  const way = (id: string) => {
+    const out: LibDir[] = []
+    for (let d = dirs.get(id); d && !out.includes(d); d = d.parent ? dirs.get(d.parent) : undefined) out.unshift(d)
+    return out
+  }
+  const kept = new Map<string, { n: number; last: string; pool: LibFace[] }>()
+  /** All that is in it, however deep: reckoned once. */
+  const all = (id: string): { n: number; last: string; pool: LibFace[] } => {
+    const was = kept.get(id)
+    if (was) return was
+    const d = dirs.get(id)
+    const sum = { n: d?.n ?? 0, last: d?.last ?? '', pool: d ? [...d.faces] : [] }
+    kept.set(id, sum)
+    for (const c of inside(id)) {
+      const x = all(c.id)
+      sum.n += x.n
+      if (x.last > sum.last) sum.last = x.last
+      sum.pool.push(...x.pool)
+    }
+    sum.pool.sort((a, b) => Number(!a.preview) - Number(!b.preview) || newest(a, b)).splice(3)
+    return sum
+  }
+  return {
+    tree,
+    co: id => (id ? cos.get(id) : undefined),
+    dir: id => (id ? dirs.get(id) : undefined),
+    inside, way,
+    count: id => all(id).n,
+    last: id => all(id).last,
+    hue: d => (d.parent ? way(d.parent)[0]?.color : undefined) ?? d.color,
+    // One from each folder in it, then the next ones; its own first. A company shows first what it has most of.
+    faces: id => {
+      const own = dirs.get(id)?.faces ?? []
+      const from = [own, ...[...inside(id)].sort((a, b) => (cos.has(id) ? all(b.id).n - all(a.id).n : 0)).map(c => all(c.id).pool)]
+      const seen = from.some(l => l.some(f => f.preview)) ? from.map(l => l.filter(f => f.preview)) : from
+      const out: LibFace[] = []
+      for (let i = 0; out.length < 3 && seen.some(l => l[i]); i++) for (const l of seen) if (l[i] && out.length < 3) out.push(l[i])
+      return out
+    },
+  }
+}
+
+/** Every folder of a company in the order the page has them, each with how deep it stands — but those in `skip` and what
+ * is in them. */
+export function dirLines(ix: LibIx, co: string, skip: readonly string[] = []): { d: LibDir; deep: number }[] {
+  const out: { d: LibDir; deep: number }[] = []
+  const walk = (at: string, deep: number) => {
+    for (const d of ix.inside(at)) {
+      if (skip.includes(d.id)) continue
+      out.push({ d, deep })
+      walk(d.id, deep + 1)
+    }
+  }
+  walk(co, 0)
+  return out
+}
+
+/** What a new folder is called until it has a name: *New folder*, then *New folder 2*. */
+export function freshName(ix: LibIx, at: string): string {
+  const taken = new Set(ix.inside(at).map(d => d.name.toLowerCase()))
+  let name = 'New folder'
+  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `New folder ${i}`
+  return name
+}
+
+/** The usual folders a company has not yet. */
+export function usualFor(ix: LibIx, co: string): LibTree['usual'] {
+  const has = new Set(ix.inside(co).map(d => d.name.trim().toLowerCase()))
+  return ix.tree.usual.filter(u => !has.has(u.name.trim().toLowerCase()))
+}
+/** Whether nobody has made a folder of a company yet — the one its tasks fill by themselves is no folder made. */
+export const unmade = (ix: LibIx, co: string) => ix.inside(co).every(d => d.tasks)
+
+// ── Colours ───────────────────────────────────────────────────────────────────────
+
+const GREY = 'rgb(96 100 110)'
+/** The ten a company may wear — here, and on what is its in the Calendar (mkt_sub_hues). */
+export const CO_COLOURS: readonly { name: string; v: string }[] = [
+  { name: 'Orange', v: 'rgb(238 108 53)' }, { name: 'Red', v: 'rgb(206 38 84)' }, { name: 'Gold', v: 'rgb(178 142 28)' }, { name: 'Green', v: 'rgb(44 142 88)' },
+  { name: 'Teal', v: 'rgb(20 142 152)' }, { name: 'Blue', v: 'rgb(44 104 196)' }, { name: 'Purple', v: 'rgb(132 84 196)' }, { name: 'Pink', v: 'rgb(222 84 164)' },
+  { name: 'Brown', v: 'rgb(134 90 58)' }, { name: 'Grey', v: GREY },
+]
+export const colourName = (v: string) => CO_COLOURS.find(c => c.v === v)?.name ?? ''
+/** A folder's sign and the pale ground it stands on, from its colour (`--c`, `--t`). */
+export function dirTone(color: string): Record<'--c' | '--t', string> {
+  const h = /([0-9.]+)\s*\)\s*$/.exec(color)?.[1] ?? '250'
+  return { '--c': `oklch(.62 .13 ${h})`, '--t': `oklch(.93 .035 ${h})` }
+}
+/** A company's. */
+export const coTone = (dot: string): Record<'--c' | '--t', string> => ({ '--c': dot, '--t': `color-mix(in srgb, ${dot} 16%, transparent)` })
+
+// ── What an AI reads in a file ────────────────────────────────────────────────────
+
+/** What can be read in each kind, as its window calls it, and the one without which an AI knows it by name alone. */
+const READING: Record<LibKind, { parts: readonly (readonly [ReadKey, string])[]; need: ReadKey }> = {
+  photo: { parts: [['shows', 'Picture'], ['words', 'Words']], need: 'shows' },
+  video: { parts: [['shows', 'Cover'], ['words', 'Words'], ['script', 'Script']], need: 'script' },
+  link: { parts: [['inside', 'Inside']], need: 'inside' },
+  zip: { parts: [['inside', 'Inside']], need: 'inside' },
+  paper: { parts: [['text', 'Words']], need: 'text' },
+}
+export interface Reading {
+  parts: { key: ReadKey; name: string; text: string; must: boolean }[]
+  full: boolean
+  says: string
+  /** How far the ring goes round. */
+  ring: number
+}
+export function readingOf(f: Pick<LibFile, 'kind'> & { reads?: LibReads }): Reading {
+  const { parts, need } = READING[f.kind]
+  const got = f.reads ?? {}
+  const full = !!got[need]
+  return {
+    parts: parts.map(([key, name]) => ({ key, name, text: got[key] ?? '', must: key === need })),
+    full,
+    says: full ? 'AI can read this' : f.kind === 'video' && got.shows ? 'AI sees only the cover' : f.kind === 'link' ? 'AI sees only the link' : 'AI sees only the name',
+    ring: full ? 100 : f.kind === 'video' && got.shows ? 50 : 14,
+  }
+}
+/** What a file still needs before an AI knows it: *Picture*, *Script* … */
+export const missingName = (kind: LibKind) => READING[kind].parts.find(p => p[0] === READING[kind].need)![1]
+
+/** The largest paper read whole: a PDF of this size, with the rest of the question, stays under what one request may weigh. */
+export const READ_BYTES = 20 * 1024 * 1024
+/** What is read in a file by itself when it comes in: its larger picture and a PDF by an AI, a Word or Excel file's own words
+ * as they stand in it — nothing in what has none of these. */
+export function readSource(f: Pick<LibFile, 'kind' | 'path' | 'look' | 'size'>): { path: string; as: 'picture' | 'pdf' | 'words' } | null {
+  if (f.kind === 'photo' || f.kind === 'video') return f.look ? { path: f.look, as: 'picture' } : null
+  if (f.kind !== 'paper' || !f.path || f.size > READ_BYTES) return null
+  const e = extOf(f.path)
+  return e === 'PDF' ? { path: f.path, as: 'pdf' } : /^(DOCX|XLSX|XLSM|XLS|TXT|MD|CSV)$/.test(e) ? { path: f.path, as: 'words' } : null
+}
+/** A file whose words the browser reads itself as it goes up. */
+export const isText = (f: { name: string; type: string }) => /^text\/(plain|markdown|csv)\b/.test(f.type) || /\.(txt|md|csv)$/i.test(f.name)
+
+// ── A file's look ─────────────────────────────────────────────────────────────────
+
+/** "PDF", "DOCX" — the name's own ending, else FILE. */
+export function extOf(name: string | null): string {
+  const m = /\.([a-z0-9]{1,8})$/i.exec(name ?? '')
+  return m ? m[1].toUpperCase() : 'FILE'
+}
+/** What the list calls it. */
+export const kindName = (f: Pick<LibFile, 'kind' | 'path'>) => (f.kind === 'photo' ? 'Photo' : f.kind === 'video' ? 'Video' : f.kind === 'link' ? 'Link' : extOf(f.path))
+/** Which paper stands for one that has no picture of its own. */
+export type PaperLook = 'page' | 'grid' | 'slide' | 'brand'
+export function paperLook(path: string | null): PaperLook {
+  const e = extOf(path)
+  return /^(XLSX?|CSV|NUMBERS|ODS)$/.test(e) ? 'grid' : /^(PPTX?|KEY|ODP)$/.test(e) ? 'slide' : 'page'
+}
+/** "4.5 MB", "842 KB", "12 B". */
+export function sizeLabel(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${bytes} B`
+}
+export const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
+/** The day, the office's: "2 Oct" — with its year when that is not this one. */
+export function libDay(at: string, today = ''): string {
+  const t = at ? officeTime(at) : null
+  if (!t?.isValid()) return ''
+  const day = t.format('YYYY-MM-DD')
+  return `${shortDay(day)}${today && day.slice(0, 4) !== today.slice(0, 4) ? ` ${day.slice(0, 4)}` : ''}`
+}
+/** Under its name: "Aina, 26 Nov · WEBP". */
+export function factsOf(f: LibFile, today: string): string {
+  const who = [f.by, libDay(f.at, today)].filter(Boolean).join(', ')
+  return f.kind === 'link' ? [who, linkHost(f.url)].filter(Boolean).join(' · ') : [who, extOf(f.path)].filter(Boolean).join(' · ')
+}
+/** The whole days a deleted thing has left before it goes for good. */
+export function binLeft(gone: string | null, nowMs: number): number {
+  const at = Date.parse(gone ?? '')
+  return Number.isFinite(at) ? Math.min(BIN_DAYS, Math.max(0, Math.ceil((at + BIN_DAYS * 86400000 - nowMs) / 86400000))) : BIN_DAYS
+}
+/** "Google Drive", "Dropbox", else the address's host. */
+export function linkHost(url: string | null): string {
+  if (!url) return 'Link'
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, '')
+    return /(^|\.)drive\.google\.com$|(^|\.)docs\.google\.com$/.test(h) ? 'Google Drive' : /(^|\.)dropbox\.com$/.test(h) ? 'Dropbox' : h
+  } catch {
+    return 'Link'
+  }
+}
+/** A link as it was pasted: https:// put before one without — null for what is no address. */
+export function linkOf(typed: string): string | null {
+  const t = typed.trim()
+  if (!t || /\s/.test(t)) return null
+  const url = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`
+  try {
+    const u = new URL(url)
+    return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && url.length <= 1000 ? url : null
+  } catch {
+    return null
+  }
+}
+
+// ── Where the page is ─────────────────────────────────────────────────────────────
+
+/** The companies, one company, one folder, or what was deleted (of one company, or of all). */
+export type LibAt = { t: 'home' } | { t: 'co'; id: string } | { t: 'dir'; id: string } | { t: 'bin'; co: string | null }
+
+/** The place an address asks for: ?co=CAR, ?folder=<id>, ?bin=1 — what is not there any more is the companies. */
+export function libAt(ix: LibIx, p: { co?: string | null; folder?: string | null; bin?: string | null }): LibAt {
+  const co = p.co ? ix.tree.subs.find(s => s.code === p.co!.toUpperCase()) : undefined
+  if (p.bin) return { t: 'bin', co: co?.id ?? null }
+  if (ix.dir(p.folder)) return { t: 'dir', id: p.folder! }
+  return co ? { t: 'co', id: co.id } : { t: 'home' }
+}
+/** Whose it is. */
+export const coAt = (ix: LibIx, at: LibAt): LibCo | undefined => ix.co(at.t === 'co' ? at.id : at.t === 'dir' ? ix.dir(at.id)?.sub : at.t === 'bin' ? at.co : null)
+
+/** The address of a place — with a search on it, a file open on it. */
+export function libHref(ix: LibIx, at: LibAt, on: { q?: string; file?: string | null } = {}): string {
+  const sp = new URLSearchParams()
+  const co = coAt(ix, at)
+  if (at.t === 'dir') sp.set('folder', at.id)
+  else if (co) sp.set('co', co.code)
+  if (at.t === 'bin') sp.set('bin', '1')
+  if (on.q?.trim()) sp.set('q', on.q.trim())
+  if (on.file) sp.set('file', on.file)
+  const s = sp.toString()
+  return s ? `/marketing/library?${s}` : '/marketing/library'
+}
+
+export type LibSort = 'day' | 'name' | 'kind' | 'by'
+/** What mkt_lib_list is asked. */
+export interface LibAsk {
+  in: 'folder' | 'recent' | 'find' | 'missing' | 'ids' | 'bin'
+  folder?: string
+  sub?: string
+  q?: string
+  kinds?: readonly LibKind[]
+  sort?: LibSort
+  down?: boolean
+  from?: number
+  take?: number
+  ids?: readonly string[]
+}
+/** The newest a page shows where a folder has none of its own: two rows of the widest window. */
+export const RECENT = 24
+
+/** The files of a place: a folder's own; where there are none, the newest of what is in it; a search's, over a whole company. */
+export function askOf(ix: LibIx, at: LibAt, o: { q?: string; sort?: LibSort; down?: boolean; kinds?: readonly LibKind[] } = {}): LibAsk {
+  const sub = coAt(ix, at)?.id
+  const more = { ...(o.kinds ? { kinds: o.kinds } : {}), ...(sub ? { sub } : {}) }
+  const by = { sort: o.sort ?? 'day', down: o.down ?? true }
+  if (o.q?.trim()) return { in: 'find', q: o.q.trim(), ...more, ...by }
+  if (at.t === 'bin') return { in: 'bin', ...more }
+  if (at.t !== 'dir') return { in: 'recent', ...more, take: RECENT }
+  const d = ix.dir(at.id)
+  if (d && !d.n && ix.inside(at.id).length) return { in: 'recent', folder: at.id, ...more, take: RECENT }
+  return { in: 'folder', folder: at.id, ...(o.kinds ? { kinds: o.kinds } : {}), ...by }
+}
+export const askKey = (a: LibAsk) => JSON.stringify([a.in, a.folder ?? '', a.sub ?? '', (a.q ?? '').toLowerCase(), a.kinds ?? '', a.sort ?? '', a.down ?? '', a.ids ?? ''])
+
+const wordsOf = (q: string) => q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+/** The folders and, over all of them, the companies a search names. */
+export function findDirs(ix: LibIx, q: string, co?: string): { cos: LibCo[]; dirs: LibDir[] } {
+  const words = wordsOf(q)
+  if (!words.length) return { cos: [], dirs: [] }
+  const fits = (said: string) => words.every(w => said.toLowerCase().includes(w))
+  return {
+    cos: co ? [] : ix.tree.subs.filter(s => fits(s.name)),
+    dirs: ix.tree.folders.filter(d => (!co || d.sub === co) && words.some(w => d.name.toLowerCase().includes(w))
+      && fits([ix.co(d.sub)?.name, ...ix.way(d.id).map(x => x.name)].join(' '))),
+  }
+}
+
+// ── A guest's link ────────────────────────────────────────────────────────────────
+
+/** How long a link works, as it is picked. */
+export const SHARE_FOR: readonly { key: ShareExpiry; label: string }[] = [
+  { key: '24h', label: '24 hours' }, { key: '7d', label: '7 days' }, { key: '30d', label: '30 days' }, { key: 'never', label: 'No end' },
 ]
 export const isShareCode = (code: string) => /^[0-9a-f]{32}$/.test(code)
 /** The live link of a file or a folder, if it has one. */
-export const shareOf = (lib: Library, kind: 'file' | 'folder', id: string) => lib.shares.find(s => s.kind === kind && s.id === id) ?? null
+export const shareOf = (tree: Pick<LibTree, 'shares'>, kind: 'file' | 'folder', id: string) => tree.shares.find(s => s.kind === kind && s.id === id) ?? null
 /** Its address: the portal's own, /l/<code>. */
 export const shareAddress = (origin: string, code: string) => `${origin.replace(/\/+$/, '')}/l/${code}`
 /** When it ends, the office's: "Expires Fri 31 Oct, 10:22" — or "Never expires". */
@@ -80,150 +500,48 @@ export function shareEnds(expires: string | null): string {
   return t?.isValid() ? `Expires ${longDay(t.format('YYYY-MM-DD'))}, ${t.format('HH:mm')}` : ''
 }
 
-// ── A subsidiary's brand profile (⑥-2) ────────────────────────────────────────────
-/** The handoff's colours for a profile picture, and for a background — the database takes no other. */
-export const LIB_AVATAR_COLORS = ['rgb(94 60 40)', 'rgb(44 82 130)', 'rgb(40 34 30)', 'rgb(84 96 66)', 'rgb(52 110 110)', 'rgb(166 78 40)', 'rgb(140 60 90)'] as const
-export const LIB_BANNER_COLORS = ['rgb(238 228 216)', 'rgb(226 234 244)', 'rgb(234 232 228)', 'rgb(234 238 226)', 'rgb(248 228 212)', 'rgb(240 228 236)', 'rgb(40 34 30)'] as const
-/** The one dark background: its words go light. */
-const DARK_BANNER = 'rgb(40 34 30)'
-export type LibFont = 'Newsreader' | 'Nunito' | 'Playfair' | 'DM Serif' | 'Space Grotesk' | 'Inter'
-export const LIB_FONTS: readonly LibFont[] = ['Newsreader', 'Nunito', 'Playfair', 'DM Serif', 'Space Grotesk', 'Inter']
-export interface LibProfile {
-  avatar: string | null
-  avatarPath: string | null
-  banner: string | null
-  bannerPath: string | null
-  font: LibFont | null
-  name: string
-  caption: string
-}
-export const NO_PROFILE: LibProfile = { avatar: null, avatarPath: null, banner: null, bannerPath: null, font: null, name: '', caption: '' }
+// ── A company's page, and who changed it ──────────────────────────────────────────
 
-const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => ((list as readonly string[]).includes(str(v)) ? (v as T) : null)
-const picture = (v: unknown) => (/^brand\/[0-9a-f-]{36}\/[^/]+$/.test(str(v)) ? str(v) : null)
+/** One change of a company's page: who, when (the office's), what. */
+export interface CoChange { id: number; at: string; who: string; lines: string[] }
 
-/** mkt_subsidiaries.profile — what it holds of the handoff's, nothing else. */
-export function profileFromRow(v: unknown): LibProfile {
-  if (!isObj(v)) return NO_PROFILE
-  return {
-    avatar: oneOf(LIB_AVATAR_COLORS, v.avatar), avatarPath: picture(v.avatar_path),
-    banner: oneOf(LIB_BANNER_COLORS, v.banner), bannerPath: picture(v.banner_path),
-    font: oneOf(LIB_FONTS, v.font), name: str(v.name), caption: str(v.caption),
-  }
-}
-
-/** What mkt_lib_profile_save takes — the profile whole (a key left out is taken off). */
-export function profileToRow(p: LibProfile): Record<string, string> {
-  const out: Record<string, string> = {}
-  if (p.avatar) out.avatar = p.avatar
-  if (p.avatarPath) out.avatar_path = p.avatarPath
-  if (p.banner) out.banner = p.banner
-  if (p.bannerPath) out.banner_path = p.bannerPath
-  if (p.font) out.font = p.font
-  if (p.name.trim()) out.name = p.name.trim()
-  if (p.caption.trim()) out.caption = p.caption.trim()
-  return out
-}
-
-/** A brand picture's place in the bucket: brand/<uuid>/<the name, tidied>. */
-export const brandPath = (fileName: string, uuid: string) => `brand/${uuid}/${tidyFileName(fileName)}`
-
-/** What a screen reader — and the history — calls each colour (the handoff names none), in LIB_AVATAR_COLORS' and
- * LIB_BANNER_COLORS' order. */
-export const AVATAR_NAMES = ['Walnut', 'Navy', 'Charcoal', 'Olive', 'Teal', 'Rust', 'Plum'] as const
-export const BANNER_NAMES = ['Sand', 'Mist', 'Stone', 'Sage', 'Peach', 'Blush', 'Charcoal'] as const
-
-/** One change of a brand profile as its history shows it: who, when (the office's), what moved from what to what. */
-export interface ProfileChange {
-  id: number
-  at: string
-  who: string
-  lines: string[]
-}
-
-/** A brand profile's history (the user, 2026-10-24: "人人都能改 · but with audit log, who changes before, and change
- * what") from audit_changes() over mkt_subsidiaries — each row that touched its profile, newest first: the colours by
- * name, a picture added / replaced / taken off by its file's name, the font and the words before → after. */
-export function profileHistory(rows: unknown): ProfileChange[] {
-  const list = Array.isArray(rows) ? rows.filter(isObj) : []
-  const named = (colors: readonly string[], names: readonly string[], v: string | null) => (v ? names[colors.indexOf(v)] ?? v : '—')
-  const file = (p: string | null) => (p ? p.slice(p.lastIndexOf('/') + 1) : '')
-  const word = (v: string) => (v.trim() ? `"${v.trim()}"` : '—')
-  const out: ProfileChange[] = []
-  for (const r of list) {
-    const changed = Array.isArray(r.changed) ? r.changed : []
+/** A company's history (the user, 2026-10-24: "人人都能改 · but with audit log, who changes before, and change what") from
+ * audit_changes() over mkt_subsidiaries, the newest first. */
+export function coHistory(list: unknown): CoChange[] {
+  const said = (v: string) => (v.trim() ? `“${v.trim()}”` : '–')
+  const out: CoChange[] = []
+  for (const r of rows(list)) {
     const op = str(r.op)
-    if (op === 'UPDATE' && !changed.includes('profile')) continue
     if (op !== 'UPDATE' && op !== 'INSERT') continue
-    const before = profileFromRow(isObj(r.old_row) ? r.old_row.profile : null)
-    const after = profileFromRow(isObj(r.new_row) ? r.new_row.profile : null)
+    const was = isObj(r.old_row) ? r.old_row : {}
+    const now = isObj(r.new_row) ? r.new_row : {}
+    const a = isObj(was.profile) ? was.profile : {}
+    const b = isObj(now.profile) ? now.profile : {}
     const lines: string[] = []
-    if (before.avatar !== after.avatar) lines.push(`Profile colour: ${named(LIB_AVATAR_COLORS, AVATAR_NAMES, before.avatar)} → ${named(LIB_AVATAR_COLORS, AVATAR_NAMES, after.avatar)}`)
-    if (before.avatarPath !== after.avatarPath) {
-      lines.push(!before.avatarPath ? `Logo added: ${file(after.avatarPath)}` : !after.avatarPath ? `Logo taken off: ${file(before.avatarPath)}`
-        : `Logo replaced: ${file(before.avatarPath)} → ${file(after.avatarPath)}`)
+    const moved = (k: string) => str(was[k]) !== str(now[k])
+    const put = (name: string, x: string, y: string) => { if (x !== y) lines.push(!x ? `${name} added` : !y ? `${name} taken off` : `${name} changed`) }
+    if (op === 'INSERT') lines.push('Added')
+    else {
+      if (moved('name')) lines.push(`Name: ${said(str(was.name))} → ${said(str(now.name))}`)
+      if (moved('dot')) lines.push(`Colour: ${colourName(str(was.dot)) || '–'} → ${colourName(str(now.dot)) || '–'}`)
+      put('Logo', str(a.avatar_path), str(b.avatar_path))
+      put('Background', str(a.cover) || str(a.banner_path), str(b.cover) || str(b.banner_path))
+      if (str(a.vision) !== str(b.vision)) lines.push(`Vision: ${said(str(a.vision))} → ${said(str(b.vision))}`)
+      if (str(a.mission) !== str(b.mission)) lines.push(`Mission: ${said(str(a.mission))} → ${said(str(b.mission))}`)
+      put('Brand book', str(a.book), str(b.book))
     }
-    if (before.banner !== after.banner) lines.push(`Background colour: ${named(LIB_BANNER_COLORS, BANNER_NAMES, before.banner)} → ${named(LIB_BANNER_COLORS, BANNER_NAMES, after.banner)}`)
-    if (before.bannerPath !== after.bannerPath) {
-      lines.push(!before.bannerPath ? `Cover added: ${file(after.bannerPath)}` : !after.bannerPath ? `Cover taken off: ${file(before.bannerPath)}`
-        : `Cover replaced: ${file(before.bannerPath)} → ${file(after.bannerPath)}`)
-    }
-    if (before.font !== after.font) lines.push(`Font: ${before.font ?? '—'} → ${after.font ?? '—'}`)
-    if (before.name.trim() !== after.name.trim()) lines.push(`Display name: ${word(before.name)} → ${word(after.name)}`)
-    if (before.caption.trim() !== after.caption.trim()) lines.push(`Caption: ${word(before.caption)} → ${word(after.caption)}`)
     if (!lines.length) continue
     const at = officeTime(str(r.occurred_at))
     out.push({
-      id: Number(r.id) || 0,
-      at: at?.isValid() ? `${shortDay(at.format('YYYY-MM-DD'))}, ${at.format('HH:mm')}` : '',
-      who: str(r.actor_name) || (str(r.actor_id) ? 'Removed account' : 'System'),
-      lines,
+      id: num(r.id), at: at?.isValid() ? `${shortDay(at.format('YYYY-MM-DD'))}, ${at.format('HH:mm')}` : '',
+      who: str(r.actor_name) || (str(r.actor_id) ? 'Removed account' : 'System'), lines,
     })
   }
-  return out.sort((a, b) => b.id - a.id)
+  return out.sort((x, y) => y.id - x.id)
 }
 
-export interface BrandLook {
-  /** The brand's display name — else the subsidiary's own. */
-  name: string
-  /** The caption — else its code (or Client, for Marketing's own). */
-  caption: string
-  /** A picture (its path), a colour with the name's first letter, or the subsidiary's emoji on its own tint. */
-  avatar: { img: string | null; bg: string | null; text: string }
-  /** A picture, a colour, or (neither) the subsidiary's own tint. */
-  banner: { img: string | null; bg: string | null; dark: boolean }
-  font: LibFont | null
-}
+// ── A subsidiary's next dates (the connector's *coming up*) ────────────────────────
 
-/** How a subsidiary's card and banner look. */
-export function brandLook(sub: LibSub): BrandLook {
-  const p = sub.profile
-  const name = p.name.trim() || sub.name
-  return {
-    name,
-    caption: p.caption.trim() || (sub.client ? 'Client' : sub.code),
-    avatar: p.avatarPath ? { img: p.avatarPath, bg: null, text: '' }
-      : p.avatar ? { img: null, bg: p.avatar, text: (name.match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase() }
-      : { img: null, bg: null, text: sub.emoji },
-    banner: { img: p.bannerPath, bg: p.bannerPath ? null : p.banner, dark: !p.bannerPath && p.banner === DARK_BANNER },
-    font: p.font,
-  }
-}
-
-/** A brand font as CSS (its faces hung on Marketing's shell, components/mkt/fonts.ts) — none: the page's own. */
-export function brandFace(font: LibFont | null): { fontFamily?: string; letterSpacing?: string } {
-  switch (font) {
-    case 'Newsreader': return { fontFamily: 'var(--font-newsreader), Georgia, serif' }
-    case 'Nunito': return { fontFamily: 'var(--font-mk-nunito), system-ui, sans-serif' }
-    case 'Playfair': return { fontFamily: 'var(--font-mk-playfair), serif' }
-    case 'DM Serif': return { fontFamily: 'var(--font-mk-dmserif), serif' }
-    case 'Space Grotesk': return { fontFamily: 'var(--font-mk-grotesk), system-ui, sans-serif', letterSpacing: '-0.02em' }
-    case 'Inter': return { fontFamily: 'var(--font-sans), system-ui, sans-serif' }
-    default: return {}
-  }
-}
-
-// ── A subsidiary's schedule (⑥-2): the Calendar's dates, from today ─────────────────
 export interface SchedItem { id: string; day: string; label: string; title: string; trackId: string | null }
 
 /** Its next n dates — stages due and runs to open, not done, from today on: "Thu 5 Nov" · "Year-End Video · Shoot". */
@@ -242,233 +560,42 @@ export function libSchedule(events: readonly CalEvent[], sub: string, today: str
 }
 
 // ── A Library file on a task (⑥-4) ─────────────────────────────────────────────────
-/** A file attached to a task — the Library's own (no copy): where it is, its folder, who put it on the task. */
-export interface TaskFile { id: string; name: string; path: string; size: number; mime: string; folder: string; by: string; at: string }
+
+/** A file put on a task — the Library's own (no copy): where it is, or where a link points; its folder; who put it there. */
+export interface TaskFile { id: string; name: string; path: string | null; url: string | null; size: number; mime: string; folder: string; by: string; at: string }
 
 /** mkt_task_library(project) — and mkt_task_attach's / mkt_task_detach's answers. */
 export function taskFilesFromRow(v: unknown): TaskFile[] {
-  return rows(v).filter(f => str(f.id) && /^library\/[0-9a-f-]{36}\/[^/]+$/.test(str(f.path))).map(f => ({
-    id: str(f.id), name: str(f.name), path: str(f.path), size: num(f.size), mime: str(f.mime), folder: str(f.folder), by: str(f.by), at: str(f.at),
+  return rows(v).filter(f => str(f.id) && (inBucket(f.path) || str(f.url))).map(f => ({
+    id: str(f.id), name: str(f.name), path: inBucket(f.path), url: orNull(f.url), size: num(f.size), mime: str(f.mime), folder: str(f.folder), by: str(f.by), at: str(f.at),
   }))
 }
 
-/** A task a file may go on: its Track ID, its title, where it stands now. */
-export interface AttachTask { id: string; trackId: string; title: string; stage: string }
+// ── Saved as one ZIP ──────────────────────────────────────────────────────────────
 
-/** Each subsidiary's open tasks — quick tasks and recurring runs, never a series (a pattern) or a product project (its
- * task page comes with ②b-2) — newest first. */
-export function attachTasks(board: MktBoard): Record<string, AttachTask[]> {
-  const ix = indexBoard(board)
-  const out: Record<string, AttachTask[]> = {}
-  for (const p of board.projects) {
-    if (p.kind === 'product' || isSeries(p) || p.status === 'done' || p.status === 'cancelled') continue
-    const stage = ix.stagesOf(p.id)[p.cur]?.name ?? ''
-    ;(out[p.sub] ??= []).push({ id: p.id, trackId: p.trackId, title: p.title, stage })
-  }
-  for (const list of Object.values(out)) list.sort((a, b) => b.trackId.localeCompare(a.trackId))
-  return out
-}
-
-// ── A file's look ─────────────────────────────────────────────────────────────────
-export type FileKind = 'video' | 'image' | 'doc'
-export const fileKind = (f: Pick<LibFile, 'mime'>): FileKind => (f.mime.startsWith('video/') ? 'video' : f.mime.startsWith('image/') ? 'image' : 'doc')
-/** "PDF", "DOCX" — the name's own ending, else FILE. */
-export function extOf(name: string): string {
-  const m = /\.([a-z0-9]{1,6})$/i.exec(name)
-  return m ? m[1].toUpperCase() : 'FILE'
-}
-/** "4.5 MB", "842 KB", "12 B". */
-export function sizeLabel(bytes: number): string {
-  if (bytes >= 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} GB`
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${bytes} B`
-}
-
-/** A folder's *Download as ZIP* (`Library.dc.html`'s folder menu, "Preparing <folder>.zip"): made in the browser — a ZIP
- * made by a function stops at 4.5 MB — so for a folder of 1 GB at most, the browser keeping every file until it is saved. */
+/** Several files, or a folder, saved as one ZIP: made in the browser — one made by a function stops at 4.5 MB — so for 1 GB
+ * at most, the browser keeping every file until it is saved. */
 export const ZIP_MAX_BYTES = 1024 * 1024 * 1024
 
-/** What a folder's ZIP would hold — its files' count and bytes — whether it may be made (an empty folder, or one over
- * 1 GB, may not) and the menu's hint. */
-export function zipPlan(files: readonly Pick<LibFile, 'size'>[]): { n: number; bytes: number; ok: boolean; hint: string } {
-  const bytes = files.reduce((t, f) => t + Math.max(0, f.size || 0), 0)
-  if (!files.length) return { n: 0, bytes, ok: false, hint: 'Empty' }
-  return bytes > ZIP_MAX_BYTES
-    ? { n: files.length, bytes, ok: false, hint: `${sizeLabel(bytes)} · over 1 GB` }
-    : { n: files.length, bytes, ok: true, hint: sizeLabel(bytes) }
-}
-
-/** Each file's name inside the ZIP, as its *Download* names it (its name, its extension); a second of one name — in any
- * letters — numbered "(2)", a character no file system takes made a space. */
-export function zipNames(files: readonly Pick<LibFile, 'name' | 'path'>[]): string[] {
+// eslint-disable-next-line no-control-regex -- a name may carry control characters no file system takes
+const plain = (name: string) => name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim()
+/** Each file's name inside the ZIP, as its *Download* names it (its name, its extension), in the folder it stands in; a
+ * second of one name — in any letters — numbered "(2)", a character no file system takes made a space. */
+export function zipNames(list: readonly (Pick<LibFile, 'name' | 'path'> & { in?: readonly string[] })[]): string[] {
   const used = new Set<string>()
-  return files.map(f => {
+  return list.map(f => {
     const ext = extOf(f.path).toLowerCase()
-    // eslint-disable-next-line no-control-regex -- a name may carry control characters no file system takes
-    const base = f.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() || 'file'
+    const at = (f.in ?? []).map(d => `${plain(d) || 'Folder'}/`).join('')
+    const base = `${at}${plain(f.name) || 'file'}`
     let name = `${base}.${ext}`
     for (let k = 2; used.has(name.toLowerCase()); k++) name = `${base} (${k}).${ext}`
     used.add(name.toLowerCase())
     return name
   })
 }
-/** The day, the office's: "2 Oct". */
-export const libDay = (at: string) => {
-  const t = at ? officeTime(at) : null
-  return t?.isValid() ? shortDay(t.format('YYYY-MM-DD')) : ''
-}
 
-// ── Where the page is ─────────────────────────────────────────────────────────────
-export type LibView = { t: 'all' } | { t: 'co'; sub: string } | { t: 'folder'; sub: string; folder: string } | { t: 'bin' }
+// ── A file's place in the bucket ──────────────────────────────────────────────────
 
-/** The view a page's address asks for: ?co=CAR, ?folder=<id>, ?bin=1 — anything unknown is everything. */
-export function libView(lib: Library, p: { co?: string | null; folder?: string | null; bin?: string | null }): LibView {
-  if (p.bin) return { t: 'bin' }
-  const folder = p.folder ? lib.folders.find(f => f.id === p.folder) : null
-  if (folder) return { t: 'folder', sub: folder.sub, folder: folder.id }
-  const sub = p.co ? lib.subs.find(s => s.code === p.co!.toUpperCase()) : null
-  return sub ? { t: 'co', sub: sub.id } : { t: 'all' }
-}
-
-/** The address of a view (and the filters kept with it). */
-export function libHref(lib: Library, v: LibView, keep: { cat?: LibCat | null; q?: string } = {}): string {
-  const sp = new URLSearchParams()
-  if (v.t === 'bin') sp.set('bin', '1')
-  if (v.t === 'co') sp.set('co', lib.subs.find(s => s.id === v.sub)?.code ?? '')
-  if (v.t === 'folder') sp.set('folder', v.folder)
-  if (keep.cat) sp.set('cat', keep.cat)
-  if (keep.q) sp.set('q', keep.q)
-  const s = sp.toString()
-  return s ? `/marketing/library?${s}` : '/marketing/library'
-}
-
-export interface LibIndex {
-  type: (id: string) => LibType | undefined
-  sub: (id: string) => LibSub | undefined
-  folder: (id: string) => LibFolder | undefined
-  /** A file's category: its folder type's. */
-  catOf: (f: LibFile) => LibCat
-  subOf: (f: LibFile) => string
-}
-
-export function libIndex(lib: Library): LibIndex {
-  const types = new Map(lib.types.map(t => [t.id, t]))
-  const subs = new Map(lib.subs.map(s => [s.id, s]))
-  const folders = new Map(lib.folders.map(f => [f.id, f]))
-  return {
-    type: id => types.get(id),
-    sub: id => subs.get(id),
-    folder: id => folders.get(id),
-    catOf: f => types.get(folders.get(f.folder)?.type ?? '')?.cat ?? 'Content',
-    subOf: f => folders.get(f.folder)?.sub ?? '',
-  }
-}
-
-/** The files a view shows — the handoff's: everything's newest twelve, a subsidiary's newest first, a folder's own;
- * a search reaches every folder (but a folder's search stays in it). */
-export function viewFiles(lib: Library, v: LibView, f: { cat: LibCat | null; q: string }): LibFile[] {
-  const ix = libIndex(lib)
-  const q = f.q.trim().toLowerCase()
-  const base = lib.files.filter(x => (!f.cat || ix.catOf(x) === f.cat) && (!q || x.name.toLowerCase().includes(q)))
-  if (v.t === 'bin') return []
-  if (v.t === 'folder') return base.filter(x => x.folder === v.folder)
-  if (q) return base
-  if (v.t === 'co') return base.filter(x => ix.subOf(x) === v.sub)
-  return base.slice(0, 12)
-}
-
-/** The rail's counts: files per subsidiary (under the category picked), per category (in the view's reach). */
-export function railCounts(lib: Library, v: LibView, c: LibCat | null): { subs: Record<string, number>; all: number; cats: Record<string, number>; catAll: number } {
-  const ix = libIndex(lib)
-  const subs: Record<string, number> = {}
-  let all = 0
-  for (const f of lib.files) {
-    if (c && ix.catOf(f) !== c) continue
-    const s = ix.subOf(f)
-    subs[s] = (subs[s] ?? 0) + 1
-    all++
-  }
-  const inReach = (f: LibFile) => v.t === 'all' || v.t === 'bin' || ix.subOf(f) === v.sub
-  const cats: Record<string, number> = {}
-  let catAll = 0
-  for (const f of lib.files) {
-    if (!inReach(f)) continue
-    const k = ix.catOf(f)
-    cats[k] = (cats[k] ?? 0) + 1
-    catAll++
-  }
-  return { subs, all, cats, catAll }
-}
-
-/** A subsidiary's folders as tiles: its type's name and colour, how many files and when last changed — a link
- * folder says where it points. */
-export function folderTiles(lib: Library, sub: string): { folder: LibFolder; type: LibType; n: number; meta: string }[] {
-  const ix = libIndex(lib)
-  return lib.folders
-    .filter(f => f.sub === sub && ix.type(f.type))
-    .map(f => {
-      const type = ix.type(f.type)!
-      const n = lib.files.filter(x => x.folder === f.id).length
-      const meta = type.link ? `${linkHost(f.url)} · link` : `${n} file${n === 1 ? '' : 's'}${f.at ? ` · updated ${libDay(f.at)}` : ''}`
-      return { folder: f, type, n, meta }
-    })
-    .sort((a, b) => lib.types.indexOf(a.type) - lib.types.indexOf(b.type))
-}
-
-/** "Google Drive", "Dropbox", else the address's host. */
-export function linkHost(url: string | null): string {
-  if (!url) return 'Link'
-  try {
-    const h = new URL(url).hostname.replace(/^www\./, '')
-    return /(^|\.)drive\.google\.com$|(^|\.)docs\.google\.com$/.test(h) ? 'Google Drive' : /(^|\.)dropbox\.com$/.test(h) ? 'Dropbox' : h
-  } catch {
-    return 'Link'
-  }
-}
-
-/** The types a subsidiary may still take a folder of — those it has, greyed. */
-export const typeChoices = (lib: Library, sub: string) =>
-  lib.types.map(t => ({ type: t, has: lib.folders.some(f => f.sub === sub && f.type === t.id) }))
-
-/** The Dustbin's rows: where each came from and the days it has left — never more than BIN_DAYS, though the database's
- * clock may run a little ahead of the browser's. */
-export function binRows(lib: Library, nowMs: number): (LibTrash & { from: string; left: number })[] {
-  const ix = libIndex(lib)
-  return lib.trash.map(t => {
-    const sub = ix.sub(t.sub)?.name ?? ''
-    const type = ix.type(t.type)?.name ?? ''
-    const binned = Date.parse(t.at)
-    const gone = Number.isFinite(binned) ? binned + BIN_DAYS * 86400000 : nowMs
-    const left = Math.min(BIN_DAYS, Math.max(0, Math.ceil((gone - nowMs) / 86400000)))
-    return { ...t, from: t.kind === 'folder' ? sub : `${sub} / ${type}`, left }
-  })
-}
-
-/** Where a file may move (every other folder holding files) or a folder (every other subsidiary — one with a folder of
- * its type already, greyed). */
-export function moveTargets(lib: Library, kind: 'file' | 'folder', id: string): { id: string; label: string; emoji: string; note: string; off: boolean }[] {
-  const ix = libIndex(lib)
-  if (kind === 'file') {
-    const file = lib.files.find(f => f.id === id)
-    return lib.folders
-      .filter(f => !ix.type(f.type)?.link)
-      .map(f => {
-        const s = ix.sub(f.sub)
-        const n = lib.files.filter(x => x.folder === f.id).length
-        return { id: f.id, label: `${s?.name ?? ''} / ${ix.type(f.type)?.name ?? ''}`, emoji: s?.emoji ?? '🏢', note: `${n} file${n === 1 ? '' : 's'}`, off: f.id === file?.folder }
-      })
-  }
-  const folder = ix.folder(id)
-  return lib.subs.map(s => {
-    const here = s.id === folder?.sub
-    const taken = !here && lib.folders.some(f => f.sub === s.id && f.type === folder?.type)
-    const n = lib.folders.filter(f => f.sub === s.id).length
-    return { id: s.id, label: s.name, emoji: s.emoji, note: taken ? 'has one' : `${n} folder${n === 1 ? '' : 's'}`, off: here || taken }
-  })
-}
-
-// ── A file's place in the bucket ─────────────────────────────────────────────────
 /** A name safe in a path: letters, digits, dot, dash, underscore; its ending kept; never empty. */
 export function tidyFileName(name: string): string {
   const m = /^(.*?)(\.[a-z0-9]{1,6})?$/i.exec(name.trim())
@@ -477,6 +604,14 @@ export function tidyFileName(name: string): string {
 }
 /** library/<uuid>/<name> — the bucket's INSERT policy asks for library/, the Library's row for this shape. */
 export const libraryPath = (fileName: string, uuid: string) => `library/${uuid}/${tidyFileName(fileName)}`
+/** Beside it, the two pictures made of it (`~` is in no tidied name): the small one every list draws, the larger one its
+ * window opens. */
+export const smallPaths = (path: string) => {
+  const at = path.split('/').slice(0, 2).join('/')
+  return { preview: `${at}/preview~.webp`, look: `${at}/look~.webp` }
+}
+/** brand/<uuid>/<name> — a company's logo, or a background put there for it. */
+export const brandPath = (fileName: string, uuid: string) => `brand/${uuid}/${tidyFileName(fileName)}`
 /** subtask/<uuid>/<name> — a sub-task's own file (mig 20261025101000: its own INSERT policy; mkt_subtask_save asks for
  * this shape). */
 export const subtaskPath = (fileName: string, uuid: string) => `subtask/${uuid}/${tidyFileName(fileName)}`
@@ -485,4 +620,4 @@ export const stagePath = (fileName: string, uuid: string) => `stage/${uuid}/${ti
 /** Files a stage, or a sub-task, holds at most (the database's twenty). */
 export const STAGE_MAX_FILES = 20
 /** The name a file is listed under: its own, without its ending. */
-export const listedName = (fileName: string) => fileName.replace(/\.[a-z0-9]{1,6}$/i, '').replace(/\s+/g, ' ').trim().slice(0, 200) || 'File'
+export const listedName = (fileName: string) => fileName.replace(/\.[a-z0-9]{1,6}$/i, '').replace(/[\s_]+/g, ' ').trim().slice(0, 200) || 'File'
