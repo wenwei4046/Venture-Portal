@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { auditRows, projectLogFromRow } from './audit'
 import { subtaskPath } from './library'
-import { eventText, sizeText, subtaskView, taskFromRow, taskView } from './task'
+import { eventText, sizeText, taskFromRow } from './task'
 import { boxOf, edgePath, taskMap } from './taskmap'
 
-// 2026-10-24 — ②b-2c: a stage's subtasks (`Task Page.dc.html` › ✂️ Split into subtasks, Review delivery; `Task Map.dc.html`'s
-// subtask station), as mkt_project reads them (mig 20261025101000) and as each viewer is offered them.
+// 2026-10-24 — ②b-2c: a stage's sub-tasks as mkt_project reads them (mig 20261025101000), in the trail's and the formal log's
+// words, and on the map (`Task Map.dc.html`'s subtask station). What each viewer is offered on them: task-doc.test.ts.
 
 const MEI = 's-mei'
 const SITI = 's-siti'
@@ -39,11 +39,8 @@ const row = (subtasks: Record<string, unknown>[], over: { me?: string; stage0?: 
   series: null,
   holidays: [],
 })
-const STAFF = { edit: true, approve: false, manage: false }
-const MANAGER = { edit: true, approve: true, manage: true }
-const VIEW = { edit: false, approve: false, manage: false }
 
-describe('a stage’s subtasks on the task page', () => {
+describe('a stage’s sub-tasks', () => {
   it('reads a delivery as the database answers it', () => {
     const page = taskFromRow(row([sub('t1', { status: 'ready', delivery: { v: 2, files: [SRT], links: [{ url: 'https://drive.google.com/x', label: '' }], note: 'BM + EN', at: '2026-10-23T03:00:00Z' } }),
       sub('t2', { title: 'Thumbnail', assignee: AINA })]))!
@@ -51,48 +48,6 @@ describe('a stage’s subtasks on the task page', () => {
       ['t1', { v: 2, files: [SRT], links: [{ url: 'https://drive.google.com/x', label: '' }], note: 'BM + EN', at: '2026-10-23T03:00:00Z' }],
       ['t2', null],
     ])
-  })
-
-  it('the stage’s owner: the list, ✂️ Split, Review delivery and Take back', () => {
-    const page = taskFromRow(row([sub('t1', { status: 'ready', delivery: { v: 1, files: [SRT], links: [], note: null, at: null } }),
-      sub('t2', { title: 'Thumbnail', assignee: AINA, status: 'revising', returns: 1 }), sub('t3', { title: 'Teaser', status: 'approved' }),
-      sub('t4', { title: 'Late one', dueOn: '2026-10-21' })], { stage0: { work: { notes: 'Cut both reels' } } }))!
-    const v = subtaskView(page, STAFF)!
-    expect([v.stage, v.stageDue, v.canSplit, v.alert]).toEqual(['Edit', '2026-10-25', true, null])
-    expect(v.rows.map(r => [r.title, r.who, r.due, r.label, r.tone, r.canReview, r.canRemove, r.mine])).toEqual([
-      ['Subtitles BM + EN', 'Siti', 'Due 24 Oct', 'Ready', 'waiting', true, true, false],
-      ['Thumbnail', 'Aina', 'Due 24 Oct', 'Returned 1× · Aina is revising', 'waiting', false, true, false],
-      ['Teaser', 'Siti', 'Due 24 Oct', 'Approved', 'done', false, false, false],
-      ['Late one', 'Siti', 'Due 21 Oct', 'Overdue 2 days', 'red', false, true, false],
-    ])
-    const tv = taskView(page, STAFF)
-    expect([tv.subsOut, tv.actions, tv.note, tv.noteRed]).toEqual([3, [{ key: 'complete', label: 'Complete stage', disabled: true }], '3 subtasks not approved yet', true])
-  })
-
-  it('…only while it works the stage, on a stage that splits — Marketing · Edit', () => {
-    expect(subtaskView(taskFromRow(row([], { stage0: { split: false } }))!, STAFF)).toBeNull()
-    expect(subtaskView(taskFromRow(row([], { stage0: { status: 'todo' } }))!, STAFF)).toBeNull()
-    expect(subtaskView(taskFromRow(row([]))!, VIEW)).toBeNull()
-    const inReview = subtaskView(taskFromRow(row([sub('t1', { status: 'ready' })], { stage0: { status: 'review' } }))!, STAFF)!
-    expect([inReview.canSplit, inReview.rows[0].canReview, inReview.rows[0].canRemove]).toEqual([false, false, false])
-  })
-
-  it('the assignee: their own to deliver, the reason it came back; delivered — waiting for the owner', () => {
-    const events = [{ id: 9, at: '2026-10-23T02:00:00Z', actor: 'Mei', action: 'delivery returned', stage: 0, stageName: 'Edit', fromTo: 'Siti',
-      reason: 'Fix the timing at 0:42', version: 'v1', data: { subtask: 't1', title: 'Subtitles BM + EN', returns: 1 } }]
-    const revising = subtaskView(taskFromRow(row([sub('t1', { status: 'revising', returns: 1 })], { me: SITI, events }))!, STAFF)!
-    expect([revising.canSplit, revising.rows.map(r => [r.mine, r.returned, r.canReview])]).toEqual([false, [[true, 'Fix the timing at 0:42', false]]])
-    const ready = subtaskView(taskFromRow(row([sub('t1', { status: 'ready', delivery: { v: 2, files: [], links: [], note: 'x', at: null } })], { me: SITI }))!, STAFF)!
-    expect(ready.rows.map(r => [r.mine, r.label])).toEqual([[false, 'Delivered v2 · waiting for Mei']])
-    expect(subtaskView(taskFromRow(row([sub('t1', {})], { me: SITI }))!, VIEW)!.rows[0].mine).toBe(false)
-  })
-
-  it('returned three times: the red line — who has been told, or for the manager whom to check in with', () => {
-    const page = taskFromRow(row([sub('t1', { title: 'Motion graphics: price tags', assignee: AINA, status: 'revising', returns: 3 })]))!
-    const v = subtaskView(page, STAFF)!
-    expect([v.rows[0].label, v.rows[0].tone, v.rows[0].red, v.alert]).toEqual(['Returned 3 times', 'red', true,
-      { text: 'Aina\'s delivery has been returned 3 times.', tail: 'Rachel has been notified.' }])
-    expect(subtaskView({ ...page, me: MEI }, MANAGER)!.alert?.tail).toBe('Check in with Aina and Mei before it slips further.')
   })
 
   it('its lines on the trail, in the handoff’s words', () => {

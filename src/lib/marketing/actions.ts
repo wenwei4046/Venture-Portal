@@ -17,7 +17,7 @@ import {
 } from './ads'
 import { openDraftFromRow } from './drafts'
 import { keyDatesFromRow, keyPatchOf, type KeyPatch, type MktKeyDate } from './key-dates'
-import { freeFromRow, taskFromRow, type FreeBlock, type FreeType, type MktTaskPage } from './task'
+import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { picksOf } from './options'
@@ -248,14 +248,15 @@ const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).sl
   path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
 }))
 
-/** Your stage's work: only what changed — a field cleared is sent as null. */
-export async function saveMktWork(project: string, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[] }>> {
+/** Your stage's work: only what changed — a field cleared is sent as null. Nothing is drawn again for it: the page that typed
+ * it keeps it, with when it was saved (task/useWork.ts). */
+export async function saveMktWork(project: string, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[]; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: work ?? {} })
   if (error) return { ok: false, reason: words(error, 'Your work could not be saved. Please try again.') }
   const missing = Array.isArray((data as { missing?: unknown })?.missing) ? ((data as { missing: unknown[] }).missing.map(String)) : []
-  return { ok: true, missing }
+  return { ok: true, missing, at: new Date().toISOString() }
 }
 
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the ones just sent to
@@ -329,16 +330,17 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
 
 /** What stands in your sub-task, only what changed — its files the whole list, those just sent to the bucket under subtask/
  * among them. Answered with the task as it now stands once its files changed, else with nothing new. */
-export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
   const files = work?.files ? listed(work.files) : null
   const db = await client()
   const { error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
   if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
-  if (!files) return { ok: true, page: null }
+  const at = new Date().toISOString()
+  if (!files) return { ok: true, page: null, at }
   freshen()
-  return { ok: true, page: await fresh(db, project) }
+  return { ok: true, page: await fresh(db, project), at }
 }
 
 /** Your sub-task sent to whoever gave it — what it holds, whole: v1, v2 … */
@@ -1166,16 +1168,6 @@ export async function replaceMktPerson(from: string, to: string, keys: readonly 
   if (!done) return { ok: false, reason: words(error, 'The replacement could not be made. Please try again.') }
   freshen()
   return { ok: true, done }
-}
-
-/** The Free space: a block put (added, or its text and tick changed) or removed. */
-export async function putMktFree(project: string, op: 'put' | 'remove', block: { id: string; type?: FreeType; text?: string; done?: boolean }): Promise<Done<{ free: FreeBlock[] }>> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  if (op !== 'put' && op !== 'remove') return { ok: false, reason: 'Put or remove.' }
-  const { data, error } = await (await client()).rpc('mkt_free_block', { p_project: project, p_op: op, p_block: block })
-  if (error) return { ok: false, reason: words(error, 'The free space could not be saved. Please try again.') }
-  return { ok: true, free: freeFromRow(data) }
 }
 
 

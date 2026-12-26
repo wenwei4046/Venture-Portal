@@ -9,7 +9,7 @@
 
 /* ── Its head ── */
 .head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
-.head > small { flex: 1; font-size: var(--mv-s); color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.head > small { flex: 1; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 .logo { width: 26px; }
 .logo[data-co='CAR'] { width: 74px; }
 .logo[data-co='2990'] { width: 58px; }
@@ -119,7 +119,7 @@
   position: relative; display: grid; place-items: center; width: 104px; max-width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 8px;
   color: rgb(var(--mv-white)); background: rgb(var(--mv-black) / .12);
 }
-.film > video { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: cover; }
+.film > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film > svg { grid-area: 1 / 1; z-index: 1; width: 28px; height: 28px; padding: 7px 6px 7px 8px; border-radius: 50%; background: rgb(var(--mv-black) / .5); }
 /* Waiting for a yes: shown at the size it is judged at. */
 .ask .gave { grid-template-columns: 16px minmax(0, 1fr); padding: 6px 0; }
@@ -142,7 +142,8 @@
 }
 .line > q { grid-column: 2 / -1; padding: 2px 0 4px; color: rgb(var(--mv-ink)); quotes: none; overflow-wrap: anywhere; }
 .line > time { white-space: nowrap; }
-.line > button { justify-self: start; max-width: 100%; height: 28px; margin: -4px -8px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 14px; }
+.line > button { justify-self: start; max-width: 100%; height: 28px; margin: -4px -8px; padding: 0 8px; border-radius: 14px; }
+.line > button > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line > button:hover { background: rgb(var(--mv-black) / .06); }
 .lineYes > svg { color: var(--mv-done); }
 .lineBack > svg { color: var(--mv-redo); }
@@ -157,6 +158,8 @@
 .now > .sub { background: rgb(var(--mv-sheet)); }
 .now > .sub:hover { background: rgb(var(--mv-white) / .6); }
 .subName { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 550; }
+.subName > span:first-child:not(:only-child) { width: 16px; height: 16px; }
+.subName > span:first-child > svg { width: 16px; height: 16px; }
 .subName > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub > .by { color: rgb(var(--mv-grey)); }
 .isLate { color: rgb(var(--mv-late)); }
@@ -244,6 +247,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 .giveHead > svg { width: 16px; height: 16px; margin: 0 2px; color: rgb(var(--mv-grey)); }
 .giveHead > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .giveHead > input { flex: 1; width: 0; height: 100%; outline: 0; font-weight: 650; background: none; }
+.giveHead > input:focus-visible { outline: 0; }
 .giveHead > input::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
 .giveOn { font-weight: 600; background: rgb(var(--mv-black) / .06); }
 .giveFoot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; margin-top: 8px; }
@@ -274,6 +278,7 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .sec > .by, .sub > .by { display: contents; }
   .sec > .by > :first-child { grid-area: 2 / 2 / auto / -1; justify-self: start; margin-top: -6px; line-height: 28px; }
   .sec > .by > :last-child { grid-area: 1 / 3; margin-right: 0; }
+  .sec > .by > .pick { max-width: none; }
   .sec > .by > .pick:last-child { justify-self: end; margin: 3px -8px 0 0; }
   .sec > .by > time { line-height: 36px; color: rgb(var(--mv-grey)); }
   .sec > :is(.work, .told, .sub, .why, .foot) { grid-column: 2 / -1; }
@@ -290,9 +295,15 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 }
 @container mv (max-width: 640px) {
   .task { padding: 20px; }
+  .head { min-height: 40px; }
+  .more { width: 44px; height: 44px; margin: -2px -16px -2px -12px; }
+  .link { height: 36px; border-radius: 18px; }
   .parts > li:last-child:not(:only-child) span { max-width: 56px; }
-  .ans, .grid :is(input, textarea) { font-size: 16px; }
+  :is(textarea, input).ans, .grid :is(input, textarea), .fieldTop > span { font-size: 16px; }
   .foot > button { height: var(--mv-c); }
+  /* A name, a day, an approver: as small as they read, pressed on 44 px. */
+  .pick, .pass, .line > button { position: relative; }
+  .pick::after, .pass::after, .line > button::after { content: ''; position: absolute; inset: 50% -2px auto; height: 44px; transform: translateY(-50%); }
 }
 @media (max-width: 640px) {
   .giveHead > input { font-size: 16px; }

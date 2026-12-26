@@ -11,7 +11,7 @@ const row = (title: string, over: Partial<TaskRow> = {}): TaskRow => ({
 it('one view at a time, sorted as picked; a row opens its task', () => {
   render(<TaskTable data={{ mine: [row('A', { project: 'Hookka', due: '2026-12-21' }), row('B', { due: '2026-12-25' })], assigned: [row('C')], pending: [] }} />)
   expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Project', 'Status', 'Task Name', 'Due Date', 'Assignee'])
-  const titles = () => screen.queryAllByRole('link').filter(a => a.textContent !== 'All Task').map(a => a.textContent)
+  const titles = () => screen.queryAllByRole('link').filter(a => a.textContent !== 'Work List').map(a => a.textContent)
   expect(titles()).toEqual(['A', 'B'])
   expect(screen.getByRole('link', { name: 'A' }).getAttribute('href')).toBe('/marketing/projects/TSK-A')
   const sort = screen.getByRole('combobox', { name: 'Sort by' })

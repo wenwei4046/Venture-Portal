@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -16,7 +16,7 @@ import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
 import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
-import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, taskView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
+import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
 import { picLinks } from '@/lib/marketing/task-links'
 import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
@@ -37,7 +37,7 @@ import { State } from '../frame/State'
 import { GONE } from '../work/gone'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
-import Stage, { Mark } from './Stage'
+import Stage, { Mark, Record } from './Stage'
 import TaskMinutes from './TaskMinutes'
 import { useWork } from './useWork'
 import t from './page.module.css'
@@ -49,6 +49,8 @@ import t from './page.module.css'
 
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
 const UNSAVED = 'It could not be saved. Please try again.'
+/** After every day there is, as days are written. */
+const JUST_NOW = '9'
 /** Where the bar ends: a stage brought into view stands under it. */
 const UNDER = 84
 
@@ -57,7 +59,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   /** The sub-task it is opened on, by its ID. */
   part?: string | null
   can: TaskViewer
-  /** The server's clock, so that the first drawing is the same in the browser. */
+  /** When it was read, by the server's clock: the first drawing is the same in the browser. */
   at: string
   mates: readonly MktMate[]
   /** Its files from the Library. */
@@ -74,10 +76,17 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   const { choose } = useDrop()
   const { say, said } = useSay()
   const [page, setPage] = useState(initial)
+  const [readAt, setReadAt] = useState(at)
   const [seen, setSeen] = useState(initial)
   if (seen !== initial) {
     setSeen(initial)
     setPage(initial)
+    setReadAt(at)
+  }
+  /** The task as a change left it: newer than anything typed before. */
+  const show = (next: MktTaskPage) => {
+    setPage(next)
+    setReadAt(JUST_NOW)
   }
   const [lists, setLists] = useState(firstLists)
   const [papers, setPapers] = useState(files)
@@ -93,7 +102,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     const viewer = { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage }
     return sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
   }, [page, sub, can.edit, can.approve, can.manage, now])
-  const work = useWork({ doc, onPage: setPage, say })
+  const work = useWork({ doc, at: readAt, onPage: show, say })
   const cur = doc.stages[doc.at]
   const next = doc.stages[doc.at + 1]
   const series = isSeries(p)
@@ -117,7 +126,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
       say(r.reason)
       return false
     }
-    if (r.page) setPage(r.page)
+    if (r.page) show(r.page)
     if (done) say(done)
     return true
   }
@@ -277,12 +286,12 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   ]
   const article = useRef<HTMLElement>(null)
   const hands = useMenu(el => {
-    if (el.closest('input, textarea, a[target]')) return null
+    const paper = el.closest<HTMLElement>('[data-paper]')
+    const file = paper && papers.find(x => x.id === paper.dataset.paper)
+    if (!file && el.closest('input, textarea, a[target]')) return null
     const box = el.closest<HTMLElement>('[data-field]')
     const field = box && cur?.form.find(x => x.label === box.dataset.field)
     if (box && field) return { el: box, list: { label: field.label, items: [{ name: 'Create sub-task', icon: 'user', do: to => to(subList(field)) }] } }
-    const paper = el.closest<HTMLElement>('[data-paper]')
-    const file = paper && papers.find(x => x.id === paper.dataset.paper)
     if (paper && file && can.edit) {
       return { el: paper, list: { label: file.name, items: [{ name: 'Take off the task', icon: 'x', do: () => void detachMktTaskFile(p.id, file.id).then(r => (r.ok ? setPapers(r.files) : say(r.reason)), () => say(UNSAVED)) }] } }
     }
@@ -302,7 +311,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
 
   // ── A post's day: posted, once its task is done, with its link ──
   const posts = useMemo(() => new Map(taskPosts(page, can.manage).map(x => [x.key, x])), [page, can.manage])
-  const after = (g: DocStage) => (field: FormField) => {
+  const after = (g: DocStage, field: FormField): ReactNode => {
     const post = doc.part ? undefined : posts.get(`${g.idx}:${field.label}`)
     if (!post) return null
     if (post.posted) {
@@ -351,7 +360,6 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     )
   }
 
-  const said1 = taskView(page, can).requirements.source
   const doneAll = doc.at >= doc.stages.length
   return (
     <MvPage
@@ -362,7 +370,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         <>
           {said}
           {win === 'minutes' && page.minutes ? (
-            <Window name={page.minutes.title || page.minutes.template.name} close={() => setWin(null)}><TaskMinutes page={page} doc={page.minutes} can={can} source={said1} onPage={x => x && setPage(x)} say={say} /></Window>
+            <Window name={page.minutes.title || page.minutes.template.name} close={() => setWin(null)}><TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></Window>
           ) : win === 'ads' && ads ? (
             <Window name="Ads report" close={() => setWin(null)}><AdsReport project={p.id} title={p.title} initial={ads} edit={can.edit} say={say} /></Window>
           ) : null}
@@ -390,12 +398,12 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
             {caps.map(c => {
               const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
               if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
-              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} data-paper={c.paper} onClick={undefined} rel="noreferrer">{inner}</a>
+              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
                 : <Link key={c.key} className={t.link} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
             })}
           </div>
         ) : null}
-        {waits && page.minutes ? <div className={t.block}><TaskMinutes page={page} doc={page.minutes} can={can} source={said1} onPage={x => x && setPage(x)} say={say} /></div> : null}
+        {waits && page.minutes ? <div className={t.block}>{doc.asked ? <Record line={doc.asked} /> : null}<TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></div> : null}
 
         {doc.stages.length ? (
           <ol className={t.parts} aria-label="Progress">
@@ -427,12 +435,12 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
                   addOption: doc.part ? undefined : async (x, option) => {
                     const r = await addMktStageOption(p.id, g.idx, fieldKey(x), option).catch(() => ({ ok: false as const, reason: UNSAVED }))
                     if (!r.ok) { say(r.reason); return null }
-                    if (r.page) setPage(r.page)
+                    if (r.page) show(r.page)
                     return r.option
                   },
                 }} />
               }
-              after={after(g)} extraOf={x => extraColsOf(p, x)} onWho={pickWho(g)} onDue={pickDue(g)} onLine={lineOf(g)} foot={footOf(g)}
+              after={x => after(g, x)} extraOf={x => extraColsOf(p, x)} onWho={pickWho(g)} onDue={pickDue(g)} onLine={lineOf(g)} foot={footOf(g)}
             />
           ))}
           {series ? null : (
@@ -450,7 +458,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   )
 }
 
-function Window({ name, close, children }: { name: string; close: () => void; children: React.ReactNode }) {
+function Window({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {
   return (
     <MvWindow label={name} onClose={close} wide>
       <header className={t.winHead}><h2>{name}</h2><button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button></header>

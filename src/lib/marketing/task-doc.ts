@@ -90,6 +90,8 @@ export interface TaskDoc {
   act: TaskAct
   /** With whoever has to say yes. */
   sent: boolean
+  /** Its minutes came back from the PIC: what they want changed. */
+  asked: DocLine | null
   stages: DocStage[]
   /** The black button on the stage in hand; `pick`: the next stage's person is this one's to choose, from these. */
   go: { says: string; stamp: boolean; pick: string[] | null }
@@ -253,9 +255,12 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
   const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve'
     : askName ? `Send to ${askName}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur?.owner ? `Pass to ${names(next.owner)}` : 'Next'
   const back = cur ? backTarget(cur.idx, cur.back) : 0
+  const reply = p.picMinutes?.status === 'changes' ? p.picMinutes.reply : null
+  const pic = `${reply?.name || p.picMinutes?.pic || 'The PIC'} (PIC)`
   return {
     key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
     due: lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
+    asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
     go: { says, stamp: act === 'ok' || (act === 'do' && !!askName), pick: act === 'do' ? pick : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
     splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
@@ -283,7 +288,7 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
   const base = { sid: null, late: false, day: t.dueOn, subs: [] }
   return {
     key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', stand,
-    over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1,
+    over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
     stages: [
       {
         ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names(t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,

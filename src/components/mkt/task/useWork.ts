@@ -11,7 +11,8 @@ import { createClient } from '@/lib/supabase/client'
 
 // What its person fills in on the stage in hand — or on a sub-task — kept as it is typed: only what changed, one save after
 // another, a moment after the typing stops or at once when something is picked. What is kept comes from the page; what is
-// typed lies over it until it is saved, so a page drawn again meanwhile never takes a word back.
+// typed lies over it until it is saved, so a page drawn again meanwhile never takes a word back — nor does the same page
+// opened again within five minutes, which the router shows as it was read before the typing.
 
 export type Answer = string | boolean | string[]
 interface Typed { vals: Record<string, Answer | null>; notes?: string }
@@ -34,13 +35,34 @@ export interface Work {
 const WAIT = 700
 const NONE: Typed = { vals: {} }
 const empty = (t: Typed) => t.notes === undefined && !Object.keys(t.vals).length
+/** What this window saved, by its hand and version, and when: it lies over a page read before then. */
+const saved = new Map<string, Typed & { at: string; links?: WorkLink[] }>()
+const withVals = (w: StageWork, vals: Typed['vals']): StageWork['vals'] => {
+  const next = { ...w.vals }
+  for (const [label, v] of Object.entries(vals)) if (v === null) delete next[label]; else next[label] = v
+  return next
+}
+const read = (w: StageWork, key: string, at: string): StageWork => {
+  const mine = saved.get(key)
+  return !mine || mine.at <= at ? w : { ...w, vals: withVals(w, mine.vals), notes: mine.notes ?? w.notes, links: mine.links ?? w.links }
+}
+const keep = (key: string, at: string, more: Partial<Typed & { links: WorkLink[] }>) => {
+  const was = saved.get(key)
+  saved.set(key, { ...was, ...more, at, vals: { ...was?.vals, ...more.vals } })
+}
 /** Its files as they are sent back whole. */
 const listOf = (w: StageWork) => w.files.map(f => ({ path: f.path, name: f.name, field: f.field }))
 
-export function useWork({ doc, onPage, say }: { doc: TaskDoc; onPage: (next: MktTaskPage) => void; say: (words: string) => void }): Work {
+export function useWork({ doc, at, onPage, say }: {
+  doc: TaskDoc
+  /** When the page was read. */
+  at: string
+  onPage: (next: MktTaskPage) => void
+  say: (words: string) => void
+}): Work {
   const stage = doc.act === 'do' ? doc.stages[doc.at] : undefined
   const from = stage?.work ?? EMPTY_WORK
-  const [base, setBase] = useState(from)
+  const [base, setBase] = useState(() => read(from, doc.key, at))
   const [seen, setSeen] = useState(from)
   const [typed, setTyped] = useState<Typed>(NONE)
   const [key, setKey] = useState(doc.key)
@@ -51,7 +73,7 @@ export function useWork({ doc, onPage, say }: { doc: TaskDoc; onPage: (next: Mkt
   }
   if (seen !== from) {
     setSeen(from)
-    setBase(from)
+    setBase(read(from, doc.key, at))
   }
 
   const live = useRef({ doc, onPage, say, typed, base })
@@ -79,16 +101,13 @@ export function useWork({ doc, onPage, say }: { doc: TaskDoc; onPage: (next: Mkt
         return [label, rows.length ? { rows } : null]
       }))
       const r = await save(d, { vals, ...(now.notes === undefined ? {} : { notes: now.notes }) }).catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
+      if (r.ok) keep(d.key, r.at, now)
       if (live.current.doc.key !== d.key) return r.ok
       if (!r.ok) {
         live.current.say(r.reason)
         return false
       }
-      setBase(b => {
-        const next = { ...b.vals }
-        for (const [label, v] of Object.entries(now.vals)) if (v === null) delete next[label]; else next[label] = v
-        return { ...b, vals: next, notes: now.notes ?? b.notes }
-      })
+      setBase(b => ({ ...b, vals: withVals(b, now.vals), notes: now.notes ?? b.notes }))
       // What was typed on meanwhile stays, to be saved next.
       setTyped(t => ({
         vals: Object.fromEntries(Object.entries(t.vals).filter(([label, v]) => v !== now.vals[label])),
@@ -152,10 +171,8 @@ export function useWork({ doc, onPage, say }: { doc: TaskDoc; onPage: (next: Mkt
       live.current.typed = next
       later(atOnce)
     }
-    const vals = { ...base.vals }
-    for (const [label, v] of Object.entries(typed.vals)) if (v === null) delete vals[label]; else vals[label] = v
     return {
-      now: { ...base, vals, notes: typed.notes ?? base.notes },
+      now: { ...base, vals: withVals(base, typed.vals), notes: typed.notes ?? base.notes },
       answer: (label, v, atOnce) => put({ ...live.current.typed, vals: { ...live.current.typed.vals, [label]: v } }, atOnce),
       note: v => put({ ...live.current.typed, notes: v }),
       setLinks: links => {
@@ -163,7 +180,10 @@ export function useWork({ doc, onPage, say }: { doc: TaskDoc; onPage: (next: Mkt
         setBase(b => ({ ...b, links }))
         chain.current = chain.current.then(async () => {
           const r = await save(d, { links }).catch(() => ({ ok: false as const, reason: 'It could not be saved. Please try again.' }))
-          if (r.ok) return true
+          if (r.ok) {
+            keep(d.key, r.at, { links })
+            return true
+          }
           live.current.say(r.reason)
           setBase(b => ({ ...b, links: was.links }))
           return false

@@ -6,7 +6,7 @@ import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 import { optionWords } from './options'
-import { TASK_COL_TYPES, taskFromRow, type MktTaskPage, type TaskColType } from './task'
+import { taskFromRow, type MktTaskPage } from './task'
 
 /**
  * The task page's writes of the Workflow Builder 2a (mig 20261113210000 — docs/design_handoff_workflow_builder/README.md ›
@@ -78,21 +78,6 @@ export async function reassignMktApprover(project: string, stage: number, level:
   return { ok: true, page: await fresh(db, project) }
 }
 
-/** + Add column: a column of this task only on a table the doer's stage fills in (`field`: the field's id, else its
- * label); at most 8 a table. */
-export async function addMktTaskColumn(project: string, field: string, name: string, type: TaskColType): Promise<TaskDone> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const n = String(name ?? '').trim().replace(/\s+/g, ' ')
-  if (n.length < 1 || n.length > 40) return { ok: false, reason: 'Name the column (at most 40 characters).' }
-  if (!TASK_COL_TYPES.includes(type)) return { ok: false, reason: 'A column is Text, Number, Checkbox, Date or Person.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_task_column', { p_project: project, p_field: String(field ?? '').slice(0, 200), p_op: 'add', p_col: { name: n, type } })
-  if (error) return { ok: false, reason: words(error, 'The column could not be added. Please try again.') }
-  freshen()
-  return { ok: true, page: await fresh(db, project) }
-}
-
 /** + Add an option (2026-12-20, mig 20261220200000): to a choice of this task only, by its stage's person or a manager.
  * Answers with the option as it is kept (one there in other letters is that one). */
 export async function addMktStageOption(project: string, stage: number, field: string, option: string): Promise<{ ok: true; option: string; page: MktTaskPage | null } | { ok: false; reason: string }> {
@@ -105,31 +90,4 @@ export async function addMktStageOption(project: string, stage: number, field: s
   if (error) return { ok: false, reason: words(error, 'The option could not be added. Please try again.') }
   freshen()
   return { ok: true, option: typeof data === 'string' ? data : o, page: await fresh(db, project) }
-}
-
-/** × on a column the doer added: taken off, its cells with it. */
-export async function removeMktTaskColumn(project: string, field: string, column: string): Promise<TaskDone> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  if (!/^x[0-9a-f]{6,20}$/.test(String(column ?? ''))) return { ok: false, reason: 'That column is not there.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_task_column', { p_project: project, p_field: String(field ?? '').slice(0, 200), p_op: 'remove', p_col: { id: column } })
-  if (error) return { ok: false, reason: words(error, 'The column could not be taken off. Please try again.') }
-  freshen()
-  return { ok: true, page: await fresh(db, project) }
-}
-
-/** A table's rows, whole (+ Add row, a cell typed, a row taken off): each row the template's columns then the task's
- * own, each cell a text. `rows` null clears the table. */
-export async function saveMktTable(project: string, label: string, rows: string[][] | null): Promise<TaskDone> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const key = String(label ?? '').slice(0, 200)
-  if (!key) return { ok: false, reason: 'That table is not there.' }
-  const clean = rows == null ? null
-    : { rows: (Array.isArray(rows) ? rows : []).slice(0, 200).map(r => (Array.isArray(r) ? r : []).slice(0, 16).map(c => String(c ?? '').slice(0, 500))) }
-  const db = await client()
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { vals: { [key]: clean } } })
-  if (error) return { ok: false, reason: words(error, 'The table could not be saved. Please try again.') }
-  return { ok: true, page: await fresh(db, project) }
 }

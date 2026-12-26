@@ -128,8 +128,8 @@ export default function MktShell({
   const [came, setCame] = useState<Came>(FROM_WORK)
   const task = mktTaskPage(pathname)
   useEffect(() => {
-    if (!task) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, search) })
-  }, [task, pathname, query, search, title.title])
+    if (!task) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
+  }, [task, pathname, query, title.title])
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
   const called = company ? shell?.subs.find(x => x.code === decodeURIComponent(company).toUpperCase())?.name : null

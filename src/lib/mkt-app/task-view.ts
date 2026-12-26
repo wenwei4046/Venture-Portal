@@ -1,17 +1,19 @@
 // The Marketing app's task page (2026-11-28, `Marketing App iOS + Android.dc.html` › the task page): the Track ID and
 // its status, the title, four facts, ONE banner for whoever is looking, the workflow strip, the stage's fields — the
-// doer's to fill in before submit, read-only to everybody else — and the sticky bar's steps. Every rule is the desktop
-// task page's own (lib/marketing/flow.ts, task-flow-page.ts, task-flow-view.ts, task.ts); this only says it in the
-// phone's places. Pure.
+// doer's to fill in before submit, read-only to everybody else — and the sticky bar's steps. Who may do what now is the
+// desktop task page's own model (lib/marketing/task-doc.ts — accept, then start, since 2026-12-26) and what is still
+// missing its one rule (tasks.ts › missingWork); this only says it in the phone's places. A sub-task opens as a small task
+// of its own. Pure.
 
+import { shortDay } from '@/lib/marketing/board'
 import { actorsNow, bannerOf, levelIds, type BannerKind } from '@/lib/marketing/flow'
-import { choiceOptions, type OptionLists } from '@/lib/marketing/options'
-import { subtaskView, type MktTaskPage, type SubtaskRow } from '@/lib/marketing/task'
+import { answerWords, choiceOptions, type OptionLists } from '@/lib/marketing/options'
+import type { Stand } from '@/lib/marketing/stand'
+import type { MktTaskPage, TaskSubtask } from '@/lib/marketing/task'
+import { askedOf, partDoc, taskDoc, type TaskAct } from '@/lib/marketing/task-doc'
 import { flowFromPage } from '@/lib/marketing/task-flow-page'
-import {
-  bannerView, fieldDisplay, flowStages, focusSections, headerView, mayFill, missingOf, modalPeople, noteView, personName, stripView, tableNote,
-  type FlowTask, type FlowValue, type Missing,
-} from '@/lib/marketing/task-flow-view'
+import { bannerView, fieldDisplay, flowStages, focusSections, headerView, modalPeople, noteView, personName, stripView, tableNote, type FlowTask, type FlowValue } from '@/lib/marketing/task-flow-view'
+import { missingWork, tableRows, type FormField, type StageWork } from '@/lib/marketing/tasks'
 import type { NoteBlock } from '@/lib/marketing/blocks'
 import type { AppMay, Tone } from './model'
 
@@ -57,12 +59,14 @@ export interface TaskScreenView {
   fill: { text: string; done: boolean } | null
   /** The doer, working it: the box's orange edge. */
   mine: boolean
+  /** Before it is begun: Accept and Start, or Start alone once accepted — its person's. */
+  take: ('accept' | 'start')[]
   /** Submit for approval / Complete stage — the doer's, with Marketing · Edit. */
   submit: string | null
   /** Request changes + Approve — whoever the level now waits for. */
   decide: boolean
   /** A delivery the stage's owner reviews (a subtask out with somebody, Ready). */
-  delivery: SubtaskRow | null
+  delivery: { id: string; who: string; title: string } | null
   /** 🔔 Nudge {name} — a manager, on a task that waits on somebody else. */
   nudge: string | null
   nextLine: string
@@ -71,6 +75,8 @@ export interface TaskScreenView {
   approvers: string[]
   /** The 🔓 handoff: who may take the next stage, when the doer picks at Submit. */
   pick: { stage: string; people: { id: string; name: string; role: string }[] } | null
+  /** What it still needs before it is handed on: each field's id, and its name. */
+  missing: { id: string; label: string }[]
   done: boolean
 }
 
@@ -82,6 +88,30 @@ export function withTyped(task: FlowTask, typed: Readonly<Record<string, FlowVal
 }
 
 const firstOf = (name: string) => name.split(/\s+/)[0] || name
+
+/** A stage that asks for nothing by name takes a note. */
+export const NOTE = 'note'
+/** The stage's work with what is typed laid over it. */
+function workNow(work: StageWork, idx: number, typed: Readonly<Record<string, FlowValue>>): StageWork {
+  const vals = { ...work.vals }
+  for (const [id, v] of Object.entries(typed)) if (id.startsWith(`${idx}:`)) vals[labelOf(id)] = v
+  return { ...work, vals, notes: typeof typed[NOTE] === 'string' ? typed[NOTE] : work.notes }
+}
+/** What is asked for and what of it is missing — a stage of no fields: a note. */
+function needs(form: readonly FormField[], work: StageWork, idx: number, sid: string | null) {
+  const asked = askedOf(form)
+  const total = asked.length ? asked.filter(f => f.req !== false).length : 1
+  const missing = missingWork(form, work, sid).map(label => ({ id: asked.length ? `${idx}:${label}` : NOTE, label: asked.length ? label : 'Note' }))
+  return { missing, fill: !total ? null : missing.length ? { text: `${Math.max(0, total - missing.length)} of ${total} filled`, done: false } : { text: 'All filled', done: true } }
+}
+const noteField = (work: StageWork, edit: boolean): FieldView =>
+  ({ id: NOTE, label: 'Note', type: 'Text', req: false, edit, value: work.notes, options: [], display: work.notes, filled: !!work.notes.trim() })
+const TAKES: Partial<Record<TaskAct, TaskScreenView['take']>> = { accept: ['accept', 'start'], start: ['start'] }
+const TAKE_BANNER: Partial<Record<TaskAct, TaskScreenView['banner']>> = {
+  accept: { icon: '📥', title: 'Assigned to you', text: 'Accept it, or start now.', tone: 'me' },
+  start: { icon: '👍', title: 'Accepted', text: 'Start when you begin.', tone: 'me' },
+}
+const standTone = (s: Stand): Tone => (s.sign === 'late' || s.lane === 'back' ? 'red' : s.lane === 'done' || s.lane === 'way' ? 'done' : 'wait')
 
 export function taskScreenView(
   page: MktTaskPage,
@@ -97,21 +127,27 @@ export function taskScreenView(
   const n = task.stages.length
   const cur = task.stages[at.cur]
   const head = headerView(task, now)
-  const missing: Missing[] = missingOf(task)
+  const pageStage = page.stages[at.cur]
+  const doc = taskDoc(page, { me, edit: may.edit, approve: may.decide, manage: may.manage }, now)
+  const take = TAKES[doc.act] ?? []
+  const mine = doc.act === 'do'
+  const { missing, fill } = !at.done && pageStage ? needs(pageStage.form, workNow(pageStage.work, at.cur, typed), at.cur, pageStage.sid) : { missing: [], fill: null }
   const kind = n ? bannerOf(stages, at, me, may.manage) : 'none'
   const bv = n ? bannerView(task, me, may.manage, now, missing.length) : null
   const actors = n && !at.done ? actorsNow(stages, at) : []
   const nameOf = (id: string | null | undefined) => personName(task, id)
 
   // The delivery the stage's owner reviews: a subtask out with somebody, back Ready (the Delegated card's Review).
-  const subs = subtaskView(page, { edit: may.edit, approve: may.decide, manage: may.manage })
-  const delivery = subs?.rows.find(r => r.canReview) ?? null
+  const parts = page.subtasks.filter(t => t.stage === at.cur)
+  const back = mine ? parts.find(t => t.status === 'ready') : undefined
+  const delivery = back ? { id: back.id, who: nameOf(back.assignee), title: back.title } : null
 
   // ── The banner ──
-  const pageStage = page.stages[at.cur]
   let banner: TaskScreenView['banner']
   if (delivery) {
     banner = { icon: '📥', title: `${firstOf(delivery.who)} delivered`, text: 'Review the delivery, or send it back.', tone: 'wait' }
+  } else if (TAKE_BANNER[doc.act]) {
+    banner = TAKE_BANNER[doc.act] as TaskScreenView['banner']
   } else if (kind === 'doer' && pageStage?.status === 'changes' && pageStage.changes) {
     // The doer after a rejection: the approver's own words, quoted (the desktop flow's banner says only "Your turn").
     banner = { icon: '↩️', title: `${pageStage.changes.by || 'The approver'} asked for changes`, text: `“${pageStage.changes.reason}”`, tone: 'late' }
@@ -133,19 +169,23 @@ export function taskScreenView(
   const doneCount = at.done ? n : at.cur
 
   // ── The stage's fields: the current stage's sections, flat ──
-  const mine = kind === 'doer' && may.edit && !at.done
   const sections = n ? focusSections(task, at.cur) : []
+  /** Given to somebody else: theirs to answer until it is back. */
+  const given = new Map(parts.filter(t => t.field && t.status !== 'approved').map(t => [t.field, t]))
   const fields: FieldView[] = sections.flatMap(sec => sec.fields.map(f => ({ f, note: f.type === 'Note' ? noteView(task, sec, f) : undefined })))
     .filter(x => x.note !== null).map(({ f, note }) => {
     const form = f.stage != null ? page.stages[f.stage]?.form.find(x => x.label === f.label) : undefined
-    const value: FlowValue = task.values[f.id] ?? (f.type === 'Multi-select' ? [] : f.type === 'Checkbox' ? false : '')
-    const shown = f.type === 'Table' ? { text: tableNote(task, f, mine), filled: (task.rows[f.id] ?? []).length > 0 } : fieldDisplay(task, f)
+    const value: FlowValue = task.values[f.id] ?? (f.type === 'Multi-select' ? [] : '')
+    const out = f.stage === at.cur ? given.get(f.label) : undefined
+    const shown = out ? { text: `With ${firstOf(nameOf(out.assignee))}${out.dueOn ? `, due ${shortDay(out.dueOn)}` : ''}`, filled: true }
+      : f.type === 'Table' ? { text: tableNote(task, f, mine), filled: (task.rows[f.id] ?? []).length > 0 }
+      : value === false ? { text: 'No', filled: true } : fieldDisplay(task, f)
     return {
       id: f.id,
       label: f.label,
       type: f.type,
       req: f.req && f.type !== 'Note',
-      edit: mine && mayFill(task, me, f.stage) && f.type !== 'Note' && f.type !== 'Table',
+      edit: mine && !out && f.stage === at.cur && f.type !== 'Note' && f.type !== 'Table',
       value,
       options: form && (f.type === 'Select' || f.type === 'Multi-select') ? choiceOptions(form, lists, value) : [],
       display: shown.text,
@@ -153,15 +193,7 @@ export function taskScreenView(
       ...(note ? { note } : {}),
     }
   })
-  // What this stage must fill in before it is submitted (missingOf's own reckoning): its required fields, and its
-  // required table columns (a checkbox column never is).
-  const required = sections.flatMap(sec => sec.fields).reduce((t, f) => {
-    if (f.type === 'Table') return t + f.cols.filter(c => c.stage === at.cur && c.req && c.type !== 'Checkbox').length
-    return t + (f.stage === at.cur && f.req && f.type !== 'Note' ? 1 : 0)
-  }, 0)
-  const fill = required > 0
-    ? missing.length ? { text: `${Math.max(0, required - missing.length)} of ${required} filled`, done: false } : { text: 'All filled', done: true }
-    : null
+  if (!at.done && pageStage && !askedOf(pageStage.form).length && (mine || pageStage.work.notes.trim())) fields.push(noteField(workNow(pageStage.work, at.cur, typed), mine))
 
   // ── The bar ──
   const submit = mine && !delivery ? (cur && cur.levels.some(l => levelIds(l).length) ? 'Submit for approval' : 'Complete stage') : null
@@ -172,6 +204,7 @@ export function taskScreenView(
   const approvers = cur?.levels[0] ? levelIds(cur.levels[0]).map(id => firstOf(nameOf(id))) : []
   let nextLine = ''
   if (delivery) nextLine = `${firstOf(delivery.who)} is told either way`
+  else if (take.length) nextLine = ''
   else if (submit && cur) {
     nextLine = approvers.length
       ? `Next up: ${approvers.join(' or ')} approves · told when you submit`
@@ -195,7 +228,8 @@ export function taskScreenView(
     projectId: page.project.id,
     trackId: page.project.trackId,
     title: page.project.title,
-    status: { label: head.status.label, tone: STATUS_TONE[head.status.tone] },
+    status: !at.done && doc.stand.sign !== 'ring' && doc.stand.sign !== 'stamp' && doc.stand.sign !== 'back' ? { label: doc.stand.says, tone: standTone(doc.stand) }
+      : { label: head.status.label, tone: STATUS_TONE[head.status.tone] },
     facts,
     banner,
     kind,
@@ -205,6 +239,8 @@ export function taskScreenView(
     fields,
     fill,
     mine,
+    take,
+    missing,
     submit,
     decide,
     delivery,
@@ -217,12 +253,51 @@ export function taskScreenView(
   }
 }
 
-/** The fields still empty, as the toast names them ("Fill in Caption, Post date"). */
-export function missingWords(page: MktTaskPage, typed: Readonly<Record<string, FlowValue>>): { ids: string[]; text: string } | null {
-  const miss = missingOf(withTyped(flowFromPage(page), typed))
-  if (!miss.length) return null
-  return { ids: miss.map(m => m.id.split(':').slice(0, 2).join(':')), text: `Fill in ${miss.map(m => m.label).join(', ')}` }
+/** A sub-task as a small task of its own: Delivery, then Review by whoever gave it. */
+export function partScreenView(page: MktTaskPage, t: TaskSubtask, may: AppMay, now: Date, typed: Readonly<Record<string, FlowValue>> = {}, lists: OptionLists = {}): TaskScreenView {
+  const doc = partDoc(page, t, { me: page.me, edit: may.edit, approve: may.decide, manage: may.manage }, now)
+  const [sent, review] = doc.stages
+  const [doer, giver] = [firstOf(sent.who), firstOf(review.who)]
+  const mine = doc.act === 'do'
+  const work = workNow(t.work, 0, typed)
+  const { missing, fill } = needs(sent.form, work, 0, null)
+  const why = page.events.filter(e => e.action === 'delivery returned' && e.data?.subtask === t.id).at(-1)?.reason
+  const wait = (who: string): TaskScreenView['banner'] => ({ icon: '⏳', title: `Waiting for ${who}`, text: '', tone: 'calm' })
+  const banner = TAKE_BANNER[doc.act]
+    ?? (doc.act === 'ok' ? { icon: '📥', title: `${doer} delivered`, text: 'Review the delivery, or send it back.', tone: 'wait' as const }
+      : mine && t.status === 'revising' ? { icon: '↩️', title: `${giver} asked for changes`, text: why ? `“${why}”` : '', tone: 'late' as const }
+      : mine ? { icon: '✏️', title: 'Your turn', text: '', tone: 'me' as const }
+      : t.status === 'approved' ? { icon: '✅', title: 'Approved', text: '', tone: 'done' as const } : wait(t.status === 'ready' ? giver : doer))
+  const says = (f: FormField): { text: string; filled: boolean } => {
+    const v = work.vals[f.label]
+    if (f.type === 'Table') { const n = tableRows(v).length; return { text: `${n} row${n === 1 ? '' : 's'}`, filled: n > 0 } }
+    const words = [...work.files.filter(x => x.field === f.label).map(x => x.name), v === true ? 'Yes' : v === false ? 'No' : answerWords(v)].filter(Boolean).join(', ')
+    return { text: words, filled: !!words }
+  }
+  const given = [...work.files.filter(x => !x.field).map(x => x.name), ...work.links.map(l => l.label || l.url)].join(', ')
+  const late = sent.late
+  return {
+    projectId: page.project.id, trackId: t.code, title: t.title, status: { label: doc.stand.says, tone: standTone(doc.stand) },
+    facts: [
+      { k: 'Now with', v: t.status === 'approved' ? '—' : t.status === 'ready' ? giver : doer, red: false }, { k: 'Subsidiary', v: page.sub?.name ?? '—', red: false },
+      { k: 'Due', v: t.dueOn ? `${shortDay(t.dueOn)}${late ? ` · ${doc.stand.late}d overdue` : ''}` : '—', red: late }, { k: 'Task', v: page.project.title, red: false },
+    ],
+    banner, kind: doc.act === 'ok' ? 'approver' : mine || TAKES[doc.act] ? 'doer' : 'none', stripHead: 'Workflow',
+    strip: doc.stages.map((g, i) => ({ idx: i, mark: g.at === 'done' ? '✓' : String(i + 1), name: g.name, who: page.me && g.staff === page.me ? 'You' : firstOf(g.who), state: g.at === 'done' ? 'done' : g.at === 'next' ? 'later' : g.late ? 'late' : 'cur' })),
+    stage: sent.name,
+    fields: sent.form.length ? sent.form.map(f => {
+      const value = (work.vals[f.label] ?? (f.type === 'Multi-select' ? [] : '')) as FlowValue
+      const shown = says(f)
+      return { id: `0:${f.label}`, label: f.label, type: f.type, req: true, edit: mine && f.type !== 'Table', value, options: choiceOptions(f, lists, value), display: shown.text, filled: shown.filled }
+    }) : [noteField(work, mine), ...(given ? [{ id: 'given', label: 'File', type: 'File', req: false, edit: false, value: '', options: [], display: given, filled: true }] : [])],
+    fill: mine ? fill : null, mine, take: TAKES[doc.act] ?? [], missing: mine ? missing : [], submit: mine ? `Send to ${giver}` : null, decide: doc.act === 'ok', delivery: null, nudge: null,
+    nextLine: doc.act === 'ok' ? `${doer} is told either way` : '', doer, approvers: [giver], pick: null, done: t.status === 'approved',
+  }
 }
+
+/** The fields still empty, as the toast names them ("Fill in Caption, Post date"). */
+export const missingWords = (v: Pick<TaskScreenView, 'missing'>): { ids: string[]; text: string } | null =>
+  v.missing.length ? { ids: v.missing.map(m => m.id), text: `Fill in ${v.missing.map(m => m.label).join(', ')}` } : null
 
 /** A field's value as `saveMktWork` takes it: words, a tick, picks — an emptied one as null (only what changed is sent). */
 export function workValue(v: FlowValue): string | boolean | string[] | null {

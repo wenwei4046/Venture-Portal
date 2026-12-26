@@ -4,7 +4,7 @@ import { canDo } from '@/lib/permission-actions'
 import { isSeries } from '@/lib/marketing/board'
 import { readAdsPage, readBoard, readOptionLists, readProductProject, readTask, readTaskContents, readTaskFiles } from '@/lib/marketing/server'
 import { builderPeople } from '@/lib/marketing/tasks'
-import { mktMates, taskHref } from '@/lib/marketing/work-list'
+import { mktMates, partOf, taskHref } from '@/lib/marketing/work-list'
 import AssignmentPlan from '@/components/mkt/plan/AssignmentPlan'
 import ProductProject from '@/components/mkt/project/ProductProject'
 import { MktOpened } from '@/components/mkt/shell/MktPage'
@@ -14,8 +14,6 @@ export const dynamic = 'force-dynamic'
 
 /** A product project's own Track ID (MKT-CAR-2610-007) — its deliverables add -Dnn and are tasks. */
 const PRODUCT_TRACK = /^MKT-[A-Z0-9]{2,6}-\d{4}-\d{3}$/i
-/** A sub-task's ID is its task's with -S1, -S2 … */
-const PART = /^(.+)-S\d{1,4}$/i
 
 /** What the Work List opens, by its ID or its database id: a task on one page (Marketing View v2, 2026-12-26 — note 06), or a
  * sub-task of it. A product project (MKT-…) — its minutes with the PIC, its deliverables — and, for a manager, a
@@ -29,12 +27,13 @@ export default async function MarketingProjectPage({ params, searchParams }: {
   // Whether a project may be opened from this one (④-4c): New Project's own gate.
   const [{ id }, sp, create] = await Promise.all([params, searchParams, mayActOn('/marketing/new', 'marketing', 'create')])
   const key = decodeURIComponent(id)
-  const part = PART.exec(key)
+  const part = partOf(key)
+  const at = new Date().toISOString()
   const may = (action: 'edit' | 'approve' | 'manage') => !user.viewingAs && canDo(user, 'marketing', action)
   // Named on a level is enough to decide (2026-11-14): whoever works on tasks may be asked for a yes.
   const can = { edit: may('edit'), approve: may('approve') || may('edit'), manage: may('manage'), create: create && !user.viewingAs }
   // A Track ID says which it is; a database id is read as a task first, and a product project's read on its own page.
-  const [page, board] = PRODUCT_TRACK.test(key) ? [null, null] : await Promise.all([readTask(part?.[1] ?? key), readBoard()])
+  const [page, board] = PRODUCT_TRACK.test(key) ? [null, null] : await Promise.all([readTask(part?.task ?? key), readBoard()])
   if (page && board && page.project.kind !== 'product') {
     const p = page.project
     if (sp.plan === '1' && can.manage && p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')) {
@@ -54,7 +53,7 @@ export default async function MarketingProjectPage({ params, searchParams }: {
       readTaskContents(p.id),
     ])
     return (
-      <TaskPage key={code ?? p.id} initial={page} part={code} can={can} at={new Date().toISOString()} mates={mktMates(board)} files={files} lists={lists} ads={ads}
+      <TaskPage key={code ?? p.id} initial={page} part={code} can={can} at={at} mates={mktMates(board)} files={files} lists={lists} ads={ads}
         contents={contents} minutes={sp.minutes === '1'} />
     )
   }

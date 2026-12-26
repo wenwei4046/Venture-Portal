@@ -85,5 +85,6 @@ export function taskStand(p: MktProject, stages: readonly MktStage[], now: Date)
   return standOf({ lane: stageLane(s), part: s.idx / stages.length, due: s.dueOn, came: s.enteredAt }, now)
 }
 
+/** A sub-task's way is Accepted, Delivered, Review: begun, it has passed the first of them. */
 export const subtaskStand = (t: MktSubtask, now: Date): Stand =>
-  standOf({ lane: subtaskLane(t), due: t.dueOn, came: t.createdAt }, now)
+  standOf({ lane: subtaskLane(t), part: 1 / 3, due: t.dueOn, came: t.createdAt }, now)

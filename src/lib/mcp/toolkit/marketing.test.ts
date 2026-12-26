@@ -49,8 +49,8 @@ const reminder = { at: '2026-12-23T01:00:00Z', actor: 'Overdue reminder', action
 
 const ANSWERS: Record<string, unknown> = {
   mkt_board: {
-    today: '2026-12-25', me: 'mei', team, subs: [carres, acme], projects: [task, launch, post], stages: [draft, art, stage('d1', 0, { name: 'Design', status: 'accepted', dueOn: '2026-12-31', enteredAt: '2026-12-24T02:00:00Z' })],
-    subtasks: [{ id: 'st1', project: 'd1', stage: 0, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-28', status: 'ready' }], holidays: [{ day: '2026-12-25', name: 'Christmas Day' }],
+    today: '2026-12-25', me: 'mei', team, subs: [carres, acme], projects: [task, launch, post], stages: [draft, art, stage('d1', 0, { name: 'Design', status: 'accepted', dueOn: '2026-12-31', enteredAt: '2026-12-24T02:00:00Z', startedAt: '2026-12-24T03:00:00Z' })],
+    subtasks: [{ id: 'st1', code: 'MKT-ACME-2612-001-D01-S1', project: 'd1', stage: 0, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-28', status: 'ready' }], holidays: [{ day: '2026-12-25', name: 'Christmas Day' }],
     dates: [{ project: TASK, stage: 1, field: 'Post day', kind: 'post', day: '2026-12-26', pic: true }], ads: [{ project: TASK, every: '2w', startsOn: '2026-11-23', lastNo: null, published: [1] }],
   },
   mkt_project: ({ p_key }: { p_key: string }) => (p_key === RUN || p_key === 'RCR-CAR-2612-001-R02' ? {
@@ -66,7 +66,7 @@ const ANSWERS: Record<string, unknown> = {
           files: [{ path: `stage/${TASK}/kv.png`, name: 'kv.png', size: 5, mime: 'image/png', field: 'Key visual', by: 'Ali', at: '2026-12-09T02:00:00Z' }] } },
       art,
     ],
-    subtasks: [{ id: 's1', project: TASK, stage: 1, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-20', status: 'ready', delivery: { v: 1, files: [{ path: 'subtask/x/thumb.png', name: 'thumb.png' }], links: [], note: 'Two sizes' } }],
+    subtasks: [{ id: 's1', code: 'TSK-CAR-2612-009-S1', field: null, project: TASK, stage: 1, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-20', status: 'ready', delivery: { v: 1, files: [{ path: 'subtask/x/thumb.png', name: 'thumb.png' }], links: [], note: 'Two sizes' } }],
     events: [
       { id: 1, at: '2026-12-08T01:00:00Z', actor: 'Mei', action: 'created', data: { kind: 'quick', stages: 2 } }, { id: 2, at: '2026-12-21T02:00:00Z', actor: 'Ali', action: 'submitted', stage: 1, stageName: 'Final art', version: 'v2', fromTo: 'Mei' },
       { id: 3, ...reminder }, { id: 4, ...reminder },
@@ -191,7 +191,7 @@ describe('whose Marketing tools they are', () => {
 describe('tasks and dates', () => {
   it('lists what runs by its own page’s reckoning, and one person’s as anybody reads it', async () => {
     expect(await ask('marketing_tasks')).toMatchObject({ counts: { running: 3, late: 1, waiting_for_approval: 2 }, rows: [
-      { track_id: 'TSK-CAR-2612-009', status: 'Needs your approval', doing_it: 'ALI BIN ABU', due: '2026-12-22', days_late: 3 }, { track_id: 'MKT-ACME-2612-001-D01', subtask_of: 'Image post 1/2' }, { track_id: 'MKT-ACME-2612-001-D01', stage: 'Stage 1/1 · Design' }] })
+      { track_id: 'TSK-CAR-2612-009', status: 'Needs your approval', doing_it: 'ALI BIN ABU', due: '2026-12-22', days_late: 3 }, { track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2' }, { track_id: 'MKT-ACME-2612-001-D01', stage: 'Stage 1/1 · Design' }] })
     // Ali has the design in hand; the art he handed in waits for Mei, by name and not "you".
     expect((await ask('marketing_tasks', { person: 'ali' })).rows).toMatchObject([{ track_id: 'MKT-ACME-2612-001-D01', status: 'In progress' }])
     expect((await ask('marketing_tasks', { person: 'Ali', show: 'waiting_on_others' })).rows).toMatchObject([{ track_id: 'TSK-CAR-2612-009', status: 'Waiting for Mei' }])
@@ -232,17 +232,19 @@ describe('one project', () => {
   it('tells a task stage by stage: who, when, what was filled in, and what happened without the daily reminders', async () => {
     const one = await ask('marketing_project', { project: 'raya visual', whole_log: true })
     expect(one).toMatchObject({
-      track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for Mei', owner: 'TAN MEI LING', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
+      track_id: 'TSK-CAR-2612-009', kind: 'Quick task · Ads', subsidiary: 'Carres', status: 'Waiting for approval', days_late: 3, now_with: 'Mei', owner: 'TAN MEI LING', what_to_do: 'A3 and A4', free_space: '[done] Ask for the logo',
       stages: [
         { stage: 1, name: 'Draft', state: 'Done', finished: '2026-12-09 11:00', notes: 'Blue version', links: ['Mood board (Dropbox)'],
           answers: [{ field: 'Key visual', answer: 'kv.png, Google Drive' }, { field: 'Sizes', answer: [{ Size: 'A3', By: 'ALI BIN ABU' }] }, { field: 'Checked', answer: 'Yes' }, { field: 'Where', answer: 'Showroom, LRT' }] },
         { stage: 2, state: 'Waiting for approval', approval: 'Mei', days_late: 3, version: 2 },
       ],
-      subtasks: [{ subtask: 'Thumbnail', stage: 'Final art', due: '2026-12-20', status: 'Delivered, waiting for its review', delivered: ['thumb.png'] }],
+      subtasks: [{ track_id: 'TSK-CAR-2612-009-S1', subtask: 'Thumbnail', stage: 'Final art', due: '2026-12-20', status: 'Delivered, waiting for its review', delivered: ['thumb.png'] }],
       library_files: ['Logo (Brandbook)'], contents: [{ id: 'SOC-0003' }], late_reminders_sent: 2, formal_log: { records: 1 },
       trail: ['2026-12-21 10:00 Ali submitted Final art v2 → Mei', '2026-12-08 09:00 Mei created quick task "Raya visual" · 2 stages'],
     })
-    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ repeats: { rule: 'Every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
+    // A sub-task's own ID opens its task.
+    expect(await ask('marketing_project', { project: 'tsk-car-2612-009-s1' })).toMatchObject({ track_id: 'TSK-CAR-2612-009' })
+    expect(await ask('marketing_project', { project: 'RCR-CAR-2612-001-R02' })).toMatchObject({ kind: 'Run 2 of a recurring task · Ads', repeats: { rule: 'Every week on Monday', runs_in_all: 2, runs: [{ run: 1, status: 'Done' }, { run: 2, opens: '2026-12-14' }] } })
   })
 
   it('tells a product project: its product, the PIC’s answer, its deliverables, its amount, its minutes in full', async () => {

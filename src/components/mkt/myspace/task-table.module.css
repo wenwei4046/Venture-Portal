@@ -49,9 +49,6 @@
 .cDue { width: 14%; }
 .cWho { width: 18%; }
 
-/* All Task by project: a heading over each project's tasks. */
-.table .group th { position: static; padding: 10px 14px; font-size: .94em; font-weight: 600; color: rgb(var(--mk-ink)); }
-
 .line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: rgb(var(--mk-ink)); text-decoration: none; }

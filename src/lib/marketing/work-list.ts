@@ -99,6 +99,11 @@ export function mktMates(board: MktBoard): MktMate[] {
 }
 
 export const taskHref = (code: string) => `/marketing/projects/${encodeURIComponent(code)}`
+/** A sub-task's ID is its task's with -S1, -S2 …: the two of them; null for anything else. */
+export const partOf = (key: string): { task: string; part: string } | null => {
+  const m = /^(.+)-S\d{1,4}$/i.exec(key.trim())
+  return m && { task: m[1], part: m[0] }
+}
 
 export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer: WorkViewer, now: Date): WorkRow[] {
   const ix = indexBoard(board)

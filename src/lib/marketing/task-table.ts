@@ -8,6 +8,7 @@ import { daysBetween, indexBoard, runsStages, waitsNow, type MktBoard, type MktP
 import { lateDays, PIC_ID } from './flow'
 import { groupTone, toneBg } from './groups'
 import { plateColumns, type PlateColumn } from './my-space'
+import { stageLane, subtaskLane, type Lane } from './stand'
 
 export type TaskView = 'mine' | 'assigned' | 'pending'
 export type TaskSort = 'project' | 'status' | 'title' | 'due' | 'assignee'
@@ -44,6 +45,9 @@ export interface TaskRow {
 
 export type TaskTableData = Record<TaskView, TaskRow[]>
 
+/** Accept, then Start (2026-12-26): with somebody who has not accepted it, then accepted and not begun. */
+const NOT_YET: Partial<Record<Lane, [string, TaskRow['tone']]>> = { new: ['Assigned', 'draft'], todo: ['Pending', 'draft'] }
+
 /** A stage and a subtask said as rows, as the viewer reads them. */
 function rowMaker(board: MktBoard, now: Date) {
   const me = board.me ?? ''
@@ -67,7 +71,7 @@ function rowMaker(board: MktBoard, now: Date) {
       s.status === 'changes' ? ['Changes requested', 'red']
         : waits.includes(me) ? ['Needs your approval', 'waiting']
           : s.status === 'review' ? [`Waiting for ${names || 'approval'}`, 'waiting']
-            : s.status === 'todo' || !s.owner ? ['Not started', 'draft'] : ['In progress', 'progress']
+            : !s.owner ? ['Not started', 'draft'] : NOT_YET[stageLane(s)] ?? ['In progress', 'progress']
     return {
       ...base(p), key: `${p.id}:${s.idx}`, title: p.title, detail: `Stage ${s.idx + 1}/${ix.stagesOf(p.id).length} · ${s.name}`,
       status, tone, due: s.dueOn, late: lateDays(s.dueOn, now), assignee: who(s.owner),
@@ -77,9 +81,9 @@ function rowMaker(board: MktBoard, now: Date) {
     const owner = ix.stagesOf(p.id).find(x => x.idx === t.stage)?.owner ?? null
     const [status, tone]: [string, TaskRow['tone']] =
       t.status === 'ready' ? [owner === me ? 'Needs your review' : `Waiting for ${first(owner)}`, 'waiting']
-        : t.status === 'revising' ? ['Revising', 'red'] : ['In progress', 'progress']
+        : t.status === 'revising' ? ['Revising', 'red'] : NOT_YET[subtaskLane(t)] ?? ['In progress', 'progress']
     return {
-      ...base(p), key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: t.dueOn,
+      ...base(p), trackId: t.code || p.trackId, key: `sub:${t.id}`, title: t.title, detail: p.title, status, tone, due: t.dueOn,
       // Delivered: it waits for its review, its maker is not late.
       late: t.dueOn && board.today && t.status !== 'ready' ? Math.max(0, daysBetween(t.dueOn, board.today)) : 0,
       assignee: who(t.assignee),
@@ -119,7 +123,7 @@ export function taskTable(board: MktBoard, now: Date = new Date(), columns: Plat
   return out
 }
 
-/** Every task running in Marketing (All Task, 2026-12-20): each at the stage it is on, and its subtasks not approved. */
+/** Every task running in Marketing: each at the stage it is on, and its subtasks not approved. */
 export function runningTasks(board: MktBoard, now: Date = new Date()): TaskRow[] {
   const { stageNow, stageRow, subRow } = rowMaker(board, now)
   return board.projects.filter(runsStages).flatMap(p => {

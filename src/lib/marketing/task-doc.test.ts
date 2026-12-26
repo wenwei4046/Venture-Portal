@@ -99,6 +99,19 @@ describe('a task on its page', () => {
     expect([planning.at, planning.act, planning.stages.map(s => s.at)]).toEqual([-1, '', ['next', 'next', 'next']])
     const done = taskDoc(read('TSK-HC-2612-021', 'Rachel', r => { (r.project as Raw).status = 'done'; for (const s of r.stages as Raw[]) s.status = 'done' }), as('Rachel'), SAMPLE_NOW)
     expect([done.at, done.act, done.stages.map(s => s.at)]).toEqual([3, '', ['done', 'done', 'done']])
+    // A run before its day is nobody's yet; a pattern never is: its runs are the work.
+    const early = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { (r.project as Raw).startsOn = '2026-12-28' }), as('Hafiz'), SAMPLE_NOW)
+    expect([early.act, early.stages.some(s => s.shows === 'fill')]).toEqual(['', false])
+    const pattern = taskDoc(read('RCR-CONTS-2612-002-R04', 'Hafiz', r => { Object.assign(r.project as Raw, { series: null, recur: { status: 'active' } }) }), as('Rachel'), SAMPLE_NOW)
+    expect([pattern.at, pattern.act, pattern.stand.says, pattern.stages.some(s => s.may.pass || s.may.move)]).toEqual([-1, '', 'Repeats', false])
+  })
+
+  it('says what the PIC wants changed in the minutes, before any stage is on', () => {
+    const reply = { decision: 'changes', name: 'Kelvin Tan', reason: 'Use the green banner', at: '2026-12-24T02:00:00Z', pic: 1 }
+    const d = taskDoc(read('TSK-HC-2612-021', 'Rachel', r => { Object.assign(r.project as Raw, { status: 'changes', picMinutes: { status: 'changes', pic: 'Kelvin', reply } }) }), as('Rachel'), SAMPLE_NOW)
+    expect([d.at, d.act, d.stand.says]).toEqual([-1, '', 'Changes'])
+    expect(d.asked).toMatchObject({ who: 'Kelvin Tan (PIC)', when: '24 Dec, 10:00 am', why: 'Use the green banner', look: 'back' })
+    expect(doc('TSK-HC-2612-021').asked).toBeNull()
   })
 })
 

@@ -101,8 +101,8 @@ export const mktTaskPage = (pathname: string) => bare(pathname).startsWith('/mar
 
 /** The pages a row lights beside its own: what is opened from it, and what the design folds into it. */
 const LIGHTS: readonly [string, MktNavKey][] = [
-  ['/marketing/tasks', 'myspace'], ['/marketing/chat-review', 'myspace'],
-  ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/meeting-minutes', 'work'], ['/marketing/content', 'work'],
+  ['/marketing/chat-review', 'myspace'], ['/marketing/tasks', 'work'], ['/marketing/meeting-minutes', 'work'],
+  ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/content', 'work'],
   ['/marketing/projects', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
   ['/marketing/analysis', 'goods'], ['/marketing/library', 'library'],
   ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
@@ -131,10 +131,10 @@ export interface MktTitle {
 const SPACE = { href: '/marketing', label: 'My Space' }
 const WORK = { href: '/marketing/projects', label: 'Work List' }
 const TITLES: readonly [string, MktTitle][] = [
-  ['/marketing/tasks', { title: 'All tasks', back: SPACE }],
+  // Both are the Work List now, and lead there.
+  ['/marketing/tasks', { title: 'Work List' }], ['/marketing/meeting-minutes', { title: 'Work List' }],
   ['/marketing/chat-review', { title: 'Chat review', back: SPACE }],
   ['/marketing/new', { title: 'New Task', back: WORK }],
-  ['/marketing/meeting-minutes', { title: 'Meeting Minutes', back: WORK }],
   ['/marketing/content', { title: 'Content Tracker', back: WORK }],
   ['/marketing/subsidiaries', { title: 'Subsidiaries', back: WORK }],
   ['/marketing/calendar', { title: 'Calendar' }],

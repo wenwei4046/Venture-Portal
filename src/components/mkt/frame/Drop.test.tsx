@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import Bar, { FrameProvider } from './Bar'
+import Bar, { FrameProvider, WORK_LIST } from './Bar'
 import { DropHost, useDrop, type DropList } from './Drop'
 
 // 2026-12-26 — Marketing View v2: one list for every choice, every + and every right click (note 01). It opens at what was
@@ -72,6 +72,39 @@ describe('the one list', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 
+  it('one that ticks several stays open while it is ticked, the focus where it was', () => {
+    let on = ['a']
+    const list = (): DropList => ({
+      label: 'Told', has: v => on.includes(v),
+      items: [{ v: 'a', name: 'Aina' }, { v: 'b', name: 'Ben' }].map(x => ({ ...x, do: next => { on = on.includes(x.v) ? on.filter(v => v !== x.v) : [...on, x.v]; next(list()) } })),
+    })
+    draw(list())
+    const ticked = () => screen.getAllByRole('menuitemcheckbox').map(x => x.getAttribute('aria-checked'))
+    expect(ticked()).toEqual(['true', 'false'])
+    const ben = screen.getByRole('menuitemcheckbox', { name: 'Ben' })
+    ben.focus()
+    fireEvent.click(ben)
+    expect(ticked()).toEqual(['true', 'true'])
+    expect(document.activeElement).toBe(screen.getByRole('menuitemcheckbox', { name: 'Ben' }))
+  })
+
+  it('a window of its own: Tab goes round inside it, Esc back to the window it came from, then away', () => {
+    const first = (): DropList => ({ label: 'Sub-task', body: ({ next }) => <><input aria-label="Name" /><button type="button" onClick={() => next({ label: 'Due', back: first, body: () => <button type="button">24</button> })}>Day</button></> })
+    draw(first())
+    const box = screen.getByRole('dialog', { name: 'Sub-task' })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(document.activeElement).toHaveTextContent('Day')
+    fireEvent.keyDown(box, { key: 'Tab' })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }))
+    expect(screen.getByRole('dialog', { name: 'Due' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Sub-task' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('a list of pages is links, a list of things to do runs them', () => {
     const run = vi.fn()
     draw({ label: 'New', items: [{ name: 'New Task', href: '/marketing/new' }, { name: 'Nudge', do: run }] })
@@ -87,7 +120,7 @@ describe('the bar', () => {
   const press = vi.fn()
   const menu = vi.fn()
   const inFrame = (ui: React.ReactNode, make = [{ name: 'New Task', href: '/marketing/new' }]) =>
-    render(<DropHost><FrameProvider value={{ menu, make, bell: { fresh: 3, open: false, press } }}>{ui}</FrameProvider></DropHost>)
+    render(<DropHost><FrameProvider value={{ menu, make, bell: { fresh: 3, open: false, press }, came: WORK_LIST }}>{ui}</FrameProvider></DropHost>)
 
   it('the title, + and the bell; the way back takes the menu’s place on a page opened from another', () => {
     const { rerender } = inFrame(<Bar title="Work List" />)
