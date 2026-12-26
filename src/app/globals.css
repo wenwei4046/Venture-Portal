@@ -1139,6 +1139,14 @@ h3.font-serif { font-size: 15px; font-weight: 500; font-style: normal; }
 body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(8px + var(--safe-bottom, 0px))); --mv-foot: var(--safe-bottom, 0px); }
 @supports (-webkit-touch-callout: none) { body:has([data-mkt-app]) { --mv-tabs-gap: max(10px, calc(var(--safe-bottom, 0px) - 10px)); } }
 body:has([data-mkt-tabs='on']) { --mv-foot: calc(62px + var(--mv-tabs-gap)); }
+/* Under a finger everything pressed in Marketing's new look is 44px (2026-12-27, note 18): what is drawn smaller is pressed as far as
+   that round it, unseen. It weighs nothing — a control that draws with its own ::after, or lies over more than itself, says so. */
+@media (pointer: coarse) {
+  :where([data-mv]) :where(button:not(:disabled), a[href], label) { position: relative; isolation: isolate; }
+  :where([data-mv]) :where(button:not(:disabled), a[href], label)::after { content: ''; position: absolute; z-index: -1; inset: min(0px, 50% - 22px); }
+}
+/* …and a finger held on one opens the page's own list, nothing of the phone's. A link that leads out keeps it: its address is there to copy. */
+body:has([data-mkt-app]) :where([data-mv]) :where(button, a[href^='/']) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .safe-bottom-probe {
   position: fixed;
   left: 0;

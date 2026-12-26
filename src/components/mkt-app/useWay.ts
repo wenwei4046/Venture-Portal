@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation'
 import { openLayers } from '@/components/hrv/overlay'
 import { Way, type WayEntry } from '@/lib/mkt-app/way'
 
-// The Marketing app's way back (lib/mkt-app/way.ts) on the browser's own history. What pushes and rewrites an entry — the
-// router, a page that keeps its place in its address — is watched, never changed but for one thing: a page opened from a sheet
-// takes the place of the sheet's step.
+// The Marketing app's way back (lib/mkt-app/way.ts) on the browser's own history. What pushes and rewrites an entry, and what
+// goes back — the router, a page that keeps its place in its address — is watched, never changed but for one thing: the steps of
+// the layers are nothing to a page. One opened from a sheet takes the place of the sheet's step, one that goes back goes past it.
 
 const KEPT = 'mkt-app-way'
 const kept = (): WayEntry[] => {
@@ -50,6 +50,8 @@ export function useWay(on: boolean): AppWay {
     const h = window.history
     const push = h.pushState
     const replace = h.replaceState
+    const go0 = h.go
+    const back0 = h.back
     const swap = (href: string) => after(() => go.current.replace(href))
     const way = new Way(
       {
@@ -57,7 +59,7 @@ export function useWay(on: boolean): AppWay {
         href: hrefNow,
         push: (state, url) => push.call(h, state, '', url),
         replace: (state, url) => replace.call(h, state, '', url),
-        go: n => h.go(n),
+        go: n => go0.call(h, n),
       },
       {
         count: openLayers.count,
@@ -76,9 +78,13 @@ export function useWay(on: boolean): AppWay {
     const ours = {
       push: (state: unknown, _: string, url?: string | URL | null) => (ref.way === way ? way.pushed(state, hrefOf(url)) : push.call(h, state, '', url)),
       replace: (state: unknown, _: string, url?: string | URL | null) => (ref.way === way ? way.replaced(state, hrefOf(url)) : replace.call(h, state, '', url)),
+      go: (n?: number) => (ref.way === way && n ? way.went(n) : go0.call(h, n)),
+      back: () => (ref.way === way ? way.went(-1) : back0.call(h)),
     }
     h.pushState = ours.push
     h.replaceState = ours.replace
+    h.go = ours.go
+    h.back = ours.back
     const popped = () => way.popped()
     window.addEventListener('popstate', popped, true)
     const quiet = openLayers.watch(later)
@@ -91,6 +97,8 @@ export function useWay(on: boolean): AppWay {
       // Whoever wrapped them meanwhile keeps its own; ours then only passes on.
       if (h.pushState === ours.push) h.pushState = push
       if (h.replaceState === ours.replace) h.replaceState = replace
+      if (h.go === ours.go) h.go = go0
+      if (h.back === ours.back) h.back = back0
     }
   }, [on, ref])
   return useMemo<AppWay>(() => ({

@@ -78,7 +78,6 @@
 :is(.bit, .shot, .offer):hover > .cut, .cut:focus-visible { opacity: 1; }
 @media (hover: none) {
   .cut { opacity: 1; }
-  .cut::after { content: ''; position: absolute; inset: -8px; }
 }
 
 /* ── What the customer gets ── */
@@ -115,7 +114,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 .film > svg { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; color: rgb(var(--mv-white)); translate: -50% -50%; filter: drop-shadow(0 1px 4px rgb(var(--mv-black) / .6)); }
 .busy > img { opacity: .45; }
 .busy::after {
-  content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 2.5px solid rgb(var(--mv-ink)); border-right-color: transparent; border-radius: 50%;
+  content: ''; position: absolute; z-index: auto; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 2.5px solid rgb(var(--mv-ink)); border-right-color: transparent; border-radius: 50%;
   animation: campTurn .9s linear infinite;
 }
 @keyframes campTurn { to { rotate: 1turn; } }
@@ -213,6 +212,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   .page > .head { flex-wrap: wrap; gap: 2px 12px; }
   .page > .head > small { order: 9; flex: 0 0 100%; }
   .page > .head > :nth-child(3) { margin-left: auto; }
+  .ai { width: 44px; height: 44px; margin: -8px -4px -8px -8px; }
   .body { grid-template-columns: minmax(0, 1fr); }
   .when { width: 100%; max-width: 340px; margin: 6px auto 0; }
   .in { height: 44px; }
@@ -224,6 +224,9 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   .row > span { padding-left: 2px; line-height: 22px; font-size: var(--mv-s); }
   .task { grid-template-columns: 16px minmax(0, 1fr) auto 15px; min-height: 52px; }
   .task > :is(.stage, .who) { display: none; }
+  .day { height: 44px; }
+  .day > b { margin-block: 5px; }
+  .inside::before { inset: 6px 0; }
 }
 /* Under a finger, a field that is typed in never makes the phone zoom in. */
 @media (hover: none) and (max-width: 640px) {

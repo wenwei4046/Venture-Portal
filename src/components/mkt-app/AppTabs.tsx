@@ -14,10 +14,12 @@ import s from './app.module.css'
 
 const most = (n: number) => (n > 99 ? '99+' : String(n))
 
-export default function AppTabs({ tabs, at, make, badges, resetKey, onTab }: {
+export default function AppTabs({ tabs, at, going, make, badges, resetKey, onTab }: {
   tabs: readonly AppTabRow[]
   /** The tab on the screen; null: a page stands over them. */
   at: AppTab | null
+  /** The one just pressed: lit at once, its page answers after. */
+  going: AppTab | null
   /** What + makes; none for whoever may make nothing. */
   make: readonly DropItem[]
   /** What waits there, and what it is. */
@@ -32,7 +34,7 @@ export default function AppTabs({ tabs, at, make, badges, resetKey, onTab }: {
   const link = (t: AppTabRow) => {
     const b = badges[t.key]
     return (
-      <Link key={t.key} href={t.href} prefetch={false} className={s.tab} style={{ '--c': `var(--mv-h-${t.hue})` } as CSSProperties} aria-current={at === t.key ? 'page' : undefined} onClick={e => onTab(e, t)}>
+      <Link key={t.key} href={t.href} prefetch={false} className={s.tab} style={{ '--c': `var(--mv-h-${t.hue})` } as CSSProperties} aria-current={at === t.key ? 'page' : undefined} data-on={(going ?? at) === t.key || undefined} onClick={e => onTab(e, t)}>
         <Icon name={t.icon} />
         <span>{t.label}</span>
         {b?.n ? <b aria-label={`${b.n} ${b.word}`}>{most(b.n)}</b> : null}

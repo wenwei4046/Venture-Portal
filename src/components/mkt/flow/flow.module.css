@@ -18,6 +18,7 @@
 /* A second yes is rare: its place shows only when the pointer is there. */
 .ok + .okAdd { opacity: 0; }
 li:hover > .gate > .ok + .okAdd { opacity: .32; }
+@media (hover: none) { .ok + .okAdd { opacity: .32; } }
 .ok.okAdd:hover, .ok.okAdd:focus-visible, li:hover > .gate > .ok + .okAdd:hover { opacity: 1; background: rgb(var(--mv-black) / .06); }
 .none { font-weight: 400; color: rgb(var(--mv-grey)); }
 .addStage { display: flex; align-items: center; gap: 14px; height: 32px; padding: 0 14px; border-radius: 16px; color: rgb(var(--mv-grey)); }
@@ -185,6 +186,7 @@ tbody .thCut { top: 8px; }
   .row, .end { grid-template-columns: 24px minmax(0, 1fr) 84px 34px 30px; gap: 0 6px; }
   .row > .stage { white-space: normal; overflow-wrap: anywhere; }
   .end > b { padding-right: 0; }
+  .pane .addStage { height: 44px; margin-block: -6px; }
   .shelf { grid-template-columns: minmax(0, 1fr); }
   .card { min-height: 0; padding: 16px; }
   .dots { top: 8px; right: 8px; }

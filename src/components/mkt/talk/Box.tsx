@@ -9,6 +9,7 @@ import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Focus, keepIn, Layer } from '../frame/Layer'
+import { useKeyboard } from '../frame/sheet'
 import { draftOf, keepDraft } from './drafts'
 import type { Anchor, TalkOpen } from './hands'
 import { hueOf } from './Marks'
@@ -225,6 +226,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
   }, [by, all, stood])
 
   useEscape(true, () => show(null))
+  useKeyboard(box)
   useEffect(() => {
     const press = (e: Event) => {
       const el = e.target instanceof Element ? e.target : null

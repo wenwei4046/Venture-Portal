@@ -16,6 +16,9 @@ export interface Look {
 export const LOOK_SIZES: Readonly<Record<LookSize, number>> = { S: 12, M: 13, L: 14.5, XL: 16 }
 export const LOOK_ZOOM: Readonly<Record<LookSize, number>> = { S: 0.93, M: 1, L: 1.08, XL: 1.16 }
 export const LOOK_FONTS: readonly LookFont[] = ['Inter', 'Nunito', 'IBM Plex']
+/** On a phone (2026-12-27): nothing under the usual size, so that what is pressed keeps its 44px and what is typed in its 16. */
+export const PHONE_SIZES: readonly LookSize[] = ['M', 'L', 'XL']
+export const phoneLook = (l: Look): Look => (PHONE_SIZES.includes(l.size) ? l : { ...l, size: 'M' })
 export const DEFAULT_LOOK: Look = { size: 'M', font: 'Inter', density: 'comfortable' }
 
 const SIZE_KEYS = Object.keys(LOOK_SIZES) as LookSize[]

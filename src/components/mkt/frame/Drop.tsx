@@ -209,6 +209,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const [q, setQ] = useState('')
   const drawn = useRef(false)
   const [sheet] = useState(onSheets)
+  const pressed = useRef(false)
   useEscape(true, () => (list.back ? next(list.back()) : close(true)))
   useKeyboard(box, sheet)
 
@@ -370,7 +371,8 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
   return (
     <Layer>
-      {sheet ? <div className={`${s.sheetDim} ${over ? s.dropOver : s.dropDim}`} onClick={() => close()} aria-hidden="true" /> : null}
+      {/* The finger that was held to open it is let go over this: only a press that begins here closes it. */}
+      {sheet ? <div className={`${s.sheetDim} ${over ? s.dropOver : s.dropDim}`} onPointerDown={() => { pressed.current = true }} onClick={() => { if (pressed.current) close() }} aria-hidden="true" /> : null}
       <div
         ref={box}
         className={`${s.mv} ${s.drop}${over ? ` ${s.dropOver}` : ''}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}${sheet ? ` ${s.asSheet}` : ''}`}

@@ -104,6 +104,9 @@ export class Way {
     this.b.go(step - this.step)
   }
 
+  /** A page goes back within itself: what no layer stands on any more is no part of what it counts. */
+  went(n: number) { this.b.go(n < 0 ? n - this.step : n) }
+
   /** Somebody pushes an entry. */
   pushed(state: unknown, url?: string) {
     const href = url ?? this.b.href()

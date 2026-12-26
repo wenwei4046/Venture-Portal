@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import Link from 'next/link'
 import { useDrop, type DropItem } from './Drop'
 import { Icon } from './icons'
@@ -59,12 +59,36 @@ export interface BarProps {
   look?: string
 }
 
+/** A narrow bar has no room for the days beside its whole title: their sign goes first, then the title — never half of it. */
+function useRoom(bar: RefObject<HTMLElement | null>) {
+  const fit = useCallback(() => {
+    const el = bar.current
+    const title = el?.querySelector('h1')
+    if (!el || !title || !el.querySelector('[data-days]')) return
+    const cut = () => title.scrollWidth > title.clientWidth + 1
+    delete el.dataset.tight
+    if (!cut()) return
+    el.dataset.tight = '1'
+    if (cut()) el.dataset.tight = '2'
+  }, [bar])
+  useLayoutEffect(fit)
+  useEffect(() => {
+    if (!bar.current || typeof ResizeObserver === 'undefined') return
+    const eye = new ResizeObserver(fit)
+    eye.observe(bar.current)
+    void document.fonts?.ready.then(fit)
+    return () => eye.disconnect()
+  }, [bar, fit])
+}
+
 export default function Bar({ title, short, back, way, head, tabs, beside, besideOnly, tools, plus, look }: BarProps) {
   const { menu, make, bell, app } = useFrame()
   const { choose } = useDrop()
   const to = back ?? app?.up
+  const bar = useRef<HTMLElement>(null)
+  useRoom(bar)
   return (
-    <header className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
+    <header ref={bar} className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
       {to ? (
         <Link href={to.href} className={s.round} title={back?.says ?? `Back to ${to.label}`} aria-label={back?.says ?? `Back to ${to.label}`} onClick={app ? e => app.leave(e, to) : back?.go}>
           <Icon name="left" />

@@ -168,6 +168,8 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .asSheet > .dropFind { height: 44px; }
 .asSheet > .dropTitle { min-height: 40px; padding: 0 4px 6px 12px; font-size: 15px; }
 .asSheet > .dropTitle > .round { width: 44px; height: 44px; margin-block: -4px; border-radius: 22px; }
+.asSheet .calHead > button { width: 44px; height: 44px; border-radius: 22px; }
+.asSheet .day { width: 44px; height: 44px; }
 /* One that is searched keeps its height, whatever is found. */
 .dropFinder.asSheet.asSheet, .dropFit.asSheet.asSheet:has(> .dropFind) { height: min(640px, calc(100% - var(--keys, 0px) - 56px)); }
 
@@ -301,6 +303,8 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .words :is(button, a) { padding: 0 11px; }
   .scroll { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
   .bar .search { display: none; }
+  .bar[data-tight] [data-days] > svg:first-child { display: none; }
+  .bar[data-tight='2'] > .title { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
   .bar .seg { margin-right: 4px; }
 }
 @media (max-width: 640px) {
@@ -310,5 +314,5 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 }
 @media (max-width: 700px) {
   .over { padding: 0; }
-  .window { width: 100%; height: 100%; max-height: none; border-radius: 0; animation-name: mvSheet; }
+  .window { width: 100%; height: 100%; max-height: none; padding-bottom: var(--safe-bottom, 0px); border-radius: 0; animation-name: mvSheet; }
 }

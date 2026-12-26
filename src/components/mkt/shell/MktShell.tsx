@@ -17,13 +17,13 @@ import AppTabs from '@/components/mkt-app/AppTabs'
 import { useAppFrame } from '@/components/mkt-app/useAppFrame'
 import PortalPushAsk from '@/components/pwa/PortalPushAsk'
 import { writeCookie } from '@/lib/hr-view'
-import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
+import { LOOK_ZOOM, lookToCookie, PHONE_SIZES, phoneLook, type Look } from '@/lib/marketing/look'
 import { mayNewTask } from '@/lib/marketing/may'
 import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { NEW_TASK } from '@/lib/marketing/new-task-links'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
-import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTabRow } from '@/lib/mkt-app/tabs'
+import { appTabAt, appTabOf, appTabs, MKT_MORE, moreRows, type AppTab, type AppTabRow } from '@/lib/mkt-app/tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
@@ -103,7 +103,8 @@ export default function MktShell({
   const query = search?.toString() ?? ''
   const { data: shell, reload } = useMktShell(pathname)
   const [folded, setFolded] = useState(initialCollapsed)
-  const [look, setLook] = useState(initialLook)
+  const [kept, setLook] = useState(initialLook)
+  const look = useMemo(() => (phone ? phoneLook(kept) : kept), [phone, kept])
   const [panel, setPanel] = useState<Panel>('none')
   const [settings, setSettings] = useState<SettingsTab | null>(null)
   const [win, setWin] = useState<MktAccountWindow | null>(null)
@@ -113,8 +114,10 @@ export default function MktShell({
   const [now, setNow] = useState<AppToday | null>(null)
   // The row just clicked lights at once — the page answers after.
   const [pending, setPending] = useState<MktNavKey | null>(null)
+  const [going, setGoing] = useState<AppTab | null>(null)
   useEffect(() => {
     setPending(null)
+    setGoing(null)
     setPanel('none')
   }, [pathname, query])
 
@@ -209,6 +212,7 @@ export default function MktShell({
       e.preventDefault()
       return void root.current?.querySelector('[data-mv-scroll]')?.scrollTo({ top: 0, behavior: 'smooth' })
     }
+    setGoing(to.key)
     if (tab === 'tasks') return
     e.preventDefault()
     if (to.key === 'tasks' && appTabAt(way.under()) === 'tasks') return void way.back()
@@ -284,7 +288,7 @@ export default function MktShell({
             </div>
             {phone ? (
               <>
-                <AppTabs tabs={five} at={tab} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
+                <AppTabs tabs={five} at={tab} going={going} make={make} resetKey={`${pathname}?${query}`} onTab={onTab}
                   badges={{ tasks: { n: shell?.counts.myspace ?? 0, word: 'to accept' }, space: { n: unread, word: 'unread' } }} />
                 {user.viewingAs ? null : <PortalPushAsk />}
               </>
@@ -307,7 +311,7 @@ export default function MktShell({
               />
             ) : null}
             {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
-            {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
+            {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} sizes={phone ? PHONE_SIZES : undefined} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
             {make.length ? <NewCampaign who={user.id} /> : null}
 
             {personal ? phone

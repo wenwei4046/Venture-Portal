@@ -182,7 +182,7 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .side:not([data-one]) .shut { display: none; }
 .body { display: flex; flex-direction: column; height: calc(100% - var(--y) - 52px); transition: opacity .2s .12s; }
 .side[data-one] > .body { height: calc(100% - var(--y) - 62px); }
-.body::after { content: ''; flex: none; height: 24px; }
+.body::after { content: ''; flex: none; height: calc(24px + var(--mv-foot, 0px)); }
 :global(.has-bd) .body::after { height: 72px; }
 .hero { flex: none; }
 .hero > span { display: block; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -.01em; color: var(--fig); }
@@ -238,7 +238,9 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .what { flex: 1; min-width: 0; }
 .what > :is(b, button, a, small) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; text-align: left; }
 /* The whole line is its press. */
-.what > :is(button, a)::after { content: ''; position: absolute; inset: 0; }
+/* Pressed on the whole line: its own size is no matter (globals.css › Under a finger). */
+.what > :is(button, a) { position: static; isolation: auto; }
+.what > :is(button, a)::after { content: ''; position: absolute; z-index: auto; inset: 0; }
 .what > :is(button, a):focus-visible { outline: 0; }
 .line:has(:is(button, a):focus-visible) { box-shadow: inset 0 0 0 2px rgb(var(--mv-ink)); border-radius: 18px; }
 .two > .what > :is(button, a) { font-weight: 500; }
@@ -308,9 +310,9 @@ button.cell:hover { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
   .tile > b { font-size: 25px; line-height: 28px; }
   .tile > span { font-size: 14px; }
   .caps { display: none; }
-  .jobs > .caps { display: flex; height: 40px; padding: 0 4px; }
+  .jobs > .caps { display: flex; height: 44px; padding: 0 4px; }
   .jobs > .caps > :not(.all) { display: none; }
-  .all { width: auto; height: 32px; padding: 0 13px 0 8px; font-size: 14px; font-weight: 550; border-radius: 16px; }
+  .all { width: auto; height: 36px; padding: 0 13px 0 8px; font-size: 14px; font-weight: 550; border-radius: 18px; }
   .all > span { display: inline; }
   /* Who and how much on the first line, what and until when on the second. */
   .list.list > .row {

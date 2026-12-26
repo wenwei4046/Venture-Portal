@@ -331,9 +331,6 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .parts > li:last-child:not(:only-child) span { max-width: 56px; }
   :is(textarea, input).ans, .grid :is(input, textarea), .fieldTop > span { font-size: 16px; }
   .foot > button { height: var(--mv-c); }
-  /* A name, a day, an approver: as small as they read, pressed on 44 px. */
-  .pick, .pass, .line > button { position: relative; }
-  .pick::after, .pass::after, .line > button::after { content: ''; position: absolute; inset: 50% -2px auto; height: 44px; transform: translateY(-50%); }
 }
 @media (max-width: 640px) {
   .giveHead > input { font-size: 16px; }

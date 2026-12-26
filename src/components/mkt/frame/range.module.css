@@ -41,7 +41,7 @@
 .day.edgeR:is(.in, .from) { border-top-right-radius: 18px; border-bottom-right-radius: 18px; }
 .day:is(.from, .to) { font-weight: 600; color: rgb(var(--mv-white)); }
 .day:is(.from, .to)::before { content: ''; position: absolute; z-index: -1; inset: 0; width: 36px; margin: 0 auto; border-radius: 50%; background: rgb(var(--mv-ink)); }
-.today::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.today::after { content: ''; position: absolute; z-index: auto; inset: auto auto 4px 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
 .say { display: flex; align-items: center; justify-content: center; gap: 10px; height: 34px; font-variant-numeric: tabular-nums; }
 .say > b { font-weight: 600; }
 .say > span { color: rgb(var(--mv-grey)); }
@@ -60,11 +60,11 @@
   .runs { display: flex; gap: 6px; width: auto; margin: 0 -10px; padding: 0 10px 2px; border: 0; overflow: auto hidden; scrollbar-width: none; }
   .runs > button { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; background: rgb(var(--mv-black) / .05); }
   .month { width: 100%; }
-  .months { min-height: 330px; }
+  .months { min-height: 342px; }
   .turn { width: 44px; height: 44px; border-radius: 22px; }
   .name { height: 44px; }
-  .day { height: 42px; border-radius: 21px; }
-  .day:is(.from, .to)::before { width: 42px; height: 42px; }
+  .day { height: 44px; border-radius: 22px; }
+  .day:is(.from, .to)::before { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .when, .runs > button, .turn, .name { transition: none; }

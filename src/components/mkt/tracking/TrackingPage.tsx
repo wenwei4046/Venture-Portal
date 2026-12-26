@@ -130,7 +130,8 @@ export default function TrackingPage({ data, runs, co, now, may }: {
     next: () => turn({ see: 'next', only: null, side: false }),
     up, shut,
   }
-  useEscape(!!at.only || !!at.who || !!at.page || at.side, () => (at.only ? back({ only: null }) : up()))
+  // Where one is stands in the address: a step of the history as it is.
+  useEscape(!!at.only || !!at.who || !!at.page || at.side, () => (at.only ? back({ only: null }) : up()), true)
   // Over the list, a press beside it closes it.
   useEffect(() => {
     if (!at.side) return
