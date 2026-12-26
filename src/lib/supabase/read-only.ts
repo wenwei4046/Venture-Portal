@@ -116,6 +116,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit',
   // Marketing's products (mig 20261227110000): a company's list with its series, one product whole — STABLE.
   'mkt_product_list', 'mkt_product',
+  // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
+  'mkt_perf_goods',
   // Marketing's Minutes Builder (mig 20261023235800): the minutes templates, their drafts and versions — STABLE.
   'mkt_minutes_templates',
   // Marketing's Product Builder (mig 20261023235900): the products, their prices and versions — STABLE.
@@ -130,6 +132,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_minutes_picker',
   // New Project's workflow templates (mig 20261224100000): the ones published — STABLE.
   'mkt_workflow_picker',
+  // New Task's window (mig 20261227030000): the companies, the team, the workflows saved, one's own drafts — STABLE.
+  'mkt_new_task',
   // A Marketing subsidiary's page (mig 20261024005000): its projects' newest trail lines — STABLE.
   'mkt_sub_feed',
   // …and its own key dates (mig 20261025235500) — STABLE.

@@ -8,7 +8,7 @@ import { boardFromRow, type MktBoard } from './board'
 import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
 import { chatListFromRow, type ChatList } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
-import { draftsFromRow, openDraftFromRow, type DraftRow, type OpenDraft } from './drafts'
+import { draftsFromRow, type DraftRow } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
 import { reviewLogFromRow, type ChatReviewLog } from './chat-review'
 import { libraryFromRow, taskFilesFromRow, type Library, type TaskFile } from './library'
@@ -21,16 +21,15 @@ import { minutesListFromRow, type MinutesList } from './minutes-list'
 import { optionListsFromRow, type OptionLists } from './options'
 import { productBookFromRow, type ProductBook } from './products'
 import { quoteBookFromRow, type QuoteBook } from './quotes'
-import { productPicksFromRow, productProjectFromRow, type ProductPick, type ProductProjectPage } from './project'
+import { productProjectFromRow, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
-import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
 import { productFromRow, shopFromRow, type ProductDoc, type Shop } from './stories'
 import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
-import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
+import { flowsFromRow, type Flow } from './flows'
 import { workflowBookFromRow, type WfBook } from './workflows'
 
 // Marketing's reads on the page's own session (the DEFINER functions of mig 20261023214100 ask Marketing · View
@@ -60,6 +59,14 @@ export async function readWorkflows(): Promise<WfBook> {
   const { data, error } = await db.rpc('mkt_workflows')
   if (error) throw new Error(error.message)
   return workflowBookFromRow(data)
+}
+
+/** The same, as Builder › Workflow draws them (2026-12-27): one name each, its draft, whether it is what was last saved. */
+export async function readFlows(): Promise<Flow[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_workflows')
+  if (error) throw new Error(error.message)
+  return flowsFromRow(data)
 }
 
 /** The Minutes Builder's templates with their drafts and folders (mig 20261023235800, v2 20261112180000) — Marketing · Manage. */
@@ -124,48 +131,12 @@ export async function readQuoteBook(): Promise<QuoteBook> {
   return quoteBookFromRow(data)
 }
 
-/** New Project's products on sale, each at its version in effect (mig 20261024002000) — Marketing · Manage. */
-export async function readProductPicks(): Promise<ProductPick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_picker')
-  if (error) throw new Error(error.message)
-  return productPicksFromRow(data)
-}
-
-/** New Project's meeting minutes (②a-3, mig 20261025221000): the templates published, each at its last version —
- * Marketing · Create. */
-export async function readMinutesPicks(): Promise<MinutesPick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_minutes_picker')
-  if (error) throw new Error(error.message)
-  return minutesPicksFromRow(data)
-}
-
-/** New Project's workflow templates (mig 20261224100000): the ones published, each at its version running now —
- * Marketing · Create. None while the database has not the function yet. */
-export async function readTemplatePicks(): Promise<TemplatePick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_workflow_picker')
-  if (error?.code === 'PGRST202') return []
-  if (error) throw new Error(error.message)
-  return templatePicksFromRow(data)
-}
-
-/** The viewer's New Project drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
+/** The viewer's New Task drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
 export async function readNewDrafts(): Promise<DraftRow[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_new_drafts')
   if (error) throw new Error(error.message)
   return draftsFromRow(data)
-}
-
-/** One of the viewer's New Project drafts with its form (?draft=); null when it is not theirs, or not there. */
-export async function readNewDraft(id: string): Promise<OpenDraft | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_new_draft', { p_id: id })
-  if (error) throw new Error(error.message)
-  return openDraftFromRow(data)
 }
 
 /** A product project's page — its product, its minutes, its trail (mig 20261024002000); null when none. */

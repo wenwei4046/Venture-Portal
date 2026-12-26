@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  approvalText, eventText, newFromHref, newProjectKey, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, trailTime,
+  approvalText, eventText, newFromHref, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, trailTime,
 } from './task'
 
 // A task's page as mkt_project answers it (mig 20261023234000), and the words its pages share. What each viewer is offered
@@ -245,15 +245,5 @@ describe('a stage the PIC approves on the task’s link', () => {
     expect(picStagesWords({ picStages: { n: 0 } })).toBe('')
     expect(picStagesWords({ picStages: 'Kelvin' })).toBe('')
     expect(picStagesWords(null)).toBe('')
-  })
-})
-
-// 2026-10-25 — a review's find: New Project stayed mounted from ?from=A to the top bar's + New Project, its source kept.
-describe('New Project’s own for each address', () => {
-  it('a different source, subsidiary or client form is a new one; the same address the same', () => {
-    expect(newProjectKey('p0')).not.toBe(newProjectKey(null))
-    expect(newProjectKey('p0', 'CAR')).not.toBe(newProjectKey('p0'))
-    expect(newProjectKey(undefined, undefined, '1')).not.toBe(newProjectKey(undefined))
-    expect(newProjectKey('p0', 'CAR', '1')).toBe(newProjectKey('p0', 'CAR', '1'))
   })
 })

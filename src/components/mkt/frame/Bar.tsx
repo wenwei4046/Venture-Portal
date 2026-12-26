@@ -30,19 +30,23 @@ export interface BarProps {
   title: string
   /** What a narrow window calls it. */
   short?: string
-  /** Where ‹ leads, for a page opened from another; `go`: the page goes there itself. */
-  back?: { href: string; label: string; says?: string; go?: (e: MouseEvent<HTMLElement>) => void }
+  /** Where ‹ leads, for a page opened from another; `go` for one that steps back within itself. */
+  back?: { href: string; label: string; says?: string; go?: (e: MouseEvent<HTMLAnchorElement>) => void }
   /** What the title shows in the place of its words. */
   head?: ReactNode
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
   /** Beside the title: what the page shows, picked on it. */
   beside?: ReactNode
+  /** On a phone it stands for the title. */
+  besideOnly?: boolean
   /** Beside + : the page's search, its view toggle. */
   tools?: ReactNode
+  /** In the place of + : what a page that makes its own kind offers; null: nothing. */
+  plus?: ReactNode
 }
 
-export default function Bar({ title, short, back, head, tabs, beside, tools }: BarProps) {
+export default function Bar({ title, short, back, head, tabs, beside, besideOnly, tools, plus }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
@@ -56,7 +60,7 @@ export default function Bar({ title, short, back, head, tabs, beside, tools }: B
           <Icon name="menu" />
         </button>
       ) : null}
-      <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : beside ? ` ${s.titleBeside}` : ''}`}>
+      <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : beside ? ` ${s.titleBeside}${besideOnly ? ` ${s.titleAway}` : ''}` : ''}`}>
         {head ?? (short ? (
           <>
             <span className={s.long}>{title}</span>
@@ -74,8 +78,8 @@ export default function Bar({ title, short, back, head, tabs, beside, tools }: B
       {beside}
       <i className={s.gap} aria-hidden="true" />
       {tools}
-      {make.length ? (
-        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
+      {plus !== undefined ? plus : make.length ? (
+        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} data-new="" title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
           <Icon name="plus" />
         </button>
       ) : null}
