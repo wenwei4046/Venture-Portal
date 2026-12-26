@@ -1,10 +1,7 @@
-// Whom the builders' pickers offer (lib/marketing/tasks.ts › builderPeople) and the tint behind each one's initial — the
-// colour of their group, a People title (lib/marketing/groups.ts, 2026-10-24).
+// The tint behind somebody's initial in a picker: the colour of their group, a People title (lib/marketing/groups.ts,
+// 2026-10-24).
 
 import { groupTone, type MktTone } from '@/lib/marketing/groups'
-import type { PickPerson } from '@/lib/marketing/tasks'
-
-export type BuilderPerson = PickPerson
 
 export const TONE_BG: Record<MktTone, string> = {
   manager: 'var(--mk-team-manager-bg)', content: 'var(--mk-team-content-bg)', social: 'var(--mk-team-social-bg)',

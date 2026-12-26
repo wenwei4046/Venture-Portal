@@ -1160,14 +1160,14 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_builders',
     title: 'Workflow & Minutes Builder',
     area: 'Marketing',
-    about: 'The templates Marketing\'s work starts from: each workflow\'s stages with who does and who approves them and how many working days they take, its version and the tasks running on it; each meeting minutes template\'s fields and rules; and the shared option lists.',
+    about: 'What Marketing\'s work starts from: each workflow New Task offers, its stages with who does and who approves them and how many working days they take, what each asks for, its version and the tasks running on it, and whether it is still a draft; each meeting minutes template\'s fields and rules; and the shared option lists.',
     also: 'workflow template templates sop process stages approval builder minutes template fields option list locations',
     pages: ['/marketing/workflows', '/marketing/minutes'],
     may: manages,
     input: { kind: choice('Both, or one of them.', ['all', 'workflow', 'minutes'], 'all'), search: text('Words in the template\'s name, category, stages or fields.') },
     async run(a, ctx) {
-      const [{ readBoard, readMinutesTemplates, readOptionLists, readWorkflows }, { apprSummary, asRun, groupNameOf, totalDays, wfWarnings, whoSummary }, { countChanges, RULES }, { overdueSummary }] = await Promise.all([
-        server(), import('@/lib/marketing/workflows'), import('@/lib/marketing/minutes'), import('@/lib/marketing/flow'),
+      const [{ readBoard, readMinutesTemplates, readOptionLists, readWorkflows }, { apprSummary, asRun, groupNameOf, totalDays, wfWarnings, whoSummary }, { countChanges, RULES }, { overdueSummary }, { flowCalled }] = await Promise.all([
+        server(), import('@/lib/marketing/workflows'), import('@/lib/marketing/minutes'), import('@/lib/marketing/flow'), import('@/lib/marketing/flows'),
       ])
       const [flows, forms, board, lists] = await Promise.all([a.kind === 'minutes' ? null : readWorkflows(), a.kind === 'workflow' ? null : readMinutesTemplates(), readBoard(), readOptionLists()])
       const nameOf = nameIn(board.team)
@@ -1177,7 +1177,7 @@ const MANAGER: readonly PortalTool[] = [
         const stages = asRun(now.stages, t.locked)
         const draftOnly = !t.published || !t.changed
         return { find: [t.category, t.tname, ...stages.map(s => s.name)], row: said({
-          workflow: `${t.category} · ${t.tname}`, version: t.version || 'Never published', running_now: t.live, working_days: totalDays(stages), promised_days: now.promise, locked: t.locked || null,
+          workflow: flowCalled(t.category, t.tname), version: t.version || 'Draft, never saved', running_now: t.live, working_days: totalDays(stages), promised_days: now.promise, locked: t.locked || null,
           stages: stages.map((s, i) => said({
             stage: i + 1, name: s.name, group: some(groupNameOf(flows?.groups ?? [], s.dept)), who: plain(whoSummary(s, i, t.locked, nameOf)), working_days: s.sla, approval: plain(apprSummary(s.appr, nameOf)), changes_go_back_to: s.back === null ? null : stages[s.back]?.name,
             filled_in: draftOnly ? t.canvas.sections.flatMap(x => x.fields).filter(f => f.stage === s.sid && f.type !== 'Note').map(f => `${f.label} (${f.type})`) : [],

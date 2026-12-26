@@ -40,9 +40,11 @@ export interface BarProps {
   besideOnly?: boolean
   /** Beside + : the page's search, its view toggle. */
   tools?: ReactNode
+  /** In the place of + : what a page that makes its own kind offers; null: nothing. */
+  plus?: ReactNode
 }
 
-export default function Bar({ title, short, back, tabs, beside, besideOnly, tools }: BarProps) {
+export default function Bar({ title, short, back, tabs, beside, besideOnly, tools, plus }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
@@ -74,8 +76,8 @@ export default function Bar({ title, short, back, tabs, beside, besideOnly, tool
       {beside}
       <i className={s.gap} aria-hidden="true" />
       {tools}
-      {make.length ? (
-        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
+      {plus !== undefined ? plus : make.length ? (
+        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} data-new="" title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
           <Icon name="plus" />
         </button>
       ) : null}
