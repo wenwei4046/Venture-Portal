@@ -283,6 +283,19 @@ describe('campaigns', () => {
     await press(screen.getAllByRole('button', { name: 'Campaign' })[0])
     expect(row('Mid Valley fair')).not.toHaveAttribute('data-fresh')
   })
+
+  it('one just made is not hidden by a tab or a search; both are the person’s again at once', async () => {
+    drawAll()
+    const find = () => screen.getAllByRole('searchbox')[0] as HTMLInputElement
+    await press(screen.getAllByRole('button', { name: 'Minutes' })[0])
+    fireEvent.change(find(), { target: { value: 'price' } })
+    expect(row('Mid Valley fair')).toBeUndefined()
+    await act(async () => markFresh('CMP-HC-2612-001'))
+    expect([row('Mid Valley fair').dataset.fresh, find().value, screen.getByRole('columnheader', { name: 'Campaign' }).tagName]).toEqual(['true', '', 'TH'])
+    fireEvent.change(find(), { target: { value: 'sofa' } })
+    expect([find().value, row('Mid Valley fair')]).toEqual(['sofa', undefined])
+    await act(async () => markFresh(null))
+  })
 })
 
 describe('pointing at a row', () => {

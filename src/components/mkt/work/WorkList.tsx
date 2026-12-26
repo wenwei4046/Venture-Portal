@@ -9,7 +9,7 @@ import { changeMktSubtask, deleteMktProject, removeMktSubtask, restoreMktProject
 import { deleteMktCampaign, restoreMktCampaign } from '@/lib/marketing/campaign-actions'
 import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { findWork, goesWith, loadWords, sortWork, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
+import { findWork, goesWith, loadWords, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
 import { MKT_WORK_COOKIE } from '@/lib/marketing-view'
 import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
@@ -138,9 +138,16 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   }, [rows])
 
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
-  // Just made: brought into view where it stands, and told apart for a moment.
+  // Just made: brought into view where it stands, and told apart for a moment. What was searched for, and a tab it is not
+  // under, give way to it, once.
   const fresh = useFresh()
   const made = fresh && at.has(fresh) ? fresh : null
+  const kind = useMemo(() => (fresh ? all.find(r => r.key === fresh)?.kind : undefined), [all, fresh])
+  useEffect(() => {
+    if (!kind) return
+    setQ('')
+    setTab(t => (t === 'all' ? t : TAB_OF[kind]))
+  }, [fresh, kind])
   useEffect(() => {
     if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'center' })
   }, [made])

@@ -248,7 +248,8 @@ function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver:
 export const goesWith = (r: WorkRow, gone: WorkRow) =>
   (gone.part || gone.kind === 'camp' ? r.key === gone.key : r.kind !== 'min' && r.kind !== 'camp' && (r.task === gone.task || r.under === gone.task))
 
-const TAB_OF: Record<WorkRow['kind'], WorkTab> = { task: 'task', part: 'task', min: 'min', camp: 'camp' }
+/** The tab a row stands under, beside All. */
+export const TAB_OF: Record<WorkRow['kind'], WorkTab> = { task: 'task', part: 'task', min: 'min', camp: 'camp' }
 
 /** What the tab and the words typed leave. */
 export function findWork(rows: readonly WorkRow[], tab: WorkTab, q: string): WorkRow[] {

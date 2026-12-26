@@ -14,7 +14,7 @@ import { Icon } from '../frame/icons'
 import { useSay } from '../frame/Say'
 import { markFresh } from '../work/fresh'
 import CampForm from './CampForm'
-import { useKit } from './kit'
+import { forgetKit, useKit } from './kit'
 import type { Put } from './Offers'
 import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
 import { freshOf, freshShot, letGo, sendShot, takeBack, type Fresh } from './photo'
@@ -108,14 +108,18 @@ function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
-  const close = () => { if (!busy) closeNewCampaign() }
-  // Another page from the menu, or the way back: it goes with the page it was opened over — not while it is being made.
+  // Another page from the menu, or the way back: it goes with the page it was opened over — not while it is being made; it is
+  // made then, and moves nobody from where they are.
   const over = useRef(pathname)
+  const away = useRef(false)
   useEffect(() => {
     if (over.current === pathname) return
     over.current = pathname
-    if (!busy) leaveNewCampaign()
+    if (busy) away.current = true
+    else leaveNewCampaign()
   }, [pathname, busy])
+  const shut = () => (away.current ? leaveNewCampaign() : closeNewCampaign())
+  const close = () => { if (!busy) shut() }
   const make = async (e: FormEvent) => {
     e.preventDefault()
     if (!whole || !sub || busy) return
@@ -137,14 +141,15 @@ function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say
     if (!r.ok) return say(r.reason)
     letGo(live.current.files)
     kept = null
+    if (fields.products.some(p => !p.id)) forgetKit()
     done(r.doc)
   }
   const done = (doc: CampDoc) => {
-    closeNewCampaign()
+    shut()
     if (preset.onMade) return preset.onMade(doc)
     // The Work List shows it where it stands; from anywhere else its own page opens, but where it was made for a task.
     if (pathname === '/marketing/projects' || pathname === '/marketing/campaigns/new') markFresh(doc.id)
-    else if (!preset.task && !preset.minutes) router.push(campHref(doc.code))
+    else if (!preset.task && !preset.minutes && !away.current) router.push(campHref(doc.code))
     say(`${doc.code} · ${doc.name}`)
   }
   return (

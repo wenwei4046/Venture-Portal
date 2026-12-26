@@ -99,6 +99,38 @@ describe('New Campaign', () => {
     expect([screen.queryByRole('dialog', { name: 'New Campaign' }), nav.replace.mock.calls.length]).toEqual([null, 0])
   })
 
+  it('left while it is made, it is made, and moves nobody from the page that is open by then', async () => {
+    nav.path = '/marketing/campaigns/new'
+    const kit = campKitFromRow(sampleCampKit())
+    const app = () => <DropHost><NewCampaign /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
+    const { rerender } = render(app())
+    await waitFor(() => expect(box()).toBeInTheDocument())
+    await fill()
+    let answer: (v: unknown) => void = () => undefined
+    acts.createMktCampaign.mockImplementationOnce(() => new Promise(r => { answer = r }))
+    await press(make())
+    nav.path = '/marketing/calendar'
+    rerender(app())
+    expect(box()).toBeInTheDocument()
+    await act(async () => answer({ ok: true, doc: DOC }))
+    expect([screen.queryByRole('dialog', { name: 'New Campaign' }), nav.replace.mock.calls.length, nav.push.mock.calls.length]).toEqual([null, 0, 0])
+    expect(screen.getByRole('status')).toHaveTextContent('CMP-CAR-2612-009 · CNY sofas')
+  })
+
+  it('a product typed by its name is in the list of the next one', async () => {
+    draw()
+    await open()
+    await fill()
+    await press(within(box()).getByRole('button', { name: 'Add product' }))
+    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'Velvet cushion' } })
+    await press(screen.getByRole('menuitem', { name: /Velvet cushion/ }))
+    const reads = db.rpc.mock.calls.length
+    await press(make())
+    expect(acts.createMktCampaign.mock.calls[0][0].products).toEqual([{ name: 'Velvet cushion' }])
+    await open()
+    expect(db.rpc.mock.calls.slice(reads).map(c => c[0])).toEqual(['mkt_campaign_kit'])
+  })
+
   it('two presses make one; while it is made nothing closes it', async () => {
     draw()
     await open()

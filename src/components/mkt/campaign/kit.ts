@@ -17,6 +17,8 @@ export function seedKit(next: CampKit) {
   at = Date.now()
   ears.forEach(e => e())
 }
+/** A name was typed that the list has not yet: it is read again when a window opens next. */
+export const forgetKit = () => { at = 0 }
 async function read() {
   if (going || Date.now() - at < FRESH) return
   going = true
