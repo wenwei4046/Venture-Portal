@@ -32,8 +32,11 @@
 .tile[data-in] { transform: scale(1.03); box-shadow: 0 0 0 2.5px rgb(var(--mv-ground)), 0 0 0 4.5px var(--mv-pro); }
 .tileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 21px/28px var(--font-pv-serif), serif; letter-spacing: -.01em; color: var(--pv-ser); }
 .tileN { justify-self: end; font-size: var(--mv-l); line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.tilePrice { grid-area: 3 / 1 / 4 / 3; align-self: end; color: var(--pv-soft); font-variant-numeric: tabular-nums; }
-.tilePics { grid-area: 3 / 1 / 4 / 3; justify-self: end; display: flex; }
+.tileFoot { grid-area: 3 / 1 / 4 / 3; display: flex; align-items: flex-end; gap: 4px; min-width: 0; }
+.tileFoot > span:first-child { flex: none; color: var(--pv-soft); font-variant-numeric: tabular-nums; }
+/* As many of its products as there is room for beside the price: the others fall under the edge. */
+.tilePics { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; height: 44px; overflow: hidden; }
+.tilePics::before { content: ''; width: 0; height: 100%; }
 .tilePics > img { flex: none; width: 44px; max-width: none; height: 44px; border-radius: 12px; object-fit: cover; box-shadow: 0 0 0 2px var(--pv-bg); }
 .tilePics > img + img { margin-left: -12px; }
 /* More than the POS's three, or a brand that makes its own: as many as there are, side by side. */
@@ -204,6 +207,7 @@
   .serNew { height: 112px; }
   .serFirst { height: 56px; }
   .tile { height: 112px; padding: 14px 16px; }
+  .tilePics { height: 36px; }
   .tilePics > img { width: 36px; height: 36px; }
   .bandHead { flex-wrap: wrap; }
   .bandHead > .bandName, .carres .bandHead > .bandName { order: -2; flex: 1 0 calc(100% - 52px); font-size: 26px !important; }
@@ -230,6 +234,8 @@
   .list td:nth-child(5) > .mark { gap: 0; font-size: 0; }
   .add { height: 44px; }
 }
+/* A small phone: a series' name beside how many there are. */
+@container mv (max-width: 384px) { .tileName, .carres .tileName { font-size: 18px; } }
 @media (max-width: 700px) {
   .window { width: 100%; height: 100%; border-radius: 0; }
   .small { width: 100%; border-radius: 0; }

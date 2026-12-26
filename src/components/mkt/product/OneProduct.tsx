@@ -253,14 +253,14 @@ export default function OneProduct({ brand, doc: read, rows, series: all, names,
           <button type="button" className={`${f.round} ${s.back}`} title="Back" aria-label="Back" onClick={() => go({ look: false })}><Icon name="left" /></button>
           <div className={`${f.seg} ${f.words} ${s.looks}`} role="group" aria-label="What customers see">
             {LOOKS.map(l => (
-              <button key={l.v} type="button" aria-pressed={v.see === l.v} onClick={() => go({ see: l.v, sec: '', reading: false })}>
+              <button key={l.v} type="button" aria-label={l.name} aria-pressed={v.see === l.v} onClick={() => go({ see: l.v, sec: '', reading: false })}>
                 {l.short ? <><span className={s.wide}>{l.name}</span><span className={s.slim} aria-hidden="true">{l.short}</span></> : l.name}
               </button>
             ))}
           </div>
-          {is === 'live' && can ? <i className={f.gap} aria-hidden="true" /> : <span className={s.is} title={is === 'live' ? PUBLISHED : undefined}><Mark is={is} words={IS[is].name} /></span>}
+          {is === 'live' && can ? null : <span className={s.is} data-can={can || undefined} title={is === 'live' ? PUBLISHED : undefined}><Mark is={is} words={IS[is].name} /></span>}
           <button type="button" className={`${f.round} ${s.share}`} title="Copy link" aria-label="Copy link" onClick={() => void share()}><Icon name="sendup" /></button>
-          {can ? <button type="button" className={`${f.btn} ${f.dark} ${s.publish}`} data-done={d.live || undefined} disabled={d.live || is === 'none'} title={PUBLISHED} onClick={() => void publish()}>{d.live ? <><Icon name="check" />Published</> : 'Publish'}</button> : null}
+          {can ? <button type="button" className={`${f.btn} ${f.dark} ${s.publish}`} data-done={d.live || undefined} disabled={d.live || is === 'none'} title={PUBLISHED} aria-label={d.live ? 'Published' : 'Publish'} onClick={() => void publish()}>{d.live ? <><Icon name="check" /><span>Published</span></> : 'Publish'}</button> : null}
         </div>
         <div className={s.stage}>
           {v.see === 'sales' ? <SalesView d={later} series={series} brand={brand} v={v} go={go} onStory={() => go({ see: (box.current?.clientWidth ?? 0) <= NARROW ? 'phone' : 'page', reading: false })} />

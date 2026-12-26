@@ -329,7 +329,7 @@ function One({ g, line, list, lay, months, lit, place, deep, onShut }: { g: Good
     <aside className={`${f.sheet} ${s.pfOne}`} aria-label={line.name}>
       <Look
         line={line} lay={lay} className={s.pfOnePic}
-        over={line.page ? <Link href={productHref(g.own ? '2990' : 'carres', { model: line.page })} prefetch={false} className={`${f.btn} ${s.pfOpen}`} title="Its spec and story">Product<Icon name="open" /></Link> : null}
+        over={line.page ? <Link href={productHref(g.own ? '2990' : 'carres', { model: line.page })} prefetch={false} className={`${f.btn} ${s.pfPage}`} title="Its spec and story">Product<Icon name="open" /></Link> : null}
       />
       <button ref={shut} type="button" className={`${f.round} ${s.pfShut}`} title="Close" aria-label="Close" onClick={onShut}><Icon name="x" /></button>
       <div className={s.pfOneIn}>

@@ -100,9 +100,11 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
       <button key={id} type="button" className={s.tile} data-pv={tileOf(x)} data-in={over === id || undefined} aria-pressed={look.series === id} onClick={() => onSeries(look.series === id ? null : id)} {...drop(x?.id ?? null)}>
         <span className={s.tileName}>{x ? shortSeries(x.name) : NO_SERIES}</span>
         <span className={s.tileN}>{its.length}</span>
-        <span className={s.tilePrice}>{seriesPrice(x)}</span>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the products' own photos */}
-        <span className={s.tilePics} aria-hidden="true">{pics.map((p, i) => <img key={i} src={p} alt="" draggable={false} />)}</span>
+        <span className={s.tileFoot}>
+          <span>{seriesPrice(x)}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- the products' own photos */}
+          <span className={s.tilePics} aria-hidden="true">{pics.map((p, i) => <img key={i} src={p} alt="" draggable={false} />)}</span>
+        </span>
       </button>
     )
   }

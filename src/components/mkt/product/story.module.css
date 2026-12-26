@@ -149,7 +149,7 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .switch[aria-checked='true']::after { transform: translateX(18px); }
 .home { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; margin-bottom: 4px; padding: 10px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .03); }
 .home > .homePic { width: 96px; height: 100%; min-height: 120px; border-radius: 12px; }
-.homeIn { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.homeIn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .homeIn > :nth-child(n + 3) { grid-column: 1 / -1; }
 .homeIn > .in { min-height: 36px; padding: 8px 12px; }
 .homeFoot { display: flex; align-items: center; justify-content: space-between; height: 32px; }
@@ -166,7 +166,7 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
 .looks > button[aria-pressed='true'] { color: rgb(var(--mv-ink)); }
 .stage { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); justify-items: center; align-items: start; container: prstage / size; }
 /* Where it stands, in one word; then the link and the switch. */
-.right > .paneHead > .is { margin-left: auto; }
+.right > .paneHead > .is, .looks + .share { margin-left: auto; }
 .right > .paneHead > .share { color: rgb(var(--mv-grey)); }
 .slim { display: none; }
 .two[data-dropping] > .left > .pane { box-shadow: inset 0 0 0 2px var(--mv-pro); }
@@ -236,11 +236,20 @@ button.onOff:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) 
   .looks > button { padding: 0 10px; }
   .right > .paneHead > .publish { padding: 0 14px; }
   .right > .paneHead > .publish[data-done] { padding: 0 6px; }
+  /* No room for the word beside Publish, which says it: faded nothing is written, black a draft. */
+  .right > .paneHead > .is[data-can] { display: none; }
+  .is[data-can] + .share { margin-left: auto; }
   .ai { padding: 18px 16px 24px; }
   .aiList > div { grid-template-columns: minmax(0, 1fr); }
   .aiList dt { line-height: 26px; font-size: var(--mv-s); }
   .know, .gap { height: 40px; border-radius: 20px; }
   .knowPic { width: 84px; height: 63px; border-radius: 14px; }
+}
+/* A small phone. */
+@container mv (max-width: 384px) {
+  .looks > button { padding: 0 7px; }
+  .right > .paneHead > .publish[data-done] { width: 44px; justify-content: center; }
+  .publish[data-done] > span { display: none; }
 }
 @media (hover: none) { .spec td > .cut { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .shotAdd[data-busy] > svg { animation: none; } }
