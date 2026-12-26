@@ -704,7 +704,7 @@ describe('comments', () => {
     return !click.defaultPrevented
   }
 
-  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, a card by company — minutes once they have a page', async () => {
+  it('the first line of every right click: a stage, a sub-task, a run to come, a campaign, minutes, a card by company', async () => {
     const p = withRuns(props({ whose: '' }), 'r1', 'Rachel', ['2026-12-29'])
     render(show(p))
     for (const name of [BACKDROP, 'Measure the 6 m booth wall', 'Weekly price check', 'Year-end clearance']) {
@@ -714,11 +714,11 @@ describe('comments', () => {
     }
     const minutes = [...document.querySelectorAll<HTMLElement>('[data-row]')].find(el => p.rows.find(r => r.key === el.dataset.row)?.kind === 'min') as HTMLElement
     right(minutes)
-    expect(says()).toEqual(['Link campaign'])
+    expect(says()).toEqual(['Comment', 'New Task', 'Link a task', 'Edit', 'Link campaign', 'Delete'])
     fireEvent.keyDown(window, { key: 'Escape' })
     await press(tool('By company'))
     right(row(BACKDROP))
-    expect(says()).toEqual(['Comment', 'Pass to', 'Link campaign', 'Delete'])
+    expect(says()).toEqual(['Comment', 'Pass to', 'Link minutes', 'Link campaign', 'Delete'])
   })
 
   it('it is about the task, not its stage of that day: all its lines stand out, it goes under the task’s ID; the press that closes it opens nothing', async () => {
@@ -763,7 +763,7 @@ describe('comments', () => {
     await pressed(small('2026-12-30'))
     expect([window_(), screen.queryByRole('menu')]).toEqual([null, null])
     await pressed(small('2026-12-30'))
-    expect(says()).toEqual(['New Task', 'New Campaign'])
+    expect(says()).toEqual(['New Task', 'New Minutes', 'New Campaign'])
   })
 
   it('how many are open stands on its line, day by day; pressed, its page with that one — and the calendar stays as it was', async () => {
