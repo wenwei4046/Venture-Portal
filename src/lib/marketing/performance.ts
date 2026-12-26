@@ -34,13 +34,16 @@ const firstLine = (v: unknown) => str(v).split('\n').map(x => x.trim()).find(Boo
 const total = (v: unknown) => (isObj(v) && isObj(v.summary) ? num(v.summary.total_count) : null)
 const photoOf = (...v: unknown[]) => v.map(str).find(u => /^https:\/\//.test(u)) ?? null
 
-/** `insights.data` as { metric: its (first) value }. */
+/** `insights.data` as { metric: its value }. Meta may send one metric twice — a Facebook post's reach over its lifetime, then
+ *  day by day (2026-12-24: 239 people, then 0) — and the lifetime's is the post's; else the first. */
 export function metricsOf(v: unknown): Record<string, number> {
   const list = isObj(v) && Array.isArray(v.data) ? v.data.filter(isObj) : []
-  return Object.fromEntries(list.flatMap(m => {
+  const out: Record<string, number> = {}
+  for (const m of [...list.filter(x => x.period === 'lifetime'), ...list.filter(x => x.period !== 'lifetime')]) {
     const n = isObj(m.total_value) ? num(m.total_value.value) : Array.isArray(m.values) && isObj(m.values[0]) ? num(m.values[0].value) : null
-    return n === null ? [] : [[str(m.name), n]]
-  }))
+    if (n !== null) out[str(m.name)] ??= n
+  }
+  return out
 }
 
 const FB_KIND: Record<string, PostKind> = { added_video: 'video', added_photos: 'photo' }
