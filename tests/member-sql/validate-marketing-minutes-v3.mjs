@@ -20,8 +20,8 @@ for (const [sig, was] of Object.entries({
   'mkt_minutes_picker()': 'bef17bc56c0ee02921d14ba4313bb2e1', 'mkt_minutes_fill(uuid, integer, jsonb)': 'e3192850d5b78fde0af4b150eca28794',
   'mkt_minutes_sign(uuid)': '6fbf4d66eaec2c2b424bffca6e33a18f', 'mkt_minutes_send(uuid, integer)': '82cda4e93e751d67b07c2170222d5ed5',
   'mkt_minutes_list()': 'bbf5e288923459636208e0a03db8e525', 'mkt_campaign_link(uuid, text, uuid, boolean)': '425cad087ef3fd6d8bf9f3ab8daccef0',
-  'mkt_campaign_whole(uuid)': 'e3c836c87fad462f396195ff5b98ccd0', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c',
-  'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087', 'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
+  'mkt_campaign_whole(uuid)': 'cae91de629b8889a93c01632ac44d3d2', 'mkt_lib_unfiled(text)': '56731a5db482813d5dfe9625bdc18262', 'mkt_lib_uses(uuid[])': '9fa35b08c3685536cf94db62007214cb',
+  'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087', 'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '630dbe1ab3fff2cc48feb1c1fd30cea9',
 })) check(await md5(sig), was, `${sig}: production’s own`)
 
 const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
@@ -224,7 +224,7 @@ check([await there(P3), await there(L3)], [0, 0], 'taken off: both leave')
 // …and one of the Library's: the one copy stays there, and is called what it is called there.
 const LOGO = `library/${id(652)}/logo.png`
 await asSystem()
-await q(`INSERT INTO public.mkt_lib_folders (id, subsidiary_id, type_id) SELECT $1, $2, id FROM public.mkt_lib_types WHERE NOT link ORDER BY sort_order LIMIT 1`, [id(650), CAR])
+await q(`INSERT INTO public.mkt_lib_folders (id, subsidiary_id, name, color) VALUES ($1, $2, 'Logos', 'oklch(0.8 0.1 200)')`, [id(650), CAR])
 await q(`INSERT INTO public.mkt_lib_files (id, folder_id, name, path, size, mime, by_name) VALUES ($1, $2, 'Logo.png', $3, 99, 'image/png', 'Mei')`, [id(651), id(650), LOGO])
 await q(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":99,"mimetype":"image/png"}')`, [LOGO])
 f = await write(N(3), f.rev, { vals: { Reference: [{ path: LOGO, name: 'Something else' }] } })

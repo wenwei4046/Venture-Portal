@@ -33,12 +33,12 @@
 --   mkt_minutes_check      19e03cf8   mkt_minutes_value      d9ce127d   mkt_minutes_publish    49a59038
 --   mkt_minutes_discard    b90e7bed   mkt_minutes_duplicate  bfec14f1   mkt_minutes_templates  8fc85080
 --   mkt_minutes_picker     bef17bc5   mkt_minutes_fill       e3192850   mkt_minutes_sign       6fbf4d66
---   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_campaign_whole     e3c836c8
---   mkt_lib_unfiled        4c9b31cb   mkt_pic_stage_file     be92e957   mkt_pic_may_read       180cc4d1
+--   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_pic_stage_file     be92e957
 --   mkt_new_task           b79ee17e   (20261227030000)
---   where they are there already: mkt_calendar (20261227055000), mkt_lib_uses (20261227090000), mkt_talk_doc (20261227040000)
+--   mkt_campaign_whole     cae91de6   mkt_lib_unfiled        56731a5d   mkt_pic_may_read       630dbe1a   mkt_lib_uses 9fa35b08   (20261227090000)
+--   where they are there already: mkt_calendar (20261227055000), mkt_talk_doc (20261227040000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
--- Apply after 20261227030000 (New Task). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
+-- Apply after 20261227090000 (the Library). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
 BEGIN;
 

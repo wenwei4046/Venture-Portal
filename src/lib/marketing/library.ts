@@ -30,11 +30,16 @@ export interface LibFace {
   /** Its picture's width by its height. */
   shape: number | null
 }
-/** What uses a file: a task — it was put on it, or answers one of its stages — or a campaign; `open`: it still needs it. */
+/** What uses a file: a task — it was put on it, or answers one of its stages —, a campaign or minutes; `open`: it still needs it. */
 export interface LibUse { id: string; track: string; title: string; open: boolean }
-export const byCampaign = (u: Pick<LibUse, 'track'>) => u.track.startsWith('CMP-')
+const USERS = [
+  { starts: 'CMP-', page: 'campaigns', icon: 'ads', name: 'the campaign', used: 'a campaign' }, { starts: 'MIN-', page: 'meeting-minutes', icon: 'note', name: 'the minutes', used: 'minutes' },
+  { starts: '', page: 'projects', icon: 'task', name: 'the task', used: 'a task' },
+] as const
+/** Which of them it is, by its ID: its sign and what it is called. */
+export const userOf = (u: Pick<LibUse, 'track'>) => USERS.find(x => u.track.startsWith(x.starts)) ?? USERS[2]
 /** Its page. */
-export const placeOfUse = (u: Pick<LibUse, 'track'>) => `/marketing/${byCampaign(u) ? 'campaigns' : 'projects'}/${encodeURIComponent(u.track)}`
+export const placeOfUse = (u: Pick<LibUse, 'track'>) => `/marketing/${userOf(u).page}/${encodeURIComponent(u.track)}`
 export type ReadKey = 'shows' | 'words' | 'script' | 'text' | 'inside'
 export type LibReads = Partial<Record<ReadKey, string>>
 export interface LibFile extends LibFace {
