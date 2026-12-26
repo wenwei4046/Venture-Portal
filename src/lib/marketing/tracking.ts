@@ -23,6 +23,8 @@ export const TEAM = '*'
 export interface TrackPerson {
   id: string
   name: string
+  /** As People writes it. */
+  full: string
   role: string
   hue: number
   /** Without a login nobody can be nudged. */
@@ -136,7 +138,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     me: strOrNull(r.me),
     people: list(r.people).filter(p => str(p.id)).map(p => {
       const name = calledName(str(p.first) || str(p.full))
-      return { id: str(p.id), name, role: str(p.role) || titleWords(str(p.title)), hue: personHue(str(p.id)), login: p.login === true }
+      return { id: str(p.id), name, full: str(p.full) || name, role: str(p.role) || titleWords(str(p.title)), hue: personHue(str(p.id)), login: p.login === true }
     }),
     others: Object.fromEntries(Object.entries(isObj(r.others) ? r.others : {}).map(([id, name]) => [id, calledName(str(name))])),
     cos: list(r.subs).filter(s => str(s.id)).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code), active: s.active !== false })),

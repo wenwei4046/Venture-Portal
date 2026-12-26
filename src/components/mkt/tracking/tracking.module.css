@@ -15,7 +15,7 @@
 
 /* ── In the bar: whose, and which days ── */
 /* Where the menu's button is not there, the title stands in from the edge. */
-:global([data-mv-scroll]):has(> .main) > header > h1 { padding: 0 10px 0 12px; }
+:global([data-mv-scroll]):has(> .main) > header > h1 { min-width: 0; padding: 0 10px 0 12px; }
 /* The days' sign is grey here: the page's colour is its figure's. */
 .days { display: contents; --mv-fig: rgb(var(--mv-grey)); }
 .whose {

@@ -87,6 +87,7 @@ export default function TrackingPage({ data, runs, co, now, may }: {
   const list = useRef<HTMLDivElement>(null)
   const side = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const sumRef = useRef<HTMLButtonElement>(null)
   /** Whether the side stands over the list: a narrow window. */
   const over = () => !!side.current && getComputedStyle(side.current).getPropertyValue('--over').trim() === '1'
   const team = { only: null, who: '', page: null, side: false }
@@ -151,13 +152,16 @@ export default function TrackingPage({ data, runs, co, now, may }: {
     if (!calm()) {
       body.current?.animate?.([{ opacity: 0, transform: `translateX(${d > 0 ? 18 : d < 0 ? -18 : 0}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE })
     }
-    const lost = !document.activeElement || document.activeElement === document.body
-    if (at.side && (lost || (over() && open !== 'true'))) {
-      const line = !at.page && page ? side.current?.querySelector<HTMLElement>(`[data-from="${page}"]`) : null
-      ;(line ?? side.current)?.focus({ preventScroll: true })
-    } else if (!at.side && open === 'true' && (lost || over())) {
-      list.current?.querySelector<HTMLElement>(`[data-name="${who}"]`)?.focus({ preventScroll: true })
-    }
+    const el = document.activeElement
+    const lost = !el || el === document.body
+    // What was pressed is gone, the side holds the focus itself, or it covered the list: they have to be put somewhere.
+    const loose = lost || el === side.current || over()
+    const to = at.side && open !== 'true' && over() ? side.current
+      : loose && page && !at.page ? side.current?.querySelector<HTMLElement>(`[data-from="${page}"]`)
+      : loose && who && !at.who ? list.current?.querySelector<HTMLElement>(`[data-name="${who}"]`)
+      : loose && !at.side && open === 'true' ? sumRef.current
+      : lost ? side.current : null
+    to?.focus({ preventScroll: true })
   }, [place, at.who, at.page, at.side])
 
   // ── The bar ──
@@ -205,7 +209,7 @@ export default function TrackingPage({ data, runs, co, now, may }: {
     >
       <div className={`${s.tone} ${s.main}`} data-figure={k} data-wait={waiting || undefined}>
         <div className={s.phone} data-own="">{views(s.see)}{companies('', 'All')}</div>
-        <button type="button" className={s.sum} title={sum.tip} onClick={() => go({ ...team, side: true })} data-own="">
+        <button type="button" className={s.sum} ref={sumRef} title={sum.tip} onClick={() => go({ ...team, side: true })} data-own="">
           <Figure hero={sum} />
           <Mini chart={chartOf(t, 'p', TEAM)} />
           <Icon name="right" />

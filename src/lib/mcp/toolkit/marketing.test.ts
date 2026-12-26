@@ -118,6 +118,15 @@ const ANSWERS: Record<string, unknown> = {
   mkt_sub_feed: [{ id: 9, ...reminder, project: { id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick' } }, { id: 8, at: '2026-12-21T02:00:00Z', actor: 'Ali', action: 'submitted', stage: 1, stageName: 'Final art', version: 'v2', fromTo: 'Mei', project: { id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', kind: 'quick' } }],
   mkt_key_dates: [{ id: 'k1', day: '2026-01-15', name: 'Anniversary', yearly: true }],
   mkt_client_bill: { name: 'Acme Sdn Bhd', phone: '03-1234567' },
+  // Marketing's first task was on the 8th: thirteen working days since. Ali finished nine planned days in twelve of them.
+  mkt_tracking: ({ p_co, p_spans }: { p_co: string | null; p_spans: object[] }) => ({
+    today: '2026-12-25', first: '2026-12-08', me: 'mei', people: team.map(p => ({ ...p, role: null, login: true })), others: {}, subs: [{ ...carres, active: true }, { ...acme, active: true }],
+    spans: [0, ...p_spans].map(() => ({ ali: [p_co ? 3 : 9, 12, 1, 4, 3, 4, 3], mei: [0, 13, 0, 0, 0, 0, 0] })), done: [], answers: [{ who: 'mei', name: 'Mei', n: 2, hours: 7 }],
+    jobs: [
+      { project: TASK, code: task.trackId, name: task.title, sub: 'car', stage: 'Final art', who: 'ali', plan: 2, due: '2026-12-22', lane: 'ok', came: '2026-12-10T02:00:00Z', waits: ['mei'], since: '2026-12-21T02:00:00Z', left: 0 },
+      { project: 'd1', code: 'MKT-ACME-2612-001-D01', name: 'Image post 1/2', sub: 'acm', stage: 'Design', who: 'ali', plan: 2, due: '2026-12-31', lane: 'way', came: '2026-12-24T02:00:00Z', waits: [], left: 4 }],
+    load: [{ who: 'ali', code: 'MKT-ACME-2612-001-D01', name: 'Image post 1/2', sub: 'acm', stage: 'Design', days: [['2026-12-28', 0.5], ['2026-12-29', 0.5]] }], away: [], holidays: [['2026-12-25', 'Christmas Day']],
+  }),
 }
 
 /** Marketing's own ledger: the small one PostgreSQL is checked over (tests/member-sql). */
@@ -222,8 +231,22 @@ describe('tasks and dates', () => {
   })
 
   it('says how full each person is, and what is late, for the team and the manager', async () => {
-    expect((await ask('marketing_team')).people).toMatchObject([{ person: 'ALI BIN ABU', tasks_now: 2, can_take: 1, load: 'Over capacity', overdue: 1 }, { person: 'TAN MEI LING', load: 'Free' }])
-    expect(await ask('marketing_tracking', { state: 'overdue' })).toMatchObject({ counts: { ongoing: 2, overdue: 1 }, by_person: [{ person: 'ALI BIN ABU', finished_on_time_percent: 100 }], rows: [{ track_id: 'TSK-CAR-2612-009', why: 'Final art overdue 3 days' }] })
+    // What waits for somebody's yes is in nobody's hands: Ali has the design, Mei nothing — anybody in Marketing may ask.
+    expect((await ask('marketing_team', {}, STAFF)).people).toMatchObject([{ person: 'ALI BIN ABU', in_hand: 1, tasks: [{ track_id: 'MKT-ACME-2612-001-D01', state: 'On the way', due: '2026-12-31' }] }, { person: 'TAN MEI LING', in_hand: 0 }])
+    const all = await ask('marketing_tracking', { state: 'overdue' })
+    expect(all).toMatchObject({
+      figures_over: { from: '2026-12-08', to: '2026-12-25' }, compared_with: null, counts: { overdue: 1, at_risk: 0, on_track: 1, waiting_for_approval: 1 },
+      team: { productivity_percent: 36, days_of_work_finished: 9, working_days: 25, answers_take_hours: 3.5 },
+      by_person: [{ person: 'ALI BIN ABU', productivity_percent: 75, leave_days_taken_off: 1, on_time_percent: 75, first_time_ok_percent: 75, jobs_in_hand: 2, next_free: '30 Dec' }, { person: 'TAN MEI LING', role: 'Marketing manager', productivity_percent: 0 }],
+      rows: [{ track_id: 'TSK-CAR-2612-009', doing_it: 'ALI BIN ABU', waits_for: 'TAN MEI LING', state: 'Overdue', why: 'Was due 22 Dec', due: '2026-12-22' }],
+    })
+    expect(all.rows).toHaveLength(1)
+    // One company's is a share of the time; a week has no percentage; one person's jobs are theirs.
+    expect((await ask('marketing_tracking', { subsidiary: 'Carres' })).by_person).toMatchObject([{ person: 'ALI BIN ABU', share_of_time_percent: 25 }, { person: 'TAN MEI LING', share_of_time_percent: 0 }])
+    const week = await ask('marketing_tracking', { period: 'last_7_days', person: 'Ali' })
+    expect(week).toMatchObject({ person: 'ALI BIN ABU', figures_over: { from: '2026-12-19', to: '2026-12-25' }, by_person: [{ days_of_work_finished: 9 }], open_in_portal: 'https://portal.test/marketing/tracking?days=2026-12-19%7E2026-12-25&who=ali' })
+    expect((week.by_person as object[])[0]).not.toHaveProperty('productivity_percent')
+    expect(week.rows).toHaveLength(2)
     expect(await ask('marketing_handover', { person: 'Siti' })).toMatchObject({ places: 1, stands_in: [{ where: 'In Siti’s hands now', places: [{ what: 'Raya visual — Stage 2 Final art', late: true }] }] })
   })
 })
