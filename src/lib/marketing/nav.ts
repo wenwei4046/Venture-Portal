@@ -94,7 +94,7 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
-const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/tracking']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/tracking', '/marketing/new', '/marketing/workflows']
 export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
 /** The windows something new is made in, by their address: over the Work List. */
 export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
@@ -136,7 +136,8 @@ const TITLES: readonly [string, MktTitle][] = [
   // Both are the Work List now, and lead there.
   ['/marketing/tasks', { title: 'Work List' }], ['/marketing/meeting-minutes', { title: 'Work List' }],
   ['/marketing/chat-review', { title: 'Chat review', back: SPACE }],
-  ['/marketing/new', { title: 'New Task', back: WORK }],
+  // New Task is a window: by its address it opens over the Work List.
+  ['/marketing/new', { title: 'Work List' }],
   ['/marketing/content', { title: 'Content Tracker', back: WORK }],
   ['/marketing/subsidiaries', { title: 'Subsidiaries', back: WORK }],
   ['/marketing/calendar', { title: 'Calendar' }],
@@ -164,7 +165,6 @@ export function mktTitle(pathname: string, search: URLSearchParams | null): MktT
   if (path === '/marketing/performance') {
     return search?.get('show') === 'ads' ? { title: 'Ads Performance', short: 'Ads' } : { title: 'Social Media Performance', short: 'Social Media' }
   }
-  if (path === '/marketing/new' && search?.get('minutes') === '1') return { title: 'New Minutes', back: WORK }
   if (under(path, '/marketing/projects') || under(path, '/marketing/campaigns')) return { title: 'Work List' }
   return TITLES.find(([prefix]) => under(path, prefix))?.[1] ?? { title: 'My Space' }
 }

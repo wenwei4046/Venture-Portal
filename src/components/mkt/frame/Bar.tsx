@@ -30,23 +30,28 @@ export interface BarProps {
   title: string
   /** What a narrow window calls it. */
   short?: string
-  /** Where ‹ leads, for a page opened from another. */
-  back?: { href: string; label: string; says?: string }
+  /** Where ‹ leads, for a page opened from another; `press`: that page is this one, shown otherwise. */
+  back?: { href: string; label: string; says?: string; press?: () => void }
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
   /** Beside the title: what the page shows, picked on it. */
   beside?: ReactNode
   /** Beside + : the page's search, its view toggle. */
   tools?: ReactNode
+  /** In the place of + : what a page that makes its own kind offers; null: nothing. */
+  plus?: ReactNode
 }
 
-export default function Bar({ title, short, back, tabs, beside, tools }: BarProps) {
+export default function Bar({ title, short, back, tabs, beside, tools, plus }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
     <header className={`${s.bar} ${s.glass}`}>
       {back ? (
-        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`}>
+        <Link
+          href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`}
+          onClick={back.press && (e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); back.press?.() })}
+        >
           <Icon name="left" />
         </Link>
       ) : menu ? (
@@ -72,8 +77,8 @@ export default function Bar({ title, short, back, tabs, beside, tools }: BarProp
       {beside}
       <i className={s.gap} aria-hidden="true" />
       {tools}
-      {make.length ? (
-        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
+      {plus !== undefined ? plus : make.length ? (
+        <button type="button" className={`${s.btn} ${s.make} ${s.plus}`} data-new="" title="New" aria-label="New" aria-haspopup="menu" onClick={e => choose(e, { label: 'New', items: make, end: true })}>
           <Icon name="plus" />
         </button>
       ) : null}

@@ -91,11 +91,11 @@ describe("Marketing's shell", () => {
     expect(says('/marketing/projects')).toEqual({ title: 'Work List' })
     // A task's own page is called by the list it was opened from, and leads back there (MktShell, frame/Loading).
     expect(['/marketing/projects/TSK-CAR-2612-001', '/marketing/projects', '/marketing/projects-x'].map(mktTaskPage)).toEqual([true, false, false])
-    // A campaign's page is as a task's (2026-12-27, note 10); New Campaign's address is a window over the Work List.
+    // A campaign's page is as a task's (2026-12-27, note 10); New Campaign's address is a window over the Work List, and so is New Task's.
     const camps = ['/marketing/campaigns/CMP-CAR-2612-001', '/marketing/campaigns/new', '/marketing/campaigns/new?company=CAR']
     expect([camps.map(mktTaskPage), camps.map(mktNewPage), camps.map(mktFramedPage), camps.map(p => says(p).title), camps.map(p => mktNavActive(p, null))])
       .toEqual([[true, false, false], [false, true, true], [true, true, true], Array(3).fill('Work List'), Array(3).fill('work')])
-    expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
+    expect([says('/marketing/new', 'sub=CAR'), mktNewPage('/marketing/new'), mktFramedPage('/marketing/new')]).toEqual([{ title: 'Work List' }, true, true])
     expect(says('/marketing/performance', 'show=ads')).toEqual({ title: 'Ads Performance', short: 'Ads' })
     expect(says('/marketing/performance')).toEqual({ title: 'Social Media Performance', short: 'Social Media' })
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])

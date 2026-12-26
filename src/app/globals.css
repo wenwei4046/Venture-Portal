@@ -8022,7 +8022,7 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-ground: 239 232 222; --mv-sheet: 255 255 255; --mv-ink: 29 29 31; --mv-grey: 104 104 110; --mv-black: 0 0 0; --mv-white: 255 255 255;
   --mv-brand: 233 154 83; --mv-brand-on: 226 143 70; --mv-dark-on: 60 60 64; --mv-dim: 33 27 20; --mv-dark: 20 18 16; --mv-quiet: 90 86 82;
   --mv-late: 200 16 30; --mv-run: oklch(.5 .14 250); --mv-wait: oklch(.5 .11 65); --mv-wait-pale: oklch(.965 .034 86); --mv-redo: oklch(.5 .16 305); --mv-done: oklch(.5 .12 155);
-  --mv-new: oklch(.55 .17 250); --mv-camp: oklch(.58 .18 350);
+  --mv-new: oklch(.55 .17 250); --mv-camp: oklch(.58 .18 350); --mv-flow: oklch(.52 .18 320);
   --mv-s: 12px; --mv-m: 14px; --mv-l: 17px; --mv-c: 36px; --mv-g: 8px; --mv-in: 18px; --mv-out: 26px;
   --mv-line: 0 0 0 .5px rgb(var(--mv-black) / .14);
   --mv-shadow-list: var(--mv-line), 0 4px 12px rgb(var(--mv-black) / .06), 0 20px 44px -12px rgb(var(--mv-black) / .32);

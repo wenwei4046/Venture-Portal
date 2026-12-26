@@ -1,15 +1,15 @@
-// The task page's top as each viewer sees it (Workflow Builder 2a handoff, `docs/design_handoff_workflow_builder/` ›
-// Task Flow.dc.html — 2026-11-13): the header's four facts, the role banner, the compact workflow strip, the focused
-// stage's panel, the sections and fields that stage fills in, Next up, and the PIC's simpler page. One model
-// (`FlowTask`) is drawn for a running task (`task-flow-page.ts`, from mkt_project) and for the Builder's ▶ Preview
-// (`task-flow-sample.ts`, from the draft) — the rules are flow.ts's. Pure.
+// A task as its viewer sees it (Workflow Builder 2a handoff, `docs/design_handoff_workflow_builder/` › Task Flow.dc.html
+// — 2026-11-13): the header's four facts, the role banner, the compact workflow strip, the sections and fields a stage fills
+// in — the Marketing app's (lib/mkt-app/task-view.ts; the computer's page has been task-doc.ts's since 2026-12-27) — and
+// what the PIC's link draws. One model (`FlowTask`), made from mkt_project (`task-flow-page.ts`); the rules are flow.ts's.
+// Pure.
 
 import { officeTime } from '@/lib/office-time'
 import { bodyOf, numberAt, type NoteBlock } from './blocks'
 import { shortDay } from './board'
 import { personHue } from './shell'
 import {
-  ASSIGN_ID, actorsNow, addWorkDays, bannerOf, defaultFocus, isWorkDay, lateDays, levelWaits, NEXT_ID, overdueFires, PIC_ID, turnOf,
+  actorsNow, addWorkDays, bannerOf, isWorkDay, lateDays, NEXT_ID, overdueFires, PIC_ID,
   type ApprLevel, type FinishCfg, type FlowAt, type FlowStage, type OverdueCfg,
 } from './flow'
 
@@ -142,7 +142,6 @@ export function dur(ms: number): string {
 
 const dayOf = (at: string) => officeTime(at).format('YYYY-MM-DD')
 const dayText = (day: string | null) => (day ? shortDay(day) : '—')
-const timeText = (at: string) => officeTime(at).format('D MMM HH:mm')
 
 /** A person's name — 'pic' is the PIC on the link. */
 export function personName(task: Pick<FlowTask, 'people' | 'pic'>, id: string | null | undefined): string {
@@ -151,7 +150,6 @@ export function personName(task: Pick<FlowTask, 'people' | 'pic'>, id: string | 
   if (id === NEXT_ID) return 'Next stage’s person'
   return task.people.find(p => p.id === id)?.name ?? '—'
 }
-const shortName = (task: Pick<FlowTask, 'people' | 'pic'>, id: string) => (id === PIC_ID ? '🔗 PIC' : personName(task, id))
 export const initialOf = (task: Pick<FlowTask, 'people' | 'pic'>, id: string | null | undefined) =>
   !id ? '?' : id === PIC_ID ? '🔗' : (personName(task, id).charAt(0) || '?')
 
@@ -297,103 +295,7 @@ export function stripView(task: FlowTask, me: string | null, focus: number, now:
   })
 }
 
-/** Where the focus starts: flow.ts's defaultFocus (the viewer's own stage). */
-export const focusOf = (task: FlowTask, me: string | null) => defaultFocus(flowStages(task), task.at, me)
-
-/** The focus resets when the viewer changes or the task moves on: its key. */
-export const focusKey = (task: Pick<FlowTask, 'at'>, me: string | null) =>
-  `${task.at.cur}:${task.at.level}:${task.at.done ? 1 : 0}:${me ?? ''}`
-
-// ── The focused stage's panel ───────────────────────────────────────────────────
-
-export interface GateView {
-  n: number
-  rule: '' | 'any' | 'all'
-  tone: 'passed' | 'active' | 'later'
-  people: { text: string; tone: 'ok' | 'wait' | 'plain'; strong: boolean }[]
-}
-
-export interface PanelView {
-  n: number
-  name: string
-  who: string
-  whoSub: string
-  init: string
-  hue: number
-  open: boolean
-  timeK: string
-  timeV: string
-  timeRed: boolean
-  dueK: string
-  dueV: string
-  dueTone: 'ok' | 'red' | 'ink'
-  gates: GateView[]
-  canReassign: boolean
-  /** Its line: the stage now's colour (orange, red late), else quiet. */
-  line: 'cur' | 'late' | 'quiet'
-}
-
-export function panelView(task: FlowTask, i: number, isManager: boolean, now: Date): PanelView {
-  const s = task.stages[i]
-  const done = isDone(task, i)
-  const cur = isCur(task, i)
-  const late = stageLate(task, i, now)
-  const w = whoOf(task, i)
-  const proj = projected(task, now)
-  let timeK = 'Planned'
-  let timeV = `${s.sla}d`
-  let dueK = 'Expected by'
-  let dueV = dayText(proj[i])
-  let dueTone: PanelView['dueTone'] = 'ink'
-  if (done) {
-    timeK = 'Took'
-    timeV = s.enteredAt && s.doneAt ? dur(new Date(s.doneAt).getTime() - new Date(s.enteredAt).getTime()) : '—'
-    dueK = `Due ${dayText(s.dueOn)}`
-    dueV = late ? `${late}d late` : 'On time'
-    dueTone = late ? 'red' : 'ok'
-  } else if (cur) {
-    timeK = task.at.level >= 0 ? 'Waiting approval' : 'In stage'
-    timeV = s.enteredAt ? dur(now.getTime() - new Date(s.enteredAt).getTime()) : '—'
-    dueK = 'Due'
-    dueV = `${dayText(s.dueOn)}${late ? ` · ${late}d overdue` : ''}`
-    dueTone = late ? 'red' : 'ink'
-  }
-  const gates: GateView[] = s.levels.map((l, j) => {
-    const active = cur && task.at.level === j
-    const passed = done || (cur && task.at.level > j)
-    const ok = active ? task.at.ok : {}
-    return {
-      n: j + 1,
-      rule: shownIds(task, i, l).length > 1 ? l.rule : '',
-      tone: passed ? 'passed' : active ? 'active' : 'later',
-      people: shownIds(task, i, l).map(id => ({
-        text: `${shortName(task, id)}${ok[id] ? ' ✓' : active ? ' …' : ''}`,
-        tone: ok[id] ? 'ok' : active ? 'wait' : 'plain',
-        strong: active && !ok[id],
-      })),
-    }
-  })
-  return {
-    n: i + 1,
-    name: s.name || 'Untitled stage',
-    who: w.who,
-    whoSub: w.sub,
-    init: w.init,
-    hue: w.hue,
-    open: w.open,
-    timeK,
-    timeV,
-    timeRed: cur && late > 0,
-    dueK,
-    dueV,
-    dueTone,
-    gates,
-    canReassign: isManager && !done,
-    line: cur ? (late ? 'late' : 'cur') : 'quiet',
-  }
-}
-
-// ── What the focused stage fills in; what is missing ───────────────────────────────
+// ── What a stage fills in ──────────────────────────────────────────────────────────
 
 const fillsAt = (sec: FlowSection, i: number) =>
   sec.stage === i || sec.fields.some(f => f.stage === i || f.cols.some(c => c.stage === i))
@@ -402,63 +304,6 @@ const fillsAt = (sec: FlowSection, i: number) =>
 export const focusSections = (task: Pick<FlowTask, 'sections'>, i: number) => task.sections.filter(sec => fillsAt(sec, i))
 
 const empty = (v: FlowValue | undefined) => v === undefined || v === false || v === '' || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length)
-
-export interface Missing {
-  /** The field's id — a table column's is `<field>:<col>`. */
-  id: string
-  label: string
-}
-
-/** What the stage now still needs before it is submitted: its required fields empty, its required table columns empty
- * on any row (or no row at all) — a table's checkbox column never is (unticked is an answer there), as the prototype. */
-export function missingOf(task: Pick<FlowTask, 'sections' | 'values' | 'rows' | 'at'>, files: (fieldId: string) => boolean = () => false): Missing[] {
-  if (task.at.done) return []
-  const i = task.at.cur
-  const out: Missing[] = []
-  for (const sec of task.sections) {
-    for (const f of sec.fields) {
-      if (f.type === 'Table') {
-        const rows = task.rows[f.id] ?? []
-        for (const c of f.cols) {
-          if (c.stage !== i || !c.req || c.type === 'Checkbox') continue
-          if (!rows.length || rows.some(r => empty(r.cells[c.id]))) out.push({ id: `${f.id}:${c.id}`, label: `${f.label} · ${c.name}` })
-        }
-        continue
-      }
-      if (f.stage !== i || !f.req || f.type === 'Note') continue
-      if (f.type === 'File' && files(f.id)) continue
-      if (empty(task.values[f.id])) out.push({ id: f.id, label: f.label })
-    }
-  }
-  return out
-}
-
-/** "Fill 2 required fields first: Draft video, Shot list · Clip link". */
-export const missingToast = (miss: readonly Missing[]) =>
-  `Fill ${miss.length} required field${miss.length > 1 ? 's' : ''} first: ${miss.map(m => m.label).join(', ')}`
-
-/** May the viewer fill in this field now? Only the current doer, before submit, the field of the stage now. */
-export const mayFill = (task: Pick<FlowTask, 'stages' | 'at'>, me: string | null, stage: number | null) =>
-  !!me && !task.at.done && task.at.level < 0 && stage === task.at.cur && task.stages[task.at.cur]?.doer === me
-
-/** A section's state at its right: "✓ Done", "Later · Edit", "Read-only" — nothing for the stage now. */
-export function sectionState(task: FlowTask, sec: FlowSection, me: string | null): { text: string; tone: 'wait' | 'ok' | 'muted'; mine: boolean } {
-  const mine = sec.fields.some(f => mayFill(task, me, f.stage) || f.cols.some(c => mayFill(task, me, c.stage))) || mayFill(task, me, sec.stage)
-  if (mine) return { text: '', tone: 'wait', mine: true }
-  const isTable = sec.fields.some(f => f.type === 'Table')
-  const owner = sec.stage
-  if (isTable) {
-    const owners = new Set(sec.fields.flatMap(f => f.cols.map(c => c.stage)))
-    return { text: !task.at.done && owners.has(task.at.cur) ? '' : 'Read-only', tone: 'muted', mine: false }
-  }
-  if (owner === null) return { text: 'Read-only', tone: 'muted', mine: false }
-  if (task.at.done || owner < task.at.cur) {
-    const filled = sec.fields.length > 0 && sec.fields.every(f => !f.req || !empty(task.values[f.id]))
-    return { text: filled ? '✓ Done' : 'Done', tone: 'ok', mine: false }
-  }
-  if (owner === task.at.cur) return { text: '', tone: 'muted', mine: false }
-  return { text: `Later · ${task.stages[owner]?.name ?? ''}`, tone: 'muted', mine: false }
-}
 
 /** A read-only field's words: its answer, else —. */
 export function fieldDisplay(task: Pick<FlowTask, 'values'>, f: FlowField): { text: string; filled: boolean } {
@@ -564,97 +409,6 @@ export function bannerView(task: FlowTask, me: string | null, isManager: boolean
 
 // ── Next up ────────────────────────────────────────────────────────────────────
 
-export interface NextView {
-  title: string
-  sub: string
-  init: string
-  hue: number
-}
-
-export function nextUpView(task: FlowTask, now: Date): NextView {
-  if (task.at.done) return { title: 'Nothing left', sub: 'Every stage is done', init: '✓', hue: 150 }
-  const cur = task.stages[task.at.cur]
-  const lv = task.at.level >= 0 ? cur.levels[task.at.level] : null
-  const pend = lv ? levelWaits(lv, task.at.ok) : []
-  const proj = projected(task, now)
-  if (lv && lv.rule === 'all' && pend.length && pend.length < shownIds(task, task.at.cur, lv).length) {
-    return { title: `Waiting for ${pend.map(id => personName(task, id)).join(' & ')}`, sub: `Level ${task.at.level + 1} needs everyone`, init: initialOf(task, pend[0]), hue: hueOf(pend[0]) }
-  }
-  const nextLv = task.at.level < 0 ? cur.levels[0] : cur.levels[task.at.level + 1]
-  if (nextLv) {
-    const ids = shownIds(task, task.at.cur, nextLv)
-    return {
-      title: `${ids.map(id => personName(task, id)).join(nextLv.rule === 'all' ? ' & ' : ' or ')} approve${ids.length > 1 ? '' : 's'} ${cur.name}`,
-      sub: `Level ${task.at.level + 2} of ${cur.levels.length}${ids.length > 1 ? (nextLv.rule === 'all' ? ' · all must approve' : ' · any one is enough') : ''}`,
-      init: initialOf(task, ids[0]), hue: hueOf(ids[0]),
-    }
-  }
-  const nx = task.stages[task.at.cur + 1]
-  if (nx) {
-    if (nx.doer) {
-      return {
-        title: `${personName(task, nx.doer)} · ${nx.name}`, sub: `Stage ${task.at.cur + 2} · expected by ${dayText(proj[task.at.cur + 1])}`,
-        init: initialOf(task, nx.doer), hue: hueOf(nx.doer),
-      }
-    }
-    const picker = cur.doer ? personName(task, cur.doer) : 'MM'
-    return {
-      title: `${picker} picks who does ${nx.name}`, sub: `From ${nx.cands.map(c => personName(task, c)).join(' / ') || 'the shortlist'}`,
-      init: '?', hue: 0,
-    }
-  }
-  return { title: '🏁 Task done', sub: 'This is the last stage', init: '🏁', hue: 150 }
-}
-
-/** The activity in the prototype's words: the latest three, or all. */
-export const activityShown = (log: readonly FlowLog[], all: boolean) =>
-  (all ? log : log.slice(0, 3)).map(l => ({ ...l, time: timeText(l.at) }))
-
-/** "{team} each get +60 XP": everybody who did a stage. */
-export function celebTeam(task: Pick<FlowTask, 'stages' | 'people' | 'pic'>): string {
-  const ids = [...new Set(task.stages.map(s => s.doer).filter((x): x is string => !!x))]
-  return ids.map(id => personName(task, id)).join(', ')
-}
-
-/** What ⇄ Reassign may change on a stage: who does it, and each approver still to answer (2026-12-20) — never the PIC (the
- * link is theirs), an approval given, or a level passed. `from` is the approver as the level holds them ('next' too). */
-export interface ReassignSlot {
-  key: string
-  /** null — who does the stage. */
-  level: number | null
-  from: string | null
-  label: string
-  /** The person there now; null while nobody is. */
-  who: string | null
-}
-
-export function reassignSlots(task: FlowTask, i: number): ReassignSlot[] {
-  const s = task.stages[i]
-  const out: ReassignSlot[] = [{ key: 'doer', level: null, from: null, label: 'Does it', who: s.doer }]
-  const at = isCur(task, i) ? task.at.level : -1
-  s.levels.forEach((l, j) => {
-    if (j < at) return
-    for (const id of l.ids) {
-      if (id === PIC_ID) continue
-      const who = id === NEXT_ID ? l.nextWho ?? task.stages[i + 1]?.doer ?? null : id === ASSIGN_ID ? null : id
-      if (j === at && who && task.at.ok[who]) continue
-      out.push({ key: `${j}:${id}`, level: j, from: id, label: `L${j + 1} approval`, who })
-    }
-  })
-  return out
-}
-
-/** Where ⇄ Reassign starts: whoever the stage waits for — its approver once handed in, else who does it. */
-export const firstSlot = (task: FlowTask, i: number, slots: readonly ReassignSlot[]): ReassignSlot =>
-  (isCur(task, i) && task.at.level >= 0 ? slots.find(x => x.level === task.at.level) : undefined) ?? slots[0]
-
-/** An approver's replacements: everybody not on the stage's approvals already; the one now ticked. */
-export function approverPeople(task: FlowTask, i: number, slot: ReassignSlot) {
-  const on = new Set(task.stages[i].levels.flatMap(l => shownIds(task, i, l)))
-  return task.people.filter(p => p.id === slot.who || !on.has(p.id))
-    .map(p => ({ ...p, hue: hueOf(p.id), current: p.id === slot.who, busy: p.load >= 5 }))
-}
-
 /** The reassign / handoff modal's people: the shortlist (a handoff), else everybody but the manager; the person now
  * ticked; load red at 5 or more. */
 export function modalPeople(task: FlowTask, i: number, kind: 'reassign' | 'pick', exclude: string | null = null) {
@@ -683,34 +437,4 @@ export interface PicView {
     fields: { name: string; text: string; filled: boolean }[]
     table: { cols: string[]; cells: { text: string; filled: boolean }[][] } | null
   }[]
-}
-
-/** The PIC's simpler page: the stage's PIC text, Approve / Request changes when they are a pending approver, the steps,
- * "Expected by", and only the 👁 sections, fields and columns ("Coming soon" where empty) — no staff names, no prices. */
-export function picView(task: FlowTask, now: Date, requirements: string | null = null): PicView {
-  const cur = task.stages[task.at.cur]
-  const answer = !!turnOf(flowStages(task), task.at, PIC_ID)
-  const proj = projected(task, now)
-  const head = task.at.done
-    ? { tone: 'done' as const, icon: '🎉', title: task.finish.picText || 'It’s ready', text: `Finished ${dayText(task.doneAt ? dayOf(task.doneAt) : null)}.` }
-    : answer ? { tone: 'wait' as const, icon: '👀', title: 'Your approval is needed', text: `${cur.picText || 'It’s ready'}. Approve, or tell us what to change.` }
-      : { tone: 'calm' as const, icon: '⏳', title: cur?.picText || 'The team is working on it', text: `Step ${task.at.cur + 1} of ${task.stages.length}. We’ll message you when it needs your approval.` }
-  const cell = (v: FlowValue | undefined) => (empty(v) ? { text: 'Coming soon', filled: false } : { text: v === true ? '✓' : Array.isArray(v) ? v.join(', ') : String(v), filled: true })
-  return {
-    ...head,
-    answer,
-    steps: task.stages.map((s, i) => ({ name: s.name, state: isDone(task, i) ? 'done' : isCur(task, i) ? 'cur' : 'next' })),
-    eta: task.at.done ? 'All steps done.' : `Expected by ${dayText(proj[proj.length - 1])}`,
-    secs: ([...(requirements ? [{ id: 'req', emoji: '📋', title: 'Requirements', text: requirements, fields: [], table: null }] : []), ...task.sections.filter(sec => sec.pic).map(sec => {
-      const table = sec.fields.find(f => f.type === 'Table' && f.pic)
-      const cols = table ? table.cols.filter(c => c.pic) : []
-      return {
-        id: sec.id,
-        emoji: sec.emoji,
-        title: sec.title,
-        fields: sec.fields.filter(f => f.pic && f.type !== 'Table' && f.type !== 'Note').map(f => ({ name: f.label, ...cell(task.values[f.id]) })),
-        table: table ? { cols: cols.map(c => c.name), cells: (task.rows[table.id] ?? []).map(r => cols.map(c => cell(r.cells[c.id]))) } : null,
-      }
-    })] as PicView['secs']).filter(x => !!x.text || x.fields.length > 0 || !!x.table),
-  }
 }
