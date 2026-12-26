@@ -1,0 +1,162 @@
+'use client'
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { dropMktDraft, saveMktDraft } from '@/lib/marketing/actions'
+import { openDraftFromRow, type OpenDraft } from '@/lib/marketing/drafts'
+import { ideasFromRow, type Idea } from '@/lib/marketing/ideas'
+import { blankForm, draftOf, sheetFromRow, typedIn, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import { createClient } from '@/lib/supabase/client'
+
+// What New Task reads, and what it keeps (note 08): what was typed stays until the task is made, also when the window closes
+// in between or the page goes. It is a draft of one's own login (mkt_new_drafts), saved a moment after the typing stops, one
+// save after another; this browser remembers which one it was typing in — two PCs on one login keep each its own. One changed
+// in another window meanwhile is never written over: what stands here goes on as a draft of its own.
+
+export type Say = (text: string, undo?: () => void) => void
+export interface Kept {
+  /** Whose: a login. */
+  who: string
+  form: TaskForm
+  /** As its draft holds it. */
+  saved: TaskForm | null
+  draft: { id: string | null; rev: number }
+  /** That it cannot be kept was said already. */
+  told: boolean
+}
+export const freshKept = (who: string, form: TaskForm = blankForm(), draft: OpenDraft | null = null): Kept =>
+  ({ who, form, saved: draft ? form : null, draft: { id: draft?.id ?? null, rev: draft?.rev ?? 0 }, told: false })
+
+const db = () => createClient() as unknown as SupabaseClient
+
+// ── The one being typed ──
+
+let typing: Kept | null = null
+export const keptFor = (who: string) => (typing?.who === who ? typing : null)
+export const setKept = (k: Kept | null) => { typing = k }
+
+/** Which draft this browser was typing in: the draft itself is the database's. */
+const spot = (who: string) => `mkt-new-task:${who}`
+export function draftHere(who: string): string | null {
+  try { return localStorage.getItem(spot(who)) } catch { return null }
+}
+function pointAt(who: string, id: string | null) {
+  try {
+    if (id) localStorage.setItem(spot(who), id)
+    else localStorage.removeItem(spot(who))
+  } catch { /* a private window: it is on the list of drafts all the same */ }
+}
+
+// ── Kept as it is typed ──
+
+const WAIT = 700
+const UNSAVED = 'The draft could not be saved. Please try again.'
+let line: Promise<boolean> = Promise.resolve(true)
+let timer = 0
+
+const save = (k: Kept, id: string | null, form: TaskForm) => saveMktDraft(id, id ? k.draft.rev : null, draftOf(form)).catch(() => ({ ok: false as const, reason: UNSAVED }))
+
+async function send(k: Kept, say: Say): Promise<boolean> {
+  const { form } = k
+  if (form === k.saved) return true
+  if (!typedIn(form)) {
+    // Everything was taken out again: nothing is worth keeping.
+    if (k.draft.id) await dropMktDraft(k.draft.id).catch(() => undefined)
+    if (k.draft.id && typing === k) pointAt(k.who, null)
+    k.draft = { id: null, rev: 0 }
+    k.saved = form
+    return true
+  }
+  let r = await save(k, k.draft.id, form)
+  if (!r.ok && k.draft.id && /another window|not there any more/.test(r.reason)) r = await save(k, null, form)
+  if (!r.ok) {
+    if (!k.told) say(r.reason)
+    k.told = true
+    return false
+  }
+  k.told = false
+  k.draft = { id: r.id, rev: r.rev }
+  k.saved = form
+  if (typing === k) pointAt(k.who, r.id)
+  return true
+}
+
+export function keepNow(k: Kept, say: Say): Promise<boolean> {
+  window.clearTimeout(timer)
+  line = line.then(() => send(k, say))
+  return line
+}
+export function keepSoon(k: Kept, say: Say) {
+  window.clearTimeout(timer)
+  timer = window.setTimeout(() => void keepNow(k, say), WAIT)
+}
+/** Thrown away, once whatever was on its way is kept. */
+export function dropKept(k: Kept) {
+  window.clearTimeout(timer)
+  if (typing === k) { typing = null; pointAt(k.who, null) }
+  line = line.then(async () => {
+    if (k.draft.id) await dropMktDraft(k.draft.id).catch(() => undefined)
+    k.draft = { id: null, rev: 0 }
+    k.saved = null
+    return true
+  })
+}
+/** Made into its task, which took its draft with it. */
+export function madeKept(k: Kept) {
+  window.clearTimeout(timer)
+  if (typing === k) { typing = null; pointAt(k.who, null) }
+  read = null
+  going = null
+}
+/** Something typed that no draft holds yet. */
+export const unkept = (k: Kept) => k.form !== k.saved && typedIn(k.form)
+
+// ── What it reads ──
+
+const STALE = 5 * 60_000
+let read: { who: string; at: number; sheet: NewTaskSheet } | null = null
+let going: { who: string; from: string; at: number; answer: Promise<NewTaskSheet | null> } | null = null
+
+/** What it read a moment ago, to stand there at once while it is read again. */
+export const sheetNow = (who: string, from = '') => (!from && read?.who === who && Date.now() - read.at < STALE ? read.sheet : null)
+
+/** mkt_new_task on one's own session, from the browser (a Server Action would wait in line behind a save). */
+export function readSheet(who: string, from = ''): Promise<NewTaskSheet | null> {
+  if (going && going.who === who && going.from === from && Date.now() - going.at < 3000) return going.answer
+  const answer = (async () => {
+    try {
+      const { data, error } = await db().rpc('mkt_new_task', { p_from: from || null })
+      const sheet = error ? null : sheetFromRow(data)
+      if (sheet && !from) read = { who, at: Date.now(), sheet }
+      return sheet
+    } catch {
+      return null
+    }
+  })()
+  going = { who, from, at: Date.now(), answer }
+  return answer
+}
+export async function readDraft(id: string): Promise<OpenDraft | null> {
+  try {
+    const { data, error } = await db().rpc('mkt_new_draft', { p_id: id })
+    return error ? null : openDraftFromRow(data)
+  } catch {
+    return null
+  }
+}
+/** Whether a draft went with a task that was made, where no answer came back. */
+export async function draftGone(id: string): Promise<boolean> {
+  try {
+    const { data, error } = await db().rpc('mkt_new_draft', { p_id: id })
+    return !error && !openDraftFromRow(data)
+  } catch {
+    return false
+  }
+}
+export async function readIdea(id: string): Promise<Idea | null> {
+  try {
+    const { data, error } = await db().rpc('mkt_ideas_list')
+    return error ? null : ideasFromRow(data).ideas.find(i => i.id === id) ?? null
+  } catch {
+    return null
+  }
+}

@@ -25,6 +25,8 @@
 .table tbody tr:nth-child(odd) td { background: rgb(var(--mv-black) / .024); }
 .table tbody tr:hover td { background: rgb(var(--mv-black) / .05); }
 .table tbody tr[data-on] td { background: rgb(var(--mv-black) / .1); }
+/* Just made in New Task. */
+.table tbody tr[data-fresh] td { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
 .nameLine { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .mark { display: flex; flex: none; }
 .mark > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
@@ -43,6 +45,7 @@
 }
 .card:hover { box-shadow: 0 6px 20px -8px rgb(var(--mv-black) / .2); }
 .card[data-on] { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.card[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, rgb(var(--mv-sheet))); }
 .card > .own { height: 26px; line-height: 26px; }
 .card > .mark { position: absolute; right: 18px; top: 23px; }
 .cardName { margin: 14px 0 2px; font-size: var(--mv-l); line-height: 22px; font-weight: 600; letter-spacing: -.014em; }
@@ -100,6 +103,7 @@
   .table tbody tr[data-row][data-row] td { width: auto; height: auto; padding: 0; background: none; }
   .table tbody tr:nth-child(odd) { background: rgb(var(--mv-black) / .024); }
   .table tbody tr[data-on] { background: rgb(var(--mv-black) / .1); }
+  .table tbody tr[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
   .table td:nth-child(1) { grid-area: logo; align-self: center; }
   .table td:nth-child(1) > * { width: 58px; }
   .table td:nth-child(1) > b { font-size: var(--mv-s); }

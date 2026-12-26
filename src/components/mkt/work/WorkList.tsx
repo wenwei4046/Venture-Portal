@@ -17,6 +17,7 @@ import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
 import AuditLook from './AuditLook'
+import { freshNow, MADE } from './fresh'
 import { goneNow } from './gone'
 import { usePeek } from './usePeek'
 import s from './work.module.css'
@@ -48,9 +49,9 @@ const leftAt = (): Left | null => {
   }
 }
 
-const Row = memo(function Row({ r, on }: { r: WorkRow; on: boolean }) {
+const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
-    <tr data-row={r.key} data-on={on || undefined}>
+    <tr data-row={r.key} data-on={on || undefined} data-fresh={fresh || undefined}>
       <td>{r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}</td>
       <td className={s.code}>{r.code}</td>
       <td>
@@ -67,9 +68,9 @@ const Row = memo(function Row({ r, on }: { r: WorkRow; on: boolean }) {
   )
 })
 
-const Card = memo(function Card({ r, on }: { r: WorkRow; on: boolean }) {
+const Card = memo(function Card({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
-    <Link href={r.href} prefetch={false} className={s.card} data-row={r.key} data-on={on || undefined}>
+    <Link href={r.href} prefetch={false} className={s.card} data-row={r.key} data-on={on || undefined} data-fresh={fresh || undefined}>
       {r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}
       {r.minutes ? <Mark icon="note" says={r.minutes} /> : null}
       <span className={s.cardName}>{r.name}</span>
@@ -93,6 +94,8 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ by: WorkSort; down: boolean }>({ by: 'due', down: false })
   const [gone, setGone] = useState<readonly WorkRow[]>([])
+  /** Just made in New Task: on top until one looks elsewhere in the list. */
+  const [fresh, setFresh] = useState<readonly string[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const top = useRef<number | null>(null)
   const peek = usePeek(isOpen)
@@ -107,8 +110,25 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
     setSort({ by: left.by, down: left.down })
     top.current = left.top
   }, [])
+  useLayoutEffect(() => {
+    const see = () => {
+      const ids = freshNow()
+      if (!ids.length) return
+      setFresh(ids)
+      setQ('')
+      setTab(t => (t === 'min' ? 'all' : t))
+      top.current = 0
+    }
+    see()
+    window.addEventListener(MADE, see)
+    return () => window.removeEventListener(MADE, see)
+  }, [])
   const all = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
-  const rows = useMemo(() => sortWork(findWork(all, tab, q), sort.by, sort.down), [all, tab, q, sort])
+  const rows = useMemo(() => {
+    const found = sortWork(findWork(all, tab, q), sort.by, sort.down)
+    const first = fresh.flatMap(id => found.filter(r => r.task === id && !r.part))
+    return first.length ? [...first, ...found.filter(r => !first.includes(r))] : found
+  }, [all, tab, q, sort, fresh])
   useLayoutEffect(() => {
     if (top.current === null || !scroller.current) return
     scroller.current.scrollTop = top.current
@@ -229,6 +249,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   }
   const pick = (v: WorkTab) => {
     hide()
+    setFresh([])
     setTab(v)
   }
 
@@ -244,7 +265,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const search = (
     <label className={f.search}>
       <Icon name="find" />
-      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setQ(e.target.value) }} />
+      <input type="search" placeholder="Search" aria-label="Search" value={q} onChange={e => { hide(); setFresh([]); setQ(e.target.value) }} />
     </label>
   )
   return (
@@ -275,7 +296,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
       <div className={s.findRow}>{kinds('')}{search}</div>
       {!rows.length ? <div className={f.none}>No results</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
-          {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} />)}
+          {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={!r.part && fresh.includes(r.task)} />)}
         </div>
       ) : (
         <div className={f.sheet}>
@@ -286,7 +307,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
                   const on = sort.by === h.v
                   return (
                     <th key={h.v} scope="col" aria-sort={on ? (sort.down ? 'descending' : 'ascending') : 'none'}>
-                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => setSort({ by: h.v, down: on && !sort.down })}>
+                      <button type="button" className={s.sort} data-on={on || undefined} onClick={() => { setFresh([]); setSort({ by: h.v, down: on && !sort.down }) }}>
                         {h.v === 'name' ? NAME[tab] : h.v === 'due' ? DATE[tab] : h.name}<Icon name={on && sort.down ? 'down' : 'up'} />
                       </button>
                     </th>
@@ -295,7 +316,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
               </tr>
             </thead>
             <tbody {...hands}>
-              {rows.map(r => <Row key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} />)}
+              {rows.map(r => <Row key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={!r.part && fresh.includes(r.task)} />)}
             </tbody>
           </table>
         </div>

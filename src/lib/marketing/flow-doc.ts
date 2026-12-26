@@ -236,6 +236,13 @@ export function tableOf(f: CanvasField): AskTable {
   return { heads: rows.map(r => (from ? r[0] ?? '' : '')), cols: cols.slice(from), cells: rows.map(r => cols.slice(from).map((_, k) => r[k + from] ?? '')) }
 }
 
+/** What its person typed in it, as a task keeps it: every row led by its name. */
+export function tableAnswer(f: CanvasField, typed: readonly string[][]): string[][] {
+  const v = tableOf(f)
+  const led = isHeads(f)
+  return v.heads.map((h, r) => [...(led ? [h] : []), ...v.cols.map((_, c) => v.cells[r][c] || (typed[r]?.[c] ?? ''))])
+}
+
 function putTable(f: CanvasField, v: AskTable): CanvasField {
   const was = isHeads(f) ? f.cols![0] : null
   const named = !!was || v.heads.some(h => h)

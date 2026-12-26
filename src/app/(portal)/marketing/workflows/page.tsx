@@ -1,27 +1,16 @@
-import { requireActionOn, requirePage } from '@/lib/auth'
-import { readBoard, readOptionLists, readWorkflows } from '@/lib/marketing/server'
-import { builderPeople } from '@/lib/marketing/tasks'
-import { wfPeople } from '@/lib/marketing/workflows'
-import WorkflowBuilder from '@/components/mkt/workflows/WorkflowBuilder'
+import { requireActionOn, requireAuth, requirePage } from '@/lib/auth'
+import { flowPeople } from '@/lib/marketing/flows'
+import { readBoard, readFlows, readOptionLists } from '@/lib/marketing/server'
+import WorkflowPage from '@/components/mkt/flow/WorkflowPage'
 
 export const dynamic = 'force-dynamic'
 
-/** The Workflow Builder 2a — the stages each kind of work goes through, as templates under their categories
- * (2026-11-13, `docs/design_handoff_workflow_builder/`). */
-export default async function MarketingWorkflowsPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
+/** Builder › Workflow (Marketing View v2, 2026-12-27 — note 08): the workflows New Task offers, a draft each until Save. */
+export default async function MarketingWorkflowsPage() {
   await requirePage('/marketing/workflows')
   // The manager's: Marketing · Manage.
   await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  const [board, book, lists, sp] = await Promise.all([readBoard(), readWorkflows(), readOptionLists(), searchParams])
-  // Marketing's roster with each one's load now — the shortlists' chips, the approvers (MM / AMM and a Director), the names.
-  const { people } = builderPeople(board)
-  return (
-    <WorkflowBuilder
-      initial={book}
-      first={typeof sp.w === 'string' ? sp.w : null}
-      people={wfPeople(people)}
-      team={board.team.map(p => p.id)}
-      lists={lists}
-    />
-  )
+  const user = await requireAuth()
+  const [board, flows, lists] = await Promise.all([readBoard(), readFlows(), readOptionLists()])
+  return <WorkflowPage flows={flows} people={flowPeople(board)} today={board.today} lists={lists} edit={!user.viewingAs} />
 }

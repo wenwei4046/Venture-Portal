@@ -14,7 +14,7 @@ import type { NewTaskInput } from './actions'
 
 // ── What it is opened with ───────────────────────────────────────────────────────
 
-/** What a page hands to New Task, as its address or as an object: the contract of \`useNewTask()\` and \`/marketing/new\`. */
+/** What a page hands to New Task, as its address or as an object: the contract of `useNewTask()` and `/marketing/new`. */
 export interface TaskLinks {
   /** A company's code. */
   sub?: string
@@ -94,6 +94,8 @@ export interface NewTaskSheet {
   flows: PickFlow[]
   drafts: DraftLine[]
   from: (TaskFrom & { sub: string }) | null
+  /** What it is made for, by name: a campaign, minutes. */
+  about: { icon: IconName; name: string; title: string }[]
   pack: Pack | null
 }
 
@@ -121,6 +123,7 @@ export function sheetFromRow(v: unknown): NewTaskSheet | null {
     })),
     // A product project's draft of the older page is not this window's to open.
     drafts: objs(v.drafts).filter(d => str(d.id) && d.mode !== 'product').map(d => ({ id: str(d.id), title: str(d.title).trim(), sub: str(d.sub), at: str(d.updatedAt) })),
+    about: objs(v.about).filter(a => str(a.name)).map(a => (a.kind === 'campaign' ? { icon: 'ads' as const, name: str(a.name), title: 'Campaign' } : { icon: 'note' as const, name: str(a.name), title: 'Minutes' })),
     pack: packFromRow(v.pack, flows),
   }
 }
@@ -198,7 +201,7 @@ export interface OneTask {
   days: string[]
 }
 
-/** \`day\`: the one it was opened with, for a campaign: the working day before it begins, unless the work takes longer. */
+/** `day`: the one it was opened with, for a campaign: the working day before it begins, unless the work takes longer. */
 export function readTask(f: TaskForm, sheet: NewTaskSheet, day = '', key = f.flow): OneTask {
   const job = sheet.pack?.jobs.find(j => j.key === key) ?? null
   const pick = sheet.flows.find(x => x.id === (job ? job.flow : key)) ?? null
@@ -258,7 +261,7 @@ export const dueWords = (day: string) => `${WEEKDAYS[weekdayOf(day)]}, ${shortDa
 
 // ── Kept as a draft ──────────────────────────────────────────────────────────────
 
-/** The form as a draft keeps it. \`title\`, \`sub\` and \`mode\` are read by the list of them (mkt_new_drafts). */
+/** The form as a draft keeps it. `title`, `sub` and `mode` are read by the list of them (mkt_new_drafts). */
 export const draftOf = (f: TaskForm): Record<string, unknown> => ({
   v: 2, title: f.name, sub: f.sub, mode: f.every ? 'recurring' : 'task', brief: f.brief, every: f.every, flow: f.flow, due: f.due, own: docPayload(f.own),
   tuned: f.tuned[f.flow] ? docPayload(f.tuned[f.flow]) : null, pic: f.pic, from: f.from, to: f.to,

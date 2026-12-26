@@ -21,6 +21,8 @@ export interface OpenHow {
   clientY?: number
   /** The page stays, and hears what was made. Without it the Work List opens, the new ones on top. */
   onMade?: (made: MadeTask[]) => void
+  /** Closed, with nothing made. */
+  onClose?: () => void
 }
 export type OpenTask = (links?: TaskLinks, how?: OpenHow) => void
 

@@ -27,6 +27,7 @@ import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
 import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
+import { flowsFromRow, type Flow } from './flows'
 import { workflowBookFromRow, type WfBook } from './workflows'
 
 // Marketing's reads on the page's own session (the DEFINER functions of mig 20261023214100 ask Marketing · View
@@ -56,6 +57,14 @@ export async function readWorkflows(): Promise<WfBook> {
   const { data, error } = await db.rpc('mkt_workflows')
   if (error) throw new Error(error.message)
   return workflowBookFromRow(data)
+}
+
+/** The same, as Builder › Workflow draws them (2026-12-27): one name each, its draft, whether it is what was last saved. */
+export async function readFlows(): Promise<Flow[]> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_workflows')
+  if (error) throw new Error(error.message)
+  return flowsFromRow(data)
 }
 
 /** The Minutes Builder's templates with their drafts and folders (mig 20261023235800, v2 20261112180000) — Marketing · Manage. */

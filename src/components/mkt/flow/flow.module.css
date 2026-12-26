@@ -112,7 +112,10 @@ li:hover > .gate > .ok + .okAdd { opacity: .32; }
 .asked::placeholder { color: rgb(var(--mv-black) / .36); opacity: 1; }
 .cut { width: 28px; height: 28px; margin-right: -4px; opacity: 0; color: rgb(var(--mv-grey)); }
 .cut > svg { width: 14px; height: 14px; }
-.ask:is(:hover, :focus-within) .cut { opacity: 1; }
+.ask:is(:hover, :focus-within) { background: rgb(var(--mv-black) / .025); }
+.ask:is(:hover, :focus-within) .cut, .words:is(:hover, :focus-within) > .cut { opacity: 1; }
+.words { display: flex; align-items: flex-start; gap: 8px; }
+.words > :first-child { flex: 1; min-width: 0; }
 /* A table's names are written where they stand, with what each column takes. */
 .th { position: relative; }
 .th > input { display: block; width: 100%; outline: 0; background: none; }
@@ -129,13 +132,12 @@ tbody .thCut { top: 8px; }
 /* ── Builder › Workflow: a card a workflow, who passes it to whom ── */
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
 .card {
-  display: flex; flex-direction: column; min-width: 0; min-height: 214px; padding: 18px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); cursor: pointer;
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 214px; padding: 18px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); cursor: pointer;
   transition: box-shadow .15s;
 }
 .card:hover { box-shadow: 0 6px 20px -8px rgb(var(--mv-black) / .2); }
-.top { display: flex; align-items: flex-start; justify-content: space-between; margin: 0 -8px 12px 0; }
-.top > button { margin-top: -8px; color: rgb(var(--mv-grey)); }
-.icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 14px; color: var(--mv-flow); background: color-mix(in srgb, var(--mv-flow) 11%, transparent); }
+.dots { position: absolute; top: 10px; right: 10px; color: rgb(var(--mv-grey)); }
+.icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-bottom: 12px; border-radius: 14px; color: var(--mv-flow); background: color-mix(in srgb, var(--mv-flow) 11%, transparent); }
 .icon > svg { width: 22px; height: 22px; }
 .called {
   align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-l); line-height: 22px; font-weight: 600;
@@ -165,7 +167,7 @@ tbody .thCut { top: 8px; }
   .pane, .right > .pane { overflow: visible; }
   .back { display: inline-grid; }
   .looking .left { display: none; }
-  .looking .right { display: flex; }
+  .looking .right { display: flex; padding-top: 12px; }
   .more { opacity: 1; }
 }
 @container mv (max-width: 640px) {

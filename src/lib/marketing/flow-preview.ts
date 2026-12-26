@@ -4,22 +4,29 @@
 
 import { shortDay } from './board'
 import { flowDates } from './flow'
-import { formOf, titled, whoOf, yesText, type FlowDoc } from './flow-doc'
+import { asksOf, formOf, tableAnswer, titled, whoOf, yesText, type FlowDoc } from './flow-doc'
 import { standOf } from './stand'
 import { NOBODY, type DocLine, type DocStage, type TaskDoc } from './task-doc'
-import { EMPTY_WORK, type StageWork } from './tasks'
+import { EMPTY_WORK, tableRows, type StageWork } from './tasks'
 
 export interface Look {
   /** The stage looked at; one past the last: the task is done. */
   at: number
   /** Whose eyes: -1 for whoever does it, else the approval by its place. */
   eye: number
-  /** What was filled in, by stage key. */
+  /** What was filled in, by stage key; a table's cells without its rows' names. */
   said: Readonly<Record<string, StageWork>>
   /** Sent back to the stage looked at, by whom and why. */
   back: { sid: string; who: string; why: string } | null
 }
 export const LOOK: Look = { at: 0, eye: -1, said: {}, back: null }
+
+/** What was filled in on a stage, as its task would keep it. */
+function workOf(d: FlowDoc, i: number, said: StageWork | undefined): StageWork {
+  if (!said) return EMPTY_WORK
+  const tables = asksOf(d, i).filter(a => a.field.type === 'Table' && said.vals[a.field.label] !== undefined)
+  return { ...said, vals: { ...said.vals, ...Object.fromEntries(tables.map(({ field }) => [field.label, JSON.stringify(tableAnswer(field, tableRows(said.vals[field.label])))])) } }
+}
 
 export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => string, today: string, task: { name: string; brief?: string } | null): TaskDoc {
   const at = Math.min(look.at, d.stages.length)
@@ -45,7 +52,7 @@ export function previewDoc(d: FlowDoc, look: Look, nameOf: (id: string) => strin
     ]
     return {
       idx: i, name: titled(s, i), at: is, sid: s.sid, who: doer(i), staff: whoOf(s), when, late: false, day: days[i].dueOn, may: { pass: false, move: false },
-      shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: look.said[s.sid] ?? EMPTY_WORK, log, subs: [],
+      shows: is === 'done' || (is === 'now' && sent) ? 'gave' : is === 'now' ? 'fill' : 'asks', form: formOf(d, i), work: workOf(d, i, look.said[s.sid]), log, subs: [],
     }
   })
 

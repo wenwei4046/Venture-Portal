@@ -17,7 +17,8 @@ export interface Flow {
   id: string
   /** What its draft is called. */
   name: string
-  icon: IconName
+  /** The sign picked for it; null: what its name says. */
+  icon: string | null
   doc: FlowDoc
   rev: number
   /** The version last saved; 0: never. */
@@ -40,18 +41,23 @@ export function flowsFromRow(v: unknown): Flow[] {
     const name = flowCalled(str(w.action), str(w.tname))
     const version = typeof w.version === 'number' ? w.version : 0
     return {
-      id: str(w.id), name, icon: flowIcon(str(w.icon) || null, name), doc: docFromRow(w.draft, w.canvas), rev: typeof w.rev === 'number' ? w.rev : 1, version,
+      id: str(w.id), name, icon: str(w.icon) || null, doc: docFromRow(w.draft, w.canvas), rev: typeof w.rev === 'number' ? w.rev : 1, version,
       edited: version === 0 || w.changed !== false, inUse: w.inUse === true,
     }
   }).sort(byName)
 }
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+export const flowSign = (f: Pick<Flow, 'name' | 'icon'>): IconName => flowIcon(f.icon, f.name)
+
+/** What one is called until somebody names it (mkt_flow_free): Save asks for a name first. */
+export const NEW_FLOW = 'New workflow'
+export const unnamed = (name: string) => !name.trim() || /^new workflow( \d+)?$/i.test(name.trim())
 
 /** What its card says before its size: never saved, or changed since. */
 export const flowStands = (f: Pick<Flow, 'version' | 'edited'>) => (!f.version ? 'Draft · ' : f.edited ? 'Edited · ' : '')
 
 /** What a search looks through: its name, its stages, whoever does them. */
-export const flowWords = (f: Flow, nameOf: (id: string) => string) =>
+export const flowWords = (f: Pick<Flow, 'name' | 'doc'>, nameOf: (id: string) => string) =>
   [f.name, ...f.doc.stages.flatMap((s, i) => [titled(s, i), ...s.who.cands.map(nameOf)])].join(' ').toLowerCase()
 
 const leads = (title: string | null) => isManagerTitle(title) || /DIRECTOR/i.test(title ?? '')
