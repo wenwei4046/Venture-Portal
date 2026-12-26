@@ -43,6 +43,7 @@ const NAME: Record<WorkTab, string> = { all: 'Name', task: 'Task', min: 'Minutes
 const DATE: Record<WorkTab, string> = { all: 'Date', task: 'Due', min: 'Date', camp: 'Period' }
 
 const NOTHING = { create: false, link: false }
+const NO_DAYS: readonly string[] = []
 
 /** How the list was left, kept while a task opened from it is on screen. */
 const LEFT = 'mkt-work'
@@ -97,13 +98,15 @@ function Mark({ icon, says }: { icon: IconName; says: string }) {
   return <span className={s.mark} data-sign={icon} role="img" aria-label={says} title={says}><Icon name={icon} /></span>
 }
 
-export default function WorkList({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', can = NOTHING }: {
+export default function WorkList({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', holidays = NO_DAYS, can = NOTHING }: {
   rows: WorkRow[]
   mates: MktMate[]
   view: View
   /** The campaigns a task or minutes may be linked to. */
   camps?: readonly CampRow[]
   today?: string
+  /** HR's: no day to have a campaign's task ready by. */
+  holidays?: readonly string[]
   can?: { create: boolean; link: boolean }
 }) {
   const router = useRouter()
@@ -218,7 +221,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   }
   /** What is made for a campaign: a new task, or one there is. */
   const forCamp = (c: CampRow): DropItem[] => {
-    const task = campTaskHref(c, today)
+    const task = campTaskHref(c, today, new Set(holidays))
     return [
       ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, href: task }] : []),
       ...(can.link ? [{

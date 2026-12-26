@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { saveMktCampaign, type CampFilesPatch } from '@/lib/marketing/campaign-actions'
-import { clashes, fieldsOf, nothing, offersKept, patchOf, rebase, tidy, type CampFields, type Clash } from '@/lib/marketing/campaign-edit'
+import { clashes, fieldsOf, nothing, partsOf, patchOf, rebase, tidy, withoutRefused, type CampFields, type CampPatch, type Clash } from '@/lib/marketing/campaign-edit'
 import type { CampDoc } from '@/lib/marketing/campaigns'
 import type { Put } from './Offers'
 import { useTell, type Tell } from './useTell'
@@ -11,7 +11,7 @@ import { useTell, type Tell } from './useTell'
 // stops, a pick as it is made — only what changed, one save after another, each on the version the one before it left.
 // Somebody else was faster: what they changed is drawn, what is typed here stays over it and is sent again; the same thing
 // changed by both is said, with the way back to theirs. Words being typed draw no other page again: that comes once the
-// field is left.
+// field is left. One thing the database does not take is said and waits on the screen; it holds nothing else back.
 
 export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 800
@@ -63,6 +63,8 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
   const going = useRef(0)
   /** Kept while it was typed, and no other page knows yet. */
   const quietly = useRef(false)
+  /** What was not taken, as it was then. */
+  const refused = useRef<CampPatch>({})
   const tell = useTell(say, state.doc.name)
 
   /** The campaign as somebody — this page, or another — left it; `sent`: what was on the screen then. */
@@ -82,16 +84,32 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
     took(initial, fieldsOf(doc))
   }, [initial, set, took])
 
-  const send = useCallback(async (files: CampFilesPatch | null, quiet: boolean, tries = 0): Promise<boolean> => {
+  /** Something on the screen is not kept yet. */
+  const waiting = useCallback(() => !nothing(patchOf(fieldsOf(live.current.doc), live.current.now)), [])
+  /** `only`: one change of those there are, or its files alone. */
+  const send = useCallback(async (files: CampFilesPatch | null, quiet: boolean, tries = 0, only: CampPatch | 'files' | null = null): Promise<boolean> => {
     const { doc, now } = live.current
-    const patch = patchOf(fieldsOf(doc), now)
-    if (nothing(patch) && !files && !(quietly.current && !quiet)) return true
-    const r = await saveMktCampaign(doc.id, doc.rev, { ...patch, ...(files ? { files } : {}) }, quiet).catch(() => ({ ok: false as const, reason: UNSAVED, fresh: undefined }))
+    const all = withoutRefused(patchOf(fieldsOf(doc), now), refused.current)
+    const patch: CampPatch = !only ? all : only === 'files' ? {} : Object.assign({}, ...partsOf(all).filter(p => Object.keys(p)[0] in only))
+    const put = only && only !== 'files' ? null : files
+    if (nothing(patch) && !put && !(quietly.current && !quiet)) return true
+    const r = await saveMktCampaign(doc.id, doc.rev, { ...patch, ...(put ? { files: put } : {}) }, quiet).catch(() => ({ ok: false as const, reason: UNSAVED, fresh: undefined, bad: false }))
     if (r.ok) {
-      took(r.doc, { ...now, offers: offersKept(now.offers) })
+      took(r.doc, { ...fieldsOf(doc), ...patch })
       quietly.current = quiet
-      unkept.delete(doc.id)
+      refused.current = Object.fromEntries(Object.entries(refused.current).filter(([k]) => !(k in patch)))
+      if (!waiting()) unkept.delete(doc.id)
       return true
+    }
+    if (r.bad) {
+      const parts = [...partsOf(patch), ...(put ? ['files' as const] : [])]
+      // One of them is not taken: each goes by itself.
+      if (parts.length > 1) {
+        const kept: boolean[] = []
+        for (const p of parts) kept.push(await send(files, quiet, 0, p))
+        return put ? kept[kept.length - 1] : kept.every(Boolean)
+      }
+      refused.current = { ...refused.current, ...patch }
     }
     if (!r.fresh || tries >= TRIES) {
       tell(r.reason)
@@ -99,7 +117,7 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
     }
     const both: Clash[] = clashes(live.current.now, fieldsOf(doc), fieldsOf(r.fresh))
     took(r.fresh, fieldsOf(doc))
-    const done = await send(files, quiet, tries + 1)
+    const done = await send(files, quiet, tries + 1, only)
     if (done && both.length) {
       const [c] = both
       tell(both.length > 1 ? `Somebody else changed the ${both.map(x => x.field).join(' and the ')} too` : `Somebody else wrote “${c.words || '–'}” as the ${c.field}`, () => {
@@ -108,7 +126,7 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
       })
     } else if (done) tell('Somebody else changed this campaign too')
     return done
-  }, [set, took, tell])
+  }, [set, took, tell, waiting])
 
   /** One after another: the next once those before it are through. */
   const keep = useRef<(files: CampFilesPatch | null, quiet: boolean) => Promise<boolean>>(async () => true)
@@ -121,9 +139,8 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
   const flush = useCallback(async (): Promise<boolean> => {
     window.clearTimeout(timer.current)
     timer.current = 0
-    return keep.current(null, false)
-  }, [])
-  const waiting = useCallback(() => !nothing(patchOf(fieldsOf(live.current.doc), live.current.now)), [])
+    return (await keep.current(null, false)) && !waiting()
+  }, [waiting])
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (waiting() || going.current) e.preventDefault() }
@@ -132,10 +149,11 @@ export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
     if (unkept.has(live.current.doc.id) && waiting()) timer.current = window.setTimeout(() => void flush(), WAIT)
     return () => {
       window.removeEventListener('beforeunload', warn)
-      const { doc, now } = live.current
-      if (waiting()) unkept.set(doc.id, { was: fieldsOf(doc), now })
-      else if (!quietly.current) return
-      void flush().then(ok => { if (ok) unkept.delete(doc.id) })
+      const leave = () => { if (waiting()) unkept.set(live.current.doc.id, { was: fieldsOf(live.current.doc), now: live.current.now }) }
+      if (!waiting() && !quietly.current) return
+      leave()
+      // What was not taken waits for the page to be opened next.
+      void flush().then(leave)
     }
   }, [flush, waiting])
 

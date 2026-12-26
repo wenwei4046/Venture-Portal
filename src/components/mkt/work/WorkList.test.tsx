@@ -259,6 +259,18 @@ describe('campaigns', () => {
     expect([actions.deleteMktProject.mock.calls.length, actions.restoreMktProject.mock.calls.length]).toEqual([0, 0])
   })
 
+  // 2026-12-27, the review: it proposed the 1st of January.
+  it('what is made for one is due the working day before it starts — no holiday', async () => {
+    const camps = CAMPS.map(c => (c.code === 'CMP-HC-2612-001' ? { ...c, from: '2027-01-04' } : c))
+    const due = async (holidays?: string[]) => {
+      cleanup()
+      render(<DropHost><WorkList rows={WITH} camps={camps} mates={mktMates(board)} today={board.today} holidays={holidays} can={{ create: true, link: true }} view="list" /></DropHost>)
+      fireEvent.contextMenu(row('Mid Valley fair'))
+      return new URL(screen.getByRole('menuitem', { name: 'New Task' }).getAttribute('href') as string, 'https://x').searchParams.get('day')
+    }
+    expect([await due(), await due(['2027-01-01'])]).toEqual(['2027-01-01', '2026-12-31'])
+  })
+
   it('pointed at, it says what it is: its photos, days, theme, products, offers and who does what', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
     drawAll()

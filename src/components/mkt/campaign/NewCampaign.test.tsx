@@ -12,15 +12,17 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc, st
 const nav = vi.hoisted(() => ({ path: '/marketing/calendar', push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav, usePathname: () => nav.path }))
 
+import { guardHolds } from '@/lib/app-update'
 import { DropHost } from '../frame/Drop'
 import { useFresh } from '../work/fresh'
+import { keepDraft, keptDraft } from './draft'
 import NewCampaign from './NewCampaign'
 import OpenNewCampaign from './OpenNewCampaign'
 import { campKitFromRow } from '@/lib/marketing/campaigns'
 import { closeNewCampaign, openNewCampaign, type NewCampPreset } from './open-new'
 
 const Fresh = () => <i data-testid="fresh">{useFresh()}</i>
-const draw = () => render(<DropHost><button type="button" onClick={() => openNewCampaign()}>Open</button><NewCampaign /><Fresh /></DropHost>)
+const draw = (who = 'rachel') => render(<DropHost><button type="button" onClick={() => openNewCampaign()}>Open</button><NewCampaign who={who} /><Fresh /></DropHost>)
 const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
 const open = async (preset?: NewCampPreset) => { await act(async () => openNewCampaign(preset)) }
 const box = () => screen.getByRole('dialog', { name: 'New Campaign' })
@@ -46,9 +48,11 @@ beforeEach(() => {
   db.remove.mockResolvedValue({ error: null })
 })
 afterEach(async () => {
-  // Made, so that nothing typed is left for the next.
   if (screen.queryByRole('dialog', { name: 'New Campaign' })) await act(async () => closeNewCampaign())
   cleanup()
+  // Nothing typed is left for the next.
+  keepDraft('rachel', null)
+  sessionStorage.clear()
 })
 
 describe('New Campaign', () => {
@@ -64,7 +68,7 @@ describe('New Campaign', () => {
     await press(screen.getByRole('menuitem', { name: 'Gift' }))
     await press(make())
     expect(acts.createMktCampaign).toHaveBeenCalledExactlyOnceWith({
-      sub: expect.any(String), name: 'CNY sofas', theme: '', kind: 'festive', products: [], offers: [], from: '2026-12-29', until: '2026-12-31', files: { add: [] }, task: undefined, minutes: undefined,
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/), sub: expect.any(String), name: 'CNY sofas', theme: '', kind: 'festive', products: [], offers: [], from: '2026-12-29', until: '2026-12-31', files: { add: [] }, task: undefined, minutes: undefined,
     })
     expect(nav.push).toHaveBeenCalledExactlyOnceWith('/marketing/campaigns/CMP-CAR-2612-009')
     expect([screen.queryByRole('dialog', { name: 'New Campaign' }), screen.getByRole('status').textContent]).toEqual([null, 'CMP-CAR-2612-009 · CNY sofas'])
@@ -88,10 +92,120 @@ describe('New Campaign', () => {
     expect(nav.push).toHaveBeenCalledTimes(1)
   })
 
+  // 2026-12-27, the review: F5, or a new release, took it all along.
+  it('loaded again, what was typed is there; the browser asks before the page goes; another login finds nothing', async () => {
+    draw()
+    await open()
+    await fill()
+    expect(guardHolds()).toBe(true)
+    await act(async () => closeNewCampaign())
+    cleanup()
+    // The page as it is loaded again, by somebody else first.
+    keptDraft('nobody')
+    draw('siti')
+    await open()
+    expect([field('Campaign name').value, whose()]).toEqual(['', ['Promotion']])
+    await act(async () => closeNewCampaign())
+    cleanup()
+    draw()
+    await open()
+    expect([field('Campaign name').value, whose(), make().disabled]).toEqual([' CNY  sofas ', ['Carres', 'Promotion'], false])
+    await press(make())
+    expect([acts.createMktCampaign.mock.calls.length, guardHolds(), sessionStorage.length]).toEqual([1, false, 0])
+  })
+
+  it('pressed again after its answer was lost it goes under the same id; the next campaign has one of its own', async () => {
+    draw()
+    await open()
+    await fill()
+    acts.createMktCampaign.mockRejectedValueOnce(new Error('network'))
+    await press(make())
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be saved. Please try again.')
+    await press(make())
+    await open()
+    await fill()
+    await press(make())
+    const [a, b, c] = acts.createMktCampaign.mock.calls.map(x => x[0].id)
+    expect([a === b, b === c]).toEqual([true, false])
+  })
+
+  it('the companies are read each time it opens — and it is said when they could not be', async () => {
+    draw()
+    await open()
+    await act(async () => closeNewCampaign())
+    await open({ sub: 'CAR' })
+    expect(db.rpc.mock.calls.map(c => c[0])).toEqual(['mkt_campaign_kit', 'mkt_campaign_kit'])
+    expect(screen.queryByRole('status')).toBeNull()
+    await act(async () => closeNewCampaign())
+    db.rpc.mockResolvedValueOnce({ data: null, error: { message: 'timeout' } })
+    await open()
+    expect(screen.getByRole('status')).toHaveTextContent('The companies could not be read. Please open it again.')
+    // Those read before stand meanwhile.
+    expect(within(box()).getByRole('radio', { name: 'Carres' })).toBeInTheDocument()
+  })
+
+  it('a voucher’s figures are whole: typed key by key, what stands behind the point is seen and gone', async () => {
+    draw()
+    await open()
+    await press(within(box()).getByRole('button', { name: 'Add offer' }))
+    await press(screen.getByRole('menuitem', { name: 'Voucher' }))
+    const keys = (name: string, words: string) => { for (const k of words) fireEvent.change(field(name), { target: { value: field(name).value + k } }) }
+    keys('RM', '1299.90')
+    keys('Stock', '50.5')
+    expect([field('RM').value, field('Stock').value]).toEqual(['1,299.90', '50.5'])
+    fireEvent.blur(field('RM'))
+    fireEvent.blur(field('Stock'))
+    expect([field('RM').value, field('Stock').value, keptDraft('rachel')?.fields.offers[0]]).toEqual(['1,299', '50', expect.objectContaining({ value: 1299, stock: 50, min: null })])
+  })
+
+  it('no more than the database takes: thirty offers, a name of 120 letters, two years', async () => {
+    draw()
+    await open({ sub: 'CAR', from: '2027-01-04' })
+    // Two years on from the first day: the last one it may have, and the one after.
+    for (let i = 0; i < 24; i += 1) await press(within(box()).getByRole('button', { name: 'Month after' }))
+    expect([(day('3 January') as HTMLButtonElement).disabled, (day('4 January') as HTMLButtonElement).disabled, day('4 January').title]).toEqual([false, true, 'At most two years'])
+    await press(day('3 January'))
+    expect(keptDraft('rachel')?.fields).toMatchObject({ from: '2027-01-04', until: '2029-01-03' })
+    await press(within(box()).getByRole('button', { name: 'Add product' }))
+    fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'x'.repeat(150) } })
+    await press(screen.getByRole('menuitem', { name: /^Add/ }))
+    expect(keptDraft('rachel')?.fields.products).toEqual([{ name: 'x'.repeat(120) }])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await press(within(box()).getByRole('button', { name: 'Add offer' }))
+    await press(screen.getByRole('menuitem', { name: 'Gift' }))
+    for (let i = 1; i <= 30; i += 1) {
+      fireEvent.change(field(`Offer ${i}`), { target: { value: `Gift ${i}` } })
+      fireEvent.keyDown(field(`Offer ${i}`), { key: 'Enter' })
+    }
+    expect([keptDraft('rachel')?.fields.offers.length, (within(box()).getByRole('button', { name: 'Add offer' }) as HTMLButtonElement).disabled]).toEqual([30, true])
+  })
+
+  it('+2 opens the list at the + that stays: its ticks go on and off while the row grows short', async () => {
+    draw()
+    await open({ sub: 'CAR' })
+    await waitFor(() => expect(whose()).toContain('Carres'))
+    const plus = within(box()).getByRole('button', { name: 'Add product' })
+    await press(plus)
+    const boxes = () => within(screen.getByRole('menu', { name: 'Products' })).getAllByRole('menuitemcheckbox')
+    const ticks = () => boxes().slice(0, 6).map(b => b.getAttribute('aria-checked') === 'true')
+    for (let i = 0; i < 6; i += 1) await press(boxes()[i])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await press(within(box()).getByRole('button', { name: '+2' }))
+    expect(ticks()).toEqual([true, true, true, true, true, true])
+    await press(boxes()[0])
+    expect([within(box()).queryByRole('button', { name: /^\+/ }), ticks()]).toEqual([null, [false, true, true, true, true, true]])
+    await press(boxes()[1])
+    await press(boxes()[1])
+    await press(boxes()[2])
+    expect(ticks()).toEqual([false, true, false, true, true, true])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.activeElement).toBe(plus)
+  })
+
   it('goes with the page it was opened over, and takes nobody elsewhere', async () => {
     nav.path = '/marketing/campaigns/new'
     const kit = campKitFromRow(sampleCampKit())
-    const app = () => <DropHost><NewCampaign /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
+    const app = () => <DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
     const { rerender } = render(app())
     await waitFor(() => expect(box()).toBeInTheDocument())
     nav.path = '/marketing/calendar'
@@ -102,7 +216,7 @@ describe('New Campaign', () => {
   it('left while it is made, it is made, and moves nobody from the page that is open by then', async () => {
     nav.path = '/marketing/campaigns/new'
     const kit = campKitFromRow(sampleCampKit())
-    const app = () => <DropHost><NewCampaign /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
+    const app = () => <DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{}} kit={kit} /></DropHost>
     const { rerender } = render(app())
     await waitFor(() => expect(box()).toBeInTheDocument())
     await fill()
@@ -222,7 +336,7 @@ describe('New Campaign', () => {
 
   it('by its address it opens over the Work List, and closed the address is the list’s again', async () => {
     const kit = campKitFromRow(sampleCampKit())
-    render(<DropHost><NewCampaign /><OpenNewCampaign preset={{ sub: 'CAR' }} kit={kit} /></DropHost>)
+    render(<DropHost><NewCampaign who="rachel" /><OpenNewCampaign preset={{ sub: 'CAR' }} kit={kit} /></DropHost>)
     await waitFor(() => expect(box()).toBeInTheDocument())
     expect(whose()).toContain('Carres')
     await press(within(box()).getByRole('button', { name: 'Close' }))

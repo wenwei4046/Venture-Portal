@@ -235,7 +235,7 @@ export default function MktShell({
             ) : null}
             {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
-            {make.length ? <NewCampaign /> : null}
+            {make.length ? <NewCampaign who={user.id} /> : null}
 
             {personal ? <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />

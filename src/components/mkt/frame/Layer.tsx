@@ -80,9 +80,9 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
   )
 }
 
-/** Tab goes round inside a window. */
+/** Tab goes round inside a window. What is opened over it — a photo, large — keeps its own. */
 export function keepIn(e: KeyboardEvent<HTMLElement>) {
-  if (e.key !== 'Tab') return
+  if (e.key !== 'Tab' || !e.currentTarget.contains(document.activeElement)) return
   const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
   if (!all.length) return
   const i = all.indexOf(document.activeElement as HTMLElement)

@@ -15,8 +15,9 @@
 -- mkt_projects.campaign_from / campaign_until (24 Oct) is another thing — a product project's run period — and stays.
 --
 -- For everybody in Marketing: mkt_campaign_list, mkt_campaign, mkt_campaign_kit (View); mkt_campaign_save (Create for a
--- new one, Edit for a change — only what is sent, on the version it was read: PT409), mkt_campaign_link (Create or Edit),
--- mkt_campaign_delete / _restore (as a task's: whoever made it, or a manager; Undo within the hour).
+-- new one, Edit for a change — only what is sent, on the version it was read: PT409; a new one brings the id its window gave
+-- it, so that Create pressed again finds the campaign it made), mkt_campaign_link (Create or Edit), mkt_campaign_delete /
+-- _restore (as a task's: whoever made it, or a manager; Undo within the hour).
 --
 -- One live function changes, by one statement swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs):
 --   mkt_lib_unfiled(text)   3b6d3f9a7d70a357cfc380109f16f8c0   a campaign's file is filed: its sender cannot take it back
@@ -260,8 +261,10 @@ BEGIN
                                             'preview', f.preview, 'size', coalesce(l.size, f.size), 'mime', coalesce(l.mime, f.mime), 'by', f.by_name, 'at', f.created_at)
                                           ORDER BY f.seq)
                            FROM public.mkt_campaign_files f
+                           -- The Library's: not while it, or its folder, is in the bin (as mkt_task_library).
                            LEFT JOIN public.mkt_lib_files l ON l.id = f.lib_file_id
-                          WHERE f.campaign_id = c.id AND l.trashed_at IS NULL), '[]'::jsonb),
+                           LEFT JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                          WHERE f.campaign_id = c.id AND l.trashed_at IS NULL AND d.trashed_at IS NULL), '[]'::jsonb),
       'tasks', coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'trackId', p.track_id, 'kind', p.kind, 'sub', p.subsidiary_id, 'title', p.title, 'status', p.status,
                                             'cur', p.cur, 'series', p.series_id, 'run', p.run_no, 'parent', p.parent_id, 'owner', p.owner_staff,
                                             'recur', CASE WHEN p.kind = 'recurring' AND p.series_id IS NULL THEN p.recur END,
@@ -311,7 +314,8 @@ BEGIN
              'pics', coalesce((SELECT jsonb_agg(x.at ORDER BY x.seq)
                                  FROM (SELECT f.seq, coalesce(f.preview, f.path, l.path) AS at
                                          FROM public.mkt_campaign_files f LEFT JOIN public.mkt_lib_files l ON l.id = f.lib_file_id
-                                        WHERE f.campaign_id = c.id AND l.trashed_at IS NULL
+                                         LEFT JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                                        WHERE f.campaign_id = c.id AND l.trashed_at IS NULL AND d.trashed_at IS NULL
                                           AND (f.preview IS NOT NULL OR coalesce(l.mime, f.mime) LIKE 'image/%')
                                         ORDER BY f.seq LIMIT 4) x), '[]'::jsonb))
            ORDER BY c.starts_on, c.code)
@@ -437,8 +441,10 @@ $fn$;
 -- ── Written ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 -- A new campaign (p_id NULL), or only what was changed, on the version it was read. The patch: name, theme, kind, products,
--- offers, from, until; files { add: [{ path, preview, name } | { lib }], drop: [id] }; for a new one also sub (whose it is)
--- and the task or the minutes it is made for. Answers with the campaign, whole.
+-- offers, from, until; files { add: [{ path, preview, name } | { lib }], drop: [id] }; for a new one also sub (whose it is),
+-- the task or the minutes it is made for, and `id`, its window's own: Create pressed again after its answer was lost on the way
+-- finds the campaign it made — with what stands in the window by then, unless somebody changed it since —, never a second one.
+-- Answers with the campaign, whole.
 CREATE OR REPLACE FUNCTION public.mkt_campaign_save(p_id uuid, p_rev integer, p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -446,8 +452,12 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_c    public.mkt_campaigns;
+  v_was  public.mkt_campaigns;
   v_co   text;
   v_new  boolean := p_id IS NULL;
+  -- Create was pressed: a new one, or the one made by the press before.
+  v_make CONSTANT boolean := p_id IS NULL;
+  v_key  uuid := gen_random_uuid();
   x      jsonb;
   v_o    public.file_objects;
   v_path text;
@@ -472,6 +482,24 @@ BEGIN
     v_c.theme := '';
     v_c.products := '[]'::jsonb;
     v_c.offers := '[]'::jsonb;
+    IF p_patch ->> 'id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+      -- Two presses at once: the second waits for the first.
+      PERFORM pg_advisory_xact_lock(hashtext('mkt_campaign:' || lower(p_patch ->> 'id')));
+      SELECT * INTO v_was FROM public.mkt_campaigns c WHERE c.id = (p_patch ->> 'id')::uuid FOR UPDATE;
+      IF NOT FOUND THEN
+        v_key := (p_patch ->> 'id')::uuid;
+      -- One deleted since, or somebody else's: this is another one.
+      ELSIF v_was.created_by = auth.uid() AND v_was.deleted_at IS NULL THEN
+        IF v_was.subsidiary_id <> v_c.subsidiary_id THEN
+          RAISE EXCEPTION '%', 'It was made already, as ' || v_was.code || '. Open it from the Work List.' USING ERRCODE = '22023';
+        END IF;
+        v_new := false;
+        v_c := v_was;
+        IF v_c.rev > 1 THEN
+          p_patch := jsonb_strip_nulls(jsonb_build_object('task', p_patch -> 'task', 'minutes', p_patch -> 'minutes'));
+        END IF;
+      END IF;
+    END IF;
   ELSE
     SELECT * INTO v_c FROM public.mkt_campaigns WHERE id = p_id FOR UPDATE;
     IF NOT FOUND OR v_c.deleted_at IS NOT NULL THEN
@@ -518,11 +546,11 @@ BEGIN
   END IF;
 
   IF v_new THEN
-    INSERT INTO public.mkt_campaigns (code, subsidiary_id, kind, name, theme, products, offers, starts_on, ends_on, created_by, by_name, updated_by)
-    VALUES (public.mkt_campaign_code(v_co), v_c.subsidiary_id, v_c.kind, v_c.name, v_c.theme, v_c.products, v_c.offers, v_c.starts_on, v_c.ends_on,
+    INSERT INTO public.mkt_campaigns (id, code, subsidiary_id, kind, name, theme, products, offers, starts_on, ends_on, created_by, by_name, updated_by)
+    VALUES (v_key, public.mkt_campaign_code(v_co), v_c.subsidiary_id, v_c.kind, v_c.name, v_c.theme, v_c.products, v_c.offers, v_c.starts_on, v_c.ends_on,
             auth.uid(), public.mkt_actor(), auth.uid())
     RETURNING * INTO v_c;
-  ELSIF p_patch <> '{}'::jsonb THEN
+  ELSIF p_patch - 'task' - 'minutes' <> '{}'::jsonb THEN
     UPDATE public.mkt_campaigns
        SET kind = v_c.kind, name = v_c.name, theme = v_c.theme, products = v_c.products, offers = v_c.offers, starts_on = v_c.starts_on, ends_on = v_c.ends_on,
            rev = rev + 1, updated_at = now(), updated_by = auth.uid()
@@ -540,7 +568,8 @@ BEGIN
   DELETE FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = ANY (v_gone);
   FOR x IN SELECT e FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p_patch -> 'files' -> 'add') = 'array' THEN p_patch -> 'files' -> 'add' ELSE '[]'::jsonb END) e LOOP
     IF x ? 'lib' THEN
-      IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l WHERE l.id::text = x ->> 'lib' AND l.trashed_at IS NULL) THEN
+      IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l JOIN public.mkt_lib_folders d ON d.id = l.folder_id
+                      WHERE l.id::text = x ->> 'lib' AND l.trashed_at IS NULL AND d.trashed_at IS NULL) THEN
         RAISE EXCEPTION 'That file is not in the Library.' USING ERRCODE = 'P0002';
       END IF;
       INSERT INTO public.mkt_campaign_files (campaign_id, lib_file_id, created_by, by_name)
@@ -568,10 +597,10 @@ BEGIN
     RAISE EXCEPTION 'At most 60 photos and files.' USING ERRCODE = '22023';
   END IF;
 
-  IF v_new AND nullif(p_patch ->> 'task', '') IS NOT NULL THEN
+  IF v_make AND nullif(p_patch ->> 'task', '') IS NOT NULL THEN
     PERFORM public.mkt_campaign_link(v_c.id, 'task', (p_patch ->> 'task')::uuid, true);
   END IF;
-  IF v_new AND nullif(p_patch ->> 'minutes', '') IS NOT NULL THEN
+  IF v_make AND nullif(p_patch ->> 'minutes', '') IS NOT NULL THEN
     PERFORM public.mkt_campaign_link(v_c.id, 'minutes', (p_patch ->> 'minutes')::uuid, true);
   END IF;
   RETURN public.mkt_campaign_whole(v_c.id);

@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, type FocusEvent, type KeyboardEvent } from 'react'
-import { giveOf, noOffer, OFFER_KINDS, offerId, type CampOffer, type OfferKind } from '@/lib/marketing/campaigns'
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { CAMP_MAX_OFFERS, giveOf, noOffer, OFFER_KINDS, offerId, wholeFigure, type CampOffer, type OfferKind } from '@/lib/marketing/campaigns'
 import type { CampFields } from '@/lib/marketing/campaign-edit'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -16,7 +16,24 @@ export type Put = (change: (now: CampFields) => Partial<CampFields>, typed?: boo
 
 const LEAVE = 120
 const figure = (n: number | null) => (n === null ? '' : n.toLocaleString('en-MY'))
+/** `max`: how many digits. */
 const PARTS: readonly { key: 'value' | 'stock' | 'min'; name: string; max: number }[] = [{ key: 'value', name: 'RM', max: 7 }, { key: 'stock', name: 'Stock', max: 7 }, { key: 'min', name: 'Min. items', max: 3 }]
+
+/** One figure of a voucher, whole. What is typed behind a decimal point is seen while one types and never becomes part of it;
+ * the field left, it is gone. */
+function Figure({ value, max, can, onFigure }: { value: number | null; max: number; can: boolean; onFigure: (n: number | null) => void }) {
+  const [typed, setTyped] = useState<string | null>(null)
+  return (
+    <input
+      inputMode="numeric" readOnly={!can} value={typed ?? figure(value)} onBlur={() => setTyped(null)} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+      onChange={e => {
+        const words = e.target.value
+        setTyped(/\d\./.test(words) ? words : null)
+        onFigure(wholeFigure(words, max))
+      }}
+    />
+  )
+}
 
 export default function Offers({ offers, put, settle, can }: { offers: readonly CampOffer[]; put: Put; settle: () => void; can: boolean }) {
   const { choose, isOpen } = useDrop()
@@ -33,7 +50,9 @@ export default function Offers({ offers, put, settle, can }: { offers: readonly 
 
   const change = (id: string, v: Partial<CampOffer>, typed = true) => put(now => ({ offers: now.offers.map(o => (o.id === id ? { ...o, ...v } : o)) }), typed)
   const cut = (id: string) => put(now => ({ offers: now.offers.filter(o => o.id !== id) }))
+  const full = offers.length >= CAMP_MAX_OFFERS
   const begin = (kind: OfferKind, after: string | null) => put(now => {
+    if (now.offers.length >= CAMP_MAX_OFFERS) return {}
     const o: CampOffer = { id: offerId(now.offers), kind, text: '', value: null, stock: null, min: null }
     const at = after === null ? now.offers.length : now.offers.findIndex(x => x.id === after) + 1
     want.current = o.id
@@ -87,7 +106,7 @@ export default function Offers({ offers, put, settle, can }: { offers: readonly 
                 {PARTS.map(p => (
                   <label key={p.key}>
                     {p.name}
-                    <input inputMode="numeric" maxLength={p.max} readOnly={!can} value={figure(o[p.key])} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} onChange={e => { const n = e.target.value.replace(/\D/g, ''); change(o.id, { [p.key]: n ? Number(n) : null }) }} />
+                    <Figure value={o[p.key]} max={p.max} can={can} onFigure={n => change(o.id, { [p.key]: n })} />
                   </label>
                 ))}
               </div>
@@ -97,7 +116,7 @@ export default function Offers({ offers, put, settle, can }: { offers: readonly 
       })}
       {can ? (
         <button
-          type="button" className={`${f.round} ${s.plus}`} title="Add offer" aria-label="Add offer" aria-haspopup="menu"
+          type="button" className={`${f.round} ${s.plus}`} title={full ? `At most ${CAMP_MAX_OFFERS} offers` : 'Add offer'} aria-label="Add offer" aria-haspopup="menu" disabled={full}
           onClick={e => choose(e, { label: 'Offer', items: OFFER_KINDS.map(k => ({ name: k.name, icon: k.icon, do: () => { begin(k.v, null) } })) })}
         >
           <Icon name="plus" />

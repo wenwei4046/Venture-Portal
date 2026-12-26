@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { createMktCampaign } from '@/lib/marketing/campaign-actions'
-import { offersKept, tidy, type CampFields } from '@/lib/marketing/campaign-edit'
+import { offersKept, tidy } from '@/lib/marketing/campaign-edit'
 import { CAMP_MAX_FILES, campHref, type CampDoc, type CampKit } from '@/lib/marketing/campaigns'
 import { officeToday } from '@/lib/office-time'
 import CoMark from '../frame/CoMark'
@@ -14,54 +14,57 @@ import { Icon } from '../frame/icons'
 import { useSay } from '../frame/Say'
 import { markFresh } from '../work/fresh'
 import CampForm from './CampForm'
-import { forgetKit, useKit } from './kit'
+import { blank, holdsDraft, keepDraft, keptDraft, type Draft } from './draft'
+import { useKit } from './kit'
 import type { Put } from './Offers'
 import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
-import { freshOf, freshShot, letGo, sendShot, takeBack, type Fresh } from './photo'
+import { freshOf, freshShot, letGo, sendShot, takeBack } from './photo'
 import Shots from './Shots'
 import { useFiles } from './useFiles'
 import { UNSAVED } from './useCampaign'
 import s from './campaign.module.css'
 
 // New Campaign (note 10, picture 10a): the campaign's own page as a window — its name, whose it is, then the same parts —, made
-// with one button. What is typed stays until it is made, also when the window closes in between. Its photos are sent as it is
-// made: nothing lies in the bucket that no campaign names.
+// with one button. What is typed stays until it is made, also when the window closes or the page is loaded again in between
+// (draft.ts). Its photos are sent as it is made: nothing lies in the bucket that no campaign names.
 
-interface Draft { sub: string | null; fields: CampFields; files: Fresh[] }
-const blank = (): Draft => ({ sub: null, fields: { name: '', theme: '', kind: 'promotion', products: [], offers: [], from: '', until: '' }, files: [] })
-/** What was typed, kept while the view is open. */
-let kept: Draft | null = null
-
-/** Stands in the shell: the window, while somebody asked for it. */
-export default function NewCampaign() {
+/** Stands in the shell: the window, while somebody asked for it. `who`: the login. */
+export default function NewCampaign({ who }: { who: string }) {
   const preset = useNewCampaign()
-  const kit = useKit(!!preset)
   const { say, said } = useSay()
+  const kit = useKit(preset, () => say('The companies could not be read. Please open it again.'))
+  const open = useRef(false)
+  useEffect(() => { open.current = !!preset }, [preset])
+  useEffect(() => {
+    const ask = (e: Event) => { if (holdsDraft(who, e, open.current)) e.preventDefault() }
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [who])
   return (
     <>
-      {preset ? <Window key={JSON.stringify([preset.sub, preset.from, preset.until, preset.task, preset.minutes])} preset={preset} kit={kit} say={say} /> : null}
+      {preset ? <Window key={JSON.stringify([preset.sub, preset.from, preset.until, preset.task, preset.minutes])} who={who} preset={preset} kit={kit} say={say} /> : null}
       {said}
     </>
   )
 }
 
 /** What it opens with: what was typed before, under what it was opened for. */
-function start(p: NewCampPreset): Draft {
-  const was = kept ?? blank()
+function start(who: string, p: NewCampPreset): Draft {
+  const was = keptDraft(who) ?? blank()
   const until = p.until && p.from && p.until >= p.from ? p.until : ''
   return { ...was, fields: { ...was.fields, ...(p.from && until ? { from: p.from, until } : {}) } }
 }
 
-function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say: (words: string) => void }) {
+function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset; kit: CampKit; say: (words: string) => void }) {
   const router = useRouter()
   const pathname = usePathname()
-  const [draft, setDraft] = useState(() => start(preset))
+  const [draft, setDraft] = useState(() => start(who, preset))
   const live = useRef(draft)
   const [half, setHalf] = useState(!!preset.from && !preset.until)
   const [busy, setBusy] = useState('')
   const set = (next: Draft) => {
     live.current = next
-    kept = next
+    keepDraft(who, next)
     setDraft(next)
   }
   const put: Put = change => {
@@ -100,13 +103,8 @@ function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say
     void takeBack(gone.flatMap(x => (x.sent ? [x.sent] : [])))
     set({ ...live.current, files: live.current.files.filter(x => x.key !== key) })
   }
-  const dropping = useFiles(busy ? null : files => void add(files))
-  useEffect(() => {
-    if (!busy) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [busy])
+  // While it is made it takes no more, and what is pasted then is not the page's under it either.
+  const dropping = useFiles(files => { if (!busy) void add(files) }) && !busy
 
   // Another page from the menu, or the way back: it goes with the page it was opened over — not while it is being made; it is
   // made then, and moves nobody from where they are.
@@ -134,14 +132,13 @@ function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say
     }
     setBusy('Creating')
     const r = await createMktCampaign({
-      sub, name: tidy(fields.name), theme: tidy(fields.theme), kind: fields.kind, products: fields.products, offers: offersKept(fields.offers), from: fields.from, until: fields.until,
+      id: live.current.id, sub, name: tidy(fields.name), theme: tidy(fields.theme), kind: fields.kind, products: fields.products, offers: offersKept(fields.offers), from: fields.from, until: fields.until,
       files: { add: live.current.files.flatMap(x => (x.sent ? [x.sent] : [])) }, task: preset.task, minutes: preset.minutes,
     }).catch(() => ({ ok: false as const, reason: UNSAVED }))
     setBusy('')
     if (!r.ok) return say(r.reason)
     letGo(live.current.files)
-    kept = null
-    if (fields.products.some(p => !p.id)) forgetKit()
+    keepDraft(who, null)
     done(r.doc)
   }
   const done = (doc: CampDoc) => {

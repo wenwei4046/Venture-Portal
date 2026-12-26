@@ -4,7 +4,7 @@ import { sampleCampaign, sampleCampaigns, sampleCampKit } from '@/test/mkt-sampl
 import { boardFromRow } from './board'
 import {
   aiReads, aiText, campsFor, campaignFromDoc, campaignPath, campaignsFromRow, campDays, campFinds, campHref, campKitFromRow, campLength, campLine, campStand, campTaskHref, dayBefore,
-  EMPTY_KIT, fileWord, linesDone, newCampHref, noOffer, offerId, offerWords, productKey, shelfOf, taskPicks, type CampDoc, type CampOffer,
+  EMPTY_KIT, fileWord, linesDone, newCampHref, noOffer, offerId, offerWords, productKey, shelfOf, taskPicks, wholeFigure, type CampDoc, type CampOffer,
 } from './campaigns'
 
 // 2026-12-27 — Marketing View v2, note 10: a campaign, every fact a field of its own. The handoff's own seven, on its day —
@@ -63,6 +63,9 @@ describe('what the customer gets', () => {
   it('in words, a voucher with its figures', () => {
     expect(doc('CMP-2990-2612-002').offers.map(offerWords)).toEqual(['Discount: Up to 50% off display pieces', 'Gift: Free delivery in the Klang Valley', 'Voucher: For the next visit, RM 100, 200 in stock, min. 1 item'])
     expect(offerWords(offer({ kind: 'voucher', value: 1200, stock: 5000, min: 2 }))).toBe('Voucher: RM 1,200, 5,000 in stock, min. 2 items')
+    // 2026-12-27, the review: RM 299.90 was kept as 29,990.
+    expect(['299.90', 'RM 1,299.90', '299.', '1,500', 'RM. 40', '.5', '', '12345678'].map(t => wholeFigure(t, 7))).toEqual([299, 1299, 299, 1500, 40, 5, null, 1234567])
+    expect(wholeFigure('2.5', 3)).toBe(2)
   })
   it('a line with nothing on it', () => {
     expect([noOffer(offer({ text: '  ' })), noOffer(offer({ kind: 'voucher' })), noOffer(offer({ kind: 'voucher', stock: 0 })), noOffer(offer({ text: 'x' }))]).toEqual([true, true, false, false])
