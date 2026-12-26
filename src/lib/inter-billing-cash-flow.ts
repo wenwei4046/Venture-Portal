@@ -235,12 +235,32 @@ export function buildInterBillingCashFlowLines(sides: TransferSide[], bankCode: 
   return lines
 }
 
-interface PoolRow {
+export interface PoolRow {
   amount: number | null
   created_at: string | null
   description: string | null
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   departments: any
+}
+
+/** What the bridge is worked out of: read by fetchInterBillingCashFlow, or handed over by Marketing's own door
+ *  (lib/marketing/pool-ledger.ts, 2026-12-26 — marketing_pool_ledger() picks the same rows: a read changed here
+ *  changes there). */
+export interface BridgeRows {
+  /** Every `inter_billing_out`. */
+  paid: readonly PoolRow[]
+  /** Every `np_in` with an HV-OR number. */
+  received: readonly PoolRow[]
+  /** What HR's custody received, and what each department drained to fund it. */
+  custody: readonly PoolRow[]
+  funded: readonly PoolRow[]
+  /** Voided vouchers' numbers, and the rounds of payroll there are. */
+  voided: readonly string[]
+  payrollRefs: readonly string[]
+  /** The settle vouchers' mirror rows: the paying side's own accounts. */
+  slices: ReadonlyArray<{ voucher_no: string | null; account_code: string | null; amount: number | null }>
+  /** Revenue's payroll accruals. */
+  accruals: ReadonlyArray<{ transaction_date: string | null; journal_lines: Array<{ account_code: string | null; debit: number | string | null }> | null }>
 }
 
 /**
@@ -345,170 +365,175 @@ export async function fetchInterBillingCashFlow(
       ).catch(() => []),
     ])
     const banks = await bankCodes
-    const bankCode = banks.has('3000') ? '3000' : (banks.values().next().value ?? '3000')
     // A read that failed has thrown already (fetchAllRows*), into the catch
     // below — no lines, as before.
-
-    const payRows = payRead as unknown as PoolRow[]
-    const recRows = recRead as unknown as PoolRow[]
-    const custodyRows = custodyRead as unknown as PoolRow[]
-    const fundRows = fundRead as unknown as PoolRow[]
     const flags = ((flagsRes as { data?: unknown })?.data ?? {}) as {
       voided?: string[]
       payroll_refs?: string[]
     }
-    const voided = new Set([
-      ...((voidedRows as { voucher_no: string | null }[])
-        .map((v) => v.voucher_no)
-        .filter(Boolean) as string[]),
-      ...(Array.isArray(flags.voided) ? flags.voided : []),
-    ])
-
-    const pvref = (d: string | null): string | null => d?.match(PVREF)?.[0] ?? null
-    const payerPvrefs = new Set(
-      payRows.map((r) => pvref(r.description)).filter((ref) => ref && !voided.has(ref)) as string[],
-    )
-
-    // voucher_no → its mirror slices, so a payer row can be split by nature.
-    const naturesByPv = new Map<string, { code: string; amount: number }[]>()
-    const mirrorSlices = Array.isArray((mirrorRes as { data?: unknown })?.data)
-      ? ((mirrorRes as { data: unknown }).data as Array<{
-          voucher_no: string | null
-          account_code: string | null
-          amount: number | null
-        }>)
-      : []
-    for (const m of mirrorSlices) {
-      const no = m.voucher_no
-      const code = m.account_code
-      if (!no || !code) continue
-      const arr = naturesByPv.get(no) ?? []
-      arr.push({ code, amount: round2(Number(m.amount ?? 0)) })
-      naturesByPv.set(no, arr)
-    }
-
-    const sides: TransferSide[] = []
-    for (const r of payRows) {
-      const ref = pvref(r.description)
-      if (ref && voided.has(ref)) continue
-      const deptName = (r.departments?.name as string) ?? ''
-      const amount = round2(Number(r.amount ?? 0))
-      const date = String(r.created_at ?? '').slice(0, 10)
-      // Split by nature when the mirror slices reconcile to this row's amount;
-      // any mismatch (legacy rows, partial data) falls back to one lumped line
-      // so the segment's cash total can never drift.
-      const natures = ref ? naturesByPv.get(ref) : undefined
-      const natureSum = natures ? round2(natures.reduce((s, n) => s + n.amount, 0)) : null
-      if (natures && natureSum === amount) {
-        for (const n of natures) {
-          if (!(n.amount > 0)) continue
-          sides.push({ deptName, amount: n.amount, date, direction: 'out', natureCode: n.code, sourceDesc: r.description })
-        }
-      } else {
-        sides.push({ deptName, amount, date, direction: 'out', sourceDesc: r.description })
-      }
-    }
-    // Receivers: only np_in whose PV ref matches a (non-voided) payer.
-    for (const r of recRows) {
-      const ref = pvref(r.description)
-      if (ref && payerPvrefs.has(ref)) {
-        sides.push({
-          deptName: (r.departments?.name as string) ?? '',
-          amount: Number(r.amount ?? 0),
-          date: String(r.created_at ?? '').slice(0, 10),
-          direction: 'in',
-          sourceDesc: r.description,
-        })
-      }
-    }
-
-    // Payroll custody: pair funding drains to custody receipts by the funding
-    // PV ref, so only true custody rounds bridge (any similarly-worded drain
-    // without a custody twin is left alone). Voided rounds are skipped on both
-    // sides — their pool effect is already nulled by the void_in/void_out rows.
-    // Pairing is SYMMETRIC (2026-08-20): a custody receipt only bridges when a
-    // drain shares its ref too, so a park without a typed drain (the pre-
-    // custody Jun-2026 director rounds) is left alone. Director drains match
-    // since 2026-09-11; the Jul-2026 round's GL was re-tagged to hr on
-    // 2026-09-15 (mig 20260915050000), so no legacy carve-out remains —
-    // every custody round bridges the same way.
-    const pvrefPv = (d: string | null): string | null => d?.match(PVREF_PV)?.[0] ?? null
-    const custodyRefs = new Set([
-      ...(custodyRows
-        .map((r) => pvrefPv(r.description))
-        .filter((ref) => ref && !voided.has(ref)) as string[]),
-      // RLS-proof pairing set (already excludes voided server-side).
-      ...(Array.isArray(flags.payroll_refs) ? flags.payroll_refs : []),
-    ])
-    const drainRefs = new Set(
-      fundRows
-        .map((r) => pvrefPv(r.description))
-        .filter((ref) => ref && !voided.has(ref)) as string[],
-    )
-    // Revenue's rounds by account: its months' accruals (debits by account) and
-    // what its rounds for each month come to.
-    const accrualByMonth = new Map<string, Record<string, number>>()
-    for (const e of accrualRead as unknown as Array<{ transaction_date: string | null; journal_lines: Array<{ account_code: string | null; debit: number | string | null }> | null }>) {
-      const month = String(e.transaction_date ?? '').slice(0, 7)
-      if (!month) continue
-      const sums = accrualByMonth.get(month) ?? {}
-      for (const l of e.journal_lines ?? []) {
-        const amt = Number(l.debit ?? 0)
-        if (l.account_code && amt > 0) sums[l.account_code] = round2((sums[l.account_code] ?? 0) + amt)
-      }
-      accrualByMonth.set(month, sums)
-    }
-    const segmentOf = (deptName: string) => DEPT_TO_SEGMENT[deptName] ?? primedNameToSegment()[deptName]
-    const splitMonthOf = (r: PoolRow) =>
-      segmentOf((r.departments?.name as string) ?? '') === SPLIT_PAYROLL_SEGMENT ? payrollMonthOf(r.description) : null
-    const fundedByMonth = new Map<string, number>()
-    for (const r of fundRows) {
-      const ref = pvrefPv(r.description)
-      const month = splitMonthOf(r)
-      if (ref && custodyRefs.has(ref) && month) fundedByMonth.set(month, round2((fundedByMonth.get(month) ?? 0) + Number(r.amount ?? 0)))
-    }
-
-    for (const r of fundRows) {
-      const ref = pvrefPv(r.description)
-      if (ref && custodyRefs.has(ref)) {
-        const side = {
-          deptName: (r.departments?.name as string) ?? '',
-          date: String(r.created_at ?? '').slice(0, 10),
-          direction: 'out' as const,
-          kind: 'payroll' as const,
-          sourceDesc: r.description,
-        }
-        const amount = round2(Number(r.amount ?? 0))
-        const month = splitMonthOf(r)
-        const parts = month ? splitPayrollDrain(amount, fundedByMonth.get(month) ?? 0, accrualByMonth.get(month) ?? {}) : null
-        if (parts) {
-          for (const p of parts) sides.push({ ...side, amount: p.amount, natureCode: p.code })
-        } else {
-          // Cash actually left this dept to fund payroll — direct-method cash
-          // flow calls that salary, so show it on 4070 rather than PY-XFER.
-          sides.push({ ...side, amount, natureCode: PAYROLL_EXPENSE_CODE })
-        }
-      }
-    }
-    for (const r of custodyRows) {
-      const ref = pvrefPv(r.description)
-      if (!ref || voided.has(ref) || !drainRefs.has(ref)) continue
-      sides.push({
-        deptName: (r.departments?.name as string) ?? '',
-        amount: Number(r.amount ?? 0),
-        date: String(r.created_at ?? '').slice(0, 10),
-        direction: 'in',
-        kind: 'payroll',
-        sourceDesc: r.description,
-      })
-    }
+    const mirror = (mirrorRes as { data?: unknown })?.data
 
     return {
-      lines: buildInterBillingCashFlowLines(sides, bankCode),
+      lines: bridgeLinesOf({
+        paid: payRead as unknown as PoolRow[],
+        received: recRead as unknown as PoolRow[],
+        custody: custodyRead as unknown as PoolRow[],
+        funded: fundRead as unknown as PoolRow[],
+        voided: [
+          ...((voidedRows as { voucher_no: string | null }[])
+            .map((v) => v.voucher_no)
+            .filter(Boolean) as string[]),
+          ...(Array.isArray(flags.voided) ? flags.voided : []),
+        ],
+        payrollRefs: Array.isArray(flags.payroll_refs) ? flags.payroll_refs : [],
+        slices: Array.isArray(mirror) ? (mirror as BridgeRows['slices']) : [],
+        accruals: accrualRead as unknown as BridgeRows['accruals'],
+      }, banks),
       account: interBillTransferAccount,
       payrollAccount: payrollCustodyAccount,
     }
   } catch {
     return { lines: [], account: interBillTransferAccount, payrollAccount: payrollCustodyAccount }
   }
+}
+
+/** Pure: the reallocations' rows as cash-flow lines — whoever read them. */
+export function bridgeLinesOf(rows: BridgeRows, banks: ReadonlySet<string>): GlLine[] {
+  const bankCode = banks.has('3000') ? '3000' : (banks.values().next().value ?? '3000')
+  const { paid: payRows, received: recRows, custody: custodyRows, funded: fundRows } = rows
+  const voided = new Set(rows.voided)
+
+  const pvref = (d: string | null): string | null => d?.match(PVREF)?.[0] ?? null
+  const payerPvrefs = new Set(
+    payRows.map((r) => pvref(r.description)).filter((ref) => ref && !voided.has(ref)) as string[],
+  )
+
+  // voucher_no → its mirror slices, so a payer row can be split by nature.
+  const naturesByPv = new Map<string, { code: string; amount: number }[]>()
+  for (const m of rows.slices) {
+    const no = m.voucher_no
+    const code = m.account_code
+    if (!no || !code) continue
+    const arr = naturesByPv.get(no) ?? []
+    arr.push({ code, amount: round2(Number(m.amount ?? 0)) })
+    naturesByPv.set(no, arr)
+  }
+
+  const sides: TransferSide[] = []
+  for (const r of payRows) {
+    const ref = pvref(r.description)
+    if (ref && voided.has(ref)) continue
+    const deptName = (r.departments?.name as string) ?? ''
+    const amount = round2(Number(r.amount ?? 0))
+    const date = String(r.created_at ?? '').slice(0, 10)
+    // Split by nature when the mirror slices reconcile to this row's amount;
+    // any mismatch (legacy rows, partial data) falls back to one lumped line
+    // so the segment's cash total can never drift.
+    const natures = ref ? naturesByPv.get(ref) : undefined
+    const natureSum = natures ? round2(natures.reduce((s, n) => s + n.amount, 0)) : null
+    if (natures && natureSum === amount) {
+      for (const n of natures) {
+        if (!(n.amount > 0)) continue
+        sides.push({ deptName, amount: n.amount, date, direction: 'out', natureCode: n.code, sourceDesc: r.description })
+      }
+    } else {
+      sides.push({ deptName, amount, date, direction: 'out', sourceDesc: r.description })
+    }
+  }
+  // Receivers: only np_in whose PV ref matches a (non-voided) payer.
+  for (const r of recRows) {
+    const ref = pvref(r.description)
+    if (ref && payerPvrefs.has(ref)) {
+      sides.push({
+        deptName: (r.departments?.name as string) ?? '',
+        amount: Number(r.amount ?? 0),
+        date: String(r.created_at ?? '').slice(0, 10),
+        direction: 'in',
+        sourceDesc: r.description,
+      })
+    }
+  }
+
+  // Payroll custody: pair funding drains to custody receipts by the funding
+  // PV ref, so only true custody rounds bridge (any similarly-worded drain
+  // without a custody twin is left alone). Voided rounds are skipped on both
+  // sides — their pool effect is already nulled by the void_in/void_out rows.
+  // Pairing is SYMMETRIC (2026-08-20): a custody receipt only bridges when a
+  // drain shares its ref too, so a park without a typed drain (the pre-
+  // custody Jun-2026 director rounds) is left alone. Director drains match
+  // since 2026-09-11; the Jul-2026 round's GL was re-tagged to hr on
+  // 2026-09-15 (mig 20260915050000), so no legacy carve-out remains —
+  // every custody round bridges the same way.
+  const pvrefPv = (d: string | null): string | null => d?.match(PVREF_PV)?.[0] ?? null
+  const custodyRefs = new Set([
+    ...(custodyRows
+      .map((r) => pvrefPv(r.description))
+      .filter((ref) => ref && !voided.has(ref)) as string[]),
+    // RLS-proof pairing set (already excludes voided server-side).
+    ...rows.payrollRefs,
+  ])
+  const drainRefs = new Set(
+    fundRows
+      .map((r) => pvrefPv(r.description))
+      .filter((ref) => ref && !voided.has(ref)) as string[],
+  )
+  // Revenue's rounds by account: its months' accruals (debits by account) and
+  // what its rounds for each month come to.
+  const accrualByMonth = new Map<string, Record<string, number>>()
+  for (const e of rows.accruals) {
+    const month = String(e.transaction_date ?? '').slice(0, 7)
+    if (!month) continue
+    const sums = accrualByMonth.get(month) ?? {}
+    for (const l of e.journal_lines ?? []) {
+      const amt = Number(l.debit ?? 0)
+      if (l.account_code && amt > 0) sums[l.account_code] = round2((sums[l.account_code] ?? 0) + amt)
+    }
+    accrualByMonth.set(month, sums)
+  }
+  const segmentOf = (deptName: string) => DEPT_TO_SEGMENT[deptName] ?? primedNameToSegment()[deptName]
+  const splitMonthOf = (r: PoolRow) =>
+    segmentOf((r.departments?.name as string) ?? '') === SPLIT_PAYROLL_SEGMENT ? payrollMonthOf(r.description) : null
+  const fundedByMonth = new Map<string, number>()
+  for (const r of fundRows) {
+    const ref = pvrefPv(r.description)
+    const month = splitMonthOf(r)
+    if (ref && custodyRefs.has(ref) && month) fundedByMonth.set(month, round2((fundedByMonth.get(month) ?? 0) + Number(r.amount ?? 0)))
+  }
+
+  for (const r of fundRows) {
+    const ref = pvrefPv(r.description)
+    if (ref && custodyRefs.has(ref)) {
+      const side = {
+        deptName: (r.departments?.name as string) ?? '',
+        date: String(r.created_at ?? '').slice(0, 10),
+        direction: 'out' as const,
+        kind: 'payroll' as const,
+        sourceDesc: r.description,
+      }
+      const amount = round2(Number(r.amount ?? 0))
+      const month = splitMonthOf(r)
+      const parts = month ? splitPayrollDrain(amount, fundedByMonth.get(month) ?? 0, accrualByMonth.get(month) ?? {}) : null
+      if (parts) {
+        for (const p of parts) sides.push({ ...side, amount: p.amount, natureCode: p.code })
+      } else {
+        // Cash actually left this dept to fund payroll — direct-method cash
+        // flow calls that salary, so show it on 4070 rather than PY-XFER.
+        sides.push({ ...side, amount, natureCode: PAYROLL_EXPENSE_CODE })
+      }
+    }
+  }
+  for (const r of custodyRows) {
+    const ref = pvrefPv(r.description)
+    if (!ref || voided.has(ref) || !drainRefs.has(ref)) continue
+    sides.push({
+      deptName: (r.departments?.name as string) ?? '',
+      amount: Number(r.amount ?? 0),
+      date: String(r.created_at ?? '').slice(0, 10),
+      direction: 'in',
+      kind: 'payroll',
+      sourceDesc: r.description,
+    })
+  }
+
+  return buildInterBillingCashFlowLines(sides, bankCode)
 }

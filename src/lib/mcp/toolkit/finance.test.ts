@@ -6,7 +6,8 @@ import type { Permission } from '@/lib/permissions'
 import type { User } from '@/types'
 import type { AgentCaller } from '../caller'
 import { runNamed } from '../named'
-import { FINANCE, addsUp } from './finance'
+import { FINANCE } from './finance'
+import { addsUp } from './months'
 
 vi.mock('server-only', () => ({}))
 
