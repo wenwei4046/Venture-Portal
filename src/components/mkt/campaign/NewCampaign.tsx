@@ -19,7 +19,7 @@ import { blank, holdsDraft, keepDraft, keptDraft, type Draft } from './draft'
 import { useKit } from './kit'
 import type { Put } from './Offers'
 import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
-import { freshOf, freshShot, isKept, keptOf, letGo, sendShot, takeBack, type Fresh } from './photo'
+import { freshOf, freshShot, isKept, keptOf, letGo, sendShot, takeBack, type Fresh, type Sent } from './photo'
 import Shots from './Shots'
 import { useFiles } from './useFiles'
 import { UNSAVED } from './useCampaign'
@@ -141,7 +141,7 @@ function Window({ who, preset, kit, say }: { who: string; preset: NewCampPreset;
     setBusy('Creating')
     const r = await createMktCampaign({
       id: live.current.id, sub, name: tidy(fields.name), theme: tidy(fields.theme), kind: fields.kind, products: fields.products, offers: offersKept(fields.offers), from: fields.from, until: fields.until,
-      files: { add: live.current.files.flatMap(x => (isKept(x) ? [{ lib: x.lib.id }] : x.sent ? [x.sent] : [])) }, task: preset.task, minutes: preset.minutes,
+      files: { add: live.current.files.flatMap((x): (Sent | { lib: string })[] => (isKept(x) ? [{ lib: x.lib.id }] : x.sent ? [x.sent] : [])) }, task: preset.task, minutes: preset.minutes,
     }).catch(() => ({ ok: false as const, reason: UNSAVED }))
     setBusy('')
     if (!r.ok) return say(r.reason)
