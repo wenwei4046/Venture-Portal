@@ -262,7 +262,15 @@ await event(link.project, 1, 'pic changes', '2026-12-09', null, { pic: 1 })
 await event(link.project, 1, 'pic changes', '2026-12-10', null, { back: 0, to: 'Design', pic: 1 })
 r = await ask(...MONTH)
 check(r.done.filter(d => d.code === link.code).map(d => [d.stage, d.ver, Number(d.over)]), [['Design', 2, 0], ['Final', 2, 0]], 'the client’s requests, each of the stage it was for')
-await own(`DELETE FROM public.mkt_projects WHERE id = $1`, [link.project])
+// Nobody has to say yes to the first stage by itself: it is only counted once somebody sent it back.
+const plain = await task('2026-12-01 09:00', [['Design', S.kai, 1, '2026-12-03', { done: '2026-12-16' }], ['Copy', S.kai, 1, '2026-12-04', { done: '2026-12-16' }],
+  ['Final', S.josiah, 1, '2026-12-17', { done: '2026-12-17', ver: 1, sent: '2026-12-17', ok: [['pic']], yes: 'pic' }]], { status: 'done' })
+for (const [idx, at] of [[0, '2026-12-02'], [1, '2026-12-04']]) await event(plain.project, idx, 'completed', at)
+await event(plain.project, 2, 'changes', '2026-12-10', U.josiah, { back: 0, to: 'Design' })
+for (const idx of [0, 1]) await event(plain.project, idx, 'completed', '2026-12-16')
+r = await ask(...MONTH)
+check(r.done.filter(d => d.code === plain.code).map(d => [d.stage, d.ver, Number(d.over)]).sort((a, b) => a[0].localeCompare(b[0])), [['Copy', 0, 0], ['Design', 2, 0], ['Final', 1, 0]], 'a stage without a yes of its own, sent back by a later one; handed in in time the first time')
+await own(`DELETE FROM public.mkt_projects WHERE id = ANY ($1)`, [[link.project, plain.project]])
 
 // HR's own mark on a day stands over the request, and a day HR set for everybody over the list of holidays.
 await own(`INSERT INTO public.att_day_marks (staff_id, day, code, note) VALUES ('${S.ali}', '2026-12-10', 'P', 'Came in'), ('${S.siti}', '2026-12-02', 'SL', 'Private'), ('${S.siti}', '2026-12-03', 'L', 'Late'),
