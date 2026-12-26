@@ -130,6 +130,8 @@ export interface OrderPayout {
   collected: number
   /** What the rest waits for. Null: nothing. */
   next: PayoutNext | null
+  /** Why its ERP does not count it now (cancelled, on hold), its commission begun: nothing more is paid on it. */
+  stopped?: string
 }
 
 export interface SalesOrder {
@@ -151,7 +153,10 @@ export interface SalesOrder {
   paidAmount: number
   /** What it waits for by its own ERP's payment terms (2026-12-26, The Conts ERP's orders). Absent: the scheme's share of its total. */
   ownDeposit?: OwnDeposit
-  /** Its commission is paid out in tranches (Rules › Scheme rules › Payment tranches). Absent: whole, once its deposit is in. */
+  /**
+   * How far its commission is paid out (Rules › Scheme rules › Payment tranches; with none, whole once its deposit is in) — on an
+   * order its own ERP is followed for after its month is closed. Absent: whole, and never looked at again.
+   */
   payout?: OrderPayout
   /** True when an earlier applied run already paid this order's commission.
    *  Guards the carry-forward path against double-paying. */
@@ -531,6 +536,7 @@ export interface EngineInput {
   /**
    * What this month pays of commission an earlier one began (2026-12-26, payment tranches; `payoutBalances`): a line each
    * for whoever the order pays, at the rate it began with. No sale of the month's: no rung, no group, no margin, no KPI.
+   * Below zero it is what the month has to take back, all of it: the engine takes what the person's pay covers.
    */
   balances?: PayoutBalance[]
   /** What of it still waits — nobody's pay yet; the ledger lists it. */
@@ -738,4 +744,6 @@ export interface EngineResult {
    * the run dashboard; the Apply button is disabled while any warning stands.
    */
   warnings: string[]
+  /** `EngineInput.balances` as paid: one taken back, by what the person's commission covered (0 when nothing did). Absent = none. */
+  balances?: PayoutBalance[]
 }

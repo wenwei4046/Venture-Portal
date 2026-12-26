@@ -3,7 +3,7 @@ import {
   indexKpiItems, isDepositMet, marginBase, noSalesCost, orderRevenueSplit, ownSchemesOf, round2,
 } from './engine'
 import { kpiItemLabel, kpiSourceOf, kpiUnitPay, type KpiHit } from './kpi'
-import { wholePay, type PayoutBalance, type PayoutNext } from './payout-steps'
+import { SEN, wholePay, type PayoutBalance, type PayoutNext, type PayoutWaiting } from './payout-steps'
 import type { BillShare, EngineInput, EngineResult, MarginSource, OwnDeposit, SalesOrder, Statement } from './types'
 
 /** Display metadata only; financial facts always come from EngineInput. */
@@ -146,7 +146,7 @@ export interface CommissionOrderRow {
 
 /** How far a row's commission is paid out. */
 export interface RowPayout {
-  /** The share of it open with this month's payment, 0–1. */
+  /** The share of it open with this month's payment, 0–1; 0 on a row that takes back a cancelled order's. */
   share: number
   /** What the whole of it comes to for this row's person, and RM earlier months paid on it. */
   whole: number
@@ -158,6 +158,8 @@ export interface RowPayout {
   from?: number
   /** What the remainder waits for; null when nothing does. */
   next: PayoutNext | null
+  /** Why its ERP does not count the order now: cancelled, on hold. */
+  stopped?: string
   /** What a close keeps of it: the sale's part that earns, its rate, and what a ratio or half comm leaves. */
   basis: number
   rate: number
@@ -181,15 +183,17 @@ export interface PayoutToCome {
   whole: number
   /** RM paid on it, this month's payment included. */
   paid: number
+  /** Below zero: still to be taken back, off their next commission. */
   left: number
   next: PayoutNext | null
   /** Why its ERP has stopped the order; null while it stands. */
   stopped: string | null
 }
 
-/** What is still to be paid out of them: an order its ERP has stopped pays nothing more. */
+/** What of a line is still to come: nothing of an order its ERP has stopped — but what is to be taken back of one is. */
+export const comesOf = (row: Pick<PayoutToCome, 'left' | 'stopped'>): number | null => (row.stopped && row.left > 0 ? null : row.left)
 export const toComeTotal = (rows: readonly Pick<PayoutToCome, 'left' | 'stopped'>[]): number =>
-  round2(rows.reduce((sum, row) => sum + (row.stopped ? 0 : row.left), 0))
+  round2(rows.reduce((sum, row) => sum + (comesOf(row) ?? 0), 0))
 
 /** A shared bill's holders, as a ledger names them. */
 export interface RowShare {
@@ -496,10 +500,15 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
       status: 'eligible', productRate: b.rate, productCommission: b.component === 'own' ? b.amount : 0,
       kpiQty: 0, kpiBase: 0, kpiBonus: 0, kpiThresholdPct: 0, marginIncentive: 0, marginAllocationBasis: null,
       penaltyMultiplier: 1, penaltyWithheld: 0, totalCommission: b.amount, share: null,
-      payout: { share: b.shareTo, whole: b.whole, paidBefore: b.paidBefore, total: b.total, collected: b.collected, from: b.shareFrom, next: b.next, basis: b.basis, rate: b.rate, factor: b.factor },
+      payout: {
+        share: b.shareTo, whole: b.whole, paidBefore: b.paidBefore, total: b.total, collected: b.collected, from: b.shareFrom, next: b.next, ...(b.stopped ? { stopped: b.stopped } : {}),
+        basis: b.basis, rate: b.rate, factor: b.factor,
+      },
     }
   }
-  personalRows.push(...(input.balances ?? []).filter(b => b.component === 'own').map(balanceRow))
+  // As the engine paid them: one it could take nothing back of has no row, and waits below.
+  const balances = result.balances ?? [], paidBalances = balances.filter(b => b.amount !== 0)
+  personalRows.push(...paidBalances.filter(b => b.component === 'own').map(balanceRow))
 
   const staffIds = new Set([...input.hierarchy.map(node => node.staffId), ...input.orders.map(order => order.staffId), ...statements.keys()])
   // Commission begun and not all paid, this month's payments taken off.
@@ -507,11 +516,11 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
   const left = (row: CommissionOrderRow, payeeStaffId: string, component: 'own' | 'override', whole: number, amount: number) => {
     if (!row.payout) return
     const paid = round2(row.payout.paidBefore + amount), rest = round2(whole - paid)
-    if (rest === 0) return
+    if (Math.abs(rest) <= SEN) return
     toCome.push({
       key: `${component}:${payeeStaffId}:${row.key}`, orderId: row.orderId, orderNo: row.orderNo, orderDate: row.orderDate, saleMonth: row.periodMonth,
       payeeStaffId, payeeName: nameOf(payeeStaffId), component, sellerStaffId: row.staffId, sellerName: row.staffName,
-      total: row.payout.total, collected: row.payout.collected, whole, paid, left: rest, next: row.payout.next, stopped: null,
+      total: row.payout.total, collected: row.payout.collected, whole, paid, left: rest, next: row.payout.next, stopped: row.payout.stopped ?? null,
     })
   }
   const people: WorkbenchPerson[] = [...staffIds].map(staffId => {
@@ -555,7 +564,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
           ...(row.payout ? { payout: { ...row.payout, whole: wholePay(row.payout.basis, line.rate ?? 0, row.payout.factor), rate: line.rate ?? 0 } } : {}),
         }))
       })
-    for (const b of (input.balances ?? []).filter(b => b.component === 'override' && b.payeeStaffId === staffId)) {
+    for (const b of paidBalances.filter(b => b.component === 'override' && b.payeeStaffId === staffId)) {
       const row = balanceRow(b)
       overridingRows.push({
         ...row, key: `${staffId}:${row.key}`, beneficiaryStaffId: staffId, downlineStaffId: b.sellerStaffId, downlineName: row.staffName,
@@ -579,7 +588,7 @@ export function buildCommissionWorkbench(input: EngineInput, options: WorkbenchO
     }
   }).sort((a, b) => a.name.localeCompare(b.name))
 
-  toCome.push(...(input.balancesWaiting ?? []).map((b): PayoutToCome => ({
+  toCome.push(...[...(input.balancesWaiting ?? []), ...balances.filter(b => b.amount === 0)].map((b: PayoutWaiting): PayoutToCome => ({
     key: `${b.component}:${b.payeeStaffId}:${b.sellerStaffId}:${b.orderId}`, orderId: b.orderId, orderNo: b.orderNo, orderDate: b.orderDate, saleMonth: b.saleMonth,
     payeeStaffId: b.payeeStaffId, payeeName: nameOf(b.payeeStaffId), component: b.component, sellerStaffId: b.sellerStaffId, sellerName: nameOf(b.sellerStaffId),
     total: b.total, collected: b.collected, whole: b.whole, paid: b.paidBefore, left: round2(b.whole - b.paidBefore), next: b.next, stopped: b.stopped,

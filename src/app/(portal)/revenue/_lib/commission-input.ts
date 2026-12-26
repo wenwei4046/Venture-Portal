@@ -328,10 +328,20 @@ export async function loadCommissionInput(
   // Orders whose commission earlier months began (2026-12-26, payment tranches): what of the rest this month pays each
   // person — once their own last closed month is before it, as an unpaid bill is.
   const parts = closedParts(standingCloses)
+  // One that no longer counts is in no month's bills. Where its ERP cancelled it — its own month was reopened since — what
+  // somebody else was paid on it still comes back, so that is read by its number. One HR took out stays as it is.
+  const listed = new Set([...earlier, ...thisMonth].map(order => order.order_no))
+  const uncounted = await readByKeys<Pick<SalesOrderRow, 'order_no' | 'standing'>>('orders that no longer count', [...new Set(parts.map(part => part.order_no))].filter(no => !listed.has(no)), (chunk, from, to) =>
+    supabase.from('sales_orders').select('order_no, standing, sales_import_batches!inner (status, sub_department_id)')
+      .in('order_no', chunk).eq('sales_import_batches.status', 'committed').eq('sales_import_batches.sub_department_id', scheme.sub_department_id)
+      .order('id').range(from, to))
   const payouts = payoutBalances({
     period, parts, steps: payoutStepsOf(scheme.payout_steps),
-    standings: new Map([...earlier, ...thisMonth].map(order => [order.order_no,
-      standingOf(order.standing) ?? { total: Number(order.order_total ?? 0), collected: Number(order.paid_amount ?? 0), stopped: null }])),
+    standings: new Map([
+      ...uncounted.flatMap(order => { const standing = standingOf(order.standing); return standing?.cancelledOn ? [[order.order_no, standing] as const] : [] }),
+      ...[...earlier, ...thisMonth].map(order => [order.order_no,
+        standingOf(order.standing) ?? { total: Number(order.order_total ?? 0), collected: Number(order.paid_amount ?? 0), firstDue: null, firstIn: true, stopped: null, cancelledOn: null }] as const),
+    ]),
     paysHere: part => paysHere({ staffId: part.staffId, periodMonth: part.periodMonth }),
   })
   const lookBack = Math.max(0, ...ranks.map(rank => (rank.consecutive_months ?? 1) - 1))

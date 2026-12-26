@@ -54,7 +54,8 @@ import { shareLabel } from './payout-steps'
  * THE REST OF AN ORDER PAID IN TRANCHES (2026-12-26, `payout-steps.ts`). Its
  * sale was an earlier month's; this one pays what its customer's payments
  * have opened since — **Balance**, "Dec 2026 order · 50% → 100%" — or takes
- * back what a smaller order was overpaid, **Taken back**.
+ * back what a smaller order was overpaid, or all that was paid on one its ERP
+ * cancelled, **Taken back** · "Dec 2026 order · cancelled in the ERP".
  */
 
 export type RowOriginKind = 'upsell' | 'drop' | 'deposit' | 'late' | 'early' | 'held' | 'carried' | 'after_close' | 'balance' | 'taken_back'
@@ -144,8 +145,8 @@ export interface OriginRow {
   /** The month the bill sits in, `YYYY-MM-01`. */
   periodMonth: string
   status: CommissionOrderStatus
-  /** The rest of an order paid in tranches: `from`, the share earlier months paid (`RowPayout`). */
-  payout?: { share: number; from?: number }
+  /** The rest of an order paid in tranches: `from`, the share earlier months paid; `stopped`, why its ERP has it no more (`RowPayout`). */
+  payout?: { share: number; from?: number; stopped?: string }
   totalCommission?: number
 }
 
@@ -182,10 +183,11 @@ export function rowOrigin(row: OriginRow, period: string, facts: RowOriginFacts 
   }
   const own = row.periodMonth.slice(0, 10)
   if (row.payout?.from !== undefined) {
-    const { from, share } = row.payout, back = (row.totalCommission ?? 0) < 0
+    const { from, share, stopped } = row.payout, back = (row.totalCommission ?? 0) < 0
+    const why = share === 0 && stopped ? `${stopped.charAt(0).toLowerCase()}${stopped.slice(1)}` : share === from ? 'its total changed' : `${shareLabel(from)} → ${shareLabel(share)}`
     return {
       kind: back ? 'taken_back' : 'balance', label: back ? 'Taken back' : 'Balance', fromMonth: own,
-      detail: `${monthShort(own)} order · ${share === from ? 'its total changed' : `${shareLabel(from)} → ${shareLabel(share)}`}`, paysHere,
+      detail: `${monthShort(own)} order · ${why}`, paysHere,
     }
   }
   if (own < month) {

@@ -12,8 +12,12 @@ export const waitsFor = (tranches: boolean): string => (tranches ? 'Waiting for 
 /** A figure of it: the share open with this payment, what the whole comes to, what earlier months paid; `from` on the rest of an order. */
 export interface PayoutFigure { share: number; whole: number; paidBefore: number; from?: number }
 
-/** What a payment is of: "50% of RM 330.00"; the rest of an earlier month's order, "RM 330.00 less RM 165.00 paid". Null: all of it, at once. */
+/**
+ * What a payment is of: "50% of RM 330.00"; the rest of an earlier month's order, "RM 330.00 less RM 165.00 paid"; what a cancelled
+ * one takes back, "RM 165.00 was paid". Null: all of it, at once.
+ */
 export function payoutWords({ share, whole, paidBefore, from }: PayoutFigure): string | null {
+  if (share === 0) return `${formatMoney(paidBefore)} was paid`
   const open = share < 1 ? `${shareLabel(share)} of ${formatMoney(whole)}` : formatMoney(whole)
   return from !== undefined ? `${open} less ${formatMoney(paidBefore)} paid` : share < 1 ? open : null
 }

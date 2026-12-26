@@ -178,7 +178,7 @@ export interface CloseSnapshot {
   penalised_orders: PenalisedOrder[]
   /** Their own bills (shared parts included) — edits to these are refused while closed. */
   order_ids: string[]
-  /** What the close pays on each order paid in tranches: what a later month's balance is worked out from (2026-12-26). */
+  /** What the close pays on each order its own ERP is followed for: what a later month's balance is worked out from (2026-12-26). */
   payout_parts: PayoutPart[]
 }
 
@@ -203,11 +203,12 @@ export function closeSummary(person: WorkbenchPerson, nameOf: (staffId: string) 
 }
 
 /**
- * What a close pays its person on each order paid in tranches: their own, and the override on their line's. Kept at the
- * terms the order was paid at — a later month pays the rest at the same (`payoutBalances`).
+ * What a close pays its person on each order its own ERP is followed for (The Conts ERP's): their own, and the override on their
+ * line's. Kept at the terms the order was paid at — a later month pays the rest at the same, or takes it back (`payoutBalances`).
+ * An order of nothing pays nothing; the rest of one that came down to nothing is kept as any.
  */
 function payoutParts(person: WorkbenchPerson): PayoutPart[] {
-  const part = (row: CommissionOrderRow, component: PayoutPart['component'], amount: number): PayoutPart[] => (!row.payout || row.payout.total <= 0 ? [] : [{
+  const part = (row: CommissionOrderRow, component: PayoutPart['component'], amount: number): PayoutPart[] => (!row.payout || (row.payout.total <= 0 && row.payout.from === undefined) ? [] : [{
     order_id: row.originalOrderId, order_no: row.orderNo, order_date: row.orderDate, sale_month: row.periodMonth, component, seller_id: row.staffId, brand: row.brands[0] ?? null,
     total: row.payout.total, basis: row.payout.basis, rate: row.payout.rate, factor: row.payout.factor, share: row.payout.share, amount, paid_before: row.payout.paidBefore,
   }])

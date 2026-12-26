@@ -1512,7 +1512,7 @@ describe('commission paid out in tranches', () => {
   const next = { paid: 1, needed: 10_000, short: 8_000, pays: 0.5 }
   const balance = {
     orderId: 'old', orderNo: 'SO-old', orderDate: '2026-07-10', saleMonth: '2026-07-01', component: 'own' as const, payeeStaffId: 'agent', sellerStaffId: 'agent', brandCode: null,
-    total: 11_000, collected: 11_000, basis: 11_000, rate: 0.05, factor: 1, whole: 550, paidBefore: 275, shareFrom: 0.5, shareTo: 1, amount: 275, next: null,
+    total: 11_000, collected: 11_000, basis: 11_000, rate: 0.05, factor: 1, whole: 550, paidBefore: 275, shareFrom: 0.5, shareTo: 1, amount: 275, next: null, stopped: null,
   }
   const data = (): CommissionWorkbenchData => {
     const base = fixture()
@@ -1524,7 +1524,7 @@ describe('commission paid out in tranches', () => {
         sale('two', 8_000, { paidAmount: 500, ownDeposit: { needed: 1_200, reached: false }, payout: { share: 0, total: 8_000, collected: 500, next: { paid: 0.15, needed: 1_200, short: 700, pays: 0.5 } } }),
       ],
       balances: [balance, { ...balance, component: 'override', payeeStaffId: 'leader', rate: 0.03, whole: 330, paidBefore: 165, amount: 165 }],
-      balancesWaiting: [{ ...balance, orderId: 'gone', orderNo: 'SO-gone', total: 4_000, collected: 4_000, basis: 4_000, whole: 200, paidBefore: 100, next: null, stopped: 'Cancelled in The Conts ERP' }],
+      balancesWaiting: [{ ...balance, orderId: 'gone', orderNo: 'SO-gone', total: 4_000, collected: 4_000, basis: 4_000, whole: 200, paidBefore: 100, next: null, stopped: 'On hold in the ERP' }],
     } }
   }
 
@@ -1567,7 +1567,7 @@ describe('commission paid out in tranches', () => {
     expect(within(screen.getByRole('table', { name: 'Orders below deposit' })).getByRole('row', { name: /SO-two/ })).toHaveTextContent('RM 700.00')
     const toCome = screen.getByRole('table', { name: 'Commission to come' })
     expect(within(toCome).getAllByRole('row').slice(1, -1).map(r => r.textContent)).toEqual([
-      expect.stringMatching(/^SO-goneJul 2026 orderAnthonyOwn sale.*Cancelled in The Conts ERP—$/),
+      expect.stringMatching(/^SO-goneJul 2026 orderAnthonyOwn sale.*On hold in the ERP—$/),
       expect.stringMatching(/^SO-oneAug 2026 orderAnthonyOwn sale.*RM 500\.00RM 250\.00Next at 100% collectedRM 8,000\.00 to collectRM 250\.00$/),
       expect.stringMatching(/^SO-oneAug 2026 orderAlexOverride on Anthony.*RM 150\.00$/),
     ])
@@ -1575,6 +1575,27 @@ describe('commission paid out in tranches', () => {
     expect(within(toCome).getAllByRole('row').at(-1)).toHaveTextContent('RM 400.00')
     fireEvent.click(within(toCome).getByRole('button', { name: 'Alex' }))
     expect(screen.getByRole('table', { name: 'Alex commission to come' })).toBeVisible()
+  })
+
+  // 2026-12-26 — the user, of an order the ERP cancels after its commission was given: "need auto deduct".
+  it('takes back what a cancelled order was paid, and lists what the month could not cover', () => {
+    const base = data()
+    const cancelled = { ...balance, orderId: 'void', orderNo: 'SO-void', whole: 0, paidBefore: 400, shareTo: 0, amount: -400, stopped: 'Cancelled in the ERP' }
+    // Anthony is paid 250 of SO-one this month: that is what can be taken of the 400.
+    renderBoard({ ...base, input: { ...base.input, balances: [cancelled], balancesWaiting: [] } })
+    choose('Anthony')
+    const row = salesRow(personalTable(), 'SO-void')
+    expect(row).toHaveTextContent('Taken back')
+    expect(row).toHaveTextContent('Jul 2026 order · cancelled in the ERP')
+    expect(row).toHaveTextContent('RM (250.00)5% · RM 400.00 was paid')
+    expect(screen.getByText('Personal commission · all included orders').parentElement).toHaveTextContent('RM 0.00')
+    expect(screen.queryByText(/drops take back more/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '← Sales people' }))
+    fireEvent.click(screen.getByRole('tab', { name: /^Waiting for payment/ }))
+    const rows = within(screen.getByRole('table', { name: 'Commission to come' })).getAllByRole('row').map(r => r.textContent)
+    expect(rows[1]).toMatch(/^SO-voidJul 2026 orderAnthonyOwn sale.*RM 0\.00RM 150\.00Cancelled in the ERPOff their next commissionRM \(150\.00\)$/)
+    // 250 and 150 of SO-one still to come, less the 150 still to take back.
+    expect(rows.at(-1)).toMatch(/RM 250\.00$/)
   })
 
   it('keeps Below deposit where there are none', () => {

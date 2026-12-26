@@ -39,13 +39,21 @@ export const commRatioNote = (ratio: number) => `A Revenue Director set its comm
 
 /**
  * PAID OUT IN TRANCHES (2026-12-26 — IR and DC, Rules › Scheme rules): a bill's commission is the part its customer's payments
- * have opened; the rest is a Balance in a later month, no sale of that one's.
+ * have opened; the rest is a Balance in a later month, no sale of that one's. Of an order cancelled since, what was paid is taken
+ * back (2026-12-26, "need auto deduct"), as far as the month's commission covers it.
  */
 const isBalance = (x: { payout?: IncomePayout }) => x.payout?.from !== undefined;
 /** What the payment is of: "50% of RM 330.00"; a balance, "RM 330.00 less RM 165.00 paid". */
 function partText(p: IncomePayout, money: (v: number) => string): string {
   const open = p.share < 1 ? `${shareLabel(p.share)} of ${money(p.whole)}` : money(p.whole);
   return p.from !== undefined ? `${open} less ${money(p.paidBefore)} paid` : open;
+}
+/** What a balance is of an order sold earlier — or that it was cancelled, and what this month (`pay`) takes back of what was paid. */
+function balanceText(p: IncomePayout, pay: number, whose: string, order: string, money: (v: number) => string): string {
+  const month = monthName(p.soldIn.slice(0, 7));
+  if (p.share > 0) return `The rest of ${whose}${order} ${month}: ${partText(p, money)}.`;
+  const rest = Math.round((p.paidBefore + pay) * 100) / 100;
+  return `The order was cancelled. ${money(p.paidBefore)} was paid on it for ${month}, and it is taken back${rest > 0 ? `: ${money(-pay)} this month, ${money(rest)} later` : ""}.`;
 }
 
 /** A brand list the way the prototype writes it: "Akemi, Ergotex and Zanotti". */
@@ -241,7 +249,7 @@ export function incomeOrdersVM(data: MemberIncome, book: MemberOrderBook | null,
       total: money(waiting ? 0 : b.pay),
       note: waiting ? "Its commission is added in the month the deposit clears."
         : none ? NO_COMMISSION_NOTE
-        : balance ? `The rest of an order you sold in ${monthName(balance.soldIn.slice(0, 7))}: ${partText(balance, money)}. That month counted the sale, so this one does not.`
+        : balance ? `${balanceText(balance, b.personal, "", "an order you sold in", money)}${balance.share > 0 ? " That month counted the sale, so this one does not." : ""}`
         : part ? `This month pays ${partText(part, money)}.${part.nextAt !== undefined ? ` The next part comes when the customer has paid ${shareLabel(part.nextAt)}.` : ""}${b.sharePct !== null ? ` Your ${Math.round(b.sharePct * 100)}% of a shared bill.` : ""}`
         : old ? `${OLD_BILL_NOTE} Commission is shared across lines by line amount.`
         // A Revenue Director's ratio (2026-11-27): it paid at that in its margin's place.
@@ -258,14 +266,14 @@ export function incomeOrdersVM(data: MemberIncome, book: MemberOrderBook | null,
     const id = `o:${x.orderId || i}`;
     const brand = x.brand ? brandName(x.brand) : null;
     sheets[id] = {
-      no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), tag: "Override", tone: "good",
+      no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), tag: x.amount < 0 ? "Taken back" : "Override", tone: x.amount < 0 ? "warn" : "good",
       amt: rm(x.orderTotal ?? x.basis), commLabel: "Override", comm: money(x.amount), kpiPay: "—", kpiSub: "Paid to seller", kpiPaid: true,
       lines: [{ name: "Order total", qty: "1", amt: rm(x.orderTotal ?? x.basis), pay: money(x.amount), kpiPay: "—", kpi: false }],
       total: money(x.amount),
-      note: x.payout && isBalance(x) ? `The rest of your override on an order of ${monthName(x.payout.soldIn.slice(0, 7))}: ${partText(x.payout, money)}.`
+      note: x.payout && isBalance(x) ? balanceText(x.payout, x.amount, "your override on ", "an order of", money)
         : `You earn ${pct(x.rate)} override on deposit-cleared orders from your team.${x.payout && x.payout.share < 1 ? ` This month pays ${partText(x.payout, money)}.` : ""} KPI pay goes to the seller.`,
     };
-    return { id, no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), pay: money(x.amount), held: false, sub: x.payout && isBalance(x) ? `Balance · ${monthShort(x.payout.soldIn.slice(0, 7))} order` : `of ${rm(x.basis)}` };
+    return { id, no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), pay: money(x.amount), held: false, sub: x.payout && isBalance(x) ? `${x.amount < 0 ? "Taken back" : "Balance"} · ${monthShort(x.payout.soldIn.slice(0, 7))} order` : `of ${rm(x.basis)}` };
   });
 
   const counted = bills.filter(b => b.status !== "deposit_pending");

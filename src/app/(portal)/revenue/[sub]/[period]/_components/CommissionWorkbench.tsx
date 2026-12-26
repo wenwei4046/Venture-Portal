@@ -774,7 +774,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
           : null
         // Paid out in tranches (2026-12-26): how much of it this month pays, and what the rest waits for.
         const part = row.payout && !isBalance(row) && row.payout.share < 1
-          ? <><span className="chip wait"><span className="dot" />{shareLabel(row.payout.share)} paid out</span>{row.payout.next && <small>{nextAt(row.payout.next)}</small>}</>
+          ? <><span className="chip wait"><span className="dot" />{shareLabel(row.payout.share)} paid out</span>{row.payout.stopped ? <small>{row.payout.stopped}</small> : row.payout.next && <small>{nextAt(row.payout.next)}</small>}</>
           : null
         return origin
           ? <>{half}{ratio}{part}<span className={`chip ${ORIGIN_TONE[origin.kind]}`}><span className="dot" />{origin.label}</span><small>{origin.detail}</small></>
