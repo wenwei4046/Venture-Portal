@@ -115,7 +115,7 @@ export default function MktShell({
 
   const me = shell?.me
   const name = calledName(me?.full || user.name || 'Marketing')
-  const first = calledName(me?.first || name.split(' ')[0])
+  const first = calledName(me?.first || name)
   const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
 
   const { tabs, ...title } = mktTitle(pathname, search)
