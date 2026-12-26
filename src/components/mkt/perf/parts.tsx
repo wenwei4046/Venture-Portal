@@ -86,7 +86,7 @@ export function Cautions({ outlets, days, today, noOrders }: { outlets: readonly
   const own = outlets.filter(o => o.brand.code === '2990').map(o => o.name)
   return (
     <>
-      {unsaid.length ? <Ask more={`${unsaid.map(u => `${u.at} ${u.l.join(', ')}`).join('; ')}: Meta did not answer. The spend and the visits of these days are in no rate over inquiries`}>{all.length === 1 ? `Inquiries of ${all[0]} are missing` : 'Some inquiries are missing'}</Ask> : null}
+      {unsaid.length ? <Ask more={`${unsaid.map(u => `${u.at} ${u.l.join(', ')}`).join('; ')}: Meta gave no figures. The spend and the visits of these days are in no rate over inquiries`}>{all.length === 1 ? `Inquiries of ${all[0]} are missing` : 'Some inquiries are missing'}</Ask> : null}
       {noOrders && own.length ? <Ask more={`${noOrders} ${own.join(', ')}: the sales are the visit log’s`}>2990’s orders are missing</Ask> : null}
       {quiet ? <Ask>No ad figures for {sayDay(today)} yet</Ask> : null}
       {blank ? <Ask more={`${where}: sales, and what is worked out from them, read too low until the amounts are in`}>{count(blank)} {blank === 1 ? 'order' : 'orders'} without an amount</Ask> : null}

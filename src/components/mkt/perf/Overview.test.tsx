@@ -137,7 +137,7 @@ describe('what is not known', () => {
     const outlets = OUTLETS.map(o => (o.id === 'pj' ? { ...o, unsaid: [{ from: '2026-12-01', to: '2026-12-06' }] } : o))
     await draw({ outlets: Promise.resolve({ ...READ, outlets }) })
     await press(screen.getByRole('button', { name: 'Inquiries of 1 – 6 Dec are missing' }))
-    expect(screen.getByRole('status')).toHaveTextContent('Petaling Jaya 1 – 6 Dec: Meta did not answer.')
+    expect(screen.getByRole('status')).toHaveTextContent('Petaling Jaya 1 – 6 Dec: Meta gave no figures.')
     // RM 270 over Kelana Jaya's 15; RM 700 of money nobody's inquiries stand against would have said RM 64.67.
     expect([tiles()[2], tiles()[4], tiles()[5]].map(t => t.querySelector('b')?.textContent)).toEqual(['RM 1,000', '15', 'RM 18.00'])
     // …and they are not held against the days before, which are whole.
