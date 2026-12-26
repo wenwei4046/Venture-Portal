@@ -1,5 +1,5 @@
-// The dashboard above the Calendar (2026-12-24 — InHub's js/dash-rules.js, "一模一样", on the portal's dates): how much of
-// this month is posted, a bar a subsidiary, and what needs a hand. A task counts once in the month it is posted: by its
+// A month at a glance (2026-12-24 — InHub's js/dash-rules.js; the AI connector's *marketing_month* asks it): how much of
+// this month is posted, by subsidiary, and what needs a hand. A task counts once in the month it is posted: by its
 // Post days, else by a stage named for posting that is due then. Pure.
 
 import { addDays, mondayOf, shortDay, type MktSub } from './board'
@@ -23,7 +23,6 @@ export interface Dash {
   alerts: DashAlert[]
 }
 
-export const DASH_FEW = 3
 const last = <T>(l: readonly T[]) => l[l.length - 1]
 
 export function dashOf(events: readonly CalEvent[], paths: Record<string, TaskPath>, today: string): Dash {

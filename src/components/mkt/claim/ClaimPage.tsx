@@ -1,0 +1,540 @@
+'use client'
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useEscape } from '@/components/hrv/overlay'
+import { flash, FLASH_LONG } from '@/components/hrv/toast'
+import { campHref } from '@/lib/marketing/campaigns'
+import { filesOf, isUsed, paperTotal, type Paper } from '@/lib/marketing/claim-form'
+import {
+  groupsOf, monthCosts, monthName, monthYear, paidTo, senderOf, sentIn, standName, standOf, stepMonth, type AttachOptions, type Cost, type Group, type Names,
+} from '@/lib/marketing/claims'
+import { shortDay } from '@/lib/marketing/board'
+import { calledName, personHue } from '@/lib/marketing/shell'
+import { taskHref } from '@/lib/marketing/work-list'
+import { approveRequests, cancelRequest, sendBackRequests } from '@/lib/payment-requests/actions'
+import { canEdit, orWords, requestDay, waitsForMe, whatOf, type PaymentRequest, type RequestContext, type RequestKind } from '@/lib/payment-requests/model'
+import { formatMoney, formatMoneyBare } from '@/lib/utils'
+import { useFiles } from '../campaign/useFiles'
+import { FrameProvider, useFrame } from '../frame/Bar'
+import { useDrop, useMenu, type DropList } from '../frame/Drop'
+import FormWindow from '../frame/FormWindow'
+import { Icon, type IconName } from '../frame/icons'
+import MvPage from '../frame/Page'
+import { useSay } from '../frame/Say'
+import f from '../frame/frame.module.css'
+import s from './claim.module.css'
+import Desk from './Desk'
+import Look from './Look'
+import { Disc, Logo, Shop, Who } from './parts'
+import {
+  change, closePaper, cutFile, dropPaper, freshPaper, inBucket, isFresh, LOST, onDesk, openPaper, reopen, sendPaper, sitDown, takeFiles, turnPaper, usePapers, type Moved,
+} from './papers'
+import { readAt, useClaimAt, type ClaimAt } from './useClaimAt'
+import Write from './Write'
+
+// Claim (Marketing View v2, 2026-12-27 — note 12): the portal's own payment requests, in Marketing's face. Two things to do —
+// money back to me, Finance pays somebody else —, what the month went to, and what was sent by how it stands: what waits for a
+// yes, with Finance, paid. A line opens beside its invoice. Who may do what the database decides, as on every other view's
+// /claims; here is only what is drawn.
+
+export interface ClaimData {
+  rows: readonly PaymentRequest[]
+  names: Names
+  /** The login: what it is writing is nobody else's in this tab. */
+  who: string
+  /** Its People name: what was approved here says so before the page is read again. */
+  me: string
+  /** The office's month now, and the first one to turn back to. */
+  now: string
+  first: string
+  /** Asked for a yes: their department's requests are among the rows — all of them, unless there are more than were read. */
+  decides: boolean
+  whole: boolean
+  /** What one is written with; `why`: nobody writes on this login; null: nothing is written here at all. */
+  write: { ctx: RequestContext } | { why: string } | null
+  picks: AttachOptions | null
+  /** In the list's place: why there is none. */
+  none: string | null
+}
+
+const TILES: readonly { kind: RequestKind; word: string; name: string; sub: string; one: string; icon: IconName }[] = [
+  { kind: 'claim', word: 'claim', name: 'Submit claim', sub: 'Paid to me', one: 'New claim', icon: 'user' },
+  { kind: 'direct_pay', word: 'payment', name: 'Submit payment', sub: 'Paid to others', one: 'New payment', icon: 'store' },
+]
+type Win = { on: 'read' | 'write'; id: string }
+/** "Payment sent to Rachel", "Claim sent to Finance" */
+function sentTo(r: PaymentRequest): string {
+  const askers = r.status === 'pending_approval' ? (r.reviewers ?? []).map(calledName) : []
+  return `${r.kind === 'claim' ? 'Claim' : 'Payment'} sent to ${orWords(askers) || 'Finance'}`
+}
+/** What a press here made of a request, until the page is read again: its new row — or, where the answer did not bring it, the
+ * row as it must be, over the version it was made `from`. */
+interface Answer { row: PaymentRequest; from?: string }
+
+export default function ClaimPage({ rows: read, names, who, me, now, first, decides, whole, write, picks, none }: ClaimData) {
+  const router = useRouter()
+  const params = useSearchParams()
+  const { choose } = useDrop()
+  const { say, said } = useSay()
+  const desk = usePapers(who)
+  // It has its own two ways to make something: no + in its bar.
+  const frame = useFrame()
+  const plain = useMemo(() => ({ ...frame, make: [] }), [frame])
+  const scroller = useRef<HTMLDivElement>(null)
+
+  const monthOf = (at: ClaimAt) => (at.month && at.month >= first && at.month <= now ? at.month : now)
+  const [month, setMonth] = useState(() => monthOf(readAt(params.toString())))
+  const [q, setQ] = useState('')
+  const [win, setWin] = useState<Win | null>(null)
+  const [fresh, setFresh] = useState('')
+  const [doing, setDoing] = useState<'' | 'yes' | 'no' | 'cancel'>('')
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  const [answers, setAnswers] = useState<ReadonlyMap<string, Answer>>(new Map())
+
+  const rows = useMemo(() => {
+    if (!answers.size) return read
+    const left = new Map(answers)
+    const out = read.map(r => {
+      const a = left.get(r.id)
+      left.delete(r.id)
+      return a && (a.from ? r.updatedAt <= a.from : r.updatedAt < a.row.updatedAt) ? a.row : r
+    })
+    return [...[...left.values()].map(a => a.row), ...out]
+  }, [read, answers])
+  const rowsNow = useRef(rows)
+  useLayoutEffect(() => { rowsNow.current = rows })
+  const rowOf = (id: string) => rowsNow.current.find(r => r.id === id)
+  const answer = (id: string, a: Answer) => setAnswers(was => new Map(was).set(id, a))
+
+  // ── Said here, or in the shell once the page was left ──
+  const here = useRef(true)
+  const tell = useCallback((words: string, undo?: () => void, word?: string) => (here.current ? say(words, undo, word) : flash(words, FLASH_LONG)), [say])
+
+  // ── What is open ──
+  const live = useRef<Win | null>(null)
+  const sendingNow = useRef(new Set<string>())
+  /** Looked for, and not `among` what was read by then: the page is read again once, for it may be older than what is asked for. */
+  const sought = useRef<{ at: ClaimAt; among: ClaimData['rows'] } | null>(null)
+  const discard = (id: string) => {
+    setGone(was => new Set(was).add(id))
+    void dropPaper(id).then(r => {
+      if (r.ok) {
+        if (r.row) answer(id, { row: r.row })
+        return r.row && standOf(r.row) ? tell('It was sent already') : undefined
+      }
+      setGone(was => new Set([...was].filter(x => x !== id)))
+      tell(r.reason)
+    })
+  }
+  /** Its window closed: what is on it waits as a draft; one that was sent back keeps what was changed. Said once it is so —
+   * after what a Submit whose window was left meanwhile came to. */
+  const left = (id: string, ended?: { moved?: Moved; unsent?: string }) => {
+    if (sendingNow.current.has(id) || !onDesk(id)) return
+    void closePaper(id).then(({ id: at, saved, left: what, moved = ended?.moved }) => {
+      if (moved) answer(moved.row.id, { row: moved.row })
+      if (saved.ok && saved.row) answer(saved.row.id, { row: saved.row })
+      // Taken up again meanwhile, it is another one now.
+      if (moved && live.current?.id === id) goTo({ on: 'write', id: at }, true)
+      const first = moved ? `${moved.reason}. ` : ''
+      const see = moved && standOf(moved.row) ? () => goTo({ on: 'read', id: moved.row.id }) : undefined
+      // Emptied, and not to be thrown away: it is the draft it was.
+      if (!saved.ok && !onDesk(at)) return tell(saved.reason)
+      // It lies on the desk still, and on its tile.
+      if (!saved.ok) return here.current ? tell(`${first}Not kept yet. ${saved.reason}`, () => left(at), 'Try again') : flash(`${first}${ended?.unsent ? 'Not sent' : 'Not kept yet'}. It waits on Claim`, FLASH_LONG)
+      if (what === 'sent') return saved.row && tell(sentTo(saved.row))
+      if (ended?.unsent && !moved) return tell(`Not sent. ${ended.unsent}`)
+      if (what === 'changes') return tell('Changes kept')
+      if (what === 'draft') return see ? tell(`${first}What you changed is a draft`, see, 'See it') : tell(moved ? `${first}Kept as a new draft` : 'Draft kept', () => discard(at), 'Discard')
+      if (moved) tell(`${first}What is here now is a new one`, see, 'See it')
+      // Emptied here, and sent from somewhere else.
+      else if (saved.row && standOf(saved.row)) tell('It was sent already')
+    })
+  }
+  const show = (next: Win | null) => {
+    const was = live.current
+    live.current = next
+    sought.current = null
+    setWin(next)
+    if (was?.on === 'write' && was.id !== next?.id) left(was.id)
+  }
+  /** What an address asks for, taken up; null where it is not there (any more), or is not this one's to write. */
+  const asked = (at: ClaimAt): Win | null => {
+    const id = at.write || at.open
+    const r = rowOf(id)
+    const may = !!write && 'ctx' in write
+    if (may && (at.write === 'claim' || at.write === 'payment')) return { on: 'write', id: freshPaper(at.write === 'claim' ? 'claim' : 'direct_pay') }
+    if (may && r && canEdit(r) && (at.write || r.status === 'draft')) {
+      openPaper(r)
+      return { on: 'write', id }
+    }
+    if (may && at.write && reopen(id)) return { on: 'write', id }
+    return r && standOf(r) ? { on: 'read', id } : null
+  }
+  const { put, back } = useClaimAt(at => {
+    setMonth(monthOf(at))
+    const next = asked(at)
+    show(next)
+    if (next || !(at.open || at.write)) return
+    if (none || rowOf(at.open || at.write)) return missed(at)
+    sought.current = { at, among: read }
+    router.refresh()
+  })
+  const missed = (at: ClaimAt) => {
+    const id = at.write || at.open
+    put({ open: '', write: '' }, false)
+    if (!none && id.length > 7) tell(rowOf(id) ? 'It was cancelled' : 'It is not here any more')
+  }
+  useEffect(() => {
+    const was = sought.current
+    if (!was || was.among === read) return
+    sought.current = null
+    const next = asked(was.at)
+    if (next) show(next)
+    else missed(was.at)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the page was read again
+  }, [read])
+  const goTo = (next: Win | null, sideways = false) => {
+    // Another page is open by now: neither its address nor its way back is this one's.
+    if (!here.current) return
+    show(next)
+    if (!next) return back()
+    const p = next.on === 'write' ? onDesk(next.id) : undefined
+    const word = p && !p.seen && isFresh(p.id) ? (p.draft.kind === 'claim' ? 'claim' : 'payment') : next.id
+    put({ open: next.on === 'read' ? next.id : '', write: next.on === 'write' ? word : '' }, !sideways)
+  }
+  const shut = () => { if (!win || !sendingNow.current.has(win.id)) goTo(null) }
+  useLayoutEffect(() => {
+    sitDown(who)
+    const at = readAt(window.location.search)
+    if (!at.open && !at.write) return
+    const next = asked(at)
+    if (next) show(next)
+    else missed(at)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what its address asked for, once
+  }, [])
+  // Another page from the menu: what was being written is kept as its window would have kept it.
+  const leave = useRef(left)
+  useLayoutEffect(() => { leave.current = left })
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+      window.setTimeout(() => {
+        if (here.current) return
+        const was = live.current
+        live.current = null
+        if (was?.on === 'write') leave.current(was.id)
+      })
+    }
+  }, [])
+
+  // ── Writing one ──
+  const mayWrite = !!write && 'ctx' in write
+  const drafts = (kind: RequestKind): { id: string; name: string; rm: number; day: string }[] => {
+    const held = [...desk.papers.values()].filter(p => p.draft.kind === kind && !p.back && isUsed(p) && !gone.has(p.id))
+    const kept = rows.filter(r => r.mine && r.status === 'draft' && r.kind === kind && !gone.has(r.id) && !desk.papers.has(r.id))
+    return [
+      ...held.map(p => ({ id: p.id, name: p.draft.items.map(i => i.description.trim()).filter(Boolean).join(', '), rm: paperTotal(p), day: '' })),
+      ...kept.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(r => ({ id: r.id, name: r.description, rm: r.total, day: shortDay(requestDay(r)) })),
+    ]
+  }
+  const start = (kind: RequestKind) => goTo({ on: 'write', id: freshPaper(kind, true) })
+  const resume = (id: string) => {
+    const r = rowOf(id)
+    if (r && canEdit(r)) openPaper(r)
+    else if (!reopen(id)) return
+    goTo({ on: 'write', id }, live.current?.id === id)
+  }
+  const send = async (id: string) => {
+    if (!onDesk(id) || sendingNow.current.has(id)) return
+    const mark = (on: boolean) => {
+      if (on) sendingNow.current.add(id)
+      else sendingNow.current.delete(id)
+      setSending(new Set(sendingNow.current))
+    }
+    mark(true)
+    const r = await sendPaper(id)
+    mark(false)
+    if (!r.ok) {
+      const { moved } = r
+      // Its window, or the page, was left by now: it waits as a draft — or had gone, and its answer was lost.
+      if (!here.current || live.current?.id !== id) return left(moved?.id ?? id, moved ? { moved } : { unsent: r.reason })
+      if (!moved) return tell(r.reason)
+      answer(moved.row.id, { row: moved.row })
+      // What it was is sent, or cancelled: what is written here is a request of its own now, and not sent.
+      goTo({ on: 'write', id: moved.id }, true)
+      return standOf(moved.row) ? tell(`${r.reason}. What is here now is a new one`, () => goTo({ on: 'read', id: moved.row.id }), 'See it') : tell(`${r.reason}. Press again to send it as a new one`)
+    }
+    const { row } = r
+    if (!row) return live.current?.id === id ? goTo(null) : undefined
+    answer(id, { row })
+    if (live.current?.id === id) goTo(null)
+    setMonth(sentIn(row))
+    put({ month: '' }, false)
+    setQ('')
+    setFresh(id)
+    tell(sentTo(row))
+  }
+
+  // ── A yes, a no, and one's own taken back ──
+  const decided = (r: PaymentRequest, patch: Partial<PaymentRequest>, words: string) => {
+    answer(r.id, { row: { ...r, ...patch }, from: r.updatedAt })
+    if (live.current?.id === r.id) goTo(null)
+    setFresh(r.id)
+    tell(words)
+    // The menu counts what waits for this one's yes.
+    window.dispatchEvent(new Event('mkt:shell-reload'))
+  }
+  const act = async <T,>(what: 'yes' | 'no' | 'cancel', job: Promise<{ ok: true; data: T } | { ok: false; reason: string }>, then: (data: T) => void) => {
+    if (doing) return
+    setDoing(what)
+    const r = await job.catch(() => ({ ok: false as const, reason: LOST }))
+    setDoing('')
+    if (r.ok) return then(r.data)
+    // Somebody was faster, most likely: the page is read again.
+    tell(r.reason)
+    if (here.current) router.refresh()
+  }
+  const at = () => new Date().toISOString()
+  const yes = (r: PaymentRequest) => act('yes', approveRequests([r.id], { [r.id]: r.updatedAt }), () => decided(r, { status: 'with_finance', approvedAt: at(), approvedByName: me }, 'Approved. With Finance now'))
+  const no = (r: PaymentRequest, why: string) =>
+    act('no', sendBackRequests([r.id], why), () => decided(r, { status: 'rejected', rejectedStage: 'approval', rejectedAt: at(), rejectReason: why, rejectedByName: me }, `Sent back to ${senderOf(r, names)}`))
+  const cancel = (r: PaymentRequest) => act('cancel', cancelRequest(r.id), row => {
+    answer(r.id, { row })
+    if (live.current?.id === r.id) goTo(null)
+    tell(`${whatOf(r)} cancelled`)
+  })
+  const toAttached = (r: PaymentRequest) => {
+    const a = r.attached
+    if (!a) return
+    if (a.gone) return tell(`${a.name} was deleted`)
+    router.push(a.kind === 'task' ? taskHref(a.code) : campHref(a.code))
+  }
+
+  // ── The month, and what is looked for ──
+  const top = () => { if (scroller.current) scroller.current.scrollTop = 0 }
+  const turn = (m: string) => {
+    if (m < first || m > now) return
+    setMonth(m)
+    put({ month: m === now ? '' : m }, false)
+    setQ('')
+    top()
+  }
+  const look = (words: string) => {
+    setQ(words)
+    top()
+  }
+  useEscape(!!q && !win, () => setQ(''))
+  const groups = useMemo(() => groupsOf(rows, { month, now, q, names }), [rows, month, now, q, names])
+  const sum = useMemo(() => monthCosts(rows, month), [rows, month])
+  // What was just sent, or decided, shows where it stands now.
+  useEffect(() => {
+    if (!fresh || win) return
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    scroller.current?.querySelector(`[data-row="${fresh}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+    const t = window.setTimeout(() => setFresh(''), 2000)
+    return () => window.clearTimeout(t)
+  }, [fresh, win])
+
+  // ── An invoice held over the page: the two tiles take it; let go beside them, it is nobody's — and opens nowhere ──
+  const [aimed, setAimed] = useState<RequestKind | null>(null)
+  const over = useFiles(() => undefined)
+  const dragging = mayWrite && !win && (over || aimed !== null)
+  const carries = (e: DragEvent) => [...e.dataTransfer.types].includes('Files')
+  const drop = (kind: RequestKind, files: File[]) => {
+    // A draft that still waits for its invoice gets it; otherwise it is a new one's.
+    const waits = drafts(kind).filter(x => { const p = onDesk(x.id); return p ? !p.files.length : !rowOf(x.id)?.files.length })
+    if (waits.length === 1) resume(waits[0].id)
+    else start(kind)
+    const refused = live.current && takeFiles(live.current.id, files)
+    if (refused) tell(refused)
+  }
+  const tileList = (kind: RequestKind, one: string): DropList => ({
+    label: 'Drafts',
+    items: [
+      ...drafts(kind).map(x => ({ v: x.id, name: x.name || 'No words yet', note: [x.rm > 0 && formatMoney(x.rm), x.day].filter(Boolean).join(' · ') || undefined, do: () => resume(x.id) })),
+      { name: one, icon: 'plus' as const, gap: drafts(kind).length > 0, do: () => start(kind) },
+    ],
+  })
+  const tileMenu = useMenu(el => {
+    const tile = el.closest<HTMLElement>('[data-kind]')
+    const t = TILES.find(x => x.kind === tile?.dataset.kind)
+    return tile && t && mayWrite ? { el: tile, list: tileList(t.kind, t.one) } : null
+  })
+  const openTile = (e: MouseEvent<HTMLElement>, kind: RequestKind, one: string) => {
+    const list = drafts(kind)
+    if (!list.length || (e.target as Element).closest('[data-new]')) start(kind)
+    else if (list.length === 1) resume(list[0].id)
+    else choose(e, tileList(kind, one))
+  }
+
+  const nav = (
+    <div className={s.nav}>
+      <button type="button" className={f.round} title={monthYear(stepMonth(month, -1))} aria-label={monthYear(stepMonth(month, -1))} disabled={month <= first} onClick={() => turn(stepMonth(month, -1))}><Icon name="left" /></button>
+      <b aria-live="polite">{monthYear(month)}</b>
+      <button type="button" className={f.round} title={monthYear(stepMonth(month, 1))} aria-label={monthYear(stepMonth(month, 1))} disabled={month >= now} onClick={() => turn(stepMonth(month, 1))}><Icon name="right" /></button>
+    </div>
+  )
+  const find = (
+    <label className={`${f.search} ${s.find}`}>
+      <Icon name="find" />
+      <input type="search" placeholder="Search" aria-label="Search every claim and payment" value={q} onChange={e => setQ(e.target.value)} />
+      {q ? <button type="button" title="Clear" aria-label="Clear the search" onClick={() => setQ('')}><Icon name="x" /></button> : null}
+    </label>
+  )
+  const paper = win?.on === 'write' ? desk.papers.get(win.id) : undefined
+  const row = win?.on === 'read' ? rows.find(r => r.id === win.id) : undefined
+  return (
+    <FrameProvider value={plain}>
+      <MvPage title="Claim" beside={nav} tools={find} scroller={scroller}>
+        <main className={s.main} data-drag={dragging || undefined}>
+          <div className={s.left}>
+            {write ? (
+              <div className={s.two} {...tileMenu}>
+                {TILES.map(t => {
+                  const list = mayWrite ? drafts(t.kind) : []
+                  const sub = dragging ? 'Drop the invoice' : !list.length ? t.sub : list.length > 1 ? `${list.length} drafts` : `Draft${list[0].rm > 0 ? ` · ${formatMoney(list[0].rm)}` : ''}`
+                  return (
+                    <button
+                      key={t.kind} type="button" className={s.tile} data-kind={t.kind} data-aimed={aimed === t.kind || undefined} disabled={!mayWrite} title={'why' in write ? write.why : undefined}
+                      aria-haspopup={list.length > 1 ? 'menu' : 'dialog'} onClick={e => openTile(e, t.kind, t.one)}
+                      onDragOver={e => { if (!mayWrite || !carries(e)) return; e.preventDefault(); if (aimed !== t.kind) setAimed(t.kind) }}
+                      onDragLeave={() => setAimed(null)}
+                      onDrop={e => { if (!mayWrite || !carries(e)) return; e.preventDefault(); setAimed(null); drop(t.kind, [...e.dataTransfer.files]) }}
+                    >
+                      <Icon name={t.icon} />
+                      <span><b>{t.name}</b><small>{sub}</small></span>
+                      {/* On one that waits, a new one beside it. */}
+                      <i className={s.plus} aria-hidden="true" data-new={list.length ? '' : undefined} title={list.length ? t.one : undefined}><Icon name="plus" /></i>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : null}
+            {sum.costs.length ? (
+              <section className={s.sum} aria-label={`What it was for, ${monthYear(month)}`}>
+                <div className={s.hero}>
+                  <span>{monthName(month)}</span>
+                  <b title={`Claims ${formatMoney(sum.claims)}\nPayments ${formatMoney(sum.payments)}`}><small>RM</small>{formatMoneyBare(sum.sum)}</b>
+                </div>
+                {sum.costs.map(c => <CostLine key={c.key} c={c} on={q === c.name} onPick={() => look(q === c.name ? '' : c.name)} />)}
+              </section>
+            ) : null}
+          </div>
+          <div className={s.list}>
+            <div className={s.phoneRow}>{nav}{find}</div>
+            {none ? (
+              <section className={s.empty}><Icon name="claim" /><b>{none}</b></section>
+            ) : groups.length ? groups.map(g => (
+              <GroupCard key={g.key} g={g} names={names} fresh={fresh} found={!!q.trim()} onOpen={id => goTo({ on: 'read', id })} />
+            )) : (
+              <section className={s.empty}><Icon name="claim" /><b>{q.trim() ? 'No results' : `Nothing in ${monthName(month)}`}</b></section>
+            )}
+          </div>
+        </main>
+      </MvPage>
+      {paper && write && 'ctx' in write ? (
+        <FormWindow label={paper.draft.kind === 'claim' ? 'Submit claim' : 'Submit payment'} own={LOOK} onClose={shut}>
+          <Writing
+            key={paper.id} paper={paper} ctx={write.ctx} rows={rows} picks={picks} busy={sending.has(paper.id)} say={tell}
+            onTurn={kind => {
+              turnPaper(paper.id, kind)
+              if (!paper.seen) put({ write: kind === 'claim' ? 'claim' : 'payment' }, false)
+            }}
+            onSend={() => void send(paper.id)}
+            onDiscard={paper.seen && !paper.back ? () => { discard(paper.id); goTo(null) } : null}
+            onClose={shut}
+          />
+        </FormWindow>
+      ) : row ? (
+        <FormWindow label={whatOf(row)} own={LOOK} onClose={shut}>
+          <Reading key={row.id} r={row}>
+            <Look
+              r={row} rows={rows} names={names} whole={whole} asks={decides && waitsForMe(row)} own={row.mine && mayWrite} busy={doing} onYes={() => void yes(row)} onNo={why => void no(row, why)}
+              onFix={() => { openPaper(row); goTo({ on: 'write', id: row.id }, true) }} onCancel={() => void cancel(row)} onAttached={() => toAttached(row)}
+              onKin={name => { goTo(null); look(name) }} onClose={shut}
+            />
+          </Reading>
+        </FormWindow>
+      ) : null}
+      {said}
+    </FrameProvider>
+  )
+}
+
+const LOOK = { room: s.over, box: s.win }
+
+/** One being written: its invoice, chosen, dropped anywhere on the window or pasted, and its facts. */
+function Writing({ paper, busy, say, onDiscard, ...rest }: {
+  paper: Paper
+  ctx: RequestContext
+  rows: readonly PaymentRequest[]
+  picks: AttachOptions | null
+  busy: boolean
+  say: (words: string) => void
+  onTurn: (kind: RequestKind) => void
+  onSend: () => void
+  onDiscard: (() => void) | null
+  onClose: () => void
+}) {
+  const add = (files: File[]) => {
+    const refused = busy ? null : takeFiles(paper.id, files)
+    if (refused) say(refused)
+  }
+  const aimed = useFiles(add) && !busy
+  const going = paper.files.some(x => !x.path)
+  return (
+    <>
+      <Desk files={paper.files} write={{ aimed, still: busy, add, cut: key => cutFile(paper.id, key) }} />
+      <Write {...rest} paper={paper} busy={busy ? (going ? 'Uploading' : 'Sending') : ''} change={to => change(paper.id, to)} onDiscard={onDiscard} say={say} />
+    </>
+  )
+}
+
+function Reading({ r, children }: { r: PaymentRequest; children: ReactNode }) {
+  const files = useMemo(() => filesOf(r, inBucket), [r])
+  return <><Desk files={files} />{children}</>
+}
+
+function CostLine({ c, on, onPick }: { c: Cost; on: boolean; onPick: () => void }) {
+  return (
+    <button
+      type="button" className={s.cost} aria-pressed={on} title={`${c.name}${c.co ? `, ${c.co.name}` : ''}\n${c.rows.map(r => `${whatOf(r)}: ${formatMoney(r.total)}`).join('\n')}`} onClick={onPick}
+    >
+      <Logo co={c.co} />
+      <b>{c.name}</b>
+      <em>{formatMoneyBare(c.sum)}</em>
+      <i className={s.bar}><i style={{ width: `${(c.part * 100).toFixed(1)}%`, ...(c.co?.dot ? { '--co': c.co.dot } : {}) } as CSSProperties} /></i>
+    </button>
+  )
+}
+
+function GroupCard({ g, names, fresh, found, onOpen }: { g: Group; names: Names; fresh: string; found: boolean; onOpen: (id: string) => void }) {
+  return (
+    <section className={s.card} aria-label={g.name}>
+      <header className={s.head}>{g.stand ? <Disc stand={g.stand} /> : null}<h2>{g.name}</h2><small>{formatMoney(g.sum)}</small></header>
+      {g.rows.map(r => <Line key={r.id} r={r} names={names} fresh={fresh === r.id} found={found} onOpen={() => onOpen(r.id)} />)}
+    </section>
+  )
+}
+
+/** Who, what for and when, the task or campaign, how much; found by a search, it says itself how it stands. */
+function Line({ r, names, fresh, found, onOpen }: { r: PaymentRequest; names: Names; fresh: boolean; found: boolean; onOpen: () => void }) {
+  const [who, to, stand, a] = [senderOf(r, names), paidTo(r, names), standOf(r), r.attached]
+  const says = stand ? standName(stand) : null
+  const face = <Who name={who} hue={personHue(r.requesterStaffId ?? r.requesterName)} small={r.kind === 'direct_pay'} />
+  return (
+    <button
+      type="button" className={`${s.row}${fresh ? ` ${s.fresh}` : ''}`} data-row={r.id} aria-haspopup="dialog"
+      title={[whatOf(r), r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name].filter(Boolean).join('\n')} onClick={onOpen}
+    >
+      <span className={s.who}>{r.kind === 'direct_pay' ? <Shop /> : null}{face}</span>
+      <span className={s.what}><b>{whatOf(r)}</b><small>{`${to} · ${shortDay(requestDay(r))}`}</small></span>
+      <span className={s.why}>{a ? <><Icon name={a.kind === 'campaign' ? 'ads' : 'task'} /><b>{a.name}</b><small>{a.co?.name}</small></> : <b className={s.loose}>No attachment</b>}</span>
+      <b className={s.rm}>{formatMoney(r.total)}</b>
+      {found && says ? <i className={s.mark} data-stand={stand} title={says.name}><Icon name={says.icon} /></i> : <Icon name="right" className={s.more} />}
+    </button>
+  )
+}

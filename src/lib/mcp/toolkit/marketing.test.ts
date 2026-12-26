@@ -110,6 +110,13 @@ const ANSWERS: Record<string, unknown> = {
     bill: { amount: '5000.00', confirmed: 0 },
   } : null),
   mkt_campaign_list: ({ p_from, p_to }: { p_from: string | null; p_to: string | null }) => ({ today: '2026-12-25', rows: [{ ...sale, ended: true, tasks: [], minutes: [], pics: [] }, { ...cny, ended: false, tasks: [TASK], minutes: [], pics: [] }].filter(c => (!p_from || c.until >= p_from) && (!p_to || c.from <= p_to)) }),
+  mkt_talk: ({ p_key }: { p_key: string }) => (p_key.toUpperCase() !== 'TSK-CAR-2612-009' ? null : {
+    doc: { kind: 'task', id: TASK, code: 'TSK-CAR-2612-009', name: 'Raya visual' }, user: 'u1', me: 'mei', people: [],
+    threads: [
+      { id: 't1', part: 'f:0:0:Key visual', name: 'Key visual', x: 0.4, y: 0.5, quote: null, doneAt: null, fresh: false, says: [{ id: 'a', by: 'mei', who: 'MEI LING', body: 'Move the sofa left?', at: '2026-12-22T03:00:00Z' }, { id: 'b', by: 'ali', who: 'ALI', body: 'Done, see v2', at: '2026-12-22T03:20:00Z' }] },
+      { id: 't2', part: 'top', name: '', quote: 'A3 and A4', doneAt: '2026-12-21T04:00:00Z', doneBy: 'MEI LING', fresh: false, says: [{ id: 'c', by: 'ali', who: 'ALI', body: 'Two sizes only?', at: '2026-12-21T02:00:00Z' }] },
+    ],
+  }),
   mkt_campaign: ({ p_key }: { p_key: string }) => (p_key.toUpperCase() === cny.code ? { ...cny, rev: 2, updatedAt: cny.madeAt, today: '2026-12-25', files: [], minutes: [], tasks: [{ ...task, stages: [{ ...draft, who: 'Ali' }, { ...art, who: 'Ali' }] }] } : null),
   mkt_task_library: [{ id: 'l1', name: 'Logo', path: 'library/11111111-1111-4111-8111-111111111111/logo.png', size: 10, folder: 'Brandbook', by: 'Mei', at: '2026-12-01T01:00:00Z' }],
   mkt_task_contents: [{ id: 'c1', kind: 'social', no: 3, title: 'Raya reel', stage: 'Planning', status: 'Not Scheduled' }],
@@ -119,7 +126,11 @@ const ANSWERS: Record<string, unknown> = {
     { id: 'x1', trackId: 'TSK-CAR-2611-001', title: 'Bunting', sub: 'Carres', closed: true, day: '2026-11-20', who: 'TAN MEI LING', mine: true },
     { id: 'x2', trackId: 'TSK-CAR-2611-002', title: 'Standee', sub: 'Carres', closed: true, day: '2026-11-21', who: 'ALI BIN ABU', mine: false },
   ],
-  mkt_minutes_list: { rows: [{ id: 'min-1', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
+  mkt_calendar: {
+    minutes: [{ id: 'min-1', dates: [{ name: 'Next meeting', day: '2026-12-29' }], people: ['mei'] }],
+    holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], keyDates: [{ id: 'k1', sub: 'acm', day: '2025-12-30', name: 'Acme’s birthday', yearly: true }],
+  },
+  mkt_minutes_list: { rows: [{ id: 'min-1', code: 'MIN-2612-001', title: 'Kickoff', status: 'completed', project: PRODUCT, trackId: launch.trackId, projectTitle: launch.title, projectStatus: 'active', sub: 'acm', day: '2026-12-02', attendees: ['mei', 'ali'], who: ['mei', 'ali'], text: 'Go with blue' }], people: { mei: 'Mei', ali: 'Ali' }, subs: [{ id: 'acm', name: 'Acme' }] },
   mkt_ideas_list: { ideas: [{ id: 'i1', title: 'Sofa in the rain', note: 'For Carres', link: 'https://www.tiktok.com/@x/video/1', sub: 'car', by: 'Ali', day: '2026-12-11' }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_contents_list: { contents: [{ id: 'c1', kind: 'video', no: 7, title: 'Raya film', sub: 'car', campaign: 'Raya', owner: 'ali', ownerName: 'Ali', brief: 'Family comes home', script: 'SCENE 1', stage: 'Ready to Launch', status: 'Winning', day: '2026-12-18', made: '2026-12-01', tasks: [{ id: TASK, track: 'TSK-CAR-2612-009', title: 'Raya visual', status: 'active', cur: 1, stages: 2, stage: 'Final art' }] }], subs: [{ id: 'car', name: 'Carres' }] },
   mkt_lib_tree: {
@@ -266,9 +277,29 @@ describe('tasks and dates', () => {
     const all = await ask('marketing_calendar')
     expect(all.rows).toMatchObject([
       { day: '2026-12-07', kind: 'Report day', status: 'Published' }, { day: '2026-12-10', what: 'Stage 1 · Draft', status: 'Completed' }, { day: '2026-12-21', what: 'Report #2 · 7 – 20 Dec', status: 'Overdue' },
-      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' }, { day: '2026-12-31', status: 'Due' }])
-    expect(all).toMatchObject({ counts: { dates: 6, done: 2, overdue: 2 }, public_holidays: [{ name: 'Christmas Day' }] })
-    expect((await ask('marketing_calendar', { kind: 'posts', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
+      { day: '2026-12-22', what: 'Stage 2 · Final art', status: 'Overdue', who: 'ALI BIN ABU' }, { day: '2026-12-26', kind: 'Post day', status: 'In production' },
+      { day: '2026-12-28', task: 'Thumbnail', what: 'Sub-task of Image post 1/2', kind: 'Sub-task', who: 'TAN MEI LING', status: 'Waiting for approval', track_id: 'MKT-ACME-2612-001-D01-S1', subsidiary: 'Acme' },
+      { day: '2026-12-29', task: 'Kickoff', what: 'Next meeting', kind: 'Meeting minutes', who: 'TAN MEI LING', track_id: 'MIN-2612-001', subsidiary: 'Acme' }, { day: '2026-12-31', status: 'Due' }])
+    expect(all).toMatchObject({
+      counts: { dates: 8, done: 2, overdue: 2 }, public_holidays: [{ day: '2026-12-25', name: 'Christmas Day' }], key_dates: [{ day: '2026-12-30', name: 'Acme’s birthday', subsidiary: 'Acme' }],
+      campaigns: [{ id: 'CMP-ACME-2612-001', campaign: '12.12 Sale', from: '2026-12-10', until: '2026-12-13' }, { id: 'CMP-CAR-2612-001', subsidiary: 'Carres' }], open_in_portal: expect.stringContaining('view=days'),
+    })
+    // Another company's key date and campaign are not this one's.
+    expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).toMatchObject({ campaigns: [{ id: 'CMP-CAR-2612-001' }], public_holidays: [{ name: 'Christmas Day' }] })
+    expect(await ask('marketing_calendar', { subsidiary: 'Carres' })).not.toHaveProperty('key_dates')
+    // A recurring task from New Task: its next run, on the day it is due.
+    const usual = ANSWERS.mkt_board as { projects: object[]; stages: object[] }
+    ANSWERS.mkt_board = {
+      ...usual, stages: [...usual.stages, stage(SERIES, 0, { name: 'Count' })],
+      projects: [...usual.projects, { ...task, id: SERIES, trackId: 'RCR-CAR-2612-003', kind: 'recurring', title: 'Stock photos', recur: { status: 'active', runs: ['2026-12-29', '2027-01-05'], rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-25', endMode: 'never', first: '2026-12-31', lead: 2 } } }],
+    }
+    const runs = await ask('marketing_calendar', { search: 'stock photos' })
+    ANSWERS.mkt_board = usual
+    expect(runs.rows).toMatchObject([{ day: '2026-12-31', task: 'Stock photos', what: 'Run 1 · Count · opens 29 Dec', kind: 'Recurring task · next run', status: 'Scheduled' }])
+    const posts = await ask('marketing_calendar', { kind: 'posts', open_only: true })
+    expect(posts.rows).toMatchObject([{ task: 'Raya visual', what: 'Post day · In production' }])
+    expect(posts).not.toHaveProperty('campaigns')
+    expect((await ask('marketing_calendar', { person: 'me', open_only: true })).rows).toMatchObject([{ task: 'Raya visual', kind: 'Report day' }, { task: 'Thumbnail' }, { task: 'Kickoff' }])
     expect(await ask('marketing_month')).toMatchObject({ needs_attention: [{ track_id: 'TSK-CAR-2612-009', late: true }], workload: { people_with_work: 1, by_person: [{ person: 'ALI BIN ABU', days: 6 }] } })
   })
 
@@ -355,6 +386,22 @@ describe('campaigns', () => {
     expect(await ask('marketing_campaign', { campaign: 'cmp-car-2612-001' })).toMatchObject({ campaign: 'CNY sofa subscription' })
     await expect(ask('marketing_campaign', { campaign: 'CMP-CAR-2612-009' })).rejects.toThrow('There is no campaign CMP-CAR-2612-009')
     await expect(ask('marketing_campaign', { campaign: 'Deepavali' })).rejects.toThrow('It is one of: 12.12 Sale (Acme, CMP-ACME-2612-001), CNY sofa subscription')
+  })
+})
+
+// 2026-12-27 — Marketing View v2, note 07.
+describe('comments', () => {
+  it('tells what was said on a page: on which part, by whom, open or resolved', async () => {
+    const all = await ask('marketing_comments', { page: 'tsk-car-2612-009' })
+    expect(all).toMatchObject({ id: 'TSK-CAR-2612-009', page: 'Raya visual', open: 1, resolved: 1, open_in_portal: 'https://portal.test/marketing/projects/TSK-CAR-2612-009#talk' })
+    expect(all.conversations).toEqual([
+      { about: 'Key visual', on_a_spot_of_the_photo: true, status: 'Open', said: ['2026-12-22 11:00 Mei Ling: Move the sofa left?', '2026-12-22 11:20 Ali: Done, see v2'] },
+      { about: 'The whole page', quotes: 'A3 and A4', status: 'Resolved', resolved_by: 'Mei Ling', resolved: '2026-12-21', said: ['2026-12-21 10:00 Ali: Two sizes only?'] },
+    ])
+    expect((await ask('marketing_comments', { page: 'TSK-CAR-2612-009', show: 'open' })).conversations).toHaveLength(1)
+    // By a task's title too; a page that is not there is said.
+    expect(await ask('marketing_comments', { page: 'raya visual' })).toMatchObject({ id: 'TSK-CAR-2612-009' })
+    await expect(ask('marketing_comments', { page: 'CMP-CAR-2612-077' })).rejects.toThrow('There is no page CMP-CAR-2612-077')
   })
 })
 
@@ -498,7 +545,7 @@ describe('the manager’s money and templates', () => {
 
 it('never lets a link that opens something to its holder out: a PIC’s, a guest’s, a shared drive’s', async () => {
   const asked: Array<[string, Record<string, unknown>?]> = [
-    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
+    ...MARKETING.filter(t => !['marketing_project', 'marketing_campaign', 'marketing_comments'].includes(t.name)).map((t): [string] => [t.name]), ['marketing_campaign', { campaign: 'CMP-CAR-2612-001' }], ['marketing_comments', { page: 'TSK-CAR-2612-009' }], ['marketing_project', { project: 'TSK-CAR-2612-009', whole_log: true }], ['marketing_project', { project: 'MKT-ACME-2612-001' }],
     ...['folders', 'companies', 'not_read_yet', 'recently_deleted'].map((show): [string, Record<string, unknown>] => ['marketing_library', { show }]), ['marketing_subsidiary', { subsidiary: 'Acme' }], ['marketing_ads', { project: 'TSK-CAR-2612-009' }],
   ]
   for (const [name, given] of asked) expect(JSON.stringify(await ask(name, given)), name).not.toMatch(/[0-9a-f]{32}|OPENTOALL/)

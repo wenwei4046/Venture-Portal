@@ -5,10 +5,12 @@ import { readWindow } from '@/lib/marketing/calendar'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import type { SpaceTask } from '@/lib/marketing/space-lanes'
 import { spaceTasks, spaceWorkFromRow, type SpaceWork } from '@/lib/marketing/space-tasks'
+import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, SAMPLE_TODAY, sampleStaff } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
+import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 // 2026-12-27 — My Space of Marketing View v2 (note 02), drawn with the handoff's sample on Thursday 24 December 2026, 5:05 pm.
 // What is in which lane, week and month is lib/marketing/space-lanes.test.ts; here: a step from a card, by its button, by
@@ -27,8 +29,13 @@ const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => made)
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc }) }))
 
 import { DropHost } from '../frame/Drop'
+import { forgetTalks } from '../talk/store'
 import Space, { type SpaceProps } from './Space'
 
 const id = (name: string) => sampleStaff(name) as string
@@ -72,6 +79,9 @@ const TAGS = 'New year price tags'
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, already: false, batch: 'b1' })
+  talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
+  db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  forgetTalks()
   sessionStorage.clear()
   document.cookie = 'vp-mkt-space=; Max-Age=0; Path=/'
 })
@@ -311,7 +321,7 @@ describe('dragged', () => {
       act(() => { vi.advanceTimersByTime(320) })
       expect(document.querySelector('[data-held]')).toBe(card(TAGS))
       act(() => { fireEvent.pointerUp(card(TAGS), finger) })
-      expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
+      expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
     } finally {
       vi.useRealTimers()
     }
@@ -322,14 +332,14 @@ describe('the right click', () => {
   it('offers what may be done with it now', () => {
     draw()
     fireEvent.contextMenu(card(TAGS))
-    expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
     fireEvent.contextMenu(card('Before / after reno video'))
-    expect(list()).toEqual(['Nudge', 'Pass to', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Link campaign', 'Delete'])
     // A sub-task is its task's.
     fireEvent.contextMenu(card('Pick 5 photos from the last fair'))
-    expect(list()).toEqual(['Nudge', 'Pass to', 'Take back'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Take back'])
     fireEvent.contextMenu(card('Google review QR standee'))
-    expect(list()).toEqual(['Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Link campaign', 'Delete'])
   })
 
   // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
@@ -387,6 +397,50 @@ describe('the right click', () => {
   })
 })
 
+// 2026-12-27 — note 07: a comment on a card is about the whole of its task; a small bubble says how many are open there.
+describe('comments', () => {
+  const reads = (me?: string) => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts(me) : sampleTalk(a?.p_key ?? '', me), error: null }))
+  const settled = () => act(async () => { await Promise.resolve() })
+
+  it('how many are open on each card, blue while one is unread; pressed, its page with that one', async () => {
+    reads()
+    draw()
+    await settled()
+    const bubble = within(card(BANNER)).getByRole('img', { name: '1 comment' })
+    expect(bubble.className).toMatch(/nNew/)
+    expect(within(card(BACKDROP)).queryByRole('img', { name: /comment/ })).toBeNull()
+    await press(bubble)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\/marketing\/projects\/TSK-2990-2612-009#talk-/))
+  })
+
+  it('it is about the card: named in the window, the card marked meanwhile, sent under its ID; the press that closes it opens nothing', async () => {
+    reads()
+    draw()
+    fireEvent.pointerDown(card(BACKDROP), { button: 2 })
+    fireEvent.contextMenu(card(BACKDROP), { button: 2 })
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = screen.getByRole('dialog', { name: 'Comment' })
+    expect([within(box).getByText(BACKDROP).tagName, card(BACKDROP).dataset.on]).toEqual(['B', 'true'])
+    // The window comes back: no card moves under what is being written.
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(router.refresh).not.toHaveBeenCalled()
+    talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
+      const was = sampleTalk('TSK-HC-2612-021')
+      const mine = { id: w.thread, part: 'top', name: '', says: [{ id: w.say, by: was.me, who: 'Rachel', mine: true, body: w.body, names: [], at: SAMPLE_NOW.toISOString() }] }
+      return { ok: true, talk: talkFromRow({ ...was, threads: [mine, ...(was.threads as object[])] }) }
+    })
+    const write = within(box).getByRole('textbox')
+    fireEvent.change(write, { target: { value: 'Is the wall 6 m?' } })
+    await act(async () => { fireEvent.keyDown(write, { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'TSK-HC-2612-021', body: 'Is the wall 6 m?', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    fireEvent.pointerDown(card(TAGS))
+    await press(card(TAGS))
+    expect([screen.queryByRole('dialog'), router.push.mock.calls.length, router.refresh.mock.calls.length]).toEqual([null, 0, 1])
+    await press(card(TAGS))
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/marketing/projects/TSK-2990-2612-008')
+  })
+})
+
 describe('nudge', () => {
   it('is on what is late or not accepted, once an hour; the card keeps its place', async () => {
     draw()
@@ -416,7 +470,7 @@ describe('nudge', () => {
     expect(laneOf('Weekly occupancy post')).toBe('Waiting')
     expect(button('Nudge Hafiz', 'Weekly occupancy post')).toBeEnabled()
     fireEvent.contextMenu(card('Weekly occupancy post'))
-    expect(list()).toEqual(['Nudge', 'Link campaign'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Link campaign'])
   })
 })
 
@@ -470,7 +524,7 @@ describe('whose space', () => {
     expect(lanes()).toContain('On the way 3')
     expect(document.querySelectorAll('[data-lane="way"] button')).toHaveLength(0)
     fireEvent.contextMenu(card('Bed frame product photos'))
-    expect(list()).toEqual(['Nudge', 'Pass to', 'Link campaign', 'Delete'])
+    expect(list()).toEqual(['Comment', 'Nudge', 'Pass to', 'Link campaign', 'Delete'])
   })
 
   it('staff have their own, and nobody to pick; seen as somebody, nothing is written', () => {
@@ -480,8 +534,14 @@ describe('whose space', () => {
     unmount()
     draw({ viewer: { id: R, edit: false, manage: false }, can: { create: false, link: false }, tasks: tasksOf('Rachel', { manage: false, own: false }) })
     expect(document.querySelectorAll('[data-row] button')).toHaveLength(0)
+    document.cookie = 'vp-viewing-as=Rachel; Path=/'
     fireEvent.contextMenu(card(TAGS))
     expect(list()).toEqual([])
+    // Whoever may only look at Marketing's work may still say something about it.
+    document.cookie = 'vp-viewing-as=; Max-Age=0; Path=/'
+    fireEvent.contextMenu(card(TAGS))
+    expect(list()).toEqual(['Comment'])
+    fireEvent.keyDown(window, { key: 'Escape' })
     // What they may look at stays theirs to look at.
     expect(screen.getByRole('button', { name: 'Whose space: Rachel' })).toBeTruthy()
   })

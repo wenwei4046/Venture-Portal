@@ -4,7 +4,7 @@
 // `lead`, the working days its stages take, and each run opens that much before it is due. The days it opens a run on are
 // the database's to reckon (mkt_recur_days). Pure.
 
-import { addDays, addMonths, daysBetween, MONTH_SHORT, mondayOf, WEEKDAYS, weekdayOf } from './board'
+import { addDays, addMonths, daysBetween, MONTH_SHORT, mondayOf, WEEKDAYS, weekdayOf, type MktRecur } from './board'
 
 export type RecurFreq = 'daily' | 'weekly' | 'monthly'
 export type RecurEnd = 'date' | 'count' | 'never'
@@ -61,6 +61,20 @@ export function nextOf(r: RecurRule, from: string): string {
     if (on) return d
   }
   return ''
+}
+/** The days a rule's runs are due, the first `n` of them (mkt_run_due); none where it keeps only the days they open on. */
+function runsDue(r: RecurRule, n: number): string[] {
+  if (!r.first) return []
+  const from = { ...r, start: r.first }
+  const out: string[] = []
+  for (let d = nextOf(from, r.first); d && out.length < n; d = nextOf(from, addDays(d, 1))) out.push(d)
+  return out
+}
+/** The day each run of a series is due; where its rule does not say so, the day it opens. */
+export function runDays({ runs, rule }: MktRecur): string[] {
+  const r = ruleFromRow(rule)
+  const due = r ? runsDue(r, runs.length) : []
+  return runs.map((d, i) => due[i] ?? d)
 }
 /** A rule kept from before, and how it ends: "Every week on Monday until 31 Jan 2027" · "Every month on the 15th · 12 times". */
 export const ruleName = (r: RecurRule) => `${ruleText(r)}${r.endMode === 'date' ? ` until ${fullDay(r.end)}` : r.endMode === 'count' ? ` · ${r.count} times` : ''}`

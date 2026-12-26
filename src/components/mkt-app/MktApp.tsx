@@ -17,7 +17,7 @@ import { openTarget } from '@/lib/push/notices'
 import type { DrivePath } from '@/lib/marketing/drive'
 import type { ChatList, ChatMessage } from '@/lib/marketing/chat'
 import type { NewTaskInput } from '@/lib/marketing/actions'
-import type { MktNotice } from '@/lib/marketing/shell'
+import { foldNotices, type MktNotice } from '@/lib/marketing/shell'
 import type { ProjectScope } from '@/lib/marketing/projects'
 import type { Room, RoomPatch } from '@/lib/marketing/home/room'
 import type { Space } from '@/lib/marketing/space'
@@ -26,6 +26,8 @@ import {
   punchChip, punchRow, QUICK_TITLE_MIN, QUICK_TYPES, quickStage, subCards, todayCount, unreadChats, weeklyRule, type MktAppData,
 } from '@/lib/mkt-app/model'
 import BuddyHost from '@/components/mkt/buddy/BuddyHost'
+import { TalkAll } from '@/components/mkt/talk'
+import AppTalk from './AppTalk'
 import { BackStep, useToast } from './kit'
 import TasksTab from './screens/TasksTab'
 import ProjectsTab from './screens/ProjectsTab'
@@ -66,7 +68,10 @@ export interface MktAppActions extends TaskActions {
 
 type Tab = 'tasks' | 'projects' | 'space' | 'more'
 type Screen =
-  | { k: 'task'; key: string }
+  /** `talk`: the conversation a notice was about, open over it. */
+  | { k: 'task'; key: string; talk?: string | null }
+  /** The comments of a page the phone has no screen for yet: a campaign, minutes. */
+  | { k: 'talk'; code: string; name: string; talk: string | null }
   | { k: 'calendar' }
   | { k: 'chat'; with: string | null }
   | { k: 'notices' }
@@ -188,15 +193,20 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     setTab(t)
     setVisit(null)
   }
-  const openTask = (key: string) => push({ k: 'task', key })
+  const openTask = (key: string, talk: string | null = null) => push({ k: 'task', key, talk })
+  /** Its notice's conversation stood open: from now on the screen comes back without it. */
+  const talked = () => setStack(st => st.map((x, i) => (i === st.length - 1 && 'talk' in x && x.talk ? { ...x, talk: null } : x)))
+  /** What a notice is about, by its ID: a task, a sub-task — or a campaign, minutes. */
+  const openPage = (code: string, talk: string | null, name = '') => (/^(CMP|MIN)-/i.test(code) ? push({ k: 'talk', code, name, talk }) : openTask(code, talk))
 
   // A tapped push (lib/push/notices.ts › pushUrl → the start → `?open=task:` / `claim:`), or one's own request decided
   // (`?open=me:`): opened once, then the address forgets it.
   useEffect(() => {
-    const t = openTarget(new URLSearchParams(window.location.search).get('open'))
+    const asks = new URLSearchParams(window.location.search)
+    const t = openTarget(asks.get('open'))
     if (!t) return
     window.history.replaceState(window.history.state, '', window.location.pathname)
-    if (t.k === 'task') openTask(t.id)
+    if (t.k === 'task') openPage(t.id, asks.get('talk'))
     else if (t.k === 'claim' && d.parts.claims) push({ k: 'claim', open: t.id })
     else if (t.k === 'me' && mine) {
       setMeStart(t.id)
@@ -220,13 +230,14 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
   }
 
   // ── Notices ──
-  const unreadNotices = notices.filter(n => !n.read).length
-  const openNotice = (n: MktNotice) => {
+  // As many as its list shows: a conversation is one line there.
+  const unreadNotices = foldNotices(notices).filter(n => !n.read).length
+  const openNotice = (n: MktNotice & { ids: string[] }) => {
     if (!n.read) {
-      setNotices(cur => cur.map(x => (x.id === n.id ? { ...x, read: true } : x)))
-      void actions.noticesRead([n.id])
+      setNotices(cur => cur.map(x => (n.ids.includes(x.id) ? { ...x, read: true } : x)))
+      void actions.noticesRead(n.ids)
     }
-    if (n.refKind === 'mkt_project' && n.ref) openTask(n.ref)
+    if (n.refKind === 'mkt_project' && n.ref) openPage(n.ref, n.talk?.thread ?? null, n.talk?.page)
     else if (n.refKind === 'payment_request' && n.ref && d.parts.claims) push({ k: 'claim', open: n.ref })
     else if (n.refKind === 'mkt_quote') push({ k: 'stub', emoji: '📦', label: 'Product Builder' })
   }
@@ -386,10 +397,17 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
       </nav>
 
       <div className={s.push} data-open={top ? 'true' : 'false'} role={top ? 'dialog' : undefined} aria-hidden={top ? undefined : true} inert={top ? undefined : true}>
+        {shown?.k === 'talk' ? (
+          <AppTalk key={`${stack.length}:${shown.code}`} on={!!top} code={shown.code} thread={shown.talk} onSeen={talked}>
+            <StubScreen emoji={/^MIN-/i.test(shown.code) ? '📝' : '📢'} title={/^MIN-/i.test(shown.code) ? 'Minutes' : 'Campaign'} label={shown.name || shown.code} tools={<TalkAll />} onBack={pop} />
+          </AppTalk>
+        ) : null}
         {shown?.k === 'task' ? (
-          <TaskScreen key={`${stack.length}:${shown.key}`} taskKey={shown.key} may={d.may} actions={actions} say={say} onDone={afterStep} refresh={actions.refresh} onBack={pop}
-            askReason={(to, send) => openSheet({ k: 'reason', title: 'Request changes', to, send: async r => { const no = await send(r); if (!no) setSheet(null); return no } })}
-            askPick={(stage, people, pick) => openSheet({ k: 'pick', stage, people, pick: id => closeSheetThen(() => pick(id)) })} />
+          <AppTalk key={`${stack.length}:${shown.key}`} on={!!top} code={shown.key} thread={shown.talk ?? null} onSeen={talked}>
+            <TaskScreen taskKey={shown.key} may={d.may} actions={actions} say={say} onDone={afterStep} refresh={actions.refresh} onBack={pop}
+              askReason={(to, send) => openSheet({ k: 'reason', title: 'Request changes', to, send: async r => { const no = await send(r); if (!no) setSheet(null); return no } })}
+              askPick={(stage, people, pick) => openSheet({ k: 'pick', stage, people, pick: id => closeSheetThen(() => pick(id)) })} />
+          </AppTalk>
         ) : null}
         {shown?.k === 'calendar' ? <CalendarScreen today={d.today} events={d.events} me={d.me.staff} onOpen={openTask} onBack={pop} say={say} /> : null}
         {shown?.k === 'chat' ? (

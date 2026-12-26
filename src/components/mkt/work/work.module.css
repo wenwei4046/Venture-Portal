@@ -37,6 +37,8 @@
 /* The ID: a column, and where there is no room for one it stands under the name. */
 .code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .table small.code { display: none; }
+/* How many comments are open there: beside the name; where the ID stands under it, beside the ID. */
+.code > .talksBy { margin-left: 8px; vertical-align: -2px; }
 .own { display: block; font-weight: 650; letter-spacing: -.01em; color: rgb(var(--mv-grey)); }
 
 /* ── Cards ── */
@@ -78,6 +80,11 @@
 .now > .late { justify-content: flex-end; }
 .step:has(> .why) { grid-template-rows: var(--mv-c) auto; }
 .why { grid-column: 2 / -1; max-width: 300px; padding: 0 0 9px; white-space: normal; font-weight: 400; quotes: none; }
+/* Whose it is and its whole name, where the page has no room for them. */
+.lookHead { display: flex; grid-column: 1 / -1; align-items: center; gap: 10px; min-height: var(--mv-c); padding: 0 14px 0 10px; }
+.lookHead > :first-child:not(:last-child) { width: 40px; height: 16px; font-size: 10px; line-height: 16px; }
+.lookHead > :is([data-co='HC'], [data-co='DC'], [data-co='CONTS']):first-child:not(:last-child) { width: 16px; }
+.lookHead > b:last-child { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; color: rgb(var(--mv-ink)); }
 /* What a campaign is, at a glance. */
 .gist > .step > :nth-child(2) { max-width: 300px; }
 .gist > .step > :first-child { display: grid; place-items: center; }
@@ -96,6 +103,7 @@
 @container mv (max-width: 900px) {
   .table :is(th, td):nth-child(2) { display: none; }
   .table small.code { display: block; margin-top: -1px; }
+  .nameLine > .talks { display: none; }
 }
 @container mv (max-width: 860px) {
   .kinds svg { display: block; }

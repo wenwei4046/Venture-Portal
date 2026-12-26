@@ -116,7 +116,8 @@ export default function MktShell({
   // A login of one's own: Me, the memos, a password.
   const personal = user.personalLogin === true && !user.viewingAs
   const memo = useMemoBell({ memos: personal })
-  // The Working Buddies (2026-12-23) stand on Marketing's own pages — never over a builder's canvas, nor while viewing as somebody.
+  // The Working Buddies (2026-12-23) stand on Marketing's own pages, and on Claim as it is here — never over a builder's canvas, nor while
+  // viewing as somebody.
   const mayBuddies = !user.viewingAs && canDo(user, 'marketing', 'edit')
   const pets = useBuddies()?.set
   // My Space's Home, somebody's and the Park (note 03): they are in the house then, not at the bottom right.
@@ -248,7 +249,7 @@ export default function MktShell({
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />
             <RequestEmailDialog open={win === 'email'} onClose={() => setWin(null)} />
             <SignOutDialog open={win === 'signout'} onClose={() => setWin(null)} view="the Marketing view" />
-            {mayBuddies && own && !BUILDER.test(pathname) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} page={{ indoors, space }} /> : null}
+            {mayBuddies && (own || framed) && !BUILDER.test(pathname) ? <BuddyHost viewer={user.id} beat={beat} onSettings={toBuddies} page={{ indoors, space }} /> : null}
             <Said />
             <Suspense fallback={null}>
               <RouteFreshener />

@@ -23,6 +23,9 @@ vi.mock('./useMktShell', () => ({
 }))
 const push = vi.hoisted(() => ({ readNotices: vi.fn(async () => ({ ok: true })) }))
 vi.mock('@/lib/push/actions', () => push)
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn(async () => ({ ok: true, talk: null })) }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: async () => ({ data: null, error: null }) }) }))
 const memos = vi.hoisted(() => ({ open: vi.fn(), count: 1, fresh: [{ id: 'm1', title: 'House rules', sender: 'PEOPLE & CULTURE', publishedAt: '2026-12-24T02:00:00Z', requiresAck: true, acknowledgedAt: null }] }))
 vi.mock('@/components/layout/MemoBell', () => ({
   useMemoBell: (p: { memos: boolean }) => (p.memos ? { ...memos, word: 'Memos', drawer: <div data-testid="memos" /> } : { count: 0, fresh: [], open: memos.open, word: 'Memos', drawer: null }),
@@ -57,6 +60,7 @@ vi.mock('../campaign/NewCampaign', async () => {
 
 import { closeNewCampaign } from '../campaign/open-new'
 import { useFrame } from '../frame/Bar'
+import { hostTalk } from '../talk/store'
 import MktShell from './MktShell'
 import { flash, resetToast } from '@/components/hrv/toast'
 
@@ -115,10 +119,18 @@ describe('where a page stands', () => {
     expect(screen.getByText('in Marketing’s')).toBeInTheDocument()
     expect(screen.getByTestId('buddies')).toBeInTheDocument()
     cleanup()
-    nav.path = '/claims'
+    nav.path = '/it-support'
     draw()
     expect(screen.getByRole('main')).toHaveClass('sheet')
     expect(screen.queryByTestId('buddies')).toBeNull()
+  })
+
+  // 2026-12-27 — note 12: the portal's page, with Marketing's own face in this view alone.
+  it('Claim, the portal’s own address, brings its frame here: no sheet under it, the buddies on it', () => {
+    nav.path = '/claims'
+    draw()
+    expect(screen.getByRole('main')).not.toHaveClass('sheet')
+    expect(screen.getByTestId('buddies')).toBeInTheDocument()
   })
 
   // 2026-12-27: a task just made was headed *New Task*, and its ‹ led back to the empty form.
@@ -187,7 +199,7 @@ describe('the bar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
     const bell = within(screen.getByRole('dialog', { name: 'Notifications' }))
     const row = await bell.findByRole('link', { name: /Mei submitted Edit v1/ })
-    expect(row.getAttribute('href')).toBe('/marketing/projects/p1')
+    expect(row.getAttribute('href')).toBe('/marketing/projects/p1#now')
     expect(row).toHaveTextContent('CNY reels')
     expect(row).not.toHaveTextContent('TSK-')
     await waitFor(() => expect(bell.getByRole('link', { name: /Carres accepted/ })).toHaveTextContent('RM 4,500 · 3 tasks assigned'))
@@ -197,6 +209,51 @@ describe('the bar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
     fireEvent.click(screen.getByRole('button', { name: /House rules.*to acknowledge/ }))
     expect(memos.open).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }))
+  })
+
+  // 2026-12-27 — note 07.
+  describe('a comment', () => {
+    const ONE = '0b5f1c3e-0000-4000-8000-000000000001'
+    const comment = (id: string, title: string, body: string, at: string, more = {}) =>
+      ({ id, title, body, ref: 'TSK-2990-2612-009', at, read: false, type: 'comment', refKind: 'mkt_project', talk: { thread: ONE, say: `said-${id}`, code: 'TSK-2990-2612-009', page: 'Outlet banner', by: null }, ...more })
+    const open = async () => {
+      draw()
+      fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
+      const bell = within(screen.getByRole('dialog', { name: 'Notifications' }))
+      await bell.findByRole('link', { name: /Mei submitted/ })
+      return bell
+    }
+    beforeEach(() => {
+      shell.notices = [NOTICES[0], comment('c2', 'SITI replied on Artwork', 'And the price?', '2026-12-25T09:00:00Z'), comment('c1', 'SITI commented on Artwork', 'Sofa moved left. OK?', '2026-12-25T08:00:00Z'), NOTICES[1]]
+    })
+
+    it('not read yet stands before what is newer; a conversation is one line, its latest words', async () => {
+      const bell = await open()
+      expect(bell.getAllByRole('link').map(a => a.querySelector('b b, span > b')?.textContent)).toEqual(['Siti replied on Artwork', 'Mei submitted Edit v1 for your approval', 'Carres accepted QT-2612-001'])
+      const line = bell.getByRole('link', { name: /Siti replied/ })
+      expect([line.getAttribute('href'), line.title]).toEqual([`/marketing/projects/TSK-2990-2612-009#talk-${ONE}`, 'Outlet banner'])
+      expect(line).toHaveTextContent('And the price?')
+      fireEvent.click(line)
+      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', says: ['said-c2'] }]], []])
+    })
+
+    it('its page on the screen: it opens there, and nobody leaves', async () => {
+      const here = vi.fn(() => true)
+      const off = hostTalk(here)
+      const bell = await open()
+      expect(fireEvent.click(bell.getByRole('link', { name: /Siti replied/ }))).toBe(false)
+      expect(here).toHaveBeenCalledExactlyOnceWith('TSK-2990-2612-009', ONE)
+      off()
+    })
+
+    // 2026-12-27, the review: what was said since the list was read is not read by it.
+    it('Mark all read reads each conversation as far as its line shows, and the rest by themselves', async () => {
+      shell.notices.push(comment('c0', 'ALI commented on Copy', 'Too long', '2026-12-24T08:00:00Z', { talk: { thread: ONE.replace(/1$/, '2'), say: 'said-c0', code: 'TSK-2990-2612-010', page: 'Menu', by: null } }))
+      const bell = await open()
+      fireEvent.click(bell.getByRole('button', { name: 'Mark all read' }))
+      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', says: ['said-c2', 'said-c0'] }]], [[['n1']]]])
+      await waitFor(() => expect(bell.queryByRole('button', { name: 'Mark all read' })).toBeNull())
+    })
   })
 
   it('Mark all read reads the ones shown and counts again', async () => {

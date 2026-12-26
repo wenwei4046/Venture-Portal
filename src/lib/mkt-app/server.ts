@@ -86,7 +86,7 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
   const now = new Date()
   const today = officeToday()
   const personalRead = startRead(user.viewingAs ? Promise.resolve(false) : loginIsPersonal())
-  const notices = startRead(readNotices(30))
+  const notices = startRead(readNotices(60))
   const space = startRead(readSpace())
   const homes = startRead(readHomes())
   const trophies = startRead(readTrophies())

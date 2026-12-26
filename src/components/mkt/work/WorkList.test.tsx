@@ -3,9 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { boardFromRow } from '@/lib/marketing/board'
 import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow } from '@/lib/marketing/minutes-list'
+import { talkFromRow } from '@/lib/marketing/talk'
 import { mktMates, workRows } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
 import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
+import { sampleTalk, sampleTalkCounts } from '@/test/mkt-sample-talk'
 
 // 2026-12-26 — the Work List of Marketing View v2 (note 05), drawn with the handoff's sample: one list searched, sorted and
 // looked through by its tabs; a press opens a row, a right click passes it on or deletes it, pointing at it shows its audit
@@ -22,15 +24,24 @@ vi.mock('../campaign/open-new', () => made)
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const talk = vi.hoisted(() => ({ writeMktTalk: vi.fn() }))
+vi.mock('@/lib/marketing/talk-actions', () => talk)
+const db = vi.hoisted(() => ({ rpc: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ rpc: db.rpc }) }))
 
 import { DropHost } from '../frame/Drop'
+import { forgetTalks } from '../talk/store'
 import { markFresh } from './fresh'
 import { madeRows } from './made'
 import WorkList from './WorkList'
 
 const board = boardFromRow(sampleBoard())
 const ROWS = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
-const draw = (view: 'list' | 'card' = 'list') => render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+const seenAs = (view: 'list' | 'card') => { document.cookie = `vp-mkt-work=${view}; Path=/${view === 'list' ? '; Max-Age=0' : ''}` }
+const draw = (view: 'list' | 'card' = 'list') => {
+  seenAs(view)
+  return render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+}
 const CAMPS = campaignsFromRow(sampleCampaigns()).rows
 const WITH = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW, CAMPS)
 const drawAll = (can = { create: true, link: true }) =>
@@ -44,11 +55,22 @@ const WALL = 'Measure the 6 m booth wall'
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
+  talk.writeMktTalk.mockReset().mockResolvedValue({ ok: true, talk: null })
+  db.rpc.mockReset().mockResolvedValue({ data: null, error: null })
+  forgetTalks()
   sessionStorage.clear()
+  seenAs('list')
 })
 afterEach(cleanup)
 
 describe('one list of everything', () => {
+  // The review, 2026-12-27: the page the router kept for five minutes came back as it was drawn, not as it was last seen.
+  it('comes back as it was last seen, whatever the page kept from before says', () => {
+    seenAs('card')
+    render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view="list" /></DropHost>)
+    expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   it('a head sorts it, once more the other way; the search and the tabs narrow it', async () => {
     draw()
     const dates = screen.getByRole('columnheader', { name: 'Date' })
@@ -182,7 +204,9 @@ describe('a right click', () => {
     expect(await more()).toBe(whole)
   })
 
-  it('refused, it stays and the reason is said; a sub-task is taken back for good', async () => {
+  it('refused, it stays, the reason is said and the page read again; a sub-task is taken back for good', async () => {
+    const counted = vi.fn()
+    window.addEventListener('mkt:shell-reload', counted, { once: true })
     draw()
     actions.deleteMktProject.mockResolvedValue({ ok: false, reason: 'Whoever opened it deletes it.' })
     fireEvent.contextMenu(row(BACKDROP))
@@ -190,11 +214,14 @@ describe('a right click', () => {
     await press(screen.getByRole('menuitem', { name: new RegExp(`Delete ${BACKDROP}`) }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Whoever opened it deletes it.'))
     expect(row(BACKDROP)).toBeTruthy()
+    expect([router.refresh.mock.calls.length, counted.mock.calls.length]).toEqual([1, 0])
     fireEvent.contextMenu(row('Pick 5 photos from the last fair'))
     await press(screen.getByRole('menuitem', { name: 'Take back' }))
     await press(screen.getByRole('menuitem', { name: 'Take back Pick 5 photos from the last fair' }))
     expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-021', 'TSK-HC-2612-021-S2')
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    // What the menu counts is counted again.
+    expect([router.refresh.mock.calls.length, counted.mock.calls.length]).toEqual([1, 1])
   })
 
   it('one deleted on its own page is said here, with the way back', async () => {
@@ -203,6 +230,68 @@ describe('a right click', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Deleted “CNY reels”')
     await press(screen.getByRole('button', { name: 'Undo' }))
     expect(actions.restoreMktProject).toHaveBeenCalledExactlyOnceWith('b9')
+  })
+})
+
+// 2026-12-27 — note 07: a comment on a row is about the whole of what it is; a small bubble says how many are open there.
+describe('comments', () => {
+  const BANNER = 'Outlet year-end clearance banner'
+  const reads = (me?: string) => db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk_counts' ? sampleTalkCounts(me) : sampleTalk(a?.p_key ?? '', me), error: null }))
+  const lines = () => screen.getAllByRole('menuitem').map(x => x.textContent)
+  const right = (el: HTMLElement) => { fireEvent.pointerDown(el, { button: 2 }); fireEvent.contextMenu(el, { button: 2 }) }
+
+  it('how many are open on each, blue while one is unread; pressed, its page with that one, and the list stays as it was', async () => {
+    reads('Ali')
+    draw()
+    await act(async () => { await Promise.resolve() })
+    const bubble = within(row(BANNER)).getAllByRole('img', { name: '1 comment' })[0]
+    expect(bubble.className).not.toMatch(/nNew/)
+    expect(within(row('CNY sofa subscription reels')).getAllByRole('img', { name: '1 comment' })[0].className).toMatch(/nNew/)
+    expect(within(row(BACKDROP)).queryByRole('img', { name: /comment/ })).toBeNull()
+    await press(bubble)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(`/marketing/projects/TSK-2990-2612-009#talk-${sampleTalkCounts().rows ? (sampleTalkCounts().rows as { one: string }[])[0].one : ''}`)
+    expect(sessionStorage.getItem('mkt-work')).toBeTruthy()
+  })
+
+  it('a right click: Comment first, on a task, a sub-task, a campaign — on minutes once they have a page', async () => {
+    drawAll()
+    for (const name of [BACKDROP, WALL, 'Year-end clearance']) {
+      right(row(name))
+      expect(lines()[0]).toBe('Comment')
+      fireEvent.keyDown(window, { key: 'Escape' })
+    }
+    const minutes = rows().find(r => r.dataset.kind === 'min') as HTMLElement
+    right(minutes)
+    expect(lines()).not.toContain('Comment')
+  })
+
+  it('it is about the row: named in the window, marked in the list meanwhile, sent under its ID; the press that closes it opens nothing', async () => {
+    reads()
+    draw()
+    right(row(BANNER))
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = screen.getByRole('dialog', { name: 'Comment' })
+    expect([within(box).getByText(BANNER).tagName, row(BANNER).dataset.on]).toEqual(['B', 'true'])
+    // The audit trail beside the pointer stands back.
+    fireEvent.pointerOver(row(BACKDROP), { pointerType: 'mouse' })
+    await act(async () => { await new Promise(r => setTimeout(r, 260)) })
+    expect(row(BACKDROP).dataset.on).toBeUndefined()
+    talk.writeMktTalk.mockImplementation(async (w: { thread: string; say: string; body: string }) => {
+      const was = sampleTalk('TSK-2990-2612-009')
+      const mine = { id: w.thread, part: 'top', name: '', x: null, y: null, quote: null, gone: null, doneAt: null, doneBy: null, fresh: false, says: [{ id: w.say, by: was.me, who: 'Rachel', mine: true, body: w.body, names: [], at: '2026-12-24T09:05:00Z' }] }
+      return { ok: true, talk: talkFromRow({ ...was, threads: [mine, ...(was.threads as object[])] }) }
+    })
+    const write = within(box).getByRole('textbox')
+    fireEvent.change(write, { target: { value: 'Is the size right?' } })
+    await act(async () => { fireEvent.keyDown(write, { key: 'Enter' }) })
+    expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'TSK-2990-2612-009', body: 'Is the size right?', at: { part: 'top', name: '', x: null, y: null, quote: null } }))
+    expect(within(screen.getByRole('dialog', { name: 'Comment' })).getByText('Is the size right?')).toBeInTheDocument()
+    const other = row(BACKDROP)
+    fireEvent.pointerDown(other)
+    await press(other)
+    expect([screen.queryByRole('dialog'), router.push.mock.calls.length]).toEqual([null, 0])
+    await press(other)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/marketing/projects/TSK-HC-2612-021')
   })
 })
 
@@ -263,7 +352,7 @@ describe('campaigns', () => {
   it('a campaign: a task made for it, one there is linked, deleted and given back', async () => {
     drawAll()
     fireEvent.contextMenu(row(SALE))
-    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['New Task', 'Link a task', 'Delete'])
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment', 'New Task', 'Link a task', 'Delete'])
     // It runs already: no day is offered.
     expect(screen.getByRole('menuitem', { name: 'New Task' })).toHaveAttribute('href', '/marketing/new?campaign=CMP-2990-2612-002&sub=2990')
     await press(screen.getByRole('menuitem', { name: 'Link a task' }))

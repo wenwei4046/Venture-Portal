@@ -48,7 +48,7 @@ export async function setMktTaskNotify(project: string, people: string[]): Promi
 
 /** ⇄ Reassign: a stage not done changes hands — the new person and the old told, a line on the trail. */
 export async function reassignMktStage(project: string, stage: number, staff: string, reason?: string | null): Promise<TaskDone> {
-  await requireActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]'], 'marketing', 'manage')
+  await requireActionOn(['/marketing', '/marketing/projects', '/marketing/projects/[id]', '/marketing/calendar'], 'marketing', 'manage')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   if (!Number.isInteger(stage) || stage < 0 || stage > 29) return { ok: false, reason: 'That stage is not there.' }
   if (!isId(staff)) return { ok: false, reason: 'Pick a person on Marketing’s team.' }

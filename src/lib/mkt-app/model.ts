@@ -339,12 +339,13 @@ export function weeklyRule(today: string) {
 
 // ── Notices ───────────────────────────────────────────────────────────────
 
-/** A notice's icon: an approval to give 📤, changes asked ↩️, a plan 📋, a payment request 🧾, else 🎬. */
+/** A notice's icon: an approval to give 📤, changes asked ↩️, a comment 💬, a plan 📋, a payment request 🧾, else 🎬. */
 export function noticeIcon(n: Pick<MktNotice, 'type' | 'refKind'>): string {
   if (n.refKind === 'payment_request') return '🧾'
   if (n.refKind === 'mkt_quote') return '✅'
   if (n.type === 'approve') return '📤'
   if (n.type === 'changes') return '↩️'
+  if (n.type === 'comment') return '💬'
   if (n.type === 'plan') return '📋'
   if (n.type === 'nudge') return '🔔'
   return '🎬'

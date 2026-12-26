@@ -25,9 +25,18 @@ export const markOf = (co: MarkedCo): Mark | null => (co.logo ? { src: fileRoute
 /** Whether its mark says its name already: nothing stands beside it. */
 export const saysName = (co: MarkedCo) => (markOf(co)?.wide ?? 0) >= 2 || (!co.logo && !!WORDS[co.code])
 
-export default function CoMark({ co, className = '' }: { co: MarkedCo; className?: string }) {
+/** So many times wider than high, a logo is a word: a hair's line where there is room for a letter. */
+const LONG = 3
+
+export default function CoMark({ co, className = '', small }: {
+  co: MarkedCo
+  className?: string
+  /** Its box has room for a letter: a logo that is a word gives way to the company's own. */
+  small?: boolean
+}) {
   const given = useContext(Logos)
-  const mark = markOf(co.logo ? co : given.find(x => x.code === co.code) ?? co)
+  const own = co.logo ? co : given.find(x => x.code === co.code) ?? co
+  const mark = small && own.logo && (own.wide ?? 1) >= LONG ? null : markOf(own)
   if (!mark) return <b className={`${s.co} ${s.coName} ${className}`} title={co.name}>{wordOf(co)}</b>
   return (
     <span
