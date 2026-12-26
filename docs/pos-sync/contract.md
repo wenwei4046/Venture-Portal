@@ -14,7 +14,7 @@ in the POS's own database, so they have their own feed and their own key.
 | Body | `{ snapshotAt, mediaBase, stories: [{ id, modelId, modelName, category, series, price, updatedAt, content }] }` — every live story, each time |
 | `modelId` | the Houzs ERP's product model id, which is how a story finds its product |
 | Stored | `pos_product_stories`, replaced whole (`ingest_pos_product_stories`, mig `20261224120000`) |
-| Read | `report_products_read()` → the report's 2990 Sales screen; `mkt_perf_goods()` → Marketing's Performance › Products, for each product's photo (2026-12-27) |
+| Read | `report_products_read()` → the report's 2990 Sales screen; `mkt_perf_goods()` → Marketing's Performance › Products, for each product's photo (2026-12-27); `mkt_product_pos()` → Marketing › Product, where a story nobody wrote on yet is shown as it came (2026-12-27 — read, never changed; what is written there goes nowhere) |
 
 **What a customer sees, and no more.** A story travels as the POS's own `publicStory` shows it: no draft, no staff name, no
 consent record, no customer's home without consent. The sender leaves them out and the receiver rebuilds each story from
