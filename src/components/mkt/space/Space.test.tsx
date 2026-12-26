@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
 import { readWindow } from '@/lib/marketing/calendar'
+import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import type { SpaceTask } from '@/lib/marketing/space-lanes'
 import { spaceTasks, spaceWorkFromRow, type SpaceWork } from '@/lib/marketing/space-tasks'
 import { mktMates } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, SAMPLE_TODAY, sampleStaff } from '@/test/mkt-sample'
+import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 
 // 2026-12-27 — My Space of Marketing View v2 (note 02), drawn with the handoff's sample on Thursday 24 December 2026, 5:05 pm.
@@ -19,6 +21,10 @@ const actions = vi.hoisted(() => ({
 vi.mock('@/lib/marketing/actions', () => actions)
 const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
+const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn() }))
+vi.mock('@/lib/marketing/campaign-actions', () => campActions)
+const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
+vi.mock('../campaign/open-new', () => made)
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
@@ -29,11 +35,12 @@ const id = (name: string) => sampleStaff(name) as string
 const R = id('Rachel')
 const board = boardFromRow(sampleSpaceBoard())
 const mates = mktMates(board)
+const CAMPS = campaignsFromRow(sampleCampaigns()).rows
 const tasksOf = (who: string, over: { manage?: boolean; own?: boolean; me?: string } = {}) =>
   spaceTasks(board, spaceWorkFromRow(sampleSpaceWork(who)) as SpaceWork, { me: id(over.me ?? who), manage: over.manage ?? who === 'Rachel', own: over.own ?? true }, SAMPLE_NOW)
 const RACHEL = tasksOf('Rachel')
 const props = (over: Partial<SpaceProps> = {}): SpaceProps => ({
-  at: SAMPLE_NOW.toISOString(), who: R, tasks: RACHEL, mates, viewer: { id: R, edit: true, manage: true }, picks: true, self: null, month: null, read: readWindow(SAMPLE_TODAY), by: 'lane', buddy: null, ...over,
+  at: SAMPLE_NOW.toISOString(), who: R, tasks: RACHEL, mates, viewer: { id: R, edit: true, manage: true }, picks: true, camps: CAMPS, can: { create: true, link: true }, self: null, month: null, read: readWindow(SAMPLE_TODAY), by: 'lane', buddy: null, ...over,
 })
 const draw = (over: Partial<SpaceProps> = {}) => {
   const page = (o: Partial<SpaceProps>) => <DropHost><Space {...props(o)} /></DropHost>
@@ -59,8 +66,8 @@ const BACKDROP = 'Mid Valley fair booth backdrop'
 const TAGS = 'New year price tags'
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(router)]) f.mockReset()
-  for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockResolvedValue({ ok: true, already: false, batch: 'b1' })
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, already: false, batch: 'b1' })
   sessionStorage.clear()
   document.cookie = 'vp-mkt-space=; Max-Age=0; Path=/'
 })
@@ -261,7 +268,7 @@ describe('dragged', () => {
       act(() => { vi.advanceTimersByTime(320) })
       expect(document.querySelector('[data-held]')).toBe(card(TAGS))
       act(() => { fireEvent.pointerUp(card(TAGS), finger) })
-      expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Delete'])
+      expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
     } finally {
       vi.useRealTimers()
     }
@@ -272,13 +279,35 @@ describe('the right click', () => {
   it('offers what may be done with it now', () => {
     draw()
     fireEvent.contextMenu(card(TAGS))
-    expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Delete'])
+    expect(list()).toEqual(['Accept', 'Start', 'Pass to', 'Link campaign', 'Delete'])
     fireEvent.contextMenu(card('Before / after reno video'))
-    expect(list()).toEqual(['Nudge', 'Pass to', 'Delete'])
+    expect(list()).toEqual(['Nudge', 'Pass to', 'Link campaign', 'Delete'])
+    // A sub-task is its task's.
     fireEvent.contextMenu(card('Pick 5 photos from the last fair'))
     expect(list()).toEqual(['Nudge', 'Pass to', 'Take back'])
     fireEvent.contextMenu(card('Google review QR standee'))
-    expect(list()).toEqual(['Delete'])
+    expect(list()).toEqual(['Link campaign', 'Delete'])
+  })
+
+  // As on the Work List (note 10): drawn at once, said with its Undo, taken back where it is refused.
+  it('links it to a campaign, its own company’s first, or to a new one', async () => {
+    draw()
+    const open = async () => {
+      fireEvent.contextMenu(card(BANNER))
+      await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+      return screen.getByRole('menu', { name: 'Link a campaign' })
+    }
+    const camp = CAMPS.find(c => c.co.code === '2990' && !c.tasks.includes('TSK-2990-2612-009')) as (typeof CAMPS)[number]
+    await press(within(await open()).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith(camp.id, 'task', 'TSK-2990-2612-009', true)
+    expect(screen.getByRole('status')).toHaveTextContent(`Linked to ${camp.name}`)
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(campActions.linkMktCampaign).toHaveBeenLastCalledWith(camp.id, 'task', 'TSK-2990-2612-009', false)
+    campActions.linkMktCampaign.mockResolvedValue({ ok: false, reason: 'That campaign is not there any more.' })
+    await press(within(await open()).getByRole('menuitemcheckbox', { name: new RegExp(camp.name) }))
+    expect(screen.getByRole('status')).toHaveTextContent('That campaign is not there any more.')
+    await press(within(await open()).getByRole('menuitem', { name: 'New Campaign' }))
+    expect(made.openNewCampaign.mock.calls[0][0]).toMatchObject({ sub: '2990', task: 'TSK-2990-2612-009' })
   })
 
   it('passes it on: new to whoever has it now', async () => {
@@ -339,7 +368,7 @@ describe('nudge', () => {
     expect(laneOf('Weekly occupancy post')).toBe('Waiting')
     expect(button('Nudge Hafiz', 'Weekly occupancy post')).toBeEnabled()
     fireEvent.contextMenu(card('Weekly occupancy post'))
-    expect(list()).toEqual(['Nudge'])
+    expect(list()).toEqual(['Nudge', 'Link campaign'])
   })
 })
 
@@ -365,7 +394,7 @@ describe('whose space', () => {
     expect(lanes()).toContain('On the way 3')
     expect(document.querySelectorAll('[data-lane="way"] button')).toHaveLength(0)
     fireEvent.contextMenu(card('Bed frame product photos'))
-    expect(list()).toEqual(['Nudge', 'Pass to', 'Delete'])
+    expect(list()).toEqual(['Nudge', 'Pass to', 'Link campaign', 'Delete'])
   })
 
   it('staff have their own, and nobody to pick; seen as somebody, nothing is written', () => {
@@ -373,7 +402,7 @@ describe('whose space', () => {
     expect(screen.queryByRole('button', { name: /Whose space/ })).toBeNull()
     expect(screen.getByTitle('Ali')).toBeTruthy()
     unmount()
-    draw({ viewer: { id: R, edit: false, manage: false }, tasks: tasksOf('Rachel', { manage: false, own: false }) })
+    draw({ viewer: { id: R, edit: false, manage: false }, can: { create: false, link: false }, tasks: tasksOf('Rachel', { manage: false, own: false }) })
     expect(document.querySelectorAll('[data-row] button')).toHaveLength(0)
     fireEvent.contextMenu(card(TAGS))
     expect(list()).toEqual([])

@@ -23,7 +23,7 @@
 --     mkt_space_save      0ff34c6de2d57fe1545773719c12efda
 --     mkt_buddy_save      f559fbe7bc63fd70be8d107991654f9c
 --     mkt_chat_thread     f0c330f1d1296c4d1bea2da111660805
---     mkt_lib_unfiled     3b6d3f9a7d70a357cfc380109f16f8c0
+--     mkt_lib_unfiled     4c9b31cb3a4fc570bb968e21fe9b029c   (with 20261227050000, a campaign’s files)
 -- mkt_space, mkt_space_of, mkt_lobby, mkt_buddy, mkt_chat_send, mkt_chat_list and mkt_chat_read stay as they are: the app that
 -- runs meanwhile, and the phone app, call them as before.
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-home.mjs.

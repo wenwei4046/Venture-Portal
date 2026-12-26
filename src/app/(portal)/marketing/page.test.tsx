@@ -7,10 +7,10 @@ import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 // 2026-12-27 — My Space (Marketing View v2, note 02): whose space the page reads and for whom. Managers anybody's, staff their
 // own whatever the address says; seen as somebody, theirs and nothing to press. What it draws is Space.test.tsx's.
 
-const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), home: vi.fn(), visit: vi.fn(), cookie: vi.fn() }))
+const m = vi.hoisted(() => ({ user: vi.fn(), board: vi.fn(), work: vi.fn(), lobby: vi.fn(), camps: vi.fn(), home: vi.fn(), cookie: vi.fn() }))
 vi.mock('@/lib/auth', () => ({ requirePage: async () => undefined, requirePermission: m.user }))
-vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby }))
-vi.mock('./_home', () => ({ homePage: m.home, visitPage: m.visit }))
+vi.mock('@/lib/marketing/server', () => ({ readBoard: m.board, readSpaceWork: m.work, readLobby: m.lobby, readCampaigns: m.camps }))
+vi.mock('./_home', () => ({ homePage: m.home }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: m.cookie }) }))
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`to ${to}`) } }))
 vi.mock('@/components/mkt/space/Space', () => ({ default: () => null }))
@@ -35,6 +35,7 @@ beforeEach(() => {
   m.board.mockResolvedValue(boardOf('Ali'))
   m.work.mockImplementation(async (staff: string | null) => workOf(Object.entries(PEOPLE).find(([, uuid]) => uuid === staff)?.[0] ?? 'Ali'))
   m.lobby.mockResolvedValue([{ staff: id('Ali'), first: 'Ali', title: null, buddies: { who: ['rat', 'pig'], names: { rat: 'Kopi' } } }])
+  m.camps.mockResolvedValue({ today: '2026-12-24', rows: [] })
   m.user.mockResolvedValue(user('Ali', false))
 })
 
@@ -42,7 +43,7 @@ describe('whose', () => {
   it('staff have their own, whatever the address asks', async () => {
     const p = await open({ who: id('Aina') })
     expect(m.work).toHaveBeenCalledExactlyOnceWith(null, '2026-08-01')
-    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, self: null, month: null, by: 'lane', buddy: { kind: 'rat', name: 'Kopi' } })
+    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, can: { create: false, link: true }, self: null, month: null, by: 'lane', buddy: { kind: 'rat', name: 'Kopi' } })
     expect(p.tasks.map(t => t.row.name)).toContain('Bed frame product photos')
   })
 
@@ -75,7 +76,7 @@ describe('seen as somebody', () => {
     m.user.mockResolvedValue(user('Ali', false, { viewingAs: { id: `login-${id('Ali')}`, name: 'Ali' } }))
     const p = await open({ who: id('Aina') })
     expect(m.work).toHaveBeenCalledExactlyOnceWith(id('Ali'), '2026-08-01')
-    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: false, manage: false }, picks: false })
+    expect(p).toMatchObject({ who: id('Ali'), viewer: { id: id('Ali'), edit: false, manage: false }, picks: false, can: { create: false, link: false } })
     expect(p.tasks.some(t => t.row.may.pass || t.row.may.remove)).toBe(false)
   })
 
@@ -99,12 +100,18 @@ it('a month further than the eight ahead is read around itself; anything else in
   expect((await open()).by).toBe('week')
 })
 
-it('its Home, a teammate’s and a chat stay at their addresses', async () => {
-  await open({ home: '1' }).catch(() => undefined)
-  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null)
+it('its Home, the park, a colleague’s home and a chat stay at their addresses', async () => {
+  for (const home of ['1', 'park']) {
+    await open({ home }).catch(() => undefined)
+    expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null, null)
+  }
   await open({ chat: id('Aina') }).catch(() => undefined)
-  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), id('Aina'))
-  await open({ visit: id('Aina') }).catch(() => undefined)
-  expect(m.visit).toHaveBeenLastCalledWith(expect.anything(), id('Aina'))
+  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), null, id('Aina'))
+  await open({ visit: id('Aina').toUpperCase() }).catch(() => undefined)
+  expect(m.home).toHaveBeenLastCalledWith(expect.anything(), id('Aina'), null)
+  expect(m.home).toHaveBeenCalledTimes(4)
   expect(m.board).not.toHaveBeenCalled()
+  // Anything else in its place is the lanes.
+  await open({ home: '2', visit: 'x' })
+  expect(m.home).toHaveBeenCalledTimes(4)
 })
