@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NO_TALKS, talkCountsFromRow, talkFromRow, type TalkCounts, type TalkDoc, type TalkNews } from '@/lib/marketing/talk'
+import { NO_TALKS, talkCountsFromRow, talkFromRow, type TalkCount, type TalkCounts, type TalkDoc, type TalkNews } from '@/lib/marketing/talk'
 import { VIEW_AS_PERSON_MARK } from '@/lib/view-as'
 import { createClient } from '@/lib/supabase/client'
 
@@ -71,6 +71,12 @@ function listen(f: () => void) {
 }
 export function useTalkCounts(): TalkCounts {
   const now = useSyncExternalStore(listen, () => counts, () => NO_TALKS)
+  useEffect(() => { void askCounts() }, [])
+  return now
+}
+/** One page's: a row is drawn again only when it has some. */
+export function useTalkCount(id: string): TalkCount | undefined {
+  const now = useSyncExternalStore(listen, () => counts.of.get(id), () => undefined)
   useEffect(() => { void askCounts() }, [])
   return now
 }

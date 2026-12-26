@@ -205,10 +205,15 @@ export default function Box({ uid, open, doc, listed, again, show, send, done, c
       const el = e.target instanceof Element ? e.target : null
       if (!el || box.current?.contains(el) || el.closest('[data-drop]') || el.closest<HTMLElement>('[data-talk], [data-talk-all]')?.dataset.of === uid) return
       show(null)
+      if (!listed || !el.closest('[data-row]')) return
+      // In a list that press was to close it: the row it is on opens nothing.
+      const stop = (c: Event) => { c.preventDefault(); c.stopPropagation() }
+      document.addEventListener('click', stop, { capture: true, once: true })
+      window.setTimeout(() => document.removeEventListener('click', stop, true), 500)
     }
     document.addEventListener('pointerdown', press, true)
     return () => document.removeEventListener('pointerdown', press, true)
-  }, [show, uid])
+  }, [show, uid, listed])
 
   // ── The words ──
   const put = (v: string) => {

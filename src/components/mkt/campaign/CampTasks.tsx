@@ -5,7 +5,7 @@ import type { CampLine } from '@/lib/marketing/campaigns'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
 import { taskHref, type MktMate } from '@/lib/marketing/work-list'
 import { useMenu } from '../frame/Drop'
-import { Talk, useTalk } from '../talk'
+import { Talk, useTalk, useTalkOn } from '../talk'
 import CampTask from './CampTask'
 import type { TaskRead } from './useOpened'
 
@@ -32,6 +32,7 @@ export default function CampTasks(props: Lines) {
 
 function Rows({ lines, open, readOf, can, mates, scroller, onFlip, onWarm, onPage, onOff }: Lines) {
   const talk = useTalk()
+  const talking = useTalkOn()
   const hands = useMenu((el, at) => {
     const box = el.closest<HTMLElement>('[data-task]')
     const l = box && lines.find(x => x.id === box.dataset.task)
@@ -48,7 +49,7 @@ function Rows({ lines, open, readOf, can, mates, scroller, onFlip, onWarm, onPag
   return (
     <div {...hands}>
       {lines.map(l => (
-        <CampTask key={l.id} line={l} open={open.includes(l.id)} read={readOf(l.id)} can={can} mates={mates} scroller={scroller} onFlip={() => onFlip(l.id)} onWarm={() => onWarm(l.id)} onPage={onPage} />
+        <CampTask key={l.id} line={l} on={l.code === talking} open={open.includes(l.id)} read={readOf(l.id)} can={can} mates={mates} scroller={scroller} onFlip={() => onFlip(l.id)} onWarm={() => onWarm(l.id)} onPage={onPage} />
       ))}
     </div>
   )

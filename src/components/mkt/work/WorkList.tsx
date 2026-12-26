@@ -21,6 +21,7 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
+import { Talk, TalkCount, useTalk, useTalkOn } from '../talk'
 import AuditLook from './AuditLook'
 import CampLook from './CampLook'
 import { markFresh, useFresh } from './fresh'
@@ -69,8 +70,9 @@ const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh
           <Link href={r.href} prefetch={false} className={s.name}>{r.name}</Link>
           {r.campaigns ? <Mark icon="ads" says={r.campaigns} /> : null}
           {r.minutes ? <Mark icon="note" says={r.minutes} /> : null}
+          <TalkCount id={r.key} code={r.code} className={s.talks} />
         </span>
-        <small className={s.code}>{r.code}</small>
+        <small className={s.code}>{r.code}<TalkCount id={r.key} code={r.code} className={s.talksBy} /></small>
       </td>
       <td>{r.who}</td>
       <td><State stand={r.stand} /></td>
@@ -87,7 +89,7 @@ const Card = memo(function Card({ r, on, fresh }: { r: WorkRow; on: boolean; fre
         <span className={s.cardMarks}>{r.minutes ? <Mark icon="note" says={r.minutes} /> : null}{r.campaigns ? <Mark icon="ads" says={r.campaigns} /> : null}</span>
       ) : null}
       <span className={s.cardName}>{r.camp ? <Mark icon="ads" says="Campaign" /> : null}{r.name}</span>
-      <small className={s.code}>{r.code}</small>
+      <small className={s.code}>{r.code}<TalkCount id={r.key} code={r.code} className={s.talksBy} /></small>
       <span className={s.cardFoot}><span>{r.who}</span><State stand={r.stand} /></span>
     </Link>
   )
@@ -98,7 +100,7 @@ function Mark({ icon, says }: { icon: IconName; says: string }) {
   return <span className={s.mark} data-sign={icon} role="img" aria-label={says} title={says}><Icon name={icon} /></span>
 }
 
-export default function WorkList({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', holidays = NO_DAYS, can = NOTHING }: {
+interface WorkListProps {
   rows: WorkRow[]
   mates: MktMate[]
   view: View
@@ -108,9 +110,18 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   /** HR's: no day to have a campaign's task ready by. */
   holidays?: readonly string[]
   can?: { create: boolean; link: boolean }
-}) {
+}
+
+/** A comment on a row is about the whole of what the row is (note 07). */
+export default function WorkList(props: WorkListProps) {
+  return <Talk><List {...props} /></Talk>
+}
+
+function List({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', holidays = NO_DAYS, can = NOTHING }: WorkListProps) {
   const router = useRouter()
   const { by, isOpen, shut } = useDrop()
+  const talk = useTalk()
+  const talking = useTalkOn()
   const { say, said } = useSay()
   const [view, setView] = useState<View>(first)
   const [tab, setTab] = useState<WorkTab>('all')
@@ -120,7 +131,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   const links = useLinks(camps, say)
   const scroller = useRef<HTMLDivElement>(null)
   const top = useRef<number | null>(null)
-  const peek = usePeek(isOpen)
+  const peek = usePeek(useCallback(() => isOpen() || !!talking, [isOpen, talking]))
   const { hide } = peek
 
   // As it was left: read before the first paint, the place once its rows stand.
@@ -157,7 +168,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const near = peek.on ? at.get(peek.on) : undefined
   useEscape(!!near, hide)
-  useEffect(() => { if (menuOn) hide() }, [menuOn, hide])
+  useEffect(() => { if (menuOn || talking) hide() }, [menuOn, talking, hide])
 
   const keep = useCallback(() => {
     const left: Left = { tab, q, by: sort.by, down: sort.down, top: scroller.current?.scrollTop ?? 0 }
@@ -263,12 +274,14 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
     }
     return items
   }
-  const menu = useMenu(el => {
+  const menu = useMenu((el, point) => {
     const row = el.closest<HTMLElement>('[data-row]')
     const r = row && at.get(row.dataset.row ?? '')
-    const items = r ? menuOf(r) : []
-    return row && r && items.length ? { el: row, list: { label: r.name, items } } : null
+    if (!row || !r) return null
+    const items = [...(r.kind === 'min' ? [] : talk.row(row, point, { code: r.code, name: r.name })), ...menuOf(r).map((o, i) => (i || r.kind === 'min' ? o : { ...o, gap: true }))]
+    return items.length ? { el: row, list: { label: r.name, items } } : null
   })
+  const lit = (r: WorkRow) => r.key === peek.on || r.key === menuOn || r.code === talking
 
   const hands = {
     ...menu,
@@ -340,7 +353,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
       <div className={s.findRow}>{kinds('')}{search}</div>
       {!rows.length ? <div className={f.none}>{tab === 'camp' && !q.trim() ? 'No campaigns yet' : 'No results'}</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
-          {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={r.key === made} />)}
+          {rows.map(r => <Card key={r.key} r={r} on={lit(r)} fresh={r.key === made} />)}
         </div>
       ) : (
         <div className={f.sheet}>
@@ -360,7 +373,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
               </tr>
             </thead>
             <tbody {...hands}>
-              {rows.map(r => <Row key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={r.key === made} />)}
+              {rows.map(r => <Row key={r.key} r={r} on={lit(r)} fresh={r.key === made} />)}
             </tbody>
           </table>
         </div>

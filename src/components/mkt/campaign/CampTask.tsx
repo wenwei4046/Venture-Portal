@@ -18,8 +18,10 @@ import s from './campaign.module.css'
 const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-export default function CampTask({ line, open, read, can, mates, scroller, onFlip, onWarm, onPage }: {
+export default function CampTask({ line, on, open, read, can, mates, scroller, onFlip, onWarm, onPage }: {
   line: CampLine
+  /** A comment stands open on it. */
+  on: boolean
   open: boolean
   read: TaskRead | undefined
   can: TaskViewer
@@ -61,11 +63,11 @@ export default function CampTask({ line, open, read, can, mates, scroller, onFli
     </>
   )
   if (line.code.startsWith('MKT-') && !/-D\d+$/.test(line.code)) {
-    return <div data-task={line.id}><Link href={taskHref(line.code)} prefetch={false} className={s.task}>{inner}<Icon name="right" className={s.chev} /></Link></div>
+    return <div data-task={line.id}><Link href={taskHref(line.code)} prefetch={false} className={s.task} data-on={on || undefined}>{inner}<Icon name="right" className={s.chev} /></Link></div>
   }
   return (
     <div className={open ? s.opened : undefined} data-task={line.id}>
-      <button type="button" className={s.task} aria-expanded={open} onClick={flip} onPointerEnter={onWarm} onFocus={onWarm}>
+      <button type="button" className={s.task} data-on={on || undefined} aria-expanded={open} onClick={flip} onPointerEnter={onWarm} onFocus={onWarm}>
         {inner}<Icon name="down" className={s.chev} />
       </button>
       {open ? (

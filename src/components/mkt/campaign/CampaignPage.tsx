@@ -136,10 +136,10 @@ function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
   const article = useRef<HTMLElement>(null)
   const talk = useTalk()
   /** What can be done there, after *Comment*. */
-  const ownList = (el: HTMLElement) => {
+  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
     const min = el.closest<HTMLElement>('[data-min]')
     const minutes = min && doc.minutes.find(m => m.id === min.dataset.min)
-    if (min && minutes) return mayLink ? { el: min, list: { label: minutes.title, items: [{ name: 'Take off the campaign', icon: 'x' as const, do: () => links.link(doc, 'minutes', minutes.id, false) }] } } : null
+    if (min && minutes) return mayLink ? { el: min, list: { label: minutes.title, items: [{ name: 'Take off the campaign', icon: 'x', do: () => links.link(doc, 'minutes', minutes.id, false) }] } } : null
     // Words that are written, and what opens beside the page: nothing of the campaign's own.
     if (el.closest('input, textarea, a[target]')) return null
     return article.current && items.length ? { el: article.current, list: { label: 'Campaign', items } } : null

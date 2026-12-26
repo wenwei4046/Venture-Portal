@@ -8,7 +8,7 @@ import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { hueOf } from './Box'
-import { openTalk, useTalkCounts } from './store'
+import { openTalk, useTalkCount } from './store'
 import { useTalk, useTalkState } from './Talk'
 import s from './talk.module.css'
 
@@ -107,7 +107,7 @@ export function TalkAll() {
 /** In a list, on the row of a page: how many are open there. Pressed, that page with them — with the one, if there is one. */
 export function TalkCount({ id, code, className }: { /** The page's database id, as its row has it. */ id: string; code: string; className?: string }) {
   const router = useRouter()
-  const now = useTalkCounts().of.get(id)
+  const now = useTalkCount(id)
   if (!now) return null
   const go = (e: MouseEvent) => {
     // The row's own press, and its link, stand back; the list keeps how it was left.

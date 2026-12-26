@@ -334,7 +334,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
   const article = useRef<HTMLElement>(null)
   const talk = useTalk()
   /** What can be done there, after *Comment*. */
-  const ownList = (el: HTMLElement) => {
+  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
     const paper = el.closest<HTMLElement>('[data-paper]')
     const file = paper && papers.find(x => x.id === paper.dataset.paper)
     const box = el.closest<HTMLElement>('[data-field]')

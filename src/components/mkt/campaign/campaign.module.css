@@ -165,6 +165,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-align: left; transition: background-color .15s;
 }
 .task:hover { background: rgb(var(--mv-black) / .045); }
+.task[data-on] { background: rgb(var(--mv-black) / .1); }
 .task > :first-child { justify-self: start; }
 .task > :first-child > * { margin: 0; width: 15px; height: 15px; }
 .task > [data-tone='grey']:first-child { color: rgb(var(--mv-black) / .2); }

@@ -50,6 +50,11 @@ const HandsContext = createContext<TalkHands>({ menu: (_el, _at, own) => own, ro
 const StateContext = createContext<TalkState>(NONE)
 export const useTalk = () => useContext(HandsContext)
 export const useTalkState = () => useContext(StateContext)
+/** In a list: the page a comment stands open on, by its ID — its row is marked meanwhile. */
+export function useTalkOn(): string | null {
+  const { doc, open } = useContext(StateContext)
+  return open ? ('fresh' in open ? open.fresh.page : doc?.code ?? null) : null
+}
 
 const WHOLE: TalkSpot = { part: PART_TOP, name: '', x: null, y: null, quote: null }
 const UNSENT = 'It could not be sent. Please try again.'
