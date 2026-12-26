@@ -36,8 +36,10 @@ const CRM_WRITES = [
   "crm_save_showroom_full", "crm_slot_counts", "crm_mark_reminded",
   // The key handed over with a photo (mig 20261028130000).
   "crm_set_key_photo",
-  // A Won visit's quotation and bank slip (mig 20261119230000).
+  // A Won visit's quotation (mig 20261119230000; no bank slip since 20261226060000).
   "crm_set_won_files",
+  // A sales order of The Conts ERP and the customer it is of (mig 20261226060000), CRM · Edit (own) on both.
+  "conts_order_chat_set",
   // The Control panel (mig 20261009180000).
   "crm_send_to", "crm_save_ad_assign", "crm_save_fulltime", "crm_read_notifs",
   // Save and apply to all's window: the ads ticked, each on its own or counted together (mig 20261025134700), CRM · Manage.
@@ -209,7 +211,7 @@ const MANAGE_WRITES: ReadonlySet<string> = new Set([
 ]);
 const EDIT_WRITES: ReadonlySet<string> = new Set([
   "crm_set_status", "crm_book", "crm_move_appointment", "crm_book_custom", "crm_move_custom", "crm_book_typed", "crm_move_typed", "crm_set_appointment_state", "crm_assign_member", "crm_save_team_settings",
-  "crm_visit_outcome", "crm_save_details", "crm_invite", "crm_answer_invite", "crm_mark_reminded", "crm_set_key_photo", "crm_set_won_files",
+  "crm_visit_outcome", "crm_save_details", "crm_invite", "crm_answer_invite", "crm_mark_reminded", "crm_set_key_photo", "crm_set_won_files", "conts_order_chat_set",
   "crm_add_note", "crm_add_contact", "crm_add_contact_on",
   // Insight › Up next: CRM · Manage, or a leader ticked for CRM · Up next on their own line — the database decides (crm_up_next_may).
   "crm_up_next_skip", "crm_up_next_pause", "crm_up_next_give", "crm_up_next_undo", "crm_up_next_save_leave", "crm_up_next_end_leave", "crm_set_person_days",

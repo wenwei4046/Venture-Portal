@@ -24,6 +24,8 @@ export const BRAND_WHATSAPP: Record<SourceBrand, string> = { conts: "14380562560
 const CH_LABEL: Record<CrmChannel, string> = { whatsapp: "WhatsApp", messenger: "Messenger" };
 
 export const brandOf = (accountId: string | null | undefined): SourceBrand | null => (accountId ? ACCOUNTS[accountId] ?? null : null);
+/** A brand's numbers and Pages. */
+export const accountsOf = (brand: SourceBrand): string[] => Object.keys(ACCOUNTS).filter(id => ACCOUNTS[id] === brand);
 
 /** A customer's source: its brand, key and words ("The Conts · WhatsApp"; "WhatsApp" alone when the brand is not known). */
 export function sourceOf(c: { channel: CrmChannel; accountId?: string | null }) {
