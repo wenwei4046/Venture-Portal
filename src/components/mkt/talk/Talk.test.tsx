@@ -417,4 +417,39 @@ describe('in a list', () => {
     expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '1 comment' })).toBeInTheDocument()
   })
+
+  // 2026-12-27: the answer to the last one took the place of the row one was writing about, and closed its window as it was sent.
+  it('the next row before the answer to the last one is in: each stays its own', async () => {
+    const of = (code: string, threads: object[]) => row(threads, { doc: { kind: 'task', id: id(code === 'A' ? 9 : 8), code, name: code } })
+    db.rpc.mockImplementation(async (fn: string, a?: { p_key: string }) => ({ data: fn === 'mkt_talk' ? of(a?.p_key ?? '', []) : { rows: [], unread: 0, news: null }, error: null }))
+    const answered: ((r: TalkAnswer) => void)[] = []
+    write.mockImplementation(() => new Promise(r => { answered.push(r) }))
+    const Two = () => {
+      const talk = useTalk()
+      const hands = useMenu((el, at) => { const li = el.closest('li') as HTMLElement; return { el: li, list: { label: li.id, items: talk.row(li, at, { code: li.id, name: `Task ${li.id}` }) } } })
+      return <ul {...hands}><li id="A">one</li><li id="B">two</li></ul>
+    }
+    render(<DropHost><Talk><Two /></Talk></DropHost>)
+    const about = async (word: string) => {
+      right(screen.getByText(word))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+      await flush()
+    }
+    const answer = (n: number) => act(async () => {
+      const w = write.mock.calls[n][0]
+      if (w.do === 'say') answered[n]({ ok: true, talk: talkFromRow(of(w.page, [{ id: w.thread, part: 'top', name: '', says: [say(50, 'Rachel', w.body, { id: w.say })] }])) })
+    })
+    await about('one')
+    fireEvent.keyDown(type('About one'), { key: 'Enter' })
+    await about('two')
+    type('About two')
+    await answer(0)
+    expect(within(window_()).getByText('Task B')).toBeInTheDocument()
+    fireEvent.keyDown(type('About two'), { key: 'Enter' })
+    await flush()
+    expect(within(window_()).getByText('About two')).toBeInTheDocument()
+    await answer(1)
+    expect(within(window_()).getByText('About two')).toBeInTheDocument()
+    expect(write.mock.calls.map(([w]) => (w.do === 'say' ? [w.page, w.body] : w.do))).toEqual([['A', 'About one'], ['B', 'About two']])
+  })
 })

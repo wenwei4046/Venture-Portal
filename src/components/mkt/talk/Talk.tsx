@@ -124,10 +124,12 @@ export default function Talk({ page = null, first = null, start = null, children
   // ── Written ──
   const write = useCallback(async (what: TalkWrite) => {
     const r = await writeMktTalk(what).catch(() => ({ ok: false as const, reason: UNSENT }))
-    if (r.ok && r.talk && (!now.current.page || r.talk.id === now.current.doc?.id || !now.current.doc?.id)) {
-      held.current = now.current.page ?? r.talk.code
-      take(r.talk)
-    } else if (r.ok && r.talk) countsOf(r.talk)
+    if (r.ok && r.talk) {
+      // In a list another row may be written about meanwhile: this one's answer is for its bubble alone then.
+      const { page: own, doc: here } = now.current
+      if (own ? !here?.id || here.id === r.talk.id : held.current === r.talk.code) take(r.talk)
+      else countsOf(r.talk)
+    }
     if (!r.ok) say(r.reason)
     return r
   }, [say, take])
