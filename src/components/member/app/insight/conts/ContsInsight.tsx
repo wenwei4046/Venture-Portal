@@ -22,7 +22,7 @@ export interface ContsInsightActions extends ContsRowActions {
 /**
  * Insight for IR and DC (2026-12-26 — the user: "只需要 track：1. Sales order 2. Sales amount 3. Payment status"), over The
  * Conts ERP's sales orders: what was sold, how many have their 1st payment in — its commission may be paid — and their last
- * — the balance of it — then each order with its payments and the chat it came from. No margin, no KPI. \`whole\`: the
+ * — the balance of it — then each order with its payments and the chat it came from. No margin, no KPI. `whole`: the
  * Principal viewing nobody — everybody's, as Insight's own.
  */
 export default function ContsInsight({ vm, team, tab, dateLabel, failed, whole, actions }: {
