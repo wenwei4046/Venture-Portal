@@ -38,7 +38,8 @@ export function MoodSign({ mood }: { mood: Mood }) {
 /** What the page lets one do about a job, and who has been nudged since it was read. */
 export interface Bells {
   may: boolean
-  rung: ReadonlySet<string>
+  /** By job: whom the database says it told, once it has answered. */
+  rung: ReadonlyMap<string, string>
   ring: (job: TrackJob) => void
 }
 /** Whether a job has a bell for this viewer. */
@@ -47,8 +48,9 @@ export const hasBell = (job: TrackJob, t: Track, bells: Bells) => bells.may && !
 export function Bell({ job, t, bells }: { job: TrackJob; t: Track; bells: Bells }) {
   const to = nudgeTo(job, t)
   if (!bells.may || !to) return null
-  const done = bells.rung.has(job.code) || nudgedNow(job, t)
-  const says = `${done ? 'Nudged' : 'Nudge'} ${to.name}`
+  const now = bells.rung.get(job.code)
+  const done = now !== undefined || nudgedNow(job, t)
+  const says = `${done ? 'Nudged' : 'Nudge'} ${now ?? to.name}`.trim()
   return (
     <button
       type="button"

@@ -144,7 +144,7 @@ function Overall({ t, who, k, page, bells, go }: { t: Track; who: string; k: Fig
   const team = who === TEAM
   /** What was finished in these days: for first-time OK, what needed a yes. */
   const show = (e: MouseEvent<HTMLElement>, days: Days) => {
-    const l = doneIn(t, who, days).filter(d => k !== 'f' || d.ver).sort((a, b) => b.day.localeCompare(a.day) || a.code.localeCompare(b.code))
+    const l = doneIn(t, who, days, k).sort((a, b) => b.day.localeCompare(a.day) || a.code.localeCompare(b.code))
     const label = sayDays(days, t.data.today)
     choose(e, { label, items: l.length ? jobItems(t, l, NOTE[k], team) : [{ name: 'Nothing finished', off: true }] })
   }

@@ -46,7 +46,8 @@ export interface Tally {
   asked: number
   once: number
 }
-/** A stage somebody finished: its planned days, how many of theirs it ran over, how many versions it took (0: nobody had to say yes). */
+/** A stage somebody finished: its planned days, how many of theirs it ran over until they handed it in, how many versions of theirs
+ * it took (0: nobody had to say yes). */
 export interface TrackDone {
   who: string
   code: string
@@ -57,6 +58,8 @@ export interface TrackDone {
   over: number
   ver: number
   day: string
+  /** Not finished by them: sent back to them, and then given to somebody else. */
+  passed?: true
 }
 /** What is in somebody's hands now: a task at its stage, or a sub-task. */
 export interface TrackRaw {
@@ -151,6 +154,7 @@ export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
     })),
     done: list(r.done).map(d => ({
       who: str(d.who), code: str(d.code), name: str(d.name), sub: str(d.sub), stage: str(d.stage), plan: num(d.plan), over: num(d.over), ver: num(d.ver), day: str(d.day),
+      ...(d.passed === true ? { passed: true } : {}),
     })),
     jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
       project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
@@ -206,6 +210,8 @@ export interface TrackJob extends TrackRaw {
   doer: Somebody | null
   /** Who it waits for: the first of those who may say yes. */
   yes: Somebody | null
+  /** Whom a nudge goes to, as mkt_nudge has it: whoever has it, or the first of the staff who may say yes — not the client. */
+  bell: Somebody | null
   mood: Mood
   /** Why it is late or at risk. */
   why: string
@@ -266,8 +272,10 @@ export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, no
     const waits = j.lane === 'ok' ? j.waits : []
     // The first of them who is on the team; else whoever it is.
     const first = waits.find(w => people.has(w)) ?? waits[0]
+    const staff = waits.find(w => w !== PIC_ID)
+    const doer = j.who ? somebody(j.who, null) : null
     return {
-      ...j, waits, co: cos.get(j.sub) ?? null, doer: j.who ? somebody(j.who, null) : null, yes: first ? somebody(first, j.pic) : null,
+      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
       mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, slow,
     }
   })
@@ -494,10 +502,7 @@ export function peopleRows(t: Track, k: Figure, by: TrackSort, down: boolean): P
 
 /** Who a nudge goes to: whose yes it waits for, else whoever has it — never oneself, the PIC, nor somebody without a login.
  * A sub-task has no nudge of its own yet (mkt_nudge tells its stage's person). */
-export function nudgeTo(j: TrackJob, t: Track): Somebody | null {
-  const to = j.lane === 'ok' ? j.yes : j.doer
-  return !j.part && to?.id && to.login && to.id !== t.data.me ? to : null
-}
+export const nudgeTo = ({ part, bell }: TrackJob, t: Track): Somebody | null => (!part && bell?.id && bell.login && bell.id !== t.data.me ? bell : null)
 /** Once an hour (the database's rule). */
 export const nudgedNow = (j: TrackJob, t: Track) => !!j.nudged && t.now.getTime() - Date.parse(j.nudged) < 36e5
 
@@ -561,9 +566,9 @@ export function nextFree(t: Track, who: string): string {
 
 // ── What lies behind a figure ───────────────────────────────────────────────
 
-/** What somebody — anybody — finished in some of the days chosen, for the company chosen. */
-export const doneIn = (t: Track, who: string, days: Days = t.days) =>
-  t.data.done.filter(d => (who === TEAM || d.who === who) && d.day >= days.from && d.day <= days.to && (!t.co || d.sub === t.co.id))
+/** What somebody — anybody — finished in some of the days chosen, for the company chosen; for first-time OK, what needed a yes. */
+export const doneIn = (t: Track, who: string, days: Days = t.days, k: Figure = 'p') =>
+  t.data.done.filter(d => (who === TEAM || d.who === who) && d.day >= days.from && d.day <= days.to && (!t.co || d.sub === t.co.id) && (k === 'f' ? d.ver > 0 : !d.passed))
 
 /** Of one kind of work: how much of it ran over its plan, or came back. */
 export interface Kind {
@@ -578,7 +583,7 @@ export interface Kind {
 /** Where the days were lost (t), or what was sent back (f): the six kinds of work with the most of it — each person's, for the team. */
 export function kindsOf(t: Track, k: 't' | 'f', who: string): Kind[] {
   const by = new Map<string, TrackDone[]>()
-  for (const d of doneIn(t, who)) {
+  for (const d of doneIn(t, who, t.days, k)) {
     const key = who === TEAM ? `${d.who}|${d.stage}` : d.stage
     by.set(key, [...(by.get(key) ?? []), d])
   }
@@ -586,11 +591,10 @@ export function kindsOf(t: Track, k: 't' | 'f', who: string): Kind[] {
   return [...by].flatMap(([key, l]): Kind[] => {
     const jobs = l.filter(d => (k === 't' ? d.over > 0 : d.ver > 1))
     if (!jobs.length) return []
-    const asked = l.filter(d => d.ver).length
     return [{
       key, who: l[0].who, stage: l[0].stage, jobs, n: jobs.reduce((a, d) => a + (k === 't' ? d.over : d.ver - 1), 0),
       tip: k === 't' ? `${jobs.length} of ${many(l.length, 'job')} ran over\n${mean(l.map(d => d.plan + d.over))} days each, planned ${mean(l.map(d => d.plan))}`
-        : `${jobs.length} of ${many(asked, 'job')} needed changes`,
+        : `${jobs.length} of ${many(l.length, 'job')} needed changes`,
     }]
   }).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 6)
 }

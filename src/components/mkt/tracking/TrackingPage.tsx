@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import { nudgeMkt } from '@/lib/marketing/actions'
 import { daysToOpen, daysWord, type Days } from '@/lib/marketing/range'
+import { calledName } from '@/lib/marketing/shell'
 import {
   chartOf, heroOf, nudgeTo, TEAM, tilesOf, trackOf, type Figure as FigureKey, type Mood, type Tracking, type TrackJob, type TrackRuns, type TrackSort,
 } from '@/lib/marketing/tracking'
@@ -75,19 +76,23 @@ export default function TrackingPage({ data, runs, co, now, may }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once a step is on the page
   }, [at])
 
-  // ── A nudge: said at once, taken back if it could not go ──
-  const [rung, setRung] = useState<ReadonlySet<string>>(new Set())
+  // ── A nudge: the bell is a tick at once, a bell again if it could not go; whom it told only the database says — the job may
+  // have gone on to somebody else since the page was read ──
+  const [rung, setRung] = useState<ReadonlyMap<string, string>>(new Map())
   const ring = (job: TrackJob) => {
-    const to = nudgeTo(job, t)
-    if (!to || rung.has(job.code)) return
-    setRung(was => new Set(was).add(job.code))
-    say(`Nudged ${to.name}`)
+    if (!nudgeTo(job, t) || rung.has(job.code)) return
+    setRung(was => new Map(was).set(job.code, ''))
     const failed = (why: string) => {
-      setRung(was => new Set([...was].filter(x => x !== job.code)))
+      setRung(was => new Map([...was].filter(([code]) => code !== job.code)))
       say(why)
     }
     void nudgeMkt(job.project).then(
-      r => { if (!r.ok) failed(r.reason); else if (r.already) say(`${to.name} was nudged within the hour`) },
+      r => {
+        if (!r.ok) return failed(r.reason)
+        const name = calledName(r.who)
+        setRung(was => new Map(was).set(job.code, name))
+        say(r.already ? `${name} was nudged within the hour` : `Nudged ${name}`)
+      },
       () => failed('The nudge could not be sent. Please try again.'),
     )
   }

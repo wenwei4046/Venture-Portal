@@ -156,6 +156,10 @@ describe('a nudge', () => {
     expect(to({ who: id('Rachel') })).toBeNull()
     expect(to({ lane: 'ok', waits: [id('Rachel')] })).toBeNull()
     expect(to({ lane: 'ok', waits: ['pic'] })).toBeNull()
+    expect(to({ lane: 'ok', waits: ['pic', id('Mei')] })).toBe('Mei')
+    // The database's rule (mkt_nudge): the first of those who may, though he left the team — the row says who is waited for.
+    const left = sampleTrack(null, r => ({ ...r, others: { zul: 'ZUL' }, jobs: [{ ...r.jobs[0], part: null, lane: 'ok', waits: ['zul', id('Mei')], since: '2026-12-24T12:00:00+08:00' }] }))
+    expect([left.open[0].yes?.name, nudgeTo(left.open[0], left)?.name]).toEqual(['Mei', 'Zul'])
     expect(to({ part: 'X-S1' })).toBeNull()
     const kai = sampleTrack(null, r => ({ ...r, people: r.people.map(p => ({ ...p, login: false })) }))
     expect(kai.open.every(j => !nudgeTo(j, kai))).toBe(true)
@@ -220,6 +224,14 @@ describe('what lies behind a figure', () => {
     const ali = kindsOf(t, 'f', id('Ali'))
     expect(ali.map(k => [k.stage, k.n, k.jobs.length, k.tip])).toEqual([['Edit', 3, 2, '2 of 3 jobs needed changes']])
     expect(kindsOf(t, 'f', id('Siti'))).toEqual([])
+  })
+
+  it('sent back and then given to somebody else: what was asked stays with whoever was asked, and nothing else of it', () => {
+    const on = (who: string, more: object) => ({ who: id(who), code: 'X', name: 'X', sub: 'co-CAR', stage: 'Poster', plan: 3, over: 0, ver: 1, day: '2026-12-15', ...more })
+    const track = sampleTrack(null, r => ({ ...r, done: [on('Siti', { plan: 0, ver: 2, passed: true }), on('Mei', {})] }))
+    expect(kindsOf(track, 'f', TEAM).map(k => [k.who, k.n, k.tip])).toEqual([[id('Siti'), 1, '1 of 1 job needed changes']])
+    expect([doneIn(track, id('Siti')), doneIn(track, id('Siti'), track.days, 't'), kindsOf(track, 't', TEAM)]).toEqual([[], [], []])
+    expect([doneIn(track, TEAM, track.days, 'f').length, doneIn(track, TEAM).map(d => d.who), daysByCo(track, TEAM).map(c => c.plan)]).toEqual([2, [id('Mei')], [3]])
   })
 
   it('the days by company, whichever is chosen; how long an answer takes, in the office’s hours', () => {

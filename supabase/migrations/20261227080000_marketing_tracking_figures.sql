@@ -4,8 +4,8 @@
 --
 --   mkt_tracking(from, to, company, spans)   every figure of the page, worked out here, for a range of days:
 --     Productivity    planned days (mkt_stages.sla) of the stages finished ÷ the working days of those days
---     On time         handed in by the due day ÷ all handed in
---     First-time OK   approved in their first version ÷ all that needed a yes
+--     On time         handed in by the due day, the first time ÷ all handed in
+--     First-time OK   approved without having been sent back ÷ all that needed a yes
 --     — each person's, and the same again for every other run of days asked for (`spans`: the days before, the bars of the
 --     chart) — with the stages behind them, the time an answer took, what everybody has in hand now, and the work booked on
 --     each of the next four weeks' days.
@@ -132,7 +132,7 @@ BEGIN
    WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut));
 
   RETURN (
-    WITH spans AS MATERIALIZED (
+    WITH RECURSIVE spans AS MATERIALIZED (
       SELECT x.o::integer - 1 AS o, (x.v ->> 'from')::date AS f, (x.v ->> 'to')::date AS t FROM jsonb_array_elements(v_spans) WITH ORDINALITY AS x(v, o)
     ),
     team AS MATERIALIZED (
@@ -140,43 +140,73 @@ BEGIN
         FROM public.mkt_roster() r JOIN public.hr_staff_costs h ON h.id = r.staff_id
     ),
     -- Every day of everybody: how much of it is theirs to work (none of a weekend or a holiday), how much they were away, and
-    -- how many days they had worked by then. It counts from the first task, or from the day they joined, up to today.
+    -- how many days they had worked by then. It counts from the first task, or from the day they joined, up to today. Nobody's
+    -- (staff_id NULL) are the office's own days.
     cal AS MATERIALIZED (
       SELECT t.staff_id, d.day, x.work, x.away, sum(x.work) OVER (PARTITION BY t.staff_id ORDER BY d.day) AS upto, d.day BETWEEN t.since AND v_today AS counts
-        FROM team t
+        FROM (SELECT t.staff_id, t.since FROM team t UNION ALL SELECT NULL::uuid, v_first) t
         CROSS JOIN (SELECT g.d::date AS day, (extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut)))::integer AS open
                       FROM generate_series(v_a, v_z, interval '1 day') g(d)) d
         LEFT JOIN (SELECT o.day, o.staff, o.part FROM public.mkt_days_off(v_a, v_z) o WHERE o.staff IS NOT NULL) o ON o.staff = t.staff_id AND o.day = d.day
         CROSS JOIN LATERAL (SELECT d.open * (1 - coalesce(o.part, 0)) AS work, d.open * coalesce(o.part, 0) AS away) x
     ),
-    -- The stages finished: handed in when its last version was sent — with nobody to say yes, when it was done. `ver`: how many
-    -- versions it took where somebody had to say yes, else none. `over`: their own working days from its due day until then;
-    -- due while they were away, it is due on the day they are back.
+    -- Every time a stage went on to somebody else: from there on it is theirs. `before`: the time before that.
+    given AS MATERIALIZED (
+      SELECT e.id, e.project_id, e.stage_idx, e.stage_name, e.at, coalesce(lag(e.id) OVER w, 0) AS before, lead(e.id) OVER w IS NULL AS last
+        FROM public.mkt_events e
+       WHERE e.action = 'reassigned' OR (e.action = 'replaced' AND e.data ->> 'role' = 'owner')
+      WINDOW w AS (PARTITION BY e.project_id, e.stage_idx ORDER BY e.id)
+    ),
+    -- The stages finished, for whoever finished them — since each was theirs. `ver`: 1, and one more every time it was sent back
+    -- to be changed; nothing where nobody had to say yes. That is said of the stage that has to change: neither of the one
+    -- whose approver said so, nor of those between them, which are only done again. `over`: their own working days from its due
+    -- day until they handed it in, the first time; due on a day that is not theirs to work, it is due on the next that is.
+    -- `passed`: somebody was asked to change it, and then it was given to somebody else. The stage and its days are whose it is
+    -- now; having been asked stays with whoever was, on the day it left their hands.
     done AS MATERIALIZED (
-      SELECT f.*, CASE WHEN f.sent > f.due_on THEN greatest(0, b.upto - coalesce(a.upto, 0) - CASE WHEN a.away = 1 THEN 1 ELSE 0 END) ELSE 0 END AS over
+      SELECT f.track_id, f.title, f.subsidiary_id, f.name, f.owner_staff, f.sla, f.day, f.ver, false AS passed,
+             CASE WHEN f.sent > f.due_on THEN greatest(0, b.upto - coalesce(a.upto, 0) - CASE WHEN a.work = 0 THEN 1 ELSE 0 END) ELSE 0 END AS over
         FROM (SELECT p.track_id, p.title, p.subsidiary_id, s.name, s.owner_staff, s.sla, s.due_on, (s.done_at AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS day,
-                     CASE WHEN s.ver > 0 AND s.appr_ok <> '{}'::jsonb THEN s.ver ELSE 0 END AS ver,
-                     (CASE WHEN s.ver > 0 AND s.appr_ok <> '{}'::jsonb THEN coalesce(s.submitted_at, s.done_at) ELSE s.done_at END AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS sent
+                     CASE WHEN e.back > 0 OR (s.ver > 0 AND s.appr_ok <> '{}'::jsonb) THEN 1 + e.back ELSE 0 END AS ver,
+                     (coalesce(e.sent, s.submitted_at, s.done_at) AT TIME ZONE 'Asia/Kuala_Lumpur')::date AS sent
                 FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id
+                LEFT JOIN given g ON g.project_id = s.project_id AND g.stage_idx = s.idx AND g.last
+                CROSS JOIN LATERAL (
+                  SELECT min(e.at) FILTER (WHERE e.action IN ('submitted', 'completed') AND e.stage_idx = s.idx) AS sent,
+                         (count(*) FILTER (WHERE e.action IN ('changes', 'pic changes') AND coalesce((e.data ->> 'back')::integer, e.stage_idx) = s.idx))::integer AS back
+                    FROM public.mkt_events e
+                   WHERE e.project_id = s.project_id AND e.id > coalesce(g.id, 0) AND e.action IN ('submitted', 'completed', 'changes', 'pic changes')) e
                WHERE s.status = 'done' AND p.deleted_at IS NULL
                  AND s.done_at >= v_lo::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND s.done_at < (v_hi + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
                  AND s.owner_staff IN (SELECT t.staff_id FROM team t)) f
         LEFT JOIN cal a ON a.staff_id = f.owner_staff AND a.day = f.due_on
         LEFT JOIN cal b ON b.staff_id = f.owner_staff AND b.day = f.sent
+      UNION ALL
+      SELECT p.track_id, p.title, p.subsidiary_id, h.stage_name, w.staff_id, 0, (h.at AT TIME ZONE 'Asia/Kuala_Lumpur')::date, 1 + c.back, true, 0
+        FROM given h JOIN public.mkt_projects p ON p.id = h.project_id
+        CROSS JOIN LATERAL (SELECT count(*)::integer AS back FROM public.mkt_events e
+                             WHERE e.project_id = h.project_id AND e.id > h.before AND e.id < h.id AND e.action IN ('changes', 'pic changes')
+                               AND coalesce((e.data ->> 'back')::integer, e.stage_idx) = h.stage_idx) c
+        -- It was whose who had handed it in.
+        CROSS JOIN LATERAL (SELECT t.staff_id FROM public.mkt_events e JOIN team t ON t.user_id = e.actor_user
+                             WHERE e.project_id = h.project_id AND e.stage_idx = h.stage_idx AND e.id > h.before AND e.id < h.id AND e.action IN ('submitted', 'completed')
+                             ORDER BY e.id DESC LIMIT 1) w
+       WHERE c.back > 0 AND p.deleted_at IS NULL
+         AND h.at >= v_lo::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND h.at < (v_hi + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
     ),
     worked AS (
       SELECT x.o, c.staff_id, sum(c.work) AS days, sum(c.away) AS away
         FROM spans x JOIN cal c ON c.counts AND c.day BETWEEN x.f AND x.t GROUP BY x.o, c.staff_id
     ),
     made AS (
-      SELECT x.o, d.owner_staff, sum(d.sla) AS plan, count(*) AS n, count(*) FILTER (WHERE d.over = 0) AS good,
+      SELECT x.o, d.owner_staff, sum(d.sla) AS plan, count(*) FILTER (WHERE NOT d.passed) AS n, count(*) FILTER (WHERE NOT d.passed AND d.over = 0) AS good,
              count(*) FILTER (WHERE d.ver > 0) AS asked, count(*) FILTER (WHERE d.ver = 1) AS once
         FROM spans x JOIN done d ON d.day BETWEEN x.f AND x.t AND (v_sub IS NULL OR d.subsidiary_id = v_sub) GROUP BY x.o, d.owner_staff
     ),
     -- What still has to be done of the work that runs — its stage now and those after it, before its first day too.
     running AS MATERIALIZED (
-      SELECT p.id, p.track_id, p.title, p.subsidiary_id, p.pic_name, s.idx = p.cur AND coalesce(p.starts_on, v_today) <= v_today AS now,
-             s.idx, s.name, s.owner_staff, s.sla, s.starts_on, s.due_on, s.status, s.entered_at, s.started_at, s.submitted_at,
+      SELECT p.id, p.track_id, p.title, p.subsidiary_id, p.pic_name, s.idx = p.cur AS here, s.idx = p.cur AND coalesce(p.starts_on, v_today) <= v_today AS now,
+             s.idx, s.name, s.owner_staff, (SELECT t.staff_id FROM team t WHERE t.staff_id = s.owner_staff) AS days_of, s.sla, s.starts_on, s.due_on, s.status, s.entered_at, s.started_at, s.submitted_at,
              CASE WHEN s.status = 'review' THEN public.mkt_stage_waits(s.appr, s.appr_idx, s.appr_ok) ELSE '{}'::text[] END AS waits,
              v_now > (s.due_on + time '18:00') AT TIME ZONE 'Asia/Kuala_Lumpur' AS late
         FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx >= p.cur
@@ -225,12 +255,16 @@ BEGIN
          AND e.at >= p_from::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND e.at < (p_to + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
          AND p.deleted_at IS NULL AND (v_sub IS NULL OR p.subsidiary_id = v_sub)
     ),
+    -- From tomorrow on: whose days are left, and the office's.
+    ahead AS MATERIALIZED (SELECT c.staff_id, c.day, c.work, c.upto FROM cal c WHERE c.day >= v_next),
     -- The next four weeks: a stage's planned days spread over the days it has. One in hand has had its days since it was begun —
     -- a late one is a day's work still, from tomorrow; one that waits for a yes takes nobody's time; one to come has the days
-    -- between the stage before it and its own.
-    booked AS (
-      SELECT r.track_id, r.title, r.subsidiary_id, r.idx, r.name, r.owner_staff, b.f, greatest(coalesce(r.due_on, b.f), b.f) AS t,
-             CASE WHEN r.now AND r.late THEN least(1, r.sla) ELSE r.sla END AS n
+    -- between the stage before it and its own. With none of those left, for what is before it is late, it has as many of its
+    -- person's coming days as it is planned for, once the stage before it is over — and those after it come after that.
+    road AS (
+      SELECT r.id, r.idx, r.track_id, r.title, r.subsidiary_id, r.name, r.owner_staff, r.now AND r.status = 'review' AS sent, b.f,
+             CASE WHEN r.now AND r.status = 'review' THEN v_today ELSE greatest(coalesce(r.due_on, b.f), b.f) END AS t,
+             CASE WHEN r.now AND r.late THEN least(1, r.sla) ELSE r.sla END AS n, false AS moved
         FROM running r
         CROSS JOIN LATERAL (SELECT least(r.entered_at, r.started_at) AT TIME ZONE 'Asia/Kuala_Lumpur' AS at) c
         CROSS JOIN LATERAL (SELECT CASE
@@ -239,8 +273,19 @@ BEGIN
              WHEN c.at::time < time '13:00' THEN c.at::date
              ELSE (SELECT min(g.d::date) FROM generate_series(c.at::date + 1, c.at::date + 30, interval '1 day') g(d)
                     WHERE extract(isodow FROM g.d) < 6 AND NOT (g.d::date = ANY (v_shut))) END AS f) b
-       WHERE r.owner_staff IN (SELECT t.staff_id FROM team t) AND NOT (r.now AND r.status = 'review')
+       WHERE r.here
+      UNION ALL
+      SELECT r.id, r.idx, r.track_id, r.title, r.subsidiary_id, r.name, r.owner_staff, false, x.f,
+             CASE WHEN l.fits THEN r.due_on ELSE coalesce(e.day, greatest(x.f, v_z)) END, r.sla, NOT l.fits
+        FROM road b JOIN running r ON r.id = b.id AND r.idx = b.idx + 1
+        CROSS JOIN LATERAL (SELECT greatest(r.starts_on, v_next, CASE WHEN b.moved THEN b.t + 1 END) AS f) o
+        CROSS JOIN LATERAL (SELECT EXISTS (SELECT 1 FROM ahead c WHERE c.staff_id IS NULL AND c.work > 0 AND c.day BETWEEN o.f AND r.due_on) AS fits) l
+        CROSS JOIN LATERAL (SELECT CASE WHEN l.fits THEN o.f ELSE greatest(v_next, b.t + 1) END AS f) x
+        CROSS JOIN LATERAL (SELECT min(c.day) AS day FROM ahead c
+                             WHERE NOT l.fits AND c.staff_id IS NOT DISTINCT FROM r.days_of AND c.day >= x.f AND c.work > 0
+                               AND c.upto - (SELECT a.upto - a.work FROM ahead a WHERE a.staff_id IS NOT DISTINCT FROM r.days_of AND a.day = x.f) >= r.sla) e
     ),
+    booked AS (SELECT b.* FROM road b WHERE NOT b.sent AND b.owner_staff IN (SELECT t.staff_id FROM team t)),
     -- None of its days theirs to work: all of it stands on its last one.
     spread AS (
       SELECT b.*, coalesce(c.day, b.t) AS day,
@@ -268,7 +313,8 @@ BEGIN
                           LEFT JOIN made m ON m.o = x.o AND m.owner_staff = t.staff_id
                          GROUP BY x.o) z),
       'done', coalesce((SELECT jsonb_agg(jsonb_build_object('who', d.owner_staff, 'code', d.track_id, 'name', d.title, 'sub', d.subsidiary_id, 'stage', d.name,
-                                           'plan', d.sla, 'over', d.over, 'ver', d.ver, 'day', d.day) ORDER BY d.day, d.track_id, d.name)
+                                           'plan', d.sla, 'over', d.over, 'ver', d.ver, 'day', d.day) || CASE WHEN d.passed THEN '{"passed": true}'::jsonb ELSE '{}'::jsonb END
+                                           ORDER BY d.day, d.track_id, d.name, d.passed)
                           FROM done d WHERE d.day BETWEEN p_from AND p_to), '[]'::jsonb),
       'jobs', coalesce((SELECT jsonb_agg(jsonb_build_object('project', h.project, 'part', h.part, 'code', h.code, 'name', h.title, 'sub', h.subsidiary_id, 'stage', h.stage,
                                            'who', h.who, 'plan', h.plan, 'due', h.due_on, 'lane', h.lane, 'came', h.came, 'waits', to_jsonb(h.waits), 'pic', h.pic_name,

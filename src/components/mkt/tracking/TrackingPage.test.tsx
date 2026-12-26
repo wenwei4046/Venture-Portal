@@ -188,11 +188,25 @@ describe('the jobs that stand one way, and a nudge', () => {
     expect(nav.router.push).not.toHaveBeenCalled()
   })
 
+  it('says whom the database told: the job may have gone on to somebody else meanwhile', async () => {
+    let answer: (r: object) => void = () => {}
+    actions.nudgeMkt.mockReturnValue(new Promise(done => { answer = done }))
+    draw({ at: '?only=risk' })
+    await press(screen.getByTitle('Nudge Siti'))
+    // A tick at once, and no name before it is known.
+    expect([screen.getByTitle('Nudged').getAttribute('aria-disabled'), screen.queryByRole('status')?.textContent ?? '']).toEqual(['true', ''])
+    await act(async () => { answer({ ok: true, who: 'MEI', already: false }) })
+    expect([screen.getByRole('status').textContent, screen.queryByTitle('Nudged Mei') !== null, screen.queryByTitle(/Nudged? Siti/)]).toEqual(['Nudged Mei', true, null])
+  })
+
   it('one that could not go is said and may be tried again', async () => {
     actions.nudgeMkt.mockResolvedValue({ ok: false, reason: 'Siti has no login yet.' })
     draw({ at: '?only=risk' })
     await press(screen.getByTitle('Nudge Siti'))
     expect([screen.getByRole('status').textContent, screen.queryByTitle('Nudge Siti') !== null]).toEqual(['Siti has no login yet.', true])
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Siti', already: true })
+    await press(screen.getByTitle('Nudge Siti'))
+    expect(screen.getByRole('status').textContent).toBe('Siti was nudged within the hour')
   })
 
   it('viewing as somebody, nobody is nudged; nudged within the hour, the bell is a tick already', async () => {
