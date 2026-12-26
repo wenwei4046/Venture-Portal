@@ -30,7 +30,9 @@ import { ToastHost } from '@/components/hrv/toast'
 import { FinToastHost } from '@/components/finv/Toast'
 import PortalPushAsk from '@/components/pwa/PortalPushAsk'
 import MktShell from '@/components/mkt/shell/MktShell'
+import NewTaskHost from '@/components/mkt/newtask/NewTaskHost'
 import MktPage from '@/components/mkt/shell/MktPage'
+import { mayNewTask } from '@/lib/marketing/may'
 import { mktOwnPage } from '@/lib/marketing/nav'
 import { isMarketingView } from '@/lib/marketing-view'
 import { DEFAULT_LOOK, type Look } from '@/lib/marketing/look'
@@ -190,7 +192,7 @@ export default function PortalFrame({
             </div>
             <div className={`hrv-frame${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
               {mktPage ? (
-                <MktPage look={mktLook} who={user.id}>{children}</MktPage>
+                <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
               ) : (
                 <main ref={mainRef} className={`sheet-theme sheet hrv-sheet${finShell ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>
                   {finShell ? <div ref={surfaceRef}>{children}</div> : children}
@@ -232,7 +234,7 @@ export default function PortalFrame({
         </div>
         {mktPage ? (
           <div className="hrv-frame md:!pt-2.5" data-hrv-overlay="">
-            <MktPage look={mktLook} who={user.id}>{children}</MktPage>
+            <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
           </div>
         ) : (
         <main ref={mainRef} className="flex-1 overflow-y-auto print:overflow-visible">

@@ -9,18 +9,20 @@ import {
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import {
-  aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, passOn, rungLately, spanWords, stepOn, weekBoard,
+  aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nudgeOf, passOn, rungLately, seenAt, spanWords, stateOf, stepOn, weekBoard,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
 } from '@/lib/marketing/space-lanes'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
 import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
+import { calledName } from '@/lib/marketing/shell'
 import { officeDay } from '@/lib/office-time'
 import { useBuddies } from '../buddy/store'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
+import { useAgain } from '../frame/useAgain'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
@@ -70,10 +72,16 @@ const NOTHING = { create: false, link: false }
 interface Step {
   n: number
   task: SpaceTask
-  /** Answered: it goes with the next reading. */
+  /** Answered: it goes with the first reading that has it. */
   sure: boolean
+  /** What it changes, and how that stood when it was pressed — as read, as drawn, and before the step it follows. */
+  of: (t: SpaceTask) => string
+  was: readonly string[]
 }
 type Steps = Readonly<Record<string, Step>>
+/** A reading that says nothing older than the step: it has it, or something newer. Two cards pressed one after the other: the
+ * reading that comes with the first one's answer does not know of the second yet. */
+const inIt = (x: Step, read: SpaceTask | undefined) => !read || !x.was.includes(x.of(read))
 const without = (o: Steps, key: string): Steps => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
 
 type Answer = { ok: true } | { ok: false; reason: string }
@@ -121,7 +129,11 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
   if (seen.sent !== sent || seen.asked !== asked) {
     setSeen({ sent, asked })
     if (seen.asked !== asked) setK(asked ? monthsTo(asked, today) : 0)
-    if (seen.sent !== sent) setOver(o => (Object.values(o).some(x => x.sure) ? Object.fromEntries(Object.entries(o).filter(([, x]) => !x.sure)) : o))
+    if (seen.sent !== sent) {
+      const has = new Map(sent.map(t => [t.row.key, t]))
+      const over_ = ([key, x]: [string, Step]) => x.sure && inIt(x, has.get(key))
+      setOver(o => (Object.entries(o).some(over_) ? Object.fromEntries(Object.entries(o).filter(x => !over_(x))) : o))
+    }
   }
 
   // ── What is drawn ──
@@ -190,28 +202,30 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
 
   // ── A step ──
   const steps = useRef(0)
-  const stamp = useRef(at)
-  stamp.current = at
+  const reading = useRef(sent)
+  reading.current = sent
+  const readOf = (key: string) => reading.current.find(x => x.row.key === key)
   /** Drawn at once as `next`, then as the database has it; refused, as it was. `stays`: it is no step, the card keeps its place. */
   const run = async (t: SpaceTask, next: SpaceTask, send: () => Promise<Answer>, stays = false): Promise<boolean> => {
     const key = t.row.key
     const n = ++steps.current
-    const from = stamp.current
+    const of = stays ? nudgeOf : stateOf
+    const as = readOf(key)
     hide()
     if (!stays) {
       note(key)
       setLast(key)
     }
-    setOver(o => ({ ...o, [key]: { n, task: next, sure: false } }))
+    setOver(o => ({ ...o, [key]: { n, task: next, sure: false, of, was: [...(o[key]?.of === of ? o[key].was : []), of(t), ...(as ? [of(as)] : [])] } }))
     const r = await send().catch((): Answer => ({ ok: false, reason: UNSAVED }))
     if (!r.ok) {
       if (!stays) note(key)
       setOver(o => (o[key]?.n === n ? without(o, key) : o))
       say(r.reason)
+      reread()
       return false
     }
-    // Read again already: what stands there now is the answer.
-    setOver(o => (o[key]?.n !== n ? o : stamp.current !== from ? without(o, key) : { ...o, [key]: { ...o[key], sure: true } }))
+    setOver(o => (o[key]?.n !== n ? o : inIt(o[key], readOf(key)) ? without(o, key) : { ...o, [key]: { ...o[key], sure: true } }))
     window.dispatchEvent(new Event('mkt:shell-reload'))
     return true
   }
@@ -227,13 +241,13 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     const { task, part } = t.row
     /** The last stage finished: what its workflow plays then, as on its page. */
     const hand = async () => {
-      const r = await submitMktStage(task, pick)
+      const r = await submitMktStage(task, pick, seenAt(t))
       if (r.ok && r.page?.project.status === 'done' && r.page.project.finish) setCheer(r.page)
       return r
     }
     void run(t, stepOn(t, what, who, now.toISOString(), pick), () =>
       part ? (what === 'send' ? deliverMktSubtask(task, part) : takeMktSubtask(task, part, what === 'start'))
-        : what === 'accept' ? acceptMktStage(task) : what === 'start' ? startMktStage(task) : hand())
+        : what === 'accept' ? acceptMktStage(task, seenAt(t)) : what === 'start' ? startMktStage(task, seenAt(t)) : hand())
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
     mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: off(m) }))
@@ -241,12 +255,17 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     const has = faces(holderOf(t), t).name
     const { task, part } = t.row
     let already = false
+    /** Whom the database told: the job may have gone on since this was read. */
+    let who = has
     const ok = await run(t, { ...t, nudge: { at: now.toISOString(), by: faces(viewer.id).name, to: has } }, async () => {
       const r = await (part ? nudgeMkt(task, part) : nudgeMkt(task))
-      if (r.ok) already = r.already
+      if (r.ok) {
+        already = r.already
+        who = calledName(r.who ?? '') || has
+      }
       return r
     }, true)
-    if (ok) say(already ? `${has} was nudged within the hour` : `Nudged ${has}`)
+    if (ok) say(already ? `${who} was nudged within the hour` : `Nudged ${who}`)
   }
   const pass = (t: SpaceTask, staff: string) => {
     if (staff === t.row.staff) return
@@ -267,6 +286,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
       if (x.ok) return void window.dispatchEvent(new Event('mkt:shell-reload'))
       back()
       say(x.reason)
+      reread()
     })
     say(`Deleted “${r.name}”`, () => {
       back()
@@ -278,7 +298,10 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     if (!r.part) return
     const back = leave(r)
     const x = await removeMktSubtask(r.task, r.part).catch(() => ({ ok: false as const, reason: UNSAVED }))
-    if (!x.ok) back()
+    if (!x.ok) {
+      back()
+      reread()
+    }
     say(x.ok ? `Took back “${r.name}”` : x.reason)
   }
 
@@ -350,6 +373,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, camp
     onHeld: (el, p) => { const found = listOf(el); if (found) openMenu({ ...p, preventDefault: () => undefined }, found.el, found.list) },
   })
   const menu = useMenu(el => (carry.lifted() ? null : listOf(el)))
+  const reread = useAgain(() => isOpen() || carry.lifted() || going || Object.values(over).some(x => !x.sure))
 
   const menuOn = opener?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   useEffect(() => { if (menuOn) hide() }, [menuOn, hide])

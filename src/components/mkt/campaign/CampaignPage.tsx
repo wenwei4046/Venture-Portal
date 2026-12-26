@@ -19,6 +19,7 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
 import { State } from '../frame/State'
+import { useNewTask } from '../newtask/open'
 import t from '../task/page.module.css'
 import { GONE } from '../work/gone'
 import AiReads from './AiReads'
@@ -49,6 +50,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   at: string
 }) {
   const router = useRouter()
+  const openTask = useNewTask()
   const { came } = useFrame()
   const { choose } = useDrop()
   const { say, said } = useSay()
@@ -107,7 +109,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   }
   const newTask = campTaskHref(doc, today, new Set(holidays.keys()))
   const tasks = (): DropList => taskList({
-    tasks: picks, co: doc.co.code, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => router.push(newTask) : null,
+    tasks: picks, co: doc.co.code, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => openTask(newTask) : null,
   })
 
   // ── What can be done with it ──
@@ -172,7 +174,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           {lines.map(l => (
             <CampTask
               key={l.id} line={l} open={opened.open.includes(l.id)} read={opened.readOf(l.id)} can={can} mates={mates} scroller={scroller}
-              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask}
+              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask} onAgain={() => opened.again(l.id)}
             />
           ))}
           {mayLink ? <button type="button" className={s.addTask} aria-haspopup="menu" onClick={e => choose(e, tasks())}><Icon name="plus" />Task</button> : null}

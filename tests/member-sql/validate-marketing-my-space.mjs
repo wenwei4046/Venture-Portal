@@ -98,6 +98,19 @@ const shell = await one(`SELECT public.mkt_shell()`)
 check([shell.counts.myspace, shell.subs.find(x => x.code === 'CAR').count, shell.counts.calendar], [0, 1, 1], '…accepted: no longer new, still on her plate and due today')
 await call('mkt_subtask_deliver', U.ali, [sub.subtask]).then(() => { throw new Error('nothing to send yet') }, () => undefined)
 
+// …whoever has its stage by now: the lane shows both.
+const own = await create('Handed over', [{ name: 'Edit', who: S.mei, sla: 1 }])
+await accept(U.mei, own.id)
+await call('mkt_subtask_add', U.mei, [own.id, 'Captions', S.siti, today, null])
+const before = await count(U.siti)
+await pass(own.id, 0, S.siti)
+check([await count(U.siti), await assigned(U.siti, S.siti)], [before + 1, before + 1], 'the stage too, now')
+await accept(U.siti, own.id)
+check([await count(U.siti), await assigned(U.siti, S.siti)], [before, before], 'accepted: her sub-task on her own stage still waits')
+await as(U.josiah, MANAGER)
+await one(`SELECT public.mkt_project_delete($1)`, [own.id])
+check([await count(U.siti), await assigned(U.siti, S.siti)], [before - 1, before - 1], 'deleted: neither')
+
 // ── A sub-task passed on is new to its person ───────────────────────────────────────────────────────────────────────
 const given = async () => { await as(U.mei, VIEW); return (await one(`SELECT public.mkt_board()`)).subtasks.find(x => x.id === extra.subtask) }
 check((await given()).givenAt, null, 'given once: the day it was made')
@@ -152,6 +165,27 @@ await decide(U.siti, both.id, true)
 await nudgeNo(U.siti, both.id, /Only whoever waits/, 'she said yes: nothing of hers is to come')
 check((await nudge(U.mei, both.id)).who, 'SIA', 'Mei waits for the other')
 
+// A nudge is whoever's it was: answered, or somebody else's by now, the bell rings again.
+const bellOf = async key => (await space(U.mei)).nudges.filter(n => n.key === key).map(n => n.to)
+const swap = (p, level, from, to) => call('mkt_approver_reassign', U.josiah, [p, 0, level, from, to, 'On leave'], MANAGER)
+const two = await create('Two levels', [{ name: 'Edit', who: S.mei, sla: 1, appr: [S.siti, S.josiah] }])
+await start(U.mei, two.id)
+await save(U.mei, two.id, { notes: 'x' })
+await send(U.mei, two.id)
+check([(await nudge(U.mei, two.id)).who, await bellOf(two.id)], ['Siti', ['Siti']], 'the first of two')
+await decide(U.siti, two.id, true)
+check(await bellOf(two.id), [], 'she said yes: whoever is next was never nudged')
+check([(await nudge(U.mei, two.id)).who, await bellOf(two.id)], ['SIA', ['SIA']], '…so he is')
+await swap(two.id, 1, S.josiah, S.ali)
+check([await bellOf(two.id), (await nudge(U.mei, two.id)).who], [[], 'Ali'], 'another says yes in his place: nor was he')
+await decide(U.ali, two.id, false, 'Bigger')
+check([await bellOf(two.id), (await handOf(U.mei, two.id)).from], [[], null], 'sent back: hers again, and nobody passed it on')
+const swapped = await create('Who says yes', [{ name: 'Edit', who: S.mei, sla: 1, appr: [S.josiah] }])
+await swap(swapped.id, 0, S.josiah, S.siti)
+check((await handOf(U.mei, swapped.id)).from, null, 'another approver on it: it came from nobody new')
+await pass(swapped.id, 0, S.ali)
+check((await handOf(U.ali, swapped.id)).from, { staff: S.josiah, name: 'SIA' }, 'passed on: from whoever did')
+
 // ── …and a sub-task's ───────────────────────────────────────────────────────────────────────────────────────────────
 const nudgeSub = (user, s, actions = STAFF) => call('mkt_subtask_nudge', user, [s], actions)
 const nudgeSubNo = (user, s, pattern, what, actions = STAFF) => no(user, `SELECT public.mkt_subtask_nudge($1)`, [s], pattern, what, actions)
@@ -196,12 +230,40 @@ await one(`SELECT public.mkt_project_delete($1)`, [quiet.id])
 check([(await partsOf(U.josiah)).includes(quiet.id), (await space(U.mei)).hands.some(h => h.key === quiet.id)], [false, false], 'deleted: nobody’s')
 check((await space(U.josiah, S.kai, null, MANAGER)).parts, [], 'somebody without a login did nothing here')
 
+// ── A step is for the stage that was seen ───────────────────────────────────────────────────────────────────────────
+const step = (user, p, ...at) => call('mkt_stage_step', user, [p, ...at])
+const stepNo = (user, p, at, pattern, what, actions = STAFF) => no(user, `SELECT public.mkt_stage_step($1, ${at.map((_, i) => `$${i + 2}`).join(', ')})`, [p, ...at], pattern, what, actions)
+const GONE = /That stage was handed on\. Look at it again\./
+const steps = await create('Steps', [{ name: 'Draft', who: S.mei, sla: 1, appr: [S.siti, S.josiah] }, { name: 'Post', who: S.mei, sla: 1 }])
+await stepNo(U.mei, steps.id, ['accept', 1, 0], GONE, 'the next stage is not in hand yet')
+await stepNo(U.ali, steps.id, ['accept', 0, 0], /This stage is not yours/, 'who may is the step’s own to say')
+await stepNo(U.mei, steps.id, ['accept', 0, 0], /not open to your account/, 'Marketing · Edit, or Approve', VIEW)
+await stepNo(U.mei, steps.id, ['fly', 0, 0], /There is no such step/, 'one of the five')
+await step(U.mei, steps.id, 'accept', 0, 0)
+await step(U.mei, steps.id, 'start', 0, 0)
+await save(U.mei, steps.id, { notes: 'v1' })
+await step(U.mei, steps.id, 'submit', 0, 0)
+await stepNo(U.mei, steps.id, ['submit', 0, 0], GONE, 'sent already: the card from before sends nothing')
+await stepNo(U.siti, steps.id, ['approve', 0, 0, 0], GONE, 'a yes is for the version that was seen')
+await step(U.siti, steps.id, 'approve', 0, 1, 0)
+await stepNo(U.josiah, steps.id, ['approve', 0, 1, 0], GONE, '…and for the approval it waited for')
+await step(U.josiah, steps.id, 'changes', 0, 1, 1, null, 'Bigger')
+await save(U.mei, steps.id, { notes: 'v2' })
+await step(U.mei, steps.id, 'submit', 0, 1)
+await step(U.siti, steps.id, 'approve', 0, 2, 0)
+await step(U.josiah, steps.id, 'approve', 0, 2, 1)
+await stepNo(U.mei, steps.id, ['submit', 0, 2], GONE, 'the task went on: nothing of the next stage is handed in by an old card')
+await save(U.mei, steps.id, { notes: 'posted' })
+await step(U.mei, steps.id, 'submit', 1, 0)
+check((await trail(steps.id)).map(e => e.action).filter(a => !['opened', 'started', 'closed'].includes(a)), ['created', 'accepted', 'submitted', 'approved', 'changes', 'submitted', 'approved', 'approved', 'completed'], 'each step once')
+await refuses(`DO $$ BEGIN PERFORM public.mkt_stage_step('${t1.id}', 'accept', 7, 0); EXCEPTION WHEN SQLSTATE 'PT409' THEN RAISE EXCEPTION 'said as PT409'; END $$`, [], /said as PT409/, 'a conflict is never one PostgREST tries again')
+
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
-for (const fn of ['mkt_space_work(uuid,date)', 'mkt_subtask_nudge(uuid)', 'mkt_nudge(uuid)', 'mkt_shell()']) {
+for (const fn of ['mkt_space_work(uuid,date)', 'mkt_subtask_nudge(uuid)', 'mkt_nudge(uuid)', 'mkt_shell()', 'mkt_stage_step(uuid,text,integer,integer,integer,uuid,text)']) {
   check([await peek1(`SELECT has_function_privilege('anon', 'public.${fn}', 'EXECUTE')`), await peek1(`SELECT has_function_privilege('authenticated', 'public.${fn}', 'EXECUTE')`)], [false, true], `${fn}: signed in only`)
 }
 check([await peek1(`SELECT has_function_privilege('anon', 'public.mkt_waits_on(uuid,uuid)', 'EXECUTE')`), await peek1(`SELECT has_function_privilege('authenticated', 'public.mkt_waits_on(uuid,uuid)', 'EXECUTE')`)],
   [false, false], 'mkt_waits_on: only the functions call it')
-check(await peek1(`SELECT count(*)::int FROM pg_proc WHERE proname IN ('mkt_space_work', 'mkt_subtask_nudge', 'mkt_waits_on') AND prosecdef AND proconfig @> ARRAY['search_path=public']`), 3, 'as their owner, on their own path')
+check(await peek1(`SELECT count(*)::int FROM pg_proc WHERE proname IN ('mkt_space_work', 'mkt_subtask_nudge', 'mkt_waits_on', 'mkt_stage_step') AND prosecdef AND proconfig @> ARRAY['search_path=public']`), 4, 'as their owner, on their own path')
 
 m.done('validate-marketing-my-space')

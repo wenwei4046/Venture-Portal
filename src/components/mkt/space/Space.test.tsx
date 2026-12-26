@@ -56,6 +56,10 @@ const button = (name: string, of: string) => within(card(of)).getByRole('button'
 const list = () => screen.queryAllByRole('menuitem').map(o => o.textContent)
 /** Another card's button follows only a moment later: a double click is one press. */
 const wait = () => act(async () => { await new Promise(r => setTimeout(r, 340)) })
+/** The stage a card shows, as its step says it. */
+const meant = (stage: number, ver = 0, level = 0) => ({ stage, ver, level })
+/** The page read again: the same tasks, but for what is said of them. */
+const readWith = (over: Record<string, Partial<SpaceTask>>) => RACHEL.map(t => (over[t.row.name] ? { ...t, ...over[t.row.name] } : t))
 const later = () => {
   let answer: (r: unknown) => void = () => undefined
   return { answered: new Promise(r => { answer = r }), say: (r: unknown) => act(async () => { answer(r) }) }
@@ -111,7 +115,7 @@ describe('a step', () => {
     const shell = vi.fn()
     window.addEventListener('mkt:shell-reload', shell)
     await press(button('Accept', TAGS))
-    expect(actions.acceptMktStage).toHaveBeenCalledExactlyOnceWith('TSK-2990-2612-008')
+    expect(actions.acceptMktStage).toHaveBeenCalledExactlyOnceWith('TSK-2990-2612-008', meant(2))
     expect([laneOf(TAGS), lanes()[0], lanes()[1]]).toEqual(['Pending', 'Assigned 1', 'Pending 2'])
     expect(document.querySelector('[data-lane="todo"] [data-row]')).toBe(card(TAGS))
     expect(button('Start', TAGS)).toBeTruthy()
@@ -123,6 +127,43 @@ describe('a step', () => {
     window.removeEventListener('mkt:shell-reload', shell)
   })
 
+  it('two cards one after the other: the second stays where it went while a reading knows of the first alone', async () => {
+    const [first, second] = [later(), later()]
+    actions.acceptMktStage.mockReturnValueOnce(first.answered).mockReturnValueOnce(second.answered)
+    const page = draw()
+    const FAIR = 'Penang fair booth'
+    await press(button('Accept', TAGS))
+    await wait()
+    await press(button('Accept', FAIR))
+    expect([laneOf(TAGS), laneOf(FAIR)]).toEqual(['Pending', 'Pending'])
+    await first.say({ ok: true })
+    // The first one's answer brings the page as it was then: the second is not in it yet.
+    page.again({ at: '2026-12-24T17:05:03+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true } }) })
+    expect([laneOf(TAGS), laneOf(FAIR)]).toEqual(['Pending', 'Pending'])
+    await second.say({ ok: true })
+    expect(laneOf(FAIR)).toBe('Pending')
+    // …and still, however often a page without it comes; the first that has it is what stands.
+    page.again({ at: '2026-12-24T17:05:04+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true } }) })
+    expect(laneOf(FAIR)).toBe('Pending')
+    page.again({ at: '2026-12-24T17:05:05+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true }, [FAIR]: { lane: 'way', had: true } }) })
+    expect([laneOf(TAGS), laneOf(FAIR)]).toEqual(['Pending', 'On the way'])
+  })
+
+  it('one card taken two steps: a reading with the first alone does not take it back', async () => {
+    const [accepted, started] = [later(), later()]
+    actions.acceptMktStage.mockReturnValue(accepted.answered)
+    actions.startMktStage.mockReturnValue(started.answered)
+    const page = draw()
+    await press(button('Accept', TAGS))
+    await wait()
+    await press(button('Start', TAGS))
+    expect([laneOf(TAGS), actions.startMktStage.mock.lastCall]).toEqual(['On the way', ['TSK-2990-2612-008', meant(2)]])
+    await accepted.say({ ok: true })
+    await started.say({ ok: true })
+    page.again({ at: '2026-12-24T17:05:03+08:00', tasks: readWith({ [TAGS]: { lane: 'todo', had: true } }) })
+    expect(laneOf(TAGS)).toBe('On the way')
+  })
+
   it('refused, the card goes back and says why', async () => {
     const { answered, say } = later()
     actions.startMktStage.mockReturnValue(answered)
@@ -131,6 +172,8 @@ describe('a step', () => {
     expect(laneOf('Sofa care card')).toBe('On the way')
     await say({ ok: false, reason: 'Somebody passed it on.' })
     expect([laneOf('Sofa care card'), screen.getByRole('status').textContent]).toEqual(['Pending', 'Somebody passed it on.'])
+    // What it shows is not so any more: the page is read again.
+    expect(router.refresh).toHaveBeenCalledTimes(1)
     // No answer at all is a refusal too.
     await wait()
     actions.startMktStage.mockRejectedValue(new Error('offline'))
@@ -146,14 +189,14 @@ describe('a step', () => {
     expect(actions.acceptMktStage).toHaveBeenCalledTimes(1)
     await wait()
     await press(button('Accept', 'Penang fair booth'))
-    expect(actions.acceptMktStage).toHaveBeenLastCalledWith('TSK-HC-2612-020')
+    expect(actions.acceptMktStage).toHaveBeenLastCalledWith('TSK-HC-2612-020', meant(1))
   })
 
   it('hands on as its page does: to the next person, to one picked, or a sub-task to whoever gave it', async () => {
     const pick = RACHEL.map((t): SpaceTask => (t.row.name === BANNER ? { ...t, go: { says: 'Pass to…', pick: [id('Aina'), id('Hafiz')] } } : t))
     const { unmount } = draw()
     await press(button('Pass to Aina', BANNER))
-    expect([actions.submitMktStage.mock.lastCall, laneOf(BANNER)]).toEqual([['TSK-2990-2612-009', null], 'Following'])
+    expect([actions.submitMktStage.mock.lastCall, laneOf(BANNER)]).toEqual([['TSK-2990-2612-009', null, meant(2)], 'Following'])
     unmount()
     await wait()
     const second = draw({ tasks: pick })
@@ -161,7 +204,7 @@ describe('a step', () => {
     expect(actions.submitMktStage).toHaveBeenCalledTimes(1)
     expect(screen.getAllByRole('option').map(o => o.textContent?.slice(1, 5))).toEqual(['Aina', 'Hafi'])
     await press(screen.getByRole('option', { name: /Hafiz/ }))
-    expect(actions.submitMktStage).toHaveBeenLastCalledWith('TSK-2990-2612-009', id('Hafiz'))
+    expect(actions.submitMktStage).toHaveBeenLastCalledWith('TSK-2990-2612-009', id('Hafiz'), meant(2))
     second.unmount()
     await wait()
     draw({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, tasks: tasksOf('Ali') })
@@ -224,7 +267,7 @@ describe('dragged', () => {
     await move(spot('way'))
     expect(drops()).toEqual(['todo may', 'way on'])
     await act(async () => { fireEvent.pointerUp(window, { pointerId: 1, isPrimary: true, pointerType: 'mouse' }) })
-    expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-020')
+    expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('TSK-HC-2612-020', meant(1))
     expect(laneOf('Penang fair booth')).toBe('On the way')
     // The press that let it go opens nothing.
     await press(card('Penang fair booth'))
@@ -355,6 +398,11 @@ describe('nudge', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Nudged Siti')
     expect(button('Nudged Siti', 'Image post 3/4')).toBeDisabled()
     expect(order()).toEqual(before)
+    // Whom the database told: the job had gone on since this was read.
+    await wait()
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'MEI', already: false })
+    await press(button('Nudge Hafiz', 'Weekly occupancy post'))
+    expect(screen.getByRole('status')).toHaveTextContent('Nudged Mei')
     // A sub-task by itself; said when somebody else had just done it.
     actions.nudgeMkt.mockResolvedValue({ ok: true, already: true })
     fireEvent.contextMenu(card('Pick 5 photos from the last fair'))
@@ -369,6 +417,34 @@ describe('nudge', () => {
     expect(button('Nudge Hafiz', 'Weekly occupancy post')).toBeEnabled()
     fireEvent.contextMenu(card('Weekly occupancy post'))
     expect(list()).toEqual(['Nudge', 'Link campaign'])
+  })
+})
+
+describe('read again', () => {
+  const back = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  it('when the window comes back — but nothing is taken from under a hand', async () => {
+    const { answered, say } = later()
+    actions.acceptMktStage.mockReturnValue(answered)
+    draw()
+    await back()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    // A step on its way, then a list that is open: it waits for them.
+    await press(button('Accept', TAGS))
+    await back()
+    expect(router.refresh).toHaveBeenCalledTimes(1)
+    await say({ ok: true })
+    expect(router.refresh).toHaveBeenCalledTimes(2)
+    fireEvent.contextMenu(card(BACKDROP), { clientX: 10, clientY: 10 })
+    expect(list().length).toBeGreaterThan(0)
+    await back()
+    expect(router.refresh).toHaveBeenCalledTimes(2)
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }) })
+    expect([list().length, router.refresh.mock.calls.length]).toEqual([0, 3])
+    // Hidden is not back.
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    await back()
+    expect(router.refresh).toHaveBeenCalledTimes(3)
+    vi.restoreAllMocks()
   })
 })
 

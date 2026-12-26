@@ -10,7 +10,7 @@ export const isForm = (route: string): boolean => /\/(new|edit|import|print|layo
 
 /** Addresses that only send on to the page that took their place: nothing of their own to read, so AI Connector leaves them out. */
 export const SENDS_ON: ReadonlySet<string> = new Set([
-  '/billing', '/marketing/meeting-minutes', '/marketing/tasks', '/marketing/team', '/payments/claim-requests', '/payments/dept-requests', '/payments/payroll-requests',
+  '/billing', '/marketing/analysis', '/marketing/meeting-minutes', '/marketing/tasks', '/marketing/team', '/payments/claim-requests', '/payments/dept-requests', '/payments/payroll-requests',
   '/revenue', '/revenue/products', '/team/permissions', '/team/roles',
 ])
 

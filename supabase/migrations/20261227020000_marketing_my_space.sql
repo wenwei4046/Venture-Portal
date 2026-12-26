@@ -11,6 +11,8 @@
 --   3. THE MENU'S COUNT is the Assigned lane's: what was given to me and I have not accepted.
 --   4. A SUB-TASK PASSED ON IS NEW TO ITS PERSON: the four working hours to accept it run from that moment (the board and
 --      the task's page say when), not from the day it was first given.
+--   5. A STEP IS FOR THE STAGE THAT WAS SEEN — mkt_stage_step: the page says which stage, version and approval its card
+--      showed; handed on meanwhile, nothing is done (PT409). It asks, then calls the step's own function, which stays as it is.
 --
 -- Every function that was there starts from PRODUCTION's body, a statement swapped (pg_temp.swap_check — production's own,
 -- whitespace-blind, exactly once; read 2026-12-27, md5(prosrc)):
@@ -100,7 +102,9 @@ BEGIN
                  'from', (SELECT jsonb_build_object('staff', (SELECT h.id FROM public.hr_staff_costs h WHERE h.user_id = e.actor_user
                                                                ORDER BY (h.status = 'active') DESC, h.created_at, h.id LIMIT 1), 'name', e.actor_name)
                             FROM public.mkt_events e
-                           WHERE e.project_id = p.id AND e.action IN ('reassigned', 'replaced') AND e.stage_idx = s.idx AND e.at >= s.entered_at
+                           -- An approver replaced on it passed nothing on.
+                           WHERE e.project_id = p.id AND (e.action = 'reassigned' OR (e.action = 'replaced' AND e.data ->> 'role' = 'owner'))
+                             AND e.stage_idx = s.idx AND e.at >= s.entered_at
                            ORDER BY e.at DESC, e.id DESC LIMIT 1)) AS x
           FROM public.mkt_projects p JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur
          WHERE p.status = 'active' AND p.deleted_at IS NULL AND s.owner_staff = v_who AND s.status IN ('todo', 'accepted', 'changes')
@@ -115,7 +119,7 @@ BEGIN
           FROM public.mkt_subtasks t JOIN public.mkt_projects p ON p.id = t.project_id
          WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.cur = t.stage_idx AND t.assignee = v_who AND t.status IN ('todo', 'working', 'revising')) h), '[]'::jsonb),
     -- The last nudge on each running task (and sub-task) since its stage came: a bell rings once an hour, and whoever was
-    -- nudged sees by whom.
+    -- nudged sees by whom. One from before it was handed in, answered or passed on was somebody else's.
     'nudges', coalesce((
       SELECT jsonb_agg(jsonb_build_object('key', n.k, 'at', n.at, 'by', n.actor_name, 'to', n.from_to))
         FROM (SELECT DISTINCT ON (coalesce(e.data ->> 'subtask', p.id::text)) coalesce(e.data ->> 'subtask', p.id::text) AS k, e.at, e.actor_name, e.from_to
@@ -123,6 +127,14 @@ BEGIN
                 JOIN public.mkt_stages s ON s.project_id = p.id AND s.idx = p.cur
                 JOIN public.mkt_events e ON e.project_id = p.id AND e.action = 'nudged' AND e.stage_idx = s.idx AND e.at >= s.entered_at
                WHERE p.status = 'active' AND p.deleted_at IS NULL
+                 AND NOT EXISTS (
+                   SELECT 1 FROM public.mkt_events x
+                    WHERE x.project_id = p.id AND x.id > e.id
+                      AND CASE WHEN e.data ->> 'subtask' IS NULL
+                               THEN x.stage_idx = s.idx AND (x.action IN ('submitted', 'approved', 'pic approved', 'changes', 'pic changes', 'reassigned')
+                                                             OR (x.action = 'replaced' AND x.data ->> 'role' IN ('owner', 'appr')))
+                               ELSE (x.action IN ('delivered', 'delivery returned', 'subtask reassigned') AND x.data ->> 'subtask' = e.data ->> 'subtask')
+                                    OR (x.action = 'replaced' AND x.data ->> 'role' = 'subtask' AND x.data ->> 'subtask' = e.data ->> 'title') END)
                ORDER BY coalesce(e.data ->> 'subtask', p.id::text), e.at DESC, e.id DESC) n), '[]'::jsonb));
 END
 $fn$;
@@ -221,22 +233,18 @@ $fn$;
 -- Its companies' and the Calendar's counts stay what is on the caller's plate, as they were.
 
 SELECT pg_temp.swap_check('public.mkt_shell()',
-$q$SELECT p.subsidiary_id AS sub, s.due_on AS due$q$,
-$q$SELECT p.subsidiary_id AS sub, s.due_on AS due, s.status = 'todo' AS fresh$q$);
-SELECT pg_temp.swap_check('public.mkt_shell()',
-$q$SELECT p.subsidiary_id, t.due_on$q$,
-$q$SELECT p.subsidiary_id, t.due_on, t.status = 'todo'$q$);
-SELECT pg_temp.swap_check('public.mkt_shell()',
-$q$FROM (SELECT sub, due, count(*) OVER (PARTITION BY sub) AS n FROM turn) z;$q$,
-$q$FROM (SELECT sub, due, fresh, count(*) OVER (PARTITION BY sub) AS n FROM turn) z;$q$);
-SELECT pg_temp.swap_check('public.mkt_shell()',
-$q$'turn', count(*),$q$,
-$q$'turn', count(*),
-           -- Given to them and not accepted: My Space's Assigned lane (27 Dec 2026).
-           'fresh', count(*) FILTER (WHERE fresh),$q$);
-SELECT pg_temp.swap_check('public.mkt_shell()',
 $q$'myspace', coalesce((v_mine ->> 'turn')::int, 0),$q$,
-$q$'myspace', coalesce((v_mine ->> 'fresh')::int, 0),$q$);
+$q$-- Given to them and not accepted: My Space's Assigned lane (27 Dec 2026) — a sub-task too, whoever has its stage by now.
+      'myspace', CASE WHEN v_me IS NULL THEN 0 ELSE
+                   (SELECT count(*) FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id AND p.cur = s.idx
+                     WHERE s.owner_staff = v_me AND s.status = 'todo' AND p.status = 'active' AND p.deleted_at IS NULL
+                       AND NOT (p.kind = 'recurring' AND p.series_id IS NULL) AND coalesce(p.starts_on, v_today) <= v_today)
+                 + (SELECT count(*) FROM public.mkt_subtasks t
+                      JOIN public.mkt_stages s ON s.project_id = t.project_id AND s.idx = t.stage_idx
+                      JOIN public.mkt_projects p ON p.id = t.project_id AND p.cur = s.idx
+                     WHERE t.assignee = v_me AND t.status = 'todo' AND s.status IN ('todo', 'accepted', 'changes') AND p.status = 'active'
+                       AND p.deleted_at IS NULL AND NOT (p.kind = 'recurring' AND p.series_id IS NULL)
+                       AND coalesce(p.starts_on, v_today) <= v_today) END,$q$);
 
 -- ── 4. A sub-task passed on is new to its person ────────────────────────────────────────────────────────────────────
 -- When it was given to whoever has it now; none: the day it was made. (A person replaced everywhere is logged by the
@@ -259,13 +267,51 @@ $q$'code', t.code, 'field', t.field,
                                               OR (e.action = 'replaced' AND e.data ->> 'role' = 'subtask' AND e.data ->> 'subtask' = t.title))),
                              'ask', t.ask,$q$);
 
+-- ── 5. A step is for the stage that was seen ────────────────────────────────────────────────────────────────────────
+
+-- p_step: accept, start, submit (p_pick: who takes the next stage), approve, changes (p_reason). p_stage, p_ver: the stage
+-- the screen showed and its version; p_level: the approval it waited for (none: whichever). Its task is locked from here on,
+-- so what is asked next finds it as it is found here; who may, and all the rest, is the step's own function's to say.
+CREATE OR REPLACE FUNCTION public.mkt_stage_step(p_project uuid, p_step text, p_stage integer, p_ver integer, p_level integer DEFAULT NULL,
+  p_pick uuid DEFAULT NULL, p_reason text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_p public.mkt_projects;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.edit', 'marketing.approve'], 'Working on a stage is not open to your account.');
+  v_p := public.mkt_open_project(p_project);
+  IF NOT EXISTS (SELECT 1 FROM public.mkt_stages s
+                  WHERE s.project_id = v_p.id AND s.idx = v_p.cur AND s.idx = p_stage AND s.ver = p_ver
+                    AND (p_level IS NULL OR s.appr_idx = p_level)) THEN
+    RAISE EXCEPTION 'That stage was handed on. Look at it again.' USING ERRCODE = 'PT409';
+  END IF;
+  IF p_step = 'accept' THEN
+    RETURN public.mkt_stage_accept(v_p.id);
+  ELSIF p_step = 'start' THEN
+    RETURN public.mkt_stage_start(v_p.id);
+  ELSIF p_step = 'submit' THEN
+    RETURN public.mkt_stage_submit(v_p.id, p_pick);
+  ELSIF p_step = 'approve' THEN
+    RETURN public.mkt_stage_decide(v_p.id, true, NULL);
+  ELSIF p_step = 'changes' THEN
+    RETURN public.mkt_stage_decide(v_p.id, false, p_reason);
+  END IF;
+  RAISE EXCEPTION 'There is no such step.' USING ERRCODE = '22023';
+END
+$fn$;
+
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_waits_on(uuid, uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_waits_on(uuid, uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.mkt_space_work(uuid, date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_subtask_nudge(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_stage_step(uuid, text, integer, integer, integer, uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_space_work(uuid, date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_subtask_nudge(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_stage_step(uuid, text, integer, integer, integer, uuid, text) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 

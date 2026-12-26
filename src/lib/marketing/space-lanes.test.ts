@@ -3,7 +3,7 @@ import { SAMPLE_NOW, SAMPLE_TODAY, sampleStaff } from '@/test/mkt-sample'
 import { sampleSpaceBoard, sampleSpaceWork } from '@/test/mkt-sample-space'
 import { boardFromRow, indexBoard, type MktBoard } from './board'
 import {
-  actOf, agoWords, aheadOf, badOf, cardOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nextOf, passOn, rungLately, spanWords, stepOn,
+  actOf, agoWords, aheadOf, badOf, cardOf, dayOf, facesOf, inMonth, laneOf, lanesOf, lineOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, nextOf, passOn, rungLately, spanWords, stepOn,
   turnsOf, waitsFor, weekBoard, type Lanes, type SpaceLane, type SpaceTask, type SpaceViewer,
 } from './space-lanes'
 import { spaceTasks, spaceWorkFromRow, type SpaceWork } from './space-tasks'
@@ -51,6 +51,14 @@ describe('seven lanes, a task in one of them', () => {
       const given = board.stages.filter(s => s.owner === id(who) && s.status === 'todo').length + board.subtasks.filter(t => t.assignee === id(who) && t.status === 'todo').length
       expect(of.new.length, who).toBe(given)
     }
+  })
+
+  it('a sub-task is done on the day it was approved, not the day it was sent — here and in the Work List', () => {
+    const said = boardFromRow({ ...sampleSpaceBoard(), subtasks: [{ id: 's', project: 'p', title: 'A', assignee: R, status: 'approved', sentAt: '2026-12-22T02:00:00Z', updatedAt: '2026-12-23T02:00:00Z' }, { id: 't', project: 'p', title: 'B', assignee: R, status: 'ready', updatedAt: '2026-12-23T02:00:00Z' }] })
+    expect(said.subtasks.map(t => t.okAt ?? null)).toEqual(['2026-12-23T02:00:00Z', null])
+    const over: MktBoard = { ...board, subtasks: board.subtasks.map(t => (t.code === 'TSK-HC-2612-021-S1' ? { ...t, status: 'approved' as const, sentAt: '2026-12-22T02:00:00Z', okAt: '2026-12-23T02:00:00Z' } : t)) }
+    const wall = named('Measure the 6 m booth wall', tasksOf('Rachel', over))
+    expect([laneOf(wall, R), dayOf(wall, 'done'), wall.row.day, wall.row.steps.at(-1)?.when]).toEqual(['done', '2026-12-23', '23 Dec', '23 Dec, 10:00 am'])
   })
 
   it('knows where it is somebody’s turn again', () => {

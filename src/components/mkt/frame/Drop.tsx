@@ -55,6 +55,8 @@ export interface DropList {
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
   end?: boolean
+  /** Centred on its opener. */
+  middle?: boolean
   /** A field on top that searches it. */
   find?: boolean
   /** What that field asks for, where it is not a search alone. */
@@ -189,17 +191,19 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     const over = from.top - gap - root.top - edge
     const below = own.height <= under || under >= over
     const height = Math.min(own.height, below ? under : over)
-    const x = Math.max(root.left + edge, Math.min(list.end && !at ? from.right - own.width : from.left, root.right - edge - own.width))
+    const line = at ? from.left : list.end ? from.right - own.width : list.middle ? (from.left + from.right - own.width) / 2 : from.left
+    const x = Math.max(root.left + edge, Math.min(line, root.right - edge - own.width))
     const y = below ? from.bottom + gap : from.top - gap - height
     el.style.left = `${(x - own.left) / k}px`
     el.style.top = `${(y - own.top) / k}px`
     el.style.maxHeight = height > 0 ? `${height / k}px` : ''
     el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
-    // Drawn again with another tick in it, it keeps the focus where it is.
+    // Drawn again with another tick in it, it keeps the focus where it is. A field that is not what it is opened for says so
+    // (`data-later`): the focus stays on the window, and a phone's keys stay down.
     const again = drawn.current && el.contains(document.activeElement)
     drawn.current = true
     if (!again) {
-      const on = el.querySelector<HTMLElement>('input, [aria-selected="true"]:not(:disabled), [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled), [data-day][tabindex="0"]') ?? el
+      const on = el.querySelector<HTMLElement>('input:not([data-later]), [aria-selected="true"]:not(:disabled), [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled), [data-day][tabindex="0"]') ?? el
       on.focus({ preventScroll: true })
       el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
     }
@@ -229,7 +233,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
       e.preventDefault()
       if (!list.body) return close(true)
       // A window of its own: Tab goes round inside it.
-      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled)')].filter(x => x.tabIndex >= 0)
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, textarea, button:not(:disabled), a[href]')].filter(x => x.tabIndex >= 0)
       const i = all.indexOf(document.activeElement as HTMLElement)
       all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus()
       return
@@ -237,6 +241,17 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     if (e.key === 'Enter' && list.find && e.target instanceof HTMLInputElement) {
       e.preventDefault()
       e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
+      return
+    }
+    // A letter goes to the next line that begins with it, as in any list of the computer's own.
+    if (!list.body && !list.find && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-opt]:not(:disabled)')]
+      const from = all.indexOf(document.activeElement as HTMLElement) + 1
+      const to = [...all.slice(from), ...all.slice(0, from)].find(x => x.querySelector('span')?.textContent?.toLowerCase().startsWith(e.key.toLowerCase()))
+      if (to) {
+        e.preventDefault()
+        to.focus()
+      }
       return
     }
     if (!list.body) rove(e)

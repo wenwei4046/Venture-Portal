@@ -210,7 +210,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       }
     },
     async run(s) {
-      done(await (await actions()).decideMktStage(s.task, s.approve, s.reason ?? undefined))
+      done(await (await actions()).decideMktStage(s.task, s.approve, s.reason ?? undefined, { stage: s.stage, ver: s.ver, level: null }))
       return { said: s.approve ? 'Approved.' : 'Sent back with the changes.', path: onPage(s.track) }
     },
   }),
