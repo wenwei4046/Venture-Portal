@@ -9,8 +9,8 @@ import { opensFor, placed, type Inputs, type PortalTool, type Spec, type ToolCon
 /**
  * One thing a person's AI may CHANGE (2026-12-26 — the owner, with the Houzs ERP's AI permissions: "画面 + AI 可以改资料"). It
  * runs THE PAGE'S OWN ACTION under the person's own session, and only after they said yes: `settle` turns what was asked for
- * into records, or asks back; `card` says what would change as the records stand NOW; `run` does it. The list:
- * changes/index.ts.
+ * into records, or asks back; `card` says what would change as the records stand NOW; `run` does it — to the very records
+ * the card was drawn from, never to a second list of them kept beside it. The list: changes/index.ts.
  *
  *   normal   undone by the same person as easily as it was made, and nobody outside is told: a yes in the chat.
  *   high     money, an approval, pay, a permission, words to a customer — or not undone so: their own Approve on the portal.

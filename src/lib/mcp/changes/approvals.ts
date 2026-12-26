@@ -66,9 +66,11 @@ async function settle(names: string, note: string | undefined, ctx: ToolContext)
   if (!wanted.length || wanted.length > MOST) throw new ToolProblem(`Name one to ${MOST} requests.`)
   const w = await queueNow(ctx)
   const rows = asked(wanted, w)
-  return { keys: rows.map(r => r.key), names: rows.map(r => nameOf(r, w)), ids: rows.flatMap(r => (r.groupId ? [] : r.id ? [r.id] : [])), groupIds: rows.flatMap(r => (r.groupId ? [r.groupId] : [])), note: note ?? null }
+  return { keys: rows.map(r => r.key), names: rows.map(r => nameOf(r, w)), note: note ?? null }
 }
 type Settled = Awaited<ReturnType<typeof settle>>
+/** What the decision is given: the very rows the card was drawn from, by their keys (`g:` before a combined approval's). */
+const decided = (s: Settled) => ({ ids: s.keys.filter(k => !k.startsWith('g:')), groupIds: s.keys.filter(k => k.startsWith('g:')).map(k => k.slice(2)) })
 
 async function cardFor(s: Settled, ctx: ToolContext, verb: 'Approve' | 'Reject'): Promise<Card> {
   const w = await queueNow(ctx)
@@ -105,7 +107,7 @@ export const APPROVALS: readonly PortalChange[] = [
     card: (s, ctx) => cardFor(s, ctx, 'Approve'),
     async run(s) {
       const { approveRequestsBulk } = await import('@/app/(portal)/approvals/actions')
-      const r = await approveRequestsBulk({ ids: s.ids, groupIds: s.groupIds, notes: s.note ?? undefined })
+      const r = await approveRequestsBulk({ ...decided(s), notes: s.note ?? undefined })
       return cameOut(r.approved, r.failed, 'Approved')
     },
   }),
@@ -120,7 +122,7 @@ export const APPROVALS: readonly PortalChange[] = [
     card: (s, ctx) => cardFor(s, ctx, 'Reject'),
     async run(s) {
       const { rejectRequestsBulk } = await import('@/app/(portal)/approvals/actions')
-      const r = await rejectRequestsBulk({ ids: s.ids, groupIds: s.groupIds, notes: s.note ?? '' })
+      const r = await rejectRequestsBulk({ ...decided(s), notes: s.note ?? '' })
       return cameOut(r.rejected, r.failed, 'Rejected')
     },
   }),
