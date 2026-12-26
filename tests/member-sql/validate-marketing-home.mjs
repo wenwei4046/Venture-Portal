@@ -12,8 +12,14 @@ const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 // ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
 const PRODUCTION = {
   'mkt_space_save(jsonb)': '0ff34c6de2d57fe1545773719c12efda', 'mkt_buddy_save(jsonb)': 'f559fbe7bc63fd70be8d107991654f9c',
-  'mkt_chat_thread(text,bigint)': 'f0c330f1d1296c4d1bea2da111660805', 'mkt_lib_unfiled(text)': '56731a5db482813d5dfe9625bdc18262',
+  'mkt_chat_thread(text,bigint)': 'f0c330f1d1296c4d1bea2da111660805',
 }
+// mkt_lib_unfiled is other pages' too (the Library's, the Minutes'), each adding a line of its own: whatever they made of it
+// stays, but for the one statement swapped here.
+const UNFILED = 'WHERE p_name IN (sp.cover_path, sp.avatar_path, sp.photo_path, sp.pet_path))'
+const unfiled = () => peek1(`SELECT replace(prosrc, chr(13), '') FROM pg_proc WHERE oid = 'public.mkt_lib_unfiled(text)'::regprocedure`)
+const [before, after, ...more] = (await unfiled()).split(UNFILED)
+check([!!before, !!after, more.length], [true, true, 0], 'mkt_lib_unfiled: its statement about one’s space, once')
 // Called as they are, never changed here.
 const KEPT = {
   'mkt_space()': '12f556eee9c41a843b09eec4d5771373', 'mkt_space_of(uuid)': 'e03c7fa460423e5b2a71f140f8d9eb4d', 'mkt_lobby()': '737dda0c0430fb6176f2a7945a6249b3',
@@ -41,6 +47,10 @@ await asSystem()
 await m.run(MIG)
 await m.run(MIG)
 for (const [fn, want] of Object.entries(KEPT)) check(await md5(fn), want, `${fn}: as it was`)
+{
+  const now = await unfiled()
+  check([now.startsWith(before), now.endsWith(after), now.split('mkt_home_models').length], [true, true, 2], 'mkt_lib_unfiled: that statement alone, once')
+}
 
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 const may = async (role, fn) => peek1(`SELECT has_function_privilege('${role}', 'public.${fn}', 'EXECUTE')`)
