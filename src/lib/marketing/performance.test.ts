@@ -16,6 +16,14 @@ describe('posts', () => {
     expect([ig.kind, ig.views, ig.likes, ig.comments, engagementOf(ig)]).toEqual(['Reel', null, 5, 0, 5])
     expect(facebookPost({ id: '1_2' }, 'x')).toBeNull()
   })
+  it('takes a post’s lifetime reach, not the day’s that Meta sends beside it', () => {
+    const life = { name: 'post_total_media_view_unique', period: 'lifetime', values: [{ value: 239 }] }
+    const day = { name: 'post_total_media_view_unique', period: 'day', values: [{ value: 0 }, { value: 0 }] }
+    expect(metricsOf({ data: [life, day] })).toEqual({ post_total_media_view_unique: 239 })
+    expect(metricsOf({ data: [day, life] })).toEqual({ post_total_media_view_unique: 239 })
+    // Instagram's come as one total.
+    expect(metricsOf({ data: [{ name: 'reach', period: 'day', total_value: { value: 7 } }] })).toEqual({ reach: 7 })
+  })
   it('leaves what Meta refused unknown, and never adds up the rest as if it were all', () => {
     expect(engagementOf(fb('55'))).toBe(15)
     expect(engagementOf(fb('55', { comments: undefined }))).toBe(12)

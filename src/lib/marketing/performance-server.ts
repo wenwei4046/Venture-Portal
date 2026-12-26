@@ -81,7 +81,7 @@ export async function readPosts(from: string, to: string): Promise<PostsRead> {
   const list = await managedPages()
   if (!list) return { posts: [], refused: ['Meta did not list the Pages.'] }
   const asks = list.flatMap(p => [
-    { name: p.name || p.id, key: ['mkt-posts-fb-v2', p.id, from, to], ask: () => facebook(p, from, to, system) },
+    { name: p.name || p.id, key: ['mkt-posts-fb-v3', p.id, from, to], ask: () => facebook(p, from, to, system) },
     ...(p.ig ? [{ name: `@${p.ig.username}`, key: ['mkt-posts-ig-v2', p.ig.id, from, to], ask: () => instagram(p.ig!, p.id, from, to, system) }] : []),
   ])
   const got = await Promise.all(asks.map(a => inTime(unstable_cache(a.ask, a.key, { revalidate: KEEP_S })())
