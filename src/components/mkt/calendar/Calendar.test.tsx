@@ -364,6 +364,17 @@ describe('something new', () => {
     expect(nav.router.replace).toHaveBeenCalledExactlyOnceWith('/marketing/calendar?d=2027-11-29', { scroll: false })
   })
 
+  it('what was made on another page a moment ago is tinted where it stands; nothing gives way to it', async () => {
+    draw()
+    const sale = CAMPS.find(c => c.name === 'Year-end clearance')?.id ?? ''
+    await act(async () => markFresh(sale))
+    expect(row('Year-end clearance').dataset.fresh).toBe('true')
+    await act(async () => markFresh(null))
+    await pick(/^Company/, 'Houzs Century')
+    await act(async () => markFresh(sale))
+    expect(whose()).toEqual(['Whose days: Rachel', 'Company: Houzs Century'])
+  })
+
   it('a task made for a campaign by its right click is shown here too', async () => {
     draw()
     fireEvent.contextMenu(row('Year-end clearance'))
