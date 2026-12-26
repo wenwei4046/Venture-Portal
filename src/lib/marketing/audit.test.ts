@@ -139,6 +139,16 @@ describe('a post’s mark on the formal log (④-2c)', () => {
     expect(auditRows(log).map(r => [r.action, r.tone, r.stage, r.reason])).toEqual([
       ['Marked posted', 'green', 'Schedule', 'Post day · https://x.my/1'], ['Posted mark taken back', 'grey', 'Schedule', 'Post day']])
   })
+
+  // 2026-12-27 — note 10 of Marketing View v2.
+  it('a campaign linked, and taken off: its ID and name', () => {
+    const log = projectLogFromRow({ track: 'TSK-CAR-2612-014', title: 'CNY reels', kind: 'quick', rows: [
+      { id: 70, at: '2026-12-27T02:00:00Z', actor: 'Mei', action: 'campaign linked', data: { campaign: 'k', code: 'CMP-CAR-2612-001', title: 'CNY sofas' } },
+      { id: 71, at: '2026-12-27T03:00:00Z', actor: 'Mei', action: 'campaign unlinked', data: { campaign: 'k', code: 'CMP-CAR-2612-001', title: 'CNY sofas' } },
+    ] })!
+    expect(auditRows(log).map(r => [r.action, r.reason, r.version])).toEqual([
+      ['Campaign linked', 'CMP-CAR-2612-001 · CNY sofas', '—'], ['Campaign unlinked', 'CMP-CAR-2612-001 · CNY sofas', '—']])
+  })
 })
 
 describe('a record corrected, and the log exported (④-3b — the user’s answers 18, 19, 21)', () => {

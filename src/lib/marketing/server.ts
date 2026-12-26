@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
+import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
 import { chatListFromRow, type ChatList } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
 import { draftsFromRow, type DraftRow } from './drafts'
@@ -201,6 +202,32 @@ export async function readIdeas(): Promise<IdeaBank> {
   const { data, error } = await db.rpc('mkt_ideas_list')
   if (error) throw new Error(error.message)
   return ideasFromRow(data)
+}
+
+/** Marketing's campaigns that run on any of these days — left out: every one (2026-12-27, mig 20261227050000). None while
+ * the database has not the function yet. */
+export async function readCampaigns(range: { from?: string; until?: string } = {}): Promise<{ today: string; rows: CampRow[] }> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_campaign_list', { p_from: range.from ?? null, p_to: range.until ?? null })
+  if (error?.code === 'PGRST202') return { today: '', rows: [] }
+  if (error) throw new Error(error.message)
+  return campaignsFromRow(data)
+}
+
+/** One campaign, whole, by its ID or its database id; null when none. */
+export async function readCampaign(key: string): Promise<CampDoc | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_campaign', { p_key: key })
+  if (error) throw new Error(error.message)
+  return campaignFromDoc(data)
+}
+
+/** What a campaign is made with: the companies, the holidays, the products of whom the portal has a list. */
+export async function readCampKit(): Promise<CampKit> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_campaign_kit')
+  if (error) throw new Error(error.message)
+  return campKitFromRow(data)
 }
 
 /** Every meeting minutes written (2026-12-20, mig 20261220120000). */

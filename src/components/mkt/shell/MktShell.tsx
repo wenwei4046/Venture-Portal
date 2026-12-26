@@ -13,13 +13,15 @@ import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
 import { mayNewTask } from '@/lib/marketing/may'
-import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
+import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktNewPage, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { NEW_TASK } from '@/lib/marketing/new-task-links'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
+import NewCampaign from '../campaign/NewCampaign'
+import { openNewCampaign } from '../campaign/open-new'
 import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -45,7 +47,10 @@ import s from './shell.module.css'
 const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 
 /** What + makes, for whoever may open New Task: a link to it opens it in place (newtask/NewTaskHost.tsx). */
-const MAKE: readonly DropItem[] = [{ name: 'New Task', icon: 'task', href: NEW_TASK }]
+const MAKE: readonly DropItem[] = [
+  { name: 'New Task', icon: 'task', href: NEW_TASK },
+  { name: 'New Campaign', icon: 'ads', do: () => openNewCampaign() },
+]
 
 const NOTHING: readonly DropItem[] = []
 
@@ -125,9 +130,19 @@ export default function MktShell({
   // The list a task is opened from: its ‹ leads back there, and that list's row stays lit. New Task is no list: one just made
   // there leads back to where New Task was opened.
   const [came, setCame] = useState<Came>(FROM_WORK)
+  // A task opened from a campaign, a campaign opened from a task: ‹ leads back through them, one by one.
+  const [trail, setTrail] = useState<readonly string[]>([])
   const task = mktTaskPage(pathname)
   useEffect(() => {
-    if (!task && pathname !== NEW_TASK) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
+    setTrail(l => {
+      if (!task) return l.length ? [] : l
+      const i = l.indexOf(pathname)
+      return i < 0 ? [...l, pathname] : l.slice(0, i + 1)
+    })
+  }, [task, pathname])
+  const before = task ? trail.at(-2) : undefined
+  useEffect(() => {
+    if (!task && !mktNewPage(pathname)) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, new URLSearchParams(query)) })
   }, [task, pathname, query, title.title])
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
@@ -151,11 +166,11 @@ export default function MktShell({
       menu: () => setPanel('menu'),
       make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
-      came,
+      came: before ? { ...came, href: before, says: 'Back' } : came,
     }),
-    [make, fresh, panel, came],
+    [make, fresh, panel, came, before],
   )
-  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
+  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
 
   return (
     <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
@@ -221,6 +236,7 @@ export default function MktShell({
             ) : null}
             {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
+            {make.length ? <NewCampaign who={user.id} /> : null}
 
             {personal ? <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />

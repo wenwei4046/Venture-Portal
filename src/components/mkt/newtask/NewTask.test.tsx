@@ -489,10 +489,33 @@ describe('what it is made for', () => {
     draw(<FromOpener />)
     await press(screen.getByText('From a page'))
     await screen.findByRole('radiogroup', { name: 'Company' })
-    expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_from: 'TSK-CAR-2612-009' })
+    expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_links: { from: 'TSK-CAR-2612-009' } })
     expect(at().getByRole('group', { name: 'Linked' })).toHaveTextContent('Raya visual')
     await press(at().getByRole('button', { name: 'Not from Raya visual' }))
     expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+  })
+  it('a campaign: its name stands under the task’s, its company is picked, its day waits; linked once made, or taken off', async () => {
+    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: sampleNewTaskSub('CAR') }] })
+    draw(<CampOpener />)
+    await press(screen.getByText('From a campaign'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    expect(db.rpc).toHaveBeenCalledWith('mkt_new_task', { p_links: { campaign: 'c1' } })
+    expect(at().getByRole('group', { name: 'Linked' })).toHaveTextContent('Raya sale')
+    expect(at().getByRole('radio', { name: 'Carres' })).toBeChecked()
+    expect(at().getByRole('button', { name: 'Due Fri, 15 Jan' })).toBeInTheDocument()
+    await write('Task name', 'Banner')
+    await press(at().getByRole('radio', { name: /^Reels video/ }))
+    await press(create())
+    expect(made()[0]).toMatchObject({ title: 'Banner', links: { campaign: 'c1' }, due: '2027-01-15' })
+  })
+  it('…taken off, it is for none', async () => {
+    sheet = sampleNewTask({ about: [{ kind: 'campaign', name: 'Raya sale', sub: '' }] })
+    draw(<CampOpener />)
+    await press(screen.getByText('From a campaign'))
+    await screen.findByRole('radiogroup', { name: 'Company' })
+    await press(at().getByRole('button', { name: 'Not for Raya sale' }))
+    expect(at().queryByRole('group', { name: 'Linked' })).toBeNull()
+    expect(at().getByRole('button', { name: 'Due Fri, 25 Dec' })).toBeInTheDocument()
   })
   it('a product sold: a task for each of its workflows, one after another; what was made stays made when one is refused', async () => {
     sheet = sampleNewTask({ pack: { name: 'Launch pack', every: '', jobs: [REELS, sampleFlowId('Design photo')] } })
@@ -511,5 +534,9 @@ describe('what it is made for', () => {
 function FromOpener() {
   const open = useNewTask()
   return <button type="button" onClick={() => open({ from: 'TSK-CAR-2612-009' })}>From a page</button>
+}
+function CampOpener() {
+  const open = useNewTask()
+  return <button type="button" onClick={() => open('/marketing/new?campaign=c1&day=2027-01-15')}>From a campaign</button>
 }
 const sampleNewTaskSub = (code: string) => (sampleNewTask().subs as { id: string; code: string }[]).find(s => s.code === code)!.id

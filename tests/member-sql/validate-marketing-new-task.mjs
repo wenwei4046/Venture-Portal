@@ -8,6 +8,9 @@ import { id, MAKER, MANAGER, marketingDb, S, STAFF, U, VIEW } from './marketing-
 
 const MIG = '20261227030000_marketing_new_task.sql'
 const m = await marketingDb({ until: '20261227010000' })
+// The campaigns came to production before it, their number notwithstanding: New Task names the one a task is made for.
+await m.asSystem()
+await m.run('20261227050000_marketing_campaign_records.sql')
 const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 const no = async (user, text, params, pattern, what, actions = MANAGER) => { await as(user, actions); await refuses(text, params, pattern, what) }
 const js = v => JSON.stringify(v)
@@ -216,12 +219,18 @@ check([swapped.stages[1].who.cands, swapped.promise, swapped.overdue, swapped.fi
 
 // ── New Task's one read ─────────────────────────────────────────────────────────────────────────────────────────────
 await as(U.mei, MAKER)
-const sheet = await one(`SELECT public.mkt_new_task($1)`, [t1.track.toLowerCase()])
+const opened = links => one('SELECT public.mkt_new_task($1::jsonb)', [js(links)])
+const sheet = await opened({ from: t1.track.toLowerCase() })
 check([sheet.today, sheet.me, sheet.subs.map(s => s.code).includes('CAR')], [today, S.mei, true], 'the day, who one is, the companies')
 check(sheet.from, { id: t1.id, track: t1.track, title: 'Due in six weeks', sub: CAR }, 'the task it is opened from, by its ID')
 check(sheet.workflows, await one('SELECT public.mkt_workflow_picker()'), 'the workflows saved')
-check((await one(`SELECT public.mkt_new_task($1)`, [weekly.track])).from, null, 'never from a recurring task’s pattern')
-check((await one('SELECT public.mkt_new_task()')).from, null, '…nor from nothing')
+check((await opened({ from: weekly.track })).from, null, 'never from a recurring task’s pattern')
+check([(await one('SELECT public.mkt_new_task()')), await opened({ from: ' ' })].map(x => [x.from, x.about]), [[null, []], [null, []]], '…nor from nothing')
+const camp = await one('SELECT public.mkt_campaign_save(NULL, NULL, $1::jsonb)', [js({ sub: CAR, name: 'Raya sale', from: far, until: far })])
+check((await opened({ campaign: camp.id })).about, [{ kind: 'campaign', name: 'Raya sale', sub: CAR }], 'the campaign it is made for, by its name')
+check((await opened({ campaign: camp.id, from: t1.id })).from.id, t1.id, '…beside the task it is opened from')
+await one('SELECT public.mkt_campaign_delete($1)', [camp.id])
+check([(await opened({ campaign: camp.id })).about, (await opened({ campaign: 'none of ours' })).about], [[], []], 'one that is deleted, or never was, is nothing to be made for')
 const hand = async who => (await peek1(`SELECT count(*)::integer FROM public.mkt_stages s JOIN public.mkt_projects p ON p.id = s.project_id AND p.cur = s.idx
    WHERE p.status = 'active' AND NOT (p.kind = 'recurring' AND (p.series_id IS NULL OR p.starts_on > $2::date)) AND s.status IN ('todo', 'accepted', 'changes') AND s.owner_staff = $1`, [who, today]))
 check(sheet.team.map(p => p.load), await Promise.all(sheet.team.map(p => hand(p.id))), 'how much each has in hand')
@@ -234,7 +243,7 @@ await no(U.lee, 'SELECT public.mkt_new_task()', [], /not open to your account/, 
 
 // ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 const may = (role, sig) => peek1('SELECT has_function_privilege($1, $2, $3)', [role, `public.${sig}`, 'EXECUTE'])
-const CALLED = ['mkt_task_make(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb,uuid,integer,date)', 'mkt_new_task(text)', 'mkt_flow_save(uuid,integer,jsonb,boolean)', 'mkt_flow_undo(uuid,integer)']
+const CALLED = ['mkt_task_make(uuid,text,text,text,text,jsonb,jsonb,uuid,jsonb,jsonb,uuid,integer,date)', 'mkt_new_task(jsonb)', 'mkt_flow_save(uuid,integer,jsonb,boolean)', 'mkt_flow_undo(uuid,integer)']
 const HELPERS = ['mkt_date_back(uuid,date,date)', 'mkt_run_due(jsonb,integer)', 'mkt_flow_called(text,text)', 'mkt_flow_free(text,uuid)']
 for (const fn of CALLED) check([await may('authenticated', fn), await may('anon', fn)], [true, false], `${fn}: a signed-in person's`)
 for (const fn of HELPERS) check([await may('authenticated', fn), await may('anon', fn)], [false, false], `${fn}: nobody's but the functions'`)

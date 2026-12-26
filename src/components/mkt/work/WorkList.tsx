@@ -6,9 +6,14 @@ import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
 import { writeCookie } from '@/lib/hr-view'
 import { changeMktSubtask, deleteMktProject, removeMktSubtask, restoreMktProject } from '@/lib/marketing/actions'
+import { deleteMktCampaign, restoreMktCampaign } from '@/lib/marketing/campaign-actions'
+import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
-import { findWork, goesWith, loadWords, sortWork, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
+import { findWork, goesWith, loadWords, sortWork, TAB_OF, type MktMate, type WorkRow, type WorkSort, type WorkTab } from '@/lib/marketing/work-list'
 import { MKT_WORK_COOKIE } from '@/lib/marketing-view'
+import { campList, taskList } from '../campaign/lists'
+import { openNewCampaign } from '../campaign/open-new'
+import { NO_CAMPS, useLinks } from '../campaign/useLinks'
 import CoMark from '../frame/CoMark'
 import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import { Icon, type IconName } from '../frame/icons'
@@ -16,7 +21,10 @@ import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
+import { useNewTask } from '../newtask/open'
 import AuditLook from './AuditLook'
+import CampLook from './CampLook'
+import { markFresh, useFresh } from './fresh'
 import { goneNow } from './gone'
 import { MADE, madeNow } from './made'
 import { usePeek } from './usePeek'
@@ -29,12 +37,15 @@ import s from './work.module.css'
 
 type View = 'list' | 'card'
 
-const TABS: readonly { v: WorkTab; name: string; icon?: IconName }[] = [{ v: 'all', name: 'All' }, { v: 'task', name: 'Task', icon: 'task' }, { v: 'min', name: 'Minutes', icon: 'note' }]
+const TABS: readonly { v: WorkTab; name: string; icon?: IconName }[] = [{ v: 'all', name: 'All' }, { v: 'task', name: 'Task', icon: 'task' }, { v: 'min', name: 'Minutes', icon: 'note' }, { v: 'camp', name: 'Campaign', icon: 'ads' }]
 const HEADS: readonly { v: WorkSort; name: string }[] = [
   { v: 'co', name: 'Company' }, { v: 'code', name: 'ID' }, { v: 'name', name: 'Name' }, { v: 'who', name: 'Assignee' }, { v: 'rank', name: 'Status' }, { v: 'due', name: 'Date' },
 ]
-const NAME: Record<WorkTab, string> = { all: 'Name', task: 'Task', min: 'Minutes' }
-const DATE: Record<WorkTab, string> = { all: 'Date', task: 'Due', min: 'Date' }
+const NAME: Record<WorkTab, string> = { all: 'Name', task: 'Task', min: 'Minutes', camp: 'Campaign' }
+const DATE: Record<WorkTab, string> = { all: 'Date', task: 'Due', min: 'Date', camp: 'Period' }
+
+const NOTHING = { create: false, link: false }
+const NO_DAYS: readonly string[] = []
 
 /** How the list was left, kept while a task opened from it is on screen. */
 const LEFT = 'mkt-work'
@@ -51,12 +62,14 @@ const leftAt = (): Left | null => {
 
 const Row = memo(function Row({ r, on, fresh }: { r: WorkRow; on: boolean; fresh: boolean }) {
   return (
-    <tr data-row={r.key} data-on={on || undefined} data-fresh={fresh || undefined}>
+    <tr data-row={r.key} data-kind={r.kind} data-on={on || undefined} data-fresh={fresh || undefined}>
       <td>{r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}</td>
       <td className={s.code}>{r.code}</td>
       <td>
         <span className={s.nameLine}>
+          {r.camp ? <Mark icon="ads" says="Campaign" /> : null}
           <Link href={r.href} prefetch={false} className={s.name}>{r.name}</Link>
+          {r.campaigns ? <Mark icon="ads" says={r.campaigns} /> : null}
           {r.minutes ? <Mark icon="note" says={r.minutes} /> : null}
         </span>
         <small className={s.code}>{r.code}</small>
@@ -72,23 +85,36 @@ const Card = memo(function Card({ r, on, fresh }: { r: WorkRow; on: boolean; fre
   return (
     <Link href={r.href} prefetch={false} className={s.card} data-row={r.key} data-on={on || undefined} data-fresh={fresh || undefined}>
       {r.co ? <CoMark co={r.co} /> : <b className={s.own}>Marketing</b>}
-      {r.minutes ? <Mark icon="note" says={r.minutes} /> : null}
-      <span className={s.cardName}>{r.name}</span>
+      {r.campaigns || r.minutes ? (
+        <span className={s.cardMarks}>{r.minutes ? <Mark icon="note" says={r.minutes} /> : null}{r.campaigns ? <Mark icon="ads" says={r.campaigns} /> : null}</span>
+      ) : null}
+      <span className={s.cardName}>{r.camp ? <Mark icon="ads" says="Campaign" /> : null}{r.name}</span>
       <small className={s.code}>{r.code}</small>
       <span className={s.cardFoot}><span>{r.who}</span><State stand={r.stand} /></span>
     </Link>
   )
 })
 
-/** A small sign beside a name, said to whoever cannot see it. */
+/** A small sign beside a name, said to whoever cannot see it; a campaign's wears its colour. */
 function Mark({ icon, says }: { icon: IconName; says: string }) {
-  return <span className={s.mark} role="img" aria-label={says} title={says}><Icon name={icon} /></span>
+  return <span className={s.mark} data-sign={icon} role="img" aria-label={says} title={says}><Icon name={icon} /></span>
 }
 
-export default function WorkList({ rows: sent, mates, view: first }: { rows: WorkRow[]; mates: MktMate[]; view: View }) {
+export default function WorkList({ rows: sent, mates, view: first, camps = NO_CAMPS, today = '', holidays = NO_DAYS, can = NOTHING }: {
+  rows: WorkRow[]
+  mates: MktMate[]
+  view: View
+  /** The campaigns a task or minutes may be linked to. */
+  camps?: readonly CampRow[]
+  today?: string
+  /** HR's: no day to have a campaign's task ready by. */
+  holidays?: readonly string[]
+  can?: { create: boolean; link: boolean }
+}) {
   const router = useRouter()
   const { by, isOpen, shut } = useDrop()
   const { say, said } = useSay()
+  const openTask = useNewTask()
   const [view, setView] = useState<View>(first)
   const [tab, setTab] = useState<WorkTab>('all')
   const [q, setQ] = useState('')
@@ -96,6 +122,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const [gone, setGone] = useState<readonly WorkRow[]>([])
   /** Just made in New Task: on top until one looks elsewhere in the list. */
   const [onTop, setOnTop] = useState<readonly string[]>([])
+  const links = useLinks(camps, say)
   const scroller = useRef<HTMLDivElement>(null)
   const top = useRef<number | null>(null)
   const peek = usePeek(isOpen)
@@ -116,7 +143,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
       if (!ids.length) return
       setOnTop(ids)
       setQ('')
-      setTab(t => (t === 'min' ? 'all' : t))
+      setTab(t => (t === 'task' ? t : 'all'))
       top.current = 0
     }
     see()
@@ -125,11 +152,10 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   }, [])
   const all = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
   const rows = useMemo(() => {
-    const found = sortWork(findWork(all, tab, q), sort.by, sort.down)
+    const found = sortWork(findWork(all, tab, q), sort.by, sort.down, tab)
     const first = onTop.flatMap(id => found.filter(r => r.task === id && !r.part))
     return first.length ? [...first, ...found.filter(r => !first.includes(r))] : found
   }, [all, tab, q, sort, onTop])
-  const isNew = (r: WorkRow) => !r.part && onTop.includes(r.task)
   useLayoutEffect(() => {
     if (top.current === null || !scroller.current) return
     scroller.current.scrollTop = top.current
@@ -137,6 +163,20 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   }, [rows])
 
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
+  // Just made: brought into view where it stands, and told apart for a moment. What was searched for, and a tab it is not
+  // under, give way to it, once.
+  const fresh = useFresh()
+  const made = fresh && at.has(fresh) ? fresh : null
+  const kind = useMemo(() => (fresh ? all.find(r => r.key === fresh)?.kind : undefined), [all, fresh])
+  useEffect(() => {
+    if (!kind) return
+    setQ('')
+    setTab(t => (t === 'all' ? t : TAB_OF[kind]))
+  }, [fresh, kind])
+  useEffect(() => {
+    if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'center' })
+  }, [made])
+  const isNew = (r: WorkRow) => r.key === made || (!r.part && onTop.includes(r.task))
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const near = peek.on ? at.get(peek.on) : undefined
   useEscape(!!near, hide)
@@ -162,7 +202,8 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   useEffect(() => {
     const was = goneNow()
     if (!was) return
-    say(`Deleted “${was.name}”`, () => void restoreMktProject(was.batch).then(r => { if (!r.ok) say(r.reason) }, () => say('It could not be given back. Please try again.')))
+    const back = () => ('campaign' in was ? restoreMktCampaign(was.campaign) : restoreMktProject(was.batch))
+    say(`Deleted “${was.name}”`, () => void back().then(r => { if (!r.ok) say(r.reason) }, () => say('It could not be given back. Please try again.')))
   }, [say])
 
   const answer = async (send: Promise<{ ok: true } | { ok: false; reason: string }>, done?: string) => {
@@ -185,15 +226,39 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const remove = (r: WorkRow) => {
     setGone(g => [...g, r])
     const back = () => setGone(g => g.filter(x => x !== r))
-    const sending = deleteMktProject(r.task).catch(() => ({ ok: false as const, reason: 'It could not be deleted. Please try again.' }))
+    const sending = (r.camp ? deleteMktCampaign(r.key).then(x => (x.ok ? { ...x, undo: () => restoreMktCampaign(r.key) } : x)) : deleteMktProject(r.task).then(x => (x.ok ? { ...x, undo: () => restoreMktProject(x.batch) } : x)))
+      .catch(() => ({ ok: false as const, reason: 'It could not be deleted. Please try again.' }))
     void sending.then(x => { if (!x.ok) { back(); say(x.reason) } })
     say(`Deleted “${r.name}”`, () => {
       back()
-      void sending.then(x => { if (x.ok) void answer(restoreMktProject(x.batch)) })
+      void sending.then(x => { if (x.ok) void answer(x.undo()) })
     })
   }
+  /** Linked to a campaign: a task, a product project, minutes. */
+  const campsFor = (r: WorkRow) => {
+    const kind = r.kind === 'min' ? 'minutes' as const : 'task' as const
+    return campList({
+      camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.[kind === 'task' ? 'tasks' : 'minutes'].includes(r.key),
+      link: (c, on) => links.link(c, kind, r.key, on), make: can.create ? () => openNewCampaign({ sub: r.co?.code, [kind]: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
+    })
+  }
+  /** What is made for a campaign: a new task, or one there is. */
+  const forCamp = (c: CampRow): DropItem[] => {
+    const task = campTaskHref(c, today, new Set(holidays))
+    return [
+      ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, href: task }] : []),
+      ...(can.link ? [{
+        name: 'Link a task', icon: 'link' as const,
+        do: (next => next(taskList({
+          tasks: all.flatMap(t => (t.kind === 'task' ? [{ id: t.key, code: t.code, name: t.name, co: t.co, due: t.due, done: t.stand.lane === 'done', find: t.find }] : [])),
+          co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? () => openTask(task) : null,
+        }))) as NonNullable<DropItem['do']>,
+      }] : []),
+    ]
+  }
   const menuOf = (r: WorkRow): DropItem[] => {
-    const items: DropItem[] = []
+    const camp = r.camp ? links.camps.find(c => c.id === r.key) : undefined
+    const items: DropItem[] = camp ? forCamp(camp) : []
     if (r.may.pass) {
       items.push({
         name: 'Pass to', icon: 'user',
@@ -203,6 +268,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
         }),
       })
     }
+    if (can.link && !r.camp && !r.part) items.push({ name: 'Link campaign', icon: 'ads', do: next => next(campsFor(r)) })
     if (r.may.remove) {
       // Everything that goes with it, on screen or not.
       const with_ = all.filter(x => x.key !== r.key && goesWith(x, r)).length
@@ -251,6 +317,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   const pick = (v: WorkTab) => {
     hide()
     setOnTop([])
+    markFresh(null)
     setTab(v)
   }
 
@@ -289,13 +356,13 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
       }
       over={
         <>
-          {near?.steps.length ? <AuditLook box={peek.look} row={near} /> : null}
+          {near?.camp ? <CampLook box={peek.look} row={near} camp={near.camp} /> : near?.steps.length ? <AuditLook box={peek.look} row={near} /> : null}
           {said}
         </>
       }
     >
       <div className={s.findRow}>{kinds('')}{search}</div>
-      {!rows.length ? <div className={f.none}>No results</div> : view === 'card' ? (
+      {!rows.length ? <div className={f.none}>{tab === 'camp' && !q.trim() ? 'No campaigns yet' : 'No results'}</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
           {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={isNew(r)} />)}
         </div>

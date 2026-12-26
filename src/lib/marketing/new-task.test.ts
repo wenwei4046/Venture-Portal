@@ -3,7 +3,7 @@ import { sampleStaff } from '@/test/mkt-sample'
 import { sampleFlowId, sampleNewTask } from '@/test/mkt-sample-newtask'
 import { addAsk, addStage, asksOf, setDays, setName, setWho, setYes, whoOf } from './flow-doc'
 import {
-  asksPic, blankForm, draftOf, dueWords, formOfDraft, picOf, readAll, readTask, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
+  asksPic, blankForm, draftOf, dueWords, formOfDraft, notFor, picOf, readAll, readTask, sheetFromRow, taskInput, typedIn, waitsFor, waOk, withDoc, withLinks, type NewTaskSheet, type TaskForm,
 } from './new-task'
 
 // 2026-12-27 — New Task as one window (Marketing View v2, note 08): what it reads, the days it makes, what Create waits for, the
@@ -42,12 +42,18 @@ describe('opened with', () => {
     expect(withLinks(form(), { sub: 'HC', from: from.track }, sheet({ from })).sub).toBe(HC)
     expect(withLinks(form({ sub: HC }), { sub: 'NOPE', day: '2026-12-01', flow: 'gone' }, S)).toMatchObject({ sub: HC, due: '', flow: '' })
   })
-  it('a campaign, minutes, a line of the billing are handed on; a campaign’s day is only a first word', () => {
-    const f = withLinks(form(), { campaign: 'c1', minutes: 'm1', sold: 'l1', day: '2027-01-15' }, S)
-    expect([f.to, f.due]).toEqual([{ campaign: 'c1', minutes: 'm1', sold: 'l1' }, ''])
+  it('a campaign, minutes, a line of the billing are handed on, by their names; a campaign’s day is only a first word', () => {
+    const at = sheet({ about: [{ kind: 'campaign', name: 'Raya sale', sub: HC }] })
+    const f = withLinks(form(), { campaign: 'c1', minutes: 'm1', sold: 'l1', day: '2027-01-15' }, at)
+    expect([f.to, f.due, f.sub]).toEqual([{ campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' }, sold: { id: 'l1', name: '' } }, '', HC])
     // The working day before it begins, unless the work takes longer.
-    expect(readTask(f, S, '2027-01-15').due).toBe('2027-01-15')
-    expect(readTask({ ...f, flow: REELS }, S, '2026-12-28').due).toBe('2027-01-05')
+    expect(readTask(f, at).due).toBe('2027-01-15')
+    expect(readTask(withLinks(form({ flow: REELS }), { campaign: 'c1', day: '2026-12-28' }, at), at).due).toBe('2027-01-05')
+    expect(readTask({ ...f, due: '2027-02-01' }, at).due).toBe('2027-02-01')
+    // Taken off, it is for none, and its day is no word any more.
+    expect([notFor(f, 'campaign').to, readTask(notFor(f, 'campaign'), at).due]).toEqual([{ minutes: f.to.minutes, sold: f.to.sold }, '2026-12-25'])
+    // One that is not there any more: nothing to be made for.
+    expect(withLinks(form(), { campaign: 'gone', sub: 'CAR' }, S)).toMatchObject({ to: {}, sub: CAR })
   })
 })
 
@@ -109,7 +115,7 @@ describe('what Create waits for', () => {
 
 describe('the task it makes', () => {
   it('one-time: the stages somebody wrote, due on that day, its draft gone with it', () => {
-    const f = form({ name: ' New year banner ', sub: CAR, own: addStage(written(), 2), brief: 'Two sizes', from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: 'c1' } })
+    const f = form({ name: ' New year banner ', sub: CAR, own: addStage(written(), 2), brief: 'Two sizes', from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: { id: 'c1', name: 'Raya sale' } } })
     const i = taskInput(f, S, readTask(f, S), 'd1')
     expect(i).toMatchObject({ sub: CAR, kind: 'quick', title: 'New year banner', type: 'other', brief: 'Two sizes', due: '2026-12-29', recur: null, from: 'p1', template: null, pic: null, links: { campaign: 'c1' }, draft: 'd1' })
     expect(i.stages).toMatchObject([{ name: 'Copy', who: MEI, sla: 1, appr: [] }, { name: 'Design', who: SITI, sla: 2, appr: [{ ids: [RACHEL], rule: 'any' }] }])
@@ -140,7 +146,7 @@ describe('a product sold: a task for each of its workflows', () => {
     expect(readAll(f, P).map(t => [t.key, t.pick?.name, t.due])).toEqual([['job0', 'Reels video', '2027-01-05'], ['job1', 'Design photo', '2026-12-29'], ['job2', 'Design photo', '2026-12-29']])
   })
   it('each with its own day and its own people', () => {
-    const own = withDoc({ ...f, dues: { job2: '2027-02-01' } }, readTask(f, P, '', 'job1'), setWho(readTask(f, P, '', 'job1').doc, 0, ALI))
+    const own = withDoc({ ...f, dues: { job2: '2027-02-01' } }, readTask(f, P, 'job1'), setWho(readTask(f, P, 'job1').doc, 0, ALI))
     const [, a, b] = readAll(own, P)
     expect([whoOf(a.doc.stages[0]), whoOf(b.doc.stages[0]), b.due]).toEqual([ALI, SITI, '2027-02-01'])
     expect(taskInput(own, P, a, null)).toMatchObject({ title: 'Launch pack · Design photo 1/2', kind: 'recurring', links: { sold: 'l1' } })
@@ -154,7 +160,7 @@ describe('kept as a draft', () => {
     expect([form({ name: 'R' }), form({ brief: 'x' }), form({ own: written() }), form({ tuned: { [REELS]: written() } })].map(typedIn)).toEqual([true, true, true, true])
   })
   it('put back as it was', () => {
-    const f = form({ name: 'New year banner', brief: 'Two sizes', sub: CAR, every: 'two', due: '2027-01-08', own: addAsk(written(), 0, 'Hook').doc, pic: { name: 'Lim', whatsapp: '019' }, from: { id: 'p1', track: 'T', title: 'x' }, to: { minutes: 'm1' } })
+    const f = form({ name: 'New year banner', brief: 'Two sizes', sub: CAR, every: 'two', due: '2027-01-08', own: addAsk(written(), 0, 'Hook').doc, pic: { name: 'Lim', whatsapp: '019' }, from: { id: 'p1', track: 'T', title: 'x' }, to: { campaign: { id: 'c1', name: 'Raya sale', day: '2027-01-15' }, minutes: { id: 'm1', name: '' } } })
     expect(back(f)).toEqual(f)
     expect(draftOf(f)).toMatchObject({ v: 2, title: 'New year banner', sub: CAR, mode: 'recurring' })
     const tuned = form({ name: 'X', flow: REELS, tuned: { [REELS]: setWho(readTask(form({ flow: REELS }), S).doc, 0, SITI) } })

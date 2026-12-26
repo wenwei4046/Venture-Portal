@@ -11,6 +11,7 @@ const ICON: Partial<Record<StandSign, IconName>> = { late: 'late', inbox: 'inbox
 function Mark({ sign, part }: { sign: StandSign; part: number }) {
   if (sign === 'ring') return <i className={s.ring} style={{ '--p': `${part}%` } as CSSProperties} aria-hidden="true" />
   if (sign === 'empty') return <i className={s.empty} aria-hidden="true" />
+  if (sign === 'live') return <i className={s.live} aria-hidden="true" />
   if (sign === 'tick') return <i className={s.disc} aria-hidden="true"><Icon name="check" /></i>
   return <Icon name={ICON[sign] ?? 'late'} />
 }

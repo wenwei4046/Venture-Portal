@@ -379,15 +379,17 @@ $q$IF (p_type = 'Text' AND p_f ->> 'ask' IN ('text', 'link', 'place')) OR (p_typ
 -- ── 6. What New Task needs, in one read ─────────────────────────────────────────────────────────────────────────────
 
 -- The day, the companies with their PICs, Marketing's team with how much each has in hand (lib/marketing/work-list.ts ›
--- mktMates: the stages and sub-tasks out with them, none that waits for a yes), the workflows saved, one's own drafts, and the
--- task it is opened from — never a recurring task's pattern: its runs are the work.
-CREATE OR REPLACE FUNCTION public.mkt_new_task(p_from text DEFAULT NULL)
+-- mktMates: the stages and sub-tasks out with them, none that waits for a yes), the workflows saved, one's own drafts, and what
+-- it is opened with (p_links: from, campaign, minutes, sold): the task it is opened from — never a recurring task's pattern: its
+-- runs are the work —, and the name of what it is made for (about: a campaign, mig 20261227050000; minutes come with theirs).
+CREATE OR REPLACE FUNCTION public.mkt_new_task(p_links jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
 DECLARE
   v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+  v_from  text := btrim(coalesce(p_links ->> 'from', ''));
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.create'], 'Starting a task is not open to your account.');
   RETURN jsonb_build_object(
@@ -417,8 +419,12 @@ BEGIN
     'from', (
       SELECT jsonb_build_object('id', p.id, 'track', p.track_id, 'title', p.title, 'sub', p.subsidiary_id)
         FROM public.mkt_projects p
-       WHERE coalesce(btrim(p_from), '') <> '' AND (p.track_id = upper(btrim(p_from)) OR p.id::text = lower(btrim(p_from)))
-         AND p.deleted_at IS NULL AND NOT (p.kind = 'recurring' AND p.series_id IS NULL)));
+       WHERE v_from <> '' AND (p.track_id = upper(v_from) OR p.id::text = lower(v_from))
+         AND p.deleted_at IS NULL AND NOT (p.kind = 'recurring' AND p.series_id IS NULL)),
+    'about', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('kind', 'campaign', 'name', c.name, 'sub', c.subsidiary_id))
+        FROM public.mkt_campaigns c
+       WHERE c.id::text = lower(btrim(p_links ->> 'campaign')) AND c.deleted_at IS NULL), '[]'::jsonb));
 END
 $fn$;
 
@@ -525,11 +531,11 @@ GRANT EXECUTE ON FUNCTION public.mkt_flow_called(text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_free(text, uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_new_task(text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_new_task(jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_flow_undo(uuid, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_task_make(uuid, text, text, text, text, jsonb, jsonb, uuid, jsonb, jsonb, uuid, integer, date) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_new_task(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_new_task(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_save(uuid, integer, jsonb, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_flow_undo(uuid, integer) TO authenticated;
 

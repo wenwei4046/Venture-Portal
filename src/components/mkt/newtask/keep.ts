@@ -5,6 +5,7 @@ import { dropMktDraft, saveMktDraft } from '@/lib/marketing/actions'
 import { openDraftFromRow, type OpenDraft } from '@/lib/marketing/drafts'
 import { ideasFromRow, type Idea } from '@/lib/marketing/ideas'
 import { blankForm, draftOf, sheetFromRow, typedIn, type NewTaskSheet, type TaskForm } from '@/lib/marketing/new-task'
+import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { createClient } from '@/lib/supabase/client'
 
 // What New Task reads, and what it keeps (note 08): what was typed stays until the task is made, also when the window closes
@@ -113,26 +114,30 @@ export const unkept = (k: Kept) => k.form !== k.saved && typedIn(k.form)
 // ── What it reads ──
 
 const STALE = 5 * 60_000
+const PLAIN = '{}'
 let read: { who: string; at: number; sheet: NewTaskSheet } | null = null
-let going: { who: string; from: string; at: number; answer: Promise<NewTaskSheet | null> } | null = null
+let going: { who: string; ask: string; at: number; answer: Promise<NewTaskSheet | null> } | null = null
+/** What the database answers for of what it is opened with: what it comes from, what it is made for. */
+const askOf = ({ from, campaign, minutes, sold }: TaskLinks) => JSON.stringify({ from, campaign, minutes, sold })
 
 /** What it read a moment ago, to stand there at once while it is read again. */
-export const sheetNow = (who: string, from = '') => (!from && read?.who === who && Date.now() - read.at < STALE ? read.sheet : null)
+export const sheetNow = (who: string, links: TaskLinks = {}) => (askOf(links) === PLAIN && read?.who === who && Date.now() - read.at < STALE ? read.sheet : null)
 
 /** mkt_new_task on one's own session, from the browser (a Server Action would wait in line behind a save). */
-export function readSheet(who: string, from = ''): Promise<NewTaskSheet | null> {
-  if (going && going.who === who && going.from === from && Date.now() - going.at < 3000) return going.answer
+export function readSheet(who: string, links: TaskLinks = {}): Promise<NewTaskSheet | null> {
+  const ask = askOf(links)
+  if (going && going.who === who && going.ask === ask && Date.now() - going.at < 3000) return going.answer
   const answer = (async () => {
     try {
-      const { data, error } = await db().rpc('mkt_new_task', { p_from: from || null })
+      const { data, error } = await db().rpc('mkt_new_task', { p_links: JSON.parse(ask) })
       const sheet = error ? null : sheetFromRow(data)
-      if (sheet && !from) read = { who, at: Date.now(), sheet }
+      if (sheet && ask === PLAIN) read = { who, at: Date.now(), sheet }
       if (sheet) return sheet
     } catch { /* no answer: it is asked again */ }
     going = null
     return null
   })()
-  going = { who, from, at: Date.now(), answer }
+  going = { who, ask, at: Date.now(), answer }
   return answer
 }
 /** Read before it is asked for: somebody is about to open it. */

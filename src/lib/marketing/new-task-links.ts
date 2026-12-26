@@ -20,7 +20,7 @@ export interface TaskLinks {
   /** One of one's own drafts, by its id. */
   draft?: string
 }
-/** The part of it that has no table here yet: handed on to the one function that runs once the task is made (task-for.ts). */
+/** What the task is made for: linked to it by the one function that runs once it is made (task-for.ts). */
 export type TaskFor = Pick<TaskLinks, 'campaign' | 'minutes' | 'sold'>
 
 const KEYS = ['sub', 'day', 'from', 'campaign', 'minutes', 'sold', 'flow', 'idea', 'draft'] as const

@@ -63,8 +63,8 @@ export function useNewForm(who: string, links: TaskLinks, say: Say) {
     const open = async () => {
       const here = keptFor(who) ? null : draftHere(who)
       const draft = links.draft ?? (links.idea || typedIn(k.current.form) ? null : here)
-      const seen = sheetNow(who, links.from)
-      const again = readSheet(who, links.from)
+      const seen = sheetNow(who, links)
+      const again = readSheet(who, links)
       const [first, kept, idea] = await Promise.all([seen ?? again, draft ? readDraft(draft) : null, links.idea ? readIdea(links.idea) : null])
       if (!on) return
       if (!first) return setFailed(true)

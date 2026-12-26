@@ -33,6 +33,7 @@
 button.link:hover { background: rgb(var(--mv-black) / .08); }
 .link > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .link > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
+.linkCamp > svg { color: var(--mv-camp); }
 .link > button { display: grid; place-items: center; width: 24px; height: 24px; margin: 0 -9px 0 -3px; border-radius: 50%; color: rgb(var(--mv-grey)); }
 .link > button:hover { background: rgb(var(--mv-black) / .08); }
 .link > button > svg { width: 12px; height: 12px; }

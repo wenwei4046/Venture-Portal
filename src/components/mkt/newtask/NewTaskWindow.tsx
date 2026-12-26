@@ -6,7 +6,7 @@ import { createMktTask } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
 import { flowSize, isBlank, usedDoc, type FlowDoc } from '@/lib/marketing/flow-doc'
 import { NEW_FLOW } from '@/lib/marketing/flows'
-import { asksPic, daysOf, dueWords, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
+import { asksPic, daysOf, dueWords, notFor, picOf, readAll, readTask, taskInput, typedIn, waitsFor, withDoc, type OneTask, type TaskForm } from '@/lib/marketing/new-task'
 import type { TaskLinks } from '@/lib/marketing/new-task-links'
 import { EVERY, everyNote } from '@/lib/marketing/recur'
 import { officeDay } from '@/lib/office-time'
@@ -34,6 +34,8 @@ import s from './newtask.module.css'
 
 export { warm } from './keep'
 
+/** What a task may be made for, as its name stands under the task's. */
+const MADE_FOR = [{ v: 'campaign', title: 'Campaign', icon: 'ads' }, { v: 'minutes', title: 'Minutes', icon: 'note' }] as const
 /** So many workflows that a search stands over them. */
 const MANY = 7
 const OPENS = 'cubic-bezier(.2, .8, .2, 1)'
@@ -139,10 +141,9 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   }
 
   // ── What stands in it ──
-  const day = links.campaign ? links.day ?? '' : ''
   const pack = sheet?.pack ?? null
-  const tasks = useMemo(() => (sheet ? readAll(form, sheet, day).filter(t => !done[t.key]) : []), [form, sheet, day, done])
-  const task: OneTask | null = sheet ? (pack ? tasks.find(t => t.key === form.flow) ?? tasks[0] ?? null : readTask(form, sheet, day)) : null
+  const tasks = useMemo(() => (sheet ? readAll(form, sheet).filter(t => !done[t.key]) : []), [form, sheet, done])
+  const task: OneTask | null = sheet ? (pack ? tasks.find(t => t.key === form.flow) ?? tasks[0] ?? null : readTask(form, sheet)) : null
   const waits = sheet ? waitsFor(form, tasks) : 'Task name'
   const people = useMemo(() => sheet?.people ?? [], [sheet])
   const nameOf = useMemo(() => { const by = new Map(people.map(p => [p.id, p.name])); return (id: string) => by.get(id) ?? '' }, [people])
@@ -187,7 +188,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
     if (busy.current || !sheet) return
     busy.current = true
     setSending(true)
-    const all = readAll(now, sheet, day).filter(t => !done[t.key])
+    const all = readAll(now, sheet).filter(t => !done[t.key])
     const draft = await keep()
     const list: Record<string, MadeTask> = { ...done }
     let refused = ''
@@ -242,6 +243,7 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
   ]
   const setDue = (d: string) => put(now => (pack && task ? { ...now, dues: { ...now.dues, [task.key]: d } } : { ...now, due: d }))
   const words = form.brief.trim()
+  const madeFor = MADE_FOR.flatMap(x => (form.to[x.v]?.name ? [{ ...x, name: form.to[x.v]!.name }] : []))
   const more: DropItem[] = pack || !(typedIn(form) || drafts.length) ? [] : [
     ...(words ? [] : [{ name: 'Brief', icon: 'text' as const, do: (next: (l: ReturnType<typeof briefList>) => void) => next({ ...briefList('', v => put(now => ({ ...now, brief: v }))), end: true }) }]),
     ...(typedIn(form) ? [{ name: 'Start over', icon: 'back' as const, do: startOver }] : []),
@@ -274,9 +276,14 @@ export default function NewTaskWindow({ who, zoom, links, how, back, say, onShut
           {more.length ? <button type="button" className={f.round} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'More', end: true, items: more })}><Icon name="more" /></button> : null}
           <button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </div>
-        {form.from || words || sheet?.about.length ? (
+        {form.from || words || madeFor.length ? (
           <div className={s.links} role="group" aria-label="Linked">
-            {sheet?.about.map(a => <span key={a.name} className={s.link} title={a.title}><Icon name={a.icon} /><span>{a.name}</span></span>)}
+            {madeFor.map(a => (
+              <span key={a.v} className={`${s.link}${a.v === 'campaign' ? ` ${s.linkCamp}` : ''}`} title={a.title}>
+                <Icon name={a.icon} /><span>{a.name}</span>
+                <button type="button" title="Take off" aria-label={`Not for ${a.name}`} onClick={() => put(now => notFor(now, a.v))}><Icon name="x" /></button>
+              </span>
+            ))}
             {form.from ? (
               <span className={s.link} title={`Opened from ${form.from.track}`}>
                 <Icon name="link" /><span>{form.from.title}</span>

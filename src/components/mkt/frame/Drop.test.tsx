@@ -153,6 +153,26 @@ describe('the one list', () => {
     draw({ label: 'Who', pick, items, find: true })
     expect([key('m'), document.activeElement?.tagName]).toEqual([true, 'INPUT'])
   })
+  // 2026-12-27 — note 10: the products of a campaign, and the campaigns a task may be linked to.
+  it('one that searches takes what is typed and is not there; what makes a new one stays at its foot', () => {
+    const add = vi.fn()
+    const make = vi.fn()
+    draw({ label: 'Products', find: true, hint: 'Search', has: v => v === 'a', add, items: [{ v: 'a', name: 'Lotti', note: 'Sofa', words: 'velvet', pic: '/lotti.webp' }, { v: 'b', name: 'Annsa' }, { name: 'New one', icon: 'plus', always: true, do: make }] })
+    const list = screen.getByRole('menu', { name: 'Products' })
+    const find = within(list).getByPlaceholderText('Search')
+    expect(document.activeElement).toBe(find)
+    expect(within(list).getByRole('menuitemcheckbox', { name: /Lotti/ }).querySelector('img')).toHaveAttribute('src', '/lotti.webp')
+    const names = () => [...list.querySelectorAll('[data-opt]')].map(x => x.querySelector('span')?.textContent)
+    fireEvent.change(find, { target: { value: 'velvet' } })
+    expect(names()).toEqual(['Lotti', 'New one', 'Add “velvet”'])
+    // There already, in other letters: nothing to add.
+    fireEvent.change(find, { target: { value: ' annsa' } })
+    expect(names()).toEqual(['Annsa', 'New one'])
+    fireEvent.change(find, { target: { value: 'Shelf ' } })
+    expect(names()).toEqual(['New one', 'Add “Shelf”'])
+    fireEvent.click(within(list).getByRole('menuitem', { name: 'Add “Shelf”' }))
+    expect(add).toHaveBeenCalledExactlyOnceWith('Shelf', expect.any(Function))
+  })
 
   it('a list of pages is links, a list of things to do runs them', () => {
     const run = vi.fn()

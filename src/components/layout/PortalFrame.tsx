@@ -192,7 +192,7 @@ export default function PortalFrame({
             </div>
             <div className={`hrv-frame${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
               {mktPage ? (
-                <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook}>{children}</MktPage></NewTaskHost>
+                <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
               ) : (
                 <main ref={mainRef} className={`sheet-theme sheet hrv-sheet${finShell ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>
                   {finShell ? <div ref={surfaceRef}>{children}</div> : children}
@@ -234,7 +234,7 @@ export default function PortalFrame({
         </div>
         {mktPage ? (
           <div className="hrv-frame md:!pt-2.5" data-hrv-overlay="">
-            <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook}>{children}</MktPage></NewTaskHost>
+            <NewTaskHost who={user.id} may={mayNewTask(user, navUser.tabs)} look={mktLook}><MktPage look={mktLook} who={user.id}>{children}</MktPage></NewTaskHost>
           </div>
         ) : (
         <main ref={mainRef} className="flex-1 overflow-y-auto print:overflow-visible">

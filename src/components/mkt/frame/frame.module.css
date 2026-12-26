@@ -100,9 +100,13 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .optOn { font-weight: 600; }
 .optOn > .tick { opacity: 1; }
 .optGap { margin-top: 8px; }
+.optPic { flex: none; width: 28px; height: 28px; margin-left: -4px; border-radius: 8px; object-fit: cover; background: rgb(var(--mv-black) / .045); }
 /* A list that searches itself, and a small window in a list's place. */
 .dropFinder { width: 300px; }
 .dropFinder > .opts { max-height: 304px; }
+/* What makes a new one stays in sight at its foot. */
+.dropFinder .optGap { position: sticky; bottom: 0; z-index: 1; background: rgb(var(--mv-sheet)); box-shadow: 0 -8px 8px rgb(var(--mv-sheet)); }
+.dropFinder .optGap:is(:hover, :focus-visible) { background: color-mix(in srgb, rgb(var(--mv-ink)) 6%, rgb(var(--mv-sheet))); }
 .dropFind {
   display: flex; align-items: center; gap: 8px; flex: none; height: 32px; margin-bottom: 6px; padding: 0 10px; border-radius: 14px;
   color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .05);
@@ -110,6 +114,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropFind > svg { width: 15px; height: 15px; }
 .dropFind > input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
 .dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+:is(.dropFind, .search) > input:focus-visible { outline: 0; }
 .dropOwn { width: 268px; }
 
 /* ── A month to pick a day from ── */
@@ -169,6 +174,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 :is(.state, .sign)[data-tone='wait'] { color: var(--mv-wait); }
 :is(.state, .sign)[data-tone='redo'] { color: var(--mv-redo); }
 :is(.state, .sign)[data-tone='done'] { color: var(--mv-done); }
+:is(.state, .sign)[data-tone='camp'] { color: var(--mv-camp); }
 .sign { display: inline-grid; place-items: center; flex: none; color: rgb(var(--mv-grey)); }
 .sign[data-tone='late'] { color: rgb(var(--mv-late)); }
 .ring {
@@ -176,6 +182,8 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   background: conic-gradient(currentColor var(--p, 0%), transparent 0) content-box;
 }
 .empty { flex: none; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; }
+/* It runs these days. */
+.live { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: currentColor; }
 .disc { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
 .state > .disc > svg, .disc > svg { width: 62%; height: 62%; color: rgb(var(--mv-white)); }
 
