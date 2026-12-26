@@ -108,7 +108,7 @@ export function useLists(lib: Lib, on?: { take: Take; readsOf: (id: string) => v
                 {
                   name: 'New folder', icon: 'newdir', gap: true,
                   do: next => next(typed({
-                    label: 'Folder name', hint: 'Folder name', icon: 'newdir', go: 'Add', most: 80,
+                    label: 'Folder name', hint: 'Folder name', icon: 'newdir', go: 'Add', most: 60,
                     add: (v, api) => {
                       api.close(true)
                       void lib.makeFolder(co.id, null, v).then(id => { if (id) o.pick({ folder: id, sub: co.id }) })

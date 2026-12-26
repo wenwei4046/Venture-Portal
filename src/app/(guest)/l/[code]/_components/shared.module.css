@@ -25,6 +25,7 @@
 
 /* What was shared. The portal gives every h1 its display serif; this page's title is its own face. */
 .head { display: flex; align-items: center; gap: 10px; margin-top: 22px; font-size: 20px; min-width: 0; }
+.head > svg { flex: none; width: 22px; height: 22px; color: rgb(var(--pk-muted)); }
 .root .title { font-family: inherit; font-size: 22px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; color: inherit; margin: 0; }
 .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 13px; color: rgb(var(--pk-muted)); }
 .chip { font-size: 11.5px; font-weight: 500; padding: 2px 8px; border-radius: 999px; background: rgb(var(--pk-draft-bg)); border: 1px solid rgb(var(--pk-draft-line)); color: rgb(var(--pk-draft)); }
@@ -61,7 +62,7 @@
 
 /* A closed link. */
 .closed { margin-top: 18vh; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.closedIcon { font-size: 32px; }
+.closedIcon > svg { width: 32px; height: 32px; color: rgb(var(--pk-muted)); }
 
 @media (max-width: 520px) {
   .banner { padding: 16px; gap: 12px; }

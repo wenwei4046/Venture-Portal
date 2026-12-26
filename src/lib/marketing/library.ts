@@ -630,11 +630,6 @@ export const smallPaths = (path: string, cut = false) => {
 }
 /** brand/<uuid>/<name> — a company's logo, or a background put there for it. */
 export const brandPath = (fileName: string, uuid: string) => `brand/${uuid}/${tidyFileName(fileName)}`
-/** subtask/<uuid>/<name> — a sub-task's own file (mig 20261025101000: its own INSERT policy; mkt_subtask_save asks for
- * this shape). */
-export const subtaskPath = (fileName: string, uuid: string) => `subtask/${uuid}/${tidyFileName(fileName)}`
-/** stage/<uuid>/<name> — a stage's own file (mig 20261025113000: its INSERT policy; mkt_stage_save asks for this shape). */
-export const stagePath = (fileName: string, uuid: string) => `stage/${uuid}/${tidyFileName(fileName)}`
 /** Files a stage, or a sub-task, holds at most (the database's twenty). */
 export const STAGE_MAX_FILES = 20
 /** The name a file is listed under: its own, without its ending. */

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { taskFromRow, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
-import type { TaskFile } from '@/lib/marketing/library'
+import type { LibFile, TaskFile } from '@/lib/marketing/library'
 import type { MktMate } from '@/lib/marketing/work-list'
 
 // 2026-12-26 — the task page of Marketing View v2 (note 06), walked as each hand it passes through: accept, then start; what
@@ -21,6 +21,13 @@ vi.mock('@/lib/marketing/calendar-actions', () => moves)
 const bucket = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => bucket } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
+// Where the bytes go is asked of the server; the small pictures are the browser's (library/send.ts, looks.ts).
+const prepare = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/marketing/library-actions', () => ({ prepareMktFiles: prepare }))
+vi.mock('../library/looks', () => ({ looksOf: async () => ({ preview: null, look: null, shape: null, cut: false }) }))
+// The Library's window has a test of its own (library/Pick.test.tsx): here, what it gives back.
+const library = vi.hoisted(() => ({ asked: null as { co: string | null; several?: boolean; taken?: readonly string[]; onDone: (add: unknown[], off: string[]) => void } | null }))
+vi.mock('../library/Pick', () => ({ default: (p: NonNullable<typeof library.asked>) => { library.asked = p; return <div role="dialog" aria-label="Library" /> } }))
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
@@ -67,6 +74,8 @@ const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout
 beforeEach(() => {
   for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), bucket.upload, bucket.remove]) f.mockReset()
   for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
+  prepare.mockReset().mockImplementation(async (list: unknown[]) => ({ ok: true, plans: list.map(() => ({ ok: true, backend: 'supabase' })) }))
+  library.asked = null
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
   sessionStorage.clear()
@@ -176,19 +185,44 @@ describe('from one state to the next', () => {
 })
 
 describe('what a stage asks for', () => {
-  it('a file goes to the bucket under stage/, then is kept with the work; refused, it is taken back', async () => {
+  it('a file goes to the Library’s place, then is kept with the work; refused, it is taken back', async () => {
     draw(page(ALI), STAFF)
     const file = new File(['x'], 'cut.mp4', { type: 'video/mp4' })
     await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [file] } }) })
     await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenCalled())
     const [path, sent] = bucket.upload.mock.calls[0]
-    expect([/^stage\/[0-9a-f-]{36}\/cut\.mp4$/.test(path), sent]).toEqual([true, file])
-    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [{ path, name: 'cut.mp4', field: 'Draft video' }])
+    expect([/^library\/[0-9a-f-]{36}\/cut\.mp4$/.test(path), sent]).toEqual([true, file])
+    expect(prepare).toHaveBeenCalledExactlyOnceWith([{ path, size: 1, type: 'video/mp4' }])
+    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [expect.objectContaining({ path, name: 'cut.mp4', field: 'Draft video' })])
     expect(bucket.remove).not.toHaveBeenCalled()
     actions.saveMktStageFiles.mockResolvedValueOnce({ ok: false, reason: 'At most 20 files.' })
     await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [file] } }) })
     await waitFor(() => expect(bucket.remove).toHaveBeenCalledWith([bucket.upload.mock.calls[1][0]]))
     expect(said()).toBe('At most 20 files.')
+  })
+
+  it('or from the Library, opened on the task’s own company: what is picked is the answer, as it lies there', async () => {
+    const one = { id: 'f-1', name: 'Makoto', path: 'library/k/makoto.webp', url: null } as LibFile
+    const kept = { path: 'library/k/old.mp4', name: 'old.mp4', size: 9, mime: 'video/mp4', field: 'Draft video', lib: 'f-0' }
+    draw(page(ALI, { work: { vals: {}, files: [kept] } }), STAFF)
+    await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+    await press(screen.getByRole('menuitem', { name: 'Library' }))
+    expect(library.asked).toMatchObject({ co: 'sub', several: true, taken: ['f-0'] })
+    // One more, and the one there taken off: one save of the whole list, nothing sent up again.
+    await act(async () => library.asked!.onDone([one], ['f-0']))
+    await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenCalledExactlyOnceWith('p1', 1, [{ path: 'library/k/makoto.webp', name: 'Makoto', field: 'Draft video' }]))
+    expect([bucket.upload.mock.calls.length, screen.queryByRole('dialog', { name: 'Library' })]).toEqual([0, null])
+    // A link kept in the Library answers as a link.
+    await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+    await press(screen.getByRole('menuitem', { name: 'Library' }))
+    await act(async () => library.asked!.onDone([{ id: 'f-2', name: 'Footage', path: null, url: 'https://drive.google.com/footage' } as LibFile], []))
+    await waitFor(() => expect(JSON.stringify(actions.saveMktWork.mock.lastCall)).toContain('https://drive.google.com/footage'))
+    // Closed as it was opened: nothing is saved.
+    const saves = actions.saveMktStageFiles.mock.calls.length
+    await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+    await press(screen.getByRole('menuitem', { name: 'Library' }))
+    await act(async () => library.asked!.onDone([], []))
+    expect(actions.saveMktStageFiles.mock.calls.length).toBe(saves)
   })
 
   it('or a link; one there is taken off with ×', async () => {

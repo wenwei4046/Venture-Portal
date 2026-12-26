@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { Icon } from '@/components/mkt/frame/icons'
 import { MARKS, wordOf } from '@/components/mkt/frame/marks'
 import { files as howMany, linkHost, shareEnds, sizeLabel } from '@/lib/marketing/library'
 import { sharedBrandHref, sharedFileHref, sharedGroups, type SharedFile, type SharedPage as Page } from '@/lib/marketing/share'
@@ -15,7 +16,7 @@ export default function SharedPage({ code, page }: { code: string; page: Page | 
       <div className={`mkt-pic ${s.root}`}>
         <main className={s.main}>
           <div className={s.closed}>
-            <div className={s.closedIcon} aria-hidden="true">🔒</div>
+            <div className={s.closedIcon}><Icon name="link" /></div>
             <h1 className={s.title}>This link is closed</h1>
           </div>
         </main>
@@ -37,7 +38,7 @@ export default function SharedPage({ code, page }: { code: string; page: Page | 
         </header>
 
         <div className={s.head}>
-          <span aria-hidden="true">{page.kind === 'folder' ? '📁' : '📄'}</span>
+          <Icon name={page.kind === 'folder' ? 'dir' : 'note'} />
           <h1 className={`${s.title} ${s.ellipsis}`}>{page.name}</h1>
         </div>
         <div className={s.meta}>

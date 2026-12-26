@@ -348,7 +348,7 @@ export default function Library({ sent, can, list: seen, first, open }: {
   }
 
   // ── The things themselves ───────────────────────────────────────────────────────
-  const nameIn = (label: string, value: string, placeholder?: string) => <NameIn value={value} label={label} placeholder={placeholder} most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+  const nameIn = (label: 'Company name' | 'Folder name', value: string, placeholder?: string) => <NameIn value={value} label={label} placeholder={placeholder} most={label === 'Folder name' ? 60 : 80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
   const firm = (c: LibCo) => (
     <FirmCard key={c.id} co={c} n={ix.count(c.id)} into={over === c.id} can={isNew(c.id) ? undefined : { edit: can.edit, more: true }} busy={lib.dressing?.co === c.id}
       naming={naming?.what === 'co' && naming.id === c.id && !naming.list ? nameIn('Company name', c.name) : undefined} />

@@ -32,7 +32,7 @@ export default function Rows({ cos, dirs, files, mixed, where, on, ticked, into,
   const heads: readonly [LibSort, string][] = [['name', 'Name'], ['kind', some ? 'Kind' : 'Files'], ['by', some ? 'Added by' : ''], ['day', 'Added']]
   const count = (n: number) => (some ? howMany(n) : String(n))
   const more = (name: string) => <button type="button" className={f.round} data-do="more" title="More" aria-label={`More for ${name}`} aria-haspopup="menu"><Icon name="more" /></button>
-  const name = <NameIn value={naming?.name ?? ''} label={naming?.what === 'co' ? 'Company name' : 'Folder name'} most={80} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
+  const name = <NameIn value={naming?.name ?? ''} label={naming?.what === 'co' ? 'Company name' : 'Folder name'} most={naming?.what === 'co' ? 80 : 60} onKeep={lib.keepName} onLeave={() => lib.name(null)} />
   return (
     <div className={`${f.sheet} ${s.sheet}`}>
       <table className={s.table}>

@@ -1,0 +1,120 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// 2026-12-27 — files on their way into the Library (note 14): one question for all of them, the bytes straight to where the
+// answer says, the small pictures made meanwhile beside them; each file its own answer; filed, or kept to be sent again.
+
+const actions = vi.hoisted(() => ({ prepareMktFiles: vi.fn(), fileMktLib: vi.fn() }))
+vi.mock('@/lib/marketing/library-actions', () => actions)
+const bucket = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn() }))
+vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => bucket } }) }))
+const looks = vi.hoisted(() => ({ looksOf: vi.fn() }))
+vi.mock('./looks', () => looks)
+
+import { renderHook, act } from '@testing-library/react'
+import { bring } from './send'
+import { letGo, onFiled, sendAgain, sendTo, useGoing } from './sending'
+
+const NONE = { preview: null, look: null, shape: null, cut: false }
+const file = (name: string, type = 'image/png', body = 'bytes') => new File([body], name, { type })
+/** What R2 is sent, and what it answers. */
+const puts: { url: string; type: string; body: unknown }[] = []
+let status = (_: string) => 200
+class Sender {
+  upload: { onprogress?: (e: { lengthComputable: boolean; loaded: number; total: number }) => void } = {}
+  status = 0
+  onload?: () => void
+  onerror?: () => void
+  private to = ''
+  private type = ''
+  open(_: string, url: string) { this.to = url }
+  setRequestHeader(k: string, v: string) { if (k === 'content-type') this.type = v }
+  send(body: unknown) {
+    puts.push({ url: this.to, type: this.type, body })
+    this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 })
+    setTimeout(() => { this.status = status(this.to); this.onload?.() }, 0)
+  }
+}
+
+beforeEach(() => {
+  puts.length = 0
+  status = () => 200
+  vi.stubGlobal('XMLHttpRequest', Sender)
+  looks.looksOf.mockReset().mockResolvedValue(NONE)
+  actions.prepareMktFiles.mockReset().mockImplementation(async (list: { path: string; type: string }[]) => ({ ok: true, plans: list.map(f => ({ ok: true, backend: 'r2', url: `r2:${f.path}`, headers: { 'content-type': f.type } })) }))
+  actions.fileMktLib.mockReset()
+  bucket.upload.mockReset().mockResolvedValue({ data: {}, error: null })
+  bucket.remove.mockReset().mockResolvedValue({ data: [], error: null })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('bytes on their way', () => {
+  it('one question for all of them, each straight to its place, with the pictures made of it beside it', async () => {
+    const small = new Blob(['s'], { type: 'image/webp' })
+    looks.looksOf.mockImplementation(async (f: File) => (f.name === 'logo.png' ? { preview: small, look: small, shape: 2.2, cut: true } : NONE))
+    const heard: string[] = []
+    const out = await bring([file('logo.png'), file('plan.xlsx', '')], { part: (i, n) => heard.push(`${i} ${n}`), drawn: i => heard.push(`drawn ${i}`) })
+    expect(actions.prepareMktFiles.mock.calls.map(c => c[0].map((f: { path: string }) => f.path.replace(/[0-9a-f-]{36}/, 'k')))).toEqual([['library/k/logo.png', 'library/k/plan.xlsx'], ['library/k/preview~cut.webp', 'library/k/look~.webp']])
+    expect(out.map(r => r.ok && [r.file.name, r.file.preview?.split('/')[2] ?? null, r.file.shape])).toEqual([['logo.png', 'preview~cut.webp', 2.2], ['plan.xlsx', null, null]])
+    // All three of one file lie in one folder of the bucket.
+    const at = out[0].ok ? out[0].file : null
+    expect(new Set([at!.path, at!.preview!, at!.look!].map(p => p.split('/')[1])).size).toBe(1)
+    expect(puts.find(p => p.url.endsWith('plan.xlsx'))?.type).toBe('application/octet-stream')
+    expect(heard).toEqual(expect.arrayContaining(['0 0.5', '1 0.5', 'drawn 0']))
+  })
+  it('a text file brings its own words', async () => {
+    const [r] = await bring([file('notes.txt', 'text/plain', '  Booth 4, two sofas ')])
+    expect(r.ok && r.file.text).toBe('Booth 4, two sofas')
+  })
+  it('one refused, one cut off: each says why, the rest are in; its small pictures failing keeps nobody out', async () => {
+    actions.prepareMktFiles.mockImplementationOnce(async (list: { path: string }[]) => ({ ok: true, plans: list.map((f, i) => (i === 0 ? { ok: false, message: 'This kind of file is not taken.' } : { ok: true, backend: 'r2', url: f.path, headers: {} })) }))
+      .mockResolvedValueOnce({ ok: false, reason: 'no' })
+    looks.looksOf.mockResolvedValue({ ...NONE, preview: new Blob(['s']), shape: 1 })
+    status = url => (url.endsWith('b.png') ? 500 : 200)
+    const out = await bring([file('a.exe', ''), file('b.png'), file('c.png')])
+    expect(out.map(r => (r.ok ? [r.file.name, r.file.preview] : r.reason))).toEqual(['This kind of file is not taken.', 'It could not be sent. Check the connection and try again.', ['c.png', null]])
+    // What was cut off leaves no row behind.
+    expect(bucket.remove).toHaveBeenCalledExactlyOnceWith([expect.stringContaining('b.png')])
+  })
+  it('nobody may, or the line is down: every one says so', async () => {
+    actions.prepareMktFiles.mockResolvedValue({ ok: false, reason: 'You cannot add files here.' })
+    expect((await bring([file('a.png'), file('b.png')])).map(r => !r.ok && r.reason)).toEqual(['You cannot add files here.', 'You cannot add files here.'])
+    actions.prepareMktFiles.mockRejectedValue(new Error('offline'))
+    expect((await bring([file('a.png')]))[0].ok).toBe(false)
+  })
+})
+
+describe('into a folder', () => {
+  it('filed together under their listed names; one that did not arrive waits, and goes again', async () => {
+    const filed: string[] = []
+    const off = onFiled((folder, list) => filed.push(`${folder}: ${list.map(f => f.name).join(', ')}`))
+    actions.fileMktLib.mockImplementation(async (_: string, list: { name: string }[]) => ({ ok: true, files: list.map(f => ({ id: f.name, name: f.name })) }))
+    const { result } = renderHook(() => useGoing())
+    let down = true
+    status = url => (down && url.endsWith('b.png') ? 500 : 200)
+    const leave = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented }
+    let going: ReturnType<typeof sendTo>
+    act(() => { going = sendTo('dir', [file('a_1.png'), file('b.png')], vi.fn()) })
+    expect([result.current.length, leave()]).toEqual([2, false])
+    const came = await act(async () => going!)
+    expect([came.map(f => f.name), filed, result.current.map(g => `${g.name} ${!!g.failed}`), leave()]).toEqual([['a 1'], ['dir: a 1'], ['b true'], true])
+    down = false
+    await act(async () => { await sendAgain(result.current[0].id) })
+    expect([filed, result.current]).toEqual([['dir: a 1', 'dir: b'], []])
+    off()
+  })
+  it('refused by the folder, all of them wait with its words; let go, they are gone', async () => {
+    actions.fileMktLib.mockResolvedValue({ ok: false, reason: 'That folder is not there any more.' })
+    const { result } = renderHook(() => useGoing())
+    await act(async () => { await sendTo('gone', [file('a.png')], vi.fn()) })
+    expect(result.current.map(g => g.failed)).toEqual(['That folder is not there any more.'])
+    act(() => letGo(result.current[0].id))
+    expect(result.current).toEqual([])
+  })
+  it('over 2 GB is refused before it is sent', async () => {
+    const big = file('film.mov', 'video/quicktime')
+    Object.defineProperty(big, 'size', { value: 3 * 1024 ** 3 })
+    const refuse = vi.fn()
+    await sendTo('dir', [big], refuse)
+    expect([refuse.mock.calls, puts.length]).toEqual([[['film.mov is over 2 GB. Add it as a link.']], 0])
+  })
+})
