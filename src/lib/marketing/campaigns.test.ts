@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_NOW } from '@/test/mkt-sample'
+import { SAMPLE_NOW, sampleBoard } from '@/test/mkt-sample'
 import { sampleCampaign, sampleCampaigns, sampleCampKit } from '@/test/mkt-sample-campaigns'
+import { boardFromRow } from './board'
 import {
-  aiReads, aiText, campaignFromDoc, campaignPath, campaignsFromRow, campDays, campFinds, campHref, campKitFromRow, campLength, campLine, campStand, campTaskHref, dayBefore,
-  EMPTY_KIT, fileWord, linesDone, newCampHref, noOffer, offerId, offerWords, productKey, shelfOf, type CampDoc, type CampOffer,
+  aiReads, aiText, campsFor, campaignFromDoc, campaignPath, campaignsFromRow, campDays, campFinds, campHref, campKitFromRow, campLength, campLine, campStand, campTaskHref, dayBefore,
+  EMPTY_KIT, fileWord, linesDone, newCampHref, noOffer, offerId, offerWords, productKey, shelfOf, taskPicks, type CampDoc, type CampOffer,
 } from './campaigns'
 
 // 2026-12-27 — Marketing View v2, note 10: a campaign, every fact a field of its own. The handoff's own seven, on its day —
@@ -38,7 +39,7 @@ describe('its days', () => {
     expect(says('2026-12-24', '2026-12-24')).toEqual(['Day 1 of 1', 'Running', 'live', 'camp', 'off'])
     expect(says('2026-12-19', '2027-01-10')).toEqual(['Day 6 of 23', 'Running', 'live', 'camp', 'off'])
     expect(says('2026-12-01', '2026-12-24')).toEqual(['Day 24 of 24', 'Running', 'live', 'camp', 'off'])
-    expect(says('2026-12-07', '2026-12-23')).toEqual(['Ended', 'Ended', 'tick', 'grey', 'done'])
+    expect(says('2026-12-07', '2026-12-23')).toEqual(['Ended', 'Ended', 'tick', 'done', 'done'])
   })
 
   it('in words, and how many', () => {
@@ -106,6 +107,29 @@ describe('its tasks', () => {
   })
 })
 
+describe('what it may be linked to', () => {
+  const board = boardFromRow(sampleBoard())
+  it('every task that is work of its own, with its line; a series by its runs, nothing cancelled', () => {
+    const picks = taskPicks(board, SAMPLE_NOW)
+    const reels = picks.find(p => p.id === 'TSK-CAR-2612-014')!
+    expect([reels.name, reels.co?.code, reels.due, reels.done, reels.line.stage, reels.line.who]).toEqual(['CNY sofa subscription reels', 'CAR', '2026-12-24', false, 'Edit', 'Ali'])
+    expect(reels.find).toContain('TSK-CAR-2612-014')
+    const [first] = board.projects
+    const run = { ...first, id: 'run', trackId: 'RCR-X-1-R01', kind: 'recurring' as const, series: 'all', run: 1 }
+    const series = { ...first, id: 'all', trackId: 'RCR-X-1', kind: 'recurring' as const, series: null, run: null }
+    const odd = { ...board, projects: [first, { ...first, id: 'gone', status: 'cancelled' as const }, series, run], stages: [] }
+    expect(taskPicks(odd, SAMPLE_NOW).map(p => p.id)).toEqual([first.id, 'run'])
+    expect(taskPicks({ ...odd, projects: [series] }, SAMPLE_NOW).map(p => p.id)).toEqual(['all'])
+  })
+
+  it('a task’s page keeps its own campaigns, and those not over for two months yet', () => {
+    const old = { ...one('CMP-2990-2612-001'), id: 'old', until: '2026-10-24', tasks: ['t1'] }
+    const near = { ...old, id: 'near', until: '2026-10-25', tasks: [] }
+    expect(campsFor([old, near], 't1', today).map(c => c.id)).toEqual(['old', 'near'])
+    expect(campsFor([old, near], 't2', today).map(c => c.id)).toEqual(['near'])
+  })
+})
+
 describe('what AI reads', () => {
   it('every field, in plain words', () => {
     const rows = aiReads(doc('CMP-2990-2612-002'), SAMPLE_NOW)
@@ -115,20 +139,20 @@ Campaign: Year-end clearance
 Company: 2990 Home
 Type: Promotion
 Theme: Showroom pieces must go
-Products: 
+Products:
 - Lotti (Sofa)
 - 2392 (Sofa)
 - Annsa (Sofa)
 - Booqit (Sofa)
 - Qubbu (Sofa)
 - Trrbu (Sofa)
-Offer: 
+Offer:
 - Discount: Up to 50% off display pieces
 - Gift: Free delivery in the Klang Valley
 - Voucher: For the next visit, RM 100, 200 in stock, min. 1 item
 Period: 19 Dec 2026 to 10 Jan 2027, 23 days
 Status: Running until 10 Jan 2027
-Photos: 
+Photos:
 - 16 sofa designs.jpg
 - Lotti.jpg
 - 16 sofa designs, Chinese.jpg

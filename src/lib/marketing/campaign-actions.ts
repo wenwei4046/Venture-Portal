@@ -76,13 +76,14 @@ export async function linkMktCampaign(campaign: string, kind: 'task' | 'minutes'
   return { ok: true }
 }
 
-/** Deleted by whoever made it, or a manager; put back within the hour (the page offers it for six seconds). */
-export async function deleteMktCampaign(id: string): Promise<CampAnswer> {
+/** Deleted by whoever made it, or a manager; put back within the hour (the page offers it for six seconds). `leaving`: asked on its
+ * own page, which goes to the Work List and reads that afresh — drawn again here, it would say that there is no such page. */
+export async function deleteMktCampaign(id: string, leaving = false): Promise<CampAnswer> {
   await requireAnyActionOn(['/marketing/campaigns/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_campaign_delete', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'It could not be deleted. Please try again.') }
-  revalidatePath('/marketing', 'layout')
+  if (!leaving) revalidatePath('/marketing', 'layout')
   return { ok: true }
 }
 

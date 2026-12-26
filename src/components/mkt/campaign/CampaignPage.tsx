@@ -7,6 +7,7 @@ import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
 } from '@/lib/marketing/campaigns'
 import { calledName } from '@/lib/marketing/shell'
+import { officeDay } from '@/lib/office-time'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
 import { taskHref, type MktMate } from '@/lib/marketing/work-list'
 import Link from 'next/link'
@@ -59,6 +60,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
     const beat = window.setInterval(() => setClock(new Date()), 60_000)
     return () => window.clearInterval(beat)
   }, [])
+  const today = officeDay(clock.toISOString()).format('YYYY-MM-DD')
   const holidays = useMemo(() => new Map(kit.holidays.map(h => [h.day, h.name])), [kit])
 
   // ── Its photos ──
@@ -66,16 +68,17 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   const add = async (files: File[]) => {
     const room = CAMP_MAX_FILES - doc.files.length - up.length
     if (files.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
-    const got = await freshOf(files.slice(0, Math.max(0, room)), say)
+    const got = await freshOf(files.slice(0, Math.max(0, room)), edit.tell)
     if (!got.length) return
     setUp(l => [...l, ...got])
     // Each stands there as soon as it is in; one the campaign does not take is taken back.
     await Promise.all(got.map(async x => {
-      const sent = await sendShot(x, say)
-      if (sent && !(await edit.files({ add: [sent] }))) await takeBack([sent])
+      const sent = await sendShot(x, edit.tell)
+      if (sent && !(await edit.files({ add: [sent] }, true))) await takeBack([sent])
       setUp(l => l.filter(y => y.key !== x.key))
       letGo([x])
     }))
+    await edit.flush()
   }
   const dropping = useFiles(can.edit ? files => void add(files) : null)
   useEffect(() => {
@@ -102,18 +105,19 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
     const made: Made = { project: page.project, stages: page.stages.map(x => ({ ...x, who: x.owner ? names.get(x.owner) ?? '' : '' })) }
     edit.show(d => ({ ...d, tasks: d.tasks.map(x => (x.project.id === page.project.id ? made : x)) }))
   }
-  const newTask = campTaskHref(doc, doc.today, new Set(holidays.keys()))
+  const newTask = campTaskHref(doc, today, new Set(holidays.keys()))
   const tasks = (): DropList => taskList({
     tasks: picks, co: doc.co.code, has: id => linked.tasks.includes(id), link: (x, on) => links.link(doc, 'task', x.id, on), make: can.create ? () => router.push(newTask) : null,
   })
 
   // ── What can be done with it ──
   const remove = async () => {
-    const r = await deleteMktCampaign(doc.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    const r = await deleteMktCampaign(doc.id, true).catch(() => ({ ok: false as const, reason: UNSAVED }))
     if (!r.ok) return say(r.reason)
     // The Work List says so, and gives it back for six seconds.
     try { sessionStorage.setItem(GONE, JSON.stringify({ campaign: doc.id, name: doc.name })) } catch { /* a private window: no way back from here */ }
     router.replace('/marketing/projects')
+    router.refresh()
   }
   const items: DropItem[] = [
     ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, href: newTask }] : []),
@@ -142,15 +146,15 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
         <header className={`${t.head} ${s.head}`}>
           <CoMark co={doc.co} className={t.logo} />
           <small>{doc.code}</small>
-          <State stand={campStand(now.from ? now : doc, doc.today)} />
-          <button type="button" className={`${f.round} ${s.ai}`} title="What AI reads" aria-label="What AI reads" aria-haspopup="dialog" onClick={e => choose(e, { label: 'What AI reads', end: true, look: s.aiBox, body: () => <AiReads rows={aiReads({ ...doc, ...now }, clock)} /> })}><Icon name="spark" /></button>
+          <State stand={campStand(now.from ? now : doc, today)} />
+          <button type="button" className={`${f.round} ${s.ai}`} title="What AI reads" aria-label="What AI reads" aria-haspopup="dialog" onClick={e => choose(e, { label: 'What AI reads', end: true, look: s.aiBox, body: () => <AiReads rows={aiReads({ ...doc, ...now, today }, clock)} /> })}><Icon name="spark" /></button>
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Campaign', end: true, items })}><Icon name="more" /></button>
           ) : null}
         </header>
         <input
           className={s.name} placeholder="Campaign name" aria-label="Campaign name" maxLength={80} readOnly={!can.edit} value={now.name}
-          onChange={e => { const name = e.target.value; edit.put(() => ({ name }), true) }} onBlur={edit.settle} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+          onChange={e => { const name = e.target.value; edit.put(() => ({ name }), true) }} onBlur={edit.settle} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
         />
         {linked.minutes.length ? (
           <div className={`${t.links} ${s.mins}`} role="group" aria-label="Linked">
@@ -160,7 +164,7 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           </div>
         ) : null}
         <CampForm
-          now={now} put={edit.put} settle={edit.settle} can={can.edit} kit={kit} holidays={holidays} today={doc.today} sub={doc.sub} most={8}
+          now={now} put={edit.put} settle={edit.settle} can={can.edit} kit={kit} holidays={holidays} today={today} sub={doc.sub} most={8}
           photos={<Shots shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined} />}
         />
         <section className={s.tasks} aria-label="Tasks">

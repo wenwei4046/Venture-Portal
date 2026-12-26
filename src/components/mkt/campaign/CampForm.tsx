@@ -42,8 +42,8 @@ export default function CampForm({ now, put, settle, can, kit, holidays, today, 
         <label className={s.row} data-part="theme" data-name="Theme">
           <span>Theme</span>
           <input
-            className={s.in} aria-label="Theme" maxLength={120} readOnly={!can} value={now.theme}
-            onChange={e => { const theme = e.target.value; put(() => ({ theme }), true) }} onBlur={settle} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); settle() } }}
+            className={s.in} aria-label="Theme" placeholder={can ? undefined : '–'} maxLength={120} readOnly={!can} value={now.theme}
+            onChange={e => { const theme = e.target.value; put(() => ({ theme }), true) }} onBlur={settle} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); settle() } }}
           />
         </label>
         <div className={s.row} data-part="product" data-name="Product"><span>Product</span><Products products={now.products} put={put} kit={kit} sub={sub} onSub={onSub} most={most} can={can} /></div>

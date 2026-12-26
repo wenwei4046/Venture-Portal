@@ -21,6 +21,8 @@ export function useFiles(take: ((files: File[]) => void) | null): boolean {
     const paste = (e: ClipboardEvent) => {
       const files = [...(e.clipboardData?.files ?? [])]
       if (!files.length || e.defaultPrevented || !mine()) return
+      // Cells or words copied out of Excel or Word bring a picture of themselves along: in a field they are words.
+      if (e.target instanceof Element && e.target.closest('input, textarea') && e.clipboardData?.getData('text/plain')) return
       e.preventDefault()
       to.current?.(files)
     }

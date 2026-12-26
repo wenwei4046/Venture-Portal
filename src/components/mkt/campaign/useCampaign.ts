@@ -5,6 +5,7 @@ import { saveMktCampaign, type CampFilesPatch } from '@/lib/marketing/campaign-a
 import { clashes, fieldsOf, nothing, offersKept, patchOf, rebase, tidy, type CampFields, type Clash } from '@/lib/marketing/campaign-edit'
 import type { CampDoc } from '@/lib/marketing/campaigns'
 import type { Put } from './Offers'
+import { useTell, type Tell } from './useTell'
 
 // A campaign's page keeps every change at once (note 10; as task/useWork.ts does a stage's): words a moment after the typing
 // stops, a pick as it is made — only what changed, one save after another, each on the version the one before it left.
@@ -23,6 +24,13 @@ const known = (read: CampDoc) => {
 }
 
 interface State { doc: CampDoc; now: CampFields }
+/** What could not be kept when its page was left: it stands there again, to be kept, when the page is opened next. */
+const unkept = new Map<string, { was: CampFields; now: CampFields }>()
+const open = (read: CampDoc): State => {
+  const doc = known(read)
+  const left = unkept.get(doc.id)
+  return { doc, now: left ? rebase(left.now, left.was, fieldsOf(doc)) : fieldsOf(doc) }
+}
 
 export interface CampEdit {
   /** As it was last read or saved. */
@@ -32,16 +40,19 @@ export interface CampEdit {
   put: Put
   /** A field that is typed in is left: its words are tidied and kept, and every other page says them too. */
   settle: () => void
-  /** Its files changed: once what was typed before is through. */
-  files: (patch: CampFilesPatch) => Promise<boolean>
+  /** Its files changed: once what was typed before is through. `more`: others are on their way — the rest of the view hears of them
+   * together, once `flush` is asked. */
+  files: (patch: CampFilesPatch, more?: boolean) => Promise<boolean>
   /** Everything changed here is kept: true. */
   flush: () => Promise<boolean>
   /** Something else of it changed on this page (a link). */
   show: (change: (doc: CampDoc) => CampDoc) => void
+  /** Says something about it, wherever one is by then. */
+  tell: Tell
 }
 
-export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => void) => void): CampEdit {
-  const [state, setState] = useState<State>(() => { const doc = known(initial); return { doc, now: fieldsOf(doc) } })
+export function useCampaign(initial: CampDoc, say: Tell): CampEdit {
+  const [state, setState] = useState<State>(() => open(initial))
   const live = useRef(state)
   const set = useCallback((next: State) => {
     live.current = next
@@ -52,8 +63,7 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
   const going = useRef(0)
   /** Kept while it was typed, and no other page knows yet. */
   const quietly = useRef(false)
-  const tell = useRef(say)
-  tell.current = say
+  const tell = useTell(say, state.doc.name)
 
   /** The campaign as somebody — this page, or another — left it; `sent`: what was on the screen then. */
   const took = useCallback((doc: CampDoc, sent: CampFields) => {
@@ -67,7 +77,7 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
     if (seen.current === initial) return
     seen.current = initial
     const { doc } = live.current
-    if (initial.id !== doc.id) return set({ doc: known(initial), now: fieldsOf(known(initial)) })
+    if (initial.id !== doc.id) return set(open(initial))
     if (initial.updatedAt < doc.updatedAt) return
     took(initial, fieldsOf(doc))
   }, [initial, set, took])
@@ -80,10 +90,11 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
     if (r.ok) {
       took(r.doc, { ...now, offers: offersKept(now.offers) })
       quietly.current = quiet
+      unkept.delete(doc.id)
       return true
     }
     if (!r.fresh || tries >= TRIES) {
-      tell.current(r.reason)
+      tell(r.reason)
       return false
     }
     const both: Clash[] = clashes(live.current.now, fieldsOf(doc), fieldsOf(r.fresh))
@@ -91,13 +102,13 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
     const done = await send(files, quiet, tries + 1)
     if (done && both.length) {
       const [c] = both
-      tell.current(both.length > 1 ? `Somebody else changed the ${both.map(x => x.field).join(' and the ')} too` : `Somebody else wrote “${c.words || '–'}” as the ${c.field}`, () => {
+      tell(both.length > 1 ? `Somebody else changed the ${both.map(x => x.field).join(' and the ')} too` : `Somebody else wrote “${c.words || '–'}” as the ${c.field}`, () => {
         for (const x of both) set({ ...live.current, now: { ...live.current.now, ...x.take(live.current.now) } })
         void keep.current(null, false)
       })
-    } else if (done) tell.current('Somebody else changed this campaign too')
+    } else if (done) tell('Somebody else changed this campaign too')
     return done
-  }, [set, took])
+  }, [set, took, tell])
 
   /** One after another: the next once those before it are through. */
   const keep = useRef<(files: CampFilesPatch | null, quiet: boolean) => Promise<boolean>>(async () => true)
@@ -117,9 +128,14 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (waiting() || going.current) e.preventDefault() }
     window.addEventListener('beforeunload', warn)
+    // Left unkept the last time: tried again, as if it had just been typed.
+    if (unkept.has(live.current.doc.id) && waiting()) timer.current = window.setTimeout(() => void flush(), WAIT)
     return () => {
       window.removeEventListener('beforeunload', warn)
-      if (timer.current) void flush()
+      const { doc, now } = live.current
+      if (waiting()) unkept.set(doc.id, { was: fieldsOf(doc), now })
+      else if (!quietly.current) return
+      void flush().then(ok => { if (ok) unkept.delete(doc.id) })
     }
   }, [flush, waiting])
 
@@ -136,7 +152,7 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
       return next
     }
     return {
-      doc, now, put, flush,
+      doc, now, put, flush, tell,
       settle: () => {
         const { doc: d, now: n } = live.current
         const name = tidy(n.name) || d.name
@@ -144,10 +160,10 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
         if (name !== n.name || theme !== n.theme) set({ ...live.current, now: { ...n, name, theme } })
         if (waiting() || quietly.current || timer.current) void flush()
       },
-      files: async patch => {
+      files: async (patch, more = false) => {
         window.clearTimeout(timer.current)
         timer.current = 0
-        return keep.current(patch, false)
+        return keep.current(patch, more)
       },
       show: change => {
         const next = change(live.current.doc)
@@ -155,5 +171,5 @@ export function useCampaign(initial: CampDoc, say: (words: string, undo?: () => 
         set({ ...live.current, doc: next })
       },
     }
-  }, [doc, now, set, flush, waiting])
+  }, [doc, now, set, flush, waiting, tell])
 }

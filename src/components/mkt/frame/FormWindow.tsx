@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { useDrop } from './Drop'
-import { Focus, keepIn, Layer, useGround } from './Layer'
+import { Focus, keepIn, Layer, opener, useGround } from './Layer'
 import s from './form.module.css'
 import f from './frame.module.css'
 
@@ -33,7 +33,7 @@ function Window({ label, className, onClose, zoom, children }: { label: string; 
   const { shut } = useDrop()
   const box = useRef<HTMLDivElement>(null)
   const pressed = useRef(false)
-  const [from] = useState(() => (document.activeElement === document.body ? null : document.activeElement))
+  const [from] = useState(opener)
   const [room, setRoom] = useState<Room | null>(null)
   useEscape(true, onClose)
   useLayoutEffect(() => {
@@ -77,7 +77,7 @@ function Window({ label, className, onClose, zoom, children }: { label: string; 
       <div ref={box} className={`${s.form} ${className}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keepIn}>
         {children}
       </div>
-      <Focus box={box} />
+      <Focus box={box} to={from} />
     </div>
   )
 }

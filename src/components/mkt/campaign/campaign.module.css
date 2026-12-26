@@ -7,9 +7,11 @@
 .window { --shot: 64px; }
 /* Its name, a field without a box until it is pointed at. */
 .name {
-  display: block; width: calc(100% + 20px); height: 44px; margin: 10px 0 8px -10px; padding: 0 10px; border-radius: 14px; outline: 0; background: none;
+  display: block; width: calc(100% + 20px); height: 44px; margin: 10px 0 8px -10px; padding: 0 10px; border-radius: 14px; outline: 0 !important; background: none;
   font-size: 22px !important; font-weight: 650 !important; letter-spacing: -.02em !important; transition: background-color .15s;
 }
+/* On a phone too: over the portal's floor of 16 px (globals.css, Form controls on a phone). */
+.page > input.name.name.name { font-size: 22px !important; }
 .name:is(:hover, :focus):not(:read-only) { background: rgb(var(--mv-black) / .045); }
 .name::placeholder { color: rgb(var(--mv-black) / .42); opacity: 1; }
 /* Where it stands is said in ink here, but while it runs. */
@@ -37,8 +39,9 @@
 .row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 10px; }
 .row > span { line-height: 40px; color: rgb(var(--mv-grey)); }
 .in {
-  width: 100%; height: 40px; padding: 0 14px; border-radius: 14px; outline: 0; background: rgb(var(--mv-black) / .045); transition: background-color .15s, box-shadow .15s;
+  width: 100%; height: 40px; padding: 0 14px; border-radius: 14px; outline: 0 !important; background: rgb(var(--mv-black) / .045); transition: background-color .15s, box-shadow .15s;
 }
+.in:not(:focus), .name:not(:focus) { text-overflow: ellipsis; }
 .in:focus:not(:read-only) { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
 .in::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 .plus { margin: 2px 0; background: rgb(var(--mv-black) / .045); }
@@ -62,7 +65,10 @@
 }
 .cut > svg { width: 11px; height: 11px; }
 :is(.bit, .shot, .offer):hover > .cut, .cut:focus-visible { opacity: 1; }
-@media (hover: none) { .cut { opacity: 1; } }
+@media (hover: none) {
+  .cut { opacity: 1; }
+  .cut::after { content: ''; position: absolute; inset: -8px; }
+}
 
 /* ── What the customer gets ── */
 .offers { display: grid; gap: 6px; min-width: 0; padding-bottom: 6px; justify-items: start; }
@@ -82,7 +88,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   background: rgb(var(--mv-sheet)); cursor: text;
 }
 .vouch > label:focus-within:not(:has(:read-only)) { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
-.vouch input { flex: 1; width: 0; min-width: 0; outline: 0; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; color: rgb(var(--mv-ink)); background: none; }
+.vouch input { flex: 1; width: 0; min-width: 0; outline: 0 !important; text-align: right; font-weight: 550; font-variant-numeric: tabular-nums; color: rgb(var(--mv-ink)); background: none; }
 
 /* ── Its photos ── */
 .shots { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
@@ -114,7 +120,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 /* ── Its days ── */
 .when { min-width: 0; }
 .span {
-  display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; height: var(--mv-c); padding: 6px 4px 0 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  display: flex; align-items: baseline; justify-content: flex-start; gap: 10px; height: 36px; padding: 6px 4px 0 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .span > b { font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
 .none > b { font-weight: 400; color: rgb(var(--mv-grey)); }
@@ -142,6 +148,7 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   margin: 0 -10px; padding: 0 10px; border-radius: 14px; text-align: left; transition: background-color .15s;
 }
 .task:hover { background: rgb(var(--mv-black) / .045); }
+.task > :first-child { justify-self: start; }
 .task > :first-child > * { margin: 0; width: 15px; height: 15px; }
 .task > [data-tone='grey']:first-child { color: rgb(var(--mv-black) / .2); }
 .task > [data-tone='done']:first-child { color: var(--mv-done); }
@@ -186,9 +193,9 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
 @container mv (max-width: 640px) {
   .page { --shot: 92px; padding: 20px 20px; }
   .window { --shot: 72px; }
-  .head { flex-wrap: wrap; gap: 2px 12px; }
-  .head > small { order: 9; flex: 0 0 100%; }
-  .head > :nth-child(3) { margin-left: auto; }
+  .page > .head { flex-wrap: wrap; gap: 2px 12px; }
+  .page > .head > small { order: 9; flex: 0 0 100%; }
+  .page > .head > :nth-child(3) { margin-left: auto; }
   .body { grid-template-columns: minmax(0, 1fr); }
   .when { width: 100%; max-width: 340px; margin: 6px auto 0; }
   .in { height: 44px; }

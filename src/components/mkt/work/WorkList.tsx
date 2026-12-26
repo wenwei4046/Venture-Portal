@@ -138,13 +138,12 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
   }, [rows])
 
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
-  // Just made: brought into view where it stands, and told apart until something else is done here.
+  // Just made: brought into view where it stands, and told apart for a moment.
   const fresh = useFresh()
   const made = fresh && at.has(fresh) ? fresh : null
   useEffect(() => {
     if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'center' })
   }, [made])
-  useEffect(() => () => markFresh(null), [])
   const menuOn = by?.closest<HTMLElement>('[data-row]')?.dataset.row ?? null
   const near = peek.on ? at.get(peek.on) : undefined
   useEscape(!!near, hide)

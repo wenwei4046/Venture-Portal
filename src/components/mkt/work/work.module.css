@@ -81,6 +81,7 @@
 /* What a campaign is, at a glance. */
 .gist > .step > :nth-child(2) { max-width: 300px; }
 .gist > .step > :first-child { display: grid; place-items: center; }
+.gist > .step > .notYet { color: rgb(var(--mv-black) / .2); }
 .pics { display: flex; grid-column: 1 / -1; gap: 6px; padding: 4px 9px 6px; }
 .pics > img { width: 76px; height: 76px; border-radius: 14px; object-fit: cover; background: rgb(var(--mv-black) / .045); }
 

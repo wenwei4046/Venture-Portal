@@ -20,7 +20,7 @@
 }
 .over:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
 .over > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.full { flex: none; margin: 0 -8px 0 0; padding: 0 4px 0 10px; }
+.toFull { flex: none; margin: 0 -8px 0 0; padding: 0 4px 0 10px; }
 /* Open under its line on another page (a campaign's): on that line's own ground, without what the line says already. */
 .inside { min-height: 0; margin: 0; padding: 6px 24px 20px; border-radius: 20px; background: none; }
 .over > svg { width: 16px; height: 16px; }
@@ -303,6 +303,9 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
 @container mv (max-width: 640px) {
   .task { padding: 20px; }
   .inside { padding: 6px 14px 16px; }
+  .inside > .head { flex-wrap: wrap; gap: 2px 12px; }
+  .inside > .head > small { order: 9; flex: 0 0 100%; }
+  .inside > .head > small + * { margin-left: auto; }
   .head { min-height: 40px; }
   .more { width: 44px; height: 44px; margin: -2px -16px -2px -12px; }
   .link { height: 36px; border-radius: 18px; }

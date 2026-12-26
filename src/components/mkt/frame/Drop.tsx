@@ -7,7 +7,7 @@ import {
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
 import { Icon, type IconName } from './icons'
-import { Layer, rove } from './Layer'
+import { Layer, listOf, rove } from './Layer'
 import s from './frame.module.css'
 
 // The one list of the new look (note 01; the prototype's `choose`): every choice, every + and every right click opens this
@@ -173,6 +173,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    listOf.set(el, by)
     // Measured as it lies at the corner, whole: whatever placed it before does not count.
     Object.assign(el.style, { left: '0px', top: '0px', maxHeight: '' })
     const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
@@ -296,6 +297,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
+        data-drop=""
         role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
         aria-label={list.label}
         tabIndex={-1}

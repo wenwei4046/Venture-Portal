@@ -37,10 +37,19 @@ export function rove(e: KeyboardEvent<HTMLElement>) {
   all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-/** Focus goes into the box as it opens and back to what opened it as it closes, unless something else took it meanwhile.
+/** A list on screen, and what opened it. */
+export const listOf = new WeakMap<Element, HTMLElement>()
+/** What a window opens from: where the focus is — on a line of a list, which goes as it is pressed, what opened that list. */
+export function opener(): HTMLElement | null {
+  const on = document.activeElement as HTMLElement | null
+  const list = on?.closest('[data-drop]')
+  return (list && listOf.get(list)) || (on === document.body ? null : on)
+}
+
+/** Focus goes into the box as it opens and back to what opened it (`to`) as it closes, unless something else took it meanwhile.
  * It stands in the layer, after the box: there once the box is. */
-export function Focus({ box }: { box: RefObject<HTMLElement | null> }) {
-  const [was] = useState(() => document.activeElement as HTMLElement | null)
+export function Focus({ box, to }: { box: RefObject<HTMLElement | null>; to?: HTMLElement | null }) {
+  const [was] = useState(() => to ?? opener())
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
     return () => {

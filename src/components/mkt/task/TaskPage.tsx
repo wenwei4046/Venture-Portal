@@ -424,7 +424,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
           <small>{doc.code}</small>
           <State stand={doc.stand} />
-          {inside ? <Link href={taskHref(p.trackId)} className={`${t.over} ${t.full}`} prefetch={false}><span>Full page</span><Icon name="right" /></Link> : null}
+          {inside ? <Link href={taskHref(p.trackId)} className={`${t.over} ${t.toFull}`} prefetch={false}><span>Full page</span><Icon name="right" /></Link> : null}
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
           ) : null}

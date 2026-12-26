@@ -218,12 +218,12 @@ BEGIN
       RAISE EXCEPTION 'An offer: at most 120 characters.' USING ERRCODE = '22023';
     END IF;
     FOREACH v_k IN ARRAY ARRAY['value', 'stock', 'min'] LOOP
-      IF coalesce(x ->> v_k, '') !~ (CASE v_k WHEN 'value' THEN '^([0-9]{1,7}(\.[0-9]{1,2})?)?$' WHEN 'stock' THEN '^[0-9]{0,7}$' ELSE '^[0-9]{0,3}$' END) THEN
-        RAISE EXCEPTION 'A voucher: its value in RM, how many, and how many items an order needs.' USING ERRCODE = '22023';
+      IF coalesce(x ->> v_k, '') !~ (CASE v_k WHEN 'min' THEN '^[0-9]{0,3}$' ELSE '^[0-9]{0,7}$' END) THEN
+        RAISE EXCEPTION 'A voucher: its value in whole RM, how many, and how many items an order needs.' USING ERRCODE = '22023';
       END IF;
     END LOOP;
     v_out := v_out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('id', v_id, 'kind', x ->> 'kind', 'text', v_text,
-               'value', nullif(x ->> 'value', '')::numeric(15,2), 'stock', nullif(x ->> 'stock', '')::integer, 'min', nullif(x ->> 'min', '')::integer)));
+               'value', nullif(x ->> 'value', '')::integer, 'stock', nullif(x ->> 'stock', '')::integer, 'min', nullif(x ->> 'min', '')::integer)));
   END LOOP;
   RETURN v_out;
 END

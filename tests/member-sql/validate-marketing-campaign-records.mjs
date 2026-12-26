@@ -81,8 +81,8 @@ try {
   check(e.code, 'PT409', 'said as HTTP 409 — never a code PostgREST runs again')
 }
 await saveNo(cny.id, 2, { name: 'x' }, /Changing a campaign is not open/, 'changing asks Edit', U.siti, VIEW)
-c = await save(cny.id, 2, { offers: [{ id: 'o2', kind: 'voucher', text: 'CNY voucher', value: 250.5, stock: '', min: null }, { id: 'o3', kind: 'gift', text: '' }], from: D2, until: D20 })
-check([c.rev, c.offers, c.until], [3, [{ id: 'o2', kind: 'voucher', text: 'CNY voucher', value: 250.5 }, { id: 'o3', kind: 'gift', text: '' }], D20], 'an offer keeps its id whatever is changed on it; a line begun may wait for its words')
+c = await save(cny.id, 2, { offers: [{ id: 'o2', kind: 'voucher', text: 'CNY voucher', value: 250, stock: '', min: null }, { id: 'o3', kind: 'gift', text: '' }], from: D2, until: D20 })
+check([c.rev, c.offers, c.until], [3, [{ id: 'o2', kind: 'voucher', text: 'CNY voucher', value: 250 }, { id: 'o3', kind: 'gift', text: '' }], D20], 'an offer keeps its id whatever is changed on it; a line begun may wait for its words')
 await saveNo(cny.id, 3, { from: D2 }, /first and its last day/, 'its days are changed together')
 check((await save(cny.id, 3, {})).rev, 3, 'nothing sent, nothing changed')
 c = await save(cny.id, 3, { sub: POS, code: 'CMP-X', name: 'CNY Warm Home' })

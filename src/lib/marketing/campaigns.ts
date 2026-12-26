@@ -116,7 +116,7 @@ const fullDay = (d: string) => `${shortDay(d)} ${d.slice(0, 4)}`
 
 const PLANNED: StandLook = { says: 'Planned', sign: 'date', tone: 'grey' }
 const RUNNING: StandLook = { says: 'Running', sign: 'live', tone: 'camp' }
-const ENDED: StandLook = { says: 'Ended', sign: 'tick', tone: 'grey' }
+const ENDED: StandLook = { says: 'Ended', sign: 'tick', tone: 'done' }
 
 /** Planned, running or over — said by its days: *In 5 days*, *Tomorrow*, *Day 3 of 14*, *Ended*. Over, it sorts with the work done. */
 export function campStand(c: { from: string; until: string }, today: string): Stand {
@@ -146,6 +146,9 @@ export const newCampHref = (p: CampPreset = {}) => {
   const q = new URLSearchParams(Object.entries(p).filter((x): x is [string, string] => !!x[1])).toString()
   return `/marketing/campaigns/new${q ? `?${q}` : ''}`
 }
+
+/** What a task's page keeps at hand: the campaigns it is for, and those it may be linked to — not over for two months yet. */
+export const campsFor = (camps: readonly CampRow[], task: string, today: string) => camps.filter(c => c.tasks.includes(task) || c.until >= addDays(today, -60))
 
 // ── What the customer gets ──────────────────────────────────────────────────
 
@@ -269,7 +272,7 @@ export function aiReads(c: CampDoc, now: Date): AiRow[] {
   return rows.map(([k, l]) => ({ k, lines: l.filter(Boolean) }))
 }
 /** …as it is copied. */
-export const aiText = (rows: readonly AiRow[]) => rows.map(r => `${r.k}: ${r.lines.length > 1 ? `\n${r.lines.map(x => `- ${x}`).join('\n')}` : r.lines[0] ?? '-'}`).join('\n')
+export const aiText = (rows: readonly AiRow[]) => rows.map(r => `${r.k}:${r.lines.length > 1 ? r.lines.map(x => `\n- ${x}`).join('') : ` ${r.lines[0] ?? '-'}`}`).join('\n')
 
 /** What a search finds it by, beside its name and its company. */
 export const campFinds = (c: Camp) => ['campaign', c.code, kindOf(c.kind).name, c.theme, ...c.products.map(p => p.name), ...offersOf(c).map(o => `${o.text} ${giveOf(o.kind).name}`)].join(' ')
