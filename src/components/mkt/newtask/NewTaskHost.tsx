@@ -8,7 +8,7 @@ import { DropHost, useDrop } from '../frame/Drop'
 import { GroundProvider } from '../frame/Layer'
 import { useSay } from '../frame/Say'
 import { groundStyle, MKT_GROUND } from '../shell/MktPage'
-import { freshRows, WORK_PAGE } from '../work/fresh'
+import { madeRows, WORK_PAGE } from '../work/made'
 import { readSheet, sheetNow } from './keep'
 import { NewTaskProvider, type MadeTask, type OpenHow, type OpenTask } from './open'
 
@@ -94,7 +94,7 @@ export default function NewTaskHost({ who, may, look, children }: {
     setOpen(null)
     if (open?.how.onMade) return open.how.onMade(list)
     // A recurring task's first run, then the task itself.
-    freshRows(list.flatMap(m => [m.open, m.id]))
+    madeRows(list.flatMap(m => [m.open, m.id]), pathname === WORK_PAGE)
     if (pathname === NEW_TASK) router.replace(WORK_PAGE)
     else if (pathname !== WORK_PAGE) router.push(WORK_PAGE)
   }, [open, pathname, router])

@@ -109,48 +109,12 @@ export async function readQuoteBook(): Promise<QuoteBook> {
   return quoteBookFromRow(data)
 }
 
-/** New Project's products on sale, each at its version in effect (mig 20261024002000) — Marketing · Manage. */
-export async function readProductPicks(): Promise<ProductPick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_picker')
-  if (error) throw new Error(error.message)
-  return productPicksFromRow(data)
-}
-
-/** New Project's meeting minutes (②a-3, mig 20261025221000): the templates published, each at its last version —
- * Marketing · Create. */
-export async function readMinutesPicks(): Promise<MinutesPick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_minutes_picker')
-  if (error) throw new Error(error.message)
-  return minutesPicksFromRow(data)
-}
-
-/** New Project's workflow templates (mig 20261224100000): the ones published, each at its version running now —
- * Marketing · Create. None while the database has not the function yet. */
-export async function readTemplatePicks(): Promise<TemplatePick[]> {
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_workflow_picker')
-  if (error?.code === 'PGRST202') return []
-  if (error) throw new Error(error.message)
-  return templatePicksFromRow(data)
-}
-
 /** The viewer's New Project drafts, newest first, without their forms (mig 20261025211000) — Marketing · Create. */
 export async function readNewDrafts(): Promise<DraftRow[]> {
   const db = await client()
   const { data, error } = await db.rpc('mkt_new_drafts')
   if (error) throw new Error(error.message)
   return draftsFromRow(data)
-}
-
-/** One of the viewer's New Project drafts with its form (?draft=); null when it is not theirs, or not there. */
-export async function readNewDraft(id: string): Promise<OpenDraft | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_new_draft', { p_id: id })
-  if (error) throw new Error(error.message)
-  return openDraftFromRow(data)
 }
 
 /** A product project's page — its product, its minutes, its trail (mig 20261024002000); null when none. */

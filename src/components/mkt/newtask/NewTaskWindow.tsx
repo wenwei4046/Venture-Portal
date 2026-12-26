@@ -37,7 +37,7 @@ const OPENS = 'cubic-bezier(.2, .8, .2, 1)'
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** Where it stands: the page beside the menu — the whole window where no page of Marketing's says where it is. */
-const stage = () => document.querySelector<HTMLElement>('[data-mkt-stage]') ?? document.querySelector<HTMLElement>('main[data-mkt-own]')
+const stage = () => document.querySelector<HTMLElement>('[data-mv-stage]') ?? document.querySelector<HTMLElement>('main[data-mkt-own]')
 function place(): CSSProperties {
   const z = stage()?.getBoundingClientRect()
   return z?.width ? { left: z.left, top: z.top, width: z.width, height: z.height } : { inset: 0 }

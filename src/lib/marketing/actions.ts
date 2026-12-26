@@ -122,17 +122,6 @@ export async function saveMktDraft(id: string | null, rev: number | null, data: 
   return { ok: true, id: String(out.id ?? ''), rev: Number(out.rev ?? 1), at: String(out.updatedAt ?? '') }
 }
 
-/** One of the viewer's drafts opened from New Project's list — its form as kept. */
-export async function openMktDraft(id: string): Promise<Done<{ id: string; rev: number; data: unknown; at: string }>> {
-  await requireActionOn('/marketing/new', 'marketing', 'create')
-  if (!isId(id)) return { ok: false, reason: 'That draft is not there any more.' }
-  const { data, error } = await (await client()).rpc('mkt_new_draft', { p_id: id })
-  if (error) return { ok: false, reason: words(error, 'The draft could not be opened. Please try again.') }
-  const r = openDraftFromRow(data)
-  if (!r) return { ok: false, reason: 'That draft is not there any more.' }
-  return { ok: true, ...r }
-}
-
 /** A draft discarded — the viewer's own. */
 export async function dropMktDraft(id: string): Promise<Done> {
   await requireActionOn('/marketing/new', 'marketing', 'create')
@@ -668,28 +657,6 @@ async function freshProject(db: SupabaseClient, project: string): Promise<Produc
   return error ? null : productProjectFromRow(data)
 }
 
-/** New Project › 📦 Product project: made on the product's version in effect, its intake minutes ready to fill in — with
- * the manager's amount (②b-2b: a quote; the list price when none is typed). */
-export async function startMktProduct(sub: string, product: string, amount?: number | null, from?: string | null, draft?: string | null): Promise<Done<{ id: string; track: string }>> {
-  await requireActionOn('/marketing/new', 'marketing', 'manage')
-  if (!isId(sub)) return { ok: false, reason: 'Pick who the project is for.' }
-  if (!isId(product)) return { ok: false, reason: 'Pick a product.' }
-  const a = amountOf(amount)
-  if (a === undefined) return { ok: false, reason: 'An amount in ringgit above zero, at most two decimals.' }
-  // Opened from another (④-4c — answer 23).
-  if (from != null && !isId(from)) return { ok: false, reason: 'The project it is opened from is not there.' }
-  const db = await client()
-  const { data, error } = await db.rpc('mkt_product_start', {
-    p_sub: sub, p_product: product, ...(a === null ? {} : { p_amount: a }), ...(from ? { p_source: from } : {}),
-  })
-  if (error) return { ok: false, reason: words(error, 'The project could not be started. Please try again.') }
-  // The draft it was typed in (mig 20261025211000).
-  await dropDraft(db, draft)
-  freshen()
-  const r = (data ?? {}) as { id?: string; track?: string }
-  return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? '') }
-}
-
 /** Minutes written: only what changed, on the minutes the page last saw. A change the PIC sees after they approved sends
  * the project back to them — the page then comes back as it now stands; so it does when the second PIC changed (their
  * own link made, or gone — mig 20261025034000). */
@@ -852,17 +819,6 @@ export async function addMktOption(list: string, option: string): Promise<Done<{
   if (error) return { ok: false, reason: words(error, 'The option could not be added. Please try again.') }
   const r = (data ?? {}) as { list?: unknown; opts?: unknown; option?: unknown }
   return { ok: true, list: String(r.list ?? list), opts: picksOf(r.opts), option: String(r.option ?? option.trim()) }
-}
-
-/** An option taken off a shared list — the manager's, on the canvas; an answer that picked it keeps it. */
-export async function removeMktOption(list: string, option: string): Promise<Done<{ list: string; opts: string[] }>> {
-  await requireActionOn('/marketing/workflows', 'marketing', 'manage')
-  if (typeof list !== 'string' || !/^[A-Z][A-Za-z ]{1,39}$/.test(list)) return { ok: false, reason: 'That list is not there.' }
-  if (typeof option !== 'string' || !option) return { ok: false, reason: 'That option is not on the list.' }
-  const { data, error } = await (await client()).rpc('mkt_option_remove', { p_list: list, p_option: option })
-  if (error) return { ok: false, reason: words(error, 'The option could not be taken off. Please try again.') }
-  const r = (data ?? {}) as { list?: unknown; opts?: unknown }
-  return { ok: true, list: String(r.list ?? list), opts: picksOf(r.opts) }
 }
 
 /** A recurring project paused (②b-2g — no month's work made while it is paused; still billed, answer 51) or resumed
@@ -1119,7 +1075,6 @@ export async function replaceMktPerson(from: string, to: string, keys: readonly 
   freshen()
   return { ok: true, done }
 }
-
 
 // ── The Library (⑥-1, mig 20261024007000) ─────────────────────────────────────
 // Each answers with the Library as it now stands, for the page that wrote it.

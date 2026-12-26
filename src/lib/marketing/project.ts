@@ -365,40 +365,6 @@ export function deliverableGroups(list: readonly ProductDeliverable[]): { group:
   return out
 }
 
-/** A product on sale, as New Project offers it (mkt_product_picker). */
-export interface ProductPick {
-  id: string
-  code: string
-  name: string
-  kind: 'one' | 'recurring'
-  version: number
-  /** What it includes, in words ("4 image posts + 2 videos / month"). */
-  note: string
-  description: string
-  actions: number
-  intake: { id: string; name: string; version: number; fields: number }
-  /** Its list price — offered as the project's amount (②b-2b): a one-time project's whole, a recurring one's a month. */
-  price: number | null
-}
-
-export function productPicksFromRow(v: unknown): ProductPick[] {
-  return rows(v).map(p => {
-    const i = isObj(p.intake) ? p.intake : {}
-    return {
-      id: str(p.id),
-      code: str(p.code),
-      name: str(p.name),
-      kind: p.kind === 'recurring' ? 'recurring' : 'one',
-      version: typeof p.version === 'number' ? p.version : 1,
-      note: str(p.note),
-      description: str(p.description),
-      actions: typeof p.actions === 'number' ? p.actions : 0,
-      intake: { id: str(i.id), name: str(i.name), version: typeof i.version === 'number' ? i.version : 1, fields: typeof i.fields === 'number' ? i.fields : 0 },
-      price: typeof p.price === 'number' ? p.price : typeof p.price === 'string' && Number.isFinite(Number(p.price)) ? Number(p.price) : null,
-    }
-  })
-}
-
 // ── Reckoned from the minutes ───────────────────────────────────────────────────
 
 const blank = (v: MinutesValue | undefined) =>

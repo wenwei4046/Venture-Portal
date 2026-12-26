@@ -2,9 +2,9 @@
 // template, mig 20261113200000): the task page of a project started from it, laid out — 📋 Requirements first (from the
 // intake minutes, read-only), then its sections, then the Free space. The canvas is now the ONLY place fields are
 // defined: every field and every table column names the stage that fills it in by the stage's key (`sid`), so a
-// stage renamed or moved keeps its fields; a stage taken out leaves them belonging to none until picked again
-// (publishing refuses that — `canvasProblems` = mkt_canvas_check). Each section, field and column is ⭐ required before
-// its stage submits or not, 👁 shown to the PIC or not. Pure.
+// stage renamed or moved keeps its fields; one that belongs to none stands where saving puts it (mkt_wf_publish_ready,
+// flow-doc.ts). Each section, field and column is ⭐ required before its stage submits or not, 👁 shown to the PIC or
+// not. Pure.
 
 import { blockLabel, blockOf, type BlockKind } from './blocks'
 import { askOf, calOf, COL_TYPES, FIELD_TYPES, type ColType, type FieldAsk, type FieldCal, type FieldType } from './tasks'
@@ -64,15 +64,6 @@ export interface StageRef {
   sid: string
   name: string
 }
-
-export const EMPTY_CANVAS: WfCanvas = { req: { pic: true }, sections: [] }
-export const CANVAS_MAX_SECTIONS = 40
-export const CANVAS_MAX_FIELDS = 100
-export const TABLE_MAX_COLS = 12
-export const MAX_OPTIONS = 30
-
-/** The icons a section may take (the handoff's). */
-export const SECTION_ICONS = ['🎬', '🎞️', '📸', '🗂️', '🎯', '🧡', '🚚', '🎁', '⭐', '📍', '🛋️', '✨'] as const
 
 /** Each kind's glyph (the prototype's). */
 export const TYPE_GLYPH: Record<FieldType, string> = {
@@ -186,63 +177,10 @@ export function ensureStageSections(c: WfCanvas, stages: readonly StageRef[]): W
   return { ...c, sections }
 }
 
-/** The canvas once stages went: a section, field or column of a stage no longer there belongs to none — and a section
- * of that stage with nothing in it goes with it (2026-11-14 — the user, of the empty "New stage" sections a removed
- * stage left behind: "我要删除 new stage 不能删"). */
-export function canvasForStages(c: WfCanvas, stages: readonly StageRef[]): WfCanvas {
-  const has = new Set(stages.map(s => s.sid))
-  const keep = (sid: string | null) => (sid && has.has(sid) ? sid : null)
-  let changed = false
-  const gone = c.sections.filter(s => s.stage && !has.has(s.stage) && !s.fields.length)
-  if (gone.length) changed = true
-  const sections = c.sections.filter(s => !gone.includes(s)).map(s => {
-    const fields = s.fields.map(f => {
-      const cols = f.cols?.map(col => (keep(col.stage) === col.stage ? col : { ...col, stage: null }))
-      const same = keep(f.stage) === f.stage && (!cols || cols.every((x, i) => x === f.cols![i]))
-      if (same) return f
-      changed = true
-      return { ...f, stage: keep(f.stage), ...(cols ? { cols } : {}) }
-    })
-    if (keep(s.stage) !== s.stage) changed = true
-    return { ...s, stage: keep(s.stage), fields }
-  })
-  return changed ? { ...c, sections } : c
-}
-
 /** A stage renamed: the sections titled by it follow its name. */
 export function renameStageSection(c: WfCanvas, sid: string, was: string, now: string): WfCanvas {
   if (!c.sections.some(s => s.stage === sid && s.title === was.slice(0, 60))) return c
   return { ...c, sections: c.sections.map(s => (s.stage === sid && s.title === was.slice(0, 60) ? { ...s, title: now.slice(0, 60) } : s)) }
-}
-
-/** A stage duplicated: its own sections copied for the copy, every field and column of the stage moved to it. */
-export function duplicateStageSections(c: WfCanvas, from: string, to: string, name: string): WfCanvas {
-  const at = c.sections.map((s, i) => (s.stage === from ? i : -1)).filter(i => i >= 0)
-  if (!at.length) return c
-  const copies = at.map(i => {
-    const s = c.sections[i]
-    return {
-      ...s, id: canvasId('x'), stage: to, title: s.title === c.sections[at[0]].title ? name.slice(0, 60) : s.title,
-      fields: s.fields.filter(f => f.stage === from).map(f => ({
-        ...f, id: canvasId('f'), stage: to,
-        ...(f.cols ? { cols: f.cols.map(col => ({ ...col, id: canvasId('k'), stage: col.stage === from ? to : col.stage })) } : {}),
-        ...(f.rows ? { rows: f.rows.map(r => [...r]) } : {}),
-      })),
-    }
-  })
-  const sections = [...c.sections]
-  sections.splice(at[at.length - 1] + 1, 0, ...copies)
-  return { ...c, sections }
-}
-
-/** A section added by the manager (the handoff's): *New section*, 📝, a Notes field filled in at the last stage. */
-export function newCanvasSection(lastSid: string | null): CanvasSection {
-  return { id: canvasId('c'), emoji: '📝', title: 'New section', stage: null, locked: false, req: false, pic: false, fields: [newCanvasField(lastSid, 'Notes')] }
-}
-
-/** A field added: Text, filled in at the given stage. */
-export function newCanvasField(stage: string | null, label = 'New field'): CanvasField {
-  return { id: canvasId('f'), label, type: 'Text', stage, req: false, pic: false }
 }
 
 /** A column added: Text, filled in at the given stage. */
@@ -272,41 +210,4 @@ export function withType(f: CanvasField, type: FieldType, stage: string | null =
     delete next.rows
   }
   return next
-}
-
-/** "⭐ 👁 📅" — a field's or a column's marks (🔒 when the PIC does not see it). */
-export function fieldFlags(f: { req: boolean; pic: boolean; type: string; cal?: FieldCal | null }, showPic = true): string {
-  return [f.req && f.type !== 'Note' && '⭐', showPic && (f.pic ? '👁' : '🔒'), f.type === 'Date' && f.cal && '📅'].filter(Boolean).join(' ')
-}
-
-/** A stage's name by its key; "—" for none, "Removed stage" for a key the template no longer has. */
-export function stageNameOf(stages: readonly StageRef[], sid: string | null): string {
-  if (!sid) return '—'
-  return stages.find(s => s.sid === sid)?.name || (stages.some(s => s.sid === sid) ? 'Untitled stage' : 'Removed stage')
-}
-
-/** What publishing refuses of the canvas, as mkt_canvas_check does. Empty = it may be published. */
-export function canvasProblems(stages: readonly StageRef[], c: WfCanvas): string[] {
-  const has = new Set(stages.map(s => s.sid))
-  const out: string[] = []
-  if (c.sections.some(s => !s.title.trim())) out.push('A section has no name')
-  const named = c.sections.every(s => {
-    const labels = s.fields.filter(f => f.type !== 'Note').map(f => f.label.trim())
-    return s.fields.every(f => f.block || f.label.trim()) && new Set(labels).size === labels.length
-  })
-  if (!named) out.push('Each field in a section needs its own name')
-  const fields = c.sections.flatMap(s => s.fields)
-  if (fields.some(f => !f.stage || !has.has(f.stage))) out.push('A field has no stage to fill it in')
-  const cols = fields.flatMap(f => (f.type === 'Table' ? f.cols ?? [] : []))
-  if (fields.some(f => f.type === 'Table' && !(f.cols ?? []).length)) out.push('A table has no columns')
-  if (cols.some(col => !col.name.trim())) out.push('A table column has no name')
-  if (cols.some(col => !col.stage || !has.has(col.stage))) out.push('A table column has no stage to fill it in')
-  // A choice naming a shared list (③d-2) has the list's options.
-  if (fields.some(f => isChoice(f.type) && !f.list && !(f.opts ?? []).some(o => o.trim()))) out.push('A choice has no options')
-  const twice = fields.some(f => {
-    const o = (f.opts ?? []).map(x => x.trim().toLowerCase()).filter(Boolean)
-    return new Set(o).size !== o.length
-  })
-  if (twice) out.push('An option is there twice')
-  return out
 }

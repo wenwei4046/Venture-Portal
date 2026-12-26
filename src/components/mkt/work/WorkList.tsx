@@ -17,8 +17,8 @@ import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import f from '../frame/frame.module.css'
 import AuditLook from './AuditLook'
-import { freshNow, MADE } from './fresh'
 import { goneNow } from './gone'
+import { MADE, madeNow } from './made'
 import { usePeek } from './usePeek'
 import s from './work.module.css'
 
@@ -112,7 +112,7 @@ export default function WorkList({ rows: sent, mates, view: first }: { rows: Wor
   }, [])
   useLayoutEffect(() => {
     const see = () => {
-      const ids = freshNow()
+      const ids = madeNow()
       if (!ids.length) return
       setFresh(ids)
       setQ('')

@@ -184,12 +184,6 @@ export function overdueSummary(cfg: OverdueCfg): string {
 
 export type FinishNotify = 'all' | 'mm' | 'pic' | 'req'
 export type Celebration = 'fireworks' | 'cheers' | 'movie' | 'confetti' | 'custom'
-export const CELEBRATIONS: readonly { key: Exclude<Celebration, 'custom'>; icon: string; label: string }[] = [
-  { key: 'fireworks', icon: '🎆', label: 'Fireworks' },
-  { key: 'cheers', icon: '🍻', label: 'Cheers' },
-  { key: 'movie', icon: '🎬', label: 'Movie night' },
-  { key: 'confetti', icon: '🎉', label: 'Confetti' },
-]
 export interface FinishCfg {
   notify: FinishNotify[]
   /** close: Done at once (XP given); feedback: open 3 more working days for the PIC's comments. */
@@ -202,8 +196,6 @@ export interface FinishCfg {
 }
 const FIN_NOTIFY: readonly FinishNotify[] = ['all', 'mm', 'pic', 'req']
 const CELEB_KEYS: readonly Celebration[] = ['fireworks', 'cheers', 'movie', 'confetti', 'custom']
-export const GIF_MAX_BYTES = 4_000_000
-export const GIF_TYPES = ['image/gif', 'image/webp', 'image/apng', 'image/png'] as const
 
 /** The defaults the handoff draws: everyone told, close, "Your <category> is ready", fireworks. */
 export const defaultFinish = (category: string): FinishCfg => ({

@@ -180,7 +180,7 @@ export default function MktShell({
                 onMe={() => setPanel(p => (p === 'me' ? 'none' : 'me'))}
               />
             </div>
-            <div className={s.stage} data-mkt-stage="">
+            <div className={s.stage} data-mv-stage="">
               <div className="print:hidden contents">
                 {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
                 {framed ? null : (
