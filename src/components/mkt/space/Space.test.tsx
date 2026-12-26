@@ -162,6 +162,24 @@ describe('a step', () => {
     expect([actions.deliverMktSubtask.mock.lastCall, laneOf('Pick 5 photos from the last fair')]).toEqual([['TSK-HC-2612-021', 'TSK-HC-2612-021-S2'], 'Waiting'])
   })
 
+  // As on its page: a workflow's Celebration is not lost for being finished from the card.
+  it('Finish: into Done, and what its workflow plays then; a task made on the spot ends quietly', async () => {
+    const last = RACHEL.map((t): SpaceTask => (t.row.name === BANNER ? { ...t, at: 3, stages: t.stages.map((s, i) => (i === 3 ? { ...s, who: R } : s)), go: { says: 'Finish', pick: null } } : t))
+    const page = (finish: unknown) => ({ project: { title: BANNER, status: 'done', finish, wf: { category: 'Banner' } }, stages: [{ owner: 'a' }, { owner: 'b' }], team: [{ id: 'a', first: 'SITI', full: '' }, { id: 'b', first: 'Rachel', full: '' }] })
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: page(null) })
+    const { unmount } = draw({ tasks: last })
+    await press(button('Finish', BANNER))
+    expect([laneOf(BANNER), screen.queryByTestId('tf-celebration')]).toEqual(['Done', null])
+    unmount()
+    await wait()
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: page({ celebration: 'confetti', gifPath: null }) })
+    draw({ tasks: last })
+    await press(button('Finish', BANNER))
+    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('Banner is done. Siti, Rachel each get +60 XP.')
+    await press(screen.getByRole('button', { name: 'Close the celebration' }))
+    expect(screen.queryByTestId('tf-celebration')).toBeNull()
+  })
+
   it('a sub-task given to one is accepted and begun by itself', async () => {
     const tasks = tasksOf('Ali').map((t): SpaceTask => (t.row.part && t.row.name.startsWith('Pick 5') ? { ...t, lane: 'new' } : t))
     draw({ who: id('Ali'), viewer: { id: id('Ali'), edit: true, manage: false }, picks: false, tasks })

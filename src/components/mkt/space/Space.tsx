@@ -11,6 +11,7 @@ import {
   aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, passOn, rungLately, spanWords, stepOn, weekBoard,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
 } from '@/lib/marketing/space-lanes'
+import type { MktTaskPage } from '@/lib/marketing/task'
 import { reassignMktStage } from '@/lib/marketing/task-actions'
 import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { officeDay } from '@/lib/office-time'
@@ -20,6 +21,7 @@ import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
+import Cheer from '../task/Cheer'
 import AuditLook from '../work/AuditLook'
 import { usePeek } from '../work/usePeek'
 import { draws, LaneSign, Lanes, Letter, type SlotHands } from './Lanes'
@@ -101,6 +103,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
   const [wide, setWide] = useState<Readonly<Record<string, boolean>>>({})
   const [landed, setLanded] = useState('')
   const [fresh, setFresh] = useState('')
+  const [cheer, setCheer] = useState<MktTaskPage | null>(null)
   const [going, startGoing] = useTransition()
   const [to, setTo] = useState('')
 
@@ -213,9 +216,15 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
   }
   const step = (t: SpaceTask, what: SpaceStep, pick: string | null = null) => {
     const { task, part } = t.row
+    /** The last stage finished: what its workflow plays then, as on its page. */
+    const hand = async () => {
+      const r = await submitMktStage(task, pick)
+      if (r.ok && r.page?.project.status === 'done' && r.page.project.finish) setCheer(r.page)
+      return r
+    }
     void run(t, stepOn(t, what, who, now.toISOString(), pick), () =>
       part ? (what === 'send' ? deliverMktSubtask(task, part) : takeMktSubtask(task, part, what === 'start'))
-        : what === 'accept' ? acceptMktStage(task) : what === 'start' ? startMktStage(task) : submitMktStage(task, pick))
+        : what === 'accept' ? acceptMktStage(task) : what === 'start' ? startMktStage(task) : hand())
   }
   const people = (fits: (m: MktMate) => boolean = () => true, off: (m: MktMate) => boolean = () => false): DropItem[] =>
     mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: off(m) }))
@@ -454,6 +463,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
             </button>
           ) : null}
           {said}
+          {cheer ? <Cheer page={cheer} onClose={() => setCheer(null)} /> : null}
         </>
       }
     >

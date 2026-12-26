@@ -30,15 +30,15 @@ import DayPick from '../frame/DayPick'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
-import { Layer, MvWindow } from '../frame/Layer'
+import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { GONE } from '../work/gone'
+import Cheer from './Cheer'
 import Fields from './Fields'
 import { giveList, lineList } from './GiveSub'
 import Stage, { Mark, Record } from './Stage'
-import TaskFlowCelebration from './TaskFlowCelebration'
 import TaskMinutes from './TaskMinutes'
 import { UNSAVED, useWork } from './useWork'
 import t from './page.module.css'
@@ -385,12 +385,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
           ) : win === 'ads' && ads ? (
             <Window name="Ads report" close={() => setWin(null)}><AdsReport project={p.id} title={p.title} initial={ads} edit={can.edit} say={say} /></Window>
           ) : null}
-          {cheer && p.finish ? (
-            <Layer>
-              <TaskFlowCelebration kind={p.finish.celebration} gif={p.finish.gifPath ? fileRoute('marketing', p.finish.gifPath) : null} category={p.wf?.category || p.title}
-                finished={null} team={[...new Set(doc.stages.flatMap(g => (g.staff ? [g.who] : [])))].join(', ')} onClose={() => setCheer(false)} />
-            </Layer>
-          ) : null}
+          {cheer ? <Cheer page={page} onClose={() => setCheer(false)} /> : null}
           {sheet ? <ProjectSheet project={p.id} track={p.trackId} title={p.title} page={page} tab={sheet} manage={can.manage} onClose={() => setSheet(null)} /> : null}
         </>
       }
