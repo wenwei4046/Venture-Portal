@@ -26,6 +26,7 @@ import { replaceDoneFromRow, type ReplaceDone } from './replace'
 import { flowsFromRow, type Flow } from './flows'
 import type { TaskFor } from './new-task-links'
 import { linkNewTask } from './task-for'
+import { isAnswer } from './heard'
 import { choiceToRow } from './buddy/data'
 import type { BuddySet } from './buddy/rules'
 import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
@@ -52,10 +53,10 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const words = (error: { message?: string } | null, fallback: string) => (error?.message?.trim() ? error.message.trim() : fallback)
-/** Not the database's own word (a SQLSTATE): the line to it broke, and it may have done what was asked all the same. Where asking
- * again is safe — a save has its key, a task what it is made from — that is thrown, as no answer, and the page asks again. */
+/** Where asking again is safe — a save has its key, a task what it is made from —, no answer is thrown as none, and the page asks
+ * again. */
 function heard(error: { message?: string; code?: string } | null) {
-  if (error && !/^[0-9A-Z]{5}$/.test(error.code ?? '')) throw new Error(`No answer: ${error.message ?? ''}`)
+  if (error && !isAnswer(error)) throw new Error(`No answer: ${error.message ?? ''}`)
 }
 /** A ringgit amount as sent: null for none, undefined for one that is not an amount (above zero, two decimals). */
 const amountOf = (v: unknown): number | null | undefined =>

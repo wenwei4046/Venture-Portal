@@ -500,7 +500,9 @@ describe('what a stage asks for', () => {
     draw()
     await open('Reels video')
     await write(ask(1), '')
-    await act(async () => { for (let n = 0; n < 9; n++) fireEvent.keyDown(document.activeElement === document.body ? ask(1) : document.activeElement!, { key: 'Backspace', repeat: true }) })
+    ask(1).focus()
+    for (let n = 0; n < 9; n++) await key(document.activeElement!, 'Backspace', { repeat: true })
+    expect(document.activeElement).toBe(ask(1))
     expect(asks()).toEqual(['Hook', '', 'Script doc'])
     // A table without a word: it holds its columns and its rows.
     await key(ask(1), 'Backspace')
