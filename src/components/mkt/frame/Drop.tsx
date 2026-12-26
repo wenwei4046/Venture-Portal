@@ -52,6 +52,8 @@ export interface DropList {
   find?: boolean
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
+  /** That window's own size and look, where 268px is not it. */
+  look?: string
   /** What Esc goes back to, for a window opened from another. */
   back?: () => DropList
 }
@@ -278,7 +280,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
