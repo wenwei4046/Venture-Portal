@@ -6,6 +6,7 @@ import {
 } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
+import CoMark from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, listOf, rove } from './Layer'
 import s from './frame.module.css'
@@ -25,6 +26,8 @@ export interface DropItem {
   pic?: string
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
+  /** A company: its mark. */
+  co?: { code: string; name: string }
   note?: string
   off?: boolean
   /** Set apart from those before it. */
@@ -260,7 +263,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         const inner = <OptionLook {...o} tick={ticks} />
         if (o.href && !o.off) {
           return (
-            <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+            <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
               {inner}
             </Link>
           )
@@ -319,11 +322,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
 }
 
-/** What a line of a list shows: its sign or its person, its words, a note, its tick. */
-export function OptionLook({ face, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
+/** What a line of a list shows: its sign or its picture, its person or its company, its words, a note, its tick. */
+export function OptionLook({ face, co, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'co' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
   return (
     <>
       {face ? <Face {...face} /> : null}
+      {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
       {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} /> : null}
       <span>{name}</span>

@@ -1,6 +1,7 @@
 import 'server-only'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { officeToday } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
 import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
@@ -26,6 +27,7 @@ import { buddyFromRow, type BuddyData } from './buddy/data'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
 import { minutesPicksFromRow, type MinutesPick } from './task-minutes'
+import { runsAsked, trackingFromRow, trackRuns, type Tracking, type TrackRuns } from './tracking'
 import { templatePicksFromRow, type TemplatePick } from './template-pick'
 import { taskFromRow, type MktTaskPage } from './task'
 import { workflowBookFromRow, type WfBook } from './workflows'
@@ -81,6 +83,26 @@ export async function readReplacePlaces(staff: string): Promise<ReplacePlaces | 
   const { data, error } = await db.rpc('mkt_replace_places', { p_staff: staff })
   if (error) throw new Error(error.message)
   return replacePlacesFromRow(data)
+}
+
+/** Marketing's first month: nothing it has is older. */
+const BEGAN = '2026-10-01'
+/** The Tracking Dashboard (mig 20261227080000) — Marketing · Manage: the days an address asks for (else this month), the days
+ * before them, the bars of its chart, and everybody's figures for each. Which day there is anything of is known once it has
+ * answered: days that begin before it, and it is asked again. */
+export async function readTracking(word: string | null, co: string | null): Promise<{ data: Tracking; runs: TrackRuns }> {
+  const db = await client()
+  const today = officeToday()
+  const ask = async (first: string) => {
+    const runs = trackRuns(word, today, first)
+    const asked = runsAsked(runs)
+    const { data, error } = await db.rpc('mkt_tracking', { p_from: asked[0].from, p_to: asked[0].to, p_co: co, p_spans: asked.slice(1) })
+    if (error) throw new Error(error.message)
+    return { data: trackingFromRow(data, asked), runs }
+  }
+  const got = await ask(BEGAN)
+  const { first } = got.data
+  return JSON.stringify(trackRuns(word, today, first)) === JSON.stringify(got.runs) ? got : ask(first)
 }
 
 /** The Product Builder's products, prices and versions, and the templates its pickers offer (mig 20261023235900) —
