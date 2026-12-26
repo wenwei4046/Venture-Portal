@@ -47,7 +47,7 @@ const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marketing_ta
   '20261220120000_marketing_minutes_list.sql', '20261220140000_marketing_approver_reassign.sql', '20261220160000_marketing_quick_field_settings.sql',
   '20261220180000_marketing_general_questions.sql', '20261220200000_marketing_canvas_blocks.sql', '20261220240000_marketing_contents.sql',
   '20261224100000_marketing_task_from_template.sql', '20261224170000_marketing_buddies.sql', '20261224180000_marketing_stage_move.sql',
-  '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql']
+  '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227020000_marketing_my_space.sql']
 
 /** Of a migration that is mostly another module's, the statements about Marketing's functions alone. */
 const ONLY_MARKETING = {
