@@ -43,6 +43,8 @@ export interface SpaceProps {
   tasks: SpaceTask[]
   mates: MktMate[]
   viewer: { id: string; edit: boolean; manage: boolean }
+  /** May look at anybody's: a manager — also while seen as one. */
+  picks: boolean
   /** Themselves, where the team's list has them not. */
   self: SpaceMate | null
   /** The month opened on ('YYYY-MM'), none: this one; and the days that were read. */
@@ -79,7 +81,7 @@ const leftAt = (): Left | null => {
   }
 }
 
-export default function Space({ at, who, tasks: sent, mates, viewer, self, month: asked, read, by: first, buddy }: SpaceProps) {
+export default function Space({ at, who, tasks: sent, mates, viewer, picks, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const { say, said } = useSay()
@@ -393,8 +395,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, self, month
     if (scroller.current) scroller.current.scrollTop = 0
   }
   const face = faces(going && to ? to : who)
-  const picks = viewer.manage && team.length > 1
-  const whose = picks ? (
+  const whose = picks && team.length > 1 ? (
     <button type="button" className={`${f.choice} ${s.who}`} title="Whose space" aria-label={`Whose space: ${face.name}`} aria-haspopup="listbox"
       onClick={e => choose(e, {
         label: 'Whose space', now: who, pick: v => { if (v !== who) goTo(hrefOf(v, null), v) },

@@ -1,5 +1,5 @@
-// My Space's task tiles (`My Space.dc.html` → `My Space Bento.dc.html`, the handoff's hm-store.js): what is on the
-// viewer's plate, in three columns — My turn ("It's on you — red first"), Delegated by me (subtasks out with others,
+// What is on somebody's plate as the phone app's Tasks, Home's This week tile and the AI connector draw it (on the computer
+// it is My Space's lanes since 2026-12-27 — space-lanes.ts), in three columns — My turn ("It's on you — red first"), Delegated by me (subtasks out with others,
 // back to them for Review delivery) and Waiting on others (submitted, waiting for an approval) — and This week, the
 // dates among them. The stage machine is the store's: a stage opens `todo` for its owner, who Accepts it, works,
 // Submits it (`review`, through its approvers in turn — a person in the portal or the PIC through the link) or
@@ -206,11 +206,6 @@ export function weekRows(columns: PlateColumn[], today: string): WeekRow[] {
     .sort((a, b) => (a.due as string).localeCompare(b.due as string))
     .slice(0, 5)
     .map(c => ({ key: c.key, when: shortDay(c.due as string), title: c.title, red: c.tone === 'red', trackId: c.trackId }))
-}
-
-/** "you have 2 things on your plate" / "your plate is clear" — the greeting's second half. */
-export function plateLine(turn: number): string {
-  return turn > 0 ? `you have ${plural(turn, 'thing')} on your plate` : 'your plate is clear'
 }
 
 /** The task a card opens: its page, by its Track ID. */

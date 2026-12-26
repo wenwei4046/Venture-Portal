@@ -2,6 +2,7 @@ import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
 import type { MinutesField } from '@/lib/marketing/minutes'
 import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
+import type { SpaceLane, SpaceTask, WeekRow } from '@/lib/marketing/space-lanes'
 import type { Stand } from '@/lib/marketing/stand'
 import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
@@ -297,6 +298,33 @@ const TASK_STATES = {
 const LIST_OF = { running: 'mine', given_out: 'assigned', waiting_on_others: 'pending' } as const
 
 const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'meet', ads_and_reports: 'ads' } as const
+
+/** My Space's seven lanes as its page draws them (lib/marketing/space-lanes.ts): what each task needs, who has it. */
+async function lanesOfSpace(tasks: readonly SpaceTask[], me: string, board: MktBoard, month: string | undefined, now: Date) {
+  const [{ aheadOf, cardOf, dayOf: doneOn, facesOf, holderOf, inMonth, lanesOf, monthAt, monthsTo, SPACE_LANES, standNow, weekBoard }, { mktMates }] = await Promise.all([import('@/lib/marketing/space-lanes'), import('@/lib/marketing/work-list')])
+  const faces = facesOf(mktMates(board))
+  const at = monthAt(board.today, month ? monthsTo(month, board.today) : 0)
+  const all = lanesOf(tasks, me, now)
+  const shown = inMonth(all, at)
+  const row = (t: SpaceTask, lane: SpaceLane) => {
+    const stand = standNow(t, now)
+    const card = cardOf(t, lane, me, faces, now)
+    const over = lane === 'follow' || lane === 'done'
+    return said({
+      track_id: t.row.code, title: t.row.name, subtask_of: t.over, subsidiary: t.row.co?.name, stage: over ? null : t.stages[t.at]?.name, due: over ? null : t.stages[t.at]?.due, days_late: stand.late || null,
+      not_accepted_in_4_working_hours: (stand.sign === 'late' && !stand.late) || null, changes_asked: t.lane === 'back' || null, came: lane === 'new' ? minute(t.came) : null, from: card.from?.name,
+      with: lane === 'wait' || lane === 'follow' ? faces(holderOf(t), t).name : null, all_due: lane === 'follow' ? t.stages.at(-1)?.due : null, finished: lane === 'done' ? doneOn(t, lane) : null,
+      next_step: card.act?.says, still_to_fill_in: lane === 'way' ? t.missing.filter(x => x !== '…') : null, sub_tasks_not_approved: lane === 'way' ? t.open || null : null,
+    })
+  }
+  const week = month ? undefined : weekBoard(tasks, me, at, board.today, now, faces).weeks.find(w => w.here)
+  const line = (r: WeekRow) => said({ track_id: r.turn.t.row.code, title: r.turn.t.row.name, stage: r.stage, due: r.turn.t.stages[r.turn.i].due, state: r.sign, late: r.late || null })
+  return {
+    month: at.month, counts: Object.fromEntries(SPACE_LANES.map(l => [l.name, shown[l.key].length])), ...said({ accepted_for_later_months: aheadOf(all, at) || null }),
+    lanes: Object.fromEntries(SPACE_LANES.filter(l => shown[l.key].length).map(l => [l.name, shown[l.key].map(t => row(t, l.key))])),
+    ...(week ? { this_week: { from: week.from, to: week.to, to_do: week.todo.map(line), done: week.done.map(line) } } : {}),
+  }
+}
 
 const WORK: readonly PortalTool[] = [
   listTool({
@@ -655,29 +683,28 @@ const TEAM: readonly PortalTool[] = [
     name: 'my_marketing_space',
     title: 'My Space',
     area: 'Marketing',
-    about: 'The first page of the person asking, theirs alone: what is their turn, what they gave out, what they wait on, the dates of this week, their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
-    also: 'my space my turn my work my notices notifications my notes drafts what should i do today',
+    about: 'The first page of the person asking, theirs alone: every task they have a part in, in one of seven lanes by whose turn it is, for one month — this one also holds what is late from before and all that is going on now — and this week\'s to do and done; their unread Marketing notices, the projects they helped finish this quarter, their notes and unfinished New Project drafts.',
+    also: 'my space my turn my work assigned pending on the way approval waiting following done my notices notifications my notes drafts what should i do today this week',
     pages: ['/marketing'],
     may: user => can(user, 'marketing'),
-    async run(_a, ctx) {
-      const [{ readBoard, readNewDrafts, readNotices, readSpace, readTrophies }, { plateColumns, weekRows }] = await Promise.all([server(), import('@/lib/marketing/my-space')])
-      const [board, notices, space, trophies, drafts] = await Promise.all([
-        readBoard(), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
+    input: { month: optionalMonth('YYYY-MM: another month\'s tasks. This month when left out.') },
+    async run(a, ctx) {
+      const [{ readBoard, readNewDrafts, readNotices, readSpace, readSpaceWork, readTrophies }, { readWindow }, { spaceTasks }] = await Promise.all([server(), import('@/lib/marketing/calendar'), import('@/lib/marketing/space-tasks')])
+      const window = readWindow(a.month ? `${a.month}-01` : ctx.today)
+      const [board, work, notices, space, trophies, drafts] = await Promise.all([
+        readBoard(window), readSpaceWork(null, window.from), readNotices(30), readSpace(), readTrophies(), canDo(ctx.user, 'marketing', 'create') ? readNewDrafts() : [],
       ])
-      const columns = plateColumns(board, board.me, new Date())
-      const cards = (key: 'turn' | 'delegated' | 'waiting') => (columns.find(c => c.key === key)?.cards ?? []).map(c => said({
-        track_id: c.trackId, title: c.title, subtask_of: c.parent, subsidiary: c.sub?.name, stage: c.stage, due: c.due, status: c.label, with: c.nowWith ?? c.assignee,
-      }))
       const me = board.team.find(p => p.id === board.me)
+      const now = new Date()
       return {
         person: me?.full ?? ctx.user.name,
-        ...(me ? { my_turn: cards('turn'), given_out: cards('delegated'), waiting_on_others: cards('waiting'), this_week: weekRows(columns, board.today).map(w => said({ when: w.when, title: w.title, track_id: w.trackId, late: w.red || null })) }
+        ...(me && work ? await lanesOfSpace(spaceTasks(board, work, { me: me.id, own: false, manage: false }, now), me.id, board, a.month, now)
           : { note: 'This login is nobody on Marketing\'s team, so no task is its own.' }),
         ...said({
           unread_notices: notices.filter(n => !n.read).map(n => said({ at: minute(n.at), notice: n.title, more: n.body })), finished_this_quarter: trophies?.trophyCount, some_of_them: trophies?.trophies.map(t => `${t.track} ${t.title}`),
           my_status: space.status, my_notes: space.notes, my_drafts: drafts.map(d => said({ title: d.title || 'Untitled', for: board.subs.find(s => s.id === d.sub)?.name, kept: minute(d.updatedAt) })),
         }),
-        ...onPortal(ctx, '/marketing'),
+        ...onPortal(ctx, '/marketing', { month: me ? a.month : undefined }),
       }
     },
   }),

@@ -25,6 +25,9 @@ export interface SpaceWork {
   nudges: ReadonlyMap<string, { at: string; by: string; to: string }>
 }
 
+/** Of a login that is on nobody's record. */
+export const NO_WORK: SpaceWork = { staff: null, parts: new Set(), hands: new Map(), nudges: new Map() }
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [])

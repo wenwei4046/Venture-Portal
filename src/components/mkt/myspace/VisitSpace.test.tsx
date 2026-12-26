@@ -43,7 +43,7 @@ describe('a visit', () => {
   it('whose space, the way home; their look, cover, avatar, name, status and buddies — nothing to change', () => {
     render(<VisitSpace visit={mei()} letter="M" avatarBg="var(--mk-team-content-bg)" lobby={lobby} me={ALI} canChat={false} />)
     expect(screen.getByText("👀 You're visiting Mei's space")).toBeTruthy()
-    expect(screen.getByRole('link', { name: '← Back to mine' }).getAttribute('href')).toBe('/marketing')
+    expect(screen.getByRole('link', { name: '← Back to mine' }).getAttribute('href')).toBe('/marketing?home=1')
     const root = document.querySelector<HTMLElement>('[data-bg]') as HTMLElement
     expect([root.dataset.bg, root.dataset.accent, root.dataset.corners]).toEqual(['mint', 'blue', 'round'])
     expect(screen.getByText('MEI LING TAN')).toBeTruthy()
@@ -99,6 +99,6 @@ describe('a visit', () => {
     fireEvent.click(lob.getByRole('button', { name: "Visit Mei's space" }))
     expect(router.push).toHaveBeenLastCalledWith(`/marketing?visit=${MEI}`)
     fireEvent.click(lob.getByRole('button', { name: 'Back to my space' }))
-    expect(router.push).toHaveBeenLastCalledWith('/marketing')
+    expect(router.push).toHaveBeenLastCalledWith('/marketing?home=1')
   })
 })
