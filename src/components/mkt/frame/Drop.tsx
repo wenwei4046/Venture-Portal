@@ -21,6 +21,8 @@ export interface DropItem {
   /** What it chooses; the tick stands at the one the list has as `now`. */
   v?: string
   icon?: IconName
+  /** Its own picture, in the sign's place. */
+  pic?: string
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
   note?: string
@@ -30,6 +32,8 @@ export interface DropItem {
   href?: string
   /** What else the search finds it by. */
   words?: string
+  /** Stays at the foot of a list that is searched, whatever is typed: it makes a new one. */
+  always?: boolean
   /** `next` opens another list in this one's place. */
   do?: (next: (list: DropList) => void) => void
 }
@@ -50,8 +54,14 @@ export interface DropList {
   end?: boolean
   /** A field on top that searches it. */
   find?: boolean
+  /** What that field asks for, where it is not a search alone. */
+  hint?: string
+  /** Takes what is typed and is not in the list, as it is typed. */
+  add?: (typed: string, next: (list: DropList) => void) => void
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
+  /** That window's own size and look, where 268px is not it. */
+  look?: string
   /** What Esc goes back to, for a window opened from another. */
   back?: () => DropList
 }
@@ -231,7 +241,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const choice = !!list.pick
   const ticks = choice || list.now !== undefined || !!list.has
   const typed = q.trim().toLowerCase()
-  const items = (list.items ?? []).filter(o => !typed || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
+  const { add } = list
+  const items = (list.items ?? []).filter(o => !typed || o.always || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
+  if (add && typed && !(list.items ?? []).some(o => o.name.toLowerCase() === typed)) {
+    const words = q.trim()
+    items.push({ name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } })
+  }
   const rows = (
     <div className={s.opts}>
       {items.map(o => {
@@ -278,7 +293,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
@@ -289,7 +304,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         {list.find ? (
           <label className={s.dropFind}>
             <Icon name="find" />
-            <input type="text" placeholder="Search" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} />
+            <input type="text" placeholder={list.hint ?? 'Search'} aria-label={list.hint ?? 'Search'} value={q} onChange={e => setQ(e.target.value)} />
           </label>
         ) : null}
         {list.body ? list.body({ close, next }) : rows}
@@ -299,11 +314,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
 }
 
 /** What a line of a list shows: its sign or its person, its words, a note, its tick. */
-export function OptionLook({ face, icon, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'name' | 'note'> & { tick: boolean }) {
+export function OptionLook({ face, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
   return (
     <>
       {face ? <Face {...face} /> : null}
-      {icon ? <Icon name={icon} /> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
+      {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} /> : null}
       <span>{name}</span>
       {note ? <small>{note}</small> : null}
       {tick ? <Icon name="check" className={s.tick} /> : null}

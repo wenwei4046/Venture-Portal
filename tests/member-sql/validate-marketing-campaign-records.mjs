@@ -193,12 +193,15 @@ const MODELS = [[801, 2, 'CLOUD', 'Cloud Sofa', 'SOFA', null, true, null], [802,
   [804, 2, 'OLD', 'Old Sofa', 'SOFA', null, false, null], [805, 2, 'GONE', 'Gone', 'SOFA', null, true, '2026-01-01'], [806, 1, 'KING', 'King Koil', 'MATTRESS', 'King Koil', true, null]]
 for (const [n, comp, code, name, cat, brand, active, gone] of MODELS) await q(`INSERT INTO public.erp_product_models VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [id(n), comp, code, name, cat, brand, active, gone])
 await q(`INSERT INTO public.pos_product_stories VALUES ('s1', $1, $2, 'https://files.x.my/marketing')`, [id(801), JSON.stringify({ hero: { key: 'a/b/hero.mp4', kind: 'video' }, items: [{ m: { key: 'a/b/one.jpg', kind: 'image' } }, { m: { key: 'a/b/two.jpg', kind: 'image' } }] })])
-const goods = async sub => { await as(U.siti, VIEW); return one(`SELECT public.mkt_campaign_goods($1)`, [sub]) }
-check((await goods(POS)).models, [{ sub: POS, id: `model:${id(802)}`, name: 'AIR', kind: 'MATTRESS', brand: '2990' }, { sub: POS, id: `model:${id(801)}`, name: 'Cloud Sofa', kind: 'SOFA', pic: 'https://files.x.my/marketing/one.jpg' }],
+await q(`INSERT INTO public.att_holidays (day, name, states, deleted_at) VALUES ($1, 'Chinese New Year', NULL, NULL), ($2, 'Taken off', NULL, now())`, [D20, D30])
+const kit = async sub => { await as(U.siti, VIEW); return one(`SELECT public.mkt_campaign_kit($1)`, [sub]) }
+check((await kit(POS)).models, [{ sub: POS, id: `model:${id(802)}`, name: 'AIR', kind: 'MATTRESS', brand: '2990' }, { sub: POS, id: `model:${id(801)}`, name: 'Cloud Sofa', kind: 'SOFA', pic: 'https://files.x.my/marketing/one.jpg' }],
   '2990’s on sale, by name, the first picture of its story; no service, none off sale or gone')
-check([(await goods(CAR)).models, (await goods(CAR)).typed], [[], [{ sub: CAR, name: 'Corner shelf' }]], 'a company with no list: the names typed before')
-check((await goods(null)).models.length, 3, 'everybody’s at once')
-await no(U.lee, [], `SELECT public.mkt_campaign_goods()`, [], /not open to your account/, 'Marketing’s alone')
+check([(await kit(CAR)).models, (await kit(CAR)).typed], [[], [{ sub: CAR, name: 'Corner shelf' }]], 'a company with no list: the names typed before')
+const whole = await kit(null)
+check([whole.today, whole.models.length, whole.subs.find(s => s.code === 'CAR')], [today, 3, { id: CAR, code: 'CAR', name: 'Carres' }], 'everybody’s at once, and the companies')
+check(whole.holidays, [{ day: D20, name: 'Chinese New Year' }], 'the holidays that stand')
+await no(U.lee, [], `SELECT public.mkt_campaign_kit()`, [], /not open to your account/, 'Marketing’s alone')
 
 // ── Deleted, and put back ───────────────────────────────────────────────────────────────────────────────────────────
 const del = (x, user, actions) => as(user, actions).then(() => one(`SELECT public.mkt_campaign_delete($1)`, [x]))
@@ -226,7 +229,7 @@ for (const t of ['mkt_campaigns', 'mkt_campaign_files', 'mkt_campaign_links']) {
                            has_table_privilege('anon', 'public.' || $1, 'SELECT') AS anon FROM pg_class WHERE oid = ('public.' || $1)::regclass`, [t]), [{ rls: true, policies: 0, read: false, anon: false }], `${t}: through its functions alone`)
   check(await peek1(`SELECT mode FROM public.audit_registered WHERE t = $1`, [t]), 'all', `${t}: on the audit trail`)
 }
-for (const fn of ['mkt_campaign_list(date,date)', 'mkt_campaign(text)', 'mkt_campaign_goods(uuid)', 'mkt_campaign_save(uuid,integer,jsonb)', 'mkt_campaign_link(uuid,text,uuid,boolean)', 'mkt_campaign_delete(uuid)', 'mkt_campaign_restore(uuid)']) {
+for (const fn of ['mkt_campaign_list(date,date)', 'mkt_campaign(text)', 'mkt_campaign_kit(uuid)', 'mkt_campaign_save(uuid,integer,jsonb)', 'mkt_campaign_link(uuid,text,uuid,boolean)', 'mkt_campaign_delete(uuid)', 'mkt_campaign_restore(uuid)']) {
   check([await peek1(`SELECT has_function_privilege('anon', 'public.${fn}', 'EXECUTE')`), await peek1(`SELECT has_function_privilege('authenticated', 'public.${fn}', 'EXECUTE')`)], [false, true], `${fn}: signed in only`)
 }
 for (const fn of ['mkt_campaign_code(text)', 'mkt_campaign_products(jsonb)', 'mkt_campaign_offers(jsonb)', 'mkt_campaign_mine(uuid)', 'mkt_campaign_whole(uuid)']) {

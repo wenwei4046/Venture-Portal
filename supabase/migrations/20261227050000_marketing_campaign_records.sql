@@ -14,7 +14,7 @@
 -- It never changes a price: vouchers and gifts that work at the till are made in the POS. Here is what was planned.
 -- mkt_projects.campaign_from / campaign_until (24 Oct) is another thing — a product project's run period — and stays.
 --
--- For everybody in Marketing: mkt_campaign_list, mkt_campaign, mkt_campaign_goods (View); mkt_campaign_save (Create for a
+-- For everybody in Marketing: mkt_campaign_list, mkt_campaign, mkt_campaign_kit (View); mkt_campaign_save (Create for a
 -- new one, Edit for a change — only what is sent, on the version it was read: PT409), mkt_campaign_link (Create or Edit),
 -- mkt_campaign_delete / _restore (as a task's: whoever made it, or a manager; Undo within the hour).
 --
@@ -334,16 +334,24 @@ BEGIN
 END
 $fn$;
 
--- What a campaign's products are picked from: the ERP's product models on sale — 2990's and HOUZS Century's, the two the
--- portal has a list of — and the names typed on a company's campaigns before. Names and kinds, no cost and no price.
-CREATE OR REPLACE FUNCTION public.mkt_campaign_goods(p_sub uuid DEFAULT NULL)
+-- What a campaign is made with: the companies, the holidays its days are picked among, and its products — the ERP's models on
+-- sale (2990's and HOUZS Century's, the two the portal has a list of) and the names typed on a company's campaigns before.
+-- Names and kinds, no cost and no price.
+CREATE OR REPLACE FUNCTION public.mkt_campaign_kit(p_sub uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
+DECLARE
+  v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
   RETURN jsonb_build_object(
+    'today', v_today,
+    'subs', coalesce((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'code', s.code, 'name', s.name) ORDER BY s.sort_order, s.name) FROM public.mkt_subsidiaries s WHERE s.active), '[]'::jsonb),
+    'holidays', coalesce((SELECT jsonb_agg(jsonb_build_object('day', h.day, 'name', h.name) ORDER BY h.day, h.name)
+                            FROM (SELECT DISTINCT x.day, x.name FROM public.att_holidays x
+                                   WHERE x.deleted_at IS NULL AND x.day BETWEEN v_today - 370 AND v_today + 740 AND public.mkt_holiday_ok(x.states)) h), '[]'::jsonb),
     'models', coalesce((
       SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('sub', s.id, 'id', 'model:' || m.erp_id, 'name', coalesce(nullif(btrim(m.name), ''), m.model_code),
                          'kind', m.category, 'brand', nullif(btrim(m.branding), ''), 'pic', p.at))
@@ -610,7 +618,7 @@ $fn$;
 
 COMMENT ON FUNCTION public.mkt_campaign_list(date, date) IS 'Marketing''s campaigns that run on any of these days (left out: every one): whose, what kind, theme, products, offers, first and last day, the tasks and minutes linked.';
 COMMENT ON FUNCTION public.mkt_campaign(text) IS 'One Marketing campaign by its ID (CMP-CAR-2612-001) or database id: its facts, photos, linked tasks with their stages, linked minutes.';
-COMMENT ON FUNCTION public.mkt_campaign_goods(uuid) IS 'What a campaign''s products are picked from: 2990''s and HOUZS Century''s product models on sale, and names typed before. No cost, no price.';
+COMMENT ON FUNCTION public.mkt_campaign_kit(uuid) IS 'What a campaign is made with: the companies, the holidays, 2990''s and HOUZS Century''s product models on sale, and product names typed before. No cost, no price.';
 
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_campaign_code(text) FROM PUBLIC, anon, authenticated;
@@ -626,14 +634,14 @@ GRANT EXECUTE ON FUNCTION public.mkt_campaign_whole(uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.mkt_campaign_list(date, date) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_campaign(text) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_campaign_goods(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_campaign_kit(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_campaign_save(uuid, integer, jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_campaign_link(uuid, text, uuid, boolean) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_campaign_delete(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_campaign_restore(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_campaign_list(date, date) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_campaign(text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.mkt_campaign_goods(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.mkt_campaign_kit(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_campaign_save(uuid, integer, jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_campaign_link(uuid, text, uuid, boolean) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_campaign_delete(uuid) TO authenticated;
