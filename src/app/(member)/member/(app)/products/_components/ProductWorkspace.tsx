@@ -19,9 +19,9 @@ export function productTabScroll(tab: ProductTab): 'page' | 'window' {
 type DraftState = { changes: number; saving: boolean }
 const CLEAN: DraftState = { changes: 0, saving: false }
 
-/** Somewhere to go that throws the drafts away: another tab, another sub-department. */
+/** Somewhere to go that throws the drafts away: another tab. */
 export interface Leave {
-  /** What the guard bar says it opens: "Modular", "IR", "SKU Master". */
+  /** What the guard bar says it opens: "Modular", "SKU Master". */
   label: string
   go: () => void
 }
@@ -72,17 +72,22 @@ export function useProductDraftState() {
  * The Product List's page inside the Revenue app: a frame the size of the
  * app's column that scrolls inside itself (`data-page-scroll`), with the
  * windows drawn over it. Unsaved changes are guarded three ways — a link or a
- * reload asks the browser's question, the app's own screens ask before the app
- * leaves (`ProductShell.setDraft`), and a tab or sub-department switch asks in
+ * reload asks the browser's question, the app's own screens and its view switch
+ * ask before the app leaves (`ProductShell.setDraft`), and a tab switch asks in
  * the bar under the tabs.
+ *
+ * `department`: the view the server drew this list for. While the app is already
+ * on another (2026-12-26), one view's items are never left standing under the
+ * next one's name.
  */
-export default function ProductWorkspace({ tab = 'sku', children }: { tab?: ProductTab; children: ReactNode }) {
+export default function ProductWorkspace({ tab = 'sku', department, children }: { tab?: ProductTab; department?: string; children: ReactNode }) {
   const [draftState, setDraftState] = useState<DraftState>(CLEAN)
   const [leave, setLeave] = useState<Leave | null>(null)
   const [overlayHost, setOverlayHost] = useState<HTMLElement | null>(null)
   const [overlayOpen, setOverlayOpen] = useState(false)
   const shell = useProductShell()
   const dirty = draftState.changes > 0
+  const switching = !!department && !!shell.department && shell.department !== department
 
   // The app asks before it leaves for one of its own screens.
   useEffect(() => {
@@ -140,7 +145,7 @@ export default function ProductWorkspace({ tab = 'sku', children }: { tab?: Prod
     <WorkspaceContext.Provider value={value}>
       <div className={c.root} data-shift={shell.shift || undefined} data-scroll={productTabScroll(tab)}>
         <div className={c.scroll} data-page-scroll="" inert={overlayOpen || undefined}>
-          <div className={c.column}>{children}</div>
+          <div className={c.column}>{switching ? <p className={c.emptyBox} role="status">Loading…</p> : children}</div>
         </div>
         <div ref={setOverlayHost} />
       </div>

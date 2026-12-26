@@ -6,6 +6,7 @@ import { useProductDraftState } from './ProductWorkspace'
 import { plural } from './ui'
 import c from './products.module.css'
 
+/** `conts`: how IR's SKU Master scrolls (ProductWorkspace) — not a tab of the rail. */
 export type ProductTab = 'sku' | 'conts' | 'modular' | 'maintenance' | 'combos' | 'gaps' | 'costing' | 'gwp'
 
 /**
@@ -15,8 +16,6 @@ export type ProductTab = 'sku' | 'conts' | 'modular' | 'maintenance' | 'combos' 
  */
 export const PRODUCT_TABS: ReadonlyArray<{ key: ProductTab; label: string }> = [
   { key: 'sku', label: 'SKU Master' },
-  // IR's own list, from The Conts ERP (2026-12-23): what the IR quote may offer.
-  { key: 'conts', label: 'IR SKU Master' },
   { key: 'modular', label: 'Modular' },
   { key: 'maintenance', label: 'Maintenance' },
   { key: 'combos', label: 'Combo Pricing' },
@@ -26,11 +25,10 @@ export const PRODUCT_TABS: ReadonlyArray<{ key: ProductTab; label: string }> = [
   { key: 'gwp', label: 'GWP' },
 ]
 
-/** The query a tab opens at; Costing Setting carries the sub-department, any tab may carry a search. */
-export function productTabHref(pathname: string, key: ProductTab, keep: { sub?: string | null; department?: string | null; q?: string | null } = {}): string {
+/** The query a tab opens at: it keeps the view the app is on, and may carry a search. */
+export function productTabHref(pathname: string, key: ProductTab, keep: { department?: string | null; q?: string | null } = {}): string {
   const q = new URLSearchParams()
   if (key !== 'sku') q.set('tab', key)
-  if (key === 'costing' && keep.sub) q.set('sub', keep.sub)
   if (keep.q) q.set('q', keep.q)
   if (keep.department) q.set('department', keep.department)
   const s = q.toString()
@@ -55,7 +53,7 @@ export default function ProductListTabs({ active }: { active: ProductTab }) {
   const { changes, saving, requestLeave, leave, keepEditing } = useProductDraftState()
 
   function navigate(key: ProductTab) {
-    startTransition(() => router.push(productTabHref(pathname, key, { sub: params.get('sub'), department: params.get('department') }), { scroll: false }))
+    startTransition(() => router.push(productTabHref(pathname, key, { department: params.get('department') }), { scroll: false }))
   }
 
   return (
