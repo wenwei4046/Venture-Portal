@@ -389,6 +389,7 @@ check([project.project, project.name, project.kind, project.rev, project.tasks, 
 // ── The companies, the list, the months read ────────────────────────────────────────────────────────────────────────
 const b = await book()
 check([b.today, b.now, b.from, b.to], [TODAY, MONTH, LAST, at(12)], 'from the first month there is anything of, to a year ahead')
+check([typeof b.read, Math.abs(b.read - Date.now()) < 60_000, (await book()).read >= b.read], ['number', true, true], 'and when it was read')
 check(b.cos.map(c => [c.code, c.group]), [['CAR', true], ['HC', true], ['GYM', false]], 'the group’s companies, and an outside client that has a line')
 check(b.goods.map(g => [g.name, g.kind, g.price]), [['Old retainer', 'recurring', 900], ['Fair package', 'one', 1000], ['Ads by the month', 'recurring', 2100], ['Weekly posts', 'recurring', 1900],
   ['Unpriced', 'one', null]], 'what is on the list, as it was added')

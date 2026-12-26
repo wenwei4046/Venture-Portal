@@ -610,6 +610,7 @@ $q$JOIN public.mkt_bills b ON b.id = u.id
 -- sale today; every line — sold, or a product project's — with each of its months from the first there is anything of (three years back at
 -- most) to a year ahead: how much, and how it stands — `open` to submit · `soon` its month has not begun · `sub` submitted, Finance has not
 -- billed it (a draft of theirs says its number already) · `sent` billed, the invoice issued · `paid`. A voided invoice counts as none.
+-- `read`: the moment it was read, in milliseconds — of two answers the page takes the later.
 CREATE OR REPLACE FUNCTION public.mkt_bill_book()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -696,7 +697,7 @@ BEGIN
         LEFT JOIN ver ON ver.product_id = p.product_id AND ver.version = p.product_version
     )
     SELECT jsonb_build_object(
-      'today', v_today, 'now', v_now, 'from', v_from, 'to', v_to,
+      'read', extract(epoch FROM now()) * 1000, 'today', v_today, 'now', v_now, 'from', v_from, 'to', v_to,
       'cos', coalesce((SELECT jsonb_agg(jsonb_build_object('id', x.id, 'code', x.code, 'name', x.name, 'group', x.company_id IS NOT NULL)
                                         ORDER BY x.sort_order, lower(x.name))
                          FROM public.mkt_subsidiaries x
