@@ -1,0 +1,318 @@
+{
+  "about": "One small ledger, twice: `tables` as the database holds it, `ledger` what marketing_pool_ledger() hands over of it. validate-marketing-pool-ledger.mjs checks the function says so; src/lib/report-reads.test.ts that the figures worked out of `ledger` are the ones the page works out of `tables`.",
+  "tables": {
+    "departments": [
+      { "id": 1, "name": "Marketing" },
+      { "id": 2, "name": "HR" },
+      { "id": 3, "name": "Venture Office" }
+    ],
+    "accounts": [
+      { "code": "3000", "name": "Hong Leong Bank", "type": "asset", "parent_code": null },
+      { "code": "3200", "name": "Trade debtors", "type": "asset", "parent_code": null },
+      { "code": "4070", "name": "Accrual - Salary", "type": "liability", "parent_code": null },
+      { "code": "5019", "name": "Design Income", "type": "revenue", "parent_code": null },
+      { "code": "9000", "name": "Running costs", "type": "expense", "parent_code": null },
+      { "code": "9030", "name": "Salary Expense", "type": "expense", "parent_code": null },
+      { "code": "9040", "name": "Advertising", "type": "expense", "parent_code": "9000" },
+      { "code": "9091", "name": "Water & Electricity", "type": "expense", "parent_code": "9000" },
+      { "code": "9094", "name": "Office Rental", "type": "expense", "parent_code": "9000" }
+    ],
+    "entries": [
+      {
+        "id": "e1",
+        "transaction_date": "2026-09-28",
+        "segment": "marketing",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e1)",
+        "lines": [
+          [ "3000", 500, null ],
+          [ "5019", null, 500 ]
+        ]
+      },
+      {
+        "id": "e2",
+        "transaction_date": "2026-10-05",
+        "segment": "marketing",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e2)",
+        "lines": [
+          [ "3200", 1000, null ],
+          [ "5019", null, 1000 ]
+        ]
+      },
+      {
+        "id": "e3",
+        "transaction_date": "2026-10-20",
+        "segment": "marketing",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e3)",
+        "lines": [
+          [ "3000", 1000, null ],
+          [ "3200", null, 1000 ]
+        ]
+      },
+      {
+        "id": "e4",
+        "transaction_date": "2026-11-03",
+        "segment": "marketing",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e4)",
+        "lines": [
+          [ "9040", 333.33, null ],
+          [ "9091", 66.67, null ],
+          [ "3000", null, 400 ]
+        ]
+      },
+      {
+        "id": "e5",
+        "transaction_date": "2026-11-30",
+        "segment": "marketing",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e5)",
+        "lines": [
+          [ "9030", 3000, null ],
+          [ "4070", null, 3000 ]
+        ]
+      },
+      {
+        "id": "e6",
+        "transaction_date": "2026-11-12",
+        "segment": "marketing",
+        "is_reversed": true,
+        "description": "Paid to Tan Ah Kow (e6)",
+        "lines": [
+          [ "9040", 999, null ],
+          [ "3000", null, 999 ]
+        ]
+      },
+      {
+        "id": "e7",
+        "transaction_date": "2026-11-10",
+        "segment": "hr",
+        "is_reversed": false,
+        "description": "Paid to Tan Ah Kow (e7)",
+        "lines": [
+          [ "9040", 50, null ],
+          [ "3000", null, 50 ]
+        ]
+      }
+    ],
+    "layouts": [
+      {
+        "report_key": "pnl",
+        "layout": {
+          "categories": [
+            {
+              "id": "revenue",
+              "name": "Income",
+              "accounts": [ "5019" ]
+            },
+            {
+              "id": "expense",
+              "name": "Spending",
+              "accounts": [ "9040" ]
+            }
+          ]
+        }
+      },
+      {
+        "report_key": "cash_flow_in",
+        "layout": {
+          "categories": [
+            {
+              "id": "sales",
+              "name": "From clients",
+              "accounts": [ "3200", "5019" ]
+            }
+          ]
+        }
+      },
+      {
+        "report_key": "cash_flow_out",
+        "layout": {
+          "categories": [
+            {
+              "id": "people",
+              "name": "People",
+              "accounts": [ "4070" ]
+            },
+            {
+              "id": "office",
+              "name": "Office",
+              "accounts": [ "9000" ]
+            }
+          ]
+        }
+      },
+      {
+        "report_key": "cash_flow",
+        "layout": {
+          "categories": []
+        }
+      }
+    ],
+    "pools": [
+      {
+        "id": 11,
+        "department_id": 1,
+        "transaction_type": "inter_billing_out",
+        "amount": 500,
+        "created_at": "2026-11-05T17:30:00+00:00",
+        "description": "PV HV-OR-202611-0001: Rent share, Tan Ah Kow [dept_pool_marketing]"
+      },
+      {
+        "id": 12,
+        "department_id": 3,
+        "transaction_type": "np_in",
+        "amount": 500,
+        "created_at": "2026-11-05T17:30:00+00:00",
+        "description": "PV HV-OR-202611-0001: Rent share [venture_pool]"
+      },
+      {
+        "id": 13,
+        "department_id": 3,
+        "transaction_type": "inter_billing_out",
+        "amount": 120,
+        "created_at": "2026-11-08T02:00:00+00:00",
+        "description": "PV HV-OR-202611-0002: Own share back [venture_pool]"
+      },
+      {
+        "id": 14,
+        "department_id": 1,
+        "transaction_type": "np_in",
+        "amount": 120,
+        "created_at": "2026-11-08T02:00:00+00:00",
+        "description": "PV HV-OR-202611-0002: Own share back [dept_pool_marketing]"
+      },
+      { "id": 15, "department_id": 1, "transaction_type": "np_in", "amount": 700, "created_at": "2026-11-09T02:00:00+00:00", "description": "PV HV-OR-202611-0003: Carres pays its invoice" },
+      { "id": 16, "department_id": 1, "transaction_type": "expense_out", "amount": 2500, "created_at": "2026-11-07T01:00:00+00:00", "description": "PV HV-PV-202611-0100: Payroll bank transfer — Oct 2026" },
+      { "id": 17, "department_id": 2, "transaction_type": "np_in", "amount": 2500, "created_at": "2026-11-07T01:00:00+00:00", "description": "PV HV-PV-202611-0100: payroll fund → custody pool" },
+      { "id": 18, "department_id": 1, "transaction_type": "expense_out", "amount": 40, "created_at": "2026-11-07T03:00:00+00:00", "description": "PV HV-PV-202611-0101: Facebook ads" },
+      { "id": 19, "department_id": 1, "transaction_type": "inter_billing_out", "amount": 90, "created_at": "2026-11-10T02:00:00+00:00", "description": "PV HV-OR-202611-0004: Wrong share" },
+      { "id": 20, "department_id": 1, "transaction_type": "inter_billing_out", "amount": 60, "created_at": "2026-11-11T02:00:00+00:00", "description": "PV HV-OR-202611-0005: Notion" },
+      { "id": 21, "department_id": 2, "transaction_type": "inter_billing_out", "amount": 33, "created_at": "2026-11-11T02:00:00+00:00", "description": "PV HV-OR-202611-0006: HR’s own share" }
+    ],
+    "vouchers": [
+      {
+        "id": 31,
+        "voucher_no": "HV-OR-202611-0001",
+        "status": "paid",
+        "slices": [
+          [ "9094", 300 ],
+          [ "9091", 200 ]
+        ]
+      },
+      {
+        "id": 32,
+        "voucher_no": "HV-OR-202611-0002",
+        "status": "paid",
+        "slices": [
+          [ "9094", 120 ]
+        ]
+      },
+      {
+        "id": 33,
+        "voucher_no": "HV-OR-202611-0004",
+        "status": "voided",
+        "slices": [
+          [ "9094", 90 ]
+        ]
+      },
+      {
+        "id": 34,
+        "voucher_no": "HV-OR-202611-0005",
+        "status": "paid",
+        "slices": [
+          [ "9040", 10 ]
+        ]
+      },
+      {
+        "id": 35,
+        "voucher_no": "HV-OR-202611-0006",
+        "status": "paid",
+        "slices": [
+          [ "9094", 33 ]
+        ]
+      },
+      {
+        "id": 36,
+        "voucher_no": "HV-PV-202611-0100",
+        "status": "paid",
+        "slices": []
+      }
+    ],
+    "bank_codes": [ "3000" ]
+  },
+  "ledger": {
+    "lines": [
+      { "entry": 1, "date": "2026-09-28", "account_code": "3000", "debit": 500, "credit": 0 },
+      { "entry": 1, "date": "2026-09-28", "account_code": "5019", "debit": 0, "credit": 500 },
+      { "entry": 2, "date": "2026-10-05", "account_code": "3200", "debit": 1000, "credit": 0 },
+      { "entry": 2, "date": "2026-10-05", "account_code": "5019", "debit": 0, "credit": 1000 },
+      { "entry": 3, "date": "2026-10-20", "account_code": "3000", "debit": 1000, "credit": 0 },
+      { "entry": 3, "date": "2026-10-20", "account_code": "3200", "debit": 0, "credit": 1000 },
+      { "entry": 4, "date": "2026-11-03", "account_code": "9040", "debit": 333.33, "credit": 0 },
+      { "entry": 4, "date": "2026-11-03", "account_code": "9091", "debit": 66.67, "credit": 0 },
+      { "entry": 4, "date": "2026-11-03", "account_code": "3000", "debit": 0, "credit": 400 },
+      { "entry": 5, "date": "2026-11-30", "account_code": "9030", "debit": 3000, "credit": 0 },
+      { "entry": 5, "date": "2026-11-30", "account_code": "4070", "debit": 0, "credit": 3000 }
+    ],
+    "layouts": {
+      "pnl": {
+        "categories": [
+          {
+            "id": "revenue",
+            "name": "Income",
+            "accounts": [ "5019" ]
+          },
+          {
+            "id": "expense",
+            "name": "Spending",
+            "accounts": [ "9040" ]
+          }
+        ]
+      },
+      "cash_flow_in": {
+        "categories": [
+          {
+            "id": "sales",
+            "name": "From clients",
+            "accounts": [ "3200", "5019" ]
+          }
+        ]
+      },
+      "cash_flow_out": {
+        "categories": [
+          {
+            "id": "people",
+            "name": "People",
+            "accounts": [ "4070" ]
+          },
+          {
+            "id": "office",
+            "name": "Office",
+            "accounts": [ "9000" ]
+          }
+        ]
+      }
+    },
+    "bank_codes": [ "3000" ],
+    "pool": [
+      { "kind": "paid", "ref": "HV-OR-202611-0001", "amount": 500, "created_at": "2026-11-05T17:30:00+00:00" },
+      { "kind": "funded", "ref": "HV-PV-202611-0100", "amount": 2500, "created_at": "2026-11-07T01:00:00+00:00" },
+      { "kind": "received", "ref": "HV-OR-202611-0002", "amount": 120, "created_at": "2026-11-08T02:00:00+00:00" },
+      { "kind": "paid", "ref": "HV-OR-202611-0004", "amount": 90, "created_at": "2026-11-10T02:00:00+00:00" },
+      { "kind": "paid", "ref": "HV-OR-202611-0005", "amount": 60, "created_at": "2026-11-11T02:00:00+00:00" }
+    ],
+    "flags": {
+      "voided": [ "HV-OR-202611-0004" ],
+      "payroll_refs": [ "HV-PV-202611-0100" ]
+    },
+    "slices": [
+      { "voucher_no": "HV-OR-202611-0001", "account_code": "9094", "amount": 300 },
+      { "voucher_no": "HV-OR-202611-0001", "account_code": "9091", "amount": 200 },
+      { "voucher_no": "HV-OR-202611-0004", "account_code": "9094", "amount": 90 },
+      { "voucher_no": "HV-OR-202611-0005", "account_code": "9040", "amount": 10 }
+    ]
+  }
+}

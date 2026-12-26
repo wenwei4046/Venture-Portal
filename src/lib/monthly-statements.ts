@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchAllJournalLines, fetchCoaAccounts } from '@/lib/gl-reports'
+import { fetchAllJournalLines, fetchCoaAccounts, type CoaAccount, type GlLine } from '@/lib/gl-reports'
 import { eliminateInterBilling, fetchInterBillingElimination } from '@/lib/consolidation'
 import { buildCustomPnlRows, buildPnlAccounts, defaultPnlLayout } from '@/lib/pnl-custom'
 import { buildMonthlyCashFlowSides, buildSideMatrixRows } from '@/lib/cash-flow-custom'
@@ -25,15 +25,21 @@ export interface MonthlyStatementArgs {
 }
 
 /** The P&L: inter-billing between segments eliminated when consolidated, rows laid out as saved. */
-export async function loadMonthlyPnl(supabase: SupabaseClient, { year, throughMonth, segment, consolidated, from }: MonthlyStatementArgs) {
+export async function loadMonthlyPnl(supabase: SupabaseClient, args: MonthlyStatementArgs) {
   const [rawLines, accounts, savedRaw, elim] = await Promise.all([
     fetchAllJournalLines(supabase),
     fetchCoaAccounts(supabase),
     readReportLayout(supabase, 'pnl'),
-    consolidated ? fetchInterBillingElimination(supabase) : Promise.resolve(null),
+    args.consolidated ? fetchInterBillingElimination(supabase) : Promise.resolve(null),
   ])
-  const lines = elim ? eliminateInterBilling(rawLines, elim) : rawLines
+  return monthlyPnlOf({ lines: elim ? eliminateInterBilling(rawLines, elim) : rawLines, accounts, layout: savedRaw }, args)
+}
 
+/** What a P&L is worked out of: the ledger's lines, the chart of accounts and the saved layout — whoever read them
+ *  (loadMonthlyPnl, or Marketing's own door: lib/marketing/pool-ledger.ts, 2026-12-26). */
+export interface PnlSources { lines: GlLine[]; accounts: CoaAccount[]; layout: unknown }
+
+export function monthlyPnlOf({ lines, accounts, layout: savedRaw }: PnlSources, { year, throughMonth, segment, from }: MonthlyStatementArgs) {
   const data = buildPnlAccounts(lines, accounts, { year, throughMonth, segment, ...(from ? { from } : {}) })
   const saved = (savedRaw ?? null) as ReportLayout | null
   const layout = saved && Array.isArray(saved.categories) && saved.categories.length > 0
@@ -44,7 +50,7 @@ export async function loadMonthlyPnl(supabase: SupabaseClient, { year, throughMo
 }
 
 /** The Cash Flow: one segment carries the internal-transfer bridge, so its closing cash ties to its pool. */
-export async function loadMonthlyCashFlow(supabase: SupabaseClient, { year, throughMonth, segment, consolidated, from }: MonthlyStatementArgs) {
+export async function loadMonthlyCashFlow(supabase: SupabaseClient, args: MonthlyStatementArgs) {
   // Internal-transfer bridge: per-segment only — it cancels across segments,
   // so the consolidated view must not carry it (same rule as the statement),
   // and there it is not read at all (2026-10-08).
@@ -61,13 +67,18 @@ export async function loadMonthlyCashFlow(supabase: SupabaseClient, { year, thro
     fetchAllJournalLines(supabase),
     fetchCoaAccounts(supabase),
     bankCodesRead,
-    consolidated ? null : fetchInterBillingCashFlow(supabase, bankCodesRead),
+    args.consolidated ? null : fetchInterBillingCashFlow(supabase, bankCodesRead),
     readReportLayout(supabase, 'cash_flow_in'),
     readReportLayout(supabase, 'cash_flow_out'),
   ])
-  const ibLines = ib ? ib.lines : []
+  return monthlyCashFlowOf({ lines, bridge: ib ? ib.lines : [], accounts, bankCodes, inLayout: inSaved, outLayout: outSaved }, args)
+}
 
-  const data = buildMonthlyCashFlowSides([...lines, ...ibLines], [...accounts, interBillTransferAccount, payrollCustodyAccount], bankCodes, {
+/** What a Cash Flow is worked out of, whoever read it: as PnlSources, with the bank's accounts and the bridge's lines. */
+export interface CashFlowSources { lines: GlLine[]; bridge: GlLine[]; accounts: CoaAccount[]; bankCodes: ReadonlySet<string>; inLayout: unknown; outLayout: unknown }
+
+export function monthlyCashFlowOf({ lines, bridge, accounts, bankCodes, inLayout: inSaved, outLayout: outSaved }: CashFlowSources, { year, throughMonth, segment, from }: MonthlyStatementArgs) {
+  const data = buildMonthlyCashFlowSides([...lines, ...bridge], [...accounts, interBillTransferAccount, payrollCustodyAccount], bankCodes, {
     year,
     throughMonth,
     segment,

@@ -290,6 +290,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'crm_can_reply', 'crm_my_can', 'crm_people', 'crm_record_out', 'crm_record_unsent', 'crm_set_reaction',
   // How many visits a showroom's time holds already (mig 20261009160000): counts alone, for whoever has a CRM role.
   'crm_slot_counts',
+  // Marketing's own P&L and Cash Flow for its people's AIs (mig 20261226050000): asks Marketing pool · View.
+  'marketing_pool_ledger',
   // Cold lead templates (mig 20261011140000): both ask crm_manages().
   'crm_template_statuses', 'crm_template_submitted', 'crm_import_templates', 'crm_template_header',
   // …onto a sub-department's list (mig 20261124210000): crm_set_sub asks crm_manages() and the sub-department's CRM reach.

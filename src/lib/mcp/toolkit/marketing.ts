@@ -1,5 +1,6 @@
 import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
 import type { MinutesField } from '@/lib/marketing/minutes'
+import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
 import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
@@ -12,6 +13,7 @@ import { canDo } from '@/lib/permission-actions'
 import { can } from '@/lib/permissions'
 import type { User } from '@/types'
 import { ToolProblem, choice, flag, listTool, month, needText, optionalDay, optionalMonth, text, tool, type PortalTool, type ToolContext } from '../tool'
+import { STATEMENT_MONTHS, cashFlowAnswer, pnlAnswer, statementMonths } from './months'
 import { finds, onPortal, r2, said, sum } from './shape'
 
 /** Marketing's pages as tools (2026-12-25): each runs its page's own reader (lib/marketing/server.ts) and the model the page draws from. */
@@ -1069,23 +1071,21 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_pool',
     title: 'Pool',
     area: 'Marketing',
-    about: 'Marketing\'s own Cash Flow and Profit & Loss: where they open, and their Excel and PDF for the months asked. The figures themselves are read on the page, not here.',
-    also: 'marketing department pool cash flow profit and loss p&l pnl balance statement excel pdf',
+    about: 'Marketing\'s own Cash Flow or Profit & Loss month by month, as its Pool page draws it: every account\'s figure for each month, the totals, opening and closing cash; and its Excel and PDF. It may run back eleven months, across the financial year.',
+    also: 'marketing department finance status pool cash flow cashflow profit and loss p&l pnl income expenses balance statement excel pdf',
     pages: ['/marketing/pool'],
     may: user => canDo(user, 'marketing_pool', 'view'),
-    input: {
-      statement: choice('Which of the two.', ['cash_flow', 'profit_and_loss'], 'cash_flow'),
-      from: optionalMonth('First month, YYYY-MM. The first of the financial year when left out.'),
-      to: month('Last month, YYYY-MM. This month when left out.'),
-    },
+    input: STATEMENT_MONTHS,
     async run(a, ctx) {
-      const [{ statementHref, statementPeriod }, { MARKETING_POOL, marketingPoolExport }] = await Promise.all([import('@/lib/dept-statements'), import('@/lib/marketing/pool')])
-      if (a.from && a.from > a.to) throw new ToolProblem('from is after to.')
-      const { view, range, kept } = statementPeriod({ view: a.statement === 'profit_and_loss' ? 'pnl' : 'cash-flow', period: a.to, from: a.from }, ctx.month)
+      const [{ statementHref }, { MARKETING_POOL, marketingPoolExport }, { marketingSources }, { monthlyCashFlowOf, monthlyPnlOf }, { fetchCoaAccounts }, { view, range, kept, args }] = await Promise.all([
+        import('@/lib/dept-statements'), import('@/lib/marketing/pool'), import('@/lib/marketing/pool-ledger'), import('@/lib/monthly-statements'), import('@/lib/gl-reports'), statementMonths(a, ctx.month),
+      ])
+      const [{ data: ledger, error }, accounts] = await Promise.all([ctx.db.rpc('marketing_pool_ledger'), fetchCoaAccounts(ctx.db)])
+      if (error) throw new Error(error.message)
+      const sources = marketingSources(ledger as MarketingLedger, accounts), whose = { ...args, segment: [MARKETING_POOL.segment] }
       return {
-        statement: `Marketing · ${view === 'pnl' ? 'Profit & Loss' : 'Cash Flow'}`, from: range.from, to: range.to,
-        figures: 'Open the page or its files for the figures. The page reads the ledger with the portal\'s own key, because the ledger is closed to Marketing\'s accounts, and the AI connector reads only with the person\'s own.',
-        otherwise: 'Somebody whose AI has Finance\'s statements gets the same figures from profit_and_loss and cash_flow with department Marketing.',
+        department: MARKETING_POOL.label,
+        ...(view === 'pnl' ? await pnlAnswer(monthlyPnlOf(sources.pnl, whose), range) : await cashFlowAnswer(monthlyCashFlowOf(sources.cashFlow, whose), range)),
         open_in_portal: ctx.link(statementHref(MARKETING_POOL.path, view, kept)),
         ...(canDo(ctx.user, 'marketing_pool', 'export') ? { download: { excel: ctx.link(marketingPoolExport(view, 'xlsx', range)), pdf: ctx.link(marketingPoolExport(view, 'pdf', range)) } } : {}),
       }

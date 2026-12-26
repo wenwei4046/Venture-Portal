@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { applyGlRefs, buildCashFlow, fetchAllJournalLines, fetchGlRefs, type GlLine } from './gl-reports'
@@ -8,6 +9,8 @@ import { fetchInterBillingElimination } from './consolidation'
 import { primeDeptRegistry } from './dept-registry'
 import { fetchDeptOutstanding } from './dept-receipt-payment'
 import { fetchRnpInvoiceEvents } from './monthly-rnp'
+import { loadMonthlyCashFlow, loadMonthlyPnl, monthlyCashFlowOf, monthlyPnlOf } from './monthly-statements'
+import { marketingSources, type MarketingLedger } from './marketing/pool-ledger'
 import { readBalanceSheet, readCashFlowStatement, readPnlStatement } from '@/app/(portal)/reports/_lib/statement-reads'
 import { actionsFromKeys } from './permission-actions'
 import { statementOf } from './mcp/toolkit/shape'
@@ -894,6 +897,64 @@ describe('fetchInterBillingCashFlow — every pool row', () => {
     )
     const out = await fetchInterBillingCashFlow(db.client, new Set(['3000']))
     expect(out.lines).toEqual([])
+  })
+})
+
+describe('Marketing’s own ledger, as its people’s AIs read it (2026-12-26, marketing_pool_ledger())', () => {
+  // The small ledger tests/member-sql/validate-marketing-pool-ledger.mjs puts through PostgreSQL: the function hands over
+  // `ledger` of these `tables`, and what is worked out of the two here is one and the same.
+  interface Small {
+    tables: {
+      departments: Array<{ id: number; name: string }>
+      accounts: Array<{ code: string; name: string; type: AccountType; parent_code: string | null }>
+      entries: Array<{ id: string; transaction_date: string; segment: string; is_reversed: boolean; description: string; lines: Array<[string, number | null, number | null]> }>
+      layouts: Row[]
+      pools: Array<{ id: number; department_id: number } & Row>
+      vouchers: Array<{ voucher_no: string; status: string; slices: Array<[string, number]> }>
+      bank_codes: string[]
+    }
+    ledger: MarketingLedger
+  }
+  const { tables: t, ledger } = JSON.parse(readFileSync('tests/member-sql/marketing-pool.fixture.json', 'utf8')) as Small
+  const accounts = t.accounts.map((a) => ({ ...a, cash_flow_category: null }))
+  /** As the page reads them, with the portal's own key. */
+  const page = () =>
+    pocketPostgrest(
+      {
+        journal_lines: t.entries.flatMap((e, i) =>
+          e.lines.map(([account_code, debit, credit], j) => ({
+            id: `${pad(i)}-${j}`, account_code, debit, credit, description: 'Tan Ah Kow', entry_id: e.id,
+            journal_entries: { transaction_date: e.transaction_date, entry_no: e.id, description: e.description, segment: e.segment, reference_type: null, reference_id: null, is_reversed: e.is_reversed },
+          })),
+        ),
+        journal_entries: [],
+        chart_of_accounts: accounts,
+        report_layouts: t.layouts,
+        dept_pools: t.pools.map((p) => ({ ...p, departments: { name: t.departments.find((d) => d.id === p.department_id)!.name } })),
+        payment_vouchers: t.vouchers.map(({ voucher_no, status }) => ({ voucher_no, status })),
+      },
+      { rpc: { bank_gl_codes: t.bank_codes, bridge_ref_flags: ledger.flags, bridge_mirror_slices: t.vouchers.flatMap((v) => v.slices.map(([account_code, amount]) => ({ voucher_no: v.voucher_no, account_code, amount }))) } },
+    ).client
+  const sources = () => marketingSources(ledger, accounts)
+  const months = [
+    { year: 2026, throughMonth: 11, segment: ['marketing'], consolidated: false, from: '2026-07' },
+    { year: 2026, throughMonth: 11, segment: ['marketing'], consolidated: false, from: '2026-11' },
+  ]
+
+  it('comes to the page’s own P&L', async () => {
+    for (const args of months) expect(monthlyPnlOf(sources().pnl, args)).toEqual(await loadMonthlyPnl(page(), args))
+    const { rows } = monthlyPnlOf(sources().pnl, months[0])
+    expect(Object.fromEntries(rows.filter((r) => r.kind === 'subtotal').map((r) => [r.label, r.values[0]]))).toMatchObject({ Income: 1500, 'Net Income / (Loss)': -1900 })
+  })
+
+  it('comes to the page’s own Cash Flow, its share of a bill on its own accounts and its payroll as one sum', async () => {
+    for (const args of months) expect(monthlyCashFlowOf(sources().cashFlow, args)).toEqual(await loadMonthlyCashFlow(page(), args))
+    const { data } = monthlyCashFlowOf(sources().cashFlow, months[0])
+    const totals = (side: typeof data.inflow) => Object.fromEntries(side.map((a) => [a.code, a.values[0]]))
+    expect(totals(data.inflow)).toEqual({ '3200': 1000, '5019': 500, 'IB-XFER': 120 })
+    // The voided share is nowhere; the one whose parts do not come to it is one line.
+    expect(totals(data.outflow)).toEqual({ '4070': -2500, '9040': -333.33, '9091': -266.67, '9094': -300, 'IB-XFER': -60 })
+    expect(data.closingByCol[0]).toBe(-1840)
   })
 })
 

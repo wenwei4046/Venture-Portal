@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { User } from '@/types'
@@ -119,12 +120,24 @@ const ANSWERS: Record<string, unknown> = {
   mkt_client_bill: { name: 'Acme Sdn Bhd', phone: '03-1234567' },
 }
 
-let missing: string[] = []
-const db = { rpc: async (fn: string, args: Record<string, unknown> = {}) => {
-  if (!(fn in ANSWERS)) missing.push(fn)
-  const answer = ANSWERS[fn]
-  return { data: typeof answer === 'function' ? answer(args) : answer ?? null, error: null }
-} } as unknown as SupabaseClient
+/** Marketing's own ledger: the small one PostgreSQL is checked over (tests/member-sql). */
+const POOL = JSON.parse(readFileSync('tests/member-sql/marketing-pool.fixture.json', 'utf8')) as { tables: { accounts: object[] }; ledger: object }
+ANSWERS.marketing_pool_ledger = POOL.ledger
+
+let missing: string[] = [], refused: string | null = null
+const db = {
+  rpc: async (fn: string, args: Record<string, unknown> = {}) => {
+    if (refused) return { data: null, error: { message: refused } }
+    if (!(fn in ANSWERS)) missing.push(fn)
+    const answer = ANSWERS[fn]
+    return { data: typeof answer === 'function' ? answer(args) : answer ?? null, error: null }
+  },
+  // The chart of accounts is anybody's to read; no tool here needs another table.
+  from: (table: string) => {
+    if (table !== 'chart_of_accounts') throw new Error(`no ${table} here`)
+    return { select: () => ({ order: async () => ({ data: POOL.tables.accounts, error: null }) }) }
+  },
+} as unknown as SupabaseClient
 
 const TABS = ['mkt.overview.view', 'mkt.calendar.view', 'mkt.projects.view', 'mkt.tracking.view', 'mkt.pool.view']
 const MANAGER = { id: 'u1', name: 'Mei', email: '', role: 'staff', is_active: true, created_at: '', updated_at: '', permissions: ['marketing', 'marketing_pool'], tabs: TABS,
@@ -140,6 +153,7 @@ const names = (user: User) => MARKETING.filter(t => opensFor(t, { pages: null, u
 
 beforeEach(() => {
   missing = []
+  refused = null
   vi.setSystemTime(new Date('2026-12-25T03:00:00Z'))
 })
 afterEach(() => {
@@ -296,10 +310,26 @@ describe('the manager’s money and templates', () => {
       { minutes_template: 'Kickoff', used_by_products: ['Launch pack'], rules: ['Every attendee signs', 'PIC signs off on the link'] }] })
   })
 
-  it('sends the pool’s reader to the page: its ledger is not theirs to read', async () => {
+  it('gives the pool’s own Profit & Loss, account by account and month by month, with the page and its files', async () => {
     const pool = await ask('marketing_pool', { statement: 'profit_and_loss', from: '2026-09', to: '2026-11' })
-    expect(pool).toMatchObject({ open_in_portal: 'https://portal.test/marketing/pool?view=pnl&period=2026-11&from=2026-09', download: { excel: 'https://portal.test/marketing/pool/export?view=pnl&format=xlsx&period=2026-11&from=2026-09' } })
+    expect(pool).toMatchObject({
+      department: 'Marketing', statement: 'Profit & Loss by month', from: '2026-09', to: '2026-11',
+      revenue: { total: 1500, by_month: { '2026-10': 1000, '2026-09': 500 } }, net_profit: { total: -1900, by_month: { '2026-11': -3400, '2026-10': 1000, '2026-09': 500 } },
+      open_in_portal: 'https://portal.test/marketing/pool?view=pnl&period=2026-11&from=2026-09', download: { excel: 'https://portal.test/marketing/pool/export?view=pnl&format=xlsx&period=2026-11&from=2026-09' },
+    })
+    expect(JSON.stringify(pool.lines)).toContain('"code":"9030","account":"Salary Expense","total":-3000')
     expect(await ask('marketing_pool', {}, { ...MANAGER, actions: { ...MANAGER.actions, 'marketing_pool.export': undefined } } as unknown as User)).not.toHaveProperty('download')
+  })
+
+  it('…and its Cash Flow, from the cash it opened with to what it closed on', async () => {
+    expect(await ask('marketing_pool', { from: '2026-11', to: '2026-11' })).toMatchObject({
+      statement: 'Cash Flow by month', opening_cash: 1500, money_in: 120, money_out: -3460, net_change: -3340, closing_cash: -1840,
+    })
+    // Back across the financial year, eleven months at most.
+    expect(await ask('marketing_pool', { from: '2026-01', to: '2026-11' })).toMatchObject({ from: '2026-01', opening_cash: 0, closing_cash: -1840 })
+    await expect(ask('marketing_pool', { from: '2025-11', to: '2026-11' })).rejects.toThrow('from is a month between 2025-12 and 2026-11.')
+    refused = 'Marketing\'s pool is not open to your account.'
+    await expect(ask('marketing_pool')).rejects.toThrow(refused)
   })
 })
 
