@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0">
+<script src="/ih/js/buddy-bodies.js"></script><script src="/home/kit.js"></script>
+<script>
+const PX = 96, SS = 2; let T, ren, scene, key, floor, dark, rt;
+async function begin() {
+  T = await BuddyBodies.load([]); Kit.start(T); ren = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); ren.setClearColor(0, 0); scene = BuddyBodies.studio(ren); ren.shadowMap.type = T.PCFSoftShadowMap; key = scene.children.find(o => o.isDirectionalLight && o.castShadow); key.shadow.mapSize.set(4096, 4096);
+  floor = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false })); scene.add(floor); dark = new T.ShaderMaterial({ side: 2, vertexShader: 'varying float h; void main() { vec4 w = modelMatrix * vec4(position, 1.); h = w.y; gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: 'varying float h; void main() { gl_FragColor = vec4(0., 0., 0., pow(clamp(1. - h / 1.5, 0., 1.), 1.5)); }', transparent: true, blending: T.CustomBlending, blendEquation: T.MaxEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, depthTest: false, depthWrite: false }); return !!T;
+}
+/* kind: which one; part: back or front of one that has two; tilt: how much the camera looks down; ground: it stands on a floor. Says how large the picture is and where its foot stands, in units. */
+/* what stands close to the floor, seen from above and blurred: the soft shadow under it */
+function contact(g) {
+  const b = new T.Box3().setFromObject(g), pad = 1.5, w = b.max.x - b.min.x + pad * 2, d = b.max.z - b.min.z + pad * 2, k = 60, cw = Math.round(w * k), ch = Math.round(d * k), cam = new T.OrthographicCamera(-w / 2, w / 2, d / 2, -d / 2, -50, 50), cx = (b.max.x + b.min.x) / 2, cz = (b.max.z + b.min.z) / 2;
+  cam.position.set(cx, 20, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(true); scene.overrideMaterial = dark; floor.visible = false; ren.shadowMap.autoUpdate = false; ren.setPixelRatio(1); ren.setSize(cw, ch, false); ren.render(scene, cam); scene.overrideMaterial = null; ren.shadowMap.autoUpdate = true;
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch; const x = c.getContext('2d'), one = (blur, dx, dy, a) => { x.filter = `blur(${blur * k}px)`; x.globalAlpha = a; x.drawImage(ren.domElement, dx * k, dy * k); }; one(.42, .3, -.1, .62); one(.16, .1, 0, .55); one(.05, .02, 0, .35); x.filter = 'none'; x.globalAlpha = 1; x.globalCompositeOperation = 'source-in'; x.fillStyle = '#4a2a10'; x.fillRect(0, 0, cw, ch);
+  if (floor.material.map) floor.material.map.dispose(); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; floor.material.map = t; floor.material.opacity = .42; floor.material.needsUpdate = true; floor.scale.set(w, 1, d); floor.position.set(cx, 0, cz); return [w, d, cx, cz];
+}
+function shot(kind, part, tilt, ground, turn = 0, frame) {
+  const g = new T.Group(); (Kit.MAKE[kind] || Kit.CUPS[kind])(g, part); g.rotation.y = turn; scene.add(g); g.updateMatrixWorld(true);
+  const cam = new T.OrthographicCamera(-1, 1, 1, -1, -60, 60); cam.rotation.x = -tilt; cam.updateMatrixWorld(true); const inv = cam.matrixWorldInverse, v = new T.Vector3(); let l = 1e9, r = -1e9, b = 1e9, t = -1e9, wide = 0;
+  if (frame) [l, r, b, t] = frame; else { g.traverse(o => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 1) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv); l = Math.min(l, v.x); r = Math.max(r, v.x); b = Math.min(b, v.y); t = Math.max(t, v.y); } }); if (ground) { l -= .85; r += 1.1; b -= .42; t += .1; } else { l -= .1; r += .1; b -= .1; t += .1; } }
+  const S = Math.max(r - l, t - b) / 2 + 2, s = key.shadow.camera; key.position.set(-3.4, 8.6, 6.2); key.target.position.set(0, 1.4, 0); Object.assign(s, { left: -S, right: S, top: S, bottom: -S, near: .1, far: 40 }); s.updateProjectionMatrix(); key.shadow.radius = 7; key.shadow.normalBias = .04; key.shadow.needsUpdate = true;
+  if (ground) contact(g); floor.visible = !!ground; const w = Math.ceil((r - l) * PX), h = Math.ceil((t - b) * PX); Object.assign(cam, { left: l, right: l + w / PX, bottom: b, top: b + h / PX }); cam.updateProjectionMatrix(); ren.setPixelRatio(1); ren.setSize(w * SS, h * SS, false); ren.render(scene, cam);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(ren.domElement, 0, 0, w, h); scene.remove(g); g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); } }); return { png: c.toDataURL('image/png'), at: [l, l + w / PX, b, b + h / PX] };
+}
+</script>

@@ -1,0 +1,118 @@
+/* Comments: the mark at a part, the conversation beside it, all of a page's behind the bubble in its head. */
+.ap_i-talk { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719%22 /%3E%3C/svg%3E"); }
+.ap_i-done { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%2210%22 /%3E %3Cpath d=%22m16 9-5.5 5.5L8 12%22 /%3E%3C/svg%3E"); }
+.ap_i-send { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22m5 12 7-7 7 7%22 /%3E %3Cpath d=%22M12 19V5%22 /%3E%3C/svg%3E"); }
+.ap_i-pat { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.75%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M14 4.1 12 6%22 /%3E %3Cpath d=%22m5.1 8-2.9-.8%22 /%3E %3Cpath d=%22m6 12-1.9 2%22 /%3E %3Cpath d=%22M7.2 2.2 8 5.1%22 /%3E %3Cpath d=%22M9.037 9.69a.498.498 0 0 1 .653-.653l11 4.5a.5.5 0 0 1-.074.949l-4.349 1.041a1 1 0 0 0-.74.739l-1.04 4.35a.5.5 0 0 1-.95.074z%22 /%3E%3C/svg%3E"); }
+.cm_over { position: absolute; inset: 0; z-index: 19; pointer-events: none; }
+.cm_box { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; width: 320px; max-height: min(540px, calc(100% - 24px)); padding: 6px; border-radius: 24px; background: rgb(var(--ap-sheet)); box-shadow: 0 0 0 .5px rgb(0 0 0 / .14), 0 24px 54px -14px rgb(0 0 0 / .36); outline: 0 !important; pointer-events: auto; }
+.cm_boxAll { width: 360px; max-height: min(460px, calc(100% - 24px)); }
+.cm_alone { position: relative; min-height: 100vh; padding: 20px; background: rgb(var(--ap-ground)); }
+.cm_alone .cm_box { left: 64px; top: 20px; }
+.ap.cm_alone > .cm_mark { position: absolute; left: 24px; top: 30px; }
+.cm_head { display: flex; align-items: center; min-height: 36px; padding: 0 0 0 12px; }
+.cm_head > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.cm_head .ap_round { width: 32px; height: 32px; margin: 0; color: rgb(var(--ap-grey)); }
+.cm_head .ap_round:hover { color: rgb(var(--ap-ink)); }
+.cm_photo { position: relative; flex: none; width: min(100%, calc(var(--cm-h, 308px) * var(--cm-r, 1.5))); aspect-ratio: var(--cm-r, 1.5); margin: 0 auto 6px; border-radius: 18px; background: rgb(0 0 0 / .05) center / cover no-repeat; }
+.cm_photoMove { cursor: crosshair; }
+.cm_photo > .ap_i-play { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; color: #fff; opacity: .92; }
+.ap .cm_mark.cm_here { transition: left .18s cubic-bezier(.2, .8, .2, 1), top .18s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
+.cm_quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; margin: 0 12px 8px; padding: 0 0 0 10px; quotes: none; color: rgb(var(--ap-grey)); box-shadow: inset 2px 0 0 rgb(0 0 0 / .16); }
+.cm_says { display: grid; gap: 14px; min-height: 0; margin: 0; padding: 6px 12px 12px !important; list-style: none; overflow: hidden auto; scrollbar-width: thin; }
+.cm_says > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 10px; }
+.cm_says .ap_av { width: 28px; height: 28px; margin: 0; font-size: 12px; }
+.cm_by { display: flex; align-items: baseline; gap: 8px; line-height: 18px; }
+.cm_by > b { font-weight: 650; }
+.cm_by > time, .cm_row > time { font-size: var(--ap-s); color: rgb(var(--ap-grey)); font-variant-numeric: tabular-nums; }
+.cm_text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cm_at { font-weight: 600; color: var(--ap-run); }
+.cm_write { display: flex; align-items: flex-end; gap: 4px; flex: none; padding: 4px; border-radius: 20px; background: rgb(0 0 0 / .05); }
+.cm_write > textarea { flex: 1; min-width: 0; height: 32px; padding: 6px 4px 6px 12px; resize: none; line-height: 20px; outline: 0 !important; scrollbar-width: none; }
+.cm_write > textarea::placeholder { color: rgb(var(--ap-grey)); opacity: 1; }
+.ap .cm_send { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: rgb(var(--ap-ink)); transition: opacity .15s; }
+.cm_send:disabled { opacity: .22; cursor: default; }
+.cm_send > .ap_i { width: 17px; height: 17px; }
+.cm_rows { display: grid; gap: 2px; min-height: 0; margin-bottom: 6px; overflow: hidden auto; scrollbar-width: thin; }
+.ap .cm_row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; min-height: 52px; padding: 7px 12px; border-radius: 18px; text-align: left; }
+.cm_row:hover { background: rgb(0 0 0 / .05); }
+.cm_row > .ap_av { width: 28px; height: 28px; margin: 0; font-size: 12px; }
+.cm_row > span { min-width: 0; }
+.cm_row > span > b, .cm_row > span > small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm_row > span > b { font-weight: 550; }
+.cm_row > span > small { font-size: 13px; color: rgb(var(--ap-grey)); }
+.cm_row > time { align-self: start; padding-top: 2px; }
+.cm_rowNew > span > b { font-weight: 650; }
+.cm_rowNew > time::after { content: ''; display: block; width: 8px; height: 8px; margin: 4px 0 0 auto; border-radius: 50%; background: var(--ap-run); }
+.cm_rowOld > .ap_av { filter: grayscale(1); }
+.cm_rowOld > span > b { font-weight: 400; color: rgb(var(--ap-grey)); }
+.cm_hint { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 12px 22px; color: rgb(var(--ap-grey)); }
+.ap .cm_old { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; flex: none; height: 30px; margin: 0 0 6px 4px; padding: 0 10px; border-radius: 15px; font-size: 13px; color: rgb(var(--ap-grey)); }
+.cm_old:hover { background: rgb(0 0 0 / .05); }
+.cm_old > .ap_i { width: 14px; height: 14px; }
+.cm_old[aria-expanded='true'] > .ap_i { rotate: 180deg; }
+.cm_people { flex: none; margin: 0 0 6px; padding: 4px; border-radius: 18px; background: rgb(0 0 0 / .035); }
+.cm_people .ap_opt { height: 34px; }
+.cm_people .ap_av { margin: 0; }
+.ap .cm_pick { background: rgb(0 0 0 / .07); }
+
+/* ── The mark ── the face of who spoke last, with a small tip that points at the part. A blue ring: not read yet. */
+.cm_marks { display: inline-flex; gap: 4px; vertical-align: middle; }
+.ap .cm_mark { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 26px; height: 26px; padding: 2px; border-radius: 13px 13px 13px 3px; background: rgb(var(--ap-sheet)); box-shadow: 0 0 0 .5px rgb(0 0 0 / .18), 0 3px 9px -2px rgb(0 0 0 / .3); transition: transform .15s; animation: cm_in .32s cubic-bezier(.3, 1.6, .4, 1); }
+.ap .cm_mark:hover { transform: translateY(-1px) scale(1.06); }
+.cm_mark > .ap_av { width: 22px; height: 22px; margin: 0; font-size: 10.5px; }
+.cm_mark > small { padding: 0 6px 0 4px; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cm_new { box-shadow: 0 0 0 2px var(--ap-run), 0 3px 9px -2px rgb(0 0 0 / .3) !important; }
+@keyframes cm_in { from { opacity: 0; transform: scale(.4); } }
+.ap .cm_pin { position: absolute; z-index: 1; translate: 0 -100%; }
+[data-lit]:not([data-shot], .ap_sec, .cp_when, .ap_part) { border-radius: 10px; background-color: color-mix(in srgb, var(--ap-run) 9%, transparent) !important; box-shadow: 0 0 0 5px color-mix(in srgb, var(--ap-run) 9%, transparent); }
+[data-shot][data-lit] { box-shadow: 0 0 0 2.5px var(--ap-run); }
+.ap_sec[data-lit] > .ap_secHead .ap_secName, .ap_sec[data-lit] .ap_secName, .ap_part[data-lit] > h3 { color: var(--ap-run); }
+/* the bubble in the head of a page, and the small one on a card and in a row */
+.ap .cm_all { width: auto; min-width: 28px; height: 28px; margin: 0 -4px 0 0; padding: 0 6px; display: inline-flex; gap: 4px; color: rgb(var(--ap-grey)); }
+.cm_all > b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cm_all.cm_allNew { color: var(--ap-run); }
+.cm_n { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: var(--ap-s); line-height: 16px; font-weight: 550; color: rgb(var(--ap-grey)); font-variant-numeric: tabular-nums; }
+.cm_n > .ap_i { width: 14px; height: 14px; color: inherit; }
+.cm_nNew { color: var(--ap-run); font-weight: 650; }
+.cm_nGo { position: relative; cursor: pointer; }
+.cm_nGo::before { content: ''; position: absolute; inset: -9px -8px; border-radius: 12px; }
+.cm_nGo:hover { color: rgb(var(--ap-ink)); }
+@container apshell (max-width: 700px) {
+  .cm_over { inset: auto 0 0; }
+  .cm_photo { --cm-h: 30vh; }
+  .cm_box { position: relative; width: 100%; max-height: 74vh; padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; }
+  .cm_write > textarea { font-size: 16px; min-height: 36px; padding: 8px 4px 8px 12px; }
+  .cm_head .ap_round { width: 44px; height: 44px; }
+  .cm_send, .ap .cm_send { width: 40px; height: 40px; }
+  .ap .cm_mark { min-width: 32px; height: 32px; border-radius: 16px 16px 16px 4px; }
+  .cm_mark > .ap_av { width: 28px; height: 28px; font-size: 12px; }
+  .ap .cm_all { min-width: 40px; height: 40px; }
+}
+@media (hover: hover) { .cm_box .cm_x { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ap .cm_mark { animation: none; transition: none; } }
+
+/* where the marks stand on each page */
+.ap_gave, .ap_shot, .ap_film, .cp_row { position: relative; }
+.ap_gave > .cm_end { position: absolute; right: 0; top: 0; }
+.ap_secName > .cm_marks, .ap_taskTop h2 > .cm_marks { margin: -4px 0 -2px 6px; }
+.ap_brief > .cm_marks, .ap_bit > .cm_marks, .ap_part > h3 > .cm_marks { margin: -4px 0 -4px 6px; }
+.ap_fieldTop > .cm_marks { margin: 0 2px; }
+.cp_row > .cm_marks, .cp_types > .cm_marks { position: absolute; right: 8px; top: 7px; line-height: 1; }
+.cp_types { position: relative; }
+.cp_types > .cm_marks { top: 5px; }
+.cp_bit > .cm_marks { align-self: center; margin: 0 8px 0 -2px; }
+.cp_offer > .cm_offer { position: absolute; right: 38px; top: 7px; }
+.cp_offer:has(> .cm_offer > button) > .cp_in { padding-right: 78px; }
+.cp_span > .cm_marks { align-self: center; margin-left: auto; }
+.cm_title { display: flex; justify-content: flex-end; height: 0; position: relative; top: -43px; z-index: 1; }
+.cp_task .cm_n, .ap_sub .cm_n, .ap_ended .cm_n { margin-left: 8px; vertical-align: -1px; }
+.ap_nameLine > .cm_n > .ap_i, .ap_code > .cm_n > .ap_i { width: 14px; height: 14px; }
+.ap_card .ap_code > .cm_n { margin-left: 8px; vertical-align: -2px; font-family: var(--font-sans), Inter, system-ui, sans-serif; letter-spacing: 0; }
+.ap_slotTop > .cm_n { margin-left: -2px; }
+/* in a list on a phone it stands beside the code, so the name keeps its room */
+.ap_table .ap_code > .cm_n { margin-left: 8px; vertical-align: -2px; font-family: var(--font-sans), Inter, system-ui, sans-serif; letter-spacing: 0; }
+@container apshell (max-width: 700px) { .ap_table .ap_nameLine > .cm_n { display: none; } }
+/* the large photo: its comments stand on it, and the list opens over it */
+.cp:has(> .cp_see) > .ap_drop { z-index: 15; }
+.cp_seePins { position: absolute; inset: 0; pointer-events: none; }
+.cp_seePins > * { pointer-events: auto; }

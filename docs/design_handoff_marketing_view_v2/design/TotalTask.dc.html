@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Work List</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./talk.css">
+<link rel="stylesheet" href="./buddy.css">
+<link rel="stylesheet" href="./home.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="ap ap_page" style="{{ paint }}" ref="{{ rootRef }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}"><div class="hm_host"><dc-import name="Home" fill="{{ isHome }}" place="{{ house.at }}" me="{{ house.me }}" folk="{{ house.folk }}" set="{{ house.set }}" on-set="{{ house.put }}" wins="{{ house.wins }}" style="height: 100%" hint-size="100%,100%"></dc-import></div></sc-if>
+	<div class="ap_scroll" ref="{{ boxRef }}" onScroll="{{ moved }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass ap_barKinds">
+			<sc-if value="{{ isPage }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="{{ leaveSays }}" aria-label="{{ leaveSays }}" onClick="{{ leave }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+			<sc-if value="{{ notPage }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button></sc-if>
+			<h1 data-span="{{ spanSays }}"><span class="cp_total">{{ title }}</span><sc-if value="{{ kindSays }}" hint-placeholder-val="{{ false }}"><span class="cp_kindSays">{{ kindSays }}</span></sc-if></h1>
+			<sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}"><div class="hm_who" role="group" aria-label="Whose home"><sc-for list="{{ house.who }}" as="h" hint-placeholder-count="0"><button type="button" title="{{ h.says }}" aria-label="{{ h.says }}" aria-pressed="{{ h.on }}" onClick="{{ h.go }}"><i class="{{ h.look }}" style="{{ h.face }}"></i><sc-if value="{{ h.name }}" hint-placeholder-val="{{ false }}"><span>{{ h.name }}</span></sc-if></button></sc-for></div></sc-if><sc-if value="{{ isBoard }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_choice ap_mePick" title="Whose space" aria-label="Whose space" aria-haspopup="listbox" onClick="{{ pickMe }}"><b class="ap_av" style="{{ meFace.tint }}">{{ meFace.av }}</b><span>{{ meFace.name }}</span><i class="ap_i ap_i-pick"></i></button><div class="ms_nav"><button type="button" class="ap_round" title="{{ mon.before }}" aria-label="{{ mon.before }}" onClick="{{ mon.back }}"><i class="ap_i ap_i-left"></i></button><b title="{{ mon.says }}">{{ mon.name }}</b><button type="button" class="ap_round" title="{{ mon.after }}" aria-label="{{ mon.after }}" onClick="{{ mon.on }}"><i class="ap_i ap_i-right"></i><sc-if value="{{ mon.ahead }}" hint-placeholder-val="{{ false }}"><small>{{ mon.ahead }}</small></sc-if></button><sc-if value="{{ mon.off }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ mon.now }}">Today</button></sc-if></div></sc-if><sc-if value="{{ isTotal }}" hint-placeholder-val="{{ true }}"><div class="ap_seg ap_segWords ap_kinds" role="group" aria-label="Show"><sc-for list="{{ kinds }}" as="k" hint-placeholder-count="3"><button type="button" title="{{ k.name }}" aria-label="{{ k.name }}" aria-pressed="{{ k.on }}" onClick="{{ k.pick }}"><sc-if value="{{ k.icon }}" hint-placeholder-val="{{ true }}"><i class="{{ k.icon }}"></i></sc-if><span>{{ k.name }}</span></button></sc-for></div></sc-if><sc-if value="{{ isPlan }}" hint-placeholder-val="{{ false }}"><div class="cal_nav"><button type="button" class="ap_round" title="Earlier" aria-label="Earlier" onClick="{{ earlier }}"><i class="ap_i ap_i-left"></i></button><b>{{ spanSays }}</b><button type="button" class="ap_round" title="Later" aria-label="Later" onClick="{{ later }}"><i class="ap_i ap_i-right"></i></button><sc-if value="{{ offToday }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ toToday }}">Today</button></sc-if></div></sc-if><i class="ap_barGap"></i><sc-if value="{{ isPlan }}" hint-placeholder-val="{{ false }}"><div class="cal_tools"><button type="button" class="ap_choice ap_mePick" title="Whose days" aria-label="Whose days" aria-haspopup="listbox" onClick="{{ pickWhose }}"><sc-if value="{{ whoFace.av }}" hint-placeholder-val="{{ true }}"><b class="ap_av" style="{{ whoFace.tint }}">{{ whoFace.av }}</b></sc-if><sc-if value="{{ whoFace.all }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-team"></i></sc-if><span>{{ whoFace.name }}</span><i class="ap_i ap_i-pick"></i></button><button type="button" class="ap_choice ap_mePick cal_coPick" title="Company" aria-label="Company" aria-haspopup="listbox" onClick="{{ pickCo }}"><sc-if value="{{ coLogo }}" hint-placeholder-val="{{ false }}"><b class="{{ coLogo }}" role="img" aria-label="{{ coName }}"></b></sc-if><sc-if value="{{ allCos }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-store"></i><span>All companies</span></sc-if><i class="ap_i ap_i-pick"></i></button><div class="ap_seg" role="group" aria-label="View"><i style="{{ seeThumb }}"></i><button type="button" title="Day by day" aria-label="Day by day" aria-pressed="{{ seeMonth }}" onClick="{{ toMonth }}"><i class="ap_i ap_i-plan"></i></button><button type="button" title="Full month" aria-label="Full month" aria-pressed="{{ seeFull }}" onClick="{{ toFull }}"><i class="ap_i ap_i-cal"></i></button><button type="button" title="By company" aria-label="By company" aria-pressed="{{ seeTime }}" onClick="{{ toTime }}"><i class="ap_i ap_i-gantt"></i></button></div></div></sc-if>
+			<sc-if value="{{ isMine }}" hint-placeholder-val="{{ false }}"><div class="ms_tools"><div class="ap_seg" role="group" aria-label="View"><i style="{{ mon.thumb }}"></i><button type="button" title="By status" aria-label="By status" aria-pressed="{{ mon.laneOn }}" onClick="{{ mon.toLane }}"><i class="ap_i ap_i-lanes"></i></button><button type="button" title="By week" aria-label="By week" aria-pressed="{{ mon.weekOn }}" onClick="{{ mon.toWeek }}"><i class="ap_i ap_i-cal"></i></button><button type="button" title="Home" aria-label="Home" aria-pressed="{{ mon.homeOn }}" onClick="{{ mon.toHome }}"><i class="ap_i ap_i-paw"></i></button></div></div></sc-if>
+			<sc-if value="{{ isTotal }}" hint-placeholder-val="{{ true }}"><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search" value="{{ q }}" onChange="{{ setQ }}"></label>
+			<div class="ap_seg" role="group" aria-label="View">
+				<i style="{{ thumb }}"></i>
+				<button type="button" title="List" aria-label="List" aria-pressed="{{ listOn }}" onClick="{{ toList }}"><i class="ap_i ap_i-list"></i></button>
+				<button type="button" title="Card" aria-label="Card" aria-pressed="{{ cardOn }}" onClick="{{ toCard }}"><i class="ap_i ap_i-cards"></i></button>
+			</div></sc-if>
+			<sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnDark" onClick="{{ finish }}">Done</button></sc-if>
+			<sc-if value="{{ notWriting }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_btn ap_btnMain ap_plus" title="New" aria-label="New" aria-haspopup="listbox" aria-expanded="{{ newOn }}" ref="{{ newRef }}" onClick="{{ newOne }}"><i class="ap_i ap_i-plus"></i></button></sc-if>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+		<sc-if value="{{ isPage }}" hint-placeholder-val="{{ false }}"><div class="ap_taskPage" ref="{{ pageRef }}"><sc-if value="{{ isCamp }}" hint-placeholder-val="{{ false }}"><dc-import name="Campaign" doc="{{ campDoc }}" tasks="{{ campTasks }}" links="{{ campLinks }}" feasts="{{ feasts }}" on-set="{{ campSet }}" on-open="{{ goPage }}" on-link="{{ campLink }}" on-new="{{ campNew }}" on-remove="{{ campGone }}" on-prod="{{ campProd }}" talk="{{ talk }}" hint-size="100%,700px"></dc-import></sc-if><sc-if value="{{ isTask }}" hint-placeholder-val="{{ true }}"><dc-import name="Task" doc="{{ doc }}" act="{{ act }}" on-act="{{ press }}" on-set="{{ change }}" on-sub="{{ addSub }}" on-open="{{ goPage }}" on-remove="{{ remove }}" links="{{ links }}" on-link="{{ linkMin }}" on-min="{{ newMin }}" camp-list="{{ campList }}" on-typed="{{ typed }}" talk="{{ talk }}" hint-size="100%,1000px"></dc-import></sc-if><sc-if value="{{ isMin }}" hint-placeholder-val="{{ false }}"><div class="{{ besideLook }}"><div class="ap_besideMain"><dc-import name="Minutes" at="{{ sideId }}" doc="{{ doc }}" write="{{ writing }}" miss="{{ miss }}" tasks="{{ tasksToLink }}" on-set="{{ setMin }}" on-open="{{ showSide }}" on-link="{{ linkTask }}" on-new="{{ taskFrom }}" on-edit="{{ editMin }}" on-remove="{{ remove }}" talk="{{ talk }}" hint-size="100%,1000px"></dc-import></div><sc-if value="{{ sideOn }}" hint-placeholder-val="{{ false }}"><div class="ap_pane ap_besideTask" role="region" aria-label="Task" ref="{{ sideRef }}"><dc-import name="Task" doc="{{ sideDoc }}" act="{{ sideAct }}" on-act="{{ sidePress }}" on-set="{{ sideChange }}" on-sub="{{ sideSub }}" on-open="{{ goPage }}" on-full="{{ sideFull }}" talk="{{ talk }}" hint-size="100%,1000px"></dc-import></div></sc-if></div></sc-if></div></sc-if>
+		<sc-if value="{{ isMine }}" hint-placeholder-val="{{ false }}"><div class="ap_findRow ms_row"><sc-if value="{{ isHome }}" hint-placeholder-val="{{ false }}"><div class="hm_who" role="group" aria-label="Whose home"><sc-for list="{{ house.who }}" as="h" hint-placeholder-count="0"><button type="button" title="{{ h.says }}" aria-label="{{ h.says }}" aria-pressed="{{ h.on }}" onClick="{{ h.go }}"><i class="{{ h.look }}" style="{{ h.face }}"></i><sc-if value="{{ h.name }}" hint-placeholder-val="{{ false }}"><span>{{ h.name }}</span></sc-if></button></sc-for></div></sc-if><sc-if value="{{ isBoard }}" hint-placeholder-val="{{ false }}"><div class="ms_nav"><button type="button" class="ap_round" title="{{ mon.before }}" aria-label="{{ mon.before }}" onClick="{{ mon.back }}"><i class="ap_i ap_i-left"></i></button><b title="{{ mon.says }}">{{ mon.name }}</b><button type="button" class="ap_round" title="{{ mon.after }}" aria-label="{{ mon.after }}" onClick="{{ mon.on }}"><i class="ap_i ap_i-right"></i><sc-if value="{{ mon.ahead }}" hint-placeholder-val="{{ false }}"><small>{{ mon.ahead }}</small></sc-if></button><sc-if value="{{ mon.off }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ mon.now }}">Today</button></sc-if></div></sc-if><div class="ap_seg" role="group" aria-label="View"><i style="{{ mon.thumb }}"></i><button type="button" title="By status" aria-label="By status" aria-pressed="{{ mon.laneOn }}" onClick="{{ mon.toLane }}"><i class="ap_i ap_i-lanes"></i></button><button type="button" title="By week" aria-label="By week" aria-pressed="{{ mon.weekOn }}" onClick="{{ mon.toWeek }}"><i class="ap_i ap_i-cal"></i></button><button type="button" title="Home" aria-label="Home" aria-pressed="{{ mon.homeOn }}" onClick="{{ mon.toHome }}"><i class="ap_i ap_i-paw"></i></button></div></div><sc-if value="{{ isBoard }}" hint-placeholder-val="{{ false }}"><dc-import name="MySpace" cols="{{ cols }}" many="{{ many }}" weeks="{{ weeks }}" hint-size="100%,700px"></dc-import></sc-if></sc-if>
+		<sc-if value="{{ isPlan }}" hint-placeholder-val="{{ false }}"><div class="ap_findRow cal_row"><div class="cal_nav"><button type="button" class="ap_round" title="Earlier" aria-label="Earlier" onClick="{{ earlier }}"><i class="ap_i ap_i-left"></i></button><b>{{ spanSays }}</b><button type="button" class="ap_round" title="Later" aria-label="Later" onClick="{{ later }}"><i class="ap_i ap_i-right"></i></button><sc-if value="{{ offToday }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ toToday }}">Today</button></sc-if></div><div class="cal_tools"><button type="button" class="ap_choice ap_mePick" title="Whose days" aria-label="Whose days" aria-haspopup="listbox" onClick="{{ pickWhose }}"><sc-if value="{{ whoFace.av }}" hint-placeholder-val="{{ true }}"><b class="ap_av" style="{{ whoFace.tint }}">{{ whoFace.av }}</b></sc-if><sc-if value="{{ whoFace.all }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-team"></i></sc-if><span>{{ whoFace.name }}</span><i class="ap_i ap_i-pick"></i></button><button type="button" class="ap_choice ap_mePick cal_coPick" title="Company" aria-label="Company" aria-haspopup="listbox" onClick="{{ pickCo }}"><sc-if value="{{ coLogo }}" hint-placeholder-val="{{ false }}"><b class="{{ coLogo }}" role="img" aria-label="{{ coName }}"></b></sc-if><sc-if value="{{ allCos }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-store"></i><span>All companies</span></sc-if><i class="ap_i ap_i-pick"></i></button><div class="ap_seg" role="group" aria-label="View"><i style="{{ seeThumb }}"></i><button type="button" title="Day by day" aria-label="Day by day" aria-pressed="{{ seeMonth }}" onClick="{{ toMonth }}"><i class="ap_i ap_i-plan"></i></button><button type="button" title="Full month" aria-label="Full month" aria-pressed="{{ seeFull }}" onClick="{{ toFull }}"><i class="ap_i ap_i-cal"></i></button><button type="button" title="By company" aria-label="By company" aria-pressed="{{ seeTime }}" onClick="{{ toTime }}"><i class="ap_i ap_i-gantt"></i></button></div></div></div><dc-import name="Calendar" v="{{ cal }}" hint-size="100%,900px"></dc-import><sc-if value="{{ offToday }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_glass cal_back" onClick="{{ toToday }}">Today</button></sc-if></sc-if>
+		<sc-if value="{{ isTotal }}" hint-placeholder-val="{{ true }}"><div class="ap_findRow"><div class="ap_seg ap_segWords ap_kinds" role="group" aria-label="Show"><sc-for list="{{ kinds }}" as="k" hint-placeholder-count="3"><button type="button" title="{{ k.name }}" aria-label="{{ k.name }}" aria-pressed="{{ k.on }}" onClick="{{ k.pick }}"><sc-if value="{{ k.icon }}" hint-placeholder-val="{{ true }}"><i class="{{ k.icon }}"></i></sc-if><span>{{ k.name }}</span></button></sc-for></div><label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search" value="{{ q }}" onChange="{{ setQ }}"></label></div></sc-if>
+
+		<sc-if value="{{ isList }}" hint-placeholder-val="{{ true }}">
+			<div class="ap_sheet">
+				<table class="ap_table">
+					<thead>
+						<tr>
+							<th scope="col" aria-sort="{{ h.co.sort }}"><button type="button" class="{{ h.co.look }}" onClick="{{ h.co.pick }}">Company<i class="{{ h.co.arrow }}"></i></button></th>
+							<th scope="col" aria-sort="{{ h.id.sort }}"><button type="button" class="{{ h.id.look }}" onClick="{{ h.id.pick }}">ID<i class="{{ h.id.arrow }}"></i></button></th>
+							<th scope="col" aria-sort="{{ h.name.sort }}"><button type="button" class="{{ h.name.look }}" onClick="{{ h.name.pick }}">{{ nameHead }}<i class="{{ h.name.arrow }}"></i></button></th>
+							<th scope="col" aria-sort="{{ h.who.sort }}"><button type="button" class="{{ h.who.look }}" onClick="{{ h.who.pick }}">Assignee<i class="{{ h.who.arrow }}"></i></button></th>
+							<th scope="col" aria-sort="{{ h.rank.sort }}"><button type="button" class="{{ h.rank.look }}" onClick="{{ h.rank.pick }}">Status<i class="{{ h.rank.arrow }}"></i></button></th>
+							<th scope="col" aria-sort="{{ h.due.sort }}"><button type="button" class="{{ h.due.look }}" onClick="{{ h.due.pick }}">{{ dateHead }}<i class="{{ h.due.arrow }}"></i></button></th>
+						</tr>
+					</thead>
+					<tbody>
+						<sc-for list="{{ rows }}" as="r" hint-placeholder-count="14">
+							<tr class="{{ r.look }}" ref="{{ r.ref }}" onClick="{{ r.open }}" onContextMenu="{{ r.right }}" onMouseMove="{{ r.peek }}" onMouseLeave="{{ unpeek }}" onFocus="{{ r.focus }}" onBlur="{{ unpeek }}">
+								<td><sc-if value="{{ r.isTask }}" hint-placeholder-val="{{ true }}"><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}" title="{{ r.co }}"></span></sc-if><sc-if value="{{ r.isMin }}" hint-placeholder-val="{{ false }}"><b class="ap_mkt">Marketing</b></sc-if></td>
+								<td class="ap_code">{{ r.id }}</td>
+								<td><span class="ap_nameLine"><sc-if value="{{ r.isCamp }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-ads cp_mark" role="img" aria-label="Campaign"></i></sc-if><button type="button" class="ap_name">{{ r.name }}</button><sc-if value="{{ r.hasCamp }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-ads cp_mark" role="img" aria-label="{{ r.hasCamp }}" title="{{ r.hasCamp }}"></i></sc-if><sc-if value="{{ r.hasMin }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-note" role="img" aria-label="{{ r.hasMin }}" title="{{ r.hasMin }}"></i></sc-if><sc-if value="{{ r.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ r.talkLook }} cm_nGo" title="{{ r.talkSays }}" data-talk-doc="{{ r.talkDoc }}" onClick="{{ r.talkGo }}"><i class="ap_i ap_i-talk"></i>{{ r.talks }}</span></sc-if></span><small class="ap_code">{{ r.id }}<sc-if value="{{ r.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ r.talkLook }} cm_nGo" title="{{ r.talkSays }}" data-talk-doc="{{ r.talkDoc }}" onClick="{{ r.talkGo }}"><i class="ap_i ap_i-talk"></i>{{ r.talks }}</span></sc-if></small></td>
+								<td>{{ r.who }}</td>
+								<td><span class="{{ r.tone }}"><i class="{{ r.icon }}" style="{{ r.part }}"></i>{{ r.says }}</span></td>
+								<td class="ap_due">{{ r.day }}</td>
+							</tr>
+						</sc-for>
+					</tbody>
+				</table>
+			</div>
+		</sc-if>
+		<sc-if value="{{ isCard }}" hint-placeholder-val="{{ false }}">
+			<div class="ap_cards">
+				<sc-for list="{{ rows }}" as="r" hint-placeholder-count="8">
+					<button type="button" class="{{ r.card }}" ref="{{ r.ref }}" onClick="{{ r.open }}" onContextMenu="{{ r.right }}" onMouseMove="{{ r.peek }}" onMouseLeave="{{ unpeek }}" onFocus="{{ r.focus }}" onBlur="{{ unpeek }}">
+						<sc-if value="{{ r.isTask }}" hint-placeholder-val="{{ true }}"><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}" title="{{ r.co }}"></span></sc-if><sc-if value="{{ r.isMin }}" hint-placeholder-val="{{ false }}"><b class="ap_mkt">Marketing</b></sc-if>
+						<sc-if value="{{ r.hasCamp }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-ads ap_cardNote cp_mark" role="img" aria-label="{{ r.hasCamp }}" title="{{ r.hasCamp }}"></i></sc-if>
+						<sc-if value="{{ r.hasMin }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-note ap_cardNote" role="img" aria-label="{{ r.hasMin }}" title="{{ r.hasMin }}"></i></sc-if>
+						<span class="ap_cardName"><sc-if value="{{ r.isCamp }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-ads cp_mark" role="img" aria-label="Campaign"></i></sc-if>{{ r.name }}</span>
+						<small class="ap_code">{{ r.id }}<sc-if value="{{ r.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ r.talkLook }} cm_nGo" title="{{ r.talkSays }}" data-talk-doc="{{ r.talkDoc }}" onClick="{{ r.talkGo }}"><i class="ap_i ap_i-talk"></i>{{ r.talks }}</span></sc-if></small>
+						<span class="ap_cardFoot"><span>{{ r.who }}</span><span class="{{ r.tone }}"><i class="{{ r.icon }}" style="{{ r.part }}"></i>{{ r.says }}</span></span>
+					</button>
+				</sc-for>
+			</div>
+		</sc-if>
+		<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">No results</div></sc-if>
+	</div>
+
+	<sc-if value="{{ showTask }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_pop ap_look" role="tooltip" aria-label="{{ t.label }}" ref="{{ popRef }}">
+			<ol class="{{ t.look }}">
+				<sc-if value="{{ t.head }}" hint-placeholder-val="{{ false }}"><li class="ap_lookHead"><sc-if value="{{ t.logo }}" hint-placeholder-val="{{ true }}"><span class="{{ t.logo }}"></span></sc-if><b>{{ t.head }}</b></li></sc-if>
+				<sc-if value="{{ t.hasPics }}" hint-placeholder-val="{{ false }}"><li class="ap_lookPics"><sc-for list="{{ t.pics }}" as="i" hint-placeholder-count="2"><img src="{{ i.k }}" alt=""></sc-for></li></sc-if>
+				<sc-for list="{{ t.path }}" as="p" hint-placeholder-count="5">
+					<li class="{{ p.look }}" aria-current="{{ p.now }}">
+						<i class="{{ p.mark }}" style="{{ p.part }}" role="img" aria-label="{{ p.says }}" title="{{ p.says }}"></i>
+						<span class="ap_stage1">{{ p.name }}</span>
+						<span>{{ p.who }}</span>
+						<span class="{{ p.tone }}"><sc-if value="{{ p.late }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-late"></i></sc-if>{{ p.when }}</span>
+					</li>
+				</sc-for>
+			</ol>
+		</div>
+	</sc-if>
+
+	<sc-if value="{{ landOn }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_land" title="{{ land.says }}" onClick="{{ land.go }}"><i class="{{ land.icon }}" style="--p: 50%"></i><span role="status">{{ land.name }}</span></button></sc-if>
+	<sc-if value="{{ showNew }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_dim" aria-hidden="true"></div>
+		<div class="ap_pop ap_form" role="dialog" aria-modal="true" aria-label="New Task" tabIndex="-1" ref="{{ popRef }}"><dc-import name="NewTask" flows="{{ flows }}" due="{{ due }}" pack="{{ pack }}" minutes="{{ fromMin }}" camp="{{ forCamp }}" me="{{ meName }}" made="{{ made }}" on-make="{{ make }}" on-close="{{ close }}" hint-size="100%,430px"></dc-import></div>
+	</sc-if>
+	<sc-if value="{{ showCamp }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_dim" aria-hidden="true"></div>
+		<div class="ap_pop ap_form cp_form" role="dialog" aria-modal="true" aria-label="New Campaign" tabIndex="-1" ref="{{ popRef }}"><dc-import name="Campaign" preset="{{ preset }}" camps="{{ camps }}" feasts="{{ feasts }}" me="{{ meName }}" on-make="{{ makeCamp }}" on-close="{{ close }}" hint-size="100%,430px"></dc-import></div>
+	</sc-if>
+	<sc-if value="{{ showForms }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_dim" aria-hidden="true"></div>
+		<div class="ap_pop ap_form ap_formMin" role="dialog" aria-modal="true" aria-label="New Minutes" tabIndex="-1" ref="{{ popRef }}">
+			<div class="ap_popHead"><h2>New Minutes</h2><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ close }}"><i class="ap_i ap_i-x"></i></button></div>
+			<div class="ap_newLine"><span>Template</span><sc-if value="{{ manyForms }}" hint-placeholder-val="{{ false }}"><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search templates" value="{{ formQ }}" onChange="{{ setFormQ }}"></label></sc-if></div>
+			<div class="ap_tpls"><sc-for list="{{ tpls }}" as="w" hint-placeholder-count="5"><button type="button" class="ap_tpl" onClick="{{ w.pick }}"><span class="ap_tplName"><i class="{{ w.icon }}"></i><b>{{ w.name }}</b></span><span class="ap_mini" aria-hidden="true"><sc-for list="{{ w.mini }}" as="m" hint-placeholder-count="5"><i class="{{ m.look }}"></i></sc-for></span></button></sc-for></div>
+		</div>
+	</sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" aria-multiselectable="{{ drop.many }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ o.tint }}">{{ o.av }}</b></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+	</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"mine":{"editor":null},"plan":{"editor":null},"camps":{"editor":null},"onCamp":{"editor":null},"preset":{"editor":null},"onNews":{"editor":null},"onGo":{"editor":null},"panel":{"editor":null},"onPanel":{"editor":null},"page":{"editor":null},"onPage":{"editor":null},"edits":{"editor":null},"onEdit":{"editor":null},"gone":{"editor":null},"onRemove":{"editor":null},"due":{"editor":null},"pack":{"editor":null},"flows":{"editor":null},"made":{"editor":null},"onMake":{"editor":null},"mins":{"editor":null},"onMin":{"editor":null},"templates":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"talk":{"editor":null},"onTell":{"editor":null},"pal":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	state = { view: 'list', q: '', sort: 'due', down: false, panel: '', page: '', peek: '', fresh: '', edits: {}, gone: [], made: [], tab: 'all', mins: {}, link: '', write: '', side: '', miss: 0, formQ: '', as: '', last: '', wide: {}, landed: '', mon: 0, by: '', house: '', camps: {}, week: 0, see: 'month', co: '', day: '', span: null, spanCo: '', preset: null, dueAt: '', drop: null, dropQ: '' };
+	// mine: this is My Space; mon: how many months from this one; by: lane or week; as: whose; last: what was just handed on; landed: the same, when its new place is out of view; wide: the lanes that are open on a phone
+	// plan: this is the Calendar; week: how many weeks from now it starts; see: month or time; co: one company; day: the day chosen on a phone; span: the days being pulled; preset: what a new campaign starts with
+	// tab: all, tasks, minutes or campaigns; link: what the new task or the new minutes belong to; write: finished minutes that are being changed; trail: the pages to go back to
+	cards = {}; trail = []; on = new Set(); many = '';
+	// what is typed for a stage and not handed on yet, by task and stage
+	static typed = {};
+	// one list at a time: it also goes when a part around this one, or one inside it, is clicked
+	lone = e => { const el = this.dropEl, by = this.dropBy, t = e.target; if (this.state.drop && by && !(el && el.contains(t)) && !by.contains(t) && (t.closest('.ap_taskPage'))) this.unchoose(); };
+	componentDidMount() { document.addEventListener('click', this.lone, true); const p = this.panel(); if (p && !this.big(p)) this.setState({ fresh: p }); this.settle(); this.settleDrop(); this.tell(); this.hands(); this.indoors(); }
+	big(k) { return k === 'new' || k === 'min' || k === 'camp'; }
+	componentWillUnmount() { this.indoors(true); document.removeEventListener('click', this.lone, true); clearTimeout(this.landTimer); clearTimeout(this.timer); clearTimeout(this.beforeTimer); if (this.letGo) this.letGo(); if (this.held) this.held(); this.trail = []; this.forget(''); }
+	componentDidUpdate() { this.settle(); this.settleDrop(); this.glide(); this.tell(); this.indoors(); this.seeWho(); }
+	// the home you are in stays in sight in the row of faces
+	seeWho() { const at = this.atHome() && !this.page() ? this.state.house || this.me() : ''; if (at === this.whoAt) return; const first = !this.whoAt; this.whoAt = at; const page = at && this.box && this.box.closest('.ap_page'); if (page) page.querySelectorAll('.hm_who').forEach(row => { const b = row.querySelector('[aria-pressed="true"]'); if (!b || !row.clientWidth) return; const r = row.getBoundingClientRect(), q = b.getBoundingClientRect(); row.scrollTo({ left: row.scrollLeft + q.left - r.left - (r.width - q.width) / 2, behavior: first || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }); }
+	// while their home is open the buddies are in it, not in the corner
+	indoors(gone) { const v = !gone && this.atHome() && !this.page(); if (v !== !!this.inside) { this.inside = v; if (this.props.onHome) this.props.onHome(v); } }
+
+	today = '2026-12-24';
+	// company: its logo, and its code in a Track ID
+	companies = (window.mktFirms || (x => x))({ '2990 Home': ['n2990', '2990'], Carres: ['carres', 'CAR'], Dreamcrafter: ['dream', 'DC'], 'Hookka Industries': ['hookka', 'HK'], 'Houzs Century': ['century', 'HC'], 'The Conts': ['conts', 'CONTS'], 'Lumen Café': ['lumen', 'LUME'] });
+
+	// a company's colour is chosen in the Library; until then it has the one in mkt.css
+	hues = this.chosen();
+	chosen() { try { const h = (JSON.parse(localStorage.getItem('mkt-library-2')) || {}).hues || {}; return Object.entries(h).filter(([k, v]) => /^\w+$/.test(k) && /^\d+ \d+ \d+$/.test(v)).map(([k, v]) => '; --co-' + k + ': ' + v).join(''); } catch { return ''; } }
+	hue(co) { return this.companies[co] ? ' cal_c-' + this.companies[co][0] : ''; }
+
+	// Every task. made = [when, who]. path = its stages: [stage, who, due, days, done at, records]. A record = [when, who, what, why].
+	tasks = [
+		{ id: 'TSK-HC-2612-019', name: 'CNY window display', co: 'Houzs Century', status: 'In progress', made: ['2026-12-18 09:00', 'Rachel'], said: { 0: { Theme: 'Reunion dinner, red and gold', 'Window size': 'Window size.pdf' } }, path: [
+			['Brief', 'Rachel', '2026-12-21', 2, '2026-12-21 15:30', [], [['text', 'Theme'], ['file', 'Window size']], []], ['Design', 'Hafiz', '2026-12-24', 3, '', [['2026-12-21 16:10', 'Hafiz', 'accepted']], [['photo', 'Artwork']], []],
+			['Final check', 'Rachel', '2026-12-28', 1, '', [], [['tick', 'Size and price checked']], []], ['Print', 'Aina', '2026-12-30', 2, '', [], [['photo', 'Print proof']], []], ['Set up', 'Aina', '2027-01-04', 2, '', [], [['photo', 'Photo on site']], []]] },
+		{ id: 'TSK-CAR-2612-012', name: 'January price book', co: 'Carres', status: 'In progress', made: ['2026-12-11 09:00', 'Rachel'], said: { 0: { 'What changes': 'Two new sofas, new monthly prices' }, 2: { 'Size and price checked': 'Yes' } }, path: [
+			['Brief', 'Rachel', '2026-12-14', 1, '2026-12-14 15:00', [], [['text', 'What changes']], []], ['Design', 'Siti', '2026-12-18', 4, '2026-12-18 16:00', [], [['photo', 'Pages']], []],
+			['Final check', 'Rachel', '2026-12-21', 1, '2026-12-21 11:20', [], [['tick', 'Size and price checked']], []], ['Print', 'Aina', '2026-12-29', 3, '', [['2026-12-21 14:05', 'Aina', 'accepted']], [['photo', 'Print proof']], []], ['Deliver', 'Jason', '2026-12-31', 2, '', [], [['photo', 'Photo on site']], []]] },
+		{ id: 'TSK-2990-2612-008', name: 'New year price tags', co: '2990 Home', status: 'Assigned', made: ['2026-12-15 10:00', 'Mei'], path: [
+			['Copy', 'Jason', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Design', 'Siti', '2026-12-24', 2, '2026-12-24 16:20', [['2026-12-24 15:30', 'Siti', 'submitted v1'], ['2026-12-24 16:20', 'Mei', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-28', 1, '', [], [], []], ['Print & deliver', 'Aina', '2026-12-30', 2]] },
+		{ id: 'TSK-HC-2612-020', name: 'Penang fair booth', co: 'Houzs Century', status: 'Assigned', made: ['2026-12-22 09:00', 'Mei'], startAt: 1, start: { 'Booth size': '6 m x 3 m, on a corner', 'Floor plan': 'Floor plan.pdf' }, path: [
+			['Booking', 'Aina', '2026-12-24', 2, '2026-12-24 15:10'], ['Brief', 'Rachel', '2026-12-29', 2], ['Design', 'Hafiz', '2027-01-04', 3], ['Print & install', 'Aina', '2027-01-08', 4]] },
+		{ id: 'TSK-CAR-2612-013', name: 'Sofa care card', co: 'Carres', status: 'Pending', made: ['2026-12-14 09:00', 'Mei'], path: [
+			['Copy', 'Jason', '2026-12-16', 1, '2026-12-16 15:00'],
+			['Design', 'Siti', '2026-12-23', 2, '2026-12-23 16:00', [['2026-12-23 15:00', 'Siti', 'submitted v1'], ['2026-12-23 16:00', 'Mei', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-30', 1, '', [['2026-12-24 09:10', 'Rachel', 'accepted']]], ['Print & deliver', 'Aina', '2027-01-04', 2]] },
+		{ id: 'TSK-DC-2612-004', name: 'Before / after reno video', co: 'Dreamcrafter', status: 'Changes requested', made: ['2026-12-10 09:00', 'Rachel'], path: [
+			['Script', 'Mei', '2026-12-14', 2, '2026-12-14 16:00', [['2026-12-14 15:00', 'Mei', 'submitted v1'], ['2026-12-14 16:00', 'Rachel', 'approved v1']]],
+			['Shoot', 'Ali', '2026-12-16', 1, '2026-12-16 15:00'],
+			['Edit', 'Ali', '2026-12-22', 3, '', [['2026-12-22 10:30', 'Ali', 'submitted v1'], ['2026-12-22 14:10', 'Rachel', 'asked for changes', 'Music is too loud in the first 3 seconds.'], ['2026-12-23 11:45', 'Ali', 'submitted v2'], ['2026-12-23 17:20', 'Rachel', 'asked for changes', 'Open on the wide living-room shot, then the before clip.']]],
+			['Caption', 'Jason', '2026-12-29', 1], ['Post', 'Jason', '2026-12-30', 1]] },
+		{ id: 'TSK-2990-2612-009', name: 'Outlet year-end clearance banner', co: '2990 Home', status: 'In progress', made: ['2026-12-16 09:00', 'Rachel'], startAt: 2, start: { 'Size and price checked': 'Yes' }, path: [
+			['Copy', 'Jason', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Design', 'Siti', '2026-12-21', 2, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Rachel', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-23', 1], ['Print & deliver', 'Aina', '2026-12-28', 2]] },
+		{ id: 'RCR-CONTS-2612-002-R04', name: 'Weekly occupancy post', co: 'The Conts', status: 'In progress', made: ['2026-12-21 09:00', 'Weekly run 4'], path: [
+			['Numbers', 'Jason', '2026-12-22', 1, '2026-12-22 15:00'], ['Design', 'Hafiz', '2026-12-23', 1], ['Post', 'Jason', '2026-12-24', 1]] },
+		{ id: 'TSK-CAR-2612-014', name: 'CNY sofa subscription reels', co: 'Carres', status: 'Needs your approval', made: ['2026-12-15 09:00', 'Rachel'], path: [
+			['Script', 'Mei', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Mei', 'submitted v1'], ['2026-12-16 16:00', 'Rachel', 'approved v1']]],
+			['Shoot', 'Ali', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Edit', 'Ali', '2026-12-24', 3, '', [['2026-12-24 15:05', 'Ali', 'submitted v1 to Rachel']]],
+			['Caption', 'Jason', '2026-12-28', 1], ['Post', 'Jason', '2026-12-29', 1]] },
+		{ id: 'TSK-HC-2612-018', name: 'Mattress fair lead ads', co: 'Houzs Century', status: 'Needs your approval', made: ['2026-12-14 09:00', 'Rachel'], path: [
+			['Ad copy', 'Wei Lun', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Wei Lun', 'submitted v1'], ['2026-12-16 16:00', 'Mei', 'approved v1']]],
+			['Creative', 'Siti', '2026-12-21', 3, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Mei', 'approved v1']]],
+			['Ads setup', 'Wei Lun', '2026-12-24', 1, '', [['2026-12-24 11:40', 'Wei Lun', 'submitted v1 to Rachel, Mei']]], ['Monitor & report', 'Wei Lun', '2027-01-12', 8]] },
+		{ id: 'TSK-HC-2612-021-S1', name: 'Measure the 6 m booth wall', co: 'Houzs Century', part: 'Mid Valley fair booth backdrop', status: 'Needs your review', who: 'Aina', made: ['2026-12-24 09:05', 'Rachel'], path: [
+			['Accepted', 'Aina', '2026-12-24', 0, '2026-12-24 09:20'], ['Delivered', 'Aina', '2026-12-24', 0, '2026-12-24 12:15'], ['Review', 'Rachel', '2026-12-24', 0]] },
+		{ id: 'TSK-HC-2612-021', name: 'Mid Valley fair booth backdrop', co: 'Houzs Century', status: 'In progress', made: ['2026-12-24 09:00', 'Rachel'], path: [
+			['Brief', 'Rachel', '2026-12-28', 2, '', [['2026-12-24 09:05', 'Rachel', 'asked Aina to measure the 6 m booth wall'], ['2026-12-24 09:06', 'Rachel', 'asked Ali to pick 5 photos from the last fair'], ['2026-12-24 12:15', 'Aina', 'delivered the booth wall sizes']]],
+			['Design', 'Hafiz', '2026-12-31', 3], ['Print & install', 'Aina', '2027-01-06', 4]] },
+		{ id: 'TSK-HC-2612-021-S2', name: 'Pick 5 photos from the last fair', co: 'Houzs Century', part: 'Mid Valley fair booth backdrop', status: 'In progress', made: ['2026-12-24 09:06', 'Rachel'], path: [
+			['Accepted', 'Ali', '2026-12-24', 0, '2026-12-24 10:30'], ['Delivery', 'Ali', '2026-12-28', 0], ['Review', 'Rachel', '2026-12-28', 0]] },
+		{ id: 'MKT-CAR-2612-003-D02', name: 'Image post 2/4', co: 'Carres', status: 'Waiting for Kelvin (PIC)', made: ['2026-12-17 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-21', 2, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Rachel', 'approved v1']]],
+			['Caption & schedule', 'Jason', '2026-12-28', 1, '', [['2026-12-18 11:20', 'Rachel', 'moved the due date, 26 Dec → 28 Dec'], ['2026-12-22 18:00', 'Jason', 'sent v1 to Kelvin (PIC)']]]] },
+		{ id: 'MKT-CAR-2612-003-D03', name: 'Image post 3/4', co: 'Carres', status: 'Assigned', made: ['2026-12-23 09:00', 'Rachel'], path: [['Design', 'Siti', '2026-12-28', 2], ['Caption & schedule', 'Jason', '2026-12-30', 1]] },
+		{ id: 'MKT-CAR-2612-003-D05', name: 'Reels 1/2', co: 'Carres', status: 'Pending', made: ['2026-12-23 09:00', 'Rachel'], path: [['Script', 'Mei', '2026-12-28', 2, '', [['2026-12-23 10:10', 'Mei', 'accepted']]], ['Shoot', 'Ali', '2026-12-30', 1], ['Edit', 'Ali', '2027-01-05', 3], ['Caption', 'Jason', '2027-01-06', 1]] },
+		{ id: 'TSK-HK-2612-006', name: 'Bed frame product photos', co: 'Hookka Industries', status: 'In progress', made: ['2026-12-21 09:00', 'Rachel'], path: [['Shoot', 'Ali', '2026-12-29', 2], ['Retouch', 'Siti', '2026-12-31', 2], ['Upload', 'Jason', '2027-01-04', 1]] },
+		{ id: 'TSK-LUME-2612-001', name: 'Menu board redesign', co: 'Lumen Café', status: 'In progress', made: ['2026-12-17 09:00', 'Rachel'], path: [['Copy', 'Jason', '2026-12-21', 1, '2026-12-21 15:00'], ['Design', 'Siti', '2026-12-29', 4], ['Print', 'Aina', '2027-01-05', 3]] },
+		{ id: 'TSK-CONTS-2612-003', name: 'Host sign-up landing visuals', co: 'The Conts', status: 'In progress', made: ['2026-12-18 09:00', 'Rachel'], path: [
+			['Wireframe', 'Mei', '2026-12-23', 2, '2026-12-23 15:00'], ['Design', 'Hafiz', '2026-12-30', 4, '', [['2026-12-23 17:30', 'Rachel', 'reassigned it, Siti → Hafiz']]], ['Handover', 'Wei Lun', '2027-01-04', 1]] },
+		{ id: 'TSK-CAR-2612-011', name: 'Subscription price card refresh', co: 'Carres', status: 'Done', made: ['2026-12-09 09:00', 'Rachel'], path: [
+			['Design', 'Hafiz', '2026-12-14', 3, '2026-12-14 16:00', [['2026-12-14 15:00', 'Hafiz', 'submitted v1'], ['2026-12-14 16:00', 'Rachel', 'approved v1']]], ['Upload', 'Jason', '2026-12-18', 1, '2026-12-18 16:00']] },
+		{ id: 'MKT-CAR-2612-003-D01', name: 'Image post 1/4', co: 'Carres', status: 'Done', made: ['2026-12-14 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Siti', 'submitted v1'], ['2026-12-16 16:00', 'Rachel', 'approved v1']]],
+			['Caption & schedule', 'Jason', '2026-12-18', 1, '2026-12-18 14:40', [['2026-12-18 14:00', 'Jason', 'sent v1 to Kelvin (PIC)'], ['2026-12-18 14:40', 'Kelvin (PIC)', 'approved v1']]]] },
+		{ id: 'TSK-HC-2612-017', name: 'February fair booth', co: 'Houzs Century', status: 'Pending', made: ['2026-12-21 09:00', 'Mei'], startAt: 1, path: [
+			['Booking', 'Aina', '2026-12-23', 2, '2026-12-23 15:00'], ['Brief', 'Rachel', '2027-01-07', 2, '', [['2026-12-23 16:10', 'Rachel', 'accepted']]], ['Design', 'Hafiz', '2027-01-13', 3], ['Print & install', 'Aina', '2027-01-19', 4]] },
+		{ id: 'TSK-CAR-2612-009', name: 'Raya campaign visuals', co: 'Carres', status: 'Pending', made: ['2026-12-22 09:00', 'Mei'], path: [
+			['Brief', 'Rachel', '2027-01-14', 2, '', [['2026-12-22 11:30', 'Rachel', 'accepted']], [['text', 'What changes']], []], ['Design', 'Siti', '2027-01-20', 4, '', [], [['photo', 'Artwork']], ['Rachel']], ['Final check', 'Rachel', '2027-01-21', 1]] },
+		{ id: 'TSK-2990-2612-006', name: 'Outlet signboard refresh', co: '2990 Home', status: 'Pending', made: ['2026-12-21 10:00', 'Mei'], path: [
+			['Brief', 'Rachel', '2027-01-19', 2, '', [['2026-12-21 14:20', 'Rachel', 'accepted']], [['text', 'What changes']], []], ['Design', 'Siti', '2027-01-25', 4, '', [], [['photo', 'Artwork']], ['Rachel']], ['Final check', 'Rachel', '2027-01-26', 1], ['Print & deliver', 'Aina', '2027-01-28', 2]] },
+		{ id: 'TSK-HK-2612-002', name: 'Sofa swatch book', co: 'Hookka Industries', status: 'Done', made: ['2026-12-08 09:00', 'Rachel'], path: [['Brief', 'Rachel', '2026-12-10', 2, '2026-12-10 15:00'], ['Shoot', 'Ali', '2026-12-14', 2, '2026-12-14 15:00'], ['Retouch', 'Siti', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Siti', 'submitted v1'], ['2026-12-16 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-12-17', 1, '2026-12-17 11:20'], ['Print', 'Aina', '2026-12-22', 3, '2026-12-22 15:00']] },
+		{ id: 'TSK-HC-2612-006', name: 'Christmas window sticker', co: 'Houzs Century', status: 'Done', made: ['2026-11-30 09:00', 'Rachel'], path: [['Brief', 'Rachel', '2026-12-02', 2, '2026-12-02 15:00'], ['Design', 'Hafiz', '2026-12-07', 3, '2026-12-07 16:00', [['2026-12-07 15:00', 'Hafiz', 'submitted v1'], ['2026-12-07 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-12-08', 1, '2026-12-08 11:20'], ['Print', 'Aina', '2026-12-11', 3, '2026-12-11 15:00']] },
+		{ id: 'TSK-2990-2612-002', name: '12.12 sale banner', co: '2990 Home', status: 'Done', made: ['2026-12-01 09:00', 'Rachel'], path: [['Copy', 'Jason', '2026-12-02', 1, '2026-12-02 15:00'], ['Design', 'Siti', '2026-12-04', 2, '2026-12-04 16:00', [['2026-12-04 15:00', 'Siti', 'submitted v1'], ['2026-12-04 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-12-07', 1, '2026-12-07 11:20'], ['Print & deliver', 'Aina', '2026-12-09', 2, '2026-12-09 15:00']] },
+		{ id: 'TSK-DC-2611-003', name: 'Kitchen reno photo set', co: 'Dreamcrafter', status: 'Done', made: ['2026-11-19 09:00', 'Rachel'], path: [['Shoot', 'Ali', '2026-11-23', 2, '2026-11-23 15:00'], ['Retouch', 'Siti', '2026-11-25', 2, '2026-11-25 16:00', [['2026-11-25 15:00', 'Siti', 'submitted v1'], ['2026-11-25 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-11-26', 1, '2026-11-26 11:20'], ['Upload', 'Jason', '2026-11-27', 1, '2026-11-27 15:00']] },
+		{ id: 'TSK-CONTS-2611-002', name: 'Host welcome kit', co: 'The Conts', status: 'Done', made: ['2026-11-10 09:00', 'Rachel'], path: [['Brief', 'Rachel', '2026-11-12', 2, '2026-11-12 15:00'], ['Design', 'Hafiz', '2026-11-18', 4, '2026-11-18 16:00', [['2026-11-18 15:00', 'Hafiz', 'submitted v1'], ['2026-11-18 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-11-19', 1, '2026-11-19 11:20'], ['Print', 'Aina', '2026-11-24', 3, '2026-11-24 15:00']] },
+		{ id: 'TSK-CAR-2611-004', name: 'Subscription FAQ card', co: 'Carres', status: 'Done', made: ['2026-11-09 09:00', 'Rachel'], path: [['Copy', 'Jason', '2026-11-10', 1, '2026-11-10 15:00'], ['Design', 'Siti', '2026-11-13', 3, '2026-11-13 16:00', [['2026-11-13 15:00', 'Siti', 'submitted v1'], ['2026-11-13 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-11-16', 1, '2026-11-16 11:20'], ['Print & deliver', 'Aina', '2026-11-18', 2, '2026-11-18 15:00']] },
+		{ id: 'TSK-HC-2611-003', name: 'November fair booth', co: 'Houzs Century', status: 'Done', made: ['2026-11-03 09:00', 'Rachel'], path: [['Booking', 'Aina', '2026-11-04', 1, '2026-11-04 15:00'], ['Brief', 'Rachel', '2026-11-06', 2, '2026-11-06 15:00'], ['Design', 'Hafiz', '2026-11-11', 3, '2026-11-11 16:00', [['2026-11-11 15:00', 'Hafiz', 'submitted v1'], ['2026-11-11 16:00', 'Rachel', 'approved v1']]], ['Print & install', 'Aina', '2026-11-17', 4, '2026-11-17 15:00']] },
+		{ id: 'TSK-2990-2610-011', name: '11.11 sale banner', co: '2990 Home', status: 'Done', made: ['2026-10-29 09:00', 'Rachel'], path: [['Copy', 'Jason', '2026-10-30', 1, '2026-10-30 15:00'], ['Design', 'Siti', '2026-11-03', 2, '2026-11-03 16:00', [['2026-11-03 15:00', 'Siti', 'submitted v1'], ['2026-11-03 16:00', 'Rachel', 'approved v1']]], ['Final check', 'Rachel', '2026-11-04', 1, '2026-11-04 11:20'], ['Print & deliver', 'Aina', '2026-11-06', 2, '2026-11-06 15:00']] },
+		{ id: 'TSK-2990-2612-005', name: 'Google review QR standee', co: '2990 Home', status: 'Done', made: ['2026-12-07 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-10', 3, '2026-12-10 16:00', [['2026-12-10 15:00', 'Siti', 'submitted v1'], ['2026-12-10 16:00', 'Mei', 'approved v1']]], ['Print & install', 'Aina', '2026-12-15', 3, '2026-12-15 12:00']] },
+	];
+
+	// Minutes: who wrote them, the day of the meeting, who was there, the tasks they belong to, and what is written in every section
+	notes = [
+		{ id: 'MIN-2612-005', name: 'Marketing weekly', icon: 'repeat', who: 'Jason', on: '2026-12-24', people: ['Ali', 'Jason', 'Mei', 'Rachel', 'Siti', 'Wei Lun'], ok: '', done: true, tasks: ['TSK-2990-2612-009'], signed: { by: '2026-12-24 11:05' }, parts: [
+			{ k: 'a', t: 'text', name: 'Since last week', req: false, pic: true, v: 'The outlet banner is a day late. The CNY reel is with Rachel for approval.' },
+			{ k: 'b', t: 'points', name: 'Discussion', req: true, pic: true, v: [['Late tasks', 'Outlet banner: final check today, print on Monday.'], ['This week', 'Booth backdrop starts. Two reels are planned for January.'], ['Leave', 'Jason is away on 30 and 31 Dec.']] },
+			{ k: 'c', t: 'decide', name: 'Decisions', req: true, pic: true, v: ['Captions are ready two days before posting', 'Wei Lun covers for Jason on 30 and 31 Dec'] },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true, v: [['Finish the outlet banner', 'Rachel', '2026-12-28'], ['Book the van for the fair', 'Aina', '2026-12-29'], ['January calendar', 'Jason', '2026-12-29']] },
+			{ k: 'e', t: 'date', name: 'Next meeting', req: false, pic: true, v: '2026-12-31' } ] },
+		{ id: 'MIN-2612-004', name: 'Mid Valley fair briefing', icon: 'store', who: 'Aina', on: '2026-12-23', people: ['Aina', 'Hafiz', 'Rachel', 'Wei Lun'], ok: 'PIC', done: true, tasks: ['TSK-HC-2612-021', 'TSK-HC-2612-018'], signed: { by: '2026-12-23 12:20' }, parts: [
+			{ k: 'a', t: 'place', name: 'Venue', req: true, pic: true, v: 'Mid Valley Exhibition Centre, Hall 2' },
+			{ k: 'b', t: 'table', name: 'Booth', req: true, pic: true, cols: [['Area', 'text'], ['What goes there', 'text'], ['Who', 'who']], v: [['Back wall', 'Backdrop with the fair price', 'Hafiz'], ['Front left', 'Mattress to try, two sizes', 'Aina'], ['Counter', 'QR standee and lead form', 'Wei Lun']] },
+			{ k: 'c', t: 'points', name: 'Promotion', req: false, pic: true, v: [['Fair price', 'From RM 1,990, only during the fair.'], ['Free gift', 'Two pillows with every queen or king.']] },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true, v: [['Design the backdrop', 'Hafiz', '2026-12-31'], ['Print and install', 'Aina', '2027-01-06'], ['Lead ads live', 'Wei Lun', '2026-12-31']] },
+			{ k: 'e', t: 'file', name: 'Floor plan', req: false, pic: true, v: 'Hall 2 floor plan.pdf' },
+			{ k: 'f', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'MIN-2612-003', name: 'Bed frame photo shoot', icon: 'camera', who: 'Ali', on: '2026-12-21', people: ['Ali', 'Rachel', 'Siti'], ok: 'PIC', done: true, tasks: ['TSK-HK-2612-006'], signed: { by: '2026-12-21 10:40', pic: '2026-12-21 15:10' }, parts: [
+			{ k: 'z', t: 'date', name: 'Shoot date', req: true, pic: true, v: '2026-12-29' },
+			{ k: 'a', t: 'place', name: 'Location', req: true, pic: true, v: 'Studio 2, ground floor' },
+			{ k: 'b', t: 'table', name: 'Shot list', req: true, pic: true, cols: [['Product', 'text'], ['Angle', 'text'], ['Photos', 'num']], v: [['Queen, grey', 'Front and side', '4'], ['King, walnut', 'Front and side', '4'], ['Headboard', 'Close-up', '2']] },
+			{ k: 'c', t: 'decide', name: 'To bring', req: false, pic: true, v: ['White bedding, two sets', 'Lamp and rug for the king', 'Colour card'] },
+			{ k: 'd', t: 'photo', name: 'Reference', req: false, pic: true, v: '2 photos' },
+			{ k: 'e', t: 'action', name: 'Action items', req: true, pic: true, v: [['Move the bed frames', 'Ali', '2026-12-28'], ['Retouch 10 photos', 'Siti', '2026-12-31']] } ] },
+		{ id: 'MIN-2612-002', name: 'CNY campaign kickoff', icon: 'flag', who: 'Rachel', on: '2026-12-14', people: ['Ali', 'Jason', 'Mei', 'Rachel'], ok: 'PIC', done: true, tasks: ['TSK-CAR-2612-014'], signed: { by: '2026-12-14 16:10', pic: '2026-12-14 17:05' }, parts: [
+			{ k: 'a', t: 'text', name: 'Objective', req: true, pic: true, v: 'Sell 120 sofa subscriptions before Chinese New Year.' },
+			{ k: 'b', t: 'table', name: 'Deliverables', req: true, pic: true, cols: [['Item', 'text'], ['Qty', 'num'], ['Due', 'date']], v: [['Reels video', '1', '2026-12-29'], ['Image post', '4', '2027-01-08']] },
+			{ k: 'c', t: 'points', name: 'Discussion', req: false, pic: true, v: [['Look and tone', 'Warm, at the reunion dinner. No price in the first 3 seconds.'], ['Where to shoot', 'Ali\u2019s house first, the showroom as back-up.']] },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true, v: ['The reel goes live on 29 Dec', 'Kelvin approves within one day'] },
+			{ k: 'e', t: 'text', name: 'Budget', req: false, pic: false, v: 'RM 3,000 for ads, inside the monthly package.' },
+			{ k: 'f', t: 'action', name: 'Action items', req: true, pic: true, v: [['Script', 'Mei', '2026-12-16'], ['Shoot at the house', 'Ali', '2026-12-17'], ['Caption and post', 'Jason', '2026-12-29']] },
+			{ k: 'g', t: 'date', name: 'Next meeting', req: false, pic: true, v: '2027-01-06' },
+			{ k: 'h', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'MIN-2612-001', name: 'November review', icon: 'pie', who: 'Wei Lun', on: '2026-12-02', people: ['Jason', 'Rachel', 'Wei Lun'], ok: 'PIC', done: true, tasks: [], signed: { by: '2026-12-02 15:30', pic: '2026-12-03 09:15' }, parts: [
+			{ k: 'a', t: 'table', name: 'Results', req: true, pic: true, cols: [['Channel', 'text'], ['Reach', 'num'], ['Leads', 'num']], v: [['Facebook', '48,200', '126'], ['Instagram', '31,500', '64'], ['TikTok', '72,900', '38']] },
+			{ k: 'b', t: 'text', name: 'What worked', req: true, pic: true, v: 'Short room tours. Two of them brought a third of the leads.' },
+			{ k: 'c', t: 'text', name: 'What to change', req: true, pic: true, v: 'Reply to leads within the hour. Half of them waited until the next day.' },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true, v: ['Two room tours a week in December', 'No more static price posts'] },
+			{ k: 'e', t: 'action', name: 'Next month', req: true, pic: true, v: [['Eight room tours, planned', 'Jason', '2026-12-07'], ['Auto reply for new leads', 'Wei Lun', '2026-12-09']] },
+			{ k: 'f', t: 'date', name: 'Next meeting', req: false, pic: true, v: '2027-01-05' },
+			{ k: 'g', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+	];
+	// the templates New Minutes offers: the samples, with what was saved over them in Builder (null = deleted)
+	forms = [
+		{ id: 'weekly', name: 'Weekly meeting', icon: 'repeat', people: ['Rachel', 'Mei', 'Ali', 'Siti', 'Jason', 'Wei Lun'], ok: '', parts: [
+			{ k: 'a', t: 'text', name: 'Since last week', req: false, pic: true },
+			{ k: 'b', t: 'points', name: 'Discussion', req: true, pic: true, pre: [['Late tasks', ''], ['This week', ''], ['Leave', '']] },
+			{ k: 'c', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true },
+			{ k: 'e', t: 'date', name: 'Next meeting', req: false, pic: true } ] },
+		{ id: 'kickoff', name: 'Kickoff', icon: 'flag', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'text', name: 'Objective', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Deliverables', req: true, pic: true, cols: [['Item', 'text'], ['Qty', 'num'], ['Due', 'date']] },
+			{ k: 'c', t: 'points', name: 'Discussion', req: false, pic: true, pre: [['Look and tone', ''], ['Where to shoot', '']] },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'e', t: 'text', name: 'Budget', req: false, pic: false },
+			{ k: 'f', t: 'action', name: 'Action items', req: true, pic: true },
+			{ k: 'g', t: 'date', name: 'Next meeting', req: false, pic: true },
+			{ k: 'h', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'fair', name: 'Fair briefing', icon: 'store', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'place', name: 'Venue', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Booth', req: true, pic: true, cols: [['Area', 'text'], ['What goes there', 'text'], ['Who', 'who']], pre: [['Back wall', '', ''], ['Front left', '', ''], ['Counter', '', '']] },
+			{ k: 'c', t: 'points', name: 'Promotion', req: false, pic: true, pre: [['Fair price', ''], ['Free gift', '']] },
+			{ k: 'd', t: 'action', name: 'Action items', req: true, pic: true, pre: [['Print the backdrop', 'Hafiz', ''], ['Set up the booth', 'Aina', ''], ['Lead ads live', 'Wei Lun', '']] },
+			{ k: 'e', t: 'file', name: 'Floor plan', req: false, pic: true },
+			{ k: 'f', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'monthly', name: 'Monthly review', icon: 'pie', people: [], ok: 'PIC', parts: [
+			{ k: 'a', t: 'table', name: 'Results', req: true, pic: true, cols: [['Channel', 'text'], ['Reach', 'num'], ['Leads', 'num']], pre: [['Facebook', '', ''], ['Instagram', '', ''], ['TikTok', '', '']] },
+			{ k: 'b', t: 'text', name: 'What worked', req: true, pic: true },
+			{ k: 'c', t: 'text', name: 'What to change', req: true, pic: true },
+			{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true },
+			{ k: 'e', t: 'action', name: 'Next month', req: true, pic: true },
+			{ k: 'f', t: 'date', name: 'Next meeting', req: false, pic: true },
+			{ k: 'g', t: 'sign', name: 'Signatures', req: true, pic: true } ] },
+		{ id: 'shoot', name: 'Photo shoot', icon: 'camera', people: [], ok: 'PIC', parts: [
+			{ k: 'z', t: 'date', name: 'Shoot date', req: true, pic: true },
+			{ k: 'a', t: 'place', name: 'Location', req: true, pic: true },
+			{ k: 'b', t: 'table', name: 'Shot list', req: true, pic: true, cols: [['Product', 'text'], ['Angle', 'text'], ['Photos', 'num']] },
+			{ k: 'c', t: 'decide', name: 'To bring', req: false, pic: true, pre: ['Bedding', 'Lamp and rug', 'Colour card'] },
+			{ k: 'd', t: 'photo', name: 'Reference', req: false, pic: true },
+			{ k: 'e', t: 'action', name: 'Action items', req: true, pic: true, pre: [['Move the products', 'Ali', ''], ['Retouch', 'Siti', '']] } ] },
+	];
+	formsOf(saved) { const own = saved || {}; return [...this.forms.map(f => (f.id in own ? own[f.id] : f)), ...Object.keys(own).filter(id => !this.forms.some(f => f.id === id)).map(id => own[id])].filter(f => f && f.parts && f.name); }
+	rawMins() { const own = this.props.mins || this.state.mins; return [...Object.keys(own).filter(id => !this.notes.some(m => m.id === id)).sort().reverse().map(id => own[id]), ...this.notes.map(m => (m.id in own ? own[m.id] : m))].filter(Boolean); }
+	setMin(id, doc) { if (this.props.onMin) this.props.onMin(id, doc); else this.setState(o => ({ mins: { ...o.mins, [id]: doc } })); }
+	// minutes stand in the list like a task: from Marketing, with who wrote them and the day of the meeting; they are done once they are written
+	minutes() { return this.rawMins().map(m => { const base = m.done ? [6, 'Done', 'ap_tick ap_i-check', ''] : [3, 'On the way', 'ap_ring', '']; return { ...m, doc: m, min: true, name: m.name || 'Minutes', co: 'Marketing', due: m.on, day: this.short(m.on), done: !!m.done, late: 0, base, rank: base[0], says: base[1], icon: base[2], tone: 'ap_state', part: '--p: 50%' }; }); }
+	// the first things to know of them: what was decided, then who does what
+	gist(m) { const has = l => (l || []).filter(x => (Array.isArray(x) ? x[0] : x)), of = t => m.parts.filter(p => p.t === t).flatMap(p => has(p.v)); return [...of('decide').slice(0, 3).map(x => ({ name: x, mark: 'ap_mark ap_tick ap_i-check', who: '', when: '' })), ...of('action').slice(0, 4).map(x => ({ name: x[0], mark: 'ap_mark ap_i ap_i-task', who: x[1], when: x[2] ? this.short(x[2]) : '' }))].map(x => ({ ...x, look: 'ap_step', part: '', says: '', late: false, tone: '' })); }
+	// one link, seen from both sides
+	link(min, task) { const m = this.rawMins().find(x => x.id === min); if (m) this.setMin(min, { ...m, tasks: m.tasks.includes(task) ? m.tasks.filter(t => t !== task) : [...m.tasks, task] }); }
+	unlink(task) { this.campsOf(task).forEach(c => this.setCamp(c.id, { ...c, tasks: c.tasks.filter(t => t !== task) })); this.rawMins().filter(m => m.tasks.some(t => t === task || t.startsWith(task + '-S'))).forEach(m => this.setMin(m.id, { ...m, tasks: m.tasks.filter(t => t !== task && !t.startsWith(task + '-S')) })); }
+	// New Minutes: from a template, for a task or for none. Left as it was, it is not kept
+	startMin(form, task) {
+		const n = Math.max(0, ...this.rawMins().map(m => +(m.id.match(/-2612-(\d+)/) || [0, 0])[1])) + 1, id = 'MIN-2612-' + String(n).padStart(3, '0');
+		const doc = { id, name: form.name, icon: form.icon, who: this.me(), on: this.today, people: form.people && form.people.length ? form.people : [this.me()], ok: form.ok || '', done: false, tasks: task ? [task] : [], made: ['2026-12-24 17:00', this.me()], parts: form.parts.map(({ pre, ...p }) => (pre === undefined ? p : { ...p, v: pre })) };
+		this.begun = id; this.untouched = JSON.stringify(doc); if (this.page()) this.trail.push(this.page()); else { this.trail = []; this.left = this.box ? this.box.scrollTop : 0; } this.setMin(id, doc); this.setState({ link: '', peek: '', miss: 0 }); this.goPage(id);
+	}
+	forget(on) { const id = this.begun; if (!id || id === on || (on && this.trail.includes(id))) return; this.begun = ''; const m = this.rawMins().find(x => x.id === id); if (m && JSON.stringify(m) === this.untouched) this.setMin(id, null); }
+	// Done: nothing that has to be filled in is open; then they are read, on the task they were made for or in the list
+	finish(m) {
+		const full = v => (Array.isArray(v) ? v.some(full) : !!v); if (m.parts.some(p => p.req && p.t !== 'sign' && !full(p.v))) return this.setState({ miss: Date.now() });
+		this.setMin(m.id, { ...m, name: m.name.trim() || 'Minutes', done: true, signed: { by: '2026-12-24 17:05', ...m.signed } }); this.setState({ write: '', miss: 0 });
+		if (m.done) { if (this.box) this.box.scrollTop = 0; return; }
+		const back = this.trail.pop(); if (back) return this.goPage(back); if (this.props.mine || this.props.plan) { if (this.box) this.box.scrollTop = 0; return; }
+		this.goPage(''); this.point = null; this.setState({ tab: 'min', q: '', peek: '', fresh: m.id }); this.show(m.id);
+	}
+	drops(drop, of) { this.setState({ dropQ: '', drop: { ...drop, of } }); }
+	// right click: minutes start a task or get linked to one, a task gets its minutes
+	menuOf(x) {
+		if (x.camp) return this.campMenu(x.doc);
+		const less = { name: 'Delete', icon: 'trash', gap: true, do: () => this.drops({ label: 'Delete', items: [{ name: 'Keep', icon: 'x', do: () => {} }, { name: 'Delete ' + x.name, icon: 'trash', do: () => this.away_(x) }] }, x.id) };
+		return { label: x.name, of: x.id, items: x.min
+			? [{ name: 'New Task', icon: 'plus', do: () => this.taskFrom(x.id) }, { name: 'Link a task', icon: 'link', do: () => this.drops(this.taskList(x.id), x.id) }, { name: 'Edit', icon: 'pencil', do: () => { this.enter(x.id); this.setState({ write: x.id }); } }, less]
+			: [{ name: 'Link minutes', icon: 'link', do: () => this.drops(this.minList(x.id), x.id) }, { name: 'Link campaign', icon: 'ads', do: () => this.drops(this.campList(x), x.id) }, less] };
+	}
+	away_(x) { this.heard('del', x.name); if (x.min) return this.setMin(x.id, null); this.unlink(x.id); if (this.props.onRemove) this.props.onRemove(x.id); else this.setState(o => ({ gone: [...o.gone, x.id] })); }
+	// what is linked stands on top; the search takes a word of the name, the ID, the person or the day
+	onTop(l, on) { return [...l.filter(on), ...l.filter(x => !on(x))]; }
+	words(x) { return [x.id, x.co, x.who, x.day].join(' '); }
+	taskList(min) { const m = this.rawMins().find(x => x.id === min) || { tasks: [] }, all = this.onTop(this.byDue(this.all()), t => m.tasks.includes(t.id)); return { label: 'Link a task', find: true, has: id => (this.rawMins().find(m => m.id === min) || { tasks: [] }).tasks.includes(id), pick: id => this.link(min, id), items: all.map(t => ({ v: t.id, name: t.name, note: t.co, words: this.words(t) })) }; }
+	minList(task) { const all = this.onTop(this.byDue(this.minutes()), m => m.tasks.includes(task)); return { label: 'Link minutes', find: true, has: id => (this.rawMins().find(m => m.id === id) || { tasks: [] }).tasks.includes(task), pick: id => this.link(id, task), items: [...all.map(m => ({ v: m.id, name: m.name, icon: 'note', note: m.day, words: this.words(m) })), { name: 'New Minutes', icon: 'plus', gap: true, always: true, do: () => this.newMin(task) }] }; }
+	byDue(l) { return [...l].sort((a, b) => a.done - b.done || (a.done ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due))); }
+	taskFrom(min) { this.point = null; this.setState({ link: min, peek: '' }); this.show('new'); }
+	newMin(task) { this.point = null; this.setState({ link: task || '', peek: '', formQ: '' }); this.show('min'); }
+
+	// A workflow: its stages in order. A stage: who does it, in how many working days, what has to be done, who says yes before the next one.
+	base = [
+		{ id: 'reels', name: 'Reels video', icon: 'video', sample: ['Carres', 'CNY sofa subscription reels', '30-second reel: a family swaps its old sofa for a new one, on subscription.'], stages: [
+			{ name: 'Script', who: 'Mei', days: 2, todo: [['text', 'Hook'], ['table', 'Shot list', 0, { cols: ['Visual', 'Voice', 'Seconds'], rows: ['Opening', 'Middle', 'Ending'] }], ['file', 'Script doc']], ok: ['Rachel'] },
+			{ name: 'Shoot', who: 'Ali', days: 1, todo: [['video', 'Raw footage']], ok: [] },
+			{ name: 'Edit', who: 'Ali', days: 3, todo: [['video', 'Draft video'], ['tick', 'Music licensed'], ['text', 'Edit notes']], ok: ['Rachel'] },
+			{ name: 'Caption', who: 'Jason', days: 1, todo: [['text', 'Caption']], ok: [] },
+			{ name: 'Post', who: 'Jason', days: 1, todo: [['link', 'Post link']], ok: [] } ] },
+		{ id: 'photo', name: 'Design photo', icon: 'photo', sample: ['Carres', 'Image post 3/4', ''], stages: [
+			{ name: 'Design', who: 'Siti', days: 2, todo: [['photo', 'Artwork']], ok: ['Rachel'] },
+			{ name: 'Caption & schedule', who: 'Jason', days: 1, todo: [['text', 'Caption'], ['date', 'Post date']], ok: ['PIC'] } ] },
+		{ id: 'ads', name: 'Media buying', icon: 'ads', sample: ['Houzs Century', 'Mattress fair lead ads', 'Lead ads for the mattress fair, 2 to 11 January.'], stages: [
+			{ name: 'Ad copy', who: 'Wei Lun', days: 2, todo: [['text', 'Ad copy']], ok: ['Mei'] },
+			{ name: 'Creative', who: 'Siti', days: 3, todo: [['photo', 'Creative']], ok: ['Mei'] },
+			{ name: 'Ads setup', who: 'Wei Lun', days: 1, todo: [['text', 'Audience'], ['text', 'Budget']], ok: ['Rachel', 'Mei'] },
+			{ name: 'Monitor & report', who: 'Wei Lun', days: 8, todo: [['file', 'Report']], ok: [] } ] },
+		{ id: 'shots', name: 'Product photos', icon: 'camera', sample: ['Hookka Industries', 'Bed frame product photos', '12 bed frames on white, two angles each.'], stages: [
+			{ name: 'Shoot', who: 'Ali', days: 2, todo: [['photo', 'Raw photos']], ok: [] },
+			{ name: 'Retouch', who: 'Siti', days: 2, todo: [['photo', 'Final photos']], ok: ['Rachel'] },
+			{ name: 'Upload', who: 'Jason', days: 1, todo: [['link', 'Product page']], ok: [] } ] },
+		{ id: 'booth', name: 'Fair booth', icon: 'store', sample: ['Houzs Century', 'Mid Valley fair booth backdrop', 'Backdrop for the 6 m booth wall.'], stages: [
+			{ name: 'Brief', who: 'Rachel', days: 2, todo: [['text', 'Booth size'], ['file', 'Floor plan']], ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 3, todo: [['photo', 'Backdrop']], ok: ['Rachel'] },
+			{ name: 'Print & install', who: 'Aina', days: 4, todo: [['photo', 'Photo on site']], ok: ['Rachel'] } ] },
+		{ id: 'banner', name: 'Banner', icon: 'flag', sample: ['2990 Home', 'Outlet year-end clearance banner', '3 m banner for the outlet front, up until 10 January.'], stages: [
+			{ name: 'Copy', who: 'Jason', days: 1, todo: [['text', 'Copy']], ok: [] },
+			{ name: 'Design', who: 'Siti', days: 2, todo: [['photo', 'Artwork']], ok: ['Rachel'] },
+			{ name: 'Final check', who: 'Rachel', days: 1, todo: [['tick', 'Size and price checked']], ok: [] },
+			{ name: 'Print & deliver', who: 'Aina', days: 2, todo: [['photo', 'Photo on site']], ok: [] } ] },
+		{ id: 'weekly', name: 'Weekly post', icon: 'repeat', sample: ['The Conts', 'Weekly occupancy post', ''], stages: [
+			{ name: 'Numbers', who: 'Jason', days: 1, todo: [['text', 'Numbers']], ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 1, todo: [['photo', 'Artwork']], ok: ['Rachel'] },
+			{ name: 'Post', who: 'Jason', days: 1, todo: [['link', 'Post link']], ok: [] } ] },
+		{ id: 'landing', name: 'Landing page', icon: 'globe', sample: ['The Conts', 'Host sign-up landing visuals', 'Pictures for the page where owners sign up their unit.'], stages: [
+			{ name: 'Wireframe', who: 'Mei', days: 2, todo: [['file', 'Wireframe']], ok: [] },
+			{ name: 'Design', who: 'Hafiz', days: 4, todo: [['link', 'Design link']], ok: ['Rachel'] },
+			{ name: 'Handover', who: 'Wei Lun', days: 1, todo: [['link', 'Live link']], ok: [] } ] },
+		{ id: 'poster', name: 'Social media poster', icon: 'share', sample: ['2990 Home', 'New year sale poster', 'One poster for Facebook and Instagram, 4:5.'], stages: [
+			{ name: 'Copy', who: 'Jason', days: 1, todo: [['text', 'Headline'], ['text', 'Caption']], ok: [] },
+			{ name: 'Design', who: 'Siti', days: 2, todo: [['photo', 'Poster']], ok: ['Rachel'] },
+			{ name: 'Post', who: 'Jason', days: 1, todo: [['date', 'Post date'], ['link', 'Post link']], ok: [] } ] },
+	];
+	// the workflows New Task offers: the samples, with what was saved over them (null = deleted)
+	flowsOf(saved) { const own = saved || {}; return [...this.base.map(f => (f.id in own ? own[f.id] : f)), ...Object.keys(own).filter(id => !this.base.some(f => f.id === id)).map(id => own[id])].filter(Boolean); }
+	// which workflow each task was made with; it says what every stage hands in and who says yes
+	plan = { 'TSK-2990-2612-008': 'banner', 'TSK-HC-2612-020': 'booth', 'TSK-CAR-2612-013': 'banner', 'TSK-CAR-2612-014': 'reels', 'TSK-DC-2612-004': 'reels', 'MKT-CAR-2612-003-D05': 'reels', 'TSK-2990-2612-009': 'banner', 'TSK-LUME-2612-001': 'banner', 'TSK-HC-2612-021': 'booth', 'TSK-HK-2612-006': 'shots', 'TSK-HC-2612-018': 'ads', 'RCR-CONTS-2612-002-R04': 'weekly', 'MKT-CAR-2612-003-D01': 'photo', 'MKT-CAR-2612-003-D02': 'photo', 'MKT-CAR-2612-003-D03': 'photo', 'TSK-CONTS-2612-003': 'landing' };
+	own = { Booking: [['file', 'Booth contract']], Delivered: [['text', 'Answer']], Delivery: [['file', 'Answer']], Print: [['photo', 'Photo on site']] };
+	briefs = { 'TSK-HC-2612-019': 'The showroom windows for Chinese New Year, up on 4 January.', 'TSK-CAR-2612-012': 'The price book for every showroom, with the January prices.', 'TSK-2990-2612-008': 'New price tags for every showroom, up on 1 January.', 'TSK-HC-2612-020': 'A 6 m x 3 m booth on a corner, ready for the first fair of the year.', 'TSK-CAR-2612-013': 'A card in every delivery: how to keep the sofa clean.', 'TSK-CAR-2612-014': '30-second reel: a family swaps its old sofa for a new one, on subscription.', 'TSK-DC-2612-004': 'One kitchen, before and after, in under a minute.', 'TSK-2990-2612-009': '3 m banner for the outlet front, up until 10 January.', 'TSK-HC-2612-018': 'Lead ads for the mattress fair, 2 to 11 January.', 'TSK-HC-2612-021': 'Backdrop for the 6 m booth wall.', 'TSK-HC-2612-021-S1': 'Width and height, in metres.', 'TSK-HC-2612-021-S2': 'Wide shots with the old backdrop in view.', 'TSK-HK-2612-006': '12 bed frames on white, two angles each.', 'TSK-LUME-2612-001': 'New menu board with the January prices.', 'TSK-CONTS-2612-003': 'Pictures for the page where owners sign up their unit.', 'TSK-CAR-2612-011': 'Price card for the showrooms, with the new monthly prices.', 'TSK-2990-2612-005': 'QR standee for the counter. It opens the Google review page.' };
+	asked(t, p) {
+		if (p[6]) return { todo: p[6], ok: p[7] || [] };
+		const f = this.base.find(x => x.id === this.plan[t.id]), g = this.own[p[0]] ? { todo: this.own[p[0]], ok: [] } : ((f && f.stages) || []).find(x => x.name === p[0]) || this.base.flatMap(x => x.stages).find(x => x.name === p[0]) || { todo: [], ok: [] };
+		return { todo: g.todo, ok: g.ok.map(n => (n === 'PIC' && t.co === 'Carres' ? 'Kelvin (PIC)' : n)) };
+	}
+	over(t) { return t.under || (/-S\d+$/.test(t.id) ? [t.id.replace(/-S\d+$/, ''), 0] : null); }
+
+	// ── Dates ──
+	short(day) { return +day.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+day.slice(5, 7) - 1]; }
+	stamp(at) { const h = +at.slice(11, 13); return this.short(at) + ', ' + (h % 12 || 12) + at.slice(13, 16) + (h < 12 ? ' am' : ' pm'); }
+
+	// ── What a task is now: late comes before anything else, then what waits for a yes ──
+	all() { const edits = this.props.edits || this.state.edits, gone = this.props.gone || this.state.gone; return [...(this.props.made || this.state.made), ...this.tasks].filter(t => !gone.includes(t.id) && !gone.includes((this.over(t) || [])[0])).map(t => this.read(edits[t.id] ? { ...t, ...edits[t.id] } : t)); }
+	read(t) {
+		const i = t.path.findIndex(p => !p[4]), done = i < 0, at = done ? t.path.length - 1 : i, p = t.path[at], due = done ? p[4].slice(0, 10) : p[2];
+		const late = done ? 0 : Math.max(0, Math.round((Date.parse(this.today) - Date.parse(due)) / 864e5));
+		// assigned: nobody took it yet; pending: taken, not begun; on the way; sent for a yes; sent back; done
+		const lane = done ? 'done' : /^(Needs|Waiting)/.test(t.status) ? 'ok' : { 'Changes requested': 'back', Assigned: 'new', Pending: 'todo' }[t.status] || 'way', slow = lane === 'new' && this.worked(this.came({ ...t, at }), this.now) > 4;
+		const base = { new: slow ? [1, 'Not accepted', 'ap_i ap_i-late', ' ap_late'] : [1, 'Assigned', 'ap_i ap_i-inbox', ' ap_need'], todo: [2, 'Pending', 'ap_todo', ''], way: [3, 'On the way', 'ap_ring', ''], back: [4, 'Changes', 'ap_i ap_i-back', ' ap_need'], ok: [5, 'Approval', 'ap_i ap_i-stamp', ' ap_need'], done: [6, 'Done', 'ap_tick ap_i-check', ''] }[lane];
+		const [rank, says, icon, tone] = late ? [0, late + (late > 1 ? ' days late' : ' day late'), 'ap_i ap_i-late', ' ap_late'] : base;
+		return { ...t, at, done, due, late, lane, slow, base, who: t.who || p[1], who_: t.who || '', rank, says, icon, tone: 'ap_state' + tone, part: '--p: ' + Math.max(12, Math.round((at / t.path.length) * 100)) + '%', day: this.short(due) };
+	}
+	logo(co) { return 'ap_logo ap_l-' + (this.companies[co] || ['none'])[0]; }
+
+	// ── Point at a task and its Audit Trail shows at the upper right of the pointer and glides along with it, never over that task; the pointer passes through the window, and a click goes into the task ──
+	panel() { return this.props.onPanel ? this.props.panel || '' : this.state.panel; }
+	show(v) { if (this.props.onPanel) this.props.onPanel(v); else this.setState({ panel: v }); }
+	peek(e, id) {
+		this.at = [e.clientX, e.clientY]; if (this.over_ === id && this.key === id) { this.point = this.at; return this.place(); }
+		if (this.over_ === id || this.state.drop || this.big(this.panel()) || !this.root || this.root.offsetWidth <= 640 || !matchMedia('(hover: hover)').matches) return;
+		this.over_ = id; clearTimeout(this.timer); this.timer = setTimeout(() => this.look(id, this.at), this.state.peek ? 0 : 240);
+	}
+	look(id, at) { this.point = at || null; this.setState({ peek: id }); if (this.panel()) this.show(''); }
+	unpeek() { this.over_ = ''; clearTimeout(this.timer); if (this.state.peek) this.timer = setTimeout(() => this.setState({ peek: '' }), 50); }
+	enter(id) { this.over_ = ''; clearTimeout(this.timer); if (!this.page()) this.left = this.box ? this.box.scrollTop : 0; this.setState(o => ({ peek: '', fresh: o.fresh === id ? '' : o.fresh, side: /^MIN-/.test(id) ? '' : id, write: '', miss: 0 })); const from = this.page(), isMin = v => /^(MIN|CMP)-/.test(v); if (from && (isMin(from) || isMin(id))) this.trail.push(from); else if (!from) this.trail = []; this.goPage(id); }
+	open(e, v) { this.point = e && (e.clientX || e.clientY) ? [e.clientX, e.clientY] : null; this.show(v); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+	close() {
+		const pop = this.pop; if (!this.panel()) return;
+		if (!pop || !pop.animate || this.calm()) return this.show('');
+		this.leaving = pop.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 110, easing: 'ease-in', fill: 'forwards' });
+		this.leaving.onfinish = () => this.show('');
+	}
+	settle() {
+		// a task's page opens at its top, the list comes back where it was left
+		const on = this.page(); if (on !== (this.went || '')) { this.went = on; this.trail = []; } this.forget(on); if (on !== this.onPage) { const from = this.onPage; this.onPage = on; if (this.box) this.box.scrollTop = on ? 0 : this.left || 0; if (from !== undefined && on && this.pageEl && this.pageEl.animate && !this.calm()) this.pageEl.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+		if (this.seek && this.cards[this.seek]) { const el = this.cards[this.seek], c = el.getBoundingClientRect(), b = this.box.getBoundingClientRect(); this.seek = ''; if (c.top < b.top + 110 || c.bottom > b.bottom - 12) el.scrollIntoView({ block: 'center', behavior: this.calm() ? 'auto' : 'smooth' }); }
+		if (this.toDay) this.settleDay();
+		if (this.key === this.was) return this.place();
+		const from = this.was; this.was = this.key; if (this.leaving) { this.leaving.onfinish = null; this.leaving.cancel(); this.leaving = null; }
+		if (!this.key || !this.pop) return;
+		const pop = this.pop, big = this.big(this.key), along = !big && !!from && !this.big(from); this.place(true, along); if (big) (pop.querySelector('.ap_title') || pop).focus({ preventScroll: true });
+		// from one task to the next the window glides along and its words fade over
+		if (pop.animate && !this.calm()) { if (along) pop.firstElementChild.animate([{ opacity: .1 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); else pop.animate([{ opacity: 0, transform: big ? 'scale(.55)' : 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: big ? 220 : 140, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+	}
+	place(first, along) {
+		const pop = this.pop, root = this.root, near = this.big(this.key) ? this.add || root : this.cards[this.key]; if (!pop || !root || !near || !this.key) return;
+		const R = root.getBoundingClientRect(), k = R.width / root.offsetWidth || 1, W = root.offsetWidth, H = root.offsetHeight, G = 8, top = 72, end = H - 12, box = this.box;
+		const at = () => { const c = near.getBoundingClientRect(); return { l: (c.left - R.left) / k, r: (c.right - R.left) / k, t: (c.top - R.top) / k, b: (c.bottom - R.top) / k }; };
+		let c = at(); if (first && box && !this.big(this.key) && this.key === this.panel() && (c.t < top || c.b > end - 40)) { box.scrollTop += c.t - H * .4; c = at(); }
+		const px = this.point ? (this.point[0] - R.left) / k : (c.l + c.r) / 2, py = this.point ? (this.point[1] - R.top) / k : (c.t + c.b) / 2;
+		pop.style.maxHeight = '';
+		let x = 0, y = 0;
+		if (W > 640) {
+			const w = pop.offsetWidth, fit = (v, a, b) => Math.max(a, Math.min(v, b)); let room = end - top;
+			if (this.big(this.key)) { x = (W - w) / 2; y = Math.max(12, (H - 720) / 2); room = end - y; }
+			else {
+				// a row: over it, from the pointer to the right. A card: beside it, its foot at the pointer. No room on the right: the left. No room on top: under the row
+				const list = pop.firstElementChild, w = list.offsetWidth + 16, h = list.offsetHeight + 16, M = 12, D = 14, card = c.r - c.l < W * .6 && !near.closest('.cal_rows') && (c.r + G + w <= W - M || c.l - G - w >= M), right = card ? c.r + G : px + D, left = (card ? c.l - G : px - D) - w, over = (card ? py - D : c.t - 6) - h;
+				this.left_ = card ? right + w > W - M : right + Math.max(w, 400) > W - M - (this.left_ && (!first || along) ? 48 : 0) && left >= M;
+				x = fit(this.left_ ? left : right, M, W - M - w); y = card || over >= M || c.b + 6 + h > end ? fit(over, M, Math.max(M, end - h)) : c.b + 6;
+				pop.style.transition = first && !along ? 'none' : ''; pop.style.translate = Math.round(x) + 'px ' + Math.round(y) + 'px'; pop.style.width = w + 'px'; pop.style.height = h + 'px';
+				if (first && !along) pop.style.transformOrigin = (this.left_ ? w : 0) + 'px ' + (y < c.t ? h : 0) + 'px'; return;
+			}
+			pop.style.maxHeight = Math.max(160, Math.round(room)) + 'px';
+			pop.style.left = Math.round(x) + 'px'; pop.style.top = Math.round(y) + 'px';
+		} else pop.style.left = pop.style.top = '';
+		if (first) pop.style.transformOrigin = Math.round(px - x) + 'px ' + Math.round(py - y) + 'px';
+	}
+	// ── A task's own page ──
+	page() { return this.props.onPage ? this.props.page || '' : this.state.page; }
+	goPage(id) { this.went = id; if (this.props.onPage) this.props.onPage(id); else this.setState({ page: id, panel: '' }); }
+	work(day, n) { const d = new Date(day + 'T00:00:00Z'); while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (![0, 6].includes(d.getUTCDay())) n--; } return d.toISOString().slice(0, 10); }
+	// what was done on the page is kept with the task, so its row, its window and its page say the same
+	edit(t, fn) { const c = { status: t.status, ...(t.who_ ? { who: t.who_ } : {}), path: JSON.parse(JSON.stringify(t.path)), said: { ...t.said } }; fn(c, (i, ...rec) => { const p = c.path[i]; while (p.length < 6) p.push(''); p[5] = [...(p[5] || []), ['2026-12-24 17:05', this.me(), ...rec]]; }); if (this.props.onEdit) this.props.onEdit(t.id, c); else this.setState(o => ({ edits: { ...o.edits, [t.id]: c } })); }
+	// the stage is finished: the next person has it
+	pass(c, i) { const p = c.path[i]; while (p.length < 6) p.push(''); p[4] = '2026-12-24 17:05'; const next = c.path[i + 1]; c.status = !next ? 'Done' : next[0] === 'Review' ? this.wait(next[1]) : next[1] === p[1] ? 'In progress' : 'Assigned'; }
+	wait(name) { return name === 'Rachel' ? 'Needs your approval' : 'Waiting for ' + name; }
+	press(t, what, x) {
+		this.tellOf(t, what);
+		if (this.state.last !== t.id) this.setState({ last: t.id });
+		const i = t.at, ok = this.asked(t, t.path[i]).ok, wait = n => this.wait(n), yes = this.waits(t), v = (t.path[i][5] || []).filter(e => /^(submitted|sent)/.test(e[2])).length;
+		this.edit(t, (c, note) => {
+			// taken by whoever has it; who begins has taken it
+			const take = () => { while (c.path[i].length < 6) c.path[i].push(''); c.path[i][5] = [...(c.path[i][5] || []), ['2026-12-24 17:05', t.path[i][1], 'accepted']]; };
+			if (what === 'accept') { take(); c.status = 'Pending'; }
+			else if (what === 'start') { if (t.status === 'Assigned') take(); c.status = 'In progress'; }
+			else if (what === 'send' && t.path[i][0] === 'Review') { note(i, 'submitted v' + (v + 1)); c.status = wait(t.path[i][1]); }
+			else if (what === 'send') { c.said[i] = x; if (ok.length) { note(i, 'submitted v' + (v + 1)); c.status = wait(ok[0]); } else this.pass(c, i); }
+			else if (what === 'refuse') { note(i, 'asked for changes', x); c.status = 'Changes requested'; }
+			else { note(i, 'approved v' + Math.max(1, v)); const next = ok[ok.indexOf(yes) + 1]; if (ok.includes(yes) && next) c.status = wait(next); else this.pass(c, i); }
+		});
+	}
+	change(t, i, c) {
+		const p = t.path[i];
+		this.edit(t, (e, note) => {
+			if (c.who && c.who !== p[1]) { note(i, 'reassigned it, ' + p[1] + ' → ' + c.who); e.path[i][1] = c.who; if (e.who) e.who = c.who; if (i === t.at) e.status = 'Assigned'; }
+			// a later day moves the stages after it along
+			if (c.due && c.due !== p[2]) { this.heard(c.due > p[2] ? 'later' : 'sooner', t.name); note(i, 'moved the due date, ' + this.short(p[2]) + ' → ' + this.short(c.due)); e.path[i][2] = c.due; for (let k = i + 1; k < e.path.length; k++) { const day = this.work(e.path[k - 1][2], e.path[k][3] || 1); if (e.path[k][2] < day) e.path[k][2] = day; } }
+		});
+	}
+	addSub(t, u) {
+		this.heard('add', u.name);
+		const n = this.all().filter(x => (this.over(x) || [])[0] === t.id).length + 1, row = { id: t.id + '-S' + n, name: u.name, co: t.co, part: t.name, field: u.field || '', start: u.start, under: [t.id, t.at], who: u.who, status: 'Assigned', made: ['2026-12-24 17:05', this.me()], path: [['Delivery', u.who, u.due, 0, '', [], [u.todo || ['file', 'Answer']], []], ['Review', this.me(), u.due, 0, '', [], [], []]] };
+		if (this.props.onMake) this.props.onMake(row); else this.setState(o => ({ made: [row, ...o.made] }));
+	}
+	docOf(t, all) {
+		const over = this.over(t), parent = over && all.find(x => x.id === over[0]);
+		return {
+			id: t.id, code: t.id, start: this.begunWith(t), co: t.co, name: t.name, brief: this.briefs[t.id] || '', at: t.done ? t.path.length : t.at, over: parent ? { id: parent.id, name: parent.name } : null, state: t.done ? { says: 'Done', icon: 'ap_tick ap_i-check', part: '' } : { says: t.says, icon: t.icon, tone: t.tone, part: t.part },
+			camps: this.campsOf(t.id).map(c => ({ id: c.id, name: c.name, title: c.name + ', ' + this.campDays(c) })),
+			minutes: this.byDue(this.minutes()).filter(m => m.tasks.includes(t.id)).map(m => ({ id: m.id, name: m.name, day: m.day })),
+			stages: t.path.map((p, i) => ({ name: p[0], who: p[1], due: p[2], doneAt: p[4] || '', log: p[5] || [], said: (t.said || {})[i] || this.told[t.id + i], ...this.asked(t, p), subs: all.filter(x => { const o = this.over(x); return o && o[0] === t.id && o[1] === i; }).sort((a, b) => a.id.localeCompare(b.id)).map(x => ({ id: x.id, name: x.name, who: x.who, field: x.field || '', done: x.done, gave: ((x.said || {})[0] || {})[x.field], when: x.done ? 'Done' : x.late ? x.says : x.day, icon: x.icon, part: x.part, whenLook: x.late ? 'ap_late' : '' })) })),
+		};
+	}
+	// the answers of the sample tasks that differ from their workflow's own
+	told = { 'TSK-2990-2612-0080': { Copy: 'New prices from 1 January' }, 'TSK-HC-2612-0200': { 'Booth contract': 'Booth contract.pdf' }, 'TSK-CAR-2612-0130': { Copy: 'Five ways to keep a sofa clean' }, 'TSK-HC-2612-021-S11': { Answer: '6.0 m wide, 2.8 m high' }, 'TSK-DC-2612-0040': { Hook: 'Guess what this kitchen looked like in June.', 'Shot list': { '0,0': 'Finished kitchen, wide', '0,1': 'Guess what this looked like in June.', '0,2': '10', '1,0': 'Old kitchen, then the work', '1,1': 'New cabinets, new floor.', '1,2': '30', '2,0': 'Same corner, before and after', '2,1': 'Your kitchen next?', '2,2': '10' } }, 'TSK-LUME-2612-0010': { Copy: 'Three new cakes, new coffee prices' }, 'RCR-CONTS-2612-002-R040': { Numbers: '82% full this week' }, 'MKT-CAR-2612-003-D011': { Caption: 'A sofa for every new year.', 'Post date': '18 Dec' }, 'MKT-CAR-2612-003-D021': { Caption: 'Swap your sofa, keep your weekend.', 'Post date': '29 Dec' }, 'TSK-HC-2612-0180': { 'Ad copy': 'Try every mattress at the fair this weekend.' } };
+
+	make(t) { this.heard('add', t.name); const camp = /^CMP-/.test(this.state.link); if (this.page() && !camp) { this.trail = []; this.goPage(''); } if (this.props.onMake) this.props.onMake(t); else this.setState(o => ({ made: [t, ...o.made] })); if (camp) this.linkCamp(this.state.link, t.id); else if (this.state.link) this.link(this.state.link, t.id); if (this.props.plan) this.showDay(t.path[0][2]); this.point = null; this.setState(o => ({ q: '', peek: '', fresh: t.id, link: '', tab: o.tab === 'min' ? 'all' : o.tab, dueAt: '', last: t.id, wide: { ...o.wide, wait: true, follow: true } })); if (this.props.mine || this.props.plan) this.seek = t.id; this.show(this.props.mine || this.props.plan || camp ? '' : t.id); }
+	// back: to the page it was opened from, else to the list
+	leave() { this.setState({ write: '', miss: 0 }); this.goPage(this.trail.pop() || ''); }
+
+	// ── Campaigns: a promotion, a launch or a fair of one company, from one day to another. Every part is a field of its own, so an AI reads it as it stands ──
+	deals = [
+		{ id: 'CMP-2990-2612-001', name: '12.12 Sale', co: '2990 Home', type: 'promo', theme: 'One week, one price', products: [{ id: '2990/all/Mattress', name: 'All mattresses' }], offer: [{ k: 'off', v: 'Buy 1 free 1, RM 2,990' }, { k: 'gift', v: 'Pillow and mattress protector' }], photos: [{ id: 's1', n: 'Hotel bed.jpg', k: './pictures/ad-4f1a5e71.jpg' }], from: '2026-12-07', to: '2026-12-13', tasks: [], made: ['2026-11-23 10:00', 'Rachel'] },
+		{ id: 'CMP-2990-2612-002', name: 'Year-end clearance', co: '2990 Home', type: 'promo', theme: 'Showroom pieces must go', products: [{ id: '2990/7a91dcc6', name: 'Lotti', cat: 'Sofa', pic: './pictures/product-2990-lotti.webp' }, { id: '2990/c6bfffbb', name: '2392', cat: 'Sofa', pic: './pictures/product-2990-2392.webp' }, { id: '2990/25535581', name: 'Annsa', cat: 'Sofa', pic: './pictures/product-2990-annsa.webp' }, { id: '2990/4f52c509', name: 'Booqit', cat: 'Sofa', pic: './pictures/product-2990-booqit.webp' }, { id: '2990/90731718', name: 'Qubbu', cat: 'Sofa', pic: './pictures/product-2990-qubbu.webp' }, { id: '2990/640102b3', name: 'Trrbu', cat: 'Sofa', pic: './pictures/product-2990-trrbu.webp' }], offer: [{ k: 'off', v: 'Up to 50% off display pieces' }, { k: 'gift', v: 'Free delivery in the Klang Valley' }, { k: 'vouch', v: 'For the next visit', rm: '100', n: '200', min: '1' }], photos: [{ id: 's1', n: '16 sofa designs.jpg', k: './pictures/ad-9b29b1ff.jpg' }, { id: 's2', n: 'Lotti.jpg', k: './pictures/ad-2133def4.jpg' }, { id: 's3', n: '16 sofa designs, Chinese.jpg', k: './pictures/ad-c76dcc9f.jpg' }], from: '2026-12-19', to: '2027-01-10', tasks: ['TSK-2990-2612-009'], made: ['2026-12-10 11:00', 'Rachel'] },
+		{ id: 'CMP-2990-2612-003', name: 'New year, new home', co: '2990 Home', type: 'promo', theme: 'New prices for 2027', products: [{ id: '2990/all', name: 'All products' }], offer: [{ k: 'off', v: 'January prices in every showroom' }, { k: 'vouch', v: 'New home', rm: '200', n: '300', min: '2' }], photos: [{ id: 's1', n: 'Hotel bed, Chinese.jpg', k: './pictures/ad-3d53cbf4.jpg' }], from: '2027-01-01', to: '2027-01-31', tasks: ['TSK-2990-2612-008'], made: ['2026-12-14 09:30', 'Mei'] },
+		{ id: 'CMP-CAR-2612-001', name: 'CNY sofa subscription', co: 'Carres', type: 'festive', theme: 'Reunion dinner on a new sofa', products: [{ id: 'carres/00000000', name: 'Booqit', cat: 'Sofa', pic: './pictures/product-2990-booqit.webp' }, { id: 'carres/e0eb6c28', name: 'Lotti', cat: 'Sofa', pic: './pictures/product-2990-lotti.webp' }, { id: 'carres/e835c432', name: 'Qubbu', cat: 'Sofa', pic: './pictures/product-2990-qubbu.webp' }], offer: [{ k: 'off', v: 'First month free' }, { k: 'gift', v: 'We take the old sofa away for free' }], photos: [{ id: 's1', n: 'Booqit.jpg', k: './pictures/product-2990-booqit.webp' }, { id: 's2', n: 'Lotti.jpg', k: './pictures/product-2990-lotti.webp' }], from: '2026-12-29', to: '2027-02-05', tasks: ['TSK-CAR-2612-014', 'MKT-CAR-2612-003-D02', 'MKT-CAR-2612-003-D03', 'MKT-CAR-2612-003-D05'], made: ['2026-12-14 16:30', 'Rachel'] },
+		{ id: 'CMP-HC-2612-001', name: 'Mid Valley fair', co: 'Houzs Century', type: 'fair', theme: 'Every mattress in one hall', products: [{ name: 'Queen mattresses' }, { name: 'King mattresses' }], offer: [{ k: 'off', v: 'Fair price from RM 1,990' }, { k: 'gift', v: 'Two pillows with every queen or king' }, { k: 'vouch', v: 'Fair voucher', rm: '50', n: '500', min: '1' }], photos: [], from: '2027-01-07', to: '2027-01-11', tasks: ['TSK-HC-2612-018', 'TSK-HC-2612-021'], made: ['2026-12-23 12:30', 'Rachel'] },
+		{ id: 'CMP-HC-2612-002', name: 'Penang fair', co: 'Houzs Century', type: 'fair', theme: 'The first fair of the year', products: [{ name: 'Queen mattresses' }], offer: [{ k: 'off', v: 'Fair price from RM 1,990' }], photos: [], from: '2027-01-15', to: '2027-01-18', tasks: ['TSK-HC-2612-020'], made: ['2026-12-22 09:30', 'Mei'] },
+		{ id: 'CMP-CONTS-2612-001', name: 'Host sign-up', co: 'The Conts', type: 'launch', theme: 'Your unit, our work', products: [], offer: [{ k: 'off', v: 'No fee for the first month' }], photos: [], from: '2027-01-05', to: '2027-01-31', tasks: ['TSK-CONTS-2612-003'], made: ['2026-12-18 10:00', 'Rachel'] },
+	];
+	kindIcon = { promo: 'tag', launch: 'rocket', fair: 'store', festive: 'party', brand: 'star' };
+	rawCamps() { const own = this.props.camps || this.state.camps; return [...Object.keys(own).filter(id => !this.deals.some(c => c.id === id)).map(id => own[id]), ...this.deals.map(c => (c.id in own ? own[c.id] : c))].filter(Boolean); }
+	// campaigns stand in the list too: whose they are, who made them, the days they run. Found by their products and offers as well
+	campRows() {
+		return this.rawCamps().map(c => {
+			const soon = this.today < c.from, over = this.today > c.to, left = this.apart(this.today, c.from), base = soon ? [1, 'Planned', 'ap_i ap_i-date', ''] : over ? [6, 'Ended', 'ap_tick ap_i-check', ''] : [3, 'Running', 'cp_live', ''];
+			return { ...c, camp: true, doc: c, who: c.made[1], due: soon ? c.from : c.to, day: this.campDays(c), done: over, late: 0, base, rank: base[0], says: soon ? (left > 1 ? 'In ' + left + ' days' : 'Tomorrow') : over ? 'Ended' : 'Day ' + (this.apart(c.from, this.today) + 1) + ' of ' + (this.apart(c.from, c.to) + 1), icon: base[2], tone: 'ap_state' + (soon || over ? '' : ' cp_on'), part: '', find: ['campaign', c.theme, ...(c.products || []).map(p => p.name), ...this.offersOf(c).map(o => o.v + ' ' + { off: 'discount', gift: 'gift', vouch: 'voucher', more: '' }[this.kindOf(o)])].join(' ') };
+		});
+	}
+	offersOf(c) { return (c.offer || []).map(o => (typeof o === 'string' ? { v: o } : o)).filter(o => o.v || (this.kindOf(o) === 'vouch' && o.rm)); }
+	kindOf(o) { return o.k || (/voucher|coupon/i.test(o.v) ? 'vouch' : /\bfree\b|\bgift|with every/i.test(o.v) ? 'gift' : /%|\boff\b|\bRM ?\d|price|discount|no fee|less/i.test(o.v) ? 'off' : 'more'); }
+	src(k) { if (!k || !k.startsWith('pic:')) return k || ''; const id = k.slice(4), bag = window.mktPics = window.mktPics || {}; if (bag[id] === undefined) { try { bag[id] = localStorage.getItem('mkt-pic-' + id) || ''; } catch { bag[id] = ''; } } return bag[id]; }
+	// a campaign that is deleted takes the photos kept for it along
+	setCamp(id, doc) { if (!doc) ((this.rawCamps().find(c => c.id === id) || {}).photos || []).forEach(f => { if (/^pic:/.test(f.k)) { delete (window.mktPics || {})[f.id]; try { localStorage.removeItem('mkt-pic-' + f.id); } catch { /* nothing kept */ } } }); if (this.props.onCamp) this.props.onCamp(id, doc); else this.setState(o => ({ camps: { ...o.camps, [id]: doc } })); }
+	campsOf(task) { return this.rawCamps().filter(c => c.tasks.includes(task)); }
+	linkCamp(id, task) { const c = this.rawCamps().find(x => x.id === id); if (c) this.setCamp(id, { ...c, tasks: c.tasks.includes(task) ? c.tasks.filter(t => t !== task) : [...c.tasks, task] }); }
+	campDays(c) { return this.short(c.from) + (c.to > c.from ? ' \u2013 ' + this.short(c.to) : ''); }
+	campList(x) { const has = id => (this.rawCamps().find(c => c.id === id) || { tasks: [] }).tasks.includes(x.id), l = [...this.rawCamps()].sort((a, b) => has(b.id) - has(a.id) || (b.co === x.co) - (a.co === x.co) || a.from.localeCompare(b.from)); return { label: 'Link a campaign', find: true, has, pick: id => this.linkCamp(id, x.id), items: [...l.map(c => ({ v: c.id, name: c.name, icon: 'ads', note: this.campDays(c), words: [c.id, c.co, c.theme, ...(c.products || []).map(p => p.name)].join(' ') })), { name: 'New Campaign', icon: 'plus', gap: true, always: true, do: () => this.newCamp({ co: x.co, task: x.id }) }] }; }
+	newCamp(preset) { this.point = null; this.setState({ preset: preset || null, peek: '' }); this.show('camp'); }
+	makeCamp(c) { const task = (this.state.preset || this.props.preset || {}).task; this.setCamp(c.id, task ? { ...c, tasks: [task] } : c); this.setState(o => ({ preset: null, fresh: c.id, q: '', tab: o.tab === 'all' ? 'all' : 'camp' })); if (this.props.plan) this.showDay(c.from); if (this.page()) return this.show(''); if (this.props.mine) { this.show(''); return this.enter(c.id); } if (this.props.plan) this.seek = c.id; this.show(this.props.plan ? '' : c.id); }
+	campMenu(c) { return { label: c.name, of: c.id, items: [{ name: 'New Task', icon: 'plus', do: () => this.taskFrom(c.id) }, { name: 'Link a task', icon: 'link', do: () => this.drops(this.campTasks(c), c.id) }, { name: 'Delete', icon: 'trash', gap: true, do: () => this.drops({ label: 'Delete', items: [{ name: 'Keep', icon: 'x', do: () => {} }, { name: 'Delete ' + c.name, icon: 'trash', do: () => this.setCamp(c.id, null) }] }, c.id) }] }; }
+	campTasks(c) { const has = id => (this.rawCamps().find(x => x.id === c.id) || { tasks: [] }).tasks.includes(id), l = this.byDue(this.all()).sort((a, b) => has(b.id) - has(a.id) || (b.co === c.co) - (a.co === c.co)); return { label: 'Link a task', find: true, has, pick: id => this.linkCamp(c.id, id), items: l.map(t => ({ v: t.id, name: t.name, note: t.co, words: this.words(t) })) }; }
+	// the window of the campaign pointed at: how long, what about, what the customer gets, what is being done for it
+	campGist(c, all) {
+		const row = (mark, name, who, when, part) => ({ look: 'ap_step', mark: 'ap_mark ' + mark, name, who: who || '', when: when || '', part: part || '', says: '', late: false, tone: '' }), n = this.apart(c.from, c.to) + 1, goods = (c.products || []).map(p => p.name), offers = this.offersOf(c), rest = (l, k) => (l.length > k ? '+' + (l.length - k) : '');
+		return [row('ap_i ap_i-date', this.campDays(c), '', n + (n > 1 ? ' days' : ' day')), ...(c.theme ? [row('ap_i ap_i-' + (this.kindIcon[c.type] || 'tag'), c.theme)] : []), ...(goods.length ? [row('ap_i ap_i-sofa', goods.slice(0, 3).join(', '), '', rest(goods, 3))] : []),
+			...offers.slice(0, 4).map((o, i) => { const k = this.kindOf(o); return row('ap_i ap_i-' + { off: 'offer', gift: 'gift', vouch: 'ticket', more: 'text' }[k], o.v || 'Voucher', '', k === 'vouch' && o.rm ? 'RM ' + (+o.rm).toLocaleString('en-MY') : i === 3 ? rest(offers, 4) : ''); }),
+			...c.tasks.map(id => all.find(t => t.id === id)).filter(Boolean).slice(0, 4).map(t => row(t.icon, t.name, t.who, t.done ? '' : t.day, t.part))];
+	}
+
+	// ── The Calendar: when this person has to do what, and how long each campaign runs. The same tasks, minutes and campaigns as everywhere ──
+	// the holidays HR keeps
+	feasts = { '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-22': 'Thaipusam', '2027-02-01': 'Federal Territory Day', '2027-02-06': 'Chinese New Year', '2027-02-07': 'Chinese New Year', '2027-03-10': 'Hari Raya', '2027-03-11': 'Hari Raya' };
+	plus(day, n) { return new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+	apart(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); }
+	monday(day) { return this.plus(day, -((new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7)); }
+	named(day) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(day + 'T00:00:00Z').getUTCDay()] + ', ' + this.short(day); }
+	whose() { return this.state.as || (this.state.see === 'time' ? 'Everyone' : 'Rachel'); }
+	// the first day in view: the Monday of this week, or as many weeks from it as gone through
+	// the full month begins on the Monday of the week its 1st is in
+	first() { return this.state.see === 'full' ? this.monday(this.monthStart()) : this.plus(this.monday(this.today), this.state.week * 7); }
+	monthStart(more) { return new Date(Date.UTC(+this.today.slice(0, 4), +this.today.slice(5, 7) - 1 + this.state.mon + (more || 0), 1)).toISOString().slice(0, 10); }
+	monthsTo(day) { return (+day.slice(0, 4) - +this.today.slice(0, 4)) * 12 + +day.slice(5, 7) - +this.today.slice(5, 7); }
+	// from the full month to the other views: the weeks of that month
+	weekAt() { const s = this.state; return s.see !== 'full' ? s.week : s.mon ? Math.floor(this.apart(this.monday(this.today), this.monthStart()) / 7) : 0; }
+	// how many days are in view: six weeks of days, the whole weeks of one month, or four weeks of companies
+	days() { return this.state.see === 'full' ? Math.ceil(this.apart(this.first(), this.monthStart(1)) / 7) * 7 : this.state.see === 'time' ? 28 : 42; }
+	showDay(day) { if (this.state.see === 'full') { if (day < this.first() || day >= this.plus(this.first(), this.days())) this.setState({ mon: this.monthsTo(day) }); return; } const w = Math.floor(this.apart(this.monday(this.today), day) / 7), n = this.days() / 7; if (w < this.state.week || w >= this.state.week + n) this.setState({ week: w }); }
+	// what falls on each day: a stage due, a yes to give, what is still to come, a meeting; late work stands on today
+	agenda(all, mins) {
+		const who = this.whose(), every = who === 'Everyone', co = this.state.co, out = {}, put = (day, e) => { const l = out[day] = out[day] || []; if (!l.some(x => x.id === e.id)) l.push(e); }, lane = { new: 'ap_i ap_i-inbox', todo: 'ap_todo', way: 'ap_ring', back: 'ap_i ap_i-back' };
+		all.forEach(t => {
+			if (co && t.co !== co) return; const w = this.waits(t);
+			t.path.forEach((p, i) => {
+				const own = every || p[1] === who, ok = this.asked(t, p).ok, e = { t, id: t.id, name: t.name, co: t.co, stage: p[0], who: p[1], part: t.part };
+				if (p[4]) { if (own && p[0] !== 'Accepted') put(p[4].slice(0, 10), { ...e, was: true, icon: 'ap_tick ap_i-check' }); return; }
+				if (t.done || i < t.at) return; const now = i === t.at, soon = every ? 'ap_todo' : 'ap_i ap_i-glass';
+				const icon = now && w ? (every || w === who ? 'ap_i ap_i-stamp' : p[1] === who || ok.indexOf(who) > ok.indexOf(w) ? soon : '') : now ? (own ? lane[t.lane] || 'ap_ring' : ok.includes(who) ? soon : '') : own || ok.includes(who) ? soon : '';
+				const mine = icon !== soon, late = now && t.late > 0; if (icon) put(late ? this.today : p[2], { ...e, icon, late: late && mine, soon: !mine });
+			});
+		});
+		if (!co) mins.forEach(m => (every || m.people.includes(who)) && m.parts.forEach(p => { if (p.t === 'date' && /^\d{4}-\d\d-\d\d$/.test(p.v || '')) put(p.v, { id: m.id, name: m.name, co: '', stage: p.name, icon: 'ap_i ap_i-note', part: '' }); }));
+		const order = Object.keys(this.companies); Object.values(out).forEach(l => l.sort((a, b) => !!b.late - !!a.late || !!a.was - !!b.was || (a.co ? order.indexOf(a.co) : 99) - (b.co ? order.indexOf(b.co) : 99) || a.name.localeCompare(b.name)));
+		return out;
+	}
+	calHands(id, menu) { return { ref: el => { if (el && !(this.state.peek === id && this.cards[id] && this.cards[id].isConnected)) this.cards[id] = el; }, open: () => (this.state.drop ? this.unchoose() : this.enter(id)), peek: e => { this.cards[id] = e.currentTarget; this.peek(e, id); }, unpeek: () => this.unpeek(), focus: e => { if (e.target.matches(':focus-visible') && this.root && this.root.offsetWidth > 640) { this.cards[id] = e.currentTarget; this.look(id); } }, right: e => { this.cards[id] = e.currentTarget; this.over_ = ''; clearTimeout(this.timer); this.setState({ peek: '' }); this.right(e, menu()); } }; }
+	calendar(all, mins) {
+		const s = this.state, camps = this.rawCamps().filter(c => !s.co || c.co === s.co).sort((a, b) => a.from.localeCompare(b.from) || b.to.localeCompare(a.to)), from = this.first(), near = this.rawCamps().find(c => c.id === s.peek || (s.drop && s.drop.of === c.id)), kin = near ? near.tasks : s.peek ? this.campsOf(s.peek).map(c => c.id) : [], mark = id => (id === s.peek || (!!s.drop && s.drop.of === id) ? ' ap_on' : '') + (kin.includes(id) ? ' cal_kin' : '') + (id === s.fresh ? ' ap_fresh' : '');
+		const bar = c => ({ ...this.calHands(c.id, () => this.campMenu(c)), name: c.name, co: c.co, logo: this.logo(c.co), dates: this.span_(c.from, c.to), label: c.name + ', ' + c.co + ', ' + this.campDays(c), look: this.hue(c.co) + ' cal_' + (this.today < c.from ? 'soon' : this.today > c.to ? 'over' : 'live') + mark(c.id) });
+		if (s.see === 'time') return this.coBoard(all, camps, from, bar, mark);
+		if (s.see === 'full') return this.wall(mins, camps, from, bar, mark, this.agenda(all, mins));
+		const end = this.plus(from, this.days() - 1), plan = this.agenda(all, mins), here = from <= this.today && this.today <= end, day = s.day || (here ? this.today : from), start = !here || day < this.today ? (here ? day : from) : this.today, dates = Array.from({ length: this.days() }, (_, i) => this.plus(from, i)), lit = s.span || (near ? [near.from, near.to] : null), shown = camps.filter(c => c.from <= end && c.to >= from);
+		const row = (e, x) => ({ ...this.calHands(e.id, () => (e.t ? this.menuOf(e.t) : this.menuOf(mins.find(m => m.id === e.id)))), name: e.name, co: e.co || 'Marketing', logo: e.co ? this.logo(e.co) : 'ap_mkt', text: e.co ? '' : 'Marketing', icon: e.icon, part: e.part, stage: e.stage, late: e.late ? e.t.says : '', who: e.who, ...(e.who ? this.face(e.who) : { av: '' }), name: e.name, look: 'cal_ag' + this.hue(e.co) + (e.was ? ' cal_was' : '') + mark(e.id), ...x });
+		const turn = (c, stage) => ({ ...bar(c), icon: 'ap_i ap_i-ads', part: '', stage, text: '', late: '', av: '', look: 'cal_ag cal_agCamp' + this.hue(c.co) + mark(c.id) }); let month = '';
+		const groups = dates.filter(d => d >= start && (d === day || d === this.today || plan[d] || this.feasts[d] || shown.some(c => c.from === d || c.to === d))).map(d => {
+			const rows = [...shown.filter(c => c.from === d && c.to > d).map(c => turn(c, 'Starts')), ...(plan[d] || []).map(e => row(e)), ...shown.filter(c => c.to === d).map(c => turn(c, c.from === d ? 'Today' : 'Ends'))], m = d.slice(0, 7), next = month && m !== month; month = m;
+			return { n: +d.slice(8), wd: d === this.today ? 'Today' : this.named(d).slice(0, 3), label: this.named(d), month: next ? this.monthName(d) : '', fest: this.feasts[d] || '', rows, empty: !rows.length && !this.feasts[d], look: 'cal_group' + (d === this.today ? ' cal_isNow' : '') + (d === s.day ? ' cal_isOn' : ''), ref: el => { this.dayEls = this.dayEls || {}; if (el) this.dayEls[d] = el; else delete this.dayEls[d]; }, newSays: 'New on ' + this.named(d), add: e => this.newOn(e, d) };
+		});
+		return {
+			isMonth: true, isFull: false, isTime: false, heads: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name })), groups, now: '--now: ' + (here ? (this.apart(from, this.today) + .5) / this.days() * 100 : -100) + '%', gridRef: el => { if (el) el.onpointerdown = e => this.pull(e); },
+			days: dates.map((d, i) => { const l = plan[d] || [], in_ = lit && d >= lit[0] && d <= lit[1]; return { id: d, n: +d.slice(8), mon: !i || d.endsWith('-01') ? this.short(d).split(' ')[1] : '', fest: this.feasts[d] || '', label: this.named(d) + (this.feasts[d] ? ', ' + this.feasts[d] : '') + (l.length ? ', ' + l.length : ''), on: d === day ? 'true' : 'false', pick: () => this.pickDate(d), right: e => this.newOn(e, d), dots: l.slice(0, 4).map(e => ({ look: e.late ? 'cal_dotLate' : e.was || e.soon ? 'cal_dotSoon' : '' })),
+				look: 'cal_day' + (d < this.today ? ' cal_past' : d === this.today ? ' cal_now' : '') + (d === s.day ? ' cal_chosen' : '') + (this.feasts[d] ? ' cal_free' : '') + (in_ ? ' cal_in' + (near && !s.span ? this.hue(near.co) : '') + (d === lit[0] || !(i % 7) ? ' cal_inA' : '') + (d === lit[1] || i % 7 === 6 ? ' cal_inZ' : '') : '') }; }),
+			campN: shown.length, camps: shown.map(c => { const a = Math.max(0, this.apart(from, c.from)), z = Math.min(this.days(), this.apart(from, c.to) + 1), b = bar(c); return { ...b, look: 'cal_camp' + b.look, at: 'left: ' + a / this.days() * 100 + '%; width: ' + (z - a) / this.days() * 100 + '%' }; }),
+		};
+	}
+	// The whole month in the window: every week as high as the next, every line a company and a name. Seven days a row, only the weeks of this month. Every campaign has a bar of its own, in its company's colour; a day's tasks begin right under its own bars
+	wall(mins, camps, from, bar, mark, plan) {
+		const s = this.state, small = this.root && this.root.offsetWidth <= 640, room = (this.box && this.box.clientHeight || 900) - 126, fits = small ? 7 : Math.max(5, Math.min(12, Math.floor((room / (this.days() / 7) - 38) / 23)));
+		const month = this.monthStart().slice(0, 7), rowsOf = Array.from({ length: this.days() / 7 }, (_, w) => {
+			const a = this.plus(from, w * 7), z = this.plus(a, 6), dates = Array.from({ length: 7 }, (_, i) => this.plus(a, i)), here = camps.filter(c => c.from <= z && c.to >= a), rest = [], ends = [], bars = [];
+			here.forEach(c => { const x = Math.max(0, this.apart(a, c.from)), y = Math.min(6, this.apart(a, c.to)), b = bar(c); let r = ends.findIndex(e => e < x); if (r < 0) r = ends.length; if (r > 4) return rest.push(c); ends[r] = y; bars.push({ ...b, x, y, r, look: 'cal_run' + b.look + (c.from >= a ? ' cal_from' : '') + (c.to <= z ? ' cal_to' : ''), at: 'grid-column: ' + (x + 1) + ' / ' + (y + 2) + '; grid-row: ' + (r + 2) }); });
+			const n = ends.length, deep = dates.map((_, i) => bars.reduce((k, b) => (i >= b.x && i <= b.y ? Math.max(k, b.r + 1) : k), 0));
+			return { dates, rest, bars, n, deep };
+		});
+		// as many lines as the window has room for; under its campaigns the busiest day still says two things
+		const LINES = Math.max(fits, ...rowsOf.flatMap(w => w.dates.map((d, i) => w.deep[i] + Math.min(2, (plan[d] || []).length))));
+		const weeks = rowsOf.map(({ dates, rest, bars, n, deep }, w) => {
+			return {
+				rows: 'grid-template-rows: var(--cal-date)' + (n ? ' repeat(' + n + ', var(--cal-line))' : '') + ' minmax(0, 1fr)', bars,
+				more: rest.length ? '+' + rest.length : '', moreAt: 'grid-column: 7; grid-row: 1; justify-self: end', all: e => this.choose(e, { label: 'Campaigns', items: rest.map(c => ({ v: c.id, name: c.name, icon: 'ads', note: this.campDays(c) })), pick: id => this.enter(id) }),
+				days: dates.map((d, i) => ({ id: d, n: (!w && !i) || d.endsWith('-01') ? this.short(d) : +d.slice(8), fest: (this.feasts[d] || '').replace('Chinese New Year', 'CNY'), label: this.named(d) + (this.feasts[d] ? ', ' + this.feasts[d] : '') + (plan[d] ? ', ' + plan[d].length : ''), at: 'grid-column: ' + (i + 1), look: 'cal_d' + (d < this.today ? ' cal_past' : d === this.today ? ' cal_now' : '') + (i > 4 ? ' cal_off' : '') + (d.slice(0, 7) !== month ? ' cal_out' : '') + (s.span && d >= s.span[0] && d <= s.span[1] ? ' cal_lit' : ''), right: e => this.newOn(e, d), pick: e => { if (!small) return this.newOn(e, d); this.toDay = d; const k = Math.floor(this.apart(this.monday(this.today), d) / 7); this.setState({ see: 'month', week: k >= 0 && k < 6 ? 0 : k, day: d, peek: '' }); } })),
+				cells: dates.map((d, i) => [plan[d], i, d]).filter(x => x[0]).map(([l, i, d]) => {
+					const most = Math.max(1, LINES - deep[i]), show = l.slice(0, l.length > most ? most - 1 : most);
+					return { at: 'grid-column: ' + (i + 1) + '; grid-row: ' + (deep[i] + 2) + ' / -1', more: l.length > show.length ? '+' + (l.length - show.length) : '', all: e => this.choose(e, { label: this.named(d), items: l.map(x => ({ v: x.id, name: x.name, raw: x.late ? 'ap_i ap_i-late' : x.icon, note: x.co || 'Marketing' })), pick: id => this.enter(id) }),
+						items: show.map(e => ({ ...this.calHands(e.id, () => (e.t ? this.menuOf(e.t) : this.menuOf(mins.find(m => m.id === e.id)))), name: e.name, label: e.name + ', ' + (e.co || 'Marketing') + ', ' + e.stage, logo: e.co ? this.logo(e.co) : 'ap_logo cal_note ap_i ap_i-note', icon: e.late ? 'ap_i ap_i-late' : '', look: 'cal_it' + this.hue(e.co) + (e.late ? ' ap_late' : e.was ? ' cal_was' : e.soon ? ' cal_later' : '') + mark(e.id) })) };
+				}),
+			};
+		});
+		return { isFull: true, isMonth: false, isTime: false, heads: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name })), weeks, fit: small ? '' : 'min-height: ' + room + 'px', wallRef: this.wallRef };
+	}
+	// another height of the window, another number of lines
+	wallRef = el => { if (this.wallEye) { this.wallEye.disconnect(); this.wallEye = null; } if (!el) return; el.onpointerdown = e => this.pull(e); const box = this.box; if (box && window.ResizeObserver) { let was = box.clientHeight; this.wallEye = new ResizeObserver(() => { if (box.clientHeight && box.clientHeight !== was) { was = box.clientHeight; this.setState({ boxH: was }); } }); this.wallEye.observe(box); } };
+	monthName(d) { return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][+d.slice(5, 7) - 1] + (d.slice(0, 4) === this.today.slice(0, 4) ? '' : ' ' + d.slice(0, 4)); }
+	// By company: a column is a week. A campaign takes the weeks it runs in, a task stands in the week it has to be finished
+	coBoard(all, camps, from, bar, mark) {
+		const s = this.state, N = this.days() / 7, end = this.plus(from, N * 7 - 1), week = d => Math.floor(this.apart(from, d) / 7), who = this.whose(), mine = who === 'Everyone' ? all.filter(t => !t.done) : Object.entries(this.lanes(all, who)).filter(([k]) => k !== 'done').flatMap(([, l]) => l), till = t => { const last = t.path[t.path.length - 1][2]; return last < this.today ? this.today : last; };
+		const weeks = Array.from({ length: N }, (_, i) => { const a = this.plus(from, i * 7), z = this.plus(a, 6); return { name: this.span_(a, z), look: 'cal_w' + (i + 1) + (this.today >= a && this.today <= z ? ' cal_isNow' : '') }; });
+		const rows = Object.keys(this.companies).filter(co => !s.co || co === s.co).map(co => {
+			const ends = [], deep = [], bars = camps.filter(c => c.co === co && c.from <= end && c.to >= from).map(c => { const a = Math.max(0, week(c.from)), z = Math.min(N - 1, week(c.to)), b = bar(c); let r = ends.findIndex(e => e < a); if (r < 0) r = ends.length; ends[r] = z; for (let i = a; i <= z; i++) deep[i] = Math.max(deep[i] || 0, r + 1); return { ...b, look: 'cal_bar cal_w' + (a + 1) + b.look + (c.from < from ? ' cal_before' : '') + (c.to > end ? ' cal_after' : ''), at: 'grid-column: ' + (a + 1) + ' / ' + (z + 2) + '; grid-row: ' + (r + 1) }; });
+			const own = mine.filter(t => t.co === co && till(t) >= from && till(t) <= end).sort((a, b) => (b.late > 0) - (a.late > 0) || till(a).localeCompare(till(b)) || a.name.localeCompare(b.name)), line = t => ({ ...this.calHands(t.id, () => this.menuOf(t)), name: t.name, label: t.name + ', ' + t.says + ', ' + this.short(till(t)), icon: t.late ? 'ap_i ap_i-late' : t.icon, part: t.part, n: +till(t).slice(8), mon: ' ' + this.short(till(t)).split(' ')[1], look: 'cal_item' + this.hue(t.co) + (t.late ? ' ap_late' : '') + mark(t.id) });
+			return { co, logo: this.logo(co), bars, cells: weeks.map((_, i) => { const items = own.filter(t => week(till(t)) === i).map(line); return { look: 'cal_cell cal_w' + (i + 1), at: 'grid-column: ' + (i + 1) + '; grid-row: ' + ((deep[i] || 0) + 1) + ' / span ' + (items.length || 1), items }; }).filter(c => c.items.length), any: bars.length + own.length, span: s.span && s.spanCo === co ? 'grid-column: ' + (week(s.span[0]) + 1) + ' / ' + (week(s.span[1]) + 2) + '; grid-row: 1 / span ' + (ends.length + 1) : '' };
+		}).filter(r => r.any || who === 'Everyone');
+		return { isTime: true, isMonth: false, isFull: false, weeks, rows, timeRef: el => { if (el) el.onpointerdown = e => this.pull(e); } };
+	}
+	// a day: what falls on it comes to the top of the list. Something new on it: its plus, or a right click
+	pickDate(day) { this.toDay = day; this.setState({ day, peek: '' }); }
+	newOn(e, day) { const c = e.currentTarget.getBoundingClientRect(), at = e.clientX || e.clientY ? [e.clientX, e.clientY] : [c.left + 12, c.bottom]; this.over_ = ''; clearTimeout(this.timer); this.dropBy = null; this.choose(e, { label: this.named(day), items: [{ name: 'New Task', icon: 'task', do: () => { this.point = at; this.setState({ link: '', dueAt: day }); this.show('new'); } }, { name: 'New Campaign', icon: 'ads', do: () => this.newCamp({ from: day, co: this.state.co }) }] }, at); }
+	settleDay() { const el = this.toDay && this.dayEls && this.dayEls[this.toDay]; if (!el || !this.box) return; this.toDay = ''; const y = this.box.scrollTop + el.getBoundingClientRect().top - this.box.getBoundingClientRect().top - 76; this.box.scrollTo({ top: Math.max(0, y), behavior: this.calm() ? 'auto' : 'smooth' }); }
+	// press on a day and pull to another: a campaign for those days. By company: over the weeks, for that company
+	pull(e) {
+		if (e.button || e.pointerType === 'touch' || !e.isPrimary || this.state.drop) return; const time = this.state.see === 'time', line = time && e.target.closest('.cal_board'); if (time ? !line || e.target.closest('.cal_bar, .cal_item') : !e.target.closest('.cal_day, .cal_d')) return;
+		const from = this.first(), N = this.days() / 7, at = v => { if (line) { const c = line.getBoundingClientRect(); return this.plus(from, 7 * Math.max(0, Math.min(N - 1, Math.floor((v.clientX - c.left) / c.width * N)))); } const el = document.elementsFromPoint(v.clientX, v.clientY).find(x => x.dataset && x.dataset.day); return el ? el.dataset.day : ''; };
+		const a = at(e), x0 = e.clientX, co = line ? line.dataset.co : this.state.co, ends = (x, y) => { const l = x < y ? [x, y] : [y, x]; return line ? [l[0], this.plus(l[1], 6)] : l; }; if (!a) return; let b = a, far = false;
+		const move = v => { if (line && !far && Math.abs(v.clientX - x0) < 5) return; const d = at(v); if (!d || (d === b && far)) return; far = far || d !== a || !!line; b = d; if (far) this.setState({ span: ends(a, b), spanCo: line ? co : '', peek: '' }); };
+		const end = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', stop); window.removeEventListener('keydown', esc, true); this.setState({ span: null }); }, up = () => { end(); if (!far || (a === b && !line)) return; const eat = v => { v.stopPropagation(); v.preventDefault(); }; window.addEventListener('click', eat, true); setTimeout(() => window.removeEventListener('click', eat, true), 60); const [f, t] = ends(a, b); this.newCamp({ from: f, to: t, co }); }, stop = () => end(), esc = v => { if (v.key === 'Escape') { v.stopPropagation(); far = false; end(); } };
+		window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', stop); window.addEventListener('keydown', esc, true);
+	}
+
+	// ── My Space: every task one person has a part in, by whose turn it is ──
+	now = '2026-12-24 17:05';
+	me() { return ((this.props.mine || this.props.plan) && this.state.as !== 'Everyone' && this.state.as) || 'Rachel'; }
+	team = [['Aina', 190], ['Ali', 300], ['Hafiz', 350], ['Jason', 230], ['Mei', 60], ['Rachel', 30], ['Siti', 330], ['Wei Lun', 265]];
+	face(name) { const p = this.team.find(x => x[0] === name); return { name, av: name[0], tint: p ? 'background: oklch(.91 .05 ' + p[1] + '); color: oklch(.4 .09 ' + p[1] + ')' : 'background: rgb(0 0 0 / .09); color: rgb(var(--ap-ink))' }; }
+	people(all) { return this.team.map(([v]) => { const n = all.filter(t => !t.done && t.who === v && !this.waits(t)).length; return { v, ...this.face(v), note: n ? n + (n > 1 ? ' tasks' : ' task') : 'Free' }; }); }
+	// who has to say yes now; when a task came to whoever has it, and from whom
+	waits(t) { return t.done ? '' : /^Needs your/.test(t.status) ? 'Rachel' : (/^Waiting for (.+)$/.exec(t.status) || ['', ''])[1]; }
+	moved(t) { return (t.path[t.at][5] || []).filter(e => /^reassigned/.test(e[2])).pop(); }
+	came(t) { const m = this.moved(t); return m ? m[0] : t.at ? t.path[t.at - 1][4] : t.made[0]; }
+	giver(t) { const m = this.moved(t); return m ? m[1] : t.at ? t.path[t.at - 1][1] : this.opener(t); }
+	opener(t) { return / run \d+$/.test(t.made[1]) ? 'Rachel' : t.made[1]; }
+	sentAt(t) { const e = (t.path[t.at][5] || []).filter(e => /^(submitted|sent|delivered)/.test(e[2])).pop(); return e ? e[0] : this.came(t); }
+	// a task has to be taken within four working hours: 9 to 1 and 2 to 6, Monday to Friday
+	worked(a, b) {
+		let n = 0; const hour = s => +s.slice(11, 13) + s.slice(14, 16) / 60, first = a.slice(0, 10), last = b.slice(0, 10);
+		for (let d = first; d <= last; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) if (new Date(d + 'T00:00:00Z').getUTCDay() % 6) for (const [x, y] of [[9, 13], [14, 18]]) n += Math.max(0, Math.min(y, d === last ? hour(b) : y) - Math.max(x, d === first ? hour(a) : x));
+		return n;
+	}
+	ago(at) { const m = Math.max(0, (Date.parse(this.now.replace(' ', 'T') + 'Z') - Date.parse(at.replace(' ', 'T') + 'Z')) / 6e4); return m < 6 ? 'Now' : m < 60 ? Math.round(m) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; }
+	// what this person has done for a task: opened it, did a stage of it, said yes, sent it back or gave it to somebody else
+	had(t, me) { return this.opener(t) === me || t.path.some((p, i) => ((i < t.at || t.done) && p[1] === me) || (p[5] || []).some(e => e[1] === me && !/^nudged/.test(e[2]))); }
+	// where it is this person's turn again: a stage, or a yes for one
+	next(t, me) {
+		const w = this.waits(t); if (!t.done) for (let i = t.at; i < t.path.length; i++) {
+			const ok = this.asked(t, t.path[i]).ok, k = ok.indexOf(me);
+			if (i > t.at && t.path[i][1] === me) return { i, yes: false };
+			if (k >= 0 && !(i === t.at && w && ok.indexOf(w) >= k)) return { i, yes: true };
+		}
+		return null;
+	}
+	// what this person handed in waits for a yes
+	sent(t, me) { const w = this.waits(t), p = t.path[t.at]; return !!w && w !== me && (p[0] === 'Review' ? (t.path[t.at - 1] || [])[1] : p[1]) === me; }
+	lanes(all, me) {
+		const of = { new: [], todo: [], way: [], wait: [], ok: [], follow: [], done: [] }, last = this.state.last, end = t => t.path[t.path.length - 1];
+		all.forEach(t => { const w = this.waits(t), to = t.done ? (this.had(t, me) ? 'done' : '') : w === me ? 'ok' : !w && t.who === me ? (t.lane === 'back' ? 'way' : t.lane) : this.sent(t, me) || this.next(t, me) ? 'wait' : this.had(t, me) ? 'follow' : ''; if (to) of[to].push(t); });
+		// what was just handed on stands on top of its new lane, then what is late or not accepted
+		const by = { new: (a, b) => b.slow - a.slow || this.came(b).localeCompare(this.came(a)), follow: (a, b) => b.late - a.late || b.slow - a.slow || end(a)[2].localeCompare(end(b)[2]), done: (a, b) => end(b)[4].localeCompare(end(a)[4]) }, soon = (a, b) => b.late - a.late || b.slow - a.slow || (b.lane === 'back') - (a.lane === 'back') || a.due.localeCompare(b.due);
+		Object.keys(of).forEach(k => of[k].sort((a, b) => (b.id === last) - (a.id === last) || (by[k] || soon)(a, b)));
+		return of;
+	}
+	// what is filled in for the stage in hand: typed on its page, brought back by a sub-task, or there from the start
+	got(t, all) {
+		const typed = this.constructor.typed[t.id + ',' + t.at] || this.begunWith(t) || {}, out = {};
+		this.asked(t, t.path[t.at]).todo.forEach(d => { const u = all.find(x => { const o = this.over(x); return o && o[0] === t.id && o[1] === t.at && x.field === d[1]; }); out[d[1]] = typed[d[1]] !== undefined ? typed[d[1]] : u && u.done ? ((u.said || {})[0] || {})[d[1]] : undefined; });
+		return out;
+	}
+	begunWith(t) { return !t.done && t.start && t.at === (t.startAt || 0) ? t.start : null; }
+	ready(t, got) { return t.lane === 'way' && this.asked(t, t.path[t.at]).todo.every(d => { const v = got[d[1]]; if (!d[1] || d[0] !== 'table') return !d[1] || !!v; const g = d[3] || { cols: ['', '', ''], rows: ['', '', ''] }, c = v || {}; return g.rows.every((_, r) => g.cols.every((_, k) => (c[r + ',' + k] || '').trim())); }); }
+	// the words on the button that hands it on, the same as on its page
+	goes(t) { const p = t.path[t.at], ok = this.asked(t, p).ok, n = t.path[t.at + 1]; return ok.length ? 'Send to ' + ok[0] : !n ? 'Finish' : n[1] !== p[1] ? 'Pass to ' + n[1] : 'Next'; }
+	// ── My Space goes by month, so what is done does not pile up. A month is its weeks, Monday to Sunday: a week is the month's its Monday is in, the same weeks as the portal counts ──
+	monthOf(k) {
+		const at = this.monday(this.today), d = new Date(Date.UTC(+at.slice(0, 4), +at.slice(5, 7) - 1 + k, 1)), iso = x => x.toISOString().slice(0, 10), first = iso(d), next = iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))), weeks = [];
+		let m = this.monday(first); if (m < first) m = this.plus(m, 7); for (; m < next; m = this.plus(m, 7)) weeks.push({ n: weeks.length + 1, from: m, to: this.plus(m, 6) });
+		return { k, weeks, from: weeks[0].from, to: weeks[weeks.length - 1].to, name: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()] + (d.getUTCFullYear() === +this.today.slice(0, 4) ? '' : ' ' + d.getUTCFullYear()) };
+	}
+	span_(a, b) { return a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8, 10) + '\u2013' + this.short(b) : this.short(a) + ' \u2013 ' + this.short(b); }
+	// the day a task stands on: its stage's, or the last one's when this person's part is over; done: the day it was finished
+	dayOf(t, lane) { const end = t.path[t.path.length - 1]; return lane === 'done' ? end[4].slice(0, 10) : lane === 'follow' ? end[2] : t.due; }
+	// a month holds what is due in it. This month also holds what is late from before and all that is going on now; only what is accepted and not begun waits in its own month
+	inMonth(of, m) { return Object.fromEntries(Object.entries(of).map(([k, l]) => [k, l.filter(t => { const d = this.dayOf(t, k); return (d >= m.from && d <= m.to) || (!m.k && k !== 'done' && (d < m.from || k !== 'todo')); })])); }
+	// how many are accepted for the months to come
+	ahead(of, m) { return m.k ? 0 : of.todo.filter(t => t.due > m.to).length; }
+	// the week a task was accepted for: every stage this person took, on the day it has to be ready, and the yes that is waited for
+	turns(all, me) {
+		return all.flatMap(t => {
+			const w = this.waits(t); let took = false;
+			return t.path.flatMap((p, i) => {
+				const here = !t.done && i === t.at; if (here && w === me) return [{ t, p, i, kind: 'ok' }]; if (p[1] !== me || p[0] === 'Accepted') return [];
+				if (t.done || i < t.at) { took = true; return [{ t, p, i, kind: 'done' }]; } if (here && t.lane === 'new') return [];
+				if (here) { took = true; return [{ t, p, i, kind: w ? 'sent' : t.lane }]; } return took ? [{ t, p, i, kind: 'later' }] : [];
+			});
+		});
+	}
+	weekBoard(all) {
+		const me = this.me(), s = this.state, m = this.monthOf(s.mon), now = this.monday(this.today), mine = this.turns(all, me), at = v => (!m.k && v.kind !== 'done' && v.p[2] < m.from ? now : v.p[2]); this.on = new Set();
+		this.ahead_ = m.k ? 0 : new Set(mine.filter(v => v.kind !== 'done' && v.p[2] > m.to).map(v => v.t.id)).size;
+		return m.weeks.map(k => {
+			const l = mine.filter(v => at(v) >= k.from && at(v) <= k.to).sort((a, b) => a.p[2].localeCompare(b.p[2]) || a.t.name.localeCompare(b.t.name)), open = l.filter(v => v.kind !== 'done'), done = l.filter(v => v.kind === 'done'), id = m.name + k.n, here = k.from === now, opened = s.wide[id] ?? (!!m.k || here), late = open.filter(v => v.i === v.t.at && v.t.late > 0).length;
+			l.forEach(v => this.on.add(v.t.id));
+			const near = (h, x) => ({ ...h, ref: undefined, peek: e => { this.cards[x.id] = e.currentTarget; h.peek(e); }, focus: e => { this.cards[x.id] = e.currentTarget; h.focus(e); }, right: e => { this.cards[x.id] = e.currentTarget; h.right(e); } });
+			return {
+				name: 'Week ' + k.n, says: 'Week ' + k.n + ', ' + this.span_(k.from, k.to), range: this.span_(k.from, k.to), nameLook: here ? 'ms_now' : '', look: 'ms_week' + (l.length ? '' : ' ms_free') + (l.length && !opened ? ' ap_laneShut' : ''),
+				count: open.length || '', countSays: open.length + ' to do', allDone: !open.length && !!done.length, bad: late || '', badSays: late + ' late', folds: !!l.length, opened: opened ? 'true' : 'false', fold: () => this.setState(o => ({ wide: { ...o.wide, [id]: !opened } })), empty: !l.length,
+				groups: !l.length ? [] : [['To do', open, 'ms_part'], ['Done', done, 'ms_part ms_done']].map(([name, list, look]) => ({ name, look, n: list.length, has: list.length > 0, rows: list.map(v => { const x = v.t, h = near(this.hand(x, all), x), was = v.kind === 'done', bad = !was && v.i === x.at && x.late > 0, w = this.waits(x); return {
+					...h, look: 'cal_ag ms_ag' + (was ? ' cal_was' : '') + h.mark, logo: this.logo(x.co), co: (window.mktCalled || (x => x))(x.co), stage: v.p[0], late: bad, day: bad ? x.says : v.p[2] === this.today && !was ? 'Today' : was ? this.short(v.p[2]) : this.named(v.p[2]), dayLook: bad ? 'ap_late' : '', daySays: was ? 'Done ' + this.short(v.p[4]) : 'Due ' + this.short(v.p[2]),
+					icon: { todo: 'ap_todo', way: 'ap_ring', back: 'ap_i ap_i-back', ok: 'ap_i ap_i-stamp', sent: 'ap_i ap_i-stamp', later: 'ap_i ap_i-glass', done: 'ap_tick ap_i-check' }[v.kind], part: v.kind === 'way' ? x.part : '', iconSays: { todo: 'Pending', way: 'On the way', back: 'Changes', ok: 'Needs your approval', sent: 'Sent to ' + w, later: 'Comes back after ' + (x.path[v.i - 1] || [])[0], done: 'Done' }[v.kind] }; }) })),
+			};
+		});
+	}
+	// status or week: the one chosen last comes back
+	static by = '';
+	byWeek() { if (!this.constructor.by) { try { this.constructor.by = localStorage.getItem('mkt-space-by') || 'lane'; } catch { this.constructor.by = 'lane'; } } return (this.state.by || this.constructor.by) === 'week'; }
+	setBy(by) { this.constructor.by = by; try { localStorage.setItem('mkt-space-by', by); } catch { /* kept until the page closes */ } this.setState({ by, peek: '', landed: '' }); if (this.box) this.box.scrollTop = 0; }
+	// the third one: the buddies' home. Mine first, the park, then everybody's
+	atHome() { this.byWeek(); return !!this.props.mine && (this.state.by || this.constructor.by) === 'home'; }
+	folk = { Siti: 'goat', Ali: 'dog', Jason: 'monkey', Aina: 'pig', Mei: 'snake', Hafiz: 'horse', 'Wei Lun': 'dragon' };
+	// what everybody reached, out of the stages they finished
+	wins(all) { const W = Object.fromEntries(this.team.map(([n]) => [n, { ontime: 0, first: 0, help: 0, early: 0, reel: 0, idea: 0 }])); all.forEach(t => t.path.forEach(p => { const w = W[p[1]], day = String(p[4] || '').slice(0, 10); if (!w || !day || p[0] === 'Accepted') return; if (day <= p[2]) w.ontime++; if (day < p[2]) w.early++; if (!(p[5] || []).some(e => /back|change/i.test(e[2]))) w.first++; if (t.path[0][1] !== p[1]) w.help++; if (/reel|video|kol/i.test(t.name) && !/review/i.test(p[0])) w.reel++; if (/copy|idea|script|concept/i.test(p[0])) w.idea++; })); return W; }
+	homeVals(all) {
+		const at = this.state.house || this.me(), kinds = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'], set = this.props.pets, own = (set && set.who && set.who[0]) || 'rabbit', folk = { Rachel: own, ...this.folk }, face = k => { const i = kinds.indexOf(k); return 'background-position:' + (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) / 2 * 100 + '%'; }, one = (v, name, says, look, pic) => ({ says, look, face: pic, on: at === v ? 'true' : 'false', name: at === v ? name : '', go: () => this.setState({ house: v }) });
+		return { at, me: 'Rachel', folk, set, put: this.props.onPets, wins: this.wins(all), who: [one('Rachel', 'Rachel', 'Your home', 'hm_faceB', face(own)), one('Park', 'Park', 'The park, with everybody', 'ap_i hm_i-park', ''), ...this.team.map(([n]) => n).filter(n => n !== 'Rachel').map(n => one(n, n, n + '’s home', 'hm_faceB', face(folk[n])))] };
+	}
+	toMonth(k) { this.over_ = ''; clearTimeout(this.timer); this.setState({ mon: k, peek: '', fresh: '', landed: '' }); if (this.box) this.box.scrollTop = 0; }
+	monthVals() {
+		const k = this.state.mon, m = this.monthOf(k), week = this.byWeek(), n = this.ahead_ || 0;
+		return { name: m.name, says: this.span_(m.from, m.to), before: this.monthOf(k - 1).name, after: this.monthOf(k + 1).name + (n ? ', ' + n + ' to come' : ''), back: () => this.toMonth(k - 1), on: () => this.toMonth(k + 1), off: k !== 0, now: () => this.toMonth(0), ahead: n || '', laneOn: week || this.atHome() ? 'false' : 'true', weekOn: week ? 'true' : 'false', homeOn: this.atHome() ? 'true' : 'false', toHome: () => { this.setState({ house: '' }); this.setBy('home'); }, thumb: 'transform: translateX(' + (this.atHome() ? 80 : week ? 40 : 0) + 'px)', toLane: () => this.setBy('lane'), toWeek: () => this.setBy('week') };
+	}
+	hand(x, all) {
+		const s = this.state; return ({
+			id: x.id, name: x.name, ref: el => { if (el) this.cards[x.id] = el; else delete this.cards[x.id]; }, open: () => (this.state.drop ? this.unchoose() : this.enter(x.id)), peek: e => (e.target.closest('.ap_btn, .ap_ping') ? this.unpeek() : this.peek(e, x.id)), unpeek: () => this.unpeek(),
+			focus: e => { if (e.target.matches('.ap_slotName:focus-visible, .ap_endedRow:focus-visible') && this.root && this.root.offsetWidth > 640) this.look(x.id); }, right: e => { this.over_ = ''; clearTimeout(this.timer); this.setState({ peek: '' }); this.right(e, this.mineMenu(x, all)); },
+			mark: (x.id === s.peek || (!!s.drop && s.drop.of === x.id) ? ' ap_on' : '') + (x.id === s.fresh ? ' ap_fresh' : ''),
+		});
+	}
+	board(all) {
+		const me = this.me(), whole = this.lanes(all, me), m = this.monthOf(this.state.mon), of = this.inMonth(whole, m), s = this.state, hands = x => this.hand(x, all), plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : ''); this.on = new Set(Object.values(of).flat().map(t => t.id));
+		this.ahead_ = this.ahead(whole, m);
+		const card = (x, id) => {
+			const w = this.waits(x), p = x.path[x.at], up = this.over(x), under = up && all.find(t => t.id === up[0]), wait = id === 'wait', back = x.lane === 'back', h = hands(x), got = id === 'way' ? this.got(x, all) : {}, has = w || x.who;
+			const bell = (p[5] || []).filter(e => /^nudged/.test(e[2]) && e[0] >= this.came(x)).pop(), rung = !!bell && !wait && !w, at = rung ? bell[0] : x.lane === 'new' ? this.came(x) : w ? this.sentAt(x) : '', from = wait ? '' : w ? x.who : this.giver(x), face = from && from !== me ? this.face(from) : null;
+			const act = { new: ['Accept', ' ap_btnDark', '', () => this.step(x, 'accept')], todo: ['Start', '', '', () => this.step(x, 'start')], way: this.ready(x, got) ? [this.goes(x), '', '', () => this.step(x, 'send', got)] : ['Continue', '', '', () => this.enter(x.id)], ok: ['Review', '', 'stamp', () => this.enter(x.id)] }[id];
+			// the way it goes, one piece for every stage. With somebody else: who has it stands on the way, and this person where it is their turn again
+			const n = wait ? this.next(x, me) : null, who = v => { const f = this.face(v); return { av: f.av, tint: f.tint }; };
+			const steps = x.path.flatMap((q, i) => { const on = i === x.at, l = [{ seg: true, look: i < x.at ? 'ap_stepYes' : !on ? '' : w ? 'ap_stepAsk' : back ? 'ap_stepBack' : 'ap_stepNow' }]; if (wait && on) l[w && q[1] !== w ? 'push' : 'unshift'](who(has)); if (n && n.i === i) l[n.yes ? 'push' : 'unshift'](who(me)); return l; });
+			return {
+				...h, ...this.talkOf(x.id), look: 'ap_slot' + h.mark, logo: this.logo(x.co), co: (window.mktCalled || (x => x))(x.co), stage: under ? under.name : p[0],
+				since: back ? 'Changes' : at ? this.ago(at) : '', sinceLook: x.slow ? 'ap_late' : back ? 'ap_slotBack' : '', sinceIcon: rung ? 'ap_i ap_i-bell' : x.slow ? 'ap_i ap_i-late' : back ? 'ap_i ap_i-back' : !wait ? '' : x.lane === 'new' ? 'ap_i ap_i-inbox' : w ? 'ap_i ap_i-stamp' : '', sinceSays: back ? 'Changes asked for' : !at ? '' : rung ? bell[1] + ' nudged ' + me + ', ' + this.stamp(at) : (x.slow ? 'Not accepted since ' : x.lane !== 'new' ? 'Sent to ' + w + ', ' : wait ? 'Not accepted yet, since ' : 'Came ') + this.stamp(at),
+				av: face ? face.av : '', tint: face ? face.tint : '', avSays: face ? 'From ' + face.name : '', late: x.late > 0, due: x.late ? plural(x.late, 'day') + ' late' : x.day, dueLook: x.late ? 'ap_late' : '',
+				steps, stepsSay: 'Stage ' + (x.at + 1) + ' of ' + x.path.length + (wait ? ', ' + has + ' has it' + (n ? ', then ' + me : '') : ''),
+				btn: act ? act[0] : '', btnLook: 'ap_btn' + (act ? act[1] : ''), btnIcon: act && act[2] ? 'ap_i ap_i-' + act[2] : '', press: e => { e.stopPropagation(); this.unpeek(); act[3](); },
+				canPing: wait && (x.slow || x.late > 0), pinged: !!bell, pingSays: (bell ? 'Nudged ' : 'Nudge ') + has, pingIcon: 'ap_i ap_i-' + (bell ? 'check' : 'bell'), ping: e => { e.stopPropagation(); this.unpeek(); this.step(x, 'nudge'); },
+			};
+		};
+		// past this person: how far it is and when all of it is done. Finished: when it was
+		const row = x => { const h = hands(x), end = x.path[x.path.length - 1], bad = x.late > 0 || x.slow; return { ...h, ...this.talkOf(x.id), look: 'ap_endedRow' + h.mark, icon: x.done ? 'ap_tick ap_i-check' : 'ap_ring', part: x.done ? '' : x.part, sub: x.done ? x.co : (this.waits(x) || x.who).replace(/ \(.*/, '') + ' \u00b7 ' + x.path[x.at][0], when: x.done ? this.short(end[4]) : x.late ? plural(x.late, 'day') + ' late' : x.slow ? 'Not accepted' : this.short(end[2]), whenLook: bad ? 'ap_late' : '', whenIcon: x.done ? '' : 'ap_i ap_i-' + (bad ? 'late' : 'flag'), whenSays: x.done ? 'Finished' : 'All done by ' + this.short(end[2]) }; };
+		const lane = (id, name, icon) => { const l = of[id], list = id === 'follow' || id === 'done', folds = (list || id === 'wait') && l.length > 0, bad = id === 'done' ? 0 : l.filter(t => t.late > 0 || t.slow).length, at = m.k ? id + m.k : id, open = s.wide[at] ?? !!m.k; return { id, ids: l.map(t => t.id), name, icon, look: 'ap_lane ap_lane-' + id + (folds && !open ? ' ap_laneShut' : ''), count: l.length || '', cards: list ? [] : l.map(x => card(x, id)), rows: list ? l.map(row) : [], hasRows: list && l.length > 0, folds, opened: open ? 'true' : 'false', fold: () => this.setState(o => ({ wide: { ...o.wide, [at]: !open } })), bad: bad || '', badSays: bad + ' late or not accepted', empty: !l.length, buddy: id === 'new' && !m.k && !l.length ? this.palOf(me) : '' }; };
+		// nobody is asked for a yes who never gives one
+		const yes = of.ok.length > 0 || all.some(t => t.path.some(p => (p[0] === 'Review' && p[1] === me) || this.asked(t, p).ok.includes(me))); this.many = yes ? '' : '--m: 4; --x: 5';
+		return [
+			{ parts: [{ lanes: [lane('new', 'Assigned', 'ap_i ap_i-inbox'), lane('todo', 'Pending', 'ap_todo')] }] },
+			{ parts: [{ lanes: [lane('way', 'On the way', 'ap_ring'), ...(yes ? [lane('ok', 'Approval', 'ap_i ap_i-stamp')] : [])] }] },
+			{ parts: [{ lanes: [lane('wait', 'Waiting', 'ap_i ap_i-glass')] }, { lanes: [lane('follow', 'Following', 'ap_i ap_i-eye'), lane('done', 'Done', 'ap_tick ap_i-check')] }] },
+		];
+	}
+	// nothing left to accept: the person's buddy takes the empty place
+	palOf(me) { const i = ['rat', 'ox', 'tiger', 'rabbit', 'dragon', 'snake', 'horse', 'goat', 'monkey', 'rooster', 'dog', 'pig'].indexOf(me === 'Rachel' && this.props.pal !== undefined ? this.props.pal : { Rachel: 'rabbit', Siti: 'goat', Jason: 'monkey', Ali: 'dog', Aina: 'pig' }[me]); return i < 0 ? '' : 'background: url(./pictures/buddy-faces.webp) ' + (i % 4) / 3 * 100 + '% ' + Math.floor(i / 4) / 2 * 100 + '% / 400% 300% no-repeat'; }
+	// how many comments are open on a task, a campaign or minutes
+	talkOf(id) { return this.props.talk ? this.props.talk.small(id) : {}; }
+	// the working buddies hear what was done; a finished stage brings them a snack, one for each kind of work
+	tellOf(t, what) {
+		const p = t.path[t.at]; if (!p || !this.props.onTell) return; const ok = this.asked(t, p).ok, yes = this.waits(t), say = (e, food) => this.heard(e, t.name, food); if (what === 'accept') return say('add'); if (what === 'refuse' || what === 'start') return;
+		const over = p[0] === 'Review' ? what !== 'send' : what === 'send' ? !ok.length : !(ok.includes(yes) && ok[ok.indexOf(yes) + 1]); if (!over) return say('done'); const mine = this.lanes(this.all(), this.me()), left = ['new', 'todo', 'way', 'ok'].flatMap(k => mine[k] || []).filter(x => x.id !== t.id && x.due <= this.today).length;
+		say(!left ? 'all' : p[2] < this.today ? 'late' : 'done', /shoot|photo|pick|footage/i.test(p[0]) ? 'popcorn' : /edit|cut|retouch/i.test(p[0]) ? 'boba' : /design|artwork|creative|visual/i.test(p[0]) ? 'cake' : /post|publish|upload|live/i.test(p[0]) ? 'durian' : /handover|deliver|review/i.test(p[0]) ? 'icecream' : 'toast');
+	}
+	heard(e, t, food) { if (this.props.onTell) this.props.onTell(e, { t, food }); }
+	mineMenu(x, all) {
+		const me = this.me(), free = !x.done && !this.waits(x), mine = free && x.who === me, lead = me === 'Rachel' || this.opener(x) === me, it = (name, icon, what) => ({ name, icon, do: () => this.step(x, what) });
+		const own = [...(mine && x.lane === 'new' ? [it('Accept', 'check', 'accept')] : []), ...(mine && (x.lane === 'new' || x.lane === 'todo') ? [it('Start', 'play', 'start')] : []), ...(!mine && !x.done && this.waits(x) !== me ? [it('Nudge', 'bell', 'nudge')] : []), ...(free && (mine || lead) ? [{ name: 'Pass to', icon: 'user', do: () => this.drops({ label: 'Pass to', items: this.people(all), now: x.who, pick: v => { if (v !== x.who) this.step(x, 'give', v); } }, x.id) }] : [])];
+		return { label: x.name, of: x.id, items: [...own, ...this.menuOf(x).items.filter(o => o.name !== 'Delete' || lead)] };
+	}
+	// one step on: the card glides from its lane to the next
+	step(x, what, v) {
+		const was = {}; Object.keys(this.cards).forEach(id => { was[id] = this.cards[id].getBoundingClientRect(); }); this.before = { id: x.id, el: this.cards[x.id], was }; clearTimeout(this.beforeTimer); this.beforeTimer = setTimeout(() => { this.before = null; }, 600);
+		if (what === 'give') { this.setState({ last: x.id }); this.change(x, x.at, { who: v }); } else if (what === 'nudge') this.edit(x, (c, note) => note(x.at, 'nudged ' + (this.waits(x) || x.who))); else this.press(x, what);
+	}
+	landsIn(all, id) { const me = this.me(), of = this.lanes(all, me), lane = Object.keys(of).find(k => of[k].some(t => t.id === id)); if (!lane) return null; const d = this.dayOf(of[lane].find(t => t.id === id), lane); for (let k = -24; k <= 24; k++) { const m = this.monthOf(k); if (d >= m.from && d <= m.to) return k === this.state.mon ? null : { k, name: m.name, icon: 'ap_i ap_i-cal' }; } return null; }
+	glide() {
+		const b = this.before; if (!b || this.cards[b.id] === b.el) return; this.before = null;
+		const to = this.cards[b.id], R = this.box && this.box.getBoundingClientRect(), T = to && to.getBoundingClientRect(); clearTimeout(this.landTimer); if (this.props.mine && !this.byWeek() && !to || to && R && (!to.offsetWidth || T.top < R.top + 60 || T.top > R.bottom - 60)) { this.setState({ landed: b.id }); this.landTimer = setTimeout(() => this.setState({ landed: '' }), 3200); } else if (this.state.landed) this.setState({ landed: '' });
+		if (this.calm()) return;
+		Object.keys(this.cards).forEach(id => { const el = this.cards[id], a = b.was[id], c = el.getBoundingClientRect(), k = c.width / el.offsetWidth || 1; if (!a || !el.animate) return; const x = (a.left - c.left) / k, y = (a.top - c.top) / k; if (Math.abs(x) + Math.abs(y) < 2) return; const own = id === b.id, ground = own && el.classList.contains('ap_endedRow') ? { position: 'relative', background: 'rgb(var(--ap-sheet))', boxShadow: '0 8px 24px -8px rgb(0 0 0 / .3)' } : {}; el.animate([{ transform: 'translate(' + x + 'px, ' + y + 'px)', zIndex: own ? 3 : 1, ...ground }, { transform: 'none', zIndex: own ? 3 : 1, ...ground }], { duration: own ? 340 : 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }); });
+	}
+	// ── Take a card and drop it in its next lane: the same steps as its buttons. What still has to be filled in or looked at stays where it is ──
+	// the lanes a card may go to, with the step each one takes; null = its page has to be opened first; undefined = somebody else has it
+	movesOf(x, all, lane) {
+		if (lane === 'new') return { todo: 'accept', way: 'start' }; if (lane === 'todo') return { way: 'start' }; if (lane === 'ok') return null; if (lane !== 'way') return undefined;
+		if (!this.ready(x, this.got(x, all))) return null;
+		const me = this.me(), ok = this.asked(x, x.path[x.at]).ok, n = x.path[x.at + 1];
+		if (ok.length) return { [ok[0] === me ? 'ok' : 'wait']: 'send' }; if (!n) return { done: 'send' }; if (n[1] === me) return undefined;
+		return { [n[0] === 'Review' || this.next(x, me) ? 'wait' : 'follow']: 'send' };
+	}
+	hands() {
+		const root = this.root; if (!this.props.mine || !root) return;
+		const stop = e => { if (this.swallow || (this.grip && this.grip.up)) { e.preventDefault(); e.stopPropagation(); } }, still = e => { if (this.grip && this.grip.up) e.stopPropagation(); }, hold = e => { if (this.grip && this.grip.up && e.cancelable) e.preventDefault(); }, down = e => this.grab(e);
+		root.addEventListener('pointerdown', down); root.addEventListener('click', stop, true); root.addEventListener('contextmenu', stop, true); root.addEventListener('mousemove', still, true); root.addEventListener('touchmove', hold, { passive: false });
+		this.held = () => { root.removeEventListener('pointerdown', down); root.removeEventListener('click', stop, true); root.removeEventListener('contextmenu', stop, true); root.removeEventListener('mousemove', still, true); root.removeEventListener('touchmove', hold); clearTimeout(this.swallowTimer); };
+	}
+	grab(e) {
+		if (e.button || !e.isPrimary || this.grip || this.state.drop) return; const el = e.target.closest('.ap_slot'); if (!el || e.target.closest('.ap_btn, .ap_ping')) return;
+		const id = Object.keys(this.cards).find(k => this.cards[k] === el), from = el.closest('.ap_lane'), all = this.all(), x = all.find(t => t.id === id); if (!x || !from) return;
+		const moves = this.movesOf(x, all, (/ap_lane-(\w+)/.exec(from.className) || [])[1]); if (moves === undefined) return;
+		const touch = e.pointerType !== 'mouse', box = this.box, board = el.closest('.ap_lanes'), k = el.getBoundingClientRect().width / el.offsetWidth || 1, g = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, top: box ? box.scrollTop : 0, up: false, far: false, over: null };
+		this.grip = g; let frame = 0, timer = 0;
+		const quiet = () => { this.swallow = true; clearTimeout(this.swallowTimer); this.swallowTimer = setTimeout(() => { this.swallow = false; }, 350); };
+		const targets = moves ? Object.keys(moves).map(name => ({ name, el: board.querySelector('.ap_lane-' + name) })).filter(t => t.el) : [];
+		const end = () => { clearTimeout(timer); cancelAnimationFrame(frame); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', esc, true); this.grip = null; this.letGo = null; delete board.dataset.moving; delete from.dataset.from; delete el.dataset.held; targets.forEach(t => { delete t.el.dataset.drop; }); };
+		const back = () => { const was = el.style.transform; el.style.transform = ''; if (was && el.animate && !this.calm()) el.animate([{ transform: was, zIndex: 3 }, { transform: 'none', zIndex: 3 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' }); };
+		const no = () => { end(); if (el.animate && !this.calm()) el.animate([0, -5, 5, -3, 3, 0].map(n => ({ transform: 'translateX(' + n + 'px)' })), { duration: 280 }); const b = el.querySelector('.ap_btn'); if (b && b.animate) b.animate([{ boxShadow: '0 0 0 2px rgb(var(--ap-ink))' }, { boxShadow: '0 0 0 2px rgb(var(--ap-ink))', offset: .7 }, { boxShadow: '0 0 0 2px transparent' }], { duration: 900 }); };
+		const lift = () => { if (g.up) return; if (!moves) return no(); g.up = true; clearTimeout(this.timer); this.setState({ peek: '' }); const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges(); board.dataset.moving = ''; from.dataset.from = ''; el.dataset.held = ''; targets.forEach(t => { t.el.dataset.drop = 'may'; }); frame = requestAnimationFrame(draw); };
+		const find = () => {
+			const f = from.getBoundingClientRect(); if (!g.far || (g.x >= f.left && g.x <= f.right && g.y >= f.top && g.y <= f.bottom)) return null;
+			let best = null, near = Infinity; targets.forEach(t => { const r = t.el.getBoundingClientRect(), dx = Math.max(r.left - g.x, 0, g.x - r.right), dy = Math.max(r.top - g.y, 0, g.y - r.bottom); if (dx <= 24 * k && dx * 4 + dy < near) { near = dx * 4 + dy; best = t; } }); return best;
+		};
+		const draw = () => {
+			if (box && g.far) { const b = box.getBoundingClientRect(), edge = 72 * k; if (g.y > b.bottom - edge) box.scrollTop += 9; else if (g.y < b.top + edge + 40 * k) box.scrollTop -= 9; }
+			el.style.transform = 'translate(' + (g.x - g.x0) / k + 'px, ' + ((g.y - g.y0) / k + (box ? box.scrollTop - g.top : 0)) + 'px) scale(1.03)';
+			const over = find(); if (over !== g.over) { g.over = over; targets.forEach(t => { t.el.dataset.drop = t === over ? 'on' : 'may'; }); }
+			frame = requestAnimationFrame(draw);
+		};
+		const move = ev => { if (ev.pointerId !== e.pointerId) return; g.x = ev.clientX; g.y = ev.clientY; if (Math.hypot(g.x - g.x0, g.y - g.y0) < 6) return; if (!g.up && touch) return end(); if (!g.up) { if (!moves) quiet(); lift(); } g.far = true; };
+		const drop = ev => {
+			if (ev.pointerId !== e.pointerId) return; if (!g.up) return end(); const to = g.far ? find() : null; end();
+			if (g.far || touch) quiet();
+			if (to) { const now = this.all(), t = now.find(q => q.id === id), what = moves[to.name]; if (t) this.step(t, what, what === 'send' ? this.got(t, now) : undefined); el.style.transform = ''; return; }
+			back();
+			// a finger that holds a card and lets go gets its menu
+			if (!g.far && touch) { const now = this.all(), t = now.find(q => q.id === id); if (t) this.right({ target: el, currentTarget: el, clientX: g.x, clientY: g.y, stopPropagation() {}, preventDefault() {} }, this.mineMenu(t, now)); }
+		};
+		const cancel = ev => { if (ev && ev.pointerId !== e.pointerId) return; const up = g.up; end(); if (up) back(); }, esc = ev => { if (ev.key === 'Escape' && g.up) { ev.preventDefault(); ev.stopPropagation(); quiet(); cancel(); } };
+		this.letGo = () => cancel(); timer = setTimeout(lift, 300);
+		window.addEventListener('pointermove', move); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', esc, true);
+	}
+	// how many wait to be accepted, for the menu
+	tell() { if (!this.props.onNews) return; const n = this.lanes(this.all(), 'Rachel').new.length; if (n !== this.news_) { this.news_ = n; this.props.onNews(n); } }
+
+	// ── A list to choose from: one look for every choice. It opens at what was clicked and never covers it ──
+	right(e, list) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return e.stopPropagation(); this.dropBy = null; const T = this.props.talk; this.choose(e, T && list.of ? { ...list, items: [T.row(e, list.of, list.label), ...list.items.map((o, i) => (i ? o : { ...o, gap: true }))] } : list, [e.clientX, e.clientY]); }
+	choose(e, list, at) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.dropAt = at || null; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || (this.dropWas === d && !d.many)) return; const again = this.dropWas === d; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), Q = by.closest('.ap_pane') ? by.closest('.ap_pane').getBoundingClientRect() : P, R = { left: Math.max(P.left, Q.left), right: Math.min(P.right, Q.right), top: P.top, bottom: P.bottom }, was = by.getBoundingClientRect(), pt = this.dropAt, c = pt ? { left: pt[0], right: pt[0], top: pt[1], bottom: pt[1] } : was, z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over);
+		const x = Math.max(R.left + M, Math.min(d.end && !pt ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		if (again) return;
+		// it goes when what opened it is scrolled away
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - was.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.always || (o.name + ' ' + (o.words || '')).toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop' + (d.has ? ' ap_dropFinder' : ''), find: !!d.find, list: true, many: d.many ? 'true' : undefined, rows: rows.map(o => { const on = d.many ? d.many(o.v) : d.has ? d.has(o.v) : o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', av: o.av || '', tint: o.tint || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); if (d.many) return d.pick(o.v); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+
+	renderVals() {
+		const s = this.state, all = this.all(), mins = this.minutes(), both = [...all, ...mins], deals = this.campRows(), every = [...both, ...deals], panel = this.panel(), q = s.q.trim().toLowerCase(), dir = s.down ? -1 : 1;
+		const deal = /^CMP-/.test(this.page()) ? this.rawCamps().find(c => c.id === this.page()) || null : null, plan = !!this.props.plan, one = this.page() ? both.find(x => x.id === this.page()) : null, paged = !!one || !!deal, writing = !!one && !!one.min && (!one.done || s.write === one.id);
+		// beside the minutes stands one of its tasks: the one chosen, else the one it was opened from, else the first
+		const own = one && one.min ? one.doc.tasks.map(id => all.find(x => x.id === id)).filter(Boolean) : [], side = own.find(x => x.id === s.side) || own.find(x => x.id === this.trail[this.trail.length - 1]) || own[0] || null;
+		const actOf = x => (!x || x.min || x.done ? '' : this.waits(x) ? (this.waits(x) === this.me() ? 'ok' : 'wait') : (this.props.mine || plan) && x.who !== this.me() ? '' : { new: 'accept', todo: 'start' }[x.lane] || 'do');
+		const mine = !!this.props.mine, weekly = mine && this.byWeek(), cols = mine && !paged && !weekly && !this.atHome() ? this.board(all) : [], weeks = weekly && !paged ? this.weekBoard(all) : null, seen = x => !mine || this.on.has(x.id), land = mine && !paged && s.landed ? cols.flatMap(g => g.parts.flatMap(p => p.lanes)).find(l => l.ids.includes(s.landed)) || this.landsIn(all, s.landed) : null;
+		// the window: of the task pointed at, else of the one just made
+		const near = paged || this.big(panel) ? null : both.find(x => x.id === s.peek && seen(x)) || (mine ? null : deals.find(c => c.id === s.peek)) || (mine || plan ? null : every.find(x => x.id === panel)) || null, t = near && near.min && !this.gist(near).length && !plan ? null : near; this.key = this.big(panel) ? panel : t ? t.id : '';
+		const cmp = (a, b) => (typeof a === 'number' ? a - b : a.localeCompare(b)), when = x => (s.tab === 'camp' ? x.from : x.due);
+		const list = (s.tab === 'task' ? all : s.tab === 'min' ? mins : s.tab === 'camp' ? deals : every).filter(x => !q || [x.name, x.id, x.co, (window.mktCalled || (x => x))(x.co || ''), x.who, x.says, x.base[1], x.find || ''].join(' ').toLowerCase().includes(q))
+			.sort((a, b) => (s.sort === 'due' ? a.done - b.done || (a.done ? cmp(b.due, a.due) : dir * cmp(when(a), when(b))) : dir * cmp(a[s.sort], b[s.sort]) || a.done - b.done || cmp(a.due, b.due)));
+		const col = id => { const on = s.sort === id; return { sort: on ? (s.down ? 'descending' : 'ascending') : 'none', look: 'ap_sort' + (on ? ' ap_sortOn' : ''), arrow: 'ap_i ap_i-' + (on && s.down ? 'down' : 'up'), pick: () => this.setState(o => ({ sort: id, down: o.sort === id ? !o.down : false })) }; };
+		return {
+			paint: 'height: ' + (this.props.onGo ? '100%' : '100vh') + this.hues, rootRef: el => { this.root = el; }, boxRef: el => { this.box = el; }, popRef: el => { this.pop = el; }, newRef: el => { this.add = el; },
+			isPlan: plan && !paged, cal: plan && !paged ? this.calendar(all, mins) : null, spanSays: plan && s.see === 'full' ? this.monthName(this.monthStart()).split(' ')[0] + ' ' + this.monthStart().slice(0, 4) : plan ? this.short(this.first()) + ' \u2013 ' + this.short(this.plus(this.first(), this.days() - 1)) : '', earlier: () => this.setState(o => ({ ...(o.see === 'full' ? { mon: o.mon - 1 } : { week: o.week - 4 }), peek: '', day: '' })), later: () => this.setState(o => ({ ...(o.see === 'full' ? { mon: o.mon + 1 } : { week: o.week + 4 }), peek: '', day: '' })), offToday: s.see === 'full' ? s.mon !== 0 : s.week !== 0, toToday: () => this.setState({ week: 0, mon: 0, day: '' }),
+			whoFace: this.whose() === 'Everyone' ? { name: 'Everyone', av: '', all: true } : { ...this.face(this.whose()), all: false }, pickWhose: e => this.choose(e, { label: 'Whose days', now: this.whose(), items: [{ v: 'Everyone', name: 'Everyone', icon: 'team' }, ...this.people(all)], pick: v => this.setState({ as: v, peek: '', fresh: '' }) }),
+			coLogo: s.co ? this.logo(s.co) : '', coName: (window.mktCalled || (x => x))(s.co), allCos: !s.co, pickCo: e => this.choose(e, { label: 'Company', now: s.co, items: [{ v: '', name: 'All companies' }, ...Object.keys(this.companies).map(v => ({ v, name: (window.mktCalled || (x => x))(v) }))], pick: v => this.setState({ co: v, peek: '' }) }),
+			seeMonth: s.see === 'month' ? 'true' : 'false', seeTime: s.see === 'time' ? 'true' : 'false', seeFull: s.see === 'full' ? 'true' : 'false', toFull: () => this.setState({ see: 'full', mon: s.see === 'full' ? s.mon : this.monthsTo(s.day || (s.week ? this.plus(this.first(), 6) : this.today)), day: '', peek: '' }), seeThumb: 'transform: translateX(' + { month: 0, full: 40, time: 80 }[s.see] + 'px)', toMonth: () => this.setState({ see: 'month', week: this.weekAt(), peek: '' }), toTime: () => this.setState({ see: 'time', week: this.weekAt(), peek: '' }),
+			showCamp: panel === 'camp', feasts: this.feasts, camps: this.rawCamps(), preset: s.preset || this.props.preset, makeCamp: c => this.makeCamp(c), forCamp: panel === 'new' && /^CMP-/.test(s.link) ? this.rawCamps().find(c => c.id === s.link) || null : null,
+			campList: one && !one.min ? this.campList(one) : null, isCamp: !!deal, campDoc: deal, campTasks: deal ? deal.tasks.map(id => all.find(t => t.id === id)).filter(Boolean).map(t => ({ id: t.id, name: t.name, stage: t.done ? '' : t.path[t.at][0], who: t.done ? '' : t.who, day: t.day, dayLook: t.late ? 'ap_late' : '', icon: t.icon, part: t.part, done: t.done, doc: this.docOf(t, all), act: actOf(t), press: (what, x) => this.press(t, what, x), change: (i, c) => this.change(t, i, c), addSub: u => this.addSub(t, u), typed: said => { if (!t.done) this.constructor.typed[t.id + ',' + t.at] = said; } })) : [], campLinks: deal ? this.campTasks(deal).items.map(o => ({ id: o.v, name: o.name, co: o.note, words: o.words, on: deal.tasks.includes(o.v) })) : [],
+			campSet: doc => this.setCamp(doc.id, doc), campLink: id => this.linkCamp(deal.id, id), campNew: () => this.taskFrom(deal.id), campProd: this.props.onGo ? flow => this.props.onGo('Product', { flow, back: deal.id, as: deal.name }) : null, campGone: () => { this.setCamp(deal.id, null); this.goPage(this.trail.pop() || ''); },
+			isHome: mine && !paged && this.atHome(), isBoard: mine && !paged && !this.atHome(), house: mine && !paged && this.atHome() ? this.homeVals(all) : { who: [] },
+			isMine: mine && !paged, isTotal: !mine && !plan && !paged, cols, weeks, mon: mine ? this.monthVals() : {}, many: this.many, meName: this.me(), meFace: this.face(this.me()), pickMe: e => this.choose(e, { label: 'Whose space', now: this.me(), items: this.people(all), pick: v => this.setState({ as: v, peek: '', fresh: '', last: '' }) }),
+			...this.dropVals(), kinds: [['all', 'All'], ['task', 'Task'], ['min', 'Minutes'], ['camp', 'Campaign']].map(([v, name]) => ({ name, icon: { task: 'ap_i ap_i-task', min: 'ap_i ap_i-note', camp: 'ap_i ap_i-ads' }[v] || '', on: s.tab === v ? 'true' : 'false', pick: () => { if (panel) this.show(''); this.setState({ tab: v, peek: '' }); } })), title: mine ? 'My Space' : plan ? 'Calendar' : 'Work List', kindSays: mine || plan || paged ? '' : { task: 'Task', min: 'Minutes', camp: 'Campaign' }[s.tab] || '', nameHead: { all: 'Name', task: 'Task', min: 'Minutes', camp: 'Campaign' }[s.tab], dateHead: { task: 'Due', camp: 'Period' }[s.tab] || 'Date',
+			q: s.q, setQ: e => this.setState({ q: e.target.value }), h: { co: col('co'), id: col('id'), name: col('name'), who: col('who'), rank: col('rank'), due: col('due') },
+			isList: !mine && !plan && !paged && s.view === 'list', isCard: !mine && !plan && !paged && s.view === 'card', listOn: s.view === 'list' ? 'true' : 'false', cardOn: s.view === 'card' ? 'true' : 'false', thumb: 'transform: translateX(' + (s.view === 'card' ? 40 : 0) + 'px)', toList: () => this.setState({ view: 'list' }), toCard: () => this.setState({ view: 'card' }),
+			rows: list.map(x => { const on = x.id === this.key || (!!s.drop && s.drop.of === x.id), own = x.min || x.camp ? 0 : mins.filter(m => m.tasks.includes(x.id)).length, in_ = x.min || x.camp ? [] : deals.filter(c => c.tasks.includes(x.id)); return { ...this.talkOf(x.id), isMin: !!x.min, isTask: !x.min, isCamp: !!x.camp, hasCamp: in_.map(c => c.name).join(', '), hasMin: own ? (own > 1 ? own + ' minutes linked' : 'Minutes linked') : '', right: e => { this.over_ = ''; clearTimeout(this.timer); this.setState({ peek: '' }); if (this.panel()) this.show(''); this.right(e, this.menuOf(x)); }, id: x.id, co: (window.mktCalled || (x => x))(x.co), name: x.name, who: x.who, says: x.says, tone: x.tone, icon: x.icon, part: x.part, day: x.day, logo: this.logo(x.co), look: (on ? 'ap_on' : '') + (x.id === s.fresh ? ' ap_fresh' : ''), card: 'ap_card' + (on ? ' ap_on' : '') + (x.id === s.fresh ? ' ap_fresh' : ''), ref: el => { if (el) this.cards[x.id] = el; else delete this.cards[x.id]; }, open: () => (this.state.drop ? this.unchoose() : this.enter(x.id)), peek: e => this.peek(e, x.id), focus: e => { if (e.target.matches(':focus-visible') && this.root && this.root.offsetWidth > 640) this.look(x.id); } }; }),
+			unpeek: () => this.unpeek(),
+			none: !mine && !plan && !paged && !list.length,
+			isPage: paged, notPage: !paged, pageRef: el => { this.pageEl = el; }, leave: () => this.leave(), leaveSays: this.trail.length ? 'Back' : mine ? 'Back to My Space' : plan ? 'Back to Calendar' : 'Back to Work List', writing, notWriting: !writing, isTask: !!one && !one.min, isMin: !!one && !!one.min, miss: s.miss, finish: () => this.finish(one.doc), setMin: doc => this.setMin(one.id, doc), linkTask: id => { this.setState({ side: id }); this.link(one.id, id); }, taskFrom: () => this.taskFrom(one.id), editMin: () => this.setState({ write: one.id }), newMin: () => this.newMin(one.id), linkMin: id => this.link(id, one.id),
+			links: one && !one.min ? this.onTop(this.byDue(mins), m => m.tasks.includes(one.id)).map(m => ({ id: m.id, name: m.name, day: m.day, on: m.tasks.includes(one.id), words: this.words(m) })) : [], tasksToLink: one && one.min ? this.onTop(this.byDue(all), x => one.doc.tasks.includes(x.id)).map(x => ({ id: x.id, name: x.name, co: x.co, says: x.says, icon: x.icon, part: x.part, words: this.words(x) })) : [],
+			goPage: id => this.enter(id), talk: this.props.talk, remove: () => { this.heard('del', one.name); this.goPage(this.trail.pop() || ''); if (one.min) return this.setMin(one.id, null); this.unlink(one.id); if (this.props.onRemove) this.props.onRemove(one.id); else this.setState(o => ({ gone: [...o.gone, one.id] })); }, doc: !one ? null : one.min ? one.doc : this.docOf(one, all), press: (what, x) => this.press(one, what, x), change: (i, c) => this.change(one, i, c), addSub: u => this.addSub(one, u),
+			// Rachel is looking: she says yes where it waits for her, and can fill in any stage that is in hand
+			landOn: !!land, land: land ? { name: land.name, icon: land.icon, says: (all.find(x => x.id === s.landed) || {}).name, go: e => { e.stopPropagation(); this.seek = s.landed; if (land.k !== undefined) return this.toMonth(land.k); this.setState(o => ({ landed: '', wide: { ...o.wide, [land.id]: true } })); } } : {},
+			act: actOf(one), typed: said => { if (one && !one.min && !one.done) this.constructor.typed[one.id + ',' + one.at] = said; },
+			sideOn: !!side, sideId: side && own.length > 1 ? side.id : '', besideLook: side ? 'ap_beside' : '', sideRef: el => { this.sideEl = el; }, sideDoc: side ? this.docOf(side, all) : null, sideAct: actOf(side), sidePress: (what, x) => this.press(side, what, x), sideChange: (i, c) => this.change(side, i, c), sideSub: u => this.addSub(side, u), sideFull: () => this.enter(side.id),
+			// side by side the chosen task starts at its top; one under the other the page goes down to it
+			showSide: id => this.setState({ side: id }, () => { const el = this.sideEl; if (!el) return; el.scrollTop = 0; if (this.root && this.root.offsetWidth <= 860) el.scrollIntoView({ block: 'start', behavior: this.calm() ? 'auto' : 'smooth' }); }),
+			 moved: () => this.place(),
+			away: e => { this.unchoose(); if (panel && !e.target.closest('.ap_pop, .ap_table tbody tr, .ap_card, .ap_btnMain')) this.close(); },
+			keys: e => { if (e.key === 'Escape' && s.peek) this.setState({ peek: '' }); else if (e.key === 'Escape' && panel) { const near = this.cards[this.key]; this.close(); const b = near && (near.querySelector('.ap_name, .ap_slotName') || near); if (b) b.focus({ preventScroll: true }); } },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); },
+			newOn: s.drop && s.drop.label === 'New' ? 'true' : 'false', close: () => this.close(),
+			newOne: e => { if (this.big(panel)) return this.close(); const at = e.clientX || e.clientY ? [e.clientX, e.clientY] : null, go = v => () => { this.point = at; this.setState({ link: '', formQ: '', dueAt: plan && s.see === 'month' ? s.day : '' }); this.show(v); }; this.choose(e, { label: 'New', end: true, items: [{ name: 'New Task', icon: 'task', do: go('new') }, { name: 'New Minutes', icon: 'note', do: go('min') }, { name: 'New Campaign', icon: 'ads', do: () => this.newCamp(s.co || (plan && s.day) ? { co: s.co, from: plan && s.see === 'month' ? s.day : '' } : null) }] }); },
+			showForms: panel === 'min', manyForms: this.formsOf(this.props.templates).length > 7, formQ: s.formQ, setFormQ: e => this.setState({ formQ: e.target.value }), fromMin: panel === 'new' && s.link ? (mins.find(m => m.id === s.link) || {}).name : '',
+			tpls: panel !== 'min' ? [] : this.formsOf(this.props.templates).filter(f => !s.formQ.trim() || f.name.toLowerCase().includes(s.formQ.trim().toLowerCase())).map(f => ({ name: f.name, icon: 'ap_i ap_i-' + f.icon, mini: f.parts.map(p => ({ look: 'ap_mini-' + p.t })), pick: e => { e.stopPropagation(); this.show(''); this.startMin(f, s.link); } })),
+			showTask: !!t,
+			t: t ? {
+				label: t.name + (t.offer ? ', campaign' : t.min ? ', what was decided' : ', Audit Trail'), look: 'ap_trail' + (t.min || t.offer ? ' ap_trailMin' : '') + (plan ? ' ap_trailNamed' : ''), head: plan ? t.name : '', ...(() => { const l = t.offer ? (t.photos || []).map(f => ({ k: this.src(f.k) })).filter(f => f.k).slice(0, 4) : []; return { pics: l, hasPics: !!l.length }; })(), logo: plan && !t.min ? this.logo(t.co) : '',
+				path: t.offer ? this.campGist(t, all) : t.min ? this.gist(t) : [['Created', t.made[1], '', 0, t.made[0]], ...t.path].map((p, n) => { const now = !t.done && n - 1 === t.at, done = !!p[4], late = now && t.late > 0; return { name: p[0], who: p[1], now: now ? 'step' : undefined, look: 'ap_step' + (now ? ' ap_now' : ''), mark: 'ap_mark ' + (done ? 'ap_tick ap_i-check' : now ? t.base[2] : 'ap_todo'), part: now ? t.part : '', says: done ? 'Done' : now ? t.base[1] : 'Not started', late, tone: late ? 'ap_state ap_late' : '', when: done ? this.stamp(p[4]) : late ? t.says : this.short(p[2]) }; }),
+			} : { path: [] },
+			showNew: panel === 'new', make: t => this.make(t), made: this.props.made || s.made, flows: this.props.flows, due: s.dueAt || this.props.due, pack: this.props.pack,
+		};
+	}
+}
+</script>
+</body>
+</html>

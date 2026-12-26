@@ -1,0 +1,2310 @@
+{
+ "_note": "Folders, files and what AI reads in each. Pictures: design/pictures.",
+ "dirs": [
+  [
+   "n2990",
+   "2990 Home"
+  ],
+  [
+   "carres",
+   "Carres"
+  ],
+  [
+   "dream",
+   "Dreamcrafter"
+  ],
+  [
+   "hookka",
+   "Hookka Industries"
+  ],
+  [
+   "century",
+   "Houzs Century"
+  ],
+  [
+   "conts",
+   "The Conts"
+  ],
+  [
+   "lumen",
+   "Lumen Café"
+  ],
+  [
+   "n2990.char",
+   "Character",
+   "n2990",
+   340
+  ],
+  [
+   "n2990.brand",
+   "Brand",
+   "n2990",
+   300
+  ],
+  [
+   "n2990.photo",
+   "Product photos",
+   "n2990",
+   55
+  ],
+  [
+   "n2990.ads",
+   "Ads & posters",
+   "n2990",
+   235
+  ],
+  [
+   "n2990.video",
+   "Video",
+   "n2990",
+   20
+  ],
+  [
+   "n2990.board",
+   "Storyboard",
+   "n2990",
+   195
+  ],
+  [
+   "n2990.camp",
+   "Campaign",
+   "n2990",
+   150
+  ],
+  [
+   "carres.char",
+   "Character",
+   "carres",
+   340
+  ],
+  [
+   "carres.brand",
+   "Brand",
+   "carres",
+   300
+  ],
+  [
+   "carres.photo",
+   "Product photos",
+   "carres",
+   55
+  ],
+  [
+   "carres.ads",
+   "Ads & posters",
+   "carres",
+   235
+  ],
+  [
+   "carres.video",
+   "Video",
+   "carres",
+   20
+  ],
+  [
+   "carres.board",
+   "Storyboard",
+   "carres",
+   195
+  ],
+  [
+   "carres.camp",
+   "Campaign",
+   "carres",
+   150
+  ],
+  [
+   "dream.brand",
+   "Brand",
+   "dream",
+   300
+  ],
+  [
+   "dream.ads",
+   "Ads & posters",
+   "dream",
+   235
+  ],
+  [
+   "dream.video",
+   "Video",
+   "dream",
+   20
+  ],
+  [
+   "hookka.brand",
+   "Brand",
+   "hookka",
+   300
+  ],
+  [
+   "hookka.make",
+   "Factory",
+   "hookka",
+   85
+  ],
+  [
+   "century.brand",
+   "Brand",
+   "century",
+   300
+  ],
+  [
+   "century.fair",
+   "Fair booths",
+   "century",
+   275
+  ],
+  [
+   "century.camp",
+   "Campaign",
+   "century",
+   150
+  ],
+  [
+   "conts.brand",
+   "Brand",
+   "conts",
+   300
+  ],
+  [
+   "conts.room",
+   "Rooms",
+   "conts",
+   105
+  ],
+  [
+   "n2990.tan",
+   "Uncle Tan",
+   "n2990.char"
+  ],
+  [
+   "n2990.momo",
+   "Momo",
+   "n2990.char"
+  ],
+  [
+   "carres.mia",
+   "Mia",
+   "carres.char"
+  ],
+  [
+   "carres.dealer",
+   "Dealer recruitment",
+   "carres.ads"
+  ],
+  [
+   "carres.raw",
+   "Raw footage",
+   "carres.video"
+  ],
+  [
+   "dream.raw",
+   "Raw footage",
+   "dream.video"
+  ],
+  [
+   "dream.board",
+   "Storyboard",
+   "dream.video"
+  ],
+  [
+   "n2990.xmas",
+   "Christmas 2026",
+   "n2990.camp"
+  ],
+  [
+   "n2990.clear",
+   "Year-end clearance",
+   "n2990.camp"
+  ],
+  [
+   "carres.cny",
+   "CNY 2027",
+   "carres.camp"
+  ],
+  [
+   "carres.xmas",
+   "Christmas 2026",
+   "carres.camp"
+  ]
+ ],
+ "files": [
+  [
+   "f001",
+   "Uncle Tan, front",
+   "n2990.tan",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-b046b986.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f002",
+   "Uncle Tan, laughing",
+   "n2990.tan",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-35860860.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f003",
+   "Uncle Tan, surprised",
+   "n2990.tan",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-b1ea1d75.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f004",
+   "Uncle Tan, thinking",
+   "n2990.tan",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-3c9c59c8.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f005",
+   "Momo, front",
+   "n2990.momo",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-9136738f.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f006",
+   "Momo, happy",
+   "n2990.momo",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-5214891f.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f007",
+   "Momo, surprised",
+   "n2990.momo",
+   "Mei",
+   "2026-12-10",
+   "png",
+   "file-3a6eab1f.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f008",
+   "Momo, asleep",
+   "n2990.momo",
+   "Mei",
+   "2026-12-24",
+   "png",
+   "file-69deea2b.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f009",
+   "Mia, front",
+   "carres.mia",
+   "Mei",
+   "2026-12-09",
+   "png",
+   "file-d4b37c4c.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f010",
+   "Mia, laughing",
+   "carres.mia",
+   "Mei",
+   "2026-12-09",
+   "png",
+   "file-df9b1893.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f011",
+   "Mia, surprised",
+   "carres.mia",
+   "Mei",
+   "2026-12-09",
+   "png",
+   "file-10fdf306.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f012",
+   "Mia, thinking",
+   "carres.mia",
+   "Mei",
+   "2026-12-09",
+   "png",
+   "file-108f19f4.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f013",
+   "Mia, on the sofa",
+   "carres.mia",
+   "Mei",
+   "2026-12-23",
+   "png",
+   "file-38685fbe.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-CAR-2612-014"
+    ]
+   ]
+  ],
+  [
+   "f014",
+   "跟酒店睡感一样的床，竟然买一送一！",
+   "carres.ads",
+   "Siti",
+   "2026-10-19",
+   "jpg",
+   "ad-f16b2da1.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "pg.a7"
+    ],
+    [
+     "ad",
+     "jb.a5"
+    ],
+    [
+     "ad",
+     "kj.a32"
+    ],
+    [
+     "ad",
+     "kj.a35"
+    ]
+   ]
+  ],
+  [
+   "f015",
+   "别人送枕头，我们送你床！",
+   "carres.ads",
+   "Siti",
+   "2026-12-07",
+   "jpg",
+   "ad-44770c2b.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "pg.a8"
+    ]
+   ]
+  ],
+  [
+   "f016",
+   "今年圣诞，我们送你床垫!",
+   "carres.xmas",
+   "Siti",
+   "2026-12-18",
+   "jpg",
+   "ad-5715a9d4.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "pg.a9"
+    ],
+    [
+     "ad",
+     "jb.a11"
+    ],
+    [
+     "ad",
+     "kj.a51"
+    ]
+   ]
+  ],
+  [
+   "f017",
+   "2990的床",
+   "n2990.video",
+   "Ali",
+   "2026-06-09",
+   "mp4",
+   "ad-d05ee7cc.jpg",
+   "V",
+   1.003,
+   [
+    [
+     "ad",
+     "pj.a4"
+    ]
+   ]
+  ],
+  [
+   "f018",
+   "卷价格",
+   "n2990.video",
+   "Ali",
+   "2026-06-10",
+   "mp4",
+   "ad-aa0dc191.jpg",
+   "V",
+   1,
+   [
+    [
+     "ad",
+     "pj.a6"
+    ]
+   ]
+  ],
+  [
+   "f019",
+   "Ms Apple",
+   "n2990.video",
+   "Ali",
+   "2026-11-20",
+   "mp4",
+   "ad-58fad606.jpg",
+   "V",
+   0.997,
+   [
+    [
+     "ad",
+     "pj.a74"
+    ]
+   ]
+  ],
+  [
+   "f020",
+   "2990s_如何选床",
+   "n2990.video",
+   "Ali",
+   "2026-11-23",
+   "mp4",
+   "ad-365f9a99.jpg",
+   "V",
+   0.948,
+   [
+    [
+     "ad",
+     "pj.a76"
+    ]
+   ]
+  ],
+  [
+   "f021",
+   "五星级酒店床，买一送一！",
+   "n2990.ads",
+   "Siti",
+   "2026-12-04",
+   "jpg",
+   "ad-3d53cbf4.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "pj.a86"
+    ]
+   ]
+  ],
+  [
+   "f022",
+   "5-Star Hotel Mattress at RM2,990",
+   "n2990.ads",
+   "Siti",
+   "2026-12-04",
+   "jpg",
+   "ad-4f1a5e71.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "pj.a87"
+    ]
+   ]
+  ],
+  [
+   "f023",
+   "在 2990’s，选 Sofa 不用将就",
+   "n2990.ads",
+   "Siti",
+   "2026-12-04",
+   "jpg",
+   "ad-c76dcc9f.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "pj.a90"
+    ]
+   ]
+  ],
+  [
+   "f024",
+   "16 Sofa Designs, ALL RM2,990!",
+   "n2990.ads",
+   "Siti",
+   "2026-12-04",
+   "jpg",
+   "ad-9b29b1ff.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "pj.a91"
+    ]
+   ]
+  ],
+  [
+   "f025",
+   "单款沙发介绍 2",
+   "n2990.ads",
+   "Siti",
+   "2026-12-04",
+   "jpg",
+   "ad-2133def4.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "pj.a92"
+    ]
+   ]
+  ],
+  [
+   "f026",
+   "Christmas Spend & Win",
+   "n2990.xmas",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-d8c2838c.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "pj.a101"
+    ]
+   ]
+  ],
+  [
+   "f027",
+   "新系列沙发  (Shopping Cart)",
+   "carres.ads",
+   "Siti",
+   "2026-08-15",
+   "jpg",
+   "ad-dcdbc98a.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "kj.a5"
+    ]
+   ]
+  ],
+  [
+   "f028",
+   "谁说好看一定不好坐？",
+   "carres.ads",
+   "Siti",
+   "2026-08-27",
+   "jpg",
+   "ad-7d40a70d.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "kj.a6"
+    ]
+   ]
+  ],
+  [
+   "f029",
+   "有经验的人都这样选沙发",
+   "carres.ads",
+   "Siti",
+   "2026-08-27",
+   "jpg",
+   "ad-a95cd87d.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "kj.a7"
+    ]
+   ]
+  ],
+  [
+   "f030",
+   "只能“坐”的沙发过时了",
+   "carres.ads",
+   "Siti",
+   "2026-08-26",
+   "jpg",
+   "ad-c4c3e7c5.jpg",
+   "I",
+   0.997,
+   [
+    [
+     "ad",
+     "kj.a8"
+    ]
+   ]
+  ],
+  [
+   "f031",
+   "Highlight Boaat",
+   "carres.ads",
+   "Siti",
+   "2026-12-14",
+   "jpg",
+   "ad-e161860c.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "kj.a11"
+    ]
+   ]
+  ],
+  [
+   "f032",
+   "Highlight Boaat (Single Sofa)",
+   "carres.ads",
+   "Siti",
+   "2026-12-02",
+   "jpg",
+   "ad-4fec9490.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "kj.a14"
+    ]
+   ]
+  ],
+  [
+   "f033",
+   "买 King，送 Queen！",
+   "carres.ads",
+   "Siti",
+   "2026-11-02",
+   "jpg",
+   "ad-5045b5b7.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "kj.a34"
+    ]
+   ]
+  ],
+  [
+   "f034",
+   "床垫还可以买一送一？",
+   "carres.ads",
+   "Siti",
+   "2026-11-16",
+   "jpg",
+   "ad-6117d5f4.jpg",
+   "I",
+   0.948,
+   [
+    [
+     "ad",
+     "kj.a43"
+    ]
+   ]
+  ],
+  [
+   "f035",
+   "你是不是也一样，喜欢睡酒店的床！",
+   "carres.ads",
+   "Siti",
+   "2026-11-23",
+   "jpg",
+   "ad-415afddf.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "kj.a45"
+    ]
+   ]
+  ],
+  [
+   "f036",
+   "家庭系列床褥",
+   "carres.video",
+   "Ali",
+   "2026-12-11",
+   "mp4",
+   "ad-3cfb7a50.jpg",
+   "V",
+   1.003,
+   [
+    [
+     "ad",
+     "kj.a47"
+    ]
+   ]
+  ],
+  [
+   "f037",
+   "BUY 1 FREE 1",
+   "carres.ads",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-6e5698a5.jpg",
+   "I",
+   0.948,
+   [
+    [
+     "ad",
+     "kj.a50"
+    ]
+   ]
+  ],
+  [
+   "f038",
+   "独家研发 国际酒店级床褥",
+   "carres.ads",
+   "Siti",
+   "2026-12-08",
+   "jpg",
+   "ad-44fe5849.jpg",
+   "I",
+   0.997,
+   [
+    [
+     "ad",
+     "kj.a54"
+    ]
+   ]
+  ],
+  [
+   "f039",
+   "B1F1 年终优惠",
+   "carres.xmas",
+   "Siti",
+   "2026-12-08",
+   "jpg",
+   "ad-15030b99.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "kj.a55"
+    ]
+   ]
+  ],
+  [
+   "f040",
+   "Akemi Sleep Studio 新店开张级床褥",
+   "carres.ads",
+   "Siti",
+   "2026-12-09",
+   "jpg",
+   "ad-94762701.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "kj.a56"
+    ]
+   ]
+  ],
+  [
+   "f041",
+   "Akemi Sleep Studio New Launch Offer",
+   "carres.ads",
+   "Siti",
+   "2026-12-09",
+   "jpg",
+   "ad-79198a8f.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "kj.a57"
+    ]
+   ]
+  ],
+  [
+   "f042",
+   "乱报价的危险",
+   "dream.video",
+   "Ali",
+   "2026-10-02",
+   "mp4",
+   "ad-875ffbba.jpg",
+   "V",
+   1,
+   [
+    [
+     "ad",
+     "dc.a2"
+    ]
+   ]
+  ],
+  [
+   "f043",
+   "乱报价的危险，第二版",
+   "dream.video",
+   "Ali",
+   "2026-12-04",
+   "mp4",
+   "ad-f9dbc90c.jpg",
+   "V",
+   0.948,
+   [
+    [
+     "ad",
+     "dc.a17"
+    ]
+   ]
+  ],
+  [
+   "f044",
+   "只有 RM60K 装修预算？其实也能做不少！",
+   "dream.ads",
+   "Hafiz",
+   "2026-12-22",
+   "jpg",
+   "ad-270c54cb.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "dc.a21"
+    ]
+   ]
+  ],
+  [
+   "f045",
+   "装修最怕的不是花多是花错",
+   "dream.ads",
+   "Hafiz",
+   "2026-12-22",
+   "jpg",
+   "ad-dc6af275.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "dc.a22"
+    ]
+   ]
+  ],
+  [
+   "f046",
+   "你的预算 能装出怎样的家？",
+   "dream.ads",
+   "Hafiz",
+   "2026-12-22",
+   "jpg",
+   "ad-d64bce30.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "dc.a25"
+    ]
+   ]
+  ],
+  [
+   "f047",
+   "工程设计",
+   "dream.video",
+   "Ali",
+   "2026-12-22",
+   "mp4",
+   "ad-2a21cf43.jpg",
+   "V",
+   0.951,
+   [
+    [
+     "ad",
+     "dc.a26"
+    ]
+   ]
+  ],
+  [
+   "f048",
+   "低资本零经验 也能开家私店",
+   "carres.dealer",
+   "Siti",
+   "2026-06-13",
+   "jpg",
+   "ad-9637eed2.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "bd.a0"
+    ]
+   ]
+  ],
+  [
+   "f049",
+   "手上有 RM100K，你会放 FD 还是开一间店?",
+   "carres.dealer",
+   "Siti",
+   "2026-11-27",
+   "jpg",
+   "ad-627ed000.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "bd.a12"
+    ]
+   ]
+  ],
+  [
+   "f050",
+   "花几十万加盟，签约先查这5件事！",
+   "carres.dealer",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-c9733b17.jpg",
+   "I",
+   0.997,
+   [
+    [
+     "ad",
+     "bd.a14"
+    ]
+   ]
+  ],
+  [
+   "f051",
+   "越来越多人愿意花钱买好觉",
+   "carres.dealer",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-e3c117e0.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "bd.a15"
+    ]
+   ]
+  ],
+  [
+   "f052",
+   "大家都在算你能赚多少，我们先算你最多会赔多少",
+   "carres.dealer",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-e55d05b2.jpg",
+   "I",
+   1.003,
+   [
+    [
+     "ad",
+     "bd.a16"
+    ]
+   ]
+  ],
+  [
+   "f053",
+   "开一间床褥店，老板要做什么？",
+   "carres.dealer",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-f988d514.jpg",
+   "I",
+   0.951,
+   [
+    [
+     "ad",
+     "bd.a17"
+    ]
+   ]
+  ],
+  [
+   "f054",
+   "超过90%老板都在用时间换经验",
+   "carres.dealer",
+   "Siti",
+   "2026-12-11",
+   "jpg",
+   "ad-c80632a1.jpg",
+   "I",
+   1,
+   [
+    [
+     "ad",
+     "bd.a18"
+    ],
+    [
+     "ad",
+     "bd.a19"
+    ]
+   ]
+  ],
+  [
+   "f055",
+   "2392",
+   "n2990.photo",
+   "Aina",
+   "2026-11-26",
+   "webp",
+   "file-aa99ae69.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f056",
+   "Makoto, bronze",
+   "n2990.photo",
+   "Aina",
+   "2026-11-26",
+   "webp",
+   "file-e46ff0c0.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f057",
+   "Makoto",
+   "n2990.photo",
+   "Aina",
+   "2026-11-26",
+   "webp",
+   "file-3099dc6d.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f058",
+   "Booqit",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-7b3c92fa.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f059",
+   "Lotti",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-35c7b484.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f060",
+   "Qubbu",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-885b1161.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f061",
+   "Lyyar",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-8b9699ac.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f062",
+   "Pantti",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-071a66d2.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f063",
+   "Telluc",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-9e7a172b.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f064",
+   "Annsa",
+   "n2990.photo",
+   "Aina",
+   "2026-11-12",
+   "webp",
+   "file-e671296c.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f065",
+   "Pllao",
+   "n2990.photo",
+   "Aina",
+   "2026-11-13",
+   "webp",
+   "file-4ce9bce5.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f066",
+   "Boontal",
+   "n2990.photo",
+   "Aina",
+   "2026-11-13",
+   "webp",
+   "file-be480be7.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f067",
+   "Lobbi",
+   "n2990.photo",
+   "Aina",
+   "2026-11-13",
+   "webp",
+   "file-a670003d.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f068",
+   "AceCool",
+   "n2990.photo",
+   "Aina",
+   "2026-11-18",
+   "webp",
+   "file-9bf72ad1.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-2990-2612-009"
+    ]
+   ]
+  ],
+  [
+   "f069",
+   "FrostCool",
+   "n2990.photo",
+   "Aina",
+   "2026-11-18",
+   "webp",
+   "file-2a9788a0.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f070",
+   "GridCool",
+   "n2990.photo",
+   "Aina",
+   "2026-11-18",
+   "webp",
+   "file-495c1265.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f071",
+   "Akka",
+   "n2990.photo",
+   "Aina",
+   "2026-11-19",
+   "webp",
+   "file-bdeae5b8.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f072",
+   "Cody",
+   "n2990.photo",
+   "Aina",
+   "2026-11-24",
+   "webp",
+   "file-53434d82.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f073",
+   "Jager",
+   "n2990.photo",
+   "Aina",
+   "2026-11-24",
+   "webp",
+   "file-7d097dad.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f074",
+   "Trion",
+   "n2990.photo",
+   "Aina",
+   "2026-11-24",
+   "webp",
+   "file-d7be76d7.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f075",
+   "Aria",
+   "n2990.photo",
+   "Aina",
+   "2026-11-24",
+   "webp",
+   "file-dadbd4e6.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f076",
+   "Fenrir",
+   "n2990.photo",
+   "Aina",
+   "2026-11-24",
+   "webp",
+   "file-ffecc5e8.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f077",
+   "Memory contour pillow",
+   "n2990.photo",
+   "Aina",
+   "2026-11-27",
+   "webp",
+   "file-57127a0f.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f078",
+   "L1201",
+   "carres.photo",
+   "Aina",
+   "2026-12-02",
+   "webp",
+   "file-80cfecb6.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "MKT-CAR-2612-003-D02"
+    ]
+   ]
+  ],
+  [
+   "f079",
+   "B1201",
+   "carres.photo",
+   "Aina",
+   "2026-12-02",
+   "webp",
+   "file-84165858.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f080",
+   "Xammar",
+   "carres.photo",
+   "Aina",
+   "2026-11-20",
+   "webp",
+   "file-bda19745.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "MKT-CAR-2612-003-D01"
+    ]
+   ]
+  ],
+  [
+   "f081",
+   "Logo",
+   "n2990.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   [
+    [
+     "task",
+     "TSK-2990-2612-009"
+    ]
+   ]
+  ],
+  [
+   "f082",
+   "Brand guide",
+   "n2990.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f083",
+   "Fonts",
+   "n2990.brand",
+   "Siti",
+   "2026-10-26",
+   "zip",
+   "",
+   "page",
+   0.72,
+   []
+  ],
+  [
+   "f084",
+   "Logo",
+   "carres.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   [
+    [
+     "task",
+     "MKT-CAR-2612-003-D01"
+    ]
+   ]
+  ],
+  [
+   "f085",
+   "Brand guide",
+   "carres.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f086",
+   "Fonts",
+   "carres.brand",
+   "Siti",
+   "2026-10-26",
+   "zip",
+   "",
+   "page",
+   0.72,
+   []
+  ],
+  [
+   "f087",
+   "Logo",
+   "dream.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   [
+    [
+     "task",
+     "TSK-DC-2612-004"
+    ]
+   ]
+  ],
+  [
+   "f088",
+   "Brand guide",
+   "dream.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f089",
+   "Logo",
+   "hookka.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   []
+  ],
+  [
+   "f090",
+   "Brand guide",
+   "hookka.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f091",
+   "Logo",
+   "century.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   [
+    [
+     "task",
+     "TSK-HC-2612-021"
+    ]
+   ]
+  ],
+  [
+   "f092",
+   "Brand guide",
+   "century.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f093",
+   "Logo",
+   "conts.brand",
+   "Siti",
+   "2026-10-24",
+   "svg",
+   "",
+   "logo",
+   1.4,
+   [
+    [
+     "task",
+     "TSK-CONTS-2612-003"
+    ]
+   ]
+  ],
+  [
+   "f094",
+   "Brand guide",
+   "conts.brand",
+   "Siti",
+   "2026-10-26",
+   "pdf",
+   "",
+   "brand",
+   0.72,
+   []
+  ],
+  [
+   "f095",
+   "CNY sofa swap, shoot day",
+   "carres.raw",
+   "Ali",
+   "2026-12-17",
+   "link",
+   "",
+   "link",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-CAR-2612-014"
+    ]
+   ]
+  ],
+  [
+   "f096",
+   "Kelana Jaya showroom walk",
+   "carres.raw",
+   "Ali",
+   "2026-12-09",
+   "link",
+   "",
+   "link",
+   0.72,
+   []
+  ],
+  [
+   "f097",
+   "Before / after, site clips",
+   "dream.raw",
+   "Ali",
+   "2026-12-16",
+   "link",
+   "",
+   "link",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-DC-2612-004"
+    ]
+   ]
+  ],
+  [
+   "f098",
+   "CNY sofa swap, 30 s",
+   "carres.board",
+   "Mei",
+   "2026-12-15",
+   "png",
+   "file-04b946ca.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-CAR-2612-014"
+    ]
+   ]
+  ],
+  [
+   "f099",
+   "Lotti pushback, 15 s",
+   "n2990.board",
+   "Mei",
+   "2026-12-18",
+   "png",
+   "file-2716e739.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f100",
+   "Before / after reno, 45 s",
+   "dream.board",
+   "Mei",
+   "2026-12-14",
+   "png",
+   "file-f85a58f3.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-DC-2612-004"
+    ]
+   ]
+  ],
+  [
+   "f101",
+   "CNY 2027 plan",
+   "carres.cny",
+   "Mei",
+   "2026-12-11",
+   "pdf",
+   "",
+   "plan",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-CAR-2612-014"
+    ]
+   ]
+  ],
+  [
+   "f102",
+   "Year-end clearance plan",
+   "n2990.clear",
+   "Mei",
+   "2026-12-08",
+   "pdf",
+   "",
+   "plan",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-2990-2612-009"
+    ]
+   ]
+  ],
+  [
+   "f103",
+   "Mid Valley fair plan",
+   "century.camp",
+   "Mei",
+   "2026-12-14",
+   "pdf",
+   "",
+   "plan",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-HC-2612-021"
+    ],
+    [
+     "task",
+     "TSK-HC-2612-018"
+    ]
+   ]
+  ],
+  [
+   "f104",
+   "Booth layout",
+   "century.fair",
+   "Mei",
+   "2026-12-14",
+   "pdf",
+   "",
+   "sheet",
+   0.72,
+   [
+    [
+     "task",
+     "TSK-HC-2612-021"
+    ]
+   ]
+  ],
+  [
+   "f105",
+   "Booth, front",
+   "century.fair",
+   "Aina",
+   "2026-12-19",
+   "png",
+   "file-5ac281a5.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-HC-2612-021"
+    ]
+   ]
+  ],
+  [
+   "f106",
+   "Booth, corner",
+   "century.fair",
+   "Aina",
+   "2026-12-19",
+   "png",
+   "file-3eb3e239.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f107",
+   "Mattress, layer by layer",
+   "century.fair",
+   "Aina",
+   "2026-12-12",
+   "png",
+   "file-3787fb16.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-HC-2612-018"
+    ]
+   ]
+  ],
+  [
+   "f108",
+   "Bed frame, front",
+   "hookka.make",
+   "Aina",
+   "2026-12-18",
+   "png",
+   "file-90446bca.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-HK-2612-006"
+    ]
+   ]
+  ],
+  [
+   "f109",
+   "Sofa frame",
+   "hookka.make",
+   "Aina",
+   "2026-12-13",
+   "png",
+   "file-39e290fa.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f110",
+   "Fabric wall",
+   "hookka.make",
+   "Aina",
+   "2026-12-13",
+   "png",
+   "file-654588b7.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f111",
+   "Living room",
+   "conts.room",
+   "Aina",
+   "2026-12-20",
+   "png",
+   "file-63885a7d.webp",
+   "I",
+   1,
+   [
+    [
+     "task",
+     "TSK-CONTS-2612-003"
+    ]
+   ]
+  ],
+  [
+   "f112",
+   "Bedroom",
+   "conts.room",
+   "Aina",
+   "2026-12-20",
+   "png",
+   "file-a141d601.webp",
+   "I",
+   1,
+   []
+  ],
+  [
+   "f113",
+   "Welcome set",
+   "conts.room",
+   "Aina",
+   "2026-12-20",
+   "png",
+   "file-9dca83c0.webp",
+   "I",
+   1,
+   []
+  ]
+ ],
+ "reads": {
+  "f001": [
+   "Uncle Tan facing you with a small smile: grey hair, moustache, round glasses, blue cardigan"
+  ],
+  "f002": [
+   "Uncle Tan laughing, eyes shut"
+  ],
+  "f003": [
+   "Uncle Tan surprised, mouth open"
+  ],
+  "f004": [
+   "Uncle Tan looking up, not sure"
+  ],
+  "f005": [
+   "Momo, an orange cat with a red scarf, facing you"
+  ],
+  "f006": [
+   "Momo smiling, eyes shut"
+  ],
+  "f007": [
+   "Momo surprised, eyes wide"
+  ],
+  "f008": [
+   "Momo asleep on a green sofa"
+  ],
+  "f009": [
+   "Mia facing you with a small smile: brown hair to the shoulders, gold earrings, green top"
+  ],
+  "f010": [
+   "Mia laughing, eyes shut"
+  ],
+  "f011": [
+   "Mia surprised, mouth open"
+  ],
+  "f012": [
+   "Mia looking up, not happy"
+  ],
+  "f013": [
+   "Mia on a cream sofa with a hot drink"
+  ],
+  "f014": [
+   "A woman lying on a white hotel mattress, smiling",
+   "Hotel Series · 现在买一送一 · 南极冰丝，8小时持续凉感 · 100% 天然胶，15年都不坍塌 · 4D记忆棉 · 9区支撑"
+  ],
+  "f015": [
+   "Two white beds side by side, a pillow as the gift",
+   "别人买床送枕头，我们买床送床+枕头！ · 买King送Queen床垫 · 11月优惠价 RM3490 · 再送 Pillow or Mattress Protector"
+  ],
+  "f016": [
+   "Two white beds beside a Christmas tree, one tied with a red ribbon",
+   "Christmas Deal · 买King送Queen · 今年圣诞，我们送你床垫！ · Offer price RM3,490 · 仅首20位 · PM Lock Promo"
+  ],
+  "f017": [
+   "A woman talking in a showroom, a mattress behind her",
+   "市面上的 Latex 薄薄一层"
+  ],
+  "f018": [
+   "A woman on a cream sofa, hand to her ear, frowning"
+  ],
+  "f019": [
+   "A woman bending down to read a price stand"
+  ],
+  "f020": [
+   "A man with glasses pointing at the camera in a showroom",
+   "很多"
+  ],
+  "f021": [
+   "Two beds in a hotel-style bedroom",
+   "五星级酒店床 · RM2990 · Buy 1 Free 1 · 抑菌防异味 · 软硬款都有 · 凉感面料科技 · 零翻身干扰 · FREE Gifts: 枕头 + Mattress Protector · 100D · 15Y"
+  ],
+  "f022": [
+   "Two beds in a hotel-style bedroom",
+   "5-Star Hotel Bed · RM2990 · Buy 1 Free 1 · Antibacterial · Soft / Firm · Cooling Fabric · Zero Motion · FREE Gifts: Pillow + Mattress Protector · 100N Sleep Trial · 15Y Guarantee"
+  ],
+  "f023": [
+   "A woman shouting into a red megaphone in a sofa showroom",
+   "16款沙发，闭眼任选 · 最低只需 RM2990！"
+  ],
+  "f024": [
+   "A woman shouting into a red megaphone in a sofa showroom",
+   "16 Sofa Designs · Lowest from RM2990!"
+  ],
+  "f025": [
+   "A woman with a mug on a cream L-shape sofa, a cat asleep beside her",
+   "Lotti · L-Shape with Pushback · RM2990 · More layouts: 1 Seater, 2 Seater, 3 Seater"
+  ],
+  "f026": [
+   "Gifts on red stands under a Christmas tree: kitchen gadgets, a projector, vouchers",
+   "Christmas Special SPEND & WIN · 7th Dec – 3rd Jan 2027 · Sofa & Mattress frm RM2990"
+  ],
+  "f027": [
+   "A shopping basket full of sofas",
+   "The Couch · 新系列沙发 · L-Shape, 3 Seater, 2 Seater · 只需 RM2990 · 3年机械保固 · 5年坐垫保固 · 终身框架保固"
+  ],
+  "f028": [
+   "A beige two-seater with its backs up, in a sunlit living room",
+   "#谁说好看一定不好坐？ · 这款设计早烂大街，但坐感舒服的只有我们家 · The Couch"
+  ],
+  "f029": [
+   "A woman reading under a blanket on a beige sofa",
+   "The Couch · 买沙发踩雷？ · 有经验的人都这样选！ · 查看更多"
+  ],
+  "f030": [
+   "A beige two-seater, and three small photos of how it is used",
+   "只能“坐”的沙发过时了 · 现在主打能坐又能躺 · 不浪费客厅空间 · 追剧滑手机都适合 · 功能+好看的设计 · The Couch Factory @ Kelana Jaya"
+  ],
+  "f031": [
+   "A couple resting on a cream two-seater, one side slid out",
+   "The Couch · 小户型首选 · 2 Seater + Power Slide · 仅需 RM2,990"
+  ],
+  "f032": [
+   "A couple resting on a cream two-seater, with four close-ups below",
+   "The Couch · 双人电动SLIDER · 仅需 RM2,990 · 船形轮廓 · 32\"寸座宽 · Power Slide · 30+布料选择"
+  ],
+  "f033": [
+   "Two white beds with beige throws on a plain background",
+   "酒店级睡感 · 买 King 送 Queen · 一次搞定主人房和客房 · 14\"床垫 RM3XXX 起"
+  ],
+  "f034": [
+   "Two white beds in a bright bedroom",
+   "床垫还可以买一送一？ · 买 KING 送 QUEEN · RM3,490 两间房一次搞定 · 9区承托 · 冰丝凉布 · 4D记忆棉 · 15Y Guarantee"
+  ],
+  "f035": [
+   "One white bed in a hotel-style bedroom",
+   "你是不是也一样，特别喜欢酒店的床？"
+  ],
+  "f036": [
+   "A woman with crossed arms smiling in a mattress showroom",
+   "Carress · Deep Sleep, Vibrant Life"
+  ],
+  "f037": [
+   "Two white beds, one marked BUY and one marked FREE",
+   "买1送1 · 买King，送Queen · 主人房、客房、一次搞定！ · RM3,490 年终优惠（原价 RM12,598）"
+  ],
+  "f038": [
+   "A bed with a knitted throw at night, the Twin Towers in the window",
+   "AKEMI · 酒店级床垫系列 · 独家研发 · 4款任选"
+  ],
+  "f039": [
+   "A plain cream poster, the corner of a bed at its edge",
+   "B1F1 年终优惠！ · 买14\"床，送14\"床 · AKEMI"
+  ],
+  "f040": [
+   "Two beds in a showroom, with close-ups of latex and blue fabric",
+   "Kelana Jaya 新店开张 · 这里有5星酒店床褥同款！ · AKEMI · 100% 天然乳胶 · SENSEICE 科技冷布"
+  ],
+  "f041": [
+   "A bed in a showroom, and three small photos of the offers",
+   "Kelana Jaya 也有 Akemi Sleep Studio?! · 独家床垫款式 · 开张优惠 · 买14\"床送14\"床 · 床架 PWP 优惠 · 赠送 Hotel Pillow x2, Mattress Protector x1"
+  ],
+  "f042": [
+   "A woman in a denim shirt crying out, one hand up",
+   "透明报价，拒绝套路"
+  ],
+  "f043": [
+   "A woman in a denim shirt talking in front of a window",
+   "是不是很熟悉嘞"
+  ],
+  "f044": [
+   "A man scratching his head over a plan in a half-finished flat",
+   "RM60K 装修 800sqft Condo，够吗？ · 我们帮你算了一遍！ · Dream Crafter"
+  ],
+  "f045": [
+   "A dining table and kitchen in light wood",
+   "三个地方装修花错算白做 · 空间规划 | 装修设计 | 材质选择 · Dream Crafter"
+  ],
+  "f046": [
+   "One living room in three finishes, side by side",
+   "同一间 Condo，30k, 60k, 90k 装修能做到什么效果？ · Dream Crafter"
+  ],
+  "f047": [
+   "Green plants in the sun. No person, no product"
+  ],
+  "f048": [
+   "A man in a Carres polo shirt in front of a Carres shop, three small photos below",
+   "“低资本，零经验”也能开家私店 · 仅需 20 x 70 普通店面 · 六个月就能回本 · 首20位送装修补贴 · 被动收入模式 · 全方位扶持 · 产品信心保证"
+  ],
+  "f049": [
+   "A man thinking at a desk with a laptop and a notebook",
+   "手上有 RM100K，你会放FD还是开店做生意？"
+  ],
+  "f050": [
+   "A woman with a file, a Carres shop and a small bed beside her",
+   "花几十万加盟，签约先查这5件事！"
+  ],
+  "f051": [
+   "A woman asleep in a white bed",
+   "越来越多人愿意花钱买好觉，但大部分床褥店还在卖便宜"
+  ],
+  "f052": [
+   "Two lists side by side: a normal shop and a mattress shop",
+   "大家都在算你能赚多少，我们先算，你最多会赔多少 · 一般开店亏在哪：货压仓库、货会过期、机器要养、人留不住 · 床褥店：零囤货、不怕过期、没有机器、1个店长+2个人"
+  ],
+  "f053": [
+   "A woman thinking beside three question cards",
+   "开一间床褥店，老板要做什么？ · 我的区开放吗？ · 开店要准备什么？ · 开业后怎样经营？ · 投资资金 RM100K 起"
+  ],
+  "f054": [
+   "The front of a Carres shop under a red sign",
+   "超过90%老板都在用时间换经验！ · 别人摸索一年，你6个月内就能回本 · Carres 直接把成熟的模式交给你 · 总部全程帮扶，免费领取启动策划书！"
+  ],
+  "f055": [
+   "A light grey two-seater recliner in a warm living room"
+  ],
+  "f056": [
+   "A rust-orange low armchair in a warm living room"
+  ],
+  "f057": [
+   "A grey low armchair in a warm living room"
+  ],
+  "f058": [
+   "A white corner sofa on black legs, plain background"
+  ],
+  "f059": [
+   "A white L-shape sofa, chaise on the right, plain background"
+  ],
+  "f060": [
+   "A light grey three-seater on black legs, plain background"
+  ],
+  "f061": [
+   "A white two-seater with a small table between the seats, plain background"
+  ],
+  "f062": [
+   "A beige two-seater with a console between the seats, plain background"
+  ],
+  "f063": [
+   "A grey L-shape sofa, chaise on the right, plain background"
+  ],
+  "f064": [
+   "A cream two-seater with two headrests on black legs, plain background"
+  ],
+  "f065": [
+   "A dark grey curved sofa with loose cushions, plain background"
+  ],
+  "f066": [
+   "A turquoise leather three-seater, plain background"
+  ],
+  "f067": [
+   "A black leather two-seater, one headrest up, plain background"
+  ],
+  "f068": [
+   "A white mattress on a dark grey bed, beside a window",
+   "Happi Sleep | AceCool"
+  ],
+  "f069": [
+   "A white mattress on a dark grey bed, beside a window",
+   "Happi Sleep | ForestCool"
+  ],
+  "f070": [
+   "A white mattress on a dark blue-grey bed, beside a window",
+   "Happi Sleep | GridCool"
+  ],
+  "f071": [
+   "A beige bed in a warm bedroom, a tall mirror and a plant beside it"
+  ],
+  "f072": [
+   "A light grey bed with a ribbed headboard and white bedding"
+  ],
+  "f073": [
+   "A white bed, its headboard in two square panels"
+  ],
+  "f074": [
+   "A white bed with a box base and a padded headboard"
+  ],
+  "f075": [
+   "A white bed on black legs with a wide padded headboard"
+  ],
+  "f076": [
+   "A white bed, its headboard in five wide bands"
+  ],
+  "f077": [
+   "A white contour pillow standing beside its box",
+   "Cervical Memory Foam Pillow · Ergonomic Contour for Neck Pain Relief · 2990"
+  ],
+  "f078": [
+   "A white bed with a ribbed headboard in a wood-panelled room, a garden outside"
+  ],
+  "f079": [
+   "A white bed with a thick mattress in a wood-panelled room, a garden outside"
+  ],
+  "f080": [
+   "A white L-shape sofa, chaise on the left, plain background"
+  ],
+  "f081": [
+   "The number 2990 in thick orange figures",
+   "2990"
+  ],
+  "f084": [
+   "The word CARRES in red capitals",
+   "CARRES"
+  ],
+  "f087": [
+   "A black capybara in an open door, gold bars on the left"
+  ],
+  "f089": [
+   "The word HOOKKA in dark grey capitals",
+   "HOOKKA"
+  ],
+  "f091": [
+   "The letters HC, cut at a slant, in black",
+   "HC"
+  ],
+  "f093": [
+   "A row of gold towers over a roof line"
+  ],
+  "f082": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f085": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f088": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f090": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f092": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f094": [
+   "",
+   "Logo and the space around it · Colours · Fonts · Photos: light, warm, lived in · How we speak: short and friendly"
+  ],
+  "f098": [
+   "Six frames: an old sofa, Mia not happy, a truck, a new sofa, Mia with a drink, Momo asleep"
+  ],
+  "f099": [
+   "Six frames: Uncle Tan, a blue sofa, Uncle Tan surprised, Momo asleep, Uncle Tan and Mia laughing"
+  ],
+  "f100": [
+   "Six frames: an empty room, Uncle Tan not sure, a truck, the finished room, Mia surprised, Mia at home"
+  ],
+  "f101": [
+   "",
+   "CNY 2027 · Theme: a new sofa for the family · Teaser from 11 Jan · 2 reels, 4 image posts · Offer ends on day 15"
+  ],
+  "f102": [
+   "",
+   "Year-end clearance · Banner outside, price tags inside · Display sets only · Ends 31 Dec"
+  ],
+  "f103": [
+   "",
+   "Mid Valley fair · Booth, lead ads, staff · Set up the day before · Leads go to WhatsApp"
+  ],
+  "f104": [
+   "",
+   "6 m x 3 m · Bed wall at the back · Sofa corner on the right · Cashier at the entrance"
+  ],
+  "f105": [
+   "A fair booth: one bed under three spotlights, a plant and a price board"
+  ],
+  "f106": [
+   "A fair booth from its corner: a small blue bed, a brown sofa and a lamp"
+  ],
+  "f107": [
+   "A mattress taken apart, five layers, springs in the middle"
+  ],
+  "f108": [
+   "A brown bed with a ribbed headboard, seen from the front"
+  ],
+  "f109": [
+   "A wooden sofa frame with springs, not covered yet"
+  ],
+  "f110": [
+   "Three shelves of fabric rolls in many colours"
+  ],
+  "f111": [
+   "A green sofa, a lamp and a plant, the Twin Towers in the window"
+  ],
+  "f112": [
+   "A brown bed and a lamp at night, the Twin Towers in the window"
+  ],
+  "f113": [
+   "A gold key, folded towels and a red mug on a tray"
+  ]
+ }
+}

@@ -1,0 +1,328 @@
+{
+ "_note": "Made up; the products are real names.",
+ "rows": [
+  {
+   "id": "CMP-2990-2612-001",
+   "name": "12.12 Sale",
+   "co": "2990 Home",
+   "type": "promo",
+   "theme": "One week, one price",
+   "products": [
+    {
+     "id": "2990/all/Mattress",
+     "name": "All mattresses"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "Buy 1 free 1, RM 2,990"
+    },
+    {
+     "k": "gift",
+     "v": "Pillow and mattress protector"
+    }
+   ],
+   "photos": [
+    {
+     "id": "s1",
+     "n": "Hotel bed.jpg",
+     "k": "./pictures/ad-4f1a5e71.jpg"
+    }
+   ],
+   "from": "2026-12-07",
+   "to": "2026-12-13",
+   "tasks": [],
+   "made": [
+    "2026-11-23 10:00",
+    "Rachel"
+   ]
+  },
+  {
+   "id": "CMP-2990-2612-002",
+   "name": "Year-end clearance",
+   "co": "2990 Home",
+   "type": "promo",
+   "theme": "Showroom pieces must go",
+   "products": [
+    {
+     "id": "2990/7a91dcc6",
+     "name": "Lotti",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-lotti.webp"
+    },
+    {
+     "id": "2990/c6bfffbb",
+     "name": "2392",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-2392.webp"
+    },
+    {
+     "id": "2990/25535581",
+     "name": "Annsa",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-annsa.webp"
+    },
+    {
+     "id": "2990/4f52c509",
+     "name": "Booqit",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-booqit.webp"
+    },
+    {
+     "id": "2990/90731718",
+     "name": "Qubbu",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-qubbu.webp"
+    },
+    {
+     "id": "2990/640102b3",
+     "name": "Trrbu",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-trrbu.webp"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "Up to 50% off display pieces"
+    },
+    {
+     "k": "gift",
+     "v": "Free delivery in the Klang Valley"
+    },
+    {
+     "k": "vouch",
+     "v": "For the next visit",
+     "rm": "100",
+     "n": "200",
+     "min": "1"
+    }
+   ],
+   "photos": [
+    {
+     "id": "s1",
+     "n": "16 sofa designs.jpg",
+     "k": "./pictures/ad-9b29b1ff.jpg"
+    },
+    {
+     "id": "s2",
+     "n": "Lotti.jpg",
+     "k": "./pictures/ad-2133def4.jpg"
+    },
+    {
+     "id": "s3",
+     "n": "16 sofa designs, Chinese.jpg",
+     "k": "./pictures/ad-c76dcc9f.jpg"
+    }
+   ],
+   "from": "2026-12-19",
+   "to": "2027-01-10",
+   "tasks": [
+    "TSK-2990-2612-009"
+   ],
+   "made": [
+    "2026-12-10 11:00",
+    "Rachel"
+   ]
+  },
+  {
+   "id": "CMP-2990-2612-003",
+   "name": "New year, new home",
+   "co": "2990 Home",
+   "type": "promo",
+   "theme": "New prices for 2027",
+   "products": [
+    {
+     "id": "2990/all",
+     "name": "All products"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "January prices in every showroom"
+    },
+    {
+     "k": "vouch",
+     "v": "New home",
+     "rm": "200",
+     "n": "300",
+     "min": "2"
+    }
+   ],
+   "photos": [
+    {
+     "id": "s1",
+     "n": "Hotel bed, Chinese.jpg",
+     "k": "./pictures/ad-3d53cbf4.jpg"
+    }
+   ],
+   "from": "2027-01-01",
+   "to": "2027-01-31",
+   "tasks": [
+    "TSK-2990-2612-008"
+   ],
+   "made": [
+    "2026-12-14 09:30",
+    "Mei"
+   ]
+  },
+  {
+   "id": "CMP-CAR-2612-001",
+   "name": "CNY sofa subscription",
+   "co": "Carres",
+   "type": "festive",
+   "theme": "Reunion dinner on a new sofa",
+   "products": [
+    {
+     "id": "carres/00000000",
+     "name": "Booqit",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-booqit.webp"
+    },
+    {
+     "id": "carres/e0eb6c28",
+     "name": "Lotti",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-lotti.webp"
+    },
+    {
+     "id": "carres/e835c432",
+     "name": "Qubbu",
+     "cat": "Sofa",
+     "pic": "./pictures/product-2990-qubbu.webp"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "First month free"
+    },
+    {
+     "k": "gift",
+     "v": "We take the old sofa away for free"
+    }
+   ],
+   "photos": [
+    {
+     "id": "s1",
+     "n": "Booqit.jpg",
+     "k": "./pictures/product-2990-booqit.webp"
+    },
+    {
+     "id": "s2",
+     "n": "Lotti.jpg",
+     "k": "./pictures/product-2990-lotti.webp"
+    }
+   ],
+   "from": "2026-12-29",
+   "to": "2027-02-05",
+   "tasks": [
+    "TSK-CAR-2612-014",
+    "MKT-CAR-2612-003-D02",
+    "MKT-CAR-2612-003-D03",
+    "MKT-CAR-2612-003-D05"
+   ],
+   "made": [
+    "2026-12-14 16:30",
+    "Rachel"
+   ]
+  },
+  {
+   "id": "CMP-HC-2612-001",
+   "name": "Mid Valley fair",
+   "co": "Houzs Century",
+   "type": "fair",
+   "theme": "Every mattress in one hall",
+   "products": [
+    {
+     "name": "Queen mattresses"
+    },
+    {
+     "name": "King mattresses"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "Fair price from RM 1,990"
+    },
+    {
+     "k": "gift",
+     "v": "Two pillows with every queen or king"
+    },
+    {
+     "k": "vouch",
+     "v": "Fair voucher",
+     "rm": "50",
+     "n": "500",
+     "min": "1"
+    }
+   ],
+   "photos": [],
+   "from": "2027-01-07",
+   "to": "2027-01-11",
+   "tasks": [
+    "TSK-HC-2612-018",
+    "TSK-HC-2612-021"
+   ],
+   "made": [
+    "2026-12-23 12:30",
+    "Rachel"
+   ]
+  },
+  {
+   "id": "CMP-HC-2612-002",
+   "name": "Penang fair",
+   "co": "Houzs Century",
+   "type": "fair",
+   "theme": "The first fair of the year",
+   "products": [
+    {
+     "name": "Queen mattresses"
+    }
+   ],
+   "offer": [
+    {
+     "k": "off",
+     "v": "Fair price from RM 1,990"
+    }
+   ],
+   "photos": [],
+   "from": "2027-01-15",
+   "to": "2027-01-18",
+   "tasks": [
+    "TSK-HC-2612-020"
+   ],
+   "made": [
+    "2026-12-22 09:30",
+    "Mei"
+   ]
+  },
+  {
+   "id": "CMP-CONTS-2612-001",
+   "name": "Host sign-up",
+   "co": "The Conts",
+   "type": "launch",
+   "theme": "Your unit, our work",
+   "products": [],
+   "offer": [
+    {
+     "k": "off",
+     "v": "No fee for the first month"
+    }
+   ],
+   "photos": [],
+   "from": "2027-01-05",
+   "to": "2027-01-31",
+   "tasks": [
+    "TSK-CONTS-2612-003"
+   ],
+   "made": [
+    "2026-12-18 10:00",
+    "Rachel"
+   ]
+  }
+ ]
+}

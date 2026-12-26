@@ -1,0 +1,604 @@
+{
+ "_note": "Made up.",
+ "rows": [
+  {
+   "id": "MIN-2612-005",
+   "name": "Marketing weekly",
+   "icon": "repeat",
+   "who": "Jason",
+   "on": "2026-12-24",
+   "people": [
+    "Ali",
+    "Jason",
+    "Mei",
+    "Rachel",
+    "Siti",
+    "Wei Lun"
+   ],
+   "ok": "",
+   "done": true,
+   "tasks": [
+    "TSK-2990-2612-009"
+   ],
+   "signed": {
+    "by": "2026-12-24 11:05"
+   },
+   "parts": [
+    {
+     "k": "a",
+     "t": "text",
+     "name": "Since last week",
+     "req": false,
+     "pic": true,
+     "v": "The outlet banner is a day late. The CNY reel is with Rachel for approval."
+    },
+    {
+     "k": "b",
+     "t": "points",
+     "name": "Discussion",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Late tasks",
+       "Outlet banner: final check today, print on Monday."
+      ],
+      [
+       "This week",
+       "Booth backdrop starts. Two reels are planned for January."
+      ],
+      [
+       "Leave",
+       "Jason is away on 30 and 31 Dec."
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true,
+     "v": [
+      "Captions are ready two days before posting",
+      "Wei Lun covers for Jason on 30 and 31 Dec"
+     ]
+    },
+    {
+     "k": "d",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Finish the outlet banner",
+       "Rachel",
+       "2026-12-28"
+      ],
+      [
+       "Book the van for the fair",
+       "Aina",
+       "2026-12-29"
+      ],
+      [
+       "January calendar",
+       "Jason",
+       "2026-12-29"
+      ]
+     ]
+    },
+    {
+     "k": "e",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true,
+     "v": "2026-12-31"
+    }
+   ]
+  },
+  {
+   "id": "MIN-2612-004",
+   "name": "Mid Valley fair briefing",
+   "icon": "store",
+   "who": "Aina",
+   "on": "2026-12-23",
+   "people": [
+    "Aina",
+    "Hafiz",
+    "Rachel",
+    "Wei Lun"
+   ],
+   "ok": "PIC",
+   "done": true,
+   "tasks": [
+    "TSK-HC-2612-021",
+    "TSK-HC-2612-018"
+   ],
+   "signed": {
+    "by": "2026-12-23 12:20"
+   },
+   "parts": [
+    {
+     "k": "a",
+     "t": "place",
+     "name": "Venue",
+     "req": true,
+     "pic": true,
+     "v": "Mid Valley Exhibition Centre, Hall 2"
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Booth",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Area",
+       "text"
+      ],
+      [
+       "What goes there",
+       "text"
+      ],
+      [
+       "Who",
+       "who"
+      ]
+     ],
+     "v": [
+      [
+       "Back wall",
+       "Backdrop with the fair price",
+       "Hafiz"
+      ],
+      [
+       "Front left",
+       "Mattress to try, two sizes",
+       "Aina"
+      ],
+      [
+       "Counter",
+       "QR standee and lead form",
+       "Wei Lun"
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "points",
+     "name": "Promotion",
+     "req": false,
+     "pic": true,
+     "v": [
+      [
+       "Fair price",
+       "From RM 1,990, only during the fair."
+      ],
+      [
+       "Free gift",
+       "Two pillows with every queen or king."
+      ]
+     ]
+    },
+    {
+     "k": "d",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Design the backdrop",
+       "Hafiz",
+       "2026-12-31"
+      ],
+      [
+       "Print and install",
+       "Aina",
+       "2027-01-06"
+      ],
+      [
+       "Lead ads live",
+       "Wei Lun",
+       "2026-12-31"
+      ]
+     ]
+    },
+    {
+     "k": "e",
+     "t": "file",
+     "name": "Floor plan",
+     "req": false,
+     "pic": true,
+     "v": "Hall 2 floor plan.pdf"
+    },
+    {
+     "k": "f",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "MIN-2612-003",
+   "name": "Bed frame photo shoot",
+   "icon": "camera",
+   "who": "Ali",
+   "on": "2026-12-21",
+   "people": [
+    "Ali",
+    "Rachel",
+    "Siti"
+   ],
+   "ok": "PIC",
+   "done": true,
+   "tasks": [
+    "TSK-HK-2612-006"
+   ],
+   "signed": {
+    "by": "2026-12-21 10:40",
+    "pic": "2026-12-21 15:10"
+   },
+   "parts": [
+    {
+     "k": "z",
+     "t": "date",
+     "name": "Shoot date",
+     "req": true,
+     "pic": true,
+     "v": "2026-12-29"
+    },
+    {
+     "k": "a",
+     "t": "place",
+     "name": "Location",
+     "req": true,
+     "pic": true,
+     "v": "Studio 2, ground floor"
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Shot list",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Product",
+       "text"
+      ],
+      [
+       "Angle",
+       "text"
+      ],
+      [
+       "Photos",
+       "num"
+      ]
+     ],
+     "v": [
+      [
+       "Queen, grey",
+       "Front and side",
+       "4"
+      ],
+      [
+       "King, walnut",
+       "Front and side",
+       "4"
+      ],
+      [
+       "Headboard",
+       "Close-up",
+       "2"
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "decide",
+     "name": "To bring",
+     "req": false,
+     "pic": true,
+     "v": [
+      "White bedding, two sets",
+      "Lamp and rug for the king",
+      "Colour card"
+     ]
+    },
+    {
+     "k": "d",
+     "t": "photo",
+     "name": "Reference",
+     "req": false,
+     "pic": true,
+     "v": "2 photos"
+    },
+    {
+     "k": "e",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Move the bed frames",
+       "Ali",
+       "2026-12-28"
+      ],
+      [
+       "Retouch 10 photos",
+       "Siti",
+       "2026-12-31"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "id": "MIN-2612-002",
+   "name": "CNY campaign kickoff",
+   "icon": "flag",
+   "who": "Rachel",
+   "on": "2026-12-14",
+   "people": [
+    "Ali",
+    "Jason",
+    "Mei",
+    "Rachel"
+   ],
+   "ok": "PIC",
+   "done": true,
+   "tasks": [
+    "TSK-CAR-2612-014"
+   ],
+   "signed": {
+    "by": "2026-12-14 16:10",
+    "pic": "2026-12-14 17:05"
+   },
+   "parts": [
+    {
+     "k": "a",
+     "t": "text",
+     "name": "Objective",
+     "req": true,
+     "pic": true,
+     "v": "Sell 120 sofa subscriptions before Chinese New Year."
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Deliverables",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Item",
+       "text"
+      ],
+      [
+       "Qty",
+       "num"
+      ],
+      [
+       "Due",
+       "date"
+      ]
+     ],
+     "v": [
+      [
+       "Reels video",
+       "1",
+       "2026-12-29"
+      ],
+      [
+       "Image post",
+       "4",
+       "2027-01-08"
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "points",
+     "name": "Discussion",
+     "req": false,
+     "pic": true,
+     "v": [
+      [
+       "Look and tone",
+       "Warm, at the reunion dinner. No price in the first 3 seconds."
+      ],
+      [
+       "Where to shoot",
+       "Ali’s house first, the showroom as back-up."
+      ]
+     ]
+    },
+    {
+     "k": "d",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true,
+     "v": [
+      "The reel goes live on 29 Dec",
+      "Kelvin approves within one day"
+     ]
+    },
+    {
+     "k": "e",
+     "t": "text",
+     "name": "Budget",
+     "req": false,
+     "pic": false,
+     "v": "RM 3,000 for ads, inside the monthly package."
+    },
+    {
+     "k": "f",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Script",
+       "Mei",
+       "2026-12-16"
+      ],
+      [
+       "Shoot at the house",
+       "Ali",
+       "2026-12-17"
+      ],
+      [
+       "Caption and post",
+       "Jason",
+       "2026-12-29"
+      ]
+     ]
+    },
+    {
+     "k": "g",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true,
+     "v": "2027-01-06"
+    },
+    {
+     "k": "h",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "MIN-2612-001",
+   "name": "November review",
+   "icon": "pie",
+   "who": "Wei Lun",
+   "on": "2026-12-02",
+   "people": [
+    "Jason",
+    "Rachel",
+    "Wei Lun"
+   ],
+   "ok": "PIC",
+   "done": true,
+   "tasks": [],
+   "signed": {
+    "by": "2026-12-02 15:30",
+    "pic": "2026-12-03 09:15"
+   },
+   "parts": [
+    {
+     "k": "a",
+     "t": "table",
+     "name": "Results",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Channel",
+       "text"
+      ],
+      [
+       "Reach",
+       "num"
+      ],
+      [
+       "Leads",
+       "num"
+      ]
+     ],
+     "v": [
+      [
+       "Facebook",
+       "48,200",
+       "126"
+      ],
+      [
+       "Instagram",
+       "31,500",
+       "64"
+      ],
+      [
+       "TikTok",
+       "72,900",
+       "38"
+      ]
+     ]
+    },
+    {
+     "k": "b",
+     "t": "text",
+     "name": "What worked",
+     "req": true,
+     "pic": true,
+     "v": "Short room tours. Two of them brought a third of the leads."
+    },
+    {
+     "k": "c",
+     "t": "text",
+     "name": "What to change",
+     "req": true,
+     "pic": true,
+     "v": "Reply to leads within the hour. Half of them waited until the next day."
+    },
+    {
+     "k": "d",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true,
+     "v": [
+      "Two room tours a week in December",
+      "No more static price posts"
+     ]
+    },
+    {
+     "k": "e",
+     "t": "action",
+     "name": "Next month",
+     "req": true,
+     "pic": true,
+     "v": [
+      [
+       "Eight room tours, planned",
+       "Jason",
+       "2026-12-07"
+      ],
+      [
+       "Auto reply for new leads",
+       "Wei Lun",
+       "2026-12-09"
+      ]
+     ]
+    },
+    {
+     "k": "f",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true,
+     "v": "2027-01-05"
+    },
+    {
+     "k": "g",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  }
+ ]
+}

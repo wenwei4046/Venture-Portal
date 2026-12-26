@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ look }}">
+	<sc-if value="{{ v.isMonth }}" hint-placeholder-val="{{ true }}"><div class="cal_plan">
+		<div class="cal_side">
+			<div class="ap_sheet cal_month" ref="{{ v.gridRef }}">
+				<div class="cal_heads" aria-hidden="true"><sc-for list="{{ v.heads }}" as="h" hint-placeholder-count="7"><span>{{ h.name }}</span></sc-for></div>
+				<div class="cal_grid"><sc-for list="{{ v.days }}" as="d" hint-placeholder-count="42"><button type="button" class="{{ d.look }}" data-day="{{ d.id }}" aria-label="{{ d.label }}" title="{{ d.fest }}" aria-pressed="{{ d.on }}" onClick="{{ d.pick }}" onContextMenu="{{ d.right }}"><small>{{ d.mon }}</small><b>{{ d.n }}</b><span class="cal_dots"><sc-for list="{{ d.dots }}" as="p" hint-placeholder-count="1"><i class="{{ p.look }}"></i></sc-for></span></button></sc-for></div>
+			</div>
+			<sc-if value="{{ v.campN }}" hint-placeholder-val="{{ true }}"><section class="cal_camps" aria-label="Campaign">
+				<h2 class="ap_laneHead"><i class="ap_i ap_i-ads"></i><span>Campaign</span><small>{{ v.campN }}</small></h2>
+				<div class="ap_sheet cal_campList" style="{{ v.now }}"><sc-for list="{{ v.camps }}" as="c" hint-placeholder-count="3"><button type="button" class="{{ c.look }}" aria-label="{{ c.label }}" ref="{{ c.ref }}" onClick="{{ c.open }}" onContextMenu="{{ c.right }}" onMouseMove="{{ c.peek }}" onMouseLeave="{{ c.unpeek }}" onFocus="{{ c.focus }}" onBlur="{{ c.unpeek }}"><span class="{{ c.logo }}"></span><span class="cal_campName"><b>{{ c.name }}</b><small>{{ c.dates }}</small></span><span class="cal_track"><i style="{{ c.at }}"></i></span></button></sc-for></div>
+			</section></sc-if>
+		</div>
+		<div class="cal_agenda"><sc-for list="{{ v.groups }}" as="g" hint-placeholder-count="3"><div>
+			<sc-if value="{{ g.month }}" hint-placeholder-val="{{ false }}"><h2 class="cal_monthName">{{ g.month }}</h2></sc-if>
+			<section class="{{ g.look }}" ref="{{ g.ref }}" aria-label="{{ g.label }}">
+				<div class="cal_date"><b>{{ g.n }}</b><span>{{ g.wd }}</span><button type="button" class="cal_add" title="New" aria-label="{{ g.newSays }}" aria-haspopup="listbox" onClick="{{ g.add }}"><i class="ap_i ap_i-plus"></i></button></div>
+				<div class="ap_sheet cal_rows"><sc-if value="{{ g.fest }}" hint-placeholder-val="{{ false }}"><p class="cal_fest">{{ g.fest }}</p></sc-if><sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2"><button type="button" class="{{ r.look }}" ref="{{ r.ref }}" onClick="{{ r.open }}" onContextMenu="{{ r.right }}" onMouseMove="{{ r.peek }}" onMouseLeave="{{ r.unpeek }}" onFocus="{{ r.focus }}" onBlur="{{ r.unpeek }}"><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}">{{ r.text }}</span><span class="cal_name"><b>{{ r.name }}</b><sc-if value="{{ r.late }}" hint-placeholder-val="{{ false }}"><em><i class="ap_i ap_i-late"></i>{{ r.late }}</em></sc-if></span><span class="cal_part"><i class="{{ r.icon }}" style="{{ r.part }}"></i><span>{{ r.stage }}</span></span><sc-if value="{{ r.av }}" hint-placeholder-val="{{ true }}"><b class="ap_av" style="{{ r.tint }}" title="{{ r.who }}">{{ r.av }}</b></sc-if></button></sc-for><sc-if value="{{ g.empty }}" hint-placeholder-val="{{ false }}"><button type="button" class="cal_none" aria-haspopup="listbox" onClick="{{ g.add }}"><i class="ap_i ap_i-plus"></i>New</button></sc-if></div>
+			</section>
+		</div></sc-for></div>
+	</div></sc-if>
+	<sc-if value="{{ v.isFull }}" hint-placeholder-val="{{ false }}"><div class="ap_sheet cal_full" ref="{{ v.wallRef }}">
+		<div class="cal_top" aria-hidden="true"><sc-for list="{{ v.heads }}" as="h" hint-placeholder-count="7"><span>{{ h.name }}</span></sc-for></div>
+		<div class="cal_wks" style="{{ v.fit }}"><sc-for list="{{ v.weeks }}" as="w" hint-placeholder-count="6"><div class="cal_wk" style="{{ w.rows }}">
+			<sc-for list="{{ w.days }}" as="d" hint-placeholder-count="7"><button type="button" class="{{ d.look }}" style="{{ d.at }}" data-day="{{ d.id }}" aria-label="{{ d.label }}" onClick="{{ d.pick }}" onContextMenu="{{ d.right }}"><b>{{ d.n }}</b><small>{{ d.fest }}</small></button></sc-for>
+			<sc-for list="{{ w.bars }}" as="c" hint-placeholder-count="1"><button type="button" class="{{ c.look }}" style="{{ c.at }}" aria-label="{{ c.label }}" ref="{{ c.ref }}" onClick="{{ c.open }}" onContextMenu="{{ c.right }}" onMouseMove="{{ c.peek }}" onMouseLeave="{{ c.unpeek }}" onFocus="{{ c.focus }}" onBlur="{{ c.unpeek }}"><span class="{{ c.logo }}"></span><b>{{ c.name }}</b></button></sc-for>
+			<sc-if value="{{ w.more }}" hint-placeholder-val="{{ false }}"><button type="button" class="cal_more" style="{{ w.moreAt }}" aria-haspopup="listbox" onClick="{{ w.all }}">{{ w.more }}</button></sc-if>
+			<sc-for list="{{ w.cells }}" as="x" hint-placeholder-count="7"><div class="cal_in_" style="{{ x.at }}"><sc-for list="{{ x.items }}" as="t" hint-placeholder-count="1"><button type="button" class="{{ t.look }}" aria-label="{{ t.label }}" ref="{{ t.ref }}" onClick="{{ t.open }}" onContextMenu="{{ t.right }}" onMouseMove="{{ t.peek }}" onMouseLeave="{{ t.unpeek }}" onFocus="{{ t.focus }}" onBlur="{{ t.unpeek }}"><span class="{{ t.logo }}"></span><b>{{ t.name }}</b><sc-if value="{{ t.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ t.icon }}"></i></sc-if></button></sc-for><sc-if value="{{ x.more }}" hint-placeholder-val="{{ false }}"><button type="button" class="cal_more" aria-haspopup="listbox" onClick="{{ x.all }}">{{ x.more }}</button></sc-if></div></sc-for>
+		</div></sc-for></div>
+	</div></sc-if>
+	<sc-if value="{{ v.isTime }}" hint-placeholder-val="{{ false }}"><div class="cal_time" ref="{{ v.timeRef }}">
+		<div class="cal_weeks" aria-hidden="true"><sc-for list="{{ v.weeks }}" as="w" hint-placeholder-count="4"><span class="{{ w.look }}"><b>{{ w.name }}</b></span></sc-for></div>
+		<sc-for list="{{ v.rows }}" as="r" hint-placeholder-count="5"><section class="cal_co" aria-label="{{ r.co }}"><h2><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}" title="{{ r.co }}"></span></h2><div class="ap_sheet cal_board" data-co="{{ r.co }}"><sc-for list="{{ r.bars }}" as="c" hint-placeholder-count="1"><button type="button" class="{{ c.look }}" style="{{ c.at }}" aria-label="{{ c.label }}" ref="{{ c.ref }}" onClick="{{ c.open }}" onContextMenu="{{ c.right }}" onMouseMove="{{ c.peek }}" onMouseLeave="{{ c.unpeek }}" onFocus="{{ c.focus }}" onBlur="{{ c.unpeek }}"><b>{{ c.name }}</b><small>{{ c.dates }}</small></button></sc-for><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="4"><div class="{{ x.look }}" style="{{ x.at }}"><sc-for list="{{ x.items }}" as="t" hint-placeholder-count="1"><button type="button" class="{{ t.look }}" aria-label="{{ t.label }}" ref="{{ t.ref }}" onClick="{{ t.open }}" onContextMenu="{{ t.right }}" onMouseMove="{{ t.peek }}" onMouseLeave="{{ t.unpeek }}" onFocus="{{ t.focus }}" onBlur="{{ t.unpeek }}"><i class="{{ t.icon }}" style="{{ t.part }}"></i><b>{{ t.name }}</b><time>{{ t.n }}<small>{{ t.mon }}</small></time></button></sc-for></div></sc-for><sc-if value="{{ r.span }}" hint-placeholder-val="{{ false }}"><i class="cal_pull" style="{{ r.span }}"></i></sc-if></div></section></sc-for>
+	</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"v":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// v = the days, or the companies, as the Work List makes them from the same tasks, minutes and campaigns. On its own board this page shows two sample weeks.
+	sample() {
+		const L = { '2990 Home': 'n2990', Carres: 'carres', 'Houzs Century': 'century' }, hue = { Rachel: 30, Ali: 300, Siti: 330 }, row = (co, name, icon, stage, who, late) => ({ look: 'cal_ag', co, logo: 'ap_logo ap_l-' + L[co], name, icon, part: '--p: 50%', stage, who, av: who[0], tint: 'background: oklch(.91 .05 ' + hue[who] + '); color: oklch(.4 .09 ' + hue[who] + ')', late: late || '' });
+		const plan = { 24: [row('2990 Home', 'Outlet year-end clearance banner', 'ap_ring', 'Final check', 'Rachel', '1 day late'), row('Carres', 'CNY sofa subscription reels', 'ap_i ap_i-stamp', 'Edit', 'Ali')], 28: [row('2990 Home', 'New year price tags', 'ap_i ap_i-inbox', 'Final check', 'Rachel')], 30: [row('Carres', 'Sofa care card', 'ap_todo', 'Final check', 'Rachel')] };
+		const camp = (co, name, dates, a, n) => ({ look: 'cal_camp cal_c-' + L[co], co, logo: 'ap_logo ap_l-' + L[co], name, dates, label: name, at: 'left: ' + a / 14 * 100 + '%; width: ' + n / 14 * 100 + '%' });
+		return { isMonth: true, heads: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(name => ({ name })), now: '--now: 25%',
+			days: Array.from({ length: 14 }, (_, i) => { const n = (i + 20) % 31 + 1; return { n, mon: !i ? 'Dec' : n === 1 ? 'Jan' : '', look: 'cal_day' + (i < 3 ? ' cal_past' : i === 3 ? ' cal_now' : ''), dots: (plan[n] || []).map(r => ({ look: r.late ? 'cal_dotLate' : '' })) }; }),
+			campN: 2, camps: [camp('2990 Home', 'Year-end clearance', '19 Dec \u2013 10 Jan', 0, 14), camp('Carres', 'CNY sofa subscription', '29 Dec \u2013 5 Feb', 8, 6)],
+			groups: [[24, 'Today'], [28, 'Mon'], [30, 'Wed']].map(([n, wd]) => ({ n, wd, look: 'cal_group' + (n === 24 ? ' cal_isNow' : ''), rows: plan[n] })) };
+	}
+	renderVals() { const p = this.props; return { look: 'ap cal' + (p.v ? '' : ' ap_page cal_alone'), v: p.v || this.sample() }; }
+}
+</script>
+</body>
+</html>

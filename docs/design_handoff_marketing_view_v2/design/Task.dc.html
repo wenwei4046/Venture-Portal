@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Task</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<article class="ap ap_leaf ap_task" onClick="{{ away }}" onContextMenu="{{ right }}">
+	<header class="ap_taskHead"><span class="{{ logo }}" role="img" aria-label="{{ co }}" title="{{ co }}"></span><sc-if value="{{ hasOver }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_overName" title="{{ over }}" onClick="{{ openOver }}"><i class="ap_i ap_i-left"></i><span>{{ over }}</span></button></sc-if><small>{{ code }}</small><span class="{{ state.tone }}"><i class="{{ state.icon }}" style="{{ state.part }}"></i>{{ state.says }}</span><sc-if value="{{ hasFull }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_overName ap_toFull" onClick="{{ openFull }}"><span>Full page</span><i class="ap_i ap_i-right"></i></button></sc-if><sc-if value="{{ talk.on }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ talk.look }}" title="Comments" aria-label="{{ talk.says }}" data-talk-all="{{ talk.doc }}" onClick="{{ talk.all }}"><i class="ap_i ap_i-talk"></i><sc-if value="{{ talk.n }}" hint-placeholder-val="{{ false }}"><b>{{ talk.n }}</b></sc-if></button></sc-if><sc-if value="{{ canRemove }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_taskMore" title="More" aria-label="More" aria-haspopup="listbox" onClick="{{ more }}"><i class="ap_i ap_i-more"></i></button></sc-if></header>
+	<div class="ap_taskTop" data-part="top" data-name=""><h2 class="{{ nameLook }}">{{ name }} <span class="cm_marks"><sc-for list="{{ marks.top }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></h2><span class="ap_leafDue" title="Due"><i class="ap_i ap_i-date"></i>{{ due }}</span></div>
+	<sc-if value="{{ hasBrief }}" hint-placeholder-val="{{ true }}"><p class="ap_brief" data-part="brief" data-name="Brief">{{ brief }} <span class="cm_marks"><sc-for list="{{ marks.brief }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></p></sc-if>
+	<sc-if value="{{ canLink }}" hint-placeholder-val="{{ false }}"><div class="ap_links" role="group" aria-label="Linked"><sc-for list="{{ camps }}" as="c" hint-placeholder-count="0"><button type="button" class="ap_link ap_linkCamp" title="{{ c.title }}" onClick="{{ c.open }}"><i class="ap_i ap_i-ads"></i><span>{{ c.name }}</span></button></sc-for><sc-if value="{{ noCamp }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_link ap_linkAdd" title="Link campaign" aria-label="Link campaign" aria-haspopup="listbox" onClick="{{ pickCamp }}"><i class="ap_i ap_i-plus"></i>Campaign</button></sc-if><sc-for list="{{ minutes }}" as="m" hint-placeholder-count="1"><button type="button" class="ap_link" title="{{ m.title }}" onClick="{{ m.open }}"><i class="ap_i ap_i-note"></i><span>{{ m.name }}</span></button></sc-for><button type="button" class="{{ minLook }}" title="Link minutes" aria-label="Link minutes" aria-haspopup="listbox" onClick="{{ pickMin }}"><i class="ap_i ap_i-plus"></i>{{ minSays }}</button></div></sc-if>
+	<ol class="ap_parts" aria-label="Progress"><sc-for list="{{ parts }}" as="x" hint-placeholder-count="5"><li class="{{ x.look }}" aria-current="{{ x.now }}" title="{{ x.name }}" onClick="{{ x.go }}"><b class="{{ x.mark }}">{{ x.n }}</b><span>{{ x.name }}</span></li></sc-for></ol>
+
+	<div class="ap_track"><sc-for list="{{ secs }}" as="g" hint-placeholder-count="5">
+		<section class="{{ g.look }}" aria-label="{{ g.name }}" ref="{{ g.ref }}" onClick="{{ g.go }}" data-part="{{ g.at }}" data-name="{{ g.name }}" data-to="{{ g.to }}">
+			<b class="{{ g.mark }}">{{ g.n }}</b>
+			<sc-if value="{{ g.typed }}" hint-placeholder-val="{{ false }}"><input class="ap_secName" placeholder="Stage name" aria-label="Stage name" maxLength="40" ref="{{ nameRef }}" value="{{ g.raw }}" onChange="{{ g.setName }}"></sc-if>
+			<sc-if value="{{ g.fixed }}" hint-placeholder-val="{{ true }}"><h3 class="ap_secName">{{ g.name }} <span class="cm_marks"><sc-for list="{{ g.marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></h3></sc-if>
+			<div class="ap_by">
+				<sc-if value="{{ g.canChange }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ g.whoLook }}" title="Assignee" aria-haspopup="listbox" onClick="{{ g.pickWho }}"><span>{{ g.who }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+				<sc-if value="{{ g.still }}" hint-placeholder-val="{{ true }}"><span class="ap_byWho">{{ g.who }}</span></sc-if>
+				<sc-if value="{{ g.canChange }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ g.dueLook }}" title="Due" aria-haspopup="dialog" onClick="{{ g.pickDue }}"><sc-if value="{{ g.late }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-late"></i></sc-if><span>{{ g.when }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+				<sc-if value="{{ g.still }}" hint-placeholder-val="{{ true }}"><time class="ap_byWhen">{{ g.when }}</time></sc-if>
+			</div>
+
+			<div class="ap_work">
+				<sc-if value="{{ g.waits }}" hint-placeholder-val="{{ false }}"><div class="ap_bits"><sc-for list="{{ g.asks }}" as="d" hint-placeholder-count="2"><span class="ap_bit" data-part="{{ d.at }}" data-name="{{ d.name }}" data-to="{{ g.to }}"><i class="{{ d.icon }}"></i>{{ d.name }}<span class="cm_marks"><sc-for list="{{ d.marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></span></sc-for></div></sc-if>
+				<sc-for list="{{ g.gave }}" as="d" hint-placeholder-count="2">
+					<div class="ap_gave" data-part="{{ d.at }}" data-name="{{ d.name }}" data-to="{{ g.to }}"><i class="{{ d.icon }}"></i><span>{{ d.name }}</span>
+						<sc-if value="{{ d.words }}" hint-placeholder-val="{{ true }}"><b>{{ d.said }}</b></sc-if>
+						<sc-if value="{{ d.shots }}" hint-placeholder-val="{{ false }}"><b class="ap_shots"><span class="ap_shot ap_shotA" data-shot="0"><sc-for list="{{ d.pins0 }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span><span class="ap_shot ap_shotB" data-shot="1"><sc-for list="{{ d.pins1 }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></b></sc-if>
+						<sc-if value="{{ d.film }}" hint-placeholder-val="{{ false }}"><b class="ap_film" data-shot="0"><i class="ap_i ap_i-play"></i><sc-for list="{{ d.pins0 }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></b></sc-if>
+						<span class="cm_marks cm_end"><sc-for list="{{ d.marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span>
+						<sc-if value="{{ d.hasGrid }}" hint-placeholder-val="{{ false }}"><div class="ap_gridBox"><table class="ap_grid" style="{{ d.grid.wide }}" aria-label="{{ d.name }}">
+							<thead><tr><td></td><sc-for list="{{ d.grid.cols }}" as="c" hint-placeholder-count="3"><th scope="col"><sc-if value="{{ c.typed }}" hint-placeholder-val="{{ false }}"><b class="ap_type ap_gridType" title="{{ c.typeSays }}"><i class="{{ c.icon }}"></i></b></sc-if><span>{{ c.shown }}</span></th></sc-for></tr></thead>
+							<tbody><sc-for list="{{ d.grid.rows }}" as="r" hint-placeholder-count="3"><tr><th scope="row"><sc-if value="{{ r.typed }}" hint-placeholder-val="{{ false }}"><b class="ap_type ap_gridType" title="{{ r.typeSays }}"><i class="{{ r.icon }}"></i></b></sc-if><span>{{ r.shown }}</span></th><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="3"><td class="ap_gridCell"><span>{{ x.v }}</span></td></sc-for></tr></sc-for></tbody>
+						</table></div></sc-if>
+					</div>
+				</sc-for>
+				<sc-for list="{{ g.fields }}" as="d" hint-placeholder-count="0">
+					<div class="{{ d.look }}" ref="{{ d.boxRef }}" data-part="{{ d.at }}" data-name="{{ d.name }}" data-to="{{ g.to }}">
+						<div class="ap_fieldTop">
+							<button type="button" class="ap_type" title="Type" aria-label="Type" aria-haspopup="listbox" disabled="{{ reading }}" onClick="{{ d.pickType }}"><i class="{{ d.icon }}"></i><sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-pick"></i></sc-if></button>
+							<input class="ap_label" placeholder="What has to be done" aria-label="To do" maxLength="80" readOnly="{{ reading }}" tabIndex="{{ labelTab }}" ref="{{ d.ref }}" value="{{ d.name }}" onChange="{{ d.set }}" onKeyDown="{{ d.keys }}" onPaste="{{ d.paste }}">
+							<span class="cm_marks"><sc-for list="{{ d.marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span><sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_fieldX" title="Remove" aria-label="Remove" onClick="{{ d.drop }}"><i class="ap_i ap_i-x"></i></button></sc-if>
+							<sc-if value="{{ d.canPass }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_fieldPass" title="Create sub-task" aria-label="Create sub-task" aria-haspopup="dialog" onClick="{{ d.pass }}"><i class="ap_i ap_i-user"></i></button></sc-if>
+						</div>
+						
+						<sc-if value="{{ d.handed }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_handed ap_handedGo" title="Open sub-task" onClick="{{ d.openSub }}"><span class="ap_subName"><i class="{{ d.sub.icon }}" style="{{ d.sub.part }}"></i><span>{{ d.sub.who }}</span></span><time class="{{ d.sub.whenLook }}">{{ d.sub.when }}</time></button></sc-if>
+						<sc-if value="{{ d.lines }}" hint-placeholder-val="{{ false }}"><textarea class="ap_ans ap_ansLines" aria-label="{{ d.name }}" value="{{ d.typed }}" onChange="{{ d.type }}"></textarea></sc-if>
+						<sc-if value="{{ d.hasGrid }}" hint-placeholder-val="{{ false }}"><div class="ap_gridBox"><table class="ap_grid" style="{{ d.grid.wide }}" aria-label="{{ d.name }}">
+							<thead><tr><td></td><sc-for list="{{ d.grid.cols }}" as="c" hint-placeholder-count="3"><th scope="col"><sc-if value="{{ c.typed }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_type ap_gridType" title="{{ c.typeSays }}" aria-label="{{ c.typeSays }}" aria-haspopup="listbox" disabled="{{ reading }}" onClick="{{ c.pickType }}"><i class="{{ c.icon }}"></i></button></sc-if><input placeholder="{{ c.hint }}" aria-label="{{ c.hint }}" maxLength="40" readOnly="{{ reading }}" tabIndex="{{ labelTab }}" value="{{ c.name }}" onChange="{{ c.set }}" onKeyDown="{{ c.keys }}"><sc-if value="{{ c.canDrop }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_gridX" title="Remove column" aria-label="Remove column" onClick="{{ c.drop }}"><i class="ap_i ap_i-x"></i></button></sc-if></th></sc-for></tr></thead>
+							<tbody><sc-for list="{{ d.grid.rows }}" as="r" hint-placeholder-count="3"><tr><th scope="row"><sc-if value="{{ r.typed }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_type ap_gridType" title="{{ r.typeSays }}" aria-label="{{ r.typeSays }}" aria-haspopup="listbox" disabled="{{ reading }}" onClick="{{ r.pickType }}"><i class="{{ r.icon }}"></i></button></sc-if><input placeholder="{{ r.hint }}" aria-label="{{ r.label }}" maxLength="40" readOnly="{{ reading }}" tabIndex="{{ labelTab }}" value="{{ r.name }}" onChange="{{ r.set }}" onKeyDown="{{ r.keys }}"><sc-if value="{{ r.canDrop }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_gridX" title="Remove row" aria-label="Remove row" onClick="{{ r.drop }}"><i class="ap_i ap_i-x"></i></button></sc-if></th><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="3"><td class="ap_gridCell"><sc-if value="{{ x.write }}" hint-placeholder-val="{{ true }}"><textarea rows="1" placeholder="{{ x.hint }}" aria-label="{{ x.label }}" value="{{ x.v }}" onChange="{{ x.type }}"></textarea></sc-if><sc-if value="{{ x.box }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ x.look }}" title="{{ x.says }}" onClick="{{ x.fill }}"><i class="{{ x.icon }}"></i><span>{{ x.says }}</span></button></sc-if></td></sc-for></tr></sc-for></tbody>
+						</table></div>
+						<div class="ap_gridFoot"><button type="button" class="ap_addTodo" onClick="{{ d.addRow }}"><i class="ap_i ap_i-plus"></i>Row</button><sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_addTodo" onClick="{{ d.addCol }}"><i class="ap_i ap_i-plus"></i>Column</button><button type="button" class="ap_addTodo" title="Swap rows and columns" onClick="{{ d.swap }}"><i class="ap_i ap_i-swap"></i>Swap</button></sc-if></div></sc-if>
+						<sc-if value="{{ d.box }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ d.boxLook }}" onClick="{{ d.fill }}"><i class="{{ d.icon }}"></i>{{ d.boxSays }}</button></sc-if>
+						<sc-if value="{{ d.yesNo }}" hint-placeholder-val="{{ false }}"><div class="ap_ansYes"><button type="button" class="{{ d.yesLook }}" aria-pressed="{{ d.isYes }}" onClick="{{ d.yes }}">Yes</button><button type="button" class="{{ d.noLook }}" aria-pressed="{{ d.isNo }}" onClick="{{ d.no }}">No</button></div></sc-if>
+					</div>
+				</sc-for>
+				<sc-if value="{{ g.canAdd }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_addTodo" onClick="{{ addTodo }}"><i class="ap_i ap_i-plus"></i>To do</button></sc-if>
+			</div>
+			<div class="ap_told"><sc-for list="{{ g.log }}" as="l" hint-placeholder-count="1"><div class="{{ l.look }}" title="{{ l.full }}"><i class="{{ l.icon }}"></i><span>{{ l.who }}</span><time>{{ l.when }}</time><sc-if value="{{ l.why }}" hint-placeholder-val="{{ false }}"><q>{{ l.why }}</q></sc-if></div></sc-for></div>
+
+			<sc-for list="{{ g.subs }}" as="u" hint-placeholder-count="0"><button type="button" class="ap_sub" onClick="{{ u.open }}" data-doc="{{ u.id }}" data-part="top" data-name="" data-title="{{ u.name }}" data-to="{{ u.who }}"><span class="ap_subName"><i class="{{ u.icon }}" style="{{ u.part }}"></i><span>{{ u.name }}</span><sc-if value="{{ u.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ u.talkLook }}" title="{{ u.talkSays }}" data-talk-doc="{{ u.talkDoc }}"><i class="ap_i ap_i-talk"></i>{{ u.talks }}</span></sc-if></span><span class="ap_by"><span class="ap_byWho">{{ u.who }}</span><time class="{{ u.whenLook }}">{{ u.when }}</time></span></button></sc-for>
+			
+
+			<sc-if value="{{ g.asking }}" hint-placeholder-val="{{ false }}"><textarea class="ap_ans ap_ansLines ap_why" placeholder="What should change?" aria-label="What should change?" ref="{{ whyRef }}" value="{{ why }}" onChange="{{ setWhy }}"></textarea></sc-if>
+			<sc-if value="{{ g.foot }}" hint-placeholder-val="{{ false }}"><div class="ap_secFoot">
+				<sc-if value="{{ g.canSub }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_addTodo" aria-haspopup="dialog" onClick="{{ openSub }}"><i class="{{ subIcon }}"></i>Sub-task</button></sc-if>
+				<i></i>
+				<sc-if value="{{ canRefuse }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ refuse }}">{{ refuseSays }}</button></sc-if>
+				<sc-if value="{{ canGo }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnDark" disabled="{{ goOff }}" onClick="{{ go }}"><sc-if value="{{ goStamp }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-stamp"></i></sc-if>{{ goSays }}</button></sc-if>
+			</div></sc-if>
+		</section>
+	</sc-for>
+	<div class="{{ endLook }}" ref="{{ endRef }}"><b class="{{ endMark }}"></b><h3 class="ap_secName">Done</h3><div class="ap_by"><sc-if value="{{ canAgain }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnPlain" onClick="{{ again }}">Start again</button></sc-if></div></div></div>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="{{ drop.role }}" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.give }}" hint-placeholder-val="{{ false }}"><div class="ap_giveHead"><i class="{{ drop.icon }}"></i><sc-if value="{{ drop.named }}" hint-placeholder-val="{{ true }}"><b>{{ drop.name }}</b></sc-if><sc-if value="{{ drop.naming }}" hint-placeholder-val="{{ false }}"><input placeholder="Sub-task" aria-label="Sub-task" maxLength="100" value="{{ subName }}" onChange="{{ setSubName }}"></sc-if></div></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts" role="{{ drop.listRole }}" aria-label="{{ drop.listName }}"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ o.tint }}">{{ o.av }}</b></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.give }}" hint-placeholder-val="{{ false }}"><div class="ap_giveFoot"><button type="button" class="ap_choice" title="Due" aria-haspopup="dialog" onClick="{{ pickSubDue }}"><i class="ap_i ap_i-date"></i><span>{{ subDue }}</span><i class="ap_i ap_i-pick"></i></button><button type="button" class="ap_btn ap_btnDark" disabled="{{ giveOff }}" onClick="{{ giveSub }}">Create</button></div></sc-if>
+		<sc-if value="{{ drop.cal }}" hint-placeholder-val="{{ false }}"><div class="ap_calHead"><button type="button" class="ap_round" aria-label="Month before" onClick="{{ prevMonth }}"><i class="ap_i ap_i-left"></i></button><b>{{ monthName }}</b><button type="button" class="ap_round" aria-label="Month after" onClick="{{ nextMonth }}"><i class="ap_i ap_i-right"></i></button></div>
+		<div class="ap_calGrid"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><sc-for list="{{ monthDays }}" as="d" hint-placeholder-count="35"><button type="button" class="{{ d.look }}" aria-label="{{ d.label }}" aria-selected="{{ d.on }}" disabled="{{ d.off }}" onClick="{{ d.pick }}">{{ d.n }}</button></sc-for></div></sc-if>
+	</div></sc-if>
+</article>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"onTyped":{"editor":null},"doc":{"editor":null},"act":{"editor":null},"edit":{"editor":null},"fresh":{"editor":null},"onAct":{"editor":null},"onSet":{"editor":null},"onAt":{"editor":null},"onSub":{"editor":null},"onOpen":{"editor":null},"onFull":{"editor":null},"onRemove":{"editor":null},"talk":{"editor":null},"links":{"editor":null},"campList":{"editor":null},"onLink":{"editor":null},"onMin":{"editor":null},"$preview":{"width":860,"height":980}}'>
+class Component extends DCLogic {
+	// One task on one page: the track on top, then every stage with what was handed in, who said yes and when.
+	// doc = the task; act = what the person looking may do on the stage it is at: do, ok (approve), wait, or only look; edit = its workflow is being built.
+	// what is typed stays with its task while other tasks are opened
+	static typed = {};
+	state = { said: {}, asking: false, why: '', pass: '', adding: false, sub: '', subWho: '', subDue: '2026-12-28', drop: null, dropQ: '', month: '', day: '' };
+	todos = {}; secs = {}; boxes = {};
+	componentDidMount() { document.addEventListener('click', this.lone, true); this.settle(); }
+	componentWillUnmount() { document.removeEventListener('click', this.lone, true); }
+	// one list at a time: it also goes when a part around this one, or one inside it, is clicked
+	lone = e => { const el = this.dropEl, by = this.dropBy, t = e.target; if (this.state.drop && by && !(el && el.contains(t)) && !by.contains(t) && (!(by.closest('.ap_task, .cp') || by).contains(t))) this.unchoose(); };
+	componentDidUpdate() { this.settle(); }
+
+	sample = { id: 'sample', co: 'Carres', name: 'CNY sofa subscription reels', brief: '30-second reel: a family swaps its old sofa for a new one, on subscription.', at: 2, state: { says: 'Approval', icon: 'ap_i ap_i-stamp', tone: 'ap_state ap_need' }, stages: [
+		{ name: 'Script', who: 'Mei', due: '2026-12-16', doneAt: '2026-12-16 16:00', todo: [['text', 'Hook'], ['file', 'Script doc']], ok: ['Rachel'], log: [['2026-12-16 16:00', 'Rachel', 'approved v1']] },
+		{ name: 'Shoot', who: 'Ali', due: '2026-12-17', doneAt: '2026-12-17 15:00', todo: [['video', 'Raw footage']], ok: [], log: [] },
+		{ name: 'Edit', who: 'Ali', due: '2026-12-24', doneAt: '', todo: [['video', 'Draft video'], ['tick', 'Music licensed'], ['text', 'Edit notes']], ok: ['Rachel'], log: [['2026-12-24 15:05', 'Ali', 'submitted v1 to Rachel']] },
+		{ name: 'Caption', who: 'Jason', due: '2026-12-28', doneAt: '', todo: [['text', 'Caption']], ok: [], log: [] },
+		{ name: 'Post', who: 'Jason', due: '2026-12-29', doneAt: '', todo: [['link', 'Post link']], ok: [], log: [] } ] };
+	logos = (window.mktFirms || (x => x))({ '2990 Home': 'n2990', Carres: 'carres', Dreamcrafter: 'dream', 'Hookka Industries': 'hookka', 'Houzs Century': 'century', 'The Conts': 'conts', 'Lumen Café': 'lumen' });
+	kinds = [['text', 'Text'], ['table', 'Table'], ['file', 'File'], ['link', 'Link'], ['photo', 'Photo'], ['video', 'Video'], ['tick', 'Yes / No'], ['date', 'Date'], ['place', 'Location']];
+	asks = { file: 'Add file', link: 'Paste link', photo: 'Add photo', video: 'Add video or link', date: 'Choose date', place: 'Add location' };
+	// what was handed in, for the sample tasks
+	gave = { 'Shot list': { '0,0': 'Old sofa goes out the door', '0,1': 'Tired of the same sofa?', '0,2': '8', '1,0': 'New sofa comes in, family sits down', '1,1': 'Swap it, on subscription.', '1,2': '16', '2,0': 'Logo and price', '2,1': 'New year, new sofa.', '2,2': '6' }, Hook: 'Old sofa out, new sofa in.', 'Edit notes': '28 s cut, two endings', Caption: 'New year, new sofa.', 'Ad copy': 'Try every mattress at the fair this weekend.', Audience: 'Klang Valley, 28 to 45', Budget: 'RM 3,000', Copy: 'Year-end clearance', Numbers: '82% full this week', 'Booth size': '6 m x 3 m', Answer: '6.0 m wide, 2.8 m high', 'Script doc': 'Script v1.docx', Report: 'December report.pdf', 'Floor plan': 'Hall A floor plan.pdf', Wireframe: 'Wireframe v1.pdf' };
+	// the people: name, colour, tasks in hand
+	team = [['Aina', 190, 0], ['Ali', 300, 3], ['Hafiz', 350, 2], ['Jason', 230, 1], ['Mei', 60, 1], ['Rachel', 30, 2], ['Siti', 330, 2], ['Wei Lun', 265, 1]];
+	faces(load) { return this.team.map(([name, hue, n]) => ({ v: name, name, av: name[0], tint: 'background: oklch(.91 .05 ' + hue + '); color: oklch(.4 .09 ' + hue + ')', note: !load ? '' : n ? n + (n > 1 ? ' tasks' : ' task') : 'Free' })); }
+	yeses() { return [{ v: '', name: 'No approval', icon: 'none' }, ...this.faces().filter(p => ['Rachel', 'Mei'].includes(p.v)), { v: 'PIC', name: 'PIC', icon: 'user' }]; }
+
+	short(day) { return +day.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+day.slice(5, 7) - 1]; }
+	stamp(at) { const h = +at.slice(11, 13); return this.short(at) + ', ' + (h % 12 || 12) + at.slice(13, 16) + (h < 12 ? ' am' : ' pm'); }
+	value(g, d) { const v = (g.said || {})[d[1]]; if (!v && d[0] === 'table' && this.gave[d[1]]) { const t = this.grid(d), c = { ...this.gave[d[1]] }; t.rows.forEach((row, r) => t.cols.forEach((col, n) => { const k = t.turn ? r : n, type = (t.types || [])[k] || 'text'; if (type !== 'text') c[r + ',' + n] = this.demo(type, t.turn ? row : col); })); return c; } return v || this.gave[d[1]] || (d[0] === 'text' ? 'Done by ' + (g.who || 'the assignee') : ['photo', 'video'].includes(d[0]) ? '' : this.demo(d[0], d[1])); }
+	// a sample answer for each type
+	demo(type, name) { return { file: (name || 'File') + '.pdf', link: 'drive.google.com/sample', date: '29 Dec', tick: 'Yes', photo: '2 photos', video: (name || 'Video') + '.mp4', place: 'Mid Valley, Kuala Lumpur' }[type] || ''; }
+	// a table to fill in: d[3] = its columns and rows; the answer = the words in each cell by 'row,column', and how many rows the person added
+	// each column has its own type (types); after Swap those types sit on the rows (turn)
+	grid(d) { return d[3] || { cols: ['', '', ''], rows: ['', '', ''] }; }
+	table(d, v, how) {
+		const g = this.grid(d), cells = v && typeof v === 'object' ? v : {}, h = how || {};
+		const kind = n => (g.types || [])[n] || 'text', head = (n, rows) => { const type = kind(n), mine = !!g.turn === rows; return { typed: mine && (!!h.edit || type !== 'text'), icon: 'ap_i ap_i-' + type, typeSays: 'Type: ' + this.kinds.find(x => x[0] === type)[1], pickType: e => h.pickType(e, n, type) }; };
+		const cell = (r, c) => { const type = kind(g.turn ? r : c), key = r + ',' + c, was = cells[key] || '', box = !['text', 'link', 'place'].includes(type), put = x => h.type(key, x); return { box, write: !box, hint: type === 'text' ? '' : this.asks[type] || '', icon: 'ap_i ap_i-' + type, look: 'ap_gridBtn' + (was ? ' ap_ansFull' : ''), says: was || this.kinds.find(x => x[0] === type)[1], fill: e => { if (type === 'date') this.pickDay(e, '2026-12-24', day => put(this.short(day))); else if (type === 'tick') this.choose(e, { label: 'Yes / No', now: was, items: [{ v: 'Yes', name: 'Yes' }, { v: 'No', name: 'No' }], pick: put }); else put(was ? '' : this.demo(type, (g.turn ? g.rows : g.cols)[g.turn ? r : c])); } }; };
+		return {
+			wide: 'min-width: ' + (104 + g.cols.length * 120) + 'px',
+			cols: g.cols.map((name, c) => ({ ...head(c, false), name, hint: 'Column ' + (c + 1), shown: name || 'Column ' + (c + 1), canDrop: !!h.edit && g.cols.length > 1, set: e => h.name('cols', c, e.target.value), keys: e => h.keys && h.keys(e, 'cols', c), drop: () => h.dropCol(c) })),
+			rows: [...g.rows, ...Array(cells.more || 0).fill('')].map((name, r) => ({ ...head(r, true), name, hint: String(r + 1), label: 'Row ' + (r + 1), shown: name || String(r + 1), canDrop: !!h.edit && g.rows.length > 1, set: e => h.name('rows', r, e.target.value), keys: e => h.keys && h.keys(e, 'rows', r), drop: () => h.dropRow(r), cells: g.cols.map((col, c) => ({ ...cell(r, c), v: cells[r + ',' + c] || '', label: (name || 'Row ' + (r + 1)) + ', ' + (col || 'Column ' + (c + 1)), type: e => h.type(r + ',' + c, e.target.value) })) })),
+		};
+	}
+	filled(d, v) { if (d[0] !== 'table') return !!v; const g = this.grid(d), cells = v || {}; return g.rows.every((_, r) => g.cols.every((x, c) => (cells[r + ',' + c] || '').trim())); }
+	// what kind of thing a line asks for, read from its own words until somebody picks one
+	guess(n) { return /\btable\b|shot list/i.test(n) ? 'table' : /video|footage|reel/i.test(n) ? 'video' : /photo|image|artwork|poster|banner/i.test(n) ? 'photo' : /link|url/i.test(n) ? 'link' : /doc|file|pdf|report|sheet/i.test(n) ? 'file' : /date|deadline/i.test(n) ? 'date' : /location|address|venue/i.test(n) ? 'place' : /\?$|approved|licensed|checked/i.test(n) ? 'tick' : 'text'; }
+
+	// ── A list to choose from: one look for every choice. It opens at what was clicked and never covers it ──
+	choose(e, list) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || this.dropWas === d) return; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), sheet = by.closest('.ap_pane'), Q = sheet && getComputedStyle(sheet).overflowY !== 'visible' ? sheet.getBoundingClientRect() : P, R = { left: Math.max(P.left, Q.left), right: Math.min(P.right, Q.right), top: Math.max(P.top, Q.top), bottom: Math.min(P.bottom, Q.bottom) }, c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over);
+		const x = Math.max(R.left + M, Math.min(d.end ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		// it goes when what opened it is scrolled away
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - c.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.always || (o.name + ' ' + (o.words || '')).toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, role: d.give || d.cal ? 'dialog' : 'listbox', listRole: d.give ? 'listbox' : undefined, listName: d.give ? 'Assignee' : undefined, give: !!d.give, named: !!d.field, naming: !d.field, name: d.name || '', icon: 'ap_i ap_i-' + (d.icon || 'plus'), look: 'ap_drop' + (d.cal ? ' ap_cal' : d.give ? ' ap_give' : d.has ? ' ap_dropFinder' : ''), find: !!d.find, list: !d.cal, cal: !!d.cal, rows: rows.map(o => { const on = d.has ? d.has(o.v) : o.v !== undefined && o.v === (d.give ? this.state.subWho : d.now); return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', av: o.av || '', tint: o.tint || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); if (!d.give) this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' && d.back) { e.stopPropagation(); e.preventDefault(); this.setState({ drop: { ...d.back } }); return; }
+				// the sub-task window has more than a list in it, so Tab goes round inside it and Enter in the name creates it
+				if (d.give && e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); this.giveSub(); return; }
+				if (d.give && e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); const l = [...this.dropEl.querySelectorAll('input, button:not(:disabled)')], t = l[(l.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + l.length) % l.length]; if (t) t.focus(); return; }
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+	// a month to choose a day from, in the same list
+	pickDay(e, day, pick) { this.dayPick = pick; this.setState({ month: day.slice(0, 7), day }); this.choose(e, { label: 'Due', cal: true, end: true }); }
+	turn(n) { const [y, m] = this.state.month.split('-').map(Number); this.setState({ month: new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7) }); }
+	calVals() {
+		const s = this.state, [y, m] = (s.month || '2026-12').split('-').map(Number), lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, last = new Date(Date.UTC(y, m, 0)).getUTCDate(), long = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1];
+		return {
+			monthName: long + ' ' + y, prevMonth: () => this.turn(-1), nextMonth: () => this.turn(1),
+			monthDays: Array.from({ length: lead + last }, (_, i) => { const n = i - lead + 1, day = s.month + '-' + String(n).padStart(2, '0'); return n < 1 ? { n: '', look: 'ap_day', off: true } : { n, label: n + ' ' + long, off: day < '2026-12-24', on: day === s.day ? 'true' : 'false', look: 'ap_day' + (day === s.day ? ' ap_dayOn' : '') + (day === '2026-12-24' ? ' ap_dayNow' : ''), pick: e => { e.stopPropagation(); this.unchoose(!e.detail); this.dayPick(day); } }; }),
+		};
+	}
+	settle() {
+		this.settleDrop();
+		const doc = this.props.doc || this.sample, key = [doc.id, doc.at].join(); if (this.was !== key) { const first = this.was === undefined; this.was = key; const had = this.props.edit ? null : this.constructor.typed[key] || doc.start; if (!first || had) { this.setState({ said: had || {}, asking: false, why: '', pass: '', adding: false, sub: '', subWho: '' }); } } else if (this.props.doc && !this.props.edit) { this.constructor.typed[key] = this.state.said; if (this.props.onTyped) this.props.onTyped(this.state.said); }
+		// the next person starts at the top of the stage
+		const view = key + this.props.act; if (this.view !== view) { const first = this.view === undefined; this.view = view; if (!first) this.see(doc.at); }
+		if (this.fresh !== this.props.fresh) { this.fresh = this.props.fresh; if (this.fresh && this.nameEl) this.nameEl.focus({ preventScroll: true }); }
+		this.settleHead(); const line = this.todos[this.want]; if (line) { this.want = undefined; line.focus({ preventScroll: true }); }
+		if (this.wantEl && this[this.wantEl]) { this[this.wantEl].focus({ preventScroll: true }); this.wantEl = ''; }
+	}
+
+	// the name of a column or a row to write next
+	settleHead() {
+		if (!this.toHead) return; const [k, side, n] = this.toHead, box = this.boxes[k], el = box && box.querySelectorAll('.ap_grid ' + (side === 'cols' ? 'thead' : 'tbody') + ' th input')[n]; if (!el) return; this.toHead = null; el.focus({ preventScroll: true });
+		const th = el.closest('th'), wide = el.closest('.ap_gridBox'), end = th.offsetLeft + th.offsetWidth; if (!wide) return; if (side === 'rows') wide.scrollLeft = 0; else if (end > wide.scrollLeft + wide.clientWidth) wide.scrollLeft = end - wide.clientWidth;
+	}
+	// bring a stage into view, only as far as needed
+	see(i) {
+		const el = this.secs[i] || this.endEl; let box = el; while (box && (box = box.parentElement)) if (box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY)) break; if (!box) return;
+		// the first stage sits right under the task's name: that one starts at the top of the page
+		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'; const within = !!el.closest('.cp_open'); if (!i && !within) return box.scrollTo({ top: 0, behavior: calm });
+		const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), k = b.height / box.offsetHeight || 1, top = box.classList.contains('ap_pane') ? 16 : within ? 124 : 84, y = (a.top - b.top) / k; if (y >= top && y + a.height / k <= box.clientHeight - 12) return;
+		box.scrollTo({ top: box.scrollTop + y - top, behavior: calm });
+	}
+
+	renderVals() {
+		const s = this.state, p = this.props, doc = p.doc || this.sample, act = p.doc ? p.act || '' : 'ok', edit = !!p.edit, l = doc.stages, at = doc.at, now = l[at], live = !edit && !!p.doc, T = live ? p.talk : null, marks = at => (T ? T.marks(doc.id, at) : []), partOf = (g, i, d) => (d ? 'f:' : 's:') + (g.name || i) + (d ? '|' + d[1] : '');
+		const sent = act === 'ok' || act === 'wait', set = c => p.onSet && p.onSet(at, c), todo = fn => { const t = JSON.parse(JSON.stringify(now.todo)); fn(t); set({ todo: t }); }, line = (type, name) => [type, name, 1];
+		const lateBy = g => Math.max(0, Math.round((Date.parse('2026-12-24') - Date.parse(g.due)) / 864e5)), titled = (g, i) => g.name || 'Stage ' + (i + 1), icon = t => 'ap_i ap_i-' + t;
+		const given = (g, i) => g.todo.filter(d => d[1]).map(d => ({ name: d[1], at: partOf(g, i, d), marks: marks(partOf(g, i, d)), pins0: marks(partOf(g, i, d) + '|0'), pins1: marks(partOf(g, i, d) + '|1'), icon: icon(d[0]), said: this.value(g, d), words: !['photo', 'video', 'table'].includes(d[0]), hasGrid: d[0] === 'table', grid: d[0] === 'table' ? this.table(d, this.value(g, d)) : { cols: [], rows: [] }, shots: d[0] === 'photo', film: d[0] === 'video' }));
+		// the records of a stage: sent, sent back, approved, passed on, moved; then who still has to say yes
+		const told = (g, all) => (g.log || []).filter(e => /^(accepted|asked for|approved|reassigned|moved|nudged)/.test(e[2]) || (all && /^(submitted|sent)/.test(e[2]))).map(e => { const back = /^asked for/.test(e[2]), yes = /^approved/.test(e[2]), out = /^(submitted|sent)/.test(e[2]), took = /^accepted/.test(e[2]), bell = /^nudged/.test(e[2]); return { who: out ? (e[2].match(/v\d+/) || ['v1'])[0] : back || yes || took || bell ? e[1] : e[2].split(', ').pop(), why: e[3] || '', when: this.stamp(e[0]), full: e[1] + ' ' + e[2], icon: icon(took ? 'inbox' : bell ? 'bell' : back ? 'back' : yes ? 'stamp' : out ? 'mup' : /due date/.test(e[2]) ? 'date' : 'swap'), look: 'ap_line1' + (yes ? ' ap_lineYes' : back ? ' ap_lineBack' : '') }; });
+		const yeses = g => { const w = g.log || [], from = w.reduce((n, e, k) => (/^(submitted|sent|asked for)/.test(e[2]) ? k : n), -1); return w.slice(from + 1).filter(e => /^approved/.test(e[2])).map(e => e[1]); }, waits = (g, on) => g.ok.filter(n => !yeses(g).includes(n)).map((n, k) => ({ who: n, when: '', full: n + ' approves', icon: icon('stamp'), look: 'ap_line1' + (on && sent && !k ? ' ap_lineNow' : '') }));
+		const sentOnce = g => (g.log || []).some(e => /^(submitted|sent)/.test(e[2]));
+		const next = l[at + 1], rest = now ? now.ok : [];
+		// the answers of this stage: what is typed, else what a finished sub-task brought back, else what was sent before
+		const subOf = d => (d[1] && now ? (now.subs || []).find(u => u.field === d[1]) : null), got = {};
+		if (now) now.todo.forEach(d => { const u = subOf(d), v = s.said[d[1]]; got[d[1]] = v !== undefined ? v : u ? (u.done ? u.gave : undefined) : live && sentOnce(now) ? this.value(now, d) || this.demo(d[0], d[1]) : undefined; });
+		return {
+			...this.dropVals(), ...this.calVals(), away: () => this.unchoose(), nameRef: el => { this.nameEl = el; }, subRef: el => { this.subEl = el; }, whyRef: el => { this.whyEl = el; },
+			hasFull: live && !!p.onFull, openFull: () => p.onFull && p.onFull(), co: (window.mktCalled || (x => x))(doc.co), canRemove: live && !!p.onRemove, more: e => this.choose(e, this.menuList(doc)), right: e => this.sayAt(e, doc, live && p.onRemove ? this.menuList(doc) : null), marks: { top: marks('top'), brief: marks('brief') }, talk: T ? T.head(doc.id) : { on: false },
+			canLink: live && !!p.onLink, minutes: (doc.minutes || []).map(m => ({ name: m.name, title: m.name + ', ' + m.day, open: () => p.onOpen && p.onOpen(m.id) })), minSays: (doc.minutes || []).length ? '' : 'Minutes', minLook: 'ap_link ap_linkAdd' + ((doc.minutes || []).length ? '' : ' ap_linkSays'), noCamp: !!p.campList && !(doc.camps || []).length, pickCamp: e => this.choose(e, p.campList), camps: (doc.camps || []).map(c => ({ name: c.name, title: c.title, open: () => p.onOpen && p.onOpen(c.id) })), pickMin: e => this.choose(e, this.minList()), code: doc.code || '', over: doc.over ? doc.over.name : '', hasOver: !!doc.over, openOver: () => p.onOpen && p.onOpen(doc.over.id), logo: 'ap_logo' + (doc.co ? ' ap_l-' + this.logos[doc.co] : ' ap_logoNone'), name: doc.name || 'Task name', nameLook: doc.name ? '' : 'ap_choiceNone', brief: doc.brief || '', hasBrief: !!doc.brief, due: l.length ? this.short(l[l.length - 1].due) : '',
+			state: { icon: 'ap_ring', tone: 'ap_state', part: '--p: ' + Math.max(12, Math.round((at / l.length) * 100)) + '%', ...doc.state },
+			parts: l.map((g, i) => ({ name: titled(g, i), n: i < at ? '' : i + 1, now: i === at ? 'step' : undefined, mark: 'ap_partMark' + (i < at ? ' ap_tick ap_i-check' : ''), look: i < at ? 'ap_partDone' : i === at ? 'ap_partNow' + (sent ? ' ap_partAsk' : '') : '', go: e => { e.stopPropagation(); this.unchoose(); if (p.onAt) p.onAt(i); this.see(i); } })),
+			reading: !edit || act !== 'do', writing: edit && act === 'do', labelTab: edit && act === 'do' ? 0 : -1,
+
+			secs: l.map((g, i) => {
+				const done = i < at, on = i === at, late = on ? lateBy(g) : 0, doing = on && act === 'do', change = live && !done && !(on && sent);
+				return {
+					n: done ? '' : i + 1, name: titled(g, i), at: partOf(g, i), to: g.who || '', marks: marks(partOf(g, i)), raw: g.name, ref: el => { if (el) this.secs[i] = el; else delete this.secs[i]; }, look: 'ap_sec' + (done ? ' ap_secDone' : on ? ' ap_secNow' + (sent ? ' ap_secAsk' : '') : ' ap_secNext') + (edit && !on ? ' ap_secGo' : ''), mark: 'ap_partMark' + (done ? ' ap_tick ap_i-check' : ''),
+					go: () => { if (edit && !on && p.onAt) p.onAt(i); }, typed: edit && on && act === 'do', fixed: !(edit && on && act === 'do'), setName: e => set({ name: e.target.value }),
+					who: g.who || 'Choose later', canChange: change, still: !change, whoLook: 'ap_choice' + (g.who ? '' : ' ap_choiceNone'), dueLook: 'ap_choice' + (late ? ' ap_late' : ''), late: late > 0, when: done ? this.stamp(g.doneAt) : late ? late + (late > 1 ? ' days late' : ' day late') : this.short(g.due),
+					pickWho: e => this.choose(e, { label: 'Assignee', now: g.who, items: this.faces(true), pick: v => p.onSet(i, { who: v }) }), pickDue: e => this.pickDay(e, g.due, day => p.onSet(i, { due: day })),
+					waits: (!done && !on) || (on && (act === 'accept' || act === 'start')) || (on && !act && !sentOnce(g)), asks: g.todo.filter(d => d[1]).map(d => ({ name: d[1], icon: icon(d[0]), at: partOf(g, i, d), marks: marks(partOf(g, i, d)) })), gave: done || (on && (sent || (!act && sentOnce(g)))) ? given(g, i) : [], log: [...(done || on ? told(g, on) : []), ...(done ? [] : waits(g, on))],
+					fields: !doing ? [] : g.todo.map((d, k) => { const u = subOf(d), wait = !!u && !u.done, canPass = live && !!p.onSub && !doc.over && !!d[1] && !u, pass = e => this.handOver(e, { todo: d, typed: v, field: d[1], name: d[1], icon: d[0], end: true }, g.due), v = got[d[1]], type = d[0], say = x => this.setState(o => ({ said: { ...o.said, [d[1]]: x } })), cells = v && typeof v === 'object' ? v : {};
+						// the table's own shape; what is already typed moves along with its row and column
+						const shape = (fn, move) => { todo(t => { const g = JSON.parse(JSON.stringify(this.grid(t[k]))); fn(g); t[k] = ['table', t[k][1], 0, g]; }); if (move && Object.keys(cells).length) say(Object.fromEntries(Object.entries(cells).map(([key, x]) => { const to = move(...key.split(',').map(Number)); return to && [to.join(), x]; }).filter(Boolean))); };
+						const grow = side => { this.toHead = [k, side, this.grid(d)[side].length]; shape(g => g[side].push('')); };
+						const how = { edit, pickType: (e, n, was) => this.choose(e, { label: 'Type', now: was, items: this.kinds.filter(x => x[0] !== 'table').map(([v, name]) => ({ v, name, icon: v })), pick: to => { if (to === was) return; const turn = !!this.grid(d).turn; shape(g => { g.types = (g.turn ? g.rows : g.cols).map((x, m) => (m === n ? to : (g.types || [])[m] || 'text')); }, (r, c) => ((turn ? r : c) === n ? null : [r, c])); } }), name: (side, n, x) => shape(g => { g[side][n] = x; }), keys: (e, side, n) => { if (!edit || e.key !== 'Enter' || (e.nativeEvent || e).isComposing || e.keyCode === 229) return; e.preventDefault(); const l = this.grid(d)[side]; if (n < l.length - 1) { this.toHead = [k, side, n + 1]; this.settleHead(); } else if (l[n].trim()) grow(side); }, type: (key, x) => say({ ...cells, [key]: x }), dropCol: n => shape(g => { g.cols.splice(n, 1); if (g.types && !g.turn) g.types.splice(n, 1); }, (r, c) => (c === n ? null : [r, c > n ? c - 1 : c])), dropRow: n => shape(g => { g.rows.splice(n, 1); if (g.types && g.turn) g.types.splice(n, 1); }, (r, c) => (r === n ? null : [r > n ? r - 1 : r, c])) };
+						return {
+						canPass, pass, handed: !!u, sub: u || {}, openSub: () => p.onOpen && p.onOpen(u.id),
+						// right click: hand this one thing to somebody else
+						boxRef: el => { if (el) this.boxes[k] = el; else delete this.boxes[k]; if (el) el.oncontextmenu = canPass ? e => this.fieldMenu(e, el, d[1], pass, T ? T.item(e, doc.id, true) : null) : null; }, at: partOf(g, i, d), marks: marks(partOf(g, i, d)),
+						hasGrid: type === 'table' && !wait, grid: type === 'table' ? this.table(d, v, how) : { cols: [], rows: [] }, addRow: () => { if (edit) grow('rows'); else say({ ...cells, more: (cells.more || 0) + 1 }); }, addCol: () => grow('cols'), swap: () => shape(g => { const was = g.cols; g.cols = g.rows; g.rows = was; if (g.turn) delete g.turn; else g.turn = true; }, (r, c) => [c, r]),
+						name: d[1], icon: icon(type), look: 'ap_field' + (edit ? '' : ' ap_fieldFixed') + (canPass && s.drop && s.drop.field === d[1] ? ' ap_fieldOn' : ''), ref: el => { if (el) this.todos[k] = el; else delete this.todos[k]; },
+						lines: type === 'text' && !wait, typed: v || '', type: e => say(e.target.value), yesNo: type === 'tick' && !wait, isYes: v === 'Yes' ? 'true' : 'false', isNo: v === 'No' ? 'true' : 'false', yesLook: 'ap_ans' + (v === 'Yes' ? ' ap_ansOn' : ''), noLook: 'ap_ans' + (v === 'No' ? ' ap_ansOn' : ''), yes: () => say('Yes'), no: () => say('No'),
+						box: !['text', 'tick', 'table'].includes(type) && !wait, boxLook: 'ap_ans ap_ansBox' + (v ? ' ap_ansFull' : ''), boxSays: v || this.asks[type], fill: () => say(v ? '' : type === 'photo' ? '2 photos' : type === 'video' ? (d[1] || 'Video') + '.mp4' : this.value({ who: '' }, d)),
+						pickType: e => this.choose(e, { label: 'Type', now: type, items: this.kinds.map(([v, name]) => ({ v, name, icon: v })), pick: to => { if (to === type) return; say(''); todo(t => { t[k] = [to, t[k][1]]; }); if (to === 'table') this.toHead = [k, 'cols', 0]; } }), set: e => { const v = e.target.value; todo(t => { t[k][1] = v; if (t[k][2]) t[k][0] = this.guess(v); }); }, drop: () => todo(t => t.splice(k, 1)),
+						// Enter makes the next line, Backspace on an empty one takes it away, a pasted list becomes one line each
+						keys: e => { if (!edit) return; if (e.key === 'Enter') { e.preventDefault(); this.want = k + 1; todo(t => t.splice(k + 1, 0, line('text', ''))); } else if (e.key === 'Backspace' && !d[1]) { e.preventDefault(); this.want = Math.max(0, k - 1); todo(t => t.splice(k, 1)); } },
+						paste: e => { if (!edit) return; const w = e.clipboardData.getData('text').split(/\r?\n/).map(x => x.replace(/^\s*(?:[-*•▪☐]|\d+[.)])\s*/, '').trim()).filter(Boolean); if (w.length < 2) return; e.preventDefault(); this.want = k + w.length - (d[1] ? 0 : 1); todo(t => t.splice(d[1] ? k + 1 : k, d[1] ? 0 : 1, ...w.map(x => line(this.guess(x), x)))); },
+					}; }),
+					canAdd: edit && doing, subs: on || done ? (g.subs || []).filter(u => !(doing && u.field && g.todo.some(d => d[1] === u.field))).map(u => ({ ...u, ...(T ? T.small(u.id) : {}), open: () => p.onOpen && p.onOpen(u.id) })) : [], asking: on && s.asking, canSub: live && on && act !== 'accept' && act !== 'start' && !!p.onSub && !doc.over, foot: on && (live || act === 'do' || act === 'ok'),
+				};
+			}),
+			addTodo: () => { this.want = now.todo.length; todo(t => t.push(line('text', ''))); },
+
+			// sub-tasks: somebody else does a part of this stage
+			subIcon: icon('plus'), openSub: e => this.handOver(e, {}, now.due), giveOff: !s.subWho || !(s.drop && s.drop.field) && !s.sub.trim(), giveSub: () => this.giveSub(), subName: s.sub, setSubName: e => this.setState({ sub: e.target.value }), subDue: this.short(s.subDue),
+			// the days show in the same window, and a chosen day goes back to the people
+			pickSubDue: e => { e.stopPropagation(); const back = s.drop; this.dayPick = day => this.setState({ subDue: day, drop: { ...back } }); this.setState({ month: s.subDue.slice(0, 7), day: s.subDue, drop: { label: 'Due', cal: true, field: back.field, end: back.end, back } }); },
+
+			// the buttons
+			canGo: ['do', 'ok', 'accept', 'start'].includes(act), goStamp: act === 'ok' ? !s.asking : act === 'do' && rest.length > 0, goOff: s.asking ? !s.why.trim() : live && act === 'do' && now.todo.some(d => d[1] && !this.filled(d, got[d[1]])),
+			goSays: act === 'accept' || act === 'start' ? 'Start' : s.asking ? 'Send back' : act === 'ok' ? 'Approve' : rest.length ? 'Send to ' + rest[0] : !next ? 'Finish' : next.who && next.who !== now.who ? 'Pass to ' + next.who : 'Next',
+			go: () => { if (act === 'accept' || act === 'start') { if (p.onAct) p.onAct('start'); } else if (s.asking) { p.onAct && p.onAct('refuse', s.why.trim()); this.setState({ asking: false, why: '' }); } else if (p.onAct) p.onAct(act === 'ok' ? 'approve' : 'send', got); },
+			canRefuse: act === 'ok' || act === 'accept', refuseSays: act === 'accept' ? 'Accept' : s.asking ? 'Cancel' : 'Ask for changes', refuse: () => { if (act === 'accept') return p.onAct && p.onAct('accept'); if (!s.asking) this.wantEl = 'whyEl'; this.setState(o => ({ asking: !o.asking, why: '' })); }, why: s.why, setWhy: e => this.setState({ why: e.target.value }),
+			endRef: el => { this.endEl = el; }, endLook: 'ap_sec ap_secEnd' + (at >= l.length ? ' ap_secDone' : ''), endMark: 'ap_partMark' + (at >= l.length ? ' ap_tick ap_i-check' : ''), canAgain: edit && at >= l.length, again: () => p.onAt && p.onAt(0),
+		};
+	}
+	// what can be done with the task: behind the dots, and with a right click anywhere on its page
+	menuList(doc) { const p = this.props; return { label: 'Task', end: true, items: [...(p.onLink ? [{ name: 'Link minutes', icon: 'link', do: () => this.setState({ dropQ: '', drop: { ...this.minList(), end: true } }) }] : []), ...(p.campList ? [{ name: 'Link campaign', icon: 'ads', do: () => this.setState({ dropQ: '', drop: { ...p.campList, end: true } }) }] : []), { name: 'Delete', icon: 'trash', gap: !!p.onLink, do: () => this.setState({ dropQ: '', drop: { label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x', do: () => {} }, { name: 'Delete ' + doc.name, icon: 'trash', do: () => p.onRemove() }] } }) }] }; }
+	// the minutes to link: the linked ones have a tick, one more click takes it away
+	minList() { const p = this.props, all = p.links || []; return { label: 'Link minutes', find: true, has: id => (this.props.links || []).some(m => m.id === id && m.on), pick: id => p.onLink(id), items: [...all.map(m => ({ v: m.id, name: m.name, icon: 'note', note: m.day, words: m.words })), { name: 'New Minutes', icon: 'plus', gap: true, always: true, do: () => p.onMin && p.onMin() }] }; }
+	// the list opens where the pointer is
+	fieldMenu(e, el, field, pass, say) { this.menuAt(e, el, { label: field, field, items: [...(say || []), { name: 'Create sub-task', icon: 'user', do: pass }] }); }
+	// a right click on any part: a comment on it, then what else can be done there
+	sayAt(e, doc, own) {
+		const T = this.props.talk, say = T ? T.item(e, doc.id) : null, sel = !!String(getSelection() || '').trim(); if (!say && (!own || sel || /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) return;
+		this.menuAt(e, e.currentTarget, { label: 'Task', ...(own || {}), items: [...(say || []), ...(sel || !own ? [] : own.items.map((o, i) => (i || !say ? o : { ...o, gap: true })))] });
+	}
+	menuAt(e, el, list) {
+		e.preventDefault(); e.stopPropagation();
+		const r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+		const spot = { closest: q => el.closest(q), parentElement: el.parentElement, contains: x => el.contains(x), isConnected: true, focus: () => {}, getBoundingClientRect: () => { const b = el.getBoundingClientRect(), x = b.left + dx, y = b.top + dy; return { left: x, right: x, top: y, bottom: y, width: 0, height: 0 }; } };
+		this.choose({ stopPropagation: () => {}, preventDefault: () => {}, currentTarget: spot }, { ...list, end: false });
+	}
+	// one small window for a sub-task: what it is, who does it, by when
+	handOver(e, list, due) {
+		const drop = { label: 'Create sub-task', give: true, items: this.faces(true), pick: v => this.setState({ subWho: v }), ...list, end: !!e && !!list.end };
+		this.setState(o => ({ subWho: '', subDue: due >= '2026-12-24' ? due : o.subDue }));
+		if (e) this.choose(e, drop); else this.setState({ drop, dropQ: '' });
+	}
+	giveSub() {
+		const s = this.state, d = s.drop; if (!d || !d.give || !s.subWho || (!d.field && !s.sub.trim())) return;
+		if (d.field) this.giveField(d.todo, d.typed); else this.addSub();
+		this.unchoose();
+	}
+	// the sub-task asks for the same thing, and what was already typed goes with it
+	giveField(d, v) {
+		const s = this.state; if (!s.subWho || !this.props.onSub) return;
+		this.props.onSub({ name: d[1], who: s.subWho, due: s.subDue, field: d[1], todo: JSON.parse(JSON.stringify(d)), start: v ? { [d[1]]: v } : null });
+		this.setState(o => { const said = { ...o.said }; delete said[d[1]]; return { said, pass: '', subWho: '' }; });
+	}
+	addSub() { const s = this.state; if (!s.sub.trim() || !s.subWho || !this.props.onSub) return; this.props.onSub({ name: s.sub.trim(), who: s.subWho, due: s.subDue }); this.setState({ adding: false, sub: '', subWho: '' }); }
+}
+</script>
+</body>
+</html>
