@@ -1,3 +1,4 @@
+import { payoutStepsOf } from '@/lib/commission/payout-steps'
 import type { TallyBill, TallySide } from '@/lib/commission/tally'
 import { can } from '@/lib/permissions'
 import { revenuePath } from '@/lib/revenue'
@@ -268,7 +269,7 @@ export const DEPARTMENT: readonly PortalTool[] = [
     name: 'commission_rules',
     title: 'Commission rules',
     area: 'Revenue',
-    about: 'The rules a Revenue sub-department’s commission is worked out by: what the month pays (switches), the deposit a bill needs, the title ladder with its rates and targets, the directors’ pay, the KPI items and their bonus tiers, which item groups earn, the brands with their share billed to HC and margin bands (penalty and incentive), and the headcount limit.',
+    about: 'The rules a Revenue sub-department’s commission is worked out by: what the month pays (switches), the deposit a bill needs or the payment tranches its commission is paid out in, the title ladder with its rates and targets, the directors’ pay, the KPI items and their bonus tiers, which item groups earn, the brands with their share billed to HC and margin bands (penalty and incentive), and the headcount limit.',
     also: 'scheme rate rank title ladder promotion target kpi item margin band penalty incentive deposit brand director revenue rules sub-department',
     pages: ['/revenue/[sub]/rules', '/revenue/department'],
     may: opensRevenue,
@@ -300,6 +301,8 @@ export const DEPARTMENT: readonly PortalTool[] = [
           }),
           ...said({
             deposit_a_bill_needs_pct: pct(scheme.deposit_threshold_pct === null ? null : Number(scheme.deposit_threshold_pct)), rate_a_new_member_starts_on: scheme.default_rate_mode,
+            // The commission of an order paid out in parts as its customer pays (2026-12-26): IR and DC.
+            payment_tranches: payoutStepsOf(scheme.payout_steps)?.map(t => ({ customer_has_paid_pct: pct(t.paid), commission_paid_out_pct: pct(t.pays) })),
             levels_counted_in_group_sales: scheme.group_sales_depth, levels_overridden: scheme.override_depth, direct_lines_allowed: scheme.direct_line_limit,
           }),
         } : { note: 'It has no commission scheme yet.' }),

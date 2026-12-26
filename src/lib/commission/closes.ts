@@ -1,8 +1,9 @@
 import { OWN_SCHEME_LABEL } from './brand-rates'
 import { round2 } from './engine'
+import type { PayoutPart } from './payout-steps'
 import { toRunPayload, type ReleasedOrderDto, type StatementDto } from './run-payload'
 import type { DeferredOrder, EngineInput, PenalisedOrder } from './types'
-import type { CommissionOrderStatus, CommissionWorkbench, WorkbenchPerson } from './workbench'
+import type { CommissionOrderRow, CommissionOrderStatus, CommissionWorkbench, OverrideOrderRow, WorkbenchPerson } from './workbench'
 
 /**
  * Closing a salesperson's month (2026-09-27, user: 我 15 号按 complete close 时，
@@ -141,6 +142,11 @@ export interface ClosedBill {
   noComm?: true
   /** A Revenue Director's commission ratio (2026-11-27), 0–1: it paid and counted at that, in its margin band's place. */
   commRatio?: number
+  /**
+   * Paid out in tranches (2026-12-26): the share of its commission this close brought it to, 0–1 — and `from`, the share
+   * paid before, on the rest of an order an earlier month began.
+   */
+  paidOut?: { share: number; from?: number }
 }
 
 /** An override line as it stood at close: who it came from, and how much. */
@@ -172,6 +178,8 @@ export interface CloseSnapshot {
   penalised_orders: PenalisedOrder[]
   /** Their own bills (shared parts included) — edits to these are refused while closed. */
   order_ids: string[]
+  /** What the close pays on each order paid in tranches: what a later month's balance is worked out from (2026-12-26). */
+  payout_parts: PayoutPart[]
 }
 
 export function closeSummary(person: WorkbenchPerson, nameOf: (staffId: string) => string): CloseSummary {
@@ -188,9 +196,25 @@ export function closeSummary(person: WorkbenchPerson, nameOf: (staffId: string) 
       ...(r.halfComm ? { halfComm: true as const } : {}),
       ...(r.noComm ? { noComm: true as const } : {}),
       ...(r.commRatio !== undefined ? { commRatio: r.commRatio } : {}),
+      ...(r.payout ? { paidOut: { share: r.payout.share, ...(r.payout.from !== undefined ? { from: r.payout.from } : {}) } } : {}),
     })),
     overrides: [...overrides].map(([staffId, amount]) => ({ staffId, name: nameOf(staffId), amount })),
   }
+}
+
+/**
+ * What a close pays its person on each order paid in tranches: their own, and the override on their line's. Kept at the
+ * terms the order was paid at — a later month pays the rest at the same (`payoutBalances`).
+ */
+function payoutParts(person: WorkbenchPerson): PayoutPart[] {
+  const part = (row: CommissionOrderRow, component: PayoutPart['component'], amount: number): PayoutPart[] => (!row.payout || row.payout.total <= 0 ? [] : [{
+    order_id: row.originalOrderId, order_no: row.orderNo, order_date: row.orderDate, sale_month: row.periodMonth, component, seller_id: row.staffId, brand: row.brands[0] ?? null,
+    total: row.payout.total, basis: row.payout.basis, rate: row.payout.rate, factor: row.payout.factor, share: row.payout.share, amount, paid_before: row.payout.paidBefore,
+  }])
+  return [
+    ...person.personalRows.flatMap(row => part(row, 'own', row.productCommission)),
+    ...person.overridingRows.flatMap((row: OverrideOrderRow) => part(row, 'override', row.overrideAmount)),
+  ]
 }
 
 /**
@@ -217,6 +241,7 @@ export function closeSnapshots(input: EngineInput, board: CommissionWorkbench, s
       deferred_orders: payload.p_deferred_orders.filter(d => d.staffId === staffId),
       penalised_orders: payload.p_penalised_orders.filter(p => p.staffId === staffId),
       order_ids: [...new Set(person.personalRows.filter(r => !upsaleIds.has(r.originalOrderId)).map(r => r.originalOrderId))],
+      payout_parts: payoutParts(person),
     }
   })
 }
@@ -238,6 +263,12 @@ const num = (v: unknown): number => {
 }
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : num(v))
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+/** A bill's `paidOut` as a close stored it; nothing on a bill paid whole, or a figure that is no share. */
+function paidOutOf(raw: unknown): Pick<ClosedBill, 'paidOut'> {
+  const { share, from } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const isShare = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
+  return isShare(share) ? { paidOut: { share, ...(isShare(from) ? { from } : {}) } } : {}
+}
 const STATUSES: readonly CommissionOrderStatus[] = ['eligible', 'excluded', 'deposit_pending', 'already_released']
 
 /**
@@ -281,6 +312,7 @@ export function parseCloseSummary(raw: unknown, fallbackName: string): CloseSumm
         ...(r.halfComm === true ? { halfComm: true as const } : {}),
         ...(r.noComm === true ? { noComm: true as const } : {}),
         ...(typeof r.commRatio === 'number' && Number.isFinite(r.commRatio) && r.commRatio >= 0 && r.commRatio <= 1 ? { commRatio: r.commRatio } : {}),
+        ...paidOutOf(r.paidOut),
       }]
     }),
     overrides: overrides.flatMap(v => {

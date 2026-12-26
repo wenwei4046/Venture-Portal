@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorkbenchPerson } from "@/lib/commission/workbench";
 import type { CloseSummary } from "@/lib/commission/closes";
 import type { StatementDto } from "@/lib/commission/run-payload";
+import { closedParts } from "@/lib/commission/payout-steps";
 import { closedIncome, liveIncome, payLinesTotal, snapshotIncome, type OverrideFacts } from "./income";
 
 const extra = {
@@ -171,5 +172,43 @@ describe("an old bill topped up", () => {
       deferred: [],
     }, new Map(), extra);
     expect(m.bills).toEqual([expect.objectContaining({ no: "ZNT4813", commissionOnly: true })]);
+  });
+});
+
+// 2026-12-26: IR's and DC's commission is paid out as the customer pays (Rules › Scheme rules › Payment tranches).
+describe("a commission paid out in tranches", () => {
+  const payout = { share: 0.5, whole: 330, paidBefore: 0, total: 11000, collected: 1650, next: { paid: 1, needed: 11000, short: 9350, pays: 0.5 }, basis: 11000, rate: 0.03, factor: 1 };
+  it("says on the live month what the payment is a part of, and marks the rest of an earlier order", () => {
+    const person = {
+      statement: null, personalRows: [
+        orderRow({ periodMonth: "2027-01-01", productCommission: 165, payout }),
+        orderRow({ originalOrderId: "o0", orderNo: "SO-0", periodMonth: "2026-12-01", commissionOnly: true, productCommission: 165, payout: { ...payout, share: 1, from: 0.5, paidBefore: 165, next: null } }),
+      ],
+      overridingRows: [{ originalOrderId: "o0", orderNo: "SO-0", downlineName: "HECTOR", brands: [], orderTotal: 11000, overrideBasis: 11000, overrideRate: 0.01, overrideAmount: 55, periodMonth: "2026-12-01", payout: { ...payout, share: 1, from: 0.5, whole: 110, paidBefore: 55, next: null } }],
+    } as unknown as WorkbenchPerson;
+    const m = liveIncome(person, extra);
+    expect(m.bills.map(b => b.payout)).toEqual([
+      { share: 0.5, whole: 330, paidBefore: 0, soldIn: "2027-01-01", nextAt: 1 }, { share: 1, whole: 330, paidBefore: 165, from: 0.5, soldIn: "2026-12-01" },
+    ]);
+    expect(m.overrides[0].payout).toEqual({ share: 1, whole: 110, paidBefore: 55, from: 0.5, soldIn: "2026-12-01" });
+  });
+
+  it("reads the same back from a close", () => {
+    const part = (over: Record<string, unknown>) => ({ order_id: "o0", order_no: "SO-0", order_date: "2026-12-10", sale_month: "2026-12-01", component: "own", seller_id: "me", total: 11000, basis: 11000, rate: 0.03, factor: 1, share: 1, amount: 165, paid_before: 165, ...over });
+    const m = closedIncome({
+      closedAt: "2027-01-10T08:00:00Z", deferred: [],
+      summary: { rankLabel: "Rank C", productRate: 0.03, personal: 330, overriding: 55, groupIncentive: 0, directorPay: 0, total: 385, commissionable: 11000, bills: [
+        { id: "o1", no: "SO-1", status: "eligible", total: 165, paidOut: { share: 0.5 } }, { id: "o0", no: "SO-0", status: "eligible", total: 165, commissionOnly: true, paidOut: { share: 1, from: 0.5 } },
+      ] } as unknown as CloseSummary,
+      statement: { product_commission: 330, lines: [
+        { component: "product_revenue", source_order_id: "o1", source_staff_id: null, basis_amount: 11000, rate: 0.03, qty: null, amount: 165, note: "" },
+        { component: "product_revenue", source_order_id: "o0", source_staff_id: null, basis_amount: 11000, rate: 0.03, qty: null, amount: 165, note: "" },
+        { component: "override", source_order_id: "o0", source_staff_id: "h", basis_amount: 11000, rate: 0.01, qty: null, amount: 55, note: "" },
+        { component: "override", source_order_id: null, source_staff_id: "h", basis_amount: 500, rate: 0.01, qty: null, amount: 5, note: "" },
+      ] } as unknown as StatementDto,
+      parts: closedParts([{ staff_id: "me", period_month: "2027-01-01", payout_parts: [part({ order_id: "o1", order_no: "SO-1", sale_month: "2027-01-01", share: 0.5, paid_before: 0 }), part({}), part({ component: "override", seller_id: "h", rate: 0.01, amount: 55, paid_before: 55 })] }]),
+    }, new Map<string, OverrideFacts>([["o0", { no: "SO-0", seller: "HECTOR", brand: null, orderTotal: 11000 }], ["staff:h", { no: "", seller: "HECTOR", brand: null, orderTotal: null }]]), extra);
+    expect(m.bills.map(b => b.payout)).toEqual([{ share: 0.5, whole: 330, paidBefore: 0, soldIn: "2027-01-01" }, { share: 1, whole: 330, paidBefore: 165, from: 0.5, soldIn: "2026-12-01" }]);
+    expect(m.overrides.map(o => [o.no, o.amount, o.payout?.paidBefore])).toEqual([["SO-0", 55, 55], ["—", 5, undefined]]);
   });
 });

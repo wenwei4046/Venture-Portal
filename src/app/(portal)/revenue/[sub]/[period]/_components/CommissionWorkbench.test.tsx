@@ -1506,3 +1506,82 @@ describe('CommissionWorkbench — moving a bill to another salesperson', () => {
     expect(row).toHaveAttribute('title', 'The run for August 2026 has paid — reopen it before moving its bills')
   })
 })
+
+// 2026-12-26 — IR and DC: an order's commission is paid out in the tranches Rules sets, the rest in later months.
+describe('commission paid out in tranches', () => {
+  const next = { paid: 1, needed: 10_000, short: 8_000, pays: 0.5 }
+  const balance = {
+    orderId: 'old', orderNo: 'SO-old', orderDate: '2026-07-10', saleMonth: '2026-07-01', component: 'own' as const, payeeStaffId: 'agent', sellerStaffId: 'agent', brandCode: null,
+    total: 11_000, collected: 11_000, basis: 11_000, rate: 0.05, factor: 1, whole: 550, paidBefore: 275, shareFrom: 0.5, shareTo: 1, amount: 275, next: null,
+  }
+  const data = (): CommissionWorkbenchData => {
+    const base = fixture()
+    return { ...base, input: {
+      ...base.input, kpiItems: [], kpiThresholds: [], marginBands: [], payoutSteps: [{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.5 }],
+      scheme: { ...base.input.scheme, enableKpi: false, enableMarginPenalty: false, enableMarginIncentive: false, depositThresholdPct: null },
+      orders: [
+        sale('one', 10_000, { ownDeposit: { needed: 1_500, reached: true }, payout: { share: 0.5, total: 10_000, collected: 2_000, next } }),
+        sale('two', 8_000, { paidAmount: 500, ownDeposit: { needed: 1_200, reached: false }, payout: { share: 0, total: 8_000, collected: 500, next: { paid: 0.15, needed: 1_200, short: 700, pays: 0.5 } } }),
+      ],
+      balances: [balance, { ...balance, component: 'override', payeeStaffId: 'leader', rate: 0.03, whole: 330, paidBefore: 165, amount: 165 }],
+      balancesWaiting: [{ ...balance, orderId: 'gone', orderNo: 'SO-gone', total: 4_000, collected: 4_000, basis: 4_000, whole: 200, paidBefore: 100, next: null, stopped: 'Cancelled in The Conts ERP' }],
+    } }
+  }
+
+  it('says how much of an order’s commission the month pays, and of what', () => {
+    renderBoard(data())
+    choose('Anthony')
+    const begun = salesRow(personalTable(), 'SO-one')
+    expect(begun).toHaveTextContent('50% paid out')
+    expect(begun).toHaveTextContent('Next at 100% collected')
+    expect(begun).toHaveTextContent('RM 250.005% · 50% of RM 500.00')
+    expect(salesRow(personalTable(), 'SO-two')).toHaveTextContent('Waiting for payment')
+    expect(screen.queryByText('Deposit pending')).toBeNull()
+    // Still a bill of the month's: its menu is there.
+    expect(within(begun).getByRole('button', { name: 'Actions for SO-one' })).toBeVisible()
+  })
+
+  it('lists the rest of an earlier month’s order as a balance: no bill, and no sale, of this one’s', () => {
+    renderBoard(data())
+    choose('Anthony')
+    const rest = salesRow(personalTable(), 'SO-old')
+    expect(rest).toHaveTextContent('Balance')
+    expect(rest).toHaveTextContent('Jul 2026 order · 50% → 100%')
+    expect(rest).toHaveTextContent('RM 550.00 less RM 275.00 paid')
+    expect(rest).toHaveTextContent('Counted in Jul 2026')
+    expect(within(rest).getByRole('link', { name: 'SO-old' })).toHaveAttribute('href', expect.stringContaining('/revenue/fair/2026-07-01/orders/old'))
+    expect(within(rest).queryByRole('button')).toBeNull()
+    fireEvent.contextMenu(rest)
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '← Sales people' }))
+    // 250 of the month's own and 275 of July's; one order, one sale.
+    const line = within(screen.getByRole('table', { name: 'Salesperson commission summary' })).getByRole('row', { name: /Anthony/ })
+    expect(line).toHaveTextContent('RM 18,000.00')
+    expect(line).toHaveTextContent('RM 525.00')
+  })
+
+  it('names the tab for what is waited for, and lists what is begun and still to come', () => {
+    renderBoard(data())
+    fireEvent.click(screen.getByRole('tab', { name: /^Waiting for payment/ }))
+    expect(screen.getByRole('heading', { name: 'Waiting for the first tranche' })).toBeVisible()
+    expect(within(screen.getByRole('table', { name: 'Orders below deposit' })).getByRole('row', { name: /SO-two/ })).toHaveTextContent('RM 700.00')
+    const toCome = screen.getByRole('table', { name: 'Commission to come' })
+    expect(within(toCome).getAllByRole('row').slice(1, -1).map(r => r.textContent)).toEqual([
+      expect.stringMatching(/^SO-goneJul 2026 orderAnthonyOwn sale.*Cancelled in The Conts ERP—$/),
+      expect.stringMatching(/^SO-oneAug 2026 orderAnthonyOwn sale.*RM 500\.00RM 250\.00Next at 100% collectedRM 8,000\.00 to collectRM 250\.00$/),
+      expect.stringMatching(/^SO-oneAug 2026 orderAlexOverride on Anthony.*RM 150\.00$/),
+    ])
+    // The stopped order's is not counted on: 250 + 150.
+    expect(within(toCome).getAllByRole('row').at(-1)).toHaveTextContent('RM 400.00')
+    fireEvent.click(within(toCome).getByRole('button', { name: 'Alex' }))
+    expect(screen.getByRole('table', { name: 'Alex commission to come' })).toBeVisible()
+  })
+
+  it('keeps Below deposit where there are none', () => {
+    renderBoard()
+    expect(screen.getByRole('tab', { name: /^Below deposit/ })).toBeVisible()
+    expect(screen.queryByRole('tab', { name: /^Waiting for payment/ })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: /^Below deposit/ }))
+    expect(screen.queryByRole('heading', { name: 'Commission to come' })).toBeNull()
+  })
+})

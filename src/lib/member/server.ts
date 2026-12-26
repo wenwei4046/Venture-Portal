@@ -17,6 +17,7 @@ import { readDepartmentInsight, readInsightRange, readOrderBook, type Department
 import { closedIncome, liveIncome, type DepartmentIncome, type IncomeMonth, type IncomePast, type IncomePayLine, type MemberIncome, type OverrideFacts } from "./income";
 import { memberPay, salaryFromRow, salaryFromSchedule, taxModeOf, type PayrollRowFacts, type PaySalary } from "./income-pay";
 import { parseCloseSummary } from "@/lib/commission/closes";
+import { closedParts, type PayoutCloseRow } from "@/lib/commission/payout-steps";
 import { buildCommissionWorkbench, workbenchStaffIds } from "@/lib/commission/workbench";
 import type { StatementDto } from "@/lib/commission/run-payload";
 import { fetchByKeys } from "@/lib/paginate";
@@ -521,7 +522,7 @@ export async function loadMemberIncome(
     const elsewhere = startRead(commissionElsewhere(admin, staffId, subDepartmentId, first));
     const [cutover, closes, payroll, lines, staff, runs] = await Promise.all([
       admin.from("comm_cutovers").select("first_paid_month").eq("sub_department_id", subDepartmentId).maybeSingle(),
-      admin.from("comm_salesperson_closes").select("closed_at, summary, statement, deferred_orders")
+      admin.from("comm_salesperson_closes").select("closed_at, summary, statement, deferred_orders, staff_id, period_month, payout_parts")
         .eq("sub_department_id", subDepartmentId).eq("period_month", first).eq("staff_id", staffId).is("reopened_at", null).maybeSingle(),
       admin.from("hr_monthly_payroll").select("period_month, status, basic_salary, commission_amount, gross, net, statutory_allowance, "
         + "non_statutory_allowance, ot_amount, deduction_amount, skbbk_amount, prorata_days_worked, prorata_days_in_month, "
@@ -601,7 +602,7 @@ export async function loadMemberIncome(
     };
 
     // Closed by HR: the close's own figures, fixed.
-    const close = closes.data as { closed_at: string; summary: unknown; statement: StatementDto | null; deferred_orders: { orderId: string }[] | null } | null;
+    const close = closes.data as { closed_at: string; summary: unknown; statement: StatementDto | null; deferred_orders: { orderId: string }[] | null } & PayoutCloseRow | null;
     if (close && !byHand) {
       const ov = (close.statement?.lines ?? []).filter(l => l.component === "override");
       const orderIds = [...new Set(ov.map(l => l.source_order_id).filter((v): v is string => !!v))];
@@ -624,7 +625,7 @@ export async function loadMemberIncome(
         facts.set(o.id, { no: o.order_no, seller: (o.staff_id && names.get(o.staff_id)) || "Your team", brand: o.brand_code, orderTotal: num(o.order_total) });
       }
       for (const [id, name] of names) facts.set(`staff:${id}`, { no: "", seller: name, brand: null, orderTotal: null });
-      const month = closedIncome({ closedAt: close.closed_at, summary: parseCloseSummary(close.summary, ""), statement: close.statement, deferred: close.deferred_orders ?? [] },
+      const month = closedIncome({ closedAt: close.closed_at, summary: parseCloseSummary(close.summary, ""), statement: close.statement, deferred: close.deferred_orders ?? [], parts: closedParts([close]) },
         facts, { ...extra, switches });
       return { month: await withPay(month), past, cutover: firstPaid };
     }

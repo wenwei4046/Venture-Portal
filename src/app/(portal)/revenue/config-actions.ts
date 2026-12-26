@@ -11,6 +11,7 @@ import { newSchemeSettings, type SchemeSettings } from '@/lib/commission/scheme-
 import { checkDirectorPay } from '@/lib/commission/director-pay'
 import { brandRateEdits, brandRatesChanged, remapBrandRates, withBrandRateEdits, type OwnSchemeBrand } from '@/lib/commission/brand-rates'
 import { parseSubBrands } from '@/lib/brand-code'
+import { payoutStepsField } from '@/lib/commission/payout-steps'
 
 /**
  * Revenue → Rules. Every rule, threshold and per-person tick for the Revenue
@@ -387,6 +388,10 @@ export async function updateScheme(formData: FormData) {
   if (depositOn && depositPct === null) {
     throw new Error('Give the deposit gate a threshold, or switch it off')
   }
+  // The payment tranches (2026-12-26): only a sub-department that may have them is shown them, and only its page sends the
+  // field — empty when they are off. A page from before sends none: what is stored stays.
+  const tranches = formData.has('payout_steps') ? payoutStepsField(text(formData, 'payout_steps')) : undefined
+  if (tranches && depositOn) throw new Error('Payment tranches take the deposit gate’s place: switch one of them off')
 
   // The Revenue Team cost basis (`revenue_cost_divisor`, Fair 0.7) is NOT
   // written here (2026-10-11, the user): Product List › Costing Setting is its
@@ -426,6 +431,7 @@ export async function updateScheme(formData: FormData) {
           override_includes_kpi: formData.get('override_includes_kpi') === 'on',
           default_rate_mode: rateMode || 'variable',
           deposit_threshold_pct: depositOn ? depositPct : null,
+          ...(tranches !== undefined ? { payout_steps: tranches } : {}),
           updated_at: new Date().toISOString(),
         })
         .eq('id', id)

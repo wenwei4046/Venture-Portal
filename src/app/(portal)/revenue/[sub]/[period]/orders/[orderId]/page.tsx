@@ -34,6 +34,7 @@ import {
   type ErpChange,
 } from '@/lib/commission/erp-changes'
 import { officeTime } from '@/lib/office-time'
+import PayoutSection from './_components/PayoutSection'
 
 interface PageProps {
   params: Promise<{ sub: string; period: string; orderId: string }>
@@ -88,7 +89,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
     byHand, noComm, commRatio, ownScheme,
     lines, classed, hitsByLine, gwpParts, unknownGroups, goodsLines, baseMissing,
     total, commissionable, split, excluded, charged, paid, required, deposit,
-    margin, manualMargin, cost, backPersonName,
+    margin, manualMargin, cost, tranches, backPersonName,
   } = await readBill(supabase, subDept, period, orderId, back)
   const conts = order.source === 'conts_erp' ? order.raw?.conts ?? {} : null
 
@@ -99,7 +100,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           ? order.hr_staff_costs?.employee_name
           : backPersonName) ?? 'Salesperson'
       : back.tab === 'deposit'
-        ? 'Below deposit'
+        ? tranches?.steps ? 'Waiting for payment' : 'Below deposit'
         : back.tab === 'claims'
           ? 'Double claims'
           : back.tab === 'changes'
@@ -239,6 +240,9 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
           tone={margin === null && !ownScheme ? 'danger' : undefined}
         />
       </StatCards>
+
+      {/* What each payment lets out of its commission, and what was paid of it (2026-12-26): IR and DC. */}
+      {tranches ? <PayoutSection {...tranches} /> : null}
 
       {/* What the ERP changed on this bill after its month was settled
           (2026-10-12): an upsell or a drop opened from a salesperson's ledger

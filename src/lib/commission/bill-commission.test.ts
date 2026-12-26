@@ -36,4 +36,11 @@ describe('commissionByBill', () => {
     ], '2026-08-01')
     expect(map.size).toBe(0)
   })
+
+  // 2026-12-26: paid out in tranches — each holder's part of the same share, and what all of it comes to.
+  it('adds up what a shared bill’s first tranche is of', () => {
+    const payout = { share: 0.5, whole: 165, paidBefore: 0, total: 11_000, collected: 2_000, next: null, basis: 5_500, rate: 0.03, factor: 1 }
+    const map = commissionByBill([row({ staffId: 's1', payout }), row({ staffId: 's2', payout: { ...payout, whole: 192.5 } })], '2026-08-01')
+    expect(map.get('o1')!.payout).toEqual({ share: 0.5, whole: 357.5 })
+  })
 })

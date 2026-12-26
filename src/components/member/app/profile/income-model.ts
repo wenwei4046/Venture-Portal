@@ -1,6 +1,7 @@
 import type { MemberBand } from "@/lib/member/types";
 import type { MemberBookOrder, MemberOrderBook } from "@/lib/member/order-book";
-import { payLinesTotal, type IncomeBill, type IncomeMonth, type IncomeOverride, type MemberIncome } from "@/lib/member/income";
+import { payLinesTotal, type IncomeBill, type IncomeMonth, type IncomeOverride, type IncomePayout, type MemberIncome } from "@/lib/member/income";
+import { shareLabel } from "@/lib/commission/payout-steps";
 import { arenaMonthFridays } from "@/lib/member/arena";
 import { brandLadder, rowFor } from "../insight/ladder";
 import { brandName, noSalesBill, OWN_SCHEME_PILL, ownSchemeBill } from "../insight/insight-model";
@@ -35,6 +36,17 @@ export const NO_COMMISSION = "No commission";
 export const NO_COMMISSION_NOTE = "HR set this bill to pay no commission. It still counts in your sales and your margin.";
 /** A Revenue Director's ratio on the bill (2026-11-27): "A Revenue Director set its commission to 75%." */
 export const commRatioNote = (ratio: number) => `A Revenue Director set its commission to ${ratioLabel(ratio)}.`;
+
+/**
+ * PAID OUT IN TRANCHES (2026-12-26 — IR and DC, Rules › Scheme rules): a bill's commission is the part its customer's payments
+ * have opened; the rest is a Balance in a later month, no sale of that one's.
+ */
+const isBalance = (x: { payout?: IncomePayout }) => x.payout?.from !== undefined;
+/** What the payment is of: "50% of RM 330.00"; a balance, "RM 330.00 less RM 165.00 paid". */
+function partText(p: IncomePayout, money: (v: number) => string): string {
+  const open = p.share < 1 ? `${shareLabel(p.share)} of ${money(p.whole)}` : money(p.whole);
+  return p.from !== undefined ? `${open} less ${money(p.paidBefore)} paid` : open;
+}
 
 /** A brand list the way the prototype writes it: "Akemi, Ergotex and Zanotti". */
 function brandList(codes: readonly string[]): string {
@@ -81,8 +93,9 @@ export function incomeVM(data: MemberIncome, hidden: boolean, hasTeam = false): 
     ? { label: "Fixed salary", sub: "Paid outside the portal", amt: "—" }
     : { label: "Fixed salary", sub: m.basic === null ? "Not set" : basic === 0 ? "Commission only" : "Monthly base", amt: money(basic) }];
   // An old bill topped up pays here and is in no counted sales (2026-11-07): said, so the figures still add up.
-  const oldBills = m.bills.filter(b => b.commissionOnly && b.status === "eligible").length;
-  rows.push({ label: "Personal sales commission", sub: `${rm(m.countedSales)} counted sales${oldBills ? ` · ${plural(oldBills, "old bill")}` : ""}${held.length ? ` · ${plural(held.length, "order")} held` : ""}`, amt: money(m.personal) });
+  const oldBills = m.bills.filter(b => b.commissionOnly && !isBalance(b) && b.status === "eligible").length;
+  const balances = m.bills.filter(isBalance).length;
+  rows.push({ label: "Personal sales commission", sub: `${rm(m.countedSales)} counted sales${oldBills ? ` · ${plural(oldBills, "old bill")}` : ""}${balances ? ` · ${plural(balances, "balance")}` : ""}${held.length ? ` · ${plural(held.length, "order")} held` : ""}`, amt: money(m.personal) });
   if ((m.switches.override && hasTeam) || m.override !== 0 || m.overrides.length > 0) {
     const sellers = new Set(m.overrides.map(o => o.seller)).size;
     rows.push({ label: "Team override", sub: sellers ? `From ${plural(sellers, "person", "people")} in your team` : "From your team's sales", amt: money(m.override) });
@@ -191,26 +204,33 @@ export function incomeOrdersVM(data: MemberIncome, book: MemberOrderBook | null,
     const own = b.ownScheme === true || (!!o && ownSchemeBill(o));
     // An old bill topped up (2026-11-07): commission only, no sale of theirs — its margin cuts its commission as any
     // bill's does ("need follow the margin as well"), so it is said beside it.
-    const old = b.commissionOnly === true;
+    const balance = isBalance(b) ? b.payout! : null;
+    const old = b.commissionOnly === true && !balance;
+    // Part of it this month, the rest when the customer has paid more.
+    const part = b.payout && !balance && !waiting && b.payout.share < 1 ? b.payout : null;
+    // A sub-department with no margin ladder (IR, DC) judges no margin: nothing there waits for a cost.
+    const judged = bands.length > 0;
     // No commission (2026-11-14): HR took its commission off — it still counts in their sales and margin.
     const none = b.noCommission === true;
     sheets[id] = {
       no: b.no,
       // An old bill (2026-11-07) was sold at a fair months before: no week of this month is its.
-      meta: [o?.customer, old ? null : weekOf(o), o?.venue].filter(Boolean).join(" · ") || brand,
+      meta: balance ? `${monthShort(balance.soldIn.slice(0, 7))} order` : [o?.customer, old ? null : weekOf(o), o?.venue].filter(Boolean).join(" · ") || brand,
       // An upsell / drop is outside every margin (2026-11-15) — never *Cost pending*.
       tag: b.upsale ? (b.commissionable < 0 ? "Drop sales" : "Upsell")
+        : balance ? (b.personal < 0 ? "Taken back" : "Balance")
         : waiting ? "Waiting for deposit"
         : none ? (margin === null || own ? NO_COMMISSION : `${NO_COMMISSION} · ${margin.toFixed(1)}% margin`)
         : old ? (margin === null || own ? "Commission only" : `Commission only · ${margin.toFixed(1)}% margin`)
+        : part ? `${shareLabel(part.share)} paid out`
         : own ? OWN_SCHEME_PILL
-        : gift ? "No sales" : margin === null ? "Cost pending" : `${margin.toFixed(1)}% margin`,
-      tone: b.upsale ? (b.commissionable < 0 ? "warn" : "good") : waiting ? "warn" : none || own || (old && margin === null) ? "neutral" : margin === null && !gift ? "warn" : toneOf(b, o, bands),
+        : gift ? "No sales" : margin === null && !judged ? "Counted" : margin === null ? "Cost pending" : `${margin.toFixed(1)}% margin`,
+      tone: b.upsale || balance ? ((balance ? b.personal : b.commissionable) < 0 ? "warn" : "good") : waiting ? "warn" : none || own || part || (margin === null && (old || !judged)) ? "neutral" : margin === null && !gift ? "warn" : toneOf(b, o, bands),
       amt: rm(o?.total ?? b.orderTotal ?? b.commissionable),
       commLabel: "Commission",
       comm: waiting ? "Waiting" : money(commission),
-      kpiPay: kpiCounted ? money(b.kpi) : "—",
-      kpiSub: kpiCounted ? plural(b.kpiQty, "item") : "Not counted",
+      kpiPay: kpiCounted && !balance ? money(b.kpi) : "—",
+      kpiSub: kpiCounted && !balance ? plural(b.kpiQty, "item") : "Not counted",
       kpiPaid: true,
       lines: (o?.lines ?? []).map(l => ({
         name: l.name, qty: String(l.qty), amt: l.amount ? rm(l.amount) : "Free",
@@ -221,14 +241,16 @@ export function incomeOrdersVM(data: MemberIncome, book: MemberOrderBook | null,
       total: money(waiting ? 0 : b.pay),
       note: waiting ? "Its commission is added in the month the deposit clears."
         : none ? NO_COMMISSION_NOTE
+        : balance ? `The rest of an order you sold in ${monthName(balance.soldIn.slice(0, 7))}: ${partText(balance, money)}. That month counted the sale, so this one does not.`
+        : part ? `This month pays ${partText(part, money)}.${part.nextAt !== undefined ? ` The next part comes when the customer has paid ${shareLabel(part.nextAt)}.` : ""}${b.sharePct !== null ? ` Your ${Math.round(b.sharePct * 100)}% of a shared bill.` : ""}`
         : old ? `${OLD_BILL_NOTE} Commission is shared across lines by line amount.`
         // A Revenue Director's ratio (2026-11-27): it paid at that in its margin's place.
         : `${b.commRatio !== undefined ? `${commRatioNote(b.commRatio)} ` : ""}${b.sharePct !== null ? `Your ${Math.round(b.sharePct * 100)}% of a shared bill. ` : ""}Commission is shared across lines by line amount.${b.kpi > 0 ? " Each KPI item pays as listed." : ""}`,
     };
     return {
-      id, no: b.no, meta: [o?.customer, old ? null : weekOf(o), brand].filter(Boolean).join(" · "),
+      id, no: b.no, meta: balance ? `${monthShort(balance.soldIn.slice(0, 7))} order` : [o?.customer, old ? null : weekOf(o), brand].filter(Boolean).join(" · "),
       pay: waiting ? "Waiting" : money(b.pay), held: waiting,
-      sub: waiting ? "Deposit due" : none ? NO_COMMISSION : old ? "Not in sales" : b.kpi > 0 ? `incl. KPI ${money(b.kpi)}` : `of ${rm(b.commissionable)}`,
+      sub: waiting ? "Deposit due" : none ? NO_COMMISSION : balance ? (b.personal < 0 ? "Taken back" : "Balance") : part ? partText(part, money) : old ? "Not in sales" : b.kpi > 0 ? `incl. KPI ${money(b.kpi)}` : `of ${rm(b.commissionable)}`,
     };
   });
 
@@ -240,9 +262,10 @@ export function incomeOrdersVM(data: MemberIncome, book: MemberOrderBook | null,
       amt: rm(x.orderTotal ?? x.basis), commLabel: "Override", comm: money(x.amount), kpiPay: "—", kpiSub: "Paid to seller", kpiPaid: true,
       lines: [{ name: "Order total", qty: "1", amt: rm(x.orderTotal ?? x.basis), pay: money(x.amount), kpiPay: "—", kpi: false }],
       total: money(x.amount),
-      note: `You earn ${pct(x.rate)} override on deposit-cleared orders from your team. KPI pay goes to the seller.`,
+      note: x.payout && isBalance(x) ? `The rest of your override on an order of ${monthName(x.payout.soldIn.slice(0, 7))}: ${partText(x.payout, money)}.`
+        : `You earn ${pct(x.rate)} override on deposit-cleared orders from your team.${x.payout && x.payout.share < 1 ? ` This month pays ${partText(x.payout, money)}.` : ""} KPI pay goes to the seller.`,
     };
-    return { id, no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), pay: money(x.amount), held: false, sub: `of ${rm(x.basis)}` };
+    return { id, no: x.no, meta: [x.seller, brand].filter(Boolean).join(" · "), pay: money(x.amount), held: false, sub: x.payout && isBalance(x) ? `Balance · ${monthShort(x.payout.soldIn.slice(0, 7))} order` : `of ${rm(x.basis)}` };
   });
 
   const counted = bills.filter(b => b.status !== "deposit_pending");

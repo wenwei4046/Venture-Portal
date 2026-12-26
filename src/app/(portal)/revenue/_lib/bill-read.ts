@@ -20,11 +20,13 @@ import {
 import type { AdjustmentReason } from '@/lib/commission/erp-changes'
 import { indexBrandKpiItems, isFabricSeriesPool, KPI_FABRIC_POOLS, kpiCodeKey } from '@/lib/commission/kpi'
 import { paperRef } from '@/lib/commission/paper-ref'
+import { payoutStepsOf, standingOf } from '@/lib/commission/payout-steps'
 import { billOrganiser, type FairOrganiserRow } from '@/lib/fair-calendar'
 import { KPI_PRICE_COLUMNS, kpiLineReaders, ownSchemeBrandsOf, specialMoneyByLine, toBrandDivisors, toCostRatiosByBrand, toGwpRules, toKpiItems, withKpiPrices, type KpiPriceRow, type BrandCostRatioRow, type BrandRow, type CostRatioBrandRow, type CostRatioRow, type GwpRow, type KpiItemRow } from '@/lib/commission/run-payload'
 import { loadAdjustmentAnswers, loadBillChanges } from './erp-changes'
 import { brandCompaniesWith, namesFabricSeries, readBrandSkuModels, readFabricSeries } from './fabric-series'
 import { loadCommRatios, loadNoComms, loadOrderExclusions, loadOrderShares } from './month-orders'
+import { loadOrderPayouts } from './payouts'
 import { loadBillMoves } from './row-origins'
 import { readSpecialMoney } from './special-money'
 import type { SubDepartment } from './sub-departments'
@@ -137,7 +139,7 @@ export async function readBill(
       // is ambiguous to PostgREST (PGRST201) and the page read no order.
       // `ref_no` / `paper_no` are computed fields (20261003170000): the ERP's
       // Ref No. and the paper number the double-claim check reads from it.
-      'id, order_no, order_date, event_date, period_month, customer_name, debtor_code, venue, location, brand_code, order_total, paid_amount, balance, deposit_needed, deposit_reached, manual_margin_pct, cancelled, excluded_reason, erp_status, erp_on_hold, erp_salesperson_id, sequence_in_day, agent_name, staff_id, synced_at, raw, source, ref_no, paper_no, hr_staff_costs!sales_orders_staff_id_fkey (employee_name, employee_code), '
+      'id, order_no, order_date, event_date, period_month, customer_name, debtor_code, venue, location, brand_code, order_total, paid_amount, balance, deposit_needed, deposit_reached, standing, manual_margin_pct, cancelled, excluded_reason, erp_status, erp_on_hold, erp_salesperson_id, sequence_in_day, agent_name, staff_id, synced_at, raw, source, ref_no, paper_no, hr_staff_costs!sales_orders_staff_id_fkey (employee_name, employee_code), '
       // The fair the bill itself was placed at, for its organiser (2026-11-13: two organisers may stand at one
       // place on the same days, so the place and the day no longer say which).
       + 'comm_venue_events (erp_organiser_text, comm_organisers (name))',
@@ -161,6 +163,8 @@ export async function readBill(
     balance: number | string | null
     deposit_needed: number | string | null
     deposit_reached: boolean | null
+    /** Where it stands in The Conts ERP now (2026-12-26). */
+    standing: unknown
     manual_margin_pct: number | string | null
     cancelled: boolean
     excluded_reason: string | null
@@ -185,7 +189,7 @@ export async function readBill(
   // The ledger's owner, when it is not the bill's own salesperson (an upline
   // reading a downline's bill on Overriding).
   const backPerson = back?.personId && back.personId !== order.staff_id && UUID.test(back.personId) ? back.personId : null
-  const [{ data: lineData }, { data: groupData }, { data: kpiData }, { data: venueData }, { data: schemeData }, exclusions, { data: ratioData }, { data: backPersonData }, shares, { data: changeData }, moves, trail, { data: brandRatioData }, { data: gwpData }, { data: ownBrandData }, { data: brandDivisorData }, noComms, commRatios] =
+  const [{ data: lineData }, { data: groupData }, { data: kpiData }, { data: venueData }, { data: schemeData }, exclusions, { data: ratioData }, { data: backPersonData }, shares, { data: changeData }, moves, trail, { data: brandRatioData }, { data: gwpData }, { data: ownBrandData }, { data: brandDivisorData }, noComms, commRatios, payouts] =
     await Promise.all([
       // Every column rather than a list: `cost_detail` exists only once
       // 20260924030000 is applied, and naming it would break this page before.
@@ -219,7 +223,7 @@ export async function readBill(
       subDept.schemeId
         ? supabase
             .from('comm_schemes')
-            .select('deposit_threshold_pct, revenue_cost_divisor, enable_kpi')
+            .select('deposit_threshold_pct, revenue_cost_divisor, enable_kpi, payout_steps')
             .eq('id', subDept.schemeId)
             .maybeSingle()
         : Promise.resolve({ data: null }),
@@ -274,6 +278,8 @@ export async function readBill(
       order.cancelled ? Promise.resolve(null) : loadNoComms(supabase, [orderId]),
       // A Revenue Director's commission ratio (2026-11-27): who set it, to what, when and why.
       order.cancelled ? Promise.resolve(null) : loadCommRatios(supabase, [orderId]),
+      // What every close has paid of its commission, tranche by tranche (2026-12-26): The Conts ERP's orders alone.
+      order.source === 'conts_erp' ? loadOrderPayouts(supabase, subDept.id, order.order_no) : Promise.resolve([]),
     ])
   // A bill of a brand that follows its own scheme: paid at that brand's rate for the rank, in no margin, and found
   // none of the sub-department's KPI items — its brand's own instead — as the run reads it (`ownSchemesOf`).
@@ -311,6 +317,7 @@ export async function readBill(
     deposit_threshold_pct: number | string | null
     revenue_cost_divisor: number | string | null
     enable_kpi: boolean
+    payout_steps?: unknown
   } | null
   const threshold = scheme?.deposit_threshold_pct
   const depositPct = threshold === null || threshold === undefined ? null : Number(threshold)
@@ -423,6 +430,10 @@ export async function readBill(
   const depositMet = own ? order.deposit_reached === true : required === null ? true : paid + 0.005 >= required
   const deposit = depositMet ? null : depositWait(required, paid)
 
+  // Its payment tranches (2026-12-26), while the scheme has them or something was paid by them.
+  const payoutSteps = payoutStepsOf(scheme?.payout_steps), standing = standingOf(order.standing)
+  const tranches = standing && (payoutSteps || payouts.length > 0) ? { steps: payoutSteps, standing, parts: payouts } : null
+
   const payments = Array.isArray(order.raw?.payments) ? order.raw.payments : []
 
   // The paper beside the document (2026-10-03): the ERP's Ref No., beside its
@@ -434,7 +445,7 @@ export async function readBill(
     byHand, noComm, commRatio, ownScheme,
     lines, classed, hitsByLine, gwpParts, unknownGroups, goodsLines, baseMissing,
     total, commissionable, split, excluded, charged, paid, required, depositMet, deposit,
-    margin, manualMargin, cost,
+    margin, manualMargin, cost, tranches,
     backPersonName: (backPersonData as { employee_name: string } | null)?.employee_name ?? null,
   }
 }

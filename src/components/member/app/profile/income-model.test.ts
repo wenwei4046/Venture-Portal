@@ -239,7 +239,9 @@ describe("Commission by order — a bill of a brand on its own scheme", () => {
     expect(vm.sheets[vm.mine.rows[0].id]).toMatchObject({ tag: "Own scheme", tone: "neutral" });
   });
   it("a bill that only waits for a cost still says so", () => {
-    const vm = incomeOrdersVM(data(month({ bills: [bill({ marginPct: null })] })), null, [], false);
+    // Where there is a ladder to wait for it on: IR and DC have none (2026-12-26).
+    const ladder = [{ brand: "AKEMI", key: "standard", label: "Standard", kind: "reference", marginPct: 33, multiplier: null, incentive: null }] as unknown as Parameters<typeof incomeOrdersVM>[2];
+    const vm = incomeOrdersVM(data(month({ bills: [bill({ marginPct: null })] })), null, ladder, false);
     expect(vm.sheets[vm.mine.rows[0].id]).toMatchObject({ tag: "Cost pending", tone: "warn" });
   });
 });
@@ -253,5 +255,40 @@ describe("Commission by order — an upsell or a drop", () => {
     ] })), null, [], false);
     expect(vm.sheets["m:u1"]).toMatchObject({ tag: "Upsell", tone: "good", comm: "RM 28.00", total: "RM 28.00" });
     expect(vm.sheets["m:u2"]).toMatchObject({ tag: "Drop sales", tone: "warn" });
+  });
+});
+
+// 2026-12-26: IR's and DC's commission is paid out as the customer pays; the rest of an order is a later month's Balance.
+describe("a commission paid out in tranches", () => {
+  const part = bill({ no: "TC-1", brand: null, marginPct: null, commissionable: 11000, orderTotal: 11000, personal: 165, pay: 165, payout: { share: 0.5, whole: 330, paidBefore: 0, soldIn: "2027-01-01", nextAt: 1 } });
+  const rest = bill({ orderId: "o0", no: "TC-0", brand: null, marginPct: null, commissionable: 11000, orderTotal: 11000, personal: 165, pay: 165, commissionOnly: true, payout: { share: 1, whole: 330, paidBefore: 165, from: 0.5, soldIn: "2026-12-01" } });
+  const over = { orderId: "o0", no: "TC-0", seller: "HECTOR", brand: null, orderTotal: 11000, basis: 11000, rate: 0.01, amount: 55, payout: { share: 1, whole: 110, paidBefore: 55, from: 0.5, soldIn: "2026-12-01" } };
+  const jan = month({ period: "2027-01", bills: [part, rest], overrides: [over], personal: 330, override: 55, countedSales: 11000 });
+
+  it("counts a balance as one, never as an old bill, and never as a sale", () => {
+    expect(incomeVM(data(jan), false).rows.find(r => r.label === "Personal sales commission")).toMatchObject({ sub: "RM 11,000 counted sales · 1 balance", amt: "RM 330.00" });
+  });
+
+  it("says on each order what its payment is of", () => {
+    const vm = incomeOrdersVM(data(jan), null, [], false);
+    expect(vm.mine.rows.map(r => [r.no, r.meta, r.pay, r.sub])).toEqual([["TC-0", "Dec 2026 order", "RM 165.00", "Balance"], ["TC-1", "No brand", "RM 165.00", "50% of RM 330.00"]]);
+    expect(vm.sheets["m:o1"]).toMatchObject({ tag: "50% paid out", tone: "neutral", note: "This month pays 50% of RM 330.00. The next part comes when the customer has paid 100%." });
+    expect(vm.sheets["m:o0"]).toMatchObject({ tag: "Balance", tone: "good", kpiPay: "—", note: "The rest of an order you sold in December: RM 330.00 less RM 165.00 paid. That month counted the sale, so this one does not." });
+    expect(vm.override.rows[0].sub).toBe("Balance · Dec 2026 order");
+    expect(vm.sheets["o:o0"].note).toBe("The rest of your override on an order of December: RM 110.00 less RM 55.00 paid.");
+  });
+
+  it("hides those amounts too, and says Taken back of one below nothing", () => {
+    const vm = incomeOrdersVM(data({ ...jan, bills: [part, { ...rest, personal: -15, pay: -15 }] }), null, [], true);
+    expect(JSON.stringify([vm.mine.rows, vm.sheets["m:o1"].note, vm.sheets["m:o0"].note, vm.sheets["o:o0"].note])).not.toMatch(/\d\d\.\d\d/);
+    expect(vm.sheets["m:o0"]).toMatchObject({ tag: "Taken back", tone: "warn" });
+  });
+
+  // IR and DC keep no margin (the user, 2026-12-26: "暂时不需要开放 track margins"): no ladder, no cost to wait for.
+  it("waits for no cost where no brand has a ladder", () => {
+    const whole = bill({ brand: null, marginPct: null });
+    expect(incomeOrdersVM(data(month({ bills: [whole] })), null, [], false).sheets["m:o1"]).toMatchObject({ tag: "Counted", tone: "neutral" });
+    const band = { brand: "AKEMI", key: "standard", label: "Standard", kind: "reference", marginPct: 33, multiplier: null, incentive: null } as unknown as Parameters<typeof incomeOrdersVM>[2][number];
+    expect(incomeOrdersVM(data(month({ bills: [whole] })), null, [band], false).sheets["m:o1"]).toMatchObject({ tag: "Cost pending", tone: "warn" });
   });
 });

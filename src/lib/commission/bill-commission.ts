@@ -11,6 +11,8 @@ export interface BillCommission {
   kpi: number
   marginIncentive: number
   total: number
+  /** Paid out in tranches (2026-12-26): the share its month pays, and what the whole comes to. */
+  payout?: { share: number; whole: number }
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
@@ -38,6 +40,7 @@ export function commissionByBill(rows: readonly CommissionOrderRow[], period: st
     bill.kpi = round2(bill.kpi + row.kpiBase + row.kpiBonus)
     bill.marginIncentive = round2(bill.marginIncentive + row.marginIncentive)
     bill.total = round2(bill.total + row.totalCommission)
+    if (row.payout) bill.payout = { share: row.payout.share, whole: round2((bill.payout?.whole ?? 0) + row.payout.whole) }
     out.set(row.originalOrderId, bill)
   }
   return out

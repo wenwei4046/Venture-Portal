@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { buildCommissionWorkbench, type CommissionOrderRow, type OverrideOrderRow } from '@/lib/commission/workbench'
+import { buildCommissionWorkbench, toComeTotal, type CommissionOrderRow, type OverrideOrderRow } from '@/lib/commission/workbench'
 import { closeDrift, nextOpenPerson, noMarginNote, salespersonFigures, salespersonRows, type SalespersonClose, type SalespersonFigures } from '@/lib/commission/closes'
 import { unpricedBills, unpricedByStaff } from '@/lib/commission/unpriced'
 import { depositRequired, depositWait } from '@/lib/commission/engine'
@@ -31,7 +31,9 @@ import BillShareNotice from '../orders/_components/BillShareNotice'
 import BillMoveNotice from '../orders/_components/BillMoveNotice'
 import { billMoveAction, movedNote, type BillMoveAction } from '@/lib/commission/bill-move'
 import { billBrandAction, brandOutcomeMessage, pickableBrands, type BrandOption } from '@/lib/commission/bill-brand'
-import { ledgerOrigins, ORIGIN_TONE, type RowOrigin } from '@/lib/commission/row-origin'
+import { ledgerOrigins, monthShort, ORIGIN_TONE, type RowOrigin } from '@/lib/commission/row-origin'
+import { shareLabel } from '@/lib/commission/payout-steps'
+import { nextAt, payoutWords, waitsFor } from '@/lib/commission/payout-words'
 import { OWN_SCHEME_LABEL } from '@/lib/commission/brand-rates'
 import { billShareAction, sharePct, type BillShareAction, type ShareCandidate, type ShareHolder } from '@/lib/commission/bill-share'
 import { useBillMenu } from '../orders/_components/useBillMenu'
@@ -45,6 +47,7 @@ import DirectorPayNote from './DirectorPayNote'
 import PersonCloseControl from './PersonCloseControl'
 import UnpricedBillsNotice from './UnpricedBillsNotice'
 import PaperRefCell from './PaperRefCell'
+import ToComeTable from './ToComeTable'
 import { useSalespersonCloses } from './useSalespersonCloses'
 import { backspaceResetsColumns, isDefaultOrder, moveColumn, normaliseOrder } from '@/lib/commission/column-order'
 import { SheetIcon } from '@/components/sheet/SheetIcon'
@@ -67,6 +70,16 @@ const TABS: [Tab, string][] = [
   // The salespeople's share requests (2026-10-21 — the user: "在 Double claims 旁边加一个 Requests").
   ['requests', 'Requests'],
 ]
+/**
+ * What the deposit tab is called where a bill waits for a deposit, and where its commission is paid out in tranches (2026-12-26,
+ * IR and DC): there it lists the orders waiting for their first tranche, then what is begun and still to come.
+ */
+const WAITING_WORDS = {
+  deposit: { tab: 'Below deposit', status: waitsFor(false), heading: 'Waiting on a deposit', bills: 'Bills below deposit', needed: 'Deposit needed', short: 'To bring every held bill up to its deposit', none: 'Every bill has met its deposit.', foot: 'All bills below deposit · still to collect' },
+  tranches: { tab: 'Waiting for payment', status: waitsFor(true), heading: 'Waiting for the first tranche', bills: 'Orders waiting', needed: 'First tranche', short: 'To bring every one up to its first tranche', none: 'Every order has reached its first tranche.', foot: 'All orders waiting · still to collect' },
+}
+/** The rest of an order an earlier month began: no bill of this month's, and no sale of it. */
+const isBalance = (row: Pick<CommissionOrderRow, 'payout'>) => row.payout?.from !== undefined
 /** The tabs that are the page's panels rather than cuts of the workbench's own board. */
 const REVIEW_TABS: readonly Tab[] = ['changes', 'claims', 'sellers', 'requests']
 type Column = 'status' | 'ref' | 'salesperson' | 'date' | 'venue' | 'event' | 'organizer' | 'location' | 'brand' | 'category' | 'sales' | 'commissionable' | 'margin' | 'rank' | 'product' | 'kpi' | 'incentive'
@@ -99,7 +112,7 @@ const pct = (n: number | null | undefined) => n == null ? '—' : `${(n * 100).t
 const marginNote = (f: Pick<SalespersonFigures, 'marginPct' | 'marginRevenue' | 'marginCost' | 'noMargin'>, unit = ''): string | null =>
   f.marginPct == null || f.marginRevenue === null || f.marginCost === null ? noMarginNote(f) : `${money(f.marginRevenue - f.marginCost)}${unit}`
 const sum =<T,>(rows: T[], get: (row: T) => number) => Math.round(rows.reduce((a, r) => a + get(r), 0) * 100) / 100
-const statusLabel = { eligible: 'Included', excluded: 'Excluded from draft', deposit_pending: 'Deposit pending', already_released: 'Previously paid' }
+const statusLabel = { eligible: 'Included', excluded: 'Excluded from draft', already_released: 'Previously paid' }
 const monthName = (month: string) => new Date(`${month}T00:00:00Z`).toLocaleDateString('en-MY', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const HEAD_TITLE = 'Department head'
 const HEAD_NOTE = 'Own bills earn no commission'
@@ -443,6 +456,9 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
     noTerms: new Set(held.filter(r => depositOf(r).needed === null).map(r => r.orderId)).size,
   }
   const personHeld = held.filter(r => r.staffId === personId)
+  const personToCome = board.toCome.filter(r => r.payeeStaffId === personId)
+  const words = effectiveInput.payoutSteps ? WAITING_WORDS.tranches : WAITING_WORDS.deposit
+  const ordersOf = (rows: readonly { orderId: string }[]) => new Set(rows.map(r => r.orderId)).size
   const personNotCounted = personId ? notCounted.filter(b => b.staffId === personId) : []
   const exhibitionTotals = { bills: exhibitions.reduce((a, x) => a + x.orders, 0), total: sum(exhibitions, x => x.total), commissionable: sum(exhibitions, x => x.commissionable) }
   // The brands on the tab, bills with none last — one brand's exhibitions at a time.
@@ -455,7 +471,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   const badges: Record<Tab, ReactNode> = {
     sales: new Set(data.input.orders.filter(o => !o.upsale && o.periodMonth === period).map(o => o.id)).size,
     kpi: quantity(totals.kpiQty),
-    deposit: heldTotals.bills,
+    deposit: heldTotals.bills + ordersOf(board.toCome),
     exhibition: exhibitions.length,
     changes: reviews?.changes?.count ?? 0,
     claims: reviews?.claims?.count ?? 0,
@@ -686,6 +702,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   function billCell(row: CommissionOrderRow | OverrideOrderRow, notes: ReactNode) {
     // An upsale or a drop is not a bill: nothing to take out — but it opens
     // the bill it changed, named under it (2026-10-12).
+    if (isBalance(row)) return <><Link href={orderHref(row)}>{row.orderNo}</Link>{notes}</>
     if (row.upsale) {
       const href = rowHref(row)
       const doc = data.upsales?.[row.orderId]?.erpDocNo
@@ -755,9 +772,13 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         const ratio = ratioMark
           ? <span className={`chip ${ratioMark.ratio >= 1 ? 'ledger' : 'danger'}`} title={describeCommRatio(ratioMark)}><span className="dot" />{commRatioLabel(ratioMark.ratio)}</span>
           : null
+        // Paid out in tranches (2026-12-26): how much of it this month pays, and what the rest waits for.
+        const part = row.payout && !isBalance(row) && row.payout.share < 1
+          ? <><span className="chip wait"><span className="dot" />{shareLabel(row.payout.share)} paid out</span>{row.payout.next && <small>{nextAt(row.payout.next)}</small>}</>
+          : null
         return origin
-          ? <>{half}{ratio}<span className={`chip ${ORIGIN_TONE[origin.kind]}`}><span className="dot" />{origin.label}</span><small>{origin.detail}</small></>
-          : half || ratio ? <>{half}{ratio}</> : <span className={s.muted}>—</span>
+          ? <>{half}{ratio}{part}<span className={`chip ${ORIGIN_TONE[origin.kind]}`}><span className="dot" />{origin.label}</span><small>{origin.detail}</small></>
+          : half || ratio || part ? <>{half}{ratio}{part}</> : <span className={s.muted}>—</span>
       }
       // An upsale is no bill, so it has no paper of its own.
       case 'ref': return row.upsale ? <span className={s.muted}>—</span> : <PaperRefCell refNo={row.refNo} paperNo={row.paperNo} />
@@ -774,11 +795,12 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
       case 'brand': return row.brands.join(', ') || 'Unclassified'
       case 'category': return row.categories.join(', ') || '—'
       // A holder's part of a shared bill is a part of its sales — say of how much.
-      case 'sales': return row.share
+      case 'sales': return isBalance(row) ? <>{money(row.orderTotal)}<small className={s.muted}>Counted in {monthShort(row.periodMonth)}</small></>
+        : row.share
         ? <>{money(row.orderTotal)}<small className={s.muted}>{sharePct(partOf(row))} of {money(row.share.wholeTotal)}</small></>
         : money(row.orderTotal)
-      case 'commissionable': return <>{money(row.commissionableValue)}<NoCommission amount={row.orderTotal - row.commissionableValue} /></>
-      case 'margin': return row.upsale ? 'Not applicable'
+      case 'commissionable': return isBalance(row) ? money(row.commissionableValue) : <>{money(row.commissionableValue)}<NoCommission amount={row.orderTotal - row.commissionableValue} /></>
+      case 'margin': return row.upsale || isBalance(row) ? 'Not applicable'
         // A brand on its own scheme (2026-11-11 — 2990s): the bill stands in no margin.
         : row.ownBrand ? <>—<small className={s.muted}>{OWN_SCHEME_LABEL}</small></>
         // A gift on a bill of its own: no margin to read, its cost in the month's (2026-10-30).
@@ -786,10 +808,15 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         : <>{pct(row.marginPct)}<small className={s.muted}>{row.marginCost == null ? 'Cost incomplete' : money(row.marginRevenue - row.marginCost)}</small></>
       case 'rank': return overriding ? <>{(row as OverrideOrderRow).downlineTitle}<small>{(row as OverrideOrderRow).downlineRank}</small></>
         : <>{selected?.titleLabel}<small>{selected?.rankLabel} · {pct(own.productRate)}</small></>
-      case 'product': return overriding ? money((row as OverrideOrderRow).overrideBasis) : <>{money(own.productCommission)}<small title={own.penaltyWithheld > 0 ? 'Includes the margin penalty on product commission.' : undefined}>{pct(own.productRate)}{own.penaltyWithheld > 0 ? ` · −${money(own.penaltyWithheld)} total bill cut` : ''}</small></>
-      case 'kpi': return overriding ? '—' : <>{money(own.kpiBase)}<small className={own.kpiBonus ? s.positive : s.muted}>+ {money(own.kpiBonus)} · {pct(own.kpiThresholdPct)} bonus</small></>
-      case 'incentive': return overriding ? '—' : <>{money(own.marginIncentive)}<small className={s.muted}>Monthly allocation</small></>
+      case 'product': return overriding ? money((row as OverrideOrderRow).overrideBasis) : <>{money(own.productCommission)}<small title={own.penaltyWithheld > 0 ? 'Includes the margin penalty on product commission.' : undefined}>{pct(own.productRate)}{own.penaltyWithheld > 0 ? ` · −${money(own.penaltyWithheld)} total bill cut` : ''}{partOfIt(row, ' · ')}</small></>
+      case 'kpi': return overriding || isBalance(row) ? '—' : <>{money(own.kpiBase)}<small className={own.kpiBonus ? s.positive : s.muted}>+ {money(own.kpiBonus)} · {pct(own.kpiThresholdPct)} bonus</small></>
+      case 'incentive': return overriding || isBalance(row) ? '—' : <>{money(own.marginIncentive)}<small className={s.muted}>Monthly allocation</small></>
     }
+  }
+  /** What a tranche's figure is of — "50% of RM 330.00", "RM 330.00 less RM 165.00 paid" — after what stands before it. */
+  function partOfIt(row: CommissionOrderRow | OverrideOrderRow, before: string): string {
+    const part = row.payout ? payoutWords(row.payout) : null
+    return part ? `${before}${part}` : ''
   }
   function orderTable(rows: (CommissionOrderRow | OverrideOrderRow)[], overriding: boolean) {
     const filtered = rows.filter(matches)
@@ -814,16 +841,16 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
             return <tr key={`${row.orderId}:${overriding ? (row as OverrideOrderRow).downlineStaffId : row.staffId}:${i}`}
             // Paid here, sold in another month: the other-month colour (2026-10-12).
             className={origin?.paysHere ? s.otherMonth : undefined}
-            onContextMenu={row.upsale ? undefined : event => billMenu.onRowContextMenu(event, row)}
+            onContextMenu={row.upsale || isBalance(row) ? undefined : event => billMenu.onRowContextMenu(event, row)}
             onDoubleClick={event => billMenu.onRowDoubleClick(event, rowHref(row))} onMouseDown={billMenu.onRowMouseDown}>
             <td className={s.stickyFirst}>{billCell(row, <>
               {row.share && <small className={s.shareNote}>{shareNote(row)}</small>}
               {data.moves?.[row.orderId] && <small className={s.shareNote} title={movedTitle(row.orderId)}>{movedNote(data.moves[row.orderId])}</small>}
-              {!overriding && <small>{statusLabel[(row as CommissionOrderRow).status]}</small>}
+              {!overriding && !isBalance(row) && <small>{row.status === 'deposit_pending' ? words.status : statusLabel[row.status]}</small>}
               {!overriding && unpricedIds.has(row.orderId) && <small className={c.unpricedNote}>Priced RM 0 in the ERP</small>}</>)}</td>
             {overriding && <td>{(row as OverrideOrderRow).downlineName}</td>}
             {visibleColumns.map(([key]) => <td key={key} className={NUMERIC_COLUMNS.includes(key) ? s.numeric : undefined}>{cell(row, key, overriding, origin)}</td>)}
-            <td>{row.upsale ? <span className={s.muted}>Not a bill</span>
+            <td>{isBalance(row) ? <span className={s.muted}>—</span> : row.upsale ? <span className={s.muted}>Not a bill</span>
               // No commission (2026-11-14): it counts and pays nobody — Count again pays it again, in one click.
               : (row as CommissionOrderRow).noComm
                 ? <button type="button" className={s.ghostButton} disabled={lockedMonths.has(row.periodMonth) || billPending}
@@ -834,7 +861,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
                   aria-haspopup="dialog"
                   title={lockedMonths.has(row.periodMonth) ? `${monthName(row.periodMonth)} is in payroll — a bill cannot leave it now` : `No commission on it, or out of ${monthName(row.periodMonth)} altogether`}
                   onClick={event => billMenu.onMenuButton(event.currentTarget, row, 'dontCount')}>Don’t count…</button>}</td>
-            <td className={s.stickyTotal}>{money(row.totalCommission)}{overriding && <small>{pct((row as OverrideOrderRow).overrideRate)} overriding</small>}</td>
+            <td className={s.stickyTotal}>{money(row.totalCommission)}{overriding && <small>{pct((row as OverrideOrderRow).overrideRate)} overriding{partOfIt(row, ' · ')}</small>}</td>
           </tr>})}</tbody>
           <tfoot><tr><td className={s.stickyFirst}>Visible subtotal</td><td colSpan={visibleColumns.length + (overriding ? 2 : 1)}>{filtered.length} sales orders</td><td className={s.stickyTotal}>{money(sum(filtered, r => r.totalCommission))}</td></tr></tfoot>
         </table>
@@ -853,7 +880,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         <table className={s.table} aria-label={withPerson ? 'Orders below deposit' : `${selected?.name ?? 'Salesperson'} orders below deposit`}>
           <thead><tr><th className={s.stickyFirst}>Sales order</th><th>Ref No.</th>{withPerson && <th>Sales person</th>}<th>Date</th><th>Venue</th>
             <th title={SALES_VALUE_HINT}>Sales value</th><th title={COMMISSIONABLE_HINT}>Commissionable value</th>
-            <th>Paid</th><th title={DEPOSIT_HINT}>Deposit needed</th><th className={s.stickyTotal}>Still to collect</th></tr></thead>
+            <th>Paid</th><th title={effectiveInput.payoutSteps ? undefined : DEPOSIT_HINT}>{words.needed}</th><th className={s.stickyTotal}>Still to collect</th></tr></thead>
           <tbody>{filtered.map(row => {
             const { needed, short, note } = depositOf(row)
             return <tr key={row.key} onContextMenu={event => billMenu.onRowContextMenu(event, row)}
@@ -874,7 +901,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
           })}</tbody>
           <tfoot><tr><td className={s.stickyFirst}>Visible subtotal</td><td colSpan={withPerson ? 8 : 7}>{filtered.length} sales orders</td><td className={s.stickyTotal}>{money(sum(filtered, r => depositOf(r).short ?? 0))}</td></tr></tfoot>
         </table>
-        {!filtered.length && <div className={s.empty}>{rows.length ? 'No sales orders match this view.' : 'Every bill has met its deposit.'}</div>}
+        {!filtered.length && <div className={s.empty}>{rows.length ? 'No sales orders match this view.' : words.none}</div>}
       </div>
       <div className={s.tableFooter}><span>{filtered.length} of {rows.length} rows</span></div>
     </div>
@@ -886,6 +913,9 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
   const salaryAdjustments: SalaryAdjustment[] = selected ? [
     ...selected.personalRows.filter(row => row.upsale).map(row => adjustmentOf(row, row.totalCommission, null)),
     ...selected.overridingRows.filter(row => row.upsale).map(row => adjustmentOf(row, row.overrideAmount, row.downlineName)),
+    // The rest of earlier months' orders (2026-12-26), the same way: each its own line.
+    ...selected.personalRows.filter(isBalance).map(row => balanceOf(row, row.totalCommission, null)),
+    ...selected.overridingRows.filter(isBalance).map(row => balanceOf(row, row.overrideAmount, row.downlineName)),
   ].filter(adjustment => adjustment.amount !== 0) : []
   function adjustmentOf(row: CommissionOrderRow | OverrideOrderRow, amount: number, via: string | null): SalaryAdjustment {
     const fact = data.upsales?.[row.orderId]
@@ -901,6 +931,11 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
       amount,
       href: rowHref(row),
     }
+  }
+
+  function balanceOf(row: CommissionOrderRow | OverrideOrderRow, amount: number, via: string | null): SalaryAdjustment {
+    const origin = originOf(row)
+    return { key: `${via ? 'override' : 'own'}:${row.key}`, kind: 'balance', label: origin?.label, ref: row.orderNo, bill: null, from: origin?.fromMonth ?? null, detail: origin?.detail, via, amount, href: orderHref(row) }
   }
 
   const feedback = <>
@@ -928,7 +963,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
     <div className={s.tabs} role="tablist" aria-label="Commission views">
       {TABS.filter(([key]) => drawn(key)).map(([key, text]) =>
         <button type="button" role="tab" aria-selected={tab === key} aria-controls={`commission-panel-${key}`} id={`commission-tab-${key}`} key={key}
-          onClick={() => navigate(key)} className={tab === key ? s.activeTab : undefined}>{text}<span className={waiting(key) ? `${s.badge} ${s.alertBadge}` : s.badge}>{badges[key]}</span></button>)}
+          onClick={() => navigate(key)} className={tab === key ? s.activeTab : undefined}>{key === 'deposit' ? words.tab : text}<span className={waiting(key) ? `${s.badge} ${s.alertBadge}` : s.badge}>{badges[key]}</span></button>)}
     </div>
     <div className={tab === 'sales' ? s.reviewToolbar : undefined}>
     {tab === 'sales' && <input className={s.search} placeholder="Search salesperson…" aria-label="Search salesperson" value={query} onChange={e => setQuery(e.target.value)} />}
@@ -1059,7 +1094,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
       <div className={s.tabs} role="tablist" aria-label="Salesperson commission type">
         <button role="tab" aria-selected={view === 'personal'} className={view === 'personal' ? s.activeTab : undefined} onClick={() => showLedger('personal')}>Personal <span className={s.badge}>{selected.personalRows.length}</span></button>
         <button role="tab" aria-selected={view === 'overriding'} className={view === 'overriding' ? s.activeTab : undefined} onClick={() => showLedger('overriding')}>Overriding <span className={s.badge}>{selected.overridingRows.length}</span></button>
-        <button role="tab" aria-selected={view === 'deposit'} className={view === 'deposit' ? s.activeTab : undefined} onClick={() => showLedger('deposit')}>Below deposit <span className={s.badge}>{personHeld.length}</span></button>
+        <button role="tab" aria-selected={view === 'deposit'} className={view === 'deposit' ? s.activeTab : undefined} onClick={() => showLedger('deposit')}>{words.tab} <span className={s.badge}>{personHeld.length + ordersOf(personToCome)}</span></button>
       </div>
       <div className={s.toolbar}><input className={s.search} aria-label="Search sales orders" placeholder="Search order, Ref No., venue or brand…" value={query} onChange={e => setQuery(e.target.value)} />
         <Select bare aria-label="Filter brand" value={brand} onChange={e => setBrand(e.target.value)}><option value="">All brands</option>{brands.map(b => <option key={b}>{b}</option>)}</Select>
@@ -1073,6 +1108,10 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
       </div>
       {feedback}
       {view === 'personal' ? orderTable(selected.personalRows, false) : view === 'overriding' ? orderTable(selected.overridingRows, true) : depositTable(personHeld, false)}
+      {view === 'deposit' && personToCome.length > 0 && <>
+        <div className={s.topLine}><h2 className={s.sectionHeading}>Commission to come</h2></div>
+        <ToComeTable rows={personToCome} label={`${selected.name} commission to come`} hrefOf={orderHref} />
+      </>}
       {view !== 'deposit' && showExcluded && <div className={`${s.tableFrame} ${s.notCounted}`}>
         <div className={s.tableScroll}><table className={s.table} aria-label={`${selected.name} bills not counted`}>
           <thead><tr><th className={s.stickyFirst}>Not counted</th><th>Ref No.</th><th>Date</th><th title={SALES_VALUE_HINT}>Sales value</th><th>Count</th></tr></thead>
@@ -1091,7 +1130,7 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
         </div>
       </div>}
       <div className={s.footerTotal}>{view === 'deposit'
-        ? <><span>Still to collect · {personHeld.length} {personHeld.length === 1 ? 'bill' : 'bills'} below deposit</span><strong>{money(sum(personHeld, r => depositOf(r).short ?? 0))}</strong></>
+        ? <><span>{effectiveInput.payoutSteps ? `Still to collect · ${personHeld.length} ${personHeld.length === 1 ? 'order' : 'orders'} waiting for the first tranche` : `Still to collect · ${personHeld.length} ${personHeld.length === 1 ? 'bill' : 'bills'} below deposit`}</span><strong>{money(sum(personHeld, r => depositOf(r).short ?? 0))}</strong></>
         : <><span>{view === 'personal' ? 'Personal commission' : 'Overriding commission'} · all included orders</span><strong>{money(view === 'personal' ? selected.personalTotal : selected.overrideTotal)}</strong></>}</div>
       {/* The salary this month comes to — and, from its pencil, the pay lines
           HR adds to it (2026-09-27). Keyed so one person's unsaved lines never
@@ -1112,16 +1151,20 @@ export default function CommissionWorkbench({ data, sub, period, runStatus, save
     </>}
 
     {tab === 'deposit' && <>
-      <div className={s.topLine}><h2 className={s.sectionHeading}>Waiting on a deposit</h2></div>
+      <div className={s.topLine}><h2 className={s.sectionHeading}>{words.heading}</h2></div>
       <div className={s.summaryGrid}>
-        <Summary label="Bills below deposit" value={String(heldTotals.bills)} />
+        <Summary label={words.bills} value={String(heldTotals.bills)} />
         <Summary label="Sales value held" value={money(heldTotals.sales)} />
         <Summary label="Paid so far" value={money(heldTotals.paid)} />
-        <Summary label="Still to collect" value={money(heldTotals.short)} note={heldTotals.noTerms > 0 ? `${heldTotals.noTerms} ${heldTotals.noTerms === 1 ? 'bill' : 'bills'} with no payment terms` : 'To bring every held bill up to its deposit'} />
+        <Summary label="Still to collect" value={money(heldTotals.short)} note={heldTotals.noTerms > 0 ? `${heldTotals.noTerms} ${heldTotals.noTerms === 1 ? 'bill' : 'bills'} with no payment terms` : words.short} />
       </div>
       <div className={s.toolbar}><input className={s.search} aria-label="Search orders below deposit" placeholder="Search order, salesperson or venue…" value={query} onChange={e => setQuery(e.target.value)} /></div>
       {depositTable(held, true)}
-      <div className={s.footerTotal}><span>All bills below deposit · still to collect</span><strong>{money(heldTotals.short)}</strong></div>
+      <div className={s.footerTotal}><span>{words.foot}</span><strong>{money(heldTotals.short)}</strong></div>
+      {(effectiveInput.payoutSteps || board.toCome.length > 0) && <>
+        <div className={s.topLine}><h2 className={s.sectionHeading}>Commission to come</h2><div className={s.overviewTotal}><span>To come</span><strong>{money(toComeTotal(board.toCome))}</strong></div></div>
+        <ToComeTable rows={board.toCome} label="Commission to come" hrefOf={orderHref} onPerson={id => choosePerson(id, 'deposit')} />
+      </>}
     </>}
 
     {tab === 'exhibition' && <>

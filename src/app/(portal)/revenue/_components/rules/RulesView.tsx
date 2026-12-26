@@ -42,6 +42,7 @@ export default function RulesView({
   holders,
   canManage,
   capacity,
+  tranches = false,
   head,
 }: {
   data: CommissionSettingsData
@@ -52,6 +53,8 @@ export default function RulesView({
   canManage: boolean
   /** Rules › Capacity's figures, read with the page; null = the viewer may not manage member requests. */
   capacity: CapacityInitial | null
+  /** Its orders come from The Conts ERP: Scheme rules offers the payment tranches. */
+  tranches?: boolean
   head: ReactNode
 }) {
   const searchParams = useSearchParams()
@@ -121,7 +124,7 @@ export default function RulesView({
         </nav>
         <div style={{ minWidth: 0 }}>
           {tab === 'scheme' ? (
-            <SchemePanel scheme={scheme} canManage={canManage} />
+            <SchemePanel scheme={scheme} canManage={canManage} tranches={tranches} />
           ) : tab === 'ranks' ? (
             <RanksPanel data={data} scheme={scheme} holders={holders} canManage={canManage} />
           ) : tab === 'ladder' ? (

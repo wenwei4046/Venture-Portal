@@ -5,6 +5,7 @@ import { PageHead } from '@/components/hrv/kit'
 import RulesView from '../../_components/rules/RulesView'
 import { loadCommissionSettings, loadRankHolders } from '../../_components/config/load'
 import { loadSubDepartmentCapacity } from '../../_lib/capacity'
+import { contsFeeds } from '../../_lib/conts-orders'
 import { requireSubDepartment } from '../../_lib/sub-departments'
 import { loadSwitcherData } from '../../_lib/switcher'
 import SubDeptSwitcher from '../../_components/SubDeptSwitcher'
@@ -33,10 +34,12 @@ export default async function RevenueRulesPage({ params }: PageProps) {
   const subDept = await requireSubDepartment(sub, 'rules')
   // Capacity is the member back office's to read: only for whoever manages
   // member requests, and then with the page, never after it.
-  const [data, holders, switcher, capacity] = await Promise.all([
+  // Payment tranches are offered where the orders come from The Conts ERP: it says what each customer has paid.
+  const [data, holders, switcher, tranches, capacity] = await Promise.all([
     loadCommissionSettings(subDept.schemeId),
     loadRankHolders(subDept.schemeId),
     loadSwitcherData(user, subDept, 'rules'),
+    contsFeeds(subDept.id),
     can(user, 'member_requests_manage') ? loadSubDepartmentCapacity(subDept.id) : Promise.resolve(null),
   ])
 
@@ -47,6 +50,7 @@ export default async function RevenueRulesPage({ params }: PageProps) {
       holders={holders}
       canManage={canDo(user, 'revenue', 'manage')}
       capacity={capacity}
+      tranches={tranches}
       head={
         <PageHead
           eyebrow={`Revenue · ${subDept.name}`}

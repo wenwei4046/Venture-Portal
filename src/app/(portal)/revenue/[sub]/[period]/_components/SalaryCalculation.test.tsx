@@ -214,3 +214,17 @@ describe('SalaryCalculation · the pay lines on a salesperson’s month', () => 
     expect(screen.queryByRole('button', { name: /pay lines/ })).toBeNull()
   })
 })
+
+// 2026-12-26: the rest of an earlier month's order, paid out in tranches, is a line of the salary's own.
+describe('SalaryCalculation · a balance', () => {
+  it('stands apart from the month’s own commission, with the order it is of', () => {
+    render(<SalaryCalculation staffName="CHEA HUAN" period="2026-09-01" commission={7_202.52} source={source()} payUnavailable={false} closedReason={null}
+      adjustments={[{ key: 'own:1', kind: 'balance', label: 'Balance', ref: 'TC-SO-2608-001', bill: null, from: '2026-08-01', detail: 'Aug 2026 order · 50% → 100%', via: null, amount: 165, href: '/x' }]} />)
+    fireEvent.click(screen.getByText('Salary calculation · current preview'))
+    const rows = within(table()).getAllByRole('row').map(row => row.textContent ?? '')
+    expect(rows).toContain('Current commissionPersonal + overriding + group reward — the balances below apartRM 7,037.52')
+    expect(rows).toContain('Balance · TC-SO-2608-001Aug 2026 order · 50% → 100%+ RM 165.00')
+    // Apart, and still part of the commission: what they take home is the same.
+    expect(takeHome()).toHaveTextContent('RM 7,202.52')
+  })
+})

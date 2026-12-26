@@ -92,6 +92,17 @@ describe('the audit register', () => {
     }
   })
 
+  // 2026-12-26: what a close paid on each order (`payout_parts`) is its commission again, line by line. The log blanks a close's totals
+  // for whoever is not shown salaries, so a snapshot added to it is left out of the copy.
+  it('copies no snapshot of a salesperson’s close', () => {
+    const sql = files.map(sqlOf).join('\n')
+    const snapshots = [...sql.matchAll(/alter table public\.comm_salesperson_closes add column if not exists (\w+) jsonb/gi)].map(m => m[1])
+    expect(snapshots).toContain('payout_parts')
+    for (const column of snapshots) {
+      expect(sql, column).toMatch(new RegExp(`array_append\\(omit_columns, '${column}'\\)\\s+where table_name = 'comm_salesperson_closes'`, 'i'))
+    }
+  })
+
   it('puts Audit Log › Changes in the sidebar of exactly the keys that open some history', () => {
     const used = new Set<string>(['audit_log'])
     for (const r of registered.values()) for (const key of r.read) used.add(key)

@@ -41,6 +41,7 @@ import {
   type FabricSeriesRow, type KpiItemPool,
   isFabricSeriesPool,
 } from './kpi'
+import { closedParts, firstNeeds, nextStep, openShare, payoutStepsOf, standingOf, type PayoutBalance, type PayoutCloseRow, type PayoutWaiting } from './payout-steps'
 import { valueKey } from '@/lib/catalogue/keys'
 import { isOldBillDate } from './row-origin'
 import { gwpFreeParts, type GwpRule } from '@/lib/catalogue/gwp'
@@ -87,6 +88,8 @@ export interface SchemeRow {
   override_depth?: number | null
   /** Revenue Team cost = cost ÷ this (Fair 0.7, 2026-09-12). Absent = 1. */
   revenue_cost_divisor?: Num
+  /** Payment tranches (2026-12-26, `payoutStepsOf`). Absent or null: an order pays whole, once its deposit is in. */
+  payout_steps?: unknown
 }
 
 export interface RankRow {
@@ -339,6 +342,8 @@ export interface SalesOrderRow {
   /** Its own ERP's answer on its first payment, and what that comes to (2026-12-26). Null or absent: the scheme's share decides. */
   deposit_reached?: boolean | null
   deposit_needed?: Num
+  /** Where the order stands in its own ERP now (2026-12-26, `standingOf`): what its tranches are read on. Absent in older fixtures. */
+  standing?: unknown
   manual_margin_pct: Num
   /** The brand the bill was written under (the ERP's Branding). Absent in older fixtures. */
   brand_code?: string | null
@@ -374,6 +379,12 @@ export interface RunSourceRows {
   orders: SalesOrderRow[]
   /** order_no of every order an applied run has already paid for. */
   releasedOrderNos: string[]
+  /** …and of the ones THIS month's closes have paid (a replay of it), which stay on it as they were paid. */
+  releasedHereNos?: string[]
+  /** This month's standing closes, for the share each order was paid at (payment tranches, 2026-12-26). */
+  payoutCloses?: PayoutCloseRow[]
+  /** What the month pays, and what waits, of commission earlier months began (`payoutBalances`). Absent = none. */
+  payouts?: { due: PayoutBalance[]; waiting: PayoutWaiting[] }
   /** The months before this one that have a run, any order. */
   priorMonths: PriorMonthRow[]
   /** `sales_order_shares` for these orders. Absent = nobody shares anything. */
@@ -634,8 +645,41 @@ export function toBrandRates(raw: unknown, ownBrands: ReadonlyMap<string, string
   return Object.keys(rates).length > 0 ? rates : undefined
 }
 
+/**
+ * How each order's commission is paid out (2026-12-26, payment tranches): the share its customer's payments have opened —
+ * and, on an order this month has already paid, the share it was paid at, whatever came in or was set since. Orders of a
+ * scheme without tranches wait for their deposit and pay whole, as ever.
+ */
+function payoutReader(rows: RunSourceRows) {
+  const steps = payoutStepsOf(rows.scheme.payout_steps)
+  const here = new Set(rows.releasedHereNos ?? [])
+  const paidAt = new Map(closedParts(rows.payoutCloses ?? []).filter(p => p.component === 'own' && p.periodMonth === rows.periodMonth)
+    .map(p => [`${p.order_no}|${p.staffId}`, p.share] as const))
+  const own = (o: SalesOrderRow): Pick<SalesOrder, 'ownDeposit'> => typeof o.deposit_reached === 'boolean'
+    ? { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: o.deposit_reached } } : {}
+  return {
+    of(o: SalesOrderRow): Pick<SalesOrder, 'ownDeposit' | 'payout'> {
+      const total = num(o.order_total), collected = standingOf(o.standing)?.collected ?? num(o.paid_amount)
+      const payout = (share: number) => ({ share, total, collected, next: steps && share < 1 ? nextStep(steps, total, collected) : null })
+      if (here.has(o.order_no)) {
+        const share = paidAt.get(`${o.order_no}|${o.staff_id}`)
+        return share === undefined ? own(o) : { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: true }, payout: payout(share) }
+      }
+      if (!steps) return own(o)
+      const share = openShare(steps, total, collected)
+      return { ownDeposit: { needed: firstNeeds(steps, total), reached: share > 0 }, payout: payout(share) }
+    },
+    /** A holder closed before the order's owner keeps the share THEY were paid at. */
+    kept(order: SalesOrder): SalesOrder {
+      const share = paidAt.get(`${order.orderNo}|${order.staffId}`)
+      return share === undefined || !order.payout || order.payout.share === share ? order : { ...order, payout: { ...order.payout, share } }
+    },
+  }
+}
+
 export function toEngineInput(rows: RunSourceRows): EngineInput {
   const released = new Set(rows.releasedOrderNos)
+  const payouts = payoutReader(rows)
   // (2026-11-07) An old bill topped up: commission only.
   // A bed frame's or a sofa's specials and fabric series — how an option KPI item is found; a brand's bill's on its
   // own company's list, with its SKUs' base models (2026-11-14).
@@ -735,7 +779,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
       eventDate: o.event_date,
       orderTotal: num(o.order_total),
       paidAmount: num(o.paid_amount),
-      ...(typeof o.deposit_reached === 'boolean' ? { ownDeposit: { needed: numOrNull(o.deposit_needed), reached: o.deposit_reached } } : {}),
+      ...payouts.of(o),
       alreadyReleased: released.has(o.order_no),
       // An old bill topped up pays its holder commission only (2026-11-07).
       ...((o.source ?? 'erp_sync') === 'erp_sync' && isOldBillDate(o.order_date, o.period_month, rows.feedFloor ?? null)
@@ -776,9 +820,14 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
   const toShares = (list: OrderShareRow[] | undefined) =>
     (list ?? []).map(r => ({ orderId: r.order_id, staffId: r.staff_id, pct: num(r.share_pct) }))
   const orders = [
-    ...splitOrdersByShares(wholeOrders, toShares(rows.shares)),
+    ...splitOrdersByShares(wholeOrders, toShares(rows.shares)).map(payouts.kept),
     ...splitOrdersByShares(upsalesToOrders(rows.upsales ?? [], rows.periodMonth), toShares(rows.upsaleShares)),
   ]
+
+  // The rest of earlier months' orders, while the component it is paid under is on.
+  const pays = (b: PayoutBalance | PayoutWaiting) => (b.component === 'own' ? rows.scheme.enable_product_revenue : rows.scheme.enable_override)
+  const due = (rows.payouts?.due ?? []).filter(pays), waiting = (rows.payouts?.waiting ?? []).filter(pays)
+  const payoutSteps = payoutStepsOf(rows.scheme.payout_steps)
 
   return {
     periodMonth: rows.periodMonth,
@@ -815,6 +864,9 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
     ...(rows.directors?.length ? { directors: rows.directors } : {}),
     ...(rows.monthCommissionableValue !== undefined ? { monthCommissionableValue: rows.monthCommissionableValue } : {}),
     ...(ownBrands.size > 0 ? { ownSchemeBrands: [...new Set(ownBrands.values())] } : {}),
+    ...(due.length > 0 ? { balances: due } : {}),
+    ...(waiting.length > 0 ? { balancesWaiting: waiting } : {}),
+    ...(payoutSteps ? { payoutSteps } : {}),
   }
 }
 

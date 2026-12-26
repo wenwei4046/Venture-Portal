@@ -50,7 +50,7 @@ export default async function MonthOrdersPage({ params, searchParams }: PageProp
   const {
     billRows, total, bills, held, heldValue, blind, blindValue, noCost,
     uncosted, runLocked, hasRun, commissionNote, team, brandOptions, shares, includeExcluded, monthLabel,
-    person, venueName, exhibition, exhibitionTitle, subtitle, base,
+    person, venueName, exhibition, exhibitionTitle, subtitle, base, tranches,
   } = await readAllBills(supabase, subDept, period, filters)
 
   const filtered = Boolean(staffFilter) || venueFilter !== undefined || exhibition
@@ -95,7 +95,7 @@ export default async function MonthOrdersPage({ params, searchParams }: PageProp
         <StatCard label="Sales value" value={formatMoney(total)} icon="sales" tone="primary" />
         <StatCard label="Bills" value={String(bills)} icon="receipt" />
         <StatCard
-          label="Waiting on a deposit"
+          label={tranches ? 'Waiting for payment' : 'Waiting on a deposit'}
           value={formatMoney(heldValue)}
           icon="clock"
           note={held.length > 0 ? `${held.length} bill${held.length === 1 ? '' : 's'}` : undefined}

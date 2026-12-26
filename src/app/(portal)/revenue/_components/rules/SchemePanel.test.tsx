@@ -186,4 +186,91 @@ describe('SchemePanel', () => {
       expect(fd.has('enable_margin')).toBe(false)
     })
   })
+
+  // 2026-12-26 — the user, of IR's and DC's commission: "在 scheme rules 上边加多一个 payment channel，我可以分为 1、2、3、4 这样子，然后我设
+  // 多少 percent，多少 percent 就开始 payout".
+  describe('the payment tranches', () => {
+    const none: SchemeRow = { ...ir, deposit_threshold_pct: null }
+    const set: SchemeRow = { ...none, payout_steps: [{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.5 }] }
+    const paid = (n: number) => screen.getByLabelText(`Tranche ${n}: customer has paid, percent`)
+    const pays = (n: number) => screen.getByLabelText(`Tranche ${n}: commission paid out, percent`)
+    const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
+    const sent = () => act.saveSchemeRules.mock.calls[0][0] as FormData
+
+    it('stand only where the orders come from The Conts ERP, and are sent only from there', async () => {
+      act.saveSchemeRules.mockResolvedValue({ ok: true })
+      render(<SchemePanel scheme={ir} canManage />)
+      expect(screen.queryByRole('switch', { name: 'Payment tranches' })).toBeNull()
+      fireEvent.click(sw('KPI item allowance'))
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(act.saveSchemeRules).toHaveBeenCalled())
+      expect(sent().has('payout_steps')).toBe(false)
+    })
+
+    it('open on four empty rows, and save the ones filled in', async () => {
+      act.saveSchemeRules.mockResolvedValue({ ok: true })
+      render(<SchemePanel scheme={none} canManage tranches />)
+      expect(sw('Payment tranches')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.click(sw('Payment tranches'))
+      expect(screen.getAllByLabelText(/customer has paid, percent$/)).toHaveLength(4)
+      type(paid(1), '15'); type(pays(1), '50'); type(paid(2), '100'); type(pays(2), '50')
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(act.saveSchemeRules).toHaveBeenCalled())
+      expect(JSON.parse(sent().get('payout_steps') as string)).toEqual([{ paid: '15', pays: '50' }, { paid: '100', pays: '50' }, { paid: '', pays: '' }, { paid: '', pays: '' }])
+    })
+
+    it('show what is saved, and what each brings the commission to', () => {
+      render(<SchemePanel scheme={set} canManage tranches />)
+      expect(sw('Payment tranches')).toHaveAttribute('aria-checked', 'true')
+      expect([paid(1), pays(1), paid(2), pays(2)].map(el => (el as HTMLInputElement).value)).toEqual(['15', '50', '100', '50'])
+      expect(screen.getAllByRole('row').slice(1).map(row => row.children[3].textContent)).toEqual(['50%', '100%'])
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument()
+    })
+
+    it('go red while they do not come to 100%, and say so instead of saving', () => {
+      render(<SchemePanel scheme={set} canManage tranches />)
+      type(pays(2), '40')
+      const far = screen.getAllByRole('row')[2].children[3]
+      expect(far).toHaveTextContent('90%')
+      expect(far).toHaveAttribute('data-off', 'true')
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('The commission paid out adds up to 90%. It must come to 100%')
+      expect(act.saveSchemeRules).not.toHaveBeenCalled()
+    })
+
+    it('are added and removed a row at a time', () => {
+      render(<SchemePanel scheme={set} canManage tranches />)
+      fireEvent.click(screen.getByRole('button', { name: '+ Add tranche' }))
+      expect(paid(3)).toHaveValue(null)
+      fireEvent.click(screen.getByRole('button', { name: 'Remove tranche 1' }))
+      expect(paid(1)).toHaveValue(100)
+      expect(screen.queryByLabelText('Tranche 3: customer has paid, percent')).toBeNull()
+    })
+
+    it('take the deposit gate’s place, and give it back when switched off again', async () => {
+      act.saveSchemeRules.mockResolvedValue({ ok: true })
+      render(<SchemePanel scheme={ir} canManage tranches />)
+      fireEvent.click(sw('Payment tranches'))
+      expect(sw('Deposit gate')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.click(sw('Payment tranches'))
+      expect(sw('Deposit gate')).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument()
+      cleanup()
+      render(<SchemePanel scheme={set} canManage tranches />)
+      fireEvent.click(sw('Deposit gate'))
+      expect(sw('Payment tranches')).toHaveAttribute('aria-checked', 'false')
+      fireEvent.change(screen.getByLabelText('Deposit threshold percent'), { target: { value: '30' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(act.saveSchemeRules).toHaveBeenCalled())
+      // Switched off is sent as nothing: the save takes them away.
+      expect(sent().get('payout_steps')).toBe('')
+      expect(sent().get('deposit_gate_on')).toBe('on')
+    })
+
+    it('are only read by whoever may not manage the rules', () => {
+      render(<SchemePanel scheme={set} canManage={false} tranches />)
+      expect(paid(1)).toBeDisabled()
+      expect(screen.queryByRole('button', { name: /tranche/i })).toBeNull()
+    })
+  })
 })

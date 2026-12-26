@@ -16,6 +16,7 @@ import PaperRefCell from '../../_components/PaperRefCell'
 import BillContextMenu, { type BillBrandOutcome, type BillHalfCommOutcome, type BillMenuOutcome, type BillMoveOutcome, type BillShareOutcome } from './BillContextMenu'
 import HalfCommNotice from './HalfCommNotice'
 import type { BillHalfCommAction } from '@/lib/commission/bill-half-comm'
+import { payoutWords } from '@/lib/commission/payout-words'
 import BillCountNotice from './BillCountNotice'
 import BillShareNotice from './BillShareNotice'
 import BillMoveNotice from './BillMoveNotice'
@@ -63,7 +64,7 @@ export interface BillRow {
   noSales?: boolean
   /** A bill of a brand on its own scheme (2990s, 2026-11-11): it stands in no margin, and waits for no cost. */
   ownScheme?: boolean
-  /** The bill's standing, in words: Included / Deposit pending / why it is excluded. */
+  /** The bill's standing, in words: Included / Deposit pending (Waiting for payment, in tranches) / why it is excluded. */
   status: string
   cancelled: boolean
   /** "Taken out by Principal on 27 Sep 2026 — duplicate", while somebody has it out by hand. */
@@ -81,7 +82,7 @@ export interface BillRow {
   title: string | null
   rank: string | null
   rate: number | null
-  commission: { product: number; kpi: number; marginIncentive: number; total: number } | null
+  commission: { product: number; kpi: number; marginIncentive: number; total: number; payout?: { share: number; whole: number } } | null
   /**
    * A bill keyed in another month than its fair's (2026-10-12): paid in this
    * month, said in Status and drawn in the other-month colour, as on a
@@ -310,7 +311,11 @@ export default function AllBillsTable({ rows, team, commissionNote, initialShowE
         ? <>—<small className={s.muted}>Cost incomplete</small></>
         : <>{pct(r.marginPct)}<small className={s.muted}>{r.marginKeyed ? 'keyed' : r.marginValue === null ? '' : money(r.marginValue)}</small></>
       case 'rank': return r.staff ? <>{r.title ?? '—'}<small className={s.muted}>{r.rank ?? 'Rank unassigned'}{r.rate !== null ? ` · ${pct(r.rate)}` : ''}</small></> : '—'
-      case 'product': return money0(r.commission?.product)
+      case 'product': {
+        // Paid out in tranches (2026-12-26): what this month's payment is of.
+        const part = r.commission?.payout ? payoutWords({ ...r.commission.payout, paidBefore: 0 }) : null
+        return <>{money0(r.commission?.product)}{part && <small className={s.muted}>{part}</small>}</>
+      }
       case 'kpi': return money0(r.commission?.kpi)
       case 'incentive': return money0(r.commission?.marginIncentive)
     }
@@ -374,7 +379,7 @@ export default function AllBillsTable({ rows, team, commissionNote, initialShowE
               <div className={s.billCell}>
                 <div>
                   <Link href={r.href}>{r.orderNo}</Link>
-                  <small className={r.status === 'Deposit pending' ? 'text-alert' : undefined}
+                  <small className={r.deposit && r.staff && !r.cancelled ? 'text-alert' : undefined}
                     title={r.exclusionDetail ?? r.halfCommDetail ?? r.ratioDetail ?? undefined}>{r.status}</small>
                 </div>
                 <button type="button" className={s.rowMenuButton} aria-haspopup="menu" data-bill-menu-trigger
