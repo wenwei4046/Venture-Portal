@@ -52,12 +52,34 @@ import s from './memo-bell.module.css'
  * after the first's, and is listed until they are confirmed, extended or
  * renewed past the window, or their employment ends.
  */
-export default function MemoBell({ memos: memosOn = true, terms: termsOn = false }: {
+export default function MemoBell(props: MemoBellProps) {
+  const { count, word, open, drawer } = useMemoBell(props)
+  return (
+    <>
+      <button type="button" className={s.bell} onClick={() => open()} aria-label={count ? `${word}, ${count} new` : word} title={word}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
+          <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+        </svg>
+        {count ? <span className={s.dot}>{count > 9 ? '9+' : count}</span> : null}
+      </button>
+      {drawer}
+    </>
+  )
+}
+
+export interface MemoBellProps {
   /** One's own memos — a login a People record names. */
   memos?: boolean
   /** HR view's reminders of a probation or a contract ending. */
   terms?: boolean
-}) {
+}
+
+/**
+ * The bell without its button (2026-12-26): what it counts, the memos still new or waiting, and its drawer, opened on the
+ * list or on one memo — for a view that lists memos in a bell of its own (Marketing's).
+ */
+export function useMemoBell({ memos: memosOn = true, terms: termsOn = false }: MemoBellProps = {}) {
   const [memos, setMemos] = useState<MyMemo[] | null>(null)
   const [terms, setTerms] = useState<Record<TermKind, TermReview[] | null>>({ probation: null, contract: null })
   const [ackBusy, setAckBusy] = useState<string | null>(null)
@@ -179,129 +201,121 @@ export default function MemoBell({ memos: memosOn = true, terms: termsOn = false
     })
   }
 
-  return (
-    <>
-      <button
-        type="button"
-        className={s.bell}
-        onClick={() => {
-          setOpen(true)
-          setPick(null)
-          setError('')
-          void read()
-        }}
-        aria-label={count ? `${word}, ${count} new` : word}
-        title={word}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
-          <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
-        </svg>
-        {count ? <span className={s.dot}>{count > 9 ? '9+' : count}</span> : null}
-      </button>
-      <Drawer
-        open={open}
-        onClose={() => setOpen(false)}
-        width={480}
-        eyebrow="For you"
-        title={picked ? memoHeading(picked) : word}
-        sub={picked ? `From ${picked.sender}` : sub}
-      >
-        {picked ? (
-          <div className={s.detail}>
-            <button type="button" className={s.back} onClick={() => { setPick(null); setError('') }}>‹ All memos</button>
-            <MemoCard memo={picked} onFile={picked.attachment ? mode => openFile(picked, mode) : undefined}>
-              {memoWaiting(picked) ? (
-                <div className={s.ackBox}>
-                  <span className={s.signLabel}>Your signature</span>
-                  <SignaturePad value={sig} onChange={setSig} disabled={busy} className={s.sign} />
-                  <button type="button" className={s.ack} onClick={() => void acknowledge(picked)} disabled={busy || !sig} aria-busy={busy || undefined}>
-                    {busy ? 'Recording…' : 'Acknowledge'}
-                  </button>
-                  <span className={s.ackNote}>
-                    {sig ? 'Your signature, name and time are recorded for HR — once, for every view.' : 'Sign above to acknowledge.'}
-                  </span>
-                </div>
-              ) : picked.acknowledgedAt ? (
-                <div className={s.ackBox}>
-                  <div className={s.acked}>✓ {ackedLine(picked.acknowledgedAt)}</div>
-                  {signed.get(picked.id) ? <SignatureImage src={signed.get(picked.id)!} alt="Your signature" className={s.signed} /> : null}
-                </div>
-              ) : null}
-              {error ? <div className={s.err} role="alert">{error}</div> : null}
-            </MemoCard>
-          </div>
-        ) : (
-          <div className={s.list}>
-            {/* A probation or a contract ending (HR's view, 2026-10-23 / 10-24): each under its word, those waiting
-                for Acknowledge first, soonest first. */}
-            {due.map(({ kind, rows }) =>
-              rows.length > 0 ? (
-                <Fragment key={kind}>
-                  <div className={s.section}>{TERM_LABEL[kind]} ending</div>
-                  {rows.map(r => {
-                    const done = acknowledged(r, today)
-                    const said = ackLine(r, today)
-                    return (
-                      <div key={r.id} className={s.row} data-unread={done ? undefined : 'true'}>
-                        <span className={s.rowTag} data-tone={kind}>{kind === 'contract' ? 'CONT' : 'PROB'}</span>
-                        <Link href={`/team/people/${r.id}`} className={s.rowText} onClick={() => setOpen(false)}>
-                          <span className={s.rowTitle}>{r.name}</span>
-                          <span className={s.rowMeta}>
-                            {r.endsOn ? termEndLine(r.endsOn, today) : ''}
-                            {r.department ? ` · ${r.department}` : ''}
-                          </span>
-                          {said ? <span className={s.rowMeta}>{said}</span> : null}
-                        </Link>
-                        {done ? (
-                          <span className={s.chip} data-tone="ledger">Acknowledged</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`${s.chip} ${s.chipButton}`}
-                            data-tone="alert"
-                            onClick={() => void acknowledgeReview(r)}
-                            disabled={ackBusy !== null}
-                            aria-busy={ackBusy === r.id || undefined}
-                          >
-                            {ackBusy === r.id ? 'Recording…' : 'Acknowledge'}
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </Fragment>
-              ) : null,
-            )}
-            {anyDue ? (
-              <>
-                {ackError ? <div className={s.err} role="alert">{ackError}</div> : null}
-                {memosOn ? <div className={s.section}>Memos</div> : null}
-              </>
-            ) : null}
-            {shown.map(m => (
-              <button key={m.id} type="button" className={s.row} data-unread={memoUnread(m) ? 'true' : undefined} onClick={() => openMemo(m)}>
-                <span className={s.rowTag}>{m.kind === 'Memo' ? 'MEMO' : m.kind.toUpperCase().slice(0, 6)}</span>
-                <span className={s.rowText}>
-                  <span className={s.rowTitle}>{m.title}</span>
-                  <span className={s.rowMeta}>
-                    From {m.sender} · {memoDay(m.publishedAt)}{m.attachment ? ' · 1 file' : ''}
-                  </span>
+  /** Opens the drawer: on its list, or on one memo. */
+  function show(m?: MyMemo) {
+    setOpen(true)
+    setError('')
+    if (m) openMemo(m)
+    else {
+      setPick(null)
+      void read()
+    }
+  }
+
+  const drawer = (
+    <Drawer
+      open={open}
+      onClose={() => setOpen(false)}
+      width={480}
+      eyebrow="For you"
+      title={picked ? memoHeading(picked) : word}
+      sub={picked ? `From ${picked.sender}` : sub}
+    >
+      {picked ? (
+        <div className={s.detail}>
+          <button type="button" className={s.back} onClick={() => { setPick(null); setError('') }}>‹ All memos</button>
+          <MemoCard memo={picked} onFile={picked.attachment ? mode => openFile(picked, mode) : undefined}>
+            {memoWaiting(picked) ? (
+              <div className={s.ackBox}>
+                <span className={s.signLabel}>Your signature</span>
+                <SignaturePad value={sig} onChange={setSig} disabled={busy} className={s.sign} />
+                <button type="button" className={s.ack} onClick={() => void acknowledge(picked)} disabled={busy || !sig} aria-busy={busy || undefined}>
+                  {busy ? 'Recording…' : 'Acknowledge'}
+                </button>
+                <span className={s.ackNote}>
+                  {sig ? 'Your signature, name and time are recorded for HR — once, for every view.' : 'Sign above to acknowledge.'}
                 </span>
-                {memoWaiting(m) ? (
-                  <span className={s.chip} data-tone="alert">Acknowledge</span>
-                ) : m.acknowledgedAt ? (
-                  <span className={s.chip} data-tone="ledger">Acknowledged</span>
-                ) : null}
-              </button>
-            ))}
-            {memosOn && memos !== null && shown.length === 0 ? <div className={s.empty}>No memos for you yet.</div> : null}
-            {!memosOn && !reading && !anyDue ? (
-              <div className={s.empty}>No probation or contract ends in the next {NOTICE_DAYS} days.</div>
+              </div>
+            ) : picked.acknowledgedAt ? (
+              <div className={s.ackBox}>
+                <div className={s.acked}>✓ {ackedLine(picked.acknowledgedAt)}</div>
+                {signed.get(picked.id) ? <SignatureImage src={signed.get(picked.id)!} alt="Your signature" className={s.signed} /> : null}
+              </div>
             ) : null}
-          </div>
-        )}
-      </Drawer>
-    </>
+            {error ? <div className={s.err} role="alert">{error}</div> : null}
+          </MemoCard>
+        </div>
+      ) : (
+        <div className={s.list}>
+          {/* A probation or a contract ending (HR's view, 2026-10-23 / 10-24): each under its word, those waiting
+              for Acknowledge first, soonest first. */}
+          {due.map(({ kind, rows }) =>
+            rows.length > 0 ? (
+              <Fragment key={kind}>
+                <div className={s.section}>{TERM_LABEL[kind]} ending</div>
+                {rows.map(r => {
+                  const done = acknowledged(r, today)
+                  const said = ackLine(r, today)
+                  return (
+                    <div key={r.id} className={s.row} data-unread={done ? undefined : 'true'}>
+                      <span className={s.rowTag} data-tone={kind}>{kind === 'contract' ? 'CONT' : 'PROB'}</span>
+                      <Link href={`/team/people/${r.id}`} className={s.rowText} onClick={() => setOpen(false)}>
+                        <span className={s.rowTitle}>{r.name}</span>
+                        <span className={s.rowMeta}>
+                          {r.endsOn ? termEndLine(r.endsOn, today) : ''}
+                          {r.department ? ` · ${r.department}` : ''}
+                        </span>
+                        {said ? <span className={s.rowMeta}>{said}</span> : null}
+                      </Link>
+                      {done ? (
+                        <span className={s.chip} data-tone="ledger">Acknowledged</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`${s.chip} ${s.chipButton}`}
+                          data-tone="alert"
+                          onClick={() => void acknowledgeReview(r)}
+                          disabled={ackBusy !== null}
+                          aria-busy={ackBusy === r.id || undefined}
+                        >
+                          {ackBusy === r.id ? 'Recording…' : 'Acknowledge'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </Fragment>
+            ) : null,
+          )}
+          {anyDue ? (
+            <>
+              {ackError ? <div className={s.err} role="alert">{ackError}</div> : null}
+              {memosOn ? <div className={s.section}>Memos</div> : null}
+            </>
+          ) : null}
+          {shown.map(m => (
+            <button key={m.id} type="button" className={s.row} data-unread={memoUnread(m) ? 'true' : undefined} onClick={() => openMemo(m)}>
+              <span className={s.rowTag}>{m.kind === 'Memo' ? 'MEMO' : m.kind.toUpperCase().slice(0, 6)}</span>
+              <span className={s.rowText}>
+                <span className={s.rowTitle}>{m.title}</span>
+                <span className={s.rowMeta}>
+                  From {m.sender} · {memoDay(m.publishedAt)}{m.attachment ? ' · 1 file' : ''}
+                </span>
+              </span>
+              {memoWaiting(m) ? (
+                <span className={s.chip} data-tone="alert">Acknowledge</span>
+              ) : m.acknowledgedAt ? (
+                <span className={s.chip} data-tone="ledger">Acknowledged</span>
+              ) : null}
+            </button>
+          ))}
+          {memosOn && memos !== null && shown.length === 0 ? <div className={s.empty}>No memos for you yet.</div> : null}
+          {!memosOn && !reading && !anyDue ? (
+            <div className={s.empty}>No probation or contract ends in the next {NOTICE_DAYS} days.</div>
+          ) : null}
+        </div>
+      )}
+    </Drawer>
   )
+  return { count, word, fresh: shown.filter(m => memoUnread(m) || memoWaiting(m)), open: show, drawer }
 }

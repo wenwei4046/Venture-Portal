@@ -85,6 +85,22 @@ export function ateSnack(key: string) {
   void saveMktBuddy({ eat: key }).then(r => { if (!r.ok) flash(r.reason) }, () => undefined)
 }
 
+// The little ones on the page, while they stand there: whether they could be drawn, and a call over to one just chosen.
+export type BuddyFailed = 'no' | 'draw' | 'load'
+let failed: BuddyFailed = 'no'
+let over: ((k: BuddyKind) => void) | null = null
+export const useBuddyFailed = () => useSyncExternalStore(subscribe, () => failed, () => 'no' as const)
+export function buddyFailed(how: BuddyFailed) {
+  failed = how
+  for (const l of listeners) l()
+}
+export function buddiesStand(call: ((k: BuddyKind) => void) | null) {
+  over = call
+  buddyFailed('no')
+}
+/** Called over, even one sent home. */
+export const callBuddy = (k: BuddyKind) => over?.(k)
+
 const OPEN = 'mkt:buddy-settings'
 /** Their settings, at the twelve or at one's name. */
 export const openBuddySettings = (at: 'who' | BuddyKind = 'who') => window.dispatchEvent(new CustomEvent(OPEN, { detail: at }))

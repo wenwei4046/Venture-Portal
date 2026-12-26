@@ -1,0 +1,89 @@
+'use client'
+
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useEscape } from '@/components/hrv/overlay'
+import s from './frame.module.css'
+
+// What stands over the page: a list, the account, the bell, a window. Each is drawn at the end of the document, over the
+// drawers of the pages and the Working Buddies, and wears the view's look through its ground (shell/MktPage.tsx).
+
+export interface Ground {
+  className: string
+  style: CSSProperties
+}
+const GroundContext = createContext<Ground>({ className: '', style: {} })
+export const GroundProvider = GroundContext.Provider
+
+export function Layer({ children }: { children: ReactNode }) {
+  const ground = useContext(GroundContext)
+  if (typeof document === 'undefined') return null
+  return createPortal(<div className={`${ground.className} contents`} style={ground.style}>{children}</div>, document.body)
+}
+
+/** Arrow up and down through the rows (`data-opt`) of a list, round and round. */
+export function rove(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  e.preventDefault()
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-opt]:not(:disabled)')]
+  const i = all.indexOf(document.activeElement as HTMLElement)
+  all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
+}
+
+/** Focus goes in as it opens and back to what opened it as it closes, unless something else took it meanwhile. */
+export function useFocusIn<T extends HTMLElement>() {
+  const box = useRef<T>(null)
+  const [was] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
+    return () => {
+      if (document.activeElement === document.body || !document.activeElement) was?.focus?.({ preventScroll: true })
+    }
+  }, [was])
+  return box
+}
+
+/** A small panel of the frame: the account over the person's name, the bell's list. A press beside it, or Esc, closes it. */
+export function Pop({ label, className, role = 'dialog', onClose, children }: {
+  label: string
+  className: string
+  role?: 'dialog' | 'menu'
+  onClose: () => void
+  children: ReactNode
+}) {
+  const box = useFocusIn<HTMLDivElement>()
+  useEscape(true, onClose)
+  return (
+    <Layer>
+      <div className={s.clear} onClick={onClose} aria-hidden="true" />
+      <div ref={box} className={`${s.mv} ${s.pop} ${className}`} data-mv="" role={role} aria-label={label} tabIndex={-1} onKeyDown={rove}>
+        {children}
+      </div>
+    </Layer>
+  )
+}
+
+/** A window over everything: the page dimmed behind it, the keys kept inside it. */
+export function MvWindow({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  const box = useFocusIn<HTMLDivElement>()
+  useEscape(true, onClose)
+  const keep = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'Tab') return
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
+    if (!all.length) return
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    if (e.shiftKey ? i <= 0 : i === all.length - 1) {
+      e.preventDefault()
+      all[e.shiftKey ? all.length - 1 : 0].focus()
+    }
+  }
+  return (
+    <Layer>
+      <div className={`${s.mv} ${s.over}`} data-mv="" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+        <div ref={box} className={s.window} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keep}>
+          {children}
+        </div>
+      </div>
+    </Layer>
+  )
+}

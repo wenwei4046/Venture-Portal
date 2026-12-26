@@ -14,12 +14,12 @@ vi.mock('./view-as-actions', () => ({ setViewAs: vi.fn() }))
 vi.mock('./ViewAsPersonPicker', () => ({ default: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="View as a person" /> : null) }))
 vi.mock('@/components/me/MeDesktop', () => ({ MeDesktop: () => null }))
 vi.mock('./MemoBell', () => ({ default: () => null }))
-vi.mock('@/components/layout/MemoBell', () => ({ default: () => null }))
-vi.mock('@/components/mkt/shell/MktSearch', () => ({ default: () => null }))
 
 import HrTopBar from './HrTopBar'
 import PortalViewSwitcher from './PortalViewSwitcher'
-import MktTopBar from '@/components/mkt/shell/MktTopBar'
+import { DropHost } from '@/components/mkt/frame/Drop'
+import MktViewName from '@/components/mkt/shell/MktViewName'
+import { setViewAs } from './view-as-actions'
 
 const principal = (over: Partial<User> = {}): User =>
   ({ id: 'p1', email: 'principal@venture.my', name: 'Principal', role: 'principal', permissions: [], actions: {}, closed: [], is_active: true, canSwitchView: true, ...over }) as unknown as User
@@ -45,11 +45,22 @@ describe('the view switch on every portal bar', () => {
     expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('Principal')
   })
 
-  it('Marketing’s bar: the same switch — Lead View too, and no browser list', () => {
-    render(<MktTopBar user={principal({ role: 'marketing' as User['role'] })} crumb={{ emoji: '🏠', label: 'My Space' }} personal={false} unread={0} bellOn={false} onBell={() => {}} newProject />)
-    expect(options()).toEqual(LABELS)
-    expect(options()).toContain('Lead View')
-    expect(within(menu()).getByRole('option', { selected: true })).toHaveTextContent('Marketing view')
+  // 2026-12-26 — Marketing View v2: the view's name over the menu is the switch, its list the frame's one list.
+  it('Marketing’s menu: every view under the view’s name, Lead View too, and View as a person', () => {
+    render(<DropHost><MktViewName user={principal({ role: 'marketing' as User['role'] })} /></DropHost>)
+    const name = screen.getByRole('button', { name: 'HOUZS Marketing' })
+    fireEvent.click(name)
+    const list = screen.getByRole('listbox', { name: 'Change view' })
+    expect(within(list).getAllByRole('option').map(o => o.textContent)).toEqual([
+      'HOUZS Principal', 'HOUZS Finance', 'HOUZS HR', 'HOUZS Marketing', 'HOUZS Revenue', 'HOUZS Lead', 'View as a person',
+    ])
+    expect(within(list).getAllByRole('option')).toHaveLength(SWITCH_VIEWS.length)
+    expect(within(list).getByRole('option', { selected: true })).toHaveTextContent('HOUZS Marketing')
+    fireEvent.click(within(list).getByRole('option', { name: 'View as a person' }))
+    expect(screen.getByRole('dialog', { name: 'View as a person' })).toBeInTheDocument()
+    fireEvent.click(name)
+    fireEvent.click(screen.getByRole('option', { name: 'HOUZS Lead' }))
+    expect(vi.mocked(setViewAs).mock.lastCall?.[0].get('role')).toBe('lead')
   })
 
   it('the phone’s bar: every view, and the person drawn while viewing as somebody', () => {
@@ -66,7 +77,14 @@ describe('the view switch on every portal bar', () => {
   })
 
   it('is not there for an account that may not switch', () => {
-    render(<MktTopBar user={principal({ canSwitchView: false })} crumb={{ emoji: '🏠', label: 'My Space' }} personal={false} unread={0} bellOn={false} onBell={() => {}} newProject={false} />)
-    expect(screen.queryByLabelText('View portal as role')).toBeNull()
+    render(<DropHost><MktViewName user={principal({ canSwitchView: false })} /></DropHost>)
+    expect(screen.getByText('HOUZS Marketing').closest('button')).toBeNull()
+  })
+
+  // 2026-11-11 — Change view: a Marketing login the CRM was opened to (CRM · View in People › Permissions).
+  it('offers Marketing and the CRM to a Marketing login with the cross-team permission', () => {
+    render(<DropHost><MktViewName user={principal({ canSwitchView: false, permissions: ['marketing', 'member_crm'], actions: { 'marketing.view': 'all', 'crm.view': 'all' } } as Partial<User>)} /></DropHost>)
+    fireEvent.click(screen.getByRole('button', { name: 'HOUZS Marketing' }))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['HOUZS Marketing', 'HOUZS CRM'])
   })
 })

@@ -22,7 +22,7 @@ const BDAY = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
 const bdayOf = (set: unknown) => (isObject(set) && BDAY.test(text(set.bday)) ? text(set.bday) : '')
 
 /** "MEI" on the roster is Mei to a buddy; a name written its own way stays as it is. */
-const spoken = (name: string) => (name.length > 2 && name === name.toUpperCase() ? name[0] + name.slice(1).toLowerCase() : name)
+export const spoken = (name: string) => (name.length > 2 && name === name.toUpperCase() ? name[0] + name.slice(1).toLowerCase() : name)
 
 export function choiceFromRow(row: unknown): Pick<BuddyData, 'set' | 'bday' | 'fed'> {
   const r = isObject(row) ? row : {}

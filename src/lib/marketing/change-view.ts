@@ -13,15 +13,14 @@ export type ChangeViewKey = 'marketing' | 'crm'
 export interface ChangeViewRow {
   key: ChangeViewKey
   label: string
-  emoji: string
   href: string
 }
 
 /** Where the CRM opens: the Revenue app's Profile › CRM (on a computer, the CRM's desktop). */
 export const CRM_HREF = '/member?page=account&view=crm'
 
-const MARKETING: ChangeViewRow = { key: 'marketing', label: 'Marketing', emoji: '📣', href: '/marketing' }
-const CRM: ChangeViewRow = { key: 'crm', label: 'CRM', emoji: '💬', href: CRM_HREF }
+const MARKETING: ChangeViewRow = { key: 'marketing', label: 'Marketing', href: '/marketing' }
+const CRM: ChangeViewRow = { key: 'crm', label: 'CRM', href: CRM_HREF }
 
 export interface ChangeViewHolder extends ActionHolder {
   /** Ultimate full access switches every view from the top bar already. */

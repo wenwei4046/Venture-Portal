@@ -27,7 +27,6 @@ const KIND_IS_THE_POINT: Record<string, string> = {
   'components/layout/MoreSheet.tsx': 'labels and the tab bar it mirrors — presentation',
   'components/layout/TopBar.tsx': 'the role label and the view-as switcher — presentation',
   'components/layout/HrTopBar.tsx': "HR's greeting bar: the role label and the view-as switcher — presentation",
-  'components/mkt/shell/MktTopBar.tsx': "Marketing's top bar: the view-as switcher's value (the Principal's mask) — presentation",
   'test/with-actions.ts': 'test helper: a mocked untemplated account',
   'lib/leads/inbox.ts': "readsWithoutSeeing — a Principal-kind account opens a Lead View chat without clearing its unread (the owner, 2026-12-10: set themself and the boss as Principal so opening a chat leaves it unread for CS)",
 }

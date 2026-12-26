@@ -7,7 +7,7 @@ import { birthdayOn, type BuddyData } from '@/lib/marketing/buddy/data'
 import type { BuddyEngine, Host, MenuItem } from '@/lib/marketing/buddy/engine'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import BuddySettings from './BuddySettings'
-import { ateSnack, buddies, onBuddySettings, readBuddies, useBuddies } from './store'
+import { ateSnack, buddies, buddiesStand, buddyFailed, onBuddySettings, readBuddies, useBuddies } from './store'
 import './buddy.css'
 
 // Working Buddy on the page (InHub's js/buddy.js, 2026-12-23): it reads the work and the person's choice, starts the little
@@ -25,19 +25,22 @@ export interface BuddyHostProps {
   viewer: string
   /** Changes when the page did: another page, or the same one drawn again after a write. */
   beat: unknown
+  /** Opens their settings where the view keeps its own (Marketing's Settings); none: a window here. */
+  onSettings?: (at: 'who' | BuddyKind) => void
 }
 
-export default function BuddyHost({ viewer, beat }: BuddyHostProps) {
+export default function BuddyHost({ viewer, beat, onSettings }: BuddyHostProps) {
   const data = useBuddies()
   const engine = useRef<BuddyEngine | null>(null)
   const pressed = useRef(0)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const [settings, setSettings] = useState<'who' | BuddyKind | null>(null)
-  const [failed, setFailed] = useState<'no' | 'draw' | 'load'>('no')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const open = useRef({ menu: false, settings: false })
   open.current = { menu: !!menu, settings: !!settings }
+  const ask = useRef<(at: 'who' | BuddyKind) => void>(setSettings)
+  ask.current = onSettings ?? setSettings
 
   const read = useCallback(async () => {
     const was = buddies()
@@ -71,10 +74,11 @@ export default function BuddyHost({ viewer, beat }: BuddyHostProps) {
       menu: (items, at, pick) => setMenu({ items, ...at, pick }),
       menuOpen: () => open.current.menu,
       closeMenu: () => setMenu(null),
-      settings: at => setSettings(at),
+      settings: at => ask.current(at),
       busy: () => open.current.settings || !!document.querySelector('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])'),
       here: some => document.body.classList.toggle('has-bd', some),
     }
+    buddiesStand(k => void engine.current?.call(k))
     void (async () => {
       if (!(await readBuddies()) || gone) return
       try {
@@ -82,9 +86,9 @@ export default function BuddyHost({ viewer, beat }: BuddyHostProps) {
         if (gone) return
         engine.current = createBuddy(host)
         await engine.current.start(viewer)
-        if (!gone && engine.current?.failed()) setFailed('draw')
+        if (!gone && engine.current?.failed()) buddyFailed('draw')
       } catch {
-        if (!gone) setFailed('load')
+        if (!gone) buddyFailed('load')
       }
     })()
     return () => {
@@ -92,6 +96,7 @@ export default function BuddyHost({ viewer, beat }: BuddyHostProps) {
       later(null)
       engine.current?.destroy()
       engine.current = null
+      buddiesStand(null)
       document.body.classList.remove('has-bd')
     }
   }, [viewer])
@@ -123,12 +128,12 @@ export default function BuddyHost({ viewer, beat }: BuddyHostProps) {
       window.removeEventListener('mkt:shell-reload', again)
     }
   }, [read])
-  useEffect(() => onBuddySettings(at => setSettings(at ?? 'who')), [])
+  useEffect(() => onBuddySettings(at => ask.current(at ?? 'who')), [])
 
   const close = useCallback(() => setSettings(null), [])
   return (
     <>
-      {settings && data ? <BuddySettings at={settings} failed={failed} onCall={k => void engine.current?.call(k)} onClose={close} /> : null}
+      {settings && data ? <BuddySettings at={settings} onClose={close} /> : null}
       {menu ? <BuddyMenu {...menu} onClose={() => setMenu(null)} /> : null}
       {toast ? createPortal(
         <div className="bd-skin bd-toast" role="status">
