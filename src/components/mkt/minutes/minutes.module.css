@@ -19,8 +19,10 @@
   transition: background-color .15s;
 }
 .part > h3 { display: flex; align-items: flex-start; gap: 5px; min-width: 0; padding: 10px 0; font-weight: 600; overflow-wrap: anywhere; }
-.part > h3 > svg { flex: none; width: 13px; height: 13px; margin-top: 3px; }
-.part > h3 > .hid { width: 15px; height: 15px; margin-top: 2px; color: rgb(var(--mv-grey)); }
+.part > h3 > span { flex: none; display: grid; place-items: center; height: 20px; }
+.part > h3 > span > svg { width: 13px; height: 13px; }
+.part > h3 > .hid { color: rgb(var(--mv-grey)); }
+.part > h3 > .hid > svg { width: 15px; height: 15px; }
 .body { min-width: 0; }
 .body ol { display: grid; gap: 6px; list-style: none; }
 .write > .part > .body { max-width: 760px; }
@@ -78,6 +80,14 @@ button.box:hover { background: rgb(var(--mv-black) / .07); }
 .shots > .addShot { display: grid; place-items: center; width: 72px; height: 48px; border-radius: 8px; color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .045); }
 .addShot:hover { background: rgb(var(--mv-black) / .08); }
 .addShot > svg { width: 16px; height: 16px; }
+.shot small { font-size: 10px; line-height: 1; font-weight: 600; }
+.pickFile { position: relative; cursor: pointer; }
+.pickFile:hover { background: rgb(var(--mv-black) / .07); }
+.pickFile:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.pickFile > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.names { display: grid; justify-items: start; gap: 4px; }
+.names > a { text-decoration: underline; text-decoration-color: rgb(var(--mv-black) / .25); text-underline-offset: 3px; }
+.names > a:hover { text-decoration-color: currentColor; }
 
 /* ── Its lists ── */
 .points li { position: relative; }
@@ -164,7 +174,7 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 
 /* Something that has to be filled in is not. */
 .miss { background: rgb(var(--mv-late) / .07); }
-.miss > h3 > svg { color: rgb(var(--mv-late)); }
+.miss > h3 > span:not(.hid) { color: rgb(var(--mv-late)); }
 .miss .body :is(.ans, .cell, .points li > div, .decided li) { background: rgb(var(--mv-sheet)); }
 
 /* ── Read: no boxes, only the words ── */
@@ -188,11 +198,10 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 .read td:last-child { border-radius: 0 10px 10px 0; }
 .read td:only-child { border-radius: 10px; }
 .read td { font-variant-numeric: tabular-nums; }
-.read td:has(> .face) { padding-block: 6px; line-height: 24px; white-space: nowrap; }
-.read .face { display: inline-grid; width: 22px; height: 22px; margin: -2px 7px 0 0; vertical-align: middle; font-size: 10px; }
+.read .by { padding-block: 6px; line-height: 24px; white-space: nowrap; }
+.read .by > b { display: inline-grid; width: 22px; height: 22px; margin: -2px 7px 0 0; vertical-align: middle; font-size: 10px; }
 .read :is(th, td).its { width: 40px; padding: 0; }
 .read .its > :is(button, a) { height: 36px; }
-.crew .face, .signs .face, .who .face, .pick .face { margin: 0; }
 
 /* ── Side by side: one of its tasks stands beside, stays in view and scrolls by itself; with no room it stands under ── */
 .beside { --under: calc(var(--mv-c) + 2 * var(--mv-g) + 24px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }

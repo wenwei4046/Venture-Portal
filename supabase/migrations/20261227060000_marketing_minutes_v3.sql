@@ -33,7 +33,8 @@
 --   mkt_minutes_picker     bef17bc5   mkt_minutes_fill       e3192850   mkt_minutes_sign       6fbf4d66
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_campaign_whole     e3c836c8
 --   mkt_lib_unfiled        4c9b31cb   mkt_pic_stage_file     be92e957   mkt_pic_may_read       180cc4d1
---   mkt_new_task (20261227030000)     mkt_lib_uses (20261227090000) and mkt_talk_doc (20261227040000) where they are there already
+--   mkt_new_task (20261227030000)     where they are there already: mkt_calendar (20261227055000), mkt_lib_uses (20261227090000),
+--                                     mkt_talk_doc (20261227040000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
 -- Apply after 20261227030000 (New Task). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
@@ -162,6 +163,14 @@ $q$WHERE k.lib_file_id = ANY (p_ids)
     FROM public.mkt_lib_files l
     JOIN public.mkt_minutes m ON m.deleted_at IS NULL AND jsonb_path_exists(m.vals, '$.*[*] ? (@.path == $p)', jsonb_build_object('p', l.path))
    WHERE l.id = ANY (p_ids) AND l.path IS NOT NULL;$q$);
+  END IF;
+  -- The Calendar (20261227055000) shows the days minutes set to whoever writes them and whoever was there.
+  IF to_regprocedure('public.mkt_calendar(date,date)') IS NOT NULL THEN
+    PERFORM pg_temp.swap_check('public.mkt_calendar(date,date)'::regprocedure,
+$q$SELECT s.id::text FROM public.hr_staff_costs s WHERE s.user_id = m.created_by AND s.status = 'active'$q$,
+$q$SELECT s.id::text FROM public.hr_staff_costs s WHERE s.user_id = m.created_by AND s.status = 'active'
+                   UNION ALL SELECT m.written_by::text WHERE m.written_by IS NOT NULL
+                   UNION ALL SELECT e.x FROM jsonb_array_elements_text(m.people) e(x)$q$);
   END IF;
   -- Comments (20261227040000) stand on minutes that are there, and wait for whoever writes them.
   IF to_regprocedure('public.mkt_talk_doc(text)') IS NOT NULL THEN

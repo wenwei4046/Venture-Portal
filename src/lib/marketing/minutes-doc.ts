@@ -45,7 +45,8 @@ export interface MinPart {
 }
 /** One line of a list or a table: a cell a column, and a key of its own, kept for good. */
 export interface Line { id: string; c: readonly string[] }
-export interface MinFile { path: string; name: string; size: number; mime: string }
+/** `look`: a small picture of it, for its tile. */
+export interface MinFile { path: string; name: string; size: number; mime: string; look?: string }
 /** What is in a section: words, a day (`2026-12-28`), a period (`from|to`); lines; files. People are lines of one id each. */
 export type Val = string | readonly Line[] | readonly MinFile[]
 export type Vals = Readonly<Record<string, Val>>
@@ -100,6 +101,8 @@ export function partOf(f: MinutesField): MinPart | null {
 // ── What is in them ──────────────────────────────────────────────────────────────
 
 const some = (c: readonly string[]) => c.some(x => x.trim() !== '')
+/** The lines something is written on: what is read. */
+export const onlyFull = (v: Val | undefined): Line[] => lines(v).filter(l => some(l.c))
 /** Something is written in it. */
 export function full(v: Val | undefined): boolean {
   if (v === undefined) return false
@@ -123,7 +126,7 @@ export function started(p: MinPart): Val {
 export function valOf(p: MinPart, raw: unknown): Val {
   if (p.t === 'people') return strs(raw).map(id => ({ id, c: [id] }))
   if (p.t === 'period') return isObj(raw) ? `${str(raw.from)}|${str(raw.to)}` : ''
-  if (isFiles(p.t)) return objs(raw).filter(f => str(f.path)).map(f => ({ path: str(f.path), name: str(f.name) || 'File', size: Number(f.size) || 0, mime: str(f.mime) }))
+  if (isFiles(p.t)) return objs(raw).filter(f => str(f.path)).map(f => ({ path: str(f.path), name: str(f.name) || 'File', size: Number(f.size) || 0, mime: str(f.mime), ...(str(f.look) ? { look: str(f.look) } : {}) }))
   if (!isLines(p.t)) return str(raw)
   const rows = isObj(raw) && Array.isArray(raw.rows) ? raw.rows.filter(Array.isArray) : null
   // Nobody has written in it: the template's own lines, as the database counts them too.
