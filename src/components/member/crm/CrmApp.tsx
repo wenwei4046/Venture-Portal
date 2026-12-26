@@ -254,8 +254,8 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
   useEffect(() => {
     if (live && onScreenChat.current) void closeNotices(crmChatTag(onScreenChat.current));
   }, [live, ui.chat, panelUi.lead, hodMode, viewing, teamAs]);
-  // A tapped notice opens its place once the customers are read: one's own chat in Mine; a chat one may only watch
-  // (CRM · View at All) on the Team side; an invitation, Mine's notifications.
+  // A tapped notice — or a sales order's chat, from Insight (2026-12-26) — opens its place once the customers are read: one's own
+  // chat in Mine; another's (CRM · View at All, a leader's own line) on the Team side; an invitation, Mine's notifications.
   // A chat the phone's kept copy does not have yet — a new lead's first message, a customer handed over since that
   // copy (2026-10-17, the user: a tapped notice did not open the chat) — is looked for again in the network's answer.
   const opened = useRef(false);
@@ -287,11 +287,11 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
       setViewing(null); setTeamAs(null); setHodMode("crm");
       setUi(u => ({ ...initialSalesUi(), toast: u.toast, tab: "inbox", chat: c.id }));
       act.openChat(c.id);
-    } else if (data.can.viewAll) {
+    } else if (data.can.viewAll || (shownAll ?? data).people.some(p => p.uplineId === me.id)) {
       setViewing(null); setTeamAs(null); setHodMode("panel");
       setPanelUi(u => ({ ...u, tab: "inbox", lead: c.id, nfOpen: false }));
     }
-  }, [data, open, act, viewKey, onViewOf]);
+  }, [data, shownAll, open, act, viewKey, onViewOf]);
 
   // The phone's Back steps back through the CRM (2026-10-20, shared/nav-history.ts): every screen — the side, its tab,
   // a chat, a sub-page, a sheet — is a step, and Back puts the one before it back. The desktop keeps desk/nav.ts.

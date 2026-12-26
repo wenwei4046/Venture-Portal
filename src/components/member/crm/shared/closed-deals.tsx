@@ -99,9 +99,9 @@ export function Phone4aDeals({ v }: { v: DealsVM }) {
                   </span>
                   <span style={{ flex: "none", fontSize: fs(15), fontWeight: 600, color: "var(--crm-st-won)", fontVariantNumeric: "tabular-nums" }}>{r.amount}</span>
                 </button>
-                {(r.files.length > 0 || r.note) && (
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", paddingLeft: "50px" }}>
-                    {r.note && <span data-deal-note="" style={{ fontSize: fs(12), color: "var(--crm-faint)" }}>{r.note}</span>}
+                {(r.files.length > 0 || r.doc || r.note) && (
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px 8px", paddingLeft: "50px" }}>
+                    {(r.doc || r.note) && <span data-deal-note="" style={{ fontSize: fs(12), color: "var(--crm-faint)", fontVariantNumeric: "tabular-nums" }}>{[r.doc, r.note].filter(Boolean).join(" · ")}</span>}
                     {r.files.map(f => (
                       <button key={f.label} type="button" onClick={f.open} title={f.file.name}
                         style={{ ...BTN, display: "flex", alignItems: "center", gap: "5px", height: "28px", padding: "0 10px", borderRadius: "999px", background: "var(--crm-tint-cold)", fontSize: fs(12), fontWeight: 500, color: "var(--crm-ink)" }}>

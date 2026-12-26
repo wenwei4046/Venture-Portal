@@ -65,17 +65,17 @@ describe("the page", () => {
   });
   it("says the number, what is not linked, a shared part; a bank slip from before still opens", () => {
     const [nov, oct] = dealsView({ ...base, deals: closedDeals(data, "me") }).months;
-    expect(nov.rows[0]).toMatchObject({ when: "19 Nov · SO-3", note: "", took: "18 days", ad: "Ad a" });
+    expect(nov.rows[0]).toMatchObject({ when: "19 Nov", doc: "SO-3", note: "", took: "18 days", ad: "Ad a" });
     expect(nov.rows[0].files.map(f => f.label)).toEqual(["Quotation", "Bank slip"]);
     expect(nov.rows[0].open).not.toBeNull();
-    expect(oct.rows[0]).toMatchObject({ when: "2 Oct · SO-1", note: "No chat linked · 50% share", took: "", ad: "", files: [], open: null });
+    expect(oct.rows[0]).toMatchObject({ when: "2 Oct", doc: "SO-1", note: "No chat linked · 50% share", took: "", ad: "", files: [], open: null });
   });
   it("on the Team side says who sold each, and narrows to one of them — their part (the owner, 2026-11-20: \"principal 也能看到\")", () => {
     const team = { ...base, deals: allClosedDeals(data), nameOf: names, setWho: () => {} };
     const v = dealsView({ ...team, who: null });
     expect(v.people?.map(p => p.label)).toEqual(["Everyone", "Jia Hui", "Kelvin", "SOMEBODY LEFT"]);
-    expect([v.total, v.count]).toEqual(["RM 25,000.5", "3"]);
-    expect(v.months[1].rows[0]).toMatchObject({ by: "Jia Hui + SOMEBODY LEFT", when: "2 Oct · SO-1 · Jia Hui + SOMEBODY LEFT", amount: "RM 8,000.5", note: "No chat linked" });
+    expect([v.total, v.count]).toEqual(["RM 25,000.50", "3"]);
+    expect(v.months[1].rows[0]).toMatchObject({ by: "Jia Hui + SOMEBODY LEFT", when: "2 Oct · Jia Hui + SOMEBODY LEFT", amount: "RM 8,000.50", note: "No chat linked" });
     expect(dealsView({ ...team, who: "other" })).toMatchObject({ total: "RM 5,000", count: "1" });
     expect(dealsView({ ...team, who: "me" })).toMatchObject({ total: "RM 16,000.25", count: "2" });
   });

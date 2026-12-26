@@ -59,6 +59,18 @@ describe("a tapped notice opens its chat", () => {
     expect(screen.getByText(INSIDE)).toBeTruthy();
   });
 
+  // Insight › a sales order › its chat (2026-12-26): a leader opens their downline's, read on the Team side as they read every one of them.
+  it("a leader's downline's chat opens on their Team side", async () => {
+    const lead = crmDemoData("You", "lkv"), below = new Set(lead.people.filter(p => p.uplineId === "lkv").map(p => p.id));
+    const theirs = lead.customers.find(c => c.assignedTo && below.has(c.assignedTo) && c.messages.length > 1)!;
+    net.loadSnapshot.mockResolvedValue(lead);
+    render(<CrmApp live salesperson="You" onExit={() => {}} open={{ chat: theirs.id }} />);
+    await act(async () => { await vi.waitFor(() => expect(net.syncCrm).toHaveBeenCalled()); });
+    expect(document.querySelector("[data-chat-list]")).not.toBeNull();
+    expect(screen.getAllByText(theirs.name).length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain(theirs.messages[0].text);
+  });
+
   it("a chat the network's answer lacks too is let go — the Inbox stays", async () => {
     await openOn(without("l2"));
     await act(async () => { land(wholeAnswer(without("l2"))); });

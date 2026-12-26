@@ -68,7 +68,7 @@ export function dealsView(o: {
       day, by, first: d.firstAt ? dayOf(d.firstAt) : "", took: d.customerId ? tookOf(d.firstAt, d.at) : "", unit: d.unit ?? "", ad: d.ad ?? "", doc: d.doc ?? "",
       key: d.key, name: d.name, ini: initials(d.name), amount: d.amount != null ? money(d.amount) : "—",
       note: [d.customerId ? "" : "No chat linked", d.doc && part < 0.995 ? `${Math.round(part * 100)}% share` : ""].filter(Boolean).join(" · "),
-      when: [d.doc ? day : "Won " + day, d.doc, by].filter(Boolean).join(" · "),
+      when: [d.doc ? day : "Won " + day, by].filter(Boolean).join(" · "),
       where: d.visit ? (d.visit.kind ? d.visit.label || d.visit.place || "" : o.roomName(d.visit.showroomId)) : "",
       files: files ? [{ label: "Quotation", file: files.quote, open: fileOpen(files.quote.path, files.quote.name) },
         ...(files.slip ? [{ label: "Bank slip", file: files.slip, open: fileOpen(files.slip.path, files.slip.name) }] : [])] : [],
@@ -88,5 +88,6 @@ export function dealsView(o: {
     ],
   };
 }
-const money = (n: number) => "RM " + n.toLocaleString("en-MY", { maximumFractionDigits: 2 });
+/** "RM 85,594"; "RM 55,855.50" when there are sen. */
+const money = (n: number) => "RM " + n.toLocaleString("en-MY", { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join("") || "?";
