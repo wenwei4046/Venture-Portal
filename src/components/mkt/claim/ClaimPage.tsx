@@ -122,7 +122,7 @@ export default function ClaimPage({ rows: read, names, who, me, now, first, deci
     const p = onDesk(id)
     if (p && !p.back && isUsed(p)) tell('Draft kept', () => discard(id), 'Discard')
     void closePaper(id).then(r => {
-      if (!r.ok) return tell(`Not kept yet. ${r.reason}`)
+      if (!r.ok) return tell(`Not kept yet. ${r.reason}`, () => left(id), 'Try again')
       if (r.row) answer(id, { row: r.row })
       if (r.row && p?.back) tell('Changes kept')
     })
@@ -472,10 +472,10 @@ function Line({ r, names, fresh, found, onOpen }: { r: PaymentRequest; names: Na
   return (
     <button
       type="button" className={`${s.row}${fresh ? ` ${s.fresh}` : ''}`} data-row={r.id} aria-haspopup="dialog"
-      title={[r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name].filter(Boolean).join('\n')} onClick={onOpen}
+      title={[whatOf(r), r.requestNo, r.kind === 'claim' ? `Claim by ${who}` : `Payment to ${to}, sent by ${who}`, says?.name].filter(Boolean).join('\n')} onClick={onOpen}
     >
       <span className={s.who}>{r.kind === 'direct_pay' ? <Shop /> : null}{face}</span>
-      <span className={s.what}><b>{whatOf(r)}</b><small>{to} · {shortDay(requestDay(r))}</small></span>
+      <span className={s.what}><b>{whatOf(r)}</b><small>{`${to} · ${shortDay(requestDay(r))}`}</small></span>
       <span className={s.why}>{a ? <><Icon name={a.kind === 'campaign' ? 'ads' : 'task'} /><b>{a.name}</b><small>{a.co?.name}</small></> : <b className={s.loose}>No attachment</b>}</span>
       <b className={s.rm}>{formatMoney(r.total)}</b>
       {found && says ? <i className={s.mark} data-stand={stand} title={says.name}><Icon name={says.icon} /></i> : <Icon name="right" className={s.more} />}

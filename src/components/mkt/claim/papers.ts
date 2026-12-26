@@ -188,11 +188,13 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   const first = desk.papers.get(id)
   if (!u || !first) return { ok: true, row: null }
   if (!submit && first.seen && paperWords(first) === u.kept) return { ok: true, row: null }
+  let short: string | null = null
   for (const f of first.files) {
     if (f.filed || f.sent) continue
     // One that did not arrive is tried once more, now that it is needed.
     const why = await goUp(id, f.key)
-    if (why) return { ok: false, reason: why }
+    if (why && submit) return { ok: false, reason: why }
+    short ??= why
   }
   const p = desk.papers.get(id)
   const payload = p && paperPayload(p)
@@ -214,7 +216,8 @@ async function save(id: string, submit: boolean): Promise<Saved> {
   })
   u.kept = paperWords(filed(p))
   change(id, filed)
-  return { ok: true, row }
+  // The rest of a draft is kept without a file that could not go: the paper stays here until that one is there too.
+  return short ? { ok: false, reason: short } : { ok: true, row }
 }
 
 export type Closed = Saved & { /** What it left behind: a draft, or nothing. */ left: 'draft' | 'none' }

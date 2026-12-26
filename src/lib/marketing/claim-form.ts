@@ -83,8 +83,8 @@ export function paperPayload(p: Paper): SavePayload | null {
   return said && { ...said, attach: attachPayload(p.attach), id: p.id, ...(p.seen ? { seen: p.seen } : {}) }
 }
 
-/** What stands on it, to tell whether it was changed since it was kept. */
-export const paperWords = (p: Paper) => JSON.stringify([draftPayload(p.draft, [], []), attachPayload(p.attach), p.files.map(f => f.key), p.gone])
+/** What stands on it, to tell whether it was changed since it was kept: a file counts once it has arrived. */
+export const paperWords = (p: Paper) => JSON.stringify([draftPayload(p.draft, [], []), attachPayload(p.attach), p.files.map(f => (f.filed || f.sent ? f.key : `${f.key} on its way`)), p.gone])
 
 // ── Its lines ───────────────────────────────────────────────────────────────
 

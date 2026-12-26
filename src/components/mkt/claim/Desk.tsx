@@ -148,25 +148,20 @@ function Page({ doc, n, says, big, view, onPress }: { doc: PDFDocumentProxy; n: 
   const canvas = useRef<HTMLCanvasElement>(null)
   /** One drawing at a time on one canvas. */
   const line = useRef<Promise<unknown>>(Promise.resolve())
-  const [tall, setTall] = useState(1.414)
+  /** Its height by its width: null until it has come into sight — a long one is not read whole. */
+  const [tall, setTall] = useState<number | null>(null)
   useEffect(() => {
     let here = true
-    const draw = () => {
-      line.current = line.current.then(async () => {
-        const [el, on] = [hold.current, canvas.current]
-        if (!here || !el || !on) return
-        // As sharp as it stands on the screen, the text size chosen counted in.
-        await drawPage(doc, n, on, Math.max(200, Math.round(el.getBoundingClientRect().width)))
-        if (here && on.width) setTall(on.height / on.width)
-      }).catch(() => undefined)
-    }
-    // As it comes into sight: a long one is not drawn whole.
-    if (typeof IntersectionObserver === 'undefined' || !hold.current) draw()
+    const read = () => void doc.getPage(n).then(page => {
+      const v = page.getViewport({ scale: 1 })
+      if (here) setTall(v.height / v.width)
+    }).catch(() => undefined)
+    if (typeof IntersectionObserver === 'undefined' || !hold.current) read()
     else {
       const eye = new IntersectionObserver(seen => {
         if (!seen.some(e => e.isIntersecting)) return
         eye.disconnect()
-        draw()
+        read()
       }, { root: view.current, rootMargin: '400px 0px' })
       eye.observe(hold.current)
       return () => {
@@ -175,9 +170,18 @@ function Page({ doc, n, says, big, view, onPress }: { doc: PDFDocumentProxy; n: 
       }
     }
     return () => { here = false }
-  }, [doc, n, big, view])
+  }, [doc, n, view])
+  // Drawn as sharp as it stands on the screen, the text size chosen counted in; again where it stands larger.
+  useEffect(() => {
+    if (tall === null) return
+    let here = true
+    line.current = line.current.then(async () => {
+      if (here && hold.current && canvas.current) await drawPage(doc, n, canvas.current, Math.max(200, Math.round(hold.current.getBoundingClientRect().width)))
+    }).catch(() => undefined)
+    return () => { here = false }
+  }, [doc, n, tall, big])
   return (
-    <button ref={hold} type="button" className={s.paper} style={{ '--tall': tall } as CSSProperties} title={says} aria-label={says} onClick={onPress}>
+    <button ref={hold} type="button" className={s.paper} style={tall === null ? undefined : ({ '--tall': tall } as CSSProperties)} title={says} aria-label={says} onClick={onPress}>
       <canvas ref={canvas} />
     </button>
   )

@@ -2,7 +2,11 @@
    pays somebody else. Green is paid to me, blue is paid to others; amber waits for a yes, violet is with Finance, ink was sent
    back; what is paid needs nothing and stays grey. */
 
-:global([data-mv-scroll]):has(> .main) > header > h1 { min-width: 0; padding-right: 6px; }
+/* Where the menu's button is not there, the title stands in from the edge. */
+:global([data-mv-scroll]):has(> .main) > header > h1 { min-width: 0; padding: 0 6px 0 12px; }
+@container mktshell (max-width: 900px) {
+  :global([data-mv-scroll]):has(> .main) > header > h1 { padding-left: 4px; }
+}
 .nav { display: flex; align-items: center; gap: 2px; }
 .nav > b { min-width: 82px; font-weight: 600; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nav > button:disabled { opacity: .3; cursor: default; background: none; }
@@ -88,6 +92,7 @@ b.logo { font-size: 11px; line-height: 20px; }
   padding: 0 12px 0 10px; border-radius: 18px; text-align: left; transition: background-color .15s;
 }
 :where([data-density='compact']) .row { min-height: 54px; }
+.row { scroll-margin: 90px 0 84px; }
 .row:hover { background: rgb(var(--mv-black) / .035); }
 .row + .row::before { content: ''; position: absolute; left: 64px; right: 12px; top: 0; height: 1px; background: var(--line); transition: opacity .15s; }
 .row:hover::before, .row:hover + .row::before { opacity: 0; }
@@ -134,7 +139,7 @@ b.logo { font-size: 11px; line-height: 20px; }
 .desk[data-many] { --py: 116px; }
 .view { position: absolute; inset: 0; display: grid; place-items: center; gap: 12px; padding: 30px; overflow: hidden; outline-offset: -3px; }
 .desk[data-many] > .view { padding-bottom: 86px; }
-.view[data-pages] { align-content: start; overflow: hidden auto; scrollbar-width: thin; }
+.view[data-pages] { grid-auto-rows: max-content; align-content: start; overflow: hidden auto; scrollbar-width: thin; }
 .add {
   display: grid; justify-items: center; align-content: center; gap: 2px; height: min(100%, 500px); aspect-ratio: 1 / 1.414; border: 2px dashed rgb(var(--mv-desk-line) / .5); border-radius: 22px;
   background: rgb(var(--mv-white) / .34); transition: background-color .15s, border-color .15s, transform .18s;
@@ -309,7 +314,7 @@ b.logo { font-size: 11px; line-height: 20px; }
   .row > :is(.more, .mark) { grid-column: 4; }
   .why > small { display: none; }
   .why { column-gap: 6px; }
-  .why > b { font-size: 13px; line-height: 19px; color: rgb(var(--mv-label)); }
+  .why > b { font-size: 13px; line-height: 19px; color: rgb(var(--mv-label-low)); }
   .why > svg { width: 14px; height: 14px; }
   .why > .loose { grid-column: 1 / -1; }
   .tile { aspect-ratio: 1.3; padding: 14px 14px 13px; }
@@ -346,7 +351,7 @@ b.logo { font-size: 11px; line-height: 20px; }
   .row:has(> .mark) > .rm { grid-row: 1; }
   .cost { min-height: 52px; }
   /* The window is the whole screen: the invoice above, its facts below, its button always there. */
-  .win { display: block; width: 100cqw; height: 100cqh; overflow: hidden auto; border-radius: 0; --mv-c: 44px; --mv-in: 22px; animation: clSheet .3s cubic-bezier(.2, .8, .2, 1); }
+  .win { display: block; width: 100cqw; height: 100cqh; overflow: hidden auto; border-radius: 0; animation: clSheet .3s cubic-bezier(.2, .8, .2, 1); }
   .desk { --px: 40px; --py: 78px; height: 38cqh; min-height: 220px; }
   .desk[data-many] { --py: 134px; }
   .view { padding: 60px 20px 18px; }
@@ -361,6 +366,7 @@ b.logo { font-size: 11px; line-height: 20px; }
   .thumb { width: 38px; height: 48px; }
   .side { display: flex; min-height: 62cqh; padding: 0 16px; overflow: visible; }
   .top { position: absolute; top: 0; left: 0; right: 0; z-index: 2; height: 60px; margin: 0; padding: 0 8px 0 16px; }
+  .top > button { width: 44px; height: 44px; }
   .tools { top: auto; bottom: 10px; left: auto; right: 12px; }
   .big { margin-top: 16px; }
   .side > footer { margin: auto -16px 0; padding: 18px 16px calc(16px + var(--safe-bottom, 0px)); }

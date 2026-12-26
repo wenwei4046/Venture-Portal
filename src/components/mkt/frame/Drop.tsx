@@ -300,7 +300,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}${list.on ? ` ${s.dropOn}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         data-drop=""

@@ -119,6 +119,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
 :is(.dropFind, .search) > input:focus-visible { outline: 0; }
 .dropOwn { width: 268px; }
+/* …at a toggle, as wide as that: its lines higher, and a tick only at the one that is chosen. */
+.dropOn > .opts { max-height: 252px; }
+.dropOn .opt { height: 42px; gap: 12px; }
+.dropOn .opt:not(.optOn) > .tick { display: none; }
 
 /* ── A month to pick a day from ── */
 .calHead { display: flex; align-items: center; justify-content: space-between; }
