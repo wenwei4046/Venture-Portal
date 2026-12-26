@@ -1,0 +1,113 @@
+import { useSyncExternalStore } from 'react'
+import { kindOfUpload, LIB_BATCH, LIB_MAX_BYTES, listedName, type LibFile, type LibKind } from '@/lib/marketing/library'
+import { fileMktLib, type LibNew } from '@/lib/marketing/library-actions'
+import { bring } from './send'
+
+// What is on its way into the Library's folders. It stands beside the pages, not in one: somebody who opens another page
+// while a film goes up comes back to it, filed or still going. Leaving the portal meanwhile asks first.
+
+export interface Going {
+  id: string
+  folder: string
+  name: string
+  kind: LibKind
+  /** Its own small picture, before the Library has one. */
+  picture: string | null
+  /** 0 to 1. */
+  part: number
+  /** Why it did not arrive: it waits to be sent again. */
+  failed: string | null
+  file: File
+}
+
+const NONE: readonly Going[] = []
+let list: readonly Going[] = NONE
+const ears = new Set<() => void>()
+const heard = new Set<(folder: string, files: LibFile[]) => void>()
+
+const guard = (e: BeforeUnloadEvent) => e.preventDefault()
+function put(next: readonly Going[]) {
+  const was = list.some(g => !g.failed)
+  list = next
+  const is = next.some(g => !g.failed)
+  if (is && !was) window.addEventListener('beforeunload', guard)
+  if (was && !is) window.removeEventListener('beforeunload', guard)
+  ears.forEach(f => f())
+}
+const change = (ids: ReadonlySet<string>, how: (g: Going) => Going | null) => put(list.flatMap(g => (ids.has(g.id) ? how(g) ?? [] : [g])))
+const listen = (f: () => void) => {
+  ears.add(f)
+  return () => { ears.delete(f) }
+}
+
+/** What is going, or waits to be sent again. */
+export const useGoing = () => useSyncExternalStore(listen, () => list, () => NONE)
+
+/** Hears every file filed, wherever it was sent from. */
+export function onFiled(fn: (folder: string, files: LibFile[]) => void): () => void {
+  heard.add(fn)
+  return () => { heard.delete(fn) }
+}
+
+/** The large ones go alone, one after another, beside the rest: twenty photos do not wait for a film. */
+const LARGE = 40 * 1024 * 1024
+const TOGETHER = 20
+/** Two lines of them, each one batch after another. */
+const lanes: [Promise<unknown>, Promise<unknown>] = [Promise.resolve(), Promise.resolve()]
+
+async function carry(folder: string, batch: readonly Going[]): Promise<LibFile[]> {
+  const ids = batch.map(g => g.id)
+  const said = await bring(batch.map(g => g.file), {
+    part: (i, n) => change(new Set([ids[i]]), g => ({ ...g, part: n })),
+    drawn: (i, picture) => change(new Set([ids[i]]), g => ({ ...g, picture: URL.createObjectURL(picture) })),
+  }).catch(() => batch.map(() => ({ ok: false as const, reason: 'It could not be sent. Please try again.' })))
+  const fail = (which: readonly string[], reason: string) => change(new Set(which), g => ({ ...g, failed: reason }))
+  said.forEach((r, i) => { if (!r.ok) fail([ids[i]], r.reason) })
+  const came = said.flatMap((r, i) => (r.ok ? [{ id: ids[i], file: { ...r.file, name: listedName(r.file.name) } satisfies LibNew }] : []))
+  if (!came.length) return []
+  const filed = await fileMktLib(folder, came.map(x => x.file)).catch(() => ({ ok: false as const, reason: 'It could not be added. Please try again.' }))
+  if (!filed.ok) {
+    fail(came.map(x => x.id), filed.reason)
+    return []
+  }
+  // Its own card takes the place of the one that was going, in the same breath.
+  heard.forEach(f => f(folder, filed.files))
+  change(new Set(came.map(x => x.id)), g => {
+    if (g.picture) URL.revokeObjectURL(g.picture)
+    return null
+  })
+  return filed.files
+}
+
+function start(folder: string, going: readonly Going[]): Promise<LibFile[]> {
+  const small = going.filter(g => g.file.size < LARGE)
+  const batches: [0 | 1, Going[]][] = going.filter(g => g.file.size >= LARGE).map(g => [1, [g]])
+  for (let i = 0; i < small.length; i += TOGETHER) batches.push([0, small.slice(i, i + TOGETHER)])
+  return Promise.all(batches.map(([lane, batch]) => {
+    const run = lanes[lane].then(() => carry(folder, batch))
+    lanes[lane] = run.catch(() => undefined)
+    return run
+  })).then(all => all.flat())
+}
+
+/** Files from the disk into a folder: those that arrived, filed. The rest stay on the list, to be sent again. */
+export function sendTo(folder: string, files: readonly File[], refuse: (reason: string) => void): Promise<LibFile[]> {
+  const fit = files.filter(f => {
+    if (f.size > LIB_MAX_BYTES) refuse(`${f.name} is over 2 GB. Add it as a link.`)
+    return f.size <= LIB_MAX_BYTES
+  }).slice(0, LIB_BATCH * 10)
+  const going = fit.map((file): Going => ({ id: crypto.randomUUID(), folder, name: listedName(file.name), kind: kindOfUpload(file), picture: null, part: 0, failed: null, file }))
+  put([...going, ...list])
+  return start(folder, going)
+}
+
+/** One that did not arrive, sent once more. */
+export function sendAgain(id: string): Promise<LibFile[]> {
+  const g = list.find(x => x.id === id)
+  if (!g?.failed) return Promise.resolve([])
+  const again: Going = { ...g, part: 0, failed: null }
+  change(new Set([id]), () => again)
+  return start(g.folder, [again])
+}
+/** …or let go. */
+export const letGo = (id: string) => change(new Set([id]), () => null)

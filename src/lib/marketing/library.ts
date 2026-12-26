@@ -354,6 +354,13 @@ export function extOf(name: string | null): string {
   const m = /\.([a-z0-9]{1,8})$/i.exec(name ?? '')
   return m ? m[1].toUpperCase() : 'FILE'
 }
+/** What the database will call a file from the disk (mkt_lib_files.kind), before it has it. */
+export function kindOfUpload(f: { name: string; type: string }): LibKind {
+  const e = extOf(f.name)
+  if (f.type.startsWith('image/') || /^(JPE?G|PNG|WEBP|GIF|HEI[CF]|AVIF|SVG|BMP|TIFF?)$/.test(e)) return 'photo'
+  if (f.type.startsWith('video/') || /^(MP4|MOV|M4V|WEBM|MKV|AVI)$/.test(e)) return 'video'
+  return /^(ZIP|RAR|7Z|TAR|GZ)$/.test(e) ? 'zip' : 'paper'
+}
 /** What the list calls it. */
 export const kindName = (f: Pick<LibFile, 'kind' | 'path'>) => (f.kind === 'photo' ? 'Photo' : f.kind === 'video' ? 'Video' : f.kind === 'link' ? 'Link' : extOf(f.path))
 /** Which paper stands for one that has no picture of its own. */
