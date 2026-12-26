@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEscape } from '@/components/hrv/overlay'
-import type { MktCountKey, MktNavKey, MktNavRow } from '@/lib/marketing/nav'
+import { mktTitle, type MktCountKey, type MktNavKey, type MktNavRow } from '@/lib/marketing/nav'
 import { cancelWarmIntent, warmOnIntent } from '@/lib/nav-warm'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
@@ -87,7 +87,7 @@ export default function MktMenu(p: MktMenuProps) {
           aria-haspopup={folded ? 'menu' : undefined}
           onClick={e => {
             if (!folded) return setSpread(open ? null : r.key)
-            choose(e, { label: r.label, now: active ?? '', items: subs.map(x => ({ v: x.key, name: `${x.label} ${r.label}`, icon: x.icon, href: x.href })) })
+            choose(e, { label: r.label, now: active ?? '', items: subs.map(x => ({ v: x.key, name: mktTitle(x.href ?? '', null).title, icon: x.icon, href: x.href })) })
           }}
         >
           <Icon name={r.icon} />

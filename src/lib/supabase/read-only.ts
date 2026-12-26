@@ -114,6 +114,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_contents_list', 'mkt_task_contents',
   // Marketing's campaigns (mig 20261227050000): the list, one whole, what one is made with — STABLE.
   'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit',
+  // Marketing's Performance › Products (mig 20261227120000): what the showrooms' visit logs say was bought, never by whom — STABLE.
+  'mkt_perf_goods',
   // Marketing's Minutes Builder (mig 20261023235800): the minutes templates, their drafts and versions — STABLE.
   'mkt_minutes_templates',
   // Marketing's Product Builder (mig 20261023235900): the products, their prices and versions — STABLE.

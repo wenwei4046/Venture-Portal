@@ -973,54 +973,100 @@ const KEPT: readonly PortalTool[] = [
     name: 'marketing_performance',
     title: 'Performance',
     area: 'Marketing',
-    about: 'How a month\'s Facebook and Instagram posts of the brands did, as Meta counts them: views, reach, likes, comments, shares, saves, and the task or content that made each. show = ads: every ad\'s spend, impressions, clicks and conversations by campaign (Marketing\'s managers only).',
-    also: 'inhub social media insights engagement reach views likes followers instagram facebook post performance ad spend campaign cost per message',
-    pages: ['/marketing/performance'],
+    about: 'How a month\'s Facebook and Instagram posts of the brands did, as Meta counts them: views, reach, likes, comments, shares, saves, and the task or content that made each. For Marketing\'s managers alone, show = outlets: from money to sales at each outlet — ad spend, inquiries, visits, orders, sales, what each cost — beside the same days of the month before, and by salesperson; show = ads: every ad\'s spend and the inquiries it brought (chats, or forms filled in), times shown and clicks, by campaign.',
+    also: 'inhub social media insights engagement reach views likes followers instagram facebook post performance ad spend campaign cost per message overview outlet showroom sales orders visits roas cpl conversion salesperson',
+    pages: ['/marketing/performance/social', '/marketing/performance', '/marketing/performance/ads'],
     may: reads,
     input: {
       month: month(),
-      show: choice('posts, or ads (the managers\').', ['posts', 'ads'], 'posts'),
+      show: choice('posts, or the managers\' outlets and ads.', ['posts', 'outlets', 'ads'], 'posts'),
       channel: choice('Only the posts of this channel.', ['all', 'facebook', 'instagram'], 'all'),
-      search: text('Words in the post, the Page, the ad or its campaign.'),
+      search: text('Words in the post, the Page, the outlet, the ad or its campaign.'),
     },
     async run(a, ctx) {
       if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come.`)
-      const [{ campaignsOf, costPer, engagementOf, monthRange, sumOf, totalOf }, { mayActOn }] = await Promise.all([import('@/lib/marketing/performance'), import('@/lib/auth')])
+      const [{ monthRange }, { mayActOn }] = await Promise.all([import('@/lib/marketing/performance'), import('@/lib/auth')])
       const range = monthRange(a.month, ctx.today)
-      const cost = (spend: number, n: number) => amount(costPer(spend, n))
+      const days = `${range.from}~${range.to}`
+      const cost = (spend: number, n: number) => amount(n > 0 ? spend / n : null)
       // What Meta would not say, in its own words: those figures are missing below, never nought.
       const missing = (refused: string[]) => (refused.length ? { not_read_from_meta: refused } : {})
-      if (a.show === 'ads') {
-        if (!(await mayActOn('/marketing/performance', 'marketing', 'manage'))) throw new ToolProblem('What the ads cost is shown to Marketing\'s managers only. Ask for the posts.')
-        const { readAds } = await import('@/lib/marketing/performance-server')
-        const { ads, refused } = await readAds(range.from, range.to)
-        const kept = ads.filter(x => finds(a.search, x.name, x.campaign, x.accountName))
-        const figures = (t: { spend: number; impressions: number; clicks: number; messages: number }) => said({
-          spend: r2(t.spend), impressions: t.impressions, link_clicks: t.clicks, conversations: t.messages, cost_per_click: cost(t.spend, t.clicks), cost_per_conversation: cost(t.spend, t.messages),
-        })
-        const campaigns = campaignsOf(kept)
+      if (a.show === 'outlets') {
+        if (!(await mayActOn('/marketing/performance', 'marketing', 'manage'))) throw new ToolProblem('What is spent and sold is shown to Marketing\'s managers only. Ask for the posts.')
+        const [{ readOutlets }, { FIGURES, outletRows, pathOf, sellerRows, unsaidIn }, { daysBefore, daysLong, sayDays }, { PERF_MONTHS }, { addMonths }] = await Promise.all([
+          import('@/lib/marketing/outlets-server'), import('@/lib/marketing/outlets'), import('@/lib/marketing/range'), import('@/lib/marketing/performance-days'), import('@/lib/marketing/board'),
+        ])
+        const first = addMonths(ctx.today, -PERF_MONTHS.sales)
+        if (range.from < first) throw new ToolProblem(`The outlets are read from ${first} on.`)
+        const before = daysBefore(range, first)
+        // As the page: a customer counts on the day they came or bought, however long ago they first wrote.
+        const got = await readOutlets(before?.from ?? range.from, range.to, true)
+        if (!got.ok) throw new ToolProblem(got.reason)
+        const outlets = got.outlets.filter(o => finds(a.search, o.name, o.brand.name, ...o.also))
+        /** Days Meta did not answer for: their spend and visits are in no rate over inquiries. */
+        const unsaid = outlets.flatMap(o => unsaidIn(o, { from: before?.from ?? range.from, to: range.to }).map(d => `${o.name}: ${sayDays(d, ctx.today)}`))
+        /** The page's own formulas; one nobody can work out (no order, no visit) is left out. */
+        const figures = (l: typeof outlets, d: { from: string; to: string }) => {
+          const p = pathOf(l, d)
+          const of = (k: keyof typeof FIGURES) => FIGURES[k].of(p, daysLong(d))
+          const share = (k: keyof typeof FIGURES) => { const v = of(k); return v === null ? null : r2(v * 100) }
+          return said({
+            sales: amount(of('sales')), orders: p.orders, orders_without_an_amount: p.blank || null, average_order: amount(of('aov')), ad_spend: amount(p.spend), roas: amount(of('roas')), inquiries: of('inq'), cost_per_inquiry: amount(of('cpl')),
+            visits: p.visits, visits_of_inquiries_pct: share('vr'), orders_of_visits_pct: share('cv'), cost_per_visit: amount(of('pv')), cost_per_order: amount(of('cpa')), ad_spend_of_sales_pct: share('cost'),
+          })
+        }
         return {
-          month: range.month, from: range.from, to: range.to, ...missing(refused), totals: { ads: kept.length, ...figures(totalOf(kept)) },
-          by_campaign: campaigns.map(c => ({ campaign: c.name, account: c.accountName, ads: c.ads.length, ...figures(c.total) })),
-          rows: campaigns.flatMap(c => c.ads).map(x => ({ ad: x.name, campaign: x.campaign, account: x.accountName, reach: x.reach, ...figures(x) })),
-          ...onPortal(ctx, '/marketing/performance', { m: range.month, show: 'ads' }),
+          month: range.month, from: range.from, to: range.to, money: 'RM; the ad spend with SST',
+          ...said({ inquiries_nobody_counted: unsaid, orders_not_read: got.noOrders && `${got.noOrders} Its sales here are the visit log's.` }),
+          all_outlets: figures(outlets, range), ...(before ? { days_before: { ...before, ...figures(outlets, before) } } : {}),
+          // The visit logs name whoever served: walk-ins too, so these are not the outlets' own numbers again.
+          salespeople: sellerRows(got.sellers, outlets, range).map(x => ({ name: x.name || 'Not named', outlet: x.outlet, visits: x.visits, orders: x.orders, sales: r2(x.sales) })),
+          rows: outletRows(outlets, range).map(({ outlet: o }) => ({ outlet: o.name, brand: o.brand.name, ...said({ also_sells: o.also }), ...figures([o], range), ...(before ? { days_before: figures([o], before) } : {}) })),
+          ...onPortal(ctx, '/marketing/performance', { days }),
         }
       }
-      const { readMonthPosts } = await import('@/app/(portal)/marketing/performance/_lib/posts-read')
-      const { posts, refused } = await readMonthPosts(range)
-      const kept = posts.filter(x => (a.channel === 'all' || x.channel === a.channel) && finds(a.search, x.title, x.page, x.track, x.code))
-      const figures = (l: typeof kept) => said({
-        posts: l.length, views: sumOf(l, x => x.views), reach_added_up_by_post: sumOf(l, x => x.reach), likes: sumOf(l, x => x.likes), comments: sumOf(l, x => x.comments), shares: sumOf(l, x => x.shares), saves: sumOf(l, x => x.saves),
-        engagement: sumOf(l, engagementOf),
+      if (a.show === 'ads') {
+        if (!(await mayActOn('/marketing/performance/ads', 'marketing', 'manage'))) throw new ToolProblem('What the ads cost is shown to Marketing\'s managers only. Ask for the posts.')
+        const [{ readAdsFeed }, { AD_KINDS, adSum, COUNTS_AS }] = await Promise.all([import('@/lib/marketing/ads-server'), import('@/lib/marketing/ads-feed')])
+        const feed = await readAdsFeed(range.from, ctx.today, range.to)
+        const rows = feed.ads.map(ad => ({ ad, campaign: feed.camps[ad.camp]?.name ?? '–', ...adSum(feed, [ad], range) }))
+          .filter(x => (x.rm || x.got || x.shown) && finds(a.search, x.ad.name, x.campaign)).sort((x, y) => y.rm - x.rm || x.ad.name.localeCompare(y.ad.name))
+        // As the page counts: an excluded campaign's money is in no total.
+        const counted = rows.filter(x => x.ad.as !== 'out')
+        const figures = (l: typeof rows) => {
+          const t = adSum(feed, l.map(x => x.ad), range)
+          return said({ spend: r2(t.rm), inquiries: t.got, cost_per_inquiry: cost(t.rm, t.got), times_shown: t.shown, link_clicks: t.clicks, cost_per_click: cost(t.rm, t.clicks) })
+        }
+        const campaigns = [...new Set(rows.map(x => x.ad.camp))].map(id => rows.filter(x => x.ad.camp === id))
+        return {
+          month: range.month, from: range.from, to: range.to, ...missing(feed.refused), totals: { ads: counted.length, ...figures(counted) },
+          by_campaign: campaigns.map(l => ({ campaign: l[0].campaign, counts_as: COUNTS_AS[l[0].ad.as], ads: l.length, ...figures(l) })),
+          rows: rows.map(x => said({ ad: x.ad.name, campaign: x.campaign, counts_as: COUNTS_AS[x.ad.as], inquiries_are: x.ad.goal === 'lead' ? 'forms filled in' : 'chats', type: x.ad.kind && AD_KINDS[x.ad.kind], running: x.ad.on, ...figures([x]) })),
+          ...onPortal(ctx, '/marketing/performance/ads', { days }),
+        }
+      }
+      const [{ readPostRows }, { POST_KINDS }] = await Promise.all([import('@/lib/marketing/social-server'), import('@/lib/marketing/social')])
+      const { posts, refused, tasksMissing } = await readPostRows(range.from, range.to, ctx.today)
+      const kept = posts.filter(x => (a.channel === 'all' || x.net === a.channel) && finds(a.search, x.title, x.page, x.track, x.code))
+      type Post = (typeof kept)[number]
+      /** Likes, comments, shares and saves; null while the likes are not known — the rest alone would read as a quiet post. */
+      const engaged = (x: Post) => (x.likes === null ? null : x.likes + (x.comments ?? 0) + (x.shares ?? 0) + (x.saves ?? 0))
+      const add = (l: Post[], of: (x: Post) => number | null) => {
+        const known = l.map(of).filter(n => n !== null)
+        return known.length ? known.reduce((x, y) => x + y, 0) : null
+      }
+      const figures = (l: Post[]) => said({
+        posts: l.length, views: add(l, x => x.views), reach_added_up_by_post: add(l, x => x.reach), likes: add(l, x => x.likes), comments: add(l, x => x.comments), shares: add(l, x => x.shares), saves: add(l, x => x.saves),
+        engagement: add(l, engaged),
       })
       return {
-        month: range.month, from: range.from, to: range.to, ...missing(refused), totals: figures(kept),
+        month: range.month, from: range.from, to: range.to, ...missing(refused), ...(tasksMissing ? { note: 'Which task or content made each post could not be read just now.' } : {}), totals: figures(kept),
         by_page: [...new Set(kept.map(x => x.page))].map(page => ({ page: page || 'No subsidiary', ...figures(kept.filter(x => x.page === page)) })).sort((x, y) => (y.engagement ?? 0) - (x.engagement ?? 0)),
         rows: kept.map(x => said({
-          day: x.day, post: x.title, page: x.page, channel: x.channel, kind: x.kind, views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, engagement: engagementOf(x),
+          day: x.day, post: x.title || POST_KINDS[x.kind], page: x.page, channel: x.net, kind: POST_KINDS[x.kind], views: x.views, reach: x.reach, likes: x.likes, comments: x.comments, shares: x.shares, saves: x.saves, engagement: engaged(x),
           track_id: x.track, content: x.code, link: x.url, no_figures_from_meta: x.read ? null : true,
         })),
-        ...onPortal(ctx, '/marketing/performance', { m: range.month }),
+        ...onPortal(ctx, '/marketing/performance/social', { days }),
       }
     },
   }),

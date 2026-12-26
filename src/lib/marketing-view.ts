@@ -33,3 +33,7 @@ export const MKT_WORK_COOKIE = 'vp-mkt-work'
 
 /** `list` while the Library is seen as a list. */
 export const MKT_LIB_COOKIE = 'vp-mkt-lib'
+/** The days chosen on a page of Performance, kept for the next one until the day is over (lib/marketing/range.ts). */
+export const MKT_DAYS_COOKIE = 'vp-mkt-days'
+/** The columns of the Ads table somebody keeps on this computer. */
+export const MKT_ADS_COLS_COOKIE = 'vp-mkt-ads-cols'
