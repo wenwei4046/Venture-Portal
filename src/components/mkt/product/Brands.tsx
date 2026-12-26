@@ -15,7 +15,7 @@ export default function Brands({ counts, onOpen }: { counts: Readonly<Record<Bra
         <a key={b.id} href={productHref(b.id)} className={s.brand} aria-label={`${b.name}, ${counts[b.id]} products`} onClick={e => press(e, b.id)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- one still picture of the brand's own */}
           <span className={s.brandPic}><img src={b.pic} alt="" draggable={false} /></span>
-          <span className={s.brandFoot}><CoMark co={{ code: b.code, name: b.name }} className={s.logo} />{counts[b.id]} products</span>
+          <span className={s.brandFoot}><CoMark co={{ code: b.code, name: b.name }} className={s.logo} /><span>{`${counts[b.id]} products`}</span></span>
         </a>
       ))}
     </section>

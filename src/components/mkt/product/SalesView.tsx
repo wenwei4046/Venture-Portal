@@ -108,7 +108,7 @@ export default function SalesView({ d, series, brand, v, go, onStory }: { d: Pro
                 <>
                   <button type="button" className={`${s.turn} ${s.prev}`} title="Previous picture" aria-label="Previous picture" onClick={() => move(-1)}><Icon name="left" /></button>
                   <button type="button" className={`${s.turn} ${s.next}`} title="Next picture" aria-label="Next picture" onClick={() => move(1)}><Icon name="right" /></button>
-                  <span className={s.count}>{where + 1} / {slides.length}</span>
+                  <span className={s.count}>{`${where + 1} / ${slides.length}`}</span>
                 </>
               ) : null}
               {reading ? null : (

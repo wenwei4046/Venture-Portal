@@ -231,7 +231,7 @@ export default function ProductPage({ shops, first, can }: {
       title="Product" still={!!model} scroller={scroller} over={said}
       onScroll={() => { if (brand && !model && scroller.current) left.current = scroller.current.scrollTop }}
       back={!brand ? undefined : model ? up('All products', { brand: brand.id, model: '' }) : up('All brands', { brand: null, model: '' })}
-      head={brand ? <span className={s.head}><span>Product</span><CoMark co={{ code: brand.code, name: brand.name }} className={s.logo} /></span> : undefined}
+      head={<span className={s.head}><span>Product</span>{brand ? <CoMark co={{ code: brand.code, name: brand.name }} className={s.logo} /> : null}</span>}
       tools={brand && !model ? (
         <>
           <Search q={look.q} onQ={q => onLook({ q })} />

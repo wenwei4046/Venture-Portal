@@ -139,7 +139,7 @@ export default function Shop({ brand, shop, look, onLook, can, band, onOpen, onP
         <div className={s.facts} role="group" aria-label="Status">
           {STANDS.map(is => (
             <button key={is} type="button" className={s.fact} aria-pressed={look.is === is} onClick={() => onLook({ is: look.is === is ? '' : is })}>
-              <Mark is={is} words={`${inKind.filter(r => isOf(r) === is).length} ${IS[is].name}`} />
+              <Mark is={is} words={IS[is].name} n={inKind.filter(r => isOf(r) === is).length} />
             </button>
           ))}
         </div>

@@ -10,14 +10,15 @@ import s from './shop.module.css'
 
 // The small parts the list of products, its window and a product's own page draw the same (note 15).
 
-/** How far it is: a dashed ring, a ring half full, a tick — with its word, or its word for whoever cannot see the sign. */
-export function Mark({ is, words }: { is: Is; words?: string }) {
+/** How far it is: a dashed ring, a ring half full, a tick — with its word, how many there are of it, or its word for whoever
+ * cannot see the sign. */
+export function Mark({ is, words, n }: { is: Is; words?: string; n?: number }) {
   const sign = is === 'live' ? <i className={f.disc} aria-hidden="true"><Icon name="check" /></i>
     : is === 'draft' ? <i className={`${f.ring} ${s.half}`} style={{ '--p': '50%' } as CSSProperties} aria-hidden="true" />
       : <i className={s.ring0} aria-hidden="true" />
   return words === undefined
     ? <span className={s.mark} data-is={is} role="img" aria-label={IS[is].name} title={IS[is].name}>{sign}</span>
-    : <span className={s.mark} data-is={is}>{sign}{words}</span>
+    : <span className={s.mark} data-is={is}>{sign}{n === undefined ? null : <span>{n}</span>}<span>{words}</span></span>
 }
 
 /** Its picture, else the sign of one that is still to come. */
@@ -38,7 +39,7 @@ export const seriesList = (all: readonly Series[], now: string | null, pick: (id
   label: 'Series', now: now ?? '', pick: v => pick(v || null),
   items: [
     ...all.map(x => ({ v: x.id, name: shortSeries(x.name), dot: tileOf(x), note: seriesPrice(x) })),
-    { v: '', name: NO_SERIES },
+    { v: '', name: NO_SERIES, dot: tileOf(null) },
     ...(add ? [{ name: 'New series', icon: 'plus' as const, gap: true, do: add }] : []),
   ],
 })

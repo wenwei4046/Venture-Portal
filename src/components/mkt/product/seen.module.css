@@ -9,6 +9,8 @@
   width: 100%; height: 100%; overflow: hidden auto; border-radius: var(--mv-out); container-type: inline-size; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .25) transparent;
   box-shadow: 0 0 0 .5px rgb(var(--mv-black) / .08);
 }
+/* The buddies stand at the foot of the page: the end of the story comes up above them. */
+:global(.has-bd) .bare > .paper { padding-bottom: 60px; }
 .handset { height: calc(100cqh - 8px); aspect-ratio: 406 / 826; max-width: 100%; padding: 9px; border-radius: 48px; background: var(--mv-device); box-shadow: 0 0 0 .5px rgb(var(--mv-black) / .5), 0 26px 50px -22px rgb(var(--mv-black) / .5); }
 .handset > .paper { border-radius: 39px; scrollbar-width: none; box-shadow: none; }
 
@@ -23,7 +25,7 @@
 .serif { font-family: var(--pt); font-weight: var(--pv-w); }
 .pv[data-pv='car'] .serif { letter-spacing: -.02em; }
 .mark { font: 900 calc(24 * var(--u))/1 var(--pm); letter-spacing: -.04em; color: var(--pv-brand); }
-.mark > sup { margin-left: calc(2 * var(--u)); font-size: calc(10 * var(--u)); vertical-align: super; line-height: 0; }
+.mark > sup { position: static; margin-left: calc(2 * var(--u)); font-size: calc(10 * var(--u)); vertical-align: super; line-height: 0; }
 .pv .logo { align-self: center; width: calc(92 * var(--u)); height: auto; }
 .top { position: relative; z-index: 3; display: flex; align-items: baseline; gap: calc(14 * var(--u)); }
 .ser { font-size: calc(20 * var(--u)); line-height: 1; letter-spacing: .01em; color: var(--pv-ser); font-weight: 400; }

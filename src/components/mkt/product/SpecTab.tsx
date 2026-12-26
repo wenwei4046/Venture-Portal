@@ -17,7 +17,7 @@ export default function SpecTab({ d, can, put, cut }: { d: ProductDoc; can: bool
     <>
       {facts.length ? (
         <>
-          <h3 className={s.specHead}><Icon name="link" />SKU Master<small>{d.skus} SKU{d.skus === 1 ? '' : 's'}</small></h3>
+          <h3 className={s.specHead}><Icon name="link" />SKU Master<small>{`${d.skus} SKU${d.skus === 1 ? '' : 's'}`}</small></h3>
           <table className={s.spec}>
             <tbody>
               {facts.map(x => {
