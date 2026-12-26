@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { saveMktCampaign, type CampFilesPatch } from '@/lib/marketing/campaign-actions'
 import { clashes, fieldsOf, nothing, partsOf, patchOf, rebase, tidy, withoutRefused, type CampFields, type CampPatch, type Clash } from '@/lib/marketing/campaign-edit'
 import type { CampDoc } from '@/lib/marketing/campaigns'
+import { UNSAVED } from '../frame/Say'
 import type { Put } from './Offers'
 import { useTell, type Tell } from './useTell'
 
@@ -13,7 +14,6 @@ import { useTell, type Tell } from './useTell'
 // changed by both is said, with the way back to theirs. Words being typed draw no other page again: that comes once the
 // field is left. One thing the database does not take is said and waits on the screen; it holds nothing else back.
 
-export const UNSAVED = 'It could not be saved. Please try again.'
 const WAIT = 800
 const TRIES = 3
 /** The newest this window knows of each: the router shows a page opened again within five minutes as it was read then. */

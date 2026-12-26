@@ -7,6 +7,7 @@ import {
   acceptMktStage, changeMktSubtask, deleteMktProject, deliverMktSubtask, nudgeMkt, removeMktSubtask, restoreMktProject, startMktStage, submitMktStage, takeMktSubtask,
 } from '@/lib/marketing/actions'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
+import type { CampRow } from '@/lib/marketing/campaigns'
 import {
   aheadOf, facesOf, holderOf, inMonth, laneName, laneOf, lanesOf, mayNudge, monthAt, monthOfTask, monthsTo, movesOf, passOn, rungLately, spanWords, stepOn, weekBoard,
   type SpaceAct, type SpaceLane, type SpaceMate, type SpaceMonth, type SpaceStep, type SpaceTask, type SpaceViewer,
@@ -16,10 +17,13 @@ import { reassignMktStage } from '@/lib/marketing/task-actions'
 import { goesWith, loadWords, type MktMate, type WorkRow } from '@/lib/marketing/work-list'
 import { officeDay } from '@/lib/office-time'
 import { useBuddies } from '../buddy/store'
+import { campList } from '../campaign/lists'
+import { openNewCampaign } from '../campaign/open-new'
+import { NO_CAMPS, useLinks } from '../campaign/useLinks'
 import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
-import { useSay } from '../frame/Say'
+import { UNSAVED, useSay } from '../frame/Say'
 import f from '../frame/frame.module.css'
 import Cheer from '../task/Cheer'
 import AuditLook from '../work/AuditLook'
@@ -47,6 +51,9 @@ export interface SpaceProps {
   viewer: { id: string; edit: boolean; manage: boolean }
   /** May look at anybody's: a manager — also while seen as one. */
   picks: boolean
+  /** The campaigns a task may be linked to; may they link one, and make one. */
+  camps?: readonly CampRow[]
+  can?: { create: boolean; link: boolean }
   /** Themselves, where the team's list has them not. */
   self: SpaceMate | null
   /** The month opened on ('YYYY-MM'), none: this one; and the days that were read. */
@@ -56,6 +63,8 @@ export interface SpaceProps {
   /** This person's buddy. */
   buddy: { kind: BuddyKind; name: string } | null
 }
+
+const NOTHING = { create: false, link: false }
 
 /** A step drawn before its answer. */
 interface Step {
@@ -68,7 +77,6 @@ type Steps = Readonly<Record<string, Step>>
 const without = (o: Steps, key: string): Steps => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key))
 
 type Answer = { ok: true } | { ok: false; reason: string }
-const UNSAVED = 'It could not be saved. Please try again.'
 
 /** How the page was left, kept while a task opened from it is on screen. */
 const LEFT = 'mkt-space'
@@ -83,10 +91,11 @@ const leftAt = (): Left | null => {
   }
 }
 
-export default function Space({ at, who, tasks: sent, mates, viewer, picks, self, month: asked, read, by: first, buddy }: SpaceProps) {
+export default function Space({ at, who, tasks: sent, mates, viewer, picks, camps = NO_CAMPS, can = NOTHING, self, month: asked, read, by: first, buddy }: SpaceProps) {
   const router = useRouter()
   const { by: opener, choose, menu: openMenu, isOpen, shut } = useDrop()
   const { say, said } = useSay()
+  const links = useLinks(camps, say)
   const now = useClock(at)
   const today = officeDay(now.toISOString()).format('YYYY-MM-DD')
   const own = who === viewer.id
@@ -297,6 +306,11 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
   }
   // The same for as long as the page stands, so that pointing at one card draws no other again.
   const hands = useMemo<SlotHands>(() => ({ act: (e, key, what) => latest.current.act(e, key, what), ring: (e, key) => latest.current.ring(e, key) }), [])
+  /** What it is made for, linked as the Work List links it. */
+  const campsFor = ({ row: r }: SpaceTask) => campList({
+    camps: links.camps, co: r.co?.code ?? null, today, has: id => !!links.camps.find(c => c.id === id)?.tasks.includes(r.key), link: (c, on) => links.link(c, 'task', r.key, on),
+    make: can.create ? () => openNewCampaign({ sub: r.co?.code, task: r.key, onMade: c => say(`Linked to ${c.name}`) }) : null,
+  })
   const menuOf = (t: SpaceTask): DropItem[] => {
     const lane = laneNow(t)
     const { row: r } = t
@@ -310,6 +324,7 @@ export default function Space({ at, who, tasks: sent, mates, viewer, picks, self
         do: next => next({ label: 'Pass to', now: r.staff ?? '', pick: v => pass(t, v), items: people(undefined, m => !!r.part && (!m.login || m.id === r.giver)) }),
       })
     }
+    if (can.link && !r.part) items.push({ name: 'Link campaign', icon: 'ads', do: next => next(campsFor(t)) })
     if (r.may.remove) {
       const name = r.part ? 'Take back' : 'Delete'
       const icon = r.part ? 'back' as const : 'trash' as const

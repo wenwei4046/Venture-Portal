@@ -767,6 +767,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
   'mkt.overview': [
     'mkt_board',
     'mkt_buddy',
+    'mkt_campaign_list',
     'mkt_chat_list',
     'mkt_chat_thread',
     'mkt_lobby',

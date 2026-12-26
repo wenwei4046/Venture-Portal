@@ -4,7 +4,7 @@ import type { User } from '@/types'
 import { requirePage, requirePermission } from '@/lib/auth'
 import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
 import { readWindow } from '@/lib/marketing/calendar'
-import { readBoard, readLobby, readSpaceWork } from '@/lib/marketing/server'
+import { readBoard, readCampaigns, readLobby, readSpaceWork } from '@/lib/marketing/server'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import { NO_WORK, spaceTasks } from '@/lib/marketing/space-tasks'
 import { mktMates } from '@/lib/marketing/work-list'
@@ -25,11 +25,13 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
   // Seen as somebody else: read only.
   const acts = !user.viewingAs
   const edit = acts && canDo(user, 'marketing', 'edit')
+  const create = acts && canDo(user, 'marketing', 'create')
   const picks = canDo(user, 'marketing', 'manage')
   const manage = acts && picks
   const read = readWindow(month ? `${month}-01` : officeToday())
   const reading = startRead(readBoard(read))
   const lobby = startRead(readLobby())
+  const camps = startRead(readCampaigns())
   const jar = await cookies()
   let staff = picks ? asked : null
   if (!acts && !staff) {
@@ -49,8 +51,10 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
       key={who}
       at={now.toISOString()}
       who={who}
-      tasks={spaceTasks(board, work, { me: id, own: edit || (acts && canDo(user, 'marketing', 'create')), manage }, now)}
+      tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
       mates={mktMates(board)}
+      camps={(await camps).rows}
+      can={{ create, link: edit || create }}
       viewer={{ id, edit, manage }}
       picks={picks}
       self={id && !board.team.some(p => p.id === id) ? { id, name: calledName((user.name ?? '').split(/\s+/)[0]) || 'Me', hue: personHue(id), login: true } : null}
