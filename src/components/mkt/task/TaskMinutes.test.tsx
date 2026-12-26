@@ -1,25 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { taskFromRow, type MktTaskPage } from '@/lib/marketing/task'
+import { taskFromRow, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
 
-// 2026-10-25 — ②a-3: a task written with meeting minutes on New Project (the user's answers 52–55) — on its page the minutes
-// are its requirements: each attendee signs (the last completing them), its owner or a manager writes on while they are not
-// locked. The database's side is tests/member-sql/validate-marketing-task-minutes.mjs.
+// 2026-10-25 — ②a-3: a task written with meeting minutes on New Project (the user's answers 52–55): each attendee signs (the
+// last completing them), its owner or a manager writes on while they are not locked. The database's side is
+// tests/member-sql/validate-marketing-task-minutes.mjs. Since 2026-12-26 (Marketing View v2) they open over the task's page
+// from their capsule; while they are still with the PIC, they stand on it.
 
 const actions = vi.hoisted(() => ({
-  acceptMktStage: vi.fn(), saveMktWork: vi.fn(), submitMktStage: vi.fn(), decideMktStage: vi.fn(), setMktSeries: vi.fn(), putMktFree: vi.fn(),
-  saveMktStageFiles: vi.fn(), addMktOption: vi.fn(), signMktTaskMinutes: vi.fn(), fillMktTaskMinutes: vi.fn(),
-  sendMktTaskMinutes: vi.fn(), resendMktTask: vi.fn(), overrideMktTask: vi.fn(),
+  startMktStage: vi.fn(), saveMktWork: vi.fn(), signMktTaskMinutes: vi.fn(), fillMktTaskMinutes: vi.fn(), sendMktTaskMinutes: vi.fn(), resendMktTask: vi.fn(), overrideMktTask: vi.fn(),
 }))
 vi.mock('@/lib/marketing/actions', () => actions)
-// The task page's own writes since the Workflow Builder 2a (⇄ Reassign, a table's columns and rows).
-const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
-vi.mock('@/lib/marketing/task-actions', () => taskActions)
+vi.mock('@/lib/marketing/task-actions', () => ({}))
+vi.mock('@/lib/marketing/calendar-actions', () => ({}))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => ({}) } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('../audit/read', () => ({ readProjectLog: vi.fn() }))
 
+import { DropHost } from '../frame/Drop'
 import TaskPage from './TaskPage'
 
 const RACHEL = 's-rachel'
@@ -49,17 +48,21 @@ function page(me: string, minutes: Record<string, unknown> = {}): MktTaskPage {
     },
   }) as MktTaskPage
 }
-const ALL = { edit: true, approve: true, manage: true }
-const STAFF = { edit: true, approve: false, manage: false }
+const ALL: TaskViewer = { edit: true, approve: true, manage: true }
+const STAFF: TaskViewer = { edit: true, approve: false, manage: false }
+const MATES = team.map(p => ({ id: p.id, name: p.first, hue: 1, load: 0, login: true }))
+/** The task's page, its minutes open. */
+const draw = (initial: MktTaskPage, can: TaskViewer) =>
+  render(<DropHost><TaskPage initial={initial} can={can} at="2026-10-26T01:00:00Z" mates={MATES} files={[]} lists={{}} ads={null} contents={[]} minutes /></DropHost>)
 
 beforeEach(() => {
   for (const f of Object.values(actions)) f.mockReset()
 })
 
 describe('a task’s meeting minutes on its page', () => {
-  it('its requirements: from the template and whose, each field as written, whom they wait for to sign — nothing written beside them', () => {
-    render(<TaskPage initial={page(SITI)} can={STAFF} />)
-    expect(screen.getByText('FROM MEETING MINUTES · KICKOFF · RACHEL')).toBeTruthy()
+  it('its requirements in a window by their name: each field as written, whom they wait for to sign — nothing written beside them', () => {
+    draw(page(SITI), STAFF)
+    expect(screen.getByRole('dialog', { name: 'Kickoff' })).toBeTruthy()
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).value).toBe('Raya visuals')
     expect(screen.getByText('Waiting for Siti to sign')).toBeTruthy()
     expect(screen.getByText('Siti sends drafts')).toBeTruthy()
@@ -67,7 +70,7 @@ describe('a task’s meeting minutes on its page', () => {
   })
 
   it('an attendee signs, as themselves — the last signature completes them', async () => {
-    render(<TaskPage initial={page(SITI)} can={STAFF} />)
+    draw(page(SITI), STAFF)
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).readOnly).toBe(true)
     actions.signMktTaskMinutes.mockResolvedValue({ ok: true, page: page(SITI, { status: 'completed', locked: true, rev: 5,
       signed: { [RACHEL]: { at: '2026-10-25T03:00:00Z' }, [SITI]: { at: '2026-10-26T02:00:00Z' } }, completedAt: '2026-10-26T02:00:00Z' }) })
@@ -83,7 +86,7 @@ describe('a task’s meeting minutes on its page', () => {
 
   it('its owner writes on, saved as typed — only what changed, on the minutes the page last saw', async () => {
     actions.fillMktTaskMinutes.mockResolvedValue({ ok: true, rev: 5 })
-    render(<TaskPage initial={page(RACHEL)} can={STAFF} />)
+    draw(page(RACHEL), STAFF)
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda' }), { target: { value: 'Raya visuals and banners' } })
     expect(screen.getByText('Saving…')).toBeTruthy()
     await waitFor(() => expect(actions.fillMktTaskMinutes).toHaveBeenCalledTimes(1), { timeout: 3000 })
@@ -95,23 +98,21 @@ describe('a task’s meeting minutes on its page', () => {
   })
 
   it('somebody else on the team reads them; a manager writes too; locked, nobody does', () => {
-    const { unmount } = render(<TaskPage initial={page(SITI)} can={STAFF} />)
+    const { unmount } = draw(page(SITI), STAFF)
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).readOnly).toBe(true)
     expect(screen.queryByText('Saved')).toBeNull()
     unmount()
-    const m = render(<TaskPage initial={page(SITI)} can={ALL} />)
+    const m = draw(page(SITI), ALL)
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).readOnly).toBe(false)
     m.unmount()
-    render(<TaskPage initial={page(RACHEL, { status: 'completed', locked: true })} can={ALL} />)
-    // Completed: one line in 📋 Requirements until opened (Workflow Builder 2a).
-    fireEvent.click(screen.getByRole('button', { name: /Requirements/ }))
+    draw(page(RACHEL, { status: 'completed', locked: true }), ALL)
     expect((screen.getByRole('textbox', { name: 'Agenda' }) as HTMLTextAreaElement).readOnly).toBe(true)
     expect(screen.getByText('Complete · locked')).toBeTruthy()
   })
 
   it('another’s save since: not saved, Reload — and nothing more is sent', async () => {
     actions.fillMktTaskMinutes.mockResolvedValue({ ok: false, reason: 'Ali changed these minutes since you opened them — reload to see them.' })
-    render(<TaskPage initial={page(RACHEL)} can={STAFF} />)
+    draw(page(RACHEL), STAFF)
     fireEvent.change(screen.getByRole('textbox', { name: 'Agenda' }), { target: { value: 'Mine' } })
     expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
@@ -147,18 +148,16 @@ const SIGNED = { signed: { [RACHEL]: { at: '2026-10-25T03:00:00Z' }, [SITI]: { a
 
 describe('the PIC approving a task’s minutes', () => {
   it('waiting: nobody’s turn — what is missing before they go to the PIC; its owner sends them, the link made', async () => {
-    const { unmount } = render(<TaskPage initial={waiting(RACHEL, 'minutes')} can={STAFF} />)
+    const { unmount } = draw(waiting(RACHEL, 'minutes'), STAFF)
     expect(screen.getAllByText('Waiting for Siti to sign').length).toBeGreaterThan(0)
-    expect(screen.getByText('Starts once Kelvin Tan (PIC) approves the minutes')).toBeTruthy()
-    expect(screen.queryByText('Stage 1 · Design')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
     expect((screen.getByRole('textbox', { name: /PIC name/ }) as HTMLInputElement).value).toBe('Kelvin Tan')
     expect((screen.getByRole('button', { name: 'Generate tracking link' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByText('1 left')).toBeTruthy()
     unmount()
     actions.sendMktTaskMinutes.mockResolvedValue({ ok: true, page: waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent', rev: 5 }) })
-    render(<TaskPage initial={waiting(RACHEL, 'minutes', {}, SIGNED)} can={STAFF} />)
-    // The page's own pill and the requirements' say it.
-    expect(screen.getAllByText('Not sent to the PIC yet')).toHaveLength(2)
+    draw(waiting(RACHEL, 'minutes', {}, SIGNED), STAFF)
+    expect(screen.getByText('Not sent to the PIC yet')).toBeTruthy()
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Generate tracking link' }))
     })
@@ -170,22 +169,22 @@ describe('the PIC approving a task’s minutes', () => {
   })
 
   it('somebody else on the team sends nothing; the PIC fields are saved with the minutes by its owner', async () => {
-    const { unmount } = render(<TaskPage initial={waiting(SITI, 'minutes', {}, SIGNED)} can={STAFF} />)
+    const { unmount } = draw(waiting(SITI, 'minutes', {}, SIGNED), STAFF)
     expect(screen.queryByRole('button', { name: 'Generate tracking link' })).toBeNull()
     expect((screen.getByRole('textbox', { name: /PIC WhatsApp/ }) as HTMLInputElement).readOnly).toBe(true)
     unmount()
     actions.fillMktTaskMinutes.mockResolvedValue({ ok: true, rev: 5, reapproval: false, page: null })
-    render(<TaskPage initial={waiting(RACHEL, 'minutes', {}, SIGNED)} can={STAFF} />)
+    draw(waiting(RACHEL, 'minutes', {}, SIGNED), STAFF)
     fireEvent.change(screen.getByRole('textbox', { name: /PIC WhatsApp/ }), { target: { value: '012-000 1111' } })
     await waitFor(() => expect(actions.fillMktTaskMinutes).toHaveBeenCalledTimes(1), { timeout: 3000 })
     expect(actions.fillMktTaskMinutes).toHaveBeenCalledWith('m1', 'p1', 4, { whatsapp: '012-000 1111' })
   })
 
-  it('sent back with changes: the red banner in their words — its owner resends', async () => {
+  it('sent back with changes: in their words above the minutes — its owner resends', async () => {
     actions.resendMktTask.mockResolvedValue({ ok: true, page: waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' }) })
-    render(<TaskPage initial={waiting(RACHEL, 'changes', { reply: { decision: 'changes', name: 'Kelvin Tan', reason: 'Use the green banner', at: '2026-10-26T02:00:00Z', pic: 1 } },
-      { ...SIGNED, status: 'sent' })} can={STAFF} />)
-    expect(screen.getByText('Changes requested by Kelvin Tan (PIC): "Use the green banner"')).toBeTruthy()
+    draw(waiting(RACHEL, 'changes', { reply: { decision: 'changes', name: 'Kelvin Tan', reason: 'Use the green banner', at: '2026-10-26T02:00:00Z', pic: 1 } },
+      { ...SIGNED, status: 'sent' }), STAFF)
+    expect(screen.getByTitle('Kelvin Tan (PIC) asked for changes')).toHaveTextContent('Use the green banner')
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Resend to Kelvin Tan' }))
     })
@@ -194,12 +193,12 @@ describe('the PIC approving a task’s minutes', () => {
   })
 
   it('the manager starts it before approval — a reason asked; nobody else may', async () => {
-    const { unmount } = render(<TaskPage initial={waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' })} can={STAFF} />)
+    const { unmount } = draw(waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' }), STAFF)
     expect(screen.queryByRole('button', { name: 'Start before approval…' })).toBeNull()
     unmount()
     actions.overrideMktTask.mockResolvedValue({ ok: true, page: waiting(RACHEL, 'active', { override: { by: 'Rachel', at: null, reason: 'Kelvin confirmed by phone' } },
       { ...SIGNED, status: 'sent' }) })
-    render(<TaskPage initial={waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' })} can={ALL} />)
+    draw(waiting(RACHEL, 'waiting_pic', {}, { ...SIGNED, status: 'sent' }), ALL)
     fireEvent.click(screen.getByRole('button', { name: 'Start before approval…' }))
     const dialog = screen.getByRole('dialog', { name: 'Start before PIC approval' })
     expect((screen.getByRole('button', { name: 'Start anyway' }) as HTMLButtonElement).disabled).toBe(true)
@@ -209,19 +208,19 @@ describe('the PIC approving a task’s minutes', () => {
     })
     await waitFor(() => expect(actions.overrideMktTask).toHaveBeenCalledWith('p1', 'Kelvin confirmed by phone'))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    // Under way, its minutes are behind their capsule as any task's.
+    fireEvent.click(screen.getByRole('button', { name: 'Kickoff' }))
     expect(screen.getByText('Override · started before PIC approval')).toBeTruthy()
     expect(screen.getByText('Started before PIC approval')).toBeTruthy()
   })
 
   it('approved: the work under way, whose approval it was', () => {
-    render(<TaskPage initial={waiting(SITI, 'active', { reply: { decision: 'approved', name: 'Kelvin Tan', reason: '', at: '2026-10-26T02:00:00Z', pic: 1 } },
-      { ...SIGNED, status: 'completed', locked: true, completedAt: '2026-10-26T02:00:00Z' })} can={STAFF} />)
-    // Completed minutes sit in 📋 Requirements, one line until opened (Workflow Builder 2a).
-    fireEvent.click(screen.getByRole('button', { name: /Requirements/ }))
+    draw(waiting(SITI, 'active', { reply: { decision: 'approved', name: 'Kelvin Tan', reason: '', at: '2026-10-26T02:00:00Z', pic: 1 } },
+      { ...SIGNED, status: 'completed', locked: true, completedAt: '2026-10-26T02:00:00Z' }), STAFF)
     expect(screen.getByText('Approved by Kelvin Tan via link · locked')).toBeTruthy()
     expect(screen.getByText(/^Approved by Kelvin Tan via link · 26 Oct/)).toBeTruthy()
-    // No Accept: the stage is Siti's to work as soon as it opens.
-    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Submit Design' })).toBeTruthy()
+    // The stage is Siti's: hers to accept, or to start.
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy()
   })
 })

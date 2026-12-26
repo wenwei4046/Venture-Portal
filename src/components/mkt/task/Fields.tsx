@@ -1,0 +1,230 @@
+'use client'
+
+import { useLayoutEffect, useRef, useState, type DragEvent, type SyntheticEvent } from 'react'
+import Link from 'next/link'
+import { addMktOption } from '@/lib/marketing/actions'
+import { shortDay } from '@/lib/marketing/board'
+import { STAGE_MAX_FILES } from '@/lib/marketing/library'
+import { choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
+import { linkPlace } from '@/lib/marketing/posts'
+import type { TaskCol } from '@/lib/marketing/task'
+import { askSign, type DocStage, type DocSub } from '@/lib/marketing/task-doc'
+import type { FormField, WorkLink } from '@/lib/marketing/tasks'
+import type { MktMate } from '@/lib/marketing/work-list'
+import { fileRoute } from '@/lib/storage/browser'
+import DayPick from '../frame/DayPick'
+import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
+import f from '../frame/frame.module.css'
+import { Icon } from '../frame/icons'
+import { Sign } from '../frame/State'
+import CanvasBlock from './CanvasBlock'
+import { lineList } from './GiveSub'
+import Grid from './Grid'
+import type { Work } from './useWork'
+import t from './page.module.css'
+
+// What a stage asks for, to be filled in by its person (note 06): a box for each thing, kept as it is typed. One thing of it
+// may be given to somebody else — then its line stands here, and the answer comes back into the box. A stage that asks for
+// nothing by name takes a note, a file or a link.
+
+export interface FieldHelp {
+  mates: readonly MktMate[]
+  today: string
+  lists: OptionLists
+  onList: (name: string, opts: string[]) => void
+  /** An option added to a choice of this task alone; null: refused, and said. None on a sub-task. */
+  addOption?: (field: FormField, option: string) => Promise<string | null>
+  extraOf: (field: FormField) => readonly TaskCol[]
+  say: (words: string) => void
+  /** Opens the sub-task window for a field; none where nothing may be given away. */
+  handOver?: (e: SyntheticEvent<HTMLElement>, field: FormField) => void
+}
+
+const linkOk = (v: string) => /^https?:\/\/\S+$/i.test(v.trim())
+const MAX_OWN = 30
+
+/** Grows with what is typed in it, where the browser does not do so by itself. */
+function Lines({ label, value, onChange, onBlur }: { label: string; value: string; onChange: (v: string) => void; onBlur: () => void }) {
+  const el = useRef<HTMLTextAreaElement>(null)
+  useLayoutEffect(() => {
+    const box = el.current
+    if (!box || window.CSS?.supports?.('field-sizing', 'content')) return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight}px`
+  }, [value])
+  return <textarea ref={el} className={t.ans} aria-label={label} value={value} maxLength={2000} onChange={e => onChange(e.target.value)} onBlur={onBlur} />
+}
+
+function Paper({ sign, href, name, note, drop }: { sign: 'file' | 'photo' | 'video' | 'link'; href: string; name: string; note?: string; drop: () => void }) {
+  return (
+    <div className={`${t.ans} ${t.box} ${t.full}`}>
+      <Icon name={sign} />
+      <a href={href} target="_blank" rel="noreferrer">{name}</a>
+      <small>{note}</small>
+      <button type="button" className={f.round} title="Remove" aria-label={`Remove ${name}`} onClick={drop}><Icon name="x" /></button>
+    </div>
+  )
+}
+
+/** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, or a link. */
+function FileBox({ field, work, say }: { field: FormField | null; work: Work; say: (words: string) => void }) {
+  const { choose } = useDrop()
+  const pick = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const label = field?.label ?? null
+  const files = work.now.files.filter(x => (x.field ?? null) === label)
+  const v = label ? work.now.vals[label] : undefined
+  const links: WorkLink[] = label ? (typeof v === 'string' && v ? [{ url: v, label: '' }] : []) : work.now.links
+  const link = (url: string, on: boolean) => (label ? work.answer(label, on ? url : null, true) : work.link(url, on))
+  const busy = work.sending[label ?? '']
+  const room = work.now.files.length < STAGE_MAX_FILES
+  const sign = askSign(field ?? { type: 'File', label: '' })
+  const items: DropItem[] = [
+    { name: 'Upload', icon: 'up', off: !room, do: () => pick.current?.click() },
+    ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
+  ]
+  const hands = {
+    onDragOver: (e: DragEvent) => { e.preventDefault(); setOver(true) },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => { e.preventDefault(); setOver(false); if (e.dataTransfer.files.length) work.send(label, e.dataTransfer.files); else say('Drop a file here') },
+  }
+  return (
+    <div {...hands}>
+      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(x.path)} />)}
+      {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => link(l.url, false)} />)}
+      <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={!!busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
+        <Icon name={sign} /><span>{busy ? busy : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
+      </button>
+      <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
+        onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
+    </div>
+  )
+}
+
+/** Picked from options: its own, or a list the group shares — where a missing one is added on the spot. */
+function Choice({ field, work, help }: { field: FormField; work: Work; help: FieldHelp }) {
+  const { choose } = useDrop()
+  const many = field.type === 'Multi-select'
+  const v = work.now.vals[field.label]
+  const picks = picksOf(v)
+  const put = (next: string[]) => work.answer(field.label, many ? (next.length ? next : null) : next[0] ?? null, true)
+  const more = field.list ? (help.lists[field.list]?.length ?? 0) < LIST_MAX : !!help.addOption && (field.opts?.length ?? 0) < MAX_OWN
+  const add = async (typed: string, opts: string[], now: string[]) => {
+    const o = optionWords(typed)
+    let kept = optionThere(opts, o)
+    if (!kept && field.list) {
+      const r = await addMktOption(field.list, o)
+      if (!r.ok) return help.say(r.reason)
+      help.onList(r.list, r.opts)
+      kept = r.option
+    } else if (!kept) kept = await help.addOption?.(field, o) ?? null
+    if (kept) put(many ? [...now.filter(x => x !== kept), kept] : [kept])
+  }
+  const list = (now: string[]): DropList => {
+    const opts = choiceOptions(field, help.lists, many ? now : v)
+    return {
+      label: field.label, find: opts.length > 8, ...(many ? { has: (o: string) => now.includes(o) } : { now: now[0] ?? '' }),
+      items: [
+        ...opts.map((o): DropItem => ({ v: o, name: o, do: next => { const to = many ? togglePick(now, o, opts) : [o]; put(to); if (many) next(list(to)) } })),
+        ...(many ? [] : clearLine(!!now.length, () => put([]))),
+        ...(more ? [{ name: 'Add an option', icon: 'plus' as const, gap: opts.length > 0 && (many || !now.length), do: (next: (l: DropList) => void) => next(lineList({ label: 'Add an option', hint: 'New option', go: 'Add', ok: x => !!optionWords(x), add: x => void add(x, opts, now) })) }] : []),
+      ],
+    }
+  }
+  return (
+    <button type="button" className={`${t.ans} ${t.box}${picks.length ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="menu" onClick={e => choose(e, list(picks))}>
+      <Icon name="list" /><span>{picks.join(', ') || 'Choose'}</span>
+    </button>
+  )
+}
+
+function Answer({ field, work, help, sid }: { field: FormField; work: Work; help: FieldHelp; sid: string | null }) {
+  const { choose } = useDrop()
+  const v = work.now.vals[field.label]
+  const text = typeof v === 'string' ? v : ''
+  if (field.type === 'Table') {
+    return <Grid f={field} value={v} extra={help.extraOf(field)} sid={sid} edit={{ mates: help.mates, today: help.today, put: (rows, atOnce) => work.answer(field.label, JSON.stringify(rows), atOnce) }} />
+  }
+  if (field.type === 'File') return <FileBox field={field} work={work} say={help.say} />
+  if (field.type === 'Select' || field.type === 'Multi-select') return <Choice field={field} work={work} help={help} />
+  if (field.type === 'Checkbox') {
+    return (
+      <div className={t.yesNo} role="group" aria-label={field.label}>
+        {[true, false].map(x => (
+          <button key={String(x)} type="button" className={t.ans} aria-pressed={v === x} onClick={() => work.answer(field.label, v === x ? null : x, true)}>{x ? 'Yes' : 'No'}</button>
+        ))}
+      </div>
+    )
+  }
+  if (field.type === 'Date') {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null
+    return (
+      <button type="button" className={`${t.ans} ${t.box}${day ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="dialog"
+        onClick={e => choose(e, { label: field.label, body: ({ close }) => <DayPick day={day} today={help.today} from={null} pick={d => { close(true); work.answer(field.label, d, true) }} clear={() => { close(true); work.answer(field.label, null, true) }} /> })}>
+        <Icon name="date" /><span>{day ? shortDay(day) : 'Choose date'}</span>
+      </button>
+    )
+  }
+  if (field.type === 'Person') {
+    return (
+      <button type="button" className={`${t.ans} ${t.box}${text ? ` ${t.full}` : ''}`} aria-label={field.label} aria-haspopup="listbox"
+        onClick={e => choose(e, { label: field.label, now: text, pick: x => work.answer(field.label, x, true), items: [...help.mates.map(m => ({ v: m.name, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue } })), ...clearLine(!!text, () => work.answer(field.label, null, true))] })}>
+        <Icon name="user" /><span>{text || 'Choose person'}</span>
+      </button>
+    )
+  }
+  if (field.type === 'Number') {
+    return <input className={t.ans} inputMode="decimal" aria-label={field.label} value={text} maxLength={40} onChange={e => work.answer(field.label, e.target.value)} onBlur={() => void work.flush()} />
+  }
+  return <Lines label={field.label} value={text} onChange={x => work.answer(field.label, x)} onBlur={() => void work.flush()} />
+}
+
+/** Its line where somebody else has it: how it stands, who, by when. */
+function Handed({ sub }: { sub: DocSub }) {
+  return (
+    <Link href={sub.href} prefetch={false} className={t.handed} title="Open sub-task">
+      <span className={t.subName}><Sign look={sub.stand} part={sub.stand.part} /><span>{sub.who}</span></span>
+      <time className={sub.stand.late ? t.isLate : undefined}>{sub.when}</time>
+    </Link>
+  )
+}
+
+export default function Fields({ stage, work, help }: { stage: DocStage; work: Work; help: FieldHelp }) {
+  const { by } = useDrop()
+  const asked = stage.form.some(x => x.type !== 'Note')
+  const top = (sign: ReturnType<typeof askSign>, name: string, pass?: (e: SyntheticEvent<HTMLElement>) => void) => (
+    <div className={t.fieldTop}>
+      <Icon name={sign} /><span title={name}>{name}</span>
+      {pass ? <button type="button" className={`${f.round} ${t.pass}`} data-pass={name} title="Create sub-task" aria-label={`Create sub-task, ${name}`} aria-haspopup="dialog" onClick={pass}><Icon name="user" /></button> : null}
+    </div>
+  )
+  return (
+    <>
+      {stage.form.map((x, i) => {
+        if (x.type === 'Note') return <div key={i} className={t.text}><CanvasBlock block={x.block?.kind ?? 'text'} label={x.block?.text || x.label} body={x.block?.body} /></div>
+        const sub = stage.subs.filter(u => u.field === x.label).at(-1)
+        const pass = help.handOver && !sub ? help.handOver : undefined
+        const on = !!by && (by.dataset.pass === x.label || by.dataset.field === x.label)
+        return (
+          <div key={x.label} className={`${t.field}${on ? ` ${t.fieldOn}` : ''}`} data-field={pass ? x.label : undefined}>
+            {top(askSign(x), x.label, pass && (e => pass(e, x)))}
+            {sub ? <Handed sub={sub} /> : null}
+            {!sub || sub.stand.lane === 'done' ? <Answer field={x} work={work} help={help} sid={stage.sid} /> : null}
+          </div>
+        )
+      })}
+      {asked ? null : (
+        <>
+          <div className={t.field}>
+            {top('text', 'Note')}
+            <Lines label="Note" value={work.now.notes} onChange={work.note} onBlur={() => void work.flush()} />
+          </div>
+          <div className={t.field}>
+            {top('file', 'File')}
+            <FileBox field={null} work={work} say={help.say} />
+          </div>
+        </>
+      )}
+    </>
+  )
+}

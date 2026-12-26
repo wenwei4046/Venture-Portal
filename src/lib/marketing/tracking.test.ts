@@ -52,16 +52,26 @@ describe('the Tracking Dashboard', () => {
   it('says what state each task is in, and why', () => {
     expect(tasks.map(t => `${t.title} · ${t.stageName} · ${t.ownerName} · ${t.tone} · ${t.why}`)).toEqual([
       'Reel 1 · Script · Mei · red · Script overdue 1 day',
+      // Accept is back (2026-12-26): handed over on Tuesday at 10:00 and nobody took it.
+      'Reel 4 · Script · Jason · red · Not accepted · 19 working hours',
       'Reel 2 · Edit · Ali · waiting · Waiting for Rachel’s approval · 3 hours',
       'Reel 3 · Shoot · Ali · risk · Due today',
       // 26 Oct needs Script + Shoot + Edit + Final = 4 working days; Fri 23, Mon 26, Tue 27 remain (a holiday is a working
       // day since the Workflow Builder 2a).
       'Reel 5 · Script · Jason · risk · 4 SLA days left, 3 working days to deadline',
-      // No Accept any more (2026-11-13): a stage sitting with its doer is not red for that.
-      'Reel 4 · Script · Jason · ok · ',
       'Reel 6 · Shoot · Mei · ok · ',
     ])
     expect(tasks[0].days).toBe(3.2)
+  })
+
+  it('a stage nobody accepted is red after four working hours, not before', () => {
+    const at = (hour: string) => trackTasks(boardFromRow({
+      today: '2026-10-22', team: [{ id: JASON, full: 'Jason Lee', first: 'Jason' }], subs: [],
+      projects: [product(4, 0, {}).project],
+      stages: product(4, 0, { owner: JASON, status: 'todo', enteredAt: `2026-10-22T${hour}:00Z`, dueOn: '2026-10-30' }).stages,
+    }), NOW).map(t => [t.tone, t.why])
+    expect(at('01:00')).toEqual([['red', 'Not accepted · 4 working hours']])
+    expect(at('01:01')).toEqual([['ok', '']])
   })
 
   it('counts working days without weekends — a holiday is a working day (2026-11-13)', () => {
@@ -85,8 +95,8 @@ describe('the Tracking Dashboard', () => {
 
   it('counts the five cards and filters by them', () => {
     const pool = countPool(tasks, NO_FILTER)
-    expect(trackCounts(pool)).toEqual({ All: 6, attention: 2, red: 1, risk: 2, ok: 2 })
-    expect(filterTasks(tasks, { ...NO_FILTER, status: 'attention' }).map(t => t.title)).toEqual(['Reel 1', 'Reel 2'])
+    expect(trackCounts(pool)).toEqual({ All: 6, attention: 3, red: 2, risk: 2, ok: 1 })
+    expect(filterTasks(tasks, { ...NO_FILTER, status: 'attention' }).map(t => t.title)).toEqual(['Reel 1', 'Reel 4', 'Reel 2'])
     // The period never hides ongoing work: it scopes the figures of what was finished.
     expect(countPool(tasks, { ...NO_FILTER, period: { kind: 'week' } }).length).toBe(6)
     expect(periodRange({ kind: 'month' }, '2026-12-05')).toEqual({ from: '2026-12-01', to: '2026-12-31' })
@@ -97,20 +107,20 @@ describe('the Tracking Dashboard', () => {
     const pool = countPool(tasks, NO_FILTER)
     const cards = peopleCards(board, pool, pool, NO_FILTER)
     expect(cards.map(c => `${c.name} ${c.loadLabel} red=${c.red} waiting=${c.waiting}`)).toEqual([
+      'Jason 2 of 5 slots red=1 waiting=1',
       'Mei Full red=1 waiting=0',
       'Ali 2 of 5 slots red=0 waiting=2',
-      'Jason 2 of 5 slots red=0 waiting=1',
       'Rachel Free red=0 waiting=0',
     ])
-    expect(cards[0]).toMatchObject({ name: 'Mei', onTime: 0, avgDays: 3 })
-    expect(cards[1]).toMatchObject({ name: 'Ali', onTime: null, avgDays: null })
+    expect(cards[1]).toMatchObject({ name: 'Mei', onTime: 0, avgDays: 3 })
+    expect(cards[2]).toMatchObject({ name: 'Ali', onTime: null, avgDays: null })
     // Mei finished that stage on 11 Oct: this week's figures have nothing to go on.
     expect(peopleCards(board, pool, pool, { ...NO_FILTER, period: { kind: 'week' } }).find(c => c.name === 'Mei')).toMatchObject({ onTime: null })
   })
 
   it('lays the tasks in their workflow’s stage columns and flags the slowest', () => {
     const [lane] = flowLanes(tasks)
-    expect(lane).toMatchObject({ name: 'Reels Video', count: 6, red: 1 })
+    expect(lane).toMatchObject({ name: 'Reels Video', count: 6, red: 2 })
     expect(lane.columns.map(c => `${c.name}:${c.tasks.length}${c.slow ? ' 🐢' : ''}`)).toEqual(['Script:3 🐢', 'Shoot:2', 'Edit:1', 'Final:0'])
   })
 })

@@ -1,372 +1,659 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { taskFromRow, type MktTaskPage } from '@/lib/marketing/task'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { taskFromRow, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
+import type { TaskFile } from '@/lib/marketing/library'
+import type { MktMate } from '@/lib/marketing/work-list'
 
-// 2026-10-23 — the task page (`New Task Page.dc.html`, PR ②a) for the people who work it: the stage's owner fills its
-// fields in (each saved on its own — only what changed), hands it on once it is filled; the approver approves or sends
-// it back with a reason. Marketing has no logins yet, so the page's two working sides are walked here against the
-// actions it calls (lib/marketing/actions.ts; the database's side is tests/member-sql/validate-marketing-tasks.mjs).
+// 2026-12-26 — the task page of Marketing View v2 (note 06), walked as each hand it passes through: accept, then start; what
+// a stage asks for, kept as it is typed; passed on, approved or sent back; a name and a day changed; a part given to somebody
+// else and its own page; what stands behind the dots. What each button does in the database: tests/member-sql/
+// validate-marketing-accept-start.mjs; what the page shows of whom: lib/marketing/task-doc.test.ts.
 
-const actions = vi.hoisted(() => ({
-  acceptMktStage: vi.fn(),
-  saveMktWork: vi.fn(),
-  submitMktStage: vi.fn(),
-  decideMktStage: vi.fn(),
-  setMktSeries: vi.fn(),
-  putMktFree: vi.fn(),
-  saveMktStageFiles: vi.fn(),
-  addMktOption: vi.fn(),
-  deleteMktProject: vi.fn(),
-}))
+const actions = vi.hoisted(() => Object.fromEntries([
+  'acceptMktStage', 'startMktStage', 'saveMktWork', 'saveMktStageFiles', 'submitMktStage', 'decideMktStage', 'addMktSubtask', 'takeMktSubtask', 'saveMktSubtask', 'deliverMktSubtask',
+  'reviewMktSubtask', 'changeMktSubtask', 'removeMktSubtask', 'nudgeMkt', 'setMktSeries', 'markMktPost', 'unmarkMktPost', 'deleteMktProject', 'detachMktTaskFile', 'addMktOption',
+].map(n => [n, vi.fn()])))
 vi.mock('@/lib/marketing/actions', () => actions)
-// The task page's own writes since the Workflow Builder 2a (⇄ Reassign, a table's columns and rows).
-const taskActions = vi.hoisted(() => ({ setMktTaskNotify: vi.fn(), reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), addMktTaskColumn: vi.fn(), removeMktTaskColumn: vi.fn(), saveMktTable: vi.fn() }))
+const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn(), reassignMktApprover: vi.fn(), setMktTaskNotify: vi.fn(), addMktStageOption: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
+const moves = vi.hoisted(() => ({ moveMktStage: vi.fn(), undoMktMove: vi.fn() }))
+vi.mock('@/lib/marketing/calendar-actions', () => moves)
 const bucket = vi.hoisted(() => ({ upload: vi.fn(), remove: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({ storage: { from: () => bucket } }) }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }))
-const readProjectLog = vi.hoisted(() => vi.fn())
-vi.mock('../audit/read', () => ({ readProjectLog }))
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+vi.mock('../audit/read', () => ({ readProjectLog: vi.fn(async () => ({ log: null })) }))
 
+import { DropHost } from '../frame/Drop'
 import TaskPage from './TaskPage'
 
-const RACHEL = 's-rachel'
-const SITI = 's-siti'
-const team = [
-  { id: RACHEL, user: 'u1', full: 'RACHEL TAN', first: 'Rachel', title: 'MARKETING MANAGER', team: 'manager', role: null, color: null, capacity: 5 },
-  { id: SITI, user: 'u2', full: 'SITI AMINAH', first: 'Siti', title: 'GRAPHIC DESIGNER', team: 'design', role: null, color: null, capacity: 5 },
-]
-function page(me: string, redesign: Record<string, unknown>): MktTaskPage {
+const [RACHEL, ALI, MEI] = ['s-rachel', 's-ali', 's-mei']
+const TEAM = [[RACHEL, 'Rachel'], [ALI, 'Ali'], [MEI, 'Mei']].map(([id, first]) => ({ id, user: `u-${id}`, full: first, first, title: null, capacity: 5 }))
+const MATES: MktMate[] = [{ id: ALI, name: 'Ali', hue: 1, load: 2, login: true }, { id: MEI, name: 'Mei', hue: 2, load: 0, login: true }, { id: RACHEL, name: 'Rachel', hue: 3, load: 1, login: true }]
+const FORM = [{ label: 'Draft video', type: 'File' }, { label: 'Edit notes', type: 'Text' }, { label: 'Music licensed', type: 'Checkbox' }]
+const FULL = { vals: { 'Edit notes': '28 s cut', 'Music licensed': false }, files: [{ path: 'stage/k/cut.mp4', name: 'cut.mp4', size: 9, mime: 'video/mp4', field: 'Draft video' }] }
+type Row = Record<string, unknown>
+let made = 0
+
+/** Script (Mei, done) → Edit (Ali's; Rachel says yes) → Post (Mei). */
+function page(me: string, edit: Row = {}, more: { project?: Row; subtasks?: Row[]; events?: Row[]; series?: Row; stages?: Row[] } = {}): MktTaskPage {
+  const base = { project: 'p1', sla: 1, spec: { form: [] }, work: {} }
   return taskFromRow({
-    today: '2026-10-26',
-    me,
-    team,
-    sub: { id: 'sub', code: 'CAR', name: 'Carres', dot: 'x', emoji: '🛋️', client: false, pic: 'Kelvin' },
-    project: { id: 'p1', trackId: 'TSK-CAR-2610-001', kind: 'quick', sub: 'sub', title: 'Price update', status: 'active', qType: 'social',
-      brief: 'Change the price', owner: RACHEL, cur: 1, startsOn: '2026-10-23', dueOn: '2026-10-28', free: [] },
-    stages: [
-      { project: 'p1', idx: 0, name: 'First draft', dept: 'social', owner: RACHEL, sla: 1, appr: [], spec: { form: [] }, work: { notes: 'Done' },
-        dueOn: '2026-10-26', status: 'done' },
-      { project: 'p1', idx: 1, name: 'Redesign', dept: 'design', owner: SITI, sla: 1, appr: [{ kind: 'person', staff: RACHEL }],
-        spec: { form: [{ label: 'Final artwork', type: 'File' }, { label: 'Logo checked', type: 'Checkbox' }], back: 0 }, work: {},
-        dueOn: '2026-10-27', status: 'accepted', apprIdx: 0, ver: 0, ...redesign },
+    today: '2026-12-24', me, manages: me === RACHEL, team: TEAM, holidays: [], events: more.events ?? [], subtasks: more.subtasks ?? [], series: more.series ?? null, minutes: null,
+    sub: { id: 'sub', code: 'CAR', name: 'Carres', client: false, pic: 'Kelvin' },
+    project: { id: 'p1', trackId: 'TSK-CAR-2612-014', kind: 'quick', sub: 'sub', title: 'CNY reels', status: 'active', qType: 'social', brief: 'A family swaps its sofa.', owner: MEI, cur: 1,
+      createdAt: `2026-12-15T0${made++ % 10}:00:00Z`, startsOn: '2026-12-15', dueOn: '2026-12-29', ...more.project },
+    stages: more.stages ?? [
+      { ...base, idx: 0, name: 'Script', owner: MEI, status: 'done', ver: 1, dueOn: '2026-12-16', doneAt: '2026-12-16T08:00:00Z', work: { vals: { Hook: 'Old sofa out' } }, spec: { form: [{ label: 'Hook', type: 'Text' }] } },
+      { ...base, idx: 1, name: 'Edit', owner: ALI, status: 'accepted', startedAt: '2026-12-23T01:00:00Z', enteredAt: '2026-12-23T01:00:00Z', ver: 0, apprIdx: 0, dueOn: '2026-12-28', levels: [{ ids: [RACHEL], rule: 'any' }], spec: { form: FORM }, ...edit },
+      { ...base, idx: 2, name: 'Post', owner: MEI, status: 'planned', dueOn: '2026-12-29' },
     ],
-    subtasks: [],
-    events: [],
-    series: null,
-    holidays: [],
   }) as MktTaskPage
 }
-const ALL = { edit: true, approve: true, manage: true }
+const MANAGER: TaskViewer = { edit: true, approve: true, manage: true, create: true }
+const STAFF: TaskViewer = { edit: true, approve: true, manage: false, create: true }
+/** The server's clock: a minute on at every read and every save. */
+let minutes = 0
+const clock = () => new Date(Date.UTC(2026, 11, 24, 8, minutes++)).toISOString()
+const draw = (initial: MktTaskPage, can: TaskViewer, more: Partial<Parameters<typeof TaskPage>[0]> = {}) =>
+  render(<DropHost><TaskPage initial={initial} can={can} at={clock()} mates={MATES} files={[]} lists={{}} ads={null} contents={[]} {...more} /></DropHost>)
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
+const press = async (el: HTMLElement) => { await act(async () => { fireEvent.click(el, { detail: 1 }) }) }
+const stage = (name: string) => screen.getByRole('region', { name })
+const said = () => screen.getByRole('status').textContent
+const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), bucket.upload, bucket.remove]) f.mockReset()
-  actions.saveMktWork.mockResolvedValue({ ok: true, missing: [] })
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(moves), ...Object.values(router), bucket.upload, bucket.remove]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockImplementation(async () => ({ ok: true, page: null, missing: [], at: clock() }))
   bucket.upload.mockResolvedValue({ data: { path: 'x' }, error: null })
   bucket.remove.mockResolvedValue({ data: [], error: null })
+  sessionStorage.clear()
+})
+afterEach(cleanup)
+
+describe('from one state to the next', () => {
+  it('Assigned: Accept or Start; accepted, only Start; nobody else has either', async () => {
+    const fresh = { status: 'todo', startedAt: null }
+    const { unmount } = draw(page(ALI, fresh), STAFF)
+    actions.acceptMktStage.mockResolvedValue({ ok: true, page: page(ALI, { startedAt: null }) })
+    await press(button('Accept'))
+    expect(actions.acceptMktStage).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+    await press(button('Start'))
+    expect(actions.startMktStage).toHaveBeenCalledExactlyOnceWith('p1')
+    unmount()
+    draw(page(MEI, fresh), STAFF)
+    expect([screen.queryByRole('button', { name: 'Accept' }), screen.queryByRole('button', { name: 'Start' })]).toEqual([null, null])
+  })
+
+  it('on the way: what it asks for is kept as it is typed, and it goes on once everything is in', async () => {
+    draw(page(ALI), STAFF)
+    const on = button('Send to Rachel')
+    expect([on.disabled, on.title]).toEqual([true, 'Fill in Draft video, Edit notes, Music licensed'])
+    const notes = screen.getByRole('textbox', { name: 'Edit notes' })
+    fireEvent.change(notes, { target: { value: '28 s' } })
+    fireEvent.change(notes, { target: { value: '28 s cut ' } })
+    expect(actions.saveMktWork).not.toHaveBeenCalled()
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledExactlyOnceWith('p1', 1, { vals: { 'Edit notes': '28 s cut' } }), { timeout: 2000 })
+    // No is an answer, kept at once.
+    await press(within(screen.getByRole('group', { name: 'Music licensed' })).getByRole('button', { name: 'No' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Music licensed': false } }))
+    expect(button('Send to Rachel').title).toBe('Fill in Draft video')
+  })
+
+  it('sent: what is still typed is saved first; refused, it is said and nothing is lost', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: 'Two endings' } })
+    actions.saveMktWork.mockResolvedValueOnce({ ok: false, reason: 'It is with its approver now.' })
+    await press(button('Send to Rachel'))
+    expect([said(), actions.submitMktStage.mock.calls.length]).toEqual(['It is with its approver now.', 0])
+    expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('Two endings')
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: page(ALI, { status: 'review', ver: 1, work: FULL }) })
+    await press(button('Send to Rachel'))
+    expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Edit notes': 'Two endings' } })
+    expect(actions.submitMktStage).toHaveBeenCalledExactlyOnceWith('p1', null)
+    expect(screen.getByText('Approval')).toBeInTheDocument()
+    // It waits: read, no longer filled in.
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(within(stage('Edit')).getByText('28 s cut')).toBeInTheDocument()
+  })
+
+  it('opened again within five minutes, the page the router kept shows what was typed since it was read', async () => {
+    const kept = page(ALI)
+    const at = clock()
+    const { unmount } = draw(kept, STAFF, { at })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: 'Two endings' } })
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Edit notes' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledOnce())
+    unmount()
+    const again = draw(kept, STAFF, { at })
+    expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('Two endings')
+    again.unmount()
+    // Read since: what the server says.
+    draw(kept, STAFF)
+    expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('')
+  })
+
+  it('approval: yes, or back with what should change — the words are asked for', async () => {
+    const wait = { status: 'review', ver: 1, work: FULL, submittedAt: '2026-12-24T07:00:00Z' }
+    const { unmount } = draw(page(RACHEL, wait), STAFF)
+    await press(button('Approve'))
+    expect(actions.decideMktStage).toHaveBeenCalledExactlyOnceWith('p1', true)
+    await press(button('Ask for changes'))
+    const why = screen.getByRole('textbox', { name: 'What should change?' })
+    expect(document.activeElement).toBe(why)
+    expect(button('Send back').disabled).toBe(true)
+    fireEvent.change(why, { target: { value: ' Music is too loud ' } })
+    await press(button('Send back'))
+    expect(actions.decideMktStage).toHaveBeenLastCalledWith('p1', false, 'Music is too loud')
+    await press(button('Cancel'))
+    expect(screen.queryByRole('textbox', { name: 'What should change?' })).toBeNull()
+    unmount()
+    // Its own person only waits.
+    draw(page(ALI, wait), STAFF)
+    expect([screen.queryByRole('button', { name: 'Approve' }), screen.queryByRole('button', { name: 'Ask for changes' })]).toEqual([null, null])
+  })
+
+  it('a manager nudges whoever it waits for; viewing as somebody, nothing can be pressed', async () => {
+    actions.nudgeMkt.mockResolvedValue({ ok: true, who: 'Ali', already: false })
+    const { unmount } = draw(page(RACHEL), MANAGER)
+    await press(button('Nudge'))
+    expect([actions.nudgeMkt.mock.calls, said()]).toEqual([[['p1']], 'Nudged Ali'])
+    unmount()
+    // Nobody to nudge: its day has not come, or the stage has nobody yet.
+    for (const [edit, project] of [[{ status: 'todo', startedAt: null }, { startsOn: '2027-01-06' }], [{ owner: null, status: 'todo', startedAt: null }, {}]] as [Row, Row][]) {
+      const none = draw(page(RACHEL, edit, { project }), MANAGER)
+      expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
+      none.unmount()
+    }
+    draw(page(ALI), { edit: false, approve: false, manage: false, create: false })
+    expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
 })
 
-describe('Delete and Notify when done (2026-12-20)', () => {
-  const MEMBER = { edit: true, approve: true, manage: false }
-  it('whoever opened it: a person told once it is done, and Delete asked once', async () => {
-    taskActions.setMktTaskNotify.mockResolvedValue({ ok: true, page: null })
-    actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b', title: 'x' })
-    render(<TaskPage initial={page(RACHEL, {})} can={MEMBER} />)
-    await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Add a person to notify' }), { target: { value: SITI } }) })
-    expect(taskActions.setMktTaskNotify).toHaveBeenCalledWith('p1', [SITI])
-    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }))
-    expect(actions.deleteMktProject).not.toHaveBeenCalled()
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
-    expect(actions.deleteMktProject).toHaveBeenCalledWith('p1')
-  })
-  it('its doer, not a manager: neither', () => {
-    render(<TaskPage initial={page(SITI, {})} can={MEMBER} />)
-    expect([screen.queryByRole('button', { name: 'Delete task' }), screen.queryByRole('group', { name: 'Notify when done' })]).toEqual([null, null])
-  })
-})
-
-describe('a stage’s own files (②b-2e)', () => {
-  const ART = (path: string) => ({ path, name: 'art.png', size: 2048, mime: 'image/png', field: 'Final artwork', by: 'Siti', at: '2026-10-25T03:00:00Z' })
-  it('a File field takes a file: sent to the bucket under stage/ first, then saved with the work — and taken off', async () => {
-    const { container } = render(<TaskPage initial={page(SITI, {})} can={ALL} />)
-    const file = new File(['png'], 'art.png', { type: 'image/png' })
-    actions.saveMktStageFiles.mockImplementation(async (_p: string, files: { path: string }[]) =>
-      ({ ok: true, page: page(SITI, { work: { files: files.map(f => ART(f.path)) } }) }))
-    await act(async () => {
-      fireEvent.change(container.querySelector('input[aria-label="Upload files for Final artwork"]') as HTMLInputElement, { target: { files: [file] } })
-    })
+describe('what a stage asks for', () => {
+  it('a file goes to the bucket under stage/, then is kept with the work; refused, it is taken back', async () => {
+    draw(page(ALI), STAFF)
+    const file = new File(['x'], 'cut.mp4', { type: 'video/mp4' })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [file] } }) })
     await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenCalled())
     const [path, sent] = bucket.upload.mock.calls[0]
-    expect([/^stage\/[0-9a-f-]{36}\/art\.png$/.test(path), sent]).toEqual([true, file])
-    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', [{ path, name: 'art.png', field: 'Final artwork' }])
-    expect(await screen.findByText('📎 art.png')).toBeTruthy()
-    expect(screen.getByText('2 KB · Uploaded by Siti · 25 Oct')).toBeTruthy()
-    expect(screen.getByText('1 required field left')).toBeTruthy()
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Remove art.png' }))
-    })
-    await waitFor(() => expect(actions.saveMktStageFiles).toHaveBeenLastCalledWith('p1', []))
+    expect([/^stage\/[0-9a-f-]{36}\/cut\.mp4$/.test(path), sent]).toEqual([true, file])
+    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [{ path, name: 'cut.mp4', field: 'Draft video' }])
     expect(bucket.remove).not.toHaveBeenCalled()
+    actions.saveMktStageFiles.mockResolvedValueOnce({ ok: false, reason: 'At most 20 files.' })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [file] } }) })
+    await waitFor(() => expect(bucket.remove).toHaveBeenCalledWith([bucket.upload.mock.calls[1][0]]))
+    expect(said()).toBe('At most 20 files.')
   })
 
-  it('refused: the file just sent is taken back, and the reason said', async () => {
-    const { container } = render(<TaskPage initial={page(SITI, {})} can={ALL} />)
-    actions.saveMktStageFiles.mockResolvedValue({ ok: false, reason: 'Accept the stage first — or it is with its approver now.' })
-    await act(async () => {
-      fireEvent.change(container.querySelector('input[aria-label="Upload files for Final artwork"]') as HTMLInputElement, { target: { files: [new File(['x'], 'a.png')] } })
-    })
-    expect(await screen.findByText('Accept the stage first — or it is with its approver now.')).toBeTruthy()
-    expect(bucket.remove).toHaveBeenCalledWith([bucket.upload.mock.calls[0][0]])
+  it('or a link; one there is taken off with ×', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    await press(button(/^Remove cut.mp4/))
+    expect(actions.saveMktStageFiles).toHaveBeenCalledWith('p1', 1, [])
+    await press(within(stage('Edit')).getByRole('button', { name: 'Add video or link' }))
+    await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+    const link = screen.getByRole('textbox', { name: 'Paste link' })
+    fireEvent.change(link, { target: { value: 'not a link' } })
+    expect(button('Add').disabled).toBe(true)
+    fireEvent.change(link, { target: { value: 'https://drive.google.com/cut' } })
+    await press(button('Add'))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Draft video': 'https://drive.google.com/cut' } }))
   })
 
-  it('read only: the files as cards, no drop zone, no ×', () => {
-    render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1, work: { files: [ART('stage/k/art.png')] } })} can={ALL} />)
-    expect((screen.getByText('📎 art.png').closest('a') as HTMLAnchorElement).getAttribute('href')).toBe('/files/marketing/stage/k/art.png')
-    expect(screen.queryByText('Drop the file here')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Remove art.png' })).toBeNull()
-  })
-})
-
-// 2026-10-25 — ③d-2: a choice (the user's answer 9) — a Select a dropdown of its own options, a Multi-select its shared
-// list's to tick, a missing one added on the spot. The database's side is tests/member-sql/validate-marketing-option-lists.mjs.
-describe('a choice on the stage’s work (③d-2)', () => {
-  const FORM = { spec: { form: [{ label: 'Location', type: 'Multi-select', list: 'Locations' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }] }, work: {} }
-  const LISTS = { Locations: ['Showroom', 'LRT'] }
-  const chip = (name: string) => screen.getByRole('button', { name })
-
-  it('a Select picks from its own options; a Multi-select ticks its list’s — each saved on its own, in the list’s order', async () => {
-    render(<TaskPage initial={page(SITI, FORM)} can={ALL} lists={LISTS} />)
-    const mood = screen.getByRole('combobox', { name: 'Mood' }) as HTMLSelectElement
-    expect([...mood.options].map(o => o.text)).toEqual(['Pick one…', 'Bright', 'Calm', '+ Add an option…'])
-    fireEvent.change(mood, { target: { value: 'Calm' } })
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', { vals: { Mood: 'Calm' } }))
-    expect(screen.getByRole('group', { name: 'Location' }).textContent).toBe('ShowroomLRT+ Add an option…')
-    fireEvent.click(chip('LRT'))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['LRT'] } }))
-    fireEvent.click(chip('Showroom'))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['Showroom', 'LRT'] } }))
-    expect([chip('Showroom').getAttribute('aria-pressed'), chip('LRT').getAttribute('aria-pressed')]).toEqual(['true', 'true'])
-    fireEvent.click(chip('Showroom'))
-    fireEvent.click(chip('LRT'))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: null } }))
-    expect(screen.getByText('1 required field left')).toBeTruthy()
+  it('a choice: ticked one after another, a missing one added on the spot; a shared list keeps it for everybody', async () => {
+    const form = [{ label: 'Location', type: 'Multi-select', list: 'Locations' }, { label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }]
+    draw(page(ALI, { spec: { form } }), STAFF, { lists: { Locations: ['Showroom', 'LRT'] } })
+    await press(button('Location'))
+    await press(screen.getByRole('menuitemcheckbox', { name: 'LRT' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: 'Showroom' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Location: ['Showroom', 'LRT'] } }))
+    actions.addMktOption.mockResolvedValue({ ok: true, list: 'Locations', option: 'Studio A', opts: ['Showroom', 'LRT', 'Studio A'] })
+    await press(screen.getByRole('menuitem', { name: 'Add an option' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'studio  a' } })
+    await press(button('Add'))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Location: ['Showroom', 'LRT', 'Studio A'] } }))
+    expect(actions.addMktOption).toHaveBeenCalledWith('Locations', 'studio a')
+    // Its own options: added to this task alone.
+    taskActions.addMktStageOption.mockResolvedValue({ ok: true, option: 'Warm', page: null })
+    await press(button('Mood'))
+    await press(screen.getByRole('menuitem', { name: 'Add an option' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Add an option' }), { target: { value: 'Warm' } })
+    await press(button('Add'))
+    expect(taskActions.addMktStageOption).toHaveBeenCalledWith('p1', 1, 'Mood', 'Warm')
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Mood: 'Warm' } }))
   })
 
-  it('+ Add an option… puts a missing one on the list and picks it; one there in other letters is picked as spelt; a refusal is said', async () => {
-    render(<TaskPage initial={page(SITI, FORM)} can={ALL} lists={LISTS} />)
-    fireEvent.click(chip('+ Add an option…'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'New option for Location' }), { target: { value: '  Studio   A ' } })
-    actions.addMktOption.mockResolvedValue({ ok: true, list: 'Locations', opts: ['Showroom', 'LRT', 'Studio A'], option: 'Studio A' })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    })
-    expect(actions.addMktOption).toHaveBeenCalledWith('Locations', 'Studio A')
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['Studio A'] } }))
-    expect(chip('Studio A').getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('status').textContent).toBe('Studio A · added to Locations')
-    // There already in other letters: picked, nothing added.
-    fireEvent.click(chip('+ Add an option…'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'New option for Location' }), { target: { value: 'lrt' } })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    })
-    expect(actions.addMktOption).toHaveBeenCalledTimes(1)
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { Location: ['LRT', 'Studio A'] } }))
-    // Refused: said, nothing picked.
-    fireEvent.click(chip('+ Add an option…'))
-    fireEvent.change(screen.getByRole('textbox', { name: 'New option for Location' }), { target: { value: 'Rooftop' } })
-    actions.addMktOption.mockResolvedValue({ ok: false, reason: 'Adding an option is not open to your account.' })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    })
-    expect(screen.getByRole('status').textContent).toBe('Adding an option is not open to your account.')
-    expect(actions.saveMktWork).toHaveBeenCalledTimes(2)
-  })
-
-  it('a Select naming a list offers + Add an option… in its dropdown; an answer typed before stays offered', async () => {
-    const form = { spec: { form: [{ label: 'Location', type: 'Select', list: 'Locations' }] }, work: { vals: { Location: 'Old studio' } } }
-    render(<TaskPage initial={page(SITI, form)} can={ALL} lists={LISTS} />)
-    const loc = screen.getByRole('combobox', { name: 'Location' }) as HTMLSelectElement
-    expect([[...loc.options].map(o => o.text), loc.value]).toEqual([['Pick one…', 'Showroom', 'LRT', 'Old studio', '+ Add an option…'], 'Old studio'])
-    fireEvent.change(loc, { target: { value: ' + add ' } })
-    expect(screen.getByRole('textbox', { name: 'New option for Location' })).toBeTruthy()
-    expect(actions.saveMktWork).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('textbox', { name: 'New option for Location' })).toBeNull()
-  })
-
-  it('read only: the answer in words', () => {
-    render(<TaskPage initial={page(RACHEL, { ...FORM, status: 'review', ver: 1, work: { vals: { Location: ['Showroom', 'LRT'], Mood: 'Calm' } } })} can={ALL} lists={LISTS} />)
-    expect([(screen.getByRole('textbox', { name: 'Location' }) as HTMLInputElement).value, (screen.getByRole('textbox', { name: 'Mood' }) as HTMLInputElement).value])
-      .toEqual(['Showroom, LRT', 'Calm'])
-    expect(screen.queryByRole('group', { name: 'Location' })).toBeNull()
+  it('a table: its names and what the template wrote stand, a cell is typed, a row more is asked for', async () => {
+    const form = [{ label: 'Shot list', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }, { name: 'OK', type: 'Checkbox' }], rows: [['Opening', 'Logo', ''], ['Ending', '', '']] }]
+    draw(page(ALI, { spec: { form } }), STAFF)
+    const table = screen.getByRole('table', { name: 'Shot list' })
+    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Visual', 'OK'])
+    expect(within(table).queryByRole('textbox', { name: 'Opening, Visual' })).toBeNull()
+    fireEvent.change(within(table).getByRole('textbox', { name: 'Ending, Visual' }), { target: { value: 'Price' } })
+    await press(within(table).getByRole('button', { name: 'Ending, OK' }))
+    await press(screen.getByRole('option', { name: 'No' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Opening', 'Logo', ''], ['Ending', 'Price', 'false']] } } }))
+    await press(button('Row'))
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+    expect(button('Send to Rachel').title).toBe('Fill in Shot list')
   })
 })
 
-describe('the task page, for the people who work it', () => {
-  it('the owner fills the fields in — each saved alone — and hands the stage on once they are', async () => {
-    render(<TaskPage initial={page(SITI, {})} can={ALL} />)
-    // Workflow Builder 2a: Submit is always offered; missing fields are listed in a toast and outlined in red.
-    expect(screen.getByText('2 required fields left')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Redesign' }))
-    expect(screen.getByRole('status').textContent).toBe('Fill 2 required fields first: Final artwork, Logo checked')
-    expect(actions.submitMktStage).not.toHaveBeenCalled()
+// 2026-12-27, found by the review: files and links are saved as whole lists, and two made at once took each other back.
+describe('changes made at once', () => {
+  const PNG = (name: string, field: string | null = 'Photos') => ({ path: `stage/${name}/${name}.png`, name: `${name}.png`, size: 9, mime: 'image/png', field })
+  /** The database as mkt_stage_save keeps a stage, and one Server Action after another, as Next sends them. */
+  const keeper = (edit: Row, files: Row[] = []) => {
+    const work: { files: Row[]; links: Row[] } = { files, links: [] }
+    const arrived = new Set(files.map(f => f.path))
+    let line: Promise<unknown> = Promise.resolve()
+    const next = <T,>(ms: number, run: () => T): Promise<T> => {
+      const p = line.then(() => new Promise(r => setTimeout(r, ms))).then(run)
+      line = p
+      return p
+    }
+    actions.saveMktStageFiles.mockImplementation((_: string, __: number, list: Row[]) => next(60, () => {
+      if (list.some(f => !arrived.has(f.path))) return { ok: false, reason: 'That file has not arrived — upload it again.' }
+      for (const f of work.files) if (!list.some(x => x.path === f.path)) arrived.delete(f.path)
+      work.files = list.map(f => work.files.find(x => x.path === f.path) ?? { ...f, size: 1, mime: 'image/png' })
+      return { ok: true, at: clock(), page: page(ALI, { ...edit, work: { ...work } }) }
+    }))
+    actions.saveMktWork.mockImplementation((_: string, __: number, w: { links?: Row[] }) => next(30, () => {
+      if (w.links) work.links = w.links
+      return { ok: true, missing: [], at: clock() }
+    }))
+    return { work, arrived, names: () => work.files.map(f => f.name) }
+  }
+  const removes = () => screen.queryAllByRole('button', { name: /^Remove / }).map(b => b.getAttribute('aria-label'))
 
-    const link = screen.getByPlaceholderText('or a link — https://…')
-    fireEvent.change(link, { target: { value: 'https://drive.google.com/a' } })
-    fireEvent.blur(link)
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenCalledWith('p1', { vals: { 'Final artwork': 'https://drive.google.com/a' } }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'Logo checked' }))
-    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', { vals: { 'Logo checked': true } }))
-    expect(screen.queryByText('2 required fields left')).toBeNull()
-
-    // Blurring again with nothing changed sends nothing.
-    fireEvent.blur(link)
-    expect(actions.saveMktWork).toHaveBeenCalledTimes(2)
-
-    actions.submitMktStage.mockResolvedValue({ ok: true, page: page(SITI, { status: 'review', ver: 1, work: { vals: { 'Final artwork': 'https://drive.google.com/a', 'Logo checked': true } } }) })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Submit Redesign' }))
+  it('a file in each of two fields, the second up before the first is kept: both stay', async () => {
+    const edit = { spec: { form: [{ label: 'Photos', type: 'File' }, { label: 'Clip', type: 'File' }] } }
+    const db = keeper(edit)
+    bucket.upload.mockImplementation(async (path: string, f: File) => {
+      await new Promise(r => setTimeout(r, f.name === 'one.png' ? 5 : 30))
+      db.arrived.add(path)
+      return { data: { path }, error: null }
     })
-    await waitFor(() => expect(actions.submitMktStage).toHaveBeenCalledWith('p1', null))
-    expect(await screen.findByText('Submitted · sent to Rachel')).toBeTruthy()
-    expect(screen.getByText('Rachel (approving)')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Submit Redesign' })).toBeNull()
+    draw(page(ALI, edit), STAFF)
+    const file = (n: string) => new File(['x'], n, { type: 'image/png' })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Photos'), { target: { files: [file('one.png')] } }) })
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Clip'), { target: { files: [file('two.png')] } }) })
+    // While one is on its way the stage is not handed on without it.
+    expect([button('Send to Rachel').disabled, screen.getAllByText('Uploading').length]).toEqual([true, 2])
+    await waitFor(() => expect(db.names()).toEqual(['one.png', 'two.png']))
+    await waitFor(() => expect(removes()).toEqual(['Remove one.png', 'Remove two.png']))
+    expect([bucket.remove.mock.calls.length, screen.queryByRole('status')]).toEqual([0, null])
   })
 
-  it('the approver sends it back with a reason — to the stage the builder named', async () => {
-    render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1 })} can={ALL} />)
-    expect(screen.getByText('Your approval · Redesign')).toBeTruthy()
-    expect(screen.getByText(/^Siti · Submitted/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Request changes' }))
-    expect(screen.getByText('Redesign v1 · back to First draft (Rachel)')).toBeTruthy()
-    const send = screen.getByRole('button', { name: 'Send back' })
-    expect(send).toHaveProperty('disabled', true)
-    fireEvent.change(screen.getByPlaceholderText('What should change? (required)'), { target: { value: 'Bigger logo' } })
-    actions.decideMktStage.mockResolvedValue({ ok: true, page: page(RACHEL, { status: 'planned' }) })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Send back' }))
-    })
-    await waitFor(() => expect(actions.decideMktStage).toHaveBeenCalledWith('p1', false, 'Bigger logo'))
-    expect(await screen.findByText('Sent back')).toBeTruthy()
+  it('two taken off one after the other: both go, the third stays; one pressed twice is asked for once', async () => {
+    const edit = { spec: { form: [{ label: 'Photos', type: 'File' }] } }
+    const files = [PNG('a'), PNG('b'), PNG('c')]
+    const db = keeper(edit, files)
+    draw(page(ALI, { ...edit, work: { files } }), STAFF)
+    await press(button('Remove a.png'))
+    await press(button('Remove a.png'))
+    await press(button('Remove b.png'))
+    await waitFor(() => expect(db.names()).toEqual(['c.png']))
+    await waitFor(() => expect(removes()).toEqual(['Remove c.png']))
+    expect([actions.saveMktStageFiles.mock.calls.length, screen.queryByRole('status')]).toEqual([2, null])
   })
 
-  it('a refusal is said in words, and the page stays as it was', async () => {
-    render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1 })} can={ALL} />)
-    actions.decideMktStage.mockResolvedValue({ ok: false, reason: 'This approval is not yours.' })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-    })
-    expect(await screen.findByText('This approval is not yours.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
+  it('a link pasted while a file is being taken off stays, and the next one does not drop it', async () => {
+    const files = [PNG('a', null)]
+    const db = keeper({ spec: { form: [] } }, files)
+    draw(page(ALI, { spec: { form: [] }, work: { files } }), STAFF)
+    const paste = async (url: string) => {
+      await press(button('Add file'))
+      await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+      fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value: url } })
+      await press(button('Add'))
+    }
+    await press(button('Remove a.png'))
+    await paste('https://drive.google.com/one')
+    await wait(130)
+    expect([db.names(), db.work.links.map(l => l.url), removes()]).toEqual([[], ['https://drive.google.com/one'], ['Remove drive.google.com/one']])
+    await paste('https://drive.google.com/two')
+    await waitFor(() => expect(db.work.links.map(l => l.url)).toEqual(['https://drive.google.com/one', 'https://drive.google.com/two']))
   })
 
-  it('somebody else sees where it stands and does nothing', () => {
-    render(<TaskPage initial={page('s-other', {})} can={{ edit: true, approve: false, manage: false }} />)
-    expect(screen.queryByRole('button', { name: /Accept|Submit|Approve|Complete/ })).toBeNull()
-    expect(screen.getByText('You’re not on this task')).toBeTruthy()
-    expect(screen.getByText('Now at Redesign · Siti')).toBeTruthy()
-    expect(screen.queryByText('+ Checklist')).toBeNull()
+  it('handed on once, however often it is pressed while the last words are being kept', async () => {
+    const own = (idx: number, name: string, status: string) => ({ project: 'p1', idx, name, owner: ALI, sla: 1, ver: 0, status, startedAt: status === 'accepted' ? '2026-12-24T01:00:00Z' : null, dueOn: `2026-12-2${7 + idx}`, spec: { form: [] }, work: {} })
+    const at = (cur: number) => page(ALI, {}, { project: { cur }, stages: [own(0, 'Shoot', cur ? 'done' : 'accepted'), own(1, 'Edit', cur ? 'accepted' : 'planned')] })
+    let kept = () => {}
+    actions.saveMktWork.mockImplementation(() => new Promise(r => { kept = () => r({ ok: true, missing: [], at: clock() }) }))
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: at(1) })
+    draw(at(0), STAFF)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'All raw files are in the drive' } })
+    await press(button('Next'))
+    expect(button('Next').disabled).toBe(true)
+    await press(button('Next'))
+    await act(async () => kept())
+    expect([actions.saveMktWork.mock.calls, actions.submitMktStage.mock.calls]).toEqual([[['p1', 0, { vals: {}, notes: 'All raw files are in the drive' }]], [['p1', null]]])
+    // The next stage is asked for afresh: nothing of the last one stands in it.
+    expect((screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement).value).toBe('')
   })
 
-  it('opens the formal log from the trail’s head (④-3), read for this task', async () => {
-    readProjectLog.mockResolvedValueOnce({ track: 'TSK-CAR-2610-001', title: 'Price update', kind: 'quick', rows: [] })
-    render(<TaskPage initial={page('s-other', {})} can={{ edit: false, approve: false, manage: false }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Formal log' }))
-    expect(screen.getByRole('dialog', { name: 'Audit trail' })).toBeTruthy()
-    await waitFor(() => expect(screen.getByText('No records yet')).toBeTruthy())
-    expect(readProjectLog).toHaveBeenCalledWith('p1')
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog', { name: 'Audit trail' })).toBeNull()
+  it('typed on while the words before are being kept: both are, and nothing is taken out of the box', async () => {
+    const answers: (() => void)[] = []
+    actions.saveMktWork.mockImplementation(() => new Promise(r => { answers.push(() => r({ ok: true, missing: [], at: clock() })) }))
+    draw(page(ALI, { work: FULL }), STAFF)
+    const notes = () => screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement
+    fireEvent.change(notes(), { target: { value: 'Two' } })
+    fireEvent.blur(notes())
+    await wait(0)
+    fireEvent.change(notes(), { target: { value: 'Two endings' } })
+    await act(async () => answers[0]())
+    expect(notes().value).toBe('Two endings')
+    fireEvent.blur(notes())
+    await waitFor(() => expect(answers.length).toBe(2))
+    await act(async () => answers[1]())
+    expect([actions.saveMktWork.mock.calls.map(c => c[2].vals['Edit notes']), notes().value]).toEqual([['Two', 'Two endings'], 'Two endings'])
+  })
+
+  it('a link refused is taken off again and said, and the words typed after it are kept', async () => {
+    draw(page(ALI, { spec: { form: [] }, work: { notes: 'Ready' } }), STAFF)
+    actions.saveMktWork.mockResolvedValueOnce({ ok: false, reason: 'At most 20 links.' })
+    await press(button('Add file'))
+    await press(screen.getByRole('menuitem', { name: 'Paste link' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste link' }), { target: { value: 'https://drive.google.com/one' } })
+    await press(button('Add'))
+    expect([said(), removes()]).toEqual(['At most 20 links.', []])
+    const note = screen.getByRole('textbox', { name: 'Note' })
+    fireEvent.change(note, { target: { value: 'Ready now' } })
+    fireEvent.blur(note)
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: {}, notes: 'Ready now' }))
+  })
+
+  it('leaving the app is asked about while a file is on its way up, and not once it is kept', async () => {
+    let arrive = () => {}
+    bucket.upload.mockImplementation(() => new Promise(r => { arrive = () => r({ data: { path: 'x' }, error: null }) }))
+    draw(page(ALI), STAFF)
+    const leaves = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented }
+    expect(leaves()).toBe(true)
+    await act(async () => { fireEvent.change(screen.getByLabelText('Upload Draft video'), { target: { files: [new File(['x'], 'cut.mp4', { type: 'video/mp4' })] } }) })
+    expect(leaves()).toBe(false)
+    await act(async () => arrive())
+    await waitFor(() => expect(leaves()).toBe(true))
+    expect(removes()).toEqual(['Remove cut.mp4'])
+  })
+
+  it('a table: a row left empty asks for nothing, though it stays on the page', async () => {
+    const form = [{ id: 'f1', label: 'Shot list', type: 'Table', req: true, cols: [{ id: 'c1', name: 'Visual', type: 'Text', req: true }, { id: 'c2', name: 'Voice', type: 'Text' }] }]
+    draw(page(ALI, { spec: { form } }), STAFF)
+    const table = screen.getByRole('table', { name: 'Shot list' })
+    expect(button('Send to Rachel').title).toBe('Fill in Shot list')
+    fireEvent.change(within(table).getByRole('textbox', { name: 'Row 1, Visual' }), { target: { value: 'Logo' } })
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Shot list': { rows: [['Logo', '']] } } }), { timeout: 2000 })
+    expect([button('Send to Rachel').disabled, within(table).getAllByRole('row').length]).toEqual([false, 4])
+    await press(button('Row'))
+    expect([button('Send to Rachel').disabled, within(table).getAllByRole('row').length]).toEqual([false, 5])
   })
 })
 
-describe('a deliverable on its task page (②b-2a)', () => {
-  const deliverable = (status: string, extra: Record<string, unknown> = {}) => taskFromRow({
-    today: '2026-10-26', me: RACHEL, team,
-    sub: { id: 'sub', code: 'CAR', name: 'Carres', dot: 'x', emoji: '🛋️', client: false, pic: 'Kelvin' },
-    project: { id: 'd1', trackId: 'MKT-CAR-2610-001-D02', kind: 'deliverable', sub: 'sub', title: 'Image post 2/2', status, cur: 0,
-      parent: { id: 'p1', trackId: 'MKT-CAR-2610-001', title: 'Carres · Social Pack', status: 'active' },
-      deliv: { group: 'Graphic design', item: 'Image post', n: 2, of: 2 }, locked: false, free: [], ...extra },
-    stages: [{ project: 'd1', idx: 0, name: 'Design', dept: 'GRAPHIC DESIGNER', mode: 'assign', sla: 2, appr: [], spec: { form: [] }, work: {}, status: 'planned' }],
-    events: [], holidays: [],
-  }) as MktTaskPage
-
-  it('names its product, says it is not planned, and offers the manager its plan', () => {
-    render(<TaskPage initial={deliverable('planning')} can={{ edit: true, approve: true, manage: true }} />)
-    expect(screen.getByRole('link', { name: '📦 Carres · Social Pack' }).getAttribute('href')).toBe('/marketing/projects/MKT-CAR-2610-001')
-    expect(screen.getAllByText('Not planned yet').length).toBeGreaterThan(0)
-    expect(screen.getByText('📦 Deliverable · 2 of 2')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Plan it →' }).getAttribute('href')).toBe('/marketing/projects/MKT-CAR-2610-001-D02?plan=1')
+describe('an answer taken back', () => {
+  it('a choice, a day, a person: picked, then Clear — which stands only where there is one', async () => {
+    const form = [{ label: 'Mood', type: 'Select', opts: ['Bright', 'Calm'] }, { label: 'Goes up', type: 'Date' }, { label: 'Model', type: 'Person' }]
+    draw(page(ALI, { spec: { form }, work: { vals: { Mood: 'Calm', 'Goes up': '2026-12-30' } } }), STAFF)
+    await press(button('Mood'))
+    await press(screen.getByRole('menuitem', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Mood: null } }))
+    await press(button('Goes up'))
+    await press(within(screen.getByRole('dialog', { name: 'Goes up' })).getByRole('button', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { 'Goes up': null } }))
+    expect(button('Goes up').textContent).toBe('Choose date')
+    await press(button('Model'))
+    expect(screen.queryByRole('option', { name: 'Clear' })).toBeNull()
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Model'))
+    await press(screen.getByRole('option', { name: 'Clear' }))
+    await waitFor(() => expect(actions.saveMktWork).toHaveBeenLastCalledWith('p1', 1, { vals: { Model: null } }))
+    expect(button('Send to Rachel').title).toBe('Fill in Mood, Goes up, Model')
   })
+})
 
-  it('planned: the manager reopens its plan; the staff never see it', () => {
-    const { unmount } = render(<TaskPage initial={deliverable('active', { startsOn: '2026-11-02' })} can={{ edit: true, approve: true, manage: true }} />)
-    expect(screen.getByRole('link', { name: 'Assignment plan' })).toBeTruthy()
+describe('who, and by when', () => {
+  it('a manager passes a stage on and changes who says yes; its own person does neither', async () => {
+    const { unmount } = draw(page(RACHEL), MANAGER)
+    await press(within(stage('Edit')).getByRole('button', { name: 'Ali' }))
+    expect(screen.getAllByRole('option').map(o => o.textContent)).toEqual(['AAli2 tasks', 'MMeiFree', 'RRachel1 task'])
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect([taskActions.reassignMktStage.mock.calls, said()]).toEqual([[['p1', 1, MEI]], 'Edit → Mei'])
+    await press(within(stage('Edit')).getByRole('button', { name: 'Rachel' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    expect([taskActions.reassignMktApprover.mock.calls, said()]).toEqual([[['p1', 1, 0, RACHEL, MEI]], 'Edit: Mei approves'])
     unmount()
-    render(<TaskPage initial={deliverable('planning')} can={{ edit: true, approve: false, manage: false }} />)
-    expect(screen.queryByRole('link', { name: /Plan it|Assignment plan/ })).toBeNull()
+    draw(page(ALI), STAFF)
+    expect(within(stage('Edit')).queryByRole('button', { name: 'Ali' })).toBeNull()
+    expect(within(stage('Edit')).queryByRole('button', { name: 'Rachel' })).toBeNull()
+  })
+
+  it('a day is moved from the day the page showed, and Undo puts it back', async () => {
+    moves.moveMktStage.mockResolvedValue({ ok: true, event: 77, later: 1 })
+    moves.undoMktMove.mockResolvedValue({ ok: true })
+    draw(page(MEI), STAFF)
+    await press(within(stage('Edit')).getByRole('button', { name: '28 Dec' }))
+    const days = screen.getByRole('dialog', { name: 'Due' })
+    expect(within(days).getByRole('option', { name: '23 Dec' })).toBeDisabled()
+    await press(within(days).getByRole('option', { name: '30 Dec' }))
+    expect(moves.moveMktStage).toHaveBeenCalledExactlyOnceWith('p1', 1, '2026-12-30', '2026-12-28')
+    expect(said()).toContain('Edit: due 30 Dec, 1 more moved')
+    await press(button('Undo'))
+    expect(moves.undoMktMove).toHaveBeenCalledExactlyOnceWith('p1', 77)
   })
 })
 
-// 2026-10-25 — ④-4c (the user's answer 23): a project opened from inside another.
-describe('opened from another project', () => {
-  it('says which, a link to it — and offers Marketing · Create to open a project from this one', () => {
-    const p = page(SITI, {})
-    p.project.source = { id: 'p0', trackId: 'MKT-CAR-2610-003', title: 'Carres · Social Media · Oct 2026', kind: 'product', status: 'active', owner: 'Rachel' }
-    const { unmount } = render(<TaskPage initial={p} can={{ ...ALL, create: true }} />)
-    const from = screen.getByRole('link', { name: '↳ Opened from MKT-CAR-2610-003' })
-    expect([from.getAttribute('href'), from.getAttribute('title')]).toEqual(['/marketing/projects/MKT-CAR-2610-003', 'Carres · Social Media · Oct 2026'])
-    expect(screen.getByRole('link', { name: '+ Open a project from here' }).getAttribute('href')).toBe('/marketing/new?from=TSK-CAR-2610-001')
+const PART = (more: Row = {}): Row => ({ id: 't1', code: 'TSK-CAR-2612-014-S1', project: 'p1', stage: 1, title: 'Subtitles', assignee: MEI, by: `u-${ALI}`, createdAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', status: 'todo', returns: 0, field: null, v: 0, work: {}, ...more })
+
+describe('a part for somebody else', () => {
+  it('+ Sub-task: what, who, by when — in one small window, the days in it too', async () => {
+    draw(page(ALI, { work: FULL }), STAFF)
+    await press(button('Sub-task'))
+    const win = screen.getByRole('dialog', { name: 'Create sub-task' })
+    // Somebody else: not whose stage it is.
+    expect(within(win).getByRole('option', { name: /Ali/ })).toBeDisabled()
+    fireEvent.change(within(win).getByRole('textbox', { name: 'Sub-task' }), { target: { value: 'Subtitles' } })
+    expect(button('Create').disabled).toBe(true)
+    await press(within(win).getByRole('option', { name: /Mei/ }))
+    await press(within(win).getByRole('button', { name: '28 Dec' }))
+    await press(within(screen.getByRole('dialog', { name: 'Due' })).getByRole('option', { name: '27 Dec' }))
+    // Back in the window, with what was picked before.
+    expect((screen.getByRole('textbox', { name: 'Sub-task' }) as HTMLInputElement).value).toBe('Subtitles')
+    await press(button('Create'))
+    expect(actions.addMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 'Subtitles', MEI, '2026-12-27', null)
+    expect(said()).toBe('Subtitles → Mei')
+  })
+
+  it('one thing the stage asks for: by its sign or a right click; what was typed is kept first', async () => {
+    draw(page(ALI), STAFF)
+    fireEvent.change(screen.getByRole('textbox', { name: 'Edit notes' }), { target: { value: 'Start with the logo' } })
+    fireEvent.contextMenu(screen.getByText('Edit notes'))
+    await press(screen.getByRole('menuitem', { name: 'Create sub-task' }))
+    await press(screen.getByRole('option', { name: /Mei/ }))
+    await press(button('Create'))
+    expect(actions.saveMktWork).toHaveBeenCalledWith('p1', 1, { vals: { 'Edit notes': 'Start with the logo' } })
+    expect(actions.addMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 'Edit notes', MEI, '2026-12-28', 'Edit notes')
+    await press(button('Create sub-task, Draft video'))
+    expect(screen.getByRole('dialog', { name: 'Create sub-task' })).toHaveTextContent('Draft video')
+  })
+
+  it('given away, its line stands in the field and the stage waits for it; approved, the answer is there', () => {
+    const { unmount } = draw(page(ALI, { work: FULL }, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', status: 'working', startedAt: '2026-12-24T02:00:00Z' })] }), STAFF)
+    expect(screen.queryByRole('textbox', { name: 'Edit notes' })).toBeNull()
+    expect(screen.getByRole('link', { name: /Mei/ }).getAttribute('href')).toBe('/marketing/projects/TSK-CAR-2612-014-S1')
+    expect([button('Send to Rachel').disabled, button('Send to Rachel').title]).toEqual([true, 'Edit notes: not back yet'])
     unmount()
-    render(<TaskPage initial={page(SITI, {})} can={ALL} />)
-    expect(screen.queryByRole('link', { name: /Opened from/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: '+ Open a project from here' })).toBeNull()
+    draw(page(ALI, { work: FULL }, { subtasks: [PART({ title: 'Edit notes', field: 'Edit notes', status: 'approved' })] }), STAFF)
+    expect((screen.getByRole('textbox', { name: 'Edit notes' }) as HTMLTextAreaElement).value).toBe('28 s cut')
+    expect(button('Send to Rachel').disabled).toBe(false)
+  })
+
+  it('its own page: Accept, Start, what is typed, then to whoever gave it', async () => {
+    const at = (more: Row) => page(MEI, {}, { subtasks: [PART(more)] })
+    const { unmount } = draw(at({}), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    expect(screen.getByRole('link', { name: 'CNY reels' }).getAttribute('href')).toBe('/marketing/projects/TSK-CAR-2612-014')
+    await press(button('Accept'))
+    expect(actions.takeMktSubtask).toHaveBeenLastCalledWith('p1', 't1', false)
+    await press(button('Start'))
+    expect(actions.takeMktSubtask).toHaveBeenLastCalledWith('p1', 't1', true)
+    unmount()
+    draw(at({ status: 'working', startedAt: '2026-12-24T02:00:00Z' }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'BM and EN' } })
+    await press(button('Pass to Ali'))
+    expect(actions.saveMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1', { vals: {}, notes: 'BM and EN' })
+    expect(actions.deliverMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1')
+  })
+
+  it('whoever gave it says yes or sends it back, passes it on, moves its day, takes it back', async () => {
+    const at = page(ALI, {}, { subtasks: [PART({ status: 'ready', v: 1, sentAt: '2026-12-24T04:00:00Z', work: { notes: 'BM and EN' }, delivery: { v: 1, note: 'BM and EN', files: [], links: [], at: '2026-12-24T04:00:00Z' } })] })
+    const { unmount } = draw(at, STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    await press(button('Approve'))
+    expect(actions.reviewMktSubtask).toHaveBeenLastCalledWith('p1', 't1', true)
+    await press(button('Ask for changes'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Add Chinese' } })
+    await press(button('Send back'))
+    expect(actions.reviewMktSubtask).toHaveBeenLastCalledWith('p1', 't1', false, 'Add Chinese')
+    unmount()
+    draw(page(ALI, {}, { subtasks: [PART()] }), STAFF, { part: 'TSK-CAR-2612-014-S1' })
+    await press(within(stage('Delivery')).getByRole('button', { name: 'Mei' }))
+    // Never to whoever gave it.
+    expect(screen.getByRole('option', { name: /Ali/ })).toBeDisabled()
+    await press(screen.getByRole('option', { name: /Rachel/ }))
+    expect(actions.changeMktSubtask).toHaveBeenLastCalledWith('p1', 't1', { staff: RACHEL })
+    await press(within(stage('Delivery')).getByRole('button', { name: '28 Dec' }))
+    const days = screen.getByRole('dialog', { name: 'Due' })
+    // On or before its stage's own day.
+    expect(within(days).getByRole('option', { name: '29 Dec' })).toBeDisabled()
+    await press(within(days).getByRole('option', { name: '26 Dec' }))
+    expect(actions.changeMktSubtask).toHaveBeenLastCalledWith('p1', 't1', { day: '2026-12-26', was: '2026-12-28' })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Take back' }))
+    expect(actions.removeMktSubtask).not.toHaveBeenCalled()
+    await press(screen.getByRole('menuitem', { name: 'Take back Subtitles' }))
+    expect(actions.removeMktSubtask).toHaveBeenCalledExactlyOnceWith('p1', 't1')
+    expect(router.replace).toHaveBeenCalledWith('/marketing/projects/TSK-CAR-2612-014')
   })
 })
 
-// 2026-11-13 — the Workflow Builder 2a top on the real page: the manager reassigns, the doer's table is saved whole and
-// takes a column of this task's own.
-describe('the new top’s writes', () => {
-  const TABLE = { spec: { form: [{ label: 'Specs', type: 'Table', cols: [{ name: 'Size', type: 'Text', req: true }] }] }, work: {} }
-  it('⇄ Reassign current: the person picked, the task as it now stands', async () => {
-    taskActions.reassignMktStage.mockResolvedValue({ ok: true, page: page(SITI, { owner: RACHEL }) })
-    render(<TaskPage initial={page(RACHEL, {})} can={ALL} />)
-    fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign current' }))
-    await act(async () => {
-      fireEvent.click(within(screen.getByRole('dialog', { name: 'Reassign Stage 2 · Redesign' })).getByRole('button', { name: /Rachel.*active/ }))
-    })
-    expect(taskActions.reassignMktStage).toHaveBeenCalledWith('p1', 1, RACHEL, null)
-    expect(await screen.findByText('Redesign → Rachel · told')).toBeTruthy()
+// 2026-12-27: the Workflow Builder's Celebration was played by the page this one replaced, and by nothing since.
+describe('the last stage finished', () => {
+  const last = (more: Row, project: Row = {}) => page(ALI, {}, {
+    project: { cur: 0, ...project },
+    stages: [{ project: 'p1', idx: 0, name: 'Post', owner: ALI, sla: 1, ver: 0, status: 'accepted', startedAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28', spec: { form: [] }, work: { notes: 'Up' }, ...more }],
   })
-  it('⇄ Reassign while it waits for approval: opens on the approver — the new one picked (2026-12-20)', async () => {
-    taskActions.reassignMktApprover.mockResolvedValue({ ok: true, page: null })
-    render(<TaskPage initial={page(RACHEL, { status: 'review', ver: 1 })} can={ALL} />)
-    fireEvent.click(screen.getByRole('button', { name: '⇄ Reassign' }))
-    const dialog = screen.getByRole('dialog', { name: 'Reassign Stage 2 · Redesign' })
-    expect(within(dialog).getAllByRole('button', { pressed: true }).map(b => b.textContent)).toEqual(['L1 approvalRachel'])
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: /Siti.*active/ }))
-    })
-    expect(taskActions.reassignMktApprover).toHaveBeenCalledWith('p1', 1, 0, RACHEL, SITI, null)
-    expect(await screen.findByText('Redesign approval → Siti · told')).toBeTruthy()
+  it('what its workflow plays then, until it is pressed; a task made on the spot ends quietly', async () => {
+    const wf = { wf: { category: 'Reels', tname: 'Standard', version: 1 }, finish: { notify: [], celebration: 'confetti', gifPath: null, picText: '', close: true } }
+    const done = { status: 'done', ver: 1, doneAt: '2026-12-24T09:00:00Z' }
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: last(done, { ...wf, status: 'done', doneAt: '2026-12-24T09:00:00Z' }) })
+    const { unmount } = draw(last({}, wf), STAFF)
+    expect(screen.queryByTestId('tf-celebration')).toBeNull()
+    await press(button('Finish'))
+    expect(screen.getByTestId('tf-celebration')).toHaveTextContent('Reels is done. Ali each get +60 XP.')
+    await press(button('Close the celebration'))
+    expect(screen.queryByTestId('tf-celebration')).toBeNull()
+    unmount()
+    actions.submitMktStage.mockResolvedValue({ ok: true, page: last(done, { status: 'done', doneAt: '2026-12-24T09:00:00Z' }) })
+    draw(last({}), STAFF)
+    await press(button('Finish'))
+    expect([screen.queryByTestId('tf-celebration'), screen.queryByRole('button', { name: 'Finish' })]).toEqual([null, null])
   })
-  it('a table: + Add row saved whole; + Add column on this task only', async () => {
-    taskActions.saveMktTable.mockResolvedValue({ ok: true, page: null })
-    taskActions.addMktTaskColumn.mockResolvedValue({ ok: true, page: page(SITI, TABLE) })
-    render(<TaskPage initial={page(SITI, TABLE)} can={ALL} />)
-    fireEvent.click(screen.getByRole('button', { name: '+ Add row' }))
-    await waitFor(() => expect(taskActions.saveMktTable).toHaveBeenCalledWith('p1', 'Specs', [['']]))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Size row 1' }), { target: { value: 'A4' } })
-    fireEvent.blur(screen.getByRole('textbox', { name: 'Size row 1' }))
-    await waitFor(() => expect(taskActions.saveMktTable).toHaveBeenLastCalledWith('p1', 'Specs', [['A4']]))
-    fireEvent.click(screen.getByRole('button', { name: '+ Add column' }))
-    fireEvent.change(screen.getByRole('textbox', { name: 'Column name' }), { target: { value: 'Paper' } })
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+})
+
+describe('a recurring task’s own page', () => {
+  it('its rule, its runs — eight of them, then all — and its stages, which are nobody’s to do; a manager pauses it', async () => {
+    const run = (n: number, status = 'done') => ({
+      id: `r${n}`, run: n, trackId: `RCR-CAR-2612-002-R${String(n).padStart(2, '0')}`, status, startsOn: `2026-12-${String(n).padStart(2, '0')}`, dueOn: null, cur: 0,
+      now: { status: status === 'done' ? 'done' : 'todo', enteredAt: '2026-12-24T01:00:00Z', dueOn: '2026-12-28' },
     })
-    expect(taskActions.addMktTaskColumn).toHaveBeenCalledWith('p1', 'Specs', 'Paper', 'Text')
+    draw(page(RACHEL, {}, {
+      project: { kind: 'recurring', series: null, trackId: 'RCR-CAR-2612-002', title: 'Daily post', brief: null, cur: 0 },
+      stages: [{ project: 'p1', idx: 0, name: 'Edit', owner: ALI, sla: 2, status: 'planned', dueOn: '2026-12-05', spec: { form: FORM }, work: {} }],
+      series: { id: 'p1', trackId: 'RCR-CAR-2612-002', title: 'Daily post', status: 'active', recur: { rule: { freq: 'weekly', days: [4], every: 1, start: '2026-12-03', endMode: 'never' }, status: 'active' },
+        runs: [...Array.from({ length: 9 }, (_, i) => run(i + 1)), run(24, 'active')] },
+    }), MANAGER)
+    expect(screen.getByText('Every week on Thursday · from 3 Dec 2026 · no end date')).toBeTruthy()
+    expect(screen.queryByTitle('Due')).toBeNull()
+    const runs = () => within(screen.getByRole('list', { name: 'Runs' })).getAllByRole('link')
+    expect(runs().map(a => a.textContent)).toEqual(['Run 24Thu 24 DecNot accepted', ...[9, 8, 7, 6, 5, 4, 3].map(n => expect.stringMatching(new RegExp(`^Run ${n}.*Done$`)))])
+    expect(runs()[0].getAttribute('href')).toBe('/marketing/projects/RCR-CAR-2612-002-R24')
+    await press(button('All 10'))
+    expect([runs().length, screen.queryByRole('button', { name: 'All 10' })]).toEqual([10, null])
+    expect(within(stage('Edit')).queryAllByRole('button')).toEqual([])
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Pause' }))
+    expect(actions.setMktSeries).toHaveBeenCalledExactlyOnceWith('p1', 'pause', 'p1')
+  })
+})
+
+describe('behind the dots', () => {
+  const list = () => screen.getAllByRole('menuitem').map(x => x.textContent)
+  it('whoever opened it: who is told, and Delete — asked once, said on the Work List', async () => {
+    const { unmount } = draw(page(MEI), STAFF)
+    await press(button('More'))
+    expect(list()).toEqual(['New Task from this', 'Notify when done', 'Map', 'Audit trail', 'Delete'])
+    await press(screen.getByRole('menuitem', { name: 'Notify when done' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /Rachel/ }))
+    expect(taskActions.setMktTaskNotify).toHaveBeenLastCalledWith('p1', [RACHEL])
+    // It stays open for another.
+    await press(screen.getByRole('menuitemcheckbox', { name: /Ali/ }))
+    expect(taskActions.setMktTaskNotify).toHaveBeenLastCalledWith('p1', [RACHEL, ALI])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await press(button('More'))
+    await press(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(list()).toEqual(['Keep', 'Delete CNY reels'])
+    actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
+    await press(screen.getByRole('menuitem', { name: 'Delete CNY reels' }))
+    expect(actions.deleteMktProject).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(JSON.parse(sessionStorage.getItem('mkt-gone') ?? '{}')).toEqual({ batch: 'b1', name: 'CNY reels' })
+    expect(router.replace).toHaveBeenCalledWith('/marketing/projects')
+    unmount()
+    draw(page(ALI), STAFF)
+    await press(button('More'))
+    expect(list()).toEqual(['New Task from this', 'Map', 'Audit trail'])
+  })
+
+  it('the PIC’s link stands there too, and on the line that waits for them', async () => {
+    const copied = vi.fn(async () => undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true })
+    const code = 'a'.repeat(32)
+    const waits = page(RACHEL, { status: 'review', ver: 1, work: FULL, levels: [{ ids: ['pic'], rule: 'any' }] },
+      { project: { pic: 'Kelvin', whatsapp: '012-345 6789', picLink: { pic: 'Kelvin', whatsapp: '012-345 6789', pic2: '', whatsapp2: '', link: code, link2: null } } })
+    draw(waits, MANAGER)
+    await press(within(stage('Edit')).getByRole('button', { name: 'Kelvin (PIC)' }))
+    await press(screen.getByRole('menuitem', { name: 'Copy link' }))
+    expect(copied).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/t/${code}$`)))
+    expect(said()).toBe('Copied')
+    // Nobody here to nudge: it waits for the PIC.
+    expect(screen.queryByRole('button', { name: 'Nudge' })).toBeNull()
+  })
+
+  it('a right click on the page opens the same list; on a Library file, take it off the task', async () => {
+    const file = { id: 'f1', name: 'Logo.png', path: 'library/x/Logo.png', folder: 'Brand', type: 'Brand', size: 1, mime: 'image/png', by: 'Mei', at: null } as unknown as TaskFile
+    actions.detachMktTaskFile.mockResolvedValue({ ok: true, files: [] })
+    draw(page(ALI), STAFF, { files: [file] })
+    fireEvent.contextMenu(screen.getByText('CNY reels'))
+    expect(list()).toEqual(['New Task from this', 'Map', 'Audit trail'])
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'Logo.png' }))
+    await press(screen.getByRole('menuitem', { name: 'Take off the task' }))
+    expect(actions.detachMktTaskFile).toHaveBeenCalledExactlyOnceWith('p1', 'f1')
+    expect(screen.queryByRole('link', { name: 'Logo.png' })).toBeNull()
+  })
+
+  it('a post’s day, once its task is done: marked posted with its link, and taken back', async () => {
+    const stages = [{ project: 'p1', idx: 0, name: 'Post', owner: ALI, status: 'done', sla: 1, ver: 1, dueOn: '2026-12-22', doneAt: '2026-12-22T08:00:00Z', spec: { form: [{ label: 'Goes up', type: 'Date', cal: { kind: 'post', label: 'Post day', pic: true } }] }, work: { vals: { 'Goes up': '2026-12-23' } } }]
+    const { unmount } = draw(page(ALI, {}, { stages, project: { status: 'done', cur: 0, doneAt: '2026-12-22T08:00:00Z' } }), STAFF)
+    await press(button('Mark posted'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Post link' }), { target: { value: 'https://instagram.com/p/abc' } })
+    await press(button('Posted'))
+    expect(actions.markMktPost).toHaveBeenCalledExactlyOnceWith('p1', 0, 'Goes up', 'https://instagram.com/p/abc')
+    unmount()
+    draw(page(ALI, {}, { stages, project: { status: 'done', cur: 0, posted: { '0:Goes up': { at: '2026-12-23T04:00:00Z', by: 'Ali', link: 'https://instagram.com/p/abc' } } } }), STAFF)
+    expect(within(stage('Post')).getByRole('link', { name: /instagram/ }).getAttribute('href')).toBe('https://instagram.com/p/abc')
+    await press(button('Not posted'))
+    expect(actions.unmarkMktPost).toHaveBeenCalledExactlyOnceWith('p1', 0, 'Goes up')
   })
 })

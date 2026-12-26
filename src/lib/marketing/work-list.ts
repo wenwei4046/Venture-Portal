@@ -1,0 +1,225 @@
+// The Work List (Marketing View v2, 2026-12-26 — note 05; the prototype's `TotalTask`): everything Marketing is doing, of
+// everybody, in one list — a task at the stage it is on, each sub-task by itself, every minutes — with the audit trail a
+// row shows beside the pointer. One row type for all, made on the server; the page searches and sorts it. Pure.
+
+import { indexBoard, isSeries, shortDay, type MktBoard, type MktPerson, type MktProject, type MktStage, type MktSubtask } from './board'
+import type { MinutesRow } from './minutes-list'
+import { ownTask } from './projects'
+import { calledName, personHue } from './shell'
+import { standOf, subtaskStand, taskStand, type Lane, type Stand } from './stand'
+import { officeTime } from '../office-time'
+
+export type WorkTab = 'all' | 'task' | 'min'
+export type WorkSort = 'co' | 'code' | 'name' | 'who' | 'rank' | 'due'
+
+/** One line of a row's audit trail. */
+export interface WorkStep {
+  name: string
+  who: string
+  when: string
+  at: 'done' | 'now' | 'next'
+  /** Past its day: the line says by how much. */
+  late?: boolean
+  /** Sent back: what has to change. */
+  why?: string
+}
+
+export interface WorkRow {
+  key: string
+  kind: 'task' | 'part' | 'min'
+  code: string
+  name: string
+  href: string
+  /** Whose it is; none: Marketing's own (minutes). */
+  co: { code: string; name: string } | null
+  who: string
+  stand: Stand
+  /** The day it is sorted by ('' for none) and how it reads. */
+  due: string
+  day: string
+  /** Minutes linked to it, in words. */
+  minutes: string | null
+  steps: WorkStep[]
+  /** What the search looks through, in lower case. */
+  find: string
+  /** What a right click changes: the task and its stage now, or the sub-task; who has it. */
+  task: string
+  /** The product project or the series it is one of: deleted, that takes it along. */
+  under: string | null
+  idx: number
+  part: string | null
+  staff: string | null
+  /** Whoever gave a sub-task: it is never passed to them. */
+  giver: string | null
+  may: { pass: boolean; remove: boolean }
+}
+
+/** Somebody on Marketing's team, as every list to choose from offers them. */
+export interface MktMate {
+  id: string
+  name: string
+  hue: number
+  /** How many tasks they have in hand. */
+  load: number
+  /** Without a login nobody can be given a sub-task. */
+  login: boolean
+}
+
+export interface WorkViewer {
+  me: string | null
+  /** Marketing · Manage. */
+  manage: boolean
+  /** Marketing · Create or Edit: what they made themselves is theirs to delete, what they gave out theirs to take back. */
+  own: boolean
+}
+
+export const calledBy = (p: MktPerson | undefined) => (p ? calledName(p.first || p.full) : '')
+/** "16 Dec, 4:00 pm", on the office's clock. */
+export const stampWords = (at: string) => officeTime(at).format('D MMM, h:mm a')
+const dayAt = (at: string) => officeTime(at).format('YYYY-MM-DD')
+/** "3 tasks" · "1 task" · "Free". */
+export const loadWords = (n: number) => (n ? `${n} task${n === 1 ? '' : 's'}` : 'Free')
+
+const IN_HAND: readonly Lane[] = ['new', 'todo', 'way', 'back']
+const inHand = (s: Stand) => IN_HAND.includes(s.lane)
+
+/** Marketing's team by name, each with what they have in hand: the stages and sub-tasks out with them, none that waits for a yes. */
+export function mktMates(board: MktBoard): MktMate[] {
+  const now = new Date(0)
+  const ix = indexBoard(board)
+  const load = new Map<string, number>()
+  const add = (id: string | null) => { if (id) load.set(id, (load.get(id) ?? 0) + 1) }
+  const open = new Map(board.projects.filter(p => p.status === 'active' && !isSeries(p)).map(p => [p.id, p]))
+  for (const p of open.values()) {
+    const s = ix.stagesOf(p.id).find(x => x.idx === p.cur)
+    if (s && inHand(taskStand(p, [s], now))) add(s.owner)
+  }
+  for (const t of board.subtasks) if (open.has(t.project) && inHand(subtaskStand(t, now))) add(t.assignee)
+  return board.team
+    .map(p => ({ id: p.id, name: calledBy(p), hue: personHue(p.id), load: load.get(p.id) ?? 0, login: !!p.user }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export const taskHref = (code: string) => `/marketing/projects/${encodeURIComponent(code)}`
+/** A sub-task's ID is its task's with -S1, -S2 …: the two of them; null for anything else. */
+export const partOf = (key: string): { task: string; part: string } | null => {
+  const m = /^(.+)-S\d{1,4}$/i.exec(key.trim())
+  return m && { task: m[1], part: m[0] }
+}
+
+export function workRows(board: MktBoard, minutes: readonly MinutesRow[], viewer: WorkViewer, now: Date): WorkRow[] {
+  const ix = indexBoard(board)
+  const first = (id: string | null | undefined) => calledBy(ix.person(id)) || '–'
+  const byLogin = new Map(board.team.flatMap(p => (p.user ? [[p.user, calledBy(p)]] : [])))
+  const co = (sub: string) => {
+    const s = ix.sub(sub)
+    return s ? { code: s.code, name: s.name } : null
+  }
+  const written = new Map<string, number>()
+  for (const m of minutes) written.set(m.of, (written.get(m.of) ?? 0) + 1)
+  const minutesOf = (p: MktProject) => {
+    const n = written.get(p.id) ?? (p.series ? written.get(p.series) : 0) ?? 0
+    return n ? (n === 1 ? 'Minutes linked' : `${n} minutes linked`) : null
+  }
+  const made = (r: Omit<WorkRow, 'find'>, more = ''): WorkRow => ({
+    ...r, find: [r.name, r.code, r.co?.name ?? 'Marketing', r.co?.code, r.who, r.stand.says, r.stand.own.says, more].join(' ').toLowerCase(),
+  })
+
+  // A series is its runs; with none open its own row leads to it. What was cancelled is nobody's work.
+  const running = new Set(board.projects.flatMap(p => (p.series && p.status !== 'done' && p.status !== 'cancelled' ? [p.series] : [])))
+  const shown = board.projects.filter(p => p.status !== 'cancelled' && !(isSeries(p) && (p.status === 'done' || running.has(p.id))))
+  const on = new Map(shown.map(p => [p.id, p]))
+
+  const tasks = shown.map((p): WorkRow => {
+    const stages = ix.stagesOf(p.id)
+    const stand = taskStand(p, stages, now)
+    const s = stages.find(x => x.idx === p.cur)
+    const done = stand.lane === 'done'
+    const doer = done ? stages.at(-1)?.owner ?? p.owner : s && p.status === 'active' ? s.owner : p.owner
+    const next = isSeries(p) ? p.recur?.runs.find(d => d >= board.today) ?? null : null
+    const due = done ? (p.doneAt ? dayAt(p.doneAt) : p.dueOn) : next ?? (s && p.status === 'active' && !isSeries(p) ? s.dueOn : p.dueOn)
+    return made({
+      key: p.id, kind: 'task', code: p.trackId, name: p.title, href: taskHref(p.trackId), co: co(p.sub), who: first(doer), stand,
+      due: due ?? '', day: due ? shortDay(due) : '–', minutes: minutesOf(p), steps: taskSteps(p, stages, stand, first),
+      task: p.id, under: p.parent ?? p.series, idx: p.cur, part: null, staff: s?.owner ?? null, giver: null,
+      may: { pass: viewer.manage && !!s && p.status === 'active' && !isSeries(p) && inHand(stand), remove: viewer.manage || (viewer.own && ownTask(p, viewer.me)) },
+    })
+  })
+  const parts = board.subtasks.flatMap((t): WorkRow[] => {
+    const p = on.get(t.project)
+    if (!p) return []
+    const giver = ix.stagesOf(p.id).find(x => x.idx === t.stage)?.owner ?? null
+    const stand = subtaskStand(t, now)
+    const due = stand.lane === 'done' && t.sentAt ? dayAt(t.sentAt) : t.dueOn
+    const theirs = viewer.manage || (viewer.own && !!viewer.me && giver === viewer.me)
+    return [made({
+      key: t.id, kind: 'part', code: t.code, name: t.title, href: taskHref(t.code), co: co(p.sub), who: first(t.assignee), stand,
+      due: due ?? '', day: due ? shortDay(due) : '–', minutes: null, steps: partSteps(t, stand, first, byLogin.get(t.by ?? '') ?? '', giver),
+      task: p.id, under: p.parent ?? p.series, idx: t.stage, part: t.id, staff: t.assignee, giver,
+      may: { pass: theirs && inHand(stand), remove: theirs && stand.lane !== 'done' },
+    }, p.title)]
+  })
+  const written_ = minutes.map((m): WorkRow => {
+    const lane: Lane = m.tone === 'done' ? 'done' : m.tone === 'red' ? 'back' : m.tone === 'waiting' ? 'ok' : 'way'
+    return made({
+      key: m.id, kind: 'min', code: m.code, name: m.title, href: `${m.href}?minutes=1`, co: null, who: calledName(m.by) || '–', stand: standOf({ lane, part: 0.5 }, now),
+      due: m.day, day: m.day ? shortDay(m.day) : '–', minutes: null, steps: [], task: m.of, under: null, idx: 0, part: null, staff: null, giver: null, may: { pass: false, remove: false },
+    }, m.find)
+  })
+  // A task, then what it was split into: they stand together while nothing else tells them apart.
+  const split = new Map<string, WorkRow[]>()
+  for (const r of parts) split.set(r.task, [...(split.get(r.task) ?? []), r])
+  return [...tasks.flatMap(r => [r, ...(split.get(r.task) ?? [])]), ...written_]
+}
+
+type Named = (id: string | null) => string
+
+/** Made, then stage by stage: what is done and when, where it is now, what is to come. */
+function taskSteps(p: MktProject, stages: readonly MktStage[], stand: Stand, first: Named): WorkStep[] {
+  const run = p.status === 'active' && !isSeries(p)
+  return [
+    { name: 'Created', who: calledName(p.by ?? ''), when: p.createdAt ? stampWords(p.createdAt) : '', at: 'done' },
+    ...stages.map((s): WorkStep => {
+      const line = { name: s.name, who: s.owner ? first(s.owner) : '' }
+      const day = s.dueOn ? shortDay(s.dueOn) : ''
+      if (stand.lane === 'done' || s.status === 'done') return { ...line, when: s.doneAt ? stampWords(s.doneAt) : day, at: 'done' }
+      if (!run || s.idx !== p.cur) return { ...line, when: day, at: 'next' }
+      return { ...line, when: stand.late ? stand.says : day, at: 'now', late: stand.late > 0, why: s.status === 'changes' ? s.changes?.reason : undefined }
+    }),
+  ]
+}
+
+/** A sub-task: given, delivered, reviewed by whoever gave it. */
+function partSteps(t: MktSubtask, stand: Stand, first: Named, by: string, giver: string | null): WorkStep[] {
+  const day = t.dueOn ? shortDay(t.dueOn) : ''
+  const now: Pick<WorkStep, 'when' | 'at' | 'late'> = { when: stand.late ? stand.says : day, at: 'now', late: stand.late > 0 }
+  const sent = t.status === 'ready' || t.status === 'approved'
+  return [
+    { name: 'Created', who: by, when: t.createdAt ? stampWords(t.createdAt) : '', at: 'done' },
+    { name: 'Delivery', who: first(t.assignee), ...(sent ? { when: t.sentAt ? stampWords(t.sentAt) : day, at: 'done' } : now) },
+    { name: 'Review', who: first(giver), ...(t.status === 'approved' ? { when: '', at: 'done' } : sent ? now : { when: day, at: 'next' }) },
+  ]
+}
+
+/** What goes when a row is deleted: a task with its sub-tasks, a product project or a series with its tasks. */
+export const goesWith = (r: WorkRow, gone: WorkRow) => (gone.part ? r.key === gone.key : r.kind !== 'min' && (r.task === gone.task || r.under === gone.task))
+
+/** What the tab and the words typed leave. */
+export function findWork(rows: readonly WorkRow[], tab: WorkTab, q: string): WorkRow[] {
+  const words = q.trim().toLowerCase()
+  return rows.filter(r => (tab === 'all' || (r.kind === 'min') === (tab === 'min')) && (!words || r.find.includes(words)))
+}
+
+/** By the head pressed. By the day, what is done goes last, the latest of it first. */
+export function sortWork(rows: readonly WorkRow[], by: WorkSort, down: boolean): WorkRow[] {
+  const dir = down ? -1 : 1
+  const done = (r: WorkRow) => Number(r.stand.lane === 'done')
+  const due = (a: WorkRow, b: WorkRow) => (a.due || '9999').localeCompare(b.due || '9999')
+  const key: Record<Exclude<WorkSort, 'due' | 'rank'>, (r: WorkRow) => string> = {
+    co: r => r.co?.name ?? 'Marketing', code: r => r.code, name: r => r.name, who: r => r.who,
+  }
+  return [...rows].sort((a, b) => {
+    if (by === 'due') return done(a) - done(b) || (done(a) ? b.due.localeCompare(a.due) : dir * due(a, b))
+    return dir * (by === 'rank' ? a.stand.rank - b.stand.rank : key[by](a).localeCompare(key[by](b))) || done(a) - done(b) || due(a, b)
+  })
+}

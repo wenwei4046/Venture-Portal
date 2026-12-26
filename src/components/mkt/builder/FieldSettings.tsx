@@ -9,7 +9,7 @@ import c from '../workflows/canvas.module.css'
 import b from './builder.module.css'
 
 // A quick task's field's settings (2026-12-20 — the user: "Canvas template 点不到"), what a workflow's canvas sets on its
-// own: required before its stage is handed in (unset = yes, a table's no), seen by the PIC (only on a task that has one),
+// own: required before its stage is handed in (unset = yes, a table's too since 2026-12-27), seen by the PIC (only on a task that has one),
 // a date on the calendar, a choice's options — its own, or a shared list's.
 
 export default function FieldSettings({ field, lists, hasPic, onChange }: {
@@ -70,7 +70,7 @@ export default function FieldSettings({ field, lists, hasPic, onChange }: {
         </>
       ) : null}
       {field.type === 'Note' ? null : (
-        <CanvasSwitch on={field.req ?? field.type !== 'Table'} label="Required" onChange={req => set({ req })} />
+        <CanvasSwitch on={field.req !== false} label="Required" onChange={req => set({ req })} />
       )}
       {hasPic ? <CanvasSwitch on={field.pic !== false} label="Visible to PIC" onChange={pic => set({ pic })} /> : null}
       {field.type === 'Date' ? (

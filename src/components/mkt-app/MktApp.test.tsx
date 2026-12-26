@@ -89,7 +89,9 @@ const context: RequestContext = {
 
 const done = vi.fn(async () => ({ ok: true as const }))
 const actions = (): MktAppActions => ({
-  saveWork: vi.fn(async () => ({ ok: true as const, missing: [] })),
+  take: vi.fn(async () => ({ ok: true as const, page: null })),
+  saveWork: vi.fn(async () => ({ ok: true as const })),
+  deliver: vi.fn(async () => ({ ok: true as const, page: null })),
   submit: vi.fn(async () => ({ ok: true as const, page: null })),
   decide: vi.fn(async () => ({ ok: true as const, page: null })),
   review: vi.fn(async () => ({ ok: true as const, page: null })),

@@ -7,8 +7,8 @@ import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 
 /**
- * The Calendar's writes (2026-12-24, mig 20261224180000): a stage's due day moved, the later stages with it, and that move
- * taken back. Marketing's managers or the task's owner — the database asks whose. A refusal answers in words.
+ * A stage's due day moved, on the Calendar (2026-12-24, mig 20261224180000) or on the task's page — the later stages with it —
+ * and that move taken back. Marketing's managers or the task's owner — the database asks whose. A refusal answers in words.
  */
 export type Moved = { ok: true; event: number; later: number } | { ok: false; reason: string }
 
@@ -27,7 +27,7 @@ function freshen() {
 
 /** `was`: the day the screen showed — moved by somebody else meanwhile, it is refused. */
 export async function moveMktStage(project: string, stage: number, day: string, was: string): Promise<Moved> {
-  await requireAnyActionOn('/marketing/calendar', ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/calendar', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (typeof project !== 'string' || !UUID.test(project)) return { ok: false, reason: 'That task is not there.' }
   if (!Number.isInteger(stage) || stage < 0 || stage > 29) return { ok: false, reason: 'That stage is not there.' }
   if (!DAY.test(String(day)) || !DAY.test(String(was))) return { ok: false, reason: 'Pick today or a later day.' }
@@ -41,7 +41,7 @@ export async function moveMktStage(project: string, stage: number, day: string, 
 
 /** One's own move taken back, while nobody has changed those stages since. */
 export async function undoMktMove(project: string, event: number): Promise<{ ok: true } | { ok: false; reason: string }> {
-  await requireAnyActionOn('/marketing/calendar', ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/calendar', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (typeof project !== 'string' || !UUID.test(project) || !Number.isInteger(event) || event < 1) return { ok: false, reason: 'That move is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_stage_move_undo', { p_project: project, p_event: event })

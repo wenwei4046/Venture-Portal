@@ -12,7 +12,8 @@ import type { MktTeam } from './shell'
 export type MktProjectKind = 'product' | 'quick' | 'recurring' | 'deliverable'
 export type MktProjectStatus = 'minutes' | 'waiting_pic' | 'changes' | 'approved' | 'planning' | 'active' | 'paused' | 'done' | 'cancelled'
 export type MktStageStatus = 'planned' | 'todo' | 'accepted' | 'review' | 'changes' | 'done'
-export type MktSubtaskStatus = 'working' | 'ready' | 'revising' | 'approved'
+/** `todo` is out with somebody who has not accepted it (2026-12-26); `working` is accepted — begun once it has started. */
+export type MktSubtaskStatus = 'todo' | 'working' | 'ready' | 'revising' | 'approved'
 /** A stage's group: a People title of the Marketing department as People writes it, '' for none (lib/marketing/groups.ts
  * — the user, 2026-10-24: "每个 title 就是一组"). */
 export type MktGroup = string
@@ -76,6 +77,8 @@ export interface MktProject {
   recur: MktRecur | null
   startsOn: string | null
   dueOn: string | null
+  /** Who made it, by the name they are called (mig 20261227010000 — the board's alone; none in the older fixtures). */
+  by?: string | null
   createdAt: string
   updatedAt: string
   doneAt: string | null
@@ -114,6 +117,8 @@ export interface MktStage {
   changes: { by: string; reason: string; from: string | null } | null
   enteredAt: string | null
   acceptedAt: string | null
+  /** Begun by its person (mig 20261227010000); accepted and not begun, it is pending. */
+  startedAt: string | null
   submittedAt: string | null
   doneAt: string | null
 }
@@ -145,6 +150,18 @@ export interface MktSubtask {
   status: MktSubtaskStatus
   returns: number
   delivery: MktDelivery | null
+  /** Its ID: its task's, then -S1, -S2 … (mig 20261227010000). */
+  code: string
+  /** The field of its stage it is for; null: a part of its own. */
+  field: string | null
+  /** Who gave it (their login) and when. */
+  by: string | null
+  createdAt: string | null
+  acceptedAt: string | null
+  startedAt: string | null
+  /** When it was last sent, and which version that was. */
+  sentAt: string | null
+  v: number
 }
 
 export interface MktHoliday {
@@ -204,7 +221,7 @@ const TEAMS: readonly MktTeam[] = ['manager', 'content', 'social', 'design', 'ad
 const KINDS: readonly MktProjectKind[] = ['product', 'quick', 'recurring', 'deliverable']
 const PSTATUS: readonly MktProjectStatus[] = ['minutes', 'waiting_pic', 'changes', 'approved', 'planning', 'active', 'paused', 'done', 'cancelled']
 const SSTATUS: readonly MktStageStatus[] = ['planned', 'todo', 'accepted', 'review', 'changes', 'done']
-const TSTATUS: readonly MktSubtaskStatus[] = ['working', 'ready', 'revising', 'approved']
+const TSTATUS: readonly MktSubtaskStatus[] = ['todo', 'working', 'ready', 'revising', 'approved']
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -288,6 +305,7 @@ export function projectFromRow(p: Record<string, unknown>): MktProject {
     recur: recur(p.recur),
     startsOn: day(p.startsOn),
     dueOn: day(p.dueOn),
+    ...('by' in p ? { by: strOrNull(p.by) } : {}),
     createdAt: str(p.createdAt),
     updatedAt: str(p.updatedAt),
     doneAt: strOrNull(p.doneAt),
@@ -352,12 +370,14 @@ export function stageFromRow(s: Record<string, unknown>): MktStage {
     changes: isObj(s.changes) ? { by: str(s.changes.by), reason: str(s.changes.reason), from: strOrNull(s.changes.from) } : null,
     enteredAt: strOrNull(s.enteredAt),
     acceptedAt: strOrNull(s.acceptedAt),
+    startedAt: strOrNull(s.startedAt),
     submittedAt: strOrNull(s.submittedAt),
     doneAt: strOrNull(s.doneAt),
   }
 }
 
 export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
+  const delivery = deliveryFromRow(t.delivery)
   return {
     id: str(t.id),
     project: str(t.project),
@@ -367,7 +387,15 @@ export function subtaskFromRow(t: Record<string, unknown>): MktSubtask {
     dueOn: day(t.dueOn),
     status: oneOf(t.status, TSTATUS, 'working'),
     returns: Math.max(0, int(t.returns)),
-    delivery: deliveryFromRow(t.delivery),
+    delivery,
+    code: str(t.code),
+    field: strOrNull(t.field),
+    by: strOrNull(t.by),
+    createdAt: strOrNull(t.createdAt),
+    acceptedAt: strOrNull(t.acceptedAt),
+    startedAt: strOrNull(t.startedAt),
+    sentAt: strOrNull(t.sentAt) ?? delivery?.at ?? null,
+    v: Math.max(0, int(t.v, delivery?.v ?? 0)),
   }
 }
 

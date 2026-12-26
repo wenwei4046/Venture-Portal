@@ -51,14 +51,6 @@ export function matches(r: ProjectRow, q: string): boolean {
   return r.trackId.toLowerCase().includes(t) || r.title.toLowerCase().includes(t) || r.who.toLowerCase().includes(t)
 }
 
-/** The path the address asks for, kept only where it is real: a project only inside its own subsidiary. */
-export function cleanPath(rows: ProjectRow[], subs: MktSub[], sub: string | null, project: string | null): DrivePath {
-  const s = sub ? subs.find(x => x.code === sub.toUpperCase()) ?? null : null
-  if (!s) return { sub: null, project: null }
-  const p = project ? rows.find(r => r.kind === 'product' && (r.id === project || r.trackId === project) && r.sub?.code === s.code) : null
-  return { sub: s.code, project: p ? p.id : null }
-}
-
 export function driveLevel(rows: ProjectRow[], subs: MktSub[], path: DrivePath, scope: ProjectScope, q: string): DriveLevel {
   const sub = path.sub ? subs.find(s => s.code === path.sub) ?? null : null
   const project = sub && path.project ? rows.find(r => r.id === path.project && r.kind === 'product') ?? null : null
@@ -105,39 +97,8 @@ export function driveLevel(rows: ProjectRow[], subs: MktSub[], path: DrivePath, 
   }
 }
 
-/** The address of a path (the page's own), keeping the other parameters it is handed. */
-export function driveHref(path: DrivePath, base = '/marketing/projects'): string {
-  const u = new URLSearchParams()
-  if (path.sub) u.set('sub', path.sub)
-  if (path.sub && path.project) u.set('p', path.project)
-  const s = u.toString()
-  return s ? `${base}?${s}` : base
-}
-
-/** A file's preview glyph and words: 🎞️ video, 🖼️ image, 📈 ads — by its type, a deliverable by its title. */
-export function fileLook(r: ProjectRow): { emoji: string; kind: string } {
-  const t = (r.qType ?? '').toLowerCase()
-  const words = r.title.toLowerCase()
-  if (t === 'ads' || /\bads?\b|meta|google/.test(words)) return { emoji: '📈', kind: r.kindLabel }
-  if (t === 'content' || /video|reel|tiktok|film/.test(words)) return { emoji: '🎞️', kind: r.kindLabel }
-  if (t === 'social' || t === 'brand' || /poster|image|post|banner|visual|photo/.test(words)) return { emoji: '🖼️', kind: r.kindLabel }
-  return { emoji: r.kind === 'recurring' ? '🔁' : r.kind === 'deliverable' ? '📦' : '⚡', kind: r.kindLabel }
-}
-
 /** A project folder's line: "{status} · {n} tasks". */
 export function folderMeta(rows: ProjectRow[], p: ProjectRow): string {
   const n = tasksOf(rows, p.id).length
   return `${p.label} · ${n} task${n === 1 ? '' : 's'}`
-}
-
-/** What a delete takes with it, said before the second click. */
-export function deleteNote(r: ProjectRow): string {
-  return r.kind === 'product'
-    ? 'Deletes the project and every task inside it. You can undo for 6 seconds.'
-    : 'You can undo for 6 seconds.'
-}
-
-/** The rows a delete takes off the page at once: the project, its deliverables, a series' runs (as the database does). */
-export function withoutDeleted(rows: ProjectRow[], id: string): ProjectRow[] {
-  return rows.filter(r => r.id !== id && r.parent !== id && r.series !== id)
 }

@@ -226,7 +226,7 @@ export default function ProductProject({ initial, can, ads = null }: {
         <span>/</span>
         {page.sub ? (
           <>
-            <Link href={`/marketing/projects?sub=${encodeURIComponent(page.sub.code)}`} className={p.crumbLink}>{page.sub.name}</Link>
+            <Link href={`/marketing/subsidiaries/${encodeURIComponent(page.sub.code)}`} className={p.crumbLink}>{page.sub.name}</Link>
             <span>/</span>
           </>
         ) : null}

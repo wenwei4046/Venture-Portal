@@ -6,7 +6,8 @@ import { setViewAs } from '@/components/layout/view-as-actions'
 import ViewAsPersonPicker from '@/components/layout/ViewAsPersonPicker'
 import { changeMyPassword } from '@/lib/account/actions'
 import {
-  createMktTask, decideMktStage, nudgeMkt, readMktChat, reviewMktSubtask, saveMktSpace, saveMktWork, sendMktChat, submitMktStage,
+  acceptMktStage, createMktTask, decideMktStage, deliverMktSubtask, nudgeMkt, readMktChat, reviewMktSubtask, saveMktSpace, saveMktSubtask, saveMktWork, sendMktChat, startMktStage,
+  submitMktStage, takeMktSubtask,
 } from '@/lib/marketing/actions'
 import type { MktAppData } from '@/lib/mkt-app/model'
 import { approveRequests, cancelRequest, openNewRequest, openRequestFile, saveRequest, sendBackRequests } from '@/lib/payment-requests/actions'
@@ -35,8 +36,10 @@ export default function MktAppLive({ data, platform }: { data: MktAppData; platf
   // View as a person… (every switcher's last row): the portal's own picker, over the app's sheets.
   const [picking, setPicking] = useState(false)
   const actions = useMemo<MktAppActions>(() => ({
-    saveWork: saveMktWork,
+    take: (project, part, start) => (part ? takeMktSubtask(project, part, start) : start ? startMktStage(project) : acceptMktStage(project)),
+    saveWork: (project, at, work) => (typeof at === 'string' ? saveMktSubtask(project, at, work) : saveMktWork(project, at, work)),
     submit: submitMktStage,
+    deliver: deliverMktSubtask,
     decide: decideMktStage,
     review: reviewMktSubtask,
     nudge: nudgeMkt,

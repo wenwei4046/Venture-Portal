@@ -4,7 +4,7 @@ import { cardHref } from '@/lib/marketing/my-space'
 import { TASK_SORTS, type TaskRow, type TaskSort } from '@/lib/marketing/task-table'
 import s from './task-table.module.css'
 
-// The task table itself: My Space's and All Task's. A row opens its task.
+// My Space's task table itself. A row opens its task.
 
 const TONE: Record<TaskRow['tone'], string> = { progress: s.progress, draft: s.draft, waiting: s.waiting, red: s.red, done: s.done }
 const COL: Record<TaskSort, string | undefined> = { project: s.cProject, status: s.cStatus, title: undefined, due: s.cDue, assignee: s.cWho }
@@ -36,17 +36,12 @@ function Row({ r }: { r: TaskRow }) {
   )
 }
 
-export default function TaskRows({ rows, sort, done = false, grouped = false }: {
+export default function TaskRows({ rows, sort, done = false }: {
   rows: readonly TaskRow[]
   sort: TaskSort
   /** Finished tasks: the date is the day each was finished, the person whoever opened it. */
   done?: boolean
-  /** Under a heading a project. */
-  grouped?: boolean
 }) {
-  const groups = grouped
-    ? [...new Set(rows.map(r => r.project))].sort((a, b) => a.localeCompare(b)).map(name => ({ name, rows: rows.filter(r => r.project === name) }))
-    : [{ name: '', rows }]
   return (
     <table className={s.table}>
       <thead>
@@ -58,16 +53,7 @@ export default function TaskRows({ rows, sort, done = false, grouped = false }: 
           ))}
         </tr>
       </thead>
-      {groups.map(g => (
-        <tbody key={g.name}>
-          {grouped ? (
-            <tr className={s.group}>
-              <th scope="rowgroup" colSpan={TASK_SORTS.length}>{g.rows[0].emoji} {g.name} <span className={s.count}>{g.rows.length}</span></th>
-            </tr>
-          ) : null}
-          {g.rows.map(r => <Row key={r.key} r={r} />)}
-        </tbody>
-      ))}
+      <tbody>{rows.map(r => <Row key={r.key} r={r} />)}</tbody>
     </table>
   )
 }

@@ -2,6 +2,7 @@ import type { MktBoard, MktPerson, MktSub } from '@/lib/marketing/board'
 import type { MinutesField } from '@/lib/marketing/minutes'
 import type { MarketingLedger } from '@/lib/marketing/pool-ledger'
 import type { MinutesDoc, ProductProjectPage } from '@/lib/marketing/project'
+import type { Stand } from '@/lib/marketing/stand'
 import type { SubProjectRow } from '@/lib/marketing/subsidiary'
 import type { MktTaskPage } from '@/lib/marketing/task'
 import type { TaskRow } from '@/lib/marketing/task-table'
@@ -106,10 +107,11 @@ async function trackOf(ctx: ToolContext, asked: string): Promise<string> {
 }
 
 type Opened = { task: MktTaskPage; product: null } | { task: null; product: ProductProjectPage }
-/** A project as its page opens it: by its Track ID or its id — here by its title too. */
+/** A project as its page opens it: by its Track ID or its id — here by its title too; a sub-task's own ID opens its task. */
 export async function openProject(ctx: ToolContext, asked: string): Promise<Opened> {
   const { readProductProject, readTask } = await server()
-  const key = /^(MKT|TSK|RCR)-/i.test(asked) ? asked.toUpperCase() : /^[0-9a-f-]{36}$/i.test(asked) ? asked : await trackOf(ctx, asked)
+  const { partOf } = await import('@/lib/marketing/work-list')
+  const key = /^(MKT|TSK|RCR)-/i.test(asked) ? (partOf(asked)?.task ?? asked).toUpperCase() : /^[0-9a-f-]{36}$/i.test(asked) ? asked : await trackOf(ctx, asked)
   const task = PRODUCT_TRACK.test(key) ? null : await readTask(key)
   if (task && task.project.kind !== 'product') return { task, product: null }
   const product = await readProductProject(task?.project.id ?? key)
@@ -147,12 +149,15 @@ async function minutesOf(doc: MinutesDoc, team: readonly MktPerson[], status: st
 const MINUTES_STATE: Record<MinutesDoc['status'], string> = { draft: 'Draft', sent: 'Sent to the PIC', completed: 'Completed' }
 
 /** A look, no action: what the page would let the viewer press is not the answer's business. */
-const LOOKS = { edit: false, approve: false, manage: false }
+const LOOKS = { me: null, edit: false, approve: false, manage: false }
+/** Accept, then start: where a stage or a sub-task stands, said to somebody who does not see its sign. */
+const STANDS: Partial<Record<Stand['lane'], string>> = { new: 'Assigned, not accepted yet', todo: 'Accepted, not started yet', back: 'Changes requested', ok: 'Waiting for approval' }
+const standWords = (s: Stand) => (s.own.says === 'Draft' ? 'Draft' : STANDS[s.lane] ?? s.own.says)
 
 async function taskAnswer(page: MktTaskPage) {
-  const [{ readTaskContents, readTaskFiles }, { eventText, extraColsOf, seriesView, subtaskView, taskView }, { tableRows }, { answerWords }, { lateDays }, { linkHost }, { picNames }, { minutesState }] = await Promise.all([
+  const [{ readTaskContents, readTaskFiles }, { approvalText, eventText, extraColsOf, seriesView }, { TASK_TYPES, tableRows }, { answerWords }, { lateDays }, { linkHost }, { picNames }, { minutesState }, { taskDoc }, { subtaskStand }] = await Promise.all([
     server(), import('@/lib/marketing/task'), import('@/lib/marketing/tasks'), import('@/lib/marketing/options'), import('@/lib/marketing/flow'),
-    import('@/lib/marketing/library'), import('@/lib/marketing/clients'), import('@/lib/marketing/task-minutes'),
+    import('@/lib/marketing/library'), import('@/lib/marketing/clients'), import('@/lib/marketing/task-minutes'), import('@/lib/marketing/task-doc'), import('@/lib/marketing/stand'),
   ])
   const { project: p, team } = page
   const now = new Date()
@@ -161,52 +166,61 @@ async function taskAnswer(page: MktTaskPage) {
   const linkWords = (l: { url: string; label: string }) => (l.label ? `${l.label} (${linkHost(l.url)})` : linkHost(l.url))
   const pattern = p.kind === 'recurring' && !p.series
   const [files, contents] = await Promise.all([pattern ? [] : readTaskFiles(p.id), readTaskContents(p.id)])
-  const view = taskView(page, LOOKS)
-  const meta = (k: string) => some(plain(view.meta.find(m => m.k === k)?.v ?? ''))
+  // The page's own model: what it draws of each stage is what is told here.
+  const doc = taskDoc(page, LOOKS, now)
+  const kind = p.kind === 'deliverable' ? `Deliverable${p.deliv && p.deliv.of > 1 ? `, ${p.deliv.n} of ${p.deliv.of}` : ''}`
+    : [p.kind === 'quick' ? 'Quick task' : pattern ? 'Recurring task' : `Run ${p.run ?? ''} of a recurring task`, TASK_TYPES.find(t => t.key === p.qType)?.label].filter(Boolean).join(' · ')
+  const at = doc.stages[doc.at]
+  const nowWith = at ? (doc.sent ? at.log.filter(l => l.look === 'now').map(l => l.who).join(' ') : at.who) : null
 
   const answerOf = (f: FormField, work: StageWork) => {
     const v = work.vals[f.label]
     if (f.type === 'Table') return tableOf(team, [...(f.cols ?? []), ...extraColsOf(p, f)].map(c => c.name), tableRows(v))
     if (f.type === 'File') return [...work.files.filter(x => x.field === f.label).map(x => x.name), ...(typeof v === 'string' && v.trim() ? [linkWords({ url: v, label: '' })] : [])].join(', ')
-    return typeof v === 'boolean' ? (v ? 'Yes' : '') : cut(answerWords(v))
+    return typeof v === 'boolean' ? (v ? 'Yes' : 'No') : cut(answerWords(v))
   }
   const answersOf = (form: readonly FormField[], work: StageWork) => form.filter(f => f.type !== 'Note').flatMap(f => {
     const answer = answerOf(f, work)
     return answer?.length ? [{ field: f.label, answer }] : []
   })
   const stages = page.stages.map((s, i) => {
-    const rail = view.rail[i]
-    const work = view.work.find(w => w.idx === s.idx)
-    const state = rail.state === 'done' ? 'Done' : rail.state === 'next' ? 'Not started' : s.status === 'review' ? 'Waiting for approval' : s.status === 'changes' ? 'Changes requested' : 'In progress'
+    const is = doc.stages[i].at
     return said({
-      stage: s.idx + 1, name: s.name, state, doing_it: s.owner ? nameOf(s.owner) : plain(rail.who), approval: s.levels.length ? plain(rail.appr) : 'None', starts: s.startsOn, due: s.dueOn, working_days: s.sla,
-      days_late: rail.state === 'next' ? null : lateDays(s.dueOn, s.doneAt ? new Date(s.doneAt) : now) || null,
-      handed_in: minute(s.submittedAt), version: s.ver || null, finished: minute(s.doneAt),
-      changes_asked: s.changes && rail.state === 'current' ? said({ by: s.changes.by, reason: s.changes.reason, from_stage: s.changes.from }) : null,
-      ...(work ? {
-        answers: answersOf(work.form, work.work), notes: cut(work.work.notes),
-        files: work.work.files.filter(f => !f.field).map(f => f.name), links: work.work.links.map(linkWords),
-      } : {}),
+      stage: s.idx + 1, name: s.name, state: is === 'done' ? 'Done' : is === 'next' ? 'Not started' : standWords(doc.stand), doing_it: s.owner ? nameOf(s.owner) : doc.stages[i].who,
+      approval: s.levels.length ? plain(approvalText(team, s)) : 'None', starts: s.startsOn, due: s.dueOn, working_days: s.sla,
+      days_late: is === 'next' ? null : lateDays(s.dueOn, s.doneAt ? new Date(s.doneAt) : now) || null,
+      accepted: minute(s.acceptedAt), started: minute(s.startedAt), handed_in: minute(s.submittedAt), version: s.ver || null, finished: minute(s.doneAt),
+      changes_asked: s.changes && is === 'now' ? said({ by: s.changes.by, reason: s.changes.reason, from_stage: s.changes.from }) : null,
+      ...(is === 'next' ? {} : {
+        answers: answersOf(s.form, s.work), notes: cut(s.work.notes),
+        files: s.work.files.filter(f => !f.field).map(f => f.name), links: s.work.links.map(linkWords),
+      }),
     })
   })
-  const subtasks = page.stages.flatMap((s, i) => (subtaskView({ ...page, me: null, project: { ...p, cur: i } }, LOOKS)?.rows ?? []).map(t => said({
-    subtask: t.title, stage: s.name, doing_it: t.who, due: page.subtasks.find(x => x.id === t.id)?.dueOn, status: t.status === 'ready' ? 'Delivered, waiting for its review' : t.label,
-    why_returned: t.returned, delivered: t.delivery ? [...t.delivery.files.map(f => f.name), ...t.delivery.links.map(linkWords)] : [], delivery_note: cut(t.delivery?.note),
-  })))
-  const series = seriesView(page)
+  const subtasks = page.subtasks.map(t => {
+    const stand = subtaskStand(t, now)
+    return said({
+      track_id: t.code, subtask: t.title, for_field: t.field, stage: page.stages.find(s => s.idx === t.stage)?.name, doing_it: nameOf(t.assignee), due: t.dueOn, days_late: stand.late || null,
+      status: t.status === 'ready' ? 'Delivered, waiting for its review' : standWords(stand), times_returned: t.returns || null,
+      why_returned: t.status === 'revising' ? page.events.filter(e => e.action === 'delivery returned' && e.data?.subtask === t.id).at(-1)?.reason : null,
+      delivered: t.delivery ? [...t.delivery.files.map(f => f.name), ...t.delivery.links.map(linkWords)] : [], delivery_note: cut(t.delivery?.note),
+    })
+  })
+  const series = seriesView(page, now)
   // The runs around today: a daily task has hundreds.
   const runs = [...(page.series?.runs ?? [])].sort((a, b) => a.run - b.run)
   const ahead = runs.findIndex(r => (r.startsOn ?? '') > page.today)
   const near = runs.slice(Math.max(0, (ahead < 0 ? runs.length : ahead) - 10)).slice(0, 20)
 
   return said({
-    track_id: p.trackId, title: p.title, kind: meta('Type'), subsidiary: page.sub?.name, status: plain(view.status), note: some(view.banner?.text), now_with: meta('Now with'), owner: p.owner ? nameOf(p.owner) : meta('Owner'),
+    track_id: p.trackId, title: p.title, kind, subsidiary: page.sub?.name, status: standWords(doc.stand), days_late: doc.stand.late || null, now_with: some(nowWith), owner: p.owner ? nameOf(p.owner) : p.createdBy,
+    pic_asked_for: doc.asked ? `${doc.asked.who}: ${doc.asked.why}` : null,
     pic: picNames(p.pic, p.pic2), part_of: p.parentProject ? `${p.parentProject.trackId} ${p.parentProject.title}` : null, opened_from: p.source ? `${p.source.trackId} ${p.source.title}` : null,
     workflow: p.wf ? `${p.wf.category} · ${p.wf.tname} v${p.wf.version}` : null, opened: dayOf(p.createdAt), starts: p.startsOn, due: p.dueOn, finished: dayOf(p.doneAt),
     what_to_do: page.minutes ? null : cut(p.brief, 4000), stages, subtasks,
     repeats: series ? said({
       track_id: series.trackId, rule: series.rule, period: series.period, status: series.status, runs_in_all: runs.length,
-      runs: near.map(r => said({ run: r.run, track_id: r.trackId, opens: r.startsOn, due: r.dueOn, status: series.runs.find(x => x.id === r.id)?.status })),
+      runs: near.map(r => said({ run: r.run, track_id: r.trackId, opens: r.startsOn, due: r.dueOn, status: standWords(series.runs.find(x => x.id === r.id)!.stand) })),
     }) : null,
     library_files: files.map(f => `${f.name} (${f.folder})`), contents: contents.map(c => said({ id: c.code, title: c.title, stage: c.overall, day: c.day, post_link: c.postLink })),
     posted: Object.entries(p.posted).map(([k, m]) => ({ post: k.slice(k.indexOf(':') + 1), by: m.name, at: minute(m.at), link: m.link })),
@@ -279,7 +293,7 @@ const TASK_STATES = {
   in_progress: (r: TaskRow) => r.tone === 'progress',
   not_started: (r: TaskRow) => r.tone === 'draft',
 }
-/** All Task's own lists of one person. */
+/** One person's own lists, as My Space keeps them. */
 const LIST_OF = { running: 'mine', given_out: 'assigned', waiting_on_others: 'pending' } as const
 
 const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'meet', ads_and_reports: 'ads' } as const
@@ -287,11 +301,11 @@ const CALENDAR_KINDS = { stages: 'due', posts: 'post', shoots_and_meetings: 'mee
 const WORK: readonly PortalTool[] = [
   listTool({
     name: 'marketing_tasks',
-    title: 'All Task',
+    title: 'Work List',
     area: 'Marketing',
-    about: 'Marketing\'s tasks running now, the longest due first: the stage each is at, who is doing it, who it waits for, its due date and how many days late it is. For one person: what is on them, what they gave out, what they wait on. Finished tasks with show = done.',
+    about: 'Marketing\'s tasks and sub-tasks running now, the longest due first: the stage each is at, who is doing it, who it waits for, its due date and how many days late it is. For one person: what is on them, what they gave out, what they wait on. Finished tasks with show = done.',
     also: 'my tasks to do todo task assigned pending overdue late deadline approval changes finished completed who is doing what between two dates',
-    pages: ['/marketing/tasks'],
+    pages: ['/marketing/projects'],
     may: reads,
     input: {
       show: choice('running: every task on now; with a person, what is on them (to do or to approve). given_out: what the person gave to others. waiting_on_others: what the person is on and somebody else has now. done: finished tasks, the latest first.',
@@ -330,7 +344,7 @@ const WORK: readonly PortalTool[] = [
           track_id: r.trackId, task: r.title, ...(r.key.startsWith('sub:') ? { subtask_of: r.detail } : { stage: done && r.detail === r.trackId ? null : r.detail }), subsidiary: some(r.project), status: r.status,
           ...(done ? { opened_by: r.assignee?.name, finished: r.due } : { doing_it: r.assignee?.name ?? 'Nobody yet', due: r.due, days_late: r.late || null }),
         })),
-        ...onPortal(ctx, '/marketing/tasks', { view: a.show === 'done' ? 'done' : mine ? LIST_OF[a.show] : 'project' }),
+        ...onPortal(ctx, '/marketing/projects'),
       }
     },
   }),
@@ -680,7 +694,7 @@ const KEPT: readonly PortalTool[] = [
     area: 'Marketing',
     about: 'The meeting minutes written in Marketing, the newest meeting first: day, title, project, who attended and where they stand. The words search the whole minutes; when one is left it comes in full, with everything written in it (decisions, action items, notes).',
     also: 'meeting minutes notes of meeting decisions action items attendees signed pic approved mom',
-    pages: ['/marketing/meeting-minutes'],
+    pages: ['/marketing/projects'],
     may: reads,
     input: {
       search: text('Words anywhere in the minutes, its title, its project, its Track ID or who was there.'),
@@ -701,7 +715,7 @@ const KEPT: readonly PortalTool[] = [
       return {
         ...said({ subsidiary: sub?.name }), ...(whole ? { in_full: whole } : {}),
         rows: rows.map(r => said({ day: r.day, title: r.title, status: r.status, subsidiary: some(r.project), task: r.task, track_id: r.trackId, attended: r.attendees })),
-        ...onPortal(ctx, '/marketing/meeting-minutes'),
+        ...onPortal(ctx, '/marketing/projects'),
       }
     },
   }),

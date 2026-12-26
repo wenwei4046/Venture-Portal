@@ -1,9 +1,15 @@
 'use client'
 
-import type { CSSProperties, ReactNode } from 'react'
-import { LOOK_SIZES, type Look } from '@/lib/marketing/look'
+import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
+import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
+import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
 import { dmSerif, grotesk, lookFamily, nunito, playfair, plex } from '../fonts'
+import Bar, { useFrame, type BarProps } from '../frame/Bar'
+import { DropHost } from '../frame/Drop'
+import f from '../frame/frame.module.css'
+import { GroundProvider } from '../frame/Layer'
 import s from './shell.module.css'
 
 // What a page of Marketing's own stands on, in whichever view it is opened (2026-12-24 — the user, of Performance in the
@@ -22,16 +28,48 @@ export function MktCard({ children }: { children: ReactNode }) {
   return <main className={`${s.content} route-surface page-enter print:p-0`} data-mkt-own="">{children}</main>
 }
 
+/** Where a page of the new look stands: the whole place, its words grown with the size chosen. */
+export function MktBare({ look, children }: { look: Look; children: ReactNode }) {
+  return <main className={`${s.bare} route-surface page-enter`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mkt-own="">{children}</main>
+}
+
+/** A page still in its former dress at an address of the new look (a product project, its plan): under a bar of its own, on
+ * the white card — in another view's frame, on the card alone, as every page of the former dress there. */
+export function MktFormer({ children, ...bar }: BarProps & { children: ReactNode }) {
+  const own = useFrame().bell !== null
+  return (
+    <div className={s.stand}>
+      {own ? <div className={`${f.mv} ${s.bar} print:hidden`} data-mv=""><Bar {...bar} /></div> : null}
+      <div className={own ? s.frame : s.plain} data-hrv-overlay=""><div className={s.content}>{children}</div></div>
+    </div>
+  )
+}
+
+/** …opened from a list: called by it, its ‹ leading back there. */
+export function MktOpened({ children }: { children: ReactNode }) {
+  const { came } = useFrame()
+  return <MktFormer title={came.label} back={came}>{children}</MktFormer>
+}
+
 /**
  * Marketing's page inside another view's frame. The ground takes no box (`contents`): the card is laid out by the frame,
  * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The
  * Working Buddies stay in Marketing's own view.
  */
 export default function MktPage({ look, children }: { look: Look; children: ReactNode }) {
+  const pathname = usePathname() ?? ''
+  const framed = mktFramedPage(pathname)
+  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
   return (
-    <div className={`${MKT_GROUND} contents`} style={groundStyle(look)} data-mkt-shell="">
+    <div className={`${MKT_GROUND} contents`} style={ground.style} data-mkt-shell="" data-density={look.density}>
       <BuddiesHere.Provider value={false}>
-        <MktCard>{children}</MktCard>
+        {framed ? (
+          <GroundProvider value={ground}>
+            <DropHost at={pathname}>
+              <MktBare look={look}>{children}</MktBare>
+            </DropHost>
+          </GroundProvider>
+        ) : <MktCard>{children}</MktCard>}
       </BuddiesHere.Provider>
     </div>
   )

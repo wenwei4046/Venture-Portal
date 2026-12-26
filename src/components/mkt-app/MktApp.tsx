@@ -385,7 +385,7 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
 
       <div className={s.push} data-open={top ? 'true' : 'false'} role={top ? 'dialog' : undefined} aria-hidden={top ? undefined : true} inert={top ? undefined : true}>
         {shown?.k === 'task' ? (
-          <TaskScreen key={`${stack.length}:${shown.key}`} taskKey={shown.key} may={d.may} actions={actions} say={say} onDone={afterStep} onBack={pop}
+          <TaskScreen key={`${stack.length}:${shown.key}`} taskKey={shown.key} may={d.may} actions={actions} say={say} onDone={afterStep} refresh={actions.refresh} onBack={pop}
             askReason={(to, send) => openSheet({ k: 'reason', title: 'Request changes', to, send: async r => { const no = await send(r); if (!no) setSheet(null); return no } })}
             askPick={(stage, people, pick) => openSheet({ k: 'pick', stage, people, pick: id => closeSheetThen(() => pick(id)) })} />
         ) : null}

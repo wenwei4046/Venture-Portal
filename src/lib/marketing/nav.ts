@@ -93,10 +93,16 @@ export function mktOwnPage(pathname: string): boolean {
   return under(bare(pathname), '/marketing') && !mktFinancePage(pathname)
 }
 
+/** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
+const FRAMED = ['/marketing/projects']
+export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
+/** A task's own page: opened from a list, which its ‹ leads back to. */
+export const mktTaskPage = (pathname: string) => bare(pathname).startsWith('/marketing/projects/')
+
 /** The pages a row lights beside its own: what is opened from it, and what the design folds into it. */
 const LIGHTS: readonly [string, MktNavKey][] = [
-  ['/marketing/tasks', 'myspace'], ['/marketing/chat-review', 'myspace'],
-  ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/meeting-minutes', 'work'], ['/marketing/content', 'work'],
+  ['/marketing/chat-review', 'myspace'], ['/marketing/tasks', 'work'], ['/marketing/meeting-minutes', 'work'],
+  ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/content', 'work'],
   ['/marketing/projects', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
   ['/marketing/analysis', 'goods'], ['/marketing/library', 'library'],
   ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
@@ -125,10 +131,10 @@ export interface MktTitle {
 const SPACE = { href: '/marketing', label: 'My Space' }
 const WORK = { href: '/marketing/projects', label: 'Work List' }
 const TITLES: readonly [string, MktTitle][] = [
-  ['/marketing/tasks', { title: 'All tasks', back: SPACE }],
+  // Both are the Work List now, and lead there.
+  ['/marketing/tasks', { title: 'Work List' }], ['/marketing/meeting-minutes', { title: 'Work List' }],
   ['/marketing/chat-review', { title: 'Chat review', back: SPACE }],
   ['/marketing/new', { title: 'New Task', back: WORK }],
-  ['/marketing/meeting-minutes', { title: 'Meeting Minutes', back: WORK }],
   ['/marketing/content', { title: 'Content Tracker', back: WORK }],
   ['/marketing/subsidiaries', { title: 'Subsidiaries', back: WORK }],
   ['/marketing/calendar', { title: 'Calendar' }],
@@ -157,8 +163,6 @@ export function mktTitle(pathname: string, search: URLSearchParams | null): MktT
     return search?.get('show') === 'ads' ? { title: 'Ads Performance', short: 'Ads' } : { title: 'Social Media Performance', short: 'Social Media' }
   }
   if (path === '/marketing/new' && search?.get('minutes') === '1') return { title: 'New Minutes', back: WORK }
-  // A task's own page: the list it came from.
-  if (path.startsWith('/marketing/projects/')) return { title: 'Work List', back: WORK }
-  if (path === '/marketing/projects') return { title: 'Work List' }
+  if (under(path, '/marketing/projects')) return { title: 'Work List' }
   return TITLES.find(([prefix]) => under(path, prefix))?.[1] ?? { title: 'My Space' }
 }

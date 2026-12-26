@@ -4,16 +4,16 @@
 // flagged). Five counts on top: Ongoing, Needs you (overdue or waiting for an OK), Overdue, At risk, On track.
 //
 // A task's state, the first that holds:
-//   red      its stage's date has passed (18:00 office time); or a delivery came back 3 times or more — no Accept
-//            since the Workflow Builder 2a (2026-11-13), so the 4-working-hours red is gone
+//   red      its stage's date has passed (18:00 office time); a delivery came back 3 times or more; or nobody accepted
+//            it within four working hours (Accept came back on 2026-12-26 — stand.ts › standOf, the same rule)
 //   waiting  the stage waits for an approval (a person, or the PIC through the link)
 //   risk     due today; or the stages left need more working days than remain before the project's own date
 //   ok       moving as planned
 // Working days are Monday to Friday, no holidays (flow.ts — the user, 2026-11-13). Pure.
 
 import {
-  addDays, approverNow, daysBetween, indexBoard, isSeries, runsStages, shortDay, waitsNow, weekdayOf, type MktBoard,
-  type MktProjectKind, type MktSub,
+  ACCEPT_HOURS, addDays, approverNow, daysBetween, indexBoard, isSeries, runsStages, shortDay, waitsNow, weekdayOf, workingHours,
+  type MktBoard, type MktProjectKind, type MktSub,
 } from './board'
 import { lateDays, PIC_ID } from './flow'
 
@@ -44,6 +44,7 @@ export interface TrackTask {
 }
 
 const RANK: Record<TrackTone, number> = { red: 0, waiting: 1, risk: 2, ok: 3 }
+const NO_DAYS: ReadonlySet<string> = new Set()
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 /** The working days after `from`, up to and including `to` — Monday to Friday, no holidays since the Workflow Builder 2a
@@ -87,12 +88,16 @@ export function trackTasks(board: MktBoard, now: Date): TrackTask[] {
     // Late = whole days past 18:00 of its due day, rounded up (flow.ts › lateDays).
     const late = s.dueOn ? lateDays(s.dueOn, now) : 0
     const waits = waitsNow(s)
+    const unaccepted = s.status === 'todo' && s.enteredAt ? Math.floor(workingHours(s.enteredAt, now, NO_DAYS)) : 0
     if (late > 0) {
       tone = 'red'
       why = `${s.name} overdue ${plural(late, 'day')}`
     } else if (returns >= 3) {
       tone = 'red'
       why = `Delivery returned ${plural(returns, 'time')}`
+    } else if (unaccepted >= ACCEPT_HOURS) {
+      tone = 'red'
+      why = `Not accepted · ${plural(unaccepted, 'working hour')}`
     } else if (appr) {
       tone = 'waiting'
       const wait = waited(s.submittedAt, now)

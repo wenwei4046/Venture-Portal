@@ -9,10 +9,7 @@
 .block { display: block; }
 .done { background: rgb(var(--mk-done-bg)); color: rgb(var(--mk-done)); border-color: rgb(var(--mk-done-line)); }
 .cDay { width: 12%; }
-.cTitle { width: 20%; }
 .cProject { width: 13%; }
-.cTask { width: 20%; }
-.cWho { width: 16%; }
 .cStatus { width: 19%; }
 
 @container (max-width: 680px) {

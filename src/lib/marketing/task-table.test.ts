@@ -15,7 +15,7 @@ const board = (me: string | null, stages: Record<string, unknown>[], projects: R
     team: [{ id: MEI, full: 'Mei Ling', first: 'Mei' }, { id: RACHEL, full: 'Rachel Tan', first: 'Rachel' }],
     subs: [{ id: CAR, code: 'CAR', name: 'Carres', emoji: '🛋️' }, { id: HK, code: 'HK', name: 'Hookka', emoji: '🪝' }],
     projects: stages.map((_, i) => ({ id: P(i), trackId: `TSK-${i}`, kind: 'quick', sub: CAR, title: `Task ${i}`, status: 'active', cur: 0, owner: RACHEL, ...projects[i] })),
-    stages: stages.map((s, i) => ({ project: P(i), idx: 0, name: 'Design', dept: '', appr: [], apprIdx: 0, ...s })),
+    stages: stages.map((s, i) => ({ project: P(i), idx: 0, name: 'Design', dept: '', appr: [], apprIdx: 0, startedAt: '2026-10-19T01:00:00Z', ...s })),
     subtasks,
   })
 const NOW = new Date('2026-10-22T04:00:00Z')
@@ -47,11 +47,25 @@ describe('the three views', () => {
     expect(says(taskTable(b, NOW).assigned)).toEqual(['Task 0 | Not started | — | 0'])
   })
 
-  it('a subtask: its assignee’s task, its stage owner’s assigned — delivered, no longer late', () => {
-    const sub = (status: string) => [{ id: 's1', project: P(0), stage: 0, title: 'Thumbnail', assignee: MEI, dueOn: '2026-10-21', status }]
+  it('a subtask: its assignee’s task, its stage owner’s assigned — late until it is approved, sent or not', () => {
+    const sub = (status: string, startedAt: string | null = '2026-10-20T01:00:00Z') => [{ id: 's1', code: 'TSK-0-S1', project: P(0), stage: 0, title: 'Thumbnail', assignee: MEI, dueOn: '2026-10-21', status, startedAt }]
     const stage = [{ owner: RACHEL, status: 'accepted' }]
-    expect(says(taskTable(board(MEI, stage, [], sub('working')), NOW).mine)).toEqual(['Thumbnail | In progress | Mei Ling | 1'])
-    expect(says(taskTable(board(RACHEL, stage, [], sub('ready')), NOW).assigned)).toEqual(['Thumbnail | Needs your review | Mei Ling | 0'])
+    const hers = taskTable(board(MEI, stage, [], sub('working')), NOW).mine
+    expect([says(hers), hers[0].trackId]).toEqual([['Thumbnail | In progress | Mei Ling | 1'], 'TSK-0-S1'])
+    expect(says(taskTable(board(RACHEL, stage, [], sub('ready')), NOW).assigned)).toEqual(['Thumbnail | Needs your review | Mei Ling | 1'])
+    expect(says(taskTable(board(MEI, stage, [], sub('todo', null)), NOW).mine)).toEqual(['Thumbnail | Assigned | Mei Ling | 1'])
+  })
+
+  it('accept, then start: Assigned, Pending, In progress', () => {
+    const at = (status: string, startedAt: string | null) => taskTable(board(MEI, [{ owner: MEI, status, startedAt }]), NOW).mine[0].status
+    expect([at('todo', null), at('accepted', null), at('accepted', '2026-10-22T01:00:00Z')]).toEqual(['Assigned', 'Pending', 'In progress'])
+  })
+
+  it('nobody accepted it in four working hours: said in red, a stage as a subtask', () => {
+    const was = '2026-10-21T01:00:00Z'
+    const b = board(MEI, [{ owner: MEI, status: 'todo', startedAt: null, enteredAt: was }, { owner: RACHEL, status: 'accepted' }], [],
+      [{ id: 's1', code: 'TSK-1-S1', project: P(1), stage: 0, title: 'Thumbnail', assignee: MEI, status: 'todo', createdAt: was }])
+    expect(taskTable(b, NOW).mine.map(r => `${r.title} | ${r.status} | ${r.tone}`)).toEqual(['Task 0 | Not accepted | red', 'Thumbnail | Not accepted | red'])
   })
 
   it('a login on nobody’s record has none', () => {

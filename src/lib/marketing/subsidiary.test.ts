@@ -43,7 +43,7 @@ const board = boardFromRow({
   ],
   stages: [
     { project: id(1), idx: 0, name: 'Script', dept: 'content', owner: MEI, status: 'done', dueOn: '2026-10-14' },
-    { project: id(1), idx: 1, name: 'Edit', dept: 'design', owner: ALI, status: 'accepted', dueOn: '2026-10-21' },
+    { project: id(1), idx: 1, name: 'Edit', dept: 'design', owner: ALI, status: 'accepted', startedAt: '2026-10-20T01:00:00Z', dueOn: '2026-10-21' },
     { project: id(1), idx: 2, name: 'Final', dept: 'design', owner: ALI, status: 'planned', dueOn: '2026-10-28' },
     { project: id(2), idx: 0, name: 'Update ad set', dept: 'ads', owner: MEI, status: 'todo', dueOn: '2026-10-24' },
     { project: id(4), idx: 0, name: 'Resize', dept: 'design', owner: MEI, status: 'done', dueOn: '2026-10-20' },
@@ -98,7 +98,7 @@ describe('a subsidiary’s page', () => {
     expect(subProjects(board, CAR).map(r => `${r.title} · ${r.team ?? '—'} · ${r.done}/${r.total} · ${r.owner} · ${r.label}`)).toEqual([
       'Year-End Video · design · 1/3 · Mei · Overdue · In progress',
       'Sofa launch · — · 0/0 · Ali · Waiting for PIC',
-      'Weekly reel · social · 0/1 · Mei · In progress',
+      'Weekly reel · social · 0/1 · Mei · Pending',
       'Undated · — · 0/0 · — · Paused',
       'Banner resize · design · 1/1 · Mei · Done',
       'Old flyer · — · 0/0 · — · Done',

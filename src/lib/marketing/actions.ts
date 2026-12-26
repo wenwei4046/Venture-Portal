@@ -17,7 +17,7 @@ import {
 } from './ads'
 import { openDraftFromRow } from './drafts'
 import { keyDatesFromRow, keyPatchOf, type KeyPatch, type MktKeyDate } from './key-dates'
-import { freeFromRow, taskFromRow, type FreeBlock, type FreeType, type MktTaskPage } from './task'
+import { taskFromRow, type MktTaskPage } from './task'
 import type { StageWork } from './tasks'
 import { minutesFoldersFromRow, minutesTemplatesFromRow, type MinutesFolder, type MinutesTemplate } from './minutes'
 import { picksOf } from './options'
@@ -55,6 +55,7 @@ const words = (error: { message?: string } | null, fallback: string) => (error?.
 const amountOf = (v: unknown): number | null | undefined =>
   v == null ? null : typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e13 && Math.round(v * 100) === v * 100 ? v : undefined
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])-01$/
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 async function client(): Promise<SupabaseClient> {
   return (await createClient()) as unknown as SupabaseClient
@@ -177,13 +178,24 @@ export async function createMktTask(input: NewTaskInput): Promise<Done<{ id: str
   return { ok: true, id: String(r.id ?? ''), track: String(r.track ?? ''), open: String(r.open ?? r.id ?? '') }
 }
 
-/** Accept the stage that is yours — from My Space's tile or the task's page. */
+/** Accept the stage that is yours. */
 export async function acceptMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireActionOn(['/marketing', '/marketing/projects/[id]'], 'marketing', 'edit')
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_stage_accept', { p_project: project })
   if (error) return { ok: false, reason: words(error, 'The stage could not be accepted. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project) }
+}
+
+/** Start the stage that is yours: it is on the way from now — accepted with it, when it was not yet. */
+export async function startMktStage(project: string): Promise<Done<{ page: MktTaskPage | null }>> {
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_stage_start', { p_project: project })
+  if (error) return { ok: false, reason: words(error, 'The stage could not be started. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
 }
@@ -223,30 +235,43 @@ export async function correctMktLogRecord(project: string, record: number, text:
   return { ok: true, log: projectLogFromRow(data) }
 }
 
-/** Your stage's work: only what changed — a field cleared is sent as null. */
-export async function saveMktWork(project: string, work: Partial<{ notes: string; links: StageWork['links']; vals: Record<string, string | boolean | string[] | null> }>): Promise<Done<{ missing: string[] }>> {
+/** What a person fills in on a stage or a sub-task, only what changed: a field cleared is null, a table its rows. */
+export interface MktWorkPatch {
+  notes?: string
+  links?: StageWork['links']
+  vals?: Record<string, string | boolean | string[] | { rows: string[][] } | null>
+  /** The whole list, those just sent to the bucket among them. */
+  files?: { path: string; name: string; field: string | null }[]
+}
+type Listed = NonNullable<MktWorkPatch['files']>
+const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
+  path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
+}))
+
+/** Your stage's work: only what changed — a field cleared is sent as null. `stage`: the one it was typed on; over by now, it is
+ * refused, never written on the next. Nothing is drawn again for it: the page that typed it keeps it, with when it was saved
+ * (task/useWork.ts). */
+export async function saveMktWork(project: string, stage: number, work: Omit<MktWorkPatch, 'files'>): Promise<Done<{ missing: string[]; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: work ?? {} })
+  const { data, error } = await (await client()).rpc('mkt_stage_save', { p_project: project, p_work: { ...(work ?? {}), stage } })
   if (error) return { ok: false, reason: words(error, 'Your work could not be saved. Please try again.') }
   const missing = Array.isArray((data as { missing?: unknown })?.missing) ? ((data as { missing: unknown[] }).missing.map(String)) : []
-  return { ok: true, missing }
+  return { ok: true, missing, at: new Date().toISOString() }
 }
 
 /** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the ones just sent to
  * the bucket under stage/ — each a File field's (field: its label) or the stage's own Files (null); one left out is
  * taken off. Answered with the task as it now stands (each file's size, who sent it, when). */
-export async function saveMktStageFiles(project: string, files: { path: string; name: string; field: string | null }[]): Promise<Done<{ page: MktTaskPage | null }>> {
+export async function saveMktStageFiles(project: string, stage: number, files: Listed): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  const list = (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
-    path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
-  }))
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: list } })
+  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: listed(files), stage } })
   if (error) return { ok: false, reason: words(error, 'The files could not be saved. Please try again.') }
+  const at = new Date().toISOString()
   freshen()
-  return { ok: true, page: await fresh(db, project) }
+  return { ok: true, page: await fresh(db, project), at }
 }
 
 /** Hand your stage on: to its approver, or — none — completed. `pick`: who takes the next stage, when it is yours to pick. */
@@ -274,40 +299,79 @@ export async function decideMktStage(project: string, approve: boolean, reason?:
   return { ok: true, page: await fresh(db, project) }
 }
 
-// ── Subtasks (mig 20261025101000): split off the stage now by its owner, delivered by their assignee, reviewed by the
-// stage's owner, or taken back — each answered with the task as it now stands. ──────────────────────────────────
+// ── Sub-tasks (migs 20261025101000, 20261227010000): a part of the stage now given to somebody else by its owner — for one
+// field of it, or of its own — accepted, begun, filled in and sent by whoever has it, reviewed by whoever gave it, passed on,
+// moved or taken back. Each answers with the task as it now stands. ──────────────────────────────────
 
-/** ✂️ Split into subtasks: one deliverable for somebody else on the roster, due on or before the stage's own deadline. */
-export async function addMktSubtask(project: string, title: string, assignee: string, due: string): Promise<Done<{ page: MktTaskPage | null }>> {
+/** A part for somebody else on the roster, due on or before the stage's own day; `field`: the one it is for — what was typed
+ * in it goes along, the answer comes back into it. */
+export async function addMktSubtask(project: string, title: string, assignee: string, due: string, field: string | null = null): Promise<Done<{ page: MktTaskPage | null; code: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   if (!isId(assignee)) return { ok: false, reason: 'Pick who does it.' }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(due ?? ''))) return { ok: false, reason: 'Give it a deadline.' }
+  if (!DAY.test(String(due ?? ''))) return { ok: false, reason: 'Give it a deadline.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_subtask_add', { p_project: project, p_title: String(title ?? '').slice(0, 200), p_assignee: assignee, p_due: due })
-  if (error) return { ok: false, reason: words(error, 'The subtask could not be made. Please try again.') }
-  freshen()
-  return { ok: true, page: await fresh(db, project) }
-}
-
-/** A delivery: the files just sent to the bucket (subtask/…), links and/or a note — v1, v2 … */
-export async function deliverMktSubtask(project: string, subtask: string, note: string, links: { url: string; label: string }[],
-  files: { path: string; name: string }[]): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That subtask is not there.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_subtask_deliver', {
-    p_subtask: subtask,
-    p_note: String(note ?? '').slice(0, 2000),
-    p_links: (Array.isArray(links) ? links : []).slice(0, 20).map(l => ({ url: String(l?.url ?? '').slice(0, 600), label: String(l?.label ?? '').slice(0, 200) })),
-    p_files: (Array.isArray(files) ? files : []).slice(0, 20).map(f => ({ path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300) })),
+  const { data, error } = await db.rpc('mkt_subtask_add', {
+    p_project: project, p_title: String(title ?? '').slice(0, 200), p_assignee: assignee, p_due: due, p_field: field ? String(field).slice(0, 200) : null,
   })
-  if (error) return { ok: false, reason: words(error, 'The delivery could not be sent. Please try again.') }
+  if (error) return { ok: false, reason: words(error, 'The sub-task could not be made. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project), code: String((data as { code?: unknown } | null)?.code ?? '') }
+}
+
+/** Accept a sub-task that is yours, or start it. */
+export async function takeMktSubtask(project: string, subtask: string, start: boolean): Promise<Done<{ page: MktTaskPage | null }>> {
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_subtask_take', { p_subtask: subtask, p_start: start === true })
+  if (error) return { ok: false, reason: words(error, 'It could not be accepted. Please try again.') }
   freshen()
   return { ok: true, page: await fresh(db, project) }
 }
 
-/** Review delivery, by the stage's owner: approve it, or return it with a reason. */
+/** What stands in your sub-task, only what changed — its files the whole list, those just sent to the bucket under subtask/
+ * among them. Answered with the task as it now stands once its files changed, else with nothing new. */
+export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
+  const files = work?.files ? listed(work.files) : null
+  const db = await client()
+  const { error } = await db.rpc('mkt_subtask_save', { p_subtask: subtask, p_work: { ...(work ?? {}), ...(files ? { files } : {}) } })
+  if (error) return { ok: false, reason: words(error, 'It could not be saved. Please try again.') }
+  const at = new Date().toISOString()
+  if (!files) return { ok: true, page: null, at }
+  freshen()
+  return { ok: true, page: await fresh(db, project), at }
+}
+
+/** Your sub-task sent to whoever gave it — what it holds, whole: v1, v2 … */
+export async function deliverMktSubtask(project: string, subtask: string): Promise<Done<{ page: MktTaskPage | null }>> {
+  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_subtask_deliver', { p_subtask: subtask })
+  if (error) return { ok: false, reason: words(error, 'It could not be sent. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project) }
+}
+
+/** A sub-task passed to somebody else, or due another day (`was`: the day the screen showed) — whoever gave it, or a manager. */
+export async function changeMktSubtask(project: string, subtask: string, change: { staff: string } | { day: string; was: string | null }): Promise<Done<{ page: MktTaskPage | null }>> {
+  await requireAnyActionOn(['/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'edit'], ['marketing', 'manage'])
+  if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
+  const staff = 'staff' in change ? change.staff : null
+  const day = 'day' in change ? change.day : null
+  if (staff !== null && !isId(staff)) return { ok: false, reason: 'Pick who does it.' }
+  if (day !== null && !DAY.test(day)) return { ok: false, reason: 'Pick today or a later day.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_subtask_change', { p_subtask: subtask, p_staff: staff, p_due: day, p_was: 'was' in change ? change.was : null })
+  if (error) return { ok: false, reason: words(error, 'It could not be changed. Please try again.') }
+  freshen()
+  return { ok: true, page: await fresh(db, project) }
+}
+
+/** A sub-task's review, by whoever gave it: yes, or back with what should change. */
 export async function reviewMktSubtask(project: string, subtask: string, approve: boolean, reason?: string): Promise<Done<{ page: MktTaskPage | null }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That subtask is not there.' }
@@ -318,9 +382,9 @@ export async function reviewMktSubtask(project: string, subtask: string, approve
   return { ok: true, page: await fresh(db, project) }
 }
 
-/** A subtask not approved yet, taken back by the stage's owner. */
+/** A sub-task not approved yet, taken back by whoever gave it, or a manager: what stood in it goes back into its field. */
 export async function removeMktSubtask(project: string, subtask: string): Promise<Done<{ page: MktTaskPage | null }>> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
+  await requireAnyActionOn(['/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That subtask is not there.' }
   const db = await client()
   const { error } = await db.rpc('mkt_subtask_remove', { p_subtask: subtask })
@@ -1106,16 +1170,6 @@ export async function replaceMktPerson(from: string, to: string, keys: readonly 
   if (!done) return { ok: false, reason: words(error, 'The replacement could not be made. Please try again.') }
   freshen()
   return { ok: true, done }
-}
-
-/** The Free space: a block put (added, or its text and tick changed) or removed. */
-export async function putMktFree(project: string, op: 'put' | 'remove', block: { id: string; type?: FreeType; text?: string; done?: boolean }): Promise<Done<{ free: FreeBlock[] }>> {
-  await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
-  if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
-  if (op !== 'put' && op !== 'remove') return { ok: false, reason: 'Put or remove.' }
-  const { data, error } = await (await client()).rpc('mkt_free_block', { p_project: project, p_op: op, p_block: block })
-  if (error) return { ok: false, reason: words(error, 'The free space could not be saved. Please try again.') }
-  return { ok: true, free: freeFromRow(data) }
 }
 
 

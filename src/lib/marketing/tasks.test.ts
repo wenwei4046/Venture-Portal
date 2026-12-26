@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, slaFor, starterStages, workFromRow,
+  filledRows, formFromRow, isPicLevel, missingWork, moveStage, PIC_BOTH, PIC_LEVEL, picStages, removeStage, stageDates, stageProblems, stagesPayload, slaFor, starterStages, workFromRow,
   type DraftStage, type FormField,
 } from './tasks'
 import { defaultRule, periodText, recurDays, recurPreview, ruleFromRow, rulePayload, ruleText, type RecurRule } from './recur'
@@ -73,10 +73,25 @@ describe('what a stage still needs', () => {
     { label: 'Post link', type: 'Text' as const }, { label: 'Checked', type: 'Checkbox' as const },
     { label: 'Read me', type: 'Note' as const }, { label: 'Items', type: 'Table' as const, cols: [{ name: 'Item', type: 'Text' as const }] },
   ]
-  it('each field not filled in — a note and a table not asked for', () => {
-    expect(missingWork(FORM, { notes: '', links: [], vals: {}, files: [] })).toEqual(['Post link', 'Checked'])
-    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': '  ', Checked: false }, files: [] })).toEqual(['Post link', 'Checked'])
-    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': 'https://x', Checked: true }, files: [] })).toEqual([])
+  it('each field not filled in — No is an answer, a note is not asked for', () => {
+    const rows = (...r: string[][]) => JSON.stringify(r)
+    expect(missingWork(FORM, { notes: '', links: [], vals: {}, files: [] })).toEqual(['Post link', 'Checked', 'Items'])
+    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': '  ', Checked: false, Items: rows(['']) }, files: [] })).toEqual(['Post link', 'Items'])
+    expect(missingWork(FORM, { notes: '', links: [], vals: { 'Post link': 'https://x', Checked: true, Items: rows(['Banner'], ['']) }, files: [] })).toEqual([])
+  })
+  it('a quick task’s table: something in it, and every cell of the rows it came with', () => {
+    const form: FormField[] = [{ label: 'Shot list', type: 'Table', cols: [{ name: 'Part', type: 'Text' }, { name: 'Visual', type: 'Text' }], rows: [['Opening', ''], ['Ending', '']] }]
+    const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
+    expect(left([['Opening', 'Old sofa'], ['Ending', '']])).toEqual(['Shot list'])
+    expect(left([['Opening', 'Old sofa'], ['Ending', 'Logo'], ['', '']])).toEqual([])
+  })
+  // 2026-12-27: a table of three blank rows kept the button grey once one was filled in — the page held rows the database had not.
+  it('a table with a column asked for: on every row with something in it, a row left empty is nothing yet', () => {
+    const form: FormField[] = [{ label: 'Shot list', type: 'Table', req: true, cols: [{ name: 'Visual', type: 'Text', req: true }, { name: 'Voice', type: 'Text' }] }]
+    const left = (rows: string[][]) => missingWork(form, { notes: '', links: [], vals: { 'Shot list': JSON.stringify(rows) }, files: [] })
+    expect([left([['', ''], ['', '']]), left([['Logo', ''], ['', ''], ['', '']]), left([['Logo', ''], ['', 'Voice only']])]).toEqual([['Shot list'], [], ['Shot list']])
+    // Those it came with stay, empty or not.
+    expect(filledRows([['Opening', ''], ['', ''], ['', ''], ['Extra', '']], 2)).toEqual([['Opening', ''], ['', ''], ['Extra', '']])
   })
   const FILE = (field: string | null) => ({ path: 'stage/x/a.png', name: 'a.png', size: 1, mime: 'image/png', field, by: 'Ali', at: null })
   it('a File field: a link or a file of its own (②b-2e)', () => {

@@ -193,15 +193,19 @@ export function slaFor(base: string, slas: readonly number[], i: number, day: st
   return MAX_SLA
 }
 
-/** What a stage still needs before it is handed on: each field not filled in (a box not ticked) — a note and a table
- * are not asked for; a File field is filled by a link or a file of its own; a stage with no field, a note, a file or a
- * link (as mkt_stage_missing). Empty = ready. */
+/** What a stage still needs before it is handed on: each field not filled in — No answers a Yes / No, a note is not asked
+ * for; a File field is filled by a link or a file of its own; a quick task's table by something in it and every cell of the
+ * rows it came with; a stage with no field, by a note, a file or a link (as mkt_stage_missing). Empty = ready. */
 export function missingWork(form: readonly FormField[], work: StageWork, sid: string | null = null): string[] {
   // A table its canvas marks (Workflow Builder 2a — it carries `req`): a row when required; a column marked required
-  // and filled in at this stage (or any) filled on every row. A quick task's tables are asked nothing, as before.
-  const tables = form.filter(f => f.type === 'Table' && typeof f.req === 'boolean')
+  // and filled in at this stage (or any) filled on every row.
+  const tables = form.filter(f => f.type === 'Table')
   const tableOut = tables.filter(f => {
-    const rows = tableRows(work.vals[f.label])
+    const rows = filledRows(tableRows(work.vals[f.label]), f.rows?.length)
+    if (typeof f.req !== 'boolean') {
+      const cols = f.cols ?? []
+      return !rows.some(r => r.some(c => c.trim())) || (f.rows ?? []).some((_, i) => cols.some((_, j) => !(rows[i]?.[j] ?? '').trim()))
+    }
     if (f.req === true && rows.length === 0) return true
     return (f.cols ?? []).some((c, j) => c.req === true && (!c.stage || c.stage === (sid ?? '')) && rows.some(r => !String(r[j] ?? '').trim()))
   }).map(f => f.label)
@@ -212,7 +216,7 @@ export function missingWork(form: readonly FormField[], work: StageWork, sid: st
       if (f.req === false) return false
       if (f.type === 'File' && work.files.some(x => x.field === f.label)) return false
       const v = work.vals[f.label]
-      return v === undefined || v === false || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
+      return v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
     })
     .map(f => f.label)
   out.push(...tableOut)
@@ -230,6 +234,10 @@ export function tableRows(v: unknown): string[][] {
   if (isObj(x)) x = x.rows
   return Array.isArray(x) ? x.filter(Array.isArray).map(r => r.map(c => (typeof c === 'string' ? c : c === true ? 'true' : ''))) : []
 }
+
+/** A table's rows as they are kept: those it came with, and of the ones its person added those with something in them — a row
+ * left empty is nothing yet. */
+export const filledRows = (rows: readonly string[][], preset = 0): string[][] => rows.filter((r, i) => i < preset || r.some(c => c.trim()))
 
 export const EMPTY_WORK: StageWork = { notes: '', links: [], vals: {}, files: [] }
 

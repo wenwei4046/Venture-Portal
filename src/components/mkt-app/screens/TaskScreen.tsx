@@ -5,24 +5,34 @@ import { sameAnswer, togglePick, type OptionLists } from '@/lib/marketing/option
 import type { MktTaskPage } from '@/lib/marketing/task'
 import { flowFromPage } from '@/lib/marketing/task-flow-page'
 import type { FlowValue } from '@/lib/marketing/task-flow-view'
+import { partOf } from '@/lib/marketing/work-list'
 import type { AppMay } from '@/lib/mkt-app/model'
 import { readOptionListsNow, readTaskNow } from '@/lib/mkt-app/read'
-import { labelOf, missingWords, taskScreenView, workValue, type FieldView } from '@/lib/mkt-app/task-view'
+import { labelOf, missingWords, NOTE, partScreenView, taskScreenView, workValue, type FieldView } from '@/lib/mkt-app/task-view'
 import CanvasBlock from '@/components/mkt/task/CanvasBlock'
 import { Pill } from '../kit'
 import s from '../mkt-app.module.css'
 
 // The task page, pushed over the tabs (`Marketing App iOS + Android.dc.html` › Task): read from the browser when it is
 // opened (the person's own move — lib/mkt-app/read.ts), drawn by lib/mkt-app/task-view.ts, every step the desktop task
-// page's own Server Action (lib/marketing/actions.ts): a field saved as it is left (only what changed), Submit for
-// approval or Complete stage, Approve / Request changes, a delivery reviewed, 🔔 Nudge.
+// page's own Server Action (lib/marketing/actions.ts): Accept and Start (2026-12-26), a field saved as it is left (only what
+// changed), Submit for approval or Complete stage, Approve / Request changes, a delivery reviewed, 🔔 Nudge. A sub-task's ID
+// (…-S1) opens that sub-task: accepted, begun, filled in and sent by its person, reviewed by whoever gave it.
 
 export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
+/** What a step answers — a connection lost on the way, too. */
+const heard = <T,>(step: Promise<Done<T>>): Promise<Done<T>> => step.catch(() => ({ ok: false as const, reason: 'It could not be sent. Check the connection and try again.' }))
 type PageDone = Done<{ page: MktTaskPage | null }>
 
+type Patch = { vals?: Record<string, string | boolean | string[] | null>; notes?: string }
 export interface TaskActions {
-  saveWork: (project: string, work: { vals: Record<string, string | boolean | string[] | null> }) => Promise<Done<{ missing: string[] }>>
+  /** Accept, or start: the stage that is theirs — or, by its id, their sub-task. */
+  take: (project: string, part: string | null, start: boolean) => Promise<PageDone>
+  /** `at`: the stage it was typed on, by its place — or, by its id, the sub-task. */
+  saveWork: (project: string, at: number | string, work: Patch) => Promise<Done>
   submit: (project: string, pick?: string | null) => Promise<PageDone>
+  /** A sub-task sent to whoever gave it. */
+  deliver: (project: string, part: string) => Promise<PageDone>
   decide: (project: string, approve: boolean, reason?: string) => Promise<PageDone>
   review: (project: string, subtask: string, approve: boolean, reason?: string) => Promise<PageDone>
   nudge: (project: string) => Promise<Done<{ who: string; already: boolean }>>
@@ -35,6 +45,8 @@ export interface TaskScreenProps {
   say: (text: string) => void
   /** A step taken: back to the list, read again (the prototype's afterAct). */
   onDone: () => void
+  /** One taken without leaving the task: the lists behind it read again. */
+  refresh: () => void
   onBack: () => void
   /** The Request changes sheet: who it goes back to; answers the refusal in words, or null once sent. */
   askReason: (to: string, send: (reason: string) => Promise<string | null>) => void
@@ -42,7 +54,7 @@ export interface TaskScreenProps {
   askPick: (stage: string, people: { id: string; name: string; role: string }[], pick: (id: string) => void) => void
 }
 
-const empty = (t: string): FlowValue => (t === 'Multi-select' ? [] : t === 'Checkbox' ? false : '')
+const empty = (t: string): FlowValue => (t === 'Multi-select' ? [] : '')
 const firstOf = (name: string) => name.split(/\s+/)[0] || name
 
 export default function TaskScreen(p: TaskScreenProps) {
@@ -55,11 +67,11 @@ export default function TaskScreen(p: TaskScreenProps) {
   // The moment the page was read: what is late, and by how much, as of then.
   const [now, setNow] = useState(() => new Date())
   const saved = useRef<Record<string, FlowValue>>({})
-  const saving = useRef<Promise<unknown>[]>([])
+  const saving = useRef<Promise<boolean>[]>([])
 
   useEffect(() => {
     let live = true
-    void readTaskNow(p.taskKey).then(pg => {
+    void readTaskNow(partOf(p.taskKey)?.task ?? p.taskKey).then(pg => {
       if (!live) return
       setPage(pg)
       setNow(new Date())
@@ -70,10 +82,21 @@ export default function TaskScreen(p: TaskScreenProps) {
   }, [p.taskKey])
 
   // What the stage holds as saved — the baseline a change is sent against.
-  const baseline = useMemo(() => (page ? flowFromPage(page).values : {}), [page])
+  // Its sub-task, by its own ID; taken back since: the task itself.
+  const code = partOf(p.taskKey)?.part.toUpperCase()
+  const sub = code ? page?.subtasks.find(x => x.code.toUpperCase() === code) ?? null : null
+  const part = sub?.id ?? null
+  const baseline = useMemo<Record<string, FlowValue>>(() => {
+    if (!page) return {}
+    if (sub) return { ...Object.fromEntries(Object.entries(sub.work.vals).map(([label, x]) => [`0:${label}`, x as FlowValue])), [NOTE]: sub.work.notes }
+    return { ...flowFromPage(page).values, [NOTE]: page.stages[page.project.cur]?.work.notes ?? '' }
+  }, [page, sub])
   useEffect(() => { saved.current = { ...baseline } }, [baseline])
 
-  const v = useMemo(() => (page ? taskScreenView(page, p.may, now, typed, lists) : null), [page, p.may, now, typed, lists])
+  const v = useMemo(
+    () => (!page ? null : sub ? partScreenView(page, sub, p.may, now, typed, lists) : taskScreenView(page, p.may, now, typed, lists)),
+    [page, sub, p.may, now, typed, lists],
+  )
 
   if (page === undefined) return <Shell title="Task" onBack={p.onBack}><div className={s.loading}>…</div></Shell>
   if (page === null || !v) return <Shell title="Task" onBack={p.onBack}><div className={s.emptyTall}>This task is not there any more.</div></Shell>
@@ -86,16 +109,18 @@ export default function TaskScreen(p: TaskScreenProps) {
   /** A field left: sent when it differs from what is saved — only that one (a cleared one as null). */
   const save = (f: FieldView, value: FlowValue = typed[f.id] ?? f.value) => {
     if (sameAnswer(value, saved.current[f.id] ?? empty(f.type))) return
-    const job = p.actions.saveWork(project, { vals: { [labelOf(f.id)]: workValue(value) } }).then(r => {
+    const job = heard(p.actions.saveWork(project, part ?? page.project.cur, f.id === NOTE ? { notes: String(value) } : { vals: { [labelOf(f.id)]: workValue(value) } })).then(r => {
       if (r.ok) saved.current[f.id] = value
       else p.say(r.reason)
+      return r.ok
     })
     saving.current.push(job)
     void job.finally(() => { saving.current = saving.current.filter(j => j !== job) })
   }
+  /** Everything typed is kept: true. */
   const flush = async () => {
     for (const f of v.fields) if (f.edit && f.id in typed) save(f, typed[f.id])
-    await Promise.all(saving.current)
+    return (await Promise.all(saving.current)).every(Boolean)
   }
 
   const finish = (r: PageDone, words: string) => {
@@ -105,19 +130,38 @@ export default function TaskScreen(p: TaskScreenProps) {
     p.onDone()
   }
 
+  /** Accepted or begun, the task stays open: what comes next is on it. */
+  const take = async (start: boolean) => {
+    if (busy) return
+    setBusy(true)
+    const r = await heard(p.actions.take(project, part, start))
+    setBusy(false)
+    if (!r.ok) return p.say(r.reason)
+    if (r.page) setPage(r.page)
+    setNow(new Date())
+    p.refresh()
+  }
+
   const submit = async () => {
     if (busy) return
-    await flush()
-    const miss = missingWords(page, typed)
+    setBusy(true)
+    const kept = await flush()
+    setBusy(false)
+    if (!kept) return
+    const miss = missingWords(v)
     if (miss) {
       setBad(miss.ids)
       return p.say(miss.text)
+    }
+    if (part) {
+      setBusy(true)
+      return void heard(p.actions.deliver(project, part)).then(r => finish(r, `Sent · ${v.approvers[0]} is told`))
     }
     const send = (pick: string | null) => {
       setBusy(true)
       const levels = page.stages[page.project.cur]?.levels ?? []
       const product = page.project.kind === 'deliverable' || page.project.kind === 'product'
-      void p.actions.submit(project, pick).then(r => finish(r, levels.length
+      void heard(p.actions.submit(project, pick)).then(r => finish(r, levels.length
         ? `Submitted · ${v.approvers.join(' or ') || 'the approver'} is told`
         : `Stage complete · +${product ? 20 : 10} XP · +1 snack`))
     }
@@ -128,13 +172,14 @@ export default function TaskScreen(p: TaskScreenProps) {
   const doerName = v.doer || 'them'
   const decide = (approve: boolean) => {
     if (busy) return
+    const answer = (yes: boolean, reason?: string) => heard(part ? p.actions.review(project, part, yes, reason) : p.actions.decide(project, yes, reason))
     if (approve) {
       setBusy(true)
-      void p.actions.decide(project, true).then(r => finish(r, `Approved · ${doerName} is told`))
+      void answer(true).then(r => finish(r, `Approved · ${doerName} is told`))
       return
     }
     p.askReason(`Back to ${doerName} · ${v.title}`, async reason => {
-      const r = await p.actions.decide(project, false, reason)
+      const r = await answer(false, reason)
       if (!r.ok) return r.reason
       p.say(`Changes requested · back to ${doerName}`)
       p.onDone()
@@ -147,11 +192,11 @@ export default function TaskScreen(p: TaskScreenProps) {
     if (!d || busy) return
     if (approve) {
       setBusy(true)
-      void p.actions.review(project, d.id, true).then(r => finish(r, `Approved · ${firstOf(d.who)} is told`))
+      void heard(p.actions.review(project, d.id, true)).then(r => finish(r, `Approved · ${firstOf(d.who)} is told`))
       return
     }
     p.askReason(`Back to ${firstOf(d.who)} · ${d.title}`, async reason => {
-      const r = await p.actions.review(project, d.id, false, reason)
+      const r = await heard(p.actions.review(project, d.id, false, reason))
       if (!r.ok) return r.reason
       p.say(`Sent back to ${firstOf(d.who)}`)
       p.onDone()
@@ -162,7 +207,7 @@ export default function TaskScreen(p: TaskScreenProps) {
   const nudge = () => {
     if (nudged || busy || !v.nudge) return
     setBusy(true)
-    void p.actions.nudge(project).then(r => {
+    void heard(p.actions.nudge(project)).then(r => {
       setBusy(false)
       if (!r.ok) return p.say(r.reason)
       setNudged(true)
@@ -170,7 +215,7 @@ export default function TaskScreen(p: TaskScreenProps) {
     })
   }
 
-  const bar = !v.done && (v.submit || v.decide || v.delivery || v.nudge)
+  const bar = !v.done && (v.take.length || v.submit || v.decide || v.delivery || v.nudge)
   return (
     <Shell title="Task" onBack={p.onBack}>
       <div className={s.scroll}>
@@ -227,11 +272,12 @@ export default function TaskScreen(p: TaskScreenProps) {
               ) : (
                 <div key={f.id}>
                   <div className={s.fLabel}>{f.label}{f.req ? <span className={s.req}> *</span> : null}</div>
+                  {f.opens.map(o => <a key={o.href} className={s.roLink} href={o.href} target="_blank" rel="noreferrer">{o.name}</a>)}
                   {f.edit ? (
                     <FieldInput f={f} bad={bad.includes(f.id)} onSet={value => set(f, value)} onSave={value => save(f, value)} />
-                  ) : (
-                    <div className={s.roText} data-empty={f.filled ? 'false' : 'true'}>{f.filled ? f.display : 'Not filled in yet'}</div>
-                  )}
+                  ) : f.display || !f.filled ? (
+                    <div className={s.roText} data-empty={f.filled ? 'false' : 'true'}>{f.filled ? f.display : f.empty ?? 'Not filled in yet'}</div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -242,6 +288,8 @@ export default function TaskScreen(p: TaskScreenProps) {
         <div className={s.bar}>
           {v.nextLine ? <div className={s.barLine}>{v.nextLine}</div> : null}
           <div className={s.barRow}>
+            {v.take.includes('accept') ? <button type="button" className={s.btn} disabled={busy} onClick={() => void take(false)}>Accept</button> : null}
+            {v.take.includes('start') ? <button type="button" className={s.btn} data-kind="primary" disabled={busy} onClick={() => void take(true)}>Start</button> : null}
             {v.delivery ? (
               <>
                 <button type="button" className={s.btn} disabled={busy} onClick={() => review(false)}>Request changes</button>
@@ -270,12 +318,14 @@ export default function TaskScreen(p: TaskScreenProps) {
 /** A field the doer fills in: words, a number, a day, a choice or several, a tick. Saved as it is left. */
 function FieldInput({ f, bad, onSet, onSave }: { f: FieldView; bad: boolean; onSet: (v: FlowValue) => void; onSave: (v: FlowValue) => void }) {
   if (f.type === 'Checkbox') {
-    const on = f.value === true
+    // No is an answer too: neither is picked until one is.
     return (
-      <button type="button" className={s.checkRow} aria-pressed={on} onClick={() => { onSet(!on); onSave(!on) }}>
-        <span className={s.checkBox} data-on={on ? 'true' : 'false'}>{on ? '✓' : ''}</span>
-        <span>{on ? 'Yes' : 'No'}</span>
-      </button>
+      <div className={s.chips} role="group" aria-label={f.label} data-bad={bad ? 'true' : 'false'}>
+        {[true, false].map(x => (
+          <button key={String(x)} type="button" className={s.chip} data-on={f.value === x ? 'true' : 'false'} aria-pressed={f.value === x}
+            onClick={() => { const next = f.value === x ? '' : x; onSet(next); onSave(next) }}>{x ? 'Yes' : 'No'}</button>
+        ))}
+      </div>
     )
   }
   if (f.type === 'Multi-select') {

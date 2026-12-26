@@ -1,21 +1,20 @@
-// A task's page (`New Task Page.dc.html`; mig 20261023234000's mkt_project): the project, its stages with their forms
-// and work, its trail, its series — read here, and what the page draws for whoever looks at it: where it stands, what
-// they may do now (Accept, Submit for approval / Complete stage, Approve / Request changes), the stage rail, each stage's
-// work, the trail in the store's words (hm-store.js). Pure.
+// A task's page (mig 20261023234000's mkt_project): the project, its stages with their forms and work, its sub-tasks, its
+// trail, its series — read here, with the words its pages share: who approves, the PIC's links, the trail in the store's
+// words (hm-store.js), a pattern's runs. What the page draws for whoever looks at it, and what they may do now, is
+// task-doc.ts. Pure.
 
 import { officeTime } from '@/lib/office-time'
 import {
-  approverNow, waitsNow, daysBetween, holidaysFromRow, longDay, personFromRow, projectFromRow, rowsOf, shortDay, sourceFromRow, stageFromRow, subFromRow,
-  postedFromRow, subtaskFromRow, type MktDelivery, type MktHoliday, type MktPerson, type MktPosted, type MktProject, type MktProjectStatus, type MktSource,
-  type MktStage, type MktStageStatus, type MktSub, type MktSubtask, type MktSubtaskStatus,
+  waitsNow, holidaysFromRow, longDay, personFromRow, projectFromRow, rowsOf, shortDay, sourceFromRow, stageFromRow, subFromRow,
+  postedFromRow, subtaskFromRow, type MktHoliday, type MktPerson, type MktPosted, type MktProject, type MktProjectStatus, type MktSource,
+  type MktStage, type MktSub, type MktSubtask,
 } from './board'
 import { adsEventText } from './ads'
 import { monthLabel } from './billing'
-import { isManagerTitle } from './groups'
 import { ruleFromRow, ruleText, periodText, type RecurRule } from './recur'
-import { formFromRow, missingWork, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
+import { runStand, type Stand } from './stand'
+import { formFromRow, TASK_TYPES, workFromRow, type FormField, type StageWork, type TaskType } from './tasks'
 import { minutesFromRow, type MinutesDoc, type PicReply } from './project'
-import { minutesState, picWho } from './task-minutes'
 import {
   finishFromRow, levelsText, overdueFromRow, PIC_ID, type FinishCfg, type FlowAt, type FlowStage, type OverdueCfg,
 } from './flow'
@@ -49,6 +48,12 @@ export interface TaskStage extends MktStage {
   work: StageWork
 }
 
+/** A sub-task as its own page needs it: the field it is for as it was given (null: a part of its own), what stands in it. */
+export interface TaskSubtask extends MktSubtask {
+  ask: FormField | null
+  work: StageWork
+}
+
 export interface TaskEvent {
   id: number
   at: string
@@ -78,7 +83,9 @@ export interface TaskRun {
   status: MktProjectStatus
   startsOn: string | null
   dueOn: string | null
-  stage: MktStageStatus | null
+  cur: number
+  /** Its stage now. */
+  now: Pick<MktStage, 'status' | 'startedAt' | 'enteredAt' | 'dueOn'> | null
 }
 
 export interface TaskSeries {
@@ -255,7 +262,7 @@ export interface MktTaskPage {
   sub: MktSub | null
   project: TaskProject
   stages: TaskStage[]
-  subtasks: MktSubtask[]
+  subtasks: TaskSubtask[]
   events: TaskEvent[]
   series: TaskSeries | null
   holidays: MktHoliday[]
@@ -330,7 +337,8 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
           status: projectFromRow({ status: r.status }).status,
           startsOn: day(r.startsOn),
           dueOn: day(r.dueOn),
-          stage: typeof r.stage === 'string' ? (r.stage as MktStageStatus) : null,
+          cur: Number(r.cur) || 0,
+          now: isObj(r.now) ? stageFromRow(r.now) : null,
         })),
       }
     : null
@@ -354,7 +362,7 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
     },
     viewer: { staff: strOrNull(v.me), manages: v.manages === true },
     stages,
-    subtasks: rowsOf(v.subtasks).map(subtaskFromRow),
+    subtasks: rowsOf(v.subtasks).map(t => ({ ...subtaskFromRow(t), ask: formFromRow([t.ask])[0] ?? null, work: workFromRow(t.work) })),
     events: rowsOf(v.events).map(eventFromRow),
     series,
     holidays: holidaysFromRow(v.holidays),
@@ -362,10 +370,9 @@ export function taskFromRow(v: unknown): MktTaskPage | null {
   }
 }
 
-// ── What the page draws ─────────────────────────────────────────────────────
+// ── What its pages share ────────────────────────────────────────────────────
 
 export type Tone = 'red' | 'waiting' | 'done' | 'draft'
-export type TaskAction = 'accept' | 'submit' | 'complete' | 'approve' | 'changes'
 
 export interface TaskViewer {
   /** Marketing · Edit — works the stages that are theirs. */
@@ -386,51 +393,6 @@ export const newFromHref = (trackId: string) => `/marketing/new?from=${encodeURI
  * Project from ?from=…), so what it was opened from, for whom and the client form start afresh with a new one. */
 export const newProjectKey = (from: string | null | undefined, sub?: string, add?: string, minutes?: string, idea?: string, day?: string | null) =>
   `${from ?? ''}|${sub ?? ''}|${add ?? ''}|${minutes ?? ''}${idea ? `|${idea}` : ''}${day ? `|day ${day}` : ''}`
-
-export interface RailStage {
-  idx: number
-  name: string
-  who: string
-  appr: string
-  due: string
-  mark: string
-  state: 'done' | 'current' | 'next'
-}
-
-export interface WorkSection {
-  idx: number
-  name: string
-  badge: string
-  badgeTone: 'done' | 'plain'
-  /** The viewer's own stage, open to them now. */
-  editable: boolean
-  form: FormField[]
-  work: StageWork
-  /** Has nothing to fill in: notes and links instead. */
-  bare: boolean
-}
-
-export interface TaskView {
-  isSeries: boolean
-  tone: Tone
-  status: string
-  version: string
-  actions: { key: TaskAction; label: string; disabled: boolean }[]
-  note: string
-  noteRed: boolean
-  banner: { tone: Tone; text: string } | null
-  meta: { k: string; v: string }[]
-  rail: RailStage[]
-  requirements: { source: string; text: string }
-  work: WorkSection[]
-  missing: string[]
-  /** The stage now, when it is the viewer's to work. */
-  mine: TaskStage | null
-  /** Who the task waits on now (for Nudge): its stage's owner, or its approver — never the PIC. */
-  waitingOn: string | null
-  /** The viewer's stage: its subtasks not approved yet — it is handed on only once every one is (②b-2c). */
-  subsOut: number
-}
 
 export function nameOf(team: readonly MktPerson[], id: string | null | undefined): string {
   if (!id) return '—'
@@ -469,254 +431,6 @@ export function picMessage(who: string, title: string, url: string, waiting: { n
   const hi = `Hi ${who.trim() || 'there'}`
   return waiting ? `${hi}, ${waiting.name} (version ${waiting.ver}) of ${title} is ready for your approval: ${url}`
     : `${hi}, you can follow ${title} and approve its stages on this link: ${url}`
-}
-
-export function taskView(page: MktTaskPage, can: TaskViewer): TaskView {
-  const { project: p, stages, team, today, me } = page
-  const isSeries = p.kind === 'recurring' && !p.series
-  const cur = stages[p.cur] ?? stages[stages.length - 1]
-  const done = p.status === 'done'
-  const notYet = !!p.startsOn && !!today && p.startsOn > today
-  const open = p.status === 'active' && !isSeries && !notYet && !!cur
-  const owner = cur ? nameOf(team, cur.owner) : '—'
-  const appr = cur ? approverNow(cur) : null
-  const approver = appr ? (appr.kind === 'pic' ? picApprover(p, page.sub, appr.all === true, cur?.picOk ?? null) : nameOf(team, appr.staff)) : '—'
-  const amOwner = open && !!me && cur.owner === me
-  // No Accept (Workflow Builder 2a): a stage is its doer's to work as soon as it opens — an old `todo` too.
-  const working = amOwner && (cur.status === 'todo' || cur.status === 'accepted' || cur.status === 'changes')
-  const amApprover = open && !!me && waitsNow(cur).includes(me)
-  const missing = working ? missingWork(cur.form, cur.work, cur.sid) : []
-  const subsOut = working ? page.subtasks.filter(t => t.stage === cur.idx && t.status !== 'approved').length : 0
-  // Waiting for the PIC to approve its minutes (②a-4): nobody's turn yet — the work starts with the approval.
-  const pm = p.picMinutes
-  const waits = picWaits(pm) ? pm : null
-  const pmState = waits && page.minutes ? minutesState(page.minutes, id => nameOf(team, id), waits) : null
-
-  const actions: TaskView['actions'] = []
-  let note = ''
-  let noteRed = false
-  if (working && can.edit) {
-    const held = missing.length > 0 || subsOut > 0
-    actions.push(cur.levels.length ? { key: 'submit', label: 'Submit for approval', disabled: held } : { key: 'complete', label: 'Complete stage', disabled: held })
-    note = missing.length ? `Fill in ${missing.join(', ')}` : subsOut ? subsOutText(subsOut) : 'Ready'
-    noteRed = held
-  }
-  if (amApprover && can.approve) {
-    actions.push({ key: 'changes', label: 'Request changes', disabled: false }, { key: 'approve', label: 'Approve', disabled: false })
-  }
-  if (!actions.length) {
-    note = waits ? `Starts once ${picWho(waits, !!page.minutes?.template.rules.picAll)} approves the minutes`
-      : isSeries ? '' : done ? 'All stages done' : p.status === 'planning' ? 'Not planned yet — its people and start day come with the Assignment Plan'
-      : notYet ? `Opens ${longDay(p.startsOn as string)}` : !open ? '' : cur.status === 'review' ? `Waiting for ${approver}` : `Now with ${owner}`
-  }
-
-  let tone: Tone = 'waiting'
-  let status = cur ? `Stage ${cur.idx + 1} · ${cur.name}` : '—'
-  if (waits) {
-    // The minutes' way to the PIC, in the requirements' words.
-    tone = waits.status === 'changes' ? 'red' : waits.status === 'minutes' ? 'draft' : 'waiting'
-    status = pmState?.label ?? (waits.status === 'minutes' ? 'Not sent to the PIC yet' : `Waiting for ${picWho(waits)}`)
-  } else if (isSeries) {
-    tone = p.status === 'active' ? 'waiting' : p.status === 'paused' ? 'draft' : 'done'
-    status = p.status === 'active' ? 'Active' : p.status === 'paused' ? 'Paused' : 'Ended'
-  } else if (done) {
-    tone = 'done'
-    status = 'Done'
-  } else if (p.status === 'cancelled') {
-    tone = 'draft'
-    status = 'Cancelled'
-  } else if (p.status === 'paused') {
-    tone = 'draft'
-    status = 'Paused'
-  } else if (p.status === 'planning') {
-    tone = 'draft'
-    status = 'Not planned yet'
-  } else if (notYet) {
-    tone = 'draft'
-    status = `Opens ${longDay(p.startsOn as string)}`
-  } else if (cur) {
-    if (cur.status === 'todo' || cur.status === 'accepted') status = `In progress · ${owner}`
-    if (cur.status === 'review') status = `Waiting for ${approver}`
-    if (cur.status === 'changes') {
-      tone = 'red'
-      status = 'Changes requested'
-    }
-    if (tone !== 'red' && cur.dueOn && today && cur.dueOn < today) tone = 'red'
-  }
-
-  let banner: TaskView['banner'] = null
-  if (waits?.status === 'changes' && waits.reply?.decision === 'changes') {
-    // The PIC sent the minutes back (②a-4), as a product project's banner says it.
-    banner = { tone: 'red', text: `Changes requested by ${waits.reply.name || waits.pic || 'the PIC'} (PIC): "${waits.reply.reason}"` }
-  } else if (waits?.status === 'waiting_pic' && waits.edited) {
-    banner = { tone: 'waiting', text: `Edited after approval — needs PIC re-approval · ${waits.edited} changed` }
-  } else if (open && cur.status === 'changes' && cur.changes) {
-    banner = { tone: 'red', text: `Changes requested by ${cur.changes.by}${cur.changes.from ? ` on ${cur.changes.from}` : ''}: "${cur.changes.reason}"` }
-  } else if (working && cur.status !== 'changes' && !cur.work.notes && !Object.keys(cur.work.vals).length) {
-    banner = { tone: 'waiting', text: `You're up: ${cur.name}${cur.dueOn ? ` · due ${longDay(cur.dueOn)}` : ''}` }
-  } else if (amApprover) {
-    banner = { tone: 'waiting', text: `${owner} submitted ${cur.name} v${cur.ver} for your approval` }
-  } else if (done && !isSeries) {
-    banner = { tone: 'done', text: `All ${stages.length} stages done` }
-  }
-
-  const typeLabel = TASK_TYPES.find(t => t.key === p.qType)?.label
-  const kindText = p.kind === 'quick' ? `⚡ Quick task${typeLabel ? ` · ${typeLabel}` : ''}`
-    : p.kind === 'recurring' ? (isSeries ? `🔁 Recurring task${typeLabel ? ` · ${typeLabel}` : ''}` : `🔁 Run ${p.run ?? ''}${typeLabel ? ` · ${typeLabel}` : ''}`)
-    : p.kind === 'deliverable' ? `📦 Deliverable${p.deliv && p.deliv.of > 1 ? ` · ${p.deliv.n} of ${p.deliv.of}` : ''}`
-    : '📦 Project'
-  const meta = [
-    { k: 'Subsidiary', v: page.sub?.name ?? '—' },
-    { k: 'Owner', v: p.owner ? nameOf(team, p.owner) : p.createdBy ?? '—' },
-    { k: 'Now with', v: waits ? (waits.status === 'waiting_pic' ? picWho(waits, !!page.minutes?.template.rules.picAll) : p.owner ? nameOf(team, p.owner) : '—')
-      : !open ? '—' : cur.status === 'review' ? approver : owner },
-    { k: 'Type', v: kindText },
-    { k: 'Deadline', v: p.dueOn ? `Due ${longDay(p.dueOn)}` : '—' },
-  ]
-
-  const rail: RailStage[] = stages.map(s => {
-    const isDone = !isSeries && (done || s.status === 'done')
-    // Waiting for the PIC (②a-4): no stage is on yet.
-    const isCur = !isSeries && !waits && !done && s.idx === cur?.idx
-    const who = s.owner ? nameOf(team, s.owner) : s.mode === 'prev' ? '🔓 picked by the stage before' : 'Picked at assignment'
-    return {
-      idx: s.idx,
-      name: s.name,
-      who,
-      appr: approvalText(team, s),
-      due: s.dueOn ? shortDay(s.dueOn) : `${s.sla}d`,
-      mark: isDone ? '✓' : isCur ? (who.charAt(0) || '?') : String(s.idx + 1),
-      state: isDone ? 'done' : isCur ? 'current' : 'next',
-    }
-  })
-
-  const work: WorkSection[] = isSeries || waits
-    ? []
-    : stages
-        .filter(s => done || s.idx <= (cur?.idx ?? 0) || s.status === 'done')
-        .map(s => {
-          const fin = done || s.status === 'done'
-          const isCur = !done && s.idx === cur?.idx
-          return {
-            idx: s.idx,
-            name: s.name,
-            badge: fin ? '✓ Done' : isCur && s.status === 'review' ? 'In review' : `${nameOf(team, s.owner)}${s.dueOn ? ` · due ${shortDay(s.dueOn)}` : ''}`,
-            badgeTone: fin ? 'done' : 'plain',
-            editable: isCur && working && can.edit,
-            form: s.form,
-            work: s.work,
-            bare: s.form.length === 0,
-          } satisfies WorkSection
-        })
-        .reverse()
-
-  const from = p.owner ? nameOf(team, p.owner) : p.createdBy ?? '—'
-  return {
-    isSeries,
-    tone,
-    status,
-    version: cur && cur.ver ? `${cur.name} · v${cur.ver}` : 'No version yet',
-    actions,
-    note,
-    noteRed,
-    banner,
-    meta,
-    rail,
-    // Written with meeting minutes (②a-3): the minutes are its requirements — the handoff's FROM MEETING MINUTES · KICKOFF · RACHEL.
-    requirements: page.minutes
-      ? { source: `FROM MEETING MINUTES · ${page.minutes.template.name.toUpperCase()} · ${from.toUpperCase()}`, text: '' }
-      : { source: `FROM ${from.toUpperCase()}`, text: p.brief || 'No extra details.' },
-    work,
-    missing,
-    mine: working ? cur : null,
-    waitingOn: open && cur.status !== 'review' ? cur.owner : open && appr?.kind === 'person' ? appr.staff : null,
-    subsOut,
-  }
-}
-
-/** "2 subtasks not approved yet" — why a stage is not handed on. */
-export const subsOutText = (n: number) => `${n} subtask${n === 1 ? '' : 's'} not approved yet`
-
-// ── Subtasks (②b-2c): ✂️ Split into subtasks, a delivery, Review delivery ──────────────────
-
-/** One subtask of the stage now, as its list draws it (`Task Page.dc.html` › Subtasks · <stage>). */
-export interface SubtaskRow {
-  id: string
-  title: string
-  who: string
-  /** "Due 24 Oct". */
-  due: string
-  label: string
-  tone: Tone
-  /** Returned three times or more: the row framed in red. */
-  red: boolean
-  status: MktSubtaskStatus
-  returns: number
-  delivery: MktDelivery | null
-  /** Why it was last returned, while it is being revised. */
-  returned: string | null
-  /** The stage's owner: a delivery to review now. */
-  canReview: boolean
-  /** The stage's owner: not approved yet, so it may be taken back. */
-  canRemove: boolean
-  /** The viewer's own, to deliver now. */
-  mine: boolean
-}
-
-export interface SubtaskView {
-  stage: string
-  /** The stage's own deadline — a subtask's is on or before it. */
-  stageDue: string | null
-  rows: SubtaskRow[]
-  /** The stage's owner, working it, on a stage that splits. */
-  canSplit: boolean
-  /** A delivery returned three times (the handoff's red line): whose, and who has been told. */
-  alert: { text: string; tail: string } | null
-}
-
-export function subtaskView(page: MktTaskPage, can: TaskViewer): SubtaskView | null {
-  const { project: p, team, today, me } = page
-  const cur = page.stages[p.cur]
-  if (!cur || (p.kind === 'recurring' && !p.series)) return null
-  const open = p.status === 'active' && !(p.startsOn && today && p.startsOn > today)
-  const working = open && (cur.status === 'accepted' || cur.status === 'changes')
-  const owner = !!me && cur.owner === me && can.edit
-  const lastReturn = (id: string) => [...page.events].reverse().find(e => e.action === 'delivery returned' && e.data?.subtask === id)?.reason ?? null
-  const rows: SubtaskRow[] = page.subtasks
-    .filter(t => t.stage === cur.idx)
-    .map(t => {
-      const who = nameOf(team, t.assignee)
-      const late = t.status !== 'approved' && t.status !== 'ready' && !!t.dueOn && !!today && t.dueOn < today
-      const red = t.status !== 'approved' && t.returns >= 3
-      const days = late ? daysBetween(t.dueOn as string, today) : 0
-      const label = t.status === 'approved' ? 'Approved'
-        : red ? `Returned ${t.returns} times`
-        : t.status === 'revising' ? `Returned ${t.returns}× · ${who} is revising`
-        : t.status === 'ready' ? (me && t.assignee === me ? `Delivered v${t.delivery?.v ?? 1} · waiting for ${nameOf(team, cur.owner)}` : 'Ready')
-        : late ? `Overdue ${days} day${days === 1 ? '' : 's'}` : 'In progress'
-      return {
-        id: t.id, title: t.title, who, due: t.dueOn ? `Due ${shortDay(t.dueOn)}` : '', label,
-        tone: t.status === 'approved' ? 'done' : red || late ? 'red' : 'waiting', red, status: t.status, returns: t.returns,
-        delivery: t.delivery, returned: t.status === 'revising' ? lastReturn(t.id) : null,
-        canReview: owner && working && t.status === 'ready',
-        canRemove: owner && working && t.status !== 'approved',
-        mine: working && can.edit && !!me && t.assignee === me && (t.status === 'working' || t.status === 'revising'),
-      } satisfies SubtaskRow
-    })
-  const canSplit = owner && working && cur.split
-  if (!rows.length && !canSplit) return null
-  const worst = rows.find(r => r.red)
-  let alert: SubtaskView['alert'] = null
-  if (worst) {
-    const told = team.filter(x => x.user && isManagerTitle(x.title) && x.id !== cur.owner).map(x => x.first || x.full)
-    const ownerName = nameOf(team, cur.owner)
-    alert = {
-      text: `${worst.who}'s delivery has been returned ${worst.returns} times.`,
-      tail: can.manage ? `Check in with ${worst.who} and ${ownerName} before it slips further.`
-        : told.length ? `${told.join(' and ')} ${told.length === 1 ? 'has' : 'have'} been notified.` : '',
-    }
-  }
-  return { stage: cur.name, stageDue: cur.dueOn, rows, canSplit, alert }
 }
 
 /** "84 MB" · "1.1 MB" · "38 KB" — a delivered file's size. */
@@ -852,6 +566,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'minutes completed': return `The ${e.reason || 'meeting'} minutes are complete`
     case 'opened': return `Stage ${n} · ${stage} opened for ${e.fromTo ?? '—'}`
     case 'accepted': return `${e.actor} accepted Stage ${n} · ${stage}`
+    // Accept, then Start (2026-12-26).
+    case 'started': return `${e.actor} started Stage ${n} · ${stage}`
     case 'picked': return `${e.actor} picked ${e.fromTo ?? '—'} for ${stage}`
     case 'submitted': return `${e.actor} submitted ${stage}${v} → ${e.fromTo ?? '—'}`
     case 'completed': return `${e.actor} completed ${stage}`
@@ -887,6 +603,9 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
       const due = typeof e.data?.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.data.due) ? ` · due ${shortDay(e.data.due)}` : ''
       return `${e.actor} created subtask "${subTitle(e)}" → ${e.fromTo ?? '—'}${due}`
     }
+    case 'subtask accepted': return `${e.actor} accepted "${subTitle(e)}"`
+    case 'subtask reassigned': return `${e.actor} moved "${subTitle(e)}": ${e.fromTo ?? '—'}`
+    case 'subtask moved': return `${e.actor} moved "${subTitle(e)}": due ${e.fromTo ?? '—'}`
     case 'delivered': {
       const n = Array.isArray(e.data?.files) ? e.data.files.length : 0
       return `${e.actor} delivered "${subTitle(e)}"${v} → ${e.fromTo ?? '—'}${n ? ` · ${n} file${n === 1 ? '' : 's'}` : ''}`
@@ -947,36 +666,18 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
   }
 }
 
-/** The trail newest first — the free space's writes are on it in the database, not on the page. */
-export function trailLines(page: MktTaskPage): { id: number; t: string; text: string }[] {
-  return page.events
-    .filter(e => e.action !== 'free')
-    .map(e => ({ id: e.id, t: trailTime(e.at), text: eventText(e, page) }))
-    .reverse()
-}
-
-/** The series panel: its rule, its period, its runs. */
-export function seriesView(page: MktTaskPage): { trackId: string; rule: string; period: string; status: string; tone: Tone; runs: { id: string; label: string; day: string; status: string; tone: Tone; current: boolean }[] } | null {
+/** A recurring task's rule, its period and its runs: what wants somebody first, then those to come, then those done. */
+export function seriesView(page: MktTaskPage, now: Date): { trackId: string; rule: string; period: string; status: string; runs: { id: string; code: string; label: string; day: string; stand: Stand }[] } | null {
   const s = page.series
   if (!s) return null
-  const status = s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended'
+  const runs = s.runs.map(r => ({ r, stand: runStand(r, page.stages.length, page.today, now) }))
+  const rank = (x: (typeof runs)[number]) => (x.r.status === 'cancelled' ? 9 : x.stand.rank)
   return {
     trackId: s.trackId,
     rule: s.rule ? ruleText(s.rule) : '—',
     period: s.rule ? periodText(s.rule) : '',
-    status,
-    tone: s.status === 'active' ? 'waiting' : s.status === 'paused' ? 'draft' : 'done',
-    runs: s.runs.map(r => {
-      const future = !!r.startsOn && !!page.today && r.startsOn > page.today
-      const [label, tone]: [string, Tone] = r.status === 'done' ? ['Done', 'done']
-        : r.status === 'cancelled' ? ['Skipped', 'draft']
-        : r.status === 'paused' ? ['Paused', 'draft']
-        : future ? ['Scheduled', 'draft']
-        : r.stage === 'changes' ? ['Changes requested', 'red']
-        : r.stage === 'review' ? ['In review', 'waiting']
-        : r.stage === 'todo' ? ['To accept', 'waiting']
-        : ['In progress', 'waiting']
-      return { id: r.id, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', status: label, tone, current: r.id === page.project.id }
-    }),
+    status: s.status === 'active' ? 'Active' : s.status === 'paused' ? 'Paused' : 'Ended',
+    runs: runs.sort((a, b) => rank(a) - rank(b) || (rank(a) > 7 ? b.r.run - a.r.run : a.r.run - b.r.run))
+      .map(({ r, stand }) => ({ id: r.id, code: r.trackId, label: `Run ${r.run}`, day: r.startsOn ? longDay(r.startsOn) : '—', stand })),
   }
 }

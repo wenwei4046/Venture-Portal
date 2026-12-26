@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
+import { boardFromRow, type MktBoard } from './board'
+import { minutesListFromRow } from './minutes-list'
+import { standOf, stageLane, subtaskLane, taskStand } from './stand'
+import { findWork, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
+
+const board = boardFromRow(sampleBoard())
+const minutes = minutesListFromRow(sampleMinutes()).rows
+const RACHEL: WorkViewer = { me: sampleStaff('Rachel'), manage: true, own: true }
+const rowsOf = (b: MktBoard = board, v: WorkViewer = RACHEL) => workRows(b, minutes, v, SAMPLE_NOW)
+const row = (code: string, b?: MktBoard, v?: WorkViewer) => {
+  const r = rowsOf(b, v).find(x => x.code === code)
+  if (!r) throw new Error(`no ${code}`)
+  return r
+}
+
+describe('where a piece of work stands', () => {
+  it('goes from Assigned to Pending to On the way, and only a begun one is on the way', () => {
+    expect(stageLane({ status: 'todo', startedAt: null })).toBe('new')
+    expect(stageLane({ status: 'accepted', startedAt: null })).toBe('todo')
+    expect(stageLane({ status: 'accepted', startedAt: '2026-12-24T09:00:00+08:00' })).toBe('way')
+    expect([stageLane({ status: 'review', startedAt: null }), stageLane({ status: 'changes', startedAt: null }), stageLane({ status: 'done', startedAt: null })]).toEqual(['ok', 'back', 'done'])
+    expect((['todo', 'working', 'ready', 'revising', 'approved'] as const).map(status => subtaskLane({ status, startedAt: null }))).toEqual(['new', 'todo', 'ok', 'back', 'done'])
+  })
+
+  it('says days late before anything else, then a stage nobody accepted in four working hours', () => {
+    const at = (h: string) => `2026-12-24T${h}:00+08:00`
+    expect(standOf({ lane: 'ok', due: '2026-12-22' }, SAMPLE_NOW)).toMatchObject({ says: '2 days late', tone: 'late', rank: 0, own: { says: 'Approval', sign: 'stamp' } })
+    expect(standOf({ lane: 'new', due: '2026-12-23', came: at('09:00') }, SAMPLE_NOW).says).toBe('1 day late')
+    // 9–1 and 2–6: from noon, four working hours are up at five.
+    expect(standOf({ lane: 'new', came: at('12:00') }, new Date(at('16:59'))).says).toBe('Assigned')
+    expect(standOf({ lane: 'new', came: at('12:00') }, new Date(at('17:00')))).toMatchObject({ says: 'Not accepted', tone: 'late', sign: 'late', rank: 1, own: { sign: 'inbox' } })
+    // A finished one is never late.
+    expect(standOf({ lane: 'done', due: '2026-12-01' }, SAMPLE_NOW)).toMatchObject({ says: 'Done', late: 0 })
+  })
+
+  it('says what a project is before its stages run', () => {
+    const p = board.projects[0]
+    const says = (status: typeof p.status) => taskStand({ ...p, status }, [], SAMPLE_NOW).says
+    expect([says('minutes'), says('waiting_pic'), says('changes'), says('planning'), says('paused'), says('cancelled'), says('done')]).toEqual(['Draft', 'Approval', 'Changes', 'Pending', 'Paused', 'Cancelled', 'Done'])
+  })
+})
+
+describe('the Work List', () => {
+  it('reads as the handoff draws it, the soonest first', () => {
+    const list = sortWork(findWork(rowsOf(), 'all', ''), 'due', false).slice(0, 17)
+    expect(list.map(r => [r.code, r.who, r.stand.says, r.day])).toEqual([
+      ['TSK-DC-2612-004', 'Ali', '2 days late', '22 Dec'],
+      ['TSK-2990-2612-009', 'Rachel', '1 day late', '23 Dec'],
+      ['RCR-CONTS-2612-002-R04', 'Hafiz', '1 day late', '23 Dec'],
+      ['TSK-HC-2612-019', 'Hafiz', 'On the way', '24 Dec'],
+      ['TSK-CAR-2612-014', 'Ali', 'Approval', '24 Dec'],
+      ['TSK-HC-2612-018', 'Wei Lun', 'Approval', '24 Dec'],
+      ['TSK-HC-2612-021-S1', 'Aina', 'Approval', '24 Dec'],
+      ['TSK-2990-2612-008', 'Rachel', 'Assigned', '28 Dec'],
+      ['TSK-HC-2612-021', 'Rachel', 'On the way', '28 Dec'],
+      ['TSK-HC-2612-021-S2', 'Ali', 'On the way', '28 Dec'],
+      ['MKT-CAR-2612-003-D02', 'Jason', 'Approval', '28 Dec'],
+      ['MKT-CAR-2612-003-D03', 'Siti', 'Not accepted', '28 Dec'],
+      ['MKT-CAR-2612-003-D05', 'Mei', 'Pending', '28 Dec'],
+      ['TSK-CAR-2612-012', 'Aina', 'On the way', '29 Dec'],
+      ['TSK-HC-2612-020', 'Rachel', 'Assigned', '29 Dec'],
+      ['TSK-HK-2612-006', 'Ali', 'On the way', '29 Dec'],
+      ['TSK-LUME-2612-001', 'Siti', 'On the way', '29 Dec'],
+    ])
+  })
+
+  it('shows a task stage by stage: who, when, where it is now, why it came back', () => {
+    expect(row('TSK-CAR-2612-014').steps).toEqual([
+      { name: 'Created', who: 'Rachel', when: '15 Dec, 9:00 am', at: 'done' },
+      { name: 'Script', who: 'Mei', when: '16 Dec, 4:00 pm', at: 'done' },
+      { name: 'Shoot', who: 'Ali', when: '17 Dec, 3:00 pm', at: 'done' },
+      { name: 'Edit', who: 'Ali', when: '24 Dec', at: 'now', late: false, why: undefined },
+      { name: 'Caption', who: 'Jason', when: '28 Dec', at: 'next' },
+      { name: 'Post', who: 'Jason', when: '29 Dec', at: 'next' },
+    ])
+    const back = row('TSK-DC-2612-004').steps.find(s => s.at === 'now')
+    expect(back).toMatchObject({ name: 'Edit', when: '2 days late', late: true })
+    expect(back?.why).toBeTruthy()
+    // A sub-task: given, delivered, then with whoever gave it.
+    expect(row('TSK-HC-2612-021-S1').steps.map(s => [s.name, s.who, s.when, s.at])).toEqual([
+      ['Created', 'Rachel', '24 Dec, 9:05 am', 'done'], ['Delivery', 'Aina', '24 Dec, 12:15 pm', 'done'], ['Review', 'Rachel', '24 Dec', 'now'],
+    ])
+  })
+
+  it('holds the minutes as Marketing’s own, each open on its project, and marks the task they are for', () => {
+    const m = row('MIN-2612-002')
+    expect([m.kind, m.co, m.who, m.stand.says, m.day, m.href]).toEqual(['min', null, 'Rachel', 'Done', '14 Dec', '/marketing/projects/TSK-CAR-2612-014?minutes=1'])
+    expect([row('TSK-CAR-2612-014').minutes, row('TSK-HC-2612-019').minutes]).toEqual(['Minutes linked', null])
+  })
+
+  it('finds a name, an ID, a person, a company and a state, within the tab', () => {
+    const codes = (tab: Parameters<typeof findWork>[1], q: string) => findWork(rowsOf(), tab, q).map(r => r.code)
+    expect(codes('task', 'before / after')).toEqual(['TSK-DC-2612-004'])
+    expect(codes('all', 'cms')).toEqual([])
+    expect(codes('all', '2612-021-s').sort()).toEqual(['TSK-HC-2612-021-S1', 'TSK-HC-2612-021-S2'])
+    expect(codes('task', 'hookka').length).toBeGreaterThan(0)
+    expect(codes('task', 'not accepted')).toEqual(['MKT-CAR-2612-003-D03'])
+    // A late one is still found by what it waits for.
+    expect(codes('task', 'changes')).toEqual(['TSK-DC-2612-004'])
+    expect(codes('min', '').every(c => c.startsWith('MIN-'))).toBe(true)
+    expect(codes('task', '').some(c => c.startsWith('MIN-'))).toBe(false)
+  })
+
+  it('sorts by the head pressed, what is done always last by the day', () => {
+    const by = (sort: Parameters<typeof sortWork>[1], down = false) => sortWork(findWork(rowsOf(), 'task', ''), sort, down)
+    const dates = by('due', true)
+    const firstDone = dates.findIndex(r => r.stand.lane === 'done')
+    expect(dates.slice(firstDone).every(r => r.stand.lane === 'done')).toBe(true)
+    expect(dates[0].due >= dates[1].due).toBe(true)
+    expect(by('rank').slice(0, 7).map(r => r.stand.says)).toEqual(['2 days late', '1 day late', '1 day late', 'Not accepted', 'Approval', 'Approval', 'Approval'])
+    expect(by('who')[0].who).toBe('Aina')
+  })
+
+  it('lets a manager pass on and delete, anybody only what is theirs, and nobody what waits for a yes', () => {
+    const jason: WorkViewer = { me: sampleStaff('Jason'), manage: false, own: true }
+    const mei: WorkViewer = { me: sampleStaff('Mei'), manage: false, own: true }
+    expect(row('TSK-HC-2612-019').may).toEqual({ pass: true, remove: true })
+    expect(row('TSK-CAR-2612-014').may).toEqual({ pass: false, remove: true })
+    expect(row('TSK-HC-2612-019', board, jason).may).toEqual({ pass: false, remove: false })
+    // Mei made it; Rachel gave the sub-task out.
+    expect(row('TSK-HC-2612-020', board, mei).may).toEqual({ pass: false, remove: true })
+    expect(row('TSK-HC-2612-021-S2', board, { ...jason, me: sampleStaff('Rachel') }).may).toEqual({ pass: true, remove: true })
+    expect(row('TSK-HC-2612-021-S1').may).toEqual({ pass: false, remove: true })
+    expect(rowsOf(board, { me: null, manage: false, own: false }).every(r => !r.may.pass && !r.may.remove)).toBe(true)
+  })
+
+  it('shows a series by its runs, and by itself only while none is open', () => {
+    const run = board.projects.find(p => p.series === 'series')
+    if (!run) throw new Error('no run')
+    const series = { ...run, id: 'series', trackId: 'RCR-CONTS-2612-002', series: null, run: null, dueOn: null, recur: { runs: ['2026-12-20', '2026-12-27'], status: 'active' as const, rule: null } }
+    const withRun = { ...board, projects: [...board.projects, series] }
+    expect(rowsOf(withRun).some(r => r.code === series.trackId)).toBe(false)
+    const alone = { ...withRun, projects: withRun.projects.filter(p => p.id !== run.id) }
+    expect(row(series.trackId, alone)).toMatchObject({ day: '27 Dec', stand: { says: 'Repeats', lane: 'off' }, may: { pass: false } })
+    // Cancelled work is nobody's.
+    expect(rowsOf({ ...board, projects: board.projects.map(p => ({ ...p, status: 'cancelled' as const })) }).filter(r => r.kind !== 'min')).toEqual([])
+  })
+})
+
+describe('the team', () => {
+  it('counts what each has in hand: their stages and sub-tasks, none that waits for a yes', () => {
+    expect(mktMates(board).map(p => [p.name, loadWords(p.load), p.hue])).toEqual([
+      ['Aina', '1 task', 190], ['Ali', '3 tasks', 300], ['Hafiz', '3 tasks', 350], ['Jason', 'Free', 230], ['Mei', '1 task', 60], ['Rachel', '8 tasks', 30], ['Siti', '2 tasks', 330], ['Wei Lun', 'Free', 265],
+    ])
+  })
+})

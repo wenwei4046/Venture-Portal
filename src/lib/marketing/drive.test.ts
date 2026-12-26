@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { cleanPath, deleteNote, driveHref, driveLevel, fileLook, folderMeta, matches, withoutDeleted } from './drive'
+import { driveLevel, folderMeta, matches } from './drive'
 import { projectRows } from './projects'
 
 // Projects as a Drive (2026-11-17 — docs/design_handoff_workflow_projects/ › 2): the levels, the counts of the level
-// shown, a search over the level and below, the path kept only where it is real, what a delete takes off the page.
+// shown, a search over the level and below. The desktop's list is the Work List since 2026-12-26; the phone's still reads so.
 
 const MEI = '00000000-0000-0000-0000-00000000000a'
 const CAR = '10000000-0000-0000-0000-000000000001'
@@ -70,24 +70,5 @@ describe('Projects as a Drive', () => {
     expect(driveLevel(rows, subs, root, 'all', 'video').files.map(r => r.title).sort()).toEqual(['Reels video 1/2', 'Rug video'])
     expect(driveLevel(rows, subs, root, 'all', 'MKT-CAR').folders.map(r => r.trackId)).toEqual(['MKT-CAR-2611-001'])
     expect(matches(rows.find(r => r.id === id(4))!, 'mei')).toBe(true)
-  })
-
-  it('the path is kept only where it is real', () => {
-    expect(cleanPath(rows, subs, 'car', id(1))).toEqual({ sub: 'CAR', project: id(1) })
-    expect(cleanPath(rows, subs, 'CAR', 'MKT-CAR-2611-001')).toEqual({ sub: 'CAR', project: id(1) })
-    expect(cleanPath(rows, subs, 'HK', id(1))).toEqual({ sub: 'HK', project: null })
-    expect(cleanPath(rows, subs, 'CAR', id(4))).toEqual({ sub: 'CAR', project: null })
-    expect(cleanPath(rows, subs, 'NOPE', id(1))).toEqual({ sub: null, project: null })
-    expect(driveHref({ sub: 'CAR', project: id(1) })).toBe(`/marketing/projects?sub=CAR&p=${id(1)}`)
-    expect(driveHref({ sub: null, project: id(1) })).toBe('/marketing/projects')
-  })
-
-  it('a file’s look, and what a delete takes and says', () => {
-    expect(fileLook(rows.find(r => r.id === id(4))!).emoji).toBe('📈')
-    expect(fileLook(rows.find(r => r.id === id(6))!).emoji).toBe('🎞️')
-    expect(fileLook(rows.find(r => r.id === id(5))!).emoji).toBe('🖼️')
-    expect(withoutDeleted(rows, id(1)).map(r => r.id).sort()).toEqual([id(4), id(5), id(6)])
-    expect(deleteNote(rows.find(r => r.id === id(1))!)).toBe('Deletes the project and every task inside it. You can undo for 6 seconds.')
-    expect(deleteNote(rows.find(r => r.id === id(4))!)).toBe('You can undo for 6 seconds.')
   })
 })

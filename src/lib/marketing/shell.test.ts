@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calledName, foldNotices, mktNoticesFromRow, mktSearchFromRow, mktShellFromRow, noticeAge, noticeWords, titleWords } from './shell'
 import { DEFAULT_LOOK, lookFromCookie, lookToCookie, lookWords } from './look'
-import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTitle } from './nav'
+import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle } from './nav'
 import { isMarketingView } from '../marketing-view'
 
 describe("Marketing's shell", () => {
@@ -76,8 +76,8 @@ describe("Marketing's shell", () => {
 
   it('lights the row a page is under, a page with no row the one it is reached from', () => {
     const lit = (path: string, q = '') => mktNavActive(path, new URLSearchParams(q))
-    expect([lit('/marketing'), lit('/marketing/tasks'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace', 'myspace'])
-    expect(['/marketing/projects', '/marketing/projects/TSK-CAR-2610-001', '/marketing/new', '/marketing/subsidiaries/car', '/marketing/meeting-minutes'].map(p => lit(p))).toEqual(Array(5).fill('work'))
+    expect([lit('/marketing'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace'])
+    expect(['/marketing/projects', '/marketing/projects/TSK-CAR-2610-001', '/marketing/new', '/marketing/subsidiaries/car', '/marketing/tasks', '/marketing/meeting-minutes'].map(p => lit(p))).toEqual(Array(6).fill('work'))
     expect([lit('/marketing/performance'), lit('/marketing/performance', 'show=ads&m=2026-12'), lit('/marketing/analysis', 'b=PJ')]).toEqual(['social', 'ads', 'goods'])
     expect(['/marketing/workflows', '/marketing/products', '/marketing/minutes'].map(p => lit(p))).toEqual(Array(3).fill('builder'))
     expect([lit('/marketing/calendar'), lit('/marketing/library', 'co=CAR'), lit('/marketing/tracking'), lit('/marketing/replace'), lit('/marketing/billing'), lit('/marketing/pool', 'view=pnl'), lit('/claims')])
@@ -89,13 +89,14 @@ describe("Marketing's shell", () => {
     const says = (path: string, q = '') => mktTitle(path, new URLSearchParams(q))
     expect(says('/marketing').title).toBe('My Space')
     expect(says('/marketing/projects')).toEqual({ title: 'Work List' })
-    expect(says('/marketing/projects/TSK-CAR-2612-001')).toEqual({ title: 'Work List', back: { href: '/marketing/projects', label: 'Work List' } })
+    // A task's own page is called by the list it was opened from, and leads back there (MktShell, frame/Loading).
+    expect(['/marketing/projects/TSK-CAR-2612-001', '/marketing/projects', '/marketing/projects-x'].map(mktTaskPage)).toEqual([true, false, false])
     expect([says('/marketing/new').title, says('/marketing/new', 'minutes=1').title]).toEqual(['New Task', 'New Minutes'])
     expect(says('/marketing/performance', 'show=ads')).toEqual({ title: 'Ads Performance', short: 'Ads' })
     expect(says('/marketing/performance')).toEqual({ title: 'Social Media Performance', short: 'Social Media' })
     expect(says('/marketing/products', 'p=x').tabs?.map(t => t.name)).toEqual(['Workflow', 'Product', 'Minutes'])
-    expect(['/marketing/tasks', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
-      .toEqual(['All tasks', 'Tracking Dashboard', 'Billing', 'Pool', 'Claim', 'My documents', 'IT support', 'Meeting Rooms'])
+    expect(['/marketing/tasks', '/marketing/meeting-minutes', '/marketing/tracking', '/marketing/billing', '/marketing/pool', '/claims', '/admin/documents', '/it-support', '/admin/rooms'].map(p => says(p).title))
+      .toEqual(['Work List', 'Work List', 'Tracking Dashboard', 'Billing', 'Pool', 'Claim', 'My documents', 'IT support', 'Meeting Rooms'])
   })
 
   // The bell in the design's words: who, what they did, what it is about — no emoji, no Track ID.

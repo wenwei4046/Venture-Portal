@@ -16,9 +16,12 @@ export interface Frame {
   make: readonly DropItem[]
   /** Marketing's bell; null in another view. */
   bell: { fresh: number; open: boolean; press: () => void } | null
+  /** The list a task was opened from: where its ‹ leads, and what its bar is called. */
+  came: { href: string; label: string }
 }
 
-const FrameContext = createContext<Frame>({ menu: null, make: [], bell: null })
+export const WORK_LIST = { href: '/marketing/projects', label: 'Work List' }
+const FrameContext = createContext<Frame>({ menu: null, make: [], bell: null, came: WORK_LIST })
 export const FrameProvider = FrameContext.Provider
 export const useFrame = () => useContext(FrameContext)
 
@@ -30,11 +33,13 @@ export interface BarProps {
   back?: { href: string; label: string }
   /** The page's tabs, each a page of its own. */
   tabs?: readonly { name: string; href: string; on: boolean }[]
+  /** Beside the title: what the page shows, picked on it. */
+  beside?: ReactNode
   /** Beside + : the page's search, its view toggle. */
   tools?: ReactNode
 }
 
-export default function Bar({ title, short, back, tabs, tools }: BarProps) {
+export default function Bar({ title, short, back, tabs, beside, tools }: BarProps) {
   const { menu, make, bell } = useFrame()
   const { choose } = useDrop()
   return (
@@ -48,7 +53,7 @@ export default function Bar({ title, short, back, tabs, tools }: BarProps) {
           <Icon name="menu" />
         </button>
       ) : null}
-      <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : ''}`}>
+      <h1 className={`${s.title}${tabs ? ` ${s.titleTabs}` : beside ? ` ${s.titleBeside}` : ''}`}>
         {short ? (
           <>
             <span className={s.long}>{title}</span>
@@ -63,6 +68,7 @@ export default function Bar({ title, short, back, tabs, tools }: BarProps) {
           ))}
         </nav>
       ) : null}
+      {beside}
       <i className={s.gap} aria-hidden="true" />
       {tools}
       {make.length ? (

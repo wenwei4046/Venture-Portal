@@ -8,7 +8,7 @@ import TaskRows from './TaskRows'
 import s from './task-table.module.css'
 
 // My Space's task table (2026-12-20), over the board: one view at a time — My Task, Task Assigned, Task Pending and the
-// viewer's own finished ones, Done — by the column picked. Nothing is changed here: a row opens its task, All Task the page.
+// viewer's own finished ones, Done — by the column picked. Nothing is changed here: a row opens its task.
 
 export default function TaskTable({ data, done }: { data: TaskTableData; done?: TaskRow[] }) {
   const [view, setView] = useState<TaskView | 'done'>('mine')
@@ -35,7 +35,7 @@ export default function TaskTable({ data, done }: { data: TaskTableData; done?: 
               {TASK_SORTS.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </Select>
           </label>
-          <Link href="/marketing/tasks" className={s.all}>All Task</Link>
+          <Link href="/marketing/projects" className={s.all}>Work List</Link>
         </div>
       </div>
       {rows.length ? <div className={s.scroll}><TaskRows rows={rows} sort={sort} done={isDone} /></div> : <div className={s.none}>{none}</div>}

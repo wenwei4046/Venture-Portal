@@ -244,7 +244,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
         at = card
         break
       }
-      case 'accepted': case 'picked': case 'nudged':
+      case 'accepted': case 'started': case 'picked': case 'nudged':
         if (card) { note(card, e); at = card }
         break
       case 'submitted': {
@@ -312,6 +312,12 @@ export function taskMap(page: MktTaskPage): TaskMap {
         meta.set(flowKey(card, t), mk(e, `${e.actor || '—'} → ${e.fromTo ?? '—'}`))
         note(t, e)
         at = t
+        break
+      }
+      // Accepted by its person, passed to somebody else, due another day (2026-12-26): at its own station.
+      case 'subtask accepted': case 'subtask reassigned': case 'subtask moved': {
+        const t = subNode(e) ?? card
+        if (t) { note(t, e); at = t }
         break
       }
       case 'delivered': {
@@ -442,7 +448,7 @@ export function taskMap(page: MktTaskPage): TaskMap {
         date: t.dueOn ? (handedIn ? shortDay(t.dueOn) : `Due ${shortDay(t.dueOn)}`) : '', tone, current, future: false,
         tag: t.returns ? `returned ×${t.returns}` : 'Subtask', stage: s.idx, handoff: `🔓 Picked by ${who(s.owner)}`,
         status: t.status === 'approved' || stageDone ? 'Approved' : t.status === 'ready' ? 'Delivered · waiting for review'
-          : t.status === 'revising' ? 'Revising' : tLate ? 'Overdue' : 'In progress',
+          : t.status === 'revising' ? 'Revising' : tLate ? 'Overdue' : t.status === 'todo' ? 'Assigned' : t.startedAt ? 'In progress' : 'Pending',
       }
     }
     if (r.review) {

@@ -57,7 +57,15 @@
 .content {
   flex: 1 1 auto; min-width: 0; background: rgb(var(--mk-white)); border-radius: 16px; border: 1px solid rgb(var(--mk-card-line)); overflow: auto; position: relative;
 }
-.frame > main { border: 0; border-radius: 26px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
+.frame > .content, .frame > main:not(.bare) { border: 0; border-radius: 26px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
+/* A page of the new look fills the place, its bar its own; in another view's frame it is a panel of it. */
+.whole { margin: 0; padding: 0; }
+.bare { position: relative; flex: 1 1 auto; min-width: 0; display: flex; overflow: hidden; border-radius: 16px; background: rgb(var(--mv-ground)); }
+.whole > .bare { border-radius: 0; }
+.stand { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.stand > :last-child > .content { border: 0; border-radius: 26px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
+.plain { flex: 1; min-height: 0; display: flex; position: relative; }
+.stand > .plain > .content { border-radius: 16px; }
 /* A line that says what just happened. */
 .toast { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 70; display: flex; justify-content: center; pointer-events: none; }
 .toast > div { max-width: calc(100% - 32px); padding: 9px 18px; border-radius: var(--mv-in); background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); }
@@ -138,4 +146,5 @@
   .root { height: auto; overflow: visible; container: none; }
   .stage { position: static; display: block; }
   .frame { display: block; margin: 0; padding: 0; }
+  .bare { display: block; overflow: visible; }
 }

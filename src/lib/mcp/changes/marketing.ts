@@ -1,5 +1,6 @@
 import { linkHost } from '@/lib/marketing/library'
-import { subtaskView, type MktTaskPage } from '@/lib/marketing/task'
+import type { MktTaskPage } from '@/lib/marketing/task'
+import { taskDoc } from '@/lib/marketing/task-doc'
 import { TASK_TYPES, newStage, stagesPayload, type TaskType } from '@/lib/marketing/tasks'
 import type { Card } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
@@ -101,16 +102,18 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
     also: 'subtask delegate deliverable split assign part',
     pages: PROJECT,
     may: mayDo(PROJECT, 'marketing', 'edit'),
-    input: { task: TASK, what: needText('The piece to deliver, 120 characters at most.'), who: needText('Who does it, by name.'), due: needDay('Its deadline, YYYY-MM-DD: the stage’s own at the latest.') },
+    input: { task: TASK, what: needText('The piece to deliver, 120 characters at most.'), who: needText('Who does it, by name.'), due: needDay('Its deadline, YYYY-MM-DD: the stage’s own at the latest, today once that has passed.') },
     async settle(a, ctx) {
       const task = await taskOf(ctx, a.task), stage = stageNow(task), to = personOf(task, a.who)
       if (stage.owner !== task.viewer.staff) throw new ToolProblem(`${stage.name} is ${nameIn(task, stage.owner)}’s stage, not this person’s.`)
-      if (!stage.split) throw new ToolProblem(`${stage.name} does not split into subtasks.`)
-      // The page's own word on it: accepted, and not with its approver yet.
-      if (!subtaskView(task, { edit: true, approve: false, manage: false })?.canSplit) throw new ToolProblem(`${stage.name} takes a subtask once it is accepted, and until it is submitted.`)
+      if (task.project.kind === 'deliverable' && !stage.split) throw new ToolProblem(`${stage.name} does not split into subtasks.`)
+      // The page's own word on it: started, and not with its approver yet.
+      if (!taskDoc(task, { me: task.viewer.staff, edit: true, approve: false, manage: false }, new Date()).splits) throw new ToolProblem(`${stage.name} takes a subtask once it is started, and until it is submitted.`)
       if (to.id === task.viewer.staff) throw new ToolProblem('A subtask goes to somebody else on the team.')
       if (a.what.length > 120) throw new ToolProblem('what is 120 characters at most.')
-      if (a.due < ctx.today || (stage.dueOn && a.due > stage.dueOn)) throw new ToolProblem(`due is a day from today${stage.dueOn ? ` to ${stage.dueOn}, the stage’s own` : ''}.`)
+      // On or before its stage's day — today when that day has passed.
+      const last = stage.dueOn && stage.dueOn > ctx.today ? stage.dueOn : ctx.today
+      if (a.due < ctx.today || (stage.dueOn && a.due > last)) throw new ToolProblem(!stage.dueOn ? 'due is a day from today.' : last === ctx.today ? 'due is today: the stage’s own day is today or passed.' : `due is a day from today to ${last}, the stage’s own.`)
       return { task: task.project.id, track: task.project.trackId, stage: stage.idx, what: a.what, who: to.id, due: a.due }
     },
     async card(s, ctx): Promise<Card> {

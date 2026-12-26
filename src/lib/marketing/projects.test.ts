@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boardFromRow } from './board'
-import { filterProjects, projectRows, scopeFor } from './projects'
+import { projectRows } from './projects'
 
 const MEI = '00000000-0000-0000-0000-00000000000a'
 const RACHEL = '00000000-0000-0000-0000-00000000000b'
@@ -21,7 +21,7 @@ const board = boardFromRow({
   stages: [
     { project: id(1), idx: 0, name: 'Script', owner: MEI, status: 'done' },
     { project: id(1), idx: 1, name: 'Edit', owner: MEI, status: 'review', appr: [{ kind: 'person', staff: RACHEL }], dueOn: '2026-10-25' },
-    { project: id(3), idx: 0, name: 'Edit cover', owner: MEI, status: 'accepted', dueOn: '2026-10-21' },
+    { project: id(3), idx: 0, name: 'Edit cover', owner: MEI, status: 'accepted', startedAt: '2026-10-20T01:00:00Z', dueOn: '2026-10-21' },
   ],
 })
 
@@ -37,6 +37,15 @@ describe('Projects', () => {
     ])
   })
 
+  it('handed over, accepted, begun: Assigned, Pending, In progress (2026-12-26)', () => {
+    const at = (over: Record<string, unknown>) => projectRows(boardFromRow({
+      today: '2026-10-22', team: [{ id: MEI, full: 'Mei Ling', first: 'Mei' }], subs: [{ id: CAR, code: 'CAR', name: 'Carres' }],
+      projects: [{ id: id(8), trackId: 'TSK-CAR-2610-008', kind: 'quick', sub: CAR, title: 'Banner', status: 'active', owner: MEI, cur: 0, updatedAt: '2026-10-22T01:00:00Z' }],
+      stages: [{ project: id(8), idx: 0, name: 'Design', owner: MEI, dueOn: '2026-10-28', ...over }],
+    }))[0].label
+    expect([at({ status: 'todo' }), at({ status: 'accepted' }), at({ status: 'accepted', startedAt: '2026-10-22T01:00:00Z' })]).toEqual(['Assigned', 'Pending', 'In progress'])
+  })
+
   it('a task whose minutes the PIC approves waits before its first stage (②a-4)', () => {
     const b = boardFromRow({
       today: '2026-10-22', team: [{ id: MEI, full: 'Mei Ling', first: 'Mei' }], subs: [{ id: CAR, code: 'CAR', name: 'Carres' }],
@@ -44,15 +53,6 @@ describe('Projects', () => {
       stages: [{ project: id(9), idx: 0, name: 'Design', owner: MEI, status: 'planned' }],
     })
     expect(projectRows(b).map(r => `${r.stage} | ${r.who} | ${r.dueLabel} | ${r.label}`)).toEqual(['Before stage 1 | Kelvin (PIC) | — | Waiting for PIC'])
-  })
-
-  it('filters by scope, subsidiary and words — a Track ID reaches the done ones too', () => {
-    expect(filterProjects(rows, { scope: 'open', sub: null, q: '' }).length).toBe(3)
-    expect(filterProjects(rows, { scope: 'open', sub: 'HK', q: '' }).map(r => r.trackId)).toEqual(['MKT-HK-2610-002'])
-    expect(filterProjects(rows, { scope: 'done', sub: null, q: '' }).map(r => r.trackId)).toEqual(['TSK-HK-2609-004'])
-    expect(filterProjects(rows, { scope: 'open', sub: null, q: 'video' }).map(r => r.trackId)).toEqual(['MKT-CAR-2610-001'])
-    expect(scopeFor('TSK-HK-2609-004')).toBe('all')
-    expect(scopeFor('banner')).toBe('open')
   })
 })
 

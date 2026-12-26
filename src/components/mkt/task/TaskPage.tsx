@@ -1,862 +1,490 @@
 'use client'
 
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useRef, useState, useTransition } from 'react'
-import { decideMktStage, deleteMktProject, nudgeMkt, putMktFree, saveMktStageFiles, saveMktWork, setMktSeries, submitMktStage } from '@/lib/marketing/actions'
 import {
-  nameOf, newFromHref, opensFrom, picWaits, TASK_COL_TYPES, seriesView, subsOutText, taskView, trailLines, type FreeBlock, type FreeType, type MktTaskPage, type TaskViewer, type Tone,
-} from '@/lib/marketing/task'
-import { flowFromPage, rowsToCells, rowsToValue } from '@/lib/marketing/task-flow-page'
-import { addMktStageOption, addMktTaskColumn, reassignMktApprover, reassignMktStage, removeMktTaskColumn, saveMktTable, setMktTaskNotify } from '@/lib/marketing/task-actions'
-import type { FlowField, FlowRow, FlowValue } from '@/lib/marketing/task-flow-view'
-import { fileRoute } from '@/lib/storage/browser'
-import { fieldKey, missingWork, type FormField, type PickPerson, type StageFile, type StageWork, type WorkLink } from '@/lib/marketing/tasks'
-import { LIB_MAX_BYTES, STAGE_MAX_FILES, stagePath, type TaskFile } from '@/lib/marketing/library'
-import { sameAnswer, type OptionLists } from '@/lib/marketing/options'
+  acceptMktStage, addMktSubtask, changeMktSubtask, decideMktStage, deleteMktProject, deliverMktSubtask, detachMktTaskFile, markMktPost, nudgeMkt, removeMktSubtask,
+  reviewMktSubtask, setMktSeries, startMktStage, submitMktStage, takeMktSubtask, unmarkMktPost,
+} from '@/lib/marketing/actions'
 import type { AdsPage } from '@/lib/marketing/ads'
-import { createClient } from '@/lib/supabase/client'
+import { isSeries, longDay, shortDay } from '@/lib/marketing/board'
+import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
+import type { TaskContent } from '@/lib/marketing/contents'
+import type { TaskFile } from '@/lib/marketing/library'
+import type { OptionLists } from '@/lib/marketing/options'
+import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
+import { ownTask } from '@/lib/marketing/projects'
+import { addMktStageOption, reassignMktApprover, reassignMktStage, setMktTaskNotify } from '@/lib/marketing/task-actions'
+import { extraColsOf, newFromHref, opensFrom, picWaits, seriesView, type MktTaskPage, type TaskViewer } from '@/lib/marketing/task'
+import { partDoc, taskDoc, type DocLine, type DocStage } from '@/lib/marketing/task-doc'
+import { picLinks } from '@/lib/marketing/task-links'
+import { fieldKey, missingWork, type FormField } from '@/lib/marketing/tasks'
+import { loadWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
+import { fileRoute } from '@/lib/storage/browser'
 import AdsReport from '../ads/AdsReport'
 import ProjectSheet from '../audit/ProjectSheet'
-import a from '../audit/audit.module.css'
-import { ownTask } from '@/lib/marketing/projects'
-import ChoiceField from './ChoiceField'
-import NotifyDone from './NotifyDone'
-import nd from './notify-done.module.css'
-import StageFiles from './StageFiles'
-import TaskContents from './TaskContents'
-import TaskLibrary from './TaskLibrary'
+import { useFrame } from '../frame/Bar'
+import CoMark from '../frame/CoMark'
+import DayPick from '../frame/DayPick'
+import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
+import f from '../frame/frame.module.css'
+import { Icon, type IconName } from '../frame/icons'
+import { Layer, MvWindow } from '../frame/Layer'
+import MvPage from '../frame/Page'
+import { useSay } from '../frame/Say'
+import { State } from '../frame/State'
+import { GONE } from '../work/gone'
+import Fields from './Fields'
+import { giveList, lineList } from './GiveSub'
+import Stage, { Mark, Record } from './Stage'
+import TaskFlowCelebration from './TaskFlowCelebration'
 import TaskMinutes from './TaskMinutes'
-import TaskPicLink from './TaskPicLink'
-import TaskPosts from './TaskPosts'
-import type { TaskContent } from '@/lib/marketing/contents'
-import TaskFlow from './TaskFlow'
-import TaskSubtasks from './TaskSubtasks'
-import s from './task.module.css'
+import { UNSAVED, useWork } from './useWork'
+import t from './page.module.css'
 
-// A task's page (`New Task Page.dc.html`): where it stands and who it is with, what the viewer may do now — Accept,
-// work their stage (its fields, notes, links and files — uploaded, ②b-2e) and Submit for approval / Complete it, or as its approver Approve /
-// Request changes — the stages in a rail, the stage's subtasks (✂️ Split, a delivery, Review delivery — TaskSubtasks),
-// each stage's work, the Free space anybody on the task writes in, a recurring task's runs, and the trail. Every answer
-// comes back with the task as it now stands.
+// One task on one page, one line from the first stage to the last (Marketing View v2, 2026-12-26 — note 06): what was handed
+// in, who said yes and when, read without a click; the stage in hand, the only one that is filled in; accept, then start. A
+// name and a day are buttons. A sub-task opens the same page: Delivery, then Review. What is seldom needed — its map, its
+// log, who is told, Delete — stands behind the dots, and under a right click anywhere on the page.
 
-const TONE: Record<Tone, string> = { red: s.red, waiting: s.waiting, done: s.done, draft: s.draft }
-const INPUT_TYPES = new Set(['Text', 'Number', 'Date', 'Person'])
-const blockId = () => (Math.random().toString(36).slice(2) + '00000000').slice(0, 10)
-const isLink = (v: string) => /^https?:\/\/\S+$/i.test(v.trim())
-/** A flow field's id back to its stage and label (task-flow-page's fieldId). */
-const splitFieldId = (id: string): [number, string] => {
-  const k = id.indexOf(':')
-  return [Number(id.slice(0, k)), id.slice(k + 1)]
-}
+type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
+/** After every day there is, as days are written. */
+const JUST_NOW = '9'
+/** Where the bar ends: a stage brought into view stands under it. */
+const UNDER = 84
+/** The runs of a series shown before the rest is asked for. */
+const RUNS = 8
 
-export default function TaskPage({ initial, can, files = [], splitPeople = [], lists: initialLists = {}, ads = null, contents = [], loads }: {
+export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads, contents, minutes: opens = false }: {
   initial: MktTaskPage
+  /** The sub-task it is opened on, by its ID. */
+  part?: string | null
   can: TaskViewer
-  files?: TaskFile[]
-  /** Whom ✂️ Split into subtasks offers — read only for the owner of a stage that splits. */
-  splitPeople?: PickPerson[]
-  /** The shared option lists (③d-2) a choice may offer — an option added on the spot joins its list here too. */
-  lists?: OptionLists
-  /** Its Ads report (2026-10-25) — a quick task's or a series' (never a run's). */
-  ads?: AdsPage | null
-  /** The contents made for it (the Content Tracker's). */
-  contents?: TaskContent[]
-  /** Each person's open tasks now — read for a manager, for the reassign modal's "{n} active". */
-  loads?: Record<string, number>
+  /** When it was read, by the server's clock: the first drawing is the same in the browser. */
+  at: string
+  mates: readonly MktMate[]
+  /** Its files from the Library. */
+  files: readonly TaskFile[]
+  lists: OptionLists
+  ads: AdsPage | null
+  /** The contents made for it. */
+  contents: readonly TaskContent[]
+  /** Its minutes open with it. */
+  minutes?: boolean
 }) {
   const router = useRouter()
+  const { came } = useFrame()
+  const { choose } = useDrop()
+  const { say, said } = useSay()
   const [page, setPage] = useState(initial)
-  const [lists, setLists] = useState<OptionLists>(initialLists)
-  const [pending, start] = useTransition()
-  const [toast, setToast] = useState<string | null>(null)
-  const [modal, setModal] = useState(false)
-  const [sheet, setSheet] = useState<'map' | 'audit' | null>(null)
-  const [reason, setReason] = useState('')
-  const [askDelete, setAskDelete] = useState(false)
-  const [linkDraft, setLinkDraft] = useState('')
-  const [sending, setSending] = useState<string | null>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-  }, [])
-  const say = (t: string) => {
-    setToast(t)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 2600)
+  const [readAt, setReadAt] = useState(at)
+  const [seen, setSeen] = useState(initial)
+  if (seen !== initial) {
+    setSeen(initial)
+    setPage(initial)
+    setReadAt(at)
   }
+  // The last stage finished here: what its workflow plays then.
+  const [cheer, setCheer] = useState(false)
+  /** The task as a change left it: newer than anything typed before, unless it says when it was read. */
+  const show = (next: MktTaskPage, when = JUST_NOW) => {
+    if (next.project.finish && next.project.status === 'done' && page.project.status !== 'done') setCheer(true)
+    setPage(next)
+    setReadAt(when)
+  }
+  const [lists, setLists] = useState(firstLists)
+  const [papers, setPapers] = useState(files)
+  const [now, setNow] = useState(() => new Date(at))
+  useEffect(() => {
+    const beat = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(beat)
+  }, [])
 
   const p = page.project
-  const view = taskView(page, can)
-  const mine = view.mine
+  const sub = part ? page.subtasks.find(x => x.code === part) : undefined
+  const doc = useMemo(() => {
+    const viewer = { me: page.me, edit: can.edit, approve: can.approve, manage: can.manage }
+    return sub ? partDoc(page, sub, viewer, now) : taskDoc(page, viewer, now)
+  }, [page, sub, can.edit, can.approve, can.manage, now])
+  const work = useWork({ doc, at: readAt, onPage: show, say })
+  const cur = doc.stages[doc.at]
+  const next = doc.stages[doc.at + 1]
+  const series = isSeries(p)
+  const waits = picWaits(p.picMinutes)
+  const today = page.today
 
-  // The viewer's own stage, worked here: a copy of its work, saved field by field (only what changed).
-  const mineKey = mine ? `${p.id}:${mine.idx}:${mine.status}:${mine.ver}` : ''
-  const [workFor, setWorkFor] = useState(mineKey)
-  const [work, setWork] = useState<StageWork | null>(mine?.work ?? null)
-  const saved = useRef<StageWork | null>(mine?.work ?? null)
-  if (workFor !== mineKey) {
-    setWorkFor(mineKey)
-    setWork(mine?.work ?? null)
-    saved.current = mine?.work ?? null
-  }
-  const missing = mine && work ? missingWork(mine.form, work) : view.missing
-  /** Why the viewer's stage is not handed on yet: its fields first, then its subtasks. */
-  const holdNote = missing.length ? `Fill in ${missing.join(', ')}` : view.subsOut ? subsOutText(view.subsOut) : ''
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [why, setWhy] = useState('')
+  const [win, setWin] = useState<'minutes' | 'ads' | null>(opens && page.minutes && !waits ? 'minutes' : null)
+  const [sheet, setSheet] = useState<'map' | 'audit' | null>(null)
+  const whyBox = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (asking) whyBox.current?.focus({ preventScroll: true }) }, [asking])
 
-  // The Free space: block by block.
-  const [freeFor, setFreeFor] = useState(p.id)
-  const [free, setFree] = useState<FreeBlock[]>(p.free)
-  if (freeFor !== p.id) {
-    setFreeFor(p.id)
-    setFree(p.free)
-  }
-  const me = page.me
-  const onTask = !!me && (p.owner === me || page.stages.some(x => x.owner === me || x.appr.some(a => a.kind === 'person' && a.staff === me)) || page.subtasks.some(t => t.assignee === me))
-  const canFree = (can.manage || (can.edit && onTask)) && p.status !== 'cancelled'
-
-  const fresh = (next: MktTaskPage | null) => {
-    if (next) setPage(next)
-    else router.refresh()
-  }
-
-  // The last approval passed (or the last stage, with none, was submitted): the celebration plays.
-  const [celebrate, setCelebrate] = useState<number | null>(null)
-  const cheer = (next: MktTaskPage | null) => {
-    if (next?.project.status === 'done' && page.project.status !== 'done') setCelebrate(Date.now())
-  }
-
-  const submit = (pick: string | null = null) =>
-    start(async () => {
-      if (!mine) return
-      const next = page.stages[mine.idx + 1]
-      const approver = mine.appr[0]
-      const r = await submitMktStage(p.id, pick)
-      if (!r.ok) return say(r.reason)
-      cheer(r.page)
-      fresh(r.page)
-      if (approver) say(`Submitted · sent to ${approver.kind === 'pic' ? 'the PIC' : nameOf(page.team, approver.staff)}`)
-      else say(next ? `Done · ${next.name} opens for ${nameOf(page.team, next.owner)}` : 'Task complete 🎉')
-    })
-
-  const decide = (approve: boolean) =>
-    start(async () => {
-      const cur = page.stages[p.cur]
-      const r = await decideMktStage(p.id, approve, approve ? undefined : reason.trim())
-      if (!r.ok) return say(r.reason)
-      setModal(false)
-      setReason('')
-      cheer(r.page)
-      fresh(r.page)
-      if (!approve) return say('Sent back')
-      const nextLevel = cur?.appr[cur.apprIdx + 1]
-      const next = page.stages[p.cur + 1]
-      say(nextLevel ? `Approved · on to ${nextLevel.kind === 'pic' ? 'the PIC' : nameOf(page.team, nextLevel.staff)}` : next ? `Approved · ${next.name} opens next` : 'Approved · task done')
-    })
-
-  const series = (to: 'pause' | 'resume' | 'end') =>
-    start(async () => {
-      if (!page.series) return
-      const r = await setMktSeries(page.series.id, to, p.id)
-      if (!r.ok) return say(r.reason)
-      fresh(r.page)
-      say(to === 'pause' ? 'Paused · its runs wait' : to === 'resume' ? 'Resumed' : 'Ended · no more runs')
-    })
-
-  const save = async (patch: Parameters<typeof saveMktWork>[1], after: (w: StageWork) => StageWork) => {
-    const r = await saveMktWork(p.id, patch)
-    if (!r.ok) return say(r.reason)
-    if (saved.current) saved.current = after(saved.current)
-  }
-  const saveVal = (f: FormField, value: string | boolean | string[]) => {
-    if (!saved.current) return
-    const before = saved.current.vals[f.label]
-    // None picked of a Multi-select (③d-2) is no answer, as an emptied text.
-    const empty = value === '' || value === false || (Array.isArray(value) && value.length === 0)
-    if (sameAnswer(before, value) || (before === undefined && empty)) return
-    void save({ vals: { [f.label]: empty && typeof value !== 'boolean' ? null : value } }, w => {
-      const vals = { ...w.vals }
-      if (empty && typeof value !== 'boolean') delete vals[f.label]
-      else vals[f.label] = value
-      return { ...w, vals }
-    })
-  }
-  /** A choice answered (③d-2): kept on the form, then saved. */
-  const answerChoice = (f: FormField, next: string | string[] | null) => {
-    const value = next ?? (f.type === 'Multi-select' ? [] : '')
-    setWork(cw => {
-      if (!cw) return cw
-      const vals = { ...cw.vals }
-      if (next === null) delete vals[f.label]
-      else vals[f.label] = next
-      return { ...cw, vals }
-    })
-    saveVal(f, value)
-  }
-  /** An option added to a choice of this task (2026-12-20), then picked. */
-  const ownOption = (idx: number, f: FormField) => async (option: string) => {
-    const r = await addMktStageOption(p.id, idx, fieldKey(f), option)
+  /** Sends a change; the task comes back as it now stands. */
+  const run = async (send: () => Promise<Answered>, done?: string) => {
+    setBusy(true)
+    const r = await send().catch(() => ({ ok: false as const, reason: UNSAVED }))
+    setBusy(false)
     if (!r.ok) {
       say(r.reason)
-      return null
+      return false
     }
-    fresh(r.page)
-    return r.option
+    if (r.page) show(r.page)
+    if (done) say(done)
+    return true
   }
-  const saveNotes = () => {
-    if (!work || !saved.current || work.notes === saved.current.notes) return
-    const notes = work.notes
-    void save({ notes }, w => ({ ...w, notes }))
-  }
-  const setLinks = (links: WorkLink[]) => {
-    setWork(w => (w ? { ...w, links } : w))
-    void save({ links }, w => ({ ...w, links }))
-  }
-  const addLink = () => {
-    const url = linkDraft.trim()
-    if (!work || !isLink(url)) return say('A link starts with https://')
-    setLinks([...work.links, { url, label: '' }])
-    setLinkDraft('')
+  /** Sent once what is typed is kept — the buttons are off from the press on, so a second press sends nothing more. */
+  const runKept = async (send: () => Promise<Answered>, done?: string) => {
+    setBusy(true)
+    if (await work.flush()) await run(send, done)
+    else setBusy(false)
   }
 
-  // The stage's files: the whole list saved as it now stands — a refused save takes back what was just sent.
-  const keepFiles = (list: StageFile[]) => list.map(f => ({ path: f.path, name: f.name, field: f.field }))
-  const stageFilesSaved = (next: MktTaskPage | null) => {
-    fresh(next)
-    const now = next?.stages[next.project.cur]
-    if (!now || now.idx !== mine?.idx) return
-    setWork(w => (w ? { ...w, files: now.work.files } : w))
-    if (saved.current) saved.current = { ...saved.current, files: now.work.files }
+  // ── Where one stands on the page ──
+  const scroller = useRef<HTMLDivElement>(null)
+  const secs = useRef(new Map<number, HTMLElement>())
+  const see = (i: number) => {
+    const box = scroller.current
+    const el = secs.current.get(i)
+    if (!box || !el) return
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const
+    // The first stage sits right under the task's name: that one starts at the top of the page.
+    if (!i) return box.scrollTo?.({ top: 0, behavior })
+    const a = el.getBoundingClientRect()
+    const b = box.getBoundingClientRect()
+    const k = b.height / box.offsetHeight || 1
+    const y = (a.top - b.top) / k
+    if (y >= UNDER && y + a.height / k <= box.clientHeight - 12) return
+    box.scrollTo?.({ top: box.scrollTop + y - UNDER, behavior })
   }
-  const sendFiles = (field: string | null, list: FileList) =>
-    start(async () => {
-      if (!saved.current) return
-      const db = createClient() as unknown as SupabaseClient
-      const room = STAGE_MAX_FILES - saved.current.files.length
-      const picked = Array.from(list).filter(f => {
-        if (f.size > LIB_MAX_BYTES) say(`${f.name} is over 2 GB — add it as a link.`)
-        return f.size <= LIB_MAX_BYTES
-      })
-      if (picked.length > room) say('Twenty files at most on a stage.')
-      const sent: { path: string; name: string; field: string | null }[] = []
-      for (const [k, f] of picked.slice(0, Math.max(0, room)).entries()) {
-        setSending(`Uploading ${k + 1} of ${Math.min(picked.length, room)} · ${f.name}`)
-        const path = stagePath(f.name, crypto.randomUUID())
-        const put = await db.storage.from('marketing').upload(path, f, { contentType: f.type || undefined })
-        if (put.error) {
-          say(put.error.message || `${f.name} could not be uploaded.`)
-          continue
-        }
-        sent.push({ path, name: f.name, field })
-      }
-      setSending(null)
-      if (!sent.length) return
-      const r = await saveMktStageFiles(p.id, [...keepFiles(saved.current.files), ...sent])
-      if (!r.ok) {
-        await db.storage.from('marketing').remove(sent.map(x => x.path))
-        return say(r.reason)
-      }
-      stageFilesSaved(r.page)
-      say(sent.length === 1 ? `Uploaded ${sent[0].name}` : `${sent.length} files uploaded`)
-    })
-  const dropFile = (path: string) =>
-    start(async () => {
-      if (!saved.current) return
-      const r = await saveMktStageFiles(p.id, keepFiles(saved.current.files.filter(f => f.path !== path)))
-      if (!r.ok) return say(r.reason)
-      stageFilesSaved(r.page)
-    })
-
-  const putBlock = async (b: FreeBlock, op: 'put' | 'remove' = 'put') => {
-    const r = await putMktFree(p.id, op, { id: b.id, type: b.type, text: b.text, done: b.done })
-    if (!r.ok) return say(r.reason)
-    // The blocks as they stand (others' too), keeping what is being typed here.
-    setFree(cur => r.free.map(x => {
-      const here = cur.find(y => y.id === x.id)
-      return here ? { ...x, text: here.text, done: here.done } : x
-    }))
-  }
-  const addBlock = (type: FreeType) => {
-    const b: FreeBlock = { id: blockId(), type, text: '', done: false, by: '' }
-    setFree(cur => [...cur, b])
-    void putBlock(b)
-  }
-  const editBlock = (id: string, patch: Partial<FreeBlock>) => setFree(cur => cur.map(x => (x.id === id ? { ...x, ...patch } : x)))
-
-  const sv = seriesView(page)
-  const lines = trailLines(page)
-  const cur = page.stages[p.cur]
-  const sendsBackTo = cur && cur.back != null && cur.back < cur.idx ? page.stages[cur.back] : null
-
-  // ── The new top (Workflow Builder 2a — Task Flow.dc.html): the header, the banner, the strip, the focused stage. ──
-  // A task whose stages run (or ran): not a series' pattern, not one still waiting for the PIC's minutes or its plan.
-  const flowOn = !view.isSeries && !picWaits(p.picMinutes) && page.stages.length > 0 && (p.status === 'active' || p.status === 'done')
-  // The viewer's own stage as typed here, over the page's.
-  const shown: MktTaskPage = mine && work ? { ...page, stages: page.stages.map(x => (x.idx === mine.idx ? { ...x, work } : x)) } : page
-  const flow = flowOn ? flowFromPage(shown, { loads }) : null
-  // The clock: the page's day until the browser's own (so the server and the browser draw the same first), every 30 s.
-  const [now, setNow] = useState(() => new Date(`${page.today || '2026-01-01'}T12:00:00+08:00`))
+  // Another hand, or another thing to do: the page goes to the stage it is at, and so does the focus its button had.
+  const view = `${doc.key}:${doc.act}`
+  const was = useRef(view)
   useEffect(() => {
-    setNow(new Date())
-    const t = setInterval(() => setNow(new Date()), 30000)
-    return () => clearInterval(t)
-  }, [])
-  const formOf = (f: FlowField): FormField | undefined => (f.stage === null ? undefined : page.stages[f.stage]?.form.find(x => x.label === f.label))
-  const onFlowValue = (f: FlowField, v: FlowValue, commit: boolean) => {
-    const ff = formOf(f)
-    if (!ff || !mine || f.stage !== mine.idx) return
-    setWork(cw => (cw ? { ...cw, vals: { ...cw.vals, [ff.label]: v } } : cw))
-    if (commit) saveVal(ff, v)
+    if (was.current === view) return
+    was.current = view
+    setAsking(false)
+    setWhy('')
+    see(doc.at)
+    if (document.activeElement === document.body) secs.current.get(doc.at)?.focus({ preventScroll: true })
+  }, [view, doc.at])
+
+  // ── The buttons ──
+  const send = (pick: string | null) => runKept(() => (doc.part ? deliverMktSubtask(doc.project, doc.part) : submitMktStage(doc.project, pick)))
+  const go = (e: SyntheticEvent<HTMLElement>) => {
+    if (doc.act === 'accept' || doc.act === 'start') return void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, true) : startMktStage(doc.project)))
+    if (asking) return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, false, why.trim()) : decideMktStage(doc.project, false, why.trim())))
+    if (doc.act === 'ok') return void run(() => (doc.part ? reviewMktSubtask(doc.project, doc.part, true) : decideMktStage(doc.project, true)))
+    const pick = doc.go.pick
+    if (!pick) return void send(null)
+    choose(e, { label: next?.name ?? 'Next', end: true, pick: v => void send(v), items: people(m => pick.includes(m.id)) })
   }
-  /** A table's rows: kept here as typed, saved whole once a change is done (a cell left, a row added or taken off). */
-  const onFlowRows = (f: FlowField, rows: FlowRow[], commit: boolean) => {
-    const ff = formOf(f)
-    if (!ff || !mine || f.stage !== mine.idx) return
-    const json = rowsToValue(f, rows)
-    setWork(cw => (cw ? { ...cw, vals: { ...cw.vals, [ff.label]: json } } : cw))
-    if (!commit) return
-    void saveMktTable(p.id, ff.label, rowsToCells(f, rows)).then(r => {
-      if (!r.ok) return say(r.reason)
-      if (saved.current) saved.current = { ...saved.current, vals: { ...saved.current.vals, [ff.label]: json } }
-    })
+  const accept = () => void run(() => (doc.part ? takeMktSubtask(doc.project, doc.part, false) : acceptMktStage(doc.project)))
+  const nudge = async () => {
+    const r = await nudgeMkt(p.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    if (!r.ok) return say(r.reason)
+    say(r.already ? `${r.who} was nudged within the hour` : `Nudged ${r.who}`)
+    router.refresh()
   }
-  /** A write of the new top (⇄ Reassign, a column added or taken off): the task as it now stands, or the reason. */
-  const taskWrite = (send: () => Promise<{ ok: true; page: MktTaskPage | null } | { ok: false; reason: string }>, done: string) =>
-    start(async () => {
-      const r = await send()
-      if (!r.ok) return say(r.reason)
-      fresh(r.page)
-      say(done)
-    })
-  const nudge = () =>
-    start(async () => {
-      const r = await nudgeMkt(p.id)
-      if (!r.ok) return say(r.reason)
-      say(r.already ? `${r.who} was nudged within the hour` : `Nudged ${r.who}`)
-    })
-  /** A file's uploads and a choice's options, drawn by the page's own parts. */
-  const renderField = (f: FlowField, editable: boolean) => {
-    const ff = formOf(f)
-    if (!ff || f.stage === null) return null
-    const live = editable && mine?.idx === f.stage && !!work
-    const ww = live && work ? work : page.stages[f.stage].work
-    const v = ww.vals[ff.label]
-    if (ff.type === 'Select' || ff.type === 'Multi-select') {
-      return (
-        <ChoiceField field={ff} value={v} lists={lists} live={live} busy={pending} say={say}
-          onAnswer={next => live && answerChoice(ff, next)} onOwn={ownOption(f.stage, ff)}
-          onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))} />
-      )
+  const left = cur && doc.act === 'do' ? missingWork(cur.form, work.now, cur.sid) : []
+  const out = cur?.subs.filter(u => u.stand.lane !== 'done') ?? []
+  const held = left.length ? `Fill in ${left.join(', ')}` : out.length ? `${out.map(u => u.name).join(', ')}: not back yet` : Object.values(work.sending)[0] ?? ''
+
+  // ── Who, and by when ──
+  /** Whoever gave a sub-task: it is never passed to them. */
+  const giver = sub ? page.stages.find(s => s.idx === sub.stage)?.owner : null
+  const people = (fits: (m: MktMate) => boolean = () => true): DropItem[] =>
+    mates.filter(fits).map(m => ({ v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, note: loadWords(m.load), off: !!doc.part && (!m.login || m.id === giver) }))
+  const nameOf = (id: string) => mates.find(m => m.id === id)?.name ?? 'Somebody'
+  const pickWho = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => choose(e, {
+    label: 'Assignee', now: g.staff ?? '', items: people(), pick: v => {
+      if (v === g.staff) return
+      void run(() => (doc.part ? changeMktSubtask(doc.project, doc.part, { staff: v }) : reassignMktStage(doc.project, g.idx, v)), `${doc.part ? doc.name : g.name} → ${nameOf(v)}`)
+    },
+  })
+  const move = async (g: DocStage, day: string) => {
+    if (!g.day || day === g.day) return
+    if (doc.part) {
+      const id = doc.part
+      const from = g.day
+      const to = (d: string, w: string) => changeMktSubtask(doc.project, id, { day: d, was: w })
+      if (await run(() => to(day, from))) say(`Due ${shortDay(day)}`, () => void run(() => to(from, day)))
+      return
     }
-    if (ff.type === 'File') {
-      return (
-        <div className={s.fileField}>
-          <StageFiles files={ww.files.filter(x => x.field === ff.label)} live={live} busy={pending} label={ff.label}
-            onPick={list => sendFiles(ff.label, list)} onRemove={dropFile} />
-          {!live && typeof v === 'string' && isLink(v) ? (
-            <a className={s.fileChip} href={v} target="_blank" rel="noreferrer">📎 <span>{v}</span></a>
-          ) : live ? (
-            <input className={s.fInput} type="url" value={typeof v === 'string' ? v : ''} disabled={pending} placeholder="or a link — https://…" aria-label={ff.label}
-              onChange={e => setWork(cw => (cw ? { ...cw, vals: { ...cw.vals, [ff.label]: e.target.value } } : cw))}
-              onBlur={e => saveVal(ff, e.target.value.trim())} />
-          ) : !ww.files.some(x => x.field === ff.label) ? <span className={s.noFiles}>Filled at {page.stages[f.stage].name}</span> : null}
-        </div>
-      )
-    }
-    return null
+    setBusy(true)
+    const r = await moveMktStage(doc.project, g.idx, day, g.day).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    setBusy(false)
+    if (!r.ok) return say(r.reason)
+    say(`${g.name}: due ${shortDay(day)}${r.later ? `, ${r.later} more moved` : ''}`, () => void undoMktMove(doc.project, r.event).then(x => { if (!x.ok) say(x.reason) }))
   }
-  const crumbs = (
-    <>
-      <Link href="/marketing">← My Space</Link>
-      {page.sub ? <><span>/</span><Link href={`/marketing/projects?sub=${encodeURIComponent(page.sub.code)}`}>{page.sub.name}</Link></> : null}
-      {p.parentProject ? (
-        <>
-          <span>/</span>
-          <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`}>📦 {p.parentProject.title}</Link>
-        </>
-      ) : null}
-      {/* A project opened from this one (④-4c — answer 23): Marketing · Create's. */}
-      {can.create && opensFrom(p) ? <><span>·</span><Link href={newFromHref(p.trackId)}>+ Open a project from here</Link></> : null}
-    </>
-  )
-  const headExtra = (
-    <>
-      {p.source ? (
-        <Link href={`/marketing/projects/${encodeURIComponent(p.source.trackId)}`} className={s.from} title={p.source.title}>
-          ↳ Opened from <span className={s.fromTrack}>{p.source.trackId}</span>
-        </Link>
-      ) : null}
-      {can.manage && p.kind === 'deliverable' && p.status === 'active' ? (
-        <Link href={`/marketing/projects/${encodeURIComponent(p.trackId)}?plan=1`} className={s.from}>Assignment plan</Link>
-      ) : null}
-      {sending ? <span className={s.note} role="status">{sending}</span> : null}
-      {mine && view.subsOut ? <span className={`${s.note} ${s.noteRed}`}>{subsOutText(view.subsOut)}</span> : null}
-    </>
-  )
-  // Whoever opened it, or a manager: who is told once it is done, and Delete (2026-12-20).
+  const pickDue = (g: DocStage) => (e: SyntheticEvent<HTMLElement>) => {
+    // A part is due on or before its stage.
+    const last = doc.part ? page.stages.find(s => s.idx === sub?.stage)?.dueOn ?? null : null
+    choose(e, {
+      label: 'Due', end: true,
+      body: ({ close }) => <DayPick day={g.day} today={today} until={last && last > today ? last : last ? today : null} pick={d => { close(true); void move(g, d) }} />,
+    })
+  }
+
+  // ── A part for somebody else ──
+  const subList = (field: FormField | null, end = false): DropList => {
+    const due = cur?.day && cur.day > today ? cur.day : today
+    return giveList({
+      draft: { name: '', who: null, due }, field: field?.label ?? null, icon: field ? 'user' : 'plus', mates, owner: cur?.staff ?? null, today, until: cur?.day ? due : null, end,
+      create: ({ who, name: typed, due: by }) => {
+        const name = field?.label ?? typed.trim()
+        if (who) void runKept(() => addMktSubtask(doc.project, name, who, by, field?.label ?? null), `${name} → ${nameOf(who)}`)
+      },
+    })
+  }
+
+  // ── What can be done with the task: behind the dots, and with a right click ──
+  const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
+  const picList: DropList = {
+    label: 'PIC link',
+    items: pics.flatMap((x, i): DropItem[] => [
+      { name: pics.length > 1 ? `Copy ${x.who}’s link` : 'Copy link', icon: 'link', gap: i > 0, do: () => void navigator.clipboard.writeText(x.url).then(() => say('Copied'), () => say(x.url)) },
+      ...(x.wa ? [{ name: pics.length > 1 ? `WhatsApp ${x.who}` : 'WhatsApp', icon: 'out' as const, do: () => void window.open(x.wa as string, '_blank', 'noopener') }] : []),
+    ]),
+  }
   const owns = can.manage || ((can.create || can.edit) && ownTask(p, page.me))
-  const running = p.status !== 'done' && p.status !== 'cancelled'
-  const remove = () =>
-    start(async () => {
-      const r = await deleteMktProject(p.id)
-      if (!r.ok) {
-        setAskDelete(false)
-        return say(r.reason)
-      }
-      router.replace('/marketing/projects')
+  const open = p.status !== 'done' && p.status !== 'cancelled'
+  const told = (now: readonly string[]): DropList => ({
+    label: 'Notify when done', end: true, has: v => now.includes(v),
+    items: mates.map(m => ({
+      v: m.id, name: m.name, face: { letter: m.name.charAt(0), hue: m.hue }, off: !now.includes(m.id) && now.length >= 20,
+      do: again => {
+        const to = now.includes(m.id) ? now.filter(x => x !== m.id) : [...now, m.id]
+        again(told(to))
+        void run(() => setMktTaskNotify(p.id, to))
+      },
+    })),
+  })
+  const sure = (does: string, name: string, act: () => void, icon: IconName): DropItem => ({
+    name: does, icon, gap: true,
+    do: to => to({ label: does, end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `${does} ${name}`, icon, do: act }] }),
+  })
+  const remove = async () => {
+    const r = await deleteMktProject(p.id).catch(() => ({ ok: false as const, reason: UNSAVED }))
+    if (!r.ok) return say(r.reason)
+    // The Work List says so, and gives it back for six seconds.
+    try { sessionStorage.setItem(GONE, JSON.stringify({ batch: r.batch, name: p.title })) } catch { /* a private window: no way back from here */ }
+    router.replace('/marketing/projects')
+  }
+  const takeBack = async () => {
+    if (doc.part && await run(() => removeMktSubtask(doc.project, doc.part as string))) router.replace(taskHref(p.trackId))
+  }
+  const turn = (to: 'pause' | 'resume' | 'end') => void run(() => setMktSeries(page.series?.id ?? p.id, to, p.id))
+  const rule = seriesView(page, now)
+  const [everyRun, setEveryRun] = useState(false)
+  const planned = p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')
+  const items: DropItem[] = doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
+    ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
+    ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
+    ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
+    ...(pics.length ? [{ name: 'PIC link', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...picList, end: true }) }] : []),
+    ...(ads ? [{ name: 'Ads report', icon: 'perf' as const, do: () => setWin('ads') }] : []),
+    ...(can.manage && page.series && series && open ? [
+      p.status === 'paused' ? { name: 'Resume', icon: 'play' as const, gap: true, do: () => turn('resume') } : { name: 'Pause', icon: 'clock' as const, gap: true, do: () => turn('pause') },
+      sure('End', p.title, () => turn('end'), 'x'),
+    ] : []),
+    { name: 'Map', icon: 'track', gap: true, do: () => setSheet('map') },
+    { name: 'Audit trail', icon: 'list', do: () => setSheet('audit') },
+    ...(owns ? [sure('Delete', p.title, () => void remove(), 'trash')] : []),
+  ]
+  const article = useRef<HTMLElement>(null)
+  const hands = useMenu(el => {
+    const paper = el.closest<HTMLElement>('[data-paper]')
+    const file = paper && papers.find(x => x.id === paper.dataset.paper)
+    if (!file && el.closest('input, textarea, a[target]')) return null
+    const box = el.closest<HTMLElement>('[data-field]')
+    const field = box && cur?.form.find(x => x.label === box.dataset.field)
+    if (box && field) return { el: box, list: { label: field.label, items: [{ name: 'Create sub-task', icon: 'user', do: to => to(subList(field)) }] } }
+    if (paper && file && can.edit) {
+      return { el: paper, list: { label: file.name, items: [{ name: 'Take off the task', icon: 'x', do: () => void detachMktTaskFile(p.id, file.id).then(r => (r.ok ? setPapers(r.files) : say(r.reason)), () => say(UNSAVED)) }] } }
+    }
+    return article.current && items.length ? { el: article.current, list: { label: 'Task', items } } : null
+  })
+
+  /** An approver may be changed by a manager; the PIC's line opens their link. */
+  const lineOf = (g: DocStage) => (l: DocLine) => {
+    if (l.pic) return pics.length ? (e: SyntheticEvent<HTMLElement>) => choose(e, picList) : null
+    const seat = l.seat
+    if (!seat || !can.manage || p.status !== 'active' || series) return null
+    return (e: SyntheticEvent<HTMLElement>) => choose(e, {
+      label: 'Approver', now: seat.staff ?? '', items: people(),
+      pick: v => { if (v !== seat.staff) void run(() => reassignMktApprover(p.id, g.idx, seat.level, seat.from, v), `${g.name}: ${nameOf(v)} approves`) },
     })
-  const taskFoot = owns || p.notifyDone.length ? (
-    <div className={nd.foot}>
-      <NotifyDone value={p.notifyDone} people={page.team.map(t => ({ id: t.id, name: t.full || t.first }))} busy={pending}
-        onChange={owns && running ? next => taskWrite(() => setMktTaskNotify(p.id, next), 'Saved') : undefined} />
-      {owns ? (
-        <span className={nd.del}>
-          {askDelete ? (
-            <>
-              Delete this task?
-              <button type="button" className={`${nd.btn} ${nd.red}`} disabled={pending} onClick={remove}>Delete</button>
-              <button type="button" className={nd.btn} onClick={() => setAskDelete(false)}>Keep</button>
-            </>
-          ) : <button type="button" className={`${nd.btn} ${nd.red}`} disabled={pending} onClick={() => setAskDelete(true)}>Delete task</button>}
-        </span>
-      ) : null}
-    </div>
-  ) : null
-  const requirementsBody = page.minutes ? (
-    <TaskMinutes page={page} doc={page.minutes} can={can} source={view.requirements.source} onPage={fresh} say={say} />
-  ) : (
-    <div className={s.req}>
-      <div className={s.reqSource}>{view.requirements.source}</div>
-      <div className={s.reqText}>{view.requirements.text}</div>
-    </div>
-  )
+  }
 
-  return (
-    <div>
-      {flow ? (
+  // ── A post's day: posted, once its task is done, with its link ──
+  const posts = useMemo(() => new Map(taskPosts(page, can.manage).map(x => [x.key, x])), [page, can.manage])
+  const after = (g: DocStage, field: FormField): ReactNode => {
+    const post = doc.part ? undefined : posts.get(`${g.idx}:${field.label}`)
+    if (!post) return null
+    if (post.posted) {
+      return (
         <>
-          <TaskFlow
-            task={flow}
-            me={page.me}
-            isManager={can.manage}
-            now={now}
-            busy={pending}
-            say={say}
-            crumbs={crumbs}
-            headExtra={headExtra}
-            requirements={{
-              peek: page.minutes ? `Meeting minutes · ${page.minutes.template.name}` : (p.brief || 'No extra details.').replace(/s+/g, ' '),
-              body: requirementsBody,
-              open: !!page.minutes && page.minutes.status !== 'completed',
-            }}
-            renderField={renderField}
-            fileFilled={id => {
-              const [i, label] = splitFieldId(id)
-              const w = i === mine?.idx && work ? work : page.stages[i]?.work
-              return !!w?.files.some(x => x.field === label)
-            }}
-            celebrate={celebrate}
-            gif={flow.finish.gifPath ? fileRoute('marketing', flow.finish.gifPath) : null}
-            onValue={onFlowValue}
-            onRows={onFlowRows}
-            onAddCol={(f, name, type) => {
-              const ff = formOf(f)
-              const t = TASK_COL_TYPES.find(x => x === type)
-              if (ff && t) taskWrite(() => addMktTaskColumn(p.id, fieldKey(ff), name, t), `Column “${name}” added · only on this task`)
-            }}
-            onDropCol={(f, col) => {
-              const ff = formOf(f)
-              if (ff) taskWrite(() => removeMktTaskColumn(p.id, fieldKey(ff), col), 'Column taken off')
-            }}
-            onReassign={can.manage ? (i, staff, why) => taskWrite(() => reassignMktStage(p.id, i, staff, why || null), `${page.stages[i]?.name ?? 'Stage'} → ${nameOf(page.team, staff)} · told`) : undefined}
-            onReassignApprover={can.manage ? (i, lv, from, staff, why) => taskWrite(() => reassignMktApprover(p.id, i, lv, from, staff, why || null), `${page.stages[i]?.name ?? 'Stage'} approval → ${nameOf(page.team, staff)} · told`) : undefined}
-            onSubmit={pick => submit(pick)}
-            onApprove={() => decide(true)}
-            onChanges={() => setModal(true)}
-            onNudge={can.manage ? nudge : undefined}
-          />
-          <div className={s.top}>
-            {taskFoot}
-            <TaskSubtasks part="list" page={page} can={can} people={splitPeople} onPage={fresh} say={say} />
-          </div>
+          {' · '}<a href={post.posted.link} target="_blank" rel="noreferrer">{linkPlace(post.posted.link)}</a>
+          {post.mine && can.edit ? <> <button type="button" className={`${f.round} ${t.pass}`} title="Take back" aria-label="Not posted" disabled={busy} onClick={() => void run(() => unmarkMktPost(p.id, post.stage, post.field))}><Icon name="x" /></button></> : null}
         </>
-      ) : (
-        <>
-        <div className={s.top}>
-          <div className={s.crumbs}>
-            <Link href="/marketing/projects" className={s.crumbLink}>← Projects</Link>
-            <span>/</span>
-            {page.sub ? <Link href={`/marketing/projects?sub=${encodeURIComponent(page.sub.code)}`} className={s.crumbLink}>{page.sub.name}</Link> : null}
-            <span>/</span>
-            {p.parentProject ? (
-              <>
-                <Link href={`/marketing/projects/${encodeURIComponent(p.parentProject.trackId)}`} className={s.crumbLink}>📦 {p.parentProject.title}</Link>
-                <span>/</span>
-              </>
-            ) : null}
-            <span className={s.crumbText}>{p.title}</span>
-            <span className={s.grow} />
-            {/* A project opened from this one (④-4c — answer 23): Marketing · Create's; never from a series' pattern. */}
-            {can.create && opensFrom(p) ? <Link href={newFromHref(p.trackId)} className={s.crumbLink}>+ Open a project from here</Link> : null}
-            <span className={s.ver}>{view.version}</span>
-          </div>
-          <div className={s.headRow}>
-            <div className={s.headLeft}>
-              <div className={s.idRow}>
-                <span className={s.track}>{p.trackId}</span>
-                <span className={`${s.pill} ${TONE[view.tone]}`}><span className={s.pillDot} aria-hidden="true" />{view.status}</span>
-                {p.source ? (
-                  <Link href={`/marketing/projects/${encodeURIComponent(p.source.trackId)}`} className={s.from} title={p.source.title}>
-                    ↳ Opened from <span className={s.fromTrack}>{p.source.trackId}</span>
-                  </Link>
-                ) : null}
-              </div>
-              <div className={s.title}>{p.title}</div>
-            </div>
-            <div className={s.headRight}>
-              {/* A deliverable's Assignment Plan, the manager's (②b-2a). */}
-              {can.manage && p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active') ? (
-                <Link href={`/marketing/projects/${encodeURIComponent(p.trackId)}?plan=1`} className={`${s.btn}${p.status === 'planning' ? ` ${s.btnPrimary}` : ''}`}>
-                  {p.status === 'planning' ? 'Plan it →' : 'Assignment plan'}
-                </Link>
-              ) : null}
-              {view.actions.length ? (
-                <div className={s.actions}>
-                  {view.actions.map(a => {
-                    const ready = a.key === 'submit' || a.key === 'complete' ? !holdNote : !a.disabled
-                    return (
-                      <button
-                        key={a.key}
-                        type="button"
-                        disabled={pending || !ready}
-                        className={`${s.btn}${a.key === 'changes' ? ` ${s.btnDanger}` : ` ${s.btnPrimary}`}`}
-                        onClick={() => (a.key === 'changes' ? setModal(true) : a.key === 'approve' ? decide(true) : submit())}
-                      >
-                        {a.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : null}
-              {sending ? <span className={s.note} role="status">{sending}</span> : null}
-              {mine ? (
-                <span className={`${s.note}${holdNote ? ` ${s.noteRed}` : ''}`}>{holdNote || 'Ready'}</span>
-              ) : view.note ? (
-                <span className={`${s.note}${view.noteRed ? ` ${s.noteRed}` : ''}`}>{view.note}</span>
-              ) : null}
-            </div>
-          </div>
-          <div className={s.meta}>
-            {view.meta.map(m => (
-              <div key={m.k}>
-                <div className={s.metaK}>{m.k}</div>
-                <div className={s.metaV}>{m.v}</div>
-              </div>
-            ))}
-          </div>
-          {taskFoot}
-          <div className={s.rail}>
-            {view.rail.map((r, i) => (
-              <div key={r.idx} className={s.railStage}>
-                <div className={s.railTop}>
-                  <div className={`${s.railMark}${r.state === 'done' ? ` ${s.railDone}` : r.state === 'current' ? ` ${s.railCur}` : ''}`}>{r.mark}</div>
-                  {i < view.rail.length - 1 ? <div className={`${s.railLine}${r.state === 'done' ? ` ${s.railLineDone}` : ''}`} /> : null}
-                </div>
-                <div className={s.railText}>
-                  <div className={`${s.railName}${r.state === 'current' ? ` ${s.railNameCur}` : ''}`}>{r.name}</div>
-                  <div className={s.railWho}>{r.who}</div>
-                  <div className={s.railAppr}>{r.appr} · due {r.due}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <TaskSubtasks part="list" page={page} can={can} people={splitPeople} onPage={fresh} say={say} />
+      )
+    }
+    if (!post.mine || !can.edit || p.status !== 'done') return null
+    return (
+      <> <button type="button" className={f.btn} disabled={busy} onClick={e => choose(e, lineList({ label: 'Post link', hint: 'https://…', go: 'Posted', ok: postLinkOk, add: v => void run(() => markMktPost(p.id, post.stage, post.field, v)) }))}>Mark posted</button></>
+    )
+  }
+
+  const caps: { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string }[] = doc.part ? [] : [
+    ...(page.minutes && !waits ? [{ key: 'min', icon: 'note' as const, name: page.minutes.title || page.minutes.template.name, title: 'Minutes', press: () => setWin('minutes') }] : []),
+    ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
+    ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
+    ...(p.source ? [{ key: 'from', icon: 'link' as const, name: p.source.title, title: `Opened from ${p.source.trackId}`, href: taskHref(p.source.trackId) }] : []),
+    ...papers.map(x => ({ key: x.id, icon: 'file' as const, name: x.name, title: x.folder, href: fileRoute('marketing', x.path), out: true, paper: x.id })),
+    ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
+  ]
+
+  /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
+  const waitsOn = doc.sent ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
+  const waiting = !doc.part && doc.at >= 0 && (doc.act === '' || doc.act === 'wait') && can.manage && !series && p.status === 'active'
+    && !(p.startsOn && p.startsOn > today) && !!waitsOn && mates.find(m => m.id === waitsOn)?.login !== false
+  const footOf = (g: DocStage) => {
+    if (g.at !== 'now' || !(doc.act === 'do' || doc.act === 'ok' || doc.act === 'accept' || doc.act === 'start' || waiting)) return null
+    return (
+      <>
+        {asking ? <textarea ref={whyBox} className={`${t.ans} ${t.why}`} placeholder="What should change?" aria-label="What should change?" maxLength={1000} value={why} onChange={e => setWhy(e.target.value)} /> : null}
+        <div className={t.foot}>
+          {doc.splits ? <button type="button" className={t.add} aria-haspopup="dialog" onClick={e => choose(e, subList(null))}><Icon name="plus" />Sub-task</button> : null}
+          <i />
+          {waiting ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => void nudge()}><Icon name="bell" />Nudge</button> : null}
+          {doc.act === 'accept' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={accept}>Accept</button> : null}
+          {doc.act === 'ok' ? <button type="button" className={`${f.btn} ${t.plain}`} disabled={busy} onClick={() => { setAsking(a => !a); setWhy('') }}>{asking ? 'Cancel' : 'Ask for changes'}</button> : null}
+          {waiting ? null : (
+            <button type="button" className={`${f.btn} ${f.dark} ${t.go}`} title={held || undefined} disabled={busy || !!held || (asking && !why.trim())} onClick={go}>
+              {doc.go.stamp && !asking ? <Icon name="stamp" /> : null}{asking ? (doc.back ? `Send back to ${doc.back}` : 'Send back') : doc.go.says}
+            </button>
+          )}
         </div>
-  
-        {view.banner ? <div className={`${s.banner} ${TONE[view.banner.tone]}`}>{view.banner.text}</div> : null}
-        </>
-      )}
+      </>
+    )
+  }
 
-      <div className={s.body}>
-        <div className={s.main}>
-          {/* 🔗 Its stages the PIC approves on their link, its minutes not theirs (②a-5): the link to send them. */}
-          {p.picLink ? <TaskPicLink page={page} pl={p.picLink} say={say} /> : null}
-          {/* Written with meeting minutes (②a-3): the minutes are its requirements — signed, and written on by its owner. */}
-          {flow ? null : page.minutes ? (
-            <TaskMinutes page={page} doc={page.minutes} can={can} source={view.requirements.source} onPage={fresh} say={say} />
-          ) : (
-            <div>
-              <div className={s.secHead}>
-                <span className={s.secIcon} aria-hidden="true">📋</span>
-                <span className={s.secTitle}>Requirements</span>
-                <span className={s.tag}>🔒 Locked</span>
-              </div>
-              <div className={s.req}>
-                <div className={s.reqSource}>{view.requirements.source}</div>
-                <div className={s.reqText}>{view.requirements.text}</div>
+  const doneAll = doc.at >= doc.stages.length
+  return (
+    <MvPage
+      title={came.label}
+      back={came}
+      scroller={scroller}
+      over={
+        <>
+          {said}
+          {win === 'minutes' && page.minutes ? (
+            <Window name={page.minutes.title || page.minutes.template.name} close={() => setWin(null)}><TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></Window>
+          ) : win === 'ads' && ads ? (
+            <Window name="Ads report" close={() => setWin(null)}><AdsReport project={p.id} title={p.title} initial={ads} edit={can.edit} say={say} /></Window>
+          ) : null}
+          {cheer && p.finish ? (
+            <Layer>
+              <TaskFlowCelebration kind={p.finish.celebration} gif={p.finish.gifPath ? fileRoute('marketing', p.finish.gifPath) : null} category={p.wf?.category || p.title}
+                finished={null} team={[...new Set(doc.stages.flatMap(g => (g.staff ? [g.who] : [])))].join(', ')} onClose={() => setCheer(false)} />
+            </Layer>
+          ) : null}
+          {sheet ? <ProjectSheet project={p.id} track={p.trackId} title={p.title} page={page} tab={sheet} manage={can.manage} onClose={() => setSheet(null)} /> : null}
+        </>
+      }
+    >
+      <article className={t.task} ref={article} {...hands}>
+        <header className={t.head}>
+          {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
+          {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
+          <small>{doc.code}</small>
+          <State stand={doc.stand} />
+          {items.length ? (
+            <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
+          ) : null}
+        </header>
+        <div className={t.top}>
+          <h2>{doc.name}</h2>
+          {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}
+        </div>
+        {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
+        {doc.brief ? <p className={t.brief}>{doc.brief}</p> : null}
+        {caps.length ? (
+          <div className={t.links} role="group" aria-label="Linked">
+            {caps.map(c => {
+              const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
+              if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
+              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
+                : <Link key={c.key} className={t.link} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
+            })}
+          </div>
+        ) : null}
+        {waits && page.minutes ? <div className={t.block}>{doc.asked ? <Record line={doc.asked} /> : null}<TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></div> : null}
+
+        {doc.stages.length ? (
+          <ol className={t.parts} aria-label="Progress">
+            {doc.stages.map((g, i) => (
+              <li key={g.idx} className={g.at === 'done' ? t.partDone : g.at === 'now' ? `${t.partNow}${doc.sent ? ` ${t.partAsk}` : ''}` : undefined} aria-current={g.at === 'now' ? 'step' : undefined}>
+                <button type="button" title={g.name} onClick={() => see(i)}><Mark n={g.idx + 1} done={g.at === 'done'} /><span>{g.name}</span></button>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+
+        {series && rule ? (
+          <div className={t.runs}>
+            <ul aria-label="Runs">
+              {(everyRun ? rule.runs : rule.runs.slice(0, RUNS)).map(r => (
+                <li key={r.id}><Link href={taskHref(r.code)} prefetch={false} className={t.run}><b>{r.label}</b><span>{r.day}</span><State stand={r.stand} /></Link></li>
+              ))}
+            </ul>
+            {!everyRun && rule.runs.length > RUNS ? <button type="button" className={t.add} onClick={() => setEveryRun(true)}>All {rule.runs.length}</button> : null}
+          </div>
+        ) : null}
+
+        <div className={t.track}>
+          {doc.stages.map((g, i) => (
+            <Stage
+              key={g.idx} stage={g} doc={doc}
+              box={el => { if (el) secs.current.set(i, el); else secs.current.delete(i) }}
+              fields={
+                <Fields stage={g} work={work} help={{
+                  mates, today, lists, say, onList: (name, opts) => setLists(l => ({ ...l, [name]: opts })), extraOf: x => extraColsOf(p, x),
+                  handOver: doc.splits ? (e, x) => choose(e, subList(x, true)) : undefined,
+                  addOption: doc.part ? undefined : async (x, option) => {
+                    const r = await addMktStageOption(p.id, g.idx, fieldKey(x), option).catch(() => ({ ok: false as const, reason: UNSAVED }))
+                    if (!r.ok) { say(r.reason); return null }
+                    if (r.page) show(r.page)
+                    return r.option
+                  },
+                }} />
+              }
+              after={x => after(g, x)} extraOf={x => extraColsOf(p, x)} onWho={pickWho(g)} onDue={pickDue(g)} onLine={lineOf(g)} foot={footOf(g)}
+            />
+          ))}
+          {series ? null : (
+            <div className={`${t.sec} ${t.end}${doneAll ? ` ${t.done}` : ''}`} ref={el => { if (el) secs.current.set(doc.stages.length, el) }} tabIndex={-1}>
+              <b className={t.mark}>{doneAll ? <Icon name="check" /> : null}</b><h3>Done</h3>
+              <div className={t.by}>
+                {can.manage && p.status === 'planning' ? <Link href={`${taskHref(p.trackId)}?plan=1`} className={`${f.btn} ${f.dark}`}>Plan</Link> : null}
+                {p.startsOn && p.startsOn > today && open ? <span>Opens {longDay(p.startsOn)}</span> : null}
               </div>
             </div>
           )}
-
-          <TaskPosts page={page} can={can} onPage={fresh} say={say} />
-
-          <TaskContents contents={contents} />
-
-          {/* 📈 Its Ads report (2026-10-25 — the user's answer 57): the CRM's ads it reads, published to the PIC's link. */}
-          {ads ? <AdsReport project={page.project.id} title={page.project.title} initial={ads} edit={can.edit} say={say} /> : null}
-
-          <TaskSubtasks part="deliver" page={page} can={can} onPage={fresh} say={say} />
-
-          {!view.isSeries ? (
-            <TaskLibrary project={page.project.id} sub={page.project.sub} initial={files}
-              open={page.project.status !== 'done' && page.project.status !== 'cancelled'} canEdit={can.edit} />
-          ) : null}
-
-          {sv ? (
-            <div>
-              <div className={s.secHead}>
-                <span className={s.secIcon} aria-hidden="true">🔁</span>
-                <span className={s.secTitle}>Repeat</span>
-                <span className={`${s.pill} ${TONE[sv.tone]}`}><span className={s.pillDot} aria-hidden="true" />{sv.status}</span>
-              </div>
-              <div className={s.series}>
-                <div className={s.seriesHead}>
-                  <span className={s.seriesRule}>{sv.rule}</span>
-                  <span className={s.seriesPeriod}>{sv.period}</span>
-                </div>
-                <div className={s.runs}>
-                  {sv.runs.map(r => (
-                    <Link key={r.id} href={`/marketing/projects/${r.id}`} className={`${s.run}${r.current ? ` ${s.runCur}` : ''}`}>
-                      <span>{r.label}</span>
-                      <span className={s.runDay}>{r.day}</span>
-                      <span style={{ display: 'flex' }}><span className={`${s.pill} ${TONE[r.tone]}`}><span className={s.pillDot} aria-hidden="true" />{r.status}</span></span>
-                    </Link>
-                  ))}
-                </div>
-                {can.manage && page.series && page.series.status !== 'done' && page.series.status !== 'cancelled' ? (
-                  <div className={s.seriesBtns}>
-                    {page.series.status === 'active' ? <button type="button" className={s.btn} disabled={pending} onClick={() => series('pause')}>Pause</button> : null}
-                    {page.series.status === 'paused' ? <button type="button" className={s.btn} disabled={pending} onClick={() => series('resume')}>Resume</button> : null}
-                    <button type="button" className={`${s.btn} ${s.btnDanger}`} disabled={pending} onClick={() => series('end')}>End series</button>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : null}
-
-          {!flow && view.work.map(w => {
-            const live = w.editable && mine?.idx === w.idx && work
-            const ww = live ? work : w.work
-            return (
-              <div key={w.idx}>
-                <div className={s.secHead}>
-                  <span className={s.secIcon} aria-hidden="true">🎯</span>
-                  <span className={s.secTitle}>Stage {w.idx + 1} · {w.name}</span>
-                  <span className={`${s.tag}${w.badgeTone === 'done' ? ` ${s.tagDone}` : ''}`}>{w.badge}</span>
-                </div>
-                <div className={`${s.workBox}${live ? ` ${s.workBoxOpen}` : ''}`}>
-                  {w.form.map((f, i) => {
-                    const v = ww.vals[f.label]
-                    if (f.type === 'Note') return <div key={`note${i}`} className={s.fNote}>{f.label}</div>
-                    return (
-                      <div key={f.label} className={s.f}>
-                        <span className={s.fLabel}>{f.label} <span className={s.fType}>· {f.type}</span></span>
-                        {f.type === 'File' ? (
-                          <StageFiles files={ww.files.filter(x => x.field === f.label)} live={!!live} busy={pending} label={f.label}
-                            onPick={list => sendFiles(f.label, list)} onRemove={dropFile} />
-                        ) : null}
-                        {INPUT_TYPES.has(f.type) || (f.type === 'File' && (live || (typeof v === 'string' && v) || !ww.files.some(x => x.field === f.label))) ? (
-                          !live && f.type === 'File' && typeof v === 'string' && isLink(v) ? (
-                            <a className={s.fileChip} href={v} target="_blank" rel="noreferrer">📎 <span>{v}</span></a>
-                          ) : (
-                            <input
-                              className={s.fInput}
-                              type={f.type === 'Number' ? 'number' : f.type === 'Date' ? 'date' : f.type === 'File' ? 'url' : 'text'}
-                              value={typeof v === 'string' ? v : ''}
-                              disabled={!live || pending}
-                              placeholder={live ? (f.type === 'File' ? 'or a link — https://…' : 'Fill in…') : '—'}
-                              onChange={e => live && setWork(cw => (cw ? { ...cw, vals: { ...cw.vals, [f.label]: e.target.value } } : cw))}
-                              onBlur={e => live && saveVal(f, e.target.value.trim())}
-                            />
-                          )
-                        ) : f.type === 'Select' || f.type === 'Multi-select' ? (
-                          <ChoiceField field={f} value={v} lists={lists} live={!!live} busy={pending} say={say}
-                            onAnswer={next => live && answerChoice(f, next)} onOwn={ownOption(w.idx, f)}
-                            onList={(name, opts) => setLists(l => ({ ...l, [name]: opts }))} />
-                        ) : f.type === 'Checkbox' ? (
-                          <button
-                            type="button"
-                            className={`${s.box}${v === true ? ` ${s.boxOn}` : ''}`}
-                            disabled={!live || pending}
-                            aria-pressed={v === true}
-                            aria-label={f.label}
-                            onClick={() => {
-                              if (!live) return
-                              const next = v !== true
-                              setWork(cw => (cw ? { ...cw, vals: { ...cw.vals, [f.label]: next } } : cw))
-                              saveVal(f, next)
-                            }}
-                          >
-                            {v === true ? '✓' : ''}
-                          </button>
-                        ) : f.type === 'Table' ? (
-                          <span className={s.tableSum}>▤ {(f.cols ?? []).map(c => c.name).join(' · ') || 'Table'}</span>
-                        ) : null}
-                      </div>
-                    )
-                  })}
-                  {w.bare ? (
-                    <>
-                      <div className={s.f}>
-                        <span className={s.fLabel}>What you did</span>
-                        <textarea
-                          className={s.fArea}
-                          rows={3}
-                          maxLength={4000}
-                          value={ww.notes}
-                          disabled={!live || pending}
-                          placeholder={live ? 'e.g. Updated price on the banner, exported 1080×1350' : '—'}
-                          onChange={e => live && setWork(cw => (cw ? { ...cw, notes: e.target.value } : cw))}
-                          onBlur={() => live && saveNotes()}
-                        />
-                      </div>
-                      <div className={s.f}>
-                        <span className={s.fLabel}>Files</span>
-                        <div className={s.files}>
-                          {ww.links.map((l, k) => (
-                            <span key={`${l.url}${k}`} className={s.fileChip}>
-                              <a href={l.url} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none', display: 'inline-flex', gap: 6, minWidth: 0 }}>📎 <span>{l.label || l.url}</span></a>
-                              {live ? <button type="button" className={s.fileX} aria-label="Remove link" onClick={() => setLinks(ww.links.filter((_, j) => j !== k))}>×</button> : null}
-                            </span>
-                          ))}
-                          {!ww.links.length && !live && !ww.files.some(x => !x.field) ? <span className={s.noFiles}>No files</span> : null}
-                        </div>
-                        <StageFiles files={ww.files.filter(x => !x.field)} live={!!live} busy={pending} label={w.name}
-                          onPick={list => sendFiles(null, list)} onRemove={dropFile} />
-                        {live ? (
-                          <div className={s.linkAdd}>
-                            <input
-                              className={`${s.fInput} ${s.linkInput}`}
-                              type="url"
-                              value={linkDraft}
-                              placeholder="https://… (a link to the file)"
-                              onChange={e => setLinkDraft(e.target.value)}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault()
-                                  addLink()
-                                }
-                              }}
-                            />
-                            <button type="button" className={s.dashBtn} disabled={!linkDraft.trim()} onClick={addLink}>+ Add link</button>
-                          </div>
-                        ) : null}
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-            )
-          })}
-
-          {!view.isSeries ? (
-            <>
-              <div className={s.freeRule}>
-                <div className={s.freeLine} />
-                <span className={s.freeLabel}>Free space</span>
-                <div className={s.freeLine} />
-              </div>
-              <div className={s.free}>
-                {free.map(b => (
-                  <div key={b.id} className={s.block}>
-                    <div className={s.blockBody}>
-                      {b.type === 'heading' ? (
-                        <input className={s.blockHeading} value={b.text} placeholder="Heading" readOnly={!canFree} maxLength={2000}
-                          onChange={e => editBlock(b.id, { text: e.target.value })} onBlur={() => canFree && void putBlock(b)} />
-                      ) : b.type === 'text' ? (
-                        <textarea className={s.blockText} rows={2} value={b.text} placeholder="Write something…" readOnly={!canFree} maxLength={2000}
-                          onChange={e => editBlock(b.id, { text: e.target.value })} onBlur={() => canFree && void putBlock(b)} />
-                      ) : b.type === 'check' ? (
-                        <div className={s.blockCheck}>
-                          <button
-                            type="button"
-                            className={`${s.box}${b.done ? ` ${s.boxOn}` : ''}`}
-                            disabled={!canFree}
-                            aria-pressed={b.done}
-                            aria-label="Done"
-                            onClick={() => {
-                              const next = { ...b, done: !b.done }
-                              editBlock(b.id, { done: next.done })
-                              void putBlock(next)
-                            }}
-                          >
-                            {b.done ? '✓' : ''}
-                          </button>
-                          <input className={`${s.blockCheckText}${b.done ? ` ${s.blockDone}` : ''}`} value={b.text} placeholder="To-do" readOnly={!canFree} maxLength={2000}
-                            onChange={e => editBlock(b.id, { text: e.target.value })} onBlur={() => canFree && void putBlock(b)} />
-                        </div>
-                      ) : (
-                        <div className={s.blockDivider} />
-                      )}
-                    </div>
-                    {canFree ? (
-                      <button type="button" className={s.blockX} title="Remove" aria-label="Remove" onClick={() => {
-                        setFree(cur => cur.filter(x => x.id !== b.id))
-                        void putBlock(b, 'remove')
-                      }}>✕</button>
-                    ) : null}
-                  </div>
-                ))}
-                {canFree ? (
-                  <div className={s.freeAdds}>
-                    {([['text', '+ Text'], ['heading', '+ Heading'], ['check', '+ Checklist'], ['divider', '+ Divider']] as const).map(([t, label]) => (
-                      <button key={t} type="button" className={s.freeAdd} onClick={() => addBlock(t)}>{label}</button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-            </>
-          ) : null}
         </div>
+      </article>
+    </MvPage>
+  )
+}
 
-        <aside className={s.trail} aria-label="Audit trail">
-          <div className={s.trailHead}>
-            <span>Audit trail</span>
-            <span className={a.opens}>
-              {page.stages.length ? <button type="button" className={a.open} onClick={() => setSheet('map')}>Map</button> : null}
-              <button type="button" className={a.open} onClick={() => setSheet('audit')}>Formal log</button>
-            </span>
-          </div>
-          {lines.map(l => (
-            <div key={l.id} className={s.trailLine}>
-              <div className={s.trailTime}>{l.t}</div>
-              {l.text}
-            </div>
-          ))}
-        </aside>
-        {sheet ? (
-          <ProjectSheet project={page.project.id} track={page.project.trackId} title={page.project.title} page={page} tab={sheet} manage={can.manage}
-            onClose={() => setSheet(null)} />
-        ) : null}
-      </div>
-
-      {modal && cur ? (
-        <div className={s.scrim} onClick={() => !pending && setModal(false)}>
-          <div className={s.dialog} role="dialog" aria-modal="true" aria-label="Request changes" onClick={e => e.stopPropagation()}>
-            <div>
-              <div className={s.dialogTitle}>Request changes</div>
-              <div className={s.dialogSub}>{cur.name} v{cur.ver} · back to {sendsBackTo ? `${sendsBackTo.name} (${nameOf(page.team, sendsBackTo.owner)})` : nameOf(page.team, cur.owner)}</div>
-            </div>
-            <textarea className={s.dialogArea} value={reason} maxLength={1000} autoFocus placeholder="What should change? (required)" onChange={e => setReason(e.target.value)} />
-            <div className={s.dialogBtns}>
-              <button type="button" className={s.dialogBtn} onClick={() => setModal(false)} disabled={pending}>Cancel</button>
-              <button type="button" className={`${s.dialogBtn} ${s.dialogOk}`} disabled={pending || !reason.trim()} onClick={() => decide(false)}>Send back</button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-      {toast ? <div className={s.toast} role="status">{toast}</div> : null}
-    </div>
+function Window({ name, close, children }: { name: string; close: () => void; children: ReactNode }) {
+  return (
+    <MvWindow label={name} onClose={close} wide>
+      <header className={t.winHead}><h2>{name}</h2><button type="button" className={f.round} title="Close" aria-label="Close" onClick={close}><Icon name="x" /></button></header>
+      <div className={t.winBody}>{children}</div>
+    </MvWindow>
   )
 }

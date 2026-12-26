@@ -20,7 +20,7 @@ const team = [
 ]
 const sub = { id: CAR, code: 'CAR', name: 'Carres', client: false, pic: 'Jason' }
 const project = { id: TASK, trackId: TRACK, kind: 'quick', sub: CAR, title: 'Raya visual', status: 'active', owner: MEI, cur: 0, qType: 'ads', startsOn: '2026-12-24', dueOn: '2027-01-05', createdAt: '2026-12-24T01:00:00Z', updatedAt: '2026-12-24T01:00:00Z' }
-const art = (over: object = {}) => ({ project: TASK, idx: 0, name: 'Final art', dept: 'GRAPHIC DESIGNER', owner: ALI, appr: [{ ids: [MEI], rule: 'any' }], sla: 5, split: true, status: 'accepted', startsOn: '2026-12-24', dueOn: '2027-01-05', ver: 0, ...over })
+const art = (over: object = {}) => ({ project: TASK, idx: 0, name: 'Final art', dept: 'GRAPHIC DESIGNER', owner: ALI, appr: [{ ids: [MEI], rule: 'any' }], sla: 5, status: 'accepted', startedAt: '2026-12-24T02:00:00Z', startsOn: '2026-12-24', dueOn: '2027-01-05', ver: 0, ...over })
 
 let asked: Array<[string, Record<string, unknown>]> = [], me = ALI, stage = art(), before: object[] = []
 const db = {
@@ -75,11 +75,17 @@ describe('a task under way', () => {
     const { s, words } = await card('add_marketing_subtask', { task: TRACK, what: 'Cut-out of the sofa', who: 'Siti', due: '2026-12-30' })
     expect(words).toBe(`Subtask of ${TRACK} · Raya visual\nStage: Final art\nWhat: Cut-out of the sofa\nWho: SITI\nDue: Wed 30 Dec 2026\nSITI is told.`)
     await run('add_marketing_subtask', s)
-    expect(sentTo('mkt_subtask_add')).toEqual([{ p_project: TASK, p_title: 'Cut-out of the sofa', p_assignee: SITI, p_due: '2026-12-30' }])
+    expect(sentTo('mkt_subtask_add')).toEqual([{ p_project: TASK, p_title: 'Cut-out of the sofa', p_assignee: SITI, p_due: '2026-12-30', p_field: null }])
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2027-01-06' })).rejects.toThrow('from today to 2027-01-05, the stage’s own.')
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'me', due: '2026-12-30' })).rejects.toThrow('A subtask goes to somebody else on the team.')
-    stage = art({ status: 'review', ver: 1 })
-    await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art takes a subtask once it is accepted, and until it is submitted.')
+    // The stage's own day passed: today, as the page and the database take it.
+    stage = art({ dueOn: '2026-12-23' })
+    expect(await settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-26' })).toMatchObject({ due: '2026-12-26' })
+    await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-27' })).rejects.toThrow('due is today')
+    for (const at of [{ status: 'review', ver: 1 }, { status: 'todo', startedAt: null }]) {
+      stage = art(at)
+      await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art takes a subtask once it is started, and until it is submitted.')
+    }
     me = MEI
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art is ALI BIN ABU’s stage, not this person’s.')
   })

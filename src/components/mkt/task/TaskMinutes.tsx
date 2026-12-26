@@ -9,8 +9,8 @@ import MinutesForm from '../project/MinutesForm'
 import TaskPicCard from './TaskPicCard'
 import s from './task.module.css'
 
-// A task's meeting minutes on its page (②a-3 — the user's answers 52–55): its requirements, from the template it was written
-// with on New Project — each field as written, the attendees' signatures (each signs here; the last one completes them), the
+// A task's meeting minutes (②a-3 — the user's answers 52–55), in a window over its page — on the page itself while they are
+// with the PIC: from the template it was written with on New Project — each field as written, the attendees' signatures (each signs here; the last one completes them), the
 // meeting notes. Its owner, or a manager, writes them on while they are not locked, saved as typed (only what changed, on the
 // minutes the page last saw — never over another's save); everybody else reads them. A run reads its series'. The PIC
 // approving them (②a-4): their card above the minutes — the PICs saved with the minutes, sent, resent, started before.
@@ -21,12 +21,10 @@ const editOf = (doc: MinutesDoc, pm: TaskPicMinutes | null): MinutesEdit => ({
   vals: doc.vals, notes: doc.notes, pic: pm?.pic ?? '', whatsapp: pm?.whatsapp ?? '', pic2: pm?.pic2 ?? '', whatsapp2: pm?.whatsapp2 ?? '',
 })
 
-export default function TaskMinutes({ page, doc, can, source, onPage, say }: {
+export default function TaskMinutes({ page, doc, can, onPage, say }: {
   page: MktTaskPage
   doc: MinutesDoc
   can: TaskViewer
-  /** Where the requirements come from — the template and whose. */
-  source: string
   onPage: (next: MktTaskPage | null) => void
   say: (words: string) => void
 }) {
@@ -155,8 +153,7 @@ export default function TaskMinutes({ page, doc, can, source, onPage, say }: {
   return (
     <div>
       <div className={s.secHead}>
-        <span className={s.secIcon} aria-hidden="true">📋</span>
-        <span className={s.secTitle}>Requirements</span>
+        <span className={s.secTitle}>{doc.template.name}</span>
         {doc.locked ? <span className={s.tag}>🔒 Locked</span> : null}
         <span className={`${s.pill} ${state.done ? s.done : state.red ? s.red : s.waiting}`}><span className={s.pillDot} aria-hidden="true" />{state.label}</span>
         {writes || stale ? (
@@ -169,7 +166,6 @@ export default function TaskMinutes({ page, doc, can, source, onPage, say }: {
         ) : null}
       </div>
       <div className={`${s.req} ${s.reqMinutes}`}>
-        <div className={s.reqSource}>{source}</div>
         {pm ? (
           <TaskPicCard page={page} pm={pm} edit={edit} readOnly={readOnly || !picWaits(pm)} sends={mineToWrite} manage={can.manage}
             problems={sendProblems(toPic, pics, page.team)} tally={requiredTally(toPic, edit.vals, pics)} pending={pending}

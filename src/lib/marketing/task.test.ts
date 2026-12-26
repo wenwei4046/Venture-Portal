@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  approvalText, eventText, newFromHref, newProjectKey, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, taskView,
-  trailLines,
+  approvalText, eventText, newFromHref, newProjectKey, opensFrom, ordinal, picApprover, picMessage, picStagesWords, picWaiting, seriesView, taskFromRow, trailTime,
 } from './task'
 
-// A task's page as mkt_project answers it (mig 20261023234000) and what each viewer is offered on it — the handoff's
-// New Task Page: the owner Accepts, works and hands it on; the approver approves or sends it back; everybody else sees
-// where it stands.
+// A task's page as mkt_project answers it (mig 20261023234000), and the words its pages share. What each viewer is offered
+// on it: task-doc.test.ts.
 
 const RACHEL = 's-rachel'
 const SITI = 's-siti'
@@ -41,8 +39,6 @@ const row = (stages: Record<string, unknown>[], over: Record<string, unknown> = 
   series: null,
   holidays: [],
 })
-const ALL = { edit: true, approve: true, manage: true }
-const STAFF = { edit: true, approve: false, manage: false }
 
 describe('a task’s page', () => {
   it('reads what the database answers', () => {
@@ -53,64 +49,13 @@ describe('a task’s page', () => {
     expect(taskFromRow(null)).toBeNull()
   })
 
-  it('the owner of the stage now: theirs to work at once — no Accept (Workflow Builder 2a)', () => {
+  it('the trail in the store’s words', () => {
     const page = taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'todo' }), stage(2, {})]))!
-    const v = taskView(page, STAFF)
-    expect([v.status, v.actions.map(a => a.key), v.note, v.banner]).toEqual(['In progress · Siti', ['complete'], 'Fill in a note, a file or a link',
-      { tone: 'waiting', text: 'You\'re up: Redesign · due Tue 27 Oct' }])
-    expect(v.meta.map(m => m.v)).toEqual(['Carres', 'Rachel', 'Siti', '⚡ Quick task · Social Media', 'Due Wed 28 Oct'])
-    expect(v.rail.map(r => [r.mark, r.state, r.appr])).toEqual([['✓', 'done', '— no approval'], ['S', 'current', '— no approval'], ['3', 'next', '— no approval']])
-  })
-
-  it('…working: Submit for approval once the form is filled in', () => {
-    const form = { form: [{ label: 'Final artwork', type: 'File' }] }
-    const before = taskView(taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'accepted', spec: form, appr: [{ kind: 'person', staff: RACHEL }] }), stage(2, {})]))!, STAFF)
-    expect([before.actions, before.note, before.noteRed]).toEqual([[{ key: 'submit', label: 'Submit for approval', disabled: true }], 'Fill in Final artwork', true])
-    expect(before.mine?.idx).toBe(1)
-    expect(before.work.map(w => [w.name, w.editable, w.badge])).toEqual([['Redesign', true, 'Siti · due 27 Oct'], ['First draft', false, '✓ Done']])
-    const after = taskView(taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'accepted', spec: form, work: { vals: { 'Final artwork': 'https://x' } } }), stage(2, {})]))!, STAFF)
-    expect([after.actions, after.note]).toEqual([[{ key: 'complete', label: 'Complete stage', disabled: false }], 'Ready'])
-  })
-
-  it('the approver: Approve or Request changes; everybody else waits', () => {
-    const rows = [stage(0, { status: 'done' }), stage(1, { status: 'review', ver: 2, appr: [{ kind: 'person', staff: RACHEL }] }), stage(2, {})]
-    const mine = taskView(taskFromRow({ ...row(rows), me: RACHEL })!, ALL)
-    expect([mine.actions.map(a => a.key), mine.banner?.text, mine.status, mine.version]).toEqual([['changes', 'approve'], 'Siti submitted Redesign v2 for your approval',
-      'Waiting for Rachel', 'Redesign · v2'])
-    const other = taskView(taskFromRow({ ...row(rows), me: JASON })!, ALL)
-    expect([other.actions, other.note, other.waitingOn]).toEqual([[], 'Waiting for Rachel', RACHEL])
-  })
-
-  it('changes asked: red, why — and from which stage when sent back', () => {
-    const page = taskFromRow(row([stage(0, { status: 'changes', changes: { by: 'Rachel', reason: 'Bigger logo', from: 'Redesign' } }), stage(1, {}), stage(2, {})], { cur: 0 }))!
-    const v = taskView({ ...page, me: RACHEL }, ALL)
-    expect([v.tone, v.status, v.banner]).toEqual(['red', 'Changes requested', { tone: 'red', text: 'Changes requested by Rachel on Redesign: "Bigger logo"' }])
-  })
-
-  it('late: red', () => {
-    const v = taskView(taskFromRow({ ...row([stage(0, { status: 'done' }), stage(1, { status: 'accepted' }), stage(2, {})]), today: '2026-10-29' })!, STAFF)
-    expect(v.tone).toBe('red')
-  })
-
-  it('done: every stage, the work of each', () => {
-    const page = taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'done' }), stage(2, { status: 'done' })], { status: 'done', cur: 2 }))!
-    const v = taskView(page, ALL)
-    expect([v.status, v.tone, v.banner?.text, v.actions, v.work.length, v.note]).toEqual(['Done', 'done', 'All 3 stages done', [], 3, 'All stages done'])
-  })
-
-  it('a run before its day: nobody’s yet', () => {
-    const page = taskFromRow(row([stage(0, { status: 'todo', owner: SITI }), stage(1, {}), stage(2, {})], { kind: 'recurring', series: 'p0', run: 2, cur: 0, startsOn: '2026-10-30' }))!
-    const v = taskView(page, ALL)
-    expect([v.status, v.tone, v.actions, v.note]).toEqual(['Opens Fri 30 Oct', 'draft', [], 'Opens Fri 30 Oct'])
-  })
-
-  it('the trail in the store’s words, newest first, the free space’s writes left out', () => {
-    const page = taskFromRow(row([stage(0, { status: 'done' }), stage(1, { status: 'todo' }), stage(2, {})]))!
-    expect(trailLines(page).map(l => [l.t, l.text])).toEqual([
-      ['23 Oct 10:30', 'Stage 2 · Redesign opened for Siti'],
-      ['23 Oct 10:30', 'Rachel completed First draft'],
-      ['23 Oct 09:00', 'Stage 1 · First draft opened for Rachel'],
+    expect(page.events.filter(e => e.action !== 'free').map(e => [trailTime(e.at), eventText(e, page)])).toEqual([
       ['23 Oct 09:00', 'Rachel created quick task "Price update" · 3 stages'],
+      ['23 Oct 09:00', 'Stage 1 · First draft opened for Rachel'],
+      ['23 Oct 10:30', 'Rachel completed First draft'],
+      ['23 Oct 10:30', 'Stage 2 · Redesign opened for Siti'],
     ])
     expect(eventText({ id: 9, at: '', actor: 'Rachel', action: 'changes', stage: 1, stageName: 'Redesign', fromTo: 'Rachel', reason: 'Bigger', version: 'v1',
       data: { back: 0, to: 'First draft' } }, page)).toBe('Rachel requested changes on Redesign v1: "Bigger" · back to First draft')
@@ -141,17 +86,27 @@ describe('a task’s page', () => {
       'Josiah stopped the project · billed to Dec 2026', 'Josiah confirmed the billing for a month'])
   })
 
-  it('a series: its rule, its runs', () => {
+  it('a series: its rule, its runs — what wants somebody first, then those to come, the done and the skipped last', () => {
+    const run = (n: number, status: string, startsOn: string, now: Record<string, unknown> | null = null) =>
+      ({ id: `r${n}`, run: n, trackId: `RCR-CAR-2610-002-R0${n}`, status, startsOn, dueOn: startsOn, cur: 0, now })
     const page = taskFromRow({
       ...row([stage(0, { status: 'planned' })], { kind: 'recurring', series: null, cur: 0, startsOn: '2026-10-26' }),
       series: { id: 'p1', trackId: 'RCR-CAR-2610-002', title: 'Weekly post', status: 'active',
         recur: { rule: { freq: 'weekly', days: [1], every: 1, start: '2026-10-26', endMode: 'count', count: 3 }, status: 'active' },
-        runs: [{ id: 'r1', run: 1, trackId: 'RCR-CAR-2610-002-R01', status: 'done', startsOn: '2026-10-26', stage: 'done' },
-          { id: 'r2', run: 2, trackId: 'RCR-CAR-2610-002-R02', status: 'active', startsOn: '2026-11-02', stage: 'todo' }] },
+        runs: [run(1, 'done', '2026-10-05'), run(2, 'cancelled', '2026-10-12'), run(3, 'done', '2026-10-19'),
+          run(4, 'active', '2026-10-22', { status: 'accepted', startedAt: '2026-10-22T03:00:00Z', dueOn: '2026-10-28' }),
+          run(5, 'active', '2026-10-23', { status: 'todo', enteredAt: '2026-10-22T01:00:00Z', dueOn: '2026-10-28' }),
+          run(6, 'active', '2026-10-23', { status: 'accepted', dueOn: '2026-10-21' }),
+          run(7, 'active', '2026-11-02', { status: 'planned' }), run(8, 'paused', '2026-10-23', { status: 'todo' })] },
     })!
-    expect(taskView(page, ALL)).toMatchObject({ isSeries: true, status: 'Active', actions: [], work: [] })
-    expect(seriesView(page)).toMatchObject({ rule: 'Every week on Monday', period: 'from 26 Oct 2026 · 3 runs',
-      runs: [{ label: 'Run 1', status: 'Done', tone: 'done' }, { label: 'Run 2', day: 'Mon 2 Nov', status: 'Scheduled', tone: 'draft' }] })
+    const view = seriesView(page, new Date('2026-10-23T10:00:00+08:00'))!
+    expect([view.rule, view.period, view.status]).toEqual(['Every week on Monday', 'from 26 Oct 2026 · 3 runs', 'Active'])
+    expect(view.runs.map(r => [r.code, r.label, r.day, r.stand.says])).toEqual([
+      ['RCR-CAR-2610-002-R06', 'Run 6', 'Fri 23 Oct', '2 days late'], ['RCR-CAR-2610-002-R05', 'Run 5', 'Fri 23 Oct', 'Not accepted'],
+      ['RCR-CAR-2610-002-R04', 'Run 4', 'Thu 22 Oct', 'On the way'], ['RCR-CAR-2610-002-R07', 'Run 7', 'Mon 2 Nov', 'Scheduled'],
+      ['RCR-CAR-2610-002-R08', 'Run 8', 'Fri 23 Oct', 'Paused'], ['RCR-CAR-2610-002-R03', 'Run 3', 'Mon 19 Oct', 'Done'],
+      ['RCR-CAR-2610-002-R01', 'Run 1', 'Mon 5 Oct', 'Done'], ['RCR-CAR-2610-002-R02', 'Run 2', 'Mon 12 Oct', 'Skipped'],
+    ])
   })
 })
 

@@ -243,6 +243,10 @@ export function replaceBlock(picked: number, to: { id: string; first: string } |
   return null
 }
 
+/** A stage, or (since 2026-12-27) a sub-task, not sent yet: the new person accepts it first. */
+const asksAccept = (p: ReplacePlace) => p.grp === 'hand'
+  && (p.status === 'todo' || (p.role === 'owner' && p.status === 'accepted') || (p.role === 'subtask' && p.status === 'working'))
+
 /** Step 4: a row each place — changed, or staying with them. */
 export function replaceResults(d: ReplaceDone, nameOf: (id: string) => string): { key: string; title: string; group: string; change: string; status: string; tone: ReplaceTone; kept: boolean }[] {
   const group = (g: ReplaceGroup) => REPLACE_GROUPS.find(x => x.key === g)?.title(d.from.first) ?? ''
@@ -253,7 +257,7 @@ export function replaceResults(d: ReplaceDone, nameOf: (id: string) => string): 
     if (p.grp === 'up') return { status: 'Assigned · not started', tone: 'draft' }
     if (p.grp === 'appr') return p.waiting ? { status: `Waiting for ${d.to.first}’s approval`, tone: 'waiting' } : { status: 'Approver updated', tone: 'done' }
     if (p.grp === 'own') return { status: 'Owner updated', tone: 'done' }
-    if (p.role === 'owner' && (p.status === 'todo' || p.status === 'accepted')) return { status: `Waiting for ${d.to.first} to Accept`, tone: 'waiting' }
+    if (asksAccept(p)) return { status: `Waiting for ${d.to.first} to Accept`, tone: 'waiting' }
     return { status: `With ${d.to.first}`, tone: 'done' }
   }
   return [
@@ -263,5 +267,5 @@ export function replaceResults(d: ReplaceDone, nameOf: (id: string) => string): 
   ]
 }
 
-/** The stages now theirs to Accept — moved to My Space with an Accept button, their deadlines unchanged. */
-export const toAccept = (d: ReplaceDone) => d.done.filter(p => p.grp === 'hand' && p.role === 'owner' && (p.status === 'todo' || p.status === 'accepted')).length
+/** What is now theirs to Accept — moved to My Space with an Accept button, their deadlines unchanged. */
+export const toAccept = (d: ReplaceDone) => d.done.filter(asksAccept).length

@@ -1,0 +1,306 @@
+// One task on one page, one line from the first stage to the last (Marketing View v2, 2026-12-26 — note 06; the prototype's
+// `Task`): where it stands, every stage with who, when, what it asks for or was given, its records in one line each and its
+// sub-tasks — and what whoever looks may do on it now. A sub-task is a small task of its own: Delivery, then Review by
+// whoever gave it. The database decides again whatever is pressed. Pure.
+
+import { isSeries, shortDay, waitsNow } from './board'
+import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
+import { calledName } from './shell'
+import { subtaskStand, taskStand, type Stand } from './stand'
+import { picApprover, picWaits, type MktTaskPage, type TaskEvent, type TaskStage, type TaskSubtask } from './task'
+import type { FormField, StageWork } from './tasks'
+import { calledBy, stampWords, taskHref } from './work-list'
+
+/** accept, start and do: its person's · ok: whose yes it waits for · wait: somebody else's yes · '': only to read. */
+export type TaskAct = 'accept' | 'start' | 'do' | 'ok' | 'wait' | ''
+
+export interface DocViewer {
+  me: string | null
+  /** Marketing · Edit: works what is theirs. */
+  edit: boolean
+  approve: boolean
+  /** Marketing · Manage. */
+  manage: boolean
+}
+
+/** One record of a stage, or somebody who still has to say yes to it. */
+export interface DocLine {
+  key: string
+  icon: 'inbox' | 'bell' | 'back' | 'stamp' | 'mup' | 'date' | 'swap'
+  who: string
+  when: string
+  /** What has to change, in their words. */
+  why?: string
+  /** The whole of it, for whoever points at the line. */
+  full: string
+  look?: 'yes' | 'back' | 'now'
+  /** A yes still to come: its place, so a manager may ask somebody else. */
+  seat?: { level: number; from: string; staff: string | null }
+  /** The PIC's yes, on their link. */
+  pic?: boolean
+}
+
+export interface DocSub {
+  id: string
+  href: string
+  name: string
+  /** The field it is for. */
+  field: string | null
+  who: string
+  when: string
+  stand: Stand
+}
+
+export interface DocStage {
+  idx: number
+  name: string
+  at: 'done' | 'now' | 'next'
+  /** Its key in its template: a table's columns name the stage that fills them in. */
+  sid: string | null
+  who: string
+  staff: string | null
+  when: string
+  late: boolean
+  /** Its due day. */
+  day: string | null
+  may: { pass: boolean; move: boolean }
+  /** What it asks for, what was handed in, or its fields to fill in. */
+  shows: 'asks' | 'gave' | 'fill'
+  form: FormField[]
+  work: StageWork
+  log: DocLine[]
+  subs: DocSub[]
+}
+
+export interface TaskDoc {
+  /** Changes when what is typed belongs to another hand or version. */
+  key: string
+  project: string
+  /** The sub-task it is; null: the task itself. */
+  part: string | null
+  code: string
+  name: string
+  brief: string
+  due: string
+  stand: Stand
+  /** The task a sub-task is of. */
+  over: { name: string; href: string } | null
+  /** The stage it is at; one past the last once it is done. */
+  at: number
+  act: TaskAct
+  /** With whoever has to say yes. */
+  sent: boolean
+  /** Its minutes came back from the PIC: what they want changed. */
+  asked: DocLine | null
+  stages: DocStage[]
+  /** The black button on the stage in hand; `pick`: the next stage's person is this one's to choose, from these. */
+  go: { says: string; stamp: boolean; pick: string[] | null }
+  /** Sent back, it goes to this stage; null: it stays. */
+  back: string | null
+  /** A part of it may be given to somebody else. */
+  splits: boolean
+}
+
+export const NOBODY = 'Choose later'
+
+/** What a stage asks for by name: its fields but the words between them. */
+export const askedOf = (form: readonly FormField[]) => form.filter(f => f.type !== 'Note')
+
+export type AskSign = 'text' | 'hash' | 'list' | 'date' | 'user' | 'file' | 'photo' | 'video' | 'link' | 'tick' | 'table'
+const SIGNS: Readonly<Record<FormField['type'], AskSign>> = {
+  Text: 'text', Number: 'hash', Select: 'list', 'Multi-select': 'list', Date: 'date', Person: 'user', File: 'file', Checkbox: 'tick', Table: 'table', Note: 'text',
+}
+/** The sign of what is asked for: its kind — a file by what it holds, or what its name says it will be; a text that is a link. */
+export function askSign(f: Pick<FormField, 'type' | 'label'>, files: readonly { mime: string }[] = []): AskSign {
+  if (f.type === 'File') {
+    if (files.length) return files.every(x => x.mime.startsWith('image/')) ? 'photo' : files.every(x => x.mime.startsWith('video/')) ? 'video' : 'file'
+    return /video|footage|reel/i.test(f.label) ? 'video' : /photo|image|artwork|poster|banner/i.test(f.label) ? 'photo' : 'file'
+  }
+  return f.type === 'Text' && /\b(link|url)\b/i.test(f.label) ? 'link' : SIGNS[f.type]
+}
+
+type Names = (id: string | null | undefined) => string
+const namesOf = (page: Pick<MktTaskPage, 'team'>): Names => id => calledBy(page.team.find(x => x.id === id))
+/** "SIA JOSIAH → KHO WEI JIE", the way they are called; days stay as they are. */
+const called = (s: string) => s.split(' → ').map(x => (/\d/.test(x) ? x : calledName(x))).join(' → ')
+
+const daysLate = (n: number) => `${n} day${n === 1 ? '' : 's'} late`
+
+/** Everybody a level names, in its order: who each stands for now, and how it is written on the level. */
+function seatsOf(level: ApprLevel): { from: string; staff: string | null; pic: boolean }[] {
+  const seen = new Set<string>()
+  return level.ids.flatMap(from => {
+    const staff = from === NEXT_ID ? level.nextWho ?? null : from === PIC_ID || from === ASSIGN_ID ? null : from
+    const key = staff ?? from
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ from, staff, pic: from === PIC_ID }]
+  })
+}
+
+/** Who still has to say yes to a stage, in their order: the level now is waiting, those after it come later. */
+function yesesToCome(page: MktTaskPage, s: TaskStage, sent: boolean, names: Names): DocLine[] {
+  const from = sent ? s.apprIdx : 0
+  return s.levels.flatMap((level, k): DocLine[] => {
+    if (k < from) return []
+    const now = sent && k === from
+    const out = now ? levelWaits(level, s.apprOk) : levelIds(level)
+    const both = s.appr.some(a => a.kind === 'pic' && a.all)
+    const seats = seatsOf(level).filter(x => !now || out.includes(x.pic ? PIC_ID : x.staff ?? x.from))
+    return seats.map((x, n) => {
+      const who = x.pic ? picApprover(page.project, page.sub, both, now ? s.picOk : null) : x.staff ? names(x.staff) || '–' : x.from === NEXT_ID ? 'Next stage' : NOBODY
+      return {
+        key: `yes${k}${x.from}`, icon: 'stamp', who: n && level.rule === 'any' ? `or ${who}` : who, when: '', full: `${who} approves`,
+        ...(now ? { look: 'now' as const } : {}), ...(x.pic ? { pic: true } : { seat: { level: k, from: x.from, staff: x.staff } }),
+      }
+    })
+  })
+}
+
+const LINES: Readonly<Record<string, { icon: DocLine['icon']; did: string; look?: DocLine['look']; moved?: true; sent?: true }>> = {
+  accepted: { icon: 'inbox', did: 'accepted' },
+  submitted: { icon: 'mup', did: 'submitted', sent: true },
+  changes: { icon: 'back', did: 'asked for changes', look: 'back' },
+  'pic changes': { icon: 'back', did: 'asked for changes', look: 'back' },
+  approved: { icon: 'stamp', did: 'approved', look: 'yes' },
+  'pic approved': { icon: 'stamp', did: 'approved', look: 'yes' },
+  reassigned: { icon: 'swap', did: 'reassigned it,', moved: true },
+  replaced: { icon: 'swap', did: 'reassigned it,', moved: true },
+  moved: { icon: 'date', did: 'moved the due date,', moved: true },
+  'moved back': { icon: 'date', did: 'moved the due date back,', moved: true },
+  nudged: { icon: 'bell', did: 'nudged' },
+  'subtask accepted': { icon: 'inbox', did: 'accepted' },
+  delivered: { icon: 'mup', did: 'submitted', sent: true },
+  'delivery returned': { icon: 'back', did: 'asked for changes', look: 'back' },
+  'subtask reassigned': { icon: 'swap', did: 'reassigned it,', moved: true },
+  'subtask moved': { icon: 'date', did: 'moved the due date,', moved: true },
+}
+
+/** What was done on a stage, oldest first; what was sent, only while the stage is in hand. */
+function records(events: readonly TaskEvent[], now: boolean): DocLine[] {
+  return events.flatMap((e): DocLine[] => {
+    const l = LINES[e.action]
+    if (!l || (l.sent && !now)) return []
+    const who = calledName(e.actor)
+    const to = called(e.fromTo ?? '')
+    return [{
+      key: `e${e.id}`, icon: l.icon, who: l.sent ? e.version ?? 'v1' : l.moved ? to : who, when: stampWords(e.at),
+      ...(e.reason && (l.look === 'back' || l.moved) ? { why: e.reason } : {}),
+      full: [who, l.did, l.sent || l.look === 'yes' ? e.version : '', l.sent && to ? `to ${to}` : l.moved || e.action === 'nudged' ? to : ''].filter(Boolean).join(' '),
+      ...(l.look ? { look: l.look } : {}),
+    }]
+  })
+}
+
+/** A part of a stage as its line says it. */
+function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
+  const stand = subtaskStand(t, now)
+  return {
+    id: t.id, href: taskHref(t.code), name: t.title, field: t.field, who: names(t.assignee) || '–', stand,
+    when: stand.lane === 'done' ? 'Done' : stand.late ? stand.says : t.dueOn ? shortDay(t.dueOn) : '–',
+  }
+}
+
+/** A stage's work is open to be done: its task running, its day come. */
+const running = (page: MktTaskPage) => {
+  const p = page.project
+  return p.status === 'active' && !isSeries(p) && !(p.startsOn && page.today && p.startsOn > page.today)
+}
+
+export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
+  const { project: p, stages } = page
+  const names = namesOf(page)
+  const stand = taskStand(p, stages, now)
+  const done = p.status === 'done'
+  // Before its stages run — its minutes with the PIC, its plan still to come — and a pattern: none is on.
+  const before = isSeries(p) || picWaits(p.picMinutes) || p.status === 'planning'
+  const at = done ? stages.length : before ? -1 : Math.min(p.cur, stages.length - 1)
+  const cur = stages[at]
+  const open = running(page) && !!cur && !before
+  const sent = !!cur && !before && cur.status === 'review'
+  const mine = open && !!v.me && cur.owner === v.me && v.edit
+  const act: TaskAct = !open ? ''
+    : sent ? (v.approve && !!v.me && waitsNow(cur).includes(v.me) ? 'ok' : 'wait')
+    : !mine ? ''
+    : cur.status === 'todo' ? 'accept' : cur.status === 'accepted' && !cur.startedAt ? 'start' : 'do'
+  const owns = v.manage || (v.edit && !!v.me && p.owner === v.me)
+
+  const drawn = stages.map((s, i): DocStage => {
+    const is = i < at || s.status === 'done' ? 'done' : i === at ? 'now' : 'next'
+    const on = is === 'now'
+    const free = is !== 'done' && !(on && sent)
+    const late = on ? stand.late : 0
+    const log = page.events.filter(e => e.stage === s.idx && !e.data?.subtask)
+    const once = s.ver > 0 || log.some(e => e.action === 'submitted')
+    return {
+      idx: s.idx, name: s.name, at: is, sid: s.sid, who: names(s.owner) || (s.owner ? '–' : NOBODY), staff: s.owner,
+      when: is === 'done' ? (s.doneAt ? stampWords(s.doneAt) : s.dueOn ? shortDay(s.dueOn) : '–') : late ? daysLate(late) : s.dueOn ? shortDay(s.dueOn) : `${s.sla} day${s.sla === 1 ? '' : 's'}`,
+      late: late > 0, day: s.dueOn,
+      may: {
+        pass: free && v.manage && p.status === 'active' && !isSeries(p),
+        move: free && owns && !!s.dueOn && !isSeries(p) && (p.status === 'active' || p.status === 'paused'),
+      },
+      shows: is === 'done' ? 'gave' : !on ? 'asks' : act === 'do' ? 'fill' : sent || (!act && once) ? 'gave' : 'asks',
+      form: s.form, work: s.work,
+      log: [...(is === 'next' ? [] : records(log, on)), ...(is === 'done' ? [] : yesesToCome(page, s, on && sent, names))],
+      subs: is === 'next' ? [] : page.subtasks.filter(t => t.stage === s.idx).map(t => subLine(t, now, names)),
+    }
+  })
+
+  const next = stages[at + 1]
+  // The first of its approvals with somebody on it.
+  const ask = cur?.levels.map(seatsOf).find(l => l.some(x => x.staff || x.from !== NEXT_ID))
+  const askName = ask?.map(x => (x.pic ? (p.pic || page.sub?.pic || 'the PIC').split(/\s+/)[0] : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
+  const pick = next && next.mode === 'prev' && !next.owner ? next.cands : null
+  const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve'
+    : askName ? `Send to ${askName}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur?.owner ? `Pass to ${names(next.owner)}` : 'Next'
+  const back = cur ? backTarget(cur.idx, cur.back) : 0
+  const reply = p.picMinutes?.status === 'changes' ? p.picMinutes.reply : null
+  const pic = `${reply?.name || p.picMinutes?.pic || 'The PIC'} (PIC)`
+  return {
+    key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
+    due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
+    asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
+    go: { says, stamp: act === 'ok' || (act === 'do' && !!askName), pick: act === 'do' ? pick : null },
+    back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
+    splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
+  }
+}
+
+/** When all of it is due: its last stage's day. */
+const lastDay = (stages: readonly TaskStage[]) => stages.at(-1)?.dueOn ?? null
+
+export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Date): TaskDoc {
+  const p = page.project
+  const s = page.stages.find(x => x.idx === t.stage)
+  const names = namesOf(page)
+  const stand = subtaskStand(t, now)
+  const at = t.status === 'approved' ? 2 : t.status === 'ready' ? 1 : 0
+  const open = running(page) && !!s && p.cur === t.stage && (s.status === 'todo' || s.status === 'accepted' || s.status === 'changes')
+  const mine = open && v.edit && !!v.me && t.assignee === v.me
+  const giver = s?.owner ?? null
+  const act: TaskAct = at === 1 ? (open && v.edit && !!v.me && giver === v.me ? 'ok' : 'wait')
+    : at || !mine ? '' : t.status === 'todo' ? 'accept' : t.status === 'working' && !t.startedAt ? 'start' : 'do'
+  const events = page.events.filter(e => e.data?.subtask === t.id)
+  const free = open && !at && (v.manage || (v.edit && !!v.me && giver === v.me))
+  const when = stand.late ? daysLate(stand.late) : t.dueOn ? shortDay(t.dueOn) : '–'
+  const yes = events.filter(e => e.action === 'delivery approved').at(-1)
+  const base = { sid: null, late: false, day: t.dueOn, subs: [] }
+  return {
+    key: `${t.id}:${t.status}:${t.v}`, project: p.id, part: t.id, code: t.code, name: t.title, brief: '', due: t.dueOn ?? '', stand,
+    over: { name: p.title, href: taskHref(p.trackId) }, at, act, sent: at === 1, asked: null,
+    stages: [
+      {
+        ...base, idx: 0, name: 'Delivery', at: at ? 'done' : 'now', who: names(t.assignee) || '–', staff: t.assignee, when: at ? (t.sentAt ? stampWords(t.sentAt) : when) : when,
+        late: !at && stand.late > 0, may: { pass: free, move: free && !!t.dueOn }, shows: at ? 'gave' : act === 'do' ? 'fill' : !act && t.v > 0 ? 'gave' : 'asks',
+        form: t.ask ? [t.ask] : [], work: t.work, log: records(events, !at),
+      },
+      {
+        ...base, idx: 1, name: 'Review', at: at === 2 ? 'done' : at ? 'now' : 'next', who: names(giver) || '–', staff: giver,
+        when: at === 2 ? (yes ? stampWords(yes.at) : '–') : when, late: at === 1 && stand.late > 0, may: { pass: false, move: false }, shows: 'asks', form: [], work: t.work, log: [],
+      },
+    ],
+    go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
+    back: null, splits: false,
+  }
+}
