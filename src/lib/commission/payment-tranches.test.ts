@@ -39,7 +39,7 @@ function comm(options: { steps?: unknown; team?: RunSourceRows['hierarchy']; sch
       const total = counted?.total ?? o.total
       return {
         id: `id-${no}`, order_no: no, staff_id: o.staff ?? 'hector', order_date: `${o.month.slice(0, 7)}-10`, event_date: `${o.month.slice(0, 7)}-10`, period_month: o.month,
-        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: true, standing: { total: o.total, collected: o.paid, first_due: o.total * 0.15, first_in: o.firstIn ?? true, stopped: o.stopped ?? (o.cancelled ? 'Cancelled in the ERP' : null), cancelled_on: o.cancelled ?? null },
+        order_total: total, paid_amount: o.paid, deposit_needed: null, deposit_reached: counted ? true : o.firstIn ?? true, standing: { total: o.total, collected: o.paid, first_due: o.total * 0.15, first_in: o.firstIn ?? true, stopped: o.stopped ?? (o.cancelled ? 'Cancelled in the ERP' : null), cancelled_on: o.cancelled ?? null },
         manual_margin_pct: null, brand_code: 'DC', source: 'conts_erp', half_comm: o.half, no_comm: o.noComm, ...(o.ratio !== undefined ? { comm_ratio: { ratio: o.ratio, by: 'KRIS' } } : {}),
         sales_order_lines: [{ id: `line-${no}`, item_group: 'RENOVATION', product_code: 'RENO', product_name: 'Renovation', qty: 1, line_amount: total, brand_code: 'DC', cost_amount: null }],
       }
@@ -168,6 +168,25 @@ describe('an order paid in two tranches', () => {
     expect(closeDrift({ staffId: 'hector', total: 165, summary, closedAt: '', closedByName: null }, person)).toBeNull()
     // A balance's close says the share it started from.
     expect(c.close(JAN, 'hector')[0].summary.bills).toEqual([expect.objectContaining({ no: 'SO-1', paidOut: { share: 1, from: 0.5 }, commissionOnly: true })])
+  })
+})
+
+describe('an order still waiting when its month was closed', () => {
+  it.each([['tranches', HALVES], ['none set', null]])('is paid once, by the first month after its money comes in (%s)', (_, steps) => {
+    const c = comm({ steps })
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 1_000, firstIn: false }
+    // A close records nothing of an order it did not pay: a record would pay it a second time, beside the order itself.
+    expect(c.close(DEC, 'hector', 'alex').map(s => [s.total_commission, s.payout_parts])).toEqual([[0, []], [0, []]])
+    expect(c.month(JAN).pay('hector')).toBe(0)
+    c.book['SO-1'] = { month: DEC, total: 11_000, paid: 11_000 }
+    const jan = c.month(JAN)
+    expect([jan.pay('hector'), jan.pay('alex'), jan.board.personalRows.length]).toEqual([330, 110, 1])
+    c.close(JAN, 'hector', 'alex')
+    expect([c.month(FEB).pay('hector'), c.month(FEB).pay('alex'), c.month(FEB).board.toCome]).toEqual([0, 0, []])
+    // Cancelled after that: exactly what was paid comes back.
+    c.book['SO-1'].cancelled = '2027-02-10'
+    c.book['SO-2'] = { month: FEB, total: 20_000, paid: 20_000 }
+    expect([c.month(FEB).pay('hector'), c.month(FEB).pay('alex')]).toEqual([600 - 330, 200 - 110])
   })
 })
 
