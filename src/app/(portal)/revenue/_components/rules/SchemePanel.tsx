@@ -4,8 +4,10 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Toggle } from '@/components/hrv/kit'
 import { flash } from '@/components/hrv/toast'
+import { payoutStepsOf, readPayoutSteps, typedPayoutSteps, type PayoutStepTyped } from '@/lib/commission/payout-steps'
 import { saveSchemeRules } from '../../config-actions'
 import type { SchemeRow } from '../config/types'
+import PaymentTranches from './PaymentTranches'
 import { SectionTop } from './SectionTop'
 import s from './rules.module.css'
 import { Select } from '@/components/hrv/select'
@@ -21,11 +23,13 @@ import { Select } from '@/components/hrv/select'
 // Team cost basis is not here (2026-10-11, the user: one number, one place) —
 // Product List › Costing Setting is the only place it is set, and this Save
 // never writes it.
+// Payment tranches (2026-12-26) stand where a sub-department's orders come from The Conts ERP (IR, DC): one of the two lets a
+// commission out, the tranches or the deposit gate, so switching one on switches the other off.
 
 // The below-margin penalty and the monthly margin incentive are ONE switch (2026-11-27 — the user: "the penalty and
 // incentive is trigger together, make it into same button"), as the month page's *Margin incentive & penalty* always
 // was: on, a bill below its ladder is cut and a month every brand clears a tier pays; off, neither.
-type SwitchKey = 'product' | 'kpi' | 'override' | 'margin' | 'group' | 'deposit'
+type SwitchKey = 'product' | 'kpi' | 'override' | 'margin' | 'group' | 'deposit' | 'tranches'
 
 const SWITCHES: Array<{ k: SwitchKey; label: string; desc: string }> = [
   { k: 'product', label: 'Product revenue commission', desc: "the salesperson's rate × their commissionable revenue" },
@@ -34,7 +38,10 @@ const SWITCHES: Array<{ k: SwitchKey; label: string; desc: string }> = [
   { k: 'margin', label: 'Margin incentive & penalty', desc: 'a bill below its ladder is cut, its uplines’ override too; every brand clearing a tier pays the month’s incentive' },
   { k: 'group', label: 'Group incentive package', desc: 'monthly fixed pay per qualifying direct group' },
   { k: 'deposit', label: 'Deposit gate', desc: '% of the order total before any of it pays' },
+  { k: 'tranches', label: 'Payment tranches', desc: 'commission paid out in parts as the customer pays; off, all of it at the ERP’s first payment' },
 ]
+/** What the user counted out: "我可以分为 1、2、3、4 这样子". A row left empty is not saved. */
+const FOUR_TRANCHES: PayoutStepTyped[] = Array.from({ length: 4 }, () => ({ paid: '', pays: '' }))
 
 interface Form {
   sw: Record<SwitchKey, boolean>
@@ -45,6 +52,7 @@ interface Form {
   depositPct: string
   /** `YYYY-MM`: the first month the margin switch reaches — its bills cut, its incentive paid (2026-11-27); empty for every month. */
   penaltyFrom: string
+  tranches: PayoutStepTyped[]
   rateMode: 'fixed' | 'variable'
 }
 
@@ -52,6 +60,7 @@ const blank = (n: number | null | undefined) => (n === null || n === undefined ?
 const pct = (n: number | null) => (n === null ? '' : String(Math.round(n * 10000) / 100))
 
 function formOf(scheme: SchemeRow): Form {
+  const tranches = payoutStepsOf(scheme.payout_steps)
   return {
     sw: {
       product: scheme.enable_product_revenue,
@@ -61,6 +70,7 @@ function formOf(scheme: SchemeRow): Form {
       margin: scheme.enable_margin_penalty || scheme.enable_margin_incentive,
       group: scheme.enable_group_incentive ?? false,
       deposit: scheme.deposit_threshold_pct !== null,
+      tranches: tranches !== null,
     },
     groupDepth: blank(scheme.group_sales_depth),
     overrideDepth: blank(scheme.override_depth),
@@ -68,11 +78,12 @@ function formOf(scheme: SchemeRow): Form {
     overrideKpi: scheme.override_includes_kpi,
     depositPct: pct(scheme.deposit_threshold_pct),
     penaltyFrom: scheme.margin_penalty_from ? scheme.margin_penalty_from.slice(0, 7) : '',
+    tranches: typedPayoutSteps(tranches ?? []),
     rateMode: scheme.default_rate_mode,
   }
 }
 
-function toFormData(scheme: SchemeRow, f: Form): FormData {
+function toFormData(scheme: SchemeRow, f: Form, tranches: boolean): FormData {
   const fd = new FormData()
   fd.set('scheme_id', scheme.id)
   const on = (name: string, v: boolean) => {
@@ -91,11 +102,12 @@ function toFormData(scheme: SchemeRow, f: Form): FormData {
   fd.set('deposit_threshold_pct', f.depositPct.trim())
   // Only while the margin is on: switched off, what is stored stays for when it is on again.
   if (f.sw.margin) fd.set('margin_penalty_from', f.penaltyFrom.trim())
+  if (tranches) fd.set('payout_steps', f.sw.tranches ? JSON.stringify(f.tranches) : '')
   fd.set('default_rate_mode', f.rateMode)
   return fd
 }
 
-export default function SchemePanel({ scheme, canManage }: { scheme: SchemeRow; canManage: boolean }) {
+export default function SchemePanel({ scheme, canManage, tranches = false }: { scheme: SchemeRow; canManage: boolean; /** Its orders come from The Conts ERP. */ tranches?: boolean }) {
   const router = useRouter()
   const saved = formOf(scheme)
   const savedKey = JSON.stringify(saved)
@@ -129,6 +141,15 @@ export default function SchemePanel({ scheme, canManage }: { scheme: SchemeRow; 
       }
       // The margin's month, the same: out of sight while it is off, and never sent then.
       if (k === 'margin' && !next.sw.margin) next.penaltyFrom = saved.penaltyFrom
+      // One of the two lets a commission out: switched on, it takes the other's place; switched off again, the other is as saved.
+      if (k === 'tranches') {
+        next.sw.deposit = !next.sw.tranches && saved.sw.deposit
+        next.tranches = next.sw.tranches && saved.tranches.length === 0 ? FOUR_TRANCHES : saved.tranches
+      }
+      if (k === 'deposit' && tranches) {
+        next.sw.tranches = !next.sw.deposit && saved.sw.tranches
+        next.tranches = saved.tranches
+      }
       return next
     })
     setError('')
@@ -136,9 +157,11 @@ export default function SchemePanel({ scheme, canManage }: { scheme: SchemeRow; 
 
   function save() {
     if (!dirty || pending) return
+    const read = tranches && f.sw.tranches ? readPayoutSteps(f.tranches) : null
+    if (read && 'problem' in read) return setError(read.problem)
     setError('')
     start(async () => {
-      const res = await saveSchemeRules(toFormData(scheme, f))
+      const res = await saveSchemeRules(toFormData(scheme, f, tranches))
       if (!res.ok) {
         setError(res.reason)
         return
@@ -182,7 +205,7 @@ export default function SchemePanel({ scheme, canManage }: { scheme: SchemeRow; 
       {error ? <p className={s.saveError} role="alert">{error}</p> : null}
       <div className={s.secLabel}>Components</div>
       <div className={s.box} style={{ marginBottom: 22 }}>
-        {SWITCHES.map(sw => {
+        {SWITCHES.filter(sw => sw.k !== 'tranches' || tranches).map(sw => {
           const on = f.sw[sw.k]
           return (
             <div className={s.swRow} key={sw.k}>
@@ -252,6 +275,7 @@ export default function SchemePanel({ scheme, canManage }: { scheme: SchemeRow; 
                   {param('Deposit needed', '% of the order total', num(f.depositPct, v => setF(p => ({ ...p, depositPct: v })), 'Deposit threshold percent', '0.01'))}
                 </div>
               ) : null}
+              {on && sw.k === 'tranches' ? <PaymentTranches rows={f.tranches} canManage={canManage} onChange={rows => setF(p => ({ ...p, tranches: rows }))} /> : null}
             </div>
           )
         })}

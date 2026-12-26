@@ -37,11 +37,12 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
  * the drop and up sales … list with add and deduction (sales order)"): the
  * salary lists each one under the commission it is part of — its own line,
  * with the bill it changed — so the figure is never one number nobody can
- * take apart.
+ * take apart. Since 2026-12-26 the rest of an earlier month's order, paid in
+ * tranches, is a line of its own too (`balance`).
  */
 export interface SalaryAdjustment {
   key: string
-  kind: 'upsell' | 'drop'
+  kind: 'upsell' | 'drop' | 'balance'
   /** Its word, when it is more than the kind — "Cancelled" (2026-10-13). */
   label?: string
   /** The paper number HR knows the bill by — HC13254. */
@@ -50,6 +51,8 @@ export interface SalaryAdjustment {
   bill: string | null
   /** The month the bill was settled in, `YYYY-MM-01`. */
   from: string | null
+  /** Where it came from in words, in the month's place: "Dec 2026 order · 50% → 100%". */
+  detail?: string
   /** A downline's upsell or drop reaching this person as override: whose. Null for their own. */
   via: string | null
   /** What it adds (+) or takes back (−) of this person's commission. */
@@ -127,6 +130,7 @@ export default function SalaryCalculation({ staffName, period, commission, adjus
   const deductionLines = shown.filter(line => payLineKind(line.kind).deduction)
   // The commission before its upsells and drops; with them it is `commission` again.
   const adjusted = round2(adjustments.reduce((total, a) => total + a.amount, 0))
+  const apart = [adjustments.some(a => a.kind === 'balance') ? 'balances' : null, adjustments.some(a => a.kind !== 'balance') ? 'upsells and drops' : null].filter(Boolean).join(', ')
   const dirty = editing && draftsDiffer(drafts, editableLines(openedFrom))
 
   // A new line, or the first one on opening, takes the focus on its type.
@@ -259,10 +263,10 @@ export default function SalaryCalculation({ staffName, period, commission, adjus
           <table className={`${s.table} ${s.salaryTable}`} aria-label="Current salary calculation">
             <thead><tr><th>Component</th><th className={s.numeric}>Amount</th></tr></thead>
             <tbody>
-              <tr><td>Current commission<small>Personal + overriding + group reward{adjustments.length > 0 ? ' — the upsells and drops below apart' : ''}</small></td><td className={s.numeric}>{money(round2(commission - adjusted))}</td></tr>
+              <tr><td>Current commission<small>Personal + overriding + group reward{adjustments.length > 0 ? ` — the ${apart} below apart` : ''}</small></td><td className={s.numeric}>{money(round2(commission - adjusted))}</td></tr>
               {adjustments.map(a => <tr key={a.key} className={x.adjustmentRow} data-kind={a.kind}>
                 <td>{a.label ?? (a.kind === 'drop' ? 'Drop sales' : 'Upsell')} · {a.href ? <Link href={a.href}>{a.ref}</Link> : a.ref}
-                  <small>{[a.bill ? `Sales order ${a.bill}` : null, a.from ? `${monthShort(a.from)} bill` : null,
+                  <small>{[a.bill ? `Sales order ${a.bill}` : null, a.detail ?? (a.from ? `${monthShort(a.from)} bill` : null),
                     a.via ? `override on ${a.via}’s` : null].filter(Boolean).join(' · ')}</small></td>
                 <td className={s.numeric}>{a.amount < 0 ? <span className="neg">{money(a.amount)}</span> : `+ ${money(a.amount)}`}</td></tr>)}
               <tr><td>Other programmes<small>Already applied for this month</small></td><td className={s.numeric}>{money(source.commissionElsewhere)}</td></tr>

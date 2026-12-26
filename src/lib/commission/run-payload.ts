@@ -827,6 +827,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
   // The rest of earlier months' orders, while the component it is paid under is on.
   const pays = (b: PayoutBalance | PayoutWaiting) => (b.component === 'own' ? rows.scheme.enable_product_revenue : rows.scheme.enable_override)
   const due = (rows.payouts?.due ?? []).filter(pays), waiting = (rows.payouts?.waiting ?? []).filter(pays)
+  const payoutSteps = payoutStepsOf(rows.scheme.payout_steps)
 
   return {
     periodMonth: rows.periodMonth,
@@ -865,6 +866,7 @@ export function toEngineInput(rows: RunSourceRows): EngineInput {
     ...(ownBrands.size > 0 ? { ownSchemeBrands: [...new Set(ownBrands.values())] } : {}),
     ...(due.length > 0 ? { balances: due } : {}),
     ...(waiting.length > 0 ? { balancesWaiting: waiting } : {}),
+    ...(payoutSteps ? { payoutSteps } : {}),
   }
 }
 

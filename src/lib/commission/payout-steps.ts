@@ -35,20 +35,66 @@ const sen = (amount: number) => Math.round(amount * 100)
 /** "15%", "33.33%". */
 export const shareLabel = (share: number): string => `${points(share) / 100}%`
 
-/** What a set of tranches must be before it is saved, in the words the page shows; null when it is fine. The database checks the same. */
-export function payoutStepsProblem(steps: readonly PayoutStep[]): string | null {
+/**
+ * What a set of tranches must be before it is saved, in the words the page shows; null when it is fine. The database checks the
+ * same. `numbers`: what the page calls each, when rows between them were left empty.
+ */
+export function payoutStepsProblem(steps: readonly PayoutStep[], numbers: readonly number[] = steps.map((_, i) => i + 1)): string | null {
   if (steps.length === 0) return 'Fill in at least one tranche, or switch it off'
   if (steps.length > MAX_PAYOUT_STEPS) return `At most ${MAX_PAYOUT_STEPS} tranches`
   for (const [i, step] of steps.entries()) {
-    const n = `Tranche ${i + 1}`
+    const n = `Tranche ${numbers[i]}`
     if (![step.paid, step.pays].every(v => Number.isFinite(v) && points(v) >= 0 && points(v) <= 10_000)) return `${n}: both figures are 0 to 100%`
     if (i > 0 && points(step.paid) <= points(steps[i - 1].paid)) {
-      return `${n} must be more than tranche ${i}’s ${shareLabel(steps[i - 1].paid)}: it is all the customer has paid by then`
+      return `${n} must be more than tranche ${numbers[i - 1]}’s ${shareLabel(steps[i - 1].paid)}: it is all the customer has paid by then`
     }
   }
   const total = steps.reduce((sum, step) => sum + points(step.pays), 0)
   return total === 10_000 ? null : `The commission paid out adds up to ${total / 100}%. It must come to 100%`
 }
+
+/** A row of Rules › Scheme rules › Payment tranches as typed: 15 for 15%, and empty while nobody has filled it in. */
+export interface PayoutStepTyped { paid: string; pays: string }
+
+export const typedPayoutSteps = (steps: readonly PayoutStep[]): PayoutStepTyped[] =>
+  steps.map(step => ({ paid: String(points(step.paid) / 100), pays: String(points(step.pays) / 100) }))
+
+const typedShare = (typed: string) => (typed.trim() ? Math.round(Number(typed) * 100) / 10_000 : NaN)
+
+/** What the rows come to, or what is wrong with them. A row left wholly empty is none: the page opens on four. */
+export function readPayoutSteps(rows: readonly PayoutStepTyped[]): { steps: PayoutStep[] } | { problem: string } {
+  const filled = rows.map((row, i) => ({ row, number: i + 1 })).filter(({ row }) => row.paid.trim() || row.pays.trim())
+  const half = filled.find(({ row }) => !row.paid.trim() || !row.pays.trim())
+  if (half) return { problem: `Tranche ${half.number}: fill in both figures` }
+  const steps = filled.map(({ row }) => ({ paid: typedShare(row.paid), pays: typedShare(row.pays) }))
+  const problem = payoutStepsProblem(steps, filled.map(({ number }) => number))
+  return problem ? { problem } : { steps }
+}
+
+/** What the page sends (`payout_steps`): its rows, or nothing when they are switched off. Throws what is wrong, in words. */
+export function payoutStepsField(sent: string): PayoutStep[] | null {
+  if (!sent.trim()) return null
+  let rows: unknown
+  try { rows = JSON.parse(sent) } catch { rows = null }
+  if (!Array.isArray(rows)) throw new Error('Could not read the payment tranches. Refresh the page and try again')
+  const read = readPayoutSteps(rows.map(row => ({ paid: String(row?.paid ?? ''), pays: String(row?.pays ?? '') })))
+  if ('problem' in read) throw new Error(read.problem)
+  return read.steps
+}
+
+/** What each row brings the commission paid out to, in per cent; null for a row not filled in. */
+export function paidOutSoFar(rows: readonly PayoutStepTyped[]): Array<number | null> {
+  let far = 0
+  return rows.map(row => {
+    const share = typedShare(row.pays)
+    if (!Number.isFinite(share)) return null
+    far += points(share)
+    return far / 100
+  })
+}
+
+/** "15% paid → 50%, 100% paid → 50%". */
+export const payoutStepsLabel = (steps: readonly PayoutStep[]): string => steps.map(step => `${shareLabel(step.paid)} paid → ${shareLabel(step.pays)}`).join(', ')
 
 /** The scheme's tranches as the database keeps them (`comm_schemes.payout_steps`); null when there are none, or they are not a set the page could have saved. */
 export function payoutStepsOf(raw: unknown): PayoutStep[] | null {

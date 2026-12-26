@@ -187,6 +187,10 @@ export interface PayoutToCome {
   stopped: string | null
 }
 
+/** What is still to be paid out of them: an order its ERP has stopped pays nothing more. */
+export const toComeTotal = (rows: readonly Pick<PayoutToCome, 'left' | 'stopped'>[]): number =>
+  round2(rows.reduce((sum, row) => sum + (row.stopped ? 0 : row.left), 0))
+
 /** A shared bill's holders, as a ledger names them. */
 export interface RowShare {
   ownerStaffId: string

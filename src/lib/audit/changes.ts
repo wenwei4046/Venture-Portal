@@ -12,6 +12,7 @@
  * Pure, so the wording is tested without a database.
  */
 
+import { payoutStepsLabel, payoutStepsOf } from '@/lib/commission/payout-steps'
 import { officeTime } from '@/lib/office-time'
 import { formatMoneyBare } from '@/lib/utils'
 import { refKey, refKindOf } from './refs'
@@ -154,6 +155,8 @@ export function formatValue(table: string, key: string, value: unknown, refs: Re
     return clip(value)
   }
   if (Array.isArray(value)) {
+    const tranches = key === 'payout_steps' ? payoutStepsOf(value) : null
+    if (tranches) return payoutStepsLabel(tranches)
     return value.length === 0 ? '—' : clip(value.map(v => formatValue(table, key, v, refs)).join(', '))
   }
   return clip(JSON.stringify(value))

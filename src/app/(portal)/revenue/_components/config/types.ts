@@ -37,6 +37,8 @@ export interface SchemeRow {
   override_depth?: number | null
   direct_line_limit?: number | null
   deposit_threshold_pct: number | null
+  /** The payment tranches as the database keeps them (2026-12-26, `payoutStepsOf`); null: none are set. */
+  payout_steps?: unknown
   default_rate_mode: 'fixed' | 'variable'
   // No `revenue_cost_divisor`: the Revenue Team cost basis is Product List ›
   // Costing Setting's alone (2026-10-11) — Rules neither shows nor writes it.

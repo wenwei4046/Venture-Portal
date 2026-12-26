@@ -149,6 +149,8 @@ function lineOf(
   person: WorkbenchPerson, row: CommissionOrderRow, month: string, brands: readonly BrandDef[], ctx: LineContext,
 ): ExportLine | null {
   if (row.status === 'excluded' || row.status === 'already_released') return null
+  // The rest of an order paid in tranches (2026-12-26): its sale was the month's that began it.
+  if (row.payout?.from !== undefined) return null
   const origin = ctx.originOf(row)
   const base = {
     staffId: person.staffId,
@@ -204,6 +206,7 @@ function lineOf(
     type = row.share ? 'shared' : 'sales'
     if (origin?.kind === 'late' || origin?.kind === 'early') notes.push(`${origin.label}：${origin.detail}`)
     if (origin?.kind === 'after_close') notes.push('这个月已 close，下个月才付佣金')
+    if (row.payout && row.payout.share < 1) notes.push(`佣金分期付，这个月先付 ${pctWord(row.payout.share)}`)
   }
 
   let sharePct = 1

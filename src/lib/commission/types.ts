@@ -18,7 +18,7 @@
 import type { IrGroup } from './ir-groups'
 import type { KpiItem } from './kpi'
 import type { BrandDivisor, CostRatio, CostRatioByBrand } from './cost-basis'
-import type { PayoutBalance, PayoutNext, PayoutWaiting } from './payout-steps'
+import type { PayoutBalance, PayoutNext, PayoutStep, PayoutWaiting } from './payout-steps'
 
 export type { KpiItem, KpiOptionPool } from './kpi'
 export type { BrandDivisor, CostRatio, CostRatioByBrand } from './cost-basis'
@@ -535,6 +535,8 @@ export interface EngineInput {
   balances?: PayoutBalance[]
   /** What of it still waits — nobody's pay yet; the ledger lists it. */
   balancesWaiting?: PayoutWaiting[]
+  /** The scheme's tranches, for the pages that show them: the engine reads what each opened off the orders. */
+  payoutSteps?: PayoutStep[] | null
 }
 
 /** One department head's pay in this sub-department (Rules › Directors). */

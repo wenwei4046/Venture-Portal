@@ -1,5 +1,6 @@
 import type { CommissionOrderStatus } from './workbench'
 import { adjustmentLabel, type AdjustmentReason } from './erp-changes'
+import { shareLabel } from './payout-steps'
 
 /**
  * A LEDGER ROW FROM ANOTHER MONTH (2026-10-12).
@@ -49,9 +50,14 @@ import { adjustmentLabel, type AdjustmentReason } from './erp-changes'
  * It is **Top up deposit** too, with its own month and who sold it beside it —
  * and, since the user chose it pays its holder commission only and is no sale
  * of theirs, says that: "Mar 2026 bill · Junie · commission only".
+ *
+ * THE REST OF AN ORDER PAID IN TRANCHES (2026-12-26, `payout-steps.ts`). Its
+ * sale was an earlier month's; this one pays what its customer's payments
+ * have opened since — **Balance**, "Dec 2026 order · 50% → 100%" — or takes
+ * back what a smaller order was overpaid, **Taken back**.
  */
 
-export type RowOriginKind = 'upsell' | 'drop' | 'deposit' | 'late' | 'early' | 'held' | 'carried' | 'after_close'
+export type RowOriginKind = 'upsell' | 'drop' | 'deposit' | 'late' | 'early' | 'held' | 'carried' | 'after_close' | 'balance' | 'taken_back'
 
 export interface RowOrigin {
   kind: RowOriginKind
@@ -138,6 +144,9 @@ export interface OriginRow {
   /** The month the bill sits in, `YYYY-MM-01`. */
   periodMonth: string
   status: CommissionOrderStatus
+  /** The rest of an order paid in tranches: `from`, the share earlier months paid (`RowPayout`). */
+  payout?: { share: number; from?: number }
+  totalCommission?: number
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -172,6 +181,13 @@ export function rowOrigin(row: OriginRow, period: string, facts: RowOriginFacts 
     return { kind: 'deposit', label: 'Top up deposit', fromMonth: from, detail, paysHere }
   }
   const own = row.periodMonth.slice(0, 10)
+  if (row.payout?.from !== undefined) {
+    const { from, share } = row.payout, back = (row.totalCommission ?? 0) < 0
+    return {
+      kind: back ? 'taken_back' : 'balance', label: back ? 'Taken back' : 'Balance', fromMonth: own,
+      detail: `${monthShort(own)} order · ${share === from ? 'its total changed' : `${shareLabel(from)} → ${shareLabel(share)}`}`, paysHere,
+    }
+  }
   if (own < month) {
     const detail = `${monthShort(own)} bill`
     if (row.status === 'deposit_pending') return { kind: 'held', label: 'Below deposit', fromMonth: own, detail, paysHere: false }
@@ -201,6 +217,8 @@ export const ORIGIN_TONE: Record<RowOriginKind, 'ledger' | 'danger' | 'wait' | '
   held: 'info',
   carried: 'info',
   after_close: 'info',
+  balance: 'ledger',
+  taken_back: 'danger',
 }
 
 /** A standing close of one salesperson's month, as far as `closeVerdicts` needs it. */

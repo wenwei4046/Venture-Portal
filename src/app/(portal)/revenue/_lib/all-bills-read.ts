@@ -261,7 +261,7 @@ export async function readAllBills(
       // The rank's rate — its rate for the brand, on a bill of a brand on its own scheme.
       rate: who ? ownRate.get(`${o.orderId}:${o.staffId}`) ?? who.productRate : null,
       commission: paid
-        ? { product: paid.product, kpi: paid.kpi, marginIncentive: paid.marginIncentive, total: paid.total }
+        ? { product: paid.product, kpi: paid.kpi, marginIncentive: paid.marginIncentive, total: paid.total, ...(paid.payout ? { payout: paid.payout } : {}) }
         : o.cancelled || commissionNote
           ? null
           : { product: 0, kpi: 0, marginIncentive: 0, total: 0 },

@@ -75,3 +75,49 @@ describe('Rules › Scheme rules never writes the Revenue Team cost basis', () =
     expect(db.writes('comm_schemes')).toHaveLength(1)
   })
 })
+
+// 2026-12-26 — the user: the payment tranches are ours to set, on Rules › Scheme rules.
+describe('Rules › Scheme rules saves the payment tranches', () => {
+  const { deposit_gate_on: _on, deposit_threshold_pct: _pct, ...IR } = FAIR
+  const saved = async (fields: Record<string, string>) => {
+    const db = recordingSupabase()
+    mocks.createClient.mockResolvedValue(db.client)
+    const answer = await saveSchemeRules(form(fields))
+    return { answer, writes: db.writes('comm_schemes').map(w => w.values as Record<string, unknown>) }
+  }
+  const rows = (...typed: Array<[string, string]>) => JSON.stringify(typed.map(([paid, pays]) => ({ paid, pays })))
+
+  it('as shares, the empty rows left out, and no deposit gate beside them', async () => {
+    const { answer, writes } = await saved({ ...IR, payout_steps: rows(['15', '33.33'], ['', ''], ['100', '66.67'], ['', '']) })
+    expect(answer).toEqual({ ok: true })
+    expect(writes[0]).toMatchObject({ payout_steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }], deposit_threshold_pct: null })
+  })
+
+  it('switched off, takes them away', async () => {
+    expect((await saved({ ...IR, payout_steps: '' })).writes[0]).toMatchObject({ payout_steps: null })
+  })
+
+  it('leaves them alone for a page that does not show them', async () => {
+    expect((await saved(IR)).writes[0]).not.toHaveProperty('payout_steps')
+  })
+
+  it('refuses a set that pays the wrong amount, in words, and writes nothing', async () => {
+    for (const [sent, reason] of [
+      [rows(['15', '50'], ['100', '40']), 'The commission paid out adds up to 90%. It must come to 100%'],
+      [rows(['50', '50'], ['', ''], ['50', '50']), 'Tranche 3 must be more than tranche 1’s 50%: it is all the customer has paid by then'],
+      [rows(['', ''], ['30', '']), 'Tranche 2: fill in both figures'],
+      [rows(['', '']), 'Fill in at least one tranche, or switch it off'],
+      ['not a list', 'Could not read the payment tranches. Refresh the page and try again'],
+    ]) {
+      const { answer, writes } = await saved({ ...IR, payout_steps: sent })
+      expect(answer).toEqual({ ok: false, reason })
+      expect(writes).toEqual([])
+    }
+  })
+
+  it('never beside the deposit gate', async () => {
+    const { answer, writes } = await saved({ ...FAIR, payout_steps: rows(['100', '100']) })
+    expect(answer).toEqual({ ok: false, reason: 'Payment tranches take the deposit gate’s place: switch one of them off' })
+    expect(writes).toEqual([])
+  })
+})

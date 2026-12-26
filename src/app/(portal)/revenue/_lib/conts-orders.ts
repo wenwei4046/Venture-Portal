@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { contsOverviewFrom, type ContsOverview } from '@/lib/commission/conts-orders'
 import { suggestStaffByName } from '@/lib/erp-sync/suggest-staff'
 import { contsConfigured } from '@/lib/conts/erp'
+import { createClient } from '@/lib/supabase/server'
 import type { StaffOptionView } from './erp-sync-panel'
 
 /**
@@ -13,6 +14,13 @@ export interface ContsView extends ContsOverview {
   /** The portal holds the ERP's address and key. */ connected: boolean
   /** The Revenue department's people, to answer who a salesperson is: only for somebody who may. */ staff: StaffOptionView[]
   /** By the ERP's id: the one person with that exact name. */ suggested: Record<string, string>
+}
+
+/** Whether this sub-department's orders come from The Conts ERP (IR, DC). Its page opens without the answer, as a no. */
+export async function contsFeeds(subDepartmentId: string): Promise<boolean> {
+  const supabase = (await createClient()) as unknown as SupabaseClient
+  const { data } = await supabase.rpc('conts_feeds', { p_sub_department_id: subDepartmentId })
+  return data === true
 }
 
 export async function loadContsView(supabase: SupabaseClient, subDepartmentId: string, canEdit: boolean): Promise<ContsView | null> {
