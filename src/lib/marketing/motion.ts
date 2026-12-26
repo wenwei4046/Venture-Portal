@@ -9,6 +9,9 @@ interface Axis { p: number; v: number; t: number }
 /** No movement: the system asks for less, or nobody is looking. */
 export const calm = () => typeof window === 'undefined' || document.hidden || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+/** The system asks for less movement — whether or not anybody is looking. */
+export const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
 /** One step of a spring, `dt` seconds long: `dur` its pace, `bounce` its overshoot (0 none). Changes `q` in place. */
 export function advance(q: Record<string, Axis>, dt: number, dur: number, bounce: number): void {
   const w = (2 * Math.PI) / dur

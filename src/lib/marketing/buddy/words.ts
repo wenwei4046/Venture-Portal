@@ -1,18 +1,31 @@
-// What the settings call things — apart from the engine, which loads only where the buddies stand.
-import { LINES } from './lines'
-import type { BuddyKind, Care } from './rules'
+// What the settings and the house call things — apart from the engine, which loads only where the buddies stand.
+import { LINES, type Lines } from './lines'
+import { LINES_EN } from './lines-en'
+import type { BuddyKind, BuddySet, Care } from './rules'
+
+export type Lang = BuddySet['lang']
 
 /** What it reminds of, in the settings' words. */
 export const CARE_LABEL: Record<Care, string> = {
-  water: 'Drink water',
-  walk: 'Walk a bit',
-  far: 'Look far away',
-  eyes: 'Rest your eyes',
+  water: 'Water',
+  walk: 'Walk',
+  far: 'Look far',
+  eyes: 'Rest eyes',
   stretch: 'Stretch',
-  wrist: 'Loosen your wrists',
+  wrist: 'Wrists',
   lunch: 'Lunch',
   breath: 'Breathe',
-  home: 'Time to go home',
+  home: 'Go home',
 }
 /** Everyone has a name of its own, until somebody gives it another one. */
-export const given = (k: BuddyKind) => `${LINES[k].name} ${LINES[k].en}`
+export const given = (k: BuddyKind, lang: Lang = 'zh') => (lang === 'en' ? LINES[k].en : `${LINES[k].name} ${LINES[k].en}`)
+/** The same, one word: what it is called in the language it speaks. */
+export const ownName = (k: BuddyKind, lang: Lang) => (lang === 'en' ? LINES[k].en : LINES[k].name)
+/** What one is like: "♂ Mochi. Slow, sweet, a bit lost". */
+export const tellOf = (k: BuddyKind, lang: Lang) => `${LINES[k].sex} ${lang === 'en' ? '' : `${LINES[k].en}. `}${LINES[k].about.replace(/^\w+\. /, '')}`
+export const linesOf = (k: BuddyKind, lang: Lang): Lines => (lang === 'en' ? LINES_EN : LINES)[k]
+/** Words on what they ask and count. */
+export const ASKS: Record<Lang, { start: string; done: string; later: string; stop: string; inn: string; out: string }> = {
+  zh: { start: '开始', done: '好了', later: '等下', stop: '停', inn: '吸……', out: '呼……' },
+  en: { start: 'Start', done: 'Done', later: 'Later', stop: 'Stop', inn: 'In…', out: 'Out…' },
+}

@@ -4,9 +4,16 @@
 #bd { position: fixed; inset: auto 0 0 0; height: 0; z-index: 44; pointer-events: none; }
 #bd canvas { position: absolute; left: 0; bottom: 0; display: block; pointer-events: none; }
 #bd button, .bd-skin button { font: inherit; color: inherit; }
+/* On the view's pages they make way (corner.ts): over a card only their heads show, over a button and with a window open they are gone. */
+#bd > :is(canvas, .bd-hit, .bd-dish) { translate: 0 var(--bd-down, 0px); transition: translate .5s cubic-bezier(.3, 1.25, .4, 1); }
+#bd > .bd-say { translate: 0 var(--bd-down, 0px); }
+#bd[data-place='peek'] { --bd-down: 58px; }
+#bd[data-place='away'] { --bd-down: 230px; }
+#bd[data-place='away'] > :is(canvas, .bd-hit, .bd-dish) { transition: translate .28s cubic-bezier(.5, 0, .8, .4); }
+#bd[data-place='away'] > :is(.bd-hit, .bd-dish, .bd-say) { pointer-events: none; }
 .bd-hit { position: absolute; left: 0; bottom: 0; padding: 0; border: 0; background: none; border-radius: 46%; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .bd-hit:active { cursor: grabbing; }
-.bd-hit:focus-visible, .bd-dish:focus-visible, .bd-tab:focus-visible, .bd-ask button:focus-visible, .bd-skin :is(button, select, input):focus-visible { outline: 2.5px solid rgb(var(--bd-link)); outline-offset: 2px; }
+.bd-hit:focus-visible, .bd-dish:focus-visible, .bd-tab:focus-visible, .bd-ask button:focus-visible, .bd-skin :is(button, input):focus-visible { outline: 2.5px solid rgb(var(--bd-link)); outline-offset: 2px; }
 .bd-say {
   position: absolute; left: 0; bottom: 0; box-sizing: border-box; max-width: min(250px, calc(100vw - 28px)); padding: 7px 13px 8px; border-radius: 17px; background: var(--bd-thumb);
   box-shadow: var(--bd-float); color: rgb(var(--bd-ink)); font-size: 14px; line-height: 1.45; font-weight: 600; text-wrap: balance; opacity: 0; visibility: hidden;
@@ -71,7 +78,7 @@ body:has([data-mkt-app]) #bd { bottom: var(--safe-bottom, 0px); }
 body:has([data-mkt-app]) .bd-toast { bottom: calc(80px + var(--safe-bottom, 0px)); }
 @keyframes bd-up { from { opacity: 0; transform: translate(-50%, 14px); } }
 
-/* ── Their settings: InHub's inset groups ── */
+/* ── Their settings' own window, the phone app's (what is in it: page.module.css) ── */
 .bd-window { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; }
 .bd-veil { position: absolute; inset: 0; background: var(--bd-scrim); }
 .bd-sheet {
@@ -84,44 +91,11 @@ body:has([data-mkt-app]) .bd-toast { bottom: calc(80px + var(--safe-bottom, 0px)
 .bd-x { width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgb(var(--bd-soft) / .12); font-size: 20px; line-height: 1; cursor: pointer; }
 .bd-x:hover { background: rgb(var(--bd-soft) / .22); }
 .bd-scroll { overflow-y: auto; overscroll-behavior: contain; padding: 6px 16px 20px; }
-.bd-grp { background: var(--bd-field); border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 .5px rgb(var(--bd-ink) / .08); }
-.bd-foot + .bd-grp { margin-top: 14px; }
-.bd-gr { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 46px; box-sizing: border-box; padding: 7px 12px 7px 16px; font-weight: 500; }
-.bd-gr + .bd-gr::before, .bd-who + .bd-gr::before { content: ""; position: absolute; left: 16px; right: 0; top: 0; height: .5px; background: rgb(var(--bd-ink) / .17); }
-.bd-foot { margin: 7px 14px 0; font-size: 12px; color: rgb(var(--bd-muted)); }
-.bd-skin select { border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 550; padding: 5px 4px; text-align: right; cursor: pointer; }
-.bd-born { display: flex; gap: 6px; }
-.bd-skin input.bd-sw { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 46px; min-width: 46px; height: 28px; min-height: 28px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .3); cursor: pointer; transition: background .2s; }
-.bd-sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: rgb(var(--bd-white)); box-shadow: 0 1px 3px rgb(var(--bd-ink) / .3); transition: transform .35s cubic-bezier(.32, 1.4, .4, 1); }
-.bd-skin input.bd-sw:checked { background: rgb(var(--bd-tick)); }
-.bd-sw:checked::after { transform: translateX(18px); }
-.bd-who { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px 12px 12px; }
-.bd-c { position: relative; display: grid; justify-items: center; align-content: start; gap: 1px; min-width: 0; padding: 6px 4px 10px; border: 0; border-radius: 18px; background: rgb(var(--bd-soft) / .09); text-align: center; cursor: pointer; transition: background .2s, box-shadow .2s, transform .35s cubic-bezier(.32, 1.4, .4, 1); }
-.bd-c:hover { background: rgb(var(--bd-soft) / .16); }
-.bd-c:active { transform: scale(.96); }
-.bd-c img { width: 100%; max-width: 132px; height: auto; aspect-ratio: 1; display: block; object-fit: contain; transition: transform .5s cubic-bezier(.32, 1.6, .4, 1); }
-.bd-c:hover img { transform: translateY(-4px) scale(1.05); }
-.bd-c b { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
-.bd-c em { margin: -1px 0 2px; font-style: normal; font-size: 12px; font-weight: 600; color: rgb(var(--bd-muted)); }
-.bd-c > i { position: absolute; top: 7px; left: 10px; font-style: normal; font-size: 13px; color: rgb(var(--bd-muted)); }
-.bd-c small { font-size: 11.5px; line-height: 1.3; color: rgb(var(--bd-muted)); }
-.bd-c.on { background: rgb(var(--bd-white) / .8); box-shadow: 0 0 0 2px rgb(var(--bd-on)), 0 10px 22px -14px rgb(var(--bd-ink) / .7); }
-.bd-c.on::after { content: "✓"; position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%; background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); font: 700 11px/18px system-ui; }
-.bd-f { width: 34px; height: 34px; object-fit: contain; margin: -6px 8px -6px -4px; vertical-align: middle; display: inline-block; }
-.bd-n { width: min(190px, 60%); box-sizing: border-box; padding: 6px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: right; }
-.bd-n:hover { background: rgb(var(--bd-soft) / .09); }
-.bd-n::placeholder { color: rgb(var(--bd-muted)); opacity: 1; }
-.bd-k { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 14px 14px 16px; }
-.bd-k button { min-height: 32px; padding: 5px 12px; border: 0; border-radius: 999px; background: rgb(var(--bd-soft) / .1); color: rgb(var(--bd-muted)); font-size: 13px; font-weight: 550; cursor: pointer; transition: background .2s, color .2s, transform .35s cubic-bezier(.32, 1.4, .4, 1); }
-.bd-k button:active { transform: scale(.95); }
-.bd-k button.on { background: rgb(var(--bd-on)); color: rgb(var(--bd-white)); }
 @media (max-width: 560px) {
-  .bd-who { grid-template-columns: repeat(3, 1fr); }
   .bd-window { place-items: end center; padding: 0; }
   .bd-sheet { width: 100%; max-height: 90dvh; border-radius: 28px 28px 0 0; }
   .bd-scroll { padding-bottom: calc(24px + var(--safe-bottom, 0px)); }
-  .bd-n { font-size: 16px; }
 }
-@media (pointer: coarse) { #bd .bd-ask button, .bd-k button { min-height: 40px; } .bd-x { width: 44px; height: 44px; } }
-@media (prefers-reduced-motion: reduce) { .bd-sheet, .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show, .bd-c, .bd-c img { transition: none; } }
+@media (pointer: coarse) { #bd .bd-ask button { min-height: 40px; } .bd-x { width: 44px; height: 44px; } }
+@media (prefers-reduced-motion: reduce) { #bd > :is(canvas, .bd-hit, .bd-dish) { transition: none !important; } .bd-sheet, .bd-toast { animation: none; } .bd-menu.show, .bd-tab, .bd-tab.show { transition: none; } }
 @media print { #bd, .bd-tab, .bd-skin { display: none; } }

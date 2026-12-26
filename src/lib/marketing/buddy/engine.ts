@@ -9,11 +9,10 @@ import { calm } from '../motion'
 import { mondayOf } from '../board'
 import { ACT, FACE, JOKER, OWN, PACE, TOY, TREAT, type Act, type FaceName, type Happening, type MoveName } from './acts'
 import { REST, TAU, build, has, lim, load, studio, type Body, type Pose } from './bodies'
-import { LINES } from './lines'
 import * as BR from './rules'
 import type { BuddyEvent, BuddyKind, BuddySet, BuddyTask, Care, FoodKind, Snack } from './rules'
 import * as F from './treats'
-import { given } from './words'
+import { ASKS, given, linesOf, ownName } from './words'
 
 export interface MenuItem {
   v: string
@@ -44,6 +43,25 @@ export interface Host {
   busy: () => boolean
   /** Somebody is here, or nobody any more: the page leaves them room. */
   here: (some: boolean) => void
+  /** Whether there is room to say something now (components/mkt/buddy/corner.ts); none: always. */
+  room?: (e: Happening) => boolean
+  /** They are out of sight: nothing is drawn. */
+  unseen?: () => boolean
+}
+/** Where they stand, for whoever finds them a place that is not in the way: from the window's right and bottom edge, in px. */
+export interface Standing {
+  /** Each one's home, the plate first when there is one. */
+  at: number[]
+  /** How far the last of them reaches, and how tall they are. */
+  wide: number
+  tall: number
+  floor: number
+  /** One px of theirs: a unit of their own measure. */
+  unit: number
+  /** Somebody is carried, falls or flies, or a snack is in a hand: nothing hides them now. */
+  busy: boolean
+  /** A question of theirs waits for its answer. */
+  asks: boolean
 }
 
 interface Spot {
@@ -213,7 +231,7 @@ export function createBuddy(host: Host) {
     mem = BR.arrive(o.mem, Date.now())
     wished = typeof o.wished === 'string' ? o.wished : ''
   }
-  const called = (k: BuddyKind) => set.names[k] || given(k)
+  const called = (k: BuddyKind) => set.names[k] || given(k, set.lang)
 
   /* ---------- movements ----------
      d: seconds. at(b): once at the start. run(b, s, u, g): s seconds in, u from 0 to 1, g is the pose to change. */
@@ -925,7 +943,7 @@ export function createBuddy(host: Host) {
   }
   function send(l: BuddyKind[]) {
     if (caring && (l.length > 1 || caring.b.kind === l[0] || crew.length === 1)) rested(true)
-    const name = l.length > 1 ? 'Your buddies' : set.names[l[0]] || LINES[l[0]].name
+    const name = l.length > 1 ? 'Your buddies' : set.names[l[0]] || ownName(l[0], set.lang)
     away = [...new Set([...away, ...l])]
     store()
     hush()
@@ -1155,11 +1173,12 @@ export function createBuddy(host: Host) {
   }
   function talk(b: Buddy, e: Happening, o: Said = {}) {
     /* What it asks or counts stays until it is answered. */
-    if (caring) return
-    const words = LINES[b.kind],
+    if (caring || (!o.ask && host.room?.(e) === false)) return
+    const words = linesOf(b.kind, set.lang),
       all: readonly string[] | undefined = e.startsWith('care-') ? words.care[e.slice(5) as Care] : words[e as BuddyEvent]
     if (!all || !crew.includes(b)) return
-    const key = b.kind + e,
+    const key = set.lang + b.kind + e,
+      slow = set.lang === 'en' ? 1 : 2,
       who = short(host.called()),
       { line: raw, had } = BR.pick(all, told[key] || [], !!o.t, Math.random, !who ? '' : o.me || !told[key] ? 'first' : 'any')
     told[key] = had
@@ -1187,7 +1206,7 @@ export function createBuddy(host: Host) {
     put()
     if (n < w.length)
       typed = setInterval(() => {
-        n++
+        n += 3 - slow
         put()
         if (n >= w.length) clearInterval(typed)
       }, 42)
@@ -1205,7 +1224,7 @@ export function createBuddy(host: Host) {
         duration: 420,
         easing: 'cubic-bezier(.3,1.5,.45,1)',
       })
-    off = after(hush, o.ask ? 30000 : 1900 + w.length * 130)
+    off = after(hush, o.ask ? 30000 : 1900 + w.length * 65 * slow)
   }
   /* The bubble stays above its head and inside the window; only its tip follows further. */
   function follow() {
@@ -1320,8 +1339,8 @@ export function createBuddy(host: Host) {
     up.forEach(x => feel(x, `care-${k}`))
     talk(b, `care-${k}`, {
       ask: buttons([
-        ['yes', SECS[k] ? '开始' : '好了'],
-        ['later', '等下'],
+        ['yes', SECS[k] ? ASKS[set.lang].start : ASKS[set.lang].done],
+        ['later', ASKS[set.lang].later],
       ]),
     })
     caring = { k, b, nth }
@@ -1353,7 +1372,7 @@ export function createBuddy(host: Host) {
     say.className = 'bd-say show count'
     say.style.width = ''
     const t = document.createElement('b'),
-      stop = buttons([['stop', '停']])
+      stop = buttons([['stop', ASKS[set.lang].stop]])
     say.replaceChildren(t, stop)
     if (at) stop.querySelector('button')?.focus({ preventScroll: true })
     const from = Date.now()
@@ -1361,7 +1380,7 @@ export function createBuddy(host: Host) {
       const left = Math.max(0, Math.ceil((till - Date.now()) / 1000)),
         s = (Date.now() - from) / 1000
       t.textContent =
-        k === 'breath' ? (s % 8 < 4 ? '吸……' : '呼……') : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : String(left)
+        k === 'breath' ? (s % 8 < 4 ? ASKS[set.lang].inn : ASKS[set.lang].out) : left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : String(left)
       if (!left) rested()
     }
     c.tick = setInterval(show, 200)
@@ -1491,7 +1510,7 @@ export function createBuddy(host: Host) {
       still = now
       return
     }
-    if (busy(now) || !awake().length) return
+    if (busy(now) || !awake().length || host.room?.('chat') === false) return
     if (now - touched < 60000 && wish()) return
     const k = BR.careDue(mem, now, set, { full: full() })
     if (k) return care(k)
@@ -2278,7 +2297,7 @@ export function createBuddy(host: Host) {
   }
   function tick(now: number) {
     raf = requestAnimationFrame(tick)
-    if (document.hidden) {
+    if (document.hidden || host.unseen?.()) {
       last = 0
       return
     }
@@ -2297,6 +2316,25 @@ export function createBuddy(host: Host) {
       if (at.length) cover(Math.min(...at), Math.max(...at))
     }
     ren?.render(scene, cam)
+  }
+
+  function standing(): Standing | null {
+    if (!el || !crew.length) return null
+    const at = crew.map(b => P.w - home(b)),
+      plate = served.length ? [P.w - spot()] : []
+    return {
+      at: [...plate, ...at],
+      wide: Math.max(...at) + (plate.length ? 66 + 36 : 0.95 * P.s),
+      tall: Math.max(...crew.map(b => b.r.h)) * P.s,
+      floor: P.floor,
+      unit: P.s,
+      busy: !!grab || !!caring?.till || crew.some(b => b.held || b.fell || !!b.charge || !!b.fly || b.chute > 0),
+      asks: !!caring,
+    }
+  }
+  /** No room for them now: what one was saying is over; what they asked waits. */
+  const quieten = () => {
+    if (speaker && !caring) hush()
   }
 
   /** Whoever was sent home is chosen again, or all of them: they come at once. */
@@ -2320,5 +2358,5 @@ export function createBuddy(host: Host) {
     ren?.forceContextLoss()
     ren = null
   }
-  return { start, look, saw, serve, toggle, call, destroy, failed: () => failed }
+  return { start, look, saw, serve, toggle, call, destroy, standing, hush: quieten, failed: () => failed }
 }

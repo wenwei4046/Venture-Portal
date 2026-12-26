@@ -12,7 +12,9 @@ const buffer = (b: Buffer) => new Uint8Array(b).buffer as ArrayBuffer
 
 describe('the figurines', () => {
   it('all twelve are there with a picture for the settings, and light enough for a phone', () => {
-    expect(fs.readdirSync(file('.')).sort()).toEqual(KINDS.flatMap(k => [`${k}.bin`, `${k}.webp`]).sort())
+    // Beside them the pictures of figure.ts: a sheet each, their faces, the snacks, the house (figure.test.ts).
+    const PICTURES = ['faces.webp', 'home-pieces.webp', 'sheets', 'snacks.webp']
+    expect(fs.readdirSync(file('.')).filter(f => !PICTURES.includes(f)).sort()).toEqual(KINDS.flatMap(k => [`${k}.bin`, `${k}.webp`]).sort())
     for (const k of KINDS) {
       expect(fs.statSync(file(`${k}.bin`)).size, k).toBeLessThan(720_000)
       expect(fs.statSync(file(`${k}.webp`)).size, k).toBeLessThan(20_000)

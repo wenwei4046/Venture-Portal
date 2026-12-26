@@ -5,7 +5,9 @@
 
 import type { BuddyEvent, BuddyKind, Care } from './rules'
 
-export type Words = { name: string; en: string; sex: string; temper: string; about: string; care: Record<Care, string[]> } & Partial<Record<BuddyEvent, string[]>>
+/** What one says, in one language (lines-en.ts has the English). */
+export type Lines = { care: Record<Care, string[]> } & Partial<Record<BuddyEvent, string[]>>
+export type Words = { name: string; en: string; sex: string; temper: string; about: string } & Lines
 export const LINES: Record<BuddyKind, Words> = {
   rat: {
     name: '芝士',
