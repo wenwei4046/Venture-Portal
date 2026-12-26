@@ -13,7 +13,7 @@ import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
-import FormEditor from './FormEditor'
+import FormEditor, { type FormChange } from './FormEditor'
 import Mini from './Mini'
 import { isEdited, isEmpty, useForms, type OpenForm } from './useForms'
 import s from './minutes.module.css'
@@ -40,7 +40,7 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
   const { say, said } = useSay()
   const { forms, change, add, leave, save, undo, remove, reread } = useForms(sent, say)
   const at = useSearchParams()?.get('t') ?? ''
-  const open = forms.find(w => w.id === at || w.key === at) ?? null
+  const open = forms.find(w => w.key === at) ?? null
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   /** Its name is being written; `then`: it is saved with it. */
@@ -55,18 +55,13 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
       if (fromShelf.current) return window.history.back()
       return window.history.replaceState(null, '', PAGE)
     }
-    const to = `${PAGE}?t=${forms.find(w => w.key === key)?.id ?? key}`
+    const to = `${PAGE}?t=${key}`
     if (open) return window.history.replaceState(null, '', to)
     shelfAt.current = scroller.current?.scrollTop ?? 0
     fromShelf.current = true
     window.history.pushState(null, '', to)
   }
   const key = open?.key ?? null
-  const id = open?.id ?? null
-  // Kept for the first time, it is known by its own address.
-  useEffect(() => {
-    if (key && id && at !== id) window.history.replaceState(null, '', `${PAGE}?t=${id}`)
-  }, [key, id, at])
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = key ? 0 : shelfAt.current
     if (!key) fromShelf.current = false
@@ -189,6 +184,10 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
     return at ? { el: at.card.querySelector<HTMLElement>('button') ?? at.card, list: { ...onCard(at.w), end: false } } : null
   })
   if (open) {
+    const put: FormChange = (with_, back, says = 'Removed') => {
+      change(open.key, with_)
+      if (back) say(says, () => change(open.key, back))
+    }
     const dirty = isEdited(open)
     const title = calledForm(open.doc)
     const head = edit ? (
@@ -213,8 +212,8 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
       </>
     ) : <h2 className={fl.winName}><Icon name={sign(open)} /><span>{title}</span></h2>
     return (
-      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all templates', press: () => go(null) }} plus={null} still scroller={scroller} over={said}>
-        <FormEditor key={open.key} doc={open.doc} change={edit ? with_ => change(open.key, with_) : null} head={head} mates={mates} today={today} />
+      <MvPage title="Builder" tabs={tabs} back={{ href: PAGE, label: 'all templates', go: e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(null) } }} plus={null} still scroller={scroller} over={said}>
+        <FormEditor key={open.key} doc={open.doc} change={edit ? put : null} head={head} mates={mates} today={today} />
       </MvPage>
     )
   }
@@ -239,7 +238,7 @@ export default function FormPage({ forms: sent, mates, today, edit }: {
       {shown.length ? (
         <div className={fl.shelf} {...menu} onClick={pressed}>
           {shown.map(w => (
-            <article key={w.key} className={`${fl.card} ${s.formCard}`} data-form={w.key} aria-label={calledForm(w.doc)}>
+            <article key={w.key} className={fl.card} data-form={w.key} aria-label={calledForm(w.doc)}>
               <span className={fl.icon}><Icon name={sign(w)} /></span>
               <button type="button" className={fl.called} title={calledForm(w.doc)}>{calledForm(w.doc)}</button>
               <small>{formStands({ version: w.version, edited: isEdited(w) })}{sections(w.doc.parts.length)}</small>

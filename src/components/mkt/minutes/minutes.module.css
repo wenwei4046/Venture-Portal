@@ -147,13 +147,13 @@ button.box:hover { background: rgb(var(--mv-black) / .07); }
 .grid tr:is(:hover, :focus-within) > .cell:has(> .cut) > :is(textarea, .pick) { padding-right: 32px; }
 .grid :is(input, textarea):focus-visible { outline-offset: -2px; }
 /* An action item and its task: the way to make it one comes up with the pointer; once there is one it stays, and leads to it. */
-.grid :is(th, td).its { width: 40px; }
-.its > :is(button, a) { display: grid; place-items: center; width: 34px; height: 40px; border-radius: 10px; color: rgb(var(--mv-grey)); opacity: 0; transition: background-color .15s; }
-.its > :is(button, a) > svg { width: 16px; height: 16px; }
-.its > :is(button, a):hover { background: rgb(var(--mv-black) / .06); color: rgb(var(--mv-ink)); }
-tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:focus-visible { opacity: 1; }
-.its > a { color: var(--mv-run); }
-.its > button:disabled { opacity: .3; cursor: default; }
+.its { position: absolute; right: 4px; top: 6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: rgb(var(--mv-grey)); opacity: 0; transition: background-color .15s; }
+.its > svg { width: 16px; height: 16px; }
+.its:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .07); }
+tr:is(:hover, :focus-within) .its, a.its, .its:focus-visible { opacity: 1; }
+a.its, a.its:hover { color: var(--mv-run); }
+.its:disabled, tr:hover .its:disabled { opacity: .3; cursor: default; }
+.grid tr:is(:hover, :focus-within) > .cell:has(> .its) > textarea, .grid .cell:has(> a.its) > textarea { padding-right: 36px; }
 .foot { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 2px 0 0 -4px; }
 .add { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 8px; border-radius: 18px; white-space: nowrap; color: rgb(var(--mv-grey)); transition: background-color .15s; }
 .add:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .05); }
@@ -206,8 +206,8 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 .read td { font-variant-numeric: tabular-nums; }
 .read .by { padding-block: 6px; line-height: 24px; white-space: nowrap; }
 .read .by > b { display: inline-grid; width: 22px; height: 22px; margin: -2px 7px 0 0; vertical-align: middle; font-size: 10px; }
-.read :is(th, td).its { width: 40px; padding: 0; }
-.read .its > :is(button, a) { height: 36px; }
+.read td:has(> .its) { position: relative; padding-right: 40px; }
+.read .its { top: 4px; }
 
 /* ── Side by side: one of its tasks stands beside, stays in view and scrolls by itself; with no room it stands under ── */
 .beside { --under: calc(var(--mv-c) + 2 * var(--mv-g) + 24px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -263,7 +263,7 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 }
 .mini [data-t='table']::after {
   height: 20px;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(33.33% - 2px), rgb(var(--mv-ground)) 0 33.33%), linear-gradient(var(--l) 0 0) 0 0 / 100% 6px no-repeat,
+  background: repeating-linear-gradient(90deg, transparent 0 calc(33.33% - 2px), color-mix(in srgb, rgb(var(--mv-black)) 4.5%, rgb(var(--mv-sheet))) 0 33.33%), linear-gradient(var(--l) 0 0) 0 0 / 100% 6px no-repeat,
     linear-gradient(rgb(var(--mv-black) / .08) 0 0) 0 8px / 100% 5px no-repeat, linear-gradient(rgb(var(--mv-black) / .08) 0 0) 0 15px / 100% 5px no-repeat;
 }
 .mini [data-t='photo']::after { height: 18px; border-radius: 0; background: linear-gradient(var(--l) 0 0) 0 0 / 26px 18px no-repeat, linear-gradient(var(--l) 0 0) 30px 0 / 26px 18px no-repeat; }
@@ -299,9 +299,9 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 .row:is(:hover, :focus-within) > .dots, .rowOn > .dots { opacity: 1; }
 .rows + .addPart { height: 44px; }
 .yes { display: flex; align-items: center; gap: 12px; min-height: 60px; margin-top: 8px; padding: 0 10px 0 17px; border-radius: var(--mv-in); background: rgb(var(--mv-black) / .03); }
-.yes > svg { flex: none; width: 18px; height: 18px; color: rgb(var(--mv-grey)); }
+.yes > span { flex: none; display: grid; color: rgb(var(--mv-grey)); }
 .yes > .stamp { color: var(--mv-wait); }
-.yes > span { flex: 1; padding-left: 3px; font-weight: 600; }
+.yes > b { flex: 1; padding-left: 3px; font-weight: 600; }
 .yes > button { margin-left: -4px; }
 /* The template at the right: the page every new minutes start from. */
 article.sheet { margin: 0; min-height: 0; background: none; }
@@ -317,7 +317,7 @@ article.sheet { margin: 0; min-height: 0; background: none; }
 
 @media (hover: none) {
   .cut { opacity: .6; }
-  .its > button { opacity: .6; }
+  .its { opacity: .6; }
   .cell:has(> .cut) > :is(textarea, .pick) { padding-right: 32px; }
 }
 @container mvtask (min-width: 561px) { .grid textarea::placeholder { color: transparent; } }
@@ -333,12 +333,13 @@ article.sheet { margin: 0; min-height: 0; background: none; }
   .grid tbody { display: grid; gap: 8px; }
   .grid tr { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; border-radius: 10px; }
   .grid td.cell { position: static; border-radius: 0; }
-  .grid td.cell:first-child, .grid td.cell:last-child:nth-child(even), .grid td.cell:nth-last-child(2):nth-child(even):has(+ .its) { grid-column: 1 / -1; }
+  .grid td.cell:first-child, .grid td.cell:last-child:nth-child(even) { grid-column: 1 / -1; }
   .grid :is(textarea, .pick, .left) { min-height: 44px; padding: 12px; border-radius: 0; }
   .grid tr:has(.cut) td:first-child textarea { padding-right: 40px; }
-  .grid tr:has(.cut):has(.its) td:first-child textarea { padding-right: 76px; }
+  .grid tr:has(.cut) td:has(> .its) textarea { padding-right: 76px; }
   .grid td.cell > .cut { right: 4px; top: 4px; }
-  .grid td.its { position: absolute; right: 38px; top: 2px; width: auto; }
+  .grid tr:has(.cut) .its { right: 40px; top: 4px; }
+  .its { width: 36px; height: 36px; }
   .forms .grid thead { display: block; }
   .forms .grid thead tr { display: flex; gap: 3px; overflow: visible; }
   .forms .grid thead th { flex: 1; min-width: 0; }

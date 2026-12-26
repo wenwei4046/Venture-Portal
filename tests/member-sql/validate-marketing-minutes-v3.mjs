@@ -21,7 +21,7 @@ for (const [sig, was] of Object.entries({
   'mkt_minutes_sign(uuid)': '6fbf4d66eaec2c2b424bffca6e33a18f', 'mkt_minutes_send(uuid, integer)': '82cda4e93e751d67b07c2170222d5ed5',
   'mkt_minutes_list()': 'bbf5e288923459636208e0a03db8e525', 'mkt_campaign_link(uuid, text, uuid, boolean)': '425cad087ef3fd6d8bf9f3ab8daccef0',
   'mkt_campaign_whole(uuid)': 'e3c836c87fad462f396195ff5b98ccd0', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c',
-  'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
+  'mkt_new_task(jsonb)': 'b79ee17ee55f29a377666e62548fa087', 'mkt_pic_stage_file(text, text)': 'be92e957415433b548ac25d8eedf82b1', 'mkt_pic_may_read(text)': '180cc4d11f519d7591215ce6e477add3',
 })) check(await md5(sig), was, `${sig}: production’s own`)
 
 const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
@@ -65,13 +65,13 @@ check(kick.fields.slice(3).map(f => [f.name, f.type, f.ask ?? null, f.req, f.pic
   ['Decisions', 'Table', 'decide', true, true], ['Budget', 'Long text', null, false, false], ['Action items', 'Table', 'action', true, true], ['Next meeting', 'Date', null, false, true], ['Signatures', 'Signature', null, true, true]], 'each section a kind the data has, and which of the page’s it is')
 
 // ── The Builder ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const form = (tid, rev, patch, publish = false, user = U.josiah, actions = MANAGER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, $4)`, [tid, rev, JSON.stringify(patch), publish]))
+const form = (tid, rev, patch, publish = false, user = U.josiah, actions = MANAGER, key = null) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, $4, $5)`, [tid, rev, JSON.stringify(patch), publish, key]))
 const formNo = (tid, rev, patch, pattern, what, publish = false, user = U.josiah, actions = MANAGER) => no(user, actions, `SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, $4)`, [tid, rev, JSON.stringify(patch), publish], pattern, what)
-await formNo(null, null, { name: 'Mine' }, /the manager's/, 'a template is the manager’s', false, U.mei, MAKER)
+await formNo(id(9001), null, { name: 'Mine' }, /the manager's/, 'a template is the manager’s', false, U.mei, MAKER)
 const sk = await form(kick.id, kick.rev, {}, true)
 check([sk.version, sk.rev, sk.name], [1, kick.rev, 'Kickoff'], 'a draft saved as it is: what new minutes start from')
 const TOP = [{ id: 'title', name: 'Kickoff', type: 'Title', pic: true }, { id: 'project', name: 'Project (from Projects)', type: 'Project link', pic: true, lock: true }, { id: 'people', name: 'Attendees', type: 'People', pic: true, lock: true }]
-const two = await form(null, null, { name: ' kickoff ', icon: 'note', people: [S.mei, S.ali], fields: [...TOP.map(f => ({ ...f, name: f.type === 'Title' ? 'kickoff' : f.name })), { id: 'x1', name: 'Discussion', type: 'Table', req: true, pic: true, ask: 'points', cols: [{ name: 'Topic', type: 'Text' }, { name: 'Notes', type: 'Text' }] }], rules: { pic: true } }, true)
+const two = await form(id(9002), null, { name: ' kickoff ', icon: 'note', people: [S.mei, S.ali], fields: [...TOP.map(f => ({ ...f, name: f.type === 'Title' ? 'kickoff' : f.name })), { id: 'x1', name: 'Discussion', type: 'Table', req: true, pic: true, ask: 'points', cols: [{ name: 'Topic', type: 'Text' }, { name: 'Notes', type: 'Text' }] }], rules: { pic: true } }, true)
 check([two.name, two.version], ['kickoff 2', 1], 'two never share a name: the second gets a number')
 const twoNow = (await templates()).find(t => t.id === two.id)
 check([twoNow.fields[0].name, twoNow.icon, twoNow.people, twoNow.published.people, twoNow.published.icon], ['kickoff 2', 'note', [S.mei, S.ali], [S.mei, S.ali], 'note'], 'headed by the name it got; its sign and its people saved with it')
@@ -84,10 +84,28 @@ await as(U.josiah, MANAGER)
 await q(`SELECT public.mkt_minutes_discard($1, $2)`, [two.id, three.rev])
 check((({ icon, people, changed }) => [icon, people, changed])((await templates()).find(t => t.id === two.id)), ['note', [S.mei, S.ali], false], 'Undo changes: as it was saved, sign and people too')
 await as(U.josiah, MANAGER)
-const copy = await one(`SELECT public.mkt_minutes_duplicate($1)`, [two.id])
+check(two.id, id(9002), 'a new one is known by the id its browser gave it')
+const copyOf = (from, to) => as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_minutes_form_copy($1, $2)`, [from, to]))
+const copy = await copyOf(two.id, id(9004))
 check((({ name, icon, people, version }) => [name, icon, people, version])((await templates()).find(t => t.id === copy.id)), ['kickoff 2 copy', 'note', [S.mei, S.ali], 0], 'a copy has its sign and its people')
+check([copy.id, (await templates()).find(t => t.id === copy.id).fields[0].name], [id(9004), 'kickoff 2 copy'], '…under the id its browser gave it, and new minutes of it are called by its own name')
+check([(await copyOf(two.id, id(9004))).name, (await templates()).filter(t => /copy/.test(t.name)).length], ['kickoff 2 copy', 1], 'asked twice, one copy')
+await no(U.mei, MAKER, `SELECT public.mkt_minutes_form_copy($1, $2)`, [two.id, id(9005)], /the manager's/, 'a copy is the manager’s too')
+await no(U.josiah, MANAGER, `SELECT public.mkt_minutes_form_copy($1, $2)`, [id(999), id(9005)], /not there any more/, 'of one that is there')
+// An answer lost on the way: the same save asked again is done once — made once, published once —, somebody else's since is not written over.
+const asked = [id(9006), null, { name: 'Lost', fields: TOP }, true, U.josiah, MANAGER, id(8001)]
+const once = await form(...asked)
+check([once.version, await form(...asked)], [1, once], 'a new one asked for again is there once, saved once')
+const twice = await form(id(9006), once.rev, { icon: 'flag' }, false, U.josiah, MANAGER, id(8002))
+check(await form(id(9006), once.rev, { icon: 'flag' }, false, U.josiah, MANAGER, id(8002)), twice, 'the same change asked for again: answered as it was')
+await as(U.josiah, MANAGER)
+await refuses(`SELECT public.mkt_minutes_form_save($1, $2, $3::jsonb, false, $4)`, [id(9006), once.rev, JSON.stringify({ icon: 'note' }), id(8001)], /reload to see it/, 'an older save, after another: never written over')
+await formNo(id(9007), 3, { icon: 'flag' }, /not there any more/, 'one that is gone')
+await formNo(null, null, { name: 'x' }, /not there any more/, 'under some id')
+await as(U.josiah, MANAGER)
+await q(`SELECT public.mkt_minutes_delete($1, $2)`, [id(9006), twice.rev])
 // A section keeps which it is only with the columns that section has; what is already written is kept.
-const odd = await form(null, null, { name: 'Odd', fields: [...TOP, { id: 'x1', name: 'Act', type: 'Table', ask: 'action', cols: [{ name: 'What', type: 'Text' }] }, { id: 'x2', name: 'Text', type: 'Long text', pre: 'Dear all' }, { id: 'x3', name: 'Pics', type: 'File', ask: 'photo' }, { id: 'x4', name: 'Where', type: 'Short text', ask: 'place' }] })
+const odd = await form(id(9003), null, { name: 'Odd', fields: [...TOP, { id: 'x1', name: 'Act', type: 'Table', ask: 'action', cols: [{ name: 'What', type: 'Text' }] }, { id: 'x2', name: 'Text', type: 'Long text', pre: 'Dear all' }, { id: 'x3', name: 'Pics', type: 'File', ask: 'photo' }, { id: 'x4', name: 'Where', type: 'Short text', ask: 'place' }] })
 check((await templates()).find(t => t.id === odd.id).fields.slice(3).map(f => [f.ask ?? null, f.pre ?? null]), [[null, null], [null, 'Dear all'], ['photo', null], ['place', null]], 'a table without the columns is a plain table')
 await formNo(odd.id, odd.rev, { fields: [...TOP, { id: 'x2', name: 'Text', type: 'Short text', pre: 'x'.repeat(201) }] }, /too long/, 'what is already written fits')
 // Production's one template opened and saved: nothing of it is lost.
@@ -172,7 +190,56 @@ await writeNo(N(1), r, { vals: { Objective: [{ path: P1 }] } }, /not something i
 f = await write(N(3), f.rev, { vals: { Reference: [{ path: P1, name: 'a.jpg' }] } }, U.ali, STAFF)
 check((await read(N(3))).vals.Reference.length, 1, 'somebody else keeps what is there')
 f = await write(N(3), f.rev, { vals: { Reference: null } }, U.ali, STAFF)
-check([(await read(N(3))).vals.Reference ?? null, await there(P1), await there(P2)], [null, 0, 1], 'taken off, its bytes go; nobody else’s do')
+const off = name => peek1(`SELECT metadata ? 'off' FROM public.file_objects WHERE name = $1`, [name])
+check([(await read(N(3))).vals.Reference ?? null, await there(P1), await off(P1), await off(P2)], [null, 1, true, false], 'taken off; it waits an hour for the way back')
+f = await write(N(3), f.rev, { vals: { Reference: [{ path: P1, name: 'a.jpg', size: 2048, mime: 'image/jpeg' }] } }, U.ali, STAFF)
+check((await read(N(3))).vals.Reference.length, 1, '…put back by whoever took it off, though somebody else sent it')
+f = await write(N(3), f.rev, { vals: { Reference: null } }, U.ali, STAFF)
+/** An hour goes by. */
+const hour = async () => { await asSystem(); await q(`UPDATE public.file_objects SET metadata = metadata || jsonb_build_object('off', now() - interval '61 minutes') WHERE metadata ? 'off'`) }
+await hour()
+await write(N(4), null, { template: shoot.id, version: 1, title: 'The next' })
+check([await there(P1), await there(P2)], [0, 1], 'after that its bytes go; nobody else’s do')
+
+// …with the small picture sent beside one a browser does not draw.
+const [P3, L3] = [`${F(605)}c.heic`, `${F(605)}small.jpg`]
+const seen = async () => (await read(N(3))).vals.Reference ?? null
+await put(U.mei, P3)
+const heic = { path: P3, name: 'c.heic', size: 9, mime: 'image/heic' }
+f = await write(N(3), f.rev, { vals: { Reference: [{ ...heic, look: L3 }] } })
+check(await seen(), [heic], 'a small picture that never arrived is not named')
+f = await write(N(3), f.rev, { vals: { Reference: null } })
+await put(U.mei, L3)
+f = await write(N(3), f.rev, { vals: { Reference: [{ ...heic, look: L3 }, { ...heic, look: L3 }] } })
+check(await seen(), [{ ...heic, look: L3 }], 'its small picture beside it, and each file once')
+await as(U.mei, MAKER)
+check((await q(`DELETE FROM public.file_objects WHERE name = $1 RETURNING name`, [L3])).length, 0, 'which its sender cannot take back either')
+f = await write(N(3), f.rev, { vals: { Reference: [{ path: P3, name: 'Else', look: `${F(606)}x.jpg` }] } }, U.ali, STAFF)
+check(await seen(), [{ ...heic, look: L3 }], 'one that is in them stays as it was kept')
+f = await write(N(3), f.rev, { vals: { Reference: null } }, U.ali, STAFF)
+await hour()
+await write(N(5), null, { template: shoot.id, version: 1, title: 'And the next' })
+check([await there(P3), await there(L3)], [0, 0], 'taken off: both leave')
+
+// …and one of the Library's: the one copy stays there, and is called what it is called there.
+const LOGO = `library/${id(652)}/logo.png`
+await asSystem()
+await q(`INSERT INTO public.mkt_lib_folders (id, subsidiary_id, type_id) SELECT $1, $2, id FROM public.mkt_lib_types WHERE NOT link ORDER BY sort_order LIMIT 1`, [id(650), CAR])
+await q(`INSERT INTO public.mkt_lib_files (id, folder_id, name, path, size, mime, by_name) VALUES ($1, $2, 'Logo.png', $3, 99, 'image/png', 'Mei')`, [id(651), id(650), LOGO])
+await q(`INSERT INTO public.file_objects (bucket_id, name, metadata) VALUES ('marketing', $1, '{"size":99,"mimetype":"image/png"}')`, [LOGO])
+f = await write(N(3), f.rev, { vals: { Reference: [{ path: LOGO, name: 'Something else' }] } })
+check(await seen(), [{ path: LOGO, name: 'Logo.png', size: 99, mime: 'image/png' }], 'one of the Library’s')
+f = await write(N(3), f.rev, { vals: { Reference: null } })
+check(await there(LOGO), 1, 'taken off, the Library keeps it')
+await asSystem()
+await q(`UPDATE public.mkt_lib_files SET trashed_at = now() WHERE id = $1`, [id(651)])
+await writeNo(N(3), f.rev, { vals: { Reference: [{ path: LOGO }] } }, /not in the Library/, 'one in its Dustbin is not put in')
+await asSystem()
+await q(`UPDATE public.mkt_lib_files SET trashed_at = NULL WHERE id = $1`, [id(651)])
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = now() WHERE id = $1`, [id(650)])
+await writeNo(N(3), f.rev, { vals: { Reference: [{ path: LOGO }] } }, /not in the Library/, '…nor one whose folder is')
+await asSystem()
+await q(`UPDATE public.mkt_lib_folders SET trashed_at = NULL WHERE id = $1`, [id(650)])
 
 // ── Linked to two tasks, let go on one ──────────────────────────────────────────────────────────────────────────────
 const link = (mid, pid, on, user = U.mei, actions = MAKER) => as(user, actions).then(() => one(`SELECT public.mkt_minutes_link($1, $2, $3)`, [mid, pid, on]))
@@ -259,13 +326,14 @@ check((await page(CODE)).state, 'changing', 'their link says so')
 
 // A photo the PIC sees opens on their link alone.
 await put(U.mei, `${F(611)}ref.jpg`)
-let sh = await write(N(3), (await read(N(3))).rev, { vals: { Reference: [{ path: `${F(611)}ref.jpg`, name: 'ref.jpg' }], 'Shoot date': D7, Location: 'Showroom', 'Shot list': L([['Bed', '', '']], ['b1']), 'Action items': L([['Go', '', '']], ['g1']) } })
+let sh = await write(N(3), (await read(N(3))).rev, { vals: { Reference: [{ path: `${F(611)}ref.jpg`, name: 'ref.jpg' }, { path: LOGO }], 'Shoot date': D7, Location: 'Showroom', 'Shot list': L([['Bed', '', '']], ['b1']), 'Action items': L([['Go', '', '']], ['g1']) } })
 sh = await finish(N(3), sh.rev, { name: 'Hana', wa: '0123456789' })
 const CODE3 = (await read(N(3), U.mei, MAKER)).pic.code
 const file = (code, key) => asPic().then(() => one(`SELECT public.mkt_pic_file($1, $2)`, [code, key]))
 check([(await file(CODE3, id(611)))?.name, await file(CODE, id(611))], ['ref.jpg', null], 'by the key of that link')
-const may = code => asPic().then(() => q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })])).then(() => one(`SELECT public.mkt_pic_may_read($1)`, [`${F(611)}ref.jpg`]))
+const may = (code, name = `${F(611)}ref.jpg`) => asPic().then(() => q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })])).then(() => one(`SELECT public.mkt_pic_may_read($1)`, [name]))
 check([await may(CODE3), await may(CODE), await may('')], [true, false, false], 'the bucket asks the code again')
+check([await may(CODE3, LOGO), await may(CODE, LOGO), await may(CODE3, `library/${id(653)}/other.png`)], [true, false, false], 'one of the Library’s opens there too, and no other')
 
 // ── One without the PIC, and one with nothing to fill in but who was there ──────────────────────────────────────────
 const pl = await read(plain.id, U.mei, MAKER)

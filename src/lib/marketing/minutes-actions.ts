@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
+import { isAnswer } from './heard'
 import type { MinPatch } from './minutes-doc'
 import { formsFromRow, type Form } from './minutes-form'
 
@@ -13,7 +14,8 @@ import { formsFromRow, type Form } from './minutes-form'
  * and signed, linked to tasks, an action item made a task, deleted and put back as a campaign is; a template saved with Manage.
  * Each asks its gate here and its cell again in the database. A refusal answers in words (production masks a thrown message) —
  * `bad`: one of the values sent is not taken, sent again it would not be either —; one because somebody else changed the same thing
- * says so (`behind`): the page reads the minutes again, puts both together and sends once more.
+ * says so (`behind`): the page reads the minutes again, puts both together and sends once more. No word from the database at all is no
+ * refusal: it is thrown, and whoever asked asks again.
  */
 export type MinKept = { ok: true; code: string; rev: number; status: string } | { ok: false; reason: string; bad?: boolean; behind?: boolean }
 export type MinAnswer<T = object> = ({ ok: true } & T) | { ok: false; reason: string }
@@ -22,6 +24,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v)
 const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
+/** Nobody answered: whether it was done, nobody knows. */
+function heard(error: { message?: string; code?: string } | null) {
+  if (error && !isAnswer(error)) throw new Error(error.message || 'The database did not answer.')
+}
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'Those minutes are not there any more.'
 const KEYS = ['title', 'on', 'writer', 'people', 'vals', 'open'] as const
@@ -44,6 +50,7 @@ export async function writeMktMinutes(id: string, rev: number | null, patch: Min
   if (!isId(id) || (rev !== null && !Number.isInteger(rev)) || typeof patch !== 'object' || patch === null) return { ok: false, reason: GONE }
   const sent = only(patch, rev === null ? [...KEYS, ...FIRST] : KEYS)
   const { data, error } = await (await client()).rpc('mkt_minutes_write', { p_id: id, p_rev: rev, p_patch: sent })
+  heard(error)
   if (error) return refused(error, UNSAVED)
   if (!quiet) freshen()
   return kept(data)
@@ -54,6 +61,7 @@ export async function finishMktMinutes(id: string, rev: number, pic: { name: str
   await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
   const { data, error } = await (await client()).rpc('mkt_minutes_finish', { p_id: id, p_rev: rev, p_pic: pic ? { name: String(pic.name ?? ''), wa: String(pic.wa ?? '') } : null })
+  heard(error)
   if (error) return refused(error, 'They could not be signed. Please try again.')
   freshen()
   return kept(data)
@@ -75,6 +83,7 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
   if (!isId(minutes) || typeof item !== 'string' || !item) return { ok: false, reason: GONE }
   if (!isId(sub)) return { ok: false, reason: 'Pick who the task is for.' }
   const { data, error } = await (await client()).rpc('mkt_minutes_task', { p_minutes: minutes, p_item: item, p_sub: sub })
+  heard(error)
   const r = (data ?? {}) as { id?: string; track?: string; title?: string; sub?: string }
   if (error || !r.id) return { ok: false, reason: words(error, 'The task could not be created. Please try again.') }
   freshen()
@@ -102,15 +111,30 @@ export async function restoreMktMinutes(id: string): Promise<MinAnswer> {
 
 // ── Builder › Minutes ────────────────────────────────────────────────────────────
 
-/** A template made (`id` null), or what changed of its draft — and with `publish` saved: what new minutes start from. */
-export async function saveMktForm(id: string | null, rev: number | null, patch: Record<string, unknown>, publish: boolean): Promise<MinAnswer<{ id: string; rev: number; version: number; name: string }>> {
+/** A template made (`rev` null) under the id the page gave it, or what changed of its draft — and with `publish` saved: what new minutes
+ * start from. `key`: this save's own — asked again with it, it is done once. */
+export async function saveMktForm(id: string, rev: number | null, patch: Record<string, unknown>, publish: boolean, key: string): Promise<MinAnswer<{ id: string; rev: number; version: number; name: string }>> {
   await requireActionOn('/marketing/minutes', 'marketing', 'manage')
-  if ((id !== null && (!isId(id) || !Number.isInteger(rev))) || typeof patch !== 'object' || patch === null) return { ok: false, reason: 'That template is not there any more.' }
-  const { data, error } = await (await client()).rpc('mkt_minutes_form_save', { p_id: id, p_rev: id === null ? null : rev, p_patch: patch, p_publish: publish === true })
+  if (!isId(id)) return { ok: false, reason: 'That template is not there any more.' }
+  if ((rev !== null && !Number.isInteger(rev)) || !isId(key)) return { ok: false, reason: 'Reload the page and try again.' }
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'Nothing to save.' }
+  const { data, error } = await (await client()).rpc('mkt_minutes_form_save', { p_id: id, p_rev: rev, p_patch: patch, p_publish: publish === true, p_key: key })
+  heard(error)
   const r = (data ?? {}) as { id?: string; rev?: number; version?: number; name?: string }
   if (error || !r.id) return { ok: false, reason: words(error, UNSAVED) }
   if (publish) freshen()
   return { ok: true, id: r.id, rev: Number(r.rev ?? 1), version: Number(r.version ?? 0), name: String(r.name ?? '') }
+}
+/** A copy of one, with everything it holds, under the id the page gave the copy. */
+export async function copyMktForm(id: string, to: string): Promise<MinAnswer<{ form: Form | null }>> {
+  await requireActionOn('/marketing/minutes', 'marketing', 'manage')
+  if (!isId(id) || !isId(to)) return { ok: false, reason: 'That template is not there any more.' }
+  const db = await client()
+  const { error } = await db.rpc('mkt_minutes_form_copy', { p_id: id, p_new: to })
+  heard(error)
+  if (error) return { ok: false, reason: words(error, 'It could not be copied. Please try again.') }
+  const { data } = await db.rpc('mkt_minutes_templates')
+  return { ok: true, form: formsFromRow(data).find(f => f.id === to) ?? null }
 }
 /** What was changed since it was last saved, taken back. */
 export async function undoMktForm(id: string, rev: number): Promise<MinAnswer<{ form: Form | null }>> {

@@ -23,7 +23,9 @@
 --   mkt_minutes_link(…)               a task linked, or let go
 --   mkt_minutes_task(…)               an action item made a task in one step: New Task's own write, linked
 --   mkt_minutes_remove / _restore     deleted, and put back within the hour
---   mkt_minutes_form_save(…)          a template saved — and with p_publish what new minutes start from — on the count it was read at
+--   mkt_minutes_form_save(…)          a template saved — and with p_publish what new minutes start from — on the count it was read at; made
+--                                     under the id its browser calls it by; the same save asked again (p_key) is done once
+--   mkt_minutes_form_copy(id, new)    a copy of one, with everything it holds
 --   mkt_pic_minutes(code)             the PIC's page, by their code alone; mkt_pic_minutes_answer: their approval, or what to change
 --
 -- Every function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc)), one statement swapped
@@ -33,8 +35,8 @@
 --   mkt_minutes_picker     bef17bc5   mkt_minutes_fill       e3192850   mkt_minutes_sign       6fbf4d66
 --   mkt_minutes_send       82cda4e9   mkt_campaign_link      425cad08   mkt_campaign_whole     e3c836c8
 --   mkt_lib_unfiled        4c9b31cb   mkt_pic_stage_file     be92e957   mkt_pic_may_read       180cc4d1
---   mkt_new_task (20261227030000)     where they are there already: mkt_calendar (20261227055000), mkt_lib_uses (20261227090000),
---                                     mkt_talk_doc (20261227040000)
+--   mkt_new_task           b79ee17e   (20261227030000)
+--   where they are there already: mkt_calendar (20261227055000), mkt_lib_uses (20261227090000), mkt_talk_doc (20261227040000)
 -- Made again whole, most of it being new: mkt_minutes_list (bbf5e288). Its rows keep every key they had.
 -- Apply after 20261227030000 (New Task). Safe to run twice. PGlite: tests/member-sql/validate-marketing-minutes-v3.mjs.
 
@@ -127,6 +129,8 @@ ALTER TABLE public.mkt_minutes_versions ADD COLUMN IF NOT EXISTS icon text CHECK
 ALTER TABLE public.mkt_minutes_versions ADD COLUMN IF NOT EXISTS people jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(people) = 'array');
 COMMENT ON COLUMN public.mkt_minutes_templates.icon IS 'Its sign, by name (2026-12-27); none: its name tells.';
 COMMENT ON COLUMN public.mkt_minutes_templates.people IS 'Who is always there, by their People record (2026-12-27).';
+ALTER TABLE public.mkt_minutes_templates ADD COLUMN IF NOT EXISTS last_save jsonb;
+COMMENT ON COLUMN public.mkt_minutes_templates.last_save IS 'The Builder''s last save of it (2026-12-27): {key — that save''s own, rev — the draft count it left}. The same save asked again is answered, not done again.';
 
 -- ── The files of a Photo or a File section: sent under minutes/, filed once minutes name them ───────────────────────
 
@@ -135,14 +139,14 @@ CREATE POLICY mkt_minutes_files_upload ON public.file_objects FOR INSERT TO auth
   WITH CHECK ((bucket_id = 'marketing'::text) AND ((storage.foldername(name))[1] = 'minutes'::text)
     AND (SELECT public.has_any_action(ARRAY['marketing.create'::text, 'marketing.edit'::text])));
 
--- Do any minutes name this file?
+-- Do any minutes name this file — or the small picture beside one of theirs?
 CREATE OR REPLACE FUNCTION public.mkt_minutes_hold(p_path text)
 RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
 AS $fn$
 BEGIN
-  RETURN EXISTS (SELECT 1 FROM public.mkt_minutes m WHERE jsonb_path_exists(m.vals, '$.*[*] ? (@.path == $p)', jsonb_build_object('p', p_path)));
+  RETURN EXISTS (SELECT 1 FROM public.mkt_minutes m WHERE jsonb_path_exists(m.vals, '$.*[*] ? (@.path == $p || @.look == $p)', jsonb_build_object('p', p_path)));
 END
 $fn$;
 
@@ -237,9 +241,12 @@ $q$ELSIF v_type = 'File' THEN
        OR EXISTS (SELECT 1 FROM jsonb_array_elements(p_v) x WHERE coalesce(x ->> 'path', '') !~ '^(minutes|library)/[0-9a-f-]{36}/[^/]+$') THEN
       RAISE EXCEPTION '"%": at most 30 files.', v_name USING ERRCODE = '22023';
     END IF;
-    RETURN (SELECT jsonb_agg(jsonb_build_object('path', x ->> 'path', 'name', left(coalesce(nullif(btrim(x ->> 'name'), ''), 'File'), 200),
+    -- `look`: the small picture sent beside it, in its own folder.
+    RETURN (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('path', x ->> 'path', 'name', left(coalesce(nullif(btrim(x ->> 'name'), ''), 'File'), 200),
                                'size', CASE WHEN coalesce(x ->> 'size', '') ~ '^[0-9]{1,15}$' THEN (x ->> 'size')::bigint ELSE 0 END,
-                               'mime', left(coalesce(x ->> 'mime', ''), 120)) ORDER BY n)
+                               'mime', left(coalesce(x ->> 'mime', ''), 120),
+                               'look', CASE WHEN x ->> 'look' ~ ('^' || split_part(x ->> 'path', '/', 1) || '/' || split_part(x ->> 'path', '/', 2) || '/[^/]+$')
+                                             AND x ->> 'look' <> x ->> 'path' THEN x ->> 'look' END)) ORDER BY n)
               FROM jsonb_array_elements(p_v) WITH ORDINALITY u(x, n));
   ELSIF v_type = 'Campaign period' THEN$q$);
 
@@ -306,7 +313,7 @@ $q$IF NOT FOUND THEN
   END IF;$q$);
 SELECT pg_temp.swap_check('public.mkt_pic_may_read(text)',
 $q$IF coalesce(p_name, '') !~$q$,
-$q$IF p_name ~ '^minutes/[0-9a-f-]{36}/[^/]+$' THEN
+$q$IF p_name ~ '^(minutes|library)/[0-9a-f-]{36}/[^/]+$' THEN
     RETURN coalesce((public.mkt_pic_stage_file(v_code, split_part(p_name, '/', 2)) ->> 'path') = p_name, false);
   END IF;
   IF coalesce(p_name, '') !~$q$);
@@ -514,6 +521,7 @@ DECLARE
   v_x      jsonb;
   v_f      jsonb;
   v_file   jsonb;
+  v_was    jsonb;
   v_files  jsonb;
   v_lib    public.mkt_lib_files;
   v_gone   text[] := '{}';
@@ -599,24 +607,31 @@ BEGIN
     END IF;
     v_x := public.mkt_minutes_value(v_f, v_x);
     IF v_f ->> 'type' = 'File' THEN
-      -- A file of their own is the caller's, just arrived, and nobody else's; the Library's is there, and is called what it is there.
+      -- One that is in them already stays as it was kept. A new one of their own is the caller's, just arrived, or one taken off within
+      -- the hour, and no other minutes'; the Library's is there, and is called what it is there.
       v_files := '[]'::jsonb;
       FOR v_file IN SELECT f FROM jsonb_array_elements(coalesce(v_x, '[]'::jsonb)) f LOOP
-        IF NOT coalesce(v_m.vals -> v_name @> jsonb_build_array(jsonb_build_object('path', v_file -> 'path')), false) THEN
-          IF v_file ->> 'path' LIKE 'library/%' THEN
-            SELECT * INTO v_lib FROM public.mkt_lib_files l WHERE l.path = v_file ->> 'path' AND l.trashed_at IS NULL;
-            IF NOT FOUND OR public.mkt_lib_way(v_lib.folder_id) IS NULL THEN
-              RAISE EXCEPTION 'That file is not in the Library any more.' USING ERRCODE = 'P0002';
-            END IF;
-            v_file := jsonb_build_object('path', v_lib.path, 'name', v_lib.name, 'size', v_lib.size, 'mime', v_lib.mime);
-          ELSIF public.mkt_minutes_hold(v_file ->> 'path') OR NOT EXISTS (SELECT 1 FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = v_file ->> 'path' AND o.owner_id = auth.uid()::text) THEN
-            RAISE EXCEPTION 'That file has not arrived. Send it again.' USING ERRCODE = 'P0002';
+        CONTINUE WHEN v_files @> jsonb_build_array(jsonb_build_object('path', v_file -> 'path'));
+        v_was := (SELECT o FROM jsonb_array_elements(coalesce(v_m.vals -> v_name, '[]'::jsonb)) o WHERE o -> 'path' = v_file -> 'path' LIMIT 1);
+        IF v_was IS NOT NULL THEN
+          v_file := v_was;
+        ELSIF v_file ->> 'path' LIKE 'library/%' THEN
+          SELECT * INTO v_lib FROM public.mkt_lib_files l WHERE l.path = v_file ->> 'path' AND l.trashed_at IS NULL;
+          IF NOT FOUND OR EXISTS (SELECT 1 FROM public.mkt_lib_folders d WHERE d.id = v_lib.folder_id AND d.trashed_at IS NOT NULL) THEN
+            RAISE EXCEPTION 'That file is not in the Library any more.' USING ERRCODE = 'P0002';
           END IF;
+          -- Its small picture, where the Library keeps one (20261227090000).
+          v_file := jsonb_strip_nulls(jsonb_build_object('path', v_lib.path, 'name', v_lib.name, 'size', v_lib.size, 'mime', v_lib.mime, 'look', to_jsonb(v_lib) ->> 'preview'));
+        ELSIF public.mkt_minutes_hold(v_file ->> 'path')
+              OR NOT EXISTS (SELECT 1 FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = v_file ->> 'path' AND (o.owner_id = auth.uid()::text OR o.metadata ? 'off')) THEN
+          RAISE EXCEPTION 'That file has not arrived. Send it again.' USING ERRCODE = 'P0002';
+        ELSIF NOT EXISTS (SELECT 1 FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = v_file ->> 'look' AND (o.owner_id = auth.uid()::text OR o.metadata ? 'off')) THEN
+          v_file := v_file - 'look';
         END IF;
         v_files := v_files || jsonb_build_array(v_file);
       END LOOP;
-      v_gone := v_gone || ARRAY(SELECT o ->> 'path' FROM jsonb_array_elements(coalesce(v_m.vals -> v_name, '[]'::jsonb)) o
-                                 WHERE o ->> 'path' LIKE 'minutes/%' AND NOT v_files @> jsonb_build_array(jsonb_build_object('path', o -> 'path')));
+      v_gone := v_gone || ARRAY(SELECT x FROM jsonb_array_elements(coalesce(v_m.vals -> v_name, '[]'::jsonb)) o, unnest(ARRAY[o ->> 'path', o ->> 'look']) x
+                                 WHERE x LIKE 'minutes/%' AND NOT v_files @> jsonb_build_array(jsonb_build_object('path', o -> 'path')));
       v_x := nullif(v_files, '[]'::jsonb);
     END IF;
     v_vals := CASE WHEN v_x IS NULL THEN v_vals - v_name ELSE v_vals || jsonb_build_object(v_name, v_x) END;
@@ -634,7 +649,12 @@ BEGIN
          pic_reply = CASE WHEN status = 'draft' THEN pic_reply END, updated_by = auth.uid(), updated_at = now()
    WHERE id = v_m.id
   RETURNING * INTO v_m;
-  DELETE FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name = ANY (v_gone) AND NOT public.mkt_minutes_hold(o.name);
+  -- What was taken off can be put back for an hour; then its bytes go, the next time something is taken off or minutes are made.
+  IF v_new OR cardinality(v_gone) > 0 THEN
+    UPDATE public.file_objects o SET metadata = o.metadata || jsonb_build_object('off', now()) WHERE o.bucket_id = 'marketing' AND o.name = ANY (v_gone);
+    DELETE FROM public.file_objects o WHERE o.bucket_id = 'marketing' AND o.name LIKE 'minutes/%' AND (o.metadata ->> 'off')::timestamptz < now() - interval '1 hour'
+       AND NOT public.mkt_minutes_hold(o.name);
+  END IF;
 
   IF p_rev IS NULL THEN
     FOR v_name IN SELECT x FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(v_patch -> 'tasks') = 'array' THEN v_patch -> 'tasks' ELSE '[]'::jsonb END) x LOOP
@@ -647,6 +667,17 @@ BEGIN
   RETURN jsonb_build_object('id', v_m.id, 'code', v_m.code, 'rev', v_m.rev, 'status', v_m.status);
 END
 $fn$;
+
+-- Where folders stand in folders (20261227090000), one of them in the Dustbin takes what is under it along.
+DO $do$
+BEGIN
+  IF to_regprocedure('public.mkt_lib_way(uuid)') IS NOT NULL THEN
+    PERFORM pg_temp.swap_check('public.mkt_minutes_write(uuid, integer, jsonb)'::regprocedure,
+$q$EXISTS (SELECT 1 FROM public.mkt_lib_folders d WHERE d.id = v_lib.folder_id AND d.trashed_at IS NOT NULL)$q$,
+$q$public.mkt_lib_way(v_lib.folder_id) IS NULL$q$);
+  END IF;
+END
+$do$;
 
 -- Done: on the minutes as they were read, everything required there, signed by whoever presses it. Where the PIC approves them they
 -- wait for the PIC on a link of their own; p_pic { name, wa } says who that is, once nobody else does.
@@ -855,10 +886,11 @@ SELECT pg_temp.swap_check('public.mkt_minutes_picker()',
 $q$'id', t.id, 'name', t.name, 'version', t.version,$q$,
 $q$'id', t.id, 'icon', coalesce(v.icon, t.icon), 'people', v.people, 'name', coalesce(v.name, t.name), 'version', t.version,$q$);
 
--- A template saved: made (p_id null), or what changed of its draft — name, icon, who is always there, its sections, its rules — on the
--- count it was read at; and with p_publish what new minutes start from, in the same step. Two never share a name: the second gets a
--- number. Nothing sent and nothing to publish: nothing happens.
-CREATE OR REPLACE FUNCTION public.mkt_minutes_form_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false)
+-- A template saved: made (p_rev null) under the id its browser calls it by, or what changed of its draft — name, icon, who is always
+-- there, its sections, its rules — on the count it was read at; and with p_publish what new minutes start from, in the same step. Two
+-- never share a name: the second gets a number. Nothing sent and nothing to publish: nothing happens. p_key is this save's own: asked
+-- again with it, since no answer came back, it is answered as it was and done once — unless somebody has changed the template since.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_form_save(p_id uuid, p_rev integer, p_patch jsonb, p_publish boolean DEFAULT false, p_key uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
@@ -870,6 +902,7 @@ DECLARE
   v_name  text;
   v_n     integer := 1;
   v_saved jsonb;
+  v_new   boolean := p_rev IS NULL;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Minutes Builder is the manager''s.');
   IF jsonb_typeof(v_patch) IS DISTINCT FROM 'object' THEN
@@ -880,12 +913,26 @@ BEGIN
   END IF;
   -- One name at a time: two people naming the same thing at once get two names.
   PERFORM pg_advisory_xact_lock(hashtext('mkt_minutes_templates:name'));
-  SELECT * INTO v_t FROM public.mkt_minutes_templates WHERE id = p_id;
+  IF p_id IS NULL THEN
+    RAISE EXCEPTION 'That template is not there any more.' USING ERRCODE = 'P0002';
+  END IF;
+  SELECT * INTO v_t FROM public.mkt_minutes_templates WHERE id = p_id FOR UPDATE;
+  IF FOUND THEN
+    IF v_t.last_save ->> 'key' = p_key::text AND (v_t.last_save ->> 'rev')::integer = v_t.draft_rev THEN
+      RETURN jsonb_build_object('id', v_t.id, 'rev', v_t.draft_rev, 'version', v_t.version, 'name', v_t.name);
+    END IF;
+    IF p_rev IS DISTINCT FROM v_t.draft_rev THEN
+      RAISE EXCEPTION '% changed this template since you opened it — reload to see it.',
+        coalesce((SELECT u.name FROM public.users u WHERE u.id = v_t.updated_by), 'Somebody') USING ERRCODE = 'PT409';
+    END IF;
+  ELSIF NOT v_new THEN
+    RAISE EXCEPTION 'That template is not there any more.' USING ERRCODE = 'P0002';
+  END IF;
   IF v_patch ? 'people' AND (jsonb_typeof(v_patch -> 'people') IS DISTINCT FROM 'array' OR jsonb_array_length(v_patch -> 'people') > 60
      OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(v_patch -> 'people') x WHERE NOT (coalesce(v_t.people, '[]'::jsonb) ? x OR x IN (SELECT r.staff_id::text FROM public.mkt_roster() r)))) THEN
     RAISE EXCEPTION 'Pick somebody on Marketing''s team.' USING ERRCODE = '22023';
   END IF;
-  IF p_id IS NULL OR v_patch ? 'name' THEN
+  IF v_new OR v_patch ? 'name' THEN
     v_asked := btrim(regexp_replace(coalesce(v_patch ->> 'name', ''), '\s+', ' ', 'g'));
     v_asked := left(coalesce(nullif(v_asked, ''), 'New template'), 60);
     v_name := btrim(v_asked);
@@ -900,20 +947,51 @@ BEGIN
                                                             FROM jsonb_array_elements(v_patch -> 'fields') WITH ORDINALITY u(f, n)));
     END IF;
   END IF;
-  IF p_id IS NULL OR v_patch <> '{}'::jsonb THEN
-    v_saved := public.mkt_minutes_save(p_id, p_rev, v_patch - 'icon' - 'people');
+  IF v_new OR v_patch <> '{}'::jsonb THEN
+    v_saved := public.mkt_minutes_save(CASE WHEN NOT v_new THEN p_id END, p_rev, v_patch - 'icon' - 'people');
     UPDATE public.mkt_minutes_templates
-       SET icon = coalesce(nullif(v_patch ->> 'icon', ''), icon), people = CASE WHEN v_patch ? 'people' THEN v_patch -> 'people' ELSE people END
+       SET id = p_id, icon = coalesce(nullif(v_patch ->> 'icon', ''), icon), people = CASE WHEN v_patch ? 'people' THEN v_patch -> 'people' ELSE people END
      WHERE id = (v_saved ->> 'id')::uuid
     RETURNING * INTO v_t;
-  END IF;
-  IF v_t.id IS NULL THEN
-    RAISE EXCEPTION 'That template is not there any more.' USING ERRCODE = 'P0002';
   END IF;
   IF coalesce(p_publish, false) AND v_t.published_rev IS DISTINCT FROM v_t.draft_rev THEN
     PERFORM public.mkt_minutes_publish(v_t.id, CASE WHEN v_saved IS NULL THEN p_rev ELSE v_t.draft_rev END);
     SELECT * INTO v_t FROM public.mkt_minutes_templates WHERE id = v_t.id;
   END IF;
+  IF p_key IS NOT NULL THEN
+    UPDATE public.mkt_minutes_templates SET last_save = jsonb_build_object('key', p_key, 'rev', draft_rev) WHERE id = v_t.id;
+  END IF;
+  RETURN jsonb_build_object('id', v_t.id, 'rev', v_t.draft_rev, 'version', v_t.version, 'name', v_t.name);
+END
+$fn$;
+
+-- A copy of one as its draft stands, with everything the Builder does not show — its folder, its rules, its hints
+-- (mkt_minutes_duplicate) —, a draft under the id its browser calls it by (p_new; asked twice, one copy). New minutes of one that
+-- calls them by its own name are called by the copy's.
+CREATE OR REPLACE FUNCTION public.mkt_minutes_form_copy(p_id uuid, p_new uuid)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public
+AS $fn$
+DECLARE
+  v_t   public.mkt_minutes_templates;
+  v_was text;
+  v_id  uuid;
+BEGIN
+  PERFORM public.mkt_need(ARRAY['marketing.manage'], 'The Minutes Builder is the manager''s.');
+  IF p_new IS NULL THEN
+    RAISE EXCEPTION 'Nothing to copy it to.' USING ERRCODE = '22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('mkt_minutes_templates:name'));
+  IF NOT EXISTS (SELECT 1 FROM public.mkt_minutes_templates WHERE id = p_new) THEN
+    v_was := (SELECT t.name FROM public.mkt_minutes_templates t WHERE t.id = p_id);
+    v_id := (public.mkt_minutes_duplicate(p_id) ->> 'id')::uuid;
+    UPDATE public.mkt_minutes_templates t
+       SET id = p_new, fields = (SELECT coalesce(jsonb_agg(CASE WHEN f ->> 'type' = 'Title' AND f ->> 'name' = v_was THEN f || jsonb_build_object('name', t.name) ELSE f END ORDER BY n), '[]'::jsonb)
+                                   FROM jsonb_array_elements(t.fields) WITH ORDINALITY u(f, n))
+     WHERE t.id = v_id;
+  END IF;
+  SELECT * INTO v_t FROM public.mkt_minutes_templates WHERE id = p_new;
   RETURN jsonb_build_object('id', v_t.id, 'rev', v_t.draft_rev, 'version', v_t.version, 'name', v_t.name);
 END
 $fn$;
@@ -1115,10 +1193,12 @@ REVOKE ALL ON FUNCTION public.mkt_minutes_link(uuid, uuid, boolean) FROM PUBLIC,
 REVOKE ALL ON FUNCTION public.mkt_minutes_task(uuid, text, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_remove(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.mkt_minutes_restore(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mkt_minutes_form_save(uuid, integer, jsonb, boolean) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_minutes_form_save(uuid, integer, jsonb, boolean, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mkt_minutes_form_copy(uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.mkt_minutes_whole(text), public.mkt_minutes_list(), public.mkt_minutes_write(uuid, integer, jsonb),
   public.mkt_minutes_finish(uuid, integer, jsonb), public.mkt_minutes_link(uuid, uuid, boolean), public.mkt_minutes_task(uuid, text, uuid),
-  public.mkt_minutes_remove(uuid), public.mkt_minutes_restore(uuid), public.mkt_minutes_form_save(uuid, integer, jsonb, boolean) TO authenticated;
+  public.mkt_minutes_remove(uuid), public.mkt_minutes_restore(uuid), public.mkt_minutes_form_save(uuid, integer, jsonb, boolean, uuid),
+  public.mkt_minutes_form_copy(uuid, uuid) TO authenticated;
 
 -- The PIC's, by name: a stranger with the code of their link, which each asks for itself.
 REVOKE ALL ON FUNCTION public.mkt_pic_minutes(text) FROM PUBLIC;

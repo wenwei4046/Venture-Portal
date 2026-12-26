@@ -362,6 +362,18 @@ export function rebase(parts: readonly MinPart[], mine: MinFields, was: MinField
   }
 }
 
+/** A save nobody answered, once the minutes are read again: what of it stands there as it was sent (`sent`) had arrived, so that is what the
+ * rest was typed over; the other parts were typed over what was known before. */
+export function arrived(parts: readonly MinPart[], was: MinFields, sent: MinFields, there: MinFields): MinFields {
+  const of = <T,>(a: T, b: T, c: T, eq: (x: T, y: T) => boolean): T => (eq(b, c) ? b : a)
+  const plain = <T,>(x: T, y: T) => x === y
+  return {
+    title: of(was.title, sent.title, there.title, (x, y) => words(x) === words(y)), on: of(was.on, sent.on, there.on, plain), writer: of(was.writer, sent.writer, there.writer, plain),
+    people: of(was.people, sent.people, there.people, (x, y) => set(x) === set(y)),
+    vals: Object.fromEntries(parts.filter(p => p.t !== 'sign').map(p => { const b = blank(p); return [p.k, of(was.vals[p.k] ?? b, sent.vals[p.k] ?? b, there.vals[p.k] ?? b, (x, y) => same(p, x, y))] })),
+  }
+}
+
 // ── New minutes ──────────────────────────────────────────────────────────────────
 
 /** A template as New Minutes offers it (`mkt_minutes_picker`): what was last saved. */

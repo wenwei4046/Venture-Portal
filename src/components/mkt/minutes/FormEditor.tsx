@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
-import { colKind, COLS, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
-import { addCol, calledForm, copyPart, cutCol, cutPart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type FormDoc } from '@/lib/marketing/minutes-form'
+import { colKind, COLS, lines, PART_KINDS, PARTS, partName, type MinPart, type PartKind } from '@/lib/marketing/minutes-doc'
+import { addCol, asPart, backCol, backPart, calledForm, copyPart, cutCol, cutPart, isBarePart, kindsFor, MAX_FORM_COLS, movePart, nameCol, newPart, onPart, setKind, typeCol, type FormDoc } from '@/lib/marketing/minutes-form'
 import { MAX_MINUTES_FIELDS, type MinutesColType } from '@/lib/marketing/minutes'
 import { calledName, personHue } from '@/lib/marketing/shell'
 import type { MktMate } from '@/lib/marketing/work-list'
@@ -18,13 +18,18 @@ import s from './minutes.module.css'
 // filled in and whether the PIC sees it — and who approves; at the right the page itself, where whatever is written is there each time
 // new minutes start from it. A section pressed on one side shows on the other. On a narrow screen the right side is a page of its own.
 
-type Change = (with_: (doc: FormDoc) => FormDoc) => void
+/** `back`: something written on it was taken out — `says`, else *Removed* —, and this puts it back into whatever it is by then. */
+export type FormChange = (with_: (doc: FormDoc) => FormDoc, back?: (now: FormDoc) => FormDoc, says?: string) => void
+/** Something was written on it, or its columns were changed: another kind of section takes that away. */
+const holds = (p: MinPart) => !isBarePart({ ...p, name: '', req: false, pic: true })
+/** Something stands under this column. */
+const under = (p: MinPart, i: number) => lines(p.pre).some(l => (l.c[i] ?? '').trim() !== '')
 const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export default function FormEditor({ doc, change, head, mates, today }: {
   doc: FormDoc
   /** Null: only read. */
-  change: Change | null
+  change: FormChange | null
   /** What stands over its sections: its name, its dots, Save. */
   head: ReactNode
   mates: readonly MktMate[]
@@ -39,7 +44,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
   const names = useRef<HTMLOListElement>(null)
   /** The section just added: its name is written next. */
   const wants = useRef<string | null>(null)
-  const edit = (with_: (d: FormDoc) => FormDoc) => change?.(with_)
+  const edit: FormChange = (with_, back, says) => change?.(with_, back, says)
 
   /** Brought into view at the right, only as far as needed. */
   const see = (k: string) => requestAnimationFrame(() => {
@@ -98,7 +103,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
           name: 'Delete', icon: 'trash', gap: true, off: doc.parts.length < 2,
           do: () => {
             const next = doc.parts[i + 1] ?? doc.parts[i - 1]
-            edit(d => cutPart(d, p.k))
+            edit(d => cutPart(d, p.k), isBarePart(p) ? undefined : now => backPart(now, doc, p.k))
             if (on === p.k) setOn(null)
             // Its dots went with it: the keys go on from the one that took its place.
             requestAnimationFrame(() => { if (document.activeElement === document.body) [...(names.current?.querySelectorAll<HTMLElement>('[data-part]') ?? [])].find(x => x.dataset.part === next?.k)?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true }) })
@@ -126,10 +131,11 @@ export default function FormEditor({ doc, change, head, mates, today }: {
   const headsOf = (p: MinPart): HeadHands => ({
     name: (i, x) => edit(d => onPart(d, p.k, q => nameCol(q, i, x))),
     type: (i, e) => choose(e, {
-      label: 'Column', now: colKind(p.cols[i]), pick: v => edit(d => onPart(d, p.k, q => typeCol(q, i, v as MinutesColType))),
+      label: 'Column', now: colKind(p.cols[i]),
+      pick: v => edit(d => onPart(d, p.k, q => typeCol(q, i, v as MinutesColType)), v !== colKind(p.cols[i]) && under(p, i) ? now => asPart(now, p) : undefined, 'Kind changed'),
       items: (Object.keys(COLS) as MinutesColType[]).map(k => ({ v: k, name: COLS[k].name, icon: COLS[k].icon })),
     }),
-    cut: i => edit(d => onPart(d, p.k, q => cutCol(q, i))),
+    cut: i => edit(d => onPart(d, p.k, q => cutCol(q, i)), p.cols[i]?.name.trim() || under(p, i) ? now => onPart(now, p.k, q => backCol(q, p, i)) : undefined),
     ...(p.cols.length < MAX_FORM_COLS ? { add: () => edit(d => onPart(d, p.k, addCol)) } : {}),
   })
   const press = (e: MouseEvent<HTMLElement>) => {
@@ -149,7 +155,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
             <ol className={s.rows} ref={names} {...menu}>
               {doc.parts.map(p => (
                 <li key={p.k} className={`${s.row}${doc.ok ? '' : ` ${s.rowAll}`}${on === p.k ? ` ${s.rowOn}` : ''}`} data-part={p.k} onClick={e => { if (!(e.target as Element).closest('button')) open(p.k) }}>
-                  <button type="button" className={s.kind} title={PARTS[p.t].name} aria-label={`${partName(p)}: ${PARTS[p.t].name}`} aria-haspopup="listbox" disabled={!change} onClick={e => choose(e, kinds(p.t, k => edit(d => onPart(d, p.k, q => setKind(q, k)))))}><Icon name={PARTS[p.t].icon} /></button>
+                  <button type="button" className={s.kind} title={PARTS[p.t].name} aria-label={`${partName(p)}: ${PARTS[p.t].name}`} aria-haspopup="listbox" disabled={!change} onClick={e => choose(e, kinds(p.t, k => edit(d => onPart(d, p.k, q => setKind(q, k)), k !== p.t && holds(p) ? now => asPart(now, p) : undefined, 'Kind changed')))}><Icon name={PARTS[p.t].icon} /></button>
                   <input
                     className={s.rowName} placeholder={PARTS[p.t].name} aria-label="Section" maxLength={60} readOnly={!change} value={p.name} onFocus={() => open(p.k)}
                     onChange={e => { const name = e.target.value; edit(d => onPart(d, p.k, q => ({ ...q, name }))) }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
@@ -188,7 +194,7 @@ export default function FormEditor({ doc, change, head, mates, today }: {
               {doc.parts.map(p => (
                 <PartBox key={p.k} p={p} star={p.req} hid={doc.ok && !p.pic} look={on === p.k ? s.partOn : ''}>
                   <WritePart
-                    p={p} v={p.pre} put={(k, pre) => edit(d => onPart(d, k, q => ({ ...q, pre })))} hands={hands} template heads={p.t === 'table' ? headsOf(p) : null}
+                    p={p} v={p.pre} put={(k, pre, _typed, back) => edit(d => onPart(d, k, q => ({ ...q, pre })), back && (now => onPart(now, k, q => ({ ...q, pre: back(q.pre) }))))} hands={hands} template heads={p.t === 'table' ? headsOf(p) : null}
                     signs={p.t === 'sign' ? <SignList list={[{ key: 'by', name: 'Marketing', hue: null, at: '' }, ...(doc.ok ? [{ key: 'pic', name: 'PIC', hue: null, at: '' }] : [])]} /> : null}
                   />
                 </PartBox>

@@ -13,6 +13,7 @@ import { moveMktStage, undoMktMove } from '@/lib/marketing/calendar-actions'
 import { campHref, kindOf, type CampRow } from '@/lib/marketing/campaigns'
 import type { TaskContent } from '@/lib/marketing/contents'
 import type { TaskFile } from '@/lib/marketing/library'
+import type { MinutesPick } from '@/lib/marketing/minutes-list'
 import type { OptionLists } from '@/lib/marketing/options'
 import { linkPlace, postLinkOk, taskPosts } from '@/lib/marketing/posts'
 import { ownTask } from '@/lib/marketing/projects'
@@ -28,6 +29,8 @@ import ProjectSheet from '../audit/ProjectSheet'
 import { campList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { NO_CAMPS, useLinks } from '../campaign/useLinks'
+import { openNewMinutes } from '../minutes/open-new'
+import { minList, NO_MINUTES, useMinLinks } from '../minutes/useMinLinks'
 import { useFrame } from '../frame/Bar'
 import CoMark from '../frame/CoMark'
 import DayPick from '../frame/DayPick'
@@ -71,7 +74,7 @@ export interface TaskInside {
   onPage: (next: MktTaskPage) => void
 }
 
-export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, inside }: {
+export default function TaskPage({ initial, part = null, can, at, mates, files, lists: firstLists, ads = null, contents = [], minutes: opens = false, camps = NO_CAMPS, mins = NO_MINUTES, inside }: {
   initial: MktTaskPage
   /** The sub-task it is opened on, by its ID. */
   part?: string | null
@@ -89,6 +92,8 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   minutes?: boolean
   /** Marketing's campaigns: the ones it is for, and those it may be linked to. */
   camps?: readonly CampRow[]
+  /** Every meeting's minutes: the ones it is linked to, and those it may be. */
+  mins?: readonly MinutesPick[]
   inside?: TaskInside
 }) {
   const router = useRouter()
@@ -269,6 +274,15 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     make: can.create ? () => openNewCampaign({ sub: p.sub, task: p.id }) : null,
   })
 
+  // ── The minutes it is linked to: its own, which it started from, open over it ──
+  const { minutes: notes, link: linkMin } = useMinLinks(mins, say)
+  const own = [p.id, p.series].filter(Boolean)
+  const linked = doc.part ? [] : notes.filter(m => m.tasks.includes(p.id) && !own.includes(m.of))
+  const mayMin = !doc.part && !inside && (!!can.create || (can.edit && notes.length > 0))
+  const minutesList = (): DropList => minList({
+    minutes: notes, task: p.id, link: (m, on) => linkMin(m, { id: p.id, name: p.title }, on), make: can.create ? () => openNewMinutes({ task: { id: p.id, name: p.title } }) : null,
+  })
+
   // ── What can be done with the task: behind the dots, and with a right click ──
   const pics = picLinks(page, typeof window === 'undefined' ? '' : window.location.origin)
   const picList: DropList = {
@@ -311,6 +325,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   const planned = p.kind === 'deliverable' && (p.status === 'planning' || p.status === 'active')
   const items: DropItem[] = inside ? [] : doc.part ? (cur?.may.pass ? [{ ...sure('Take back', doc.name, () => void takeBack(), 'back'), gap: false }] : []) : [
     ...(can.create && opensFrom(p) ? [{ name: 'New Task from this', icon: 'plus' as const, href: newFromHref(p.trackId) }] : []),
+    ...(mayMin ? [{ name: 'Link minutes', icon: 'link' as const, do: (to: (l: DropList) => void) => to({ ...minutesList(), end: true }) }] : []),
     ...(mayLink ? [{ name: 'Link campaign', icon: 'ads' as const, do: (to: (l: DropList) => void) => to({ ...linkList(), end: true }) }] : []),
     ...(can.manage && planned ? [{ name: 'Assignment plan', icon: 'user' as const, href: `${taskHref(p.trackId)}?plan=1` }] : []),
     ...(owns && open ? [{ name: 'Notify when done', icon: 'bell' as const, note: p.notifyDone.length ? String(p.notifyDone.length) : undefined, do: (to: (l: DropList) => void) => to(told(p.notifyDone)) }] : []),
@@ -368,15 +383,27 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
     )
   }
 
-  const caps: { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }[] = doc.part || inside ? [] : [
-    ...deals.map(c => ({ key: c.id, icon: 'ads' as const, name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true })),
+  interface Cap { key: string; icon: IconName; name: string; title?: string; href?: string; press?: () => void; out?: boolean; paper?: string; camp?: boolean }
+  const none = !!doc.part || !!inside
+  const dealCaps: Cap[] = none ? [] : deals.map(c => ({ key: c.id, icon: 'ads', name: c.name, title: [kindOf(c.kind).name, c.code].join(', '), href: campHref(c.code), camp: true }))
+  const minCaps: Cap[] = none ? [] : [
     ...(page.minutes && !waits ? [{ key: 'min', icon: 'note' as const, name: page.minutes.title || page.minutes.template.name, title: 'Minutes', press: () => setWin('minutes') }] : []),
+    ...linked.map(m => ({ key: m.id, icon: 'note' as const, name: m.title, title: [m.code, m.day ? shortDay(m.day) : ''].filter(Boolean).join(', '), href: m.href })),
+  ]
+  const caps: Cap[] = none ? [] : [
     ...(p.parentProject ? [{ key: 'up', icon: 'pack' as const, name: p.parentProject.title, title: p.parentProject.trackId, href: taskHref(p.parentProject.trackId) }] : []),
     ...(page.series && rule && !series ? [{ key: 'series', icon: 'repeat' as const, name: rule.rule, title: page.series.trackId, href: taskHref(page.series.trackId) }] : []),
     ...(p.source ? [{ key: 'from', icon: 'link' as const, name: p.source.title, title: `Opened from ${p.source.trackId}`, href: taskHref(p.source.trackId) }] : []),
     ...papers.map(x => ({ key: x.id, icon: 'file' as const, name: x.name, title: x.folder, href: fileRoute('marketing', x.path), out: true, paper: x.id })),
     ...contents.map(x => ({ key: x.id, icon: 'cards' as const, name: x.title, title: [x.code, x.overall].join(', '), href: '/marketing/content' })),
   ]
+
+  const capOf = (c: Cap) => {
+    const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
+    if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
+    return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
+      : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
+  }
 
   /** Whom a nudge goes to: whoever has the stage, or has to say yes to it. Nobody before its day, nor the PIC. */
   const waitsOn = doc.sent ? cur?.log.find(l => l.look === 'now' && l.seat?.staff)?.seat?.staff : cur?.staff
@@ -441,17 +468,17 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         )}
         {series && rule?.period ? <p className={t.brief}>{rule.rule} · {rule.period}</p> : null}
         {doc.brief ? <p className={t.brief}>{doc.brief}</p> : null}
-        {caps.length || (mayLink && !inside) ? (
+        {caps.length || dealCaps.length || minCaps.length || (mayLink && !inside) || mayMin ? (
           <div className={t.links} role="group" aria-label="Linked">
+            {dealCaps.map(capOf)}
             {mayLink && !inside && !deals.length ? (
               <button type="button" className={`${t.link} ${t.linkAdd}`} title="Link campaign" aria-label="Link campaign" aria-haspopup="menu" onClick={e => choose(e, linkList())}><Icon name="plus" />Campaign</button>
             ) : null}
-            {caps.map(c => {
-              const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
-              if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
-              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
-                : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
-            })}
+            {minCaps.map(capOf)}
+            {mayMin ? (
+              <button type="button" className={`${t.link} ${t.linkAdd}${minCaps.length ? ` ${t.linkMore}` : ''}`} title="Link minutes" aria-label="Link minutes" aria-haspopup="menu" onClick={e => choose(e, minutesList())}><Icon name="plus" />{minCaps.length ? null : 'Minutes'}</button>
+            ) : null}
+            {caps.map(capOf)}
           </div>
         ) : null}
         {waits && page.minutes ? <div className={t.block}>{doc.asked ? <Record line={doc.asked} /> : null}<TaskMinutes page={page} doc={page.minutes} can={can} onPage={x => x && show(x)} say={say} /></div> : null}

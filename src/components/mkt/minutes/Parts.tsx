@@ -6,7 +6,7 @@ import type { MinutesCol } from '@/lib/marketing/minutes'
 import {
   another, colKind, COLS, files, full, isFiles, isGrid, isLines, lines, MAX_LINES, onlyFull, partName, word, type Line, type MinLink, type MinPart, type Val,
 } from '@/lib/marketing/minutes-doc'
-import { addLine, cutLine, setCell } from '@/lib/marketing/minutes-form'
+import { addLine, backLine, cutLine, setCell } from '@/lib/marketing/minutes-form'
 import { stampWords, taskHref, type MktMate } from '@/lib/marketing/work-list'
 import Link from 'next/link'
 import DayPick from '../frame/DayPick'
@@ -28,8 +28,10 @@ export interface Hands {
   who: (id: string) => { name: string; hue: number }
   today: string
 }
-/** `typed`: a word is still being written; a pick, a line taken off, is kept at once. */
-export type PutVal = (k: string, v: Val, typed?: boolean) => void
+/** `typed`: a word is still being written; a pick, a line taken off, is kept at once. `back`: something written was taken off, and this
+ * puts it back into whatever is there by then. */
+export type PutVal = (k: string, v: Val, typed?: boolean, back?: (now: Val) => Val) => void
+type PutOwn = (v: Val, typed?: boolean, back?: (now: Val) => Val) => void
 /** The tasks its action items became. */
 export interface Items {
   of: (line: string) => MinLink | undefined
@@ -99,7 +101,7 @@ export const ticked = (l: readonly string[], id: string, on: boolean) => [...l.f
 // ── Written ──────────────────────────────────────────────────────────────────────
 
 /** A list's lines: a new one is written on at once. */
-function useLines(p: MinPart, v: Val, put: (v: Val, typed?: boolean) => void) {
+function useLines(p: MinPart, v: Val, put: PutOwn) {
   const box = useRef<HTMLDivElement>(null)
   const want = useRef<string | null>(null)
   useEffect(() => {
@@ -122,7 +124,7 @@ function useLines(p: MinPart, v: Val, put: (v: Val, typed?: boolean) => void) {
   const cut = (id: string, keys: boolean) => {
     const next = cutLine(v, p, id)
     if (keys) want.current = next.to
-    put(next.lines)
+    put(next.lines, false, list.some(x => x.id === id && some(x)) ? now => backLine(now, v, id) : undefined)
   }
   return {
     box, list, room, add, cut, set: (id: string, i: number, x: string, typed = true) => put(setCell(v, id, i, x), typed),
@@ -167,7 +169,7 @@ const More = ({ says, room, onAdd, children }: { says: string; room: boolean; on
   </div>
 )
 
-function Points({ p, v, put }: { p: MinPart; v: Val; put: (v: Val, typed?: boolean) => void }) {
+function Points({ p, v, put }: { p: MinPart; v: Val; put: PutOwn }) {
   const l = useLines(p, v, put)
   return (
     <div ref={l.box}>
@@ -188,7 +190,7 @@ function Points({ p, v, put }: { p: MinPart; v: Val; put: (v: Val, typed?: boole
   )
 }
 
-function Decided({ p, v, put }: { p: MinPart; v: Val; put: (v: Val, typed?: boolean) => void }) {
+function Decided({ p, v, put }: { p: MinPart; v: Val; put: PutOwn }) {
   const l = useLines(p, v, put)
   const says = another(p) === 'Decision' ? 'Decision' : partName(p)
   return (
@@ -214,13 +216,13 @@ const colName = (c: MinutesCol, i: number) => c.name || `Column ${i + 1}`
 function Its({ line, items }: { line: Line; items: Items }) {
   const made = items.of(line.id)
   const what = line.c[0]?.trim() || 'this'
-  if (made) return <Link href={taskHref(made.track)} prefetch={false} title={`Its task: ${made.title}`} aria-label={`Open the task of ${what}`}><Icon name="task" /></Link>
+  if (made) return <Link className={s.its} href={taskHref(made.track)} prefetch={false} title={`Its task: ${made.title}`} aria-label={`Open the task of ${what}`}><Icon name="task" /></Link>
   if (!items.make || !line.c[0]?.trim()) return null
   const { make } = items
-  return <button type="button" title="Make it a task" aria-label={`Make ${what} a task`} disabled={items.busy === line.id} onClick={e => make(line, e)}><Icon name="task" /></button>
+  return <button type="button" className={s.its} title="Make it a task" aria-label={`Make ${what} a task`} disabled={items.busy === line.id} onClick={e => make(line, e)}><Icon name="task" /></button>
 }
 
-function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Val; put: (v: Val, typed?: boolean) => void; hands: Hands; items: Items | null; heads: HeadHands | null; template: boolean }) {
+function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Val; put: PutOwn; hands: Hands; items: Items | null; heads: HeadHands | null; template: boolean }) {
   const { choose } = useDrop()
   const l = useLines(p, v, put)
   // The older open grid is shaped in the meeting: a template has nothing to write in it.
@@ -250,7 +252,7 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
       })}>{who ? <Face letter={who.name.charAt(0)} hue={who.hue} /> : <Icon name={sign} />}<span>{who ? who.name : template ? '' : 'Choose'}</span></button>
     )
   }
-  const wide = p.cols.reduce((n, c) => n + (WIDE[colKind(c)] ?? 110), items ? 40 : 0)
+  const wide = p.cols.reduce((n, c) => n + (WIDE[colKind(c)] ?? 110), 0)
   return (
     <>
       <div className={s.gridBox} ref={l.box}>
@@ -268,7 +270,6 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
                   ) : <span title={c.name || undefined}>{colName(c, i)}</span>}
                 </th>
               ))}
-              {items ? <th className={s.its} aria-label="Its task" /> : null}
             </tr>
           </thead>
           <tbody>
@@ -277,10 +278,10 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
                 {p.cols.map((c, i) => (
                   <td key={i} className={s.cell}>
                     {cell(x, r, c, i)}
+                    {items && i === 0 ? <Its line={x} items={items} /> : null}
                     {i === p.cols.length - 1 && l.list.length > 1 && !p.fixed && !shut ? <Cut label={`Remove row ${r + 1}`} onCut={keys => l.cut(x.id, keys)} /> : null}
                   </td>
                 ))}
-                {items ? <td className={s.its}><Its line={x} items={items} /></td> : null}
               </tr>
             ))}
           </tbody>
@@ -296,7 +297,7 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
 }
 
 /** A day, or a run of them, picked. */
-function Days({ p, v, put, hands }: { p: MinPart; v: Val; put: (v: Val, typed?: boolean) => void; hands: Hands }) {
+function Days({ p, v, put, hands }: { p: MinPart; v: Val; put: PutOwn; hands: Hands }) {
   const { choose } = useDrop()
   const now = word(v)
   if (p.t === 'date') {
@@ -330,7 +331,7 @@ export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items
   /** The template's own page: what is written on it is there each time new minutes start. */
   template?: boolean
 }) {
-  const put = (x: Val, typed = false) => keep(p.k, x, typed)
+  const put: PutOwn = (x, typed = false, back) => keep(p.k, x, typed, back)
   if (p.t === 'sign') return <>{signs}</>
   if (p.t === 'points') return <Points p={p} v={v} put={put} />
   if (p.t === 'decide') return <Decided p={p} v={v} put={put} />
@@ -350,7 +351,7 @@ export const WritePart = memo(function WritePart({ p, v, put: keep, hands, items
   )
 })
 
-function PeoplePart({ p, v, put, hands, template }: { p: MinPart; v: Val; put: (v: Val, typed?: boolean) => void; hands: Hands; template: boolean }) {
+function PeoplePart({ p, v, put, hands, template }: { p: MinPart; v: Val; put: PutOwn; hands: Hands; template: boolean }) {
   const { choose } = useDrop()
   const now = useRef(v)
   now.current = v
@@ -363,13 +364,11 @@ function PeoplePart({ p, v, put, hands, template }: { p: MinPart; v: Val; put: (
 // ── Read ─────────────────────────────────────────────────────────────────────────
 
 function ReadTable({ p, list, hands, items }: { p: MinPart; list: readonly Line[]; hands: Hands; items: Items | null }) {
-  const its = items && (items.make || list.some(l => items.of(l.id))) ? items : null
   return (
     <table className={s.read} aria-label={partName(p)}>
       <thead>
         <tr>
           {p.cols.map((c, i) => <th key={i} scope="col" style={{ width: WIDE[colKind(c)] }}>{colName(c, i)}</th>)}
-          {its ? <th className={s.its} aria-label="Its task" /> : null}
         </tr>
       </thead>
       <tbody>
@@ -379,9 +378,8 @@ function ReadTable({ p, list, hands, items }: { p: MinPart; list: readonly Line[
               const now = x.c[i] ?? ''
               const kind = colKind(c)
               if (kind === 'Person' && now) { const w = hands.who(now); return <td key={i} className={s.by}><Face letter={w.name.charAt(0)} hue={w.hue} />{w.name}</td> }
-              return <td key={i}>{kind === 'Date' && DAY.test(now) ? shortDay(now) : now}</td>
+              return <td key={i}>{kind === 'Date' && DAY.test(now) ? shortDay(now) : now}{items && i === 0 ? <Its line={x} items={items} /> : null}</td>
             })}
-            {its ? <td className={s.its}><Its line={x} items={its} /></td> : null}
           </tr>
         ))}
       </tbody>

@@ -98,8 +98,11 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
     return m ? { name: m.name, hue: m.hue } : { name: calledName(doc.names[id] ?? '') || 'Somebody', hue: personHue(id) }
   }, [people, doc.names])
   const hands = useMemo<Hands>(() => ({ mates, who, today: doc.today }), [mates, who, doc.today])
-  const putVal = useCallback<PutVal>((k, v, typed) => put(n => ({ vals: { ...n.vals, [k]: v } }), typed), [put])
-  const up = useUploads(edit, writing)
+  const putVal = useCallback<PutVal>((k, v, typed, back) => {
+    put(n => ({ vals: { ...n.vals, [k]: v } }), typed)
+    if (back) say('Removed', () => put(n => ({ vals: { ...n.vals, [k]: back(n.vals[k] ?? '') } })))
+  }, [put, say])
+  const up = useUploads(edit, say, writing)
   const place = writing && doc.parts.some(p => p.t === 'photo' || p.t === 'file')
   const dropping = useFiles(place ? got => {
     const to = new Map<string, File[]>()
@@ -164,7 +167,7 @@ export default function MinutesPage({ initial, write = false, picks, mates, subs
   const subCode = (id: string) => subs.find(x => x.id === id)?.code ?? ''
   const newTask = async (e?: { clientX: number; clientY: number }) => {
     if (!edit.made && !(await edit.flush(true))) return
-    openTask({ minutes: doc.id, ...(doc.links.length === 1 && !doc.camps.length ? { sub: subCode(doc.links[0].sub) } : {}) }, {
+    openTask({ minutes: doc.id }, {
       ...(e && (e.clientX || e.clientY) ? { clientX: e.clientX, clientY: e.clientY } : {}),
       onMade: made => { if (made[0]) setPicked(made[0].id); void edit.look() },
     })

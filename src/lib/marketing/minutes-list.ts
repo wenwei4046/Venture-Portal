@@ -86,6 +86,22 @@ export function minutesListFromRow(v: unknown): MinutesList {
   return { rows, subs }
 }
 
+/** One of them as a task links it: its name, its day, the tasks it has. */
+export interface MinutesPick {
+  id: string
+  code: string
+  title: string
+  day: string
+  written: boolean
+  href: string
+  tasks: readonly string[]
+  /** The project whose own they are, which they stay with; '' for minutes that stand on their own. */
+  of: string
+  find: string
+}
+export const minutesPicks = (rows: readonly MinutesRow[]): MinutesPick[] =>
+  rows.map(m => ({ id: m.id, code: m.code, title: m.title, day: m.day, written: m.written, href: m.href, tasks: m.tasks.map(t => t.id), of: m.intake ? m.of : '', find: [m.code, m.by, ...m.tasks.flatMap(t => [t.track, t.title])].join(' ') }))
+
 /** Every word typed is somewhere in the minutes; one subsidiary's, or all. */
 export function findMinutes(rows: readonly MinutesRow[], q: string, sub: string): MinutesRow[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)

@@ -5,7 +5,8 @@
 
 import type { IconName } from '@/components/mkt/frame/icons'
 import { blank, calledMinutes, colKind, COLS, full, isGrid, isLines, lineKey, lines, onlyFull, OWN_COLS, partOf, PARTS, TABLE_COLS, onTop, word, type Line, type MinPart, type PartKind, type Val } from './minutes-doc'
-import { fieldKey, minutesFieldFromRow, rulesFromRow, type MinutesCol, type MinutesColType, type MinutesField, type MinutesRules } from './minutes'
+import { fieldKey, MAX_MINUTES_FIELDS, minutesFieldFromRow, rulesFromRow, type MinutesCol, type MinutesColType, type MinutesField, type MinutesRules } from './minutes'
+import { insert, putBack } from './put-back'
 
 export interface FormDoc {
   name: string
@@ -174,6 +175,13 @@ export function copyPart(d: FormDoc, k: string): { doc: FormDoc; key: string } {
   return { doc: i < 0 ? d : { ...d, parts: [...d.parts.slice(0, i + 1), { ...d.parts[i], k: key }, ...d.parts.slice(i + 1)] }, key }
 }
 export const cutPart = (d: FormDoc, k: string): FormDoc => (d.parts.length < 2 ? d : { ...d, parts: d.parts.filter(p => p.k !== k) })
+/** …put back where it stood, unless there is no room for it any more. */
+export const backPart = (now: FormDoc, was: FormDoc, k: string): FormDoc =>
+  (now.parts.length >= MAX_MINUTES_FIELDS || (was.parts.find(p => p.k === k)?.t === 'sign' && now.parts.some(p => p.t === 'sign')) ? now : { ...now, parts: putBack(now.parts, was.parts, k, p => p.k) })
+/** As it was, under whatever else was changed since: its kind given back takes what was written in it along. */
+export const asPart = (now: FormDoc, was: MinPart): FormDoc => onPart(now, was.k, () => was)
+/** One nobody touched: nobody misses it. */
+export const isBarePart = (p: MinPart) => !full(p.pre) && !p.req && p.pic && JSON.stringify([p.name.trim() || PARTS[p.t].name, p.cols]) === JSON.stringify([PARTS[p.t].name, newPart(p.t).cols])
 /** One set of signatures is enough. */
 export const kindsFor = (d: FormDoc, own: PartKind | null) => (t: PartKind) => t !== 'sign' || own === 'sign' || !d.parts.some(p => p.t === 'sign')
 
@@ -186,6 +194,13 @@ export function addCol(p: MinPart): MinPart {
 export function cutCol(p: MinPart, i: number): MinPart {
   if (p.cols.length < 2) return p
   return { ...p, cols: p.cols.filter((_, n) => n !== i), pre: lines(p.pre).map(l => ({ ...l, c: l.c.filter((_, n) => n !== i) })) }
+}
+/** A column taken off, put back with what stood under it. */
+export function backCol(now: MinPart, was: MinPart, i: number): MinPart {
+  if (now.t !== was.t || now.cols.length >= MAX_FORM_COLS) return now
+  const at = Math.min(i, now.cols.length)
+  const old = new Map(lines(was.pre).map(l => [l.id, l.c[i] ?? '']))
+  return { ...now, cols: insert(now.cols, at, was.cols[i]), pre: lines(now.pre).map(l => ({ ...l, c: insert(l.c, at, old.get(l.id) ?? '') })) }
 }
 export const nameCol = (p: MinPart, i: number, name: string): MinPart => ({ ...p, cols: p.cols.map((c, n) => (n === i ? { ...c, name } : c)) })
 /** What stood under it was of the kind it had. */
@@ -228,5 +243,12 @@ export function cutLine(v: Val, p: Pick<MinPart, 't' | 'cols'>, id: string): { l
   const next = l.filter(x => x.id !== id)
   if (!next.length) { const one = { id: lineKey(), c: p.cols.map(() => '') }; return { lines: [one], to: one.id } }
   return { lines: next, to: next[Math.max(0, i - 1)]?.id ?? null }
+}
+/** …given back where it stood; the blank one left in its place goes. */
+export function backLine(now: Val, was: Val, id: string): Line[] {
+  const l = lines(now)
+  const old = lines(was)
+  const blankOnly = l.length === 1 && l[0].c.every(c => !c.trim()) && !old.some(x => x.id === l[0].id)
+  return putBack(blankOnly ? [] : l, old, id, x => x.id)
 }
 export { isGrid }

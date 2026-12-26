@@ -20,7 +20,7 @@
 }
 .over:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .06); }
 .over > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toFull { flex: none; margin: 0 -8px 0 0; padding: 0 4px 0 10px; }
+.over.toFull { flex: none; margin: 0 -8px 0 0; padding: 0 4px 0 10px; }
 /* Open under its line on another page (a campaign's): on that line's own ground, without what the line says already. */
 .inside { min-height: 0; margin: 0; padding: 6px 24px 20px; border-radius: 20px; background: none; }
 .over > svg { width: 16px; height: 16px; }
@@ -41,6 +41,7 @@
 .link > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
 .linkCamp > svg { color: var(--mv-camp); }
 .linkAdd { font-weight: 400; color: rgb(var(--mv-grey)); background: none; }
+.link.linkMore { justify-content: center; width: 32px; padding: 0; }
 
 /* ── The way it goes: a dot for every stage; the last closes the row at the right edge ── */
 .parts { display: flex; list-style: none; margin: 21px 0 34px; }
