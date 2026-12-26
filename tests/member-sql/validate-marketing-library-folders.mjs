@@ -88,7 +88,7 @@ const sent = async (name, { type = 'image/webp', small = true, user = U.mei, ...
   const at = `library/${id(++n)}`
   await as(user, STAFF)
   await put(`${at}/${name}`, 5_000_000, type)
-  if (small) { await put(`${at}/preview~.webp`, 20_000); await put(`${at}/look~.webp`, 200_000) }
+  if (small) for (const [n, size] of [['preview~', 20_000], ['look~', 200_000], ['read~', 60_000]]) await put(`${at}/${n}.webp`, size)
   return { name: name.replace(/\.\w+$/, ''), path: `${at}/${name}`, ...(small ? { preview: `${at}/preview~.webp`, look: `${at}/look~.webp`, shape: 1.5 } : {}), ...more }
 }
 const file = async (dir, files, user = U.mei) => { await as(user, STAFF); return one(`SELECT public.mkt_lib_files_new($1, $2::jsonb)`, [dir, JSON.stringify(files)]) }
@@ -375,7 +375,8 @@ await no(U.mei, `SELECT public.mkt_lib_delete('file', $1)`, [momo.id], /the mana
 await as(U.josiah, MANAGER)
 await one(`SELECT public.mkt_lib_delete('file', $1)`, [momo.id])
 await refuses(`SELECT public.mkt_lib_delete('file', $1)`, [poster.id], /deleted already/, 'and only what is deleted')
-check([await there(momo.path), await there(momo.preview), await there(momo.look)], [1, 0, 0], 'its bytes stay for the task that names them; its small pictures go')
+const read = f => f.look.replace('look~', 'read~')
+check([await there(momo.path), await there(momo.preview), await there(momo.look), await there(read(momo))], [1, 0, 0, 0], 'its bytes stay for the task that names them; its small pictures go, what an AI was shown of it too')
 // Sixty days.
 await gone([FACES.id])
 await gone([PHOTOS2.id])
@@ -384,8 +385,8 @@ await q(`UPDATE public.mkt_lib_folders SET trashed_at = now() - interval '61 day
 await q(`UPDATE public.mkt_lib_folders SET trashed_at = now() - interval '59 days' WHERE id = $1`, [PHOTOS2.id])
 await as(null, [], 'service_role')
 await one(`SELECT public.mkt_lib_purge()`)
-check([await there(poster.path), await there(poster.preview), await peek1(`SELECT count(*)::int FROM public.mkt_lib_files WHERE id = $1`, [poster.id]), await peek1(`SELECT count(*)::int FROM public.mkt_lib_folders WHERE id = ANY ($1)`, [[FACES.id, PHOTOS2.id]])],
-  [0, 0, 0, 1], 'the cron: what waited sixty days goes, its bytes’ rows with it; the rest waits')
+check([await there(poster.path), await there(poster.preview), await there(read(poster)), await peek1(`SELECT count(*)::int FROM public.mkt_lib_files WHERE id = $1`, [poster.id]), await peek1(`SELECT count(*)::int FROM public.mkt_lib_folders WHERE id = ANY ($1)`, [[FACES.id, PHOTOS2.id]])],
+  [0, 0, 0, 0, 1], 'the cron: what waited sixty days goes, its bytes’ rows with it; the rest waits')
 await back([PHOTOS2.id])
 
 // ── On a campaign (20261227050000) ──────────────────────────────────────────────────────────────────────────────────

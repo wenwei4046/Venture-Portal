@@ -121,8 +121,8 @@ describe('company, folder, file', () => {
     await waitFor(() => expect(button(/^In other companies/)).toBeInTheDocument())
     await press(button(/^Open Brand/))
     expect((screen.getAllByRole('searchbox')[0] as HTMLInputElement).value).toBe('')
-    await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 20)) })
-    expect((screen.getAllByRole('searchbox')[0] as HTMLInputElement).value).toBe('brand')
+    await act(async () => { window.history.back() })
+    await waitFor(() => expect((screen.getAllByRole('searchbox')[0] as HTMLInputElement).value).toBe('brand'))
   })
 
   it('a folder of a thousand: two hundred of them, then the next as the end comes near — small pictures alone', async () => {
