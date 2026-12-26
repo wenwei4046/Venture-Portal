@@ -39,12 +39,12 @@ button.crew:hover { background: rgb(var(--mv-black) / .045); }
 .nobody > svg { width: 13px; height: 13px; }
 .who { height: 32px; margin-left: -8px; }
 .who > span:first-child { margin-right: 2px; }
-.links { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0; }
+/* Each begins under the words above it: its box reaches out by its own padding. */
+.links { display: flex; flex-wrap: wrap; gap: 6px; margin-left: -10px; padding: 2px 0; }
 .link {
   display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; height: 32px; padding: 0 13px 0 10px; border-radius: 16px; font-weight: 550; white-space: nowrap;
   transition: background-color .15s;
 }
-.link:first-child { margin-left: -10px; }
 .link:hover { background: rgb(var(--mv-black) / .045); }
 .linkOn, .linkOn:hover { background: rgb(var(--mv-black) / .075); }
 .link > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -121,7 +121,7 @@ button.box:hover { background: rgb(var(--mv-black) / .07); }
 
 /* A table; what is done, by whom and by when. */
 .gridBox { min-width: 0; margin: -3px -3px 0; overflow: auto hidden; scrollbar-width: thin; }
-.grid { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
+.grid { width: 100%; min-width: var(--wide); border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
 .grid :is(th, td) { padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
 .grid th { position: relative; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
 .grid th > :is(input, span) {
@@ -356,6 +356,11 @@ article.sheet { margin: 0; min-height: 0; background: none; }
   .grid td.cell > .cut { right: 4px; top: 4px; }
   .grid tr:has(.cut) .its { right: 40px; top: 4px; }
   .its { width: 36px; height: 36px; }
+  .grid tr .cell > .onCell { right: 8px; top: 6px; }
+  .grid tr .cell:has(> .its) > .onCell, .grid tr:has(.cut) .cell > .onCell { right: 42px; }
+  .grid tr:has(.cut) .cell:has(> .its) > .onCell { right: 78px; }
+  .grid tr:has(.cut) td:has(> .onCell) > textarea { padding-right: 76px; }
+  .grid tr:has(.cut) td:has(> .its):has(> .onCell) > textarea { padding-right: 114px; }
   .forms .grid thead { display: block; }
   .forms .grid thead tr { display: flex; gap: 3px; overflow: visible; }
   .forms .grid thead th { flex: 1; min-width: 0; }
@@ -376,6 +381,12 @@ article.sheet { margin: 0; min-height: 0; background: none; }
   .row { min-height: 56px; }
   .yes { padding: 0 8px 0 14px; gap: 8px; }
   .rowName, .part :is(input, textarea) { font-size: 16px; }
+  /* As large as it is read: over the portal's floor of 16 px (globals.css, Form controls on a phone). */
+  input.name.name.name { font-size: 22px !important; }
+  .points li > .onLine { right: 44px; top: 4px; }
+  .points li:has(> .onLine) input { padding-right: 82px; }
+  .paper > .onPaper { right: 42px; top: 4px; }
+  .paper:has(> .onPaper) > a.box { padding-right: 80px; }
   .cut { width: 36px; height: 36px; }
   .points li > .cut { right: 2px; top: 2px; }
   .paper > .cut { right: 2px; top: 2px; }

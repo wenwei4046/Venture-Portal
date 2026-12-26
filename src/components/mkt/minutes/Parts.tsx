@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, useRef, type ClipboardEvent, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { memo, useEffect, useRef, type ClipboardEvent, type CSSProperties, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { longDay, periodWords, shortDay } from '@/lib/marketing/board'
 import type { MinutesCol } from '@/lib/marketing/minutes'
 import {
@@ -265,7 +265,7 @@ function Table({ p, v, put, hands, items, heads, template }: { p: MinPart; v: Va
   return (
     <>
       <div className={s.gridBox} ref={l.box}>
-        <table className={s.grid} aria-label={partName(p)} style={{ minWidth: wide }}>
+        <table className={s.grid} aria-label={partName(p)} style={{ '--wide': `${wide}px` } as CSSProperties}>
           <thead>
             <tr>
               {p.cols.map((c, i) => (

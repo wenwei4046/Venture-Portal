@@ -478,7 +478,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
         </>
   )
   const paper = (
-      <article className={`${t.task}${inside && !inside.whole ? ` ${t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
+      <article className={`${t.task}${inside ? ` ${inside.whole ? t.beside : t.inside}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}

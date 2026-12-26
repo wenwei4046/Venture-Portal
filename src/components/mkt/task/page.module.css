@@ -314,6 +314,12 @@ textarea.ans { height: 60px; min-height: 60px; resize: none; field-sizing: conte
   .run { grid-template-columns: minmax(0, 1fr) auto; padding-block: 8px; }
   .run > span:last-child { grid-column: 1 / -1; }
 }
+/* Beside another page, with its way to the full page: the ID goes under them sooner. */
+@container mvtask (max-width: 500px) {
+  .beside > .head { flex-wrap: wrap; gap: 2px 12px; }
+  .beside > .head > small { order: 9; flex: 0 0 100%; }
+  .beside > .head > small + * { margin-left: auto; }
+}
 /* Its ID and how it stands no longer fit one line: the ID goes under them. */
 @container mvtask (max-width: 290px) {
   .head { flex-wrap: wrap; }
