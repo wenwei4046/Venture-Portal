@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carriesInto } from './carry'
-import { closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay, type ClosedPart, type OrderStanding, type PayoutStep, readPayoutSteps, typedPayoutSteps, paidOutSoFar, payoutStepsLabel } from './payout-steps'
+import { closedParts, firstNeeds, nextStep, openShare, payoutBalances, payoutStepsOf, payoutStepsProblem, shareLabel, standingOf, wholePay, type ClosedPart, type OrderStanding, type PayoutStep, readPayoutSteps, typedPayoutSteps, payoutStepsField, typedTotal, payoutStepsLabel } from './payout-steps'
 
 // 2026-12-26 — the user: "我可以分为 1、2、3、4 这样子，然后我设多少 percent，多少 percent 就开始 payout".
 
@@ -20,7 +20,7 @@ describe('the tranches as they are set', () => {
     expect(payoutStepsProblem([])).toBe('Fill in at least one tranche, or switch it off')
     expect(payoutStepsProblem([{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.4 }])).toBe('The commission paid out adds up to 90%. It must come to 100%')
     expect(payoutStepsProblem([{ paid: 0.15, pays: 0.5 }, { paid: 0.5, pays: 0 }, { paid: 0.3, pays: 0.5 }]))
-      .toBe('Tranche 3 must be more than tranche 2’s 50%: it is all the customer has paid by then')
+      .toBe('Tranche 3 asks for no more than the one before it')
     expect(payoutStepsProblem([{ paid: 1.2, pays: 1 }])).toBe('Tranche 1: both figures are 0 to 100%')
     expect(payoutStepsProblem([{ paid: NaN, pays: 1 }])).toBe('Tranche 1: both figures are 0 to 100%')
     expect(payoutStepsProblem(Array.from({ length: 13 }, (_, i) => ({ paid: i / 100, pays: 0 })))).toBe('At most 12 tranches')
@@ -257,19 +257,52 @@ describe('a sen of rounding', () => {
 function round(n: number) { return Math.round(n * 100) / 100 }
 
 describe('the rows as Rules has them typed', () => {
-  const rows = (...typed: Array<[string, string]>) => typed.map(([paid, pays]) => ({ paid, pays }))
+  const rows = (...typed: Array<[string, string]>) => typed.map(([payment, pays]) => ({ payment, pays }))
+  // The user's own, typed as the ERP's payment terms are, and refused by a column that asked for 15 · 65 · 95 · 100:
+  // "it should be 0 , but i cant save".
+  it('takes each payment on its own, one that pays nothing out too', () => {
+    const terms = rows(['15', '50'], ['50', '0'], ['30', '0'], ['5', '50'])
+    const steps = [{ paid: 0.15, pays: 0.5 }, { paid: 0.65, pays: 0 }, { paid: 0.95, pays: 0 }, { paid: 1, pays: 0.5 }]
+    expect(readPayoutSteps(terms)).toEqual({ steps })
+    expect([typedTotal(terms, 'payment'), typedTotal(terms, 'pays')]).toEqual([100, 100])
+    expect(typedPayoutSteps(steps)).toEqual(terms)
+    // Half at the first payment, half once all of it is in; nothing in between.
+    expect([1_600, 1_650, 7_150, 10_450, 10_998, 11_000].map(paid => openShare(steps, 11_000, paid))).toEqual([0, 0.5, 0.5, 0.5, 0.5, 1])
+  })
+  // "一开始是 15% of revenue。比如 revenue 是 100 千，15% of 100 千是 15 千。然后第二个 50% 不是 top up 50%，而是给多 50% of 100 千 …
+  // 第一个窗 50% · 第二个窗 20% · 第三个窗 0 · 最后一个窗 30%".
+  it('is a share of the whole order and of its whole commission, each time', () => {
+    const read = readPayoutSteps(rows(['15', '50'], ['50', '20'], ['30', '0'], ['5', '30']))
+    const steps = 'steps' in read ? read.steps : []
+    // RM 100,000 at 3% is RM 3,000 of commission: RM 1,500 with the first RM 15,000, RM 600 with the next RM 50,000, RM 900 at the end.
+    const out = [15_000, 65_000, 95_000, 100_000].map(paid => openShare(steps, 100_000, paid) * 3_000)
+    expect(out.map((sum, i) => Math.round(sum - (out[i - 1] ?? 0)))).toEqual([1_500, 600, 0, 900])
+    expect(openShare(steps, 100_000, 50_000)).toBe(0.5)
+  })
   it('leaves out the ones nobody filled in, and keeps the hundredths', () => {
-    expect(readPayoutSteps(rows(['15', '33.33'], ['', ''], [' 100 ', '66.67']))).toEqual({ steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }] })
+    expect(readPayoutSteps(rows(['15', '33.33'], ['', ''], [' 85 ', '66.67']))).toEqual({ steps: [{ paid: 0.15, pays: 0.3333 }, { paid: 1, pays: 0.6667 }] })
+    expect(readPayoutSteps(rows(['33.33', '0'], ['33.33', '0'], ['33.34', '100']))).toEqual({ steps: [{ paid: 0.3333, pays: 0 }, { paid: 0.6666, pays: 0 }, { paid: 1, pays: 1 }] })
+    // Part of the order may be enough for all of its commission, and none of it for some.
+    expect(readPayoutSteps(rows(['30', '100']))).toEqual({ steps: [{ paid: 0.3, pays: 1 }] })
+    expect(readPayoutSteps(rows(['0', '20'], ['100', '80']))).toEqual({ steps: [{ paid: 0, pays: 0.2 }, { paid: 1, pays: 0.8 }] })
   })
   it('calls a row by its place on the page', () => {
     expect(readPayoutSteps(rows(['', ''], ['30', '']))).toEqual({ problem: 'Tranche 2: fill in both figures' })
-    expect(readPayoutSteps(rows(['50', '50'], ['', ''], ['40', '50']))).toEqual({ problem: 'Tranche 3 must be more than tranche 1’s 50%: it is all the customer has paid by then' })
+    expect(readPayoutSteps(rows(['50', '50'], ['', ''], ['0', '50']))).toEqual({ problem: 'Tranche 3: the customer pays nothing with it. Type its share of the order, or remove it' })
+    // Typed added up already.
+    expect(readPayoutSteps(rows(['15', '50'], ['65', '0'], ['95', '0'], ['100', '50']))).toEqual({ problem: 'What the customer pays adds up to 275% of the order. It cannot be more than 100%' })
     expect(readPayoutSteps(rows(['50', 'x']))).toEqual({ problem: 'Tranche 1: both figures are 0 to 100%' })
     expect(readPayoutSteps(rows(['', '']))).toEqual({ problem: 'Fill in at least one tranche, or switch it off' })
   })
   it('go back to the page as they were typed, and add up as they go', () => {
-    expect(typedPayoutSteps(HALVES)).toEqual(rows(['15', '50'], ['100', '50']))
-    expect(paidOutSoFar(rows(['15', '33.33'], ['', ''], ['100', '66.67']))).toEqual([33.33, null, 100])
+    expect(typedPayoutSteps(HALVES)).toEqual(rows(['15', '50'], ['85', '50']))
+    for (const steps of [HALVES, FOUR]) expect(readPayoutSteps(typedPayoutSteps(steps))).toEqual({ steps })
+    expect([typedTotal(rows(['15', '33.33'], ['', ''], ['85', '66.67']), 'pays'), typedTotal(rows(['', ''], ['', '']), 'pays')]).toEqual([100, null])
     expect(payoutStepsLabel(HALVES)).toBe('15% paid → 50%, 100% paid → 50%')
+  })
+  it('are never read from a page that still sends them added up', () => {
+    expect(payoutStepsField(JSON.stringify(rows(['15', '50'], ['85', '50'])))).toEqual(HALVES)
+    // 15 and 85 from it were 15% and 85%, not 15% and all of it.
+    expect(() => payoutStepsField(JSON.stringify([{ paid: '15', pays: '50' }, { paid: '85', pays: '50' }]))).toThrow('Refresh the page and try again')
   })
 })

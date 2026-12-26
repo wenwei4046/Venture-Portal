@@ -170,12 +170,13 @@ select.paramValue { font-family: inherit; font-size: 13px; cursor: pointer; }
 .tranches th { padding: 10px 12px 6px; font-size: 11px; font-weight: 400; text-align: left; white-space: nowrap; color: rgb(var(--hv-brown)); }
 .tranches td { padding: 4px 12px; }
 .tranches tbody tr:last-child td { padding-bottom: 10px; }
+.tranches tfoot td { padding-top: 8px; padding-bottom: 8px; border-top: 1px solid rgb(var(--hv-hairline)); font-weight: 600; }
 .trancheNo { font-family: var(--font-mono), 'Chivo Mono', monospace; }
 .trancheCell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .trancheUnit { font-size: 12px; color: rgb(var(--hv-brown)); }
-.tranches .trancheFar { text-align: right; }
-td.trancheFar { font-family: var(--font-mono), 'Chivo Mono', monospace; }
-.trancheFar[data-off='true'] { color: rgb(var(--hv-danger)); }
+/* Under the figures it adds up: as wide as a field (70 + 2 × 8 of padding + its two borders), so its % stands under theirs. */
+.trancheTotal { box-sizing: border-box; width: 88px; padding-right: 9px; text-align: right; font-family: var(--font-mono), 'Chivo Mono', monospace; font-size: 12.5px; }
+.trancheCell[data-off='true'] > span { color: rgb(var(--hv-danger)); }
 .trancheRemove { padding: 4px 8px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 15px; line-height: 1; color: rgb(var(--hv-brown)); cursor: pointer; }
 .trancheRemove:hover { background: rgb(var(--hv-panel-2)); color: rgb(var(--hv-danger)); }
 .trancheRemove:focus-visible { outline: 2px solid rgb(var(--hv-ink)); }
@@ -281,6 +282,7 @@ td.trancheFar { font-family: var(--font-mono), 'Chivo Mono', monospace; }
   .tranches th { white-space: normal; vertical-align: bottom; }
   .tranches th, .tranches td { padding-left: 8px; padding-right: 4px; }
   .tranches .rankInput { box-sizing: border-box; width: 64px; }
+  .trancheTotal { width: 64px; }
   .trancheRemove { padding: 10px 8px; }
   .defRow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .capCards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

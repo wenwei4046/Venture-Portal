@@ -17,8 +17,16 @@ afterEach(cleanup)
 describe('PayoutSection', () => {
   it('says what each tranche needs and which are in', () => {
     render(<PayoutSection steps={STEPS} standing={stands()} parts={[]} />)
-    expect(texts('Its tranches')).toEqual(['1RM 1,650.0015% of the order50%Collected', '2RM 11,000.00100% of the order50%RM 9,350.00 to collect'])
+    expect(texts('Its tranches')).toEqual(['1RM 1,650.0015% of the order50%Collected', '2RM 9,350.0085% of the order50%RM 9,350.00 to collect'])
     expect(screen.queryByRole('table', { name: 'Its commission paid out' })).toBeNull()
+  })
+  // "第二个 50% 不是 top up 50%，而是给多 50% of 100 千的 revenue": each payment is its own, and says what of itself is still to come.
+  it('says each payment on its own, one that pays nothing out too', () => {
+    const four = [{ paid: 0.15, pays: 0.5 }, { paid: 0.65, pays: 0.2 }, { paid: 0.95, pays: 0 }, { paid: 1, pays: 0.3 }]
+    render(<PayoutSection steps={four} standing={stands({ total: 100_000, collected: 20_000 })} parts={[]} />)
+    expect(texts('Its tranches')).toEqual([
+      '1RM 15,000.0015% of the order50%Collected', '2RM 50,000.0050% of the order20%RM 45,000.00 to collect', '3RM 30,000.0030% of the order0%RM 30,000.00 to collect', '4RM 5,000.005% of the order30%RM 5,000.00 to collect',
+    ])
   })
   it('lists every payment: the salesperson’s, the override, and the balance of a later month', () => {
     render(<PayoutSection steps={STEPS} standing={stands({ collected: 11_000 })} parts={[

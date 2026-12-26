@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { payoutStepsField } from '@/lib/commission/payout-steps'
 import type { SchemeRow } from '../config/types'
 
 // Rules › Scheme rules (2026-10-10, the HR revamp): the eight components as
@@ -192,9 +193,14 @@ describe('SchemePanel', () => {
   describe('the payment tranches', () => {
     const none: SchemeRow = { ...ir, deposit_threshold_pct: null }
     const set: SchemeRow = { ...none, payout_steps: [{ paid: 0.15, pays: 0.5 }, { paid: 1, pays: 0.5 }] }
-    const paid = (n: number) => screen.getByLabelText(`Tranche ${n}: customer has paid, percent`)
+    const paid = (n: number) => screen.getByLabelText(`Tranche ${n}: customer pays, percent`)
     const pays = (n: number) => screen.getByLabelText(`Tranche ${n}: commission paid out, percent`)
     const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } })
+    /** The foot: what the customer pays in all, and the commission paid out in all. */
+    const totals = () => {
+      const foot = within(screen.getByRole('table', { name: 'Payment tranches' })).getAllByRole('row').at(-1)!
+      return [foot.children[1], foot.children[2]].map(td => `${td.textContent}${td.querySelector('[data-off]') ? ' in red' : ''}`)
+    }
     const sent = () => act.saveSchemeRules.mock.calls[0][0] as FormData
 
     it('stand only where the orders come from The Conts ERP, and are sent only from there', async () => {
@@ -212,27 +218,48 @@ describe('SchemePanel', () => {
       render(<SchemePanel scheme={none} canManage tranches />)
       expect(sw('Payment tranches')).toHaveAttribute('aria-checked', 'false')
       fireEvent.click(sw('Payment tranches'))
-      expect(screen.getAllByLabelText(/customer has paid, percent$/)).toHaveLength(4)
-      type(paid(1), '15'); type(pays(1), '50'); type(paid(2), '100'); type(pays(2), '50')
+      expect(screen.getAllByLabelText(/customer pays, percent$/)).toHaveLength(4)
+      expect(totals()).toEqual(['', ''])
+      type(paid(1), '15'); type(pays(1), '50'); type(paid(2), '85'); type(pays(2), '50')
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       await waitFor(() => expect(act.saveSchemeRules).toHaveBeenCalled())
-      expect(JSON.parse(sent().get('payout_steps') as string)).toEqual([{ paid: '15', pays: '50' }, { paid: '100', pays: '50' }, { paid: '', pays: '' }, { paid: '', pays: '' }])
+      expect(JSON.parse(sent().get('payout_steps') as string)).toEqual([{ payment: '15', pays: '50' }, { payment: '85', pays: '50' }, { payment: '', pays: '' }, { payment: '', pays: '' }])
     })
 
-    it('show what is saved, and what each brings the commission to', () => {
+    // The user's own four, as they typed them: "it should be 0 , but i cant save".
+    it('take each payment as its terms say it, one that pays nothing out too', async () => {
+      act.saveSchemeRules.mockResolvedValue({ ok: true })
+      render(<SchemePanel scheme={none} canManage tranches />)
+      fireEvent.click(sw('Payment tranches'))
+      for (const [i, [payment, out]] of [['15', '50'], ['50', '0'], ['30', '0'], ['5', '50']].entries()) { type(paid(i + 1), payment); type(pays(i + 1), out) }
+      expect(totals()).toEqual(['100%', '100%'])
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(act.saveSchemeRules).toHaveBeenCalled())
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(payoutStepsField(sent().get('payout_steps') as string)).toEqual([{ paid: 0.15, pays: 0.5 }, { paid: 0.65, pays: 0 }, { paid: 0.95, pays: 0 }, { paid: 1, pays: 0.5 }])
+    })
+
+    it('say so when the customer would pay more than the order', () => {
+      render(<SchemePanel scheme={set} canManage tranches />)
+      type(paid(2), '100')
+      expect(totals()).toEqual(['115% in red', '100%'])
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('What the customer pays adds up to 115% of the order. It cannot be more than 100%')
+      expect(act.saveSchemeRules).not.toHaveBeenCalled()
+    })
+
+    it('show what is saved, each payment on its own, and the two totals', () => {
       render(<SchemePanel scheme={set} canManage tranches />)
       expect(sw('Payment tranches')).toHaveAttribute('aria-checked', 'true')
-      expect([paid(1), pays(1), paid(2), pays(2)].map(el => (el as HTMLInputElement).value)).toEqual(['15', '50', '100', '50'])
-      expect(screen.getAllByRole('row').slice(1).map(row => row.children[3].textContent)).toEqual(['50%', '100%'])
+      expect([paid(1), pays(1), paid(2), pays(2)].map(el => (el as HTMLInputElement).value)).toEqual(['15', '50', '85', '50'])
+      expect(totals()).toEqual(['100%', '100%'])
       expect(screen.getByRole('button', { name: 'Saved' })).toBeInTheDocument()
     })
 
     it('go red while they do not come to 100%, and say so instead of saving', () => {
       render(<SchemePanel scheme={set} canManage tranches />)
       type(pays(2), '40')
-      const far = screen.getAllByRole('row')[2].children[3]
-      expect(far).toHaveTextContent('90%')
-      expect(far).toHaveAttribute('data-off', 'true')
+      expect(totals()).toEqual(['100%', '90% in red'])
       fireEvent.click(screen.getByRole('button', { name: 'Save' }))
       expect(screen.getByRole('alert')).toHaveTextContent('The commission paid out adds up to 90%. It must come to 100%')
       expect(act.saveSchemeRules).not.toHaveBeenCalled()
@@ -243,8 +270,8 @@ describe('SchemePanel', () => {
       fireEvent.click(screen.getByRole('button', { name: '+ Add tranche' }))
       expect(paid(3)).toHaveValue(null)
       fireEvent.click(screen.getByRole('button', { name: 'Remove tranche 1' }))
-      expect(paid(1)).toHaveValue(100)
-      expect(screen.queryByLabelText('Tranche 3: customer has paid, percent')).toBeNull()
+      expect(paid(1)).toHaveValue(85)
+      expect(screen.queryByLabelText('Tranche 3: customer pays, percent')).toBeNull()
     })
 
     it('take the deposit gate’s place, and give it back when switched off again', async () => {

@@ -1,14 +1,14 @@
 'use client'
 
-import { MAX_PAYOUT_STEPS, paidOutSoFar, type PayoutStepTyped } from '@/lib/commission/payout-steps'
+import { MAX_PAYOUT_STEPS, typedTotal, type PayoutStepTyped } from '@/lib/commission/payout-steps'
 import s from './rules.module.css'
 
 // Rules › Scheme rules › Payment tranches (2026-12-26 — the user: "我可以分为 1、2、3、4 这样子，然后我设多少 percent，多少 percent 就开始
-// payout"). A row a tranche: how much of the order its customer has paid in all, and how much of its commission is paid out then.
-// "So far" adds the payouts up, and is red where they do not end on 100%.
+// payout"). A row a tranche: what this payment is of the order, and how much of its commission is paid out with it — each its own,
+// nothing added up on the way ("不是累积"). The foot is the two totals, red where the customer would pay more than the order, and
+// where the payouts do not come to 100%.
 export default function PaymentTranches({ rows, canManage, onChange }: { rows: PayoutStepTyped[]; canManage: boolean; onChange: (rows: PayoutStepTyped[]) => void }) {
-  const far = paidOutSoFar(rows)
-  const last = far.findLastIndex(f => f !== null)
+  const paid = typedTotal(rows, 'payment'), out = typedTotal(rows, 'pays')
   const cell = (i: number, key: keyof PayoutStepTyped, label: string, of: string) => (
     <td>
       <span className={s.trancheCell}>
@@ -27,15 +27,22 @@ export default function PaymentTranches({ rows, canManage, onChange }: { rows: P
       </span>
     </td>
   )
+  const total = (value: number | null, off: boolean) => (
+    <td>
+      <span className={s.trancheCell} data-off={value !== null && off ? 'true' : undefined}>
+        <span className={s.trancheTotal}>{value}</span>
+        {value === null ? null : <span className={s.trancheUnit}>%</span>}
+      </span>
+    </td>
+  )
   return (
     <div className={s.trancheBox}>
       <table className={s.tranches} aria-label="Payment tranches">
         <thead>
           <tr>
             <th aria-label="Tranche"><span className={s.trancheOf}>Tranche</span></th>
-            <th>Customer has paid</th>
+            <th>Customer pays</th>
             <th>Commission paid out</th>
-            <th className={s.trancheFar}>So far</th>
             {canManage ? <th aria-label="Remove" /> : null}
           </tr>
         </thead>
@@ -43,11 +50,8 @@ export default function PaymentTranches({ rows, canManage, onChange }: { rows: P
           {rows.map((_, i) => (
             <tr key={i}>
               <td className={s.trancheNo}>{i + 1}</td>
-              {cell(i, 'paid', 'customer has paid', 'of the order')}
+              {cell(i, 'payment', 'customer pays', 'of the order')}
               {cell(i, 'pays', 'commission paid out', 'of the commission')}
-              <td className={s.trancheFar} data-off={far[i] !== null && ((far[i] ?? 0) > 100 || (i === last && far[i] !== 100)) ? 'true' : undefined}>
-                {far[i] === null ? '' : `${far[i]}%`}
-              </td>
               {canManage ? (
                 <td>
                   <button type="button" className={s.trancheRemove} aria-label={`Remove tranche ${i + 1}`} onClick={() => onChange(rows.filter((_row, n) => n !== i))}>
@@ -58,9 +62,17 @@ export default function PaymentTranches({ rows, canManage, onChange }: { rows: P
             </tr>
           ))}
         </tbody>
+        <tfoot>
+          <tr>
+            <td>Total</td>
+            {total(paid, (paid ?? 0) > 100)}
+            {total(out, out !== 100)}
+            {canManage ? <td /> : null}
+          </tr>
+        </tfoot>
       </table>
       {canManage && rows.length < MAX_PAYOUT_STEPS ? (
-        <button type="button" className={s.addRow} onClick={() => onChange([...rows, { paid: '', pays: '' }])}>
+        <button type="button" className={s.addRow} onClick={() => onChange([...rows, { payment: '', pays: '' }])}>
           + Add tranche
         </button>
       ) : null}

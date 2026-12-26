@@ -38,42 +38,51 @@ const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const points = (share: number) => Math.round(share * 10_000)
 const sen = (amount: number) => Math.round(amount * 100)
 
+const isShare = (v: number) => Number.isFinite(v) && points(v) >= 0 && points(v) <= 10_000
+
 /** "15%", "33.33%". */
 export const shareLabel = (share: number): string => `${points(share) / 100}%`
 
-/**
- * What a set of tranches must be before it is saved, in the words the page shows; null when it is fine. The database checks the
- * same. `numbers`: what the page calls each, when rows between them were left empty.
- */
-export function payoutStepsProblem(steps: readonly PayoutStep[], numbers: readonly number[] = steps.map((_, i) => i + 1)): string | null {
+/** What a set of tranches must be before it is saved, in words; null when it is fine. The database checks the same. */
+export function payoutStepsProblem(steps: readonly PayoutStep[]): string | null {
   if (steps.length === 0) return 'Fill in at least one tranche, or switch it off'
   if (steps.length > MAX_PAYOUT_STEPS) return `At most ${MAX_PAYOUT_STEPS} tranches`
   for (const [i, step] of steps.entries()) {
-    const n = `Tranche ${numbers[i]}`
-    if (![step.paid, step.pays].every(v => Number.isFinite(v) && points(v) >= 0 && points(v) <= 10_000)) return `${n}: both figures are 0 to 100%`
-    if (i > 0 && points(step.paid) <= points(steps[i - 1].paid)) {
-      return `${n} must be more than tranche ${numbers[i - 1]}’s ${shareLabel(steps[i - 1].paid)}: it is all the customer has paid by then`
-    }
+    if (![step.paid, step.pays].every(isShare)) return `Tranche ${i + 1}: both figures are 0 to 100%`
+    if (i > 0 && points(step.paid) <= points(steps[i - 1].paid)) return `Tranche ${i + 1} asks for no more than the one before it`
   }
   const total = steps.reduce((sum, step) => sum + points(step.pays), 0)
   return total === 10_000 ? null : `The commission paid out adds up to ${total / 100}%. It must come to 100%`
 }
 
-/** A row of Rules › Scheme rules › Payment tranches as typed: 15 for 15%, and empty while nobody has filled it in. */
-export interface PayoutStepTyped { paid: string; pays: string }
+/**
+ * A row of Rules › Scheme rules › Payment tranches as typed: 15 for 15%, and empty while nobody has filled it in. Each figure is
+ * that tranche's alone, of the whole order and of its whole commission — 15 · 50 · 30 · 5 — never added up to (the user, whose 30
+ * after 50 was refused by a column that asked for everything paid by then: "那个 percentage 不是 top up … 第二个 50% 不是 top up 50%，
+ * 而是给多 50% of 100 千的 revenue … 以此类推，而不是累积").
+ */
+export interface PayoutStepTyped { payment: string; pays: string }
 
 export const typedPayoutSteps = (steps: readonly PayoutStep[]): PayoutStepTyped[] =>
-  steps.map(step => ({ paid: String(points(step.paid) / 100), pays: String(points(step.pays) / 100) }))
+  steps.map((step, i) => ({ payment: String((points(step.paid) - (i > 0 ? points(steps[i - 1].paid) : 0)) / 100), pays: String(points(step.pays) / 100) }))
 
 const typedShare = (typed: string) => (typed.trim() ? Math.round(Number(typed) * 100) / 10_000 : NaN)
 
-/** What the rows come to, or what is wrong with them. A row left wholly empty is none: the page opens on four. */
+/** What the rows come to, or what is wrong with them, a row called by its place on the page. One left wholly empty is none: the page opens on four. */
 export function readPayoutSteps(rows: readonly PayoutStepTyped[]): { steps: PayoutStep[] } | { problem: string } {
-  const filled = rows.map((row, i) => ({ row, number: i + 1 })).filter(({ row }) => row.paid.trim() || row.pays.trim())
-  const half = filled.find(({ row }) => !row.paid.trim() || !row.pays.trim())
-  if (half) return { problem: `Tranche ${half.number}: fill in both figures` }
-  const steps = filled.map(({ row }) => ({ paid: typedShare(row.paid), pays: typedShare(row.pays) }))
-  const problem = payoutStepsProblem(steps, filled.map(({ number }) => number))
+  const steps: PayoutStep[] = []
+  let far = 0
+  for (const [i, row] of rows.entries()) {
+    const n = `Tranche ${i + 1}`, payment = typedShare(row.payment), pays = typedShare(row.pays)
+    if (!row.payment.trim() && !row.pays.trim()) continue
+    if (!row.payment.trim() || !row.pays.trim()) return { problem: `${n}: fill in both figures` }
+    if (![payment, pays].every(isShare)) return { problem: `${n}: both figures are 0 to 100%` }
+    if (steps.length > 0 && points(payment) === 0) return { problem: `${n}: the customer pays nothing with it. Type its share of the order, or remove it` }
+    far += points(payment)
+    steps.push({ paid: far / 10_000, pays })
+  }
+  if (far > 10_000) return { problem: `What the customer pays adds up to ${far / 100}% of the order. It cannot be more than 100%` }
+  const problem = payoutStepsProblem(steps)
   return problem ? { problem } : { steps }
 }
 
@@ -82,21 +91,17 @@ export function payoutStepsField(sent: string): PayoutStep[] | null {
   if (!sent.trim()) return null
   let rows: unknown
   try { rows = JSON.parse(sent) } catch { rows = null }
-  if (!Array.isArray(rows)) throw new Error('Could not read the payment tranches. Refresh the page and try again')
-  const read = readPayoutSteps(rows.map(row => ({ paid: String(row?.paid ?? ''), pays: String(row?.pays ?? '') })))
+  // A page opened before 2026-12-27 sends `paid`, everything paid by then: never read as one payment.
+  if (!Array.isArray(rows) || rows.some(row => row?.paid !== undefined)) throw new Error('Could not read the payment tranches. Refresh the page and try again')
+  const read = readPayoutSteps(rows.map(row => ({ payment: String(row?.payment ?? ''), pays: String(row?.pays ?? '') })))
   if ('problem' in read) throw new Error(read.problem)
   return read.steps
 }
 
-/** What each row brings the commission paid out to, in per cent; null for a row not filled in. */
-export function paidOutSoFar(rows: readonly PayoutStepTyped[]): Array<number | null> {
-  let far = 0
-  return rows.map(row => {
-    const share = typedShare(row.pays)
-    if (!Number.isFinite(share)) return null
-    far += points(share)
-    return far / 100
-  })
+/** What a column comes to, in per cent; null while nothing in it is filled in. */
+export function typedTotal(rows: readonly PayoutStepTyped[], column: keyof PayoutStepTyped): number | null {
+  const filled = rows.map(row => typedShare(row[column])).filter(Number.isFinite)
+  return filled.length === 0 ? null : filled.reduce((sum, share) => sum + points(share), 0) / 100
 }
 
 /** "15% paid → 50%, 100% paid → 50%". */

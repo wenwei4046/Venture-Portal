@@ -41,7 +41,7 @@ const SWITCHES: Array<{ k: SwitchKey; label: string; desc: string }> = [
   { k: 'tranches', label: 'Payment tranches', desc: 'commission paid out in parts as the customer pays; off, all of it at the ERP’s first payment' },
 ]
 /** What the user counted out: "我可以分为 1、2、3、4 这样子". A row left empty is not saved. */
-const FOUR_TRANCHES: PayoutStepTyped[] = Array.from({ length: 4 }, () => ({ paid: '', pays: '' }))
+const FOUR_TRANCHES: PayoutStepTyped[] = Array.from({ length: 4 }, () => ({ payment: '', pays: '' }))
 
 interface Form {
   sw: Record<SwitchKey, boolean>

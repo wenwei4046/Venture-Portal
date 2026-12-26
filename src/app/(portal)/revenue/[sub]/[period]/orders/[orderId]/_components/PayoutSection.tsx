@@ -33,26 +33,26 @@ export default function PayoutSection({ steps, standing, parts }: { steps: Payou
             <thead>
               <tr>
                 <th>Tranche</th>
-                <th className="right">Customer has paid</th>
+                <th className="right">Customer pays</th>
                 <th className="right">Commission paid out</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {steps.map((step, i) => {
-                const needed = stepNeeds(step, total)
-                // In by itself: what the payments so far open of this one tranche alone.
+                // This payment alone, as Rules has it typed; it is in once everything up to it is.
+                const before = i > 0 ? steps[i - 1].paid : 0, needed = stepNeeds(step, total), own = needed - (i > 0 ? stepNeeds(steps[i - 1], total) : 0)
                 const isIn = openShare([{ ...step, pays: 1 }], total, collected) === 1
                 return (
                   <tr key={i}>
                     <td className="font-mono">{i + 1}</td>
-                    <td className="num">{formatMoney(needed)}<div className="font-sans text-[11px] mt-0.5">{shareLabel(step.paid)} of the order</div></td>
+                    <td className="num">{formatMoney(own)}<div className="font-sans text-[11px] mt-0.5">{shareLabel(step.paid - before)} of the order</div></td>
                     <td className="num">{shareLabel(step.pays)}</td>
                     <td>
                       {isIn ? (
                         <span className="chip ledger"><span className="dot" />Collected</span>
                       ) : (
-                        <span className="chip wait"><span className="dot" />{formatMoney(Math.max(0, needed - collected))} to collect</span>
+                        <span className="chip wait"><span className="dot" />{formatMoney(Math.min(own, Math.max(0, needed - collected)))} to collect</span>
                       )}
                     </td>
                   </tr>
