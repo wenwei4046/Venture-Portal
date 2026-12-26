@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => nav.path, useRouter: () =
 vi.mock('../fonts', () => ({ nunito: { variable: '' }, plex: { variable: '' }, playfair: { variable: '' }, dmSerif: { variable: '' }, grotesk: { variable: '' }, lookFamily: (f: string) => f }))
 
 import MarketingError from '@/app/(portal)/marketing/error'
-import { MktFormer } from '../shell/MktPage'
+import { MktFormer } from '../shell/MktFormer'
 import MvLoading from './Loading'
 
 afterEach(cleanup)
