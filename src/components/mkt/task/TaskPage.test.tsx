@@ -779,7 +779,7 @@ describe('its comments', () => {
     const { unmount } = draw(page(ALI), STAFF)
     expect(document.getElementById('now')).toBe(stage('Edit'))
     unmount()
-    draw(page(ALI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn() } })
+    draw(page(ALI), STAFF, { inside: { scroller: { current: null }, onPage: vi.fn(), again: vi.fn() } })
     expect(document.getElementById('now')).toBeNull()
   })
 })
