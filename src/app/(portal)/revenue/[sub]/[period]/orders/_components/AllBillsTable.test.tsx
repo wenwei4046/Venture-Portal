@@ -67,6 +67,18 @@ describe('AllBillsTable — what a bill waits for', () => {
     expect(paid('SO-B')).toHaveTextContent('RM 100.00No payment terms')
     expect(paid('SO-C')).toHaveTextContent('RM 4,500.00Finance to confirm')
   })
+
+  // 2026-12-26: IR's and DC's orders wait for their first tranche, not a deposit — said in the same red.
+  it('marks what waits, whatever it waits for', () => {
+    const deposit = { needed: 1350, short: 1250, note: null }
+    table([
+      bill({ orderId: 'a', orderNo: 'SO-A', deposit, status: 'Deposit pending' }),
+      bill({ orderId: 'b', orderNo: 'SO-B', deposit, status: 'Waiting for payment' }),
+      bill({ orderId: 'c', orderNo: 'SO-C', deposit, status: 'Pays nobody', staff: null, agent: { name: 'Somebody', ignored: false } }),
+      bill({ orderId: 'd', orderNo: 'SO-D' }),
+    ])
+    expect(['Deposit pending', 'Waiting for payment', 'Pays nobody', 'Included'].map(word => screen.getByText(word).className)).toEqual(['text-alert', 'text-alert', '', ''])
+  })
 })
 
 describe('AllBillsTable — the bill menu', () => {

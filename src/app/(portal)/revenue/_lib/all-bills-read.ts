@@ -7,6 +7,7 @@ import { billHalfCommAction, describeHalfComm, HALF_COMM_LABEL } from '@/lib/com
 import { describeNoComm, NO_COMM_LABEL } from '@/lib/commission/bill-no-comm'
 import { isOwnSchemeBill, ownSchemeCodes } from '@/lib/commission/brand-rates'
 import { depositWait } from '@/lib/commission/engine'
+import { waitsFor } from '@/lib/commission/payout-words'
 import { readsNoSales } from '@/lib/commission/no-sales'
 import { rowOrigin } from '@/lib/commission/row-origin'
 import { buildCommissionWorkbench } from '@/lib/commission/workbench'
@@ -193,6 +194,8 @@ export async function readAllBills(
   }
 
   const monthLabel = label(period)
+  // Its commission is paid out in tranches (2026-12-26): what holds a bill is the first of them, not a deposit.
+  const tranches = Boolean(workbench?.input.payoutSteps)
   const billRows: BillRow[] = base0.map(o => {
     const paid = byBill.get(o.orderId)
     const who = o.staffId ? personOf.get(o.staffId) : undefined
@@ -232,7 +235,7 @@ export async function readAllBills(
       marginKeyed: o.marginSource === 'manual',
       noSales: readsNoSales(o),
       ownScheme: ownScheme(o),
-      status: reason ?? (!o.staffId ? 'Pays nobody' : !o.depositMet ? 'Deposit pending'
+      status: reason ?? (!o.staffId ? 'Pays nobody' : !o.depositMet ? waitsFor(tranches)
         : noComm ? NO_COMM_LABEL : halfComms.has(o.orderId) ? HALF_COMM_LABEL : ratio ? commRatioLabel(ratio.ratio) : 'Included'),
       cancelled: o.cancelled,
       // Out by hand, or paying nobody by hand (2026-11-14): who, when and why — the Status's tooltip and the menu's.
@@ -287,6 +290,6 @@ export async function readAllBills(
   return {
     billRows, total, bills: rows.length, held, heldValue, blind, blindValue, noCost,
     uncosted, runLocked, hasRun, commissionNote, team, brandOptions, shares, includeExcluded, monthLabel,
-    person, venueName, exhibition, exhibitionTitle, subtitle, base,
+    person, venueName, exhibition, exhibitionTitle, subtitle, base, tranches,
   }
 }

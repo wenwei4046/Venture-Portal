@@ -6,6 +6,9 @@ import { shareLabel, type PayoutNext } from './payout-steps'
  * page and the Revenue app say it the same way.
  */
 
+/** The small word on an order that pays nobody yet: short of its deposit, or — its commission paid out in tranches — of the first of them. */
+export const waitsFor = (tranches: boolean): string => (tranches ? 'Waiting for payment' : 'Deposit pending')
+
 /** A figure of it: the share open with this payment, what the whole comes to, what earlier months paid; `from` on the rest of an order. */
 export interface PayoutFigure { share: number; whole: number; paidBefore: number; from?: number }
 

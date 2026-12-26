@@ -33,7 +33,7 @@ import { billMoveAction, movedNote, type BillMoveAction } from '@/lib/commission
 import { billBrandAction, brandOutcomeMessage, pickableBrands, type BrandOption } from '@/lib/commission/bill-brand'
 import { ledgerOrigins, monthShort, ORIGIN_TONE, type RowOrigin } from '@/lib/commission/row-origin'
 import { shareLabel } from '@/lib/commission/payout-steps'
-import { nextAt, payoutWords } from '@/lib/commission/payout-words'
+import { nextAt, payoutWords, waitsFor } from '@/lib/commission/payout-words'
 import { OWN_SCHEME_LABEL } from '@/lib/commission/brand-rates'
 import { billShareAction, sharePct, type BillShareAction, type ShareCandidate, type ShareHolder } from '@/lib/commission/bill-share'
 import { useBillMenu } from '../orders/_components/useBillMenu'
@@ -75,8 +75,8 @@ const TABS: [Tab, string][] = [
  * IR and DC): there it lists the orders waiting for their first tranche, then what is begun and still to come.
  */
 const WAITING_WORDS = {
-  deposit: { tab: 'Below deposit', status: 'Deposit pending', heading: 'Waiting on a deposit', bills: 'Bills below deposit', needed: 'Deposit needed', short: 'To bring every held bill up to its deposit', none: 'Every bill has met its deposit.', foot: 'All bills below deposit · still to collect' },
-  tranches: { tab: 'Waiting for payment', status: 'Waiting for payment', heading: 'Waiting for the first tranche', bills: 'Orders waiting', needed: 'First tranche', short: 'To bring every one up to its first tranche', none: 'Every order has reached its first tranche.', foot: 'All orders waiting · still to collect' },
+  deposit: { tab: 'Below deposit', status: waitsFor(false), heading: 'Waiting on a deposit', bills: 'Bills below deposit', needed: 'Deposit needed', short: 'To bring every held bill up to its deposit', none: 'Every bill has met its deposit.', foot: 'All bills below deposit · still to collect' },
+  tranches: { tab: 'Waiting for payment', status: waitsFor(true), heading: 'Waiting for the first tranche', bills: 'Orders waiting', needed: 'First tranche', short: 'To bring every one up to its first tranche', none: 'Every order has reached its first tranche.', foot: 'All orders waiting · still to collect' },
 }
 /** The rest of an order an earlier month began: no bill of this month's, and no sale of it. */
 const isBalance = (row: Pick<CommissionOrderRow, 'payout'>) => row.payout?.from !== undefined

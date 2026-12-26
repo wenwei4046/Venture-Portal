@@ -64,7 +64,7 @@ export interface BillRow {
   noSales?: boolean
   /** A bill of a brand on its own scheme (2990s, 2026-11-11): it stands in no margin, and waits for no cost. */
   ownScheme?: boolean
-  /** The bill's standing, in words: Included / Deposit pending / why it is excluded. */
+  /** The bill's standing, in words: Included / Deposit pending (Waiting for payment, in tranches) / why it is excluded. */
   status: string
   cancelled: boolean
   /** "Taken out by Principal on 27 Sep 2026 — duplicate", while somebody has it out by hand. */
@@ -379,7 +379,7 @@ export default function AllBillsTable({ rows, team, commissionNote, initialShowE
               <div className={s.billCell}>
                 <div>
                   <Link href={r.href}>{r.orderNo}</Link>
-                  <small className={r.status === 'Deposit pending' ? 'text-alert' : undefined}
+                  <small className={r.deposit && r.staff && !r.cancelled ? 'text-alert' : undefined}
                     title={r.exclusionDetail ?? r.halfCommDetail ?? r.ratioDetail ?? undefined}>{r.status}</small>
                 </div>
                 <button type="button" className={s.rowMenuButton} aria-haspopup="menu" data-bill-menu-trigger

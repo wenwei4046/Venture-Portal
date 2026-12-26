@@ -1,6 +1,6 @@
 import type { DepositWait } from '@/lib/commission/engine'
 import { openShare, stepNeeds } from '@/lib/commission/payout-steps'
-import { nextAt, payoutWords, stillToCollect } from '@/lib/commission/payout-words'
+import { nextAt, payoutWords, stillToCollect, waitsFor } from '@/lib/commission/payout-words'
 import type { CommissionOrderRow } from '@/lib/commission/workbench'
 import { revenuePath } from '@/lib/revenue'
 import { ToolProblem, choice, listTool, month, needText, text, tool, type PortalTool } from '../../tool'
@@ -39,8 +39,8 @@ async function commissionMonth(a: { month: string; sub_department: string | unde
   }
 }
 
-const RELEASE: Readonly<Record<CommissionOrderRow['status'], string>> = {
-  eligible: 'Included', deposit_pending: 'Deposit pending', already_released: 'Previously paid', excluded: 'Excluded',
+const RELEASE: Readonly<Record<Exclude<CommissionOrderRow['status'], 'deposit_pending'>, string>> = {
+  eligible: 'Included', already_released: 'Previously paid', excluded: 'Excluded',
 }
 
 /** What a bill still waits for before it pays: the money, or (The Conts' orders) payment terms or its finance. */
@@ -195,7 +195,8 @@ export const COMM_CAL: readonly PortalTool[] = [
           order: row.orderNo, ref: row.refNo, date: row.orderDate, customer: customers.get(row.orderId), venue: row.venue, fair: row.eventName, brand: row.brands.join(', '),
           sales_value: r2(row.orderTotal), commissionable: r2(row.commissionableValue), margin_pct: pct(row.marginPct),
           // The rest of an order an earlier month began (payment tranches): no bill, and no sale, of this one's.
-          status: row.noComm ? 'No commission' : row.payout?.from !== undefined ? 'Balance of an earlier month’s order' : RELEASE[row.status],
+          status: row.noComm ? 'No commission' : row.payout?.from !== undefined ? 'Balance of an earlier month’s order'
+            : row.status === 'deposit_pending' ? waitsFor(Boolean(workbench.input.payoutSteps)) : RELEASE[row.status],
           ...(row.status === 'deposit_pending' ? waits(depositWait(row.ownDeposit ? row.ownDeposit.needed : depositRequired(row.orderTotal, threshold), row.paidAmount)) : {}),
           note: [
             originOf(row)?.label, originOf(row)?.detail, row.halfComm ? 'Half commission' : null, row.commRatio === undefined ? null : `Commission at ${pct(row.commRatio)}%`,

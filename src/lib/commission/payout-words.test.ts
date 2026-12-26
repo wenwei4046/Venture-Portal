@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextAt, payoutWords, stillToCollect } from './payout-words'
+import { nextAt, payoutWords, stillToCollect, waitsFor } from './payout-words'
 
 // 2026-12-26: a commission paid out in tranches reads the same on Comm Cal, All bills, a bill's page and the AI connector.
 describe('what a tranche’s figure is of', () => {
@@ -11,6 +11,9 @@ describe('what a tranche’s figure is of', () => {
   it('says what a balance is left of', () => {
     expect(payoutWords({ share: 1, whole: 330, paidBefore: 165, from: 0.5 })).toBe('RM 330.00 less RM 165.00 paid')
     expect(payoutWords({ share: 0.75, whole: 330, paidBefore: 165, from: 0.5 })).toBe('75% of RM 330.00 less RM 165.00 paid')
+  })
+  it('calls an order that pays nobody yet by what it waits for', () => {
+    expect([waitsFor(false), waitsFor(true)]).toEqual(['Deposit pending', 'Waiting for payment'])
   })
   it('says what the rest waits for', () => {
     const next = { paid: 1, needed: 11_000, short: 9_350, pays: 0.5 }
