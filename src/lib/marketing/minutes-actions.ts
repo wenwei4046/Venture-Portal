@@ -24,7 +24,6 @@ const client = async () => (await createClient()) as unknown as SupabaseClient
 const words = (error: { message?: string } | null, fallback: string) => error?.message?.trim() || fallback
 const UNSAVED = 'It could not be saved. Please try again.'
 const GONE = 'Those minutes are not there any more.'
-const PAGE = '/marketing/meeting-minutes/[id]'
 const KEYS = ['title', 'on', 'writer', 'people', 'vals', 'open'] as const
 const FIRST = ['template', 'version', 'tasks', 'campaign'] as const
 
@@ -41,7 +40,7 @@ const freshen = () => revalidatePath('/marketing', 'layout')
  * the way, they are there once. `quiet`: words still being typed — no other page is drawn again until the field is left; nothing in
  * the patch then only draws them. */
 export async function writeMktMinutes(id: string, rev: number | null, patch: MinPatch & { template?: string; version?: number; tasks?: string[]; campaign?: string | null }, quiet = false): Promise<MinKept> {
-  await requireAnyActionOn(PAGE, ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(id) || (rev !== null && !Number.isInteger(rev)) || typeof patch !== 'object' || patch === null) return { ok: false, reason: GONE }
   const sent = only(patch, rev === null ? [...KEYS, ...FIRST] : KEYS)
   const { data, error } = await (await client()).rpc('mkt_minutes_write', { p_id: id, p_rev: rev, p_patch: sent })
@@ -52,7 +51,7 @@ export async function writeMktMinutes(id: string, rev: number | null, patch: Min
 
 /** Done: signed by whoever presses it, on the minutes as they were read; the PIC gets their link where they approve them. */
 export async function finishMktMinutes(id: string, rev: number, pic: { name: string; wa: string } | null = null): Promise<MinKept> {
-  await requireAnyActionOn(PAGE, ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn('/marketing/meeting-minutes/[id]', ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(id) || !Number.isInteger(rev)) return { ok: false, reason: GONE }
   const { data, error } = await (await client()).rpc('mkt_minutes_finish', { p_id: id, p_rev: rev, p_pic: pic ? { name: String(pic.name ?? ''), wa: String(pic.wa ?? '') } : null })
   if (error) return refused(error, 'They could not be signed. Please try again.')
@@ -62,7 +61,7 @@ export async function finishMktMinutes(id: string, rev: number, pic: { name: str
 
 /** Linked to a task, or let go of it. */
 export async function linkMktMinutes(minutes: string, project: string, on: boolean): Promise<MinAnswer> {
-  await requireAnyActionOn([PAGE, '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects', '/marketing/projects/[id]'], ['marketing', 'create'], ['marketing', 'edit'])
   if (!isId(minutes) || !isId(project)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_link', { p_minutes: minutes, p_project: project, p_on: on === true })
   if (error) return { ok: false, reason: words(error, UNSAVED) }
@@ -72,7 +71,7 @@ export async function linkMktMinutes(minutes: string, project: string, on: boole
 
 /** An action item made a task in one step — its words, its person, its day —, linked. */
 export async function taskFromMinutes(minutes: string, item: string, sub: string): Promise<MinAnswer<{ id: string; track: string; title: string; sub: string }>> {
-  await requireActionOn(PAGE, 'marketing', 'create')
+  await requireActionOn('/marketing/meeting-minutes/[id]', 'marketing', 'create')
   if (!isId(minutes) || typeof item !== 'string' || !item) return { ok: false, reason: GONE }
   if (!isId(sub)) return { ok: false, reason: 'Pick who the task is for.' }
   const { data, error } = await (await client()).rpc('mkt_minutes_task', { p_minutes: minutes, p_item: item, p_sub: sub })
@@ -82,10 +81,9 @@ export async function taskFromMinutes(minutes: string, item: string, sub: string
   return { ok: true, id: r.id, track: String(r.track ?? ''), title: String(r.title ?? ''), sub: String(r.sub ?? sub) }
 }
 
-const DELETES = [PAGE, '/marketing/projects']
 /** Deleted — by whoever made them or a manager (the database decides); their links and files wait with them. */
 export async function removeMktMinutes(id: string): Promise<MinAnswer> {
-  await requireAnyActionOn(DELETES, ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_remove', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'They could not be deleted. Please try again.') }
@@ -94,7 +92,7 @@ export async function removeMktMinutes(id: string): Promise<MinAnswer> {
 }
 /** …and put back, within the hour. */
 export async function restoreMktMinutes(id: string): Promise<MinAnswer> {
-  await requireAnyActionOn(DELETES, ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
+  await requireAnyActionOn(['/marketing/meeting-minutes/[id]', '/marketing/projects'], ['marketing', 'create'], ['marketing', 'edit'], ['marketing', 'manage'])
   if (!isId(id)) return { ok: false, reason: GONE }
   const { error } = await (await client()).rpc('mkt_minutes_restore', { p_id: id })
   if (error) return { ok: false, reason: words(error, 'They could not be put back. Please try again.') }

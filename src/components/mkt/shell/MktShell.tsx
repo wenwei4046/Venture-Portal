@@ -26,6 +26,8 @@ import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
+import NewMinutes from '../minutes/NewMinutes'
+import { openNewMinutes } from '../minutes/open-new'
 import NewTaskHost from '../newtask/NewTaskHost'
 import MktAccount, { type MktAccountWindow } from './MktAccount'
 import MktMenu from './MktMenu'
@@ -49,6 +51,7 @@ const BUILDER = /^\/marketing\/(workflows|products|minutes)\/[^/]+/
 /** What + makes, for whoever may open New Task: a link to it opens it in place (newtask/NewTaskHost.tsx). */
 const MAKE: readonly DropItem[] = [
   { name: 'New Task', icon: 'task', href: NEW_TASK },
+  { name: 'New Minutes', icon: 'note', do: () => openNewMinutes() },
   { name: 'New Campaign', icon: 'ads', do: () => openNewCampaign() },
 ]
 
@@ -237,6 +240,7 @@ export default function MktShell({
             {panel === 'bell' ? <MktNotices memos={memo.fresh} onMemo={memo.open} onRead={reload} onClose={close} /> : null}
             {settings ? <MktSettings tab={settings} onTab={setSettings} buddies={mayBuddies} look={look} onLook={pickLook} onClose={() => setSettings(null)} /> : null}
             {make.length ? <NewCampaign who={user.id} /> : null}
+            {make.length ? <NewMinutes /> : null}
 
             {personal ? <MePanel hostLabel="Marketing" open={meOpen} onOpen={setMeOpen} onToday={setToday} /> : null}
             <ChangePasswordDialog open={win === 'password'} onClose={() => setWin(null)} />

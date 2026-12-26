@@ -4,7 +4,7 @@
 // own day, a hint, a rule — is carried along as it stands: a product project's own minutes still ask it. Pure.
 
 import type { IconName } from '@/components/mkt/frame/icons'
-import { calledMinutes, colKind, COLS, full, isFiles, isGrid, isLines, lineKey, lines, OWN_COLS, partOf, PARTS, TABLE_COLS, onTop, word, type Line, type MinPart, type PartKind, type Val } from './minutes-doc'
+import { blank, calledMinutes, colKind, COLS, full, isGrid, isLines, lineKey, lines, onlyFull, OWN_COLS, partOf, PARTS, TABLE_COLS, onTop, word, type Line, type MinPart, type PartKind, type Val } from './minutes-doc'
 import { fieldKey, minutesFieldFromRow, rulesFromRow, type MinutesCol, type MinutesColType, type MinutesField, type MinutesRules } from './minutes'
 
 export interface FormDoc {
@@ -49,6 +49,9 @@ export function formIcon(icon: string | null, name: string): IconName {
 }
 export const NEW_FORM = 'New template'
 
+/** Something to write on where nothing is written yet: the screen's alone, it is never sent. */
+const open = (p: MinPart): MinPart => (isLines(p.t) && !lines(p.pre).length ? { ...p, pre: blank(p) } : p)
+
 /** `mkt_minutes_templates()`: the templates, by name. */
 export function formsFromRow(v: unknown): Form[] {
   const list = isObj(v) && Array.isArray(v.templates) ? v.templates : []
@@ -60,7 +63,7 @@ export function formsFromRow(v: unknown): Form[] {
     const head = fields.find(f => f.type === 'Title')?.name.trim() ?? ''
     return [{
       id: str(t.id), rev: Number(t.rev) || 1, version: Number(t.version) || 0, edited: t.changed !== false, inUse: t.inUse === true, rest: { fields, rules },
-      doc: { name, icon: str(t.icon) || null, title: head === name ? '' : head, people: strs(t.people), ok: rules.pic, parts: fields.map(partOf).filter((p): p is MinPart => !!p) },
+      doc: { name, icon: str(t.icon) || null, title: head === name ? '' : head, people: strs(t.people), ok: rules.pic, parts: fields.map(partOf).filter((p): p is MinPart => !!p).map(open) },
     }]
   }).sort((a, b) => a.doc.name.localeCompare(b.doc.name))
 }
@@ -134,9 +137,10 @@ export function formPatch(was: FormDoc | null, now: FormDoc, rest: FormRest): Re
 
 // ── A new one ────────────────────────────────────────────────────────────────────
 
-export const newPart = (t: PartKind, over: Partial<MinPart> = {}): MinPart => ({
-  k: fieldKey(), t, name: t === 'text' ? '' : PARTS[t].name, req: false, pic: true, help: '', cols: OWN_COLS[t] ?? (t === 'table' ? TABLE_COLS : []), pre: isLines(t) || isFiles(t) ? [] : '', fixed: false, free: false, ...over,
-})
+export const newPart = (t: PartKind, over: Partial<MinPart> = {}): MinPart => {
+  const cols = OWN_COLS[t] ?? (t === 'table' ? TABLE_COLS : [])
+  return { k: fieldKey(), t, name: t === 'text' ? '' : PARTS[t].name, req: false, pic: true, help: '', cols, pre: blank({ t, cols }), fixed: false, free: false, ...over }
+}
 /** A new template starts with what every meeting needs. */
 export const blankForm = (): FormDoc => ({
   name: '', icon: null, title: '', people: [], ok: true,
@@ -195,7 +199,7 @@ export const namedCols = (cols: readonly MinutesCol[]): MinutesCol[] => {
 /** Tidied for Save: every section and every column called something, no line that says nothing. */
 export const savedForm = (d: FormDoc, rest: FormRest): FormDoc => ({
   ...d, name: d.name.replace(/\s+/g, ' ').trim(), title: d.title.trim(),
-  parts: namedParts(d.parts, rest).map(p => ({ ...p, cols: p.t === 'table' ? namedCols(p.cols) : p.cols, pre: isLines(p.t) ? lines(p.pre).filter(l => l.c.some(c => c.trim())) : p.pre })),
+  parts: namedParts(d.parts, rest).map(p => open({ ...p, cols: p.t === 'table' ? namedCols(p.cols) : p.cols, pre: isLines(p.t) && !p.fixed ? onlyFull(p.pre) : p.pre })),
 })
 
 // ── What its card says ───────────────────────────────────────────────────────────

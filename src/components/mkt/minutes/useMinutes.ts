@@ -1,0 +1,300 @@
+'use client'
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { finishMktMinutes, writeMktMinutes, type MinKept } from '@/lib/marketing/minutes-actions'
+import { calledMinutes, fieldsOf, firstPatch, minutesFromDoc, nothing, partsOf, patchOf, rebase, withoutRefused, type MinDoc, type MinFields, type MinPatch } from '@/lib/marketing/minutes-doc'
+import { createClient } from '@/lib/supabase/client'
+import { useTell, type Tell } from '../campaign/useTell'
+
+// Minutes keep every change at once (note 09): words a moment after the typing stops, a pick as it is made — only what changed, one
+// save after another. New ones are made by the first of them: left as they were, they are nowhere. Two people write in the same
+// minutes and lose nothing: the database refuses only what changed under the hand — then they are read again, both are put together
+// and sent once more —, and every few seconds what somebody else wrote comes in, under what is being typed here. One thing the
+// database does not take is said and waits on the screen; it holds nothing else back.
+
+export const UNSAVED = 'It could not be saved. Please try again.'
+const GONE = 'These minutes are not there any more.'
+const WAIT = 800
+const EVERY = 15_000
+const TRIES = 3
+const LOST: MinKept = { ok: false, reason: UNSAVED }
+
+/** The newest this window knows of each: the router shows a page opened again within five minutes as it was read then. */
+const newest = new Map<string, MinDoc>()
+/** What could not be kept when its page was left: it stands there again, to be kept, when the page is opened next. */
+const unkept = new Map<string, { was: MinFields; now: MinFields }>()
+interface State { doc: MinDoc; now: MinFields }
+const open = (read: MinDoc): State => {
+  const mine = newest.get(read.id)
+  const doc = mine && mine.rev > read.rev ? mine : read
+  const left = unkept.get(doc.id)
+  return { doc, now: left ? rebase(doc.parts, left.now, left.was, fieldsOf(doc)) : fieldsOf(doc) }
+}
+/** What of them is nobody's typing. */
+const aside = (d: MinDoc) => JSON.stringify([d.status, d.signed, d.pic, d.picFor, d.links, d.camps, d.code])
+
+/** As the database has them now; null: gone. */
+export async function readMinutes(id: string): Promise<MinDoc | null> {
+  const { data, error } = await (createClient() as unknown as SupabaseClient).rpc('mkt_minutes_whole', { p_key: id })
+  if (error) throw new Error(error.message)
+  const d = minutesFromDoc(data)
+  return d && !('intake' in d) ? d : null
+}
+
+/** Which part of them a change of one part is. */
+const partKey = (p: MinPatch) => (p.vals ? `v:${Object.keys(p.vals)[0]}` : Object.keys(p)[0])
+/** The doc with what of the screen was just kept. */
+function took(doc: MinDoc, now: MinFields, patch: MinPatch): MinDoc {
+  const vals = Object.fromEntries(doc.parts.flatMap(p => (patch.vals && p.name in patch.vals && now.vals[p.k] !== undefined ? [[p.k, now.vals[p.k]]] : [])))
+  return {
+    ...doc, ...('title' in patch ? { title: now.title } : {}), ...('on' in patch ? { on: now.on } : {}), ...('writer' in patch ? { writer: now.writer } : {}),
+    ...('people' in patch ? { people: now.people } : {}), vals: { ...doc.vals, ...vals },
+  }
+}
+
+export interface MinEdit {
+  /** As they were last read or kept. */
+  doc: MinDoc
+  /** As they stand on the screen. */
+  now: MinFields
+  /** They are in the database. */
+  made: boolean
+  /** Somebody deleted them meanwhile. */
+  gone: boolean
+  put: (change: (now: MinFields) => Partial<MinFields>, typed?: boolean) => void
+  /** The page's fields were left: every other page says what was typed too. */
+  settle: () => void
+  /** Everything changed here is kept: true. `make`: new ones too, as they stand. */
+  flush: (make?: boolean) => Promise<boolean>
+  finish: (pic: { name: string; wa: string } | null) => Promise<boolean>
+  /** Something else of them changed on this page (a link). */
+  show: (change: (doc: MinDoc) => MinDoc) => void
+  /** Read again now. */
+  look: () => Promise<void>
+  /** Something of them sent beside the words (a link): what was asked for before it is answered is older than it. */
+  beside: <T>(sending: () => Promise<T>) => Promise<T>
+  tell: Tell
+}
+
+export function useMinutes(initial: MinDoc, say: Tell, onMade?: (doc: MinDoc) => void): MinEdit {
+  const [state, setState] = useState<State>(() => open(initial))
+  const [gone, setGone] = useState(false)
+  const live = useRef(state)
+  const caret = useRef<{ el: HTMLInputElement | HTMLTextAreaElement; at: number; was: string } | null>(null)
+  const set = useCallback((next: State) => {
+    live.current = next
+    setState(next)
+  }, [])
+  const timer = useRef(0)
+  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  const going = useRef(0)
+  /** Counts what was sent: an answer asked for before it is older than it. */
+  const moves = useRef(0)
+  /** Kept while it was typed, and no other page knows yet. */
+  const quietly = useRef(false)
+  /** What was not taken, as it was then. */
+  const refused = useRef<MinPatch[]>([])
+  const born = useRef(onMade)
+  born.current = onMade
+  const tell = useTell(say, calledMinutes(state.now.title))
+
+  /** The minutes as somebody — this page, or another — left them; `sent`: what was on the screen then. Whoever is in the middle of a
+   * word stays there. */
+  const came = useCallback((doc: MinDoc, sent: MinFields) => {
+    newest.set(doc.id, doc)
+    const el = document.activeElement
+    caret.current = (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) && el.selectionStart !== null ? { el, at: el.selectionStart, was: el.value } : null
+    set({ doc, now: rebase(doc.parts, live.current.now, sent, fieldsOf(doc)) })
+  }, [set])
+  useLayoutEffect(() => {
+    const c = caret.current
+    caret.current = null
+    if (!c || c.el !== document.activeElement || c.el.value === c.was) return
+    const after = c.was.slice(c.at)
+    const to = c.el.value.startsWith(c.was.slice(0, c.at)) ? c.at : c.el.value.endsWith(after) ? c.el.value.length - after.length : Math.min(c.at, c.el.value.length)
+    c.el.setSelectionRange(to, to)
+  }, [state])
+
+  // The page drawn again: what it brought, under what is typed.
+  const seen = useRef(initial)
+  useEffect(() => {
+    if (seen.current === initial) return
+    seen.current = initial
+    const { doc } = live.current
+    if (initial.id !== doc.id) return set(open(initial))
+    if (initial.rev < doc.rev || going.current) return
+    came(initial, fieldsOf(doc))
+  }, [initial, set, came])
+
+  /** Something on the screen is not kept yet. */
+  const waiting = useCallback(() => !nothing(patchOf(live.current.doc.parts, fieldsOf(live.current.doc), live.current.now)), [])
+  const read = useCallback(async (): Promise<MinDoc | null> => {
+    const fresh = await readMinutes(live.current.doc.id)
+    if (!fresh) setGone(true)
+    return fresh
+  }, [])
+
+  /** `only`: one part of what changed. */
+  const send = useCallback(async (quiet: boolean, make = false, tries = 0, only = ''): Promise<boolean> => {
+    const { doc, now } = live.current
+    const all = withoutRefused(patchOf(doc.parts, fieldsOf(doc), now), refused.current)
+    const patch = only ? partsOf(all).find(p => partKey(p) === only) ?? {} : all
+    if (!doc.rev) {
+      if (nothing(all) && !make) return true
+      // The first change makes them, whole.
+      const first = firstPatch(doc, now)
+      let r = await writeMktMinutes(doc.id, null, first, quiet).catch(() => LOST)
+      const bare = !r.ok && r.bad && !!first.vals
+      // One section is not taken: they are made without any, and each goes by itself.
+      if (bare) r = await writeMktMinutes(doc.id, null, { ...first, vals: undefined }, quiet).catch(() => LOST)
+      if (!r.ok) {
+        tell(r.reason)
+        return false
+      }
+      const made: MinDoc = { ...took(doc, now, { ...first, vals: bare ? undefined : Object.fromEntries(doc.parts.map(p => [p.name, 0])) }), code: r.code, rev: r.rev, status: 'draft' }
+      newest.set(made.id, made)
+      set({ doc: made, now: live.current.now })
+      quietly.current = quiet
+      if (!waiting()) unkept.delete(made.id)
+      born.current?.(made)
+      return bare ? send(quiet) : true
+    }
+    if (nothing(patch) && !(quietly.current && !quiet)) return true
+    const over = doc.status !== 'draft'
+    const r = await writeMktMinutes(doc.id, doc.rev, over && !nothing(patch) ? { ...patch, open: true } : patch, quiet).catch(() => LOST)
+    if (r.ok) {
+      const next: MinDoc = {
+        ...took(doc, now, patch), code: r.code, rev: r.rev, status: r.status === 'draft' ? 'draft' : doc.status,
+        ...(over && r.status === 'draft' ? { signed: { by: null, pic: null }, pic: { ...doc.pic, reply: null } } : {}),
+      }
+      newest.set(next.id, next)
+      set({ doc: next, now: live.current.now })
+      quietly.current = quiet
+      const sent = new Set(partsOf(patch).map(partKey))
+      refused.current = refused.current.filter(p => !sent.has(partKey(p)))
+      if (!waiting()) unkept.delete(doc.id)
+      // Somebody else wrote in another part since: it comes in at once.
+      if (r.rev > doc.rev + 1) {
+        const fresh = await read().catch(() => null)
+        if (fresh && fresh.rev >= live.current.doc.rev) came(fresh, fieldsOf(live.current.doc))
+      }
+      return true
+    }
+    if (r.bad) {
+      const parts = partsOf(patch)
+      if (parts.length > 1) {
+        let kept = true
+        for (const p of parts) kept = (await send(quiet, false, 0, partKey(p))) && kept
+        return kept
+      }
+      refused.current = [...refused.current, patch]
+    }
+    if (!r.behind || tries >= TRIES) {
+      tell(r.reason)
+      return false
+    }
+    // The very part changed under the hand: both stand, and go once more.
+    const fresh = await read().catch(() => undefined)
+    if (!fresh) {
+      tell(fresh === null ? GONE : UNSAVED)
+      return false
+    }
+    came(fresh, fieldsOf(doc))
+    return send(quiet, false, tries + 1, only)
+  }, [came, read, set, tell, waiting])
+
+  /** One after another: the next once those before it are through. */
+  const keep = useRef<(quiet: boolean, make?: boolean) => Promise<boolean>>(async () => true)
+  keep.current = (quiet, make = false) => {
+    going.current += 1
+    moves.current += 1
+    const run = chain.current.then(() => send(quiet, make)).finally(() => { going.current -= 1; moves.current += 1 })
+    chain.current = run.catch(() => false)
+    return run
+  }
+  const flush = useCallback(async (make = false): Promise<boolean> => {
+    window.clearTimeout(timer.current)
+    timer.current = 0
+    return (await keep.current(false, make)) && !waiting()
+  }, [waiting])
+
+  const beside = useCallback(async <T,>(sending: () => Promise<T>): Promise<T> => {
+    going.current += 1
+    moves.current += 1
+    try {
+      return await sending()
+    } finally {
+      going.current -= 1
+      moves.current += 1
+    }
+  }, [])
+
+  // ── What others write ──
+  const look = useCallback(async () => {
+    const { doc } = live.current
+    if (!doc.rev || going.current) return
+    const at = moves.current
+    const fresh = await read().catch(() => undefined)
+    if (!fresh || at !== moves.current || fresh.rev < live.current.doc.rev) return
+    if (fresh.rev === live.current.doc.rev && aside(fresh) === aside(live.current.doc)) return
+    came(fresh, fieldsOf(live.current.doc))
+  }, [came, read])
+  useEffect(() => {
+    if (gone) return
+    const again = () => { if (!document.hidden) void look() }
+    const beat = window.setInterval(again, EVERY)
+    window.addEventListener('focus', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.clearInterval(beat)
+      window.removeEventListener('focus', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [look, gone])
+
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (waiting() || going.current) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    // Left unkept the last time: tried again, as if it had just been typed.
+    if (unkept.has(live.current.doc.id) && waiting()) timer.current = window.setTimeout(() => void flush(), WAIT)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      const leave = () => { if (waiting()) unkept.set(live.current.doc.id, { was: fieldsOf(live.current.doc), now: live.current.now }) }
+      if (!waiting() && !quietly.current) return
+      leave()
+      // What was not taken waits for the page to be opened next.
+      void flush().then(leave)
+    }
+  }, [flush, waiting])
+
+  const { doc, now } = state
+  return useMemo<MinEdit>(() => ({
+    doc, now, made: doc.rev > 0, gone, flush, tell, look, beside,
+    put: (change, typed = false) => {
+      set({ ...live.current, now: { ...live.current.now, ...change(live.current.now) } })
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => {
+        timer.current = 0
+        void keep.current(typed)
+      }, typed ? WAIT : 0)
+    },
+    settle: () => { if (waiting() || quietly.current || timer.current) void flush() },
+    finish: async pic => {
+      if (!(await flush(true))) return false
+      const { id, rev } = live.current.doc
+      return beside(async () => {
+        const r = await finishMktMinutes(id, rev, pic).catch(() => LOST)
+        const fresh = await read().catch(() => null)
+        if (fresh) came(fresh, fieldsOf(live.current.doc))
+        if (!r.ok) tell(r.behind ? 'Somebody else wrote in them meanwhile. Look again, then Done.' : r.reason)
+        return r.ok
+      })
+    },
+    show: change => {
+      const next = change(live.current.doc)
+      newest.set(next.id, next)
+      set({ ...live.current, doc: next })
+    },
+  }), [doc, now, gone, flush, tell, look, beside, set, waiting, read, came])
+}

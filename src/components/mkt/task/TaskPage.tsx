@@ -55,15 +55,19 @@ import t from './page.module.css'
 type Answered = { ok: true; page?: MktTaskPage | null } | { ok: false; reason: string }
 /** After every day there is, as days are written. */
 const JUST_NOW = '9'
-/** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another. */
+/** Where the bar ends: a stage brought into view stands under it — and under the task's own line, where the page is open on another;
+ * beside another page it scrolls by itself. */
 const UNDER = 84
 const UNDER_LINE = 124
+const UNDER_NOTHING = 12
 /** The runs of a series shown before the rest is asked for. */
 const RUNS = 8
 
-/** Open under its line on another page — a campaign's: that page scrolls, and is told what became of the task. */
+/** Open under its line on another page — a campaign's: that page scrolls, and is told what became of the task. `whole`: beside it,
+ * on a paper of its own with its name and its day — the minutes'. */
 export interface TaskInside {
-  scroller: RefObject<HTMLDivElement | null>
+  scroller: { readonly current: HTMLElement | null }
+  whole?: boolean
   onPage: (next: MktTaskPage) => void
 }
 
@@ -160,11 +164,11 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
   // ── Where one stands on the page ──
   const scroller = useRef<HTMLDivElement>(null)
   const secs = useRef(new Map<number, HTMLElement>())
-  const under = inside ? UNDER_LINE : UNDER
   const see = (i: number) => {
     const box = (inside?.scroller ?? scroller).current
     const el = secs.current.get(i)
     if (!box || !el) return
+    const under = !inside ? UNDER : !inside.whole ? UNDER_LINE : box.matches('[data-mv-scroll]') ? UNDER : UNDER_NOTHING
     const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const
     // The first stage sits right under the task's name: that one starts at the top of the page.
     if (!i && !inside) return box.scrollTo?.({ top: 0, behavior })
@@ -418,7 +422,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
         </>
   )
   const paper = (
-      <article className={`${t.task}${inside ? ` ${t.inside}` : ''}`} ref={article} {...hands}>
+      <article className={`${t.task}${inside && !inside.whole ? ` ${t.inside}` : ''}`} ref={article} {...hands}>
         <header className={t.head}>
           {page.sub ? <CoMark co={page.sub} className={t.logo} /> : null}
           {doc.over ? <Link href={doc.over.href} className={t.over} title={doc.over.name}><Icon name="left" /><span>{doc.over.name}</span></Link> : null}
@@ -429,7 +433,7 @@ export default function TaskPage({ initial, part = null, can, at, mates, files, 
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Task', end: true, items })}><Icon name="more" /></button>
           ) : null}
         </header>
-        {inside ? null : (
+        {inside && !inside.whole ? null : (
           <div className={t.top}>
             <h2>{doc.name}</h2>
             {doc.due ? <span className={t.due} title="Due"><Icon name="date" />{shortDay(doc.due)}</span> : null}

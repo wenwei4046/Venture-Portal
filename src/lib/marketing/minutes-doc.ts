@@ -4,6 +4,7 @@
 // line by line, each by a key of its own; a text both wrote in keeps both. Pure.
 
 import type { IconName } from '@/components/mkt/frame/icons'
+import { tidyFileName } from './library'
 import { MINUTES_COL_TYPES, minutesFieldFromRow, startRows, type MinutesCol, type MinutesColType, type MinutesField } from './minutes'
 
 // ── The sections ─────────────────────────────────────────────────────────────────
@@ -226,6 +227,18 @@ export function missing(d: Pick<MinDoc, 'crew' | 'people' | 'parts' | 'vals'>): 
 export const written = (d: Pick<MinDoc, 'parts' | 'vals'>) => d.parts.filter(p => p.t === 'sign' || full(d.vals[p.k]))
 export const calledMinutes = (title: string) => title.trim() || 'Minutes'
 
+/** What goes to the PIC with their link. */
+export const picWords = (pic: string, title: string, url: string) => `Hi ${pic.trim().split(/\s+/)[0] || 'there'}, the minutes of “${calledMinutes(title)}” are ready for your approval: ${url}`
+/** Where files let go on the page, and on no section, belong: a photo or a film to the first section for photos, the rest to the first for
+ * files — or to the one there is. */
+export function partForFile(parts: readonly MinPart[], mime: string): MinPart | null {
+  const of = (t: PartKind) => parts.find(p => p.t === t)
+  return (/^(image|video)\//.test(mime) ? of('photo') ?? of('file') : of('file') ?? of('photo')) ?? null
+}
+export const MAX_FILES = 30
+/** minutes/<uuid>/<name> — the bucket's INSERT policy and the database ask for this shape. */
+export const minutesPath = (fileName: string, uuid: string) => `minutes/${uuid}/${tidyFileName(fileName)}`
+
 /** What of the template's name, else its own, a section says; the word its + makes another of. */
 export const partName = (p: Pick<MinPart, 'name' | 't'>) => p.name || PARTS[p.t].name
 export const another = (p: Pick<MinPart, 'name' | 't'>) => (p.t === 'points' ? 'Topic' : p.t !== 'decide' ? 'Row' : partName(p) === 'Decisions' ? 'Decision' : 'Line')
@@ -366,11 +379,16 @@ export function picksFromRow(v: unknown): MinPick[] {
   })
 }
 
+/** Where new ones open: under an id of the browser's own, with what they start from. */
+export function newMinutesHref(id: string, template: string, { task, campaign, day }: { task?: string; campaign?: string; day?: string } = {}): string {
+  const q = new URLSearchParams({ template, ...(task ? { task } : {}), ...(campaign ? { campaign } : {}), ...(day ? { day } : {}) })
+  return `/marketing/meeting-minutes/${id}?${q}`
+}
 /** New minutes, as they stand before anything is typed: what the template has, today, written by whoever starts them. Nothing is kept
  * yet; `id` is what they will be kept under. */
 export function newMinutes(id: string, pick: MinPick, by: { me: string | null; today: string; day?: string; links: readonly MinLink[]; camps: readonly MinCamp[]; picFor: MinDoc['picFor'] }): MinDoc {
   return {
-    id, code: '', title: pick.title, on: by.day || by.today, writer: by.me, people: pick.people, status: 'draft', rev: 0, parts: pick.parts,
+    id, code: '', title: pick.title || pick.name, on: by.day || by.today, writer: by.me, people: pick.people.length || !by.me ? pick.people : [by.me], status: 'draft', rev: 0, parts: pick.parts,
     vals: Object.fromEntries(pick.parts.filter(p => p.t !== 'sign').map(p => [p.k, started(p)])), template: { id: pick.id, version: pick.version, name: pick.name, icon: pick.icon },
     ok: pick.ok, crew: pick.crew, signed: { by: null, pic: null }, pic: { name: '', wa: '', code: '', sentAt: '', reply: null }, picFor: by.picFor, links: by.links, camps: by.camps, names: {},
     mine: true, today: by.today, updatedAt: '', updatedBy: '',

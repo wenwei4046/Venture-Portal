@@ -172,6 +172,12 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 .signs li > button { grid-area: 1 / 3 / span 2; width: 32px; height: 32px; color: rgb(var(--mv-grey)); }
 .signs li > button > svg { width: 16px; height: 16px; }
 
+/* Who approves: asked once, as they are finished. */
+.picBox { width: 268px; }
+.pic { display: grid; gap: 6px; padding: 6px; }
+.pic > .ans { display: block; width: 100%; height: 40px; padding: 0 14px; border-radius: 10px; background: rgb(var(--mv-black) / .045); }
+.pic > button { justify-self: end; margin-top: 4px; }
+
 /* Something that has to be filled in is not. */
 .miss { background: rgb(var(--mv-late) / .07); }
 .miss > h3 > span:not(.hid) { color: rgb(var(--mv-late)); }
@@ -212,12 +218,16 @@ tr:is(:hover, :focus-within) > .its > :is(button, a), .its > a, .its > button:fo
 .wait { min-height: 440px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
 
 /* ── New Minutes: every template with its format drawn small ── */
-.new { width: 760px; }
-.newHead { display: flex; align-items: center; gap: 8px; min-height: 36px; margin-bottom: 14px; }
-.newHead > h2 { flex: 1; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; }
+.new.new { width: 760px; padding-bottom: 24px; }
+.newHead { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+.newHead > h2 { flex: 1; min-width: 0; padding: 7px 0; font-size: 22px; line-height: 30px; font-weight: 650; letter-spacing: -.02em; }
 .newHead > button { margin-right: -8px; }
-.newFor { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
-.newFind { margin-bottom: 10px; }
+.newFor { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: -2px 0 6px; }
+.newFor > span { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-weight: 550; }
+.newFor > span > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
+.newFor > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newLine { display: flex; align-items: center; justify-content: space-between; height: var(--mv-c); margin-bottom: 8px; color: rgb(var(--mv-grey)); }
+.tileWait { min-height: 150px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 10px; }
 .tile { display: flex; flex-direction: column; min-width: 0; padding: 14px 14px 0; overflow: hidden; border-radius: var(--mv-in); text-align: left; background: rgb(var(--mv-black) / .035); transition: background-color .15s; }
 .tile:hover { background: rgb(var(--mv-black) / .07); }
@@ -355,7 +365,7 @@ article.sheet { margin: 0; min-height: 0; background: none; }
   .body ol.signs { grid-template-columns: minmax(0, 1fr); }
   .link { height: 36px; border-radius: 18px; }
   .linkAdd:not(:first-child) { width: 36px; }
-  .new { width: auto; }
+  .new.new { width: auto; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .tile { padding: 12px 12px 0; }
   .tile > .mini { margin: 2px -12px 0; padding-inline: 12px; }

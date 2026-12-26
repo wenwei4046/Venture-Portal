@@ -148,7 +148,9 @@ describe('new minutes', () => {
   it('start from what was last saved: its sections, what is already written, who is always there', () => {
     expect(picks.map(p => [p.name, p.icon, p.parts.length, p.ok])).toEqual([['Weekly meeting', 'repeat', 5, false], ['Kickoff', 'flag', 8, true], ['Fair briefing', 'store', 6, true], ['Monthly review', 'pie', 7, true], ['Photo shoot', 'camera', 6, true]])
     const d = start('Weekly meeting')
-    expect([d.code, d.title, d.on, d.writer, d.people.length, d.status, d.rev]).toEqual(['', '', '2026-12-24', 'rachel', 6, 'draft', 0])
+    expect([d.code, d.title, d.on, d.writer, d.people.length, d.status, d.rev]).toEqual(['', 'Weekly meeting', '2026-12-24', 'rachel', 6, 'draft', 0])
+    // Nobody is always there: whoever starts them is.
+    expect(start('Kickoff').people).toEqual(['rachel'])
     expect(lines(d.vals.b).map(l => l.c[0])).toEqual(['Late tasks', 'This week', 'Leave'])
     expect(new Set(Object.values(d.vals).flatMap(v => lines(v).map(l => l.id))).size).toBe(3 + 1 + 2)
     expect(start('Weekly meeting', { day: '2026-12-31' }).on).toBe('2026-12-31')

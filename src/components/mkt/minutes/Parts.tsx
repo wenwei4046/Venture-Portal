@@ -83,10 +83,18 @@ export function Crew({ people, hands, says, title, onPick }: { people: readonly 
   )
 }
 /** Ticks one more, or one less, and stays open. */
-export const crewList = (label: string, mates: readonly MktMate[], people: () => readonly string[], flip: (id: string) => void): DropList => ({
-  label, find: mates.length > MANY, has: v => people().includes(v),
-  items: facesOf(mates).map(m => ({ ...m, do: next => { flip(m.v); next(crewList(label, mates, people, flip)) } })),
+export const crewList = (label: string, mates: readonly MktMate[], people: readonly string[], tick: (id: string, on: boolean) => void): DropList => ({
+  label, find: mates.length > MANY, has: v => people.includes(v),
+  items: facesOf(mates).map(m => ({
+    ...m, do: next => {
+      const on = !people.includes(m.v)
+      tick(m.v, on)
+      next(crewList(label, mates, on ? [...people, m.v] : people.filter(x => x !== m.v), tick))
+    },
+  })),
 })
+/** A list of people with one ticked, or not. */
+export const ticked = (l: readonly string[], id: string, on: boolean) => [...l.filter(x => x !== id), ...(on ? [id] : [])]
 
 // ── Written ──────────────────────────────────────────────────────────────────────
 
@@ -346,10 +354,10 @@ function PeoplePart({ p, v, put, hands, template }: { p: MinPart; v: Val; put: (
   const { choose } = useDrop()
   const now = useRef(v)
   now.current = v
-  const ids = () => lines(now.current).map(l => l.id)
-  const flip = (id: string) => put(ids().includes(id) ? lines(now.current).filter(l => l.id !== id) : [...lines(now.current), { id, c: [id] }])
+  const ids = lines(v).map(l => l.id)
+  const tick = (id: string, on: boolean) => put(ticked(lines(now.current).map(l => l.id), id, on).map(x => ({ id: x, c: [x] })))
   if (template) return <div className={`${s.ans} ${s.box}`}><Icon name="user" /><span>People</span></div>
-  return <Crew people={ids()} hands={hands} says="Add" title={partName(p)} onPick={e => choose(e, crewList(partName(p), hands.mates, ids, flip))} />
+  return <Crew people={ids} hands={hands} says="Add" title={partName(p)} onPick={e => choose(e, crewList(partName(p), hands.mates, ids, tick))} />
 }
 
 // ── Read ─────────────────────────────────────────────────────────────────────────
@@ -411,7 +419,7 @@ export interface Signs {
   at: string
   /** It is waited for. */
   waits?: boolean
-  more?: (e: SyntheticEvent<HTMLElement>) => void
+  more?: { says: string; open: (e: SyntheticEvent<HTMLElement>) => void }
 }
 export function SignList({ list }: { list: readonly Signs[] }) {
   return (
@@ -421,7 +429,7 @@ export function SignList({ list }: { list: readonly Signs[] }) {
           {x.hue === null ? <i className={s.nobody}><Icon name="user" /></i> : <Face letter={x.name.charAt(0)} hue={x.hue} />}
           <span title={x.name}>{x.name}</span>
           {x.at ? <time dateTime={x.at}><i className={s.tick}><Icon name="check" /></i>{stampWords(x.at)}</time> : x.waits ? <span className={s.waits}><Icon name="stamp" />Waiting</span> : null}
-          {x.more ? <button type="button" className={f.round} title="Their link" aria-label={`The link for ${x.name}`} aria-haspopup="menu" onClick={x.more}><Icon name="share" /></button> : null}
+          {x.more ? <button type="button" className={f.round} title={x.more.says} aria-label={`${x.name}: ${x.more.says}`} aria-haspopup="dialog" onClick={x.more.open}><Icon name={x.waits ? 'share' : 'pencil'} /></button> : null}
         </li>
       ))}
     </ol>

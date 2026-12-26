@@ -223,6 +223,7 @@ export const PAGE_TABS = {
   '/marketing/subsidiaries/[code]': ['mkt.projects'],
   '/marketing/library': ['mkt.projects'],
   '/marketing/meeting-minutes': ['mkt.projects'],
+  '/marketing/meeting-minutes/[id]': ['mkt.projects'],
   '/marketing/tasks': ['mkt.projects'],
   '/marketing/content': ['mkt.projects'],
   '/marketing/performance': ['mkt.projects'],
