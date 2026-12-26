@@ -136,6 +136,6 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
     chat: await chat,
     chatTasks: chatTasksOf(board),
     claims: claimsRead ? await claimsRead : null,
-    counts: { tracking: sh?.counts.tracking ?? 0, claims: sh?.counts.claims ?? 0 },
+    counts: { assigned: sh?.counts.myspace ?? 0, tracking: sh?.counts.tracking ?? 0, claims: sh?.counts.claims ?? 0 },
   }
 }

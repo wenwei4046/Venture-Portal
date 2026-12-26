@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { flash } from '@/components/hrv/toast'
 import { sendMktChat } from '@/lib/marketing/actions'
+import { SPACE_HOME } from '@/lib/marketing/nav'
 import { visitLayout, type LobbyMate, type Visit } from '@/lib/marketing/space'
 import BuddyPics, { buddyNames } from './BuddyPics'
 import BuddyTile from './BuddyTile'
@@ -69,7 +70,7 @@ export default function VisitSpace({ visit, letter, avatarBg, lobby, me, canChat
     photo: sp.photoPath ? { bare: true, body: <PhotoTile path={sp.photoPath} canEdit={false} sending={null} onPick={nothing} /> } : undefined,
     lobby: {
       bare: true,
-      body: <LobbyTile pets={lobby} me={me} home={false} say={say} onVisit={staff => router.push(staff === me ? '/marketing' : `/marketing?visit=${staff}`)} />,
+      body: <LobbyTile pets={lobby} me={me} home={false} say={say} onVisit={staff => router.push(staff === me ? SPACE_HOME : `/marketing?visit=${staff}`)} />,
     },
   }
   const role = visit.role || visit.title
@@ -80,7 +81,7 @@ export default function VisitSpace({ visit, letter, avatarBg, lobby, me, canChat
           <div className={s.visitBar}>
             <span>👀 You&apos;re visiting {visit.first}&apos;s space</span>
             <span className={s.grow} />
-            <Link href="/marketing" className={s.visitBack}>← Back to mine</Link>
+            <Link href={SPACE_HOME} className={s.visitBack}>← Back to mine</Link>
           </div>
           <SpaceCover cover={sp.cover} coverPath={sp.coverPath} avatarPath={sp.avatarPath} letter={letter} avatarBg={avatarBg} canEdit={false}
             sending={null} popOpen={false} onPop={nothing} onPreset={nothing} onPick={nothing}

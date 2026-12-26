@@ -1,103 +1,82 @@
-import { notFound, redirect } from 'next/navigation'
+import { cookies } from 'next/headers'
+import { redirect } from 'next/navigation'
+import type { User } from '@/types'
 import { requirePage, requirePermission } from '@/lib/auth'
-import { officeClock } from '@/lib/office-clock'
+import { MKT_SPACE_COOKIE } from '@/lib/marketing-view'
+import { readWindow } from '@/lib/marketing/calendar'
+import { readBoard, readCampaigns, readLobby, readSpaceWork } from '@/lib/marketing/server'
+import { calledName, personHue } from '@/lib/marketing/shell'
+import { NO_WORK, spaceTasks } from '@/lib/marketing/space-tasks'
+import { mktMates } from '@/lib/marketing/work-list'
+import { officeToday } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
-import { indexBoard, isSeries, type MktBoard } from '@/lib/marketing/board'
-import { messageLine, type ChatList, type ChatTask } from '@/lib/marketing/chat'
-import { plateColumns, plateLine, weekRows } from '@/lib/marketing/my-space'
-import { readBoard, readChatList, readDoneTasks, readBuddy, readLobby, readNotices, readSpace, readTrophies, readVisit } from '@/lib/marketing/server'
-import { taskTable } from '@/lib/marketing/task-table'
-import { groupTone, toneBg } from '@/lib/marketing/groups'
-import { initialOf } from '@/lib/marketing/shell'
-import MySpace from '@/components/mkt/myspace/MySpace'
-import VisitSpace from '@/components/mkt/myspace/VisitSpace'
+import Space from '@/components/mkt/space/Space'
+import { homePage, visitPage } from './_home'
 
 export const dynamic = 'force-dynamic'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const staffOf = (v: unknown) => (typeof v === 'string' && UUID.test(v) ? v.toLowerCase() : null)
+const monthOf = (v: unknown) => (typeof v === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(v) ? v : null)
 
-/** The lobby's last message, over its sender's buddies (⑦-3). */
-const sayOf = (chat: ChatList) => (chat.lobby.last ? { staff: chat.lobby.last.from, text: messageLine(chat.lobby.last) } : null)
-
-/** What a chat message may carry: the board's tasks — never a series' pattern — the latest first. */
-function chatTasks(board: MktBoard): ChatTask[] {
-  return board.projects
-    .filter(p => !isSeries(p) && p.trackId)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 40)
-    .map(p => ({ id: p.id, track: p.trackId, title: p.title }))
+/** By status or by week: whose — one's own; anybody's on the team for a manager — and round which month. */
+async function lanesPage(user: User, asked: string | null, month: string | null) {
+  // Seen as somebody else: read only.
+  const acts = !user.viewingAs
+  const edit = acts && canDo(user, 'marketing', 'edit')
+  const create = acts && canDo(user, 'marketing', 'create')
+  const picks = canDo(user, 'marketing', 'manage')
+  const manage = acts && picks
+  const read = readWindow(month ? `${month}-01` : officeToday())
+  const reading = startRead(readBoard(read))
+  const lobby = startRead(readLobby())
+  const camps = startRead(readCampaigns())
+  const jar = await cookies()
+  let staff = picks ? asked : null
+  if (!acts && !staff) {
+    // Theirs, as it opens for them: the database would answer with the space of the login that looks.
+    const seen = await reading
+    staff = seen.team.find(p => p.user === user.id)?.id ?? (picks ? mktMates(seen)[0]?.id : null) ?? ''
+  }
+  const work = staff === '' ? NO_WORK : await readSpaceWork(staff, read.from)
+  if (!work) redirect('/marketing')
+  const board = await reading
+  const id = (acts ? board.me : board.team.find(p => p.user === user.id)?.id) ?? ''
+  const who = work.staff ?? ''
+  const now = new Date()
+  const pets = (await lobby).find(x => x.staff === who)?.buddies
+  return (
+    <Space
+      key={who}
+      at={now.toISOString()}
+      who={who}
+      tasks={spaceTasks(board, work, { me: id, own: edit || create, manage }, now)}
+      mates={mktMates(board)}
+      camps={(await camps).rows}
+      can={{ create, link: edit || create }}
+      viewer={{ id, edit, manage }}
+      picks={picks}
+      self={id && !board.team.some(p => p.id === id) ? { id, name: calledName((user.name ?? '').split(/\s+/)[0]) || 'Me', hue: personHue(id), login: true } : null}
+      month={month}
+      read={read}
+      by={jar.get(MKT_SPACE_COOKIE)?.value === 'week' ? 'week' : 'lane'}
+      buddy={pets?.who[0] ? { kind: pets.who[0], name: pets.names[pets.who[0]] ?? '' } : null}
+    />
+  )
 }
 
-/** My Space — Marketing's first page (2026-10-23, the handoff's `My Space.dc.html`; its own side, laid out by its
- * owner, `My Space Bento.dc.html`, ⑦-1; its trophies, ⑦-5; its buddies, 2026-12-23). `?visit=<staff>` opens a teammate's
- * space instead (⑦-4 — the lobby's buddies lead there); `?chat=<staff>` opens one's chat with them (⑦-3 — a visit's
- * *💬 Message*). */
-export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<{ visit?: string; chat?: string }> }) {
+/** My Space — Marketing's first page (Marketing View v2, 2026-12-27 — notes 02 and 03): what one person has a part in, by
+ * status or by week, `?who=<staff>` a manager's look at somebody else's, `?month=YYYY-MM` a month further than the eight
+ * ahead; and its Home, `?home=1`: `?visit=<staff>` a teammate's, `?chat=<staff>` one's chat with them. */
+export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing')
   // Its tab, My Space, asks no key of its own (every view's Overview): the page asks Marketing.
   const user = await requirePermission('marketing')
   const sp = await searchParams
-  const visitId = typeof sp.visit === 'string' && UUID.test(sp.visit) ? sp.visit.toLowerCase() : null
-  const chatWith = typeof sp.chat === 'string' && UUID.test(sp.chat) ? sp.chat.toLowerCase() : null
-  const canEdit = canDo(user, 'marketing', 'edit')
-  const now = new Date()
-
-  if (visitId) {
-    const [board, mates, visit, chat] = await Promise.all([readBoard(), readLobby(), readVisit(visitId), readChatList()])
-    if (visitId === board.me) redirect('/marketing')
-    // Nobody to visit: off Marketing's roster, or without a login.
-    if (!visit) notFound()
-    return (
-      <VisitSpace
-        visit={visit}
-        letter={initialOf(visit.first)}
-        avatarBg={toneBg(groupTone(visit.title))}
-        lobby={mates}
-        me={board.me}
-        canChat={canEdit && !!chat.me}
-        say={sayOf(chat)}
-      />
-    )
-  }
-
-  const notices = startRead(readNotices(10))
-  const space = startRead(readSpace())
-  const trophies = startRead(readTrophies())
-  const buddy = startRead(readBuddy())
-  const mates = startRead(readLobby())
-  const chatRead = startRead(readChatList())
-  const done = startRead(readDoneTasks(true))
-  const board = await readBoard()
-  const me = indexBoard(board).person(board.me)
-  const columns = plateColumns(board, board.me, now)
-  const turn = columns.find(c => c.key === 'turn')?.cards.length ?? 0
-  const name = me?.full || user.name || 'Marketing'
-  const first = me?.first || (user.name ?? '').split(/\s+/)[0] || 'there'
-  const plans = (await notices).filter(n => !n.read && n.type === 'plan').slice(0, 3)
-  const chat = await chatRead
-  return (
-    <MySpace
-      name={name}
-      role={me ? me.role || me.title : null}
-      letter={initialOf(first)}
-      avatarBg={me ? toneBg(groupTone(me.title)) : toneBg('manager')}
-      greeting={officeClock().greeting}
-      first={first}
-      plateLine={plateLine(turn)}
-      tasks={taskTable(board, now, columns)}
-      done={await done}
-      week={weekRows(columns, board.today)}
-      plans={plans}
-      canEdit={canEdit}
-      space={await space}
-      trophies={await trophies}
-      buddy={await buddy}
-      lobby={await mates}
-      me={board.me}
-      chat={chat}
-      chatWith={chatWith}
-      chatTasks={chatTasks(board)}
-    />
-  )
+  const visit = staffOf(sp.visit)
+  if (visit) return visitPage(user, visit)
+  const chat = staffOf(sp.chat)
+  if (chat || sp.home === '1') return homePage(user, chat)
+  return lanesPage(user, staffOf(sp.who), monthOf(sp.month))
 }

@@ -54,6 +54,8 @@ export function useOpened(campaign: string, onMissing: (task: string) => void) {
     open,
     readOf: (task: string) => reads.get(task),
     warm: (task: string) => { if (!reads.has(task)) void again(task) },
+    /** What it shows is not so any more, or the window comes back (frame/useAgain.ts). */
+    again: (task: string) => { void again(task) },
     flip: (task: string) => {
       if (open.includes(task)) return put(open.filter(t => t !== task))
       put([...open, task])

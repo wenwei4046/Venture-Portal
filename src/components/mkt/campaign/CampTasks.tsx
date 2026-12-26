@@ -23,6 +23,8 @@ interface Lines {
   onFlip: (task: string) => void
   onWarm: (task: string) => void
   onPage: (page: MktTaskPage) => void
+  /** What its page shows is not so any more: it is read again. */
+  onAgain: (task: string) => void
   /** Takes a task off the campaign; none for whoever may not link. */
   onOff: ((task: string) => void) | null
 }
@@ -31,7 +33,7 @@ export default function CampTasks(props: Lines) {
   return <Talk><Rows {...props} /></Talk>
 }
 
-function Rows({ lines, open, readOf, can, mates, scroller, onFlip, onWarm, onPage, onOff }: Lines) {
+function Rows({ lines, open, readOf, can, mates, scroller, onFlip, onWarm, onPage, onAgain, onOff }: Lines) {
   const talk = useTalk()
   const talking = useTalkOn()
   const hands = useMenu((el, at) => {
@@ -50,7 +52,10 @@ function Rows({ lines, open, readOf, can, mates, scroller, onFlip, onWarm, onPag
   return (
     <div {...hands}>
       {lines.map(l => (
-        <CampTask key={l.id} line={l} on={l.code === talking} open={open.includes(l.id)} read={readOf(l.id)} can={can} mates={mates} scroller={scroller} onFlip={() => onFlip(l.id)} onWarm={() => onWarm(l.id)} onPage={onPage} />
+        <CampTask
+          key={l.id} line={l} on={l.code === talking} open={open.includes(l.id)} read={readOf(l.id)} can={can} mates={mates} scroller={scroller}
+          onFlip={() => onFlip(l.id)} onWarm={() => onWarm(l.id)} onPage={onPage} onAgain={() => onAgain(l.id)}
+        />
       ))}
     </div>
   )

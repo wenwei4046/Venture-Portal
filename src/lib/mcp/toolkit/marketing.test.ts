@@ -82,6 +82,7 @@ const ANSWERS: Record<string, unknown> = {
     subtasks: [{ id: 'st1', code: 'MKT-ACME-2612-001-D01-S1', project: 'd1', stage: 0, title: 'Thumbnail', assignee: 'mei', dueOn: '2026-12-28', status: 'ready' }], holidays: [{ day: '2026-12-25', name: 'Christmas Day' }],
     dates: [{ project: TASK, stage: 1, field: 'Post day', kind: 'post', day: '2026-12-26', pic: true }], ads: [{ project: TASK, every: '2w', startsOn: '2026-11-23', lastNo: null, published: [1] }],
   },
+  mkt_space_work: { staff: 'mei', parts: [TASK], hands: [], nudges: [] },
   mkt_project: ({ p_key }: { p_key: string }) => (p_key === RUN || p_key === 'RCR-CAR-2612-001-R02' ? {
     today: '2026-12-25', me: 'mei', team, sub: carres, project: { ...task, id: RUN, trackId: 'RCR-CAR-2612-001-R02', kind: 'recurring', series: SERIES, run: 2, title: 'Weekly report' }, stages: [draft], events: [],
     series: { id: SERIES, trackId: 'RCR-CAR-2612-001', title: 'Weekly report', status: 'active', recur: { rule: { freq: 'weekly', every: 1, days: [1], start: '2026-12-07', endMode: 'never' } }, runs: [
@@ -430,7 +431,19 @@ describe('what is kept', () => {
   })
 
   it('answers the person’s own space', async () => {
-    expect(await ask('my_marketing_space')).toMatchObject({ my_turn: [{ track_id: 'TSK-CAR-2612-009', status: '3d overdue · Needs your approval' }], unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_notes: 'Call Kelvin', my_drafts: [{ title: 'New standee', for: 'Carres' }] })
+    const space = await ask('my_marketing_space')
+    // The page's own lanes, one task in one of them.
+    expect(space).toMatchObject({
+      month: '2026-12', counts: { Assigned: 0, Pending: 0, 'On the way': 0, Approval: 1, Waiting: 1, Following: 0, Done: 0 },
+      lanes: { Approval: [{ track_id: 'TSK-CAR-2612-009', stage: 'Final art', due: '2026-12-22', days_late: 3, from: 'Ali', next_step: 'Review' }], Waiting: [{ track_id: 'MKT-ACME-2612-001-D01-S1', subtask_of: 'Image post 1/2', with: 'Ali' }] },
+      this_week: { from: '2026-12-21', to: '2026-12-27', to_do: [{ track_id: 'TSK-CAR-2612-009', state: 'Needs your approval', late: true }], done: [] },
+      unread_notices: [{ notice: 'Ali submitted Final art v2 for your approval' }], finished_this_quarter: 1, my_notes: 'Call Kelvin', my_drafts: [{ title: 'New standee', for: 'Carres' }],
+    })
+    expect(Object.keys(space.lanes as object)).toEqual(['Approval', 'Waiting'])
+    // Another month: what is due in it, no week.
+    const next = await ask('my_marketing_space', { month: '2027-01' })
+    expect(next).toMatchObject({ month: '2027-01', counts: { Approval: 0, Waiting: 0 }, open_in_portal: 'https://portal.test/marketing?month=2027-01' })
+    expect(next).not.toHaveProperty('this_week')
   })
 })
 

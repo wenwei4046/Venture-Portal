@@ -3,7 +3,7 @@
 // sub-tasks — and what whoever looks may do on it now. A sub-task is a small task of its own: Delivery, then Review by
 // whoever gave it. The database decides again whatever is pressed. Pure.
 
-import { isSeries, shortDay, waitsNow } from './board'
+import { isSeries, shortDay, waitsNow, type MktProject, type MktStage } from './board'
 import { ASSIGN_ID, backTarget, levelIds, levelWaits, NEXT_ID, PIC_ID, type ApprLevel } from './flow'
 import { calledName } from './shell'
 import { subtaskStand, taskStand, type Stand } from './stand'
@@ -100,6 +100,8 @@ export interface TaskDoc {
   back: string | null
   /** A part of it may be given to somebody else. */
   splits: boolean
+  /** Whoever looks may nudge whoever has it: they wait for it, or manage. */
+  rings: boolean
 }
 
 export const NOBODY = 'Choose later'
@@ -202,6 +204,25 @@ function subLine(t: TaskSubtask, now: Date, names: Names): DocSub {
   }
 }
 
+type Handed = Pick<MktStage, 'levels' | 'owner' | 'mode' | 'cands'>
+/** What handing a stage on is called, on its page and on its card: to the first of its approvals with somebody on it
+ * (`asks`), to the next stage's person — `pick`: this one's to choose, from these — or the end. */
+export function handOn(cur: Handed, next: Handed | undefined, names: Names, pic: string | null | undefined): { says: string; asks: boolean; pick: string[] | null } {
+  const ask = cur.levels.map(seatsOf).find(l => l.some(x => x.staff || x.from !== NEXT_ID))
+  const asks = ask?.map(x => (x.pic ? (pic || 'the PIC').split(/\s+/)[0] : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
+  const pick = next && next.mode === 'prev' && !next.owner ? next.cands ?? [] : null
+  return {
+    says: asks ? `Send to ${asks}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur.owner ? `Pass to ${names(next.owner)}` : 'Next',
+    asks: !!asks, pick,
+  }
+}
+
+/** Somebody waits for a task when it is theirs, when what they handed in waits for a yes, or when a stage or a yes of theirs is
+ * still to come — as `mkt_waits_on` has it. */
+export const waitsOn = (p: Pick<MktProject, 'owner' | 'cur'>, stages: readonly Pick<MktStage, 'idx' | 'owner' | 'status' | 'levels' | 'apprIdx'>[], me: string): boolean =>
+  p.owner === me || stages.some(s => s.idx >= p.cur && ((s.owner === me && (s.idx > p.cur || s.status === 'review'))
+    || s.levels.some((l, k) => levelIds(l).includes(me) && (s.idx > p.cur || s.status !== 'review' || k > s.apprIdx))))
+
 /** A stage's work is open to be done: its task running, its day come. */
 const running = (page: MktTaskPage) => {
   const p = page.project
@@ -248,13 +269,8 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     }
   })
 
-  const next = stages[at + 1]
-  // The first of its approvals with somebody on it.
-  const ask = cur?.levels.map(seatsOf).find(l => l.some(x => x.staff || x.from !== NEXT_ID))
-  const askName = ask?.map(x => (x.pic ? (p.pic || page.sub?.pic || 'the PIC').split(/\s+/)[0] : x.staff ? names(x.staff) : 'the next stage')).join(' or ')
-  const pick = next && next.mode === 'prev' && !next.owner ? next.cands : null
-  const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve'
-    : askName ? `Send to ${askName}` : !next ? 'Finish' : pick ? 'Pass to…' : next.owner && next.owner !== cur?.owner ? `Pass to ${names(next.owner)}` : 'Next'
+  const on = cur ? handOn(cur, stages[at + 1], names, p.pic || page.sub?.pic) : null
+  const says = act === 'accept' || act === 'start' ? 'Start' : act === 'ok' ? 'Approve' : on?.says ?? 'Finish'
   const back = cur ? backTarget(cur.idx, cur.back) : 0
   const reply = p.picMinutes?.status === 'changes' ? p.picMinutes.reply : null
   const pic = `${reply?.name || p.picMinutes?.pic || 'The PIC'} (PIC)`
@@ -262,9 +278,10 @@ export function taskDoc(page: MktTaskPage, v: DocViewer, now: Date): TaskDoc {
     key: `${p.id}:${at}:${cur?.status ?? p.status}:${cur?.ver ?? 0}`, project: p.id, part: null, code: p.trackId, name: p.title, brief: p.brief ?? '',
     due: isSeries(p) ? '' : lastDay(stages) ?? p.dueOn ?? '', stand, over: null, at, act, sent, stages: drawn,
     asked: reply ? { key: 'pic', icon: 'back', look: 'back', who: pic, when: reply.at ? stampWords(reply.at) : '', why: reply.reason, full: `${pic} asked for changes` } : null,
-    go: { says, stamp: act === 'ok' || (act === 'do' && !!askName), pick: act === 'do' ? pick : null },
+    go: { says, stamp: act === 'ok' || (act === 'do' && !!on?.asks), pick: act === 'do' ? on?.pick ?? null : null },
     back: cur && back !== cur.idx ? stages[back]?.name ?? null : null,
     splits: act === 'do' && (p.kind !== 'deliverable' || cur.split),
+    rings: v.manage || (v.edit && !!v.me && waitsOn(p, stages, v.me)),
   }
 }
 
@@ -302,6 +319,6 @@ export function partDoc(page: MktTaskPage, t: TaskSubtask, v: DocViewer, now: Da
       },
     ],
     go: { says: act === 'ok' ? 'Approve' : act === 'do' ? `Pass to ${names(giver)}` : 'Start', stamp: act === 'ok', pick: null },
-    back: null, splits: false,
+    back: null, splits: false, rings: open && (v.manage || (v.edit && !!v.me && (at ? t.assignee : giver) === v.me)),
   }
 }

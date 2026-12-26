@@ -75,7 +75,7 @@ const data = (over: Partial<MktAppData> = {}): MktAppData => ({
   chat: chatListFromRow({ me: MEI, lobby: { last: null, unread: false }, dms: [] }),
   chatTasks: [],
   claims: { mine: [], approval: null, canCreate: true, error: null },
-  counts: { tracking: 0, claims: 0 },
+  counts: { assigned: 0, tracking: 0, claims: 0 },
   ...over,
 })
 
@@ -133,11 +133,11 @@ afterEach(async () => {
 
 describe('the Marketing app', () => {
   it('opens on Tasks — My turn and its card, This week — over the tab bar', () => {
-    render(<MktApp data={data()} actions={actions()} platform="android" />)
+    render(<MktApp data={data({ counts: { assigned: 3, tracking: 0, claims: 0 } })} actions={actions()} platform="android" />)
     expect(screen.getByRole('heading', { name: 'Tasks' })).toBeTruthy()
     expect(tabs()).toEqual(['👉Tasks', '📁Projects', '+New', '🏠Space', '☰More'])
-    // The Tasks tab's badge is My turn's count.
-    expect(within(tabBar()).getByRole('button', { name: /Tasks/ }).textContent).toContain('1')
+    // The Tasks tab's badge is the menu's count on the computer: given to one, not accepted (2026-12-27).
+    expect(within(tabBar()).getByRole('button', { name: /Tasks/ }).textContent).toContain('3')
     expect(screen.getAllByText('Price update').length).toBeGreaterThan(0)
     expect(screen.getByText('🗓️ This week')).toBeTruthy()
   })
@@ -168,7 +168,7 @@ describe('the Marketing app', () => {
 
     render(<MktApp data={data({
       parts: { projects: true, calendar: true, claims: false, claimsApprove: false, library: false, rooms: true, manager: true },
-      views: { current: 'marketing' }, personalLogin: false, counts: { tracking: 3, claims: 0 },
+      views: { current: 'marketing' }, personalLogin: false, counts: { assigned: 0, tracking: 3, claims: 0 },
     })} actions={actions()} platform="android" />)
     fireEvent.click(within(tabBar()).getByRole('button', { name: /More/ }))
     // A shared login: no Claim, no Change password; the view switch for an account that may switch.

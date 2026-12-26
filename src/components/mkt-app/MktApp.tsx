@@ -22,7 +22,7 @@ import type { ProjectScope } from '@/lib/marketing/projects'
 import type { Space } from '@/lib/marketing/space'
 import type { SwitchTarget } from '@/lib/view-switch'
 import {
-  punchChip, punchRow, QUICK_TITLE_MIN, QUICK_TYPES, quickStage, subCards, todayCount, turnCount, unreadChats, weeklyRule, type MktAppData,
+  punchChip, punchRow, QUICK_TITLE_MIN, QUICK_TYPES, quickStage, subCards, todayCount, unreadChats, weeklyRule, type MktAppData,
 } from '@/lib/mkt-app/model'
 import BuddyHost from '@/components/mkt/buddy/BuddyHost'
 import { TalkAll } from '@/components/mkt/talk'
@@ -276,10 +276,9 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
   const tabsRef = useRef<HTMLElement>(null)
   const atRoot = !top
   const tucked = useTuckOnScroll(tabsRef, atRoot && !sheet && !meOpen, `${tab}:${visit ?? ''}:${path.sub ?? ''}:${path.project ?? ''}`)
-  const turn = turnCount(d.columns)
   const chats = unreadChats(chat)
   const tabs: { key: Tab | 'plus'; emoji: string; label: string; badge: number }[] = [
-    { key: 'tasks', emoji: '👉', label: 'Tasks', badge: turn },
+    { key: 'tasks', emoji: '👉', label: 'Tasks', badge: d.counts.assigned },
     ...(d.parts.projects ? [{ key: 'projects' as const, emoji: '📁', label: 'Projects', badge: 0 }] : []),
     ...(canNew ? [{ key: 'plus' as const, emoji: '+', label: 'New', badge: 0 }] : []),
     { key: 'space', emoji: '🏠', label: 'Space', badge: chats },

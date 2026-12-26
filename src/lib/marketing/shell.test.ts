@@ -74,6 +74,16 @@ describe("Marketing's shell", () => {
     expect(['/marketing/pool', '/marketing/pool/export', '/marketing/billing', '/claims'].map(mktFinancePage)).toEqual([true, true, false, false])
   })
 
+  it('gives the pages of the new look the whole place, My Space by its own address alone', () => {
+    expect(['/marketing', '/marketing?home=1', '/marketing/projects', '/marketing/projects/TSK-1'].map(mktFramedPage)).toEqual([true, true, true, true])
+    expect(['/marketing/chat-review', '/marketing/pool', '/claims', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
+  })
+
+  it('My Space counts what is given to one and not accepted; the chat review leads back to its Home', () => {
+    expect(mktNavRows(STAFF).find(r => r.key === 'myspace')?.count).toEqual({ key: 'myspace', word: 'to accept' })
+    expect(mktTitle('/marketing/chat-review', null).back).toEqual({ href: '/marketing?home=1', label: 'My Space' })
+  })
+
   it('lights the row a page is under, a page with no row the one it is reached from', () => {
     const lit = (path: string, q = '') => mktNavActive(path, new URLSearchParams(q))
     expect([lit('/marketing'), lit('/marketing/chat-review')]).toEqual(['myspace', 'myspace'])

@@ -18,7 +18,7 @@ import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import MvPage from '../frame/Page'
-import { useSay } from '../frame/Say'
+import { UNSAVED, useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useNewTask } from '../newtask/open'
 import { Marks, TalkAll, useTalk } from '../talk'
@@ -31,7 +31,7 @@ import CampTasks from './CampTasks'
 import { taskList } from './lists'
 import { freshOf, freshShot, letGo, sendShot, shotOf, takeBack, type Fresh } from './photo'
 import Shots from './Shots'
-import { UNSAVED, useCampaign } from './useCampaign'
+import { useCampaign } from './useCampaign'
 import { useFiles } from './useFiles'
 import { useLinks } from './useLinks'
 import { useOpened } from './useOpened'
@@ -182,7 +182,7 @@ function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
         <section className={s.tasks} aria-label="Tasks">
           <h3>Tasks<small>{linesDone(lines)}</small></h3>
           <CampTasks
-            lines={lines} open={opened.open} readOf={opened.readOf} can={can} mates={mates} scroller={scroller} onFlip={opened.flip} onWarm={opened.warm} onPage={onTask}
+            lines={lines} open={opened.open} readOf={opened.readOf} can={can} mates={mates} scroller={scroller} onFlip={opened.flip} onWarm={opened.warm} onPage={onTask} onAgain={opened.again}
             onOff={mayLink ? id => links.link(doc, 'task', id, false) : null}
           />
           {mayLink ? <button type="button" className={s.addTask} aria-haspopup="menu" onClick={e => choose(e, tasks())}><Icon name="plus" />Task</button> : null}

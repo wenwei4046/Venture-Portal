@@ -86,7 +86,7 @@ export default function TrackingPage({ data, runs, co, now, may }: {
       setRung(was => new Map([...was].filter(([code]) => code !== job.code)))
       say(why)
     }
-    void nudgeMkt(job.project).then(
+    void (job.part ? nudgeMkt(job.project, job.part) : nudgeMkt(job.project)).then(
       r => {
         if (!r.ok) return failed(r.reason)
         const name = calledName(r.who)
