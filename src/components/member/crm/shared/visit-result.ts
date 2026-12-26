@@ -35,7 +35,7 @@ function afterKey(v: CrmVisit, came: boolean, data: Data, act: Act, then: () => 
   }, act.toast);
 }
 
-/** The chat's Mark as Won: the key's photo first where one is due, then the amount and the two files. */
+/** The chat's Mark as Won: the key's photo first where one is due, then the quotation. */
 export const markWon = (v: CrmVisit, c: Who, data: Data, act: Act) => afterKey(v, true, data, act, () => askWon({ visitId: v.id, name: c.name, act }));
 
 const RESULT = { follow_up: "Follow up", won: "Won", lost: "Lost", rebooked: "Rebooked" } as const;

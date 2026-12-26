@@ -401,12 +401,13 @@ export default function CrmApp({ live, salesperson, onExit, desk = false, deskAp
     // cells, as the database gives them when they sign in (user 2026-10-11: View as showed the whole company).
     // A cross-team viewer: what their own cells give — everybody's at View · All, else nobody's (no line, nothing given
     // to them); never the signed-in account's Edit or Manage.
-    const pdata: CrmData = vw ? { ...shownData, viewerId: vw.id, can: vw.can, ...(vw.can.viewAll ? {} : { customers: [], visits: [] }) }
+    const pdata: CrmData = vw ? { ...shownData, viewerId: vw.id, can: vw.can, ...(vw.can.viewAll ? {} : { customers: [], visits: [], orders: [] }) }
       : panelFor.id === me.id || wide ? shownData : (() => {
       const shared = new Set(shownData.shares.filter(s => mine.has(s.staffId)).map(s => s.customerId));
       const customers = shownData.customers.filter(c => (c.assignedTo && mine.has(c.assignedTo)) || (c.teamId && mine.has(c.teamId)) || shared.has(c.id));
       const ids = new Set(customers.map(c => c.id));
-      return { ...shownData, viewerId: panelFor.id, can: canFromRole(panelFor.role), customers, visits: shownData.visits.filter(v => ids.has(v.customerId)) };
+      return { ...shownData, viewerId: panelFor.id, can: canFromRole(panelFor.role), customers, visits: shownData.visits.filter(v => ids.has(v.customerId)),
+        orders: shownData.orders?.filter(o => o.holders.some(h => mine.has(h.id))) };
     })();
     // The teams as the view has them (2026-11-23): each with its people of the view's brand — Dream Crafter's view, Team
     // Stanley is LIM YAU WEI — and none drawn with nobody of it (the dealer gives none of its leads there).

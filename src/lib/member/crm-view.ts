@@ -193,6 +193,7 @@ export function inView(d: CrmData, brands: SourceBrand[] | null, sub?: string | 
     view: { brands, people, ...(own ? { sub: own } : {}) },
     customers,
     visits,
+    ...(d.orders ? { orders: d.orders.filter(o => has(o.brand)) } : {}),
     ...(own ? managementOf(d, own, visits) : {}),
     events: d.events.filter(e => ids.has(e.customerId)),
     shares: d.shares.filter(s => ids.has(s.customerId)),

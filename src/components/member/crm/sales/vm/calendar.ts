@@ -107,7 +107,7 @@ export function calendarVM(ctx: SalesCtx) {
   let outcomeOpts: { label: string; sub: string; fg: string; bg: string; icon: string; pick: () => void }[] = [];
   let outcomeClose = () => patch({ outcomeAsk: null });
   const lost = { isLost: false, notLost: true, lostReasons: [] as { label: string; icon: string; pick: () => void; bg: string; fg: string; bd: string; ic: string; ring: string; dot: string }[], otherText: "", otherBd: "var(--crm-rule)", otherSet: (_: ChangeEvent<HTMLInputElement>) => {}, lostSave: undefined as undefined | (() => void), lostSaveBg: "var(--crm-line)" };
-  const won = { isWon: false, wonAmount: "", wonSet: (_: ChangeEvent<HTMLInputElement>) => {}, wonSave: undefined as undefined | (() => void), wonSaveBg: "var(--crm-line)", wonFiles: null as WonFilesVM | null };
+  const won = { isWon: false, wonSave: undefined as undefined | (() => void), wonSaveBg: "var(--crm-line)", wonFiles: null as WonFilesVM | null };
   if (oa && !oa.wonStep && !oa.lostStep) {
     const FU: [string, string, string, string, string] = ["Follow up", "", "var(--crm-brown)", "var(--crm-tint-appt)", "M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"];
     const LO: [string, string, string, string, string] = ["Lost", "", "var(--crm-oxblood)", "var(--crm-tint-attention)", "M6 6l12 12M18 6 6 18"];
@@ -122,28 +122,26 @@ export function calendarVM(ctx: SalesCtx) {
       [LO, () => patch({ outcomeAsk: { ...oa, lostStep: true } })],
     ] : [
       [FU, goFollow],
-      [["Won", "", "var(--crm-brown)", "var(--crm-tint-follow)", "m5 12 5 5 9-10"], () => patch({ outcomeAsk: { ...oa, wonStep: true, amount: "" } })],
+      [["Won", "", "var(--crm-brown)", "var(--crm-tint-follow)", "m5 12 5 5 9-10"], () => patch({ outcomeAsk: { ...oa, wonStep: true } })],
       [LO, () => patch({ outcomeAsk: { ...oa, lostStep: true } })],
     ];
     outcomeOpts = rows.map(([[label, sub, fg, bg, icon], pick]) => ({ label, sub, fg, bg, icon, pick }));
   }
   if (oa?.wonStep) {
-    outcomeTitle = "Amount"; outcomeWhen = "";
-    const amt = (oa.amount ?? "").replace(/[^\d.]/g, ""), ok = Number(amt) > 0 && !!oa.quote && !!oa.slip;
+    outcomeTitle = "Mark as Won"; outcomeWhen = `${oa.name} · ${oa.when}`;
+    const ok = !!oa.quote;
     const setO = (p: Partial<OutcomeAsk>) => set(u => (u.outcomeAsk ? { ...u, outcomeAsk: { ...u.outcomeAsk, ...p } } : u));
     Object.assign(won, {
-      isWon: true, wonAmount: oa.amount ?? "", wonSaveBg: ok ? "var(--crm-brown)" : "var(--crm-line)",
-      wonSet: (e: ChangeEvent<HTMLInputElement>) => { const v = e.target.value.replace(/[^\d,.]/g, ""); setO({ amount: v }); },
-      // Both required (the owner, 2026-11-19); the database refuses Won without them too.
-      wonFiles: {
-        quote: { label: "Quotation", name: oa.quote?.name ?? null, pick: (f: File) => setO({ quote: f }) },
-        slip: { label: "Bank slip", name: oa.slip?.name ?? null, pick: (f: File) => setO({ slip: f }) },
-      },
+      isWon: true, wonSaveBg: ok ? "var(--crm-brown)" : "var(--crm-line)",
+      // Required (the owner, 2026-11-19); the database refuses Won without it too.
+      wonFiles: { quote: { label: "Quotation", name: oa.quote?.name ?? null, pick: (f: File) => setO({ quote: f }) } },
       wonSave: ok ? async () => {
         const saved = await oneAtATime(`won:${oa.visitId}`, async () =>
-          (await act.wonFiles(oa.visitId, oa.quote!, oa.slip!)) && act.outcome(oa.visitId, true, "won", { amount: Number(amt) }));
+          (await act.wonFiles(oa.visitId, oa.quote!)) && act.outcome(oa.visitId, true, "won"));
         if (!saved) return;
-        patch({ outcomeAsk: null, celebrate: { name: oa.name, amount: money(Number(amt)), customerId: oa.customerId } });
+        // The Conts ERP's figure, when their sales order is linked already.
+        const sale = data.customers.find(c => c.id === oa.customerId)?.wonAmount;
+        patch({ outcomeAsk: null, celebrate: { name: oa.name, amount: sale ? money(sale) : "", customerId: oa.customerId } });
         clearTimeout(refs.celT);
         refs.celT = setTimeout(() => set(u => ({ ...u, celebrate: null, tab: "inbox", chat: oa.customerId, filter: { type: "status", v: "Won" } })), 5000);
       } : undefined,

@@ -147,10 +147,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
           </>)}
           {!!(v.isWon) && (<>
             <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: "10px", height: "56px", boxSizing: "border-box", padding: "0 16px", borderRadius: "14px", border: "1.5px solid var(--crm-brown)", background: "var(--crm-tint-follow)" }}>
-                <span style={{ fontSize: "calc(17px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-brown)" }}>RM</span>
-                <input value={v.wonAmount} onChange={v.wonSet} inputMode="decimal" placeholder="0" style={{ flex: "1", minWidth: "0", height: "50px", border: "0", background: "transparent", font: "inherit", fontSize: "calc(22px * var(--rv-type, 1))", fontWeight: "700", color: "var(--crm-ink)", fontVariantNumeric: "tabular-nums", outline: "none" }} />
-              </label>
+              
               <Phone4aWonFiles v={v.wonFiles} /><span onClick={v.wonSave} style={{ height: "50px", borderRadius: "25px", background: v.wonSaveBg, color: "#fff", display: "grid", placeItems: "center", fontSize: "calc(16px * var(--rv-type, 1))", fontWeight: "650", cursor: "pointer" }}>Save</span>
             </div>
           </>)}
@@ -166,7 +163,7 @@ export default function SalesCalendar({ v }: { v: CalendarVM }) {
             </svg>
           </span>
           <strong style={{ fontSize: "calc(22px * var(--rv-type, 1))", fontWeight: "800", letterSpacing: "-.02em", color: "var(--crm-ink)", textWrap: "balance" }}>Congratulations on your sale!</strong>
-          <span style={{ fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "800", color: "var(--crm-brown)", fontVariantNumeric: "tabular-nums" }}>{v.celAmount}</span>
+          {!!(v.celAmount) && (<span style={{ fontSize: "calc(28px * var(--rv-type, 1))", fontWeight: "800", color: "var(--crm-brown)", fontVariantNumeric: "tabular-nums" }}>{v.celAmount}</span>)}
           <span style={{ fontSize: "calc(13px * var(--rv-type, 1))", color: "var(--crm-muted)" }}>{v.celName}</span>
         </div></div>
     </>)}

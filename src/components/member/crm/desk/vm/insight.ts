@@ -21,6 +21,7 @@ import { rangeLine } from "./frame4a";
 import { openVM } from "./open";
 import { adsReportParam } from "@/lib/member/crm-ads-report";
 import { adBrandOf, inSource, type SourcePick } from "@/lib/member/crm-source";
+import { soldIn } from "@/lib/member/crm-orders";
 import type { CrmData } from "@/lib/member/crm-data";
 import { upNextAdsOf, upNextBookOf, upNextOpen } from "../../shared/up-next-data";
 import { officeStamp } from "../../shared/leave-cal-data";
@@ -68,7 +69,7 @@ export function inBrand(d: CrmData, src: SourcePick | null | undefined): CrmData
   // whose brand is not known stays with The Conts (IR), as Assignment's IR | DC split).
   const brand = src.split(":")[0], keepAd = (id: string) => (adBrandOf(id, d) ?? "conts") === brand;
   const adNames = d.adNames ? Object.fromEntries(Object.entries(d.adNames).filter(([id]) => keepAd(id))) : d.adNames;
-  return { ...d, customers, visits: d.visits.filter(v => ids.has(v.customerId)), events: d.events.filter(e => ids.has(e.customerId)),
+  return { ...d, customers, visits: d.visits.filter(v => ids.has(v.customerId)), events: d.events.filter(e => ids.has(e.customerId)), orders: d.orders?.filter(o => o.brand === brand),
     adRules: d.adRules ? d.adRules.filter(r => keepAd(r.adId)) : d.adRules, adNames };
 }
 export const INSIGHT_SOURCES: [SourcePick, string][] = [["all", "All"], ["conts", "The Conts"], ["dc", "Dream Crafter"]];
@@ -134,13 +135,10 @@ export function avgReply(customers: CrmCustomer[], r: { a: number; b: number }):
   }
   return gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : null;
 }
-/** Won in the range: customers marked won then (the journey's won event), and what they bought. */
+/** Won in the range: customers marked won then (the journey's won event); and the range's sales, as Overview's Total sales. */
 export function wonIn(ctx: Pick<DeskCtx, "data">, r: { a: number; b: number }) {
-  const ev = ctx.data.events.filter(e => e.kind === "won" && inRange(e.at, r));
-  const ids = [...new Set(ev.map(e => e.customerId))];
-  const amount = ids.reduce((s, id) => { const e = ev.filter(x => x.customerId === id).sort((a, b) => b.at.localeCompare(a.at))[0];
-    const n = Number(e?.data.amount ?? ctx.data.customers.find(c => c.id === id)?.wonAmount ?? 0); return s + (Number.isFinite(n) ? n : 0); }, 0);
-  return { n: ids.length, amount: Math.round(amount), ids };
+  const ids = [...new Set(ctx.data.events.filter(e => e.kind === "won" && inRange(e.at, r)).map(e => e.customerId))];
+  return { n: ids.length, amount: Math.round(soldIn(ctx.data.orders, at => inRange(at, r)).sales), ids };
 }
 
 export function insightVM(ctx0: DeskCtx) {

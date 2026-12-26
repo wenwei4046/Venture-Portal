@@ -93,7 +93,7 @@ export function frame4aVM(ctx: DeskCtx, fr: FrameBits, head: Partial<Record<Desk
         return true;
       },
       // Add customer (not New chat) goes on as the phone's Contacts + does (the owner, 2026-12-08: "电脑版 Add customer 也要
-      // 填 customer info 和 Won"): Customer info must be saved, then the Won when ticked — amount, quotation and bank slip.
+      // 填 customer info 和 Won"): Customer info must be saved, then the Won when ticked — its quotation.
       steps: ui.addCust === "contact" ? {
         sections: deskFormSections(ctx.data),
         add: (name: string, phone: string, assign: string | null) => ctx.deskAct.addCustomer(name, phone, assign && assign !== ctx.me.id ? assign : null),

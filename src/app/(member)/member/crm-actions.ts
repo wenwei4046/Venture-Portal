@@ -262,7 +262,7 @@ async function drawnMessages(db: Db, rows: MessageRow[], contacts: ContactRow[])
 /** Everything but the customers, their messages and their events: the people, the calendar, the lists and settings. */
 async function readRest(db: Db): Promise<CrmRest> {
   type RoomRow = CrmDataRows["rooms"][number] & { photo_path: string | null; deleted_at: string | null; key_handover: boolean | null };
-  const [people, can, visits, rooms, roomDrafts, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, staff, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, partnerLinks, settings, apptTypes, upNextEvents] = await Promise.all([
+  const [people, can, visits, rooms, roomDrafts, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, staff, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, partnerLinks, settings, apptTypes, upNextEvents, orders] = await Promise.all([
     rowsOf<CrmDataRows["people"]>(db.rpc("crm_people")),
     // What they may do (mig 20261010030000) — the screens follow it.
     rowsOf<unknown>(db.rpc("crm_my_can")),
@@ -311,9 +311,11 @@ async function readRest(db: Db): Promise<CrmRest> {
     rowsOf<unknown>(db.rpc("crm_appt_types_read")),
     // Up next's actions, for the Audit log (mig 20261108120000; the row policy gives them to whoever sees everybody's CRM).
     rowsOf<NonNullable<CrmDataRows["upNextEvents"]>>(db.from("crm_events").select("id, at, actor, data").eq("kind", "up_next").order("at", { ascending: false }).limit(500)),
+    // The Conts ERP's sales orders: what every sales figure adds up (mig 20261226060000).
+    rowsOf<unknown>(db.rpc("crm_sales_orders")),
   ]);
   const d: Partial<CrmData> = withRoomDrafts(roomDrafts ?? [], crmDataFromRows({
-    people, can, visits, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, settings, apptTypes, upNextEvents,
+    people, can, visits, prefs, hides, stars, labels, contactLabels, quickReplies, autoReplies, invites, shares, staffPrefs, adRules, adNames, ftRules, templates, forms, notes, leaves, partnerBookings, settings, apptTypes, upNextEvents, orders,
     contacts: [], messages: [], events: [], partnerLinks: partnerLinks ?? [],
     locked: staff.filter(m => m.locked).map(m => m.staff_id), upNextStaff: staff.filter(m => m.up_next).map(m => m.staff_id),
     rooms: rooms.map(r => ({ ...r, remarks: r.remarks ?? "", deleted: !!r.deleted_at, keys: !!r.key_handover, photo_url: r.photo_path ? `/member/crm-room-photo/${encodeURIComponent(r.id)}?v=${encodeURIComponent(r.photo_path)}` : null })),
