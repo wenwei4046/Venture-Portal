@@ -24,7 +24,7 @@ const board = boardFromRow({
   ],
   stages: [
     { project: 'p1', idx: 0, name: 'Script', owner: 'mei', status: 'done', dueOn: '2026-12-08' },
-    { project: 'p1', idx: 1, name: 'Edit', owner: 'ali', status: 'accepted', dueOn: '2026-12-15' },
+    { project: 'p1', idx: 1, name: 'Edit', owner: 'ali', status: 'accepted', startedAt: '2026-12-10T01:00:00Z', dueOn: '2026-12-15' },
     { project: 'p1', idx: 2, name: 'Approval', owner: 'mei', status: 'planned', dueOn: '2026-12-22' },
     { project: 'p2', idx: 0, name: 'Copy', owner: 'mei', status: 'todo', dueOn: '2026-12-17' },
   ],
@@ -140,7 +140,7 @@ describe('a card dragged to another day', () => {
     today: '2026-12-16', me: 'mei', team: [{ id: 'mei', full: 'Mei Ling', first: 'Mei' }], subs: [{ id: 'car', code: 'CAR', name: 'Carres' }],
     projects: [{ id: 'q1', trackId: 'TSK-CAR-2612-001', kind: 'quick', sub: 'car', title: 'Sofa video', status: 'active', cur: 0, owner: 'mei' }],
     stages: [
-      { project: 'q1', idx: 0, name: 'Script', owner: 'mei', status: 'accepted', dueOn: '2026-12-17' },
+      { project: 'q1', idx: 0, name: 'Script', owner: 'mei', status: 'accepted', startedAt: '2026-12-10T01:00:00Z', dueOn: '2026-12-17' },
       { project: 'q1', idx: 1, name: 'Edit', owner: 'mei', status: 'planned', dueOn: '2026-12-22' },
     ],
   })
