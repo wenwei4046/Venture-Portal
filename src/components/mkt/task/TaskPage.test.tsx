@@ -683,11 +683,15 @@ describe('the campaign it is for', () => {
 // 2026-12-27 — note 10: opened under its line on a campaign's page, the task is worked on there.
 describe('open on a campaign’s page', () => {
   it('brings no bar of its own, no name, no dots; what is done to it is told', async () => {
-    const onPage = vi.fn()
-    draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage } })
+    const [onPage, again] = [vi.fn(), vi.fn()]
+    draw(page(ALI, { status: 'todo', startedAt: null }), MANAGER, { inside: { scroller: { current: null }, onPage, again } })
     expect([screen.queryByRole('heading', { level: 1 }), screen.queryByRole('heading', { name: 'CNY reels' }), screen.queryByRole('button', { name: 'More' }), screen.queryByRole('button', { name: 'Link campaign' })]).toEqual([null, null, null, null])
     expect(screen.getByRole('link', { name: 'Full page' })).toHaveAttribute('href', '/marketing/projects/TSK-CAR-2612-014')
     const next = page(ALI, { startedAt: null })
+    // Refused, it is read again by itself: the page round it is the campaign's.
+    actions.acceptMktStage.mockResolvedValue({ ok: false, reason: 'That stage was handed on. Look at it again.' })
+    await press(button('Accept'))
+    expect([again.mock.calls.length, router.refresh.mock.calls.length, onPage.mock.calls.length]).toEqual([1, 0, 0])
     actions.acceptMktStage.mockResolvedValue({ ok: true, page: next })
     await press(button('Accept'))
     expect(onPage).toHaveBeenCalledExactlyOnceWith(next)
