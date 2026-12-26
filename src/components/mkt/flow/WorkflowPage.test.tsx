@@ -35,7 +35,7 @@ import { DropHost } from '../frame/Drop'
 import WorkflowPage from './WorkflowPage'
 
 const PEOPLE = flowPeople(boardFromRow(sampleBoard()))
-const [MEI, RACHEL, SITI] = ['Mei', 'Rachel', 'Siti'].map(n => sampleStaff(n) as string)
+const [RACHEL, SITI] = ['Rachel', 'Siti'].map(n => sampleStaff(n) as string)
 const REELS = sampleFlowId('Reels video')
 const BANNER = sampleFlowId('Banner')
 const flows = () => flowsFromRow(sampleWorkflows())

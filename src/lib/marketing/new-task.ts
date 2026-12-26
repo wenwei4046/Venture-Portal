@@ -165,7 +165,8 @@ export function withLinks(f: TaskForm, links: TaskLinks, sheet: NewTaskSheet): T
 
 /** No longer made for it. */
 export function notFor(f: TaskForm, kind: keyof TaskFor): TaskForm {
-  const { [kind]: _, ...to } = f.to
+  const to = { ...f.to }
+  delete to[kind]
   return { ...f, to }
 }
 
