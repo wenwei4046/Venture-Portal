@@ -1,7 +1,7 @@
 'use client'
 
 import { isFilm, MAX_PHOTOS, type ProductDoc, type Shot } from '@/lib/marketing/stories'
-import { useDrop, type DropItem } from '../frame/Drop'
+import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import AddPhotos from './AddPhotos'
@@ -24,10 +24,15 @@ export default function PhotosTab({ d, can, put, cut, onFiles, busy }: { d: Prod
       ...(now.secs?.some(e => e.m === p.id) ? { secs: now.secs.map(e => (e.m === p.id ? { ...e, m: null } : e)) } : {}),
     })) },
   ]
+  const hands = useMenu(el => {
+    const tile = can ? el.closest<HTMLElement>('[data-photo]') : null
+    const p = tile && d.photos.find(x => x.id === tile.dataset.photo)
+    return tile && p ? { el: tile, list: { label: tile.getAttribute('aria-label') ?? '', items: items(p) } } : null
+  })
   const shown = [...d.photos].sort((a, b) => Number(b.id === main) - Number(a.id === main))
   if (!can && !shown.length) return <p className={f.none}>No photos yet</p>
   return (
-    <div className={`${s.shots} ${s.gallery}`}>
+    <div className={`${s.shots} ${s.gallery}`} {...hands}>
       {shown.map(p => {
         const pic = tileSrc(p)
         const name = p.id === main ? 'Main photo' : `${isFilm(p) ? 'Video' : 'Photo'} ${d.photos.indexOf(p) + 1}`
@@ -40,7 +45,7 @@ export default function PhotosTab({ d, can, put, cut, onFiles, busy }: { d: Prod
           </>
         )
         return can
-          ? <button key={p.id} type="button" className={s.shot} title={p.name} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
+          ? <button key={p.id} type="button" className={s.shot} data-photo={p.id} title={p.name} aria-label={name} aria-haspopup="menu" onClick={e => choose(e, { label: name, items: items(p) })}>{inner}</button>
           : <a key={p.id} className={s.shot} title={p.name} aria-label={name} href={srcOf(p) ?? undefined} target="_blank" rel="noreferrer">{inner}</a>
       })}
       {can && d.photos.length < MAX_PHOTOS ? <AddPhotos label="Upload photos or videos" films busy={busy} onFiles={onFiles} /> : null}

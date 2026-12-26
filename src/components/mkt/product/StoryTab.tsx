@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent } from 'react'
 import { filled, isFilm, kindName, MAX_ITEMS, PLAIN_NAMES, sameWords, twoOf, type NameGroup, type ProductDoc, type StoryItem } from '@/lib/marketing/stories'
 import type { ProductFields } from '@/lib/marketing/story-edit'
-import { useDrop, type DropItem } from '../frame/Drop'
+import { useDrop, useMenu, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import AddPhotos from './AddPhotos'
@@ -51,6 +51,12 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
     { name: 'Move down', icon: 'mdown', off: i === d.items.length - 1, do: () => shift(x.id, 1) },
     { name: 'Remove', icon: 'trash', gap: true, do: () => cut(`${x.name.trim() || 'The item'} is removed`, now => ({ items: now.items.filter(y => y.id !== x.id) })) },
   ]
+  // A right click on an item's line, or a finger held on it, offers what its ⋯ does.
+  const hands = useMenu(el => {
+    const line = can ? el.closest<HTMLElement>('[data-line]') : null
+    const i = line ? d.items.findIndex(x => x.id === line.dataset.line) : -1
+    return line && i >= 0 ? { el: line, list: { label: d.items[i].name.trim() || 'Item', items: menu(d.items[i], i) } } : null
+  })
   const groups = names.length ? names : PLAIN_NAMES
   const typed = own.trim()
   const enter = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -109,7 +115,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
 
   return (
     <>
-      <ol className={s.items}>
+      <ol className={s.items} {...hands}>
         {d.items.map((x, i) => {
           const on = v.at === x.id
           const ok = filled(x)
@@ -117,7 +123,7 @@ export default function StoryTab({ d, can, v, go, put, cut, names, onName, onAdd
           const pic = face ? tileSrc(face) : null
           return (
             <li key={x.id} className={s.item} data-on={on || undefined} data-item={x.id}>
-              <div className={s.itemRow} onClick={() => go({ at: on ? '' : x.id, side: 2, pic: '', adding: false, reading: false, sec: '' })}>
+              <div className={s.itemRow} data-line={x.id} onClick={() => go({ at: on ? '' : x.id, side: 2, pic: '', adding: false, reading: false, sec: '' })}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- the product's own photo */}
                 <span className={`${shop.pic} ${s.itemPic}`}>{pic ? <img src={pic} alt="" loading="lazy" draggable={false} /> : <Icon name="text" />}</span>
                 <button type="button" className={s.itemName} aria-expanded={on}>{x.name.trim() || 'No name yet'}</button>

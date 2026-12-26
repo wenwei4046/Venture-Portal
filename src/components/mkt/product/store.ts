@@ -19,6 +19,7 @@ export function keepDoc(b: BrandId, d: ProductDoc) {
   if (!was || was.rev <= d.rev) docs.set(at(b, d.key), d)
 }
 export const forget = (b: BrandId, key: string) => docs.delete(at(b, key))
+export const forgetSeries = (id: string) => series.delete(id)
 export function keepSeries(s: Series) {
   const was = series.get(s.id)
   if (!was || was.rev <= s.rev) series.set(s.id, s)

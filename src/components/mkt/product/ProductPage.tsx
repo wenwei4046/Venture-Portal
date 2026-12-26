@@ -22,7 +22,7 @@ import PutWindow from './PutWindow'
 import SeriesBand from './SeriesBand'
 import Shop, { SHOP_LOOK, type ShopLook } from './Shop'
 import s from './shop.module.css'
-import { forget, keepDoc, keepSeries, known, knownDoc, readDoc, warmDoc } from './store'
+import { forget, forgetSeries, keepDoc, keepSeries, known, knownDoc, readDoc, warmDoc } from './store'
 import p from './story.module.css'
 import { UNSAVED } from './useKept'
 import { useProductAt, type ProductAt } from './useProductAt'
@@ -64,6 +64,9 @@ export default function ProductPage({ shops, first, can }: {
     change(b, was => ({ rows: [...was.rows.map(r => now.get(r.key) ?? r), ...rows.filter(r => !was.rows.some(x => x.key === r.key))] }))
   }, [change])
 
+  /** The product that is open, as it stands — one just deleted stays off the list. */
+  const onRow = useCallback((d: ProductDoc) => change(id, was => ({ rows: was.rows.map(r => (r.key === d.key ? rowOf(d) : r)) })), [change, id])
+
   // ── The list: how it stands, kept while a product opened from it is on screen ──
   const [looks, setLooks] = useState<Record<BrandId, ShopLook>>({ 2990: SHOP_LOOK, carres: SHOP_LOOK })
   const look = looks[id]
@@ -74,7 +77,13 @@ export default function ProductPage({ shops, first, can }: {
   const list = useMemo<ShopData>(() => (made && !shop.series.some(x => x.id === made.id) ? { ...shop, series: [...shop.series, made] } : shop), [shop, made])
   const series = list.series.find(x => x.id === look.series) ?? null
 
-  const model = brand && at.model ? meantBy(shop.rows, at.model) : null
+  const named = brand && at.model ? meantBy(shop.rows, at.model) : null
+  const last = useRef({ at: '', key: '' })
+  // Renamed while it is open: still that one, and its address says its new name.
+  const model = named ?? (at.model && last.current.at === at.model ? shop.rows.find(r => r.key === last.current.key) ?? null : null)
+  const word = model && !named ? wordFor(shop.rows, model) : ''
+  useEffect(() => { if (model) last.current = { at: at.model, key: model.key } }, [model, at.model])
+  useEffect(() => { if (word) turn({ brand: id, model: word }) }, [word, id, turn])
   // An address that names none of them: the list, and a word.
   const lost = brand && at.model && !model ? at.model : ''
   useEffect(() => {
@@ -161,6 +170,7 @@ export default function ProductPage({ shops, first, can }: {
     off()
     const r = await dropMktSeries(x.id).catch(failed)
     if (!r.ok) { on(); return say(r.reason) }
+    forgetSeries(x.id)
     for (const y of its) forget(b, y.key)
     say(`${shortSeries(x.name)} is deleted`, () => {
       on()
@@ -247,7 +257,7 @@ export default function ProductPage({ shops, first, can }: {
         {!brand ? <Brands counts={{ 2990: data['2990'].rows.length, carres: data.carres.rows.length }} onOpen={openBrand} /> : model ? (
           <Opened
             key={`${brand.id}:${model.key}`} brand={brand} row={model} first={first} rows={shop.rows} series={shop.series} names={shop.names} can={can} say={say}
-            onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={d => setRows(brand.id, [rowOf(d)])} onName={(kind, word, on) => void setName(kind, word, on)}
+            onOpen={r => turn({ brand: brand.id, model: wordFor(shop.rows, r) })} onRow={onRow} onName={(kind, word, on) => void setName(kind, word, on)}
             onAbout={(to, field) => { openSeries(to, field); toList() }} onList={toList} onDelete={() => void remove(model)}
             onLost={() => { say('It could not be opened. Please try again.'); toList() }}
           />
