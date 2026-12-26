@@ -109,6 +109,10 @@ function reason(err: unknown, fallback: string): string | null {
   return text && !text.startsWith('An error occurred in the Server Components render') ? text : fallback
 }
 
+/**
+ * The time now, every five seconds. The server reads its own first, so the line that says "49 s ago" with it carries
+ * suppressHydrationWarning: the browser a second later is no mismatch (React would draw the whole page again).
+ */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -160,7 +164,7 @@ export default function CommCalBody({
           <div className={s.erp}>
             <span className={s.dot} data-state={erpState} aria-hidden="true" />
             <span className={s.strong}>{erpState === 'on' ? 'ERP receiving' : erpState === 'waiting' ? 'ERP linked' : 'ERP not linked'}</span>
-            <span className={s.quiet}>
+            <span className={s.quiet} suppressHydrationWarning>
               {erpState === 'on'
                 ? `last delivery ${formatAgo(feed.sync.lastEventAt, now)}`
                 : erpState === 'waiting'
@@ -288,7 +292,7 @@ function ContsStatus({ view, now, canEdit }: { view: ContsView; now: number; can
     <div className={s.erp}>
       <span className={s.dot} data-state={!connected ? 'off' : late ? 'waiting' : 'on'} aria-hidden="true" />
       <span className={s.strong}>The Conts ERP</span>
-      <span className={s.quiet} title={sync.error ?? undefined}>
+      <span className={s.quiet} title={sync.error ?? undefined} suppressHydrationWarning>
         {!connected ? 'not connected' : sync.finishedAt ? `updated ${formatAgo(sync.finishedAt, now)}` : 'nothing read yet'}
       </span>
       {connected && canEdit ? (

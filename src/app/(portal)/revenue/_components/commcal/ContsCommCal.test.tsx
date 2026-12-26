@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { hydratesLater } from '@/test/hydrates'
 
 // Comm Cal for IR and DC (2026-12-25): The Conts ERP's orders of our own salespeople: what was sold and collected a month, the
 // 10% claimed in two parts, and who a salesperson of that ERP is here.
@@ -63,6 +64,10 @@ describe('IR’s months, from The Conts ERP', () => {
     expect(screen.getByText('updated 3 min ago')).toBeInTheDocument()
     fireEvent.click(within(table).getByRole('row', { name: /November 2026/ }))
     expect(nav.push).toHaveBeenCalledWith('/revenue/ir/2026-11-01')
+  })
+  it('are taken over by the browser as the server drew them, though the clock moved on', async () => {
+    const conts = view({ sync: { ...view().sync, finishedAt: '2026-12-26T06:39:11Z' } })
+    expect(await hydratesLater(<CommCalBody data={data({ conts })} tab="months" />, '2026-12-26T06:40:00Z', 3)).toEqual({ html: expect.stringContaining('updated 49 s ago'), broken: [] })
   })
   it('open the drawer from what is held, never the month', () => {
     show()

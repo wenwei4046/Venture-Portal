@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { hydratesLater } from '@/test/hydrates'
 
 // Comm Cal (2026-10-10, the HR revamp): the strip (ERP · Pays from · Data
 // source), five cards, the months — and the old panels' every power inside
@@ -55,6 +56,11 @@ describe('Comm Cal', () => {
     expect(screen.getByText(/last delivery 15 min ago/)).toBeInTheDocument()
     expect(screen.getByText('Pays from September 2026')).toBeInTheDocument()
     expect(screen.getByText(/June–August settled by hand · Principal, 26 Sep/)).toBeInTheDocument()
+  })
+
+  it('is taken over by the browser as the server drew it, though the clock moved on', async () => {
+    const sync = { ...data().sync!, lastEventAt: '2026-12-26T06:39:11Z' }
+    expect(await hydratesLater(<CommCalBody data={data({ sync })} />, '2026-12-26T06:40:00Z', 3)).toEqual({ html: expect.stringContaining('last delivery 49 s ago'), broken: [] })
   })
 
   it('opens a month from its row, and its double claims from the red line', () => {
