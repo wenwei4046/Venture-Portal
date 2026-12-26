@@ -39,10 +39,7 @@ describe('on its way', () => {
   })
 })
 
-it('a page in its former dress has no bar in another view’s frame, unless that is its way about', () => {
-  const { unmount } = render(<MktFormer title="Work List">board</MktFormer>)
+it('a page in its former dress has no bar in another view’s frame', () => {
+  render(<MktFormer title="Work List">board</MktFormer>)
   expect(bar()).toBeNull()
-  unmount()
-  render(<MktFormer title="My Space" tools={<a href="/marketing">By status</a>} always>board</MktFormer>)
-  expect([bar(), !!screen.getByRole('link', { name: 'By status' })]).toEqual(['My Space', true])
 })

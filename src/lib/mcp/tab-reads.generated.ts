@@ -770,10 +770,8 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_campaign_list',
     'mkt_chat_list',
     'mkt_chat_thread',
+    'mkt_homes',
     'mkt_lobby',
-    'mkt_pet',
-    'mkt_space',
-    'mkt_space_of',
     'mkt_space_work',
   ],
   'mkt.calendar': [
