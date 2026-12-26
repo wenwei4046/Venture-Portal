@@ -67,8 +67,9 @@ await makeNo({ products: [{ name: '' }] }, /1 to 120/, 'or one with a name')
 await makeNo({ offers: [{ id: 'o1', kind: 'discount', text: 'a' }, { id: 'o1', kind: 'gift', text: 'b' }] }, /an id of its own/, 'no two offers with one id')
 await makeNo({ offers: [{ kind: 'gift', text: 'b' }] }, /an id of its own/, 'nor one without')
 await makeNo({ offers: [{ id: 'o1', kind: 'cashback', text: 'b' }] }, /a discount, a gift/, 'one of the four kinds')
-await makeNo({ offers: [{ id: 'o1', kind: 'voucher', text: 'b', value: '-5' }] }, /its value in RM/, 'a value that is a figure')
-await makeNo({ offers: [{ id: 'o1', kind: 'voucher', text: 'b', stock: '2.5' }] }, /its value in RM/, 'a whole number of them')
+await makeNo({ offers: [{ id: 'o1', kind: 'voucher', text: 'b', value: '-5' }] }, /its value in whole RM/, 'a value that is a figure')
+await makeNo({ offers: [{ id: 'o1', kind: 'voucher', text: 'b', value: 250.5 }] }, /its value in whole RM/, 'in whole ringgit, as the page writes it')
+await makeNo({ offers: [{ id: 'o1', kind: 'voucher', text: 'b', stock: '2.5' }] }, /its value in whole RM/, 'a whole number of them')
 check(await peek1(`SELECT count(*)::int FROM public.mkt_campaigns`), 3, 'a refusal keeps nothing')
 
 // ── Changed: only what is sent, on the version it was read ──────────────────────────────────────────────────────────

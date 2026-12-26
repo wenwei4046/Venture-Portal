@@ -16,7 +16,7 @@ import { markFresh } from '../work/fresh'
 import CampForm from './CampForm'
 import { useKit } from './kit'
 import type { Put } from './Offers'
-import { closeNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
+import { closeNewCampaign, leaveNewCampaign, useNewCampaign, type NewCampPreset } from './open-new'
 import { freshOf, freshShot, letGo, sendShot, takeBack, type Fresh } from './photo'
 import Shots from './Shots'
 import { useFiles } from './useFiles'
@@ -109,6 +109,13 @@ function Window({ preset, kit, say }: { preset: NewCampPreset; kit: CampKit; say
   }, [busy])
 
   const close = () => { if (!busy) closeNewCampaign() }
+  // Another page from the menu, or the way back: it goes with the page it was opened over — not while it is being made.
+  const over = useRef(pathname)
+  useEffect(() => {
+    if (over.current === pathname) return
+    over.current = pathname
+    if (!busy) leaveNewCampaign()
+  }, [pathname, busy])
   const make = async (e: FormEvent) => {
     e.preventDefault()
     if (!whole || !sub || busy) return

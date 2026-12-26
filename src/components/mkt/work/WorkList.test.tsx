@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { boardFromRow } from '@/lib/marketing/board'
+import { campaignsFromRow } from '@/lib/marketing/campaigns'
 import { minutesListFromRow } from '@/lib/marketing/minutes-list'
 import { mktMates, workRows } from '@/lib/marketing/work-list'
 import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
+import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 
 // 2026-12-26 — the Work List of Marketing View v2 (note 05), drawn with the handoff's sample: one list searched, sorted and
 // looked through by its tabs; a press opens a row, a right click passes it on or deletes it, pointing at it shows its audit
@@ -13,15 +15,25 @@ const actions = vi.hoisted(() => ({ changeMktSubtask: vi.fn(), deleteMktProject:
 vi.mock('@/lib/marketing/actions', () => actions)
 const taskActions = vi.hoisted(() => ({ reassignMktStage: vi.fn() }))
 vi.mock('@/lib/marketing/task-actions', () => taskActions)
+const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampaign: vi.fn(), restoreMktCampaign: vi.fn(), saveMktCampaign: vi.fn(), createMktCampaign: vi.fn() }))
+vi.mock('@/lib/marketing/campaign-actions', () => campActions)
+const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
+vi.mock('../campaign/open-new', () => made)
+vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 
 import { DropHost } from '../frame/Drop'
+import { markFresh } from './fresh'
 import WorkList from './WorkList'
 
 const board = boardFromRow(sampleBoard())
 const ROWS = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW)
 const draw = (view: 'list' | 'card' = 'list') => render(<DropHost><WorkList rows={ROWS} mates={mktMates(board)} view={view} /></DropHost>)
+const CAMPS = campaignsFromRow(sampleCampaigns()).rows
+const WITH = workRows(board, minutesListFromRow(sampleMinutes()).rows, { me: sampleStaff('Rachel'), manage: true, own: true }, SAMPLE_NOW, CAMPS)
+const drawAll = (can = { create: true, link: true }) =>
+  render(<DropHost><WorkList rows={WITH} camps={CAMPS} mates={mktMates(board)} today={board.today} can={can} view="list" /></DropHost>)
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-row]')]
 const row = (name: string) => rows().find(r => within(r).queryByText(name)) as HTMLElement
 const press = async (el: HTMLElement, more = {}) => { await act(async () => { fireEvent.click(el, { detail: 1, ...more }) }) }
@@ -29,8 +41,8 @@ const BACKDROP = 'Mid Valley fair booth backdrop'
 const WALL = 'Measure the 6 m booth wall'
 
 beforeEach(() => {
-  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(router)]) f.mockReset()
-  for (const f of [...Object.values(actions), ...Object.values(taskActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(router)]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions)]) f.mockResolvedValue({ ok: true, page: null, batch: 'b1' })
   sessionStorage.clear()
 })
 afterEach(cleanup)
@@ -169,6 +181,107 @@ describe('a right click', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Deleted “CNY reels”')
     await press(screen.getByRole('button', { name: 'Undo' }))
     expect(actions.restoreMktProject).toHaveBeenCalledExactlyOnceWith('b9')
+  })
+})
+
+// 2026-12-27 — note 10: a campaign stands in the list as its own row; a task made for one wears its sign.
+describe('campaigns', () => {
+  const SALE = 'Year-end clearance'
+  const BANNER = 'Outlet year-end clearance banner'
+  const names = () => rows().map(r => r.querySelector('a')?.textContent ?? '')
+
+  it('a tab of their own: the running, those to come by their first day, the ended last; a period in place of a date', async () => {
+    drawAll()
+    expect(row('CNY sofa subscription')).toBeTruthy()
+    await press(screen.getAllByRole('button', { name: 'Campaign' })[0])
+    expect(names()).toEqual([SALE, 'CNY sofa subscription', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    expect([screen.getByRole('columnheader', { name: 'Campaign' }), screen.getByRole('columnheader', { name: 'Period' }).getAttribute('aria-sort')]).toEqual([expect.any(HTMLElement), 'ascending'])
+    expect([...row(SALE).children].slice(3).map(x => x.textContent)).toEqual(['Rachel', 'Day 6 of 23', '19 Dec – 10 Jan'])
+    expect(row(SALE).querySelector('a')).toHaveAttribute('href', '/marketing/campaigns/CMP-2990-2612-002')
+    // Found by what the customer gets.
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'klang valley' } })
+    expect(names()).toEqual([SALE])
+  })
+
+  it('none yet is said as it is, apart from a search that finds none', async () => {
+    draw()
+    await press(screen.getAllByRole('button', { name: 'Campaign' })[0])
+    expect(screen.getByText('No campaigns yet')).toBeInTheDocument()
+    fireEvent.change(screen.getAllByRole('searchbox')[0], { target: { value: 'raya' } })
+    expect(screen.getByText('No results')).toBeInTheDocument()
+  })
+
+  it('a task made for one says which', () => {
+    drawAll()
+    expect(within(row(BANNER)).getByRole('img', { name: SALE })).toBeInTheDocument()
+    expect(within(row('CNY window display')).queryByRole('img', { name: /sale|clearance|sofa/i })).toBeNull()
+  })
+
+  it('a task is linked by a right click, its own company’s first, a new one at the foot', async () => {
+    drawAll()
+    fireEvent.contextMenu(row(BANNER))
+    await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+    const list = screen.getByRole('menu', { name: 'Link a campaign' })
+    expect(within(list).getAllByRole('menuitemcheckbox').slice(0, 4).map(x => [x.querySelector('span')?.textContent, x.getAttribute('aria-checked')])).toEqual([
+      [SALE, 'true'], ['New year, new home', 'false'], ['12.12 Sale', 'false'], ['CNY sofa subscription', 'false']])
+    await press(within(list).getByRole('menuitemcheckbox', { name: /New year, new home/ }))
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-003', 'task', 'TSK-2990-2612-009', true)
+    expect(screen.getByRole('status')).toHaveTextContent('Linked to New year, new home')
+    fireEvent.contextMenu(row(BANNER))
+    await press(screen.getByRole('menuitem', { name: 'Link campaign' }))
+    await press(screen.getByRole('menuitem', { name: 'New Campaign' }))
+    expect(made.openNewCampaign.mock.calls[0][0]).toMatchObject({ sub: '2990', task: 'TSK-2990-2612-009' })
+    // Whoever may change nothing links nothing.
+    cleanup()
+    drawAll({ create: false, link: false })
+    fireEvent.contextMenu(row(BANNER))
+    expect(screen.queryByRole('menuitem', { name: 'Link campaign' })).toBeNull()
+  })
+
+  it('a campaign: a task made for it, one there is linked, deleted and given back', async () => {
+    drawAll()
+    fireEvent.contextMenu(row(SALE))
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['New Task', 'Link a task', 'Delete'])
+    // It runs already: no day is offered.
+    expect(screen.getByRole('menuitem', { name: 'New Task' })).toHaveAttribute('href', '/marketing/new?campaign=CMP-2990-2612-002&sub=2990')
+    await press(screen.getByRole('menuitem', { name: 'Link a task' }))
+    await press(screen.getByRole('menuitemcheckbox', { name: /New year price tags/ }))
+    expect(campActions.linkMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-002', 'task', 'TSK-2990-2612-008', true)
+    fireEvent.contextMenu(row(SALE))
+    await press(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(campActions.deleteMktCampaign).not.toHaveBeenCalled()
+    await press(screen.getByRole('menuitem', { name: `Delete ${SALE}` }))
+    expect(campActions.deleteMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-002')
+    expect(row(SALE)).toBeUndefined()
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(campActions.restoreMktCampaign).toHaveBeenCalledExactlyOnceWith('CMP-2990-2612-002')
+    expect(row(SALE)).toBeTruthy()
+    expect([actions.deleteMktProject.mock.calls.length, actions.restoreMktProject.mock.calls.length]).toEqual([0, 0])
+  })
+
+  it('pointed at, it says what it is: its photos, days, theme, products, offers and who does what', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200)
+    drawAll()
+    fireEvent.pointerOver(row(SALE).children[4], { pointerType: 'mouse', clientX: 700, clientY: 300 })
+    const look = await screen.findByRole('tooltip')
+    expect(look).toHaveAccessibleName(`${SALE}, campaign`)
+    const [photos, ...lines] = within(look).getAllByRole('listitem')
+    expect(photos.querySelectorAll('img')).toHaveLength(3)
+    expect(lines.map(l => [...l.children].slice(1).map(x => x.textContent).filter(Boolean).join(' | '))).toEqual([
+      '19 Dec – 10 Jan | 23 days', 'Showroom pieces must go', 'Lotti, 2392, Annsa | +3', 'Up to 50% off display pieces', 'Free delivery in the Klang Valley', 'For the next visit | RM 100', `${BANNER} | Rachel | 23 Dec`])
+    width.mockRestore()
+  })
+
+  it('one deleted on its own page is said here, with the way back; one just made is told apart', async () => {
+    sessionStorage.setItem('mkt-gone', JSON.stringify({ campaign: 'k9', name: 'Raya' }))
+    drawAll()
+    expect(screen.getByRole('status')).toHaveTextContent('Deleted “Raya”')
+    await press(screen.getByRole('button', { name: 'Undo' }))
+    expect(campActions.restoreMktCampaign).toHaveBeenCalledExactlyOnceWith('k9')
+    await act(async () => markFresh('CMP-HC-2612-001'))
+    expect(row('Mid Valley fair')).toHaveAttribute('data-fresh', 'true')
+    await press(screen.getAllByRole('button', { name: 'Campaign' })[0])
+    expect(row('Mid Valley fair')).not.toHaveAttribute('data-fresh')
   })
 })
 

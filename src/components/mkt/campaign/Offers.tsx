@@ -87,7 +87,7 @@ export default function Offers({ offers, put, settle, can }: { offers: readonly 
                 {PARTS.map(p => (
                   <label key={p.key}>
                     {p.name}
-                    <input inputMode="numeric" maxLength={p.max} readOnly={!can} value={figure(o[p.key])} onChange={e => { const n = e.target.value.replace(/\D/g, ''); change(o.id, { [p.key]: n ? Number(n) : null }) }} />
+                    <input inputMode="numeric" maxLength={p.max} readOnly={!can} value={figure(o[p.key])} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} onChange={e => { const n = e.target.value.replace(/\D/g, ''); change(o.id, { [p.key]: n ? Number(n) : null }) }} />
                   </label>
                 ))}
               </div>

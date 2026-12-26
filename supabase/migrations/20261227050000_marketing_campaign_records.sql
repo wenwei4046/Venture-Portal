@@ -18,7 +18,7 @@
 -- new one, Edit for a change — only what is sent, on the version it was read: PT409), mkt_campaign_link (Create or Edit),
 -- mkt_campaign_delete / _restore (as a task's: whoever made it, or a manager; Undo within the hour).
 --
--- One live function changes, by one statement swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc)):
+-- One live function changes, by one statement swapped in PRODUCTION's body (read 2026-12-27, md5(prosrc) without its CRs):
 --   mkt_lib_unfiled(text)   3b6d3f9a7d70a357cfc380109f16f8c0   a campaign's file is filed: its sender cannot take it back
 -- Safe to run twice. PGlite: tests/member-sql/validate-marketing-campaign-records.mjs.
 
@@ -294,13 +294,18 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
+  -- mkt_campaign_mine's answer for every row, asked once.
+  v_all   boolean;
+  v_own   boolean;
 BEGIN
   PERFORM public.mkt_need(ARRAY['marketing.view'], 'Marketing is not open to your account.');
+  v_all := coalesce(public.has_any_action(ARRAY['marketing.manage']), false);
+  v_own := v_all OR coalesce(public.has_any_action(ARRAY['marketing.create', 'marketing.edit']), false);
   RETURN jsonb_build_object('today', v_today, 'rows', coalesce((
     SELECT jsonb_agg(jsonb_build_object(
              'id', c.id, 'code', c.code, 'sub', s.id, 'co', jsonb_build_object('code', s.code, 'name', s.name), 'kind', c.kind, 'name', c.name, 'theme', c.theme,
              'from', c.starts_on, 'until', c.ends_on, 'ended', c.ends_on < v_today, 'by', c.by_name, 'madeAt', c.created_at,
-             'mine', public.mkt_campaign_mine(c.created_by), 'products', c.products, 'offers', c.offers,
+             'mine', v_all OR (v_own AND coalesce(c.created_by = auth.uid(), false)), 'products', c.products, 'offers', c.offers,
              'tasks', coalesce(k.tasks, '[]'::jsonb), 'minutes', coalesce(k.minutes, '[]'::jsonb),
              -- Up to four of its pictures, the small ones, for whoever points at it.
              'pics', coalesce((SELECT jsonb_agg(x.at ORDER BY x.seq)

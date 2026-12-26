@@ -108,7 +108,11 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   animation: campTurn .9s linear infinite;
 }
 @keyframes campTurn { to { rotate: 1turn; } }
-@media (prefers-reduced-motion: reduce) { .busy::after { animation-duration: 3s; } }
+@media (prefers-reduced-motion: reduce) {
+  .busy::after { animation-duration: 3s; }
+  .open > img, .chev { transition: none; }
+  .page .open:hover > img { scale: none; }
+}
 .more { font-weight: 600; }
 .add { cursor: pointer; }
 .add:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .08); }

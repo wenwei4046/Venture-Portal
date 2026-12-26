@@ -44,7 +44,8 @@ export function useLinks(sent: readonly CampRow[], say: (words: string, undo?: (
     void linkMktCampaign(c.id, kind, id, on).catch(() => ({ ok: false as const, reason: UNSAVED })).then(r => {
       going.current.delete(key)
       if (r.ok) return say(on ? `Linked to ${c.name}` : `Taken off ${c.name}`, () => link(c, kind, id, !on))
-      setMade(m => new Map([...m].filter(([k]) => k !== key)))
+      // As it was before this press: the page may not have been drawn again since the last one.
+      setMade(m => new Map(m).set(key, !on))
       say(r.reason)
     })
   }

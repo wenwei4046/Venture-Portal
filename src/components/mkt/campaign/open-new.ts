@@ -32,6 +32,11 @@ export function closeNewCampaign() {
   tell()
   was?.onClose?.()
 }
+/** Another page was opened from the menu: the window goes, and tells nobody — the way is taken already. */
+export function leaveNewCampaign() {
+  now = null
+  tell()
+}
 const hear = (e: () => void) => {
   ears.add(e)
   return () => { ears.delete(e) }

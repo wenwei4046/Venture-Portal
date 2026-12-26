@@ -50,6 +50,12 @@ vi.mock('@/components/layout/ViewAsPersonPicker', () => ({ default: () => null }
 vi.mock('@/components/layout/ViewingAsBanner', () => ({ default: ({ name }: { name: string }) => <p>Viewing as {name}</p> }))
 vi.mock('@/components/layout/RouteFreshener', () => ({ default: () => null }))
 
+vi.mock('../campaign/NewCampaign', async () => {
+  const { useNewCampaign } = await import('../campaign/open-new')
+  return { default: function NewCampaign() { return useNewCampaign() ? <div role="dialog" aria-label="New Campaign" /> : null } }
+})
+
+import { closeNewCampaign } from '../campaign/open-new'
 import { useFrame } from '../frame/Bar'
 import MktShell from './MktShell'
 import { flash, resetToast } from '@/components/hrv/toast'
@@ -131,6 +137,23 @@ describe('where a page stands', () => {
     expect(go('/marketing/projects/TSK-CAR-2612-003')).toBe('My Space /marketing')
   })
 
+  // 2026-12-27 — note 10: a campaign's page leads to its tasks, and a task to its campaign.
+  it('through a campaign and its task ‹ leads back one by one, then to the list', () => {
+    nav.path = '/marketing/calendar'
+    const { rerender } = draw()
+    const go = (path: string) => {
+      nav.path = path
+      rerender(<MktShell user={josiah()} navUser={josiah()} initialCollapsed={false} initialLook={DEFAULT_LOOK}><Page /></MktShell>)
+      return screen.getByTestId('came').textContent
+    }
+    const [camp, task] = ['/marketing/campaigns/CMP-CAR-2612-001', '/marketing/projects/TSK-CAR-2612-014']
+    expect(go(camp)).toBe('Calendar /marketing/calendar')
+    expect(go(task)).toBe(`Calendar ${camp}`)
+    expect(go(camp)).toBe('Calendar /marketing/calendar')
+    go('/marketing')
+    expect(go(task)).toBe('My Space /marketing')
+  })
+
   it('a company’s own page is called by its name', () => {
     nav.path = '/marketing/subsidiaries/car'
     draw()
@@ -139,10 +162,14 @@ describe('where a page stands', () => {
 })
 
 describe('the bar', () => {
-  it('+ makes a task or minutes, for Marketing · Create — never while viewing as somebody', () => {
+  it('+ makes a task, minutes or a campaign, for Marketing · Create — never while viewing as somebody', () => {
     draw()
     fireEvent.click(screen.getByRole('button', { name: 'New' }))
-    expect(within(screen.getByRole('menu', { name: 'New' })).getAllByRole('menuitem').map(a => a.getAttribute('href'))).toEqual(['/marketing/new', '/marketing/new?minutes=1'])
+    expect(within(screen.getByRole('menu', { name: 'New' })).getAllByRole('menuitem').map(a => [a.textContent, a.getAttribute('href')])).toEqual([['New Task', '/marketing/new'], ['New Minutes', '/marketing/new?minutes=1'], ['New Campaign', null]])
+    // A campaign's window opens over the page one is on.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New Campaign' }), { detail: 1 })
+    expect(screen.getByRole('dialog', { name: 'New Campaign' })).toBeInTheDocument()
+    act(() => closeNewCampaign())
     cleanup()
     draw(josiah({ actions: { 'marketing.view': 'all' } } as Partial<User>))
     expect(screen.queryByRole('button', { name: 'New' })).toBeNull()

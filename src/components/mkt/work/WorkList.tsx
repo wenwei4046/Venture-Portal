@@ -328,7 +328,7 @@ export default function WorkList({ rows: sent, mates, view: first, camps = NO_CA
       }
     >
       <div className={s.findRow}>{kinds('')}{search}</div>
-      {!rows.length ? <div className={f.none}>No results</div> : view === 'card' ? (
+      {!rows.length ? <div className={f.none}>{tab === 'camp' && !q.trim() ? 'No campaigns yet' : 'No results'}</div> : view === 'card' ? (
         <div className={s.cards} {...hands}>
           {rows.map(r => <Card key={r.key} r={r} on={r.key === peek.on || r.key === menuOn} fresh={r.key === made} />)}
         </div>
