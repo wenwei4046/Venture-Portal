@@ -10,19 +10,19 @@ describe('updateStep', () => {
     expect(updateStep({ ...base, built: '' })).toBe('none')
   })
 
-  it('offers a newer build while the app is in use', () => {
-    expect(updateStep(base)).toBe('prompt')
-    expect(updateStep({ ...base, awayMs: AWAY_RELOAD_MS - 1 })).toBe('prompt')
+  it('leaves a newer build to the next click while the app is in use', () => {
+    expect(updateStep(base)).toBe('wait')
+    expect(updateStep({ ...base, awayMs: AWAY_RELOAD_MS - 1 })).toBe('wait')
   })
 
   it('loads it on return after half an hour away — unless a form was being filled', () => {
     expect(updateStep({ ...base, awayMs: AWAY_RELOAD_MS })).toBe('reload')
     expect(updateStep({ ...base, awayMs: 8 * 60 * 60_000 })).toBe('reload')
-    expect(updateStep({ ...base, awayMs: AWAY_RELOAD_MS, busy: true })).toBe('prompt')
+    expect(updateStep({ ...base, awayMs: AWAY_RELOAD_MS, busy: true })).toBe('wait')
   })
 
-  it('only ever offers it where a reload could cost unsaved work (the portal)', () => {
-    expect(updateStep({ ...base, awayMs: 8 * 60 * 60_000, mayReload: false })).toBe('prompt')
+  it('always leaves it to the next click where a reload could cost unsaved work (the portal)', () => {
+    expect(updateStep({ ...base, awayMs: 8 * 60 * 60_000, mayReload: false })).toBe('wait')
   })
 })
 

@@ -2,7 +2,7 @@ import { isWriteAnswer } from './app-update'
 
 /**
  * What the browser is still sending (2026-12-25): a page is not loaded again for a new release while a write is on its
- * way, and is once one has landed. One wrapper round `window.fetch`, put on by `components/pwa/UpdatePrompt`; it changes
+ * way, and is once one has landed. One wrapper round `window.fetch`, put on by `components/pwa/AutoUpdate`; it changes
  * neither the request nor the answer.
  */
 

@@ -3,7 +3,7 @@
  *
  * Most of what a page shows is in its address. The rest — a tab kept in memory, a row opened, a card folded — is not, and
  * a reload would undo the very click that let the new release in. So the clicks that only changed the view are kept as
- * they happen, and pressed again once after the reload (`components/pwa/UpdatePrompt`).
+ * they happen, and pressed again once after the reload (`components/pwa/AutoUpdate`).
  *
  * A click pressed again must never DO anything. Kept are only clicks that changed the page and sent nothing (a tab may
  * read), on a control whose words are no action's, outside a form's submit. Anything else that changed the page without

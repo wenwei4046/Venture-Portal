@@ -10,7 +10,7 @@ import { navFrameOf, type NavSnap } from "./nav-frame";
 
 /**
  * A new release in the CRM (2026-12-25, the user: the CRM too should take it on the next click). The CRM changes no
- * address, so components/pwa/UpdatePrompt cannot see one move about in it: the CRM says so itself, each time its place
+ * address, so components/pwa/AutoUpdate cannot see one move about in it: the CRM says so itself, each time its place
  * changes, and is loaded again there. The desktop's place is kept already (desk/nav.ts); the phone's is kept for that one
  * reload — its tab, and a chat open over it: the CRM opens on the tab, then opens the chat, so the phone's Back leads
  * from it to the list as before. Anything else open over them (a sheet, a sub-page) is waited out.

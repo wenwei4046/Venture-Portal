@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from 'next'
 import { Inter, Newsreader, Noto_Sans_SC, Chivo_Mono } from 'next/font/google'
 import NavProgress from '@/components/layout/NavProgress'
+import AutoUpdate from '@/components/pwa/AutoUpdate'
 import PwaRegister from '@/components/pwa/PwaRegister'
 import SafeAreaMemory from '@/components/pwa/SafeAreaMemory'
-import UpdatePrompt from '@/components/pwa/UpdatePrompt'
 import { SAFE_BOTTOM_BOOT } from '@/lib/safe-area'
 import { COMPANY_NAME } from '@/lib/company'
 import './globals.css'
@@ -140,9 +140,9 @@ export default function RootLayout({
             the palette dropped in August. After {children} so a skeleton's
             count is in before the line decides a navigation is over. */}
         <NavProgress />
-        {/* "A new version is ready" — an app left open across a release
-            (installed apps are resumed, not reloaded) hears about it here. */}
-        <UpdatePrompt />
+        {/* An app left open across a release (installed apps are resumed, not
+            reloaded) loads it on the next click. Draws nothing. */}
+        <AutoUpdate />
       </body>
     </html>
   )
