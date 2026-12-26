@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeadContact, LeadThread } from '@/lib/leads/types'
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), copy: vi.fn(async () => true), signOut: vi.fn(async () => ({})), startVoice: vi.fn(async () => null) }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }), usePathname: () => '/lead-app' }))
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => {
     const channel = { on: () => channel, subscribe: () => channel }
@@ -35,6 +35,7 @@ import type { MeHandle } from '@/components/me/useMe'
 import LeadApp, { type LeadAppProps } from './LeadApp'
 import type { LeadAppActions } from './live-actions'
 import type { PhonePeriod } from '@/lib/leads/insight'
+import { openAcrossRelease, pass } from '@/test/new-version'
 import { meSample } from './me-sample'
 import { pagesSample } from './pages-sample'
 import { leadSample } from './sample'
@@ -59,7 +60,7 @@ function fakeActions(threads: Record<string, LeadThread>) {
   } satisfies LeadAppActions
 }
 
-function setup(over: Partial<LeadAppProps> = {}) {
+function appOf(over: Partial<LeadAppProps> = {}) {
   const data = leadSample('2026-11-27')
   const pages = pagesSample()
   const actions = fakeActions(data.threads)
@@ -69,7 +70,12 @@ function setup(over: Partial<LeadAppProps> = {}) {
     home: false, canSwitch: false, viewingAs: null, now: NOW, problem: null, actions, stillClock: true, personal: false,
     quick: pages.quick, info: pages.info, hours: pages.hours, leave: pages.leave, campaigns: pages.campaigns, ...over,
   }
-  render(<LeadApp {...props} />)
+  return { app: <LeadApp {...props} />, actions, data }
+}
+
+function setup(over: Partial<LeadAppProps> = {}) {
+  const { app, actions, data } = appOf(over)
+  render(app)
   return { actions, data }
 }
 
@@ -201,15 +207,17 @@ describe('Leads', () => {
   })
 })
 
-describe('Profile › Me (part ②)', () => {
-  function meHandle(): MeHandle {
-    const { today, data, payslips } = meSample()
-    const done = vi.fn(async () => undefined)
-    return {
-      s: { today, todayAt: Date.now(), data, prev: null, dataError: null, record: null, photo: null, team: null, org: null, orgError: null, payslips, payError: null, docs: null, docsError: null },
-      put: vi.fn(), loadToday: vi.fn(async () => undefined), loadMe: done, loadTeam: done, loadOrg: done, loadPayslips: done, loadDocs: done, loadRecord: done,
-    }
+/** A login of one's own, its Me read (the sample's day). */
+function meHandle(): MeHandle {
+  const { today, data, payslips } = meSample()
+  const done = vi.fn(async () => undefined)
+  return {
+    s: { today, todayAt: Date.now(), data, prev: null, dataError: null, record: null, photo: null, team: null, org: null, orgError: null, payslips, payError: null, docs: null, docsError: null },
+    put: vi.fn(), loadToday: vi.fn(async () => undefined), loadMe: done, loadTeam: done, loadOrg: done, loadPayslips: done, loadDocs: done, loadRecord: done,
   }
+}
+
+describe('Profile › Me (part ②)', () => {
   const row = (label: string) => screen.queryByRole('button', { name: new RegExp(`^${label}`) })
   // The sample's moment (Fri 27 Nov, 09:05 in the office): its work day is today, not yesterday's.
   beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)) })
@@ -350,5 +358,96 @@ describe('part ③ — Insight, Campaigns, Profile › Lead View', () => {
     expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Hi Our 3 seater starts from RM 2,990, delivery included in the Klang Valley.')
     expect(actions.quickReplyUsed).toHaveBeenCalledWith('q/price')
     expect(screen.queryByRole('listbox', { name: 'Quick replies' })).toBeNull()
+  })
+})
+
+// The app's screens share one address, so it says itself where it stands (components/pwa/useUpdateOnPlace.ts, 2026-12-26).
+describe('a new version', () => {
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-row]')]
+  const row = (name: string) => rows().find(r => r.textContent?.includes(name))!
+  const box = () => screen.getByLabelText('Reply')
+  const chatOpen = () => !!screen.queryByLabelText('Reply') && !box().closest('[inert]')
+  const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Lead View' })).getByText(name)
+  const back = () => fireEvent.click(screen.getByLabelText('Back to the Inbox'))
+  beforeEach(() => {
+    vi.useFakeTimers()
+    sessionStorage.clear()
+    window.history.replaceState(null, '', '/lead-app')
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a waiting chat opened takes it, and is open again after — though Waiting no longer lists it', async () => {
+    const { app, data } = appOf()
+    const { reload, unmount } = await openAcrossRelease(app)
+    const name = data.contacts.find(c => rows()[0].textContent?.includes(c.name))!.name
+    fireEvent.click(rows()[0])
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    unmount()
+    const seen = data.contacts.map(c => (c.name === name ? { ...c, unread: 0 } : c))
+    render(appOf({ contacts: seen }).app)
+    await pass(1_000)
+    expect(chatOpen()).toBe(true)
+    expect(box()).toHaveAttribute('placeholder', `Reply to ${name.split(' ')[0]}…`)
+  })
+
+  it('a chip or a tab takes it too, and the app opens as it stood', async () => {
+    const { reload, unmount } = await openAcrossRelease(appOf().app)
+    const listed = rows().length
+    fireEvent.click(screen.getByRole('button', { name: /^All\s*\d/ }))
+    const all = rows().length
+    expect(all).toBeGreaterThan(listed)
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    unmount()
+    render(appOf().app)
+    await pass(100)
+    expect(rows()).toHaveLength(all)
+  })
+
+  it('a reply not sent holds it in Me too, where any other click would take it', async () => {
+    vi.setSystemTime(new Date(NOW)) // the sample's day
+    const { app, data } = appOf({ personal: true, meHandle: meHandle() })
+    const [first, second] = data.contacts.map(c => c.name)
+    const { reload } = await openAcrossRelease(app)
+    fireEvent.click(screen.getByRole('button', { name: /^All\s*\d/ }))
+    fireEvent.click(row(first))
+    fireEvent.change(box(), { target: { value: 'half a reply' } })
+    back()
+    fireEvent.click(row(second)) // the box now shows this chat's words: none
+    await pass(100)
+    back()
+    fireEvent.click(tab('Profile'))
+    fireEvent.click(screen.getByRole('button', { name: /^Attendance/ }))
+    expect(screen.getByTestId('me')).toBeInTheDocument()
+    await pass(6_000)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('a reply not sent, in whichever chat, holds it; sent, the next move takes it', async () => {
+    const { app, data } = appOf()
+    const [first, second] = data.contacts.map(c => c.name)
+    const { reload } = await openAcrossRelease(app)
+    fireEvent.click(screen.getByRole('button', { name: /^All\s*\d/ }))
+    fireEvent.click(row(first))
+    fireEvent.change(box(), { target: { value: 'half a reply' } })
+    await pass(5_000)
+    back()
+    await pass(5_000)
+    fireEvent.click(row(second))
+    await pass(5_000)
+    back()
+    fireEvent.click(tab('Leads'))
+    await pass(5_000)
+    expect(reload).not.toHaveBeenCalled()
+    fireEvent.click(tab('Inbox'))
+    fireEvent.click(row(first))
+    await pass(100) // read
+    expect(box()).toHaveValue('half a reply')
+    fireEvent.click(screen.getByLabelText('Send'))
+    await pass(1_000)
+    back()
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })

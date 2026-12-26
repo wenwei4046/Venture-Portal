@@ -21,7 +21,7 @@ import {
   wasBusy,
 } from '@/lib/app-update'
 import { ClickTrail, controlOf, handsOver, keptTrail, replay } from '@/lib/click-trail'
-import { setWaitingUpdate } from '@/lib/update-moment'
+import { placeIsSaid, setWaitingUpdate, whenMoved } from '@/lib/update-moment'
 import { busyNow, onWriteLanded, sendingNow, watchWrites } from '@/lib/writes-watch'
 
 // Module-level, so the defaults below are the same function on every render
@@ -44,6 +44,11 @@ function triedFor(live: string, at: number): boolean {
 /** A click's effect is told, and a menu it closed is gone, this long after it. */
 const SETTLE_MS = 600
 
+/** Inside an app that says itself when it may be loaded again. */
+function saysItself(): boolean {
+  return inCrm() || placeIsSaid()
+}
+
 /** A refusal still to be read. */
 function refusalShown(): boolean {
   return [...document.querySelectorAll('[role="alert"]')].some((el) => el.textContent?.trim())
@@ -61,8 +66,9 @@ function refusalShown(): boolean {
  *   - another page: the click lands, and that page is loaded from the new build;
  *   - an action: once its write has landed and its answer has been seen;
  *   - another screen of the Revenue app or another tab of a page (the address
- *     changes, the page does not); another place in the CRM, which says so
- *     itself (lib/update-moment.ts);
+ *     changes, the page does not); another place in the CRM or in a phone app
+ *     whose screens share one address, which say so themselves
+ *     (./useUpdateOnPlace.ts);
  *   - any other click, on any page: a tab kept in memory, a row opened — and
  *     what it opened is opened again after (lib/click-trail.ts).
  * No click is ever swallowed. It is not loaded while the page holds something:
@@ -135,7 +141,7 @@ export default function AutoUpdate({
       } catch {
         return false
       }
-      if (!inCrm()) trail.current.keep()
+      if (!saysItself()) trail.current.keep()
       reload()
       return true
     }
@@ -205,7 +211,7 @@ export default function AutoUpdate({
       trail.current.watch(target, SETTLE_MS, later, (sent) => {
         if (!live.current || left || (el && handsOver(el))) return
         const look = (looks: number) => {
-          if (mine !== clicks || inCrm()) return
+          if (mine !== clicks || saysItself()) return
           if (edited.current.everOnThisPage() || trail.current.broken || saveWaits(standing.current ?? []) || inTheMiddle()) return
           if (refusalShown()) return
           if ((busyNow() || !take.current()) && looks > 0) later(() => look(looks - 1), 200)
@@ -241,7 +247,7 @@ export default function AutoUpdate({
     let settling = false
     const afterWrite = () => {
       trail.current.mend()
-      if (inCrm()) return
+      if (saysItself()) return
       if (!live.current || settling || now() - clickedAt > 30_000) return
       settling = true
       const settle = (left: number) => {
@@ -256,6 +262,7 @@ export default function AutoUpdate({
       settle(5)
     }
     const offWrites = onWriteLanded(afterWrite)
+    whenMoved(() => edited.current.afterPageChange())
     const onOnline = () => void ask(0, true)
     const tick = window.setInterval(() => {
       if (document.visibilityState === 'visible') void ask(0, true)
@@ -278,6 +285,7 @@ export default function AutoUpdate({
       alive = false
       take.current = () => false
       setWaitingUpdate(null)
+      whenMoved(null)
       offWrites()
       for (const id of timers) window.clearTimeout(id)
       window.clearInterval(looking.current)

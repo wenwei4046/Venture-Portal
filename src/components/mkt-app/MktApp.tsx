@@ -5,6 +5,7 @@ import { useTuckOnScroll } from '@/components/pwa/tuck'
 import tuck from '@/components/pwa/tuck.module.css'
 import PortalPushAsk from '@/components/pwa/PortalPushAsk'
 import { useStatusBar } from '@/components/pwa/status-bar'
+import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { MeOverlay } from '@/components/me/MeOverlay'
 import { useClock, useMe } from '@/components/me/useMe'
@@ -274,6 +275,15 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
     { key: 'space', emoji: '🏠', label: 'Space', badge: chats },
     { key: 'more', emoji: '☰', label: 'More', badge: 0 },
   ]
+
+  // A new release opens the app again where it stands, once nothing is pushed over its tabs.
+  useUpdatePlace('mkt-app', meOpen ? undefined : top || sheet ? null : { tab, visit, path, scope }, () => false, at => {
+    if (!tabs.some(t => t.key === at.tab)) return
+    setTab(at.tab)
+    setVisit(at.visit)
+    setPath(at.path)
+    setScope(at.scope)
+  })
 
   // ── The phone's status bar: the colour at the top of the screen (pwa.md) ──
   const [barColor, setBarColor] = useState<string | null>(null)

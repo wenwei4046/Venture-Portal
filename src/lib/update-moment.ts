@@ -16,6 +16,22 @@ export function setWaitingUpdate(next: Take | null): void {
   take = next
 }
 
+let saying = false
+let moved: (() => void) | null = null
+
+/** An app is on another screen of its own (components/pwa/useUpdateOnPlace.ts). `said`: it says itself when it may be loaded again. */
+export function movedTo(said: boolean): void {
+  saying = said
+  moved?.()
+}
+export function placeIsSaid(): boolean {
+  return saying
+}
+/** Called on each such move: what was typed on the screen left behind went with it. */
+export function whenMoved(listener: (() => void) | null): void {
+  moved = listener
+}
+
 /** Load the waiting release where the app stands — it finds its own place again. False when none waits or something is held. */
 export function updateHere(): boolean {
   return take?.(true) ?? false

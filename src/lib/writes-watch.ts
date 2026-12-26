@@ -10,6 +10,7 @@ let sending = 0
 let sent = 0
 let reading = 0
 let written = 0
+let landedAt = -Infinity
 let watching = false
 const landed = new Set<() => void>()
 
@@ -25,6 +26,11 @@ export function sentCount(): number {
 /** How many of them have come back saying they changed something. */
 export function writtenCount(): number {
   return written
+}
+
+/** Milliseconds since the last of them came back: its answer may still be on the screen. */
+export function sinceWrite(): number {
+  return Date.now() - landedAt
 }
 
 /** Anything at all on its way, a file being fetched included. */
@@ -67,6 +73,7 @@ export function watchWrites(): void {
         sending -= 1
         if (!isWriteAnswer(res.headers)) return
         written += 1
+        landedAt = Date.now()
         for (const listener of landed) listener()
       },
       () => {

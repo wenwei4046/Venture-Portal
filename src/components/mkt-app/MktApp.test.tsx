@@ -27,6 +27,7 @@ import { spaceFromRow } from '@/lib/marketing/space'
 import type { MktAppData } from '@/lib/mkt-app/model'
 import type { PaymentRequest, RequestContext } from '@/lib/payment-requests/model'
 import MktApp, { type MktAppActions } from './MktApp'
+import { openAcrossRelease, pass } from '@/test/new-version'
 
 // The Marketing app (2026-11-28 — `Marketing App iOS + Android.dc.html`): five tabs, the task page pushed over them,
 // More's tiles and settings, Claim and Claim & approve on the Claim page's own rules.
@@ -247,5 +248,34 @@ describe('the Marketing app', () => {
   it('viewing as a person: their screen, read only — no ＋', () => {
     render(<MktApp data={data({ viewingAs: 'Mei Ling', personalLogin: false, may: { create: false, edit: false, decide: false, manage: false, space: false } })} actions={actions()} platform="android" />)
     expect(tabs()).toEqual(['👉Tasks', '📁Projects', '🏠Space', '☰More'])
+  })
+})
+
+// The app's screens share one address, so it says itself where it stands (components/pwa/useUpdateOnPlace.ts, 2026-12-26).
+describe('a new version', () => {
+  const press = (name: string) => fireEvent.click(within(tabBar()).getByRole('button', { name: new RegExp(name) }))
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionStorage.clear()
+  })
+
+  it('is taken on the next tab though something was typed and sent, and the app opens there again', async () => {
+    vi.useFakeTimers()
+    window.history.replaceState(null, '', '/mkt-app')
+    const { reload, unmount } = await openAcrossRelease(<MktApp data={data()} actions={actions()} platform="android" />)
+    press('New')
+    fireEvent.click(screen.getByRole('button', { name: /Quick task/ }))
+    fireEvent.change(screen.getByPlaceholderText('What needs to be done'), { target: { value: 'Resize the banner' } })
+    await pass(5_000)
+    expect(reload).not.toHaveBeenCalled() // a task not made yet
+    fireEvent.click(screen.getByRole('button', { name: /^Create/ }))
+    await pass(1_000)
+    press('Projects')
+    await pass(5_000)
+    expect(reload).toHaveBeenCalledTimes(1)
+    unmount()
+    render(<MktApp data={data()} actions={actions()} platform="android" />)
+    await pass(100)
+    expect(within(tabBar()).getByRole('button', { name: /Projects/ })).toHaveAttribute('aria-current', 'page')
   })
 })

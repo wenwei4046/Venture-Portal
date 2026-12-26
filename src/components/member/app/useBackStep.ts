@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { dropStep, pushStep } from "@/components/member/crm/shared/back";
+import { dropStep, pushStep, takeOverStep } from "@/components/member/crm/shared/back";
 
 /**
  * While `on` (and the component calling it is on screen), one history step of ours stands for it — the address and Next's
@@ -30,7 +30,7 @@ export function useBackStep(key: string, onBack: () => boolean | void, on = true
     if (leaving.current) {
       clearTimeout(leaving.current);
       leaving.current = null;
-    } else if (pushedAt.current === null && pushStep(key)) {
+    } else if (pushedAt.current === null && (takeOverStep(key) || pushStep(key))) {
       pushedAt.current = window.location.href;
     }
     const onPop = () => {

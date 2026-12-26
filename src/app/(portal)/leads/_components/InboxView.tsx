@@ -6,6 +6,9 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { assignLead, blockLead, draftLeadReply, forwardMessage, giveToAi, readAdChats, readRuleOf, leadAgents, leadMediaLinks, markUnread, readMoreChats, quickReplyUsed, reactToMessage, readThread, replyToLead, replyToMessage, sendLeadMedia, setDraftOutcome, startOver, type DraftForInbox } from '@/lib/leads/actions'
 import { FILE_LIMIT, TOO_BIG } from '@/lib/leads/messenger'
 import { createClient } from '@/lib/supabase/client'
+import { useUpdateOnPlace } from '@/components/pwa/useUpdateOnPlace'
+import { isTypingField } from '@/lib/app-update'
+import { updateHere } from '@/lib/update-moment'
 import { insertQuick, quickMatches, type QuickReply } from '@/lib/leads/quick'
 import { outcomeOf } from '@/lib/leads/ai'
 import { adLabel, adsManagerLink } from '@/lib/leads/ads'
@@ -251,6 +254,9 @@ export default function InboxView({
     window.history.replaceState(null, '', `/leads?c=${id}`)
     load(id)
   }
+  // Customer Service answers here all day, never leaving the page: a new release is loaded as another chat opens, its
+  // address (`?c=`) bringing it back. What was typed in the last chat went with it.
+  useUpdateOnPlace(selected, () => isTypingField(document.activeElement), updateHere)
   // The list stays live: read again the moment a message is kept (the private channel `leads:inbox`, mig
   // 20261102260000 — a moment after the last of a burst), every 15 s as a fallback while this tab is in view, and at
   // once when it comes back.

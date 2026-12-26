@@ -43,6 +43,7 @@ import {
 } from '@/lib/hr-app/model'
 import { memoUnread, memoWaiting, memosInOrder, type MyMemo } from '@/lib/memos/model'
 import { personalUnseen, type MyDocuments } from '@/lib/documentation/personal'
+import { useUpdatePlace } from '@/components/pwa/useUpdateOnPlace'
 import { pageKeyOf, usePageScroll } from './page-scroll'
 import { Avatar, Field, Icon, MONO, Sheet, SheetFacts, TOAST_LONG, Toast, useToast, type SheetAction } from './kit'
 import {
@@ -389,6 +390,24 @@ export default function HrApp({ data: d, actions }: { data: HrAppData; actions: 
       if (res.reason) flash(res.reason)
     })
   }
+
+  // A new release opens the app again where it stands (never over a memo signed but not sent). Notifications is not opened
+  // again: what was new there would read as Earlier.
+  useUpdatePlace(
+    'hr-app',
+    meOpen ? undefined : sheet || popUpGuide || top?.k === 'notices' ? null : { tab, stack, todayF, reqF, lvF, gF, mdTab },
+    () => memoSig !== null,
+    at => {
+      if (!TABS.some(([k]) => k === at.tab)) return
+      setTab(at.tab)
+      setStack(at.stack)
+      setTodayF(at.todayF)
+      setReqF(at.reqF)
+      setLvF(at.lvF)
+      setGF(at.gF)
+      setMdTab(at.mdTab)
+    },
+  )
 
   // ── The open things ──
   const ar = top?.k === 'req' && att ? att.requests.find(r => r.id === top.id) ?? null : null
