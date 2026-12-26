@@ -687,6 +687,10 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 .pfDraw { width: 100%; height: auto; padding: 4px; }
 .pfPic > .pfDraw { width: 100%; height: auto; opacity: 1; }
 .pfOnePic > .pfDraw { width: 72%; height: auto; opacity: 1; }
+/* From what it sold to what is written of it. */
+.pfOnePic > .pfOpen { position: absolute; right: 8px; bottom: 8px; height: 32px; padding: 0 10px 0 14px; border-radius: 16px; font-weight: 550; color: rgb(var(--mv-ink)); background: rgb(var(--mv-white) / .86); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.pfOnePic > .pfOpen:hover { background: rgb(var(--mv-white)); }
+.pfOpen > svg { width: 15px; height: 15px; }
 .pfTopDraw > svg:not([data-icon]) { width: 100%; height: auto; padding: 6px; }
 .pfOne { position: sticky; }
 .pfOne > .pfShut { display: none; }
@@ -704,4 +708,7 @@ button.pfChip:hover, button.pfChip[aria-expanded='true'] { box-shadow: 0 6px 20p
 @container mv (max-width: 980px) {
   .pfOne > .pfShut { position: absolute; right: 16px; top: 16px; z-index: 1; display: inline-grid; background: rgb(var(--mv-white) / .86); }
 }
-@container mv (max-width: 640px) { .pfMods svg:not([data-icon]) { width: 62px; } }
+@container mv (max-width: 640px) {
+  .pfMods svg:not([data-icon]) { width: 62px; }
+  .pfOnePic > .pfOpen { height: 44px; border-radius: 22px; }
+}

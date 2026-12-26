@@ -809,6 +809,7 @@ export const TAB_READS: Readonly<Record<string, readonly string[]>> = {
     'mkt_minutes_templates',
     'mkt_option_lists',
     'mkt_perf_goods',
+    'mkt_product_list',
     'mkt_products',
     'mkt_quote_book',
     'mkt_replace_people',
