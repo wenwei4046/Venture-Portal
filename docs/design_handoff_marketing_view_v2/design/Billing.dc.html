@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Billing</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./billing.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="ap ap_page bl_page" style="height: {{ tall }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<div class="ap_scroll" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass">
+			<button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button>
+			<h1>Billing</h1>
+			<div class="bl_nav"><button type="button" class="ap_round" title="{{ nav.wasName }}" aria-label="{{ nav.wasName }}" disabled="{{ nav.noWas }}" onClick="{{ nav.back }}"><i class="ap_i ap_i-left"></i></button><b aria-live="polite">{{ nav.name }}</b><button type="button" class="ap_round" title="{{ nav.nextName }}" aria-label="{{ nav.nextName }}" disabled="{{ nav.noNext }}" onClick="{{ nav.on }}"><i class="ap_i ap_i-right"></i></button><sc-if value="{{ nav.off }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn bl_plain" onClick="{{ nav.now }}">This month</button></sc-if></div>
+			<i class="bl_gap"></i>
+			<sc-if value="{{ isAll }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_btn ap_btnMain bl_new" title="New bill" aria-haspopup="listbox" onClick="{{ newBill }}"><i class="ap_i ap_i-plus"></i><span>New bill</span></button></sc-if>
+			<sc-if value="{{ canAdd }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnMain bl_new bl_onlyNarrow" title="Add a product" onClick="{{ showList }}"><i class="ap_i ap_i-plus"></i><span>Product</span></button></sc-if>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+		<div class="bl_nav bl_navPhone"><button type="button" class="ap_round" aria-label="{{ nav.wasName }}" disabled="{{ nav.noWas }}" onClick="{{ nav.back }}"><i class="ap_i ap_i-left"></i></button><b>{{ nav.name }}</b><button type="button" class="ap_round" aria-label="{{ nav.nextName }}" disabled="{{ nav.noNext }}" onClick="{{ nav.on }}"><i class="ap_i ap_i-right"></i></button><sc-if value="{{ nav.off }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn bl_plain" onClick="{{ nav.now }}">This month</button></sc-if></div>
+
+		<nav class="bl_strip" aria-label="Company" ref="{{ stripRef }}">
+			<sc-for list="{{ tiles }}" as="t" hint-placeholder-count="9"><button type="button" class="{{ t.look }}" aria-current="{{ t.on }}" title="{{ t.tip }}" aria-label="{{ t.tip }}" onClick="{{ t.pick }}"><sc-if value="{{ t.logo }}" hint-placeholder-val="{{ true }}"><span class="{{ t.logo }}"></span></sc-if><sc-if value="{{ t.all }}" hint-placeholder-val="{{ false }}"><b>All</b></sc-if><sc-if value="{{ t.dot }}" hint-placeholder-val="{{ false }}"><i class="bl_dot"></i></sc-if></button></sc-for>
+			<button type="button" class="{{ syncLook }}" title="{{ syncSays }}" aria-label="{{ syncSays }}" onClick="{{ sync }}"><i class="ap_i bl_i-sync"></i><span>Venture</span></button>
+		</nav>
+
+		<main class="bl_main">
+			<sc-if value="{{ isSum }}" hint-placeholder-val="{{ true }}"><section class="bl_side bl_sum" aria-label="{{ sum.says }}">
+				<div class="bl_hero"><span>{{ sum.month }}</span><b title="{{ sum.tip }}"><small>RM</small>{{ sum.v }}</b><sc-if value="{{ sum.was }}" hint-placeholder-val="{{ true }}"><em class="{{ sum.wasLook }}" title="{{ sum.tip }}"><i class="{{ sum.arrow }}"></i>{{ sum.was }}</em></sc-if></div>
+				<div class="bl_keys"><p><i class="bl_key bl_rec"></i><span>Recurring</span><b>{{ sum.rec }}</b></p><p><i class="bl_key bl_one"></i><span>One-time</span><b>{{ sum.one }}</b></p></div>
+				<div class="bl_chart" role="group" aria-label="Month by month"><sc-for list="{{ sum.cols }}" as="c" hint-placeholder-count="7"><button type="button" class="{{ c.look }}" style="{{ c.at }}" title="{{ c.tip }}" aria-label="{{ c.tip }}" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}"><span><i class="bl_rec"></i><i class="bl_one"></i><b>{{ c.v }}</b></span><small>{{ c.k }}</small></button></sc-for></div>
+			</section></sc-if>
+			<sc-if value="{{ isGoods }}" hint-placeholder-val="{{ false }}"><section class="bl_side bl_goods" aria-label="Product list">
+				<header class="bl_sideHead"><h2>Product list</h2><button type="button" class="ap_round" title="Open in Builder" aria-label="Open in Builder" onClick="{{ toBuilder }}"><i class="ap_i ap_i-blocks"></i></button></header>
+				<sc-if value="{{ canFind }}" hint-placeholder-val="{{ false }}"><label class="ap_search bl_find"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label></sc-if>
+				<div class="bl_shelf"><sc-for list="{{ goods }}" as="p" hint-placeholder-count="6"><button type="button" class="bl_good" title="{{ p.tip }}" aria-label="{{ p.tip }}" onClick="{{ p.add }}"><span class="bl_icon"><i class="{{ p.icon }}"></i></span><span class="bl_what"><b>{{ p.name }}</b><small>{{ p.sub }}</small></span><span class="bl_cost"><b>{{ p.price }}</b><small>{{ p.per }}</small></span><i class="bl_add"><i class="ap_i ap_i-plus"></i></i></button></sc-for></div>
+				<sc-if value="{{ noGoods }}" hint-placeholder-val="{{ false }}"><p class="ap_none">No results</p></sc-if>
+			</section></sc-if>
+
+			<sc-if value="{{ isAll }}" hint-placeholder-val="{{ true }}"><div class="bl_list">
+				<sc-for list="{{ groups }}" as="g" hint-placeholder-count="3"><section class="ap_sheet bl_card" aria-label="{{ g.name }}">
+					<header class="bl_head"><i class="{{ g.disc }}"><i class="{{ g.icon }}"></i></i><h2>{{ g.name }}</h2><small>{{ g.sum }}</small><sc-if value="{{ g.can }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_btn ap_btnDark bl_small" aria-haspopup="listbox" onClick="{{ g.all }}">Submit all</button></sc-if></header>
+					<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3"><button type="button" class="bl_row" title="{{ r.tip }}" onClick="{{ r.open }}"><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}"></span><span class="bl_names">{{ r.what }}</span><b class="bl_rm">{{ r.sum }}</b><i class="ap_i ap_i-right"></i></button></sc-for>
+				</section></sc-for>
+				<sc-if value="{{ noGroups }}" hint-placeholder-val="{{ false }}"><section class="ap_sheet bl_empty"><i class="ap_i ap_i-bill"></i><b>No bills</b></section></sc-if>
+			</div></sc-if>
+
+			<sc-if value="{{ isOne }}" hint-placeholder-val="{{ false }}"><div class="bl_list">
+				<sc-for list="{{ kinds }}" as="k" hint-placeholder-count="2"><section class="ap_sheet bl_card" aria-label="{{ k.name }}">
+					<header class="bl_head"><i class="{{ k.disc }}"><i class="{{ k.icon }}"></i></i><h2>{{ k.name }}</h2><small>{{ k.sum }}</small></header>
+					<sc-for list="{{ k.lines }}" as="l" hint-placeholder-count="2"><div class="{{ l.look }}" ref="{{ l.ref }}" onClick="{{ l.press }}">
+						<span class="bl_icon"><i class="{{ l.icon }}"></i></span>
+						<div class="bl_what"><button type="button" aria-expanded="{{ l.on }}" onClick="{{ l.toggle }}">{{ l.name }}</button><sc-if value="{{ l.edit }}" hint-placeholder-val="{{ false }}"><input class="bl_note" placeholder="What for" aria-label="What for" maxLength="40" value="{{ l.note }}" onChange="{{ l.setNote }}" onClick="{{ stop }}" onKeyDown="{{ l.done }}"></sc-if><sc-if value="{{ l.sub }}" hint-placeholder-val="{{ true }}"><small>{{ l.sub }}</small></sc-if></div>
+						<sc-if value="{{ l.edit }}" hint-placeholder-val="{{ false }}"><div class="bl_ask"><label class="ap_priceIn" onClick="{{ stop }}">RM<input inputMode="decimal" placeholder="0" aria-label="Price in RM" value="{{ l.price }}" ref="{{ l.priceRef }}" onChange="{{ l.setPrice }}" onBlur="{{ l.priceOut }}" onKeyDown="{{ l.done }}"></label><sc-if value="{{ l.list }}" hint-placeholder-val="{{ false }}"><button type="button" title="Back to the list price" onClick="{{ l.toList }}">{{ l.list }}</button></sc-if></div></sc-if>
+						<sc-if value="{{ l.shut }}" hint-placeholder-val="{{ true }}"><b class="{{ l.rmLook }}">{{ l.rm }}</b></sc-if>
+						<i class="{{ l.mark }}" title="{{ l.markSays }}" role="img" aria-label="{{ l.markSays }}"></i>
+						<sc-if value="{{ l.open }}" hint-placeholder-val="{{ false }}"><div class="bl_more" onClick="{{ stop }}">
+							<sc-if value="{{ l.canTurn }}" hint-placeholder-val="{{ true }}"><div class="ap_seg ap_segWords" role="group" aria-label="How often"><button type="button" aria-pressed="{{ l.isRec }}" onClick="{{ l.toRec }}"><i class="ap_i ap_i-repeat"></i>Recurring</button><button type="button" aria-pressed="{{ l.isOnce }}" onClick="{{ l.toOnce }}">One-time</button></div></sc-if>
+							<sc-if value="{{ l.inv }}" hint-placeholder-val="{{ false }}"><span class="bl_inv"><b>{{ l.inv }}</b><small>{{ l.invSays }}</small></span></sc-if>
+							<sc-if value="{{ l.term }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_choice bl_term" title="{{ l.termSays }}" aria-haspopup="listbox" onClick="{{ l.pickTerm }}"><span>{{ l.term }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+							<sc-if value="{{ l.each }}" hint-placeholder-val="{{ false }}"><span class="bl_each">{{ l.each }}</span></sc-if>
+							<span class="bl_acts"><sc-if value="{{ l.work }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round" title="Start the tasks" aria-label="Start the tasks" onClick="{{ l.work }}"><i class="ap_i ap_i-task"></i></button></sc-if><sc-if value="{{ l.takeBack }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Take it back" aria-label="Take it back" onClick="{{ l.takeBack }}"><i class="ap_i ap_i-back"></i></button></sc-if><sc-if value="{{ l.cut }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round" title="{{ l.cutSays }}" aria-label="{{ l.cutSays }}" onClick="{{ l.cut }}"><i class="ap_i ap_i-trash"></i></button></sc-if></span>
+						</div></sc-if>
+					</div></sc-for>
+				</section></sc-for>
+				<sc-if value="{{ noLines }}" hint-placeholder-val="{{ false }}"><section class="ap_sheet bl_empty"><i class="ap_i ap_i-pack"></i><b>{{ emptySays }}</b><sc-if value="{{ canAdd }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_btn ap_btnDark bl_onlyNarrow" onClick="{{ showList }}">Product list</button></sc-if></section></sc-if>
+				<sc-if value="{{ hasLines }}" hint-placeholder-val="{{ true }}"><footer class="bl_total ap_glass"><span class="{{ one.logo }}" role="img" aria-label="{{ one.name }}"></span><b>{{ one.total }}</b><sc-if value="{{ one.can }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_btn ap_btnDark" disabled="{{ one.wait }}" title="{{ one.why }}" onClick="{{ one.bill }}">{{ one.billSays }}</button></sc-if><sc-if value="{{ one.state }}" hint-placeholder-val="{{ false }}"><span class="{{ one.stateLook }}"><i class="{{ one.stateIcon }}"></i>{{ one.state }}</span></sc-if></footer></sc-if>
+			</div></sc-if>
+		</main>
+	</div>
+
+	<sc-if value="{{ listOn }}" hint-placeholder-val="{{ false }}"><div class="bl_over"><div class="bl_dim" onClick="{{ hideList }}"></div><section class="bl_side bl_goods" role="dialog" aria-label="Product list" tabIndex="-1" ref="{{ overRef }}" onClick="{{ stop }}">
+		<header class="bl_sideHead"><h2>Product list</h2><button type="button" class="ap_round" title="Open in Builder" aria-label="Open in Builder" onClick="{{ toBuilder }}"><i class="ap_i ap_i-blocks"></i></button><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ hideList }}"><i class="ap_i ap_i-x"></i></button></header>
+		<sc-if value="{{ canFind }}" hint-placeholder-val="{{ false }}"><label class="ap_search bl_find"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label></sc-if>
+		<div class="bl_shelf"><sc-for list="{{ goods }}" as="p" hint-placeholder-count="6"><button type="button" class="bl_good" aria-label="{{ p.tip }}" onClick="{{ p.add }}"><span class="bl_icon"><i class="{{ p.icon }}"></i></span><span class="bl_what"><b>{{ p.name }}</b><small>{{ p.sub }}</small></span><span class="bl_cost"><b>{{ p.price }}</b><small>{{ p.per }}</small></span><i class="bl_add"><i class="ap_i ap_i-plus"></i></i></button></sc-for></div>
+		<sc-if value="{{ noGoods }}" hint-placeholder-val="{{ false }}"><p class="ap_none">No results</p></sc-if>
+	</section></div></sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" aria-multiselectable="{{ drop.many }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ stop }}" onKeyDown="{{ dropKeys }}">
+		<div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="4"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" onClick="{{ o.pick }}"><sc-if value="{{ o.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ o.logo }}" role="img" aria-label="{{ o.name }}"></span></sc-if><sc-if value="{{ o.words }}" hint-placeholder-val="{{ true }}"><span>{{ o.words }}</span></sc-if><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div>
+		<sc-if value="{{ drop.foot }}" hint-placeholder-val="{{ false }}"><div class="ap_giveFoot"><button type="button" class="ap_btn ap_btnDark" style="flex: 1; justify-content: center" disabled="{{ drop.noGo }}" onClick="{{ drop.go }}">{{ drop.foot }}</button></div></sc-if>
+	</div></sc-if>
+	<sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}"><div class="bl_toast"><div role="status"><span>{{ toast }}</span><sc-if value="{{ canUndo }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ undo }}">Undo</button></sc-if></div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"at":{"editor":null},"onAt":{"editor":null},"kept":{"editor":null},"flows":{"editor":null},"sold":{"editor":null},"onSold":{"editor":null},"onGo":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// at = the company that is open, '' = all of them; month = the month on the page; open = the line that is being changed; list = the product list, over the page on a narrow screen
+	state = { at: '', month: '2026-12', open: '', list: false, q: '', typed: null, sold: null, undo: null, toast: '', spin: false, drop: null, picks: [] };
+	linesAt = {};
+	componentDidMount() { this.settle(); }
+	componentDidUpdate() { this.settle(); }
+	componentWillUnmount() { clearTimeout(this.timer); clearTimeout(this.spinner); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+	today = '2026-12-24';
+	now = '2026-12';
+	start = '2026-07';
+	// The companies are Venture's own list (its eight, read on 26 Dec 2026): code, name, logo. None is added here
+	companies = [['2990', '2990 Home', 'n2990'], ['CAR', 'Carres', 'carres'], ['DC', 'Dreamcrafter', 'dream'], ['HK', 'Hookka Industries', 'hookka'], ['HC', 'Houzs Century', 'century'], ['CONTS', 'The Conts', 'conts'], ['OHN', 'Ohana', 'ohana'], ['CMI', 'CMI', 'cmi']];
+	// The product list is the one in Builder; what is saved there comes in through `kept`
+	base = [
+		{ id: 'posts', name: '2 posts', lines: [['reels', 2]], price: 2400, per: '' },
+		{ id: 'social', name: 'Social media package', lines: [['reels', 2], ['poster', 4]], price: 3900, per: 'month' },
+		{ id: 'fair', name: 'Fair package', lines: [['booth', 1], ['banner', 2], ['ads', 1]], price: 2600, per: '' },
+		{ id: 'launch', name: 'Product launch', lines: [['shots', 1], ['landing', 1], ['reels', 1]], price: 4500, per: '' },
+		{ id: 'ads', name: 'Monthly ads', lines: [['ads', 1], ['poster', 2]], price: 1900, per: 'month' },
+		{ id: 'outlet', name: 'Outlet opening', lines: [['banner', 2], ['reels', 1], ['poster', 3]], price: 3200, per: '' },
+	];
+	flows = [{ id: 'reels', name: 'Reels video', icon: 'video' }, { id: 'poster', name: 'Social media poster', icon: 'share' }, { id: 'photo', name: 'Design photo', icon: 'photo' }, { id: 'ads', name: 'Media buying', icon: 'ads' }, { id: 'shots', name: 'Product photos', icon: 'camera' }, { id: 'booth', name: 'Fair booth', icon: 'store' }, { id: 'banner', name: 'Banner', icon: 'flag' }, { id: 'weekly', name: 'Weekly post', icon: 'repeat' }, { id: 'landing', name: 'Landing page', icon: 'globe' }];
+	// What was sold, made up: company, product, what for, r = recurring or o = one-time, its first month, over how many months, price, the day it is billed, and how December stands: n = not billed yet, u = not paid yet
+	seeds = [
+		['HC', 'ads', '', 'r', '2026-07', 1, 1900, '01', ''],
+		['HC', 'fair', 'PWTC fair', 'o', '2026-07', 1, 2600, '06', ''],
+		['CAR', 'social', '', 'r', '2026-08', 1, 3900, '01', ''],
+		['DC', 'posts', 'Kitchen reno', 'o', '2026-08', 1, 2400, '12', ''],
+		['2990', 'launch', 'New sofa series', 'o', '2026-08', 1, 4500, '18', ''],
+		['2990', 'social', '', 'r', '2026-09', 1, 3900, '01', 'u'],
+		['CAR', 'launch', 'Mattress plan', 'o', '2026-09', 1, 4500, '09', ''],
+		['CONTS', 'posts', 'Host stories', 'o', '2026-09', 1, 2400, '15', ''],
+		['CAR', 'ads', 'Dealers', 'r', '2026-10', 1, 2400, '01', ''],
+		['2990', 'ads', '', 'r', '2026-10', 1, 1900, '01', 'u'],
+		['CONTS', 'ads', 'Host sign-up', 'r', '2026-10', 1, 1500, '01', ''],
+		['HC', 'fair', 'PWTC fair', 'o', '2026-10', 1, 2600, '05', ''],
+		['HC', 'fair', 'Johor fair', 'o', '2026-10', 1, 2600, '05', ''],
+		['CAR', 'ads', 'Kelana Jaya', 'r', '2026-11', 1, 1900, '01', ''],
+		['2990', 'outlet', 'Puchong', 'o', '2026-11', 3, 4800, '01', 'u'],
+		['CAR', 'posts', '11.11', 'o', '2026-11', 1, 2400, '12', ''],
+		['DC', 'launch', 'Kitchen package', 'o', '2026-11', 1, 4500, '16', ''],
+		['HK', 'launch', 'Bed frames', 'o', '2026-12', 1, 4500, '15', 'u'],
+		['CAR', 'launch', 'CNY sofa subscription', 'o', '2026-12', 1, 4500, '', 'n'],
+		['HC', 'fair', 'Mid Valley fair', 'o', '2026-12', 1, 2600, '', 'n'],
+		['DC', 'posts', 'Before / after reno', 'o', '2026-12', 1, 2400, '', 'n'],
+		['HC', 'fair', 'Penang fair', 'o', '2027-01', 1, 2600, '', 'n'],
+	];
+	first = this.seed();
+	// A sale: whose, which product, its name as it was sold, what for, every month or not, from which month until which, over how many months, its price (from a month on), and the months already billed: invoice, the day it was billed, the day it was paid
+	seed() {
+		const count = {}, nos = {}, no = (m, k) => { const key = m + k; if (!nos[key]) { count[m] = (count[m] || 100) + 1; nos[key] = this.number(m, count[m]); } return nos[key]; };
+		return this.seeds.map(([co, p, note, kind, from, over, price, day, how], i) => {
+			const l = { id: 's' + (i + 1), co, p, name: this.base.find(x => x.id === p).name, note, every: kind === 'r', from, to: '', over, price: [[from, price]], done: {} };
+			for (let m = from; m <= this.now; m = this.plus(m, 1)) { if (!this.due(l, m) || (how === 'n' && m === this.now)) continue; const d = m + '-' + day, paid = m === this.now && how === 'u' ? '' : m + '-' + String(+day + 9).padStart(2, '0'); l.done[m] = [no(m, co + day), d, paid]; }
+			return l;
+		});
+	}
+	number(m, n) { return 'HV-INV-' + m.replace('-', '') + '-' + String(n).padStart(4, '0'); }
+
+	// ── Months ──
+	mi(m) { return +m.slice(0, 4) * 12 + +m.slice(5, 7) - 1; }
+	plus(m, n) { const i = this.mi(m) + n; return Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'); }
+	long = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+	mon(m) { return this.long[+m.slice(5, 7) - 1].slice(0, 3); }
+	monY(m) { return this.mon(m) + ' ' + m.slice(0, 4); }
+	day(d) { return +d.slice(8) + ' ' + this.mon(d); }
+
+	// ── The product list, as Builder has it saved ──
+	products() { const { saved } = this.props.kept || { saved: {} }; return [...this.base.map(f => (f.id in saved ? saved[f.id] : f)), ...Object.keys(saved).filter(id => !this.base.some(f => f.id === id)).map(id => saved[id])].filter(Boolean); }
+	flow(id) { const own = this.props.flows || {}; return (id in own ? own[id] : this.flows.find(f => f.id === id)) || null; }
+	inside(p) { return p.lines.map(([id, n]) => { const f = this.flow(id); return f ? f.name + (n > 1 ? ' ×' + n : '') : ''; }).filter(Boolean).join(', '); }
+	icon(p) { const f = p && p.lines.map(l => this.flow(l[0])).find(Boolean); return 'ap_i ap_i-' + (f ? f.icon : 'pack'); }
+
+	// ── What was sold, and what of it falls in a month ──
+	sold() { return (this.props.onSold ? this.props.sold : this.state.sold) || this.first; }
+	keep(sold) { if (this.props.onSold) this.props.onSold(sold); else this.setState({ sold }); }
+	change(id, fn) { this.keep(this.sold().map(l => { if (l.id !== id) return l; const c = JSON.parse(JSON.stringify(l)); fn(c); return c; })); }
+	price(l, m) { return (l.price.filter(x => x[0] <= m).pop() || l.price[0])[1]; }
+	due(l, m) {
+		if (l.every) return m >= l.from && (!l.to || m <= l.to) ? { n: this.price(l, m), k: 0 } : null;
+		const k = this.mi(m) - this.mi(l.from), all = l.price[0][1]; if (k < 0 || k >= l.over) return null; if (all === null) return { n: null, k };
+		const cents = Math.round(all * 100), part = Math.round(cents / l.over); return { n: (k < l.over - 1 ? part : cents - part * (l.over - 1)) / 100, k };
+	}
+	is(l, m) { const d = l.done[m]; return d ? (d[2] ? 'paid' : d[0] ? 'sent' : 'sub') : m > this.now ? 'soon' : 'open'; }
+	lines(co, m) { return this.sold().filter(l => !co || l.co === co).map(l => { const d = this.due(l, m); return d && { l, ...d, is: this.is(l, m) }; }).filter(Boolean); }
+	sum(list) { return Math.round(list.reduce((a, x) => a + (x.n || 0) * 100, 0)) / 100; }
+	fig(n) { return n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+	rm(n) { return 'RM ' + this.fig(n); }
+	co(id) { return this.companies.find(c => c[0] === id) || [id, id, 'none']; }
+	logo(id) { return 'ap_logo bl_logo ap_l-' + this.co(id)[2]; }
+	// how money stands: a word, an icon, a colour. Marketing submits; Finance bills the company, and only then is there an invoice number
+	stands = { open: ['To submit', 'ap_i-bill'], sub: ['Submitted', 'ap_i-glass'], sent: ['Billed', 'bl_i-sent'], paid: ['Paid', 'bl_i-paid'], soon: ['Coming', 'ap_i-cal'] };
+
+	// ── Where the page is ──
+	at() { const id = this.props.onAt ? this.props.at : this.state.at; return this.companies.some(c => c[0] === id) ? id : ''; }
+	go(id, more) { if (this.props.onAt) this.props.onAt(id); else this.setState({ at: id }); this.setState({ open: '', list: false, q: '', typed: null, drop: null, ...more }); if (this.box) this.box.scrollTop = 0; }
+	turn(month) { if (month < this.start || month > this.plus(this.now, 12)) return; this.setState({ month, open: '', list: false, typed: null, drop: null }); }
+	tell(words, was) { clearTimeout(this.timer); this.setState({ toast: words, undo: was || null }); this.timer = setTimeout(() => this.setState({ toast: '', undo: null }), was ? 6000 : 2600); }
+	leave(page, p) { if (this.props.onGo) this.props.onGo(page, p || {}); else this.tell('This opens in the Marketing View'); }
+
+	// ── Selling: a product goes on the company's bill at its list price; the line opens for its price and how often ──
+	add(p) {
+		const m = this.state.month, id = 'b' + Date.now().toString(36), l = { id, co: this.at(), p: p.id, name: p.name, note: '', every: p.per === 'month', from: m, to: '', over: 1, price: [[m, p.price || null]], done: {} };
+		this.keep([...this.sold(), l]); clearTimeout(this.timer); this.fresh = this.wantPrice = this.wantSeen = id; this.setState({ open: id, list: false, typed: null, toast: '', undo: null });
+	}
+	// what is changed in a month counts from that month on; what was billed before stays as it was
+	setPrice(l, v) {
+		const t = v.replace(/[^\d.]/g, '').replace(/^(\d*\.?\d{0,2}).*$/, '$1').replace(/^(\d{7})\d+/, '$1'), n = t === '' || t === '.' ? null : +t, m = this.state.month; this.setState({ typed: { id: l.id, v: t } });
+		this.change(l.id, c => { if (!c.every || m <= c.from) c.price[0][1] = n; else { c.price = c.price.filter(x => x[0] !== m); c.price.push([m, n]); c.price.sort((a, b) => (a[0] < b[0] ? -1 : 1)); } });
+	}
+	setKind(l, every) { if (l.every === every) return; const el = this.linesAt[l.id]; this.flip = el ? { id: l.id, top: el.getBoundingClientRect().top } : null; this.change(l.id, c => { c.every = every; c.to = ''; c.over = 1; c.price = [[c.from, this.price(c, this.state.month)]]; }); }
+	cut(l) {
+		const was = this.sold(), m = this.state.month, months = Object.keys(l.done).sort(), last = months[months.length - 1];
+		if (!months.length) this.keep(was.filter(x => x.id !== l.id)); else this.change(l.id, c => { if (c.every) c.to = last > this.plus(m, -1) ? last : this.plus(m, -1); else { const all = Math.round(months.reduce((a, x) => a + this.due(c, x).n * 100, 0)) / 100; c.over = months.length; c.price[0][1] = all; } });
+		this.setState({ open: '', typed: null }); this.tell(l.name + (months.length ? ' stopped' : ' removed'), was);
+	}
+	bill(cos) {
+		const m = this.state.month, was = this.sold(), told = []; let sold = was;
+		cos.forEach(co => {
+			const l = this.lines(co, m).filter(x => x.is === 'open' && x.n !== null), ids = l.map(x => x.l.id); if (!l.length) return;
+			sold = sold.map(x => (ids.includes(x.id) ? { ...x, done: { ...x.done, [m]: ['', this.today, ''] } } : x)); told.push([co, this.sum(l)]);
+		});
+		if (!told.length) return; this.keep(sold); this.setState({ open: '', typed: null }); this.tell((told.length > 1 ? told.length + ' companies' : this.co(told[0][0])[1]) + ': submitted ' + this.rm(Math.round(told.reduce((a, x) => a + x[1] * 100, 0)) / 100), was);
+	}
+	takeBack(l) { const was = this.sold(), m = this.state.month; this.change(l.id, c => { delete c.done[m]; }); this.tell(l.name + ' taken back', was); }
+	// its workflows become tasks in New Task, for this company
+	work(l) {
+		const p = this.products().find(x => x.id === l.p), jobs = p ? p.lines.filter(x => this.flow(x[0])).flatMap(([id, n]) => Array.from({ length: n }, () => id)) : [];
+		return jobs.length && !['OHN', 'CMI'].includes(l.co) ? e => { e.stopPropagation(); this.leave('NewTask', { pack: { name: l.name + (l.note ? ', ' + l.note : ''), co: this.co(l.co)[1], jobs, every: l.every ? 'month' : '' } }); } : null;
+	}
+
+	// ── After every change: the new line is seen and its price is ready to be typed, a line that changed its kind slides over ──
+	settle() {
+		this.settleDrop(); const s = this.state, el = s.open && this.linesAt[s.open];
+		if (this.wantSeen && el && this.wantSeen === s.open) { this.wantSeen = ''; const b = this.box.getBoundingClientRect(), r = el.getBoundingClientRect(), k = b.height / this.box.offsetHeight || 1; if (r.bottom > b.bottom - 96 * k || r.top < b.top + 72 * k) this.box.scrollTo({ top: this.box.scrollTop + (r.top - b.top) / k - 160, behavior: this.calm() ? 'auto' : 'smooth' }); }
+		if (this.wantPrice && this.priceEl && el) { const id = this.wantPrice; this.wantPrice = ''; if (id === s.open && (matchMedia('(hover: hover)').matches || !this.priceEl.value)) { this.priceEl.focus({ preventScroll: true }); this.priceEl.select(); } }
+		if (this.flip) { const f = this.flip, to = this.linesAt[f.id]; this.flip = null; if (to && to.animate && !this.calm()) { const k = to.getBoundingClientRect().width / to.offsetWidth || 1, dy = (f.top - to.getBoundingClientRect().top) / k; to.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .2, 1)' }); } }
+		if (this.seenAt !== this.at() && this.strip) { this.seenAt = this.at(); const t = this.strip.querySelector('[aria-current="true"]'); if (t && this.strip.scrollWidth > this.strip.clientWidth + 2) this.strip.scrollTo({ left: t.offsetLeft - (this.strip.clientWidth - t.offsetWidth) / 2, behavior: 'auto' }); }
+		if (s.list && !this.listWas && this.overEl) this.overEl.focus({ preventScroll: true }); this.listWas = s.list;
+	}
+
+	// ── A list to choose from, the same one as everywhere. `many`: several can be ticked, then the button at its foot ──
+	choose(e, list) { e.stopPropagation(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.setState({ drop: list, picks: list.many ? list.items.map(o => o.v) : [] }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || this.dropWas === d) return; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = ''; const P = by.closest('.ap_page').getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = P.bottom - M - c.bottom - G, over = c.top - G - P.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over), x = Math.max(P.left + M, Math.min(d.end ? c.right - z.width : c.left, P.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		const box = this.box, off = () => { if (Math.abs(by.getBoundingClientRect().top - c.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = (!d.many && el.querySelector('[aria-selected="true"]')) || el.querySelector('button'), list = el.querySelector('.ap_opts'); if (on) { on.focus({ preventScroll: true }); if (on.offsetTop > list.clientHeight - 40) list.scrollTop = on.offsetTop - list.clientHeight / 2; }
+		if (el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, picks = this.state.picks;
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; },
+			drop: !d ? { rows: [] } : { label: d.label, many: d.many ? 'true' : undefined, look: 'ap_drop bl_drop' + (d.many ? ' ap_give' : ''), foot: d.foot ? d.foot(picks) : '', noGo: !picks.length, go: e => { e.stopPropagation(); this.unchoose(); d.go(picks); },
+				rows: d.items.map(o => { const on = d.many ? picks.includes(o.v) : o.v === d.now; return { name: o.name, words: d.many ? '' : o.name, logo: o.logo || '', note: o.note || '', on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : ''), pick: e => { e.stopPropagation(); if (d.many) return this.setState({ picks: on ? picks.filter(x => x !== o.v) : [...picks, o.v] }); this.unchoose(true); d.pick(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); return this.unchoose(true); } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('button:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+
+	// ── The month in figures: all companies, or one of them in a month gone by ──
+	sumVals(co, m) {
+		const at = this.lines(co, m), v = this.sum(at), kind = every => this.sum(at.filter(x => x.l.every === every)), before = this.plus(m, -1), old = before >= this.start ? this.sum(this.lines(co, before)) : null, d = old === null ? 0 : Math.round((v - old) * 100) / 100, coming = m > this.now;
+		const from = m > this.plus(this.now, 1) ? this.plus(m, -6) : m < this.plus(this.now, -5) ? m : this.plus(this.now, -5), all = Array.from({ length: 7 }, (_, i) => this.plus(from, i)), months = all.map(x => { const l = this.lines(co, x); return { x, rec: this.sum(l.filter(y => y.l.every)), one: this.sum(l.filter(y => !y.l.every)) }; }), top = Math.max(1, ...months.map(x => x.rec + x.one));
+		return {
+			says: (co ? this.co(co)[1] + ', ' : '') + this.monY(m), month: this.long[+m.slice(5) - 1], v: this.fig(v), rec: this.rm(kind(true)), one: this.rm(kind(false)),
+			was: coming ? 'so far' : d ? this.fig(Math.abs(d)) : '', arrow: coming || !d ? '' : 'ap_i ap_i-m' + (d > 0 ? 'up' : 'down'), wasLook: coming ? '' : d > 0 ? 'bl_more1' : 'bl_less1', tip: coming ? 'What is already sold for ' + this.monY(m) : old === null ? '' : this.monY(before) + ': ' + this.rm(old),
+			cols: months.map(({ x, rec, one }) => ({ k: this.mon(x), v: this.fig(rec + one), at: '--r: ' + (rec / top * 100).toFixed(2) + '; --o: ' + (one / top * 100).toFixed(2), on: x === m ? 'true' : 'false', look: 'bl_col' + (x === m ? ' bl_colOn' : '') + (x > this.now ? ' bl_colSoon' : '') + (rec && one ? '' : ' bl_colFlat'), tip: this.monY(x) + ': ' + this.rm(rec + one) + '\nRecurring ' + this.fig(rec) + ' · One-time ' + this.fig(one), pick: e => { e.stopPropagation(); this.turn(x); } })),
+		};
+	}
+	// all companies, by how their money stands
+	groupVals(m) {
+		return ['open', 'soon', 'sub', 'sent', 'paid'].map(k => {
+			const l = this.lines('', m).filter(x => x.is === k), cos = this.companies.map(([co]) => ({ co, l: l.filter(x => x.l.co === co) })).filter(c => c.l.length).map(c => ({ ...c, n: this.sum(c.l) })).sort((a, b) => b.n - a.n), ready = cos.filter(c => c.l.some(x => x.n !== null));
+			const names = c => { const by = {}; c.l.forEach(x => { by[x.l.name] = (by[x.l.name] || 0) + 1; }); return Object.entries(by).map(([w, n]) => w + (n > 1 ? ' ×' + n : '')).join(', '); };
+			return { k, name: k === 'soon' ? 'From 1 ' + this.mon(m) : this.stands[k][0], disc: 'bl_disc bl_c-' + k, icon: 'ap_i ' + this.stands[k][1], sum: this.rm(this.sum(l)), can: k === 'open' && ready.length > 1,
+				all: e => this.choose(e, { label: 'Submit all', many: true, end: true, items: ready.map(c => ({ v: c.co, name: this.co(c.co)[1], logo: this.logo(c.co), note: this.rm(c.n) })), foot: picks => 'Submit ' + this.rm(this.sum(ready.filter(c => picks.includes(c.co)))), go: picks => this.bill(picks) }),
+				rows: cos.map(c => ({ co: this.co(c.co)[1], logo: this.logo(c.co), what: names(c), sum: this.rm(c.n), tip: this.co(c.co)[1] + '\n' + c.l.map(x => x.l.name + (x.l.note ? ', ' + x.l.note : '') + ': ' + (x.n === null ? 'no price' : this.rm(x.n))).join('\n'), open: e => { e.stopPropagation(); this.go(c.co); } })) };
+		}).filter(g => g.rows.length);
+	}
+	// one line of a bill. It opens for its price, how often and until when; once billed it says where it is
+	lineVals(x, m) {
+		const s = this.state, { l, n, k, is } = x, on = s.open === l.id, d = l.done[m], edit = on && !d && m >= this.now, past = Object.keys(l.done).length > 0, p = this.products().find(y => y.id === l.p), full = l.every ? n : l.price[0][1], list = p && p.price && !past && full !== p.price ? p.price : 0, months = Object.keys(l.done).sort(), last = months[months.length - 1] || '';
+		const toggle = e => { e.stopPropagation(); if (s.drop) return this.unchoose(); this.setState({ open: on ? '' : l.id, typed: null }); }, says = { open: 'To submit', sub: d && 'Submitted ' + this.day(d[1]), soon: 'From 1 ' + this.monY(m), sent: d && 'Billed ' + this.day(d[1]), paid: d && 'Paid ' + this.day(d[2] || d[1]) }[is];
+		const term = m < this.now ? '' : l.every ? (l.to ? 'Until ' + this.monY(l.to) : 'Until stopped') : past ? '' : l.over > 1 ? 'Over ' + l.over + ' months' : 'All at once', least = last > m ? last : m;
+		return {
+			look: 'bl_line' + (on ? ' bl_lineOpen' : '') + (this.fresh === l.id ? ' bl_fresh' : '') + (n === null ? ' bl_noPrice' : ''), ref: el => { if (el) this.linesAt[l.id] = el; else delete this.linesAt[l.id]; }, press: toggle, toggle, on: on ? 'true' : 'false', open: on, edit, shut: !edit,
+			icon: this.icon(p), name: l.name, note: l.note, setNote: e => { const v = e.target.value; this.change(l.id, c => { c.note = v; }); }, sub: edit ? '' : [l.note, l.over > 1 ? k + 1 + ' of ' + l.over : '', l.every && l.to ? 'until ' + this.monY(l.to) : ''].filter(Boolean).join(' · '),
+			rm: n === null ? 'No price' : this.rm(n), rmLook: 'bl_rm' + (n === null ? ' bl_ask1' : ''), price: s.typed && s.typed.id === l.id ? s.typed.v : full === null ? '' : this.fig(full), priceRef: el => { this.priceEl = el; }, setPrice: e => this.setPrice(l, e.target.value), priceOut: () => this.setState({ typed: null }), done: e => { if (e.key !== 'Enter') return; e.preventDefault(); e.stopPropagation(); this.setState({ open: '', typed: null }); },
+			list: list ? 'List ' + this.fig(list) : '', toList: e => { e.stopPropagation(); this.setPrice(l, String(list)); this.setState({ typed: null }); },
+			mark: { open: 'bl_mark bl_markOpen', soon: 'bl_mark' }[is] || 'ap_i bl_mark ' + this.stands[is][1] + ' bl_t-' + is, markSays: says + (d && d[0] ? ' · ' + d[0] : ''),
+			canTurn: edit && !past && m === l.from, isRec: String(l.every), isOnce: String(!l.every), toRec: e => { e.stopPropagation(); this.setKind(l, true); }, toOnce: e => { e.stopPropagation(); this.setKind(l, false); },
+			inv: d ? d[0] || 'With Finance' : '', invSays: d ? (d[0] ? 'Billed ' : 'Submitted ') + this.day(d[1]) + (d[2] ? ' · Paid ' + this.day(d[2]) : '') : '',
+			term, termSays: l.every ? 'Until when' : 'In how many months', pickTerm: e => this.choose(e, l.every ? { label: 'Until when', now: l.to, items: [{ v: '', name: 'Until stopped' }, ...Array.from({ length: 12 }, (_, i) => this.plus(least, i)).map(v => ({ v, name: 'Until ' + this.monY(v) }))], pick: v => this.change(l.id, c => { c.to = v; }) } : { label: 'In how many months', now: l.over, items: [1, 2, 3, 4, 6, 12].map(v => ({ v, name: v > 1 ? 'Over ' + v + ' months' : 'All at once' })), pick: v => this.change(l.id, c => { c.over = v; }) }),
+			each: on && l.over > 1 && n !== null ? this.rm(n) + (d ? ' of ' + this.fig(full) : ' this month') : '',
+			work: this.work(l), takeBack: is === 'sub' && m === this.now ? e => { e.stopPropagation(); this.takeBack(l); } : null, cut: !d && m >= this.now ? e => { e.stopPropagation(); this.cut(l); } : null, cutSays: past ? 'Stop it from ' + this.mon(m) : 'Remove',
+		};
+	}
+	oneVals(co, m) {
+		const all = this.lines(co, m), open = all.filter(x => x.is === 'open'), wait = open.some(x => x.n === null), coming = all.some(x => x.is === 'soon'), is = ['sub', 'sent'].find(k => all.some(x => x.is === k)) || 'paid';
+		return { logo: this.logo(co), name: this.co(co)[1], total: this.rm(this.sum(all)), can: !!open.length || coming, wait: wait || !open.length, why: wait ? 'A price is missing' : open.length ? 'Submit ' + this.rm(this.sum(open)) + ' to Finance, who bills ' + this.co(co)[1] : 'Its month has not started', billSays: open.length ? 'Submit bill' : 'Submit from 1 ' + this.mon(m), bill: e => { e.stopPropagation(); this.bill([co]); }, state: open.length || coming || !all.length ? '' : this.stands[is][0], stateLook: 'bl_state bl_t-' + is, stateIcon: 'ap_i ' + this.stands[is][1] };
+	}
+
+	renderVals() {
+		const s = this.state, m = s.month, at = this.at(), gone = m < this.now, go = id => e => { e.stopPropagation(); this.unchoose(); this.go(id); }, q = s.q.trim().toLowerCase(), all = this.products(), on = at ? this.lines(at, m) : [], isGoods = !!at && !gone;
+		const goods = all.filter(p => !q || (p.name + ' ' + this.inside(p)).toLowerCase().includes(q)), kinds = [[true, 'Recurring', 'repeat', 'rec'], [false, 'One-time', '', 'one']].map(([every, name, icon, k]) => { const l = on.filter(x => x.l.every === every); return { name, disc: 'bl_disc bl_k-' + k, icon: 'ap_i ' + (icon ? 'ap_i-' + icon : 'bl_i-once'), sum: this.rm(this.sum(l)), lines: l.map(x => this.lineVals(x, m)) }; }).filter(k => k.lines.length);
+		const wasM = this.plus(m, -1), nextM = this.plus(m, 1), waiting = this.companies.map(c => c[0]).filter(co => this.lines(co, m).some(x => x.is === 'open'));
+		return {
+			tall: this.props.onGo ? '100%' : '100vh', boxRef: el => { this.box = el; }, stripRef: el => { this.strip = el; }, overRef: el => { this.overEl = el; }, ...this.dropVals(), stop: e => e.stopPropagation(),
+			away: () => { if (s.drop) return this.unchoose(); if (s.open) this.setState({ open: '', typed: null }); }, keys: e => { if (e.key !== 'Escape') return; if (s.list || s.open) { e.stopPropagation(); this.setState({ list: false, open: '', typed: null }); } },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); },
+			nav: { name: this.monY(m), wasName: this.monY(wasM), nextName: this.monY(nextM), noWas: m <= this.start, noNext: m >= this.plus(this.now, 12), off: m !== this.now, back: e => { e.stopPropagation(); this.turn(wasM); }, on: e => { e.stopPropagation(); this.turn(nextM); }, now: e => { e.stopPropagation(); this.turn(this.now); } },
+			newBill: e => this.choose(e, { label: 'New bill', end: true, items: this.companies.map(([v, name]) => ({ v, name, logo: this.logo(v) })), pick: v => this.go(v, gone ? { month: this.now } : {}) }),
+			tiles: [{ all: true, look: 'bl_tile bl_tileAll', on: at ? undefined : 'true', tip: 'All companies', pick: go('') }, ...this.companies.map(([id, name]) => ({ logo: this.logo(id), look: 'bl_tile', on: at === id ? 'true' : undefined, dot: waiting.includes(id), tip: name + (waiting.includes(id) ? ', to submit' : ''), pick: go(id) }))],
+			syncLook: 'bl_sync' + (s.spin ? ' bl_spin' : ''), syncSays: this.companies.length + ' companies, from Venture’s own list', sync: e => { e.stopPropagation(); clearTimeout(this.spinner); this.setState({ spin: true }); this.spinner = setTimeout(() => { this.setState({ spin: false }); this.tell(this.companies.length + ' companies, up to date with Venture'); }, 900); },
+			isAll: !at, isOne: !!at, isSum: !isGoods, isGoods, sum: isGoods ? { cols: [] } : this.sumVals(at, m), groups: at ? [] : this.groupVals(m), noGroups: !at && !this.lines('', m).length,
+			kinds, noLines: !!at && !on.length, hasLines: !!on.length, emptySays: gone ? 'No bill' : 'Choose a product', one: at ? this.oneVals(at, m) : {},
+			canAdd: isGoods, showList: e => { e.stopPropagation(); this.unchoose(); this.setState({ list: true, open: '', typed: null }); }, hideList: e => { e.stopPropagation(); this.setState({ list: false }); }, listOn: s.list && isGoods, toBuilder: e => { e.stopPropagation(); this.leave('ProductBuilder', { back: at }); },
+			canFind: all.length > 7, q: s.q, setQ: e => this.setState({ q: e.target.value }), noGoods: !goods.length, goods: goods.map(p => ({ icon: this.icon(p), name: p.name, sub: this.inside(p), price: p.price ? this.rm(p.price) : 'No price', per: p.per ? 'per month' : '', tip: 'Add ' + p.name + '\n' + this.inside(p), add: e => { e.stopPropagation(); this.unchoose(); this.add(p); } })),
+			toast: s.toast, toastOn: !!s.toast, canUndo: !!s.undo, undo: e => { e.stopPropagation(); clearTimeout(this.timer); this.keep(s.undo); this.setState({ toast: '', undo: null, open: '', typed: null }); },
+		};
+	}
+}
+</script>
+</body>
+</html>

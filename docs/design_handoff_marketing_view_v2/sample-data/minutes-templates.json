@@ -1,0 +1,439 @@
+{
+ "_note": "Made up: a start for Builder > Minutes.",
+ "rows": [
+  {
+   "id": "weekly",
+   "name": "Weekly meeting",
+   "icon": "repeat",
+   "people": [
+    "Rachel",
+    "Mei",
+    "Ali",
+    "Siti",
+    "Jason",
+    "Wei Lun"
+   ],
+   "ok": "",
+   "parts": [
+    {
+     "k": "a",
+     "t": "text",
+     "name": "Since last week",
+     "req": false,
+     "pic": true
+    },
+    {
+     "k": "b",
+     "t": "points",
+     "name": "Discussion",
+     "req": true,
+     "pic": true,
+     "pre": [
+      [
+       "Late tasks",
+       ""
+      ],
+      [
+       "This week",
+       ""
+      ],
+      [
+       "Leave",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "d",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "e",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "kickoff",
+   "name": "Kickoff",
+   "icon": "flag",
+   "people": [],
+   "ok": "PIC",
+   "parts": [
+    {
+     "k": "a",
+     "t": "text",
+     "name": "Objective",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Deliverables",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Item",
+       "text"
+      ],
+      [
+       "Qty",
+       "num"
+      ],
+      [
+       "Due",
+       "date"
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "points",
+     "name": "Discussion",
+     "req": false,
+     "pic": true,
+     "pre": [
+      [
+       "Look and tone",
+       ""
+      ],
+      [
+       "Where to shoot",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "d",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "e",
+     "t": "text",
+     "name": "Budget",
+     "req": false,
+     "pic": false
+    },
+    {
+     "k": "f",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "g",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true
+    },
+    {
+     "k": "h",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "fair",
+   "name": "Fair briefing",
+   "icon": "store",
+   "people": [],
+   "ok": "PIC",
+   "parts": [
+    {
+     "k": "a",
+     "t": "place",
+     "name": "Venue",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Booth",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Area",
+       "text"
+      ],
+      [
+       "What goes there",
+       "text"
+      ],
+      [
+       "Who",
+       "who"
+      ]
+     ],
+     "pre": [
+      [
+       "Back wall",
+       "",
+       ""
+      ],
+      [
+       "Front left",
+       "",
+       ""
+      ],
+      [
+       "Counter",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "points",
+     "name": "Promotion",
+     "req": false,
+     "pic": true,
+     "pre": [
+      [
+       "Fair price",
+       ""
+      ],
+      [
+       "Free gift",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "d",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "pre": [
+      [
+       "Print the backdrop",
+       "Hafiz",
+       ""
+      ],
+      [
+       "Set up the booth",
+       "Aina",
+       ""
+      ],
+      [
+       "Lead ads live",
+       "Wei Lun",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "e",
+     "t": "file",
+     "name": "Floor plan",
+     "req": false,
+     "pic": true
+    },
+    {
+     "k": "f",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "monthly",
+   "name": "Monthly review",
+   "icon": "pie",
+   "people": [],
+   "ok": "PIC",
+   "parts": [
+    {
+     "k": "a",
+     "t": "table",
+     "name": "Results",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Channel",
+       "text"
+      ],
+      [
+       "Reach",
+       "num"
+      ],
+      [
+       "Leads",
+       "num"
+      ]
+     ],
+     "pre": [
+      [
+       "Facebook",
+       "",
+       ""
+      ],
+      [
+       "Instagram",
+       "",
+       ""
+      ],
+      [
+       "TikTok",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "k": "b",
+     "t": "text",
+     "name": "What worked",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "c",
+     "t": "text",
+     "name": "What to change",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "d",
+     "t": "decide",
+     "name": "Decisions",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "e",
+     "t": "action",
+     "name": "Next month",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "f",
+     "t": "date",
+     "name": "Next meeting",
+     "req": false,
+     "pic": true
+    },
+    {
+     "k": "g",
+     "t": "sign",
+     "name": "Signatures",
+     "req": true,
+     "pic": true
+    }
+   ]
+  },
+  {
+   "id": "shoot",
+   "name": "Photo shoot",
+   "icon": "camera",
+   "people": [],
+   "ok": "PIC",
+   "parts": [
+    {
+     "k": "z",
+     "t": "date",
+     "name": "Shoot date",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "a",
+     "t": "place",
+     "name": "Location",
+     "req": true,
+     "pic": true
+    },
+    {
+     "k": "b",
+     "t": "table",
+     "name": "Shot list",
+     "req": true,
+     "pic": true,
+     "cols": [
+      [
+       "Product",
+       "text"
+      ],
+      [
+       "Angle",
+       "text"
+      ],
+      [
+       "Photos",
+       "num"
+      ]
+     ]
+    },
+    {
+     "k": "c",
+     "t": "decide",
+     "name": "To bring",
+     "req": false,
+     "pic": true,
+     "pre": [
+      "Bedding",
+      "Lamp and rug",
+      "Colour card"
+     ]
+    },
+    {
+     "k": "d",
+     "t": "photo",
+     "name": "Reference",
+     "req": false,
+     "pic": true
+    },
+    {
+     "k": "e",
+     "t": "action",
+     "name": "Action items",
+     "req": true,
+     "pic": true,
+     "pre": [
+      [
+       "Move the products",
+       "Ali",
+       ""
+      ],
+      [
+       "Retouch",
+       "Siti",
+       ""
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

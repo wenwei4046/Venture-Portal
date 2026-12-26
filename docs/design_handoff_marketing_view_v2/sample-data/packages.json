@@ -1,0 +1,109 @@
+{
+ "_note": "Made up: Marketing's own products (Builder > Product): lines = [workflow, how many].",
+ "rows": [
+  {
+   "id": "posts",
+   "name": "2 posts",
+   "lines": [
+    [
+     "reels",
+     2
+    ]
+   ],
+   "price": 2400,
+   "per": ""
+  },
+  {
+   "id": "social",
+   "name": "Social media package",
+   "lines": [
+    [
+     "reels",
+     2
+    ],
+    [
+     "poster",
+     4
+    ]
+   ],
+   "price": 3900,
+   "per": "month"
+  },
+  {
+   "id": "fair",
+   "name": "Fair package",
+   "lines": [
+    [
+     "booth",
+     1
+    ],
+    [
+     "banner",
+     2
+    ],
+    [
+     "ads",
+     1
+    ]
+   ],
+   "price": 2600,
+   "per": ""
+  },
+  {
+   "id": "launch",
+   "name": "Product launch",
+   "lines": [
+    [
+     "shots",
+     1
+    ],
+    [
+     "landing",
+     1
+    ],
+    [
+     "reels",
+     1
+    ]
+   ],
+   "price": 4500,
+   "per": ""
+  },
+  {
+   "id": "ads",
+   "name": "Monthly ads",
+   "lines": [
+    [
+     "ads",
+     1
+    ],
+    [
+     "poster",
+     2
+    ]
+   ],
+   "price": 1900,
+   "per": "month"
+  },
+  {
+   "id": "outlet",
+   "name": "Outlet opening",
+   "lines": [
+    [
+     "banner",
+     2
+    ],
+    [
+     "reels",
+     1
+    ],
+    [
+     "poster",
+     3
+    ]
+   ],
+   "price": 3200,
+   "per": ""
+  }
+ ]
+}

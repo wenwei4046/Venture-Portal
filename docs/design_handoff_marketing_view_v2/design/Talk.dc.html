@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Comments</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ look }}">
+	<sc-if value="{{ alone }}" hint-placeholder-val="{{ true }}"><b class="cm_mark cm_new" aria-hidden="true"><b class="ap_av" style="{{ first.tint }}">{{ first.av }}</b></b></sc-if>
+	<div class="{{ box }}" role="dialog" aria-label="{{ says }}" tabIndex="-1" ref="{{ boxRef }}" onKeyDown="{{ keys }}">
+		<header class="cm_head"><b>{{ title }}</b><sc-if value="{{ canDone }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round" title="{{ doneSays }}" aria-label="{{ doneSays }}" onClick="{{ done }}"><i class="{{ doneIcon }}"></i></button></sc-if><sc-if value="{{ canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="Delete" aria-label="Delete" onClick="{{ cut }}"><i class="ap_i ap_i-trash"></i></button></sc-if><button type="button" class="ap_round cm_x" title="Close" aria-label="Close" onClick="{{ close }}"><i class="ap_i ap_i-x"></i></button></header>
+		<sc-if value="{{ photo.on }}" hint-placeholder-val="{{ false }}"><div class="{{ photo.look }}" style="{{ photo.style }}" title="{{ photo.says }}" onClick="{{ photo.move }}"><sc-if value="{{ photo.film }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-play"></i></sc-if><b class="cm_mark cm_pin cm_here" style="{{ photo.at }}"><b class="ap_av" style="{{ photo.tint }}">{{ photo.av }}</b></b></div></sc-if>
+		<sc-if value="{{ quote }}" hint-placeholder-val="{{ false }}"><q class="cm_quote">{{ quote }}</q></sc-if>
+		<sc-if value="{{ isThread }}" hint-placeholder-val="{{ true }}"><ol class="cm_says" ref="{{ listRef }}"><sc-for list="{{ says_ }}" as="m" hint-placeholder-count="2"><li><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><div><p class="cm_by"><b>{{ m.who }}</b><time title="{{ m.full }}">{{ m.when }}</time></p><p class="cm_text"><sc-for list="{{ m.bits }}" as="x" hint-placeholder-count="1"><span class="{{ x.look }}">{{ x.v }}</span></sc-for></p></div></li></sc-for></ol></sc-if>
+		<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}">
+			<sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}"><div class="cm_rows"><sc-for list="{{ rows }}" as="r" hint-placeholder-count="2"><button type="button" class="{{ r.look }}" onClick="{{ r.open }}"><b class="ap_av" style="{{ r.tint }}">{{ r.av }}</b><span><b>{{ r.part }}</b><small>{{ r.words }}</small></span><time>{{ r.when }}</time></button></sc-for></div></sc-if>
+			<sc-if value="{{ hint }}" hint-placeholder-val="{{ false }}"><p class="cm_hint"><i class="ap_i ap_i-pat"></i>{{ hint }}</p></sc-if>
+			<sc-if value="{{ old }}" hint-placeholder-val="{{ false }}"><button type="button" class="cm_old" aria-expanded="{{ oldOpen }}" onClick="{{ flipOld }}">{{ old }}<i class="ap_i ap_i-down"></i></button></sc-if>
+		</sc-if>
+		<sc-if value="{{ people.length }}" hint-placeholder-val="{{ false }}"><div class="cm_people" role="listbox" aria-label="People"><sc-for list="{{ people }}" as="p" hint-placeholder-count="3"><button type="button" role="option" aria-selected="{{ p.on }}" class="{{ p.look }}" onMouseDown="{{ p.pick }}"><b class="ap_av" style="{{ p.tint }}">{{ p.av }}</b><span>{{ p.name }}</span></button></sc-for></div></sc-if>
+		<form class="cm_write" onSubmit="{{ send }}"><textarea rows="1" placeholder="{{ ask }}" aria-label="{{ ask }}" maxLength="600" ref="{{ inRef }}" value="{{ text }}" onChange="{{ type }}" onKeyDown="{{ typeKeys }}"></textarea><button type="submit" class="cm_send" title="Send" aria-label="Send" disabled="{{ empty }}"><i class="ap_i ap_i-send"></i></button></form>
+	</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"open":{"editor":null},"threads":{"editor":null},"me":{"editor":null},"now":{"editor":null},"onOpen":{"editor":null},"onSay":{"editor":null},"onDone":{"editor":null},"onCut":{"editor":null},"$preview":{"width":420,"height":330}}'>
+class Component extends DCLogic {
+	// Comments: on any part of a task, a campaign or minutes. A right click there and Comment; the mark stays at that spot, on a photo exactly where it was clicked.
+	// open: {id} one conversation (from: where it was just written, when no mark stands there), {fresh} a new one at the part that was clicked, {list} all of one page; threads: every conversation
+	sample = [{ id: 't1', doc: '', at: '', name: 'Artwork', by: 'Siti', says: [['Siti', '2026-12-24 16:42', 'Sofa moved left, so the price has room. OK?'], ['Rachel', '2026-12-24 16:50', '@Siti yes. Price a bit bigger.']] }];
+	state = { text: '', old: false, pick: 0, pic: null };
+	// what is typed and not sent stays with its part
+	static drafts = {};
+	team = [['Aina', 190], ['Ali', 300], ['Hafiz', 350], ['Jason', 230], ['Mei', 60], ['Rachel', 30], ['Siti', 330], ['Wei Lun', 265]];
+	face(name) { const p = this.team.find(x => x[0] === name); return { av: name[0], tint: p ? 'background: oklch(.91 .05 ' + p[1] + '); color: oklch(.4 .09 ' + p[1] + ')' : '' }; }
+	key() { const o = this.props.open; return !o ? '' : o.id ? 'id:' + o.id : o.fresh ? 'new:' + o.fresh.doc + '/' + o.fresh.at : 'all:' + o.list; }
+	months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	stamp(at) { const h = +at.slice(11, 13); return +at.slice(8, 10) + ' ' + this.months[+at.slice(5, 7) - 1] + ', ' + (h % 12 || 12) + at.slice(13, 16) + (h < 12 ? ' am' : ' pm'); }
+	ago(at) { const now = this.props.now || '2026-12-24 17:05', m = Math.max(0, (Date.parse(now.replace(' ', 'T') + 'Z') - Date.parse(at.replace(' ', 'T') + 'Z')) / 6e4); return m < 6 ? 'Now' : m < 60 ? Math.round(m) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+	componentDidMount() {
+		if (!this.props.open) return; this.out = e => { const t = e.target; if (this.boxEl && !this.boxEl.contains(t) && !(t.closest && t.closest('[data-talk], [data-talk-all], .ap_drop'))) this.close(); }; this.moved = () => { cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(() => this.place()); };
+		document.addEventListener('pointerdown', this.out, true); document.addEventListener('scroll', this.moved, true); window.addEventListener('resize', this.moved); this.turned();
+	}
+	componentDidUpdate() { if (this.props.open && this.was !== this.key()) this.turned(); else this.place(); this.grow(); }
+	componentWillUnmount() { this.lit(null); clearTimeout(this.timer); cancelAnimationFrame(this.raf); if (this.out) { document.removeEventListener('pointerdown', this.out, true); document.removeEventListener('scroll', this.moved, true); window.removeEventListener('resize', this.moved); } }
+	close() { if (this.props.onOpen) this.props.onOpen(null); }
+	// another conversation in the same window: its part lights up, and what was typed there comes back
+	turned() {
+		this.was = this.key(); const o = this.props.open, el = this.anchor(); this.setState({ text: this.constructor.drafts[this.was] || '', old: false, pick: 0, pic: this.picOf(el) }); this.lit(el);
+		if (el && o.id) { const r = el.getBoundingClientRect(), H = window.innerHeight; if (r.top < 90 || r.bottom > H - 90) el.scrollIntoView({ block: 'center', behavior: this.calm() ? 'auto' : 'smooth' }); }
+		this.place(); if (this.listEl) this.listEl.scrollTop = this.listEl.scrollHeight; if (this.boxEl && this.boxEl.animate && !this.calm()) this.boxEl.animate([{ opacity: 0, scale: .94 }, { opacity: 1, scale: 1 }], { duration: 160, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+		if (this.inEl && (!this.narrow() || o.fresh)) this.inEl.focus({ preventScroll: true });
+		// a page that is still opening: once more when it stands
+		clearTimeout(this.timer); this.timer = setTimeout(() => { const at = this.anchor(); if (at && at !== el) { this.lit(at); this.setState({ pic: this.picOf(at) }); at.scrollIntoView({ block: 'center' }); } this.place(); }, 340);
+	}
+	narrow() { const s = this.boxEl && this.boxEl.closest('.ap_shell'); return !!s && s.offsetWidth < 700; }
+	anchor() { const o = this.props.open; if (!o) return null; if (o.fresh) return o.fresh.el && o.fresh.el.isConnected ? o.fresh.el : null; const see = q => [...document.querySelectorAll(q)].find(e => e.getClientRects().length), t = o.id && (this.props.threads || []).find(x => x.id === o.id); return (o.id && see('.cp_see [data-talk="' + o.id + '"]')) || see(o.id ? '[data-talk="' + o.id + '"]' : '[data-talk-all="' + o.list + '"]') || (t && see('[data-talk-doc="' + t.doc + '"]')) || (o.from && o.from.el.isConnected && o.from.el.getClientRects().length ? o.from.el : null); }
+	lit(el) { if (this.litEl) { delete this.litEl.dataset.lit; this.litEl = null; } const o = this.props.open; if (!el || !o || o.list || (o.fresh && o.fresh.full) || el.closest('.cp_see')) return; const part = el.closest('[data-shot]') || el.closest('[data-part]') || (o.id ? el : null); if (part) { part.dataset.lit = '1'; this.litEl = part; } }
+	// a comment on a photo: the same photo, cut the same way, large enough to see the spot
+	picOf(el) {
+		const o = this.props.open, shot = el && o && !o.list && !(o.fresh && o.fresh.full) && !el.closest('.cp_see') ? el.closest('[data-shot]') : null; if (!shot || shot.offsetWidth > 200) return null; const img = shot.querySelector('img'), bg = img ? 'url("' + img.src + '")' : getComputedStyle(shot).backgroundImage; if (!bg || bg === 'none') return null;
+		return { bg: bg.replace(/^.*?(url\()/, '$1'), ratio: +(shot.offsetWidth / shot.offsetHeight).toFixed(3) || 1.5, film: !!shot.querySelector('.ap_i-play') };
+	}
+	// beside the mark, on the side that has room; on a phone it is a sheet at the bottom
+	place() {
+		const box = this.boxEl, o = this.props.open; if (!box || !o) return; const shell = box.closest('.ap_shell'); if (!shell) return; if (this.narrow()) { box.style.left = box.style.top = ''; return; }
+		const S = shell.getBoundingClientRect(), el = this.anchor(), w = box.offsetWidth, h = box.offsetHeight; const f = o.fresh || (o.from && el === o.from.el ? o.from : null); let r = el && el.getBoundingClientRect(); if (f && r) { const x = r.left + f.dx, y = r.top + f.dy; r = { left: x, right: x, top: y, bottom: y, width: 0 }; } if (!r) r = { left: S.left + S.width / 2, right: S.left + S.width / 2, top: S.top + 140, bottom: S.top + 140, width: 0 };
+		const right = r.right + 12, x = o.list ? Math.max(S.left + 12, Math.min(S.right - w - 12, r.right - w)) : right + w <= S.right - 12 ? right : Math.max(S.left + 12, r.left - w - 12), y = o.list ? r.bottom + 8 : r.top - 14;
+		box.style.left = x - S.left + 'px'; box.style.top = Math.max(12, Math.min(S.height - h - 12, y - S.top)) + 'px';
+	}
+	grow() { const el = this.inEl; if (!el || this.sized === el.value) return; this.sized = el.value; el.style.height = 'auto'; el.style.height = Math.min(120, el.scrollHeight) + 'px'; this.place(); }
+
+	// @ and the first letters of a name: the people to choose from
+	at() { const el = this.inEl, t = this.state.text, end = el ? el.selectionStart : t.length, m = /(^|\s)@([A-Za-z ]{0,10})$/.exec(t.slice(0, end)); if (!m) return null; const q = m[2].toLowerCase(), l = this.team.map(p => p[0]).filter(n => n !== (this.props.me || 'Rachel') && n.toLowerCase().startsWith(q)); return l.length ? { from: end - m[2].length - 1, end, l: l.slice(0, 5) } : null; }
+	name(n) { const a = this.at(); if (!a) return; const t = this.state.text, text = t.slice(0, a.from) + '@' + n + ' ' + t.slice(a.end), to = a.from + n.length + 2; this.put(text); setTimeout(() => { if (this.inEl) { this.inEl.focus({ preventScroll: true }); this.inEl.setSelectionRange(to, to); } }, 0); }
+	put(text) { this.setState({ text, pick: 0 }); if (text) this.constructor.drafts[this.key()] = text; else delete this.constructor.drafts[this.key()]; }
+	send() { const text = this.state.text.trim(), o = this.props.open; if (!text) return; delete this.constructor.drafts[this.key()]; this.setState({ text: '' }); if (this.props.onSay) this.props.onSay(o, text); setTimeout(() => { if (this.listEl) this.listEl.scrollTop = this.listEl.scrollHeight; }, 30); }
+	bits(text) { const names = this.team.map(p => p[0]).sort((a, b) => b.length - a.length).join('|'); return text.split(new RegExp('(@(?:' + names + '))')).filter(Boolean).map(v => ({ v, look: new RegExp('^@(?:' + names + ')$').test(v) ? 'cm_at' : '' })); }
+
+	renderVals() {
+		const p = this.props, s = this.state, o = p.open, all = p.threads || this.sample, me = p.me || 'Rachel', t = o ? (o.id ? all.find(x => x.id === o.id) : null) : all[0], doc = o && o.list, mine = doc ? all.filter(x => x.doc === doc).sort((a, b) => b.says[b.says.length - 1][1].localeCompare(a.says[a.says.length - 1][1])) : [], open = mine.filter(x => !x.done), shut = mine.filter(x => x.done), f = (o && o.fresh) || null, at = this.at(), to = f ? f.to : '';
+		const row = x => { const last = x.says[x.says.length - 1]; return { ...this.face(last[0]), part: x.name || 'Whole page', words: last[2], when: this.ago(last[1]), look: 'cm_row' + (x.fresh ? ' cm_rowNew' : '') + (x.done ? ' cm_rowOld' : ''), open: () => p.onOpen && p.onOpen({ id: x.id }) }; };
+		return {
+			look: 'ap tk' + (o ? ' cm_over' : ' cm_alone'), alone: !o, first: this.face((t || { by: me }).by || me), box: 'cm_box' + (doc ? ' cm_boxAll' : ''), boxRef: el => { this.boxEl = el; }, listRef: el => { this.listEl = el; }, inRef: el => { this.inEl = el; }, says: doc ? 'Comments' : 'Comment', close: () => this.close(),
+			title: doc ? 'Comments' : (t ? t.name || t.title : f && (f.name || f.title)) || 'Comment', quote: (t && t.quote) || (f && f.quote) || '', isThread: !!t, isList: !!doc,
+			photo: (() => { const pic = s.pic, spot = f && f.x !== undefined ? f : t && t.x !== undefined ? t : null; return !pic || !spot || doc ? { on: false } : { on: true, film: pic.film, look: 'cm_photo' + (f ? ' cm_photoMove' : ''), says: f ? 'Click the exact spot' : '', style: { backgroundImage: pic.bg, '--cm-r': pic.ratio }, at: 'left: ' + (spot.x * 100).toFixed(1) + '%; top: ' + (spot.y * 100).toFixed(1) + '%', ...this.face(t ? t.by : me), move: e => { if (!f || !p.onOpen) return; const r = e.currentTarget.getBoundingClientRect(), k = v => +Math.max(.02, Math.min(.98, v)).toFixed(3); p.onOpen({ fresh: { ...f, x: k((e.clientX - r.left) / r.width), y: k((e.clientY - r.top) / r.height) } }); if (this.inEl) this.inEl.focus({ preventScroll: true }); } }; })(),
+			says_: t ? t.says.map(([who, when, text]) => ({ who, ...this.face(who), when: this.ago(when), full: this.stamp(when), bits: this.bits(text) })) : [],
+			canDone: !!t, doneSays: t && t.done ? 'Open again' : 'Resolve', doneIcon: 'ap_i ap_i-' + (t && t.done ? 'back' : 'done'), done: () => p.onDone && p.onDone(t.id), canCut: !!t && t.says[0][0] === me, cut: () => p.onCut && p.onCut(t.id),
+			rows: (s.old ? [...open, ...shut] : open).map(row), hasRows: open.length > 0 || (s.old && shut.length > 0), hint: doc && !open.length && !s.old ? 'Right click any part to comment on it' : '', old: shut.length ? shut.length + ' resolved' : '', oldOpen: s.old ? 'true' : 'false', flipOld: () => this.setState(x => ({ old: !x.old })),
+			ask: t ? 'Reply' : to && to !== me ? 'Comment to ' + to : doc ? 'Comment on the whole page' : 'Comment', text: s.text, empty: !s.text.trim(), type: e => this.put(e.target.value), send: e => { e.preventDefault(); this.send(); },
+			people: at && s.text ? at.l.map((n, i) => ({ name: n, ...this.face(n), on: i === s.pick ? 'true' : 'false', look: 'ap_opt' + (i === s.pick ? ' cm_pick' : ''), pick: e => { e.preventDefault(); this.name(n); } })) : [],
+			typeKeys: e => {
+				if ((e.nativeEvent || e).isComposing || e.keyCode === 229) return; if (at && s.text) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); return this.setState({ pick: (s.pick + (e.key === 'ArrowDown' ? 1 : at.l.length - 1)) % at.l.length }); } if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return this.name(at.l[s.pick] || at.l[0]); } }
+				if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.send(); }
+			},
+			keys: e => { if (e.key !== 'Escape') return; e.stopPropagation(); e.preventDefault(); this.close(); },
+		};
+	}
+}
+</script>
+</body>
+</html>

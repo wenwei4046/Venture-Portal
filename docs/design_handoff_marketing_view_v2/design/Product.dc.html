@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Product</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./product.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@900&amp;family=Inter:wght@400;500;600;700&amp;family=Merriweather:wght@300;400&amp;family=Outfit:wght@400;500;600&amp;family=Poppins:wght@400;500;600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="height: {{ tall }}" ref="{{ rootRef }}" onClick="{{ away }}" onKeyDown="{{ keys }}">
+	<div class="{{ scrollLook }}" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass pr_bar">
+			<sc-if value="{{ isIn }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="{{ backSays }}" aria-label="{{ backSays }}" onClick="{{ leave }}"><i class="ap_i ap_i-left"></i></button></sc-if>
+			<sc-if value="{{ isPick }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button></sc-if>
+			<h1><span>Product</span><sc-if value="{{ isIn }}" hint-placeholder-val="{{ false }}"><span class="{{ brandLogo }}" role="img" aria-label="{{ brandName }}" title="{{ brandName }}"></span></sc-if></h1>
+			<sc-if value="{{ isShop }}" hint-placeholder-val="{{ false }}"><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label>
+			<div class="ap_seg" role="group" aria-label="View">
+				<i style="{{ thumb }}"></i>
+				<button type="button" title="Card" aria-label="Card" aria-pressed="{{ cardOn }}" onClick="{{ toCard }}"><i class="ap_i ap_i-cards"></i></button>
+				<button type="button" title="List" aria-label="List" aria-pressed="{{ listOn }}" onClick="{{ toList }}"><i class="ap_i ap_i-list"></i></button>
+			</div></sc-if>
+			<button type="button" class="ap_btn ap_btnMain ap_plus" title="New" aria-label="New" aria-haspopup="listbox" onClick="{{ newOne }}"><i class="ap_i ap_i-plus"></i></button>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+
+		<sc-if value="{{ isPick }}" hint-placeholder-val="{{ true }}"><section class="pr_brands" aria-label="Brand">
+			<sc-for list="{{ brands }}" as="b" hint-placeholder-count="2"><button type="button" class="pr_brand" aria-label="{{ b.label }}" onClick="{{ b.open }}"><span class="pr_brandPic"><img src="{{ b.pic }}" alt=""></span><span class="pr_brandFoot"><i class="{{ b.logo }}"></i>{{ b.n }}</span></button></sc-for>
+		</section></sc-if>
+
+		<sc-if value="{{ isShop }}" hint-placeholder-val="{{ false }}"><div ref="{{ shopRef }}">
+			<label class="ap_search ap_searchPhone"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ q }}" onChange="{{ setQ }}"></label>
+			<sc-if value="{{ noSer }}" hint-placeholder-val="{{ false }}"><button type="button" class="pr_serNew pr_serFirst" onClick="{{ addSer }}"><i class="ap_i ap_i-plus"></i>Series</button></sc-if>
+			<sc-if value="{{ hasSer }}" hint-placeholder-val="{{ true }}"><section class="{{ serGrid }}" aria-label="Series">
+				<sc-for list="{{ tiles }}" as="g" hint-placeholder-count="4">
+					<button type="button" class="{{ g.look }}" style="{{ g.skin }}" aria-pressed="{{ g.on }}" onClick="{{ g.pick }}" onDragOver="{{ g.over }}" onDragLeave="{{ g.out }}" onDrop="{{ g.drop }}">
+						<span class="pr_tileName">{{ g.name }}</span>
+						<span class="pr_tileN">{{ g.n }}</span>
+						<span class="pr_tilePrice">{{ g.price }}</span>
+						<span class="pr_tilePics" aria-hidden="true"><sc-for list="{{ g.pics }}" as="k" hint-placeholder-count="1"><img src="{{ k }}" alt=""></sc-for></span>
+					</button>
+				</sc-for>
+				<sc-if value="{{ ownSer }}" hint-placeholder-val="{{ false }}"><button type="button" class="pr_serNew" title="New series" aria-label="New series" onClick="{{ addSer }}"><i class="ap_i ap_i-plus"></i></button></sc-if>
+			</section></sc-if>
+
+			<sc-if value="{{ hasBand }}" hint-placeholder-val="{{ false }}">
+				<section class="pr_band" style="{{ band.skin }}" aria-label="{{ band.name }}">
+					<div class="pr_bandHead">
+						<input class="pr_bandName" aria-label="Name" placeholder="Name" maxLength="80" value="{{ band.name }}" ref="{{ band.nameRef }}" onKeyDown="{{ band.nameKeys }}" onChange="{{ band.setName }}">
+						<button type="button" class="ap_btn" onClick="{{ band.add }}"><i class="ap_i ap_i-plus"></i>Products</button>
+						<button type="button" class="{{ band.saveLook }}" disabled="{{ band.saved }}" onClick="{{ band.save }}"><sc-if value="{{ band.saved }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-check"></i></sc-if>{{ band.saveSays }}</button>
+						<sc-if value="{{ band.own }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round" title="More" aria-label="More" aria-haspopup="listbox" onClick="{{ band.more }}"><i class="ap_i ap_i-more"></i></button></sc-if>
+						<button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ band.close }}"><i class="ap_i ap_i-x"></i></button>
+					</div>
+					<label class="pr_bandText"><span>Description</span><textarea maxLength="5000" placeholder="What this series is" value="{{ band.text }}" onChange="{{ band.setText }}"></textarea></label>
+					<div class="pr_bandSide">
+						<label><span>Tone</span><textarea maxLength="2000" placeholder="How it should feel and sound" value="{{ band.tone }}" onChange="{{ band.setTone }}"></textarea></label>
+						<label><span>Features</span><textarea maxLength="2000" placeholder="What sets it apart" value="{{ band.feat }}" onChange="{{ band.setFeat }}"></textarea></label>
+					</div>
+				</section>
+			</sc-if>
+
+			<div class="pr_filter">
+				<div class="ap_seg ap_segWords" role="group" aria-label="Category"><sc-for list="{{ cats }}" as="c" hint-placeholder-count="7"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}">{{ c.name }}<small>{{ c.n }}</small></button></sc-for></div>
+				<div class="pr_facts" role="group" aria-label="Status"><sc-for list="{{ facts }}" as="f" hint-placeholder-count="3"><button type="button" class="{{ f.look }}" aria-pressed="{{ f.on }}" onClick="{{ f.pick }}"><span class="ap_state"><i class="{{ f.icon }}" style="--p: 50%"></i>{{ f.n }} {{ f.name }}</span></button></sc-for></div>
+			</div>
+
+			<sc-for list="{{ groups }}" as="t" hint-placeholder-count="1">
+				<section aria-label="{{ t.label }}">
+					<sc-if value="{{ t.title }}" hint-placeholder-val="{{ false }}"><h2 class="pr_group"><i class="ap_i ap_i-prEyeoff"></i>{{ t.title }}<small>{{ t.n }}</small></h2></sc-if>
+					<sc-if value="{{ isCard }}" hint-placeholder-val="{{ true }}"><div class="pr_cards">
+						<sc-for list="{{ t.rows }}" as="r" hint-placeholder-count="10">
+							<article class="{{ r.card }}" draggable="true" onDragStart="{{ r.drag }}" onClick="{{ r.open }}">
+								<div class="pr_pic"><sc-if value="{{ r.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ r.pic }}" alt="" loading="lazy" draggable="false"></sc-if><sc-if value="{{ r.noPic }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div>
+								<div class="pr_cardTop"><button type="button" class="ap_name" title="{{ r.name }}">{{ r.name }}</button><i class="{{ r.icon }}" style="--p: 50%" role="img" aria-label="{{ r.says }}" title="{{ r.says }}"></i></div>
+								<div class="pr_cardFoot"><sc-if value="{{ hasSer }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ r.serLook }}" title="Series" aria-haspopup="listbox" onClick="{{ r.pickSer }}"><sc-if value="{{ r.dot }}" hint-placeholder-val="{{ true }}"><i class="pr_dot" style="{{ r.dot }}"></i></sc-if><span>{{ r.ser }}</span><i class="ap_i ap_i-pick"></i></button></sc-if><span>{{ r.cat }}</span></div>
+							</article>
+						</sc-for>
+					</div></sc-if>
+					<sc-if value="{{ isList }}" hint-placeholder-val="{{ false }}"><div class="ap_sheet pr_sheet">
+						<table class="{{ listLook }}">
+							<thead><tr>
+								<th scope="col" aria-sort="{{ h.name.sort }}"><button type="button" class="{{ h.name.look }}" onClick="{{ h.name.pick }}">Product<i class="{{ h.name.arrow }}"></i></button></th>
+								<th scope="col" aria-sort="{{ h.cat.sort }}"><button type="button" class="{{ h.cat.look }}" onClick="{{ h.cat.pick }}">Category<i class="{{ h.cat.arrow }}"></i></button></th>
+								<th scope="col" aria-sort="{{ h.sn.sort }}"><button type="button" class="{{ h.sn.look }}" onClick="{{ h.sn.pick }}">Series<i class="{{ h.sn.arrow }}"></i></button></th>
+								<th scope="col" aria-sort="{{ h.sku.sort }}"><button type="button" class="{{ h.sku.look }}" onClick="{{ h.sku.pick }}">SKUs<i class="{{ h.sku.arrow }}"></i></button></th>
+								<th scope="col" aria-sort="{{ h.rank.sort }}"><button type="button" class="{{ h.rank.look }}" onClick="{{ h.rank.pick }}">Status<i class="{{ h.rank.arrow }}"></i></button></th>
+							</tr></thead>
+							<tbody>
+								<sc-for list="{{ t.rows }}" as="r" hint-placeholder-count="10">
+									<tr class="{{ r.row }}" onClick="{{ r.open }}">
+										<td><div class="pr_rowName"><div class="pr_pic"><sc-if value="{{ r.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ r.pic }}" alt="" loading="lazy"></sc-if><sc-if value="{{ r.noPic }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div><button type="button" class="ap_name" title="{{ r.name }}">{{ r.name }}</button></div></td>
+										<td>{{ r.cat }}</td>
+										<td><button type="button" class="{{ r.serLook }}" title="Series" aria-haspopup="listbox" onClick="{{ r.pickSer }}"><sc-if value="{{ r.dot }}" hint-placeholder-val="{{ true }}"><i class="pr_dot" style="{{ r.dot }}"></i></sc-if><span>{{ r.ser }}</span><i class="ap_i ap_i-pick"></i></button></td>
+										<td class="ap_due">{{ r.sku }}</td>
+										<td><span class="{{ r.tone }}"><i class="{{ r.icon }}" style="--p: 50%"></i>{{ r.says }}</span></td>
+									</tr>
+								</sc-for>
+							</tbody>
+						</table>
+					</div></sc-if>
+				</section>
+			</sc-for>
+			<sc-if value="{{ empty }}" hint-placeholder-val="{{ false }}"><div class="pr_cards"><button type="button" class="pr_ghost" onClick="{{ band.add }}"><i class="ap_i ap_i-plus"></i>Products</button></div></sc-if>
+			<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="ap_none">No results</div></sc-if>
+		</div></sc-if>
+
+		<sc-if value="{{ isPage }}" hint-placeholder-val="{{ false }}">
+			<div class="ap_two pr_two" ref="{{ pageRef }}">
+				<section class="ap_left" aria-label="What is filled in">
+					<div class="ap_paneHead">
+						<button type="button" class="ap_choice ap_paneChoice" title="Product" aria-haspopup="listbox" onClick="{{ p.choose }}"><span>{{ p.name }}</span><i class="ap_i ap_i-pick"></i></button>
+						<button type="button" class="ap_round" title="More" aria-label="More" aria-haspopup="listbox" onClick="{{ p.more }}"><i class="ap_i ap_i-more"></i></button>
+						<button type="button" class="{{ p.saveLook }}" title="{{ p.by }}" disabled="{{ p.saved }}" onClick="{{ p.save }}"><sc-if value="{{ p.saved }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-check"></i></sc-if>{{ p.saveSays }}</button>
+						<button type="button" class="ap_round pr_eye" title="What customers see" aria-label="What customers see" onClick="{{ look_on }}"><i class="ap_i ap_i-eye"></i></button>
+					</div>
+					<div class="ap_sheet ap_pane" ref="{{ formRef }}">
+						<div class="pr_top">
+							<div class="pr_pic"><sc-if value="{{ p.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ p.pic }}" alt=""></sc-if><sc-if value="{{ p.noPic }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div>
+							<sc-if value="{{ hasSer }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ p.serLook }}" title="Series" aria-haspopup="listbox" onClick="{{ p.pickSer }}"><sc-if value="{{ p.dot }}" hint-placeholder-val="{{ true }}"><i class="pr_dot" style="{{ p.dot }}"></i></sc-if><span>{{ p.ser }}</span><i class="ap_i ap_i-pick"></i></button></sc-if><sc-if value="{{ noSer }}" hint-placeholder-val="{{ false }}"><b class="pr_topCat">{{ p.cat }}</b></sc-if>
+							<div class="pr_topPrice"><sc-if value="{{ p.fixed }}" hint-placeholder-val="{{ true }}">{{ p.price }}</sc-if><sc-if value="{{ p.own }}" hint-placeholder-val="{{ false }}"><label>RM <input inputMode="numeric" maxLength="7" placeholder="From 4,990" aria-label="Price in RM" value="{{ p.ownPrice }}" onChange="{{ p.setPrice }}"></label></sc-if></div>
+							<div class="pr_topKind"><sc-if value="{{ hasSer }}" hint-placeholder-val="{{ true }}"><span>{{ p.cat }}</span></sc-if><i class="{{ p.onIcon }}"></i><span title="Turned on and off in Modular">{{ p.onSays }}</span></div>
+						</div>
+						<div class="ap_seg ap_segWords pr_tabs" role="group" aria-label="What to fill in"><sc-for list="{{ tabs }}" as="b" hint-placeholder-count="4"><button type="button" aria-pressed="{{ b.on }}" onClick="{{ b.pick }}">{{ b.name }}<sc-if value="{{ b.n }}" hint-placeholder-val="{{ false }}"><small>{{ b.n }}</small></sc-if></button></sc-for></div>
+
+						<sc-if value="{{ on_story }}" hint-placeholder-val="{{ true }}">
+							<ol class="pr_items">
+								<sc-for list="{{ items }}" as="x" hint-placeholder-count="2">
+									<li class="{{ x.look }}" ref="{{ x.ref }}">
+										<div class="pr_itemRow" onClick="{{ x.open }}">
+											<div class="pr_pic"><sc-if value="{{ x.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ x.pic }}" alt=""></sc-if><sc-if value="{{ x.noPic }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-text"></i></sc-if></div>
+											<button type="button" class="ap_name" aria-expanded="{{ x.on }}">{{ x.title }}</button>
+											<i class="{{ x.mark }}" role="img" aria-label="{{ x.says }}" title="{{ x.says }}"></i>
+											<button type="button" class="ap_round ap_rowMore" title="Move, remove" aria-label="Move, remove" aria-haspopup="listbox" onClick="{{ x.more }}"><i class="ap_i ap_i-more"></i></button>
+										</div>
+										<sc-if value="{{ x.isOpen }}" hint-placeholder-val="{{ false }}"><div class="pr_body">
+											<label class="pr_field"><span>Name</span><input class="pr_in pr_name2" maxLength="200" placeholder="For example, Material" value="{{ x.name }}" onChange="{{ x.setName }}"></label>
+											<label class="pr_field"><span>Heading</span><input class="pr_in" maxLength="200" placeholder="One short line" value="{{ x.h }}" onChange="{{ x.setH }}"></label>
+											<label class="pr_field"><span>Short text</span><textarea class="pr_in pr_in2" maxLength="20000" placeholder="One or two sentences" value="{{ x.t }}" onFocus="{{ x.readOff }}" onChange="{{ x.setT }}"></textarea></label>
+											<label class="pr_field"><span>Read more</span><textarea class="pr_in" maxLength="20000" placeholder="Opens when someone taps Read more" value="{{ x.f }}" onFocus="{{ x.readOn }}" onChange="{{ x.setF }}"></textarea></label>
+											<div class="pr_media"><span>Photo or video</span><div class="ap_seg ap_segWords" role="group" aria-label="Positions"><button type="button" aria-pressed="{{ x.oneOn }}" onClick="{{ x.one }}">1</button><button type="button" title="Two positions, sales tap to switch" aria-pressed="{{ x.twoOn }}" onClick="{{ x.both }}">2 positions</button></div></div>
+											<sc-if value="{{ x.two }}" hint-placeholder-val="{{ false }}"><div class="pr_side"><input class="{{ x.look1 }}" aria-label="Button 1" placeholder="Upright" maxLength="60" value="{{ x.b1 }}" onFocus="{{ x.side1 }}" onChange="{{ x.setB1 }}"><input class="{{ x.look2 }}" aria-label="Button 2" placeholder="Reclined" maxLength="60" value="{{ x.b2 }}" onFocus="{{ x.side2 }}" onChange="{{ x.setB2 }}"></div></sc-if>
+											<div class="pr_shots">
+												<sc-for list="{{ x.shots }}" as="k" hint-placeholder-count="1"><button type="button" class="pr_shot" aria-label="{{ k.label }}" aria-pressed="{{ k.on }}" onClick="{{ k.pick }}"><sc-if value="{{ k.img }}" hint-placeholder-val="{{ true }}"><img src="{{ k.img }}" alt=""></sc-if><sc-if value="{{ k.film }}" hint-placeholder-val="{{ false }}"><video src="{{ k.film }}" muted="{{ yes }}"></video></sc-if></button></sc-for>
+												<label class="pr_shot pr_shotAdd" title="Upload"><i class="ap_i ap_i-plus"></i><input type="file" accept="image/*,video/*" multiple="{{ yes }}" aria-label="Upload a photo or video" onChange="{{ x.upload }}"></label>
+											</div>
+										</div></sc-if>
+									</li>
+								</sc-for>
+							</ol>
+							<sc-if value="{{ notAdding }}" hint-placeholder-val="{{ true }}"><button type="button" class="ap_addStage" onClick="{{ add_on }}"><i class="ap_i ap_i-plus"></i><span>Item</span></button></sc-if>
+							<sc-if value="{{ adding }}" hint-placeholder-val="{{ false }}"><div class="pr_more">
+								<sc-for list="{{ names }}" as="g" hint-placeholder-count="3"><div><h3>{{ g.name }}</h3><div class="pr_chips"><sc-for list="{{ g.list }}" as="c" hint-placeholder-count="4"><button type="button" class="pr_chip" disabled="{{ c.off }}" onClick="{{ c.pick }}"><i class="{{ c.icon }}"></i>{{ c.name }}</button></sc-for></div></div></sc-for>
+								<div class="pr_own"><input class="pr_in" aria-label="{{ ownHint }}" placeholder="{{ ownHint }}" maxLength="100" value="{{ ownName }}" onChange="{{ setOwn }}" onKeyDown="{{ ownKeys }}"><button type="button" class="ap_round" title="{{ listHint }}" aria-label="{{ listHint }}" aria-pressed="{{ listing }}" onClick="{{ toggleList }}"><i class="{{ listIcon }}"></i></button><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ add_off }}"><i class="ap_i ap_i-x"></i></button></div>
+							</div></sc-if>
+						</sc-if>
+
+						<sc-if value="{{ on_spec }}" hint-placeholder-val="{{ false }}">
+							<sc-if value="{{ hasAuto }}" hint-placeholder-val="{{ true }}">
+								<div class="pr_specHead"><i class="ap_i ap_i-link"></i>SKU Master<small>{{ p.sku }}</small></div>
+								<table class="pr_spec pr_specAuto"><tbody><sc-for list="{{ auto }}" as="a" hint-placeholder-count="3"><tr class="{{ a.look }}"><th scope="row"><span>{{ a.name }}</span></th><td><span>{{ a.v }}</span></td><td><button type="button" class="ap_round" title="{{ a.hint }}" aria-label="{{ a.hint }}" onClick="{{ a.flip }}"><i class="{{ a.icon }}"></i></button></td></tr></sc-for></tbody></table>
+							</sc-if>
+							<div class="pr_specHead"><i class="ap_i ap_i-pencil"></i>Marketing</div>
+							<table class="pr_spec"><tbody><sc-for list="{{ spec }}" as="a" hint-placeholder-count="8"><tr><th scope="row"><input aria-label="Name" placeholder="Name" maxLength="100" value="{{ a.name }}" onChange="{{ a.setName }}"></th><td><textarea class="pr_in" aria-label="{{ a.name }}" value="{{ a.v }}" onChange="{{ a.set }}"></textarea></td><td><button type="button" class="ap_round pr_x" title="Remove" aria-label="Remove" onClick="{{ a.cut }}"><i class="ap_i ap_i-x"></i></button></td></tr></sc-for></tbody></table>
+							<button type="button" class="ap_addStage" onClick="{{ addSpec }}"><i class="ap_i ap_i-plus"></i><span>Row</span></button>
+						</sc-if>
+
+						<sc-if value="{{ on_photos }}" hint-placeholder-val="{{ false }}">
+							<div class="pr_shots pr_gallery">
+								<sc-for list="{{ gallery }}" as="k" hint-placeholder-count="1"><button type="button" class="pr_shot" aria-label="{{ k.label }}" aria-haspopup="listbox" onClick="{{ k.pick }}"><sc-if value="{{ k.img }}" hint-placeholder-val="{{ true }}"><img src="{{ k.img }}" alt=""></sc-if><sc-if value="{{ k.film }}" hint-placeholder-val="{{ false }}"><video src="{{ k.film }}" muted="{{ yes }}"></video></sc-if><sc-if value="{{ k.main }}" hint-placeholder-val="{{ false }}"><span class="pr_shotTag"><i class="ap_i ap_i-prStar"></i>Main</span></sc-if></button></sc-for>
+								<label class="pr_shot pr_shotAdd" title="Upload"><i class="ap_i ap_i-plus"></i><input type="file" accept="image/*,video/*" multiple="{{ yes }}" aria-label="Upload photos or videos" onChange="{{ upload }}"></label>
+							</div>
+						</sc-if>
+
+						<sc-if value="{{ on_homes }}" hint-placeholder-val="{{ false }}">
+							<div class="pr_switchRow"><span id="pr-homes">Show to customers</span><button type="button" class="pr_switch" role="switch" aria-checked="{{ homesOn }}" aria-labelledby="pr-homes" onClick="{{ flipHomes }}"></button></div>
+							<sc-for list="{{ homes }}" as="o" hint-placeholder-count="0"><div class="pr_home">
+								<div class="pr_pic"><img src="{{ o.pic }}" alt=""></div>
+								<div class="pr_homeIn">
+									<input class="pr_in" aria-label="Area" placeholder="Area" maxLength="200" value="{{ o.area }}" onChange="{{ o.setArea }}">
+									<input class="pr_in" aria-label="Layout" placeholder="Layout" maxLength="200" value="{{ o.lay }}" onChange="{{ o.setLay }}">
+									<input class="pr_in" aria-label="Customer's own words" placeholder="Customer’s own words" maxLength="1000" value="{{ o.say }}" onChange="{{ o.setSay }}">
+									<div class="ap_paneHead" style="height: 32px; margin: 0; padding: 0"><button type="button" class="pr_agree" role="checkbox" aria-checked="{{ o.ok }}" onClick="{{ o.flip }}"><i class="ap_i-check"></i>Customer agreed</button><button type="button" class="ap_round" style="width: 32px; height: 32px; margin-left: auto" title="Remove" aria-label="Remove" onClick="{{ o.cut }}"><i class="ap_i ap_i-trash" style="width: 16px; height: 16px"></i></button></div>
+								</div>
+							</div></sc-for>
+							<label class="pr_shot pr_shotAdd pr_homeAdd"><i class="ap_i ap_i-camera"></i>Photos from customers’ homes<input type="file" accept="image/*" multiple="{{ yes }}" aria-label="Upload photos from customers' homes" onChange="{{ uploadHomes }}"></label>
+						</sc-if>
+					</div>
+				</section>
+
+				<section class="ap_right pr_right" aria-label="What customers see">
+					<div class="ap_paneHead">
+						<button type="button" class="ap_round ap_back" aria-label="Back" onClick="{{ look_off }}"><i class="ap_i ap_i-left"></i></button>
+						<div class="ap_seg ap_segWords ap_segView" role="group" aria-label="What customers see"><sc-for list="{{ looks }}" as="y" hint-placeholder-count="3"><button type="button" aria-pressed="{{ y.on }}" onClick="{{ y.pick }}">{{ y.name }}</button></sc-for></div>
+						<button type="button" class="ap_round" title="Share" aria-label="Share" aria-haspopup="listbox" onClick="{{ p.share }}"><i class="ap_i ap_i-prShare"></i></button>
+						<button type="button" class="{{ p.pubLook }}" disabled="{{ p.noPub }}" onClick="{{ p.publish }}"><sc-if value="{{ p.live }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-check"></i></sc-if>{{ p.pubSays }}</button>
+					</div>
+					<div class="pr_stage">
+						<sc-if value="{{ see_sales }}" hint-placeholder-val="{{ true }}"><div class="pr_ipad"><div class="pr_screen"><div class="{{ v.sales }}" style="{{ v.skin }}">
+							<div class="pv_media" ref="{{ v.mediaRef }}" onPointerDown="{{ v.grab }}" onPointerMove="{{ v.pull }}" onPointerUp="{{ v.letGo }}" onPointerCancel="{{ v.letOff }}"><sc-if value="{{ v.img }}" hint-placeholder-val="{{ true }}"><img src="{{ v.img }}" alt="{{ v.name }}" draggable="false"></sc-if><sc-if value="{{ v.film }}" hint-placeholder-val="{{ false }}"><video src="{{ v.film }}" muted="{{ yes }}" autoPlay="{{ yes }}" loop="{{ yes }}"></video></sc-if><sc-if value="{{ v.noImg }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div>
+							<sc-if value="{{ v.fade }}" hint-placeholder-val="{{ true }}"><div class="pv_fade"></div></sc-if>
+							<sc-if value="{{ v.wash }}" hint-placeholder-val="{{ false }}"><div class="pv_wash"></div></sc-if>
+							<sc-if value="{{ v.atHomes }}" hint-placeholder-val="{{ false }}"><div class="pv_gallery"><sc-for list="{{ v.homes }}" as="o" hint-placeholder-count="1"><figure><img src="{{ o.pic }}" alt="{{ o.where }}"></figure></sc-for></div></sc-if>
+							<header class="pv_top"><button type="button" aria-label="Back" onClick="{{ v.shut }}"><i class="ap_i ap_i-left"></i></button><sc-if value="{{ v.is2990 }}" hint-placeholder-val="{{ true }}"><b class="pv_mark">2990<sup>S</sup></b></sc-if><sc-if value="{{ v.isCarres }}" hint-placeholder-val="{{ false }}"><img class="pv_logo" src="./pictures/product-carres-wordmark.webp" alt="Carres"></sc-if><span class="pv_ser pv_serif">{{ v.ser }}</span></header>
+							<sc-if value="{{ v.reading }}" hint-placeholder-val="{{ false }}"><div class="pv_col pv_read"><small>{{ v.readName }}</small><h2 class="pv_serif">{{ v.readHead }}</h2><p>{{ v.readText }}</p><button type="button" onClick="{{ to_story }}">Full story</button></div></sc-if>
+							<sc-if value="{{ v.photo }}" hint-placeholder-val="{{ false }}">
+								<sc-if value="{{ v.canTurn }}" hint-placeholder-val="{{ true }}"><button type="button" class="pv_turn pv_prev" title="Previous picture" aria-label="Previous picture" onClick="{{ v.prev }}"><i class="ap_i ap_i-left"></i></button><button type="button" class="pv_turn pv_next" title="Next picture" aria-label="Next picture" onClick="{{ v.next }}"><i class="ap_i ap_i-right"></i></button><span class="pv_count">{{ v.count }}</span></sc-if>
+								<sc-if value="{{ v.notReading }}" hint-placeholder-val="{{ true }}"><div class="pv_spot"><h1 class="pv_serif">{{ v.ph }}</h1><sc-if value="{{ v.pt }}" hint-placeholder-val="{{ false }}"><p>{{ v.pt }}</p></sc-if><sc-if value="{{ v.pf }}" hint-placeholder-val="{{ false }}"><button type="button" class="pv_more" onClick="{{ v.read }}">Read more</button></sc-if></div></sc-if>
+								<div class="pv_foot"><div class="pv_names"><sc-for list="{{ v.names }}" as="x" hint-placeholder-count="2"><button type="button" aria-pressed="{{ x.on }}" onClick="{{ x.pick }}">{{ x.name }}</button></sc-for></div><sc-if value="{{ v.price }}" hint-placeholder-val="{{ true }}"><span class="pv_price"><small>{{ v.rm }}</small>{{ v.price }}</span></sc-if><button type="button" class="pv_cta pv_ctaLine" onClick="{{ v.toDetails }}">Details</button><span class="pv_cta">{{ v.cta }}</span></div>
+							</sc-if>
+							<sc-if value="{{ v.showCol }}" hint-placeholder-val="{{ true }}"><div class="pv_col">
+								<sc-if value="{{ v.plain }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ v.lined }}" hint-placeholder-val="{{ true }}"><div class="pv_line"><span>{{ v.over1 }}</span><sc-if value="{{ v.price }}" hint-placeholder-val="{{ true }}"><span class="pv_price"><small>{{ v.rm }}</small>{{ v.price }}</span></sc-if></div></sc-if><h1 class="pv_serif" style="{{ v.size }}">{{ v.lead }}</h1></sc-if>
+								<sc-if value="{{ v.over }}" hint-placeholder-val="{{ true }}"><div class="pv_line"><h1 class="pv_serif" style="{{ v.size }}">{{ v.name }}</h1><span class="pv_price"><small>{{ v.rm }}</small>{{ v.price }}</span></div></sc-if>
+								<div class="pv_nav">
+									<sc-for list="{{ v.rows }}" as="x" hint-placeholder-count="2"><div class="pv_row"><button type="button" aria-expanded="{{ x.on }}" onClick="{{ x.pick }}"><span>{{ x.name }}</span><i class="{{ x.icon }}"></i></button><sc-if value="{{ x.open }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ x.h }}" hint-placeholder-val="{{ false }}"><h2 class="pv_serif">{{ x.h }}</h2></sc-if><sc-if value="{{ x.t }}" hint-placeholder-val="{{ true }}"><p>{{ x.t }}</p></sc-if><sc-if value="{{ x.more }}" hint-placeholder-val="{{ false }}"><button type="button" class="pv_more" onClick="{{ v.read }}">Read more</button></sc-if><sc-if value="{{ x.isSpec }}" hint-placeholder-val="{{ false }}"><table class="pv_specs"><tbody><sc-for list="{{ v.specs }}" as="a" hint-placeholder-count="3"><tr><th scope="row">{{ a.name }}</th><td>{{ a.v }}</td></tr></sc-for></tbody></table></sc-if></sc-if></div></sc-for>
+									<sc-if value="{{ v.bare }}" hint-placeholder-val="{{ false }}"><p class="pv_empty">Add an item and it shows here.</p></sc-if>
+								</div>
+								<div class="pv_btns"><button type="button" onClick="{{ v.toPhoto }}">Photo view</button><button type="button" onClick="{{ to_story }}">Full story</button><span>{{ v.cta }}</span></div>
+							</div></sc-if>
+							<sc-if value="{{ v.two }}" hint-placeholder-val="{{ false }}"><div class="pv_pos"><div role="group" aria-label="Position"><button type="button" aria-pressed="{{ v.p1 }}" onClick="{{ v.side1 }}">{{ v.b1 }}</button><button type="button" aria-pressed="{{ v.p2 }}" onClick="{{ v.side2 }}">{{ v.b2 }}</button></div></div></sc-if>
+						</div></div></div></sc-if>
+
+						<sc-if value="{{ see_ai }}" hint-placeholder-val="{{ false }}"><section class="pr_ai" aria-label="What the AI agent reads">
+							<header class="pr_aiHead"><span class="pr_aiRing" style="{{ ai.ring }}" aria-hidden="true"><i class="ap_i ap_i-prAi"></i></span><h2>AI knows {{ ai.on }} <small>of {{ ai.all }}</small></h2><button type="button" class="ap_btn pr_aiCopy" title="Copy this card for an AI" onClick="{{ ai.copy }}"><i class="ap_i ap_i-copy"></i>Copy</button></header>
+							<dl class="pr_aiList"><sc-for list="{{ ai.parts }}" as="g" hint-placeholder-count="8"><div><dt>{{ g.name }}</dt><dd><sc-for list="{{ g.list }}" as="c" hint-placeholder-count="3"><button type="button" class="{{ c.look }}" title="{{ c.tip }}" aria-label="{{ c.tip }}" disabled="{{ c.still }}" onClick="{{ c.go }}"><sc-if value="{{ c.pic }}" hint-placeholder-val="{{ false }}"><img src="{{ c.pic }}" alt=""></sc-if><sc-if value="{{ c.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ c.icon }}"></i></sc-if><sc-if value="{{ c.name }}" hint-placeholder-val="{{ true }}"><span>{{ c.name }}</span></sc-if><sc-if value="{{ c.v }}" hint-placeholder-val="{{ false }}"><b>{{ c.v }}</b></sc-if></button></sc-for></dd></div></sc-for></dl>
+						</section></sc-if>
+						<sc-if value="{{ see_page }}" hint-placeholder-val="{{ false }}"><div class="{{ v.frame }}"><div class="pr_paper" ref="{{ paperRef }}"><div class="{{ v.page }}" style="{{ v.skin }}">
+							<section class="pv_cover">
+								<div class="pv_coverPic"><sc-if value="{{ v.hero }}" hint-placeholder-val="{{ true }}"><img src="{{ v.hero }}" alt="{{ v.name }}"></sc-if></div>
+								<header class="pv_top"><sc-if value="{{ v.is2990 }}" hint-placeholder-val="{{ true }}"><b class="pv_mark">2990<sup>S</sup></b></sc-if><sc-if value="{{ v.isCarres }}" hint-placeholder-val="{{ false }}"><img class="pv_logo" src="./pictures/product-carres-wordmark.webp" alt="Carres"></sc-if><span class="pv_ser pv_serif">{{ v.ser }}</span></header>
+								<sc-if value="{{ v.plain }}" hint-placeholder-val="{{ false }}"><div class="pv_lead"><sc-if value="{{ v.sub }}" hint-placeholder-val="{{ false }}"><small>{{ v.full }}</small></sc-if><h1 class="pv_serif" style="{{ v.size2 }}">{{ v.lead }}</h1><sc-if value="{{ v.intro }}" hint-placeholder-val="{{ false }}"><p>{{ v.intro }}</p></sc-if></div></sc-if>
+								<sc-if value="{{ v.over }}" hint-placeholder-val="{{ true }}"><h1 class="pv_big pv_serif" style="{{ v.size2 }}">{{ v.name }}</h1><div class="pv_coverPrice"><span class="pv_price"><small>{{ v.rm }}</small>{{ v.price }}</span></div></sc-if>
+							</section>
+							<sc-for list="{{ v.secs }}" as="e" hint-placeholder-count="2">
+								<sc-if value="{{ e.gone }}" hint-placeholder-val="{{ false }}"><div class="pv_gone"><span>{{ e.name }}</span><button type="button" class="ap_round" title="Show" aria-label="Show" onClick="{{ e.hide }}"><i class="ap_i ap_i-prEyeoff" style="width: 16px; height: 16px"></i></button></div></sc-if>
+								<sc-if value="{{ e.here }}" hint-placeholder-val="{{ true }}"><section class="{{ e.look }}" ref="{{ e.ref }}" onClick="{{ e.pick }}">
+									<sc-if value="{{ e.pic }}" hint-placeholder-val="{{ true }}"><div class="pv_secPic"><sc-if value="{{ e.img }}" hint-placeholder-val="{{ true }}"><img src="{{ e.img }}" alt=""></sc-if><sc-if value="{{ e.noImg }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div></sc-if>
+									<sc-if value="{{ e.typed }}" hint-placeholder-val="{{ false }}"><div class="pv_words"><h2 class="pv_serif"><input aria-label="Heading" placeholder="Heading" maxLength="200" value="{{ e.h }}" onChange="{{ e.setH }}"></h2><textarea aria-label="Text" placeholder="Text" maxLength="20000" value="{{ e.t }}" onChange="{{ e.setT }}"></textarea></div></sc-if>
+									<sc-if value="{{ e.words }}" hint-placeholder-val="{{ true }}"><div class="pv_words"><h2 class="pv_serif">{{ e.h }}</h2><p>{{ e.t }}</p></div></sc-if>
+									<sc-if value="{{ e.on }}" hint-placeholder-val="{{ false }}"><div class="pr_tools" role="toolbar" aria-label="{{ e.name }}">
+										<sc-for list="{{ e.lays }}" as="l" hint-placeholder-count="4"><button type="button" class="ap_round" title="{{ l.name }}" aria-label="{{ l.name }}" aria-pressed="{{ l.on }}" onClick="{{ l.pick }}"><i class="{{ l.icon }}"></i></button></sc-for><b></b>
+										<button type="button" class="ap_round" title="Tinted" aria-label="Tinted" aria-pressed="{{ e.tint }}" onClick="{{ e.flip }}"><i class="ap_i ap_i-prTint"></i></button>
+										<button type="button" class="ap_round" title="Move up" aria-label="Move up" disabled="{{ e.first }}" onClick="{{ e.up }}"><i class="ap_i ap_i-mup"></i></button>
+										<button type="button" class="ap_round" title="Move down" aria-label="Move down" disabled="{{ e.last }}" onClick="{{ e.down }}"><i class="ap_i ap_i-mdown"></i></button>
+										<button type="button" class="ap_round" title="{{ e.cutSays }}" aria-label="{{ e.cutSays }}" onClick="{{ e.hide }}"><i class="{{ e.cutIcon }}"></i></button>
+									</div></sc-if>
+								</section></sc-if>
+							</sc-for>
+							<sc-if value="{{ v.editing }}" hint-placeholder-val="{{ false }}"><div class="pv_tail"><button type="button" class="ap_addTodo" onClick="{{ v.addText }}"><i class="ap_i ap_i-plus"></i>Text</button><button type="button" class="ap_addTodo" onClick="{{ v.addPic }}"><i class="ap_i ap_i-plus"></i>Photo</button><button type="button" class="ap_addTodo" onClick="{{ v.arrange }}"><i class="ap_i ap_i-repeat"></i>Arrange for me</button></div></sc-if>
+							<sc-if value="{{ v.hasSpecs }}" hint-placeholder-val="{{ true }}"><section class="pv_block" ref="{{ specRef }}"><h2 class="pv_serif">Specifications</h2><table class="pv_specs"><tbody><sc-for list="{{ v.specs }}" as="a" hint-placeholder-count="3"><tr><th scope="row">{{ a.name }}</th><td>{{ a.v }}</td></tr></sc-for></tbody></table></section></sc-if>
+							<sc-if value="{{ v.hasHomes }}" hint-placeholder-val="{{ false }}"><section class="pv_block" ref="{{ homesRef }}"><h2 class="pv_serif">In real homes</h2><div class="pv_shots"><sc-for list="{{ v.homes }}" as="o" hint-placeholder-count="1"><figure><div><img src="{{ o.pic }}" alt="{{ o.where }}"></div><figcaption>{{ o.where }}<span>{{ o.say }}</span></figcaption></figure></sc-for></div></section></sc-if>
+							<sc-if value="{{ v.price }}" hint-placeholder-val="{{ true }}"><footer class="pv_end"><span class="pv_price"><small>{{ v.rm }}</small>{{ v.price }}</span></footer></sc-if>
+						</div></div></div></sc-if>
+					</div>
+				</section>
+			</div>
+		</sc-if>
+	</div>
+
+	<sc-if value="{{ winOn }}" hint-placeholder-val="{{ false }}">
+		<div class="ap_dim" aria-hidden="true" onClick="{{ win.close }}"></div>
+		<div class="pr_win" role="dialog" aria-modal="true" aria-label="{{ win.label }}" tabIndex="-1" ref="{{ winRef }}">
+			<div class="pr_winHead"><h2><i class="pr_dot" style="{{ win.dot }}"></i>{{ win.name }}</h2><label class="ap_search"><i class="ap_i ap_i-find"></i><input type="search" placeholder="Search" aria-label="Search products" value="{{ win.q }}" onChange="{{ win.setQ }}"></label><button type="button" class="ap_round" title="Close" aria-label="Close" onClick="{{ win.close }}"><i class="ap_i ap_i-x"></i></button></div>
+			<div class="pr_winCats"><div class="ap_seg ap_segWords pr_filterIn" role="group" aria-label="Category"><sc-for list="{{ win.cats }}" as="c" hint-placeholder-count="7"><button type="button" aria-pressed="{{ c.on }}" onClick="{{ c.pick }}">{{ c.name }}</button></sc-for></div></div>
+			<div class="pr_grid"><sc-for list="{{ win.rows }}" as="r" hint-placeholder-count="12"><button type="button" class="pr_tick" aria-pressed="{{ r.on }}" onClick="{{ r.pick }}"><div class="pr_pic"><sc-if value="{{ r.pic }}" hint-placeholder-val="{{ true }}"><img src="{{ r.pic }}" alt="" loading="lazy"></sc-if><sc-if value="{{ r.noPic }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-camera"></i></sc-if></div><span><sc-if value="{{ r.dot }}" hint-placeholder-val="{{ false }}"><i class="pr_dot" style="{{ r.dot }}"></i></sc-if><b>{{ r.name }}</b></span><i class="ap_tick ap_i-check"></i></button></sc-for></div>
+			<div class="pr_winFoot"><button type="button" class="ap_btn ap_btnDark" disabled="{{ win.zero }}" onClick="{{ win.add }}">{{ win.says }}</button></div>
+		</div>
+	</sc-if>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.dot }}" hint-placeholder-val="{{ false }}"><i class="pr_dot" style="{{ o.dot }}"></i></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div>
+	</div></sc-if>
+	<sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}"><div class="pr_toast" role="status">{{ toast }}</div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"at":{"editor":null},"onAt":{"editor":null},"onGo":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	state = { here: '', reading: false, details: false, pic: '', view: 'card', q: '', cat: '', is: '', ser: -1, sort: '', down: false, tab: 'story', at: '', side: 2, see: 'sales', sec: '', adding: false, listing: false, own: '', over: -1, words: {}, win: null, eye: false, toast: '', drop: null, dropQ: '', of: {}, about: {}, made: [], docs: {}, work: {}, lists: {}, ...this.kept() };
+	// What is filled in here stays in this browser. A photo from this computer lasts until the page is closed.
+	kept() {
+		const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, now = read('mkt-product-page-1'), k = now || read('mkt-products-1'); this.moved = !now;
+		return k && k.docs ? { of: k.of || {}, about: k.about || {}, made: k.made || [], words: k.words || {}, docs: k.docs, work: k.work || {}, lists: k.lists || {} } : {};
+	}
+	keep() {
+		const { of, about, made, words, docs, work, lists } = this.state, now = [of, about, made, words, docs, work, lists]; if (this.was && now.every((x, i) => x === this.was[i])) return; const first = !this.was; this.was = now; if (first && !(this.moved && Object.keys(docs).length)) return;
+		const ok = k => (k && !/^blob:/.test(k) ? k : ''), tidy = l => Object.fromEntries(Object.entries(l).map(([id, d]) => [id, { ...d, pics: d.pics.filter(x => ok(x.k)), hero: ok(d.hero), items: d.items.map(x => ({ ...x, m: ok(x.m), p1: ok(x.p1) })), homes: d.homes.filter(x => ok(x.pic)), secs: d.secs && d.secs.map(x => ({ ...x, m: ok(x.m) })) }]));
+		try { localStorage.setItem('mkt-product-page-1', JSON.stringify({ of, about, made, words, docs: tidy(docs), work: tidy(work), lists })); } catch { /* it still works until the page is closed */ }
+	}
+	componentDidMount() { const { b, p } = this.here(); this.onBrand = b; this.onPage = p; this.keep(); this.settleDrop(); }
+	componentWillUnmount() { clearTimeout(this.timer); }
+	componentDidUpdate() {
+		this.keep(); this.settleDrop(); const s = this.state, { b, p } = this.here();
+		// the next picture comes in from the side it was swiped from
+		if (this.slide) { const by = this.slide, el = this.mediaEl; this.slide = 0; if (el && el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'translateX(' + by * 12 + '%)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' }); }
+		// what is opened starts at its top, the list comes back where it was left
+		if (this.onBrand !== b || this.onPage !== p) {
+			const same = this.onBrand === b, deeper = same ? p && !this.onPage : b && !this.onBrand, el = p ? this.pageEl : this.shopEl; this.onBrand = b; this.onPage = p; if (this.box) this.box.scrollTop = p || !same ? 0 : this.left || 0;
+			if (deeper && el && el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+		}
+		if (s.win && !this.winWas && this.winEl) this.winEl.focus({ preventScroll: true }); this.winWas = !!s.win;
+		if (!this.paperEl) this.paper = ''; else if (this.paper !== s.see + p) { this.paper = s.see + p; this.toPart(s.tab); } else if (this.atWas !== s.at && s.tab === 'story' && s.at) this.toPart('', this.secEls[s.at]); else if (s.tab === 'homes' && this.homesEl && !this.homesWas) this.toPart('homes'); this.atWas = s.at; this.homesWas = !!this.homesEl;
+	}
+
+	// ── Where we are: '' asks which brand, 'carres' is its products, 'carres/…' one of them. In Marketing View the menu keeps it, so pressing Product asks again ──
+	here() { const [b, p] = String((this.props.onAt ? this.props.at : this.state.here) || '').split('/'); return this.shops[b] ? { b, p: p || '' } : { b: '', p: '' }; }
+	go(to) { if (this.props.onAt) this.props.onAt(to); else this.setState({ here: to }); }
+	open(b) { this.setState({ ...this.leaveSer(), q: '', cat: '', is: '', ser: -1, win: null, eye: false }); this.go(b); }
+	get shop() { return this.shops[this.here().b]; }
+	get all() { return this.shop ? this.shop.all : []; }
+	get kinds() { return this.shop ? this.shop.kinds : []; }
+
+	// Every product that comes out of Modular, read on 25 Dec 2026: 2990's from its POS, Carres's from the Carres Portal. For each: id, name, code, kind, on in the POS, photo, SKUs, what the SKU Master knows. Services (delivery, disposal) are fees, so they are left out.
+	rows(l) { return l.map(([id, name, code, cat, on, pic, sku, auto]) => ({ id, name, code, cat, on: !!on, pic, sku, auto })); }
+	shops = {
+		2990: { name: '2990 Home', logo: 'ap_l-n2990', pic: './pictures/product-2990-2392.webp', kinds: ['Sofa', 'Mattress', 'Bedframe', 'Dining', 'Accessory', 'Sofa accessory'], series: [1, 2, 3], all: this.rows([
+			["419b012a", "2376", "", "Sofa", 1, "", 31, [["Seat size", "24″, 30″"], ["Modules", "20"], ["Fabric", "103 colours"]]],
+			["1e4908b5", "2379", "", "Sofa", 1, "", 20, [["Seat size", "24″, 30″"], ["Modules", "20"], ["Fabric", "27 colours"]]],
+			["c6bfffbb", "2392", "", "Sofa", 1, "./pictures/product-2990-2392.webp", 31, [["Seat size", "24″, 30″"], ["Modules", "20"], ["Fabric", "103 colours"]]],
+			["1669004d", "5163", "", "Sofa", 1, "", 11, [["Seat size", "24″, 36″"], ["Modules", "11"], ["Fabric", "45 colours"]]],
+			["5a591ced", "5576", "", "Sofa", 1, "", 16, [["Seat size", "24″, 26″, 28″, 30″, 32″, 35″"], ["Modules", "16"], ["Leg height", "6″"], ["Fabric", "50 colours"]]],
+			["1c89b66e", "7236", "", "Sofa", 1, "", 9, [["Seat size", "32″"], ["Modules", "9"]]],
+			["a3890c13", "7266", "", "Sofa", 1, "", 31, [["Seat size", "35″, 36″"], ["Modules", "12"], ["Fabric", "58 colours"]]],
+			["5623a064", "8212", "", "Sofa", 1, "", 5, [["Modules", "5"], ["Leg height", "2″"], ["Fabric", "45 colours"]]],
+			["25fce837", "8213", "", "Sofa", 1, "", 5, [["Seat size", "32″, 43″"], ["Modules", "5"], ["Leg height", "1″, 2″, 4″, 6″"], ["Fabric", "45 colours"]]],
+			["be7c5c77", "9081", "", "Sofa", 1, "", 17, [["Seat size", "30″, 36″"], ["Modules", "17"], ["Fabric", "45 colours"]]],
+			["25535581", "Annsa", "", "Sofa", 1, "./pictures/product-2990-annsa.webp", 11, [["Seat size", "28″, 37″"], ["Modules", "8"], ["Leg height", "6″"], ["Fabric", "73 colours"]]],
+			["3f143d81", "BADDAK", "2385", "Sofa", 1, "", 31, [["Seat size", "24″, 30″"], ["Modules", "20"], ["Fabric", "103 colours"]]],
+			["98cdc0e7", "BANGGAU", "", "Sofa", 1, "./pictures/product-2990-banggau.webp", 11, [["Seat size", "20″, 24″, 26″, 28″, 30″"], ["Modules", "11"], ["Leg height", "6″"], ["Fabric", "72 colours"]]],
+			["35fa9f11", "Blatt", "", "Sofa", 1, "./pictures/product-2990-blatt.webp", 4, [["Modules", "4"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["54bee8c6", "Boaat", "", "Sofa", 1, "./pictures/product-2990-boaat.webp", 12, [["Seat size", "32″"], ["Modules", "10"], ["Leg height", "2″"], ["Fabric", "79 colours"]]],
+			["c30fe23e", "BOONTAL", "2378", "Sofa", 1, "./pictures/product-2990-boontal.webp", 20, [["Seat size", "24″"], ["Modules", "20"], ["Fabric", "58 colours"]]],
+			["4f52c509", "Booqit", "", "Sofa", 1, "./pictures/product-2990-booqit.webp", 17, [["Seat size", "24″, 28″"], ["Modules", "13"], ["Leg height", "6″"], ["Fabric", "72 colours"]]],
+			["fc9842d1", "KABBIN", "", "Sofa", 1, "./pictures/product-2990-kabbin.webp", 16, [["Seat size", "20″, 24″, 26″, 28″, 30″"], ["Modules", "11"], ["Leg height", "6″"], ["Fabric", "72 colours"]]],
+			["ae5be2ff", "KELLAPA", "5159", "Sofa", 1, "./pictures/product-2990-kellapa.webp", 10, [["Seat size", "25″, 33″"], ["Modules", "5"], ["Fabric", "44 colours"]]],
+			["cf151d54", "Krron", "", "Sofa", 1, "./pictures/product-2990-krron.webp", 9, [["Seat size", "28″, 37″"], ["Modules", "7"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["81cc9f94", "LOBBI", "7256", "Sofa", 1, "./pictures/product-2990-lobbi.webp", 31, [["Seat size", "32″"], ["Modules", "3"], ["Fabric", "103 colours"]]],
+			["7a91dcc6", "Lotti", "", "Sofa", 1, "./pictures/product-2990-lotti.webp", 13, [["Seat size", "24″, 28″, 30″"], ["Modules", "10"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["1a95f195", "Lyyar", "", "Sofa", 1, "./pictures/product-2990-lyyar.webp", 14, [["Seat size", "30″"], ["Modules", "10"], ["Leg height", "6″"], ["Fabric", "72 colours"]]],
+			["8e96c165", "Makoto", "", "Sofa", 0, "./pictures/product-2990-makoto.webp", 1, [["Fabric", "58 colours"]]],
+			["51f3c45a", "Ommbuc", "", "Sofa", 1, "./pictures/product-2990-ommbuc.webp", 10, [["Seat size", "24″, 30″"], ["Modules", "9"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["8d9facd4", "PAAU", "5157", "Sofa", 1, "./pictures/product-2990-paau.webp", 12, [["Seat size", "24″, 30″"], ["Modules", "10"], ["Fabric", "45 colours"]]],
+			["27de6173", "Pantti", "", "Sofa", 1, "./pictures/product-2990-pantti.webp", 24, [["Seat size", "24″, 26″, 28″, 30″"], ["Modules", "12"], ["Leg height", "2″"], ["Fabric", "80 colours"]]],
+			["4232fc55", "Pllao", "", "Sofa", 1, "./pictures/product-2990-pllao.webp", 13, [["Modules", "4"], ["Leg height", "2″"], ["Fabric", "73 colours"]]],
+			["90731718", "Qubbu", "", "Sofa", 1, "./pictures/product-2990-qubbu.webp", 13, [["Seat size", "30″"], ["Modules", "11"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["2fd760ee", "Siyyp", "", "Sofa", 1, "./pictures/product-2990-siyyp.webp", 16, [["Seat size", "24″, 30″"], ["Modules", "15"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["593628c7", "TAMMAN", "7218", "Sofa", 1, "./pictures/product-2990-tamman.webp", 31, [["Seat size", "24″, 26″, 30″"], ["Modules", "9"], ["Fabric", "103 colours"]]],
+			["39c14266", "TANNAH", "8210", "Sofa", 1, "./pictures/product-2990-tannah.webp", 3, [["Modules", "3"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "60 colours"]]],
+			["153f0e35", "Telluc", "", "Sofa", 1, "./pictures/product-2990-telluc.webp", 10, [["Seat size", "24″, 30″"], ["Modules", "10"], ["Leg height", "6″"], ["Fabric", "72 colours"]]],
+			["640102b3", "Trrbu", "", "Sofa", 1, "./pictures/product-2990-trrbu.webp", 13, [["Seat size", "24″, 28″, 30″"], ["Modules", "13"], ["Leg height", "2″"], ["Fabric", "72 colours"]]],
+			["ae6434c0", "Uborr", "", "Sofa", 1, "./pictures/product-2990-uborr.webp", 4, [["Modules", "3"], ["Leg height", "No leg"], ["Fabric", "2 colours"]]],
+			["b41b7c0c", "Xammar", "", "Sofa", 1, "./pictures/product-2990-xammar.webp", 13, [["Seat size", "24″, 28″"], ["Modules", "11"], ["Leg height", "2″, 6″"], ["Fabric", "72 colours"]]],
+			["344385f1", "ACECOOL", "", "Mattress", 1, "./pictures/product-2990-acecool.webp", 5, [["Size", "Queen, King"], ["Thickness", "30 cm"]]],
+			["83c4771f", "AKKA-FIRM", "", "Mattress", 1, "./pictures/product-2990-akka-firm.webp", 5, [["Size", "Queen, King"], ["Thickness", "31 cm"]]],
+			["f633f028", "AKKA-SOFT", "", "Mattress", 1, "./pictures/product-2990-akka-firm.webp", 5, [["Size", "Queen, King"], ["Thickness", "31 cm"]]],
+			["e0d0d6f4", "ANGGN-FIRM", "", "Mattress", 1, "./pictures/product-2990-arrus-soft.webp", 5, [["Size", "Queen, King"], ["Thickness", "35 cm"]]],
+			["eba30fb5", "ANGGN-SOFT", "", "Mattress", 1, "./pictures/product-2990-arrus-soft.webp", 5, [["Size", "Queen, King"], ["Thickness", "35 cm"]]],
+			["31796807", "ARRUS-FIRM", "", "Mattress", 1, "./pictures/product-2990-arrus-soft.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Thickness", "30 cm"]]],
+			["08bcc961", "ARRUS-SOFT", "", "Mattress", 1, "./pictures/product-2990-arrus-soft.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Thickness", "30 cm"]]],
+			["ba3b9c57", "CARRES FORTE", "", "Mattress", 1, "", 4, [["Size", "Single, Super single, Queen, King"], ["Thickness", "31 cm"]]],
+			["d7aed0cc", "CARRES SONIC", "", "Mattress", 1, "", 4, [["Size", "Single, Super single, Queen, King"], ["Thickness", "31 cm"]]],
+			["69cb64d0", "DEWCOOL", "", "Mattress", 1, "./pictures/product-2990-dewcool.webp", 5, [["Size", "Queen, King"], ["Thickness", "30 cm"]]],
+			["7a90a3ff", "FROSTCOOL", "", "Mattress", 1, "./pictures/product-2990-frostcool.webp", 5, [["Size", "Queen, King"], ["Thickness", "35 cm"]]],
+			["06a59655", "GRIDCOOL", "", "Mattress", 1, "./pictures/product-2990-gridcool.webp", 5, [["Size", "Queen, King"], ["Thickness", "30 cm"]]],
+			["cbf23a71", "KETTA-FIRM", "", "Mattress", 1, "./pictures/product-2990-ketta-soft.webp", 5, [["Size", "Queen, King"], ["Thickness", "20 cm"]]],
+			["af642363", "KETTA-SOFT", "", "Mattress", 1, "./pictures/product-2990-ketta-soft.webp", 5, [["Size", "Queen, King"], ["Thickness", "20 cm"]]],
+			["f155e54b", "MISTCOOL", "", "Mattress", 1, "./pictures/product-2990-mistcool.webp", 5, [["Size", "Queen, King"], ["Thickness", "40 cm"]]],
+			["11459175", "PURECOOL", "", "Mattress", 1, "./pictures/product-2990-purecool.webp", 5, [["Size", "Queen, King"], ["Thickness", "36 cm"]]],
+			["c96b386f", "ARIA", "", "Bedframe", 1, "./pictures/product-2990-aria.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["b6da06eb", "BARON", "", "Bedframe", 1, "./pictures/product-2990-baron.webp", 5, [["Size", "Queen, King"], ["Divan height", "11″ to 15″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["518602e5", "CODY", "", "Bedframe", 1, "./pictures/product-2990-cody.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["964b55d9", "FENRIR", "", "Bedframe", 1, "./pictures/product-2990-fenrir.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["f1d0c94b", "JAGER", "", "Bedframe", 1, "./pictures/product-2990-jager.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["5b69a5aa", "LYRA", "", "Bedframe", 1, "./pictures/product-2990-lyra.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["5aed6870", "ORION", "", "Bedframe", 1, "./pictures/product-2990-orion.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["42a23abe", "REGAL", "", "Bedframe", 1, "./pictures/product-2990-regal.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["24360534", "TRION", "", "Bedframe", 1, "./pictures/product-2990-trion.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["8fff7067", "VALOR", "", "Bedframe", 1, "./pictures/product-2990-valor.webp", 5, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Total height", "10″ to 28″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″"], ["Fabric", "18 colours"]]],
+			["7fc86882", "DINING CHAIR", "", "Dining", 0, "", 1, []],
+			["133bac91", "DINING TABLE BASE (LEG)", "", "Dining", 0, "", 1, []],
+			["c2cd96f9", "DINING TABLE TOP", "", "Dining", 0, "", 1, []],
+			["32669b74", "2990S WATERPROOF MATTRESS PROTECTOR (K)", "2990S WP MP (K)", "Accessory", 1, "./pictures/product-2990-2990s-waterproof-mattress-protector-k.webp", 1, []],
+			["759a8da8", "2990S WATERPROOF MATTRESS PROTECTOR (Q)", "2990S WP MP (Q)", "Accessory", 1, "./pictures/product-2990-2990s-waterproof-mattress-protector-q.webp", 1, []],
+			["e4588f9d", "2990S WATERPROOF MATTRESS PROTECTOR (S)", "2990S WP MP (S)", "Accessory", 0, "", 1, []],
+			["52b7e4c0", "2990S WATERPROOF MATTRESS PROTECTOR (SK)", "2990S WP MP (SK)", "Accessory", 0, "", 1, []],
+			["0fcfafac", "2990S WATERPROOF MATTRESS PROTECTOR (SS)", "2990S WP MP (SS)", "Accessory", 0, "", 1, []],
+			["859db5f9", "COOL SILK LATEX PILLOW", "NTYR-CS LTX PIL + CSC", "Accessory", 0, "", 1, []],
+			["26373812", "COOLING JAC. WATERPROOF MATT PROTECTOR (K)", "JM-CL JAC WP MP (K)", "Accessory", 0, "", 1, []],
+			["169fa7a5", "ESSENTIAL MEMORY PILLOW", "", "Accessory", 0, "", 1, []],
+			["e0b12cb5", "HAPPI SLEEP EASY SLEEP PILLOW", "HAPPI.S EASY SLEEP PILLOW", "Accessory", 1, "./pictures/product-2990-happi-sleep-easy-sleep-pillow.webp", 1, []],
+			["ef0b5578", "HAPPI.S COSY CUSHION 18\"X18\"", "HAPPI.S COSY CUSHION", "Accessory", 0, "", 1, []],
+			["047865ce", "HAPPI.S CUBIE CUSHION 18\"X18\"", "HAPPI.S CUBIE CUSHION", "Accessory", 0, "", 1, []],
+			["c6fb0e34", "HAPPI.S LOLLIPOP GREY 2PCS ADUIT PILLOW CASE", "HAPPI.S LLP GRY *2 A PIL CASE", "Accessory", 0, "", 1, []],
+			["fdb3d2b8", "MAKOTO RELAX CHAIR SINGLE-FROSTED VELVET INTERLACE-BRONZE", "MAKOTO RC(S)-FVI BRONZE", "Accessory", 1, "./pictures/product-2990-makoto-relax-chair-single-frosted-velvet-interlace-bronze.webp", 1, []],
+			["1575cbed", "MAKOTO RELAX CHAIR SINGLE-FROSTED VELVET INTERLACE-OLIVE", "MAKOTO RC(S)-FVI OLIVE", "Accessory", 1, "./pictures/product-2990-makoto-relax-chair-single-frosted-velvet-interlace-olive.webp", 1, []],
+			["59a10c82", "MEMORY CONTOUR PILLOW", "NTYR MEMORY CONTOUR PILLOW", "Accessory", 1, "./pictures/product-2990-memory-contour-pillow.webp", 1, []],
+			["330945d9", "SOFA LONG PILLOW (12\"X28\")", "LONG PILLOW", "Accessory", 0, "", 1, []],
+			["a77f3691", "SOFA SQUARE PILLOW-L (17\"X17\")", "SQUARE PILLOW-L", "Accessory", 0, "", 1, []],
+			["18243eec", "SOFA SQUARE PILLOW-M (16\"X16\")", "SQUARE PILLOW-M", "Accessory", 1, "./pictures/product-2990-sofa-square-pillow-m-16-x16.webp", 1, []],
+			["63b6995b", "SOFA SQUARE PILLOW-XL (18\"X18\")", "SQUARE PILLOW-XL", "Accessory", 0, "", 1, []],
+			["5ba180f1", "ARM REST 01", "AR01", "Sofa accessory", 1, "", 1, []],
+			["eabc98d1", "BACK CUSHION 06", "BC06", "Sofa accessory", 1, "", 1, []],
+			["1144a550", "BACK CUSHION 06-MF", "BC06-MF", "Sofa accessory", 1, "", 1, []],
+			["0bb45d89", "BACK CUSHION 07", "BC07", "Sofa accessory", 0, "", 1, []],
+			["863f59d4", "BACK CUSHION 07-MF", "BC07-MF", "Sofa accessory", 1, "", 1, []],
+			["573e8c3d", "LONG PILLOW (12\"X24\") (CUSTOM)", "LP 12\"X24\"", "Sofa accessory", 1, "", 1, []],
+			["b59dd269", "SAND BACK 01", "SB01", "Sofa accessory", 1, "", 1, []],
+			["8c9aed49", "SAND BACK 03", "SB03", "Sofa accessory", 1, "", 1, []],
+			["ad583445", "SQUARE PILLOW (16\"X16\") (CUSTOM)", "SQUARE PILLOW", "Sofa accessory", 1, "", 1, []]
+		]) },
+		// no series yet, so they are made here; its own POS shows no price either
+		carres: { name: 'Carres', logo: 'ap_l-carres', pic: './pictures/product-carres-b1201.webp', kinds: ['Mattress', 'Bedframe', 'Sofa', 'Accessory'], series: null, all: this.rows([
+			["10c0746f", "B1201F", "", "Mattress", 1, "./pictures/product-carres-b1201.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["318682a9", "B1201S", "", "Mattress", 1, "./pictures/product-carres-b1201.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["0d13b985", "Forte", "", "Mattress", 1, "./pictures/product-carres-sonic.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["49994927", "H1401F", "", "Mattress", 1, "./pictures/product-carres-h1401.webp", 3, [["Size", "Queen, King"]]],
+			["3613aefa", "H1401S", "", "Mattress", 1, "./pictures/product-carres-h1401.webp", 2, [["Size", "Queen, King"]]],
+			["d20732d4", "L1201F", "", "Mattress", 1, "./pictures/product-carres-sonic.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["6b455d39", "L1201S", "", "Mattress", 1, "./pictures/product-carres-sonic.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["0b8efa8d", "M1401F", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["a2575a6a", "M1401S", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["2a15f194", "N1001F", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["4c9f68d4", "N1001S", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["d03135dc", "S1601F", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["38fb373f", "S1601S", "", "Mattress", 1, "", 2, [["Size", "Queen, King"]]],
+			["8e212603", "Sonic", "", "Mattress", 1, "./pictures/product-carres-sonic.webp", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["745ec715", "Cody", "", "Bedframe", 1, "./pictures/product-2990-cody.webp", 8, [["Size", "Single, Super single, Queen, King, Super king, 152 × 200, 153 × 200, 183 × 200"], ["Divan height", "4″ to 16″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, 7″"], ["Fabric", "17 colours"]]],
+			["afb10766", "Cody HF", "cody-hf", "Bedframe", 1, "", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["7862eda5", "Cozy 910", "cozy-910", "Bedframe", 0, "", 2, [["Size", "Queen, King"]]],
+			["9e00ea3d", "Divan Only", "divan-only", "Bedframe", 1, "", 9, [["Size", "Single, Super single, Queen, King, 153 × 210, 170 × 200, 200 × 200, 210 × 200, 210 × 210"]]],
+			["91827f4c", "Fenrir", "", "Bedframe", 1, "", 4, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, 7″"], ["Fabric", "17 colours"]]],
+			["7cb971fa", "Hana LV622", "hana-lv622", "Bedframe", 0, "", 1, [["Size", "King"]]],
+			["be7fc9a1", "Jager", "", "Bedframe", 1, "./pictures/product-2990-jager.webp", 5, [["Size", "Single, Super single, Queen, King, Super king"], ["Divan height", "4″ to 16″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, 7″"], ["Fabric", "17 colours"]]],
+			["e9294b75", "Noah LSD013", "noah-lsd013", "Bedframe", 0, "", 1, [["Size", "Queen"]]],
+			["634e9bda", "REGAL", "", "Bedframe", 1, "", 4, [["Size", "Single, Super single, Queen, King"]]],
+			["6ca323de", "Trion", "", "Bedframe", 1, "./pictures/product-2990-trion.webp", 4, [["Size", "Single, Super single, Queen, King"], ["Divan height", "4″ to 16″"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, 7″"], ["Fabric", "17 colours"]]],
+			["e4406887", "Victoria", "", "Bedframe", 0, "", 1, [["Size", "King"]]],
+			["a1cd6ced", "8022", "", "Sofa", 1, "", 11, [["Modules", "11"]]],
+			["adb6e24a", "9036", "", "Sofa", 1, "", 10, [["Modules", "10"]]],
+			["1afa0387", "AM9036", "", "Sofa", 0, "", 1, [["Layout", "2-seater + L-shape"]]],
+			["d124dd3b", "AM9038 Modulo", "am9038", "Sofa", 0, "", 1, [["Layout", "2-seater"]]],
+			["444cdb9b", "AM9050", "", "Sofa", 0, "", 1, [["Layout", "2-seater + console"]]],
+			["50c09de1", "AM9053", "", "Sofa", 0, "", 1, [["Layout", "2-seater + L-shape"]]],
+			["b80ce53b", "Annsa", "", "Sofa", 1, "./pictures/product-2990-annsa.webp", 11, [["Seat size", "24″"], ["Modules", "11"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"], ["Fabric", "28 colours"]]],
+			["00000000", "Booqit", "5539", "Sofa", 1, "./pictures/product-2990-booqit.webp", 19, [["Seat size", "24″, 26″, 28″, 30″, 32″, 35″, 37″"], ["Modules", "18"], ["Leg height", "No leg, 1″, 4″, 6″"], ["Fabric", "27 colours"]]],
+			["4db5d43c", "DSL8019", "", "Sofa", 0, "", 1, [["Layout", "3-seater"]]],
+			["899439a7", "DSL8020", "", "Sofa", 0, "", 1, [["Layout", "2-seater + L-shape"]]],
+			["fe94e037", "DSL8027", "", "Sofa", 0, "", 1, [["Layout", "2-seater"]]],
+			["0fb123c9", "DSL9038", "", "Sofa", 0, "", 4, [["Layout", "2-seater + L-shape, 2-seater + L-shape + corner, L-shape + 2-seater, L-shape + corner"]]],
+			["ae43d4bd", "HK5531", "5531", "Sofa", 0, "", 8, [["Modules", "5"]]],
+			["7f9494ae", "HK5535", "5535", "Sofa", 0, "", 1, [["Layout", "2-seater + L-shape"]]],
+			["e0eb6c28", "Lotti", "", "Sofa", 1, "./pictures/product-2990-lotti.webp", 15, [["Modules", "15"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["3feb9d1f", "Lyyar", "", "Sofa", 1, "./pictures/product-2990-lyyar.webp", 14, [["Modules", "14"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["64f15d2d", "Pantti", "", "Sofa", 1, "./pictures/product-2990-pantti.webp", 12, [["Modules", "12"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["e835c432", "Qubbu", "", "Sofa", 1, "./pictures/product-2990-qubbu.webp", 14, [["Modules", "14"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["cc660002", "Telluc", "", "Sofa", 1, "./pictures/product-2990-telluc.webp", 6, [["Modules", "6"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["66f54834", "TH511 A", "th511-a", "Sofa", 1, "", 3, [["Modules", "3"]]],
+			["ed9847ce", "TH5119", "", "Sofa", 0, "", 3, [["Layout", "1-seater + 1-seater, 2-seater, 2-seater + console"]]],
+			["fe865e44", "Trrbu", "", "Sofa", 1, "./pictures/product-2990-trrbu.webp", 14, [["Modules", "14"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["f95d9fb5", "Xammar", "", "Sofa", 1, "./pictures/product-carres-xammar.webp", 13, [["Modules", "13"], ["Leg height", "No leg, 1″, 2″, 4″, 6″, Iron metal"]]],
+			["bacf3f0d", "Mattress Protector", "mattress-protector", "Accessory", 1, "./pictures/product-2990-2990s-waterproof-mattress-protector-k.webp", 3, [["Size", "Queen, King"]]],
+			["fe051f88", "Memory Foam Pillow", "memory-foam-pillow", "Accessory", 1, "./pictures/product-2990-memory-contour-pillow.webp", 1, []],
+			["80f3fb79", "Sofa Long Pillow", "sofa-long-pillow", "Accessory", 1, "", 1, [["Size", "12″ × 28″"]]],
+			["de1d19ac", "Sofa Square Pillow", "sofa-square-pillow", "Accessory", 1, "", 1, [["Size", "16″ × 16″"]]]
+		]) },
+	};
+
+	// ── The series: its words are the owner's own; its colours are those its stories wear ──
+	base = {
+		1: { name: '2990’s Signature', text: '2990’s Signature is the collection that carries our name. It brings together the designs that define how we make furniture: timeless in design, made for everyday living, and built to the same 2990’s standard in materials, workmanship and warranty.\n\nAcross the collection, from one piece to the next, the price stays the same: RM2,990. One clear price, so your attention can stay where it belongs: on finding the piece that suits your home.', tone: '', feat: '' },
+		2: { name: '2990’s Beyond', text: '2990’s Beyond is a collection of designs that take one idea further; Be it a material chosen for the way it feels, a structure to showcase your sense of style or a function built around the way you live.\n\nEvery piece comes with a distinct feature, so you know exactly where its character lies. Made to the same 2990’s standard, the collection is priced at RM3,990, reflecting what it takes to bring each of these details to life.', tone: '', feat: '' },
+		3: { name: '2990’s Atelier', text: '/əˈtɛlieɪ/ — the private studio where a design is first imagined, then shaped by hand.\nThe Atelier is our most considered work. Each piece begins with a point of view, and carries the story of where it came from and what brought it into being.\n\nEvery design is released in an edition of 99. Each piece is individually numbered and signed, and bears the quiet, unrepeatable marks of its making — no two exactly alike. From RM4,990. Each price set for one design alone, in honour of the time and care it was given.', tone: '', feat: '' },
+		0: { name: 'Non-series', text: '', tone: '', feat: '' },
+	};
+	price = { 0: '', 1: '2,990', 2: '3,990', 3: '4,990' };
+	skins = {
+		0: '--bg: #F8F7F4; --fg: #161616; --soft: #5A5856; --line: #CBC8C1; --slot: #DAD8D3; --brand: #161616; --ser: #161616; --w: 400; --r: 27; --rd: 16; --sr: 27; --out: #161616; --cta: #161616; --ctafg: #F8F7F4; --seg: rgba(255,255,255,.92); --page: #F8F7F4; --tint: #ECEAE5; --homes: #ECEAE5; --veil: linear-gradient(180deg, rgba(218,216,211,.9) 0%, rgba(218,216,211,.6) 24%, rgba(218,216,211,0) 42%)',
+		2: '--bg: #C3D2E3; --fg: #12233D; --soft: #34496A; --line: #93ABC8; --slot: #B1C5DC; --brand: #1F4488; --ser: #1F4488; --w: 400; --r: 8; --rd: 12; --sr: 12; --out: #1F4488; --cta: #1F4488; --ctafg: #FFFFFF; --seg: rgba(255,255,255,.92); --page: #E9F0F7; --tint: #C3D2E3; --homes: #DCE6F1; --veil: linear-gradient(180deg, rgba(195,210,227,.8) 0%, rgba(195,210,227,.45) 24%, rgba(195,210,227,0) 40%), linear-gradient(0deg, rgba(195,210,227,.6) 0%, rgba(195,210,227,0) 16%)',
+		3: '--bg: #1B0A0D; --fg: #F6EADD; --soft: #D6BDB4; --line: #6E3D42; --slot: #34151A; --brand: #F6EADD; --ser: #DDC18A; --w: 300; --r: 3; --rd: 0; --sr: 5; --out: #F6EADD; --cta: #DDC18A; --ctafg: #1B0A0D; --seg: rgba(27,10,13,.86); --page: #1B0A0D; --tint: #2C1216; --homes: #1B0A0D; --veil: linear-gradient(180deg, rgba(27,10,13,.5) 0%, rgba(27,10,13,.3) 30%, rgba(27,10,13,0) 45%), linear-gradient(0deg, rgba(27,10,13,.55) 0%, rgba(27,10,13,0) 20%)',
+		carres: '--bg: #F5F3F0; --fg: #221F20; --soft: #6F6960; --line: #DDD7CF; --slot: #E6E1DA; --brand: #BC4319; --ser: #BC4319; --w: 500; --r: 27; --rd: 16; --sr: 27; --out: #221F20; --cta: #BC4319; --ctafg: #FFF8F2; --seg: rgba(255,255,255,.92); --page: #F5F3F0; --tint: #ECE8E2; --homes: #ECE8E2; --veil: linear-gradient(180deg, rgba(245,243,240,.94) 0%, rgba(245,243,240,.72) 24%, rgba(245,243,240,0) 46%)',
+	};
+	// a series made here (11, 12, …) takes the next of the brand's own colours
+	shades = ['--bg: #DDD7CF; --fg: #221F20; --soft: #544E48; --ser: #221F20', '--bg: #B03D15; --fg: #FFF8F2; --soft: #FFEADF; --ser: #FFF8F2', '--bg: #221F20; --fg: #F5F3F0; --soft: #C9C1B8; --ser: #F5F3F0', '--bg: #F4D9CA; --fg: #3A1B0E; --soft: #7A4431; --ser: #97350F'];
+	skin(n) { return n > 10 ? this.shades[(n - 11) % 4] : this.skins[n === 1 ? 0 : n]; }
+	dot(n) { return '--dot: ' + (n > 10 ? this.skin(n).slice(6, 13) : ['transparent', '#F8F7F4', '#8FB0D6', '#5A1F29'][n]); }
+	cost(n) { return n === 3 ? 'From RM 4,990' : this.price[n] ? 'RM ' + this.price[n] : ''; }
+	// what can be chosen as a series here; nothing until a brand has one
+	serials() { const x = this.shop, l = x ? x.series || this.state.made : []; return l.length ? [...l, 0] : []; }
+	addSer() { const left = this.leaveSer(), made = left.made || this.state.made, n = Math.max(10, ...made) + 1; this.wantName = true; this.setState({ made: [...made, n], about: { ...(left.about || this.state.about), [n]: { name: 'New series', text: '', tone: '', feat: '' } }, ser: n, q: '', cat: '', is: '' }); }
+	// one with nothing in it goes away by itself when it is left
+	leaveSer() { const s = this.state, n = s.ser, a = s.about[n]; if (n < 11 || !a || s.words[n] || a.name !== 'New series' || a.text || a.tone || a.feat || Object.values(s.of).includes(n)) return {}; const about = { ...s.about }; delete about[n]; return { made: s.made.filter(x => x !== n), about }; }
+	dropSer(n) { const s = this.state, name = this.short(n), about = { ...s.about }, words = { ...s.words }; delete about[n]; delete words[n]; this.setState({ made: s.made.filter(x => x !== n), about, words, of: Object.fromEntries(Object.entries(s.of).filter(e => e[1] !== n)), ser: -1 }); this.say(name + ' is deleted'); }
+	aboutOf(n) { return this.state.about[n] || this.base[n] || { name: '', text: '', tone: '', feat: '' }; }
+	short(n) { return (this.state.words[n] || this.aboutOf(n)).name.trim().replace(/^2990\W?s\s+/i, '') || 'No name yet'; }
+
+	// ── What each kind of product is asked: the item names Marketing already uses in the POS. Words go in the story, facts in the spec ──
+	intro = ['Introduction', ['About', 'Featured', 'Background']];
+	starts = {
+		Sofa: [this.intro, ['Movement', ['Push back', 'Recliner', 'Incliner', 'Headrest', 'Footrest']], ['Comfort', ['Seat', 'Backrest', 'Armrest']]],
+		Mattress: [this.intro, ['Feel and support', ['Feel', 'Springs', 'Foam', 'Edge support']], ['Material', ['Material', 'Cover']]],
+		Bedframe: [this.intro, ['Design', ['Headboard', 'Colour', 'Legs']], ['Material and build', ['Material', 'Frame', 'Storage']]],
+		Dining: [this.intro, ['Table', ['Table top', 'Table legs']], ['Chairs', ['Chairs', 'Seat', 'Backrest']]],
+		Accessory: [this.intro, ['Design', ['Colour', 'Shape']], ['Material', ['Material']]],
+		'Sofa accessory': [this.intro, ['Comfort', ['Headrest', 'Armrest', 'Cushion']], ['Material', ['Material', 'Colour']]],
+	};
+	asks = {
+		Sofa: ['Size', 'Material', 'Frame', 'Foam', 'Legs', 'Storage', 'Care', 'Warranty'], Mattress: ['Feel', 'Springs', 'Foam', 'Cover', 'Edge support', 'Care', 'Warranty'], Bedframe: ['Headboard', 'Material', 'Frame', 'Storage', 'Care', 'Warranty'],
+		Dining: ['Size', 'Material', 'Colour', 'Care', 'Warranty'], Accessory: ['Size', 'Material', 'Colour', 'Care', 'Warranty'], 'Sofa accessory': ['Size', 'Fits which sofa', 'Material', 'Care', 'Warranty'],
+	};
+	// two positions come with their names when the item's name says which
+	twoOf(name) { const t = name.toLowerCase(); return /head/.test(t) ? ['Headrest back', 'Headrest forward'] : /push/.test(t) ? ['Upright', 'Pushed back'] : /inclin/.test(t) ? ['Upright', 'Lowered'] : /reclin|foot/.test(t) ? ['Upright', 'Reclined'] : null; }
+	cta(cat) { return { Mattress: 'Choose size', Bedframe: 'Choose size', Dining: 'Choose set', Accessory: 'Add to order', 'Sofa accessory': 'Add to order' }[cat] || 'Choose layout'; }
+
+	// The one story there is today, as Marketing wrote it in the POS
+	told = { c6bfffbb: { by: 'Kai Yee Loke, 22 Dec', pub: true, hero: './pictures/product-2990-2392.webp', pics: [{ k: './pictures/product-2990-2392.webp' }], homesOn: true, homes: [], secs: null, price: '', off: [], spec: this.asks.Sofa.map(n => [n, '']), items: [
+		{ id: 'about', name: 'About', h: '', t: 'from Selat, the narrow water that runs between two shores\nTrue to its name, Sellat is drawn around a single line. Down the middle of each backrest runs one gently curved seam, like a strait passing between two shores, with the leather rising softly on either side. Slim arms edged with fine piping frame the two seats, and a full headrest pillow rests above each.', f: '', two: false, b1: '', b2: '', m: './pictures/product-2990-2392.webp', p1: '' },
+		{ id: 'featured', name: 'Featured', h: '', t: 'That single line is where Sellat begins. A flat sheet of leather can only ever make a flat back, so each backrest is cut as two shaped halves and brought together along one curve, the way a tailor shapes the back of a fine jacket. The seam falls exactly where your spine comes to rest, and the two halves rise gently on either side of it, like two shores holding the water between them. Lean back, and it is these two shores that carry you. Your weight settles evenly across both sides, your body stays centred, and your spine rests in the calm line between them.', f: 'It is a line that allows no second attempt. Leather does not stretch to forgive a hurried hand, and a needle mark, once made, stays for good. So both halves must be cut to the same curve, the two rows of stitching must run side by side from top to bottom without drifting, and the line on one seat must mirror the line on the other. What looks like the simplest detail on the sofa is the one that asks the most of the person who makes it.', two: false, b1: '', b2: '', m: '', p1: '' },
+	] } };
+
+	// ── A product's own page of facts ──
+	serOf(p) { const n = this.state.of[p.id]; return n === undefined ? (p.name === '2392' ? 2 : 0) : n; }
+	fresh(p) { return { pub: false, hero: p.pic, pics: p.pic ? [{ k: p.pic }] : [], homesOn: true, homes: [], secs: null, price: '', off: [], spec: this.asks[p.cat].map(n => [n, '']), items: [] }; }
+	savedOf(p) { return this.state.docs[p.id] || this.told[p.id] || null; }
+	docOf(p) { return this.state.work[p.id] || this.savedOf(p) || this.fresh(p); }
+	filled(x) { return !!(x.name.trim() && x.t.trim()); }
+	// none: nothing written yet; draft: only Marketing sees it; live: sales show it
+	isOf(p) { const d = this.docOf(p); return !(d.items.some(this.filled) || d.spec.some(r => r[1].trim())) ? 'none' : d.pub ? 'live' : 'draft'; }
+	marks = { none: ['No info', 'pr_ring0', 'pr_none', 0], draft: ['Draft', 'ap_ring', 'pr_draft', 1], live: ['Published', 'ap_tick ap_i-check', 'pr_live', 2] };
+	picOf(p) { const d = this.docOf(p); return d.hero || (d.items.find(x => x.m) || {}).m || ''; }
+	one() { const { p } = this.here(); return this.all.find(x => x.id === p); }
+	edit(fn) {
+		const p = this.one(), d = JSON.parse(JSON.stringify(this.docOf(p))); fn(d); const work = { ...this.state.work }; if (JSON.stringify(this.savedOf(p) || this.fresh(p)) === JSON.stringify(d)) delete work[p.id]; else work[p.id] = d; this.setState({ work });
+	}
+	item(id, c) { this.edit(d => { Object.assign(d.items.find(x => x.id === id), c); }); }
+	save(pub) { const p = this.one(), work = { ...this.state.work }, d = { ...this.docOf(p), ...(pub === undefined ? {} : { pub }), by: 'Rachel, today' }; delete work[p.id]; this.setState({ docs: { ...this.state.docs, [p.id]: d }, work }); }
+	put(ids, n) { const of = { ...this.state.of }; ids.forEach(id => { of[id] = n; }); this.setState({ of }); const who = ids.length === 1 ? this.all.find(p => p.id === ids[0]).name + ' is' : ids.length + ' products are'; this.say(who + (n ? ' now in ' + this.short(n) : ' in no series now')); }
+	say(words) { clearTimeout(this.timer); this.setState({ toast: words }); this.timer = setTimeout(() => this.setState({ toast: '' }), 2400); }
+	enter(id) { const p = this.all.find(x => x.id === id), d = this.docOf(p); if (!this.here().p) this.left = this.box ? this.box.scrollTop : 0; this.setState({ tab: 'story', at: (d.items[0] || {}).id || '', side: 2, sec: '', reading: false, photo: false, adding: !d.items.length, listing: false, own: '', eye: false }); this.go(this.here().b + '/' + id); }
+	small() { return !!this.root && this.root.clientWidth <= 640; }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+	pickSer(e, p) { this.choose(e, { label: 'Series', now: this.serOf(p), pick: n => this.put([p.id], n), items: this.serials().map(n => ({ v: n, name: this.short(n), dot: this.dot(n), note: this.cost(n) })) }); }
+	files(e, fn) { const l = [...e.target.files].map(f => ({ k: URL.createObjectURL(f), ...(/^video/.test(f.type) ? { v: 1 } : {}) })); e.target.value = ''; if (l.length) this.edit(d => fn(d, l)); }
+	key() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+	addItem(name) { name = name.trim(); const d = this.docOf(this.one()); if (!name || d.items.some(x => x.name.trim().toLowerCase() === name.toLowerCase())) return; const two = this.twoOf(name), id = this.key(); this.edit(c => { c.items.push({ id, name, h: '', t: '', f: '', two: !!two, b1: two ? two[0] : '', b2: two ? two[1] : '', m: '', p1: '' }); }); this.setState({ at: id, side: 2, own: '' }); this.wantAt = id; }
+	// the preview follows what is being filled in
+	secEls = {};
+	toPart(tab, sec) { const el = sec || (tab === 'spec' ? this.specEl : tab === 'homes' ? this.homesEl : null), box = this.paperEl; if (box) box.scrollTo({ top: el ? el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12 : 0, behavior: this.calm() ? 'auto' : 'smooth' }); }
+
+	// the long page's sections: the saved order with every newer item after it; pictures take turns left and right
+	arrange(d) {
+		const kept = (d.secs || []).filter(e => e.own || d.items.some(x => x.id === e.id)), out = [...kept], cover = d.hero || (d.items.find(x => x.m) || {}).m; let pics = kept.filter(e => /left|right/.test(e.lay)).length, words = 0;
+		d.items.forEach(x => { if (kept.some(e => e.id === x.id)) return; const word = !x.m || x.m === cover; out.push({ id: x.id, lay: word ? 'text' : pics++ % 2 ? 'right' : 'left', tint: word && words++ % 2 === 0, hide: false }); });
+		return out;
+	}
+	secs(fn) { this.edit(d => { const l = this.arrange(d); d.secs = fn(l) || l; }); }
+
+	// ── A list to choose from: one look for every choice, as on the other pages ──
+	choose(e, list) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || this.dropWas === d) return; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const R = this.root.getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over, 420 * k);
+		const x = Math.max(R.left + M, Math.min(d.end ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - c.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.name.toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop', find: !!d.find, rows: rows.map(o => { const on = o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', dot: o.dot || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+
+	// ── The list of products ──
+	listVals() {
+		const s = this.state, q = s.q.trim().toLowerCase(), hit = p => !q || (p.name + ' ' + p.code + ' ' + p.cat).toLowerCase().includes(q);
+		const inSer = this.all.filter(p => hit(p) && (s.ser < 0 || this.serOf(p) === s.ser)), inCat = inSer.filter(p => !s.cat || p.cat === s.cat), shown = inCat.filter(p => !s.is || this.isOf(p) === s.is);
+		const dir = s.down ? -1 : 1, val = { name: p => p.name.toLowerCase(), cat: p => this.kinds.indexOf(p.cat), sn: p => this.serOf(p) || 999, sku: p => p.sku, rank: p => this.marks[this.isOf(p)][3] }, cmp = (a, b) => (typeof a === 'number' ? a - b : a.localeCompare(b, 'en', { numeric: true }));
+		// what has the most to show comes first
+		const full = p => (this.isOf(p) !== 'none' ? 2 : 0) + (this.picOf(p) ? 1 : 0);
+		const rows = shown.map(p => {
+			const n = this.serOf(p), is = this.isOf(p), [says, icon, tone] = this.marks[is], pic = this.picOf(p);
+			return { p, name: p.name, cat: p.cat, sku: p.sku, pic, noPic: !pic, says, icon: icon + ' ' + tone, tone: 'ap_state ' + tone, ser: this.short(n), dot: n ? this.dot(n) : '', serLook: 'ap_choice pr_serPick' + (n ? '' : ' ap_choiceNone'), card: 'pr_card' + (p.on ? '' : ' pr_off'), row: p.on ? '' : 'pr_off', open: () => this.enter(p.id), pickSer: e => this.pickSer(e, p), drag: e => { this.dragged = p.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.name); } };
+		}).sort((a, b) => (s.sort ? dir * cmp(val[s.sort](a.p), val[s.sort](b.p)) : full(b.p) - full(a.p) || val.cat(a.p) - val.cat(b.p)) || cmp(a.name.toLowerCase(), b.name.toLowerCase()));
+		const on = rows.filter(r => r.p.on), off = rows.filter(r => !r.p.on);
+		const col = id => { const is = s.sort === id; return { sort: is ? (s.down ? 'descending' : 'ascending') : 'none', look: 'ap_sort' + (is ? ' ap_sortOn' : ''), arrow: 'ap_i ap_i-' + (is && s.down ? 'down' : 'up'), pick: () => this.setState(o => ({ sort: id, down: o.sort === id ? !o.down : false })) }; };
+		const b = s.ser > 0 ? s.words[s.ser] || this.aboutOf(s.ser) : null, same = !s.words[s.ser], own = !this.shop.series, many = !!this.serials().length;
+		const set = k => e => { const t = { ...b, [k]: e.target.value }, words = { ...s.words }; if (JSON.stringify(t) === JSON.stringify(this.aboutOf(s.ser))) delete words[s.ser]; else words[s.ser] = t; this.setState({ words }); };
+		const save = () => { if (!b.name.trim()) return this.say('Give this series a name'); const words = { ...s.words }; delete words[s.ser]; this.setState({ about: { ...s.about, [s.ser]: { ...b, name: b.name.trim() } }, words }); };
+		return {
+			q: s.q, setQ: e => this.setState({ q: e.target.value }), isCard: s.view === 'card', isList: s.view === 'list', cardOn: s.view === 'card' ? 'true' : 'false', listOn: s.view === 'list' ? 'true' : 'false', thumb: 'transform: translateX(' + (s.view === 'list' ? 40 : 0) + 'px)', toCard: () => this.setState({ view: 'card' }), toList: () => this.setState({ view: 'list' }),
+			ownSer: own, addSer: () => this.addSer(), serGrid: 'pr_series' + (own ? ' pr_serOwn' : ''), listLook: 'pr_list' + (many ? '' : ' pr_noSer'),
+			tiles: this.serials().map(n => { const l = this.all.filter(p => this.serOf(p) === n); return { name: this.short(n), n: l.length, price: this.cost(n), pics: n ? l.map(p => this.picOf(p)).filter(Boolean).slice(0, 4) : [], skin: n ? this.skin(n) : '--bg: rgb(255 255 255 / .5); --fg: rgb(29 29 31); --ser: rgb(29 29 31); --soft: rgb(80 80 86)', look: 'pr_tile' + (s.over === n ? ' pr_tileIn' : ''), on: s.ser === n ? 'true' : 'false', pick: () => this.setState({ ...this.leaveSer(), ser: s.ser === n ? -1 : n, is: '', cat: '' }), over: e => { if (!this.dragged) return; e.preventDefault(); if (s.over !== n) this.setState({ over: n }); }, out: () => { if (this.state.over === n) this.setState({ over: -1 }); }, drop: e => { e.preventDefault(); const id = this.dragged; this.dragged = ''; this.setState({ over: -1 }); if (id) this.put([id], n); } }; }),
+			hasBand: !!b, band: !b ? {} : { ...b, skin: this.skin(s.ser), setName: set('name'), setText: set('text'), setTone: set('tone'), setFeat: set('feat'), saved: same, saveSays: same ? 'Saved' : 'Save', saveLook: 'ap_btn ap_btnDark' + (same ? ' ap_saved' : ''), save, close: () => this.setState({ ...this.leaveSer(), ser: -1 }), own: s.ser > 10, more: e => this.choose(e, { label: 'More', end: true, items: [{ name: 'Delete series', icon: 'trash', do: () => this.dropSer(s.ser) }] }), nameRef: el => { if (el && this.wantName) { this.wantName = false; el.focus({ preventScroll: true }); el.select(); } }, nameKeys: e => { if (e.key === 'Enter' && !same) { e.preventDefault(); save(); } }, add: () => this.setState({ win: { ids: [], q: '', cat: '' } }) },
+			cats: [['', 'All'], ...this.kinds.map(k => [k, k])].map(([v, name]) => ({ name, n: v ? inSer.filter(p => p.cat === v).length : inSer.length, on: s.cat === v ? 'true' : 'false', pick: () => this.setState({ cat: v }) })).filter(c => c.n || c.on === 'true' || s.ser < 0),
+			facts: ['none', 'draft', 'live'].map(v => { const [name, icon, tone] = this.marks[v]; return { name, icon: icon, look: 'pr_fact ' + tone, n: inCat.filter(p => this.isOf(p) === v).length, on: s.is === v ? 'true' : 'false', pick: () => this.setState({ is: s.is === v ? '' : v }) }; }),
+			h: { name: col('name'), cat: col('cat'), sn: col('sn'), sku: col('sku'), rank: col('rank') },
+			groups: [{ label: 'On in the POS', title: '', n: '', rows: on }, { label: 'Off in the POS', title: 'Off in POS', n: off.length, rows: off }].filter(t => t.rows.length), empty: !!b && !inSer.length && !q, none: !rows.length && !(b && !inSer.length && !q),
+		};
+	}
+	// ── Many products into one series at once ──
+	winVals() {
+		const s = this.state, w = s.win; if (!w || !this.shop || this.here().p) return { winOn: false, win: {} }; const q = w.q.trim().toLowerCase(), set = c => this.setState({ win: { ...w, ...c } }), n = w.ids.length;
+		const free = this.all.filter(p => this.serOf(p) !== s.ser), rows = free.filter(p => (!w.cat || p.cat === w.cat) && (!q || (p.name + ' ' + p.code).toLowerCase().includes(q))).sort((a, b) => !!this.picOf(b) - !!this.picOf(a) || this.kinds.indexOf(a.cat) - this.kinds.indexOf(b.cat) || a.name.localeCompare(b.name));
+		return { winOn: true, winRef: el => { this.winEl = el; }, win: {
+			label: 'Products for ' + this.short(s.ser), name: this.short(s.ser), dot: this.dot(s.ser), q: w.q, setQ: e => set({ q: e.target.value }), close: () => this.setState({ win: null }), cats: [['', 'All'], ...this.kinds.map(k => [k, k])].map(([v, name]) => ({ name, on: w.cat === v ? 'true' : 'false', pick: () => set({ cat: v }) })),
+			rows: rows.map(p => { const on = w.ids.includes(p.id), at = this.serOf(p), pic = this.picOf(p); return { name: p.name, pic, noPic: !pic, dot: at ? this.dot(at) : '', on: on ? 'true' : 'false', pick: () => set({ ids: on ? w.ids.filter(x => x !== p.id) : [...w.ids, p.id] }) }; }),
+			zero: !n, says: n ? 'Add ' + n : 'Add', add: () => { this.put(w.ids, s.ser); this.setState({ win: null }); },
+		} };
+	}
+	// ── One product: the left side ──
+	pageVals() {
+		const s = this.state, p = this.one(); if (!p) return {}; const d = this.docOf(p), n = this.serOf(p), work = !!s.work[p.id], full = d.items.some(this.filled) || d.spec.some(r => r[1].trim()), pic = this.picOf(p), bool = x => (x ? 'true' : 'false');
+		const tab = v => () => { this.setState({ reading: false, tab: v, at: v === 'story' ? (d.items[0] || {}).id || '' : v === 'photos' ? '' : v, sec: '' }); setTimeout(() => this.toPart(v), 0); };
+		const media = k => { const f = d.pics.find(x => x.k === k); return f && f.v ? { img: '', film: k } : { img: k, film: '' }; };
+		const kind = (this.shop.series ? '' : this.here().b + '/') + p.cat, lists = s.lists[kind] || this.starts[p.cat], setList = l => this.setState({ lists: { ...s.lists, [kind]: l } }), typed = s.own.trim();
+		const field = (id, k) => e => this.item(id, { [k]: e.target.value }), shift = (l, i, by) => { [l[i], l[i + by]] = [l[i + by], l[i]]; };
+		return {
+			pageRef: el => { this.pageEl = el; }, formRef: el => { this.formEl = el; }, look_on: () => this.setState({ eye: true, see: this.small() ? 'phone' : s.see }), look_off: () => this.setState({ eye: false }),
+			p: {
+				name: p.name, cat: p.cat, sku: p.sku + (p.sku > 1 ? ' SKUs' : ' SKU'), pic, noPic: !pic, ser: this.short(n), dot: n ? this.dot(n) : '', serLook: 'ap_choice pr_serPick' + (n ? '' : ' ap_choiceNone'), pickSer: e => this.pickSer(e, p), fixed: n !== 3, own: n === 3, price: this.cost(n), ownPrice: d.price ? (+d.price).toLocaleString('en-MY') : '', setPrice: e => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); this.edit(c => { c.price = v; }); },
+				onIcon: 'ap_i ap_i-' + (p.on ? 'eye' : 'prEyeoff'), onSays: p.on ? 'On in POS' : 'Off in POS',
+				by: !work && d.by ? 'Last saved by ' + d.by : '', saved: !work, saveSays: work ? 'Save' : 'Saved', saveLook: 'ap_btn ap_btnPlain ap_save' + (work ? '' : ' ap_saved'), save: () => this.save(),
+				live: d.pub, noPub: !full || d.pub, pubSays: d.pub ? 'Published' : 'Publish', pubLook: 'ap_btn ap_btnDark' + (d.pub ? ' ap_saved' : ''), publish: () => { const low = n === 3 && d.price && +d.price < 4990; if (low) return this.say('Atelier starts from RM 4,990'); this.save(true); this.say(p.name + ' is ready for sales'); },
+				choose: e => this.choose(e, { label: 'Product', find: true, now: p.id, pick: id => this.enter(id), items: [...this.all].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map(x => ({ v: x.id, name: x.name, note: x.cat })) }),
+				more: e => this.choose(e, { label: 'More', items: [{ name: 'Undo changes', icon: 'back', off: !work, do: () => { const w = { ...this.state.work }; delete w[p.id]; this.setState({ work: w, at: '' }); } }, { name: 'Take off sales', icon: 'prEyeoff', off: !d.pub, do: () => { this.save(false); this.say('Sales no longer see ' + p.name); } }] }),
+				share: e => this.choose(e, { label: 'Share', end: true, items: [{ name: 'Copy link', icon: 'link', do: () => this.say('Link copied') }, { name: 'Copy link, no price', icon: 'link', do: () => this.say('Link without the price copied') }, { name: 'Save as PDF', icon: 'file', do: () => this.say('PDF saved') }] }),
+			},
+			tabs: [['story', 'Story', d.items.length], ['spec', 'Spec', d.spec.filter(r => r[1].trim()).length + p.auto.length], ['photos', 'Photos', d.pics.length], ['homes', 'Homes', d.homes.length]].map(([v, name, c]) => ({ name, n: c || '', on: bool(s.tab === v), pick: tab(v) })),
+			on_story: s.tab === 'story', on_spec: s.tab === 'spec', on_photos: s.tab === 'photos', on_homes: s.tab === 'homes', yes: true,
+			items: d.items.map((x, i) => {
+				const on = s.at === x.id, ok = this.filled(x), side = x.two ? s.side : 2, now = side === 1 ? x.p1 : x.m, face = x.m || x.p1;
+				return {
+					ref: el => { if (el && this.wantAt === x.id) { this.wantAt = ''; el.scrollIntoView({ block: 'nearest' }); const t = el.querySelector('textarea'); if (t) t.focus({ preventScroll: true }); } },
+					look: 'pr_item' + (on ? ' pr_itemOn' : ''), on: bool(on), isOpen: on, title: x.name || 'No name yet', pic: face && !media(face).film ? face : '', noPic: !face || !!media(face).film, mark: ok ? 'ap_tick ap_i-check' : 'pr_ring0', says: ok ? 'Filled in' : 'To fill in',
+					open: () => this.setState({ at: on ? '' : x.id, side: 2, adding: false, reading: false }), more: e => this.choose(e, { label: x.name, end: true, items: [{ name: 'Move up', icon: 'mup', off: !i, do: () => this.edit(c => shift(c.items, i, -1)) }, { name: 'Move down', icon: 'mdown', off: i === d.items.length - 1, do: () => this.edit(c => shift(c.items, i, 1)) }, { name: 'Remove', icon: 'trash', gap: true, do: () => this.edit(c => { c.items.splice(i, 1); }) }] }),
+					name: x.name, h: x.h, t: x.t, f: x.f, b1: x.b1, b2: x.b2, setName: field(x.id, 'name'), setH: field(x.id, 'h'), setT: field(x.id, 't'), setF: field(x.id, 'f'), readOn: () => this.setState({ reading: true }), readOff: () => this.setState({ reading: false }), setB1: field(x.id, 'b1'), setB2: field(x.id, 'b2'),
+					two: x.two, oneOn: bool(!x.two), twoOn: bool(x.two), one: () => this.item(x.id, { two: false }), both: () => { const t = this.twoOf(x.name) || ['Upright', 'Reclined']; this.item(x.id, { two: true, b1: x.b1 || t[0], b2: x.b2 || t[1] }); }, side1: () => this.setState({ side: 1 }), side2: () => this.setState({ side: 2 }), look1: 'pr_in' + (side === 1 ? ' pr_sideOn' : ''), look2: 'pr_in' + (side === 2 ? ' pr_sideOn' : ''),
+					shots: d.pics.map((f, j) => ({ ...media(f.k), label: (f.v ? 'Video ' : 'Photo ') + (j + 1), on: bool(now === f.k), pick: () => this.item(x.id, { [side === 1 ? 'p1' : 'm']: now === f.k ? '' : f.k }) })), upload: e => this.files(e, (c, l) => { c.pics.push(...l); const y = c.items.find(z => z.id === x.id); y[side === 1 ? 'p1' : 'm'] = l[0].k; if (!c.hero && !l[0].v) c.hero = l[0].k; }),
+				};
+			}),
+			adding: s.adding, notAdding: !s.adding, add_on: () => this.setState({ adding: true, listing: false }), add_off: () => this.setState({ adding: false, listing: false, own: '' }), listing: bool(s.listing), toggleList: () => this.setState({ listing: !s.listing, own: '' }), listIcon: 'ap_i ap_i-' + (s.listing ? 'check' : 'pencil'), listHint: s.listing ? 'Done' : 'Edit this list', ownHint: s.listing ? 'New name for every ' + p.cat.toLowerCase() : 'Your own', ownName: s.own, setOwn: e => this.setState({ own: e.target.value }), ownKeys: e => { if (e.key !== 'Enter' || !typed) return; e.preventDefault(); if (s.listing) { if (!lists.some(g => g[1].some(x => x.toLowerCase() === typed.toLowerCase()))) setList(lists.map((g, i) => (i === lists.length - 1 ? [g[0], [...g[1], typed]] : g))); this.setState({ own: '' }); } else this.addItem(typed); },
+			names: lists.filter(g => g[1].length).map(g => ({ name: g[0], list: g[1].map(name => { const has = d.items.some(x => x.name.trim().toLowerCase() === name.toLowerCase()); return { name, off: !s.listing && has, icon: 'ap_i ap_i-' + (s.listing ? 'x' : has ? 'check' : 'plus'), pick: () => (s.listing ? setList(lists.map(h => [h[0], h[1].filter(x => x !== name)])) : this.addItem(name)) }; }) })),
+			hasAuto: !!p.auto.length, auto: p.auto.map(([name, v]) => { const off = d.off.includes(name); return { name, v, look: off ? 'pr_hid' : '', icon: 'ap_i ap_i-' + (off ? 'prEyeoff' : 'eye'), hint: off ? 'Show to customers' : 'Hide from customers', flip: () => this.edit(c => { c.off = off ? c.off.filter(x => x !== name) : [...c.off, name]; }) }; }),
+			spec: d.spec.map((r, i) => ({ name: r[0], v: r[1], setName: e => { const t = e.target.value; this.edit(c => { c.spec[i][0] = t; }); }, set: e => { const t = e.target.value; this.edit(c => { c.spec[i][1] = t; }); }, cut: () => this.edit(c => { c.spec.splice(i, 1); }) })), addSpec: () => this.edit(c => { c.spec.push(['', '']); }),
+			gallery: [...d.pics].sort((a, b) => (b.k === d.hero) - (a.k === d.hero)).map((f, j) => ({ ...media(f.k), main: f.k === d.hero, label: f.k === d.hero ? 'Main photo' : 'Photo ' + (j + 1), pick: e => this.choose(e, { label: 'Photo', items: [{ name: 'Make it the main photo', icon: 'prStar', off: f.k === d.hero || !!f.v, do: () => this.edit(c => { c.hero = f.k; }) }, { name: 'Delete', icon: 'trash', gap: true, do: () => this.edit(c => { c.pics = c.pics.filter(x => x.k !== f.k); c.items.forEach(x => { if (x.m === f.k) x.m = ''; if (x.p1 === f.k) x.p1 = ''; }); if (c.hero === f.k) c.hero = (c.pics.find(x => !x.v) || {}).k || ''; }) }] }) })), upload: e => this.files(e, (c, l) => { c.pics.push(...l); if (!c.hero) c.hero = (l.find(x => !x.v) || {}).k || ''; }),
+			homesOn: bool(d.homesOn), flipHomes: () => this.edit(c => { c.homesOn = !c.homesOn; }), uploadHomes: e => this.files(e, (c, l) => { l.forEach(f => c.homes.push({ id: this.key(), pic: f.k, area: '', lay: '', say: '', ok: false })); }),
+			homes: d.homes.map((o, i) => { const set = k => e => { const t = e.target.value; this.edit(c => { c.homes[i][k] = t; }); }; return { ...o, ok: bool(o.ok), setArea: set('area'), setLay: set('lay'), setSay: set('say'), flip: () => this.edit(c => { c.homes[i].ok = !o.ok; }), cut: () => this.edit(c => { c.homes.splice(i, 1); }) }; }),
+			looks: [['sales', this.small() ? 'Sales' : 'Sales view'], ['page', 'Full story'], ['phone', 'Phone'], ['ai', 'AI']].map(([v, name]) => ({ name, on: bool(s.see === v), pick: () => this.setState({ see: v, sec: '', photo: false, reading: false }) })), see_sales: s.see === 'sales', see_page: s.see === 'page' || s.see === 'phone', see_ai: s.see === 'ai', ai: s.see === 'ai' ? this.knows(p, d, n) : { parts: [] }, to_story: () => this.setState({ see: this.small() ? 'phone' : 'page' }), paperRef: el => { this.paperEl = el; }, specRef: el => { this.specEl = el; }, homesRef: el => { this.homesEl = el; },
+			v: this.seen(p, d, n, media, bool),
+		};
+	}
+	// ── What the AI agent reads: one card for every product of every brand, the same parts in the same order, and what is still empty. Only what customers may see is on it: a fact hidden from customers, or a home without a yes, is not ──
+	// The agent has three ways in, and none of them writes. find_products(brand, kind, series, words): the names, and how much is known of each. read_product(brand, product): this card. read_series(brand, series): what a series stands for, and its products.
+	knows(p, d, n) {
+		const { b } = this.here(), carres = b === 'carres', ser = n ? this.aboutOf(n) : null, has = x => !!(x || '').trim(), price = n === 3 && d.price ? 'RM ' + (+d.price).toLocaleString('en-MY') : this.cost(n), good = d.homesOn ? d.homes.filter(o => o.ok) : [];
+		// pressing a part goes to the place where it is filled in
+		const to = (tab, then) => () => { this.setState({ tab, eye: false, reading: false, photo: false, sec: '', at: '', adding: false }); setTimeout(() => { if (this.formEl) this.formEl.scrollTop = 0; if (then) then(); }, 0); }, pick = e => (this.serials().length ? this.pickSer(e, p) : this.go(b));
+		const row = i => to('spec', () => { const el = this.formEl && this.formEl.querySelectorAll('.pr_spec:not(.pr_specAuto) textarea')[i]; if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); } }), item = id => () => { this.setState({ tab: 'story', at: id, side: 2, eye: false, reading: false, photo: false, adding: false }); this.wantAt = id; }, start = name => () => { this.setState({ tab: 'story', eye: false, adding: false }); this.addItem(name); };
+		const about = k => () => { this.setState({ ...this.leaveSer(), ser: n, q: '', cat: '', is: '', eye: false }); this.go(b); setTimeout(() => { const l = this.shopEl && [...this.shopEl.querySelectorAll('.pr_band label')].find(x => x.firstElementChild.textContent === k), el = l && l.querySelector('textarea'); if (el) el.focus(); }, 60); };
+		const yes = (name, v, go, more) => ({ name, v: v || '', go, ...more }), no = (name, go) => ({ name, go, gap: true }), either = (ok, name, v, go) => (ok ? yes(name, v, go) : no(name, go));
+		const facts = p.auto.filter(r => !d.off.includes(r[0])), shown = d.items.filter(this.filled), parts = [
+			['Product', [yes(p.name), yes(p.cat), yes(this.shop.name), ...(p.code ? [yes('Code', p.code)] : []), yes(p.on ? 'On in POS' : 'Off in POS')]],
+			['Series', n ? [yes(this.short(n), '', pick), either(has(ser.text), 'Description', '', about('Description')), either(has(ser.tone), 'Tone', '', about('Tone')), either(has(ser.feat), 'Features', '', about('Features'))] : [no('Series', pick)]],
+			['Price', [carres ? { name: 'Not shown', off: true } : either(!!price, price || 'Price', '', pick)]],
+			['Options', facts.map(r => yes(r[0], r[1], to('spec')))],
+			['Spec', d.spec.map((r, i) => (has(r[0]) ? either(has(r[1]), r[0], r[1], row(i)) : null)).filter(Boolean)],
+			['Story', d.items.length ? d.items.map(x => either(this.filled(x), x.name || 'No name yet', '', item(x.id))) : ['About', 'Featured'].map(x => no(x, start(x)))],
+			['Photos', d.pics.length ? d.pics.map((f, i) => ({ name: '', v: '', go: to('photos'), pic: f.v ? '' : f.k, film: !!f.v, says: (f.v ? 'Video ' : 'Photo ') + (i + 1) })) : [no('Photo', to('photos'))]],
+			['Homes', good.length ? good.map((o, i) => ({ name: '', v: '', go: to('homes'), pic: o.pic, says: 'Home ' + (i + 1) })) : [no('Customer’s home', to('homes'))]],
+		].filter(x => x[1].length), all = parts.flatMap(([part, l]) => l.map(c => ({ ...c, part }))).filter(c => !c.off), on = all.filter(c => !c.gap).length;
+		const card = {
+			brand: this.shop.name, product: p.name, kind: p.cat, ...(p.code ? { code: p.code } : {}), on_sale: p.on, for_customers: !!d.pub, series: n ? { name: this.short(n), description: ser.text || null, tone: ser.tone || null, features: ser.feat || null } : null, price: carres ? 'not shown, ask the showroom' : price || null, options: Object.fromEntries(facts), spec: Object.fromEntries(d.spec.filter(r => has(r[0])).map(r => [r[0], r[1].trim() || null])),
+			story: shown.map(x => ({ item: x.name, heading: x.h.trim() || null, text: x.t, read_more: x.f.trim() || null, ...(x.two ? { positions: [x.b1, x.b2] } : {}), photo: d.pics.findIndex(f => f.k === x.m) + 1 || null })), photos: d.pics.map((f, i) => ({ photo: i + 1, main: f.k === d.hero, video: !!f.v, shows: d.items.filter(x => x.m === f.k || x.p1 === f.k).map(x => x.name) })), homes: good.map(o => ({ area: o.area, layout: o.lay, said: o.say })),
+			missing: all.filter(c => c.gap).map(c => (c.part === c.name ? c.name : c.part + ': ' + c.name)), rules: ['Say only what is on this card.', 'If it is under missing, say we will check. Never guess a size, a material, a warranty or a price.', 'Only when for_customers is true may a customer be told the story.'],
+		};
+		const copy = () => {
+			const text = JSON.stringify(card, null, 2), say = good => this.say(good ? 'Copied, paste it to any AI' : 'This browser blocks copying');
+			const plain = () => { const a = document.createElement('textarea'); a.value = text; a.style.cssText = 'position: fixed; opacity: 0'; document.body.append(a); a.select(); let good = false; try { good = document.execCommand('copy'); } catch { /* it says so */ } a.remove(); say(good); };
+			try { navigator.clipboard.writeText(text).then(() => say(true), plain); } catch { plain(); }
+		};
+		return { on, all: all.length, ring: '--p: ' + Math.round(on / Math.max(1, all.length) * 100) + '%', copy, parts: parts.map(([name, l]) => ({ name, list: l.map(c => ({ name: c.name, v: c.v || '', pic: c.pic || '', icon: c.gap ? 'ap_i ap_i-plus' : c.off ? 'ap_i ap_i-prEyeoff' : c.film ? 'ap_i ap_i-play' : '', still: !c.go, tip: c.gap ? 'Add ' + c.name.toLowerCase() : c.says || (c.v ? c.name + ': ' + c.v : c.name), look: c.gap ? 'pr_gap' : 'pr_know' + (c.off ? ' pr_knowOff' : '') + (c.pic || c.film ? ' pr_knowPic' : ''), go: c.go || (() => {}) })) })) };
+	}
+	// ── And the right side: the same product as customers meet it ──
+	seen(p, d, ser, media, bool) {
+		const { b } = this.here(), carres = b === 'carres', n = carres ? 0 : ser;
+		const s = this.state, items = d.items.filter(this.filled), cover = this.picOf(p), at = items.find(x => x.id === s.at), plain = n < 2, homes = d.homesOn ? d.homes.filter(o => o.ok).map(o => ({ pic: o.pic, say: o.say, where: [o.area, o.lay].filter(Boolean).join(', ') || 'A customer’s home' })) : [];
+		const specs = [...p.auto.filter(r => !d.off.includes(r[0])), ...d.spec.filter(r => r[0].trim() && r[1].trim())].map(([name, v]) => ({ name, v })), h0 = items[0] ? items[0].h.trim() : '', lead = plain && h0 ? h0 : p.name, loose = !at && d.pics.some(f => f.k === s.pic) ? s.pic : '', now = media((at && (at.two && s.side === 1 ? at.p1 : at.m)) || loose || cover), same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+		const size = (t, max, w) => '--t: ' + Math.max(30, Math.min(max, Math.floor(w / (Math.max(1, ...t.split(/\s+/).map(x => x.length)) * .62)))), price = n === 3 && d.price ? (+d.price).toLocaleString('en-MY') : this.price[n];
+		const rows = [...items.map(x => ({ id: x.id, name: x.name, h: x.h.trim() && !same(x.h, lead) ? x.h : '', t: x.t, more: !!x.f.trim() })), ...(specs.length ? [{ id: 'spec', name: 'Specifications', h: '', t: '', isSpec: true }] : []), ...(homes.length ? [{ id: 'homes', name: 'In real homes', h: '', t: 'See how it looks in customers’ homes.' }] : [])];
+		const reading = s.reading && !!at && !!at.f.trim(), editing = s.see === 'page', photo = !s.details && s.at !== 'spec' && s.at !== 'homes', turns = items[0] && (!items[0].m || items[0].m === cover) && !items[0].two ? items : [{ id: '', name: p.name, t: '', f: '' }, ...items], shot = turns.find(x => x.id === s.at) || turns[0], first = shot === turns[0], list = this.arrange(d).map(e => ({ e, x: d.items.find(y => y.id === e.id) })).filter(({ e, x }) => e.own || (x && this.filled(x) && !(carres && h0 && x === items[0] && !x.f.trim() && e.lay === 'text'))), lays = [['text', 'Text only', 'prText'], ['wide', 'Wide picture', 'prWide'], ['left', 'Picture left', 'prLeft'], ['right', 'Picture right', 'prRight']];
+		// the pictures one swipes through: the story's own, in its order, then every other photo
+		const slides = [...turns.map(x => ({ id: x.id })), ...d.pics.filter(f => f.k !== cover && !turns.some(x => x.m === f.k || x.p1 === f.k)).map(f => ({ id: '', pic: f.k }))], where = loose ? Math.max(0, slides.findIndex(x => x.pic === loose)) : turns.indexOf(shot), canTurn = photo && slides.length > 1;
+		const turn = by => { const y = slides[(where + by + slides.length) % slides.length]; this.slide = by; this.setState({ at: y.id, pic: y.pic || '', side: 2, reading: false }); }, toPhoto = () => this.setState({ details: false, reading: false, ...(s.at === 'spec' || s.at === 'homes' ? { at: '' } : {}) });
+		const letGo = go => () => { const h = this.held; this.held = null; if (!h) return; h.el.style.translate = ''; if (go && Math.abs(h.dx) > 40) turn(h.dx < 0 ? 1 : -1); };
+		const add = own => () => { const id = this.key(); this.secs(l => { const i = l.findIndex(e => e.id === s.sec); l.splice(i < 0 ? l.length : i + 1, 0, { id, own, h: '', t: '', m: own === 'pic' ? d.hero : '', lay: own === 'pic' ? 'wide' : 'text', tint: false, hide: false }); }); this.setState({ sec: id }); };
+		return {
+			is2990: !carres, isCarres: carres, skin: carres ? this.skins.carres : this.skin(n), sales: 'pv pv_sales pv' + (carres ? 'C' : n) + (plain ? ' pv_plain' : ' pv_over') + (photo ? ' pv_photo' + (first ? ' pv_first' : '') : ''), page: 'pv pv_page pv' + (carres ? 'C' : n) + (plain ? ' pv_plain' : ' pv_over') + (editing ? '' : ' pv_phone'), frame: editing ? 'pr_bare' : 'pr_phone', plain, over: !plain, fade: !plain && !photo, ...now, noImg: !now.img && !now.film, hero: media(cover).film ? '' : cover,
+			name: p.name, ser: ser ? this.short(ser) : '', full: (n ? this.short(n) + ' ' : '') + p.name, over1: !n && lead === p.name ? '' : (n ? this.short(n) + ' ' : '') + p.name, lined: !!n || lead !== p.name, sub: lead !== p.name, lead, intro: plain && h0 && items[0] ? items[0].t : '', size: size(plain ? lead : p.name, n === 3 ? 56 : 42, plain ? 428 : n === 3 ? 336 : 316), size2: s.see === 'phone' ? size(lead, n === 3 ? 84 : 44, 320) : size(lead, n === 3 ? 140 : 56, carres ? 400 : plain ? 480 : 1000), price: n === 3 ? (d.price ? 'RM ' : 'From RM ') + price : price, rm: n === 3 ? '' : 'RM',
+			cta: this.cta(p.cat), specs, hasSpecs: !!specs.length, homes, hasHomes: !!homes.length, atHomes: !photo && s.at === 'homes' && !!homes.length, bare: !items.length,
+			rows: rows.map(x => { const on = s.at === x.id; return { ...x, isSpec: !!x.isSpec, more: !!x.more, on: bool(on), open: on, icon: 'ap_i ap_i-' + (on ? 'minus' : 'plus'), pick: () => this.setState({ at: on ? '' : x.id, side: 2, reading: false, tab: x.id === 'spec' || x.id === 'homes' ? x.id : 'story', adding: false }) }; }),
+			reading, notReading: !reading, wash: reading && !plain, readName: at && at.h.trim() ? at.name : '', readHead: at ? at.h.trim() || at.name : '', readText: at ? at.f : '', read: () => this.setState({ reading: true, at: at ? at.id : shot.id }), shut: () => (reading ? this.setState({ reading: false }) : photo ? this.setState({ details: true }) : toPhoto()), showCol: !reading && !photo, toPhoto, toDetails: () => this.setState({ details: true }),
+			canTurn, prev: () => turn(-1), next: () => turn(1), count: where + 1 + ' / ' + slides.length, mediaRef: el => { this.mediaEl = el; }, letGo: letGo(true), letOff: letGo(false),
+			grab: e => { if (!canTurn) return; const el = e.currentTarget; this.held = { x: e.clientX, dx: 0, el, k: el.getBoundingClientRect().width / el.offsetWidth || 1 }; try { el.setPointerCapture(e.pointerId); } catch { /* it still turns */ } }, pull: e => { const h = this.held; if (!h) return; h.dx = (e.clientX - h.x) / h.k; h.el.style.translate = h.dx + 'px 0'; },
+			photo, ph: first ? lead : at.h.trim() || at.name, pt: loose ? '' : shot.t || '', pf: !loose && !!(shot.f || '').trim(), names: turns.map(x => ({ name: x.name, on: bool(x === shot && !loose), pick: () => this.setState({ at: x.id, pic: '', side: 2, reading: false, tab: 'story', adding: false }) })),
+			two: !!(at && at.two), b1: at ? at.b1 || 'Position 1' : '', b2: at ? at.b2 || 'Position 2' : '', p1: bool(s.side === 1), p2: bool(s.side === 2), side1: () => this.setState({ side: 1 }), side2: () => this.setState({ side: 2 }),
+			editing, addText: add('text'), addPic: add('pic'), arrange: () => { this.edit(c => { c.secs = null; }); this.setState({ sec: '' }); },
+			secs: list.map(({ e, x }, i) => {
+				const on = editing && s.sec === e.id, img = e.own ? e.m : (x.m || cover), pic = e.lay !== 'text', set = c => ev => { ev.stopPropagation(); this.secs(l => { Object.assign(l.find(y => y.id === e.id), c); }); }, move = by => ev => { ev.stopPropagation(); this.secs(l => { const a = l.findIndex(y => y.id === e.id), b = l.findIndex(y => y.id === list[i + by].e.id); [l[a], l[b]] = [l[b], l[a]]; }); setTimeout(() => this.toPart('', this.secEls[e.id]), 0); }, words = k => ev => { const t = ev.target.value; this.secs(l => { l.find(y => y.id === e.id)[k] = t; }); };
+				return {
+					name: e.own ? e.h || (e.own === 'pic' ? 'Photo' : 'Text') : x.name, gone: editing && e.hide, here: !e.hide && (!e.own || editing || !!(e.h || e.t || (pic && e.m))), look: 'pv_sec pv_' + { text: 'text', wide: 'wide', left: 'left', right: 'rightPic' }[e.lay] + (e.tint ? ' pv_tint' : '') + (editing ? ' pv_pick' : '') + (on ? ' pv_secOn' : ''), ref: el => { this.secEls[e.id] = el; }, pick: () => { if (!editing) return; if (!e.own) this.atWas = e.id; this.setState({ sec: e.id, ...(e.own ? {} : { tab: 'story', at: e.id, adding: false }) }); },
+					pic, img: pic ? img : '', noImg: pic && !img, on, typed: !!e.own && on, words: !e.own || (!on && !!(e.h || e.t)), h: e.own ? e.h : x.h.trim() && !same(x.h, lead) ? x.h : x.name, t: e.own ? e.t : x.f.trim() || x.t, setH: words('h'), setT: words('t'),
+					lays: lays.map(([v, name, icon]) => ({ name, icon: 'ap_i ap_i-' + icon, on: bool(e.lay === v), pick: set({ lay: v }) })), tint: bool(e.tint), flip: set({ tint: !e.tint }), first: !i, last: i === list.length - 1, up: move(-1), down: move(1), cutSays: e.own ? 'Remove' : 'Hide', cutIcon: 'ap_i ap_i-' + (e.own ? 'trash' : 'prEyeoff'), hide: ev => { ev.stopPropagation(); this.secs(l => (e.own ? l.filter(y => y.id !== e.id) : (l.find(y => y.id === e.id).hide = !e.hide, l))); this.setState({ sec: '' }); },
+				};
+			}),
+		};
+	}
+	renderVals() {
+		const s = this.state, { b, p } = this.here(), page = !!p && !!this.one(), shop = this.shop, many = !!this.serials().length, count = x => x.all.length + ' products', blank = { p: {}, v: {}, band: {}, h: { name: {}, cat: {}, sn: {}, sku: {}, rank: {} } };
+		return {
+			...blank, tall: this.props.onGo ? '100%' : '100vh', rootLook: 'ap ap_page pr' + (b ? ' pr_' + b : '') + (page && s.eye ? ' ap_lookOn' : ''), rootRef: el => { this.root = el; }, scrollLook: 'ap_scroll' + (page ? ' ap_panes' : ''), boxRef: el => { this.box = el; }, isPick: !b, isIn: !!b, isShop: !!b && !page, isPage: page,
+			brands: Object.entries(this.shops).map(([id, x]) => ({ pic: x.pic, logo: 'ap_logo ' + x.logo, n: count(x), label: x.name + ', ' + count(x), open: () => this.open(id) })), brandName: shop ? shop.name : '', brandLogo: 'ap_logo ' + (shop ? shop.logo : ''), backSays: page ? 'All products' : 'All brands', leave: () => { this.setState({ ...(page ? {} : this.leaveSer()), eye: false }); this.go(page ? b : ''); },
+			hasSer: many, noSer: !many, shopRef: el => { this.shopEl = el; }, ...(page ? { ...this.pageVals(), hasBand: false } : b ? this.listVals() : {}), ...this.winVals(), ...this.dropVals(), toast: s.toast, toastOn: !!s.toast,
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); }, newOne: e => this.choose(e, { label: 'New', now: '', items: [['NewTask', 'New Task', 'task'], ['NewMinutes', 'New Minutes', 'note'], ['NewCampaign', 'New Campaign', 'ads']].map(([v, name, icon]) => ({ v, name, icon })), pick: v => { if (this.props.onGo) this.props.onGo(v, {}); else if (this.say) this.say('It opens in Work List'); } }), away: () => this.unchoose(),
+			keys: e => { if (e.key !== 'Escape') return; if (s.win) this.setState({ win: null }); else if (s.sec) this.setState({ sec: '' }); },
+		};
+	}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tracking Dashboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./perf.css">
+<link rel="stylesheet" href="./tracking.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ rootLook }}" style="height: {{ tall }}" onClick="{{ away }}">
+	<div class="ap_scroll" ref="{{ boxRef }}">
+		<div class="ap_edge" aria-hidden="true"></div>
+		<header class="ap_bar ap_glass">
+			<button type="button" class="ap_round ap_narrow" title="Menu" aria-label="Menu" onClick="{{ menu }}"><i class="ap_i ap_i-menu"></i></button>
+			<h1><span class="so_long">Tracking Dashboard</span><span class="so_short">Tracking</span></h1>
+			<div class="ap_seg ap_segWords tk_see" role="group" aria-label="Show"><button type="button" aria-pressed="{{ see.now }}" onClick="{{ see.toNow }}">Now</button><button type="button" aria-pressed="{{ see.next }}" onClick="{{ see.toNext }}">Next 4 weeks</button></div>
+			<button type="button" class="ap_choice pf_when tk_co" title="Company" aria-haspopup="listbox" onClick="{{ pickCo }}"><sc-if value="{{ coLogo }}" hint-placeholder-val="{{ false }}"><span class="{{ coLogo }}" role="img" aria-label="{{ coName }}"></span></sc-if><sc-if value="{{ allCos }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-all"></i><span>All companies</span></sc-if><i class="ap_i ap_i-pick"></i></button>
+			<button type="button" class="ap_choice pf_when tk_when" title="Dates" aria-haspopup="dialog" onClick="{{ pickWhen }}"><i class="ap_i ap_i-date"></i><span>{{ dates }}</span><i class="ap_i ap_i-pick"></i></button>
+			<button type="button" class="ap_btn ap_btnMain ap_plus" title="New" aria-label="New" aria-haspopup="listbox" onClick="{{ newOne }}"><i class="ap_i ap_i-plus"></i></button>
+			<button type="button" class="ap_round" title="Notifications" aria-label="Notifications, 2 new" onClick="{{ bell }}"><i class="ap_i ap_i-bell"></i><i class="ap_new2"></i></button>
+		</header>
+		<div class="tk_phone">
+			<div class="ap_seg ap_segWords tk_see" role="group" aria-label="Show"><button type="button" aria-pressed="{{ see.now }}" onClick="{{ see.toNow }}">Now</button><button type="button" aria-pressed="{{ see.next }}" onClick="{{ see.toNext }}">Next 4 weeks</button></div>
+			<button type="button" class="pf_chip" title="Company" aria-haspopup="listbox" onClick="{{ pickCo }}"><sc-if value="{{ coLogo }}" hint-placeholder-val="{{ false }}"><span class="{{ coLogo }}" role="img" aria-label="{{ coName }}"></span></sc-if><sc-if value="{{ allCos }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-all"></i><span>All</span></sc-if><i class="ap_i ap_i-pick"></i></button>
+		</div>
+
+		<main class="tk_main">
+			<button type="button" class="tk_sum" title="{{ sum.tip }}" onClick="{{ sum.open }}"><span class="tk_hero"><span>{{ sum.label }}</span><b>{{ sum.v }}<sc-if value="{{ sum.was }}" hint-placeholder-val="{{ true }}"><em class="{{ sum.wasLook }}"><i class="{{ sum.arrow }}"></i>{{ sum.was }}</em></sc-if></b></span><span class="tk_mini" aria-hidden="true"><sc-for list="{{ sum.bars }}" as="c" hint-placeholder-count="8"><i class="{{ c.look }}" style="{{ c.tall }}"></i></sc-for></span><i class="ap_i ap_i-right"></i></button>
+			<div class="tk_tiles" role="group" aria-label="{{ tilesSay }}"><sc-for list="{{ tiles }}" as="t" hint-placeholder-count="3"><button type="button" class="{{ t.look }}" title="{{ t.tip }}" aria-pressed="{{ t.on }}" onClick="{{ t.pick }}"><i class="tk_disc"><i class="{{ t.icon }}"></i></i><b>{{ t.n }}</b><span>{{ t.name }}</span></button></sc-for></div>
+			<div class="{{ listLook }}" style="{{ listTall }}" ref="{{ listRef }}" onKeyDown="{{ listKeys }}">
+				<div class="tk_caps"><sc-if value="{{ isJobs }}" hint-placeholder-val="{{ false }}"><button type="button" class="tk_all" title="Everybody" aria-label="Back to everybody" onClick="{{ caps.all }}"><i class="ap_i ap_i-left"></i><span>Everybody</span></button></sc-if><sc-if value="{{ isPeople }}" hint-placeholder-val="{{ true }}"><button type="button" class="{{ caps.mLook }}" aria-pressed="{{ caps.mOn }}" onClick="{{ caps.byMark }}">{{ caps.mark }}<i class="{{ caps.mIcon }}"></i></button></sc-if><sc-if value="{{ isNow }}" hint-placeholder-val="{{ true }}"><span class="tk_capJob">Working on</span><button type="button" class="{{ caps.dLook }}" aria-pressed="{{ caps.dOn }}" onClick="{{ caps.byDue }}"><i class="{{ caps.dIcon }}"></i>Due</button></sc-if><sc-if value="{{ isNext }}" hint-placeholder-val="{{ false }}"><span class="tk_weeksCap"><sc-for list="{{ caps.weeks }}" as="w" hint-placeholder-count="5"><span style="{{ w.n }}">{{ w.k }}</span></sc-for></span></sc-if></div>
+				<sc-for list="{{ rows }}" as="r" hint-placeholder-count="8"><div class="{{ r.look }}" onClick="{{ r.open }}">
+					<span class="{{ r.ring }}" style="{{ r.fill }}" aria-hidden="true"><b class="ap_av" style="{{ r.tint }}">{{ r.av }}</b></span>
+					<div class="tk_who" title="{{ r.tip }}"><button type="button" class="tk_name" aria-pressed="{{ r.on }}" ref="{{ r.ref }}" onClick="{{ r.person }}">{{ r.name }}</button><sc-if value="{{ r.v }}" hint-placeholder-val="{{ true }}"><b>{{ r.v }}</b></sc-if></div>
+					<sc-if value="{{ isNow }}" hint-placeholder-val="{{ true }}"><div class="tk_job"><sc-if value="{{ r.isJob }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ r.open }}">{{ r.job }}</button></sc-if><sc-if value="{{ r.isPerson }}" hint-placeholder-val="{{ true }}"><b class="{{ r.jobLook }}">{{ r.job }}</b></sc-if><small>{{ r.sub }}</small></div>
+					<div class="tk_due"><span class="{{ r.dueLook }}">{{ r.due }}</span><sc-if value="{{ r.dots }}" hint-placeholder-val="{{ true }}"><span class="tk_dots" title="{{ r.dotsTip }}" role="img" aria-label="{{ r.dotsSay }}"><sc-for list="{{ r.dots }}" as="d" hint-placeholder-count="3"><i class="{{ d.look }}"></i></sc-for></span></sc-if><sc-if value="{{ r.why }}" hint-placeholder-val="{{ false }}"><small class="{{ r.whyLook }}">{{ r.why }}</small></sc-if></div></sc-if>
+					<sc-if value="{{ isNext }}" hint-placeholder-val="{{ false }}"><div class="tk_cells"><sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="20"><button type="button" class="{{ c.look }}" style="{{ c.t }}" title="{{ c.tip }}" aria-label="{{ c.tip }}" disabled="{{ c.off }}" onClick="{{ c.pick }}"></button></sc-for></div></sc-if>
+					<sc-if value="{{ r.can }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_ping" title="{{ r.pingSays }}" aria-label="{{ r.pingSays }}" disabled="{{ r.pinged }}" onClick="{{ r.ping }}"><i class="{{ r.pingIcon }}"></i></button></sc-if>
+				</div></sc-for>
+				<sc-if value="{{ noRows }}" hint-placeholder-val="{{ false }}"><p class="ap_none">Nothing here</p></sc-if>
+				<sc-if value="{{ isNext }}" hint-placeholder-val="{{ false }}"><p class="tk_key" aria-hidden="true"><span><i class="tk_k0"></i>Free</span><span><i class="tk_k1"></i>Full day</span><span><i class="tk_k2"></i>Too much</span><span><i class="tk_k3"></i>Away</span></p></sc-if>
+			</div>
+		</main>
+	</div>
+
+	<aside class="{{ side.look }}" aria-label="{{ side.name }}" tabIndex="-1" ref="{{ sideRef }}" onClick="{{ dropStop }}" onKeyDown="{{ sideKeys }}">
+		<header class="tk_head"><sc-if value="{{ side.deep }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round tk_back" title="Back" aria-label="Back" onClick="{{ side.back }}"><i class="ap_i ap_i-left"></i></button></sc-if><sc-if value="{{ side.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ side.tint }}" aria-hidden="true">{{ side.av }}</b></sc-if><div><h2>{{ side.name }}</h2><sc-if value="{{ side.role }}" hint-placeholder-val="{{ false }}"><small>{{ side.role }}</small></sc-if></div><button type="button" class="ap_round tk_shut" title="Close" aria-label="Close" onClick="{{ side.shut }}"><i class="ap_i ap_i-x"></i></button></header>
+		<div class="tk_body" ref="{{ bodyRef }}">
+			<div class="tk_hero" title="{{ side.tip }}"><span>{{ side.label }}</span><b>{{ side.v }}<sc-if value="{{ side.was }}" hint-placeholder-val="{{ true }}"><em class="{{ side.wasLook }}"><i class="{{ side.arrow }}"></i>{{ side.was }}</em></sc-if></b><small>{{ side.line }}</small></div>
+			<sc-if value="{{ side.chart }}" hint-placeholder-val="{{ true }}"><div class="tk_chart" style="{{ side.chart.at }}" role="img" aria-label="{{ side.chart.says }}"><sc-if value="{{ side.chart.line }}" hint-placeholder-val="{{ true }}"><u style="{{ side.chart.line }}"><small>{{ side.chart.mark }}</small></u></sc-if><sc-for list="{{ side.chart.cols }}" as="c" hint-placeholder-count="8"><span class="{{ c.look }}" style="{{ c.tall }}" title="{{ c.tip }}"><i></i><b>{{ c.v }}</b><small>{{ c.k }}</small></span></sc-for></div></sc-if>
+			<sc-for list="{{ side.groups }}" as="g" hint-placeholder-count="1"><section class="tk_group"><sc-if value="{{ g.name }}" hint-placeholder-val="{{ false }}"><h3>{{ g.name }}</h3></sc-if><div><sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="5"><div class="{{ r.look }}" title="{{ r.tip }}" onClick="{{ r.pick }}">
+				<sc-if value="{{ r.dot }}" hint-placeholder-val="{{ false }}"><i class="{{ r.dot }}"></i></sc-if><sc-if value="{{ r.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ r.tint }}" aria-hidden="true">{{ r.av }}</b></sc-if>
+				<div class="tk_lineName"><sc-if value="{{ r.press }}" hint-placeholder-val="{{ true }}"><button type="button" aria-pressed="{{ r.on }}" onClick="{{ r.pick }}">{{ r.name }}</button></sc-if><sc-if value="{{ r.plain }}" hint-placeholder-val="{{ false }}"><b>{{ r.name }}</b></sc-if><sc-if value="{{ r.sub }}" hint-placeholder-val="{{ false }}"><small>{{ r.sub }}</small></sc-if><sc-if value="{{ r.bar }}" hint-placeholder-val="{{ false }}"><span class="tk_thin"><i style="{{ r.bar }}"></i></span></sc-if></div>
+				<sc-if value="{{ r.faces }}" hint-placeholder-val="{{ false }}"><span class="tk_faces"><sc-for list="{{ r.faces }}" as="f" hint-placeholder-count="2"><b class="ap_av" style="{{ f.tint }}" aria-label="{{ f.name }}">{{ f.av }}</b></sc-for></span></sc-if>
+				<sc-if value="{{ r.v }}" hint-placeholder-val="{{ true }}"><span class="{{ r.tone }}">{{ r.v }}</span></sc-if>
+				<sc-if value="{{ r.can }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_ping" title="{{ r.pingSays }}" aria-label="{{ r.pingSays }}" disabled="{{ r.pinged }}" onClick="{{ r.ping }}"><i class="{{ r.pingIcon }}"></i></button></sc-if>
+				<sc-if value="{{ r.more }}" hint-placeholder-val="{{ true }}"><i class="ap_i ap_i-right"></i></sc-if>
+			</div></sc-for></div></section></sc-for>
+			<sc-if value="{{ side.none }}" hint-placeholder-val="{{ false }}"><p class="tk_none">{{ side.none }}</p></sc-if>
+		</div>
+	</aside>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="{{ drop.role }}" aria-label="{{ drop.label }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="4"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" onClick="{{ o.pick }}"><sc-if value="{{ o.logo }}" hint-placeholder-val="{{ false }}"><span class="{{ o.logo }}"></span></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.cal }}" hint-placeholder-val="{{ false }}">
+			<div class="pf_calRuns" role="group" aria-label="Quick choices"><sc-for list="{{ cal.runs }}" as="r" hint-placeholder-count="8"><button type="button" aria-pressed="{{ r.on }}" onClick="{{ r.pick }}">{{ r.name }}</button></sc-for></div>
+			<div class="pf_calMain">
+				<button type="button" class="ap_round pf_calBack" aria-label="Month before" disabled="{{ cal.low }}" onClick="{{ cal.back }}"><i class="ap_i ap_i-left"></i></button><button type="button" class="ap_round pf_calNext" aria-label="Month after" disabled="{{ cal.high }}" onClick="{{ cal.next }}"><i class="ap_i ap_i-right"></i></button>
+				<div class="pf_calMonths" onPointerLeave="{{ cal.leave }}"><sc-for list="{{ cal.months }}" as="m" hint-placeholder-count="2"><div class="pf_calMonth"><button type="button" class="pf_calName" title="{{ m.tip }}" disabled="{{ m.none }}" onClick="{{ m.pick }}">{{ m.name }}</button><div class="ap_calGrid"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><sc-for list="{{ m.days }}" as="d" hint-placeholder-count="31"><button type="button" class="{{ d.look }}" style="{{ d.at }}" data-day="{{ d.id }}" aria-label="{{ d.label }}" aria-selected="{{ d.on }}" disabled="{{ d.off }}" onClick="{{ d.pick }}" onPointerEnter="{{ d.over }}">{{ d.n }}</button></sc-for></div></div></sc-for></div>
+				<p class="pf_calSay" role="status"><b>{{ cal.span }}</b><span>{{ cal.say }}</span></p>
+			</div>
+		</sc-if>
+	</div></sc-if>
+	<sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}"><div class="mk-toast"><div role="status">{{ toast }}</div></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"made":{"editor":null},"edits":{"editor":null},"gone":{"editor":null},"onEdit":{"editor":null},"onGo":{"editor":null},"onMenu":{"editor":null},"onBell":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// see = what a row shows: now, or the next four weeks; only = the jobs of one colour instead of the people; co = one company; by, down = how the list is sorted
+	// who = the person beside the list ('' = the team); page = one level deeper there: t on time, f first-time OK, yes approvals, co companies; open = that side on a narrow screen
+	state = { see: 'now', only: '', co: '', from: '2026-12-01', to: '2026-12-24', by: 'm', down: true, who: '', page: '', open: false, edits: {}, toast: '', drop: null, calAt: '', calFrom: '', calOver: '' };
+	rowsAt = {};
+	componentDidMount() { this.settleDrop(); this.settleSide(); this.settleList(); }
+	componentDidUpdate() { this.settleDrop(); this.settleSide(); this.settleList(); }
+	componentWillUnmount() { clearTimeout(this.timer); }
+	calm() { return typeof matchMedia !== 'undefined' && (matchMedia('(prefers-reduced-motion: reduce)').matches || matchMedia('(max-width: 640px)').matches); }
+	say(words) { clearTimeout(this.timer); this.setState({ toast: words }); this.timer = setTimeout(() => this.setState({ toast: '' }), 2600); }
+
+	// ── All made up, like Work List. `tasks` are the Work List's own tasks, copied as they stand; what is changed there or in My Space comes in through `made`, `edits` and `gone` ──
+	today = '2026-12-24';
+	now = '2026-12-24 17:05';
+	companies = (window.mktFirms || (x => x))({ '2990 Home': ['n2990', '2990'], Carres: ['carres', 'CAR'], Dreamcrafter: ['dream', 'DC'], 'Hookka Industries': ['hookka', 'HK'], 'Houzs Century': ['century', 'HC'], 'The Conts': ['conts', 'CONTS'], 'Lumen Café': ['lumen', 'LUME'] });
+	team = [['Aina', 190], ['Ali', 300], ['Hafiz', 350], ['Jason', 230], ['Mei', 60], ['Rachel', 30], ['Siti', 330], ['Wei Lun', 265]];
+	roles = { Aina: 'Visual merchandiser', Ali: 'Videographer, editor', Hafiz: 'Graphic designer', Jason: 'Social media executive', Mei: 'Assistant manager', Rachel: 'Marketing manager', Siti: 'Graphic designer', 'Wei Lun': 'Marketing executive' };
+	tasks = [
+		{ id: 'TSK-HC-2612-019', name: 'CNY window display', co: 'Houzs Century', status: 'In progress', made: ['2026-12-18 09:00', 'Rachel'], said: { 0: { Theme: 'Reunion dinner, red and gold', 'Window size': 'Window size.pdf' } }, path: [
+			['Brief', 'Rachel', '2026-12-21', 2, '2026-12-21 15:30', [], [['text', 'Theme'], ['file', 'Window size']], []], ['Design', 'Hafiz', '2026-12-24', 3, '', [['2026-12-21 16:10', 'Hafiz', 'accepted']], [['photo', 'Artwork']], []],
+			['Final check', 'Rachel', '2026-12-28', 1, '', [], [['tick', 'Size and price checked']], []], ['Print', 'Aina', '2026-12-30', 2, '', [], [['photo', 'Print proof']], []], ['Set up', 'Aina', '2027-01-04', 2, '', [], [['photo', 'Photo on site']], []]] },
+		{ id: 'TSK-CAR-2612-012', name: 'January price book', co: 'Carres', status: 'In progress', made: ['2026-12-11 09:00', 'Rachel'], said: { 0: { 'What changes': 'Two new sofas, new monthly prices' }, 2: { 'Size and price checked': 'Yes' } }, path: [
+			['Brief', 'Rachel', '2026-12-14', 1, '2026-12-14 15:00', [], [['text', 'What changes']], []], ['Design', 'Siti', '2026-12-18', 4, '2026-12-18 16:00', [], [['photo', 'Pages']], []],
+			['Final check', 'Rachel', '2026-12-21', 1, '2026-12-21 11:20', [], [['tick', 'Size and price checked']], []], ['Print', 'Aina', '2026-12-29', 3, '', [['2026-12-21 14:05', 'Aina', 'accepted']], [['photo', 'Print proof']], []], ['Deliver', 'Jason', '2026-12-31', 2, '', [], [['photo', 'Photo on site']], []]] },
+		{ id: 'TSK-2990-2612-008', name: 'New year price tags', co: '2990 Home', status: 'Assigned', made: ['2026-12-15 10:00', 'Mei'], path: [
+			['Copy', 'Jason', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Design', 'Siti', '2026-12-24', 2, '2026-12-24 16:20', [['2026-12-24 15:30', 'Siti', 'submitted v1'], ['2026-12-24 16:20', 'Mei', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-28', 1, '', [], [], []], ['Print & deliver', 'Aina', '2026-12-30', 2]] },
+		{ id: 'TSK-HC-2612-020', name: 'Penang fair booth', co: 'Houzs Century', status: 'Assigned', made: ['2026-12-22 09:00', 'Mei'], startAt: 1, start: { 'Booth size': '6 m x 3 m, on a corner', 'Floor plan': 'Floor plan.pdf' }, path: [
+			['Booking', 'Aina', '2026-12-24', 2, '2026-12-24 15:10'], ['Brief', 'Rachel', '2026-12-29', 2], ['Design', 'Hafiz', '2027-01-04', 3], ['Print & install', 'Aina', '2027-01-08', 4]] },
+		{ id: 'TSK-CAR-2612-013', name: 'Sofa care card', co: 'Carres', status: 'Pending', made: ['2026-12-14 09:00', 'Mei'], path: [
+			['Copy', 'Jason', '2026-12-16', 1, '2026-12-16 15:00'],
+			['Design', 'Siti', '2026-12-23', 2, '2026-12-23 16:00', [['2026-12-23 15:00', 'Siti', 'submitted v1'], ['2026-12-23 16:00', 'Mei', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-30', 1, '', [['2026-12-24 09:10', 'Rachel', 'accepted']]], ['Print & deliver', 'Aina', '2027-01-04', 2]] },
+		{ id: 'TSK-DC-2612-004', name: 'Before / after reno video', co: 'Dreamcrafter', status: 'Changes requested', made: ['2026-12-10 09:00', 'Rachel'], path: [
+			['Script', 'Mei', '2026-12-14', 2, '2026-12-14 16:00', [['2026-12-14 15:00', 'Mei', 'submitted v1'], ['2026-12-14 16:00', 'Rachel', 'approved v1']]],
+			['Shoot', 'Ali', '2026-12-16', 1, '2026-12-16 15:00'],
+			['Edit', 'Ali', '2026-12-22', 3, '', [['2026-12-22 10:30', 'Ali', 'submitted v1'], ['2026-12-22 14:10', 'Rachel', 'asked for changes', 'Music is too loud in the first 3 seconds.'], ['2026-12-23 11:45', 'Ali', 'submitted v2'], ['2026-12-23 17:20', 'Rachel', 'asked for changes', 'Open on the wide living-room shot, then the before clip.']]],
+			['Caption', 'Jason', '2026-12-29', 1], ['Post', 'Jason', '2026-12-30', 1]] },
+		{ id: 'TSK-2990-2612-009', name: 'Outlet year-end clearance banner', co: '2990 Home', status: 'In progress', made: ['2026-12-16 09:00', 'Rachel'], startAt: 2, start: { 'Size and price checked': 'Yes' }, path: [
+			['Copy', 'Jason', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Design', 'Siti', '2026-12-21', 2, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Rachel', 'approved v1']]],
+			['Final check', 'Rachel', '2026-12-23', 1], ['Print & deliver', 'Aina', '2026-12-28', 2]] },
+		{ id: 'RCR-CONTS-2612-002-R04', name: 'Weekly occupancy post', co: 'The Conts', status: 'In progress', made: ['2026-12-21 09:00', 'Weekly run 4'], path: [
+			['Numbers', 'Jason', '2026-12-22', 1, '2026-12-22 15:00'], ['Design', 'Hafiz', '2026-12-23', 1], ['Post', 'Jason', '2026-12-24', 1]] },
+		{ id: 'TSK-CAR-2612-014', name: 'CNY sofa subscription reels', co: 'Carres', status: 'Needs your approval', made: ['2026-12-15 09:00', 'Rachel'], path: [
+			['Script', 'Mei', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Mei', 'submitted v1'], ['2026-12-16 16:00', 'Rachel', 'approved v1']]],
+			['Shoot', 'Ali', '2026-12-17', 1, '2026-12-17 15:00'],
+			['Edit', 'Ali', '2026-12-24', 3, '', [['2026-12-24 15:05', 'Ali', 'submitted v1 to Rachel']]],
+			['Caption', 'Jason', '2026-12-28', 1], ['Post', 'Jason', '2026-12-29', 1]] },
+		{ id: 'TSK-HC-2612-018', name: 'Mattress fair lead ads', co: 'Houzs Century', status: 'Needs your approval', made: ['2026-12-14 09:00', 'Rachel'], path: [
+			['Ad copy', 'Wei Lun', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Wei Lun', 'submitted v1'], ['2026-12-16 16:00', 'Mei', 'approved v1']]],
+			['Creative', 'Siti', '2026-12-21', 3, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Mei', 'approved v1']]],
+			['Ads setup', 'Wei Lun', '2026-12-24', 1, '', [['2026-12-24 11:40', 'Wei Lun', 'submitted v1 to Rachel, Mei']]], ['Monitor & report', 'Wei Lun', '2027-01-12', 8]] },
+		{ id: 'TSK-HC-2612-021-S1', name: 'Measure the 6 m booth wall', co: 'Houzs Century', part: 'Mid Valley fair booth backdrop', status: 'Needs your review', who: 'Aina', made: ['2026-12-24 09:05', 'Rachel'], path: [
+			['Accepted', 'Aina', '2026-12-24', 0, '2026-12-24 09:20'], ['Delivered', 'Aina', '2026-12-24', 0, '2026-12-24 12:15'], ['Review', 'Rachel', '2026-12-24', 0]] },
+		{ id: 'TSK-HC-2612-021', name: 'Mid Valley fair booth backdrop', co: 'Houzs Century', status: 'In progress', made: ['2026-12-24 09:00', 'Rachel'], path: [
+			['Brief', 'Rachel', '2026-12-28', 2, '', [['2026-12-24 09:05', 'Rachel', 'asked Aina to measure the 6 m booth wall'], ['2026-12-24 09:06', 'Rachel', 'asked Ali to pick 5 photos from the last fair'], ['2026-12-24 12:15', 'Aina', 'delivered the booth wall sizes']]],
+			['Design', 'Hafiz', '2026-12-31', 3], ['Print & install', 'Aina', '2027-01-06', 4]] },
+		{ id: 'TSK-HC-2612-021-S2', name: 'Pick 5 photos from the last fair', co: 'Houzs Century', part: 'Mid Valley fair booth backdrop', status: 'In progress', made: ['2026-12-24 09:06', 'Rachel'], path: [
+			['Accepted', 'Ali', '2026-12-24', 0, '2026-12-24 10:30'], ['Delivery', 'Ali', '2026-12-28', 0], ['Review', 'Rachel', '2026-12-28', 0]] },
+		{ id: 'MKT-CAR-2612-003-D02', name: 'Image post 2/4', co: 'Carres', status: 'Waiting for Kelvin (PIC)', made: ['2026-12-17 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-21', 2, '2026-12-21 16:00', [['2026-12-21 15:00', 'Siti', 'submitted v1'], ['2026-12-21 16:00', 'Rachel', 'approved v1']]],
+			['Caption & schedule', 'Jason', '2026-12-28', 1, '', [['2026-12-18 11:20', 'Rachel', 'moved the due date, 26 Dec → 28 Dec'], ['2026-12-22 18:00', 'Jason', 'sent v1 to Kelvin (PIC)']]]] },
+		{ id: 'MKT-CAR-2612-003-D03', name: 'Image post 3/4', co: 'Carres', status: 'Assigned', made: ['2026-12-23 09:00', 'Rachel'], path: [['Design', 'Siti', '2026-12-28', 2], ['Caption & schedule', 'Jason', '2026-12-30', 1]] },
+		{ id: 'MKT-CAR-2612-003-D05', name: 'Reels 1/2', co: 'Carres', status: 'Pending', made: ['2026-12-23 09:00', 'Rachel'], path: [['Script', 'Mei', '2026-12-28', 2, '', [['2026-12-23 10:10', 'Mei', 'accepted']]], ['Shoot', 'Ali', '2026-12-30', 1], ['Edit', 'Ali', '2027-01-05', 3], ['Caption', 'Jason', '2027-01-06', 1]] },
+		{ id: 'TSK-HK-2612-006', name: 'Bed frame product photos', co: 'Hookka Industries', status: 'In progress', made: ['2026-12-21 09:00', 'Rachel'], path: [['Shoot', 'Ali', '2026-12-29', 2], ['Retouch', 'Siti', '2026-12-31', 2], ['Upload', 'Jason', '2027-01-04', 1]] },
+		{ id: 'TSK-LUME-2612-001', name: 'Menu board redesign', co: 'Lumen Café', status: 'In progress', made: ['2026-12-17 09:00', 'Rachel'], path: [['Copy', 'Jason', '2026-12-21', 1, '2026-12-21 15:00'], ['Design', 'Siti', '2026-12-29', 4], ['Print', 'Aina', '2027-01-05', 3]] },
+		{ id: 'TSK-CONTS-2612-003', name: 'Host sign-up landing visuals', co: 'The Conts', status: 'In progress', made: ['2026-12-18 09:00', 'Rachel'], path: [
+			['Wireframe', 'Mei', '2026-12-23', 2, '2026-12-23 15:00'], ['Design', 'Hafiz', '2026-12-30', 4, '', [['2026-12-23 17:30', 'Rachel', 'reassigned it, Siti → Hafiz']]], ['Handover', 'Wei Lun', '2027-01-04', 1]] },
+		{ id: 'TSK-CAR-2612-011', name: 'Subscription price card refresh', co: 'Carres', status: 'Done', made: ['2026-12-09 09:00', 'Rachel'], path: [
+			['Design', 'Hafiz', '2026-12-14', 3, '2026-12-14 16:00', [['2026-12-14 15:00', 'Hafiz', 'submitted v1'], ['2026-12-14 16:00', 'Rachel', 'approved v1']]], ['Upload', 'Jason', '2026-12-18', 1, '2026-12-18 16:00']] },
+		{ id: 'MKT-CAR-2612-003-D01', name: 'Image post 1/4', co: 'Carres', status: 'Done', made: ['2026-12-14 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-16', 2, '2026-12-16 16:00', [['2026-12-16 15:00', 'Siti', 'submitted v1'], ['2026-12-16 16:00', 'Rachel', 'approved v1']]],
+			['Caption & schedule', 'Jason', '2026-12-18', 1, '2026-12-18 14:40', [['2026-12-18 14:00', 'Jason', 'sent v1 to Kelvin (PIC)'], ['2026-12-18 14:40', 'Kelvin (PIC)', 'approved v1']]]] },
+		{ id: 'TSK-2990-2612-005', name: 'Google review QR standee', co: '2990 Home', status: 'Done', made: ['2026-12-07 09:00', 'Rachel'], path: [
+			['Design', 'Siti', '2026-12-10', 3, '2026-12-10 16:00', [['2026-12-10 15:00', 'Siti', 'submitted v1'], ['2026-12-10 16:00', 'Mei', 'approved v1']]], ['Print & install', 'Aina', '2026-12-15', 3, '2026-12-15 12:00']] },
+	];
+	// The stages finished since 1 October that are not in that list. A stage: the day, what (stages), days in the workflow, tenths of a day it took, how many versions (0 = nobody approves it), who said yes (R, M, K) and after how many tenths of an hour, for whom (cos)
+	book = {"stages":["Design","Creative","Retouch","Copy","Caption","Post","Caption & schedule","Numbers","Script","Wireframe","Brief","Ad copy","Ads setup","Monitor & report","Print & deliver","Print & install","Set up","Final check","Shoot","Edit"],"cos":["Carres","2990 Home","Houzs Century","Dreamcrafter","The Conts","Hookka Industries","Lumen Café"],"away":{"Aina":["2026-11-10"],"Ali":["2026-10-22","2026-10-23","2026-12-11"],"Hafiz":["2026-11-26","2026-12-07"],"Jason":["2026-12-30","2026-12-31"],"Mei":["2026-12-10"],"Rachel":["2026-10-30","2026-11-20"],"Siti":["2026-11-03"],"Wei Lun":["2026-12-03","2026-12-04"]},"log":{"Aina":"1001:16:1:9:0::1 1002:16:1:10:0::1 1007:14:2:20:0::2 1009:16:1:10:0::5 1016:15:4:35:1:R30:1 1020:14:2:19:0::1 1023:16:2:34:0::0 1029:15:3:38:1:R13:3 1030:16:1:10:0::4 1106:15:4:38:1:R26:0 1113:14:2:19:0::0 1117:14:2:20:0::4 1120:14:2:24:0::1 1125:14:2:17:0::0 1127:16:1:10:0::2 1202:14:2:20:0::1 1207:15:4:48:1:R29:2 1210:16:2:18:0::2 1221:14:2:28:0::0","Ali":"1002:18:1:10:0::1 1008:19:3:30:2:R37:0 1009:18:1:10:0::0 1015:19:3:30:2:R25:5 1016:18:1:10:0::6 1020:18:1:9:0::0 1021:18:1:16:0::2 1026:18:1:9:0::0 1029:19:3:36:1:R30:5 1030:18:1:10:0::1 1105:19:3:40:1:R25:1 1106:18:1:8:0::5 1113:19:3:40:1:R32:4 1119:19:3:30:2:R13:1 1120:18:1:9:0::1 1126:19:3:29:2:R31:2 1127:18:1:9:0::2 1130:18:1:18:0::0 1201:19:3:30:1:R34:3 1207:19:3:44:2:R41:0 1209:18:1:9:0::5 1215:19:3:46:3:R52:1","Hafiz":"1002:0:1:10:1:R25:5 1005:0:1:10:2:R24:0 1006:0:1:24:1:R38:2 1008:0:1:18:1:R38:1 1009:0:1:10:1:R28:1 1015:0:3:28:1:R47:1 1016:0:1:10:1:R48:1 1022:0:3:29:2:R29:2 1023:0:1:10:1:R14:3 1027:0:1:16:1:R40:1 1028:0:1:14:1:R15:1 1030:0:1:10:2:R38:0 1106:0:4:40:1:R50:4 1113:0:3:27:2:R25:3 1119:0:3:30:2:R37:0 1120:0:1:14:1:R24:2 1123:0:1:18:1:R29:2 1125:0:1:18:1:R6:0 1127:0:1:10:1:R37:1 1202:0:1:9:1:R22:4 1208:0:4:56:2:R46:2 1209:0:1:10:1:R31:4 1216:0:1:15:2:R38:4","Jason":"1002:7:1:9:0::2 1005:3:1:9:0::1 1006:7:1:9:0::1 1008:5:1:9:0::0 1009:6:1:9:1:K76:2 1012:7:1:9:0::0 1013:6:1:9:1:K82:0 1014:6:1:9:1:K90:2 1015:6:1:14:2:K54:0 1016:4:1:9:0::0 1019:4:1:8:0::0 1020:6:1:9:1:K87:1 1022:5:1:9:0::1 1023:5:1:9:0::3 1026:5:1:9:0::5 1027:4:1:10:0::2 1028:6:1:9:1:K104:4 1029:3:1:9:0::3 1030:5:1:9:0::1 1102:4:1:9:0::0 1103:3:1:6:0::0 1104:5:1:9:0::4 1105:3:1:10:0::4 1106:6:1:24:1:K136:0 1110:3:1:18:0::0 1112:5:1:9:0::1 1113:5:1:10:0::1 1116:7:1:10:0::2 1117:3:1:9:0::0 1119:6:1:24:3:K70:2 1120:5:1:8:0::5 1123:7:1:8:0::1 1124:3:1:9:0::3 1126:6:1:9:1:K98:1 1127:7:1:9:0::0 1130:6:1:8:1:K93:0 1201:7:1:7:0::4 1202:4:1:8:0::3 1203:5:1:6:0::4 1204:6:1:9:1:K92:0 1207:3:1:8:0::1 1208:7:1:6:0::4 1210:5:1:16:0::4 1211:6:1:10:2:K114:0 1215:7:1:8:0::4 1217:5:1:7:0::4","Mei":"1002:9:2:17:0::2 1006:8:2:16:1:R42:1 1009:8:2:16:1:R34:2 1013:8:2:20:1:R17:5 1016:8:2:20:1:R31:5 1020:9:2:28:0::0 1022:8:2:28:1:R29:2 1023:10:1:9:0::2 1026:10:1:9:0::1 1029:8:2:20:1:R19:5 1030:10:1:10:0::2 1103:8:2:19:1:R22:2 1105:8:2:18:1:R32:1 1106:10:1:9:0::3 1111:8:2:18:1:R29:2 1113:8:2:15:1:R32:5 1116:10:1:9:0::3 1118:8:2:17:1:R32:5 1120:8:2:19:1:R23:1 1124:8:2:18:1:R33:2 1127:8:2:20:1:R31:6 1130:10:1:9:0::2 1202:8:2:18:1:R26:1 1204:8:2:20:1:R32:0 1208:9:2:26:0::4 1211:8:2:19:1:R43:3 1218:10:1:8:0::0","Rachel":"1002:17:1:10:0::0 1007:10:2:17:0::0 1009:17:1:10:0::2 1013:17:1:9:0::1 1016:10:2:15:0::0 1020:10:2:18:0::6 1023:10:2:19:0::6 1027:17:1:10:0::3 1029:17:1:9:0::1 1103:17:1:8:0::0 1104:17:1:7:0::0 1106:17:1:9:0::2 1110:17:1:9:0::0 1112:17:1:10:0::1 1113:17:1:10:0::0 1118:10:2:20:0::2 1119:17:1:9:0::2 1123:17:1:10:0::4 1124:17:1:10:0::2 1127:10:2:17:0::0 1201:17:1:8:0::1 1203:10:2:20:0::0 1207:17:1:17:0::2 1209:10:2:19:0::2 1211:17:1:9:0::0 1216:17:1:15:0::1 1218:17:1:7:0::0","Siti":"1002:0:2:19:2:R14:0 1006:0:2:15:1:R25:3 1008:0:2:18:1:R34:1 1009:0:1:10:1:R38:3 1014:1:3:28:1:M9:1 1016:0:2:20:1:R26:0 1020:0:2:20:2:R27:4 1021:0:2:15:1:R28:1 1023:0:2:19:1:R34:5 1028:1:3:23:1:M19:3 1030:2:2:16:1:R22:1 1104:0:2:20:1:R35:2 1106:2:2:30:1:R39:4 1111:0:2:16:1:R22:1 1113:0:2:17:1:R21:5 1117:2:2:19:1:R28:3 1120:1:3:30:2:M19:1 1124:0:2:18:1:R39:0 1126:0:1:8:1:R31:1 1127:0:1:7:1:R25:6 1130:0:2:17:1:R28:0","Wei Lun":"1002:12:1:9:1:R38:6 1005:12:1:8:2:R26:4 1009:13:4:34:0::3 1012:12:1:9:1:R18:1 1015:11:2:18:1:M20:3 1016:12:1:9:1:R39:3 1023:13:4:39:0::1 1029:13:4:39:0::3 1030:12:1:9:2:R36:0 1102:12:1:10:1:R18:2 1103:12:1:10:1:R26:5 1106:11:2:28:1:M8:1 1112:11:2:20:2:M13:0 1113:12:1:9:1:R39:1 1117:12:1:10:1:R14:0 1118:12:1:24:1:R32:3 1120:12:1:10:2:R27:1 1123:12:1:10:2:R14:1 1125:11:2:20:1:M15:2 1127:11:2:18:1:M20:3 1130:12:1:9:1:R18:1 1202:11:2:17:1:M12:2 1209:13:4:40:0::0 1214:12:1:14:2:R36:1 1222:13:4:38:0::3"}};
+	off = { '2026-11-09': 'Deepavali', ...({ '2026-12-25': 'Christmas', '2027-01-01': 'New Year', '2027-01-22': 'Thaipusam', '2027-02-01': 'Federal Territory Day', '2027-02-06': 'Chinese New Year', '2027-02-07': 'Chinese New Year', '2027-03-10': 'Hari Raya', '2027-03-11': 'Hari Raya' }) };
+	log = Object.entries(this.book.log).flatMap(([who, s]) => s.split(' ').map(x => { const [d, k, plan, took, tries, y, c] = x.split(':'); return { who, day: '2026-' + d.slice(0, 2) + '-' + d.slice(2), stage: this.book.stages[k], plan: +plan, took: took / 10, ok: +took <= plan * 10, tries: +tries, yes: { R: 'Rachel', M: 'Mei', K: 'Kelvin (PIC)' }[y[0]] || '', wait: +y.slice(1) / 10, co: this.book.cos[c] }; }));
+
+	calFirst() { return '2026-10-01'; }
+	calNow() { return [this.state.from, this.state.to]; }
+	pickDays(from, to) { this.setState({ from, to }); }
+	// the chosen days, and as many days before them to compare with
+	span() { const { from, to } = this.state, n = this.calLong(from, to), old = [this.calOn(from, -n), this.calOn(from, -1)]; return { from, to, old: old[0] >= this.calFirst() ? old : null, was: this.calSay(...old), dates: this.calSay(from, to) }; }
+
+	// ── Working days: Monday to Friday without the public holidays, for one person also without leave ──
+	leave(d, who) { return (this.book.away[who] || []).includes(d); }
+	works(d, who) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w % 6 !== 0 && !this.off[d] && !this.leave(d, who); }
+	days(a, b, who) { let n = 0; for (let d = a; d <= b; d = this.calOn(d, 1)) if (this.works(d, who)) n++; return n; }
+	after(d) { do d = this.calOn(d, 1); while (!this.works(d)); return d; }
+	short(d) { return this.calSay(d.slice(0, 10), d.slice(0, 10)); }
+
+	// ── Where a task stands: the same rules as in Work List ──
+	over(t) { return t.under || (/-S\d+$/.test(t.id) ? [t.id.replace(/-S\d+$/, ''), 0] : null); }
+	all() { const edits = this.props.edits || this.state.edits, gone = this.props.gone || []; return [...(this.props.made || []), ...this.tasks].filter(t => !gone.includes(t.id) && !gone.includes((this.over(t) || [])[0])).map(t => this.read(edits[t.id] ? { ...t, ...edits[t.id] } : t)); }
+	read(t) {
+		const i = t.path.findIndex(p => !p[4]), done = i < 0, at = done ? t.path.length - 1 : i, p = t.path[at], due = done ? p[4].slice(0, 10) : p[2], late = done ? 0 : Math.max(0, this.calLong(due, this.today) - 1);
+		const x = { ...t, at, done, due, late, who: t.who || p[1], plan: p[3] || 0, stage: p[0], lane: done ? 'done' : /^(Needs|Waiting)/.test(t.status) ? 'ok' : { 'Changes requested': 'back', Assigned: 'new', Pending: 'todo' }[t.status] || 'way' };
+		x.yes = done ? '' : /^Needs your/.test(t.status) ? 'Rachel' : (/^Waiting for (.+)$/.exec(t.status) || ['', ''])[1]; x.came = this.came(x); x.slow = x.lane === 'new' && this.worked(x.came, this.now) > 4; [x.is, x.why] = done ? ['', ''] : this.stands(x); return x;
+	}
+	came(t) { const m = (t.path[t.at][5] || []).filter(e => /^reassigned/.test(e[2])).pop(); return m ? m[0] : t.at ? t.path[t.at - 1][4] : t.made[0]; }
+	sentAt(t) { const e = (t.path[t.at][5] || []).filter(e => /^(submitted|sent|delivered)/.test(e[2])).pop(); return e ? e[0] : t.came; }
+	// office hours between two moments: 9 to 1 and 2 to 6, Monday to Friday
+	worked(a, b) {
+		let n = 0; const hour = s => +s.slice(11, 13) + s.slice(14, 16) / 60, first = a.slice(0, 10), last = b.slice(0, 10);
+		for (let d = first; d <= last; d = this.calOn(d, 1)) if (new Date(d + 'T00:00:00Z').getUTCDay() % 6) for (const [x, y] of [[9, 13], [14, 18]]) n += Math.max(0, Math.min(y, d === last ? hour(b) : y) - Math.max(x, d === first ? hour(a) : x));
+		return n;
+	}
+	ago(at) { const m = Math.max(0, (Date.parse(this.now.replace(' ', 'T') + 'Z') - Date.parse(at.replace(' ', 'T') + 'Z')) / 6e4); return m < 60 ? Math.max(1, Math.round(m)) + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : Math.round(m / 1440) + 'd'; }
+	// late; at risk, and why; or on track
+	stands(t) {
+		if (t.late) return ['late', 'Was due ' + this.short(t.due)]; const left = this.days(this.calOn(this.today, 1), t.due, t.yes ? '' : t.who), n = v => v + (v === 1 ? ' day' : ' days');
+		const why = t.slow ? 'Not accepted since ' + this.short(t.came) : t.due === this.today ? 'Due today' : t.yes && this.worked(this.sentAt(t), this.now) > 8 ? 'Waiting since ' + this.short(this.sentAt(t)) : (t.lane === 'new' || t.lane === 'todo') && left < t.plan ? n(left) + ' left for ' + n(t.plan) + ' of work' : t.lane === 'back' && left < 2 ? 'Changes to make, ' + n(left) + ' left' : '';
+		return why ? ['risk', why] : ['ok', ''];
+	}
+	// what somebody does with it now: an icon, a few words, a colour
+	doing(t, plain) {
+		const part = '--p: ' + Math.max(12, Math.round(t.at / t.path.length * 100)) + '%', late = t.late + (t.late > 1 ? ' days late' : ' day late'), day = t.due === this.today ? 'Today' : this.short(t.due);
+		const [icon, says, tone] = t.yes ? ['ap_i ap_i-stamp', t.late && !plain ? late + ', with ' + this.first(t.yes) : 'With ' + this.first(t.yes) + ' ' + this.ago(this.sentAt(t)), t.late && !plain ? ' ap_late' : ''] : t.late && !plain ? ['ap_i ap_i-late', late, ' ap_late'] : { back: ['ap_i ap_i-back', 'Changes', ''], new: t.slow ? ['ap_i ap_i-late', 'Not accepted', ' ap_late'] : ['ap_i ap_i-inbox', 'Assigned', ' ap_need'], todo: ['ap_todo', 'Pending', ''], way: ['ap_ring', plain ? 'On the way' : day, ''] }[t.lane];
+		return { icon, says, part, tone: 'ap_state' + tone };
+	}
+	first(name) { return name.replace(/ \(.*/, ''); }
+	logo(co) { return 'ap_logo tk_logo ap_l-' + (this.companies[co] || ['none'])[0]; }
+	face(name) { const p = this.team.find(x => x[0] === name); return { av: name[0], tint: p ? 'background: oklch(.91 .05 ' + p[1] + '); color: oklch(.4 .09 ' + p[1] + ')' : 'background: rgb(0 0 0 / .09); color: rgb(var(--ap-ink))' }; }
+
+	// ── What was finished: every stage with its planned days, whether it was handed in by its due date, and whether the first version was the right one ──
+	finished(all) {
+		const out = [], yes = []; this.log.forEach(x => { out.push(x); if (x.yes) for (let i = 0; i < x.tries; i++) yes.push({ who: x.yes, day: x.day, h: x.wait, co: x.co }); });
+		all.forEach(t => t.path.forEach((p, i) => {
+			const rec = p[5] || [], sent = rec.filter(e => /^(submitted|sent)/.test(e[2])), said = rec.filter(e => /^(approved|asked for changes)/.test(e[2])); said.forEach(e => { const s = sent.filter(v => v[0] <= e[0]).pop(); if (s) yes.push({ who: e[1], day: e[0].slice(0, 10), h: this.worked(s[0], e[0]), co: t.co }); });
+			if (!p[4] || !p[3]) return; const day = (sent.length ? sent[sent.length - 1][0] : p[4]).slice(0, 10), over = day > p[2] ? this.days(this.calOn(p[2], 1), day) : 0; out.push({ who: p[1], day: p[4].slice(0, 10), stage: p[0], plan: p[3], took: p[3] + over, ok: !over, tries: said.length ? sent.length : 0, co: t.co, id: t.id });
+		}));
+		return { out, yes };
+	}
+	fig(l, days, gone) { const plan = l.reduce((a, x) => a + x.plan, 0), on = l.filter(x => x.ok).length, asked = l.filter(x => x.tries), first = asked.filter(x => x.tries === 1).length; return { n: l.length, plan, days, gone, on, asked: asked.length, first, p: days ? plan / days : null, t: l.length ? on / l.length : null, f: asked.length > 2 ? first / asked.length : null }; }
+	// one person or everybody ('*'), from one day to another
+	figOf(who, a, b) { const names = who === '*' ? this.team.map(x => x[0]) : [who]; return this.fig(this.ends.out.filter(x => names.includes(x.who) && x.day >= a && x.day <= b && (!this.state.co || x.co === this.state.co)), names.reduce((n, w) => n + this.days(a, b, w), 0), names.reduce((n, w) => n + this.days(a, b) - this.days(a, b, w), 0)); }
+	pct(v) { return v === null ? '–' : Math.round(v * 100) + '%'; }
+	many(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+	change(a, b, plain) { const d = a === null || b === null ? 0 : Math.round(a * 100) - Math.round(b * 100); return d ? { was: String(Math.abs(d)), wasLook: plain ? 'ov_same' : d > 0 ? 'pf_up' : 'pf_less', arrow: 'ap_i ap_i-m' + (d < 0 ? 'down' : 'up') } : { was: '', wasLook: '', arrow: '' }; }
+	// how each figure is made
+	marks = { p: { name: 'Productivity', says: f => this.many(f.plan, 'day') + ' of work finished in ' + this.many(f.days, 'working day') + (f.gone ? ' (' + this.many(f.gone, 'day') + ' of leave taken off)' : '') + '\n100% = as fast as the workflow plans it' }, t: { name: 'On time', says: f => f.on + ' of ' + f.n + ' handed in by the due date' }, f: { name: 'First-time OK', says: f => (f.asked ? f.first + ' of ' + f.asked + ' approved without changes' + (f.asked < 3 ? ', too few to say' : '') : 'Nothing that needs approval') } };
+	// under ten working days one job more or less decides a percentage, so the finished days themselves are shown
+	mark(k) { return k === 'p' && this.few ? { name: 'Days finished', says: f => this.many(f.plan, 'day') + ' of work' + (this.state.co ? ' for ' + this.state.co : '') + ' finished in ' + this.many(f.days, 'working day') + '\nA percentage needs two weeks or more' } : k === 'p' && this.state.co ? { name: 'Share of time', says: f => this.many(f.plan, 'day') + ' of work for ' + this.state.co + ' in ' + this.many(f.days, 'working day') } : this.marks[k]; }
+	tile(k, f, old, W) { const m = this.mark(k), raw = k === 'p' && this.few; return { name: m.name, v: raw ? this.d1(f.plan) + ' d' : this.pct(f[k]), ...(raw ? this.change(f.plan / 100, old ? old.plan / 100 : null, true) : this.change(f[k], old ? old[k] : null, k === 'p' && this.state.co)), line: raw ? 'in ' + this.many(f.days, 'day') : k === 'p' ? this.d1(f.plan) + ' of ' + this.many(f.days, 'day') : k === 't' ? (f.n ? f.on + ' of ' + this.many(f.n, 'job') : '') : f.asked ? f.first + ' of ' + this.many(f.asked, 'job') : '', tip: m.says(f) + (k === 'p' && f.wait ? '\n' + this.many(f.wait, 'more day') + ' handed in, waiting for a yes' : '') + (raw ? (old ? '\n' + W.was + ': ' + this.many(old.plan, 'day') : '') : old && old[k] !== null ? '\n' + W.was + ': ' + this.pct(old[k]) : ''), faces: null }; }
+
+	// ── The next four weeks: a stage's planned days spread over the days it has. Over one day's work a day is too much ──
+	booked(all) {
+		const out = {}, put = (who, d, n, t, stage) => { const l = (out[who] = out[who] || {}); (l[d] = l[d] || []).push({ n, t, stage }); }, tomorrow = this.after(this.today);
+		all.filter(t => !t.done).forEach(t => t.path.forEach((p, i) => {
+			if (i < t.at || !p[3]) return; const now = i === t.at, who = now ? t.who : p[1]; if (now && t.yes) return;
+			let from = now ? (t.late ? tomorrow : t.came.slice(11, 13) < '13' ? t.came.slice(0, 10) : this.after(t.came.slice(0, 10))) : this.after(t.path[i - 1][2]); if (!now && from < tomorrow) from = tomorrow; const to = p[2] < from ? from : p[2], days = []; for (let d = from; d <= to; d = this.calOn(d, 1)) if (this.works(d, who)) days.push(d);
+			(days.length ? days : [to]).forEach(d => put(who, d, now && t.late ? Math.min(1, p[3]) : p[3] / (days.length || 1), t, p[0]));
+		})); return out;
+	}
+	// one person's four weeks, a cell a working day. The colour is all of a person's work; with one company chosen the words count its jobs only
+	weekDays() { return Array.from({ length: 28 }, (_, i) => this.calOn(this.today, i)).filter(d => new Date(d + 'T00:00:00Z').getUTCDay() % 6); }
+	wd(d) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T00:00:00Z').getUTCDay()]; }
+	nextFree(plan, name) { const mine = plan[name] || {}, d = this.weekDays().find(d => d > this.today && this.works(d, name) && !mine[d]); return d ? this.short(d) : 'After ' + this.short(this.weekDays().pop()); }
+	cellsOf(plan, name) {
+		const mine = plan[name] || {}, days = this.weekDays();
+		return days.map(d => {
+			const l = [...(mine[d] || [])].sort((a, b) => (b.t.co === this.state.co) - (a.t.co === this.state.co)), sum = Math.round(l.reduce((a, x) => a + x.n, 0) * 10) / 10, away = this.leave(d, name), shut = !!this.off[d], head = this.wd(d) + ' ' + this.short(d);
+			return { off: !l.length, t: '--t: ' + Math.round(sum > 1 ? Math.min(1, .35 + (sum - 1) * .55) * 100 : sum * 100) + '%', look: 'tk_cell' + (this.wd(d) === 'Mon' && d !== days[0] ? ' tk_mon' : '') + (away || shut ? ' tk_away' : '') + (!l.length ? '' : away || sum > 1 ? ' tk_much' : ' tk_some'), tip: head + (shut ? ', ' + this.off[d] : away ? ', on leave' : l.length ? '' : ', free') + (!l.length ? '' : ': ' + this.many(sum, 'day') + ' of work' + l.map(x => '\n' + x.t.name + ' · ' + x.stage).join('')),
+				pick: e => this.choose(e, { label: head, items: l.map(x => ({ v: x.t.id, name: x.t.name, note: x.stage, logo: this.logo(x.t.co) })), pick: id => this.go('Task', { t: id }) }) };
+		});
+	}
+
+	// ── A nudge is written down on the task, so My Space shows it as well ──
+	rung(t) { return (t.path[t.at][5] || []).some(e => /^nudged/.test(e[2]) && e[0] >= t.came); }
+	nudge(l) {
+		l.filter(t => !this.rung(t)).forEach(t => { const to = t.yes || t.who, path = JSON.parse(JSON.stringify(t.path)), p = path[t.at]; while (p.length < 6) p.push(''); p[5] = [...(p[5] || []), [this.now, 'Rachel', 'nudged ' + to]]; const c = { status: t.status, ...(t.who !== path[t.at][1] ? { who: t.who } : {}), path, said: { ...t.said } }; if (this.props.onEdit) this.props.onEdit(t.id, c); else this.setState(o => ({ edits: { ...o.edits, [t.id]: c } })); });
+		this.say('Nudged ' + this.first(l[0].yes || l[0].who));
+	}
+	ping(l, can) { const done = !!l.length && l.every(t => this.rung(t)), to = l.length ? this.first(l[0].yes || l[0].who) : ''; return { can: can && !!l.length && to !== 'Rachel', pinged: done, pingSays: (done ? 'Nudged ' : 'Nudge ') + to, pingIcon: 'ap_i ap_i-' + (done ? 'check' : 'bell'), ping: e => { e.stopPropagation(); this.nudge(l); } }; }
+	go(page, p) { if (this.props.onGo) this.props.onGo(page, p || {}); else this.say(page === 'Task' ? this.all().find(t => t.id === p.t).name + ' opens in Work List' : 'This opens in the Marketing View'); }
+	person(name) { return { name, ...this.face(name), on: this.state.who === name ? 'true' : 'false', ref: el => { this.rowsAt[name] = el; }, person: e => { e.stopPropagation(); this.unchoose(); this.show(this.state.who === name && !this.state.only ? '' : name); } }; }
+	open1(id) { return e => { e.stopPropagation(); this.go('Task', { t: id }); }; }
+	// whose a job is and what happens with it, in a few words
+	sub(t) { return (window.mktCalled || (x => x))(t.co).replace(/ (Home|Industries|Café)$/, '') + ' · ' + (t.yes ? 'With ' + this.first(t.yes) + ' ' + this.ago(this.sentAt(t)) : t.stage + ({ new: ' · Not accepted', back: ' · Changes' }[t.lane] || '')); }
+	day(t) { return t.late ? this.many(t.late, 'day') + ' late' : t.due === this.today ? 'Today' : this.short(t.due); }
+	byNeed(a, b) { const k = t => (t.yes ? 1 : 0), o = { way: 0, back: 0, todo: 1, new: 2, ok: 3 }; return k(a) - k(b) || b.late - a.late || o[a.lane] - o[b.lane] || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.id < b.id ? -1 : 1); }
+
+	// everybody with the figure that is shown (how much is finished, or on time, or first-time OK), what they work on and until when
+	rowVals(all, open, W) {
+		const s = this.state, m = this.shown(), names = { late: 'overdue', risk: 'at risk', ok: 'on track' }, every = all.filter(t => !t.done), plan = s.see === 'next' ? this.booked(all) : null, dir = s.down ? -1 : 1;
+		const rows = this.team.map(([name]) => ({ name, mine: open.filter(t => t.who === name).sort((a, b) => this.byNeed(a, b)), yes: open.filter(t => t.yes === name), f: this.figOf(name, W.from, W.to), old: W.old ? this.figOf(name, ...W.old) : null })).filter(r => !s.co || r.mine.length || r.f.n || r.yes.length);
+		const key = s.by === 'm' ? r => r.f[m] : r => { const t = r.mine[0]; return !t || t.yes ? Infinity : Date.parse(t.due); };
+		rows.sort((a, b) => { const x = key(a), y = key(b); return (x === null) - (y === null) || (x < y ? -1 : x > y ? 1 : 0) * dir || (b.f.p || 0) - (a.f.p || 0) || (a.name < b.name ? -1 : 1); });
+		const base = (name, f, old) => { const T = this.tile(m, f, old, W), x = f[m]; return { ...this.person(name), v: T.v, tip: name + ', ' + this.roles[name] + '\n' + T.tip, ring: 'tk_ring' + (x > 1.004 ? ' tk_lap' : '') + (x ? '' : ' tk_ring0'), fill: '--v: ' + (x || 0).toFixed(3) }; };
+		if (s.only) return open.filter(t => t.is === s.only).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0) || (a.id < b.id ? -1 : 1)).map(t => ({ ...this.person(t.who), v: '', tip: this.roles[t.who], ring: 'tk_plain', fill: '', on: 'false', ref: null, isJob: true, open: this.open1(t.id), job: t.name, sub: this.sub(t), due: this.day(t), dueLook: t.late ? 'ap_late' : '', why: t.why === 'Due today' ? '' : t.why, whyLook: t.is === 'risk' ? 'tk_amber' : '', look: 'tk_row tk_jobRow', ...this.ping([t], s.only !== 'ok') }));
+		return rows.map(r => {
+			const t = r.mine[0] || r.yes[0], f = { ...r.f, wait: r.mine.reduce((n, x) => n + (x.yes ? x.plan : 0), 0) }, free = this.isFree(every, r.name), out = !this.works(this.today, r.name), n = k => r.mine.filter(x => x.is === k), said = Object.keys(names).filter(k => n(k).length).map(k => n(k).length + ' ' + names[k]).join(', '), B = base(r.name, f, r.old);
+			return { ...B, isPerson: true, open: B.person, look: 'tk_row' + (s.who === r.name ? ' tk_on' : ''), job: t ? t.name : s.co ? 'Nothing for ' + s.co : 'Nothing in hand', jobLook: t ? '' : 'tk_nothing', sub: t ? (r.mine.length ? this.sub(t) : (window.mktCalled || (x => x))(t.co) + ' · To approve') : '', due: out ? 'On leave' : free ? 'Free' : t && r.mine.length ? this.day(t) : '', dueLook: out || !free ? (t && t.late ? 'ap_late' : '') : 'tk_free',
+				dots: r.mine.length ? Object.keys(names).flatMap(k => n(k).map(() => ({ look: 'tk_c-' + k }))).slice(0, 7) : null, dotsSay: said, dotsTip: said + r.mine.map(x => '\n' + x.name + (x.why ? ': ' + x.why.replace(/^[A-Z]/, c => c.toLowerCase()) : '')).join(''), cells: plan ? this.cellsOf(plan, r.name) : [] };
+		});
+	}
+	// nothing in hand but what waits for somebody else's yes, and nothing to approve
+	isFree(every, n) { return this.works(this.today, n) && !every.some(t => (t.who === n && !t.yes) || t.yes === n); }
+	shown(p = this.state.page) { return p === 't' || p === 'f' ? p : 'p'; }
+
+	// ── Beside the list: the team or one person, and one level deeper ──
+	show(who, page) { const s = this.state; this.setState({ who, page: page !== undefined ? page : who && this.shown() !== 'p' ? s.page : '', open: true, ...(s.only ? { only: '' } : {}) }); }
+	shut() { this.setState({ who: '', page: '', open: false }); }
+	back() { const s = this.state; if (s.page) this.setState({ page: '' }); else this.shut(); }
+	isOver() { return !!this.sideEl && getComputedStyle(this.sideEl).getPropertyValue('--over').trim() === '1'; }
+	// other rows come up softly
+	settleList() {
+		const s = this.state, now = [s.see, s.only, s.co].join('|'), was = this.listWas; this.listWas = now; if (was === undefined || was === now || !this.listEl || !this.listEl.animate || this.calm()) return;
+		this.listEl.querySelectorAll('.tk_row').forEach((r, i) => r.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: i * 14, fill: 'backwards', easing: 'cubic-bezier(.2, .8, .2, 1)' }));
+	}
+	// a step deeper comes in from the right, a step back from the left; on a narrow screen the side takes the keyboard along and gives it back
+	settleSide() {
+		const s = this.state, now = [s.who, s.page, s.open].join('|'), was = this.sideWas; if (now === was) return; this.sideWas = now; if (was === undefined) return; const [who, page, open] = was.split('|'), body = this.bodyEl, over = this.isOver();
+		if (this.sideEl) this.sideEl.scrollTop = 0; const deep = (x, y) => (y ? 2 : x ? 1 : 0), d = deep(s.who, s.page) - deep(who, page);
+		if (body && body.animate && !this.calm()) body.animate([{ opacity: 0, transform: 'translateX(' + (d > 0 ? 18 : d < 0 ? -18 : 0) + 'px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+		if (!over) return; if (s.open && open !== 'true') return this.sideEl.focus({ preventScroll: true }); if (!s.open && open === 'true' && who && this.rowsAt[who] && this.rowsAt[who].isConnected) this.rowsAt[who].focus({ preventScroll: true });
+	}
+	kinds(l) { const by = {}; l.forEach(x => { const k = by[x.key] = by[x.key] || { ...x, n: 0, plan: 0, took: 0, late: 0, lost: 0, asked: 0, redo: 0, back: 0 }; k.n++; k.plan += x.plan; k.took += x.took; if (!x.ok) { k.late++; k.lost += x.took - x.plan; } if (x.tries) { k.asked++; k.redo += x.tries - 1; k.back += x.tries > 1 ? 1 : 0; } }); return Object.values(by).map(k => ({ ...k, plan: k.plan / k.n, took: k.took / k.n })); }
+	hours(v) { return v < 1 ? Math.max(5, Math.round(v * 12) * 5) + ' min' : v < 8 ? this.d1(v) + ' h' : this.d1(v / 8) + ' d'; }
+	d1(v) { return (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, ''); }
+	// by week, or by month when more than two months are chosen: finished days against working days, or the share that went well
+	chart(who, W, m) {
+		const bars = this.calBars(this.calLong(W.from, W.to) <= 31 ? this.calOn(W.to, -48) : W.from, W.to, this.calFirst()), k = this.mark(m), first = this.calFirst(), cols = bars.list.map(b => { const f = this.figOf(who, b.a < first ? first : b.a, b.b); return { ...b, f, v: m === 'f' && f.asked ? f.first / f.asked : f[m], lit: b.b >= W.from && b.a <= W.to }; }), full = m !== 'p' || !this.state.co, top = !full ? Math.max(.01, ...cols.map(c => c.v || 0)) : m === 'p' ? 1.25 : 1;
+		const mark = full ? 1 : cols.some(c => c.v) ? [.01, .02, .05, .1, .2, .25, .5, 1].filter(v => v <= top).pop() : 0;
+		return { at: '--n: ' + cols.length + (top > 1 ? '; --room: 12px' : ''), line: mark ? 'bottom: ' + (mark / top * 100).toFixed(2) + '%' : '', mark: this.pct(mark || 0), says: (m === 'p' ? 'Work finished' : k.name) + ' by ' + bars.unit + ': ' + cols.map(c => c.name + ' ' + this.pct(c.v)).join(', '), cols: cols.map(c => ({ k: c.k, v: this.pct(c.v), tall: '--at: ' + (Math.min(1, (c.v || 0) / top) * 100).toFixed(2) + '%', look: (c.lit ? '' : 'tk_before') + ((c.v || 0) > top ? ' tk_cut' : ''), tip: c.name + '\n' + (m === 'p' ? this.many(c.f.plan, 'day') + ' of work in ' + this.many(c.f.days, 'working day') : k.says(c.f)) })) };
+	}
+	// a line leads somewhere, or opens a job, or is a figure with its bar
+	line(name, x) { const press = !!x.pick; return { name, v: '', sub: '', bar: '', dot: '', av: '', tint: '', faces: null, tip: '', on: undefined, press, plain: !press, more: !!x.more, can: false, look: 'tk_line' + (press ? ' tk_press' : ''), ...x, tone: 'tk_val' + (x.tone ? ' ' + x.tone : '') }; }
+	sideVals(all, open, W) {
+		const s = this.state, one = s.who, who = one || '*', page = s.page, m = this.shown(), own = l => l.filter(x => (!one || x.who === one) && x.day >= W.from && x.day <= W.to && (!s.co || x.co === s.co)), stop = f => e => { e.stopPropagation(); f(e); }, go = (p, name, v, x) => this.line(name, { v, more: true, pick: stop(() => { this.unchoose(); this.setState({ page: p, open: true, ...(s.only ? { only: '' } : {}) }); }), ...x });
+		const f = { ...this.figOf(who, W.from, W.to), wait: open.reduce((n, t) => n + (t.yes && (!one || t.who === one) ? t.plan : 0), 0) }, old = W.old ? this.figOf(who, ...W.old) : null, waits = open.filter(t => t.yes && (!one || t.yes === one)).sort((a, b) => (this.sentAt(a) < this.sentAt(b) ? -1 : 1)), said = own(this.ends.yes), mean = l => (l.length ? l.reduce((n, x) => n + x.h, 0) / l.length : null);
+		const next = () => this.setState({ see: 'next', only: '', open: false }), face = n => { const x = this.face(n); return { av: x.av, tint: x.tint }; }, job = (t, x) => this.line(t.name, { sub: this.sub(t), pick: this.open1(t.id), v: this.day(t), tone: t.late ? 'ap_late' : '', dot: 'tk_dot tk_c-' + t.is, tip: t.why, look: 'tk_line tk_press tk_two', ...x });
+		const top = { look: 'ap_sheet tk_side' + (s.open ? ' tk_open' : '') + (one ? ' tk_one' : ''), name: one || 'Team', role: one ? this.roles[one] : '', ...(one ? face(one) : { av: '', tint: '' }), deep: !!page, back: stop(() => this.back()), shut: stop(() => this.shut()), chart: null, none: '' };
+		if (page === 'yes') {
+			const by = [...new Set([...waits.map(t => t.yes), ...said.map(x => x.who)])].map(n => ({ n, l: said.filter(x => x.who === n) })).filter(x => x.l.length).sort((a, b) => mean(b.l) - mean(a.l)), avg = mean(said);
+			return { ...top, label: one ? 'To approve' : 'Waiting for a yes', v: String(waits.length), was: '', tip: '', line: avg === null ? '' : 'Answered in ' + this.hours(avg) + ' on average', none: waits.length ? '' : 'Nothing is waiting', groups: [
+				{ name: '', rows: waits.map(t => job(t, { dot: '', ...(one ? {} : face(t.yes)), sub: (one ? (window.mktCalled || (x => x))(t.co) + ' · ' + t.stage + ' by ' + t.who : this.first(t.yes) + ' · ' + (window.mktCalled || (x => x))(t.co)), v: this.ago(this.sentAt(t)).replace(/(\d)([a-z])/, '$1 $2'), tone: this.worked(this.sentAt(t), this.now) > 8 ? 'tk_amber' : '', tip: t.stage + ' by ' + t.who + ', sent ' + this.short(this.sentAt(t)), ...this.ping([t], true) })) },
+				{ name: 'Average answer', rows: one ? [] : by.map(x => this.line(x.n, { ...face(x.n), v: this.hours(mean(x.l)), tip: this.many(x.l.length, 'answer') + ', office hours' })) }].filter(g => g.rows.length) };
+		}
+		if (page === 'co') {
+			const by = {}; this.ends.out.filter(x => (!one || x.who === one) && x.day >= W.from && x.day <= W.to).forEach(x => { by[x.co] = (by[x.co] || 0) + x.plan; }); const l = Object.entries(by).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), sum = l.reduce((a, x) => a + x[1], 0);
+			return { ...top, label: 'Days by company', v: sum + ' d', was: '', tip: this.many(sum, 'day') + ' of work finished', line: W.dates, none: l.length ? '' : 'Nothing finished in these days', groups: [{ name: '', rows: l.map(([co, n]) => this.line((window.mktCalled || (x => x))(co), { v: this.d1(n) + ' d', bar: 'width: ' + (n / l[0][1] * 100).toFixed(1) + '%', on: s.co === co ? 'true' : 'false', look: 'tk_line tk_press tk_two' + (s.co === co ? ' tk_on' : ''), tip: (window.mktCalled || (x => x))(co) + ': ' + this.many(n, 'day') + ' of work, ' + Math.round(n / sum * 100) + '% of what was finished', pick: stop(() => this.setState({ co: s.co === co ? '' : co })) })) }].filter(g => g.rows.length) };
+		}
+		const T = this.tile(m, f, old, W), hero = { ...top, label: T.name, v: T.v, was: T.was, wasLook: T.wasLook, arrow: T.arrow, tip: T.tip, line: T.line, chart: this.chart(who, W, m) };
+		if (page) {
+			const l = this.kinds(own(this.ends.out).map(x => ({ ...x, key: (one ? '' : x.who + '|') + x.stage }))).map(k => ({ ...k, n1: page === 't' ? k.lost : k.redo })).filter(k => k.n1).sort((a, b) => b.n1 - a.n1 || (a.key < b.key ? -1 : 1)).slice(0, 6), most = l.length ? l[0].n1 : 1;
+			return { ...hero, none: l.length ? '' : page === 't' ? 'Everything on plan' : 'Nothing was sent back', groups: l.length ? [{ name: page === 't' ? 'Days over the plan' : 'Sent back', rows: l.map(k => this.line(k.stage, { ...(one ? {} : face(k.who)), sub: one ? '' : k.who, v: page === 't' ? this.d1(k.n1) + ' d' : k.n1 + '×', bar: 'width: ' + (k.n1 / most * 100).toFixed(1) + '%', look: 'tk_line tk_two' + (one ? '' : ' tk_press'), tip: (one ? '' : k.who + ', ') + k.stage + '\n' + (page === 't' ? k.late + ' of ' + this.many(k.n, 'job') + ' ran over\n' + this.d1(k.took) + ' days each, planned ' + this.d1(k.plan) : k.back + ' of ' + this.many(k.asked, 'job') + ' needed changes'), pick: one ? null : stop(() => this.show(k.who, page)) })) }] : [] };
+		}
+		const team = this.team.map(x => x[0]), every = all.filter(t => !t.done), free = team.filter(n => this.isFree(every, n)), mine = open.filter(t => t.who === one).sort((a, b) => this.byNeed(a, b));
+		const tOk = go('t', 'On time', this.pct(f.t), { tip: this.marks.t.says(f) }), fOk = go('f', 'First-time OK', this.pct(f.f), { tip: this.marks.f.says(f) });
+		return { ...hero, groups: (one ? [
+			{ name: '', rows: mine.map(t => job(t, t.late || t.slow || t.yes ? this.ping([t], true) : {})) },
+			{ name: '', rows: [...(waits.length || said.length ? [go('yes', 'To approve', String(waits.length))] : []), tOk, fOk, this.line('Next free', { v: this.isFree(every, one) ? 'Now' : this.nextFree(this.booked(all), one), more: true, pick: stop(next), tip: 'The next four weeks' })] }] : [
+			{ name: '', rows: [tOk, fOk, go('yes', 'Waiting for a yes', String(waits.length)), go('co', 'Days by company', ''), this.line('Free now', { v: free.length ? '' : '–', faces: free.length ? free.slice(0, 5).map(n => ({ name: n, ...face(n) })) : null, more: true, pick: stop(next), tip: free.length ? free.join(', ') + '\nNothing in hand, nothing to approve' : 'Everybody has work in hand' })] }]).filter(g => g.rows.length) };
+	}
+
+	// ── A list to choose from, the same one as everywhere ──
+	choose(e, list) { e.stopPropagation(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.setState({ drop: list }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (this.calFocus && el) { const b = el.querySelector('[data-day="' + this.calFocus + '"]'); if (b) { b.focus({ preventScroll: true }); this.calFocus = ''; } } if (!el || !by || this.dropWas === d) return; this.dropWas = d; this.calSeen(el);
+		el.style.left = el.style.top = '0px'; const P = by.closest('.ap_page').getBoundingClientRect(), c = by.getBoundingClientRect(), z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = P.bottom - M - c.bottom - G, below = z.height <= under || under >= c.top - P.top, h = Math.min(z.height, below ? under : c.top - G - P.top - M), x = Math.max(P.left + M, Math.min(c.left, P.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		const box = this.box, off = () => { if (Math.abs(by.getBoundingClientRect().top - c.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('[aria-selected="true"]') || el.querySelector('button'); if (on) on.focus({ preventScroll: true });
+		if (el.animate && !this.calm()) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop;
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop tk_drop' + (d.cal ? ' pf_cal' : ''), role: d.cal ? 'dialog' : 'listbox', cal: !!d.cal, list: !d.cal, rows: (d.items || []).map(o => { const on = o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', logo: o.logo || '', note: o.note || '', on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : ''), pick: e => { e.stopPropagation(); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); return this.unchoose(true); } if (d && d.cal && /^Arrow/.test(e.key)) return this.calKeys(e); if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('.ap_opt')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+
+	// ── The days: two months to choose from and the runs asked for most, any days from `calFirst` to `today`. The same as on every Performance page ──
+	calDay(t) { return new Date(t).toISOString().slice(0, 10); }
+	calOn(d, n) { return this.calDay(Date.parse(d) + n * 864e5); }
+	calLong(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; }
+	calMonth(d, n) { const [y, m] = d.split('-'); return this.calDay(Date.UTC(+y, +m - 1 + n, 1)); }
+	calEnd(d) { return this.calOn(this.calMonth(d, 1), -1); }
+	calSay(a, b) { const w = d => +d.slice(8) + ' ' + 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[+d.slice(5, 7) - 1]; return a === b ? w(a) : (a.slice(0, 7) === b.slice(0, 7) ? +a.slice(8) : w(a)) + ' – ' + w(b); }
+	// the bars some days are shown in: one a day up to 31 days, one a week for a month as such and up to two months, else one a month. Those outside the days stand back, to compare with
+	calBars(from, to, first) {
+		const t = this.today, days = this.calLong(from, to), whole = from.slice(8) === '01' && (to === t || to === this.calEnd(to)), unit = days <= 14 || (days <= 31 && !whole) ? 'day' : days <= 62 ? 'week' : 'month', out = [], bar = (a, z, k) => { const b = z > t ? t : z, x = a > from ? a : from, y = b < to ? b : to, over = x <= y ? this.calLong(x, y) : 0; return { a, b, z, k, name: this.calSay(a, b), days: this.calLong(a, b), lit: over > (unit === 'week' ? 3 : 0), open: z > t || (unit === 'day' && a === t) }; };
+		if (unit === 'month') { let m = this.calMonth(to, -5); if (this.calMonth(from, 0) < m) m = this.calMonth(from, 0); for (; m <= to; m = this.calMonth(m, 1)) if (this.calEnd(m) >= first) out.push(bar(m, this.calEnd(m), this.calSay(m, m).slice(2))); return { unit, list: out, thin: false }; }
+		const mon = d => this.calOn(d, -((new Date(d).getUTCDay() + 6) % 7)), step = unit === 'day' ? 1 : 7; let last = unit === 'day' ? to : mon(to); if (unit === 'week' && this.calLong(last, to) < 4) last = this.calOn(last, -7);
+		const n = unit === 'day' ? Math.max(7, days) : Math.max(8, Math.ceil(this.calLong(mon(from), last) / 7)), all = Array.from({ length: n }, (_, i) => this.calOn(last, step * (i - n + 1))).filter(a => this.calOn(a, step - 1) >= first); if (!all.length) all.push(unit === 'day' ? from : mon(from));
+		while (all.length < n && this.calOn(all[all.length - 1], step) <= t) all.push(this.calOn(all[all.length - 1], step));
+		// more days than there is room to name: the Mondays are named, and the first day where it does not stand beside one
+		const named = all.filter((a, i) => n < 15 || unit !== 'day' || mon(a) === a || (!i && this.calLong(a, mon(this.calOn(a, 7))) > 3));
+		all.forEach(a => { const i = named.indexOf(a); out.push(bar(a, this.calOn(a, step - 1), i < 0 ? '' : !i || a.slice(5, 7) !== named[i - 1].slice(5, 7) ? this.calSay(a, a) : String(+a.slice(8)))); }); return { unit, list: out, thin: unit === 'day' && n > 14 };
+	}
+	calRuns() {
+		const t = this.today, f = this.calFirst(), jan = t.slice(0, 4) + '-01-01', m = n => this.calMonth(t, n);
+		return [['Today', t, t], ['Yesterday', this.calOn(t, -1), this.calOn(t, -1)], ['Last 7 days', this.calOn(t, -6), t], ['Last 30 days', this.calOn(t, -29), t], ['This month', m(0), t], ['Last month', m(-1), this.calOn(m(0), -1)], ['Last 3 months', m(-2), t], f > jan ? ['Since ' + this.calSay(f, f), f, t] : ['This year', jan, t]].filter(r => r[1] >= f);
+	}
+	calNarrow() { const el = this.root || this.box; return !!el && el.clientWidth <= 640; }
+	openCal(e) { this.setState({ calAt: this.calNow()[1], calFrom: '', calOver: '' }); this.choose(e, { label: 'Dates', cal: true }); }
+	calVals() {
+		const s = this.state; if (!s.drop || !s.drop.cal) return { cal: { runs: [], months: [] } };
+		const [from, to] = this.calNow(), t = this.today, f = this.calFirst(), one = this.calNarrow(), low = this.calMonth(f, 0), top = this.calMonth(t, 0); let right = this.calMonth(s.calAt || to, 0); if (!one && right <= low && low < top) right = this.calMonth(low, 1);
+		const left = this.calMonth(right, -1), [a, b] = s.calFrom ? [s.calFrom, s.calOver || s.calFrom].sort() : [from, to], n = this.calLong(a, b), done = (x, y) => e => { e.stopPropagation(); this.unchoose(!e.detail); this.pickDays(x, y); }, turn = k => e => { e.stopPropagation(); this.setState({ calAt: this.calMonth(right, k) }); };
+		const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'], days = 'Sunday Monday Tuesday Wednesday Thursday Friday Saturday'.split(' ');
+		return { cal: {
+			runs: this.calRuns().map(([name, x, y]) => ({ name, on: !s.calFrom && x === from && y === to ? 'true' : 'false', pick: done(x, y) })), low: (one ? right : left) <= low, high: right >= top, back: turn(-1), next: turn(1), leave: () => { if (s.calFrom && s.calOver !== s.calFrom) this.setState({ calOver: s.calFrom }); },
+			span: s.calFrom && a === b ? this.calSay(a, a) + ' –' : this.calSay(a, b), say: s.calFrom && a === b ? 'Choose the last day' : n + (n === 1 ? ' day' : ' days'),
+			months: (one ? [right] : [left, right]).map(m => { const end = this.calEnd(m), name = names[+m.slice(5, 7) - 1], lead = (new Date(m).getUTCDay() + 6) % 7; return { name: name + ' ' + m.slice(0, 4), tip: 'Choose all of ' + name, none: end < f, pick: done(m < f ? f : m, end > t ? t : end), days: Array.from({ length: +end.slice(8) }, (_, i) => {
+				const d = this.calOn(m, i), w = (lead + i) % 7, off = d < f || d > t; return { id: d, n: i + 1, off, at: i ? '' : 'grid-column: ' + (lead + 1), label: days[(w + 1) % 7] + ', ' + (i + 1) + ' ' + name, on: d === b && !off ? 'true' : 'false', over: () => { if (s.calFrom && !off && s.calOver !== d) this.setState({ calOver: d }); },
+					look: 'ap_day pf_day' + (d === t ? ' ap_dayNow' : '') + (off ? '' : (d === a ? ' pf_dayFrom' : '') + (d === b ? ' pf_dayTo' : '') + (d > a && d < b ? ' pf_dayIn' : '')) + (w === 0 || !i ? ' pf_dayL' : '') + (w === 6 || i === +end.slice(8) - 1 ? ' pf_dayR' : ''),
+					pick: e => { e.stopPropagation(); if (!s.calFrom) return this.setState({ calFrom: d, calOver: d }); done(...[s.calFrom, d].sort())(e); } }; }) }; }),
+		} };
+	}
+	// on a phone the runs stand in one row: the one that is on comes into sight
+	calSeen(el) { const r = el.querySelector('.pf_calRuns [aria-pressed="true"]'), l = r && r.parentElement; if (l && l.scrollWidth > l.clientWidth) l.scrollLeft = r.offsetLeft - l.offsetLeft - (l.clientWidth - r.offsetWidth) / 2; }
+	calKeys(e) {
+		const d = document.activeElement && document.activeElement.getAttribute('data-day'), n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; e.preventDefault();
+		if (!d) { const l = [...this.dropEl.querySelectorAll('.pf_calRuns button')], i = l.indexOf(document.activeElement); if (i >= 0 && l[i + Math.sign(n)]) l[i + Math.sign(n)].focus(); return; }
+		const f = this.calFirst(), x = this.calOn(d, n), to = x < f ? f : x > this.today ? this.today : x, seen = this.dropEl.querySelector('[data-day="' + to + '"]'); this.calFocus = to; this.setState({ ...(seen ? {} : { calAt: n < 0 && !this.calNarrow() ? this.calMonth(to, 1) : to }), ...(this.state.calFrom ? { calOver: to } : {}) });
+	}
+
+	renderVals() {
+		const s = this.state, W = this.span(); this.few = this.days(W.from, W.to) < 10; const all = this.all(), open = all.filter(t => !t.done && (!s.co || t.co === s.co)); this.ends = this.finished(all);
+		const words = { late: ['Overdue', 'Past the due date'], risk: ['At risk', 'Due today, not accepted, waiting a day for a yes,\nor too few days left'], ok: ['On track', 'Nothing to do'] }, rows = this.rowVals(all, open, W), side = this.sideVals(all, open, W), team = this.tile('p', this.figOf('*', W.from, W.to), W.old ? this.figOf('*', ...W.old) : null, W);
+		const sort = by => () => this.setState(o => ({ by, down: o.by === by ? !o.down : by === 'm' })), cap = by => ({ look: 'tk_cap' + (s.by === by && !s.only ? ' tk_capOn' : ''), icon: 'ap_i ap_i-m' + (s.by === by && !s.down ? 'up' : 'down'), on: String(s.by === by && !s.only) }), M = cap('m'), D = cap('due'), days = this.weekDays(), weeks = []; days.forEach(d => { if (!weeks.length || this.wd(d) === 'Mon') weeks.push({ k: this.short(d), n: 1 }); else weeks[weeks.length - 1].n++; });
+		return {
+			tall: this.props.onGo ? '100%' : '100vh', rootLook: 'ap ap_page tk_page tk_m-' + this.shown(), boxRef: el => { this.box = el; }, toast: s.toast, toastOn: !!s.toast, ...this.dropVals(), ...this.calVals(), away: () => { this.unchoose(); if (s.open && this.isOver()) this.shut(); },
+			menu: () => { if (this.props.onMenu) this.props.onMenu(); }, bell: () => { if (this.props.onBell) this.props.onBell(); }, newOne: e => { const to = page => () => this.go(page); this.choose(e, { label: 'New', items: [{ name: 'New Task', icon: 'task', do: to('NewTask') }, { name: 'New Minutes', icon: 'note', do: to('NewMinutes') }, { name: 'New Campaign', icon: 'ads', do: to('NewCampaign') }] }); },
+			dates: W.dates, pickWhen: e => this.openCal(e), see: { now: String(s.see === 'now'), next: String(s.see === 'next'), toNow: () => this.setState({ see: 'now' }), toNext: () => this.setState({ see: 'next', only: '' }) }, isNow: s.see === 'now', isNext: s.see === 'next', isJobs: !!s.only, isPeople: !s.only,
+			coName: (window.mktCalled || (x => x))(s.co), allCos: !s.co, coLogo: s.co ? this.logo(s.co) : '', pickCo: e => this.choose(e, { label: 'Company', now: s.co, items: [{ v: '', name: 'All companies', icon: 'all' }, ...Object.keys(this.companies).map(v => ({ v, name: (window.mktCalled || (x => x))(v), logo: this.logo(v) }))], pick: v => this.setState({ co: v }) }),
+			tilesSay: this.many(open.length, 'open job'), tiles: Object.keys(words).map(k => { const n = open.filter(t => t.is === k).length, on = s.only === k; return { n: String(n), name: words[k][0], icon: 'ap_i tk_i-' + k, tip: words[k][1], on: on ? 'true' : 'false', look: 'tk_tile tk_c-' + k + (n ? '' : ' tk_zero'), pick: e => { e.stopPropagation(); this.unchoose(); this.setState({ only: on ? '' : k, see: 'now', who: '', page: '', open: false }); } }; }),
+			caps: { mark: this.mark(this.shown()).name, mLook: M.look, mIcon: M.icon, mOn: M.on, byMark: sort('m'), all: e => { e.stopPropagation(); this.setState({ only: '' }); }, dLook: D.look, dIcon: D.icon, dOn: D.on, byDue: sort('due'), weeks: weeks.map((w, i) => ({ k: i && w.k.split(' ')[1] === weeks[i - 1].k.split(' ')[1] ? w.k.split(' ')[0] : w.k, n: '--n: ' + w.n })) },
+			rows, listLook: 'ap_sheet tk_list' + (s.only ? ' tk_jobs' : '') + (rows.some(r => r.can) ? ' tk_pings' : ''), listTall: '--rows: ' + rows.length, listRef: el => { this.listEl = el; }, noRows: !rows.length, listKeys: e => {
+				if (e.key === 'Escape' && s.only) { e.stopPropagation(); return this.setState({ only: '' }); } if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const l = [...e.currentTarget.querySelectorAll('.tk_name')], i = l.indexOf(document.activeElement); if (i < 0) return; e.preventDefault(); const to = l[Math.max(0, Math.min(l.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; to.focus(); if (s.who && !s.only) this.show(to.textContent.trim());
+			},
+			sum: { ...team, label: team.name, bars: this.chart('*', W, 'p').cols, open: e => { e.stopPropagation(); this.show('', ''); } },
+			side, sideRef: el => { this.sideEl = el; }, bodyRef: el => { this.bodyEl = el; }, sideKeys: e => { if (e.key !== 'Escape' || s.drop || (!s.who && !s.page && !s.open)) return; e.stopPropagation(); this.back(); },
+		};
+	}
+}
+</script>
+</body>
+</html>

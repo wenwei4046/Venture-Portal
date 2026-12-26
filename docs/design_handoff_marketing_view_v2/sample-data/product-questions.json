@@ -1,0 +1,214 @@
+{
+ "_note": "What each kind of product is asked: starts = the story, asks = the spec.",
+ "starts": {
+  "Sofa": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Movement",
+    [
+     "Push back",
+     "Recliner",
+     "Incliner",
+     "Headrest",
+     "Footrest"
+    ]
+   ],
+   [
+    "Comfort",
+    [
+     "Seat",
+     "Backrest",
+     "Armrest"
+    ]
+   ]
+  ],
+  "Mattress": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Feel and support",
+    [
+     "Feel",
+     "Springs",
+     "Foam",
+     "Edge support"
+    ]
+   ],
+   [
+    "Material",
+    [
+     "Material",
+     "Cover"
+    ]
+   ]
+  ],
+  "Bedframe": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Design",
+    [
+     "Headboard",
+     "Colour",
+     "Legs"
+    ]
+   ],
+   [
+    "Material and build",
+    [
+     "Material",
+     "Frame",
+     "Storage"
+    ]
+   ]
+  ],
+  "Dining": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Table",
+    [
+     "Table top",
+     "Table legs"
+    ]
+   ],
+   [
+    "Chairs",
+    [
+     "Chairs",
+     "Seat",
+     "Backrest"
+    ]
+   ]
+  ],
+  "Accessory": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Design",
+    [
+     "Colour",
+     "Shape"
+    ]
+   ],
+   [
+    "Material",
+    [
+     "Material"
+    ]
+   ]
+  ],
+  "Sofa accessory": [
+   [
+    "Introduction",
+    [
+     "About",
+     "Featured",
+     "Background"
+    ]
+   ],
+   [
+    "Comfort",
+    [
+     "Headrest",
+     "Armrest",
+     "Cushion"
+    ]
+   ],
+   [
+    "Material",
+    [
+     "Material",
+     "Colour"
+    ]
+   ]
+  ]
+ },
+ "asks": {
+  "Sofa": [
+   "Size",
+   "Material",
+   "Frame",
+   "Foam",
+   "Legs",
+   "Storage",
+   "Care",
+   "Warranty"
+  ],
+  "Mattress": [
+   "Feel",
+   "Springs",
+   "Foam",
+   "Cover",
+   "Edge support",
+   "Care",
+   "Warranty"
+  ],
+  "Bedframe": [
+   "Headboard",
+   "Material",
+   "Frame",
+   "Storage",
+   "Care",
+   "Warranty"
+  ],
+  "Dining": [
+   "Size",
+   "Material",
+   "Colour",
+   "Care",
+   "Warranty"
+  ],
+  "Accessory": [
+   "Size",
+   "Material",
+   "Colour",
+   "Care",
+   "Warranty"
+  ],
+  "Sofa accessory": [
+   "Size",
+   "Fits which sofa",
+   "Material",
+   "Care",
+   "Warranty"
+  ]
+ },
+ "price": {
+  "0": "",
+  "1": "2,990",
+  "2": "3,990",
+  "3": "4,990"
+ }
+}

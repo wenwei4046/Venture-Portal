@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Space</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ look }}">
+	<sc-if value="{{ byLane }}" hint-placeholder-val="{{ true }}"><div class="ap_lanes" style="{{ many }}"><sc-for list="{{ groups }}" as="g" hint-placeholder-count="3"><div class="ap_laneCol"><sc-for list="{{ g.parts }}" as="c" hint-placeholder-count="2"><div class="ap_lanePart"><sc-for list="{{ c.lanes }}" as="l" hint-placeholder-count="1">
+		<section class="{{ l.look }}" aria-label="{{ l.name }}">
+			<h2 class="ap_laneHead"><i class="{{ l.icon }}" style="--p: 50%"></i><span>{{ l.name }}</span><small>{{ l.count }}</small><sc-if value="{{ l.folds }}" hint-placeholder-val="{{ false }}"><sc-if value="{{ l.bad }}" hint-placeholder-val="{{ false }}"><b class="ap_laneBad" title="{{ l.badSays }}"><i class="ap_i ap_i-late"></i>{{ l.bad }}</b></sc-if><button type="button" class="ap_laneFold" aria-label="{{ l.name }}" aria-expanded="{{ l.opened }}" onClick="{{ l.fold }}"><i class="ap_i ap_i-right"></i></button></sc-if></h2>
+			<sc-for list="{{ l.cards }}" as="x" hint-placeholder-count="2"><article class="{{ x.look }}" ref="{{ x.ref }}" onClick="{{ x.open }}" onContextMenu="{{ x.right }}" onMouseMove="{{ x.peek }}" onMouseLeave="{{ x.unpeek }}" onFocus="{{ x.focus }}" onBlur="{{ x.unpeek }}">
+				<div class="ap_slotTop"><span class="{{ x.logo }}" role="img" aria-label="{{ x.co }}" title="{{ x.co }}"></span><sc-if value="{{ x.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ x.talkLook }} cm_nGo" title="{{ x.talkSays }}" data-talk-doc="{{ x.talkDoc }}" onClick="{{ x.talkGo }}"><i class="ap_i ap_i-talk"></i>{{ x.talks }}</span></sc-if><sc-if value="{{ x.since }}" hint-placeholder-val="{{ false }}"><time class="{{ x.sinceLook }}" title="{{ x.sinceSays }}"><sc-if value="{{ x.sinceIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ x.sinceIcon }}"></i></sc-if>{{ x.since }}</time></sc-if><sc-if value="{{ x.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ x.tint }}" title="{{ x.avSays }}">{{ x.av }}</b></sc-if><sc-if value="{{ x.canPing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_ping" title="{{ x.pingSays }}" aria-label="{{ x.pingSays }}" disabled="{{ x.pinged }}" onClick="{{ x.ping }}"><i class="{{ x.pingIcon }}"></i></button></sc-if></div>
+				<button type="button" class="ap_slotName">{{ x.name }}</button>
+				<div class="ap_slotLine"><span>{{ x.stage }}</span><time class="{{ x.dueLook }}" title="Due"><sc-if value="{{ x.late }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-late"></i></sc-if>{{ x.due }}</time></div>
+				<span class="ap_steps" role="img" aria-label="{{ x.stepsSay }}" title="{{ x.stepsSay }}"><sc-for list="{{ x.steps }}" as="s" hint-placeholder-count="4"><sc-if value="{{ s.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ s.tint }}">{{ s.av }}</b></sc-if><sc-if value="{{ s.seg }}" hint-placeholder-val="{{ true }}"><i class="{{ s.look }}"></i></sc-if></sc-for></span>
+				<sc-if value="{{ x.btn }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ x.btnLook }}" onClick="{{ x.press }}"><sc-if value="{{ x.btnIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ x.btnIcon }}"></i></sc-if>{{ x.btn }}</button></sc-if>
+			</article></sc-for>
+			<sc-if value="{{ l.hasRows }}" hint-placeholder-val="{{ false }}"><div class="ap_ended"><sc-for list="{{ l.rows }}" as="d" hint-placeholder-count="4"><button type="button" class="{{ d.look }}" ref="{{ d.ref }}" onClick="{{ d.open }}" onContextMenu="{{ d.right }}" onMouseMove="{{ d.peek }}" onMouseLeave="{{ d.unpeek }}" onFocus="{{ d.focus }}" onBlur="{{ d.unpeek }}"><i class="{{ d.icon }}" style="{{ d.part }}"></i><span>{{ d.name }}<sc-if value="{{ d.talks }}" hint-placeholder-val="{{ false }}"><span class="{{ d.talkLook }} cm_nGo" title="{{ d.talkSays }}" data-talk-doc="{{ d.talkDoc }}" onClick="{{ d.talkGo }}"><i class="ap_i ap_i-talk"></i>{{ d.talks }}</span></sc-if></span><small>{{ d.sub }}</small><time class="{{ d.whenLook }}" title="{{ d.whenSays }}"><sc-if value="{{ d.whenIcon }}" hint-placeholder-val="{{ false }}"><i class="{{ d.whenIcon }}"></i></sc-if>{{ d.when }}</time></button></sc-for></div></sc-if>
+			<sc-if value="{{ l.empty }}" hint-placeholder-val="{{ false }}"><div class="ap_laneNone"><sc-if value="{{ l.buddy }}" hint-placeholder-val="{{ false }}"><span class="ap_buddy" style="{{ l.buddy }}"></span></sc-if></div></sc-if>
+		</section></sc-for></div></sc-for></div></sc-for></div></sc-if>
+	<sc-if value="{{ byWeek }}" hint-placeholder-val="{{ false }}"><div class="ms_list"><sc-for list="{{ weeks }}" as="l" hint-placeholder-count="4">
+		<section class="{{ l.look }}" aria-label="{{ l.says }}">
+			<h2 class="ms_label"><b class="{{ l.nameLook }}">{{ l.name }}</b><sc-if value="{{ l.count }}" hint-placeholder-val="{{ true }}"><span title="{{ l.countSays }}">{{ l.count }}</span></sc-if><sc-if value="{{ l.allDone }}" hint-placeholder-val="{{ false }}"><i class="ap_tick ap_i-check" role="img" aria-label="All done" title="All done"></i></sc-if><small>{{ l.range }}</small><sc-if value="{{ l.bad }}" hint-placeholder-val="{{ false }}"><em title="{{ l.badSays }}"><i class="ap_i ap_i-late"></i>{{ l.bad }}</em></sc-if><sc-if value="{{ l.folds }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_laneFold" aria-label="{{ l.name }}" aria-expanded="{{ l.opened }}" onClick="{{ l.fold }}"><i class="ap_i ap_i-right"></i></button></sc-if></h2>
+			<div class="ms_parts"><sc-if value="{{ l.empty }}" hint-placeholder-val="{{ false }}"><div class="ms_none"></div></sc-if><sc-for list="{{ l.groups }}" as="g" hint-placeholder-count="2"><div class="{{ g.look }}"><h3>{{ g.name }}<small>{{ g.n }}</small></h3><sc-if value="{{ g.has }}" hint-placeholder-val="{{ true }}"><div class="ap_sheet cal_rows"><sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="2"><button type="button" class="{{ r.look }}" onClick="{{ r.open }}" onContextMenu="{{ r.right }}" onMouseMove="{{ r.peek }}" onMouseLeave="{{ r.unpeek }}" onFocus="{{ r.focus }}" onBlur="{{ r.unpeek }}"><span class="{{ r.logo }}" role="img" aria-label="{{ r.co }}" title="{{ r.co }}"></span><span class="cal_name"><b>{{ r.name }}</b></span><span class="cal_part" title="{{ r.iconSays }}"><i class="{{ r.icon }}" style="{{ r.part }}"></i><span>{{ r.stage }}</span></span><time class="{{ r.dayLook }}" title="{{ r.daySays }}"><sc-if value="{{ r.late }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-late"></i></sc-if>{{ r.day }}</time></button></sc-for></div></sc-if></div></sc-for></div>
+		</section></sc-for></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cols":{"editor":null},"many":{"editor":null},"weeks":{"editor":null},"$preview":{"width":1170,"height":900}}'>
+class Component extends DCLogic {
+	// cols = the lanes with their cards; weeks = the month's weeks instead. The Work List makes them, from the same tasks as its list; on its own board this page shows a few of them.
+	sample() {
+		const logos = { '2990 Home': 'n2990', Carres: 'carres', 'Houzs Century': 'century' }, hues = { Aina: 190, Ali: 300, Hafiz: 350, Rachel: 30, Siti: 330 }, face = name => ({ av: name[0], tint: 'background: oklch(.91 .05 ' + hues[name] + '); color: oklch(.4 .09 ' + hues[name] + ')' });
+		// way: y = done, n = now, a = waits for a yes, - = to come; a name in between stands before its stage
+		const steps = way => way.map(x => (hues[x] ? face(x) : { seg: true, look: { y: 'ap_stepYes', n: 'ap_stepNow', a: 'ap_stepAsk' }[x] || '' }));
+		const card = (co, name, stage, due, way, more) => ({ look: 'ap_slot', logo: 'ap_logo ap_l-' + logos[co], co, name, stage, due, steps: steps(way), btnLook: 'ap_btn', ...more }), from = name => ({ ...face(name), avSays: 'From ' + name });
+		const lane = (id, name, icon, cards, rows) => ({ name, icon, look: 'ap_lane ap_lane-' + id, count: (cards || rows).length, cards: cards || [], rows: rows || [], hasRows: !!rows }), row = (name, sub, when, part) => ({ look: 'ap_endedRow', name, sub, when, icon: part ? 'ap_ring' : 'ap_tick ap_i-check', part: part ? '--p: ' + part : '', whenIcon: part ? 'ap_i ap_i-flag' : '' });
+		return [
+			{ parts: [{ lanes: [lane('new', 'Assigned', 'ap_i ap_i-inbox', [card('2990 Home', 'New year price tags', 'Final check', '28 Dec', ['y', 'y', 'n', '-'], { since: '45m', btn: 'Accept', btnLook: 'ap_btn ap_btnDark', ...from('Siti') })]), lane('todo', 'Pending', 'ap_todo', [card('Carres', 'Sofa care card', 'Final check', '30 Dec', ['y', 'y', 'n', '-'], { btn: 'Start', ...from('Siti') })])] }] },
+			{ parts: [{ lanes: [lane('way', 'On the way', 'ap_ring', [card('2990 Home', 'Outlet year-end clearance banner', 'Final check', '1 day late', ['y', 'y', 'n', '-'], { late: true, dueLook: 'ap_late', btn: 'Pass to Aina', ...from('Siti') })]), lane('ok', 'Approval', 'ap_i ap_i-stamp', [card('Carres', 'CNY sofa subscription reels', 'Edit', '24 Dec', ['y', 'y', 'a', '-', '-'], { since: '2h', btn: 'Review', btnIcon: 'ap_i ap_i-stamp', ...from('Ali') })])] }] },
+			{ parts: [{ lanes: [lane('wait', 'Waiting', 'ap_i ap_i-glass', [card('Houzs Century', 'CNY window display', 'Design', '24 Dec', ['y', 'Hafiz', 'n', 'Rachel', '-', '-', '-']), card('Houzs Century', 'Mid Valley fair booth backdrop', 'Design', '31 Dec', ['y', 'Hafiz', 'n', 'Rachel', '-'])])] }, { lanes: [lane('follow', 'Following', 'ap_i ap_i-eye', null, [row('January price book', 'Aina \u00b7 Print', '31 Dec', '60%')]), lane('done', 'Done', 'ap_tick ap_i-check', null, [row('Image post 1/4', 'Carres', '18 Dec'), row('Google review QR standee', '2990 Home', '15 Dec')])] }] },
+		];
+	}
+	renderVals() { const p = this.props; return { look: 'ap ap_space' + (p.cols ? '' : ' ap_page'), many: p.many || '', groups: p.weeks ? [] : p.cols || this.sample(), byLane: !p.weeks, byWeek: !!p.weeks, weeks: p.weeks || [] }; }
+}
+</script>
+</body>
+</html>

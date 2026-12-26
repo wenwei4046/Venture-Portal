@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Minutes</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./mkt.css">
+<link rel="stylesheet" href="./talk.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Chivo+Mono:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400..600&amp;display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<article class="{{ look }}" ref="{{ rootRef }}" onClick="{{ away }}" onContextMenu="{{ say }}">
+	<header class="ap_taskHead"><b class="ap_mkt">Marketing</b><small>{{ code }}</small><span class="ap_state"><i class="{{ state.icon }}" style="--p: 50%"></i>{{ state.says }}</span><sc-if value="{{ talk.on }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ talk.look }}" title="Comments" aria-label="{{ talk.says }}" data-talk-all="{{ talk.doc }}" onClick="{{ talk.all }}"><i class="ap_i ap_i-talk"></i><sc-if value="{{ talk.n }}" hint-placeholder-val="{{ false }}"><b>{{ talk.n }}</b></sc-if></button></sc-if><button type="button" class="ap_round ap_taskMore" title="More" aria-label="More" aria-haspopup="listbox" onClick="{{ more }}"><i class="ap_i ap_i-more"></i></button></header>
+	<div class="ap_taskTop" data-part="top" data-name="">
+		<sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><input class="ap_minName" placeholder="Title" aria-label="Title" maxLength="100" ref="{{ nameRef }}" value="{{ rawName }}" onChange="{{ setName }}"><button type="button" class="ap_choice ap_minDay" title="Date" aria-haspopup="dialog" onClick="{{ pickOn }}"><i class="ap_i ap_i-date"></i><span>{{ day }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+		<sc-if value="{{ reading }}" hint-placeholder-val="{{ true }}"><h2>{{ name }} <span class="cm_marks"><sc-for list="{{ marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span></h2><span class="ap_leafDue" title="Date"><i class="ap_i ap_i-date"></i>{{ day }}</span></sc-if>
+	</div>
+	<div class="ap_minTop">
+		<section class="ap_part" aria-label="Assignee"><h3>Assignee</h3><div class="ap_partBody">
+			<sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_choice ap_minWho" title="Who writes the minutes" aria-haspopup="listbox" onClick="{{ pickWho }}"><b class="ap_av" style="{{ who.tint }}">{{ who.av }}</b><span>{{ who.name }}</span><i class="ap_i ap_i-pick"></i></button></sc-if>
+			<sc-if value="{{ reading }}" hint-placeholder-val="{{ true }}"><div class="ap_crew"><span><b class="ap_av" style="{{ who.tint }}">{{ who.av }}</b>{{ who.name }}</span></div></sc-if>
+		</div></section>
+		<section class="ap_part" aria-label="People"><h3>People</h3><div class="ap_partBody">
+			<sc-if value="{{ writing }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_crew" title="Who was there" aria-haspopup="listbox" onClick="{{ pickCrew }}"><sc-for list="{{ crew }}" as="c" hint-placeholder-count="4"><span><b class="ap_av" style="{{ c.tint }}">{{ c.av }}</b>{{ c.name }}</span></sc-for><span class="ap_crewAdd"><b class="ap_av ap_avNone"><i class="ap_i ap_i-plus"></i></b>{{ crewSays }}</span></button></sc-if>
+			<sc-if value="{{ reading }}" hint-placeholder-val="{{ true }}"><div class="ap_crew"><sc-for list="{{ crew }}" as="c" hint-placeholder-count="4"><span><b class="ap_av" style="{{ c.tint }}">{{ c.av }}</b>{{ c.name }}</span></sc-for></div></sc-if>
+		</div></section>
+		<sc-if value="{{ showTasks }}" hint-placeholder-val="{{ true }}"><section class="ap_part" aria-label="Tasks"><h3>Tasks</h3><div class="ap_partBody ap_links">
+			<sc-for list="{{ linked }}" as="t" hint-placeholder-count="1"><button type="button" class="{{ t.look }}" aria-pressed="{{ t.on }}" title="{{ t.title }}" onClick="{{ t.open }}"><i class="{{ t.icon }}" style="{{ t.part }}"></i><span>{{ t.name }}</span></button></sc-for>
+			<button type="button" class="ap_link ap_linkAdd" title="Link a task" aria-label="Link a task" aria-haspopup="listbox" onClick="{{ pickTasks }}"><i class="ap_i ap_i-plus"></i>{{ linkSays }}</button>
+		</div></section></sc-if>
+	</div>
+	<sc-for list="{{ parts }}" as="g" hint-placeholder-count="6">
+		<section class="{{ g.look }}" aria-label="{{ g.name }}" ref="{{ g.ref }}" data-part="{{ g.at }}" data-name="{{ g.name }}">
+			<h3>{{ g.name }}<span class="cm_marks"><sc-for list="{{ g.marks }}" as="m" hint-placeholder-count="0"><button type="button" class="{{ m.look }}" style="{{ m.at }}" data-talk="{{ m.id }}" title="{{ m.says }}" aria-label="{{ m.says }}" onClick="{{ m.open }}"><b class="ap_av" style="{{ m.tint }}">{{ m.av }}</b><sc-if value="{{ m.n }}" hint-placeholder-val="{{ false }}"><small>{{ m.n }}</small></sc-if></button></sc-for></span><sc-if value="{{ g.star }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-star" title="Has to be filled in"></i></sc-if><sc-if value="{{ g.hid }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-eyeoff" title="Hidden from the PIC"></i></sc-if></h3>
+			<div class="ap_partBody">
+				<sc-if value="{{ g.w_text }}" hint-placeholder-val="{{ false }}"><textarea class="{{ g.boxLook }}" rows="1" placeholder="{{ g.hint }}" aria-label="{{ g.name }}" value="{{ g.v }}" onChange="{{ g.type }}"></textarea></sc-if>
+				<sc-if value="{{ g.r_text }}" hint-placeholder-val="{{ true }}"><p class="ap_say">{{ g.v }}</p></sc-if>
+				<sc-if value="{{ g.w_points }}" hint-placeholder-val="{{ false }}"><ol class="ap_points"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><b class="ap_no">{{ x.n }}</b><div><input placeholder="Topic" aria-label="Topic" value="{{ x.h }}" onChange="{{ x.setH }}" onKeyDown="{{ x.keys }}"><textarea rows="1" placeholder="Notes" aria-label="Notes" value="{{ x.t }}" onChange="{{ x.setT }}"></textarea></div><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove topic" onClick="{{ x.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></li></sc-for></ol></sc-if>
+				<sc-if value="{{ g.r_points }}" hint-placeholder-val="{{ false }}"><ol class="ap_points"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><b class="ap_no">{{ x.n }}</b><div><strong>{{ x.h }}</strong><p>{{ x.t }}</p></div></li></sc-for></ol></sc-if>
+				<sc-if value="{{ g.w_decide }}" hint-placeholder-val="{{ false }}"><ol class="ap_decided"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><i class="{{ x.tick }}"></i><input placeholder="{{ g.hint }}" aria-label="{{ g.name }}" value="{{ x.h }}" onChange="{{ x.setH }}" onKeyDown="{{ x.keys }}"><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove line" onClick="{{ x.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></li></sc-for></ol></sc-if>
+				<sc-if value="{{ g.r_decide }}" hint-placeholder-val="{{ false }}"><ol class="ap_decided"><sc-for list="{{ g.items }}" as="x" hint-placeholder-count="1"><li><i class="ap_tick ap_i-check"></i><span>{{ x.h }}</span></li></sc-for></ol></sc-if>
+				<sc-if value="{{ g.w_grid }}" hint-placeholder-val="{{ false }}"><div class="ap_gridBox"><table class="ap_grid ap_mgrid" aria-label="{{ g.name }}">
+					<thead><tr><sc-for list="{{ g.cols }}" as="c" hint-placeholder-count="3"><th scope="col" style="{{ c.wide }}"><span>{{ c.name }}</span></th></sc-for></tr></thead>
+					<tbody><sc-for list="{{ g.lines }}" as="r" hint-placeholder-count="2"><tr><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="3"><td class="ap_gridCell"><sc-if value="{{ x.write }}" hint-placeholder-val="{{ true }}"><textarea rows="1" placeholder="{{ x.label }}" aria-label="{{ x.label }}" value="{{ x.v }}" onChange="{{ x.type }}"></textarea></sc-if><sc-if value="{{ x.box }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ x.look }}" title="{{ x.label }}" aria-label="{{ x.label }}" aria-haspopup="listbox" onClick="{{ x.fill }}"><sc-if value="{{ x.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ x.tint }}">{{ x.av }}</b></sc-if><sc-if value="{{ x.icon }}" hint-placeholder-val="{{ true }}"><i class="{{ x.icon }}"></i></sc-if><span>{{ x.says }}</span></button></sc-if><sc-if value="{{ x.canCut }}" hint-placeholder-val="{{ false }}"><button type="button" class="ap_round ap_lineX" title="Remove" aria-label="Remove row" onClick="{{ r.cut }}"><i class="ap_i ap_i-x"></i></button></sc-if></td></sc-for></tr></sc-for></tbody>
+				</table></div></sc-if>
+				<sc-if value="{{ g.r_grid }}" hint-placeholder-val="{{ false }}"><table class="ap_mread" aria-label="{{ g.name }}">
+					<thead><tr><sc-for list="{{ g.cols }}" as="c" hint-placeholder-count="3"><th scope="col" style="{{ c.wide }}">{{ c.name }}</th></sc-for></tr></thead>
+					<tbody><sc-for list="{{ g.lines }}" as="r" hint-placeholder-count="2"><tr><sc-for list="{{ r.cells }}" as="x" hint-placeholder-count="3"><td><sc-if value="{{ x.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ x.tint }}">{{ x.av }}</b></sc-if>{{ x.says }}</td></sc-for></tr></sc-for></tbody>
+				</table></sc-if>
+				<sc-if value="{{ g.w_box }}" hint-placeholder-val="{{ false }}"><button type="button" class="{{ g.boxLook }}" onClick="{{ g.fill }}"><i class="{{ g.icon }}"></i>{{ g.says }}</button></sc-if>
+				<sc-if value="{{ g.r_shots }}" hint-placeholder-val="{{ false }}"><b class="ap_shots"><span class="ap_shot ap_shotA"></span><span class="ap_shot ap_shotB"></span></b></sc-if>
+				<sc-if value="{{ g.isSign }}" hint-placeholder-val="{{ false }}"><ol class="ap_signs"><sc-for list="{{ g.people }}" as="c" hint-placeholder-count="2"><li><b class="{{ c.look }}" style="{{ c.tint }}"><sc-if value="{{ c.none }}" hint-placeholder-val="{{ false }}"><i class="ap_i ap_i-user"></i></sc-if>{{ c.av }}</b><span>{{ c.name }}</span><sc-if value="{{ c.at }}" hint-placeholder-val="{{ false }}"><time><i class="ap_tick ap_i-check"></i>{{ c.at }}</time></sc-if><sc-if value="{{ c.waits }}" hint-placeholder-val="{{ false }}"><time class="ap_need"><i class="ap_i ap_i-stamp"></i>Waiting</time></sc-if></li></sc-for></ol></sc-if>
+				<sc-if value="{{ g.canAdd }}" hint-placeholder-val="{{ false }}"><div class="ap_gridFoot"><button type="button" class="ap_addTodo" onClick="{{ g.add }}"><i class="ap_i ap_i-plus"></i>{{ g.addSays }}</button></div></sc-if>
+			</div>
+		</section>
+	</sc-for>
+	<sc-if value="{{ dropOn }}" hint-placeholder-val="{{ false }}"><div class="{{ drop.look }}" role="listbox" aria-label="{{ drop.label }}" aria-multiselectable="{{ drop.many }}" tabIndex="-1" ref="{{ dropRef }}" onClick="{{ dropStop }}" onKeyDown="{{ dropKeys }}">
+		<sc-if value="{{ drop.find }}" hint-placeholder-val="{{ false }}"><label class="ap_dropFind"><i class="ap_i ap_i-find"></i><input placeholder="Search" aria-label="Search" value="{{ dropQ }}" onChange="{{ setDropQ }}"></label></sc-if>
+		<sc-if value="{{ drop.list }}" hint-placeholder-val="{{ true }}"><div class="ap_opts"><sc-for list="{{ drop.rows }}" as="o" hint-placeholder-count="5"><button type="button" role="option" class="{{ o.look }}" aria-selected="{{ o.on }}" disabled="{{ o.off }}" onClick="{{ o.pick }}"><sc-if value="{{ o.av }}" hint-placeholder-val="{{ false }}"><b class="ap_av" style="{{ o.tint }}">{{ o.av }}</b></sc-if><sc-if value="{{ o.icon }}" hint-placeholder-val="{{ false }}"><i class="{{ o.icon }}"></i></sc-if><span>{{ o.name }}</span><sc-if value="{{ o.note }}" hint-placeholder-val="{{ false }}"><small>{{ o.note }}</small></sc-if><i class="ap_i ap_i-check ap_optTick"></i></button></sc-for></div></sc-if>
+		<sc-if value="{{ drop.cal }}" hint-placeholder-val="{{ false }}"><div class="ap_calHead"><button type="button" class="ap_round" aria-label="Month before" onClick="{{ prevMonth }}"><i class="ap_i ap_i-left"></i></button><b>{{ monthName }}</b><button type="button" class="ap_round" aria-label="Month after" onClick="{{ nextMonth }}"><i class="ap_i ap_i-right"></i></button></div>
+		<div class="ap_calGrid"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><sc-for list="{{ monthDays }}" as="d" hint-placeholder-count="35"><button type="button" class="{{ d.look }}" aria-label="{{ d.label }}" aria-selected="{{ d.on }}" disabled="{{ d.off }}" onClick="{{ d.pick }}">{{ d.n }}</button></sc-for></div></sc-if>
+	</div></sc-if>
+</article>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"doc":{"editor":null},"at":{"editor":null},"write":{"editor":null},"miss":{"editor":null},"tasks":{"editor":null},"onSet":{"editor":null},"onOpen":{"editor":null},"onLink":{"editor":null},"onNew":{"editor":null},"onEdit":{"editor":null},"onRemove":{"editor":null},"talk":{"editor":null},"$preview":{"width":1170,"height":1025}}'>
+class Component extends DCLogic {
+	// doc = the minutes; write = they are being written, else they are read; miss = Done was pressed while something that has to be filled in was open
+	// tasks = all tasks, to link one. What is typed is kept at once.
+	state = { doc: null, drop: null, dropQ: '', month: '', day: '' };
+	secs = {};
+	// one list at a time: it also goes when a part around this one, or one inside it, is clicked
+	lone = e => { const el = this.dropEl, by = this.dropBy, t = e.target; if (this.state.drop && by && !(el && el.contains(t)) && !by.contains(t) && (!(by.closest('.ap_task, .cp') || by).contains(t))) this.unchoose(); };
+	componentWillUnmount() { document.removeEventListener('click', this.lone, true); }
+	componentDidMount() { document.addEventListener('click', this.lone, true); if (this.props.write && this.nameEl) { this.nameEl.focus({ preventScroll: true }); this.nameEl.select(); } this.settle(); }
+	componentDidUpdate(was) { this.settle(); if (this.props.miss && this.missWas !== this.props.miss) { this.missWas = this.props.miss; const p = this.doc().parts.find(x => this.open(x)), el = p && this.secs[p.k]; if (el) { el.scrollIntoView({ block: 'center', behavior: this.calm() ? 'auto' : 'smooth' }); const i = el.querySelector('input, textarea, button'); if (i) i.focus({ preventScroll: true }); } } }
+	sample = { id: 'MIN-2612-002', name: 'CNY campaign kickoff', who: 'Rachel', on: '2026-12-14', people: ['Rachel', 'Mei', 'Ali'], ok: 'PIC', done: true, tasks: [], signed: { by: '2026-12-14 16:10', pic: '2026-12-14 17:05' }, parts: [
+		{ k: 'a', t: 'text', name: 'Objective', req: true, pic: true, v: 'Sell 120 sofa subscriptions before Chinese New Year.' },
+		{ k: 'd', t: 'decide', name: 'Decisions', req: true, pic: true, v: ['The reel goes live on 29 Dec', 'Kelvin approves within one day'] },
+		{ k: 'f', t: 'action', name: 'Action items', req: true, pic: true, v: [['Script', 'Mei', '2026-12-16'], ['Shoot', 'Ali', '2026-12-17']] },
+		{ k: 'h', t: 'sign', name: 'Signatures', req: true, pic: true } ] };
+	doc() { return this.props.doc || this.state.doc || this.sample; }
+	// finished ones that are changed have to be approved again
+	set(fn) { const c = JSON.parse(JSON.stringify(this.doc())); fn(c); if (c.done) c.signed = { by: '2026-12-24 17:05' }; if (this.props.onSet) this.props.onSet(c); else this.setState({ doc: c }); }
+	calm() { return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+
+	// what a section can be: its name, its icon
+	kinds = { text: ['Text', 'text'], points: ['Discussion', 'list'], decide: ['Decisions', 'decide'], action: ['Action items', 'task'], table: ['Table', 'table'], date: ['Date', 'date'], place: ['Location', 'place'], photo: ['Photo', 'photo'], file: ['File', 'file'], sign: ['Signatures', 'sign'] };
+	cellIcons = { who: 'user', date: 'date' };
+	acts = [['What', 'text'], ['Who', 'who'], ['Due', 'date']];
+	// the people: name, colour, tasks in hand
+	team = [['Aina', 190, 0], ['Ali', 300, 3], ['Hafiz', 350, 2], ['Jason', 230, 1], ['Mei', 60, 1], ['Rachel', 30, 2], ['Siti', 330, 2], ['Wei Lun', 265, 1]];
+	faces(load) { return this.team.map(([name, hue, n]) => ({ v: name, name, av: name[0], tint: 'background: oklch(.91 .05 ' + hue + '); color: oklch(.4 .09 ' + hue + ')', note: !load ? '' : n ? n + (n > 1 ? ' tasks' : ' task') : 'Free' })); }
+	person(name) { const p = this.faces().find(x => x.v === name); return { name, av: name[0], tint: p ? p.tint : 'background: rgb(0 0 0 / .09); color: rgb(var(--ap-ink))' }; }
+	months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	short(day) { return +day.slice(8, 10) + ' ' + this.months[+day.slice(5, 7) - 1]; }
+	long(day) { return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(day + 'T00:00:00Z').getUTCDay()] + ', ' + this.short(day); }
+	stamp(at) { const h = +at.slice(11, 13); return this.short(at) + ', ' + (h % 12 || 12) + at.slice(13, 16) + (h < 12 ? ' am' : ' pm'); }
+
+	// ── What is written in a section ──
+	colsOf(p) { return p.t === 'action' ? this.acts : p.cols || [['Item', 'text'], ['Note', 'text']]; }
+	empty(p) { return p.t === 'points' ? [['', '']] : p.t === 'decide' ? [''] : p.t === 'action' || p.t === 'table' ? [this.colsOf(p).map(() => ''), this.colsOf(p).map(() => '')] : ''; }
+	written(p) { return p.v === undefined ? this.empty(p) : p.v; }
+	full(v) { return Array.isArray(v) ? v.some(x => this.full(x)) : !!v; }
+	open(p) { return p.req && p.t !== 'sign' && !this.full(p.v); }
+	write(k, fn) { this.set(w => { const x = w.parts.find(p => p.k === k), v = fn(this.written(x)); if (!v.length || JSON.stringify(v) === JSON.stringify(this.empty(x))) delete x.v; else x.v = v; }); }
+	settle() {
+		this.settleDrop();
+		if (this.wantLine) { const [k, i] = this.wantLine, sec = this.secs[k]; this.wantLine = null; const l = sec && sec.querySelectorAll('.ap_partBody ol > li, .ap_partBody tbody > tr')[i], el = l && l.querySelector('input, textarea, button'); if (el) { el.focus({ preventScroll: true }); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } }
+	}
+	// the tasks to link: the linked ones have a tick, one more click takes it away
+	taskList(end) { const all = this.props.tasks || []; return { label: 'Link a task', end, find: true, has: id => this.doc().tasks.includes(id), pick: id => this.props.onLink && this.props.onLink(id), items: [...all.map(t => ({ v: t.id, name: t.name, note: t.co, words: t.words })), { name: 'New Task', icon: 'plus', gap: true, always: true, do: () => this.props.onNew && this.props.onNew() }] }; }
+	// a month to choose a day from, in the same list
+	pickDay(e, day, pick) { this.dayPick = pick; this.setState({ month: day.slice(0, 7), day }); this.choose(e, { label: 'Date', cal: true }); }
+	turn(n) { const [y, m] = this.state.month.split('-').map(Number); this.setState({ month: new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7) }); }
+	calVals() {
+		const s = this.state, [y, m] = (s.month || '2026-12').split('-').map(Number), lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, last = new Date(Date.UTC(y, m, 0)).getUTCDate(), long = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1];
+		return {
+			monthName: long + ' ' + y, prevMonth: () => this.turn(-1), nextMonth: () => this.turn(1),
+			monthDays: Array.from({ length: lead + last }, (_, i) => { const n = i - lead + 1, day = s.month + '-' + String(n).padStart(2, '0'); return n < 1 ? { n: '', look: 'ap_day', off: true } : { n, label: n + ' ' + long, on: day === s.day ? 'true' : 'false', look: 'ap_day' + (day === s.day ? ' ap_dayOn' : '') + (day === '2026-12-24' ? ' ap_dayNow' : ''), pick: e => { e.stopPropagation(); this.unchoose(!e.detail); this.dayPick(day); } }; }),
+		};
+	}
+	// ── A list to choose from: one look for every choice. It opens at what was clicked and never covers it ──
+	right(e, list) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return e.stopPropagation(); this.dropBy = null; this.choose(e, list, [e.clientX, e.clientY]); }
+	choose(e, list, at) { e.stopPropagation(); e.preventDefault(); const by = e.currentTarget; if (this.state.drop && this.dropBy === by) return this.unchoose(true); this.dropBy = by; this.dropAt = at || null; this.setState({ drop: list, dropQ: '' }); }
+	unchoose(back) { if (!this.state.drop) return; const by = this.dropBy; this.setState({ drop: null }); if (back === true && by && by.isConnected) by.focus({ preventScroll: true }); }
+	settleDrop() {
+		const d = this.state.drop, el = this.dropEl, by = this.dropBy; if (this.dropWas !== d && this.dropFree) this.dropFree(); if (!d) { this.dropWas = null; return; } if (!el || !by || (this.dropWas === d && !d.many)) return; const again = this.dropWas === d; this.dropWas = d;
+		el.style.left = el.style.top = '0px'; el.style.maxHeight = '';
+		const P = (by.closest('.ap_page, .ap_shell') || document.documentElement).getBoundingClientRect(), Q = by.closest('.ap_pane') ? by.closest('.ap_pane').getBoundingClientRect() : P, R = { left: Math.max(P.left, Q.left), right: Math.min(P.right, Q.right), top: P.top, bottom: P.bottom }, was = by.getBoundingClientRect(), pt = this.dropAt, c = pt ? { left: pt[0], right: pt[0], top: pt[1], bottom: pt[1] } : was, z = el.getBoundingClientRect(), k = z.width / el.offsetWidth || 1, M = 12 * k, G = 6 * k;
+		const under = R.bottom - M - c.bottom - G, over = c.top - G - R.top - M, below = z.height <= under || under >= over, h = Math.min(z.height, below ? under : over);
+		const x = Math.max(R.left + M, Math.min(d.end && !pt ? c.right - z.width : c.left, R.right - M - z.width)), y = below ? c.bottom + G : c.top - G - h;
+		el.style.left = (x - z.left) / k + 'px'; el.style.top = (y - z.top) / k + 'px'; el.style.maxHeight = h / k + 'px'; el.style.transformOrigin = ((c.left + c.right) / 2 - x) / k + 'px ' + (below ? 0 : h / k) + 'px';
+		if (again) return;
+		// it goes when what opened it is scrolled away
+		let box = by; while ((box = box.parentElement) && !(box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY))); const off = () => { if (Math.abs(by.getBoundingClientRect().top - was.top) > 16) this.unchoose(); }; this.dropFree = () => { if (box) box.removeEventListener('scroll', off); this.dropFree = null; }; if (box) box.addEventListener('scroll', off, { passive: true });
+		const on = el.querySelector('input') || el.querySelector('[aria-selected="true"]') || el.querySelector('button:not(:disabled)') || el, list = el.querySelector('.ap_opts'); on.focus({ preventScroll: true }); const now = el.querySelector('[aria-selected="true"]'); if (list && now && now.offsetTop > list.clientHeight - 40) list.scrollTop = now.offsetTop - list.clientHeight / 2;
+		if (el.animate && !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)) el.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+	}
+	dropVals() {
+		const d = this.state.drop, q = (this.state.dropQ || '').trim().toLowerCase(), rows = ((d && d.items) || []).filter(o => !q || o.always || (o.name + ' ' + (o.words || '')).toLowerCase().includes(q));
+		return {
+			dropOn: !!d, dropRef: el => { this.dropEl = el; }, dropQ: this.state.dropQ || '', setDropQ: e => this.setState({ dropQ: e.target.value }), dropStop: e => e.stopPropagation(),
+			drop: !d ? { rows: [] } : { label: d.label, look: 'ap_drop' + (d.cal ? ' ap_cal' : d.has ? ' ap_dropFinder' : ''), find: !!d.find, list: !d.cal, cal: !!d.cal, many: d.many ? 'true' : undefined, rows: rows.map(o => { const on = d.many ? d.many(o.v) : d.has ? d.has(o.v) : o.v !== undefined && o.v === d.now; return { name: o.name, icon: o.icon ? 'ap_i ap_i-' + o.icon : '', av: o.av || '', tint: o.tint || '', note: o.note || '', off: !!o.off, on: on ? 'true' : 'false', look: 'ap_opt' + (on ? ' ap_optOn' : '') + (o.gap ? ' ap_optGap' : ''), pick: e => { e.stopPropagation(); if (d.many) return d.pick(o.v); this.unchoose(!e.detail); (o.do || d.pick)(o.v); } }; }) },
+			dropKeys: e => {
+				if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); this.unchoose(true); return; }
+				if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); const b = this.dropEl.querySelector('.ap_opt'); if (b) b.click(); } return; }
+				e.preventDefault(); const l = [...this.dropEl.querySelectorAll('input, .ap_opt:not(:disabled)')], i = l.indexOf(document.activeElement), t = l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length]; if (t) t.focus();
+			},
+		};
+	}
+	renderVals() {
+		const p = this.props, doc = this.doc(), w = !!p.write, icon = t => 'ap_i ap_i-' + t, pic = doc.ok === 'PIC', all = p.tasks || [], linked = doc.tasks.map(id => all.find(t => t.id === id)).filter(Boolean), signed = doc.signed || {};
+		const less = () => this.setState({ dropQ: '', drop: { label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x', do: () => {} }, { name: 'Delete ' + (doc.name || 'these minutes'), icon: 'trash', do: () => p.onRemove && p.onRemove() }] } });
+		return {
+			...this.dropVals(), ...this.calVals(), look: 'ap ap_leaf ap_task ap_mins' + (w ? '' : ' ap_reading'), rootRef: el => { this.root = el; }, nameRef: el => { this.nameEl = el; }, away: () => this.unchoose(), writing: w, reading: !w, talk: p.talk && p.doc ? p.talk.head(doc.id) : { on: false }, marks: p.talk && p.doc ? p.talk.marks(doc.id, 'top') : [], say: e => { const items = p.talk && p.doc ? p.talk.item(e, doc.id) : null; if (!items) return; this.dropBy = null; this.choose(e, { label: 'Minutes', items }, [e.clientX, e.clientY]); },
+			code: doc.id, state: doc.done ? { says: 'Done', icon: 'ap_tick ap_i-check' } : { says: 'On the way', icon: 'ap_ring' },
+			more: e => this.choose(e, { label: 'Minutes', end: true, items: [...(w ? [] : [{ name: 'Edit', icon: 'pencil', do: () => p.onEdit && p.onEdit() }]), { name: 'New Task', icon: 'plus', do: () => p.onNew && p.onNew() }, { name: 'Link a task', icon: 'link', do: () => this.setState({ dropQ: '', drop: this.taskList(true) }) }, { name: 'Delete', icon: 'trash', gap: true, do: less }] }),
+			name: doc.name || 'Minutes', rawName: doc.name, setName: e => { const v = e.target.value; this.set(c => { c.name = v; }); }, day: this.short(doc.on), pickOn: e => this.pickDay(e, doc.on, day => this.set(c => { c.on = day; })),
+			who: this.person(doc.who), pickWho: e => this.choose(e, { label: 'Assignee', now: doc.who, items: this.faces(), pick: v => this.set(c => { c.who = v; }) }),
+			crew: doc.people.map(n => this.person(n)), crewSays: doc.people.length ? '' : 'Add', pickCrew: e => this.choose(e, { label: 'People', items: this.faces(), many: v => this.doc().people.includes(v), pick: v => this.set(c => { c.people = this.team.map(t => t[0]).filter(n => (n === v) !== c.people.includes(n)); }) }),
+			showTasks: w || !!linked.length, linked: linked.map(t => ({ look: 'ap_link' + (p.at === t.id ? ' ap_linkOn' : ''), on: p.at ? (p.at === t.id ? 'true' : 'false') : undefined, name: t.name, title: [t.co, t.id, t.says].join(', '), icon: t.icon, part: t.part, open: () => p.onOpen && p.onOpen(t.id) })), linkSays: linked.length ? '' : 'Link', pickTasks: e => this.choose(e, this.taskList()),
+			// read, only what was written shows
+			parts: doc.parts.filter(x => w || x.t === 'sign' || this.full(x.v)).map(x => {
+				const t = x.t, raw = this.written(x), has = this.full(x.v), v = w || !Array.isArray(raw) ? raw : raw.filter(q => this.full(q)), cols = this.colsOf(x), grid = t === 'action' || t === 'table', list = t === 'points' || t === 'decide', line = t === 'text' || t === 'place', name = x.name || this.kinds[t][0];
+				const at = (i, fn) => this.write(x.k, l => l.map((q, n) => (n === i ? fn(q) : q))), less = i => this.write(x.k, l => l.filter((_, n) => n !== i)), add = i => { this.wantLine = [x.k, i + 1]; this.write(x.k, l => [...l.slice(0, i + 1), t === 'points' ? ['', ''] : t === 'decide' ? '' : cols.map(() => ''), ...l.slice(i + 1)]); };
+				const cell = (r, c) => { const kind = cols[c][1], q = (v[r] || [])[c] || '', put = z => at(r, l => cols.map((_, n) => (n === c ? z : l[n] || ''))), who = kind === 'who' && q ? this.person(q) : null, box = kind === 'who' || kind === 'date'; return { v: q, label: cols[c][0] || 'Column ' + (c + 1), write: !box, box, type: e => put(e.target.value), av: who ? who.av : '', tint: who ? who.tint : '', icon: who ? '' : box ? icon(this.cellIcons[kind]) : '', says: q ? (kind === 'date' ? this.short(q) : q) : box && w ? 'Choose' : '', look: 'ap_gridBtn' + (q ? ' ap_ansFull' : ''), canCut: w && v.length > 1 && c === cols.length - 1, fill: e => (kind === 'date' ? this.pickDay(e, q || '2026-12-28', put) : this.choose(e, { label: 'Person', now: q, pick: put, items: this.faces() })) }; };
+				return {
+					at: 'p:' + x.k, marks: p.talk && p.doc ? p.talk.marks(doc.id, 'p:' + x.k) : [], name, look: 'ap_part' + (p.miss && this.open(x) ? ' ap_partMiss' : ''), ref: el => { if (el) this.secs[x.k] = el; else delete this.secs[x.k]; }, star: w && x.req, hid: pic && !x.pic, icon: icon(this.kinds[t][1]),
+					w_text: w && line, r_text: !w && (line || t === 'date' || t === 'file' || !has) && t !== 'sign', w_points: w && t === 'points', r_points: !w && t === 'points' && has, w_decide: w && t === 'decide', r_decide: !w && t === 'decide' && has, w_grid: w && grid, r_grid: !w && grid && has, w_box: w && ['date', 'photo', 'file'].includes(t), r_shots: !w && t === 'photo' && has, isSign: t === 'sign',
+					v: list || grid ? (has ? '' : '\u2013') : w ? v : !has ? '\u2013' : t === 'date' ? this.long(v) : t === 'photo' ? '' : v, hint: t === 'place' ? 'Location' : t === 'decide' ? (name === 'Decisions' ? 'Decision' : name) : '', type: e => { const q = e.target.value; this.write(x.k, () => q); }, boxLook: 'ap_ans' + (t === 'text' ? ' ap_ansLines' : t === 'place' ? '' : ' ap_ansBox') + (has ? ' ap_ansFull' : ''),
+					items: !list ? [] : v.map((q, i) => ({
+						n: i + 1, tick: q ? 'ap_tick ap_i-check' : 'ap_todo', h: t === 'points' ? q[0] : q, t: t === 'points' ? q[1] : '', setH: e => { const z = e.target.value; at(i, o => (t === 'points' ? [z, o[1]] : z)); }, setT: e => { const z = e.target.value; at(i, o => [o[0], z]); },
+						// Enter starts the next one, Backspace takes an empty one away
+						keys: e => { if (e.key === 'Enter') { e.preventDefault(); add(i); } else if (e.key === 'Backspace' && !this.full(q) && v.length > 1) { e.preventDefault(); this.wantLine = [x.k, Math.max(0, i - 1)]; less(i); } }, canCut: v.length > 1 || this.full(q), cut: e => { e.stopPropagation(); less(i); },
+					})),
+					cols: !grid ? [] : cols.map(([n, kind], c) => ({ name: n || 'Column ' + (c + 1), wide: { date: 'width: 104px', who: 'width: 118px', num: 'width: 96px' }[kind] || '' })), lines: !grid ? [] : v.map((_, r) => ({ cells: cols.map((_, c) => cell(r, c)), cut: e => { e.stopPropagation(); less(r); } })),
+					canAdd: w && (list || grid), add: () => add(v.length - 1), addSays: t === 'points' ? 'Topic' : t !== 'decide' ? 'Row' : name === 'Decisions' ? 'Decision' : 'Line',
+					fill: e => (t === 'date' ? this.pickDay(e, raw || '2026-12-31', day => this.write(x.k, () => day)) : this.write(x.k, () => (raw ? '' : t === 'photo' ? '2 photos' : 'Notes.pdf'))), says: raw && t !== 'sign' && !Array.isArray(raw) ? (t === 'date' ? this.long(raw) : raw) : { date: 'Choose date', photo: 'Add photo', file: 'Add file' }[t] || '',
+					// who wrote them signs with Done; the PIC signs on the link
+					people: t !== 'sign' ? [] : [{ ...this.person(doc.who), look: 'ap_av', at: signed.by ? this.stamp(signed.by) : '' }, ...(pic ? [{ name: 'PIC', av: '', none: true, tint: '', look: 'ap_av ap_avNone', at: signed.pic ? this.stamp(signed.pic) : '', waits: !!signed.by && !signed.pic }] : [])],
+				};
+			}),
+		};
+	}
+}
+</script>
+</body>
+</html>

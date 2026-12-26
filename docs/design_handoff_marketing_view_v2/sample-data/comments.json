@@ -1,0 +1,78 @@
+{
+ "_note": "Made up. at = the part of the page, x and y = the place on a photo (0 to 1).",
+ "rows": [
+  {
+   "id": "t1",
+   "doc": "TSK-2990-2612-009",
+   "at": "f:Design|Artwork|0",
+   "name": "Artwork",
+   "x": 0.62,
+   "y": 0.5,
+   "by": "Siti",
+   "to": "Rachel",
+   "fresh": true,
+   "says": [
+    [
+     "Siti",
+     "2026-12-24 16:42",
+     "Sofa moved left, so the price has room. OK?"
+    ]
+   ]
+  },
+  {
+   "id": "t2",
+   "doc": "TSK-CAR-2612-014",
+   "at": "f:Edit|Draft video|0",
+   "name": "Draft video",
+   "x": 0.72,
+   "y": 0.42,
+   "by": "Mei",
+   "to": "Ali",
+   "fresh": true,
+   "says": [
+    [
+     "Mei",
+     "2026-12-24 15:40",
+     "The logo comes in late. 2 seconds earlier?"
+    ]
+   ]
+  },
+  {
+   "id": "t3",
+   "doc": "CMP-CAR-2612-001",
+   "at": "offer:0",
+   "name": "Offer",
+   "by": "Jason",
+   "to": "Rachel",
+   "fresh": true,
+   "says": [
+    [
+     "Jason",
+     "2026-12-24 14:10",
+     "@Rachel first month only, or the first two?"
+    ]
+   ]
+  },
+  {
+   "id": "t4",
+   "doc": "TSK-2990-2612-009",
+   "at": "f:Copy|Copy",
+   "name": "Copy",
+   "by": "Rachel",
+   "to": "Jason",
+   "done": true,
+   "says": [
+    [
+     "Rachel",
+     "2026-12-17 11:05",
+     "Add the last day, 10 January."
+    ],
+    [
+     "Jason",
+     "2026-12-17 14:20",
+     "Added."
+    ]
+   ]
+  }
+ ]
+}
