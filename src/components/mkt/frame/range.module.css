@@ -1,0 +1,71 @@
+/* Any days — Marketing View v2 (note 13), the prototype's `pf_cal` value for value: the runs at the left, two months, the
+   days chosen one band in the figures' blue (`--mv-fig`), its two ends black. The box is `Drop`'s, made wide. */
+
+.when {
+  display: inline-flex; align-items: center; gap: 5px; flex: none; height: var(--mv-c); padding: 0 10px; border-radius: var(--mv-in);
+  font-weight: 550; white-space: nowrap; transition: background-color .15s;
+}
+.when:hover { background: rgb(var(--mv-black) / .06); }
+.when > svg { width: 16px; height: 16px; }
+.when > svg:first-child { color: var(--mv-fig); }
+.when > svg:last-child { width: 12px; height: 12px; color: rgb(var(--mv-grey)); }
+.large { font-size: var(--mv-l); font-weight: 600; }
+
+.box.box { max-width: calc((100vw - 24px) / var(--mv-zoom, 1)); padding: 10px; overflow: auto; border-radius: 26px; }
+.cal { display: flex; gap: 10px; }
+.runs { display: grid; align-content: start; gap: 1px; flex: none; width: 126px; padding-right: 10px; border-right: 1px solid rgb(var(--mv-black) / .08); }
+.runs > button { height: 36px; padding: 0 12px; border-radius: 13px; text-align: left; white-space: nowrap; transition: background-color .1s; }
+.runs > button:hover { background: rgb(var(--mv-black) / .05); }
+.runs > button[aria-pressed='true'] { font-weight: 600; background: color-mix(in srgb, var(--mv-fig) 14%, transparent); }
+.main { position: relative; flex: none; }
+.turn { position: absolute; z-index: 1; top: 0; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 18px; transition: background-color .15s; }
+.turn:hover { background: rgb(var(--mv-black) / .06); }
+.turn:disabled { opacity: .25; cursor: default; background: none; }
+.turn > svg { width: 16px; height: 16px; }
+.back { left: 0; }
+.next { right: 0; }
+.months { display: flex; gap: 26px; min-height: 290px; }
+.month { width: 252px; }
+.name { display: block; height: 36px; margin: 0 auto; padding: 0 14px; border-radius: 18px; font-weight: 650; transition: background-color .1s; }
+.name:hover { background: rgb(var(--mv-black) / .05); }
+.name:disabled { color: rgb(var(--mv-black) / .3); background: none; cursor: default; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; text-align: center; }
+.grid > span { height: 26px; font-size: var(--mv-s); line-height: 26px; color: rgb(var(--mv-grey)); }
+.day { position: relative; z-index: 0; width: 100%; height: 36px; border-radius: 18px; font-variant-numeric: tabular-nums; }
+.day:hover { background: rgb(var(--mv-black) / .06); }
+.day:disabled { color: rgb(var(--mv-black) / .25); background: none; cursor: default; }
+.day.in { border-radius: 0; background: color-mix(in srgb, var(--mv-fig) 14%, transparent); }
+.day.from:not(.to) { border-radius: 18px 0 0 18px; background: color-mix(in srgb, var(--mv-fig) 14%, transparent); }
+.day.to:not(.from) { border-radius: 0 18px 18px 0; background: color-mix(in srgb, var(--mv-fig) 14%, transparent); }
+.day.edgeL:is(.in, .to) { border-top-left-radius: 18px; border-bottom-left-radius: 18px; }
+.day.edgeR:is(.in, .from) { border-top-right-radius: 18px; border-bottom-right-radius: 18px; }
+.day:is(.from, .to) { font-weight: 600; color: rgb(var(--mv-white)); }
+.day:is(.from, .to)::before { content: ''; position: absolute; z-index: -1; inset: 0; width: 36px; margin: 0 auto; border-radius: 50%; background: rgb(var(--mv-ink)); }
+.today::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.say { display: flex; align-items: center; justify-content: center; gap: 10px; height: 34px; font-variant-numeric: tabular-nums; }
+.say > b { font-weight: 600; }
+.say > span { color: rgb(var(--mv-grey)); }
+
+/* The page is narrower than the window by its menu, down to 900px where that becomes a drawer. */
+@media (max-width: 760px), (min-width: 901px) and (max-width: 1000px) {
+  .runs { width: 124px; }
+  .months { gap: 14px; }
+  .month { width: 224px; }
+  .day:is(.from, .to)::before { width: 32px; height: 32px; margin: auto; }
+}
+@media (max-width: 640px) {
+  .when { padding: 0 6px; }
+  .box.box { width: 344px; }
+  .cal { flex-direction: column; gap: 8px; }
+  .runs { display: flex; gap: 6px; width: auto; margin: 0 -10px; padding: 0 10px 2px; border: 0; overflow: auto hidden; scrollbar-width: none; }
+  .runs > button { flex: none; height: 40px; padding: 0 14px; border-radius: 20px; background: rgb(var(--mv-black) / .05); }
+  .month { width: 100%; }
+  .months { min-height: 330px; }
+  .turn { width: 44px; height: 44px; border-radius: 22px; }
+  .name { height: 44px; }
+  .day { height: 42px; border-radius: 21px; }
+  .day:is(.from, .to)::before { width: 42px; height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .when, .runs > button, .turn, .name { transition: none; }
+}
