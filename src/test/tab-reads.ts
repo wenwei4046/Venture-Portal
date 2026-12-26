@@ -10,8 +10,9 @@ import { pageReads } from './page-reads-scan'
 const OVERVIEWS: Readonly<Record<string, readonly string[]>> = {
   '/dashboard': ['hr.overview', 'fin.overview', 'pri.overview', 'dept.overview'],
 }
-/** The queue opens for whoever decides one kind of request in it; what it reads is Approvals', not theirs. */
-const ONLY: Readonly<Record<string, readonly string[]>> = { '/approvals': ['fin.approvals', 'pri.approvals'] }
+/** The queue opens for whoever decides one kind of request in it; what it reads is Approvals', not theirs. Performance leads
+ * whoever is no manager on to the posts: what is spent and sold is read by its managers' tab alone. */
+const ONLY: Readonly<Record<string, readonly string[]>> = { '/approvals': ['fin.approvals', 'pri.approvals'], '/marketing/performance': ['mkt.tracking'] }
 /** About the reader or about permissions themselves: no page's data. */
 const NOT_DATA = /^(current_|my_sub_department_reach|view_as_|person_|log_data_access|user_permission|user_sub_department|title_permissions|users$)/
 

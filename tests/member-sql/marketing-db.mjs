@@ -50,7 +50,8 @@ export const CHAIN = ['20261023214100_marketing_core.sql', '20261023234000_marke
   '20261220180000_marketing_general_questions.sql', '20261220200000_marketing_canvas_blocks.sql', '20261220240000_marketing_contents.sql',
   '20261224100000_marketing_task_from_template.sql', '20261224170000_marketing_buddies.sql', '20261224180000_marketing_stage_move.sql',
   '20261224190000_marketing_content_trail.sql', '20261227010000_marketing_accept_start.sql', '20261227030000_marketing_new_task.sql',
-  '20261227050000_marketing_campaign_records.sql', '20261227080000_marketing_tracking_figures.sql', '20261227100000_marketing_sold_lines.sql']
+  '20261227050000_marketing_campaign_records.sql', '20261227080000_marketing_tracking_figures.sql', '20261227100000_marketing_sold_lines.sql',
+  '20261227120000_marketing_performance.sql']
 
 /** Finance's side as production keeps it (2026-12-27), as far as Marketing's billing touches it: its chart, its invoices with their lines, a month
  * closed, a receipt; mint_invoice_no and address_compose are production's own bodies, a company's receivable account is its lookup. */

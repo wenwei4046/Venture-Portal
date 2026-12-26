@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges, trackerBrand } from './spend-merge'
+import { inquiryGaps, keepFor, brandingDays, combineSpend, daysOf, filledDay, leftOut, metaInquiries, shareOut, sheetInquiries, spendRanges, trackerBrand } from './spend-merge'
 import { tabsIn } from './gsheet'
 
 const mergeSpend = (db: { a: string; day: string; amt: number }[], reads: { a: string; since: string; until: string; rows: { a: string; day: string; amt: number }[] | null }[]) =>
@@ -138,6 +138,25 @@ describe('inquiries read from Meta (2026-12-11, the owner: "两项都做")', () 
       { b: 'CKJ', day: '2026-12-09', n: 2, a: 'B' },
       { b: 'CKJ', day: '2026-12-05', n: 11, sh: true },
     ])
+  })
+})
+
+describe('what Meta did not answer for (2026-12-27, Marketing › Performance)', () => {
+  const B = [{ id: 'PJ', accounts: ['1', '2'] }, { id: 'CKJ', accounts: ['3'] }, { id: 'LV', accounts: [] }]
+  const read = (a: string, since: string, until: string, rows: [] | null = []) => ({ a, since, until, rows })
+  it('names the days one of a branch’s accounts was not read and its sheet does not say either', () => {
+    const reads = [read('1', '2026-11-01', '2026-11-30'), read('2', '2026-11-01', '2026-11-30', null), read('1', '2026-12-01', '2026-12-03'), read('2', '2026-12-01', '2026-12-03'), read('3', '2026-11-01', '2026-11-30', null), read('3', '2026-12-01', '2026-12-03')]
+    const sheets = [{ branch: 'PJ', accounts: ['1', '2'], days: [{ day: '2026-11-10', amt: 0, pm: 4 }, { day: '2026-11-11', amt: 0, pm: null }] }]
+    expect(inquiryGaps(reads, B, sheets, '2026-11-01', '2026-12-03')).toEqual([
+      { b: 'PJ', since: '2026-11-01', until: '2026-11-09' }, { b: 'PJ', since: '2026-11-11', until: '2026-11-30' }, { b: 'CKJ', since: '2026-11-01', until: '2026-11-30' },
+    ])
+    // One read from its sheet alone counts by that: a blank day there is 0.
+    expect(inquiryGaps(reads, B, [{ branch: 'CKJ', accounts: ['3'], only: true, days: [] }], '2026-12-01', '2026-12-03')).toEqual([])
+    // No token: nobody was asked at all.
+    expect(inquiryGaps([], B, [], '2026-12-01', '2026-12-03').map((g) => g.b)).toEqual(['PJ', 'CKJ'])
+  })
+  it('keeps an answer the longer, the longer its days are over', () => {
+    expect(['2026-12-27', '2026-12-25', '2026-12-24', '2026-12-19', '2026-11-30', '2026-10-31'].map((d) => keepFor(d, '2026-12-27'))).toEqual([600, 600, 3600, 86400, 86400, 604800])
   })
 })
 
