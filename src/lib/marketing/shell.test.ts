@@ -118,6 +118,16 @@ describe("Marketing's shell", () => {
     expect([calledName('SIA JOSIAH'), calledName('Mei Ling'), titleWords('MARKETING MANAGER'), titleWords('Social Lead')]).toEqual(['Sia Josiah', 'Mei Ling', 'Marketing manager', 'Social Lead'])
   })
 
+  // 2026-12-27 — note 07: comments, each a line that leads to its conversation.
+  it('a comment: who and on what, its words as they were written; those not read first, a conversation once', () => {
+    const row = (id: string, title: string, body: string, thread: string, read = false) => ({ id, title, body, ref: 'CMP-CAR-2612-001', refKind: 'mkt_project', at: '', read, data: { type: 'comment', thread, name: 'CNY sofa', on: 'campaign' } })
+    const list = mktNoticesFromRow([{ id: 'o', title: 'Your turn: Edit', ref: 'p1', at: '', read: false, data: { type: 'open' } }, row('b', 'JASON replied on Offer', 'TSK-1-2 · is it?', 't1'), row('a', 'JASON commented on Offer', 'First month only?', 't1', true), row('z', 'MEI commented on Theme', 'Fine', 't2', true)])
+    expect(list[1].talk).toEqual({ thread: 't1', code: 'CMP-CAR-2612-001', page: 'CNY sofa' })
+    expect(foldNotices(list).map(n => [n.id, n.ids, n.read])).toEqual([['b', ['b', 'a'], false], ['o', ['o'], false], ['z', ['z'], true]])
+    expect(noticeWords(list[1])).toEqual({ who: 'Jason', did: 'replied on Offer', what: 'TSK-1-2 · is it?', icon: 'talk', tone: 'plain' })
+    expect(noticeWords(list[2])).toMatchObject({ who: 'Jason', did: 'commented on Offer', what: 'First month only?' })
+  })
+
   it('a stage overdue is told every day: the latest stands for all, read together', () => {
     const n = (id: string, title: string, read = false, ref = 'p1', type = 'overdue') => ({ id, title, body: '', ref, at: '', read, type, refKind: 'mkt_project' as const })
     const rows = foldNotices([n('c', '⏰ Edit is 3d overdue', true), n('x', 'Your turn: Edit', false, 'p1', 'open'), n('b', '⏰ Edit is 2d overdue'), n('a', '⏰ Edit is 1d overdue', true), n('d', '⏰ Edit is 1d overdue', false, 'p2')])

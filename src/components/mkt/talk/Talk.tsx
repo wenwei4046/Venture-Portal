@@ -99,11 +99,13 @@ const copy = (words: string) => navigator.clipboard.writeText(words)
 /** The address without what it asked to open; the rest of it, and what the browser keeps with it, stay. */
 const forgetHash = () => window.history.replaceState({ ...(window.history.state ?? {}), __NA: undefined }, '', window.location.pathname + window.location.search)
 
-export default function Talk({ page = null, first = null, children }: {
+export default function Talk({ page = null, first = null, start = null, children }: {
   /** The page's own ID; none in a list, where a row says whose. */
   page?: string | null
   /** What stands there before it is read. */
   first?: TalkDoc | null
+  /** The conversation it opens with: the one a tapped notice is about. */
+  start?: string | null
   children: ReactNode
 }) {
   const uid = useId()
@@ -112,7 +114,7 @@ export default function Talk({ page = null, first = null, children }: {
   const [read, setRead] = useState(first)
   const [sending, setSending] = useState<readonly Sending[]>([])
   const [open, setOpen] = useState<TalkOpen | null>(null)
-  const [asked, setAsked] = useState<{ id: string } | { list: true } | null>(null)
+  const [asked, setAsked] = useState<{ id: string } | { list: true } | null>(start ? { id: start } : null)
   /** What was typed and could not be sent is back in its place. */
   const [again, setAgain] = useState(0)
   const doc = useMemo(() => {
@@ -172,13 +174,16 @@ export default function Talk({ page = null, first = null, children }: {
   const marking = useRef(new Set<string>())
   const markRead = useCallback((id: string) => {
     if (!now.current.doc?.threads.find(t => t.id === id)?.fresh || marking.current.has(id) || onlyLooking()) return
-    marking.current.add(id)
+    // Pressed in the bell a moment ago: said there already.
+    const told = justRead(id)
     readNow([id])
     setRead(d => {
       const next = d && { ...d, threads: d.threads.map(t => (t.id === id ? { ...t, fresh: false } : t)) }
       if (next) countsOf(next)
       return next
     })
+    if (told) return
+    marking.current.add(id)
     void writeMktTalk({ do: 'read', threads: [id] }).catch(() => ({ ok: false as const })).then(r => {
       marking.current.delete(id)
       if (!r.ok) return

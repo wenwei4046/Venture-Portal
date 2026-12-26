@@ -5,6 +5,7 @@ import { can, type PermissionHolder } from '@/lib/permissions'
 import type { ActionHolder } from '@/lib/permission-actions'
 import { overviewFor } from '@/lib/surfaces'
 import { lensOverview, type MaskableUser } from '@/lib/view-as'
+import { talkHref, talkPage } from '@/lib/marketing/talk'
 
 /**
  * ONE app for everybody (2026-10-11 — the user: "他们都是一个 app … 我要的就是
@@ -105,12 +106,14 @@ export function startPlace(user: (LeadViewer & { tabs?: readonly string[] }) | n
 /**
  * A tapped Marketing push (2026-11-28 — `pushUrl`, lib/push/notices.ts): a task (`open=mkt:<id or Track ID>`) or a
  * payment request (`open=claim:<id>`) opens in the Marketing app on a phone for Marketing's view, else on its portal page
- * — where the HR app and the Finance app send their own on, as before.
+ * — where the HR app and the Finance app send their own on, as before. A comment (2026-12-27): the page it stands on — a
+ * campaign and minutes have their own — with its conversation (`talk`) open.
  */
-export function mktOpenPlace(user: (PermissionHolder & { role: string; tabs?: readonly string[] }) | null | undefined, phone: boolean, target: { k: 'mkt' | 'claim'; id: string }): string {
+export function mktOpenPlace(user: (PermissionHolder & { role: string; tabs?: readonly string[] }) | null | undefined, phone: boolean, target: { k: 'mkt' | 'claim'; id: string; talk?: string | null }): string {
   const id = encodeURIComponent(target.id)
-  if (phone && opensMktApp(user)) return `/mkt-app?open=${target.k === 'mkt' ? 'task' : 'claim'}:${id}`
-  return target.k === 'mkt' ? `/marketing/projects/${id}` : `/claims?open=${id}`
+  const talk = target.k === 'mkt' && target.talk ? target.talk : null
+  if (phone && opensMktApp(user)) return `/mkt-app?open=${target.k === 'mkt' ? 'task' : 'claim'}:${id}${talk ? `&talk=${encodeURIComponent(talk)}` : ''}`
+  return target.k === 'claim' ? `/claims?open=${id}` : talk ? talkHref(target.id, talk) : talkPage(target.id)
 }
 
 /** The desktop view in which a request was written; context only, never permission. */

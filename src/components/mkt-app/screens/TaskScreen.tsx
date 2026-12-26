@@ -10,6 +10,7 @@ import type { AppMay } from '@/lib/mkt-app/model'
 import { readOptionListsNow, readTaskNow } from '@/lib/mkt-app/read'
 import { labelOf, missingWords, NOTE, partScreenView, taskScreenView, workValue, type FieldView } from '@/lib/mkt-app/task-view'
 import CanvasBlock from '@/components/mkt/task/CanvasBlock'
+import { TalkAll } from '@/components/mkt/talk'
 import { Pill } from '../kit'
 import s from '../mkt-app.module.css'
 
@@ -98,7 +99,7 @@ export default function TaskScreen(p: TaskScreenProps) {
     [page, sub, p.may, now, typed, lists],
   )
 
-  if (page === undefined) return <Shell title="Task" onBack={p.onBack}><div className={s.loading}>…</div></Shell>
+  if (page === undefined) return <Shell title="Task" tools={<TalkAll />} onBack={p.onBack}><div className={s.loading}>…</div></Shell>
   if (page === null || !v) return <Shell title="Task" onBack={p.onBack}><div className={s.emptyTall}>This task is not there any more.</div></Shell>
 
   const project = v.projectId
@@ -217,7 +218,7 @@ export default function TaskScreen(p: TaskScreenProps) {
 
   const bar = !v.done && (v.take.length || v.submit || v.decide || v.delivery || v.nudge)
   return (
-    <Shell title="Task" onBack={p.onBack}>
+    <Shell title="Task" tools={<TalkAll />} onBack={p.onBack}>
       <div className={s.scroll}>
         <div className={s.taskBody}>
           <div className={s.taskTop}>
@@ -361,13 +362,14 @@ function FieldInput({ f, bad, onSet, onSave }: { f: FieldView; bad: boolean; onS
 }
 
 /** A pushed screen's head — ‹ back, its title, a line at its right — and its body. */
-export function Shell({ title, sub, onBack, children }: { title: string; sub?: string; onBack: () => void; children: ReactNode }) {
+export function Shell({ title, sub, tools, onBack, children }: { title: string; sub?: string; tools?: ReactNode; onBack: () => void; children: ReactNode }) {
   return (
     <>
       <div className={s.pushHead}>
         <button type="button" className={s.back} onClick={onBack} aria-label="Back">‹</button>
         <span className={s.pushTitle}>{title}</span>
         {sub ? <span className={s.pushSub}>{sub}</span> : null}
+        {tools}
       </div>
       <div className={s.pushBody}>{children}</div>
     </>

@@ -7,7 +7,7 @@ vi.mock('./config', () => ({
   VAPID_SUBJECT: 'https://venture.example',
 }))
 import { flushPush, outboxSecret, pushMessageOf } from './outbox'
-import { crmPushFromRow, meOpenTarget, noticeTag, noticeUrl, noticesFromRow, openTarget, pushUrl } from './notices'
+import { crmPushFromRow, meOpenTarget, noticeTag, noticeUrl, noticesFromRow, openTarget, pushUrl, talkFromPush } from './notices'
 
 // RFC 8291's example keys stand in for the server's (any valid P-256 pair will do).
 const PRIVATE = 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'
@@ -234,6 +234,14 @@ describe('a Marketing push opens through the start', () => {
     // The bells' own links are unchanged.
     expect(noticeUrl({ refKind: 'mkt_project', refId: 'x1' }, 'hr')).toBe('/marketing/projects/x1')
     expect(pushMessageOf({ id: 'n2', title: 'Your turn', body: '', refKind: 'mkt_project', refId: 'x1', crm: null }, 'hr').url).toBe('/?open=mkt:x1')
+  })
+  // 2026-12-27: a comment, with its conversation; it may stand on a campaign or on minutes.
+  it('a comment’s goes with its conversation, and its page is the one its ID is of', () => {
+    const talk = '0b5f1c3e-0000-4000-8000-000000000001'
+    expect([talkFromPush({ type: 'comment', thread: talk }), talkFromPush({ type: 'comment', thread: 'x' }), talkFromPush({ type: 'open', thread: talk }), talkFromPush(null)]).toEqual([talk, null, null, null])
+    expect(pushMessageOf({ id: 'n3', title: 'Siti commented on Artwork', body: 'OK?', refKind: 'mkt_project', refId: 'CMP-CAR-2612-001', crm: null, talk }, 'hr').url).toBe(`/?open=mkt:CMP-CAR-2612-001&talk=${talk}`)
+    expect(['CMP-CAR-2612-001', 'MIN-2612-004', 'TSK-CAR-2612-014-S1'].map(refId => noticeUrl({ refKind: 'mkt_project', refId }, 'hr')))
+      .toEqual(['/marketing/campaigns/CMP-CAR-2612-001', '/marketing/meeting-minutes/MIN-2612-004', '/marketing/projects/TSK-CAR-2612-014-S1'])
   })
   it('reads the start’s targets and the ones it hands the Marketing app', () => {
     expect(openTarget('mkt:TSK-CAR-2611-004')).toEqual({ k: 'mkt', id: 'TSK-CAR-2611-004' })

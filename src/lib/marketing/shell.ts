@@ -53,6 +53,8 @@ export interface MktNotice {
   type: string | null
   /** What it opens: a project, or (2026-10-29, the claim process's PR ③) a payment request on the Claim page. */
   refKind: 'mkt_project' | 'payment_request' | 'mkt_quote'
+  /** A comment (2026-12-27): its conversation, the page it stands on by its ID, and what that page is called. */
+  talk?: { thread: string; code: string; page: string }
 }
 
 export interface MktSearchHit {
@@ -137,6 +139,7 @@ export function mktNoticesFromRow(v: unknown): MktNotice[] {
     .map(n => ({
       id: str(n.id), title: str(n.title), body: str(n.body), ref: strOrNull(n.ref), at: str(n.at), read: n.read === true,
       type: isObj(n.data) ? strOrNull(n.data.type) : null,
+      talk: isObj(n.data) && n.data.type === 'comment' && str(n.data.thread) && str(n.ref) ? { thread: str(n.data.thread), code: str(n.ref), page: str(n.data.name) } : undefined,
       refKind: n.refKind === 'payment_request' ? ('payment_request' as const) : n.refKind === 'mkt_quote' ? ('mkt_quote' as const) : ('mkt_project' as const),
     }))
 }
@@ -185,10 +188,10 @@ export interface NoticeWords {
 
 const SIGN: Readonly<Record<string, [IconName, NoticeTone]>> = {
   overdue: ['late', 'late'], changes: ['back', 'redo'], pic_changes: ['back', 'redo'], review: ['stamp', 'wait'], approve: ['stamp', 'wait'],
-  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'],
+  done: ['check', 'done'], pic_approved: ['check', 'done'], accepted: ['bill', 'done'], ads_due: ['ads', 'plain'], plan: ['cal', 'plain'], nudge: ['bell', 'plain'], comment: ['talk', 'plain'],
 }
 /** "Mei nudged you: …", "Kelvin Tan (PIC) approved Design", "Carres accepted QT-2612-001": the database's own words. */
-const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a subtask|delivered|returned your|took back)\b.*)$/
+const ACTED = /^([^:"“]+?) ((?:\(PIC\) )?(?:nudged you|submitted|approved|asked for changes|accepted|gave you a subtask|delivered|returned your|took back|commented on|replied on)\b.*)$/
 
 export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refKind'>): NoticeWords {
   const title = n.title.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')
@@ -197,19 +200,20 @@ export function noticeWords(n: Pick<MktNotice, 'title' | 'body' | 'type' | 'refK
   return {
     who: acted ? calledName(acted[1]) : null,
     did: acted ? acted[2] : title,
-    // The Track ID goes: what the notice opens says it.
-    what: n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
+    // The Track ID goes: what the notice opens says it. A comment's words are its writer's own.
+    what: n.type === 'comment' ? n.body : n.body.replace(/^[A-Z]{3}(?:-[A-Z0-9]+)+ · /, ''),
     icon,
     tone,
   }
 }
 
-/** A stage overdue is told again every day: the latest stands for all of them, and reading it reads them all. */
+/** A stage overdue is told again every day, and a conversation goes on: the latest stands for all of them, and reading it
+ * reads them all. Comments nobody has read yet come first (note 07), then everything, the latest first. */
 export function foldNotices(list: readonly MktNotice[]): (MktNotice & { ids: string[] })[] {
   const out: (MktNotice & { ids: string[] })[] = []
   const first = new Map<string, MktNotice & { ids: string[] }>()
   for (const n of list) {
-    const key = n.type === 'overdue' ? `${n.ref} ${n.title.replace(/\d+d overdue/, '')}` : n.id
+    const key = n.type === 'overdue' ? `${n.ref} ${n.title.replace(/\d+d overdue/, '')}` : n.talk ? `talk ${n.talk.thread}` : n.id
     const kept = first.get(key)
     if (kept) {
       kept.ids.push(n.id)
@@ -220,7 +224,8 @@ export function foldNotices(list: readonly MktNotice[]): (MktNotice & { ids: str
     first.set(key, row)
     out.push(row)
   }
-  return out
+  const waits = (n: MktNotice) => !!n.talk && !n.read
+  return [...out.filter(waits), ...out.filter(n => !waits(n))]
 }
 
 /** A steady hue for a person's avatar (the prototype's soft oklch circles), from their id. */
