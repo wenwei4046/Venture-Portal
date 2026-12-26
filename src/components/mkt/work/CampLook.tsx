@@ -3,15 +3,17 @@ import type { WorkRow } from '@/lib/marketing/work-list'
 import { fileRoute } from '@/lib/storage/browser'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import { LookHead } from './AuditLook'
 import s from './work.module.css'
 
 // What a campaign is, beside the pointer (note 10): its pictures, how long, what about, on what, what the customer gets and what is
 // being done for it. Placed by usePeek, as a task's audit trail is.
 
-export default function CampLook({ box, row, camp }: { box: Ref<HTMLDivElement>; row: WorkRow; camp: NonNullable<WorkRow['camp']> }) {
+export default function CampLook({ box, row, camp, named }: { box: Ref<HTMLDivElement>; row: WorkRow; camp: NonNullable<WorkRow['camp']>; named?: boolean }) {
   return (
     <div className={s.look} ref={box} role="tooltip" aria-label={`${row.name}, campaign`} style={{ visibility: 'hidden' }}>
       <ol className={`${s.trail} ${s.gist}`}>
+        {named ? <LookHead row={row} /> : null}
         {camp.pics.length ? (
           <li className={s.pics}>
             {/* eslint-disable-next-line @next/next/no-img-element -- its small pictures, signed as they are read */}
