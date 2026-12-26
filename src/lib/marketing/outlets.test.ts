@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+import { buildView } from '@/lib/report/engine'
+import { toReportData, viewerFrom, withErp } from '@/lib/report/load'
+import { DEFAULT_STATE } from '@/lib/report/model'
+import { BRANCHES, NOW, sampleOrders, sampleReport, TODAY } from '@/test/mkt-sample-performance'
+import { changeOf, FIGURES, movedOf, outletBrands, outletRows, pathOf, sellerRows, type FigureKey, type Outlet } from './outlets'
+import { brandOf, noOrders, outletsOf, sellersOf } from './outlets-of'
+
+const RAW = sampleReport()
+const D = withErp(toReportData(RAW, NOW), sampleOrders())
+const ALL = { from: '2026-09-01', to: TODAY }
+const outlets = outletsOf(D, RAW.branches, { ...ALL, gaps: [] })
+const at = (id: string) => outlets.filter(o => o.id === id)
+
+/** The figures the report's page of a branch shows over some days, as its CSV writes them. */
+const showroom = (branch: string, cFrom: string, cTo: string) => {
+  const v = buildView(D, { ...DEFAULT_STATE, screen: 'branch', branch, period: 'custom', cFrom, cTo }, viewerFrom(RAW.scope, { name: '', title: '' }, true))
+  return new Map(v.kpiCsv.map(r => [String(r[0]), Number(r[1])]))
+}
+
+describe('Overview’s outlets agree with the report’s showroom page, on the same rows', () => {
+  // A week, a month, before and across the day the ERP's orders took over from the sheet, and before PJ's sheet counted.
+  it.each([
+    ['CKJ', '2026-12-01', '2026-12-20'], ['CKJ', '2026-10-05', '2026-11-17'], ['CKJ', '2026-12-18', '2026-12-18'],
+    ['PJ', '2026-12-01', '2026-12-20'], ['PJ', '2026-12-14', '2026-12-20'], ['PJ', '2026-10-01', '2026-10-31'], ['PJ', '2026-11-30', '2026-12-13'],
+  ])('%s, %s to %s', (id, from, to) => {
+    const csv = showroom(id, from, to)
+    const path = pathOf(at(id), { from, to })
+    const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1
+    const pairs: [FigureKey, string][] = [
+      ['sales', 'Total sales'], ['inq', 'Online inquiry'], ['spend', 'Total ad spend'], ['day', 'Avg daily ad spend'], ['cpl', 'CPL (incl. 8% SST)'], ['visits', 'Visits'],
+      ['vr', 'Visit rate'], ['orders', 'Orders'], ['cv', 'Conversion rate'], ['roas', 'ROAS'], ['cost', 'Ad cost %'], ['cpa', 'CPA'], ['aov', 'AOV'],
+    ]
+    for (const [key, name] of pairs) {
+      expect(csv.has(name), name).toBe(true)
+      expect(FIGURES[key].of(path, days) ?? 0, name).toBeCloseTo(csv.get(name)!, 2)
+    }
+  })
+  it('sums what they are, never a rate of rates', () => {
+    const days = { from: '2026-12-01', to: '2026-12-20' }
+    const [a, b, both] = [pathOf(at('CKJ'), days), pathOf(at('PJ'), days), pathOf([...at('CKJ'), ...at('PJ')], days)]
+    expect(both.sales).toBeCloseTo(a.sales + b.sales, 2)
+    expect(both.inq).toBe(a.inq + b.inq)
+    expect(FIGURES.aov.of(both, 20)).toBeCloseTo((a.sales + b.sales) / (a.orders + b.orders), 6)
+  })
+})
+
+describe('the inquiries of a showroom', () => {
+  const one = (sheetInq: { b: string; day: string; n: number }[], chats: string[], gaps: { b: string; since: string; until: string }[] = []) => {
+    const lv = chats.map((day, i) => ({ id: `c${i}`, channel: 'messenger', brandId: null, ad: 'a', name: 'Somebody', phone: null, phoneState: null, createdAt: `${day}T02:00:00Z`, outletId: 'o2', agent: '', repAt: null, repBy: '', crAt: null, appt: null, apptAt: null, shown: null, cameAt: null, closedAt: null, sale: null, lostAt: null }))
+    const raw = { ...RAW, crm: [], visits: [], lv, sheetInq, spend: ['2026-10-10', '2026-11-10', '2026-12-10'].map(day => ({ a: '12', day, amt: 100 })) }
+    return outletsOf(toReportData(raw, NOW), RAW.branches, { ...ALL, gaps }).filter(o => o.id === 'PJ')
+  }
+  it('come from one count a month — its sheet’s or Meta’s, else Lead View’s chats — so the bars add up to the tile', () => {
+    const pj = one([{ b: 'PJ', day: '2026-11-03', n: 9 }, { b: 'PJ', day: '2026-12-04', n: 5 }], ['2026-10-02', '2026-10-09', '2026-11-04', '2026-12-04'])
+    const months = [['2026-10-01', '2026-10-31'], ['2026-11-01', '2026-11-30'], ['2026-12-01', TODAY]].map(([from, to]) => pathOf(pj, { from, to }).inq)
+    // October has nobody's count but the chats; the November chat is one of Meta's nine.
+    expect(months).toEqual([2, 9, 5])
+    expect(pathOf(pj, ALL).inq).toBe(16)
+    // A day of November without any is none, whatever the chats say: its month is counted elsewhere.
+    expect(pathOf(pj, { from: '2026-11-04', to: '2026-11-04' }).inq).toBe(0)
+  })
+  it('of days Meta did not answer for are not known, and neither their money nor their visits are in a rate over inquiries', () => {
+    const pj = one([{ b: 'PJ', day: '2026-12-04', n: 5 }], ['2026-11-04'], [{ b: 'PJ', since: '2026-11-01', until: '2026-11-30' }, { b: 'CKJ', since: '2026-12-01', until: '2026-12-02' }])
+    const all = pathOf(pj, { from: '2026-11-01', to: TODAY })
+    expect(all).toMatchObject({ spend: 216, lead: 108, inq: 5, asked: 5, unsaid: 30 })
+    // Twice as dear if November's money stood over December's inquiries alone.
+    expect(FIGURES.cpl.of(all, 50)).toBeCloseTo(108 / 5, 6)
+    const november = pathOf(pj, { from: '2026-11-01', to: '2026-11-30' })
+    expect([FIGURES.inq.of(november, 30), FIGURES.cpl.of(november, 30), FIGURES.vr.of(november, 30), FIGURES.spend.of(november, 30)]).toEqual([null, null, null, 108])
+    // Held against days that are not whole, the number of inquiries says nothing; what one cost still does.
+    const december = pathOf(pj, { from: '2026-12-01', to: TODAY })
+    expect([movedOf('inq', december, 20, all, 50), movedOf('spend', december, 20, all, 50)?.word]).toEqual([null, '50%'])
+    expect(outletRows([{ ...pj[0], days: [] }], { from: '2026-11-01', to: '2026-11-30' })).toEqual([])
+  })
+})
+it('says apart whether 2990’s orders are not this person’s to see or were not read', () => {
+  expect([noOrders(null), noOrders('42501'), noOrders('57014')]).toEqual([null, '2990’s orders are not open to your account.', '2990’s orders could not be read. Try again in a moment.'])
+})
+
+describe('the teams', () => {
+  // Days, a month, and months: whose customers they are is the CRM's to say, whatever Meta or a sheet counts.
+  it.each([['IR', '2026-12-01', '2026-12-20'], ['DC', '2026-11-01', '2026-11-30'], ['DC', '2026-10-05', '2026-12-13'], ['IR', '2026-12-20', '2026-12-20']])('%s has as many inquiries as on the report, %s to %s', (id, from, to) => {
+    expect(pathOf(at(id), { from, to }).inq).toBe(showroom(id, from, to).get('Leads'))
+  })
+  it('a form filled in is an inquiry, one an ad paid for; what Meta counts beside it is no more of them', () => {
+    const one = { id: 'f1', brand: 'dc', channel: 'whatsapp', ad: '', form: 'crm', name: 'Somebody', phone: null, status: 'new', amount: null, agent: '', createdAt: '2026-12-05T02:00:00Z', repAt: null, repBy: '', crAt: null, wonAt: null, apAt: null, apState: null }
+    const raw = { ...RAW, crm: [one, { ...one, id: 'f2', form: '' }], spend: [{ a: '13', day: '2026-12-05', amt: 100 }], sheetInq: [{ b: 'DC', day: '2026-12-05', n: 1, a: '13' }] }
+    const [dc] = outletsOf(toReportData(raw, NOW), RAW.branches, { ...ALL, gaps: [] }).filter(o => o.id === 'DC')
+    const path = pathOf([dc], { from: '2026-12-01', to: TODAY })
+    // Two asked; one of them came by the form, which the ad paid for.
+    expect([path.inq, path.asked]).toEqual([2, 1])
+    expect(FIGURES.cpl.of(path, 20)).toBeCloseTo(108, 6)
+  })
+  it('a deal counts on its day however long ago the customer first wrote, and only the days asked are handed over', () => {
+    const days = { from: '2026-12-01', to: TODAY }
+    const [dc] = outletsOf(D, RAW.branches, { ...days, gaps: [] }).filter(o => o.id === 'DC')
+    const won = RAW.crm.filter(c => c.brand === 'dc' && c.wonAt && c.wonAt.slice(0, 10) >= days.from && c.wonAt.slice(0, 10) <= days.to)
+    expect(won.some(c => c.createdAt < days.from)).toBe(true)
+    expect(pathOf([dc], days).orders).toBe(won.length)
+    expect(dc.days.every(d => d[0] >= days.from)).toBe(true)
+    expect(pathOf([dc], days)).toEqual(pathOf(at('DC'), days))
+  })
+  it('a deal on the day it was won, a visit on the day it was kept; SST in, as every outlet', () => {
+    const days = { from: '2026-12-01', to: '2026-12-20' }
+    const path = pathOf(at('IR'), days)
+    const won = RAW.crm.filter(c => c.brand === 'conts' && c.wonAt && c.wonAt.slice(0, 10) >= days.from && c.wonAt.slice(0, 10) <= days.to)
+    expect(path.orders).toBe(won.length)
+    expect(path.sales).toBe(won.reduce((t, c) => t + (c.amount ?? 0), 0))
+    expect(path.spend).toBeCloseTo(RAW.spend.filter(x => x.a === '14' && x.day >= days.from).reduce((t, x) => t + x.amt, 0) * 1.08, 2)
+    expect(path.visits).toBe(RAW.crm.filter(c => c.brand === 'conts' && c.apState === 'attended' && c.apAt! >= '2026-12-01').length)
+  })
+  it('Lead View is nobody’s outlet: it books visits for the showrooms', () => {
+    expect(outlets.map(o => o.id)).toEqual(['CKJ', 'PJ', 'DC', 'IR'])
+  })
+})
+
+describe('an outlet', () => {
+  it('is known by its place and its brand’s mark, what else is sold there beside it', () => {
+    expect(outlets.map(o => [o.name, o.brand.code, o.also])).toEqual([['Hill Park', 'CAR', ['The Sofa Barn']], ['Riverside', '2990', []], ['Dreamcrafter', 'DC', []], ['The Conts', 'CONTS', []]])
+    expect(outletBrands(outlets).map(b => b.name)).toEqual(['Carres', '2990 Home', 'Dreamcrafter', 'The Conts'])
+    expect(brandOf({ id: 'X1', name: 'Somewhere Else', crmBrand: null })).toEqual({ code: 'X1', name: 'Somewhere Else' })
+  })
+  it('that did nothing in these days has no row; the most sold stands first', () => {
+    const quiet: Outlet = { ...outlets[0], id: 'Q', days: [['2026-10-01', 5, 5, 0, 0, 0, 0, 0, 0]] }
+    const rows = outletRows([quiet, ...outlets], { from: '2026-12-01', to: '2026-12-20' })
+    expect(rows.map(r => r.outlet.id)).not.toContain('Q')
+    expect(rows.map(r => r.path.sales)).toEqual([...rows.map(r => r.path.sales)].sort((a, b) => b - a))
+  })
+  it('counts the orders that have no amount', () => {
+    const days = { from: '2026-11-01', to: '2026-12-13' }
+    const blank = RAW.visits.filter(v => v.outletId === 'o1' && v.status === 'close_sales' && !v.sales && v.purchaseOn! >= days.from && v.purchaseOn! <= days.to)
+    expect(blank.length).toBeGreaterThan(0)
+    expect(pathOf(at('CKJ'), days).blank).toBe(blank.length)
+  })
+  it('a rate nothing can be divided by is not known, never 0', () => {
+    const none = pathOf([], { from: TODAY, to: TODAY })
+    for (const key of ['aov', 'roas', 'cpl', 'vr', 'cv', 'pv', 'cpa', 'cost'] as const) expect(FIGURES[key].of(none, 1), key).toBeNull()
+    expect(FIGURES.sales.of(none, 1)).toBe(0)
+  })
+  it('never carries a customer', () => {
+    expect(JSON.stringify({ outlets, sellers: sellersOf(RAW.visits, BRANCHES, ALL) })).not.toContain('Somebody')
+  })
+})
+
+describe('the salespeople', () => {
+  const sellers = sellersOf(RAW.visits, RAW.branches, ALL)
+  const days = { from: '2026-12-01', to: '2026-12-20' }
+  const rows = sellerRows(sellers, outlets, days)
+  it('one person however the log writes them, whoever it does not name last', () => {
+    expect(rows.filter(r => r.outlet === 'Hill Park').map(r => r.name).sort()).toEqual(['', 'Ana Lim', 'Ben', 'Cara'])
+    expect(rows.slice(-2).every(r => !r.name)).toBe(true)
+    expect(rows.slice(0, -2).map(r => r.sales)).toEqual([...rows.slice(0, -2).map(r => r.sales)].sort((a, b) => b - a))
+  })
+  it('add up to the visit log', () => {
+    const seen = RAW.visits.filter(v => v.visitOn >= days.from && v.visitOn <= days.to)
+    expect(rows.reduce((t, r) => t + r.visits, 0)).toBe(seen.length)
+    const sold = RAW.visits.filter(v => v.status === 'close_sales' && v.purchaseOn! >= days.from && v.purchaseOn! <= days.to)
+    expect(rows.reduce((t, r) => t + r.sales, 0)).toBe(sold.reduce((t, v) => t + (v.sales ?? 0), 0))
+  })
+})
+
+describe('against the days before', () => {
+  it('a share, or points for a rate; good only the way the figure is better', () => {
+    expect(changeOf(FIGURES.sales, 120, 100)).toEqual({ word: '20%', down: false, good: true })
+    expect(changeOf(FIGURES.cpl, 12, 10)).toEqual({ word: '20%', down: false, good: false })
+    expect(changeOf(FIGURES.spend, 12, 10)).toEqual({ word: '20%', down: false, good: null })
+    expect(changeOf(FIGURES.vr, 0.1, 0.125)).toEqual({ word: '2.5 pts', down: true, good: false })
+  })
+  it('nothing said where nothing moved, or where the days before are not known', () => {
+    expect(changeOf(FIGURES.sales, 100.2, 100)).toBeNull()
+    expect(changeOf(FIGURES.sales, 100, null)).toBeNull()
+    expect(changeOf(FIGURES.sales, 100, 0)).toBeNull()
+  })
+})
