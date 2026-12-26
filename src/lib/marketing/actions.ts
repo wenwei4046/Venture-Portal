@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import { requireActionOn, requireAnyActionOn } from '@/lib/auth'
 import { addressFromParts, addressRefusal, cleanAddress, isEmptyAddress } from '@/lib/address/address'
 import { MALAYSIA_DATA } from '@/lib/address/malaysia-data'
@@ -32,10 +33,7 @@ import type { BuddySet } from './buddy/rules'
 import { spaceFromRow, spacePatchOf, type Space, type SpacePatch } from './space'
 import { chatMessageFromRow, type ChatMessage } from './chat'
 import { reviewOpenFromRow, type ChatReviewOpen } from './chat-review'
-import {
-  libraryFromRow, NO_PROFILE, profileFromRow, profileToRow, SHARE_EXPIRIES, taskFilesFromRow, type Library, type LibProfile, type ShareExpiry,
-  type TaskFile,
-} from './library'
+import { taskFilesFromRow, type TaskFile } from './library'
 
 /**
  * Marketing's writes (2026-10-23, migs 20261023234000, 20261023235500, 20261023235800, 20261023235900, 20261024002000 and
@@ -251,13 +249,22 @@ export interface MktWorkPatch {
   notes?: string
   links?: StageWork['links']
   vals?: Record<string, string | boolean | string[] | { rows: string[][] } | null>
-  /** The whole list, those just sent to the bucket among them. */
-  files?: { path: string; name: string; field: string | null }[]
+  /** The whole list: the Library's, by where they lie there — those just sent among them, with what goes with each as it is
+   * filed (library-actions.ts › LibNew). */
+  files?: { path: string; name: string; field: string | null; preview?: string | null; look?: string | null; shape?: number | null; text?: string | null }[]
 }
 type Listed = NonNullable<MktWorkPatch['files']>
 const listed = (files: Listed): Listed => (Array.isArray(files) ? files : []).slice(0, 40).map(f => ({
   path: String(f?.path ?? '').slice(0, 1100), name: String(f?.name ?? '').slice(0, 300), field: f?.field ? String(f.field).slice(0, 200) : null,
+  ...(f?.preview ? { preview: String(f.preview).slice(0, 200) } : {}), ...(f?.look ? { look: String(f.look).slice(0, 200) } : {}),
+  ...(typeof f?.shape === 'number' ? { shape: f.shape } : {}), ...(f?.text ? { text: String(f.text).slice(0, 4000) } : {}),
 }))
+/** Those just sent are the Library's now: read by an AI once the answer has gone, on this session (library-ai.ts). */
+const readLater = (db: SupabaseClient, page: MktTaskPage | null, files: Listed) => {
+  const paths = new Set(files.map(f => f.path))
+  const ids = [...page?.stages ?? [], ...page?.subtasks ?? []].flatMap(x => x.work.files).flatMap(f => (f.lib && paths.has(f.path) ? f.lib : []))
+  if (ids.length) after(async () => (await import('./library-ai')).readNew(db, [...new Set(ids)]))
+}
 
 /** Your stage's work: only what changed — a field cleared is sent as null. `stage`: the one it was typed on; over by now, it is
  * refused, never written on the next. Nothing is drawn again for it: the page that typed it keeps it, with when it was saved
@@ -271,18 +278,21 @@ export async function saveMktWork(project: string, stage: number, work: Omit<Mkt
   return { ok: true, missing, at: new Date().toISOString() }
 }
 
-/** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the ones just sent to
- * the bucket under stage/ — each a File field's (field: its label) or the stage's own Files (null); one left out is
- * taken off. Answered with the task as it now stands (each file's size, who sent it, when). */
+/** Your stage's files (②b-2e, mig 20261025113000): the whole list — those already the stage's, the Library's picked for it,
+ * the ones just sent — each a File field's (field: its label) or the stage's own Files (null); one left out is taken off.
+ * Answered with the task as it now stands (each file's size, who sent it, when). */
 export async function saveMktStageFiles(project: string, stage: number, files: Listed): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project)) return { ok: false, reason: 'That task is not there.' }
   const db = await client()
-  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: listed(files), stage } })
+  const list = listed(files)
+  const { error } = await db.rpc('mkt_stage_save', { p_project: project, p_work: { files: list, stage } })
   if (error) return { ok: false, reason: words(error, 'The files could not be saved. Please try again.') }
   const at = new Date().toISOString()
   freshen()
-  return { ok: true, page: await fresh(db, project), at }
+  const page = await fresh(db, project)
+  readLater(db, page, list)
+  return { ok: true, page, at }
 }
 
 /** Hand your stage on: to its approver, or — none — completed. `pick`: who takes the next stage, when it is yours to pick. */
@@ -344,8 +354,8 @@ export async function takeMktSubtask(project: string, subtask: string, start: bo
   return { ok: true, page: await fresh(db, project) }
 }
 
-/** What stands in your sub-task, only what changed — its files the whole list, those just sent to the bucket under subtask/
- * among them. Answered with the task as it now stands once its files changed, else with nothing new. */
+/** What stands in your sub-task, only what changed — its files the whole list, as a stage's. Answered with the task as it now
+ * stands once its files changed, else with nothing new. */
 export async function saveMktSubtask(project: string, subtask: string, work: MktWorkPatch): Promise<Done<{ page: MktTaskPage | null; at: string }>> {
   await requireActionOn('/marketing/projects/[id]', 'marketing', 'edit')
   if (!isId(project) || !isId(subtask)) return { ok: false, reason: 'That sub-task is not there.' }
@@ -356,7 +366,9 @@ export async function saveMktSubtask(project: string, subtask: string, work: Mkt
   const at = new Date().toISOString()
   if (!files) return { ok: true, page: null, at }
   freshen()
-  return { ok: true, page: await fresh(db, project), at }
+  const page = await fresh(db, project)
+  readLater(db, page, files)
+  return { ok: true, page, at }
 }
 
 /** Your sub-task sent to whoever gave it — what it holds, whole: v1, v2 … */
@@ -1108,85 +1120,7 @@ export async function replaceMktPerson(from: string, to: string, keys: readonly 
   return { ok: true, done }
 }
 
-// ── The Library (⑥-1, mig 20261024007000) ─────────────────────────────────────
-// Each answers with the Library as it now stands, for the page that wrote it.
-
-async function library(db: SupabaseClient): Promise<Library | null> {
-  const { data, error } = await db.rpc('mkt_library')
-  return error ? null : libraryFromRow(data)
-}
-
-async function libraryAfter(db: SupabaseClient, error: { message?: string } | null, fallback: string): Promise<Done<{ library: Library }>> {
-  if (error) return { ok: false, reason: words(error, fallback) }
-  revalidatePath('/marketing/library')
-  const lib = await library(db)
-  return lib ? { ok: true, library: lib } : { ok: false, reason: 'Saved — the Library could not be read again. Refresh the page.' }
-}
-
-/** A new folder type, for every subsidiary — the manager's; a link type (as Raw footage) keeps each folder elsewhere. */
-export async function addMktLibType(name: string, color: string, cat: string, link = false): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'manage')
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_type_add', {
-    p_name: String(name ?? '').slice(0, 80), p_color: String(color ?? ''), p_cat: String(cat ?? ''), p_link: link === true,
-  })
-  return libraryAfter(db, error, 'The folder type could not be added. Please try again.')
-}
-
-/** A subsidiary's folder of a type; a link type takes its https address. */
-export async function addMktLibFolder(sub: string, type: string, url: string | null): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if (!isId(sub) || !isId(type)) return { ok: false, reason: 'Pick a subsidiary and a folder type.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_folder_add', { p_sub: sub, p_type: type, p_url: url ? String(url).trim().slice(0, 1000) : null })
-  return libraryAfter(db, error, 'The folder could not be added. Please try again.')
-}
-
-/** The file just put in the bucket, into a folder. */
-export async function fileMktLib(folder: string, name: string, path: string): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if (!isId(folder)) return { ok: false, reason: 'That folder is not there.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_file_add', { p_folder: folder, p_name: String(name ?? '').slice(0, 300), p_path: String(path ?? '') })
-  return libraryAfter(db, error, 'The file could not be added. Please try again.')
-}
-
-/** A file to another folder; a folder to another subsidiary. */
-export async function moveMktLib(kind: 'file' | 'folder', id: string, to: string): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if ((kind !== 'file' && kind !== 'folder') || !isId(id) || !isId(to)) return { ok: false, reason: 'Pick where it goes.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_move', { p_kind: kind, p_id: id, p_to: to })
-  return libraryAfter(db, error, 'It could not be moved. Please try again.')
-}
-
-/** To the Dustbin (a folder with its files), or out of it. */
-export async function binMktLib(kind: 'file' | 'folder', id: string, restore = false): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if ((kind !== 'file' && kind !== 'folder') || !isId(id)) return { ok: false, reason: 'That is not there.' }
-  const db = await client()
-  const { error } = await db.rpc(restore ? 'mkt_lib_restore' : 'mkt_lib_bin', { p_kind: kind, p_id: id })
-  return libraryAfter(db, error, restore ? 'It could not be restored. Please try again.' : 'It could not be moved to the Dustbin. Please try again.')
-}
-
-/** Gone for good, from the Dustbin — the manager's. */
-export async function deleteMktLib(kind: 'file' | 'folder', id: string): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'manage')
-  if ((kind !== 'file' && kind !== 'folder') || !isId(id)) return { ok: false, reason: 'That is not there.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_delete', { p_kind: kind, p_id: id })
-  return libraryAfter(db, error, 'It could not be deleted. Please try again.')
-}
-
-/** A file's or a folder's guest link (⑥-3, mig 20261024007300): made, or the live one's expiry and download changed. */
-export async function shareMktLib(kind: 'file' | 'folder', id: string, expiry: ShareExpiry, download: boolean): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if ((kind !== 'file' && kind !== 'folder') || !isId(id)) return { ok: false, reason: 'That is not there.' }
-  if (!SHARE_EXPIRIES.some(e => e.key === expiry)) return { ok: false, reason: 'Pick when the link expires.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_share', { p_kind: kind, p_id: id, p_expiry: expiry, p_download: download !== false })
-  return libraryAfter(db, error, 'The link could not be made. Please try again.')
-}
+// ── The Library's files on a task (its other writes: library-actions.ts) ─────────
 
 /** Library files onto a task (⑥-4, mig 20261024007400) — from the Library's *Attach to task* or the task's *Attach from
  * Library*: the task's files as they now stand. */
@@ -1211,28 +1145,6 @@ export async function detachMktTaskFile(project: string, file: string): Promise<
   if (error) return { ok: false, reason: words(error, 'The file could not be taken off. Please try again.') }
   freshen()
   return { ok: true, files: taskFilesFromRow(data) }
-}
-
-/** A guest link stopped at once. */
-export async function stopMktLibShare(kind: 'file' | 'folder', id: string): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if ((kind !== 'file' && kind !== 'folder') || !isId(id)) return { ok: false, reason: 'That is not there.' }
-  const db = await client()
-  const { error } = await db.rpc('mkt_lib_share_stop', { p_kind: kind, p_id: id })
-  return libraryAfter(db, error, 'The link could not be stopped. Please try again.')
-}
-
-/** A subsidiary's brand profile, saved whole (⑥-2, mig 20261024007200) — Marketing · Edit's since 2026-10-24 (the user:
- * "人人都能改 · but with audit log"; mig 20261025004000), every change kept in its history. */
-export async function saveMktLibProfile(sub: string, profile: LibProfile): Promise<Done<{ library: Library }>> {
-  await requireActionOn('/marketing/library', 'marketing', 'edit')
-  if (!isId(sub)) return { ok: false, reason: 'That subsidiary is not on the list.' }
-  const db = await client()
-  // Whatever came in, read as a stored profile would be (only the handoff's colours and fonts, words as text).
-  const p = profile ?? NO_PROFILE
-  const clean = profileFromRow({ avatar: p.avatar, avatar_path: p.avatarPath, banner: p.banner, banner_path: p.bannerPath, font: p.font, name: p.name, caption: p.caption })
-  const { error } = await db.rpc('mkt_lib_profile_save', { p_sub: sub, p_profile: profileToRow(clean) })
-  return libraryAfter(db, error, 'The brand profile could not be saved. Please try again.')
 }
 
 /** What the phone app's Space tab saves of a person besides their home (⑦-1, migs 20261024007500 and 20261024007600): the

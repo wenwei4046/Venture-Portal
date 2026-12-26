@@ -23,6 +23,7 @@ import { openBuddySettings, useBuddies } from '../buddy/store'
 import NewCampaign from '../campaign/NewCampaign'
 import { openNewCampaign } from '../campaign/open-new'
 import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
+import { LogosProvider } from '../frame/CoMark'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
@@ -174,12 +175,14 @@ export default function MktShell({
     [make, fresh, panel, came, before],
   )
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
+  // A logo given in the Library is drawn wherever that company is.
+  const logos = useMemo(() => (shell?.subs ?? []).filter(x => x.logo), [shell])
 
   return (
     <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
       <GroundProvider value={ground}>
         <DropHost at={pathname}>
-          <FrameProvider value={frame}>
+          <FrameProvider value={frame}><LogosProvider value={logos}>
             <NewTaskHost who={user.id} may={makes} look={look}>
             <div className="print:hidden contents">
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
@@ -251,7 +254,7 @@ export default function MktShell({
               <RouteFreshener />
             </Suspense>
             </NewTaskHost>
-          </FrameProvider>
+          </LogosProvider></FrameProvider>
         </DropHost>
       </GroundProvider>
     </div>

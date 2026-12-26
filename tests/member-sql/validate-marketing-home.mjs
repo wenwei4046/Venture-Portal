@@ -12,7 +12,7 @@ const { q, one, peek, peek1, as, asSystem, check, refuses } = m
 // ── It starts from production's bodies (md5(prosrc) without \r, read 2026-12-27) ────────────────────────────────────
 const PRODUCTION = {
   'mkt_space_save(jsonb)': '0ff34c6de2d57fe1545773719c12efda', 'mkt_buddy_save(jsonb)': 'f559fbe7bc63fd70be8d107991654f9c',
-  'mkt_chat_thread(text,bigint)': 'f0c330f1d1296c4d1bea2da111660805', 'mkt_lib_unfiled(text)': '4c9b31cb3a4fc570bb968e21fe9b029c',
+  'mkt_chat_thread(text,bigint)': 'f0c330f1d1296c4d1bea2da111660805', 'mkt_lib_unfiled(text)': '56731a5db482813d5dfe9625bdc18262',
 }
 // Called as they are, never changed here.
 const KEPT = {
