@@ -8,6 +8,7 @@ import {
 } from '@/lib/marketing/campaigns'
 import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { calledName } from '@/lib/marketing/shell'
+import { PART_TOP } from '@/lib/marketing/talk'
 import { officeDay } from '@/lib/office-time'
 import type { MktTaskPage, TaskViewer } from '@/lib/marketing/task'
 import { taskHref, type MktMate } from '@/lib/marketing/work-list'
@@ -21,11 +22,13 @@ import MvPage from '../frame/Page'
 import { UNSAVED, useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useNewTask } from '../newtask/open'
+import { Marks, TalkAll, useTalk } from '../talk'
+import Talk from '../talk/Talk'
 import t from '../task/page.module.css'
 import { GONE } from '../work/gone'
 import AiReads from './AiReads'
 import CampForm from './CampForm'
-import CampTask from './CampTask'
+import CampTasks from './CampTasks'
 import { taskList } from './lists'
 import { freshOf, freshShot, keptOf, letGo, sendShot, shotOf, takeBack, type Fresh, type Kept } from './photo'
 import Shots from './Shots'
@@ -39,7 +42,7 @@ import s from './campaign.module.css'
 // products, what the customer gets, its photos, its days — and the tasks made for it, each opened right under its line. Every
 // change is kept at once. It never changes a price: what works at the till is made in the POS, here is what was planned.
 
-export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
+interface CampaignPageProps {
   initial: CampDoc
   /** What it is made with: its company's products, the holidays. */
   kit: CampKit
@@ -49,7 +52,14 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
   can: TaskViewer
   /** When it was read, by the server's clock: the first drawing is the same in the browser. */
   at: string
-}) {
+}
+
+/** With its comments (note 07): on an offer, a photo, its days. */
+export default function CampaignPage(props: CampaignPageProps) {
+  return <Talk page={props.initial.code}><Page {...props} /></Talk>
+}
+
+function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
   const router = useRouter()
   const openTask = useNewTask()
   const { came } = useFrame()
@@ -141,28 +151,27 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
     ...(doc.mine && mayLink ? [{ name: 'Delete', icon: 'trash' as const, gap: mayLink, do: (next: (l: DropList) => void) => next({ label: 'Delete', end: true, items: [{ name: 'Keep', icon: 'x' }, { name: `Delete ${doc.name}`, icon: 'trash', do: () => void remove() }] }) }] : []),
   ]
   const article = useRef<HTMLElement>(null)
-  const hands = useMenu(el => {
-    // Words being written, a task open in here and its own: the browser's, or that task's.
-    if (el.closest('input, textarea, a[target]')) return null
-    const line = el.closest<HTMLElement>('[data-task]')
-    const own = line && lines.find(l => l.id === line.dataset.task)
-    if (line && own) {
-      if (!el.closest('button[aria-expanded], a')) return null
-      return { el: line, list: { label: own.name, items: [{ name: 'Full page', icon: 'right', href: taskHref(own.code) }, ...(mayLink ? [{ name: 'Take off the campaign', icon: 'x' as const, gap: true, do: () => links.link(doc, 'task', own.id, false) }] : [])] } }
-    }
+  const talk = useTalk()
+  /** What can be done there, after *Comment*. */
+  const ownList = (el: HTMLElement): { el: HTMLElement; list: DropList } | null => {
     const min = el.closest<HTMLElement>('[data-min]')
     const minutes = min && doc.minutes.find(m => m.id === min.dataset.min)
     if (min && minutes) return mayLink ? { el: min, list: { label: minutes.title, items: [{ name: 'Take off the campaign', icon: 'x', do: () => links.link(doc, 'minutes', minutes.id, false) }] } } : null
+    // Words that are written, and what opens beside the page: nothing of the campaign's own.
+    if (el.closest('input, textarea, a[target]')) return null
     return article.current && items.length ? { el: article.current, list: { label: 'Campaign', items } } : null
-  })
+  }
+  // A line of its tasks, and a task open under it, have their own.
+  const hands = useMenu((el, at) => (el.closest('[data-task]') ? null : talk.menu(el, at, ownList(el))), { words: true })
   const shots = [...doc.files.map(shotOf), ...[...picked, ...up].map(x => freshShot(x, true))]
   return (
     <MvPage title={came.label} back={came} scroller={scroller} over={said}>
-      <article className={`${s.page}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part="top" {...hands}>
+      <article className={`${s.page}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
         <header className={`${t.head} ${s.head}`}>
           <CoMark co={doc.co} className={t.logo} />
           <small>{doc.code}</small>
           <State stand={campStand(now.from ? now : doc, today)} />
+          <TalkAll />
           <button type="button" className={`${f.round} ${s.ai}`} title="What AI reads" aria-label="What AI reads" aria-haspopup="dialog" onClick={e => choose(e, { label: 'What AI reads', end: true, look: s.aiBox, body: () => <AiReads rows={aiReads({ ...doc, ...now, today }, clock)} /> })}><Icon name="spark" /></button>
           {items.length ? (
             <button type="button" className={`${f.round} ${t.more}`} title="More" aria-label="More" aria-haspopup="menu" onClick={e => choose(e, { label: 'Campaign', end: true, items })}><Icon name="more" /></button>
@@ -172,10 +181,11 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
           className={s.name} placeholder="Campaign name" aria-label="Campaign name" maxLength={80} readOnly={!can.edit} value={now.name}
           onChange={e => { const name = e.target.value; edit.put(() => ({ name }), true) }} onBlur={edit.settle} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur() }}
         />
+        <Marks part={PART_TOP} className={s.onName} />
         {linked.minutes.length ? (
           <div className={`${t.links} ${s.mins}`} role="group" aria-label="Linked">
             {doc.minutes.filter(m => linked.minutes.includes(m.id)).map(m => (
-              <Link key={m.id} className={t.link} title={m.code} href={m.trackId ? `${taskHref(m.trackId)}?minutes=1` : `/marketing/meeting-minutes/${encodeURIComponent(m.code)}`} prefetch={false} data-min={m.id}><Icon name="note" /><span>{m.title}</span></Link>
+              <Link key={m.id} className={t.link} title={m.code} href={m.trackId ? `${taskHref(m.trackId)}?minutes=1` : `/marketing/meeting-minutes/${encodeURIComponent(m.code)}`} prefetch={false} data-min={m.id} data-part={`min:${m.id}`} data-name={m.title}><Icon name="note" /><span>{m.title}</span></Link>
             ))}
           </div>
         ) : null}
@@ -190,12 +200,10 @@ export default function CampaignPage({ initial, kit, picks, mates, can, at }: {
         />
         <section className={s.tasks} aria-label="Tasks">
           <h3>Tasks<small>{linesDone(lines)}</small></h3>
-          {lines.map(l => (
-            <CampTask
-              key={l.id} line={l} open={opened.open.includes(l.id)} read={opened.readOf(l.id)} can={can} mates={mates} scroller={scroller}
-              onFlip={() => opened.flip(l.id)} onWarm={() => opened.warm(l.id)} onPage={onTask} onAgain={() => opened.again(l.id)}
-            />
-          ))}
+          <CampTasks
+            lines={lines} open={opened.open} readOf={opened.readOf} can={can} mates={mates} scroller={scroller} onFlip={opened.flip} onWarm={opened.warm} onPage={onTask} onAgain={opened.again}
+            onOff={mayLink ? id => links.link(doc, 'task', id, false) : null}
+          />
           {mayLink ? <button type="button" className={s.addTask} aria-haspopup="menu" onClick={e => choose(e, tasks())}><Icon name="plus" />Task</button> : null}
         </section>
       </article>

@@ -37,6 +37,8 @@
 /* The ID: a column, and where there is no room for one it stands under the name. */
 .code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
 .table small.code { display: none; }
+/* How many comments are open there: beside the name; where the ID stands under it, beside the ID. */
+.code > .talksBy { margin-left: 8px; vertical-align: -2px; }
 .own { display: block; font-weight: 650; letter-spacing: -.01em; color: rgb(var(--mv-grey)); }
 
 /* ── Cards ── */
@@ -96,6 +98,7 @@
 @container mv (max-width: 900px) {
   .table :is(th, td):nth-child(2) { display: none; }
   .table small.code { display: block; margin-top: -1px; }
+  .nameLine > .talks { display: none; }
 }
 @container mv (max-width: 860px) {
   .kinds svg { display: block; }

@@ -87,6 +87,8 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   position: fixed; left: 0; top: 0; z-index: 55; display: flex; flex-direction: column; min-width: 176px; max-width: 300px; padding: 6px; overflow: hidden;
   border-radius: 20px; background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-list); zoom: var(--mv-zoom, 1);
 }
+/* On a photo that stands over the page (see.module.css). */
+.dropOver { z-index: 62; }
 .mv:is(.drop, .pop, .window):focus-visible, .window:focus-visible { outline: 0; }
 .opts { position: relative; min-height: 0; overflow: hidden auto; scrollbar-width: thin; }
 .opt {
@@ -145,6 +147,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .dropOwn { width: 268px; }
 /* …of its own size: a wall of pictures or of colours, the companies. */
 .dropOwn:has(> [data-own-size]) { width: auto; max-width: calc(100vw - 24px); }
+/* …at a toggle, as wide as that: its lines higher, and a tick only at the one that is chosen. */
+.dropOn > .opts { max-height: 252px; }
+.dropOn .opt { height: 42px; gap: 12px; }
+.dropOn .opt:not(.optOn) > .tick { display: none; }
 
 /* ── A month to pick a day from ── */
 .calHead { display: flex; align-items: center; justify-content: space-between; }
@@ -171,6 +177,11 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .still { display: flex; flex-direction: column; overflow: hidden; }
 :global(.has-bd) .still { padding-bottom: 12px; }
 .still > :is(.edge, .bar) { flex: none; }
+/* The part a comment is open on (components/mkt/talk); of one with a name of its own (`data-mild`) only that lights up. */
+.page [data-lit]:not([data-shot], [data-mild]) {
+  border-radius: 10px; background-color: color-mix(in srgb, var(--mv-run) 9%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mv-run) 9%, transparent);
+}
+.page [data-shot][data-lit] { box-shadow: 0 0 0 2.5px var(--mv-run); }
 .edge { position: sticky; top: 0; z-index: 2; height: 12px; margin: 0 -12px; pointer-events: none; }
 .edge::before { content: ''; position: absolute; inset: 0 0 auto; height: 84px; background: linear-gradient(rgb(var(--mv-ground)) 14px, rgb(var(--mv-ground) / 0)); }
 .scroll > .bar { position: sticky; top: 12px; z-index: 3; margin-bottom: 12px; }
@@ -235,7 +246,7 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: var(--mv-c); padding: 8px 18px; border-radius: var(--mv-in);
   background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); pointer-events: auto; animation: mvRise .22s cubic-bezier(.2, .8, .2, 1);
 }
-.said button { margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; }
+.said button { flex: none; margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; white-space: nowrap; }
 .said button:hover { background: rgb(var(--mv-white) / .16); }
 .window {
   display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;

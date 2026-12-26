@@ -5,7 +5,9 @@ import dynamic from 'next/dynamic'
 import type { LibFile, LibKind } from '@/lib/marketing/library'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
-import See, { type Sight } from '../frame/See'
+import { original } from '../frame/saved'
+import type { Sight } from '../frame/See'
+import { Pins, SeeTalk } from '../talk'
 import type { Shot } from './photo'
 import s from './campaign.module.css'
 
@@ -35,7 +37,7 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
   const disk = useRef<HTMLInputElement>(null)
   const [picking, setPicking] = useState(false)
   const [see, setSee] = useState<string | null>(null)
-  const sights: Sight[] = shots.flatMap(x => (x.full ? [{ key: x.key, name: x.name, src: x.full, film: x.film }] : []))
+  const sights: Sight[] = shots.flatMap(x => (x.full ? [{ key: x.key, name: x.name, src: x.full, film: x.film, part: x.busy ? undefined : `photo:${x.key}`, of: x.name, file: x.busy ? undefined : x.href ?? undefined }] : []))
   const at = sights.findIndex(x => x.key === see)
   const [all, setAll] = useState(false)
   const cut = all || shots.length <= most ? shots.length : most - 1
@@ -44,7 +46,7 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
   const came = useRef(-1)
   useEffect(() => {
     if (!all || came.current < 0) return
-    box.current?.querySelectorAll<HTMLElement>('[data-part] > :first-child')[came.current]?.focus({ preventScroll: true })
+    box.current?.querySelectorAll<HTMLElement>('[data-tile] > :first-child')[came.current]?.focus({ preventScroll: true })
     came.current = -1
   }, [all])
   if (!onAdd && !shots.length) return <span className={s.nothing}>–</span>
@@ -61,10 +63,12 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
           </>
         )
         return (
-          <span key={x.key} className={s.shot} data-part={`photo:${x.key}`} data-name={x.name}>
+          // On its way it has no name of its own yet: a comment made there would lose its photo.
+          <span key={x.key} className={s.shot} data-tile="" {...(x.busy ? {} : { 'data-shot': 'cover', 'data-part': `photo:${x.key}`, 'data-name': x.name, ...(x.href ? original(x.href, x.name) : {}) })}>
             {x.full || !x.href ? (
               <button type="button" className={look} title={x.name} aria-label={x.busy ? `${x.name}, uploading` : x.name} aria-busy={x.busy || undefined} onClick={() => { if (x.full) setSee(x.key) }}>{inner}</button>
             ) : <a className={look} href={x.href} target="_blank" rel="noreferrer" title={x.name} aria-label={x.name}>{inner}</a>}
+            {x.busy ? null : <Pins part={`photo:${x.key}`} />}
             {onCut && !x.busy ? <button type="button" className={s.cut} title="Remove" aria-label={`Remove ${x.name}`} onClick={() => onCut(x.key)}><Icon name="x" /></button> : null}
           </span>
         )
@@ -82,7 +86,7 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
         </>
       ) : null}
       {picking ? <Pick co={library.co} kinds={KINDS} several taken={library.taken} onDone={(add, off, late = []) => { setPicking(false); if (add.length || off.length || late.length) library.onPick(add, off, late) }} /> : null}
-      {at >= 0 ? <See list={sights} at={at} onAt={i => setSee(sights[i].key)} onClose={() => setSee(null)} /> : null}
+      {at >= 0 ? <SeeTalk list={sights} at={at} onAt={i => setSee(sights[i].key)} onClose={() => setSee(null)} /> : null}
     </div>
   )
 }

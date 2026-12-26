@@ -53,7 +53,7 @@ const ANSWERS: Record<string, unknown> = {
   my_payslips: [{ month: '2026-09-01', status: 'paid', paidOn: '2026-09-30', bank: 'Maybank', accountLast4: '3376', basic: 4200, statutoryAllowance: 200, nonStatutoryAllowance: 0, otHours: 2, otAmount: 60.58, commission: 0, unpaidLeaveDays: 0, deduction: 0, epf: 491, socso: 19.75, eis: 7.9, pcb: 128.4, withholding: 0, skbbk: 0, payLineEarnings: 0, payLineDeductions: 0, gross: 4460.58, net: 3813.53, attendance: null }],
   my_payment_requests: [
     { id: '1', requestNo: 'PRQ-2609-0001', status: 'paid', kind: 'claim', mine: true, requesterName: ME.name, departmentName: 'Marketing', payToSalary: false, payeeName: ME.name, payeeBank: 'Maybank', payeeAccount: '514012345678', description: 'Parking', total: 12, submittedAt: '2026-09-02T02:00:00Z', createdAt: '2026-09-02T02:00:00Z', items: [], shares: [], files: [] },
-    { id: '2', requestNo: 'PRQ-2610-0007', status: 'rejected', kind: 'direct_pay', mine: true, requesterName: ME.name, departmentName: 'Marketing', payToSalary: false, payeeName: 'Print Shop', payeeBank: 'CIMB', payeeAccount: '8001234567', description: 'Flyers', total: 900, rejectedStage: 'finance', rejectReason: 'No invoice', submittedAt: '2026-10-01T02:00:00Z', createdAt: '2026-10-01T02:00:00Z', items: [], shares: [], files: [{ id: 'f', kind: 'receipt', name: 'flyer.pdf' }] },
+    { id: '2', requestNo: 'PRQ-2610-0007', status: 'rejected', kind: 'direct_pay', mine: true, requesterName: ME.name, departmentName: 'Marketing', payToSalary: false, payeeName: 'Print Shop', payeeBank: 'CIMB', payeeAccount: '8001234567', description: 'Flyers', attached: { kind: 'campaign', id: 'c', code: 'CMP-HC-2612-001', name: 'Mid Valley fair', co: { code: 'HC', name: 'Houzs Century' } }, total: 900, rejectedStage: 'finance', rejectReason: 'No invoice', submittedAt: '2026-10-01T02:00:00Z', createdAt: '2026-10-01T02:00:00Z', items: [], shares: [], files: [{ id: 'f', kind: 'receipt', name: 'flyer.pdf' }] },
   ],
   my_it_requests: [{ id: 'i', ref: 'IT-0020', category: 'bug', title: 'Button', details: 'It does nothing', status: 'fixed', app: 'hr', device: null, createdAt: '2026-10-10T02:00:00Z', updatedAt: '', statusAt: null, statusByName: null, senderName: ME.name, senderTitle: null, mine: true, files: [], notes: [{ id: 'n', side: 'it', authorName: 'WEI', body: 'Done', statusFrom: 'new', statusTo: 'fixed', at: '2026-10-11T02:00:00Z' }] }],
   my_memos: { staffId: 'ann', memos: [
@@ -115,6 +115,7 @@ describe('one’s own things', () => {
     expect(all.rows.map(r => [r.number, r.status])).toEqual([['PF-2610-009', 'Waiting'], ['IT-0020', 'Fixed'], ['PRQ-2610-0007', 'Rejected — fix and send again'], ['OT-2610-011', 'Approved'], ['PRQ-2609-0001', 'Paid']])
     expect(all.open).toBe(3)
     expect(all.rows[2]).toMatchObject({ kind: 'Direct payment', pays: 'Print Shop', amount: 900, note: 'Rejected by Finance: No invoice', files: ['flyer.pdf'] })
+    expect(all.rows[2]).toMatchObject({ attached_to: 'campaign CMP-HC-2612-001 Mid Valley fair (Houzs Century)' })
     expect((await ask('my_requests', { kind: 'payment' }, ANSWERS, ['my_payment_requests'])).rows).toEqual([])
   })
 

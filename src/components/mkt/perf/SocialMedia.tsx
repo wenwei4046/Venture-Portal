@@ -388,7 +388,7 @@ function One({ p, onClose }: { p: SocialPost; onClose: () => void }) {
             const c = p.on[k]!
             const v = c.views ?? ofPost(p, 'eng', [k])
             const r = rateOf([p], [k])
-            const each = ([['Likes', 'heart', c.likes], ['Comments', 'talk', c.comments], ['Shares', 'send', c.shares], ['Saves', 'keep', c.saves]] as const).filter(x => x[2] !== null)
+            const each = ([['Likes', 'heart', c.likes], ['Comments', 'bubble', c.comments], ['Shares', 'forward', c.shares], ['Saves', 'keep', c.saves]] as const).filter(x => x[2] !== null)
             const name = <><Dot net={k} />{NETS[k].name}<Icon name="open" /></>
             return (
               <div key={k}>

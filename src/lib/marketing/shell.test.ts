@@ -76,7 +76,7 @@ describe("Marketing's shell", () => {
 
   it('gives the pages of the new look the whole place, My Space by its own address alone', () => {
     expect(['/marketing', '/marketing?home=1', '/marketing/projects', '/marketing/projects/TSK-1'].map(mktFramedPage)).toEqual([true, true, true, true])
-    expect(['/marketing/chat-review', '/marketing/pool', '/claims', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
+    expect(['/marketing/chat-review', '/marketing/pool', '/admin/rooms', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
   })
 
   it('My Space counts what is given to one and not accepted; the chat review leads back to its Home', () => {
@@ -128,6 +128,16 @@ describe("Marketing's shell", () => {
     expect(say('Your turn: Edit, due 28 Dec', 'TSK-CAR-2612-014 · CNY reels', 'open')).toMatchObject({ who: null, icon: 'task' })
     expect(say('MEI’s claim needs you', 'RM 186.40', null, 'payment_request').icon).toBe('claim')
     expect([calledName('SIA JOSIAH'), calledName('Mei Ling'), titleWords('MARKETING MANAGER'), titleWords('Social Lead')]).toEqual(['Sia Josiah', 'Mei Ling', 'Marketing manager', 'Social Lead'])
+  })
+
+  // 2026-12-27 — note 07: comments, each a line that leads to its conversation.
+  it('a comment: who and on what, its words as they were written; those not read first, a conversation once', () => {
+    const row = (id: string, title: string, body: string, thread: string, read = false) => ({ id, title, body, ref: 'CMP-CAR-2612-001', refKind: 'mkt_project', at: '', read, data: { type: 'comment', thread, say: `said-${id}`, name: 'CNY sofa', on: 'campaign', by: 's-jason' } })
+    const list = mktNoticesFromRow([{ id: 'o', title: 'Your turn: Edit', ref: 'p1', at: '', read: false, data: { type: 'open' } }, row('b', 'JASON replied on Offer', 'TSK-1-2 · is it?', 't1'), row('a', 'JASON commented on Offer', 'First month only?', 't1', true), row('z', 'MEI commented on Theme', 'Fine', 't2', true)])
+    expect(list[1].talk).toEqual({ thread: 't1', say: 'said-b', code: 'CMP-CAR-2612-001', page: 'CNY sofa', by: 's-jason' })
+    expect(foldNotices(list).map(n => [n.id, n.ids, n.read])).toEqual([['b', ['b', 'a'], false], ['o', ['o'], false], ['z', ['z'], true]])
+    expect(noticeWords(list[1])).toEqual({ who: 'Jason', did: 'replied on Offer', what: 'TSK-1-2 · is it?', icon: 'talk', tone: 'plain' })
+    expect(noticeWords(list[2])).toMatchObject({ who: 'Jason', did: 'commented on Offer', what: 'First month only?' })
   })
 
   it('a stage overdue is told every day: the latest stands for all, read together', () => {

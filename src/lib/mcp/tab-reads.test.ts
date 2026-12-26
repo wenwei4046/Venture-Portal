@@ -34,6 +34,12 @@ describe('what each tab lets an AI read', () => {
     expect(scanned['pri.settings'].filter(n => /^(crm_|lead_|mkt_|member_|hiring_|att_|journal_|gl_|loans$|invoices$)/.test(n))).toEqual([])
   })
 
+  it('opens Marketing’s tasks and campaigns by none of the Claim tabs: there they are only picked from', () => {
+    const claim = Object.keys(scanned).filter(id => /claims/.test(id))
+    expect(claim).toContain('mkt.my_claims')
+    expect(claim.filter(id => scanned[id].some(n => n.startsWith('mkt_')))).toEqual([])
+  })
+
   // 27 Dec 2026: Performance's Overview leads whoever is no manager on to the posts, and so stood on Marketing's own tab too.
   it('leaves what is spent and sold to the managers’ tab, though everybody in Marketing may open Performance', async () => {
     const { TAB_READS } = await import('./tab-reads.generated')
