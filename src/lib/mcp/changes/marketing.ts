@@ -1,5 +1,5 @@
 import { linkHost } from '@/lib/marketing/library'
-import type { MktTaskPage } from '@/lib/marketing/task'
+import { subtaskView, type MktTaskPage } from '@/lib/marketing/task'
 import { TASK_TYPES, newStage, stagesPayload, type TaskType } from '@/lib/marketing/tasks'
 import type { Card } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
@@ -84,7 +84,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
           { label: 'For', after: sub.name }, { label: 'Kind', after: TASK_TYPES.find(t => t.key === s.kind)?.label ?? s.kind }, ...(s.brief ? [{ label: 'To do', after: s.brief }] : []),
           ...s.steps.map((step, i) => ({ label: `${i + 1}. ${step.name}`, after: [nameOf(step.who), many(step.days, 'working day'), step.approver ? `${nameOf(step.approver)} approves` : null].filter(Boolean).join(' · ') })),
         ],
-        also: ['Everybody on it is told.'],
+        also: ['Whoever has a step is told.'],
       }
     },
     async run(s) {
@@ -106,6 +106,8 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       const task = await taskOf(ctx, a.task), stage = stageNow(task), to = personOf(task, a.who)
       if (stage.owner !== task.viewer.staff) throw new ToolProblem(`${stage.name} is ${nameIn(task, stage.owner)}’s stage, not this person’s.`)
       if (!stage.split) throw new ToolProblem(`${stage.name} does not split into subtasks.`)
+      // The page's own word on it: accepted, and not with its approver yet.
+      if (!subtaskView(task, { edit: true, approve: false, manage: false })?.canSplit) throw new ToolProblem(`${stage.name} takes a subtask once it is accepted, and until it is submitted.`)
       if (to.id === task.viewer.staff) throw new ToolProblem('A subtask goes to somebody else on the team.')
       if (a.what.length > 120) throw new ToolProblem('what is 120 characters at most.')
       if (a.due < ctx.today || (stage.dueOn && a.due > stage.dueOn)) throw new ToolProblem(`due is a day from today${stage.dueOn ? ` to ${stage.dueOn}, the stage’s own` : ''}.`)
@@ -189,6 +191,8 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
       const [task, { waitsNow }] = await Promise.all([taskOf(ctx, s.task), import('@/lib/marketing/board')]), stage = stageNow(task)
       if (stage.idx !== s.stage || stage.ver !== s.ver || !task.viewer.staff || !waitsNow(stage).includes(task.viewer.staff)) throw new ToolProblem(`${stage.name} of ${task.project.trackId} is not waiting for this person’s approval.`)
       const { files, links, notes } = stage.work
+      // Changes may send it back to an earlier stage, and to whoever did that one.
+      const back = stage.back !== null && stage.back < stage.idx ? task.stages[stage.back] : null
       return {
         title: `${s.approve ? 'Approve' : 'Ask for changes to'} ${stage.name}`,
         lines: [
@@ -196,7 +200,7 @@ export const MARKETING_CHANGES: readonly PortalChange[] = [
           ...(files.length ? [{ label: 'Files', after: files.map(f => f.name).join(', ') }] : []), ...(links.length ? [{ label: 'Links', after: links.map(l => (l.label ? `${l.label} (${linkHost(l.url)})` : linkHost(l.url))).join(', ') }] : []), ...(notes.trim() ? [{ label: 'Notes', after: notes.trim() }] : []),
           ...(s.reason ? [{ label: 'Changes', after: s.reason }] : []),
         ],
-        also: [s.approve ? 'The work goes on to whoever is next.' : `${nameIn(task, stage.owner)} is told.`],
+        also: [s.approve ? 'The work goes on to whoever is next.' : back ? `It goes back to ${back.name}: ${nameIn(task, back.owner)} is told.` : `${nameIn(task, stage.owner)} is told.`],
       }
     },
     async run(s) {

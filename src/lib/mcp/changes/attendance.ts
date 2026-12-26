@@ -1,4 +1,5 @@
-import type { AttRequest } from '@/lib/attendance/types'
+import { remindWords, type RemindOutcome } from '@/lib/attendance/files'
+import type { AttConfig, AttRequest } from '@/lib/attendance/types'
 import type { Card } from '../card'
 import { change, mayDo, type PortalChange } from '../change'
 import { ToolProblem, needChoice, needText, words } from '../tool'
@@ -17,10 +18,10 @@ function got<T>(read: Read<T>): T {
 
 const load = () => Promise.all([import('@/lib/attendance/server'), import('@/lib/attendance/requests')])
 /** What waits, HR's to answer — in HR's name or an upline's. */
-async function waitingNow(): Promise<{ rows: AttRequest[]; kindOf: (r: AttRequest) => string; words: Awaited<ReturnType<typeof load>>[1] }> {
+async function waitingNow(): Promise<{ rows: AttRequest[]; config: AttConfig; kindOf: (r: AttRequest) => string; words: Awaited<ReturnType<typeof load>>[1] }> {
   const [server, said] = await load()
-  const [config, all] = await Promise.all([server.loadConfig(), server.loadRequests()]), { leaveTypes } = got(config)
-  return { rows: got(all).filter(r => said.bucketOf(r) !== 'decided'), kindOf: r => said.kindLabel(r, leaveTypes), words: said }
+  const [read, all] = await Promise.all([server.loadConfig(), server.loadRequests()]), config = got(read)
+  return { rows: got(all).filter(r => said.bucketOf(r) !== 'decided'), config, kindOf: r => said.kindLabel(r, config.leaveTypes), words: said }
 }
 /** Its own page decides a change to somebody's record: it may move a bank account, or the email they sign in with. */
 function mayBeDecided(r: AttRequest): AttRequest {
@@ -53,7 +54,7 @@ export const ATTENDANCE_CHANGES: readonly PortalChange[] = [
       return { id: r.id, ref: r.ref, approve: a.decision === 'approve', note: a.note ?? '' }
     },
     async card(s): Promise<Card> {
-      const { rows, kindOf, words: said } = await waitingNow(), r = rows.find(x => x.id === s.id)
+      const { rows, config, kindOf, words: said } = await waitingNow(), r = rows.find(x => x.id === s.id)
       if (!r) throw new ToolProblem(`${s.ref} is not waiting any more.`)
       mayBeDecided(r)
       const step = said.waitingStep(r), next = r.steps.find(x => x.state === 'queued'), amount = said.amountLabel(r)
@@ -61,7 +62,7 @@ export const ATTENDANCE_CHANGES: readonly PortalChange[] = [
         title: `${s.approve ? 'Approve' : 'Reject'} ${r.ref}`,
         lines: [
           { label: 'Who', after: r.who }, { label: 'What', after: kindOf(r) }, { label: 'When', after: said.whenLabel(r) }, ...(amount && amount !== '—' ? [{ label: 'How much', after: amount }] : []), ...(r.reason ? [{ label: 'Reason', after: r.reason }] : []),
-          ...(step?.role === 'upline' ? [{ label: 'On behalf of', after: step.approver }] : []), ...(s.note ? [{ label: 'Note', after: s.note }] : []),
+          ...(step?.role === 'upline' && !said.waitsAtMe(r, config) ? [{ label: 'On behalf of', after: step.approver }] : []), ...(s.note ? [{ label: 'Note', after: s.note }] : []),
         ],
         also: [s.approve && next ? `Then it waits for ${next.role === 'hr' ? 'HR' : next.approver}.` : `${r.who} is told.`],
       }
@@ -86,7 +87,7 @@ export const ATTENDANCE_CHANGES: readonly PortalChange[] = [
       const late = await notInNow(ctx.today)
       const people = a.people ? list(a.people).map(n => theOne(n, late, p => p.name, 'person not in yet')) : late
       if (!people.length) throw new ToolProblem('Everybody who clocks in today is in.')
-      return { ids: [...new Set(people.map(p => p.id))] }
+      return { ids: [...new Set(people.map(p => p.id))], named: !!a.people }
     },
     async card(s, ctx): Promise<Card> {
       const late = (await notInNow(ctx.today)).filter(p => s.ids.includes(p.id))
@@ -95,8 +96,9 @@ export const ATTENDANCE_CHANGES: readonly PortalChange[] = [
     },
     async run(s) {
       const { remindNotIn } = await import('@/lib/attendance/actions')
-      const r = got<{ sent: number; noLogin: number }>(await remindNotIn(s.ids))
-      return { said: `${r.sent} reminded.${r.noLogin ? ` ${r.noLogin} have no login.` : ''}`, path: '/attendance/today' }
+      // "…to everyone not in" is said of everybody, not of a few.
+      const said = remindWords(got<RemindOutcome>(await remindNotIn(s.ids)))
+      return { said: `${s.named ? said.replace(' to everyone not in', '') : said}.`, path: '/attendance/today' }
     },
   }),
 ]

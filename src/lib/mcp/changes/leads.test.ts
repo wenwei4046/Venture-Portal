@@ -175,6 +175,11 @@ describe('the showrooms’ log', () => {
     await run('update_showroom_visit', s)
     expect(wroteTo('lead_save_visit')[0]).toMatchObject({ p_id: VISIT.id, p: { name: 'Mdm Lee', salesPerson: 'Ben', products: 'Bed', priceOffered: '3500', status: 'close_sales', purchaseOn: '2026-12-26', sales: '3300' } })
     await expect(settle('update_showroom_visit', { visit: 'lee', brand: '2990s' })).rejects.toThrow('The visit says that already.')
+    const again = { ...VISIT, id: '00000000-0000-4000-8000-0000000000f2', visitOn: '2026-12-24' }
+    answers = { lead_visits: [VISIT, again] }
+    await expect(settle('update_showroom_visit', { visit: '017-123 4567', brand: 'X' })).rejects.toThrow(`017-123 4567 came 2 times. Give the id of one: Mdm Lee, 2026-12-20 (id ${VISIT.id}); Mdm Lee, 2026-12-24 (id ${again.id})`)
+    expect(await settle('update_showroom_visit', { visit: again.id, brand: 'X' })).toMatchObject({ id: again.id })
+    answers = {}
     await expect(settle('update_showroom_visit', { visit: 'nobody', brand: 'X' })).rejects.toThrow('There is no showroom visit “nobody”. There is: Mdm Lee, 2026-12-20.')
   })
 })

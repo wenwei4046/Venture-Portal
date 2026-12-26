@@ -285,6 +285,8 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   'approve_payroll_run', 'approve_single_voucher', 'approve_voucher_batch', 'approve_voucher_batch_partial', 'audit_changes', 'audit_overview',
   // The CRM (crm-actions.ts): each asks who may first — crm_me / crm_can_reply / crm_sees_all, the IR scope (migs 20261002*–20261009230000).
   'crm_can_reply', 'crm_my_can', 'crm_people', 'crm_record_out', 'crm_record_unsent', 'crm_set_reaction',
+  // How many visits a showroom's time holds already (mig 20261009160000): counts alone, for whoever has a CRM role.
+  'crm_slot_counts',
   // Cold lead templates (mig 20261011140000): both ask crm_manages().
   'crm_template_statuses', 'crm_template_submitted', 'crm_import_templates', 'crm_template_header',
   // …onto a sub-department's list (mig 20261124210000): crm_set_sub asks crm_manages() and the sub-department's CRM reach.

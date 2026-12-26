@@ -22,13 +22,13 @@ const sub = { id: CAR, code: 'CAR', name: 'Carres', client: false, pic: 'Jason' 
 const project = { id: TASK, trackId: TRACK, kind: 'quick', sub: CAR, title: 'Raya visual', status: 'active', owner: MEI, cur: 0, qType: 'ads', startsOn: '2026-12-24', dueOn: '2027-01-05', createdAt: '2026-12-24T01:00:00Z', updatedAt: '2026-12-24T01:00:00Z' }
 const art = (over: object = {}) => ({ project: TASK, idx: 0, name: 'Final art', dept: 'GRAPHIC DESIGNER', owner: ALI, appr: [{ ids: [MEI], rule: 'any' }], sla: 5, split: true, status: 'accepted', startsOn: '2026-12-24', dueOn: '2027-01-05', ver: 0, ...over })
 
-let asked: Array<[string, Record<string, unknown>]> = [], me = ALI, stage = art()
+let asked: Array<[string, Record<string, unknown>]> = [], me = ALI, stage = art(), before: object[] = []
 const db = {
   rpc: async (fn: string, args: Record<string, unknown> = {}) => {
     asked.push([fn, args])
     const given: Record<string, unknown> = {
       mkt_board: { today: '2026-12-26', me, team, subs: [sub], projects: [project], stages: [stage], subtasks: [], holidays: [], dates: [], ads: [] },
-      mkt_project: { today: '2026-12-26', me, viewer: { staff: me, manages: me === MEI }, team, sub, project, stages: [stage], subtasks: [], events: [], series: null, holidays: [] },
+      mkt_project: { today: '2026-12-26', me, viewer: { staff: me, manages: me === MEI }, team, sub, project: { ...project, cur: before.length }, stages: [...before, stage], subtasks: [], events: [], series: null, holidays: [] },
       mkt_search: { projects: [{ trackId: TRACK, title: 'Raya visual' }] }, mkt_task_create: { id: 'new', track: 'TSK-CAR-2612-010', open: 'new' }, mkt_nudge: { who: 'ALI BIN ABU', already: false }, mkt_key_date_save: [],
     }
     return { data: given[fn] ?? {}, error: null }
@@ -46,14 +46,14 @@ const sentTo = (fn: string) => asked.filter(([f]) => f === fn).map(([, args]) =>
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T02:00:00Z'), toFake: ['Date'] })
-  asked = []; me = ALI; stage = art()
+  asked = []; me = ALI; stage = art(); before = []
 })
 afterEach(() => vi.useRealTimers())
 
 describe('a quick task', () => {
   it('starts with who does each step, as New Project sends it', async () => {
     const { s, words } = await card('create_marketing_task', { title: 'CNY poster', subsidiary: 'carres', kind: 'ads', brief: 'Two sizes', steps: 'Design | Ali | 3 | Mei\nPost it | siti | 1' })
-    expect(words).toBe('Start “CNY poster”\nFor: Carres\nKind: Ads\nTo do: Two sizes\n1. Design: ALI BIN ABU · 3 working days · TAN MEI LING approves\n2. Post it: SITI · 1 working day\nEverybody on it is told.')
+    expect(words).toBe('Start “CNY poster”\nFor: Carres\nKind: Ads\nTo do: Two sizes\n1. Design: ALI BIN ABU · 3 working days · TAN MEI LING approves\n2. Post it: SITI · 1 working day\nWhoever has a step is told.')
     expect(await run('create_marketing_task', s)).toEqual({ said: 'Started: TSK-CAR-2612-010.', path: '/marketing/projects/TSK-CAR-2612-010' })
     expect(sentTo('mkt_task_create')[0]).toMatchObject({
       p_subsidiary: CAR, p_kind: 'quick', p_title: 'CNY poster', p_q_type: 'ads', p_brief: 'Two sizes',
@@ -78,6 +78,8 @@ describe('a task under way', () => {
     expect(sentTo('mkt_subtask_add')).toEqual([{ p_project: TASK, p_title: 'Cut-out of the sofa', p_assignee: SITI, p_due: '2026-12-30' }])
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2027-01-06' })).rejects.toThrow('from today to 2027-01-05, the stage’s own.')
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'me', due: '2026-12-30' })).rejects.toThrow('A subtask goes to somebody else on the team.')
+    stage = art({ status: 'review', ver: 1 })
+    await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art takes a subtask once it is accepted, and until it is submitted.')
     me = MEI
     await expect(settle('add_marketing_subtask', { task: TRACK, what: 'X', who: 'Siti', due: '2026-12-30' })).rejects.toThrow('Final art is ALI BIN ABU’s stage, not this person’s.')
   })
@@ -101,6 +103,12 @@ describe('a task under way', () => {
     await run('decide_marketing_stage', s)
     expect(sentTo('mkt_stage_decide')).toEqual([{ p_project: TASK, p_approve: false, p_reason: 'Bigger logo' }])
     await expect(settle('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes' })).rejects.toThrow('Give reason: what to change.')
+    // Its changes go back to the stage before: whoever did that one is told.
+    before = [art({ name: 'Copy', owner: SITI, status: 'done' })]
+    stage = { ...stage, idx: 1, spec: { back: 0 } } as typeof stage
+    expect((await card('decide_marketing_stage', { task: TRACK, decision: 'ask_for_changes', reason: 'Bigger logo' })).words).toMatch(/\nIt goes back to Copy: SITI is told\.$/)
+    expect((await card('decide_marketing_stage', { task: TRACK, decision: 'approve' })).words).toMatch(/\nThe work goes on to whoever is next\.$/)
+    before = []; stage = art({ status: 'review', ver: 2 })
     // A newer version came in while it waited.
     stage = { ...stage, ver: 3 }
     await expect(as(ctx => of('decide_marketing_stage').card(s as never, ctx))).rejects.toThrow('is not waiting for this person’s approval.')
