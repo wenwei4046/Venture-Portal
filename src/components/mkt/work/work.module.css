@@ -1,0 +1,115 @@
+/* The Work List — Marketing View v2 (notes 05 and 18), the prototype's `TotalTask` value for value: one table, its rows on two
+   tones, or cards; beside the pointer the row's audit trail. On a phone a row is two lines and the tabs their signs. */
+
+.kinds svg { display: none; width: 15px; height: 15px; }
+.findRow { display: none; }
+
+/* ── The list ── */
+.table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.table th { height: 32px; padding: 0 12px; text-align: left; font-weight: 400; }
+.table :is(th, td):first-child { width: 112px; padding-left: 16px; border-radius: var(--mv-in) 0 0 var(--mv-in); }
+.table :is(th, td):nth-child(2) { width: 200px; }
+.table :is(th, td):nth-child(4) { width: 132px; }
+.table :is(th, td):nth-child(5) { width: 158px; }
+.table :is(th, td):last-child { width: 136px; padding-right: 18px; text-align: right; border-radius: 0 var(--mv-in) var(--mv-in) 0; }
+.sort { display: inline-flex; align-items: center; gap: 3px; height: 24px; border-radius: 6px; font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.sort:hover { color: rgb(var(--mv-ink)); }
+.sort > svg { width: 12px; height: 12px; opacity: 0; }
+.sort:hover > svg { opacity: .4; }
+.sort[data-on] { font-weight: 600; color: rgb(var(--mv-ink)); }
+.sort[data-on] > svg { opacity: 1; }
+.table th:last-child .sort { flex-direction: row-reverse; }
+.table td { height: var(--row, 46px); padding: 0 12px; color: rgb(var(--mv-grey)); transition: background-color .12s; }
+:where([data-density='compact']) .table { --row: 38px; }
+.table tbody tr { cursor: pointer; }
+.table tbody tr:nth-child(odd) td { background: rgb(var(--mv-black) / .024); }
+.table tbody tr:hover td { background: rgb(var(--mv-black) / .05); }
+.table tbody tr[data-on] td { background: rgb(var(--mv-black) / .1); }
+.nameLine { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mark { display: flex; flex: none; }
+.mark > svg { width: 15px; height: 15px; color: rgb(var(--mv-grey)); }
+.name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; color: rgb(var(--mv-ink)); }
+.due { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The ID: a column, and where there is no room for one it stands under the name. */
+.code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.table small.code { display: none; }
+.own { display: block; font-weight: 650; letter-spacing: -.01em; color: rgb(var(--mv-grey)); }
+
+/* ── Cards ── */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 12px; }
+.card {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; min-height: 150px; padding: 18px; border-radius: var(--mv-out); cursor: pointer;
+  background: rgb(var(--mv-sheet)); transition: box-shadow .15s;
+}
+.card:hover { box-shadow: 0 6px 20px -8px rgb(var(--mv-black) / .2); }
+.card[data-on] { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.card > .own { height: 26px; line-height: 26px; }
+.card > .mark { position: absolute; right: 18px; top: 23px; }
+.cardName { margin: 14px 0 2px; font-size: var(--mv-l); line-height: 22px; font-weight: 600; letter-spacing: -.014em; }
+.card > .code { flex: 1; margin-bottom: 16px; }
+.cardFoot { display: flex; justify-content: space-between; gap: 12px; color: rgb(var(--mv-grey)); }
+
+/* ── Beside the pointer: a row's audit trail, as small as its words; the pointer passes through it ── */
+.look {
+  position: absolute; left: 0; top: 0; z-index: 6; overflow: hidden; padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet));
+  box-shadow: var(--mv-line), 0 4px 12px rgb(var(--mv-black) / .06), 0 28px 60px -14px rgb(var(--mv-black) / .34); pointer-events: none;
+  transition: translate .2s cubic-bezier(.2, .8, .2, 1), width .2s cubic-bezier(.2, .8, .2, 1), height .2s cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) { .look { transition: none; } }
+.trail { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 0 12px; width: max-content; min-width: 260px; list-style: none; }
+.step {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: var(--mv-c); padding: 0 14px 0 9px; border-radius: var(--mv-in);
+  white-space: nowrap; color: rgb(var(--mv-grey));
+}
+.step > :nth-child(4) { text-align: right; font-variant-numeric: tabular-nums; }
+.step > :nth-child(2) { max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: rgb(var(--mv-ink)); }
+.step > :first-child { justify-self: center; }
+.step > :first-child > * { width: 18px; height: 18px; }
+.step i { margin: 0; }
+.next > :first-child { color: rgb(var(--mv-black) / .2); }
+.now { font-weight: 600; color: rgb(var(--mv-ink)); background: color-mix(in srgb, var(--mv-run) 11%, transparent); }
+.now > .late { justify-content: flex-end; }
+.step:has(> .why) { grid-template-rows: var(--mv-c) auto; }
+.why { grid-column: 2 / -1; max-width: 300px; padding: 0 0 9px; white-space: normal; font-weight: 400; quotes: none; }
+
+@container mv (max-width: 1040px) {
+  .table :is(th, td) { padding-inline: 10px; }
+  .table :is(th, td):first-child { width: 98px; padding-left: 14px; }
+  .table :is(th, td):nth-child(2) { width: 194px; }
+  .table :is(th, td):nth-child(4) { width: 88px; }
+  .table :is(th, td):nth-child(5) { width: 128px; }
+  .table :is(th, td):last-child { width: 130px; padding-right: 16px; }
+}
+@container mv (max-width: 900px) {
+  .table :is(th, td):nth-child(2) { display: none; }
+  .table small.code { display: block; margin-top: -1px; }
+}
+@container mv (max-width: 860px) {
+  .kinds svg { display: block; }
+  .kinds svg + span { display: none; }
+  .kinds button { padding: 0 13px; }
+}
+@container mv (max-width: 640px) {
+  .inBar { display: none; }
+  .findRow { display: flex; gap: 8px; margin-bottom: 12px; }
+  .findRow > .kinds button { padding: 0 14px; }
+  .findRow > label { flex: 1; min-width: 0; }
+  .table, .table tbody { display: block; }
+  .table thead, .look { display: none; }
+  .table tbody tr { display: grid; grid-template: 'logo name due' auto 'logo state who' 20px / 58px minmax(0, 1fr) auto; gap: 4px 12px; padding: 11px 14px; border-radius: var(--mv-in); }
+  .table tbody tr[data-row][data-row] td { width: auto; height: auto; padding: 0; background: none; }
+  .table tbody tr:nth-child(odd) { background: rgb(var(--mv-black) / .024); }
+  .table tbody tr[data-on] { background: rgb(var(--mv-black) / .1); }
+  .table td:nth-child(1) { grid-area: logo; align-self: center; }
+  .table td:nth-child(1) > * { width: 58px; }
+  .table td:nth-child(1) > b { font-size: var(--mv-s); }
+  .table td:nth-child(3) { grid-area: name; }
+  .table td:nth-child(4) { grid-area: who; text-align: right; }
+  .table td:nth-child(5) { grid-area: state; }
+  .table td:nth-child(6) { grid-area: due; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card { padding: 16px; }
+  .cardName { font-size: var(--mv-m); line-height: 20px; }
+  .card > .code { overflow: visible; white-space: normal; }
+  .cardFoot { flex-direction: column; gap: 4px; }
+}

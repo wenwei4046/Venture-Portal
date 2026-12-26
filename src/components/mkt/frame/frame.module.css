@@ -26,6 +26,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .round + .title { padding-left: 4px; }
+.titleBeside { min-width: 148px; }
 .short { display: none; }
 .gap { flex: 1; }
 /* ── Controls ── */
@@ -35,6 +36,9 @@
   transition: background-color .15s, opacity .15s;
 }
 .btn:hover { background: rgb(var(--mv-black) / .1); }
+.btn:disabled { opacity: .3; cursor: default; }
+.dark { background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); }
+.dark:hover { background: rgb(var(--mv-dark-on)); }
 .make { padding: 0 16px 0 12px; background: rgb(var(--mv-brand)); }
 .make:hover { background: rgb(var(--mv-brand-on)); }
 .plus { width: var(--mv-c); padding: 0; border-radius: 50%; }
@@ -96,6 +100,82 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 .optOn { font-weight: 600; }
 .optOn > .tick { opacity: 1; }
 .optGap { margin-top: 8px; }
+/* A list that searches itself, and a small window in a list's place. */
+.dropFinder { width: 300px; }
+.dropFinder > .opts { max-height: 304px; }
+.dropFind {
+  display: flex; align-items: center; gap: 8px; flex: none; height: 32px; margin-bottom: 6px; padding: 0 10px; border-radius: 14px;
+  color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .05);
+}
+.dropFind > svg { width: 15px; height: 15px; }
+.dropFind > input, .search > input { flex: 1; width: 0; height: 100%; outline: 0; color: rgb(var(--mv-ink)); background: none; }
+.dropFind > input::placeholder, .search > input::placeholder { color: rgb(var(--mv-grey)); opacity: 1; }
+.dropOwn { width: 268px; }
+
+/* ── A month to pick a day from ── */
+.calHead { display: flex; align-items: center; justify-content: space-between; }
+.calHead > button > svg { width: 16px; height: 16px; }
+.calGrid { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; }
+.calGrid > span { height: 26px; font-size: var(--mv-s); line-height: 26px; color: rgb(var(--mv-grey)); }
+.day { width: 34px; height: 34px; border-radius: 50%; font-variant-numeric: tabular-nums; }
+.day:hover { background: rgb(var(--mv-black) / .06); }
+.day:disabled { color: rgb(var(--mv-black) / .25); background: none; cursor: default; }
+.dayNow { box-shadow: inset 0 0 0 1.5px rgb(var(--mv-black) / .2); }
+.dayOn, .dayOn:hover { font-weight: 600; color: rgb(var(--mv-white)); background: rgb(var(--mv-ink)); }
+
+/* ── A page of its own: its bar stays, what is on it slides under ── */
+.page {
+  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow: hidden; background: rgb(var(--mv-ground)); zoom: var(--mv-zoom, 1);
+  container: mv / inline-size;
+}
+.scroll {
+  position: absolute; inset: 0; overflow: hidden auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: rgb(var(--mv-black) / .2) transparent;
+}
+.edge { position: sticky; top: 0; z-index: 2; height: 12px; margin: 0 -12px; pointer-events: none; }
+.edge::before { content: ''; position: absolute; inset: 0 0 auto; height: 84px; background: linear-gradient(rgb(var(--mv-ground)) 14px, rgb(var(--mv-ground) / 0)); }
+.scroll > .bar { position: sticky; top: 12px; z-index: 3; margin-bottom: 12px; }
+.sheet { padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); }
+.waiting { padding: 24px; min-height: 420px; }
+.wrong { display: grid; justify-items: center; gap: 12px; padding: 96px 0; }
+.wrong > h2 { font-size: var(--mv-l); line-height: 22px; font-weight: 650; letter-spacing: -.014em; }
+.wrong > small { font-size: var(--mv-s); color: rgb(var(--mv-grey)); }
+.none { padding: 48px 0; text-align: center; color: rgb(var(--mv-grey)); }
+.search {
+  display: flex; align-items: center; gap: 6px; flex: 0 1 200px; min-width: 44px; height: var(--mv-c); padding: 0 12px; border-radius: var(--mv-in);
+  color: rgb(var(--mv-grey)); background: rgb(var(--mv-black) / .06);
+}
+.search > svg { width: 16px; height: 16px; }
+.search > input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.search:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+/* The thumb of a view toggle glides to the one pressed. */
+.thumb {
+  position: absolute; left: 3px; top: 3px; bottom: 3px; width: 40px; border-radius: calc(var(--mv-in) - 3px); background: rgb(var(--mv-sheet));
+  box-shadow: var(--mv-shadow-thumb); transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+
+/* ── Where work stands: a sign, a word, one colour for one meaning ── */
+.state { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: rgb(var(--mv-grey)); }
+.state > svg { width: 16px; height: 16px; }
+.state > :is(.ring, .empty) { margin: 1px; }
+.state[data-tone='ink'] { color: rgb(var(--mv-ink)); }
+.state[data-tone='late'] { font-weight: 600; color: rgb(var(--mv-late)); }
+:is(.state, .sign)[data-tone='run'] { color: var(--mv-run); }
+:is(.state, .sign)[data-tone='wait'] { color: var(--mv-wait); }
+:is(.state, .sign)[data-tone='redo'] { color: var(--mv-redo); }
+:is(.state, .sign)[data-tone='done'] { color: var(--mv-done); }
+.sign { display: inline-grid; place-items: center; flex: none; color: rgb(var(--mv-grey)); }
+.sign[data-tone='late'] { color: rgb(var(--mv-late)); }
+.ring {
+  flex: none; width: 14px; height: 14px; padding: 2px; border: 1.5px solid currentColor; border-radius: 50%;
+  background: conic-gradient(currentColor var(--p, 0%), transparent 0) content-box;
+}
+.empty { flex: none; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; }
+.disc { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
+.state > .disc > svg, .disc > svg { width: 62%; height: 62%; color: rgb(var(--mv-white)); }
+
+/* ── Whose it is: a company's mark, else its name ── */
+.co { display: block; flex: none; width: 74px; height: 26px; background: left center / contain no-repeat; }
+.coName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 26px; font-weight: 800; letter-spacing: .02em; }
 
 /* ── What the frame opens: a small panel at its place, a window over a dimmed page ── */
 .clear { position: fixed; inset: 0; z-index: 50; }
@@ -106,6 +186,14 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 @keyframes mvPop { from { opacity: 0; transform: scale(.94); } }
 .over { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgb(var(--mv-dim) / .38); animation: mvDim .18s; }
 @keyframes mvDim { from { opacity: 0; } }
+/* What was just done, and the way back from it. */
+.said { position: fixed; left: 0; right: 0; bottom: 32px; z-index: 70; display: flex; justify-content: center; pointer-events: none; }
+.said > div {
+  display: flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: var(--mv-c); padding: 8px 18px; border-radius: var(--mv-in);
+  background: rgb(var(--mv-ink)); color: rgb(var(--mv-white)); pointer-events: auto; animation: mvRise .22s cubic-bezier(.2, .8, .2, 1);
+}
+.said button { margin: -4px -10px -4px 0; padding: 4px 10px; border-radius: 14px; font-weight: 600; }
+.said button:hover { background: rgb(var(--mv-white) / .16); }
 .window {
   display: flex; flex-direction: column; width: min(600px, 100%); max-height: min(860px, 100%); overflow: hidden; border-radius: 30px;
   background: rgb(var(--mv-sheet)); box-shadow: var(--mv-shadow-window); animation: mvRise .28s cubic-bezier(.2, .8, .2, 1);
@@ -116,6 +204,10 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
 @container mktshell (max-width: 900px) {
   .round.narrow { display: inline-grid; }
 }
+@container mv (max-width: 860px) {
+  .titleBeside > .long { display: none; }
+  .titleBeside > .short { display: inline; }
+}
 @container mv (max-width: 760px) {
   .long { display: none; }
   .short { display: inline; }
@@ -124,10 +216,16 @@ button.choice:hover { background: rgb(var(--mv-black) / .06); }
   .bar { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; gap: 2px; }
   .title { flex: 1 1 auto; padding-left: 4px; }
   .titleTabs { display: none; }
+  .titleBeside { min-width: 0; }
   .words :is(button, a) { padding: 0 11px; }
+  .scroll { --mv-c: 44px; --mv-in: 22px; --mv-out: 30px; }
+  .bar .search { display: none; }
+  .bar .seg { margin-right: 4px; }
 }
 @media (max-width: 640px) {
-  .opt { height: 44px; }
+  .opt, .dropFind { height: 44px; }
+  .dropFind > input, .search > input { font-size: 16px; }
+  .dropFinder > .opts { max-height: 352px; }
 }
 @media (max-width: 700px) {
   .over { padding: 0; }

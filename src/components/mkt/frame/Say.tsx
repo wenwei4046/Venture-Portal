@@ -1,0 +1,31 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Layer } from './Layer'
+import s from './frame.module.css'
+
+// What was just done, said at the foot of the window — and, where it can be, taken back: Undo stands six seconds.
+
+export function useSay(): { say: (text: string, undo?: () => void) => void; said: ReactNode } {
+  const [line, setLine] = useState<{ id: number; text: string; undo?: () => void } | null>(null)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const say = useCallback((text: string, undo?: () => void) => {
+    window.clearTimeout(timer.current)
+    setLine(was => ({ id: (was?.id ?? 0) + 1, text, undo }))
+    timer.current = window.setTimeout(() => setLine(null), undo ? 6000 : 3200)
+  }, [])
+  const said = line ? (
+    <Layer>
+      <div className={`${s.mv} ${s.said}`} data-mv="">
+        <div key={line.id} role="status">
+          <span>{line.text}</span>
+          {line.undo ? (
+            <button type="button" onClick={() => { setLine(null); line.undo?.() }}>Undo</button>
+          ) : null}
+        </div>
+      </div>
+    </Layer>
+  ) : null
+  return { say, said }
+}

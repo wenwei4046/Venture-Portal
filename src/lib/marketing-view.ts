@@ -27,3 +27,6 @@ export const MKT_NAV_COOKIE = 'vp-mkt-nav'
 
 /** The Appearance panel's choices — font size, face and density (lib/marketing/look.ts). */
 export const MKT_LOOK_COOKIE = 'vp-mkt-look'
+
+/** `card` while the Work List is seen as cards. */
+export const MKT_WORK_COOKIE = 'vp-mkt-work'

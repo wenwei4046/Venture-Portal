@@ -93,6 +93,12 @@ export function mktOwnPage(pathname: string): boolean {
   return under(bare(pathname), '/marketing') && !mktFinancePage(pathname)
 }
 
+/** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
+const FRAMED = ['/marketing/projects']
+export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
+/** A task's own page: opened from a list, which its ‹ leads back to. */
+export const mktTaskPage = (pathname: string) => bare(pathname).startsWith('/marketing/projects/')
+
 /** The pages a row lights beside its own: what is opened from it, and what the design folds into it. */
 const LIGHTS: readonly [string, MktNavKey][] = [
   ['/marketing/tasks', 'myspace'], ['/marketing/chat-review', 'myspace'],
@@ -157,8 +163,6 @@ export function mktTitle(pathname: string, search: URLSearchParams | null): MktT
     return search?.get('show') === 'ads' ? { title: 'Ads Performance', short: 'Ads' } : { title: 'Social Media Performance', short: 'Social Media' }
   }
   if (path === '/marketing/new' && search?.get('minutes') === '1') return { title: 'New Minutes', back: WORK }
-  // A task's own page: the list it came from.
-  if (path.startsWith('/marketing/projects/')) return { title: 'Work List', back: WORK }
-  if (path === '/marketing/projects') return { title: 'Work List' }
+  if (under(path, '/marketing/projects')) return { title: 'Work List' }
   return TITLES.find(([prefix]) => under(path, prefix))?.[1] ?? { title: 'My Space' }
 }

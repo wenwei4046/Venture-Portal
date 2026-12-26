@@ -12,29 +12,30 @@ import ViewingAsBanner from '@/components/layout/ViewingAsBanner'
 import { MePanel, type MeNow } from '@/components/me/MeDesktop'
 import { writeCookie } from '@/lib/hr-view'
 import { LOOK_ZOOM, lookToCookie, type Look } from '@/lib/marketing/look'
-import { mktFinancePage, mktNavActive, mktNavRows, mktOwnPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
+import { mktFinancePage, mktFramedPage, mktNavActive, mktNavRows, mktOwnPage, mktTaskPage, mktTitle, type MktNavKey } from '@/lib/marketing/nav'
 import { calledName, initialOf, personHue, titleWords } from '@/lib/marketing/shell'
 import { MKT_LOOK_COOKIE, MKT_NAV_COOKIE } from '@/lib/marketing-view'
 import { actionsOnPage, opensPath } from '@/lib/page-tabs'
 import { canDo } from '@/lib/permission-actions'
 import BuddyHost from '../buddy/BuddyHost'
 import { openBuddySettings, useBuddies } from '../buddy/store'
-import Bar, { FrameProvider, type Frame } from '../frame/Bar'
+import Bar, { FrameProvider, WORK_LIST, type Frame } from '../frame/Bar'
 import { DropHost, type DropItem } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { GroundProvider, Layer } from '../frame/Layer'
 import MktAccount, { type MktAccountWindow } from './MktAccount'
 import MktMenu from './MktMenu'
 import MktNotices from './MktNotices'
-import { groundStyle, MKT_GROUND, MktCard } from './MktPage'
+import { groundStyle, MKT_GROUND, MktBare, MktCard } from './MktPage'
 import MktSettings, { type SettingsTab } from './MktSettings'
 import MktViewName from './MktViewName'
 import { useMktShell } from './useMktShell'
 import s from './shell.module.css'
 
 // Marketing's shell (Marketing View v2, 2026-12-26 — docs/design_handoff_marketing_view_v2, note 01): the white menu, and
-// beside it the page under its floating bar. A page still in its former dress stands on a white card below the bar, the
-// portal's own pages (one's claims, the documents, IT support) on the white sheet in the same place. Drawers and windows
+// beside it the page under its floating bar. A page of the new look brings its own frame (frame/Page.tsx) and fills the
+// place; one still in its former dress stands on a white card below the bar, the portal's own pages (one's claims, the
+// documents, IT support) on the white sheet in the same place. Drawers and windows
 // of the HR kit open over the card (`data-hrv-overlay`). The menu's fold and the Appearance are cookies, so the server
 // draws them as chosen.
 
@@ -48,6 +49,8 @@ const MAKE: readonly DropItem[] = [
 ]
 
 type Panel = 'none' | 'menu' | 'me' | 'bell'
+type Came = Frame['came'] & { key: MktNavKey | null }
+const FROM_WORK: Came = { ...WORK_LIST, key: 'work' }
 
 /** What a page says it just did (`flash()`), over everything. */
 function Said() {
@@ -101,6 +104,8 @@ export default function MktShell({
   }, [user, navUser.tabs])
 
   const own = mktOwnPage(pathname)
+  // A page of the new look: its bar is its own.
+  const framed = mktFramedPage(pathname)
   // Finance's own page kept here (the Pool) wears Finance's view as Dept Pool does: `.fin-view` on the frame for the
   // CSS, FinViewProvider for the shared parts — as PortalFrame sets them on Finance's shell.
   const finPage = mktFinancePage(pathname)
@@ -119,6 +124,12 @@ export default function MktShell({
   const role = me ? me.role || titleWords(me.title ?? '') || 'Marketing' : 'Marketing view'
 
   const { tabs, ...title } = mktTitle(pathname, search)
+  // The list a task is opened from: its ‹ leads back there, and that list's row stays lit.
+  const [came, setCame] = useState<Came>(FROM_WORK)
+  const task = mktTaskPage(pathname)
+  useEffect(() => {
+    if (!task) setCame({ href: `${pathname}${query ? `?${query}` : ''}`, label: title.title, key: mktNavActive(pathname, search) })
+  }, [task, pathname, query, search, title.title])
   // A company's own page is called by its name.
   const company = /^\/marketing\/subsidiaries\/([^/]+)$/.exec(pathname)?.[1]
   const called = company ? shell?.subs.find(x => x.code === decodeURIComponent(company).toUpperCase())?.name : null
@@ -141,13 +152,14 @@ export default function MktShell({
       menu: () => setPanel('menu'),
       make,
       bell: { fresh, open: panel === 'bell', press: () => setPanel(p => (p === 'bell' ? 'none' : 'bell')) },
+      came,
     }),
-    [make, fresh, panel],
+    [make, fresh, panel, came],
   )
   const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
 
   return (
-    <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-mv-room="">
+    <div className={`${MKT_GROUND} ${s.root}${folded ? ` ${s.folded}` : ''}`} style={ground.style} data-mkt-shell="" data-density={look.density} data-mv-room="">
       <GroundProvider value={ground}>
         <DropHost>
           <FrameProvider value={frame}>
@@ -155,7 +167,7 @@ export default function MktShell({
               {panel === 'menu' ? <div className={s.dim} onClick={close} aria-hidden="true" /> : null}
               <MktMenu
                 rows={rows}
-                active={pending ?? mktNavActive(pathname, search)}
+                active={pending ?? (task ? came.key : mktNavActive(pathname, search))}
                 counts={shell?.counts ?? null}
                 folded={folded}
                 onFold={fold}
@@ -171,13 +183,17 @@ export default function MktShell({
             <div className={s.stage}>
               <div className="print:hidden contents">
                 {user.viewingAs ? <ViewingAsBanner name={user.viewingAs.name} /> : null}
-                <div className={`${f.mv} ${s.bar}`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mv="">
-                  <Bar {...title} title={called ?? title.title} tabs={tabs?.map(t => ({ ...t, on: t.href === pathname || pathname.startsWith(t.href + '/') }))} />
-                </div>
+                {framed ? null : (
+                  <div className={`${f.mv} ${s.bar}`} style={{ '--mv-zoom': LOOK_ZOOM[look.size] } as CSSProperties} data-mv="">
+                    <Bar {...title} title={called ?? title.title} tabs={tabs?.map(t => ({ ...t, on: t.href === pathname || pathname.startsWith(t.href + '/') }))} />
+                  </div>
+                )}
               </div>
               <FinViewProvider value={finPage}>
-                <div className={`${s.frame}${finPage ? ' fin-view' : ''}`} data-hrv-overlay="">
-                  {own ? (
+                <div className={`${s.frame}${finPage ? ' fin-view' : ''}${framed ? ` ${s.whole}` : ''}`} data-hrv-overlay="">
+                  {framed ? (
+                    <MktBare look={look}>{children}</MktBare>
+                  ) : own ? (
                     <MktCard>{children}</MktCard>
                   ) : (
                     <main className={`sheet-theme sheet hrv-sheet${finPage ? ' fin-sheet' : ''} route-surface page-enter print:p-0`}>{children}</main>

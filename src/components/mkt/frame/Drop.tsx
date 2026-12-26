@@ -1,6 +1,9 @@
 'use client'
 
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
+import {
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent,
+} from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
 import { Icon, type IconName } from './icons'
@@ -9,8 +12,9 @@ import s from './frame.module.css'
 
 // The one list of the new look (note 01; the prototype's `choose`): every choice, every + and every right click opens this
 // one. It opens at what was pressed and never covers it — under it, over it when there is more room there — inside the
-// page, 12px from its edges. A pick, a press elsewhere, Esc or its opener scrolled away closes it; Esc and a pick made
-// with the keys give the focus back.
+// page, 12px from its edges; a right click's stands at the pointer. A pick, a press elsewhere, Esc or its opener scrolled
+// away closes it; Esc and a pick made with the keys give the focus back. A list may search itself, or be a small window
+// of its own (a month to pick a day from, a sub-task).
 
 export interface DropItem {
   name: string
@@ -24,45 +28,94 @@ export interface DropItem {
   /** Set apart from those before it. */
   gap?: boolean
   href?: string
-  do?: () => void
+  /** What else the search finds it by. */
+  words?: string
+  /** `next` opens another list in this one's place. */
+  do?: (next: (list: DropList) => void) => void
+}
+
+export interface DropApi {
+  close: (back?: boolean) => void
+  next: (list: DropList) => void
 }
 
 export interface DropList {
   label: string
-  items: readonly DropItem[]
+  items?: readonly DropItem[]
   now?: string
+  /** Ticks more than one. */
+  has?: (v: string) => boolean
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
   end?: boolean
+  /** A field on top that searches it. */
+  find?: boolean
+  /** A window of its own in place of the list. */
+  body?: (api: DropApi) => ReactNode
+}
+
+interface Open {
+  list: DropList
+  by: HTMLElement
+  /** Where in it the pointer was, for a right click. */
+  at: { x: number; y: number } | null
 }
 
 interface Drop {
   /** Opens a list at what was pressed; pressed again, closes it. */
   choose: (e: SyntheticEvent<HTMLElement>, list: DropList) => void
+  /** Opens a list at the pointer, on what was right clicked (or held). */
+  menu: (e: { clientX: number; clientY: number; preventDefault: () => void }, el: HTMLElement, list: DropList) => void
   /** The opener of the list that is open. */
   by: HTMLElement | null
+  /** Whether a list is open, asked from a handler. */
+  isOpen: () => boolean
+  /** Whether the press now ending closed one: it opens nothing else. */
+  shut: () => boolean
 }
 
-const DropContext = createContext<Drop>({ choose: () => undefined, by: null })
+const DropContext = createContext<Drop>({ choose: () => undefined, menu: () => undefined, by: null, isOpen: () => false, shut: () => false })
 export const useDrop = () => useContext(DropContext)
 
 const FAR = 16
+const HOLD = 560
 
 /** Holds the list that is open. */
 export function DropHost({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState<{ list: DropList; by: HTMLElement } | null>(null)
-  const by = open?.by ?? null
+  const [open, setOpen] = useState<Open | null>(null)
+  const now = useRef<Open | null>(null)
+  now.current = open
+  const shut = useRef(false)
+  useEffect(() => {
+    // Heard before the list's own ear closes it.
+    const press = () => { shut.current = !!now.current }
+    document.addEventListener('pointerdown', press, true)
+    return () => document.removeEventListener('pointerdown', press, true)
+  }, [])
   const close = useCallback((back = false) => {
+    const by = now.current?.by
     setOpen(null)
     if (back && by?.isConnected) by.focus({ preventScroll: true })
-  }, [by])
+  }, [])
+  const next = useCallback((list: DropList) => {
+    const was = now.current
+    if (was?.by.isConnected) setOpen({ ...was, list })
+  }, [])
+  const by = open?.by ?? null
   const drop = useMemo<Drop>(
     () => ({
       by,
+      isOpen: () => !!now.current,
+      shut: () => shut.current,
       choose: (e, list) => {
         e.preventDefault()
         const el = e.currentTarget
-        setOpen(was => (was?.by === el ? null : { list, by: el }))
+        setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null }))
+      },
+      menu: (e, el, list) => {
+        e.preventDefault()
+        const box = el.getBoundingClientRect()
+        setOpen({ list, by: el, at: { x: e.clientX - box.left, y: e.clientY - box.top } })
       },
     }),
     [by],
@@ -70,16 +123,26 @@ export function DropHost({ children }: { children: ReactNode }) {
   return (
     <DropContext.Provider value={drop}>
       {children}
-      {open ? <List key={open.list.label} {...open} onClose={close} /> : null}
+      {open ? <List key={open.list.label} {...open} close={close} next={next} /> : null}
     </DropContext.Provider>
   )
 }
 
-function List({ list, by, onClose }: { list: DropList; by: HTMLElement; onClose: (back?: boolean) => void }) {
+/** Where it opens: the opener, or the point in it that was right clicked. */
+function anchor(by: HTMLElement, at: Open['at']): Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'> {
+  const box = by.getBoundingClientRect()
+  if (!at) return box
+  const x = box.left + at.x
+  const y = box.top + at.y
+  return { left: x, right: x, top: y, bottom: y }
+}
+
+function List({ list, by, at, close, next }: Open & DropApi) {
   const box = useRef<HTMLDivElement>(null)
   // The page's text size reaches a list opened in the page, never one the menu opens.
   const [zoom] = useState(() => getComputedStyle(by).getPropertyValue('--mv-zoom').trim() || '1')
-  useEscape(true, () => onClose(true))
+  const [q, setQ] = useState('')
+  useEscape(true, () => close(true))
 
   useLayoutEffect(() => {
     const el = box.current
@@ -87,34 +150,34 @@ function List({ list, by, onClose }: { list: DropList; by: HTMLElement; onClose:
     // Measured as it lies at the corner, whole: whatever placed it before does not count.
     Object.assign(el.style, { left: '0px', top: '0px', maxHeight: '' })
     const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
-    const at = by.getBoundingClientRect()
+    const from = anchor(by, at)
     const own = el.getBoundingClientRect()
     const k = own.width / el.offsetWidth || 1
     const edge = 12 * k
     const gap = 6 * k
-    const under = root.bottom - edge - at.bottom - gap
-    const over = at.top - gap - root.top - edge
+    const under = root.bottom - edge - from.bottom - gap
+    const over = from.top - gap - root.top - edge
     const below = own.height <= under || under >= over
     const height = Math.min(own.height, below ? under : over)
-    const x = Math.max(root.left + edge, Math.min(list.end ? at.right - own.width : at.left, root.right - edge - own.width))
-    const y = below ? at.bottom + gap : at.top - gap - height
+    const x = Math.max(root.left + edge, Math.min(list.end && !at ? from.right - own.width : from.left, root.right - edge - own.width))
+    const y = below ? from.bottom + gap : from.top - gap - height
     el.style.left = `${(x - own.left) / k}px`
     el.style.top = `${(y - own.top) / k}px`
     el.style.maxHeight = height > 0 ? `${height / k}px` : ''
-    el.style.transformOrigin = `${((at.left + at.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
-    const on = el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled)') ?? el
+    el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
+    const on = el.querySelector<HTMLElement>('input, [aria-selected="true"], [aria-current]') ?? el.querySelector<HTMLElement>('[data-opt]:not(:disabled)') ?? el
     on.focus({ preventScroll: true })
-    on.scrollIntoView?.({ block: 'nearest' })
+    el.querySelector<HTMLElement>('[aria-selected="true"], [aria-current]')?.scrollIntoView?.({ block: 'nearest' })
     const grow = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       ? null
       : el.animate?.([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: 'cubic-bezier(.2, .8, .2, 1)' })
     const away = (e: Event) => {
       const t = e.target as Node
-      if (!el.contains(t) && !by.contains(t)) onClose()
+      if (!el.contains(t) && (at || !by.contains(t))) close()
     }
     // It goes when what opened it is scrolled away; its own list may scroll.
-    const moved = () => { if (Math.abs(by.getBoundingClientRect().top - at.top) > FAR) onClose() }
-    const resized = () => onClose()
+    const moved = () => { if (Math.abs(anchor(by, at).top - from.top) > FAR) close() }
+    const resized = () => close()
     document.addEventListener('pointerdown', away, true)
     document.addEventListener('scroll', moved, { capture: true, passive: true })
     window.addEventListener('resize', resized)
@@ -124,75 +187,158 @@ function List({ list, by, onClose }: { list: DropList; by: HTMLElement; onClose:
       document.removeEventListener('scroll', moved, { capture: true })
       window.removeEventListener('resize', resized)
     }
-  }, [by, list, onClose])
+  }, [by, at, list, close])
 
   const keys = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Tab') return rove(e)
-    e.preventDefault()
-    onClose(true)
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      if (!list.body) return close(true)
+      // A window of its own: Tab goes round inside it.
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('input, button:not(:disabled)')].filter(x => x.tabIndex >= 0)
+      const i = all.indexOf(document.activeElement as HTMLElement)
+      all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus()
+      return
+    }
+    if (e.key === 'Enter' && list.find && e.target instanceof HTMLInputElement) {
+      e.preventDefault()
+      e.currentTarget.querySelector<HTMLElement>('[data-opt]:not(:disabled)')?.click()
+      return
+    }
+    if (!list.body) rove(e)
   }
 
   const choice = !!list.pick
   const ticks = choice || list.now !== undefined
+  const typed = q.trim().toLowerCase()
+  const items = (list.items ?? []).filter(o => !typed || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
+  const rows = (
+    <div className={s.opts}>
+      {items.map(o => {
+        const on = o.v !== undefined && (list.has ? list.has(o.v) : o.v === list.now)
+        const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}`
+        const inner = <OptionLook {...o} tick={ticks} />
+        if (o.href && !o.off) {
+          return (
+            <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+              {inner}
+            </Link>
+          )
+        }
+        return (
+          <button
+            key={o.v ?? o.name}
+            type="button"
+            data-opt=""
+            className={look}
+            role={choice ? 'option' : 'menuitem'}
+            aria-selected={choice ? on : undefined}
+            disabled={o.off}
+            onClick={e => {
+              if (o.do) {
+                // Its own list may take this one's place: it opens before this one goes.
+                let went = false
+                o.do(l => { went = true; next(l) })
+                if (!went) close(e.detail === 0)
+                return
+              }
+              // A key's press counts no clicks: the focus goes back to what opened the list.
+              close(e.detail === 0)
+              if (o.v !== undefined) list.pick?.(o.v)
+            }}
+          >
+            {inner}
+          </button>
+        )
+      })}
+    </div>
+  )
   return (
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
-        role={choice ? 'listbox' : 'menu'}
+        role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
         aria-label={list.label}
         tabIndex={-1}
         onKeyDown={keys}
       >
-        <div className={s.opts}>
-          {list.items.map(o => {
-            const on = o.v !== undefined && o.v === list.now
-            const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}`
-            const inner = (
-              <>
-                {o.face ? <Face {...o.face} /> : null}
-                {o.icon ? <Icon name={o.icon} /> : null}
-                <span>{o.name}</span>
-                {o.note ? <small>{o.note}</small> : null}
-                {ticks ? <Icon name="check" className={s.tick} /> : null}
-              </>
-            )
-            if (o.href && !o.off) {
-              return (
-                <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => onClose()}>
-                  {inner}
-                </Link>
-              )
-            }
-            return (
-              <button
-                key={o.v ?? o.name}
-                type="button"
-                data-opt=""
-                className={look}
-                role={choice ? 'option' : 'menuitem'}
-                aria-selected={choice ? on : undefined}
-                disabled={o.off}
-                onClick={e => {
-                  // A key's press counts no clicks: the focus goes back to what opened the list.
-                  onClose(e.detail === 0)
-                  if (o.do) o.do()
-                  else if (o.v !== undefined) list.pick?.(o.v)
-                }}
-              >
-                {inner}
-              </button>
-            )
-          })}
-        </div>
+        {list.find ? (
+          <label className={s.dropFind}>
+            <Icon name="find" />
+            <input type="text" placeholder="Search" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} />
+          </label>
+        ) : null}
+        {list.body ? list.body({ close, next }) : rows}
       </div>
     </Layer>
+  )
+}
+
+/** What a line of a list shows: its sign or its person, its words, a note, its tick. */
+export function OptionLook({ face, icon, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'name' | 'note'> & { tick: boolean }) {
+  return (
+    <>
+      {face ? <Face {...face} /> : null}
+      {icon ? <Icon name={icon} /> : null}
+      <span>{name}</span>
+      {note ? <small>{note}</small> : null}
+      {tick ? <Icon name="check" className={s.tick} /> : null}
+    </>
   )
 }
 
 /** Somebody's first letter, on their own tint. */
 export function Face({ letter, hue }: { letter: string; hue: number }) {
   return <b className={s.face} style={{ '--hue': hue } as CSSProperties} aria-hidden="true">{letter}</b>
+}
+
+/**
+ * A right click, or a finger held for half a second, opens a list where it is. `list` answers with what can be done to what
+ * was pressed — null leaves the browser its own menu.
+ */
+export function useMenu(list: (el: HTMLElement) => { el: HTMLElement; list: DropList } | null) {
+  const { menu } = useDrop()
+  const held = useRef<{ timer: number; x: number; y: number } | null>(null)
+  const opened = useRef(false)
+  const open = (e: { clientX: number; clientY: number; preventDefault: () => void }, target: EventTarget) => {
+    const found = target instanceof Element ? list(target as HTMLElement) : null
+    if (found) menu(e, found.el, found.list)
+    return !!found
+  }
+  const drop = () => {
+    if (held.current) window.clearTimeout(held.current.timer)
+    held.current = null
+  }
+  return {
+    onContextMenu: (e: MouseEvent<HTMLElement>) => {
+      drop()
+      if (opened.current) return e.preventDefault()
+      if (String(getSelection() ?? '').trim() && e.target instanceof Element && !e.target.closest('button, a')) return
+      open(e, e.target)
+    },
+    onPointerDown: (e: PointerEvent<HTMLElement>) => {
+      opened.current = false
+      if (e.pointerType !== 'touch') return
+      const { clientX, clientY, target } = e
+      held.current = {
+        x: clientX, y: clientY,
+        timer: window.setTimeout(() => { opened.current = open({ clientX, clientY, preventDefault: () => undefined }, target) }, HOLD),
+      }
+    },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const h = held.current
+      if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) drop()
+    },
+    onPointerUp: drop,
+    onPointerCancel: drop,
+    /** The finger let go after the list opened presses nothing. */
+    onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      if (!opened.current) return
+      opened.current = false
+      e.preventDefault()
+      e.stopPropagation()
+    },
+  }
 }

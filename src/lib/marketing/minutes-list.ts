@@ -1,5 +1,6 @@
-// Marketing's Meeting Minutes page (2026-12-20, mig 20261220120000): every minutes written, in one list — its day, its
-// project, who attended, where it stands; searched, filtered by subsidiary, sorted. Read only. Pure.
+// Every meeting minutes written (`mkt_minutes_list()`, mig 20261220120000) — its ID, its day, its project, who wrote it, who
+// attended, where it stands: the Work List's minutes (work-list.ts) and the AI connector's, which searches and sorts them
+// here. Read only. Pure.
 
 export type MinutesSort = 'day' | 'title' | 'project' | 'task' | 'attendees' | 'status'
 /** The list's columns, in their order — and what it is sorted by. */
@@ -10,6 +11,10 @@ export const MINUTES_SORTS: { key: MinutesSort; label: string }[] = [
 
 export interface MinutesRow {
   id: string
+  /** MIN-2612-005 (mig 20261226230000). */
+  code: string
+  /** Who wrote it, by the name they are called. */
+  by: string
   /** The meeting's day — the day the minutes were made when none is written. */
   day: string
   title: string
@@ -17,6 +22,8 @@ export interface MinutesRow {
   project: string
   emoji: string
   task: string
+  /** Its project's id. */
+  of: string
   trackId: string
   href: string
   attendees: string[]
@@ -50,12 +57,12 @@ export function minutesListFromRow(v: unknown): MinutesList {
     const names = (x: unknown) => strs(x).map(id => str(people[id])).filter(Boolean)
     const day = str(r.day).slice(0, 10)
     const row = {
-      id: str(r.id), day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : str(r.made), title: str(r.title),
+      id: str(r.id), code: str(r.code), by: str(r.by), day: /^\d{4}-\d\d-\d\d$/.test(day) ? day : str(r.made), title: str(r.title),
       sub: str(r.sub), project: sub?.name ?? '—', emoji: sub?.emoji ?? '🏢',
-      task: str(r.projectTitle), trackId: str(r.trackId), href: `/marketing/projects/${str(r.project)}`,
+      task: str(r.projectTitle), of: str(r.project), trackId: str(r.trackId), href: `/marketing/projects/${str(r.project)}`,
       attendees: names(r.attendees), ...standing(str(r.status), str(r.projectStatus)),
     }
-    return { ...row, find: [row.title, row.project, row.task, row.trackId, ...names(r.who), str(r.text)].join(' ').toLowerCase() }
+    return { ...row, find: [row.title, row.code, row.by, row.project, row.task, row.trackId, ...names(r.who), str(r.text)].join(' ').toLowerCase() }
   })
   return { rows, subs }
 }
