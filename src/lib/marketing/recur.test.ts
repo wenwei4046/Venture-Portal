@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest'
+import { everyOf, everyRule, nextOf, ruleFromRow, ruleName, rulePayload, runsDue, type RecurRule } from './recur'
+
+// How a recurring task repeats: the days its rule falls on, as mkt_recur_days reckons them (validate-marketing-new-task.mjs), and
+// how one kept from before is said. 24 December 2026 is a Thursday.
+
+const rule = (more: Partial<RecurRule>): RecurRule => ({ freq: 'weekly', days: [1], every: 1, mday: '1', start: '2026-12-24', endMode: 'never', end: '', count: 0, ...more })
+
+describe('the next day a rule falls on', () => {
+  it('every day, every working day, a weekday, several', () => {
+    expect([nextOf(rule({ freq: 'daily' }), '2026-12-26'), nextOf(everyRule('day', '2026-12-26', '2026-12-24'), '2026-12-26'), nextOf(rule({}), '2026-12-24'), nextOf(rule({ days: [2, 6] }), '2026-12-24')])
+      .toEqual(['2026-12-26', '2026-12-28', '2026-12-28', '2026-12-26'])
+  })
+  it('every other week: in the weeks counted from the one it starts in', () => {
+    const two = rule({ days: [3], every: 2, start: '2026-12-09' })
+    expect([nextOf(two, '2026-12-09'), nextOf(two, '2026-12-10'), nextOf(two, '2026-12-24')]).toEqual(['2026-12-09', '2026-12-23', '2027-01-06'])
+  })
+  it('a day of the month, its last where it is shorter', () => {
+    expect([nextOf(rule({ freq: 'monthly', mday: '31' }), '2027-02-01'), nextOf(rule({ freq: 'monthly', mday: 'last' }), '2027-02-01'), nextOf(rule({ freq: 'monthly', mday: '15' }), '2027-02-16')])
+      .toEqual(['2027-02-28', '2027-02-28', '2027-03-15'])
+  })
+  it('never before it starts, never after it ends', () => {
+    expect([nextOf(rule({ start: '2027-02-01' }), '2026-12-24'), nextOf(rule({ endMode: 'date', end: '2026-12-28' }), '2026-12-24'), nextOf(rule({ endMode: 'date', end: '2026-12-27' }), '2026-12-24')])
+      .toEqual(['2027-02-01', '2026-12-28', ''])
+  })
+})
+
+it('the days its runs are due begin on the one it was first due; one that keeps only the days it opens on has none', () => {
+  expect([runsDue(everyRule('two', '2027-01-08', '2026-12-24'), 3), runsDue(everyRule('month', '2027-01-31', '2026-12-24'), 3), runsDue(everyRule('day', '2026-12-24', '2026-12-24'), 3)])
+    .toEqual([['2027-01-08', '2027-01-22', '2027-02-05'], ['2027-01-31', '2027-02-28', '2027-03-31'], ['2026-12-24', '2026-12-25', '2026-12-28']])
+  expect(runsDue(rule({}), 3)).toEqual([])
+})
+
+it('one kept from before says its days and how it ends', () => {
+  expect([rule({ endMode: 'date', end: '2027-01-31' }), rule({ days: [1, 4], endMode: 'count', count: 12 }), rule({ freq: 'monthly', mday: '15' }), rule({ days: [1, 2, 3, 4, 5] })].map(ruleName))
+    .toEqual(['Every week on Monday until 31 Jan 2027', 'Every week on Monday, Thursday · 12 times', 'Every month on the 15th', 'Every working day'])
+})
+
+it('sent and read back it is the same; which of the four it is, if any', () => {
+  const r = everyRule('two', '2027-01-08', '2026-12-24')
+  expect(ruleFromRow(rulePayload(r))).toEqual({ ...r, lead: 0 })
+  expect([r, rule({ days: [1, 4] }), rule({ every: 4 }), rule({ freq: 'daily' })].map(everyOf)).toEqual(['two', null, null, 'day'])
+})

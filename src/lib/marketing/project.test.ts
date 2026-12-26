@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  attendeesOf, bothWaiting, editedAfterApproval, fillPatch, linkUrl, minutesMissing, productPicksFromRow, productProjectFromRow, productStatus,
+  attendeesOf, bothWaiting, editedAfterApproval, fillPatch, linkUrl, minutesMissing, productProjectFromRow, productStatus,
   productTrail, requiredTally, sendProblems, stepsOf, unsignedOf, whatsappOk, whatsappUrl, type MinutesEdit, type ProductProjectPage, deliverableRuns, nextRun, runMonth, runsLine, campaignLine, typedCampaign, resumedWords
 } from './project'
 import { periodWords } from './board'
@@ -64,13 +64,6 @@ describe('a product project as the page reads it', () => {
   it('nothing for a missing project', () => {
     expect(productProjectFromRow(null)).toBeNull()
     expect(productProjectFromRow({ project: { track: 'MKT-X' } })).toBeNull()
-  })
-
-  it('reads New Project’s products on sale — each with its list price, offered as the amount (②b-2b)', () => {
-    expect(productPicksFromRow([{ id: 'pr', code: 'P-001', name: 'Social Media Package A', kind: 'recurring', version: 2, note: '4 posts', description: '',
-      actions: 3, intake: { id: 't1', name: 'Kickoff', version: 1, fields: 7 }, price: 3000 }])).toEqual([{ id: 'pr', code: 'P-001', name: 'Social Media Package A',
-      kind: 'recurring', version: 2, note: '4 posts', description: '', actions: 3, intake: { id: 't1', name: 'Kickoff', version: 1, fields: 7 }, price: 3000 }])
-    expect(productPicksFromRow([{ id: 'pr', price: '450.50' }, { id: 'p2' }]).map(p => p.price)).toEqual([450.5, null])
   })
 })
 

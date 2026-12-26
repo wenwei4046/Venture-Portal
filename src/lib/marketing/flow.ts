@@ -90,6 +90,27 @@ export const backTarget = (at: number, back: number | null | undefined) =>
 /** A working day: Monday to Friday. */
 export const isWorkDay = (day: string) => weekdayOf(day) < 5
 
+/** `n` working days before `day` (0 = the day itself), as mkt_shift_work_days counts back. */
+export function backWorkDays(day: string, n: number): string {
+  let d = day
+  for (let left = Math.max(0, Math.trunc(n)); left > 0; ) {
+    d = addDays(d, -1)
+    if (isWorkDay(d)) left -= 1
+  }
+  return d
+}
+
+/** Each stage's day, counted back from the day the last one is due: one before another is due as many working days earlier as
+ * that one takes (mkt_date_back). */
+export function datesBack(due: string, slas: readonly number[]): string[] {
+  let day = due
+  return [...slas].reverse().map(sla => {
+    const at = day
+    day = backWorkDays(day, sla)
+    return at
+  }).reverse()
+}
+
 /** `n` working days after `day` (n ≥ 0; 0 = the day itself). */
 export function addWorkDays(day: string, n: number): string {
   let d = day
@@ -163,12 +184,6 @@ export function overdueSummary(cfg: OverdueCfg): string {
 
 export type FinishNotify = 'all' | 'mm' | 'pic' | 'req'
 export type Celebration = 'fireworks' | 'cheers' | 'movie' | 'confetti' | 'custom'
-export const CELEBRATIONS: readonly { key: Exclude<Celebration, 'custom'>; icon: string; label: string }[] = [
-  { key: 'fireworks', icon: '🎆', label: 'Fireworks' },
-  { key: 'cheers', icon: '🍻', label: 'Cheers' },
-  { key: 'movie', icon: '🎬', label: 'Movie night' },
-  { key: 'confetti', icon: '🎉', label: 'Confetti' },
-]
 export interface FinishCfg {
   notify: FinishNotify[]
   /** close: Done at once (XP given); feedback: open 3 more working days for the PIC's comments. */
@@ -181,8 +196,6 @@ export interface FinishCfg {
 }
 const FIN_NOTIFY: readonly FinishNotify[] = ['all', 'mm', 'pic', 'req']
 const CELEB_KEYS: readonly Celebration[] = ['fireworks', 'cheers', 'movie', 'confetti', 'custom']
-export const GIF_MAX_BYTES = 4_000_000
-export const GIF_TYPES = ['image/gif', 'image/webp', 'image/apng', 'image/png'] as const
 
 /** The defaults the handoff draws: everyone told, close, "Your <category> is ready", fireworks. */
 export const defaultFinish = (category: string): FinishCfg => ({
@@ -255,22 +268,6 @@ export function tileOf(stages: readonly FlowStage[], at: FlowAt, me: string | nu
 }
 
 const onStage = (s: FlowStage, me: string) => s.doer === me || s.levels.some(l => levelIds(l).includes(me))
-
-/** The stage the task page opens on for a viewer: the stage now if it is their turn or their approval; else their
- * next stage; else the last stage they finished; else the stage now (a manager, or nobody on it). */
-export function defaultFocus(stages: readonly FlowStage[], at: FlowAt, me: string | null): number {
-  const last = Math.max(0, stages.length - 1)
-  const cur = Math.min(Math.max(0, at.cur), last)
-  if (!me) return cur
-  if (turnOf(stages, at, me)) return cur
-  if (!at.done) {
-    for (let i = cur + (stages[cur] && onStage(stages[cur], me) ? 1 : 0); i < stages.length; i += 1) {
-      if (i > cur && onStage(stages[i], me)) return i
-    }
-  }
-  for (let i = at.done ? last : cur; i >= 0; i -= 1) if (onStage(stages[i], me) && (at.done || i < cur || stages[i].done)) return i
-  return cur
-}
 
 /** The banner the task page shows a viewer. */
 export type BannerKind = 'done' | 'doer' | 'approver' | 'submitted' | 'mm' | 'upcoming' | 'finished' | 'none'

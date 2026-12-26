@@ -203,6 +203,7 @@ b.tiny::first-letter { font-size: 13px; letter-spacing: 0; }
 .items > .more { margin-left: 24px; }
 .week > .more { z-index: 1; grid-column: 7; grid-row: 1; justify-self: end; margin: 6px 4px 0; color: var(--mv-camp); }
 .more:is(:hover, [data-on]) { background: rgb(var(--mv-black) / .06); }
+:is(.more, .dayList a)[data-fresh] { background: color-mix(in srgb, var(--mv-run) 14%, transparent); }
 
 /* What a +3 opens: everything of that day, as a list. */
 .dayList { width: 300px; }

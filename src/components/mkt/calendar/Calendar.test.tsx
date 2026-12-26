@@ -24,11 +24,14 @@ const campActions = vi.hoisted(() => ({ linkMktCampaign: vi.fn(), deleteMktCampa
 vi.mock('@/lib/marketing/campaign-actions', () => campActions)
 const made = vi.hoisted(() => ({ openNewCampaign: vi.fn() }))
 vi.mock('../campaign/open-new', () => made)
+const tasks = vi.hoisted(() => ({ newTask: vi.fn() }))
+vi.mock('../newtask/open', () => ({ useNewTask: () => tasks.newTask }))
 vi.mock('@/lib/storage/browser', () => ({ fileRoute: (b: string, p: string) => `/files/${b}/${p}` }))
 const nav = vi.hoisted(() => ({ query: '', router: { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() } }))
 vi.mock('next/navigation', () => ({ useRouter: () => nav.router, useSearchParams: () => new URLSearchParams(nav.query) }))
 
 import { DropHost } from '../frame/Drop'
+import { markFresh } from '../work/fresh'
 import Calendar, { type CalendarProps } from './Calendar'
 
 const TODAY = '2026-12-24'
@@ -47,6 +50,23 @@ function props({ who = 'Rachel', manage = who === 'Rachel', own = true, view = '
     rows, work, camps: CAMPS, mates: mktMates(board), companies: board.subs.map(s => ({ code: s.code, name: s.name, dot: s.dot })), holidays: [], today: TODAY, me, read: READ,
     opens: { place: seen(d ? onDay(home, d, TODAY) : home, view, TODAY), who: whose }, can: { create: own, link: own, all: manage },
   }
+}
+/** The page as it is drawn once something was made: a task for one person, due one day; the runs to come of a recurring one; a campaign. */
+const CAR = { code: 'CAR', name: 'Carres' }
+const withRow = (p: CalendarProps, kind: 'task' | 'camp', key: string, name: string): CalendarProps => ({ ...p, rows: [...p.rows, { ...p.rows.find(r => r.kind === kind)!, key, task: key, name, co: CAR, href: `/marketing/${key}` }] })
+const withTask = (p: CalendarProps, key: string, who: string, due: string): CalendarProps => {
+  const id = sampleStaff(who) ?? ''
+  const next = withRow(p, 'task', key, 'Raya poster')
+  return { ...next, work: { ...p.work, jobs: [...p.work.jobs, { key, runs: true, late: 0, hands: [id], steps: [{ idx: 0, name: 'Design', who: id, due, done: null, at: 'now', yes: [], asks: [], sign: 'ring', move: null }] }] } }
+}
+const withRuns = (p: CalendarProps, key: string, who: string, days: string[]): CalendarProps => {
+  const id = sampleStaff(who) ?? ''
+  const next = withRow(p, 'task', key, 'Weekly price check')
+  return { ...next, work: { ...p.work, marks: [...p.work.marks, ...days.map((day, i) => ({ key, day, name: `Run ${i + 1}`, sign: 'repeat' as const, at: 'soon' as const, who: id, people: [id] }))] } }
+}
+const withCamp = (p: CalendarProps, key: string, from: string, until: string): CalendarProps => {
+  const next = withRow(p, 'camp', key, 'Raya sofa fair')
+  return { ...next, work: { ...p.work, camps: [...p.work.camps, { key, co: CAR, name: 'Raya sofa fair', from, until }] } }
 }
 const show = (p: CalendarProps) => <DropHost><Calendar {...p} /></DropHost>
 const draw = (o: Parameters<typeof props>[0] = {}) => render(show(props(o)))
@@ -86,7 +106,7 @@ async function drag(from: Element, to: Element | null) {
 }
 
 beforeEach(() => {
-  for (const f of [...Object.values(moves), ...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(nav.router)]) f.mockReset()
+  for (const f of [...Object.values(moves), ...Object.values(actions), ...Object.values(taskActions), ...Object.values(campActions), ...Object.values(made), ...Object.values(tasks), ...Object.values(nav.router)]) f.mockReset()
   moves.moveMktStage.mockResolvedValue({ ok: true, event: 7, later: 1 })
   moves.undoMktMove.mockResolvedValue({ ok: true })
   actions.deleteMktProject.mockResolvedValue({ ok: true, batch: 'b1' })
@@ -98,6 +118,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  markFresh(null)
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -243,34 +264,115 @@ describe('the same days, three ways', () => {
 })
 
 describe('something new', () => {
-  const href = (name: string) => screen.getByRole('menuitem', { name }).getAttribute('href')
+  /** New Task in the list that is open: what its window is opened with. */
+  const newTask = async () => {
+    await press(screen.getByRole('menuitem', { name: 'New Task' }))
+    return tasks.newTask.mock.lastCall?.[0]
+  }
+  const newOn = (day: string, name: string) => press(within(group(day)).getByRole('button', { name }))
+  const whose = () => [tool(/^Whose days/), tool(/^Company/)].map(b => b.getAttribute('aria-label'))
+  let scrolled = vi.fn()
+  beforeEach(() => {
+    scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+  })
 
   it('on a day: a task to have ready by then, a campaign from then, for the company in view', async () => {
     draw()
-    await press(within(group('2026-12-28')).getByRole('button', { name: 'New on Mon 28 Dec' }))
-    expect(href('New Task')).toBe('/marketing/new?day=2026-12-28')
+    await newOn('2026-12-28', 'New on Mon 28 Dec')
+    expect(await newTask()).toEqual({ day: '2026-12-28' })
+    await newOn('2026-12-28', 'New on Mon 28 Dec')
     await press(screen.getByRole('menuitem', { name: 'New Campaign' }))
     expect(made.openNewCampaign).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-12-28', sub: undefined }))
     await pick(/^Company/, 'Carres')
     fireEvent.contextMenu(small('2026-12-30'))
-    expect(href('New Task')).toBe('/marketing/new?day=2026-12-30&sub=CAR')
+    expect(await newTask()).toEqual({ day: '2026-12-30', sub: 'CAR' })
     // A day gone by is no day to have anything ready by.
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     fireEvent.contextMenu(small('2026-12-22'))
-    expect(href('New Task')).toBe('/marketing/new?sub=CAR')
+    expect(await newTask()).toEqual({ sub: 'CAR' })
+    expect(nav.router.push).not.toHaveBeenCalled()
+  })
+
+  it('a task made here is shown here, once it is in: everybody’s days where it is somebody else’s, every company, the weeks it is due in', async () => {
+    const { rerender } = draw()
+    await pick(/^Company/, 'Houzs Century')
+    await newOn('2026-12-28', 'New on Mon 28 Dec')
+    await newTask()
+    const { onMade } = tasks.newTask.mock.calls[0][1]
+    await act(async () => onMade([{ id: 't9', track: 'TSK-CAR-2612-020', open: 't9' }]))
+    expect(whose()).toEqual(['Whose days: Rachel', 'Company: Houzs Century'])
+    scrolled.mockClear()
+    rerender(show(withTask(props(), 't9', 'Siti', '2027-02-10')))
+    expect(whose()).toEqual(['Whose days: Everyone', 'Company: All companies'])
+    expect(screen.getAllByText('8 Feb – 21 Mar').length).toBeGreaterThan(0)
+    expect(lines('2027-02-10')).toContain('Raya poster')
+    expect(row('Raya poster').dataset.fresh).toBe('true')
+    expect(scrolled.mock.contexts).toEqual([row('Raya poster')])
+    // Once: what one looks at next stays, however often the page is drawn again.
+    await press(tool('Today'))
+    await pick(/^Whose days/, /^Rachel/)
+    rerender(show(withTask(props(), 't9', 'Siti', '2027-02-10')))
+    expect(whose()).toEqual(['Whose days: Rachel', 'Company: All companies'])
+  })
+
+  it('whoever may not see everybody at once comes to whoever has it first; their own stays where it is', async () => {
+    const { rerender } = draw({ who: 'Mei' })
+    fireEvent.contextMenu(small('2026-12-30'))
+    await newTask()
+    const { onMade } = tasks.newTask.mock.calls[0][1]
+    // A recurring one: no run of it is open yet, so it is the task that stands on the days its runs are due.
+    await act(async () => onMade([{ id: 's9', track: 'RCR-CAR-2612-003', open: 'r9' }]))
+    rerender(show(withRuns(props({ who: 'Mei' }), 's9', 'Siti', ['2026-12-30', '2027-01-06'])))
+    expect(whose()).toEqual(['Whose days: Siti', 'Company: All companies'])
+    expect([lines('2026-12-30').includes('Weekly price check'), lines('2027-01-06').includes('Weekly price check')]).toEqual([true, true])
+    await pick(/^Whose days/, /^Mei/)
+    fireEvent.contextMenu(small('2026-12-30'))
+    await newTask()
+    await act(async () => tasks.newTask.mock.lastCall?.[1].onMade([{ id: 't8', track: 'TSK-CAR-2612-021', open: 't8' }]))
+    rerender(show(withTask(props({ who: 'Mei' }), 't8', 'Mei', '2026-12-30')))
+    expect(whose()).toEqual(['Whose days: Mei', 'Company: All companies'])
+    expect(row('Raya poster').dataset.fresh).toBe('true')
+  })
+
+  it('in a month with no room for it, the + of its day says where it is', async () => {
+    const { rerender } = draw({ view: 'full', whose: '' })
+    fireEvent.contextMenu(small(TODAY))
+    expect(await newTask()).toEqual({ day: TODAY })
+    scrolled.mockClear()
+    await act(async () => tasks.newTask.mock.lastCall?.[1].onMade([{ id: 't9', track: 'TSK-CAR-2612-020', open: 't9' }]))
+    rerender(show(withTask(props({ view: 'full', whose: '' }), 't9', 'Siti', TODAY)))
+    const more = screen.getAllByRole('button', { name: /^\d+ more$/ }).filter(b => b.dataset.fresh)
+    expect(more).toHaveLength(1)
+    expect(scrolled.mock.contexts).toEqual(more)
+    await press(more[0])
+    expect(within(screen.getByRole('dialog', { name: 'Thu 24 Dec' })).getByRole('link', { name: /Raya poster/ }).dataset.fresh).toBe('true')
   })
 
   it('a campaign made here is shown where it starts', async () => {
-    draw()
-    await press(within(group('2026-12-28')).getByRole('button', { name: 'New on Mon 28 Dec' }))
+    const { rerender } = draw()
+    await newOn('2026-12-28', 'New on Mon 28 Dec')
     await press(screen.getByRole('menuitem', { name: 'New Campaign' }))
     const { onMade } = made.openNewCampaign.mock.calls[0][0]
-    await act(async () => onMade({ id: 'c9', from: '2027-03-01', co: { code: 'CAR' } }))
+    await act(async () => onMade({ id: 'c9' }))
+    rerender(show(withCamp(props(), 'c9', '2027-03-01', '2027-03-07')))
     expect(screen.getAllByText('1 Mar – 11 Apr').length).toBeGreaterThan(0)
+    expect(tool(/^Whose days/)).toHaveAccessibleName('Whose days: Rachel')
     // Beyond the days that were read, those are read.
     expect(nav.router.replace).not.toHaveBeenCalled()
-    await act(async () => onMade({ id: 'c10', from: '2027-12-01', co: { code: 'CAR' } }))
+    await act(async () => onMade({ id: 'c10' }))
+    rerender(show(withCamp(props(), 'c10', '2027-12-01', '2027-12-05')))
     expect(nav.router.replace).toHaveBeenCalledExactlyOnceWith('/marketing/calendar?d=2027-11-29', { scroll: false })
+  })
+
+  it('a task made for a campaign by its right click is shown here too', async () => {
+    draw()
+    fireEvent.contextMenu(row('Year-end clearance'))
+    expect((await newTask()) as string).toMatch(/^\/marketing\/new\?campaign=/)
+    expect(tasks.newTask.mock.lastCall?.[1]).toEqual({ onMade: expect.any(Function) })
+    fireEvent.contextMenu(row('Year-end clearance'))
+    await press(screen.getByRole('menuitem', { name: 'Link a task' }))
+    await newTask()
+    expect(tasks.newTask).toHaveBeenCalledTimes(2)
   })
 
   it('days pulled over are a campaign for exactly those, the other way round too', async () => {

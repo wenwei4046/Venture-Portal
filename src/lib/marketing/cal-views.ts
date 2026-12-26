@@ -3,7 +3,7 @@
 // each —, and which days each of them stands on. Pure.
 
 import { addDays, addMonths, daysBetween, mondayOf, MONTH_NAMES, shortDay } from './board'
-import { cardKey, type CalAt, type CalCamp, type CalNamed, type CalWork } from './cal-days'
+import { cardKey, type CalAt, type CalCamp, type CalJob, type CalNamed, type CalWork } from './cal-days'
 import type { Movable } from './move'
 import type { StandSign } from './stand'
 import type { WorkRow } from './work-list'
@@ -35,6 +35,8 @@ export interface CalCard { id: string; job: string; idx: number; due: string; on
 export type CalPlan = ReadonlyMap<string, readonly CalEntry[]>
 
 const URGENT: Record<CalAt, number> = { late: 0, turn: 1, soon: 2, was: 3 }
+/** Where a task's day stands: one that has passed, on today. */
+const standsOn = (j: CalJob, due: string, today: string) => (j.runs && due < today ? today : due)
 
 /** What falls on each day: a stage that is due, a yes that is waited for, what is still to come, a meeting. Late work stands on
  * today. `order`: the companies as they are listed. */
@@ -54,7 +56,7 @@ export function agenda(work: CalWork, rows: Rows, { who, co }: CalWhose, today: 
     if (!shows(j.key)) continue
     for (const s of j.steps) {
       const own = who === null || s.who === who
-      const day = j.runs && s.due && s.due < today ? today : s.due
+      const day = s.due && standsOn(j, s.due, today)
       const line = { key: j.key, says: s.name, who: s.who, late: 0, card: s.move && s.due && day ? { id: cardKey(j.key, s.idx), job: j.key, idx: s.idx, due: s.due, on: day, move: s.move } : null }
       if (s.at === 'done') {
         if (own) put(s.done, { ...line, sign: 'tick', at: 'was', card: null })
@@ -310,7 +312,7 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
   for (const j of work.jobs) {
     const last = j.steps.filter(s => s.due).at(-1)
     if (!last?.due || j.steps.every(s => s.at === 'done') || (who !== null && !j.hands.includes(who))) continue
-    const day = j.runs && last.due < today ? today : last.due
+    const day = standsOn(j, last.due, today)
     add({ key: j.key, day, late: j.late > 0, sign: null, card: last.move ? { id: cardKey(j.key, last.idx), job: j.key, idx: last.idx, due: last.due, on: day, move: last.move } : null })
   }
   for (const m of work.marks) if (m.sign === 'repeat' && (who === null || m.people.includes(who))) add({ key: m.key, day: m.day, late: false, sign: 'repeat', card: null })
@@ -336,4 +338,26 @@ export function coRows({ place, weeks, work, rows, camps, who, co, companies, to
   })
   const some = all.filter(r => r.bars.length || r.cells.length)
   return who === null || !some.length ? all : some
+}
+
+// ── Just made ───────────────────────────────────────────────────────────────
+
+/** Where something just made comes into view: a campaign on its first day, a task on the first something falls on — in By company, the
+ * one it has to be finished by. `who`: the one in view, where they have a part in it; else whoever has it first. Null: on no day. */
+export function landsOn(work: CalWork, rows: Rows, key: string, view: CalView, who: string | null, today: string): { day: string; who: string | null } | null {
+  const camp = work.camps.find(c => c.key === key)
+  if (camp) return { day: camp.from, who }
+  const jobs = work.jobs.filter(j => j.key === key)
+  const marks = work.marks.filter(m => m.key === key)
+  const first = (of: string | null) => {
+    const plan = agenda({ jobs, marks, camps: [], named: [] }, rows, { who: of, co: '' }, today, [])
+    const day = [...plan.keys()].sort()[0]
+    return day ? { day, who: of ?? plan.get(day)?.[0].who ?? null } : null
+  }
+  const all = first(null)
+  const own = who === null ? all && { ...all, who } : first(who)
+  if (view !== 'co' || !all) return own ?? all
+  const [job] = jobs
+  const last = job?.steps.filter(s => s.due).at(-1)?.due
+  return { day: last ? standsOn(job, last, today) : all.day, who: own || job?.hands.includes(who ?? '') ? who : all.who }
 }

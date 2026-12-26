@@ -7,7 +7,7 @@ import { writeCookie } from '@/lib/hr-view'
 import { daysBetween, longDay } from '@/lib/marketing/board'
 import { withMoved, type CalCamp, type CalWork } from '@/lib/marketing/cal-days'
 import {
-  agenda, campsOf, coRows, daysIn, daySpan, homePlace, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
+  agenda, campsOf, coRows, daysIn, daySpan, homePlace, landsOn, linesThatFit, namedOn, offToday, onDay, seen as seenAs, showing, spanWords, turned, type CalCard, type CalEntry, type CalPlace, type CalView,
 } from '@/lib/marketing/cal-views'
 import type { CampRow } from '@/lib/marketing/campaigns'
 import { reduced } from '@/lib/marketing/motion'
@@ -19,6 +19,7 @@ import { useDrop, useMenu, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import MvPage from '../frame/Page'
 import { useSay } from '../frame/Say'
+import { useNewTask } from '../newtask/open'
 import AuditLook from '../work/AuditLook'
 import CampLook from '../work/CampLook'
 import { markFresh, useFresh } from '../work/fresh'
@@ -70,6 +71,7 @@ const BESIDE_WALL = 126
 const LOW = 820
 /** How far under the page's top a day chosen comes to stand: right under the bar. */
 const UNDER_BAR = 76
+const EDGE = 12
 const LANDED = 1600
 
 /** How it was left, kept while something opened from it is on screen: whoever is signed in in this tab, theirs alone. */
@@ -117,7 +119,15 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   }
   const who = chosen !== null ? chosen || null : place.view === 'co' && can.all ? null : me
 
-  const { rows, camps: linked, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say })
+  /** Made here, it is shown here. A recurring task is its first run, and before that one opens the task itself. */
+  const [news, setNews] = useState<{ open: string; id: string } | null>(null)
+  const onMade = useCallback((it: { open: string; id: string } | undefined) => {
+    if (!it) return
+    setNews(it)
+    markFresh(it.open)
+  }, [])
+  const onTask = useCallback((l: readonly { open: string; id: string }[]) => onMade(l[0]), [onMade])
+  const { rows, camps: linked, menuOf } = useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, onTask })
   const { moved, move } = useMoves(work, say)
   const at = useMemo(() => new Map(rows.map(r => [r.key, r])), [rows])
   const people = useMemo(() => new Map(mates.map(m => [m.id, m])), [mates])
@@ -135,9 +145,22 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     return new Map(all.flatMap(x => (x.card && !moved.has(x.card.id) ? [[x.card.id, x.card] as [string, CalCard]] : [])))
   }, [place.view, board, plan, moved])
 
-  // ── As it was left, before the first paint; a day chosen, a campaign just made come into view ──
+  // ── As it was left, before the first paint; a day chosen, what was just made come into view ──
   const top = useRef<number | null>(null)
   const toDay = useRef('')
+  const toMade = useRef(false)
+  const fresh = useFresh()
+  const made = [fresh, news?.open === fresh ? news?.id : null].find(k => k && at.has(k)) ?? null
+  const bring = () => {
+    const el = scroller.current
+    const card = toMade.current && el?.querySelector<HTMLElement>('[data-fresh]')
+    if (!el || !card) return
+    toMade.current = false
+    const box = el.getBoundingClientRect()
+    const own = card.getBoundingClientRect()
+    const k = box.width / el.offsetWidth || 1
+    if (own.top < box.top + UNDER_BAR * k || own.bottom > box.bottom - EDGE * k) card.scrollIntoView?.({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' })
+  }
   useLayoutEffect(() => {
     const left = leftAt()
     // Asked for something else since: that is what it opens on.
@@ -155,6 +178,7 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
       el.scrollTop = top.current
       top.current = null
     }
+    bring()
     const group = toDay.current && el.querySelector<HTMLElement>(`section[data-day="${toDay.current}"]`)
     if (!group) return
     toDay.current = ''
@@ -166,11 +190,6 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
     const left: Left = { me, query, place, who: chosen, co, top: scroller.current?.scrollTop ?? 0 }
     try { sessionStorage.setItem(LEFT, JSON.stringify(left)) } catch { /* a private window: it opens afresh */ }
   }, [me, query, place, chosen, co])
-  const fresh = useFresh()
-  const made = fresh && at.has(fresh) ? fresh : null
-  useEffect(() => {
-    if (made) scroller.current?.querySelector(`[data-row="${CSS.escape(made)}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' })
-  }, [made])
   /** Where a card was just put. */
   const [landed, setLanded] = useState('')
   useEffect(() => {
@@ -219,19 +238,28 @@ export default function Calendar({ rows: sent, work, camps, mates, companies, ho
   }
 
   // ── Something new on a day ──
-  const onMade = (c: { id: string; from: string; co: { code: string } }) => {
-    markFresh(c.id)
-    setCo(was => (was && was !== c.co.code ? '' : was))
-    go(showing(place, c.from, weeks))
-  }
-  const newCampaign = (preset: NewCampPreset) => openNewCampaign({ ...preset, onMade })
+  // Once it is in, what hides it gives way: whose days, the company, the weeks in view.
+  useEffect(() => {
+    toMade.current = !!made
+    if (!made) return
+    if (news && (made === news.open || made === news.id)) {
+      const lands = landsOn(data, at, made, place.view, who, today)
+      if (co && at.get(made)?.co?.code !== co) setCo('')
+      if (lands && lands.who !== who) setChosen(can.all ? EVERYONE : lands.who)
+      const next = lands ? showing(place, lands.day, weeks) : place
+      if (next !== place) go(next)
+    }
+    bring()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it comes in
+  }, [made])
+  const newTask = useNewTask()
+  const newCampaign = (preset: NewCampPreset) => openNewCampaign({ ...preset, onMade: c => onMade({ open: c.id, id: c.id }) })
   /** What + makes, for the company in view and on a day of it: a task has it ready by then, a campaign begins then. */
   const makes = (day: string): DropItem[] => {
-    const task = new URLSearchParams({ ...(day >= today ? { day } : {}), ...(co ? { sub: co } : {}) }).toString()
     const all: readonly DropItem[] = frame.make.length ? frame.make : can.create ? [{ name: 'New Task', icon: 'task', href: '/marketing/new' }, { name: 'New Campaign', icon: 'ads' }] : []
     return all.map(o => {
       if (o.name === 'New Campaign') return { ...o, href: undefined, do: () => newCampaign({ sub: co || undefined, from: day || undefined }) }
-      return o.name === 'New Task' && task ? { ...o, href: `/marketing/new?${task}` } : o
+      return o.name === 'New Task' ? { ...o, href: undefined, do: () => newTask({ sub: co || undefined, day: day >= today ? day : undefined }, { onMade: onTask }) } : o
     })
   }
   const newOn = (day: string): DropList => ({ label: longDay(day), items: makes(day) })

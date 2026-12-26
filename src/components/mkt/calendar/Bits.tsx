@@ -92,7 +92,7 @@ export function DayList({ entries, seen, close }: { entries: readonly CalEntry[]
       {entries.map(e => {
         const row = seen.rows.get(e.key)
         return row ? (
-          <Link key={e.key} href={row.href} prefetch={false} data-opt="" className={f.opt} onClick={() => close()}>
+          <Link key={e.key} href={row.href} prefetch={false} data-opt="" className={f.opt} data-fresh={seen.look(e.key)['data-fresh']} onClick={() => close()}>
             <EntrySign sign={e.late ? 'late' : e.sign} at={e.at} part={row.stand.part} />
             <span>{row.name}</span>
             <small>{row.co?.name ?? 'Marketing'}</small>

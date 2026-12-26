@@ -1,0 +1,196 @@
+/* A workflow being built — Marketing View v2 (note 08), the prototype's `FlowEditor` and `WorkflowBuilder` value for value: the
+   stages at the left with who says yes between two of them, at the right the page that person gets. What New Task's rows share
+   with it (a stage's number, a yes, + Stage) stands here too. */
+
+/* ── A stage's number; who says yes ── */
+.no {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; font-size: var(--mv-s); line-height: 1; font-weight: 650;
+  color: var(--mv-flow); background: color-mix(in srgb, var(--mv-flow) 13%, transparent);
+}
+.ok {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 28px; padding: 0 8px; border-radius: 14px; font-weight: 550;
+  white-space: nowrap; color: var(--mv-wait); transition: background-color .15s, opacity .15s;
+}
+.ok:hover, .okOn { background: color-mix(in srgb, var(--mv-wait) 13%, transparent); }
+.ok > svg { width: 16px; height: 16px; }
+.ok > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.okAdd { color: rgb(var(--mv-grey)); opacity: .32; }
+/* A second yes is rare: its place shows only when the pointer is there. */
+.ok + .okAdd { opacity: 0; }
+li:hover > .gate > .ok + .okAdd { opacity: .32; }
+.ok.okAdd:hover, .ok.okAdd:focus-visible, li:hover > .gate > .ok + .okAdd:hover { opacity: 1; background: rgb(var(--mv-black) / .06); }
+.none { font-weight: 400; color: rgb(var(--mv-grey)); }
+.addStage { display: flex; align-items: center; gap: 14px; height: 32px; padding: 0 14px; border-radius: 16px; color: rgb(var(--mv-grey)); }
+.addStage:hover { color: rgb(var(--mv-ink)); }
+.addStage svg { width: 14px; height: 14px; }
+
+/* ── The two sides ── */
+.editor { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; overflow: hidden; }
+.two { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(330px, 1fr) minmax(0, 1.618fr); gap: 12px; }
+@media (prefers-reduced-motion: no-preference) { .two { animation: mvComes .2s cubic-bezier(.2, .8, .2, 1); } }
+@keyframes mvComes { from { opacity: 0; transform: translateY(8px); } }
+.left, .right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pane {
+  flex: 0 1 auto; min-height: 0; overflow: hidden auto; padding: var(--mv-g); border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.pane:is(:hover, :focus-within) { scrollbar-color: rgb(var(--mv-black) / .2) transparent; }
+.right > .pane { flex: 1 1 auto; padding: 0; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { .right > .pane { scroll-behavior: auto; } }
+/* The buddies stand at the foot of the page: what is last can be brought above them. */
+:global(.has-bd) .right > .pane::after { content: ''; display: block; height: 72px; }
+.head { display: flex; align-items: center; gap: 8px; flex: none; height: var(--mv-c); margin-bottom: 8px; padding: 0 4px 0 12px; }
+.head > button:not([class*='btn']):not(.name) { color: rgb(var(--mv-grey)); }
+/* It stands at the very edge of what scrolls. */
+.head button:focus-visible { outline-offset: -2px; }
+.name { min-width: 0; height: 36px; margin-left: -10px; padding: 0 10px; border-radius: 18px; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
+.name > svg:first-child { width: 18px; height: 18px; margin-right: 3px; color: var(--mv-flow); }
+.nameIn, .winName { flex: 1; min-width: 0; font-size: var(--mv-l); font-weight: 650; letter-spacing: -.014em; }
+.nameIn { height: 100%; outline: 0; background: none; }
+.nameIn:focus-visible { outline: 0; }
+.nameIn::placeholder { color: rgb(var(--mv-black) / .36); opacity: 1; }
+.winName { display: flex; align-items: center; gap: 9px; line-height: 22px; white-space: nowrap; }
+.winName > svg { color: var(--mv-flow); }
+.winName > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Save: dark while something is not saved yet, quiet once it is. */
+.save { min-width: 78px; margin-left: auto; }
+.save > svg { width: 14px; height: 14px; }
+.saved, .saved:hover { padding: 0 12px; font-weight: 400; color: rgb(var(--mv-grey)); background: none; cursor: default; }
+.save.saved:disabled { opacity: 1; }
+.saved > svg { color: var(--mv-done); }
+.eye { color: rgb(var(--mv-grey)); }
+.eyes { min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.eyes button { max-width: 180px; }
+.eyes button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.eyes button > svg { width: 15px; height: 15px; }
+.eyes button[aria-pressed='true'] > svg { color: var(--mv-wait); }
+.views { margin-left: auto; }
+.back { display: none; margin-left: -12px; }
+
+/* ── The stages, from top to bottom ── */
+.flow { list-style: none; }
+.row, .end { display: grid; grid-template-columns: 24px minmax(0, 1fr) 118px 38px 30px; align-items: center; gap: 0 10px; padding: 0 6px 0 14px; border-radius: var(--mv-in); }
+.row { min-height: 50px; background: rgb(var(--mv-black) / .03); cursor: pointer; transition: background-color .15s; }
+.row:hover { background: rgb(var(--mv-black) / .055); }
+.row.on { background: color-mix(in srgb, var(--mv-flow) 14%, transparent); }
+.row > .stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; text-align: left; white-space: nowrap; font-weight: 600; }
+.row > :is(.who, .days) { justify-self: start; }
+.row > .days { font-weight: 400; font-variant-numeric: tabular-nums; color: rgb(var(--mv-grey)); }
+.more { width: 30px; height: 30px; opacity: 0; color: rgb(var(--mv-grey)); }
+.row:hover > .more, .on > .more, .more:focus-visible { opacity: 1; }
+.gate { position: relative; display: flex; align-items: center; gap: 2px; height: 34px; padding-left: 44px; }
+.gate::before { content: ''; position: absolute; left: 25px; top: 0; bottom: 0; width: 2px; background: color-mix(in srgb, var(--mv-flow) 20%, transparent); }
+.gateEnd { height: 14px; }
+.end { min-height: 44px; font-weight: 600; }
+.end > span { padding-left: 4px; }
+.end > b { grid-column: 4; justify-self: end; padding-right: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.end.on { background: color-mix(in srgb, var(--mv-done) 12%, transparent); }
+.tick { display: grid; place-items: center; justify-self: center; width: 20px; height: 20px; border-radius: 50%; color: rgb(var(--mv-white)); background: var(--mv-done); }
+.tick > svg { width: 12px; height: 12px; }
+
+/* ── What they will see: the task's own page, and everything on it can be changed ── */
+article.page { margin: 0; min-height: 0; }
+.page > header { min-height: 28px; }
+.page > header > i { flex: 1; }
+.unnamed { color: rgb(var(--mv-grey)); font-weight: 400; }
+.one > section:not(.here) { display: none; }
+.one > .here { margin-bottom: 0; }
+.one > .here::before { display: none; }
+.one:has(> .here) > .last { display: none; }
+.goes { cursor: pointer; }
+.goes:hover { background: rgb(var(--mv-black) / .035); }
+.stageName {
+  min-width: 0; width: 100%; padding: 6px 0; font-size: var(--mv-l); line-height: 24px; font-weight: 650; letter-spacing: -.014em; outline: 0; background: none;
+}
+.stageName:focus-visible { outline: 0; }
+.stageName::placeholder { color: rgb(var(--mv-black) / .4); opacity: 1; }
+.kind {
+  display: flex; align-items: center; justify-content: center; gap: 2px; flex: none; height: 28px; margin-left: -6px; padding: 0 6px; border-radius: 14px; color: rgb(var(--mv-grey));
+  transition: background-color .15s;
+}
+.kind:hover { background: rgb(var(--mv-black) / .07); }
+.kind > svg { width: 16px; height: 16px; }
+.kind > svg + svg { width: 12px; height: 12px; }
+button.addAsk { margin-top: -2px; }
+.asked { flex: 1; min-width: 0; height: 100%; font-weight: 600; outline: 0; background: none; }
+.asked:focus-visible { outline: 0; }
+.asked::placeholder { color: rgb(var(--mv-black) / .36); opacity: 1; }
+.cut { width: 28px; height: 28px; margin-right: -4px; opacity: 0; color: rgb(var(--mv-grey)); }
+.cut > svg { width: 14px; height: 14px; }
+.ask:is(:hover, :focus-within) .cut, .words:is(:hover, :focus-within) > .cut { opacity: 1; }
+.words { display: flex; align-items: flex-start; gap: 8px; }
+.words > :first-child { flex: 1; min-width: 0; }
+/* A table's names are written where they stand, with what each column takes. */
+.th { position: relative; }
+.th > input { display: block; width: 100%; outline: 0; background: none; }
+.thKind { position: absolute; left: 2px; top: 2px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: rgb(var(--mv-grey)); }
+.thKind:hover { background: rgb(var(--mv-black) / .07); }
+.thKind > svg { width: 16px; height: 16px; }
+.th > .thKind + input { padding-left: 32px; }
+.thCut { position: absolute; right: 2px; top: 4px; width: 24px; height: 24px; opacity: 0; color: rgb(var(--mv-grey)); }
+tbody .thCut { top: 8px; }
+.thCut > svg { width: 12px; height: 12px; }
+.th:is(:hover, :focus-within) > .thCut { opacity: 1; }
+.th:has(.thCut):is(:hover, :focus-within) > input { padding-right: 28px; }
+
+/* ── Builder › Workflow: a card a workflow, who passes it to whom ── */
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(268px, 1fr)); gap: 12px; }
+.card {
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 214px; padding: 18px; border-radius: var(--mv-out); background: rgb(var(--mv-sheet)); cursor: pointer;
+  transition: box-shadow .15s;
+}
+.card:hover { box-shadow: 0 6px 20px -8px rgb(var(--mv-black) / .2); }
+.dots { position: absolute; top: 10px; right: 10px; color: rgb(var(--mv-grey)); }
+.icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-bottom: 12px; border-radius: 14px; color: var(--mv-flow); background: color-mix(in srgb, var(--mv-flow) 11%, transparent); }
+.icon > svg { width: 22px; height: 22px; }
+.called {
+  align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mv-l); line-height: 22px; font-weight: 600;
+  letter-spacing: -.014em; text-align: left;
+}
+.card > small { font-size: var(--mv-s); line-height: 18px; color: rgb(var(--mv-grey)); font-variant-numeric: tabular-nums; }
+.relay { display: flex; margin: auto 0 0; padding-top: 18px; list-style: none; }
+.relay li { position: relative; flex: 1 1 0; min-width: 0; font-size: var(--mv-s); line-height: 16px; color: rgb(var(--mv-grey)); }
+.relay li:not(:last-child)::after { content: ''; position: absolute; left: 32px; right: 4px; top: 13px; height: 2px; border-radius: 1px; background: rgb(var(--mv-black) / .12); }
+/* Somebody says yes before it goes on: the stamp in the line's place. */
+.relay li.yes::after { display: none; }
+.relay li > svg { position: absolute; left: 28px; right: 0; top: 6.5px; width: 15px; height: 15px; margin: 0 auto; color: var(--mv-wait); }
+.relay li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 32px; margin-top: 8px; padding-right: 4px; overflow-wrap: anywhere; }
+.relay:has(li:nth-child(7)) span { visibility: hidden; }
+.relay b { display: grid; place-items: center; width: 28px; height: 28px; font-size: var(--mv-s); border-radius: 50%; font-weight: 650; }
+.relay .nobody { border: 1.5px dashed rgb(var(--mv-black) / .28); }
+/* On a phone New Workflow stands beside the search, not in the bar. */
+.findRow { display: none; }
+
+@container mv (min-width: 861px) and (max-width: 1040px) {
+  .row, .end { grid-template-columns: 24px minmax(0, 1fr) 86px 34px 28px; gap: 0 6px; }
+}
+@container mv (max-width: 860px) {
+  .editor { height: auto; overflow: visible; }
+  .two { display: block; }
+  .right { display: none; }
+  .pane, .right > .pane { overflow: visible; }
+  .back { display: inline-grid; }
+  .looking .left { display: none; }
+  .looking .right { display: flex; padding-top: 12px; }
+  .more { opacity: 1; }
+}
+@container mv (max-width: 640px) {
+  /* What is built keeps its size on a phone (picture 18m): the page's own controls grow, these do not. */
+  .editor { --mv-c: 36px; --mv-in: 18px; --mv-out: 26px; }
+  .right > .head { flex-wrap: wrap; height: auto; min-height: var(--mv-c); }
+  .nameIn { font-size: var(--mv-l); }
+  .asked, .stageName { font-size: 16px; }
+  .th > input { font-size: 16px; }
+  .row { min-height: 56px; padding-block: 8px; }
+  .row, .end { grid-template-columns: 24px minmax(0, 1fr) 84px 34px 30px; gap: 0 6px; }
+  .row > .stage { white-space: normal; overflow-wrap: anywhere; }
+  .end > b { padding-right: 0; }
+  .shelf { grid-template-columns: minmax(0, 1fr); }
+  .card { min-height: 0; padding: 16px; }
+  .dots { top: 8px; right: 8px; }
+  .newFlow { display: none; }
+  .findRow { display: flex; gap: 8px; margin-bottom: 12px; }
+  .findRow > .newFlow { display: inline-flex; }
+  .findRow > label { flex: 1; width: 0; }
+}
+

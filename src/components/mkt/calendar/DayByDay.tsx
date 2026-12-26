@@ -116,7 +116,7 @@ export default function DayByDay({ place, plan, camps, named, lit, seen, onDay, 
                 <b>{+g.day.slice(8)}</b>
                 <span>{g.day === today ? 'Today' : longDay(g.day).slice(0, 3)}</span>
                 {onNew ? (
-                  <button type="button" className={s.add} title="New" aria-label={`New on ${longDay(g.day)}`} aria-haspopup="menu" data-on={menuDay === g.day || undefined} onClick={e => onNew(e, g.day)}>
+                  <button type="button" className={s.add} data-new="" title="New" aria-label={`New on ${longDay(g.day)}`} aria-haspopup="menu" data-on={menuDay === g.day || undefined} onClick={e => onNew(e, g.day)}>
                     <Icon name="plus" />
                   </button>
                 ) : null}
@@ -127,7 +127,7 @@ export default function DayByDay({ place, plan, camps, named, lit, seen, onDay, 
                 ))}
                 {g.lines.map(l => ('camp' in l ? turn(l.camp, l.says) : line(l.entry)))}
                 {g.lines.length || g.named.length ? null : onNew
-                  ? <button type="button" className={s.none} aria-haspopup="menu" onClick={e => onNew(e, g.day)}><Icon name="plus" />New</button>
+                  ? <button type="button" className={s.none} data-new="" aria-haspopup="menu" onClick={e => onNew(e, g.day)}><Icon name="plus" />New</button>
                   : <p className={s.none}>Nothing</p>}
               </div>
             </section>

@@ -34,6 +34,8 @@ export default function FullMonth({ place, plan, camps, named, lit, fits, room, 
   const first = weeks[0].days[0]
   // One of the days takes the Tab: today, or the 1st.
   const stop = today.startsWith(month) ? today : place.month
+  /** Something just made is behind a +3. */
+  const hides = (l: readonly { key: string }[]) => l.some(x => look(x.key)['data-fresh']) || undefined
   return (
     <div className={cls(f.sheet, s.full)} style={room ? ({ '--room': `${room}px` } as CSSProperties) : undefined}>
       <div className={s.top} aria-hidden="true">{WEEKDAYS.map(w => <span key={w}>{w}</span>)}</div>
@@ -65,7 +67,7 @@ export default function FullMonth({ place, plan, camps, named, lit, fits, room, 
                 </RowLink>
               ) : null
             })}
-            {w.rest.length ? <button type="button" className={s.more} aria-label={`${w.rest.length} more campaigns`} aria-haspopup="menu" onClick={e => onCamps(e, w.rest)}>{`+${w.rest.length}`}</button> : null}
+            {w.rest.length ? <button type="button" className={s.more} data-fresh={hides(w.rest)} aria-label={`${w.rest.length} more campaigns`} aria-haspopup="menu" onClick={e => onCamps(e, w.rest)}>{`+${w.rest.length}`}</button> : null}
             {w.cells.map(c => (
               <div key={c.i} className={s.items} style={{ gridColumn: c.i + 1, gridRow: `${c.row + 2} / -1` }}>
                 {c.show.map(e => {
@@ -77,7 +79,7 @@ export default function FullMonth({ place, plan, camps, named, lit, fits, room, 
                   ) : null
                 })}
                 {c.all.length > c.show.length ? (
-                  <button type="button" className={s.more} aria-label={`${c.all.length - c.show.length} more`} aria-haspopup="menu" onClick={e => onAll(e, w.days[c.i], c.all)}>{`+${c.all.length - c.show.length}`}</button>
+                  <button type="button" className={s.more} data-fresh={hides(c.all.slice(c.show.length))} aria-label={`${c.all.length - c.show.length} more`} aria-haspopup="menu" onClick={e => onAll(e, w.days[c.i], c.all)}>{`+${c.all.length - c.show.length}`}</button>
                 ) : null}
               </div>
             ))}

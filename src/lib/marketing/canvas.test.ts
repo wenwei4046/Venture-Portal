@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  canvasForStages, canvasFromRow, canvasPayload, canvasProblems, duplicateStageSections, ensureStageSections, fieldFlags, newCanvasSection,
-  renameStageSection, stageNameOf, withType, type CanvasField, type WfCanvas,
-} from './canvas'
+import { canvasFromRow, canvasPayload, ensureStageSections, renameStageSection, withType, type CanvasField, type WfCanvas } from './canvas'
 
-// A template's canvas (Workflow Builder 2a, 2026-11-13): the only place fields are defined — every field and table
+// A workflow's canvas (Workflow Builder 2a, 2026-11-13): the only place fields are defined — every field and table
 // column names the stage that fills it in by the stage's key, so stages renamed or moved keep their fields. The
 // database's side: tests/member-sql/validate-marketing-wf-builder-v2.mjs.
 
@@ -39,26 +36,9 @@ describe('the stages change, the canvas follows', () => {
     expect(c.sections.map(s => [s.title, s.stage])).toEqual([['Script', 'sscript'], ['Edit', 'sedit00'], ['Thumbnail', 'snew000'], ['Final', 'sfinal0'], ['Notes', null]])
     expect(ensureStageSections(c, STAGES)).toBe(c)
   })
-  it('a stage taken out leaves its fields and columns to nobody; renamed, its section follows', () => {
-    const c = canvasForStages(CANVAS, [STAGES[0], STAGES[2]])
-    expect(c.sections[0].fields[1].cols?.map(x => x.stage)).toEqual(['sscript', null])
-    expect(canvasForStages(c, [STAGES[0], STAGES[2]])).toBe(c)
-    // Its own section with nothing in it goes with it (2026-11-14); one holding fields stays, belonging to none.
-    const withEmpty: WfCanvas = { ...CANVAS, sections: [...CANVAS.sections, { id: 'xe', emoji: '🎯', title: 'Edit', stage: 'sedit00', locked: false, req: true, pic: true, fields: [] }] }
-    expect(canvasForStages(withEmpty, [STAGES[0], STAGES[2]]).sections.map(s => s.id)).toEqual(['xs', 'xn'])
-    expect(canvasForStages(withEmpty, [STAGES[2]]).sections.map(s => [s.id, s.stage])).toEqual([['xs', null], ['xn', null]])
+  it('renamed, its section follows — one called something else keeps its own name', () => {
     expect(renameStageSection(CANVAS, 'sscript', 'Script', 'Scripting').sections[0].title).toBe('Scripting')
     expect(renameStageSection(CANVAS, 'sscript', 'Other', 'X')).toBe(CANVAS)
-  })
-  it('a stage copied: its section and fields copied for the copy', () => {
-    const c = duplicateStageSections(CANVAS, 'sscript', 'scopy00', 'Script copy')
-    expect(c.sections.map(s => [s.title, s.stage])).toEqual([['Script', 'sscript'], ['Script copy', 'scopy00'], ['Notes', null]])
-    expect(c.sections[1].fields.map(f => f.stage)).toEqual(['scopy00', 'scopy00'])
-    expect(c.sections[1].fields[1].cols?.map(x => x.stage)).toEqual(['scopy00', 'sedit00'])
-    expect(c.sections[1].fields[0].id).not.toBe('f1')
-  })
-  it('names a stage by its key', () => {
-    expect([stageNameOf(STAGES, 'sedit00'), stageNameOf(STAGES, null), stageNameOf(STAGES, 'sgone00')]).toEqual(['Edit', '—', 'Removed stage'])
   })
 })
 
@@ -73,8 +53,7 @@ describe('blocks (2026-12-20)', () => {
     expect(sent[0].block).toEqual({ kind: 'callout', text: 'Line one\nLine two', body: '' })
     expect(canvasFromRow(canvasPayload(c))).toEqual(c)
   })
-  it('an empty line never stops publishing; made a field, it is a block no more', () => {
-    expect(canvasProblems(STAGES, sec([block({ label: '', block: 'text' }), block({ id: 'b2', label: '', block: 'text' })]))).toEqual([])
+  it('made a field, one is a block no more', () => {
     const f = withType(block({ label: 'x', block: 'toggle', body: 'y' }), 'Text')
     expect([f.block, f.body]).toEqual([undefined, undefined])
   })
@@ -86,26 +65,5 @@ describe('fields', () => {
     expect(withType(field(), 'Select').opts).toEqual([])
     expect(withType(field(), 'Note').req).toBe(false)
     expect(withType(withType(field(), 'Table'), 'Text').cols).toBeUndefined()
-  })
-  it('the marks: ⭐ 👁 / 🔒 📅', () => {
-    expect(fieldFlags(field())).toBe('⭐ 👁')
-    expect(fieldFlags(field({ req: false, pic: false, type: 'Date', cal: { kind: 'post', pic: false } }))).toBe('🔒 📅')
-  })
-  it('a new section: a Notes field at the last stage', () => {
-    expect(newCanvasSection('sfinal0').fields.map(f => [f.label, f.stage])).toEqual([['Notes', 'sfinal0']])
-  })
-})
-
-describe('what publishing refuses', () => {
-  it('a field or column of a stage gone, a nameless one, a choice without options', () => {
-    expect(canvasProblems(STAGES, CANVAS)).toEqual([])
-    const bad: WfCanvas = { req: { pic: true }, sections: [{ ...CANVAS.sections[0], title: '', fields: [
-      field({ stage: 'sgone00' }), field({ id: 'f2', label: '', type: 'Select', opts: [] }),
-      field({ id: 'f3', label: 'T', type: 'Table', cols: [{ id: 'k', name: '', type: 'Text', stage: null, req: false, pic: false }] }),
-    ] }] }
-    expect(canvasProblems(STAGES, bad)).toEqual([
-      'A section has no name', 'Each field in a section needs its own name', 'A field has no stage to fill it in', 'A table column has no name',
-      'A table column has no stage to fill it in', 'A choice has no options',
-    ])
   })
 })

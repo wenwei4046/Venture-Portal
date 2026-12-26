@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { changeMktSubtask, deleteMktProject, removeMktSubtask, restoreMktProject } from '@/lib/marketing/actions'
 import { deleteMktCampaign, restoreMktCampaign } from '@/lib/marketing/campaign-actions'
 import { campTaskHref, type CampRow } from '@/lib/marketing/campaigns'
@@ -11,13 +10,14 @@ import { campList, taskList } from '../campaign/lists'
 import { openNewCampaign } from '../campaign/open-new'
 import { useLinks } from '../campaign/useLinks'
 import type { DropItem } from '../frame/Drop'
+import { useNewTask, type MadeTask } from '../newtask/open'
 import { goneNow } from './gone'
 
 // What a right click on a piece of work does (notes 05 and 10), on every page that lists it — the Work List, the Calendar: a task
 // passed on, linked to a campaign, deleted or taken back; for a campaign, a task made for it or one there is linked to it. What
 // was deleted is gone at once and given back for as long as that is said.
 
-export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say }: {
+export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, say, onTask }: {
   rows: readonly WorkRow[]
   mates: readonly MktMate[]
   /** The campaigns a task or minutes may be linked to. */
@@ -27,8 +27,10 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
   holidays: readonly string[]
   can: { create: boolean; link: boolean }
   say: (words: string, undo?: () => void) => void
+  /** The page stays, and hears of a task made from here; without it the Work List opens with that on top. */
+  onTask?: (made: MadeTask[]) => void
 }) {
-  const router = useRouter()
+  const newTask = useNewTask()
   const [gone, setGone] = useState<readonly WorkRow[]>([])
   const links = useLinks(camps, say)
   const rows = useMemo(() => sent.filter(r => !gone.some(g => goesWith(r, g))), [sent, gone])
@@ -80,13 +82,14 @@ export function useWorkMenu({ rows: sent, mates, camps, today, holidays, can, sa
   /** What is made for a campaign: a new task, or one there is. */
   const forCamp = (c: CampRow): DropItem[] => {
     const task = campTaskHref(c, today, new Set(holidays))
+    const make = () => newTask(task, { onMade: onTask })
     return [
-      ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, href: task }] : []),
+      ...(can.create ? [{ name: 'New Task', icon: 'plus' as const, ...(onTask ? { do: make } : { href: task }) }] : []),
       ...(can.link ? [{
         name: 'Link a task', icon: 'link' as const,
         do: (next => next(taskList({
           tasks: rows.flatMap(t => (t.kind === 'task' ? [{ id: t.key, code: t.code, name: t.name, co: t.co, due: t.due, done: t.stand.lane === 'done', find: t.find }] : [])),
-          co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? () => router.push(task) : null,
+          co: c.co.code, has: id => c.tasks.includes(id), link: (t, on) => links.link(c, 'task', t.id, on), make: can.create ? make : null,
         }))) as NonNullable<DropItem['do']>,
       }] : []),
     ]

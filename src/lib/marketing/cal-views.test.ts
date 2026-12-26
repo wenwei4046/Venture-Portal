@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { boardFromRow, daysBetween } from './board'
 import { calendarFromRow, calendarWork, type CalCamp, type CalJob, type CalStep, type CalWork } from './cal-days'
 import {
-  agenda, campsOf, coRows, dayGroups, daysIn, daySpan, homePlace, lateWords, linesThatFit, namedOn, offToday, onDay, seen, showing, spanWords, turned, wallOf, type CalRow,
+  agenda, campsOf, coRows, dayGroups, daysIn, daySpan, homePlace, landsOn, lateWords, linesThatFit, namedOn, offToday, onDay, seen, showing, spanWords, turned, wallOf, type CalRow,
 } from './cal-views'
 import { campaignsFromRow } from './campaigns'
 import { minutesListFromRow } from './minutes-list'
@@ -79,6 +79,35 @@ describe('what falls on a day', () => {
     const w = only([], [{ key: 'a', day: '2026-12-22', name: 'Post day', sign: 'date', at: 'late', who: 'ann', people: ['ann'] }])
     expect(plan(w).get(TODAY)).toEqual([{ key: 'a', says: 'Post day', sign: 'date', at: 'late', late: 2, who: 'ann', card: null }])
     expect(plan(w, 'ben').size).toBe(0)
+  })
+})
+
+describe('something just made', () => {
+  const step = (idx: number, who: string | null, due: string, more: Partial<CalStep> = {}): CalStep => ({ idx, name: `Stage ${idx + 1}`, who, due, done: null, at: idx ? 'next' : 'now', yes: [], asks: [], sign: 'empty', move: null, ...more })
+  const task = (steps: CalStep[], hands = ['ann', 'ben']): CalWork => ({ jobs: [{ key: 'a', runs: true, late: 0, hands, steps }], marks: [], camps: [], named: [] })
+  const names: ReadonlyMap<string, CalRow> = new Map([['a', { name: 'a', co: { code: 'CAR', name: 'Carres' } }]])
+  const lands = (w: CalWork, who: string | null, view: 'days' | 'full' | 'co' = 'days', key = 'a') => landsOn(w, names, key, view, who, TODAY)
+  const w = task([step(0, 'ann', '2026-12-28'), step(1, 'ben', '2026-12-30', { asks: ['cai'] })])
+  it('stands on the first of its days that is whoever’s in view: theirs to do, or to say yes to', () => {
+    expect([lands(w, null), lands(w, 'ann'), lands(w, 'ben'), lands(w, 'cai')].map(l => [l?.day, l?.who])).toEqual([['2026-12-28', null], ['2026-12-28', 'ann'], ['2026-12-30', 'ben'], ['2026-12-30', 'cai']])
+  })
+  it('they have no part in it: whoever has it first', () => {
+    expect(lands(w, 'dan', 'full')).toEqual({ day: '2026-12-28', who: 'ann' })
+  })
+  it('due before today, it is today’s; on no day, it is nowhere', () => {
+    expect(lands(task([step(0, 'ann', '2026-12-21')]), 'ann')).toEqual({ day: TODAY, who: 'ann' })
+    expect(lands(task([step(0, 'ann', '', { due: null })]), 'ann')).toBeNull()
+    expect(lands(w, 'ann', 'days', 'b')).toBeNull()
+  })
+  it('by company, in the week it has to be finished — whoever made it has a part in it there', () => {
+    expect(lands(task(w.jobs[0].steps, ['ann', 'ben', 'dan']), 'dan', 'co')).toEqual({ day: '2026-12-30', who: 'dan' })
+    expect(lands(w, 'dan', 'co')).toEqual({ day: '2026-12-30', who: 'ann' })
+    expect(lands(task([step(0, 'ann', '2026-12-21')]), null, 'co')).toEqual({ day: TODAY, who: null })
+  })
+  it('a recurring one by its next run, a campaign by its first day', () => {
+    const run = (day: string): CalWork['marks'][number] => ({ key: 'a', day, name: 'Run', sign: 'repeat', at: 'soon', who: 'ben', people: ['ben'] })
+    const s: CalWork = { jobs: [], marks: [run('2027-01-08'), run('2027-01-01')], camps: [{ key: 'c', co: { code: 'CAR', name: 'Carres' }, name: 'Raya', from: '2027-03-01', until: '2027-03-07' }], named: [] }
+    expect([lands(s, 'ben'), lands(s, 'ann'), lands(s, 'ann', 'co'), lands(s, 'ann', 'full', 'c')]).toEqual([{ day: '2027-01-01', who: 'ben' }, { day: '2027-01-01', who: 'ben' }, { day: '2027-01-01', who: 'ben' }, { day: '2027-03-01', who: 'ann' }])
   })
 })
 
