@@ -488,6 +488,69 @@ const WORK: readonly PortalTool[] = [
       }
     },
   }),
+  listTool({
+    name: 'marketing_campaigns',
+    title: 'Campaigns',
+    area: 'Marketing',
+    about: 'Marketing\'s campaigns — promotions, launches, fairs, festive and branding: whose it is, its theme, on which products, what the customer gets (discount, gift, voucher) and from when to when. Those running or still to come by default; by subsidiary, by days, by words.',
+    also: 'campaign promotion promo offer discount voucher gift launch fair booth roadshow festive raya cny christmas sale until when period',
+    pages: ['/marketing/campaigns/[id]', '/marketing/projects'],
+    may: reads,
+    input: {
+      show: choice('open (running or still to come), running, ended or all.', ['open', 'running', 'ended', 'all'], 'open'),
+      subsidiary: SUBSIDIARY,
+      from: optionalDay('Campaigns that run on this day or later. With a day given, ended ones count too.'),
+      to: optionalDay('Campaigns that run on this day or earlier.'),
+      search: text('Words in its name, ID, theme, products or offers.'),
+    },
+    async run(a, ctx) {
+      const [{ readCampaigns }, { campFinds, campLength, campStand, kindOf, offersOf, offerWords }] = await Promise.all([server(), import('@/lib/marketing/campaigns')])
+      if (a.from && a.to && a.from > a.to) throw new ToolProblem('from is after to.')
+      const [list, sub] = await Promise.all([readCampaigns({ from: a.from, until: a.to }), askedSub(a.subsidiary)])
+      const days = !!a.from || !!a.to
+      const fits = { open: days ? ['Planned', 'Running', 'Ended'] : ['Planned', 'Running'], running: ['Running'], ended: ['Ended'], all: ['Planned', 'Running', 'Ended'] }[a.show]
+      const rows = list.rows.map(c => ({ c, status: campStand(c, list.today || ctx.today).own.says }))
+        .filter(({ c, status }) => fits.includes(status) && (!sub || c.co.code === sub.code) && finds(a.search, c.name, c.co.name, campFinds(c)))
+        .sort((x, y) => Number(x.status === 'Ended') - Number(y.status === 'Ended') || x.c.from.localeCompare(y.c.from))
+      return {
+        today: list.today || ctx.today, ...said({ subsidiary: sub?.name }),
+        note: 'What Marketing planned: a price, a voucher or a gift that works at the till is made in the POS.',
+        rows: rows.map(({ c, status }) => said({
+          id: c.code, campaign: c.name, subsidiary: c.co.name, type: kindOf(c.kind).name, status, from: c.from, until: c.until, days: campLength(c), theme: c.theme,
+          products: c.products.map(p => p.name), what_the_customer_gets: offersOf(c).map(offerWords), tasks: c.tasks.length || null, made_by: c.by,
+        })),
+        ...onPortal(ctx, '/marketing/projects'),
+      }
+    },
+  }),
+  tool({
+    name: 'marketing_campaign',
+    title: 'Campaign',
+    area: 'Marketing',
+    about: 'One campaign, whole: whose it is, its type, theme, products, what the customer gets, its days, photos and files by name, and the tasks made for it with who has each and by when.',
+    also: 'campaign promotion offer details voucher value stock products period tasks photos cmp',
+    pages: ['/marketing/campaigns/[id]'],
+    may: reads,
+    input: { campaign: needText('Its ID (CMP-CAR-2612-001), or its name.') },
+    async run(a, ctx) {
+      const [{ readCampaign, readCampaigns }, { aiReads, campHref, campLine }] = await Promise.all([server(), import('@/lib/marketing/campaigns')])
+      const asked = a.campaign
+      const key = /^CMP-/i.test(asked) || /^[0-9a-f-]{36}$/i.test(asked) ? asked : named(asked, (await readCampaigns()).rows, c => [`${c.name} (${c.co.name}, ${c.code})`, c.name], 'campaign').code
+      const doc = await readCampaign(key)
+      if (!doc) throw new ToolProblem(`There is no campaign ${asked}. marketing_campaigns lists them with their IDs.`)
+      const now = new Date()
+      // The page's own What AI reads, said field by field; what is empty is said to be empty.
+      const read = aiReads(doc, now).filter(r => r.k !== 'Tasks')
+      return {
+        today: doc.today, ...Object.fromEntries(read.filter(r => r.lines.length).map(r => [r.k.toLowerCase(), r.lines.length > 1 ? r.lines : r.lines[0]])),
+        ...said({ nothing_written_for: read.filter(r => !r.lines.length).map(r => r.k) }),
+        from: doc.from, until: doc.until, made_by: doc.by, made: dayOf(doc.madeAt),
+        tasks: doc.tasks.map(t => campLine(t, now)).map(l => said({ track_id: l.code, task: l.name, status: l.done ? 'Done' : standWords(l.stand), stage: l.stage, doing_it: l.who, [l.done ? 'finished' : 'due']: l.due, days_late: l.stand.late || null })),
+        note: 'What Marketing planned: a price, a voucher or a gift that works at the till is made in the POS.',
+        ...onPortal(ctx, campHref(doc.code)),
+      }
+    },
+  }),
   tool({
     name: 'marketing_subsidiary',
     title: 'Subsidiaries',

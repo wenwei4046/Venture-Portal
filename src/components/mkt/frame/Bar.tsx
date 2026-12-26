@@ -16,8 +16,9 @@ export interface Frame {
   make: readonly DropItem[]
   /** Marketing's bell; null in another view. */
   bell: { fresh: number; open: boolean; press: () => void } | null
-  /** The list a task was opened from: where its ‹ leads, and what its bar is called. */
-  came: { href: string; label: string }
+  /** The list a task was opened from: where its ‹ leads, and what its bar is called. `says`: opened from another task or
+   * campaign, ‹ leads back to that one. */
+  came: { href: string; label: string; says?: string }
 }
 
 export const WORK_LIST = { href: '/marketing/projects', label: 'Work List' }
@@ -30,7 +31,7 @@ export interface BarProps {
   /** What a narrow window calls it. */
   short?: string
   /** Where ‹ leads, for a page opened from another; `go`: the page goes there itself. */
-  back?: { href: string; label: string; go?: (e: MouseEvent<HTMLElement>) => void }
+  back?: { href: string; label: string; says?: string; go?: (e: MouseEvent<HTMLElement>) => void }
   /** The places on the way here, between ‹ and the title. */
   way?: ReactNode
   /** What the title shows in the place of its words. */
@@ -52,7 +53,7 @@ export default function Bar({ title, short, back, way, head, tabs, beside, tools
   return (
     <header className={`${s.bar} ${s.glass}${look ? ` ${look}` : ''}`}>
       {back ? (
-        <Link href={back.href} className={s.round} title={`Back to ${back.label}`} aria-label={`Back to ${back.label}`} onClick={back.go}>
+        <Link href={back.href} className={s.round} title={back.says ?? `Back to ${back.label}`} aria-label={back.says ?? `Back to ${back.label}`} onClick={back.go}>
           <Icon name="left" />
         </Link>
       ) : menu ? (

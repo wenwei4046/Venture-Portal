@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
 import CoMark, { type MarkedCo } from './CoMark'
 import { Icon, type IconName } from './icons'
-import { Layer, rove } from './Layer'
+import { Layer, listOf, rove } from './Layer'
 import s from './frame.module.css'
 
 // The one list of the new look (note 01; the prototype's `choose`): every choice, every + and every right click opens this
@@ -22,6 +22,8 @@ export interface DropItem {
   /** What it chooses; the tick stands at the one the list has as `now`. */
   v?: string
   icon?: IconName
+  /** Its own picture, in the sign's place. */
+  pic?: string
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
   note?: string
@@ -40,6 +42,8 @@ export interface DropItem {
   deep?: number
   /** A line that leads to the next list, or back to the one before. */
   way?: 'next' | 'back'
+  /** Stays at the foot of a list that is searched, whatever is typed: it makes a new one. */
+  always?: boolean
   /** `next` opens another list in this one's place. */
   do?: (next: (list: DropList) => void) => void
 }
@@ -66,8 +70,14 @@ export interface DropList {
   more?: { label: string; do: (next: (list: DropList) => void) => void }
   /** As wide as what is in it, and taller: folders in folders, tasks beside whose they are. */
   fit?: boolean
+  /** What that field asks for, where it is not a search alone. */
+  hint?: string
+  /** Takes what is typed and is not in the list, as it is typed. */
+  add?: (typed: string, next: (list: DropList) => void) => void
   /** A window of its own in place of the list. */
   body?: (api: DropApi) => ReactNode
+  /** That window's own size and look, where 268px is not it. */
+  look?: string
   /** What Esc goes back to, for a window opened from another. */
   back?: () => DropList
 }
@@ -182,6 +192,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    listOf.set(el, by)
     let from = anchor(by, at)
     const place = () => {
       // Measured as it lies at the corner, whole: whatever placed it before does not count.
@@ -267,7 +278,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const choice = !!list.pick
   const ticks = choice || list.now !== undefined || !!list.has
   const typed = q.trim().toLowerCase()
-  const items = ((typed && list.all) || list.items || []).filter(o => !typed || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
+  const { add } = list
+  const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
+  if (add && typed && !(list.items ?? []).some(o => o.name.toLowerCase() === typed)) {
+    const words = q.trim()
+    items.push({ name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } })
+  }
   const rows = (
     <div className={s.opts}>
       {items.map(o => {
@@ -314,9 +330,10 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${list.body ? ` ${s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
+        data-drop=""
         role={list.body ? 'dialog' : choice ? 'listbox' : 'menu'}
         aria-label={list.label}
         tabIndex={-1}
@@ -332,7 +349,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         {list.find ? (
           <label className={s.dropFind}>
             <Icon name="find" />
-            <input type="text" placeholder="Search" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} />
+            <input type="text" placeholder={list.hint ?? 'Search'} aria-label={list.hint ?? 'Search'} value={q} onChange={e => setQ(e.target.value)} />
           </label>
         ) : null}
         {list.body ? list.body({ close, next }) : rows}
@@ -342,14 +359,15 @@ function List({ list, by, at, close, next }: Open & DropApi) {
 }
 
 /** What a line of a list shows: its sign, its person or its company, its words, a note, its tick. */
-export function OptionLook({ face, icon, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
+export function OptionLook({ face, icon, pic, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
   return (
     <>
       {deep ? <i style={{ width: deep * 24 - 10 }} aria-hidden="true" /> : null}
       {way === 'back' ? <Icon name="left" className={s.wayOn} /> : null}
       {face ? <Face {...face} /> : null}
       {co ? <CoMark co={co} className={s.optCo} /> : null}
-      {icon ? <Icon name={icon} tone={tone} /> : null}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
+      {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} tone={tone} /> : null}
       <span>{name}</span>
       {of ? <CoMark co={of} className={s.optCo} /> : null}
       {way === 'next' ? <Icon name="right" className={s.wayOn} /> : null}
@@ -372,6 +390,8 @@ export function useMenu(list: (el: HTMLElement) => { el: HTMLElement; list: Drop
   const { menu } = useDrop()
   const held = useRef<{ timer: number; x: number; y: number } | null>(null)
   const opened = useRef(false)
+  /** What stands over the page (a photo opened large) is told here too, and is no part of what lies under it. */
+  const over = (e: { currentTarget: Element; target: EventTarget }) => !(e.target instanceof Node && e.currentTarget.contains(e.target))
   const open = (e: { clientX: number; clientY: number; preventDefault: () => void }, target: EventTarget) => {
     const found = target instanceof Element ? list(target as HTMLElement) : null
     if (found) menu(e, found.el, found.list)
@@ -384,13 +404,14 @@ export function useMenu(list: (el: HTMLElement) => { el: HTMLElement; list: Drop
   return {
     onContextMenu: (e: MouseEvent<HTMLElement>) => {
       drop()
+      if (over(e)) return
       if (opened.current) return e.preventDefault()
       if (String(getSelection() ?? '').trim() && e.target instanceof Element && !e.target.closest('button, a')) return
       open(e, e.target)
     },
     onPointerDown: (e: PointerEvent<HTMLElement>) => {
       opened.current = false
-      if (e.pointerType !== 'touch') return
+      if (e.pointerType !== 'touch' || over(e)) return
       const { clientX, clientY, target } = e
       held.current = {
         x: clientX, y: clientY,

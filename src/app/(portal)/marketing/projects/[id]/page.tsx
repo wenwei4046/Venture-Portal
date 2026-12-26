@@ -2,7 +2,8 @@ import { notFound, redirect } from 'next/navigation'
 import { mayActOn, requireAuth, requirePage } from '@/lib/auth'
 import { canDo } from '@/lib/permission-actions'
 import { isSeries } from '@/lib/marketing/board'
-import { readAdsPage, readBoard, readOptionLists, readProductProject, readTask, readTaskContents, readTaskFiles } from '@/lib/marketing/server'
+import { campsFor } from '@/lib/marketing/campaigns'
+import { readAdsPage, readBoard, readCampaigns, readOptionLists, readProductProject, readTask, readTaskContents, readTaskFiles } from '@/lib/marketing/server'
 import { builderPeople } from '@/lib/marketing/tasks'
 import { mktMates, partOf, taskHref } from '@/lib/marketing/work-list'
 import AssignmentPlan from '@/components/mkt/plan/AssignmentPlan'
@@ -46,15 +47,16 @@ export default async function MarketingProjectPage({ params, searchParams }: {
     // A choice naming a shared list (③d-2) offers the list's options; the Ads report is an Ads task's or series' (2026-10-25).
     const shared = page.stages.some(s => s.form.some(f => !!f.list))
     const adsOn = !part && p.qType === 'ads' && (p.kind === 'quick' || isSeries(p))
-    const [files, lists, ads, contents] = await Promise.all([
+    const [files, lists, ads, contents, camps] = await Promise.all([
       isSeries(p) ? [] : readTaskFiles(p.id),
       shared ? readOptionLists() : {},
       adsOn ? readAdsPage(p.id) : null,
       readTaskContents(p.id),
+      part ? null : readCampaigns(),
     ])
     return (
       <TaskPage key={code ?? p.id} initial={page} part={code} can={can} at={at} mates={mktMates(board)} files={files} lists={lists} ads={ads}
-        contents={contents} minutes={sp.minutes === '1'} />
+        contents={contents} minutes={sp.minutes === '1'} camps={camps ? campsFor(camps.rows, p.id, page.today) : undefined} />
     )
   }
   const product = await readProductProject(page?.project.id ?? key)

@@ -541,6 +541,13 @@ export function openedProjectText(actor: string, data: Record<string, unknown> |
   return `${actor || 'Somebody'} opened ${track}${title} from this project`
 }
 
+/** "Mei linked the campaign "CNY sofa subscription"" (v2, note 10) — on the trail of the task or the product project it was made for. */
+export function campLinkText(actor: string, on: boolean, data: Record<string, unknown> | null | undefined): string {
+  const name = [data?.title, data?.code].find((x): x is string => typeof x === 'string' && !!x)
+  const deal = `campaign${name ? ` "${name}"` : ''}`
+  return `${actor || 'Somebody'} ${on ? `linked the ${deal}` : `took the ${deal} off`}`
+}
+
 /** A trail line's month ('2026-10') in words ('Oct 2026'). */
 function billMonthWords(v: unknown): string {
   if (typeof v !== 'string' || !/^[0-9]{4}-[0-9]{2}$/.test(v)) return 'a month'
@@ -656,6 +663,8 @@ export function eventText(e: TaskEvent, page: Pick<MktTaskPage, 'project' | 'sta
     case 'posted': return `${e.actor} marked ${typeof e.data?.field === 'string' ? e.data.field : 'the post'} posted`
     case 'unposted': return `${e.actor} took back ${typeof e.data?.field === 'string' ? e.data.field : 'the post'}’s posted mark`
     // A content made for the task (2026-12-24): linked, each step it takes, taken off.
+    case 'campaign linked': return campLinkText(e.actor, true, e.data)
+    case 'campaign unlinked': return campLinkText(e.actor, false, e.data)
     case 'content linked': return `${e.actor} linked ${contentName(e)}`
     case 'content unlinked': return `${e.actor} took ${contentName(e)} off the task`
     case 'content moved': return `${e.actor} moved ${contentName(e)}: ${e.fromTo ?? '—'}`

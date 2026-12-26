@@ -197,7 +197,7 @@ export function taskScreenView(
     const form = f.stage != null ? page.stages[f.stage]?.form.find(x => x.label === f.label) : undefined
     const value: FlowValue = task.values[f.id] ?? (f.type === 'Multi-select' ? [] : '')
     const out = f.stage === at.cur ? given.get(f.label) : undefined
-    const shown = out ? { text: `With ${firstOf(nameOf(out.assignee))}${out.dueOn ? `, due ${shortDay(out.dueOn)}` : ''}`, filled: true }
+    const shown: { text: string; filled: boolean; empty?: string } = out ? { text: `With ${firstOf(nameOf(out.assignee))}${out.dueOn ? `, due ${shortDay(out.dueOn)}` : ''}`, filled: true }
       : f.type === 'Table' ? tableShown((task.rows[f.id] ?? []).length, mine && f.stage === at.cur, missing.some(m => m.id === f.id), tableNote(task, f, false))
       : value === false ? { text: 'No', filled: true } : fieldDisplay(task, f)
     const edit = mine && !out && f.stage === at.cur && f.type !== 'Note' && f.type !== 'Table'
@@ -211,7 +211,7 @@ export function taskScreenView(
       value,
       options: form && (f.type === 'Select' || f.type === 'Multi-select') ? choiceOptions(form, lists, value) : [],
       ...(work ? shownOf(work, f.label, value, edit, shown) : { display: shown.text, filled: shown.filled, opens: [] }),
-      ...('empty' in shown ? { empty: shown.empty } : {}),
+      ...(shown.empty ? { empty: shown.empty } : {}),
       ...(note ? { note } : {}),
     }
   })

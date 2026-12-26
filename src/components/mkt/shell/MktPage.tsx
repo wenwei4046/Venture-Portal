@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { LOOK_SIZES, LOOK_ZOOM, type Look } from '@/lib/marketing/look'
 import { mktFramedPage } from '@/lib/marketing/nav'
 import { BuddiesHere } from '../buddy/here'
+import NewCampaign from '../campaign/NewCampaign'
 import { lookFamily, nunito, plex } from '../fonts'
 import Bar, { useFrame, type BarProps } from '../frame/Bar'
 import { DropHost } from '../frame/Drop'
@@ -56,10 +57,10 @@ export function MktOpened({ children }: { children: ReactNode }) {
  * and what a page draws outside its card (the Calendar's preview, a card being dragged) finds the tokens on it. The
  * Working Buddies stay in Marketing's own view.
  */
-export default function MktPage({ look, children }: { look: Look; children: ReactNode }) {
+export default function MktPage({ look, who, children }: { look: Look; /** The login. */ who: string; children: ReactNode }) {
   const pathname = usePathname() ?? ''
   const framed = mktFramedPage(pathname)
-  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look) }), [look])
+  const ground = useMemo(() => ({ className: MKT_GROUND, style: groundStyle(look), zoom: LOOK_ZOOM[look.size] }), [look])
   return (
     <div className={`${MKT_GROUND} contents`} style={ground.style} data-mkt-shell="" data-density={look.density}>
       <BuddiesHere.Provider value={false}>
@@ -67,6 +68,7 @@ export default function MktPage({ look, children }: { look: Look; children: Reac
           <GroundProvider value={ground}>
             <DropHost at={pathname}>
               <MktBare look={look}>{children}</MktBare>
+              <NewCampaign who={who} />
             </DropHost>
           </GroundProvider>
         ) : <MktCard>{children}</MktCard>}
