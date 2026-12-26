@@ -16,6 +16,7 @@ const PRODUCTION = {
   'mkt_lib_shared_file(text,uuid)': '9c246859305c67f2240b3f9c13a5feac', 'mkt_lib_purge()': 'ca6a5da895eb8407a3ecfa83731d72b0', 'mkt_lib_move(text,uuid,uuid)': '2b3199169e8429080c76aa9a743b6895',
   'mkt_lib_bin(text,uuid)': '86b4857aecdcf21d6042e7ec31cd8b76', 'mkt_lib_restore(text,uuid)': '07ad9725999a0a99092d38b9e1d9b0a2', 'mkt_lib_delete(text,uuid)': '2e7aa424c264642c2f9ffd55e3de2337',
   'mkt_lib_shared(text)': '8f68954c2eb97702f73faab17bf4701f', 'mkt_lib_share_may_read(text)': 'f12ddf6f02a3daeeda84a9f023d026d5', 'mkt_task_library(uuid)': 'aa090658ca5dd4f7049f19c2e1e86e91',
+  'mkt_subtask_into_field(uuid)': 'a7a92a8e5cc1190c07150ac4c1f6da3c', 'mkt_lib_share(text,uuid,text,boolean)': '59f3f809855fccf78459f0eb556032b1',
   'mkt_campaign_whole(uuid)': 'e3c836c87fad462f396195ff5b98ccd0', 'mkt_campaign_list(date,date)': 'f017525ffe69e189eef416f9026f46eb', 'mkt_campaign_save(uuid,integer,jsonb)': '6be75e4ebe5b5e8eccfa1c7729dcf728',
 }
 for (const [fn, md5] of Object.entries(PRODUCTION)) {
@@ -109,6 +110,10 @@ const [plain] = await file(FACES.id, [await sent('Plain.jpg', { type: 'image/jpe
 check([plain.preview, plain.look], [null, null], 'a small picture of another file, or one that did not come, is only not there')
 await as(U.mei, STAFF)
 check((await q(`DELETE FROM public.file_objects WHERE bucket_id = 'marketing' AND name = ANY ($1) RETURNING name`, [[a.path, a.preview, a.look]])).length, 0, 'a filed file and its pictures are not their sender’s to take back')
+const takeOut = async (names, user, actions) => { await as(user, actions); return (await q(`DELETE FROM public.file_objects WHERE bucket_id = 'marketing' AND name = ANY ($1) RETURNING name`, [names])).map(x => x.name).sort() }
+check(await takeOut([a.path, a.preview, a.look], U.josiah, MANAGER), [], '…nor a manager’s: a page that missed an answer takes nothing back')
+const loose = await sent('Loose.webp')
+check([await takeOut([loose.path], U.ali, STAFF), await takeOut([loose.path], U.mei, STAFF), await takeOut([loose.preview, loose.look], U.josiah, MANAGER)], [[], [loose.path], [loose.look, loose.preview]], 'one nobody filed is its sender’s, or a manager’s, to take back')
 const [link] = await file(PHOTOS2.id, [{ name: 'Raw footage', url: 'https://drive.google.com/x' }])
 check([link.kind, link.url, link.path, link.known], ['link', 'https://drive.google.com/x', null, false], 'a link is a file too')
 await no(U.mei, `SELECT public.mkt_lib_files_new($1, '[{"name":"x","url":"javascript:alert(1)"}]')`, [PHOTOS2.id], /starts with https/, 'of the web alone')
@@ -169,6 +174,19 @@ let code = null
 await as(U.ali, STAFF)
 await q(`SELECT public.mkt_lib_edit($1, '{"shows":"mine"}', '{"shows":"old"}')`, [poster.id]).catch(e => { code = e.code })
 check(code, 'PT409', '…with a code nothing runs again')
+// While a person writes, the AI does: nobody is refused for words no person wrote, and the rest of them stays.
+const [race] = await file(FACES.id, [await sent('Race.webp')])
+await mei(`SELECT public.mkt_lib_ai_read($1, $2::jsonb)`, [race.id, JSON.stringify({ shows: 'A bed', words: 'RM990' })])
+check((await edit(race.id, { shows: 'Our Raya bed' }, { shows: '' })).reads, { shows: 'Our Raya bed', words: 'RM990' }, 'written while the AI wrote: the person’s words, and what else the AI read')
+await no(U.ali, `SELECT public.mkt_lib_edit($1, '{"shows":"Ali’s"}', '{"shows":""}')`, [race.id], /Somebody changed it meanwhile/, 'over a person’s, it is said')
+check((await edit(race.id, { shows: 'Our Raya bed' }, { shows: '' })).reads.shows, 'Our Raya bed', 'sent once more after an answer that was lost: no refusal')
+await edit(race.id, { words: '' }, { words: 'RM990' })
+await mei(`SELECT public.mkt_lib_ai_read($1, '{"words":"RM990"}')`, [race.id])
+check((await edit(race.id, { words: 'RM 990' }, { words: '' })).reads.words, 'RM 990', 'taken out, and read by the AI again: its own once more')
+check((await edit(MIA.id, { name: 'Mia' }, { name: 'nothing it was called' })).name, 'Mia', 'a name that is there already')
+await no(U.mei, `SELECT public.mkt_lib_edit($1, '{"name":"Mine"}', '{"name":"Not Mia"}')`, [MIA.id], /Somebody changed it meanwhile/, 'a folder’s, called something else meanwhile')
+await asSystem()
+await q(`DELETE FROM public.mkt_lib_files WHERE id = $1`, [race.id])
 await no(U.mei, `SELECT public.mkt_lib_edit($1, '{"path":"x"}')`, [poster.id], /not there to change/, 'nothing else is changed')
 await no(U.mei, `SELECT public.mkt_lib_edit($1, $2::jsonb)`, [poster.id, JSON.stringify({ text: 'x'.repeat(4001) })], /4,000/, 'at most 4,000 characters')
 await no(U.mei, `SELECT public.mkt_lib_edit($1, '{"name":" "}')`, [poster.id], /1 to 200/, 'a file has a name')
@@ -235,6 +253,26 @@ await save(other.id, [])
 await save(task.id, [{ path: pick.path, name: 'Momo', field: 'Cover' }])
 check([await there(direct.path), await there(direct.preview), (await held(task.id)).length], [1, 1, 1], 'taken off the task, it stays the Library’s')
 await no(U.mei, `SELECT public.mkt_stage_save($1, $2::jsonb)`, [task.id, JSON.stringify({ files: [{ path: `library/${id(4990)}/x.png`, field: 'Cover' }] })], /has not arrived/, 'a path nobody sent is refused')
+// One Library file answers two things a stage asks for.
+const twice = await create('Two of one', [{ name: 'Edit', who: S.mei, sla: 3, form: [{ label: 'Photo', type: 'File' }, { label: 'Banner', type: 'File' }] }])
+await as(U.mei, STAFF)
+await one(`SELECT public.mkt_stage_start($1)`, [twice.id])
+const says = async () => (await held(twice.id)).map(f => [f.field, f.name, f.lib])
+await save(twice.id, [{ path: momo.path, name: 'Momo', field: 'Photo' }])
+r = await save(twice.id, [{ path: momo.path, name: 'Momo', field: 'Photo' }, { path: momo.path, name: 'Momo', field: 'Banner' }, { path: momo.path, name: 'Momo', field: 'Banner' }])
+check([r.missing, await says()], [[], [['Photo', 'Momo', momo.id], ['Banner', 'Momo', momo.id]]], 'the same file in two fields, in each of them once')
+check((await list({ in: 'ids', ids: [momo.id] })).files[0].uses.filter(u => u.id === twice.id).length, 1, 'one task uses it, not two')
+await asSystem()
+await q(`UPDATE public.mkt_stages SET split = true WHERE project_id = $1`, [twice.id])
+// One of the two given away, answered with the same file, comes back into its own field alone.
+const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
+const banner = await mei(`SELECT public.mkt_subtask_add($1, NULL, $2, $3::date, 'Banner')`, [twice.id, S.siti, today])
+check(await says(), [['Photo', 'Momo', momo.id]], 'given away: that field’s goes along')
+await mei(`SELECT public.mkt_subtask_remove($1)`, [banner.subtask])
+check(await says(), [['Photo', 'Momo', momo.id], ['Banner', 'Momo', momo.id]], 'back in its field, and the other one as it was')
+await save(twice.id, [{ path: momo.path, name: 'Momo', field: 'Banner' }])
+check(await says(), [['Banner', 'Momo', momo.id]], 'taken off one, it stays the other’s')
+await save(twice.id, [])
 const viaStage = `stage/${id(4991)}/old way.png`
 await as(U.mei, STAFF)
 await put(viaStage)
@@ -242,10 +280,28 @@ await save(other.id, [{ path: viaStage, name: 'old way.png', field: 'Cover' }])
 await save(other.id, [])
 check(await there(viaStage), 0, 'one sent the way before is still the task’s own')
 
+// Its Tasks folder, moved: a folder as any other. Taken back, it is it again — unless another one is by now.
+const isTasks = async d => (await tree()).folders.find(x => x.id === d).tasks
+moved = await move([{ id: TASKS.id, folder: MIA.id }])
+check([moved.was, await isTasks(TASKS.id)], [[{ id: TASKS.id, folder: null, sub: CAR, tasks: true }], false], 'moved, it is a folder as any other')
+await move(moved.was)
+check([await isTasks(TASKS.id), dir(TASKS, await tree()).parent], [true, null], 'Undo: where it was, and what it was')
+moved = await move([{ id: TASKS.id, folder: MIA.id }])
+await save(other.id, [{ ...await sent('Meanwhile.webp'), name: 'Meanwhile.webp', field: 'Cover' }])
+await move(moved.was)
+const both = (await tree()).folders.filter(d => d.sub === CAR && d.name === 'Tasks')
+check([both.length, both.find(d => d.id === TASKS.id).tasks, both.find(d => d.id !== TASKS.id).tasks], [2, false, true], 'another made meanwhile: that one stays it')
+await save(other.id, [])
+await asSystem()
+await q(`DELETE FROM public.mkt_lib_files WHERE folder_id = $1`, [both.find(d => d.id !== TASKS.id).id])
+await q(`DELETE FROM public.mkt_lib_folders WHERE id = $1`, [both.find(d => d.id !== TASKS.id).id])
+await q(`UPDATE public.mkt_lib_folders SET from_tasks = true WHERE id = $1`, [TASKS.id])
+await move([{ id: PHOTOS2.id, folder: null, sub: CAR, tasks: true }])
+check([await isTasks(PHOTOS2.id), await isTasks(TASKS.id)], [false, true], 'and no other is made it by asking')
+
 // A sub-task's, too: its delivery and its taking back leave the Library alone.
 await asSystem()
 await q(`UPDATE public.mkt_stages SET split = true WHERE project_id = $1`, [other.id])
-const today = await peek1(`SELECT (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text`)
 const sub = await mei(`SELECT public.mkt_subtask_add($1, 'Cut-outs', $2, $3::date)`, [other.id, S.siti, today])
 await as(U.siti, STAFF)
 await one(`SELECT public.mkt_subtask_take($1, true)`, [sub.subtask])
@@ -266,7 +322,9 @@ const [sofa] = await file(inHk.id, [await sent('Sofa.webp')])
 const on = await mei(`SELECT public.mkt_task_attach($1, $2::uuid[])`, [task.id, [sofa.id, link.id]])
 check([on.attached, on.files.map(f => [f.name, f.folder, f.url]).sort()], [2, [['Raw footage', 'Product photos', 'https://drive.google.com/x'], ['Sofa', 'Mia', null]]], 'any company’s, a link too, by its own folder’s name')
 const open = async () => (await tree()).tasks.map(x => [x.title, x.track, x.sub])
-check(await open(), [['Raya post', other.track, CAR], ['Raya reel', task.track, CAR]], 'the tasks a file may go on, the newest first')
+check(await open(), [['Two of one', twice.track, CAR], ['Raya post', other.track, CAR], ['Raya reel', task.track, CAR]], 'the tasks a file may go on, the newest first')
+await asSystem()
+await q(`UPDATE public.mkt_projects SET status = 'cancelled' WHERE id = $1`, [twice.id])
 await asSystem()
 await q(`UPDATE public.mkt_projects SET starts_on = $2::date + 1 WHERE id = $1`, [other.id, today])
 check(await open(), [['Raya reel', task.track, CAR]], 'one whose day has not come is nobody’s yet')
@@ -300,6 +358,9 @@ check([t.folders.some(d => d.id === FACES.id), names(bin), bin.folders.map(d => 
 check([(await list({ in: 'recent' })).files.some(f => f.id === momo.id), (await list({ in: 'folder', folder: FACES.id })).total], [false, 0], 'nothing of it is read')
 await no(U.mei, `SELECT public.mkt_lib_back($1::uuid[])`, [[plain.id]], /Its folder is deleted too/, 'a file waits for its folder')
 await no(U.mei, `SELECT public.mkt_lib_files_new($1, '[{"name":"x","url":"https://x.my"}]')`, [FACES.id], /not there any more/, 'nothing goes into one')
+await no(U.mei, `SELECT public.mkt_task_attach($1, $2::uuid[])`, [task.id, [momo.id]], /not in the Library/, 'nothing of it goes on a task: the folder above its own is deleted')
+await no(U.mei, `SELECT public.mkt_lib_share('file', $1, '7d', true)`, [momo.id], /That file is not there/, 'nor out on a link')
+await no(U.mei, `SELECT public.mkt_lib_share('folder', $1, '7d', true)`, [FACES.id], /That folder is not there/, 'nor the folder itself')
 await back([MIA.id])
 check(names(await list({ in: 'bin' })), ['Plain'], 'back: what was deleted before it stays so')
 await back([plain.id])
@@ -386,10 +447,30 @@ check([co.book.id, co.book.name], [guide.id, 'Guide'], 'its brand book: a file o
 await gone([cover.id, guide.id])
 t = await tree()
 check([t.subs[0].cover, t.subs[0].book], [null, null], 'deleted, it is not drawn')
+// A guest on a link sees no more than that.
+const door = await mei(`SELECT public.mkt_lib_share('folder', $1, '7d', true)`, [MIA.id])
+const guest = code => as(null, [], 'anon').then(async () => { await q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })]) })
+const mayRead = async name => (await q(`SELECT name FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1`, [name])).length === 1
+const wears = async () => { await guest(door.code); return [(await one(`SELECT public.mkt_lib_shared($1)`, [door.code])).sub.profile.banner_path ?? null, await mayRead(cover.look)] }
+check(await wears(), [null, false], 'deleted, no guest sees it behind the company’s name either')
 await back([cover.id, guide.id])
+check(await wears(), [cover.look, true], 'back, it is there')
+await mei(`SELECT public.mkt_lib_profile_save($1, $2::jsonb)`, [CAR, JSON.stringify({ caption: 'Old way', banner_path: cover.look })])
+t = await tree()
+check([t.subs[0].vision, t.subs[0].book?.name, t.subs[0].cover?.file], ['Beds for\nevery home', 'Guide', cover.id], 'a profile saved the way before leaves the page as it is')
 await mei(`SELECT public.mkt_lib_profile_save($1, '{"caption":"Old way"}')`, [CAR])
 t = await tree()
-check([t.subs[0].vision, t.subs[0].book?.name], ['Beds for\nevery home', 'Guide'], 'a profile saved the way before leaves the page as it is')
+check([t.subs[0].cover, await there(cover.look)], [null, 1], '…its background taken off that way: the picture is still the Library’s, bytes and all')
+await brand({ cover: { file: cover.id, at: 62 }, book: guide.id })
+await gone([cover.id, guide.id])
+await as(U.josiah, MANAGER)
+check((await one(`SELECT public.mkt_lib_delete('file', $1)`, [cover.id])).files, 1, 'one gone for good')
+await one(`SELECT public.mkt_lib_delete('file', $1)`, [guide.id])
+check([await peek1(`SELECT profile ?| ARRAY['cover', 'banner_path', 'at', 'book'] FROM public.mkt_subsidiaries WHERE id = $1`, [CAR]), await there(cover.path), await there(cover.look)], [false, 0, 0],
+  'for good: the company wears it no more, nor calls it its book, and nothing of it is left')
+check(await wears(), [null, false], 'nor is it a guest’s')
+await as(null, [], null)
+await q(`SELECT set_config('request.headers', '', false)`)
 co = await brand({ vision: '', book: null, cover: null, logo: null })
 check([co.vision, co.book, co.cover, co.logo], ['', null, null, null], 'taken off')
 
@@ -405,6 +486,9 @@ const LUMEN = (await folder('Menu', null, lumen.id)).id
 const [menu] = await file(LUMEN, [{ name: 'Menu', url: 'https://x.my/menu' }])
 await no(U.josiah, `SELECT public.mkt_sub_drop($1)`, [lumen.id], /still has files or tasks/, 'with a file in it, it stays', MANAGER)
 check((await tree()).subs.at(-1).empty, false, 'and the page knows')
+await gone([LUMEN])
+check((await tree()).subs.at(-1).empty, true, 'its folder deleted with all that is in it: empty, as the page shows it')
+await back([LUMEN])
 await gone([menu.id])
 const drop = (bringBack = false) => as(U.josiah, MANAGER).then(() => one(`SELECT public.mkt_sub_drop($1, $2)`, [lumen.id, bringBack]))
 await drop()
@@ -423,12 +507,10 @@ const [two2] = await file(deeper, [await sent('Lights.jpg', { type: 'image/jpeg'
 await file(inside, [{ name: 'Floor plan', url: 'https://drive.google.com/plan' }])
 await brand({ vision: 'For us alone' })
 const shared = await mei(`SELECT public.mkt_lib_share('folder', $1, '7d', true)`, [top])
-const guest = code => as(null, [], 'anon').then(async () => { await q(`SELECT set_config('request.headers', $1, false)`, [JSON.stringify({ 'x-link-code': code })]) })
 await guest(shared.code)
 const page = await one(`SELECT public.mkt_lib_shared($1)`, [shared.code])
 check([page.name, page.files.map(f => [f.in, f.name, f.url, f.pic])], ['Campaign', [['', 'Key visual', null, true], ['Booth', 'Floor plan', 'https://drive.google.com/plan', false], ['Booth / Night', 'Lights', null, true]]], 'a folder’s link opens the folders in it')
 check([page.sub.profile.vision ?? null, JSON.stringify(page).includes('library/')], [null, false], 'never what Marketing wrote for itself, nor a path')
-const mayRead = async name => (await q(`SELECT name FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1`, [name])).length === 1
 check([await mayRead(two2.path), await mayRead(two2.preview), await mayRead(cover.path)], [true, true, false], 'its files and their small pictures, no other')
 check([(await one(`SELECT public.mkt_lib_shared_file($1, $2)`, [shared.code, two2.id])).preview, await one(`SELECT public.mkt_lib_shared_file($1, $2)`, [shared.code, cover.id])], [two2.preview, null], 'by its id, the same')
 await guest('0'.repeat(32))
@@ -476,7 +558,7 @@ for (const fn of ['mkt_lib_tree()', 'mkt_lib_list(jsonb)', 'mkt_lib_folder_new(u
   'mkt_lib_ai_read(uuid,jsonb)', 'mkt_lib_put_in(jsonb)', 'mkt_lib_gone(uuid[])', 'mkt_lib_back(uuid[])', 'mkt_sub_brand(uuid,jsonb,jsonb)', 'mkt_sub_drop(uuid,boolean)', 'mkt_lib_delete(text,uuid)', 'mkt_task_library(uuid)']) {
   check([await may('anon', fn), await may('authenticated', fn)], [false, true], `${fn}: signed in only`)
 }
-for (const fn of ['mkt_lib_way(uuid)', 'mkt_lib_live()', 'mkt_lib_uses(uuid[])', 'mkt_lib_rows(uuid[],boolean)', 'mkt_sub_hues()', 'mkt_sub_hue()', 'mkt_sub_empty(uuid)', 'mkt_lib_companies(uuid)', 'mkt_lib_usual_set()',
+for (const fn of ['mkt_lib_way(uuid)', 'mkt_lib_live()', 'mkt_lib_uses(uuid[])', 'mkt_lib_rows(uuid[],boolean)', 'mkt_sub_hues()', 'mkt_sub_hue()', 'mkt_sub_empty(uuid)', 'mkt_sub_wears(jsonb)', 'mkt_lib_companies(uuid)', 'mkt_lib_usual_set()',
   'mkt_lib_put(uuid,jsonb,integer)', 'mkt_lib_for_work(uuid,jsonb,text)', 'mkt_lib_sweep(text[])', 'mkt_lib_wipe(uuid[],uuid[])', 'mkt_lib_purge()']) {
   check([await may('anon', fn), await may('authenticated', fn), await may('service_role', fn)], [false, false, true], `${fn}: only the functions call it`)
 }
@@ -485,6 +567,6 @@ for (const table of ['mkt_lib_types', 'mkt_lib_folders', 'mkt_lib_files']) {
   check([await peek1(`SELECT has_table_privilege('authenticated', 'public.${table}', 'SELECT')`), await peek1(`SELECT relrowsecurity FROM pg_class WHERE oid = 'public.${table}'::regclass`)], [false, true], `${table}: the functions' alone`)
 }
 check((await peek(`SELECT t, ignore FROM public.audit_registered WHERE t IN ('mkt_lib_files', 'mkt_lib_folders') ORDER BY t`)), [
-  { t: 'mkt_lib_files', ignore: ['preview', 'look', 'shape', 'ai_at', 'kind', 'known'] }, { t: 'mkt_lib_folders', ignore: [] }], 'both on the audit trail')
+  { t: 'mkt_lib_files', ignore: ['preview', 'look', 'shape', 'ai_at', 'ai_keys', 'kind', 'known'] }, { t: 'mkt_lib_folders', ignore: [] }], 'both on the audit trail')
 
 m.done('validate-marketing-library-folders')

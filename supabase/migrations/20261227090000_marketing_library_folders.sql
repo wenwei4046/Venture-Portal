@@ -14,12 +14,15 @@
 --      task is filed in its company's *Tasks* folder by the same save. A file an open task still needs is not deleted.
 --   5. A CAMPAIGN'S MAY BE (20261227050000): asked by the way down to its folder, drawn by its small picture, and not
 --      deleted while the campaign has not ended.
+--   6. BYTES SOMETHING STILL NAMES ARE NOBODY'S TO TAKE OUT of the bucket, a manager's neither (the DELETE policy of
+--      public.file_objects): what is deleted for good goes through the functions, which ask the same.
 --
 -- Every function that was there starts from PRODUCTION's body (read 2026-12-27, md5(prosrc)):
 --   statements swapped (pg_temp.swap_check — production's own statement, whitespace-blind, exactly once):
 --     mkt_work_keep          6a73fa5d19f608b0d9b83098bc066614
 --     mkt_subtask_deliver    4a693c5a7c7f15d72d1f81d26c3c3d0b
 --     mkt_subtask_remove     ece45baebd8666e7ff7b7526768172cf
+--     mkt_subtask_into_field a7a92a8e5cc1190c07150ac4c1f6da3c
 --     mkt_lib_unfiled        4c9b31cb3a4fc570bb968e21fe9b029c
 --     mkt_pic_may_read       180cc4d11f519d7591215ce6e477add3
 --     mkt_shell              e0054e5b97c13a4773594cb5d2e7b843
@@ -27,6 +30,7 @@
 --     mkt_task_attach        6b2af7bd3742353e521652ff3ca0db4b
 --     mkt_lib_folder_add     017d9a6c4b256e74e5d7295d7f0c2dca
 --     mkt_lib_profile_save   719e33415a57d1bfd6b4840554a27da9
+--     mkt_lib_share          59f3f809855fccf78459f0eb556032b1
 --     mkt_lib_shared_file    9c246859305c67f2240b3f9c13a5feac
 --     mkt_campaign_whole     e3c836c87fad462f396195ff5b98ccd0
 --     mkt_campaign_list      f017525ffe69e189eef416f9026f46eb
@@ -103,7 +107,9 @@ ALTER TABLE public.mkt_lib_files
   ADD COLUMN IF NOT EXISTS shape   numeric(6, 3),
   ADD COLUMN IF NOT EXISTS reads   jsonb NOT NULL DEFAULT '{}'::jsonb,
   -- When an AI read it, or tried to.
-  ADD COLUMN IF NOT EXISTS ai_at   timestamptz;
+  ADD COLUMN IF NOT EXISTS ai_at   timestamptz,
+  -- Which parts of reads are an AI's words still, no person's: nobody is refused for having written over those unseen.
+  ADD COLUMN IF NOT EXISTS ai_keys text[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE public.mkt_lib_files
   ADD COLUMN IF NOT EXISTS kind text GENERATED ALWAYS AS (
     CASE WHEN url IS NOT NULL THEN 'link'
@@ -149,7 +155,7 @@ COMMENT ON COLUMN public.mkt_lib_files.reads IS 'What an AI knows of it: shows, 
 SELECT public.audit_register('mkt_lib_folders', 'Marketing Library folders', 'Marketing', '{marketing}', 'all',
   p_keys => '{id}', p_labels => '{name}');
 SELECT public.audit_register('mkt_lib_files', 'Marketing Library files', 'Marketing', '{marketing}', 'all',
-  p_keys => '{id}', p_labels => '{name}', p_ignore => '{preview,look,shape,ai_at,kind,known}');
+  p_keys => '{id}', p_labels => '{name}', p_ignore => '{preview,look,shape,ai_at,ai_keys,kind,known}');
 
 -- *Usual folders*: the design's seven in the place of the thirteen types nobody made a folder of.
 DELETE FROM public.mkt_lib_types t
@@ -298,7 +304,8 @@ BEGIN
 END
 $fn$;
 
-/* Whether nothing stands on a company: no file of it, and nothing of any other page — whatever table names it. */
+/* Whether nothing stands on a company: no file in a folder of it that is there, and nothing of any other page — whatever
+   table names it. */
 CREATE OR REPLACE FUNCTION public.mkt_sub_empty(p_sub uuid)
 RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER
@@ -317,8 +324,25 @@ BEGIN
       RETURN false;
     END IF;
   END LOOP;
-  RETURN NOT EXISTS (SELECT 1 FROM public.mkt_lib_files f JOIN public.mkt_lib_folders d ON d.id = f.folder_id
-                      WHERE d.subsidiary_id = p_sub AND f.trashed_at IS NULL);
+  RETURN NOT EXISTS (SELECT 1 FROM public.mkt_lib_folders d
+                      WHERE d.subsidiary_id = p_sub AND EXISTS (SELECT 1 FROM public.mkt_lib_files f WHERE f.folder_id = d.id AND f.trashed_at IS NULL)
+                        AND public.mkt_lib_way(d.id) IS NOT NULL);
+END
+$fn$;
+
+/* What a company wears where a guest sees it: a background that is a picture of the Library only while that picture is there. */
+CREATE OR REPLACE FUNCTION public.mkt_sub_wears(p_profile jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = public
+AS $fn$
+BEGIN
+  IF p_profile ->> 'cover' IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM public.mkt_lib_files f
+        WHERE f.id::text = p_profile ->> 'cover' AND f.trashed_at IS NULL AND public.mkt_lib_way(f.folder_id) IS NOT NULL) THEN
+    RETURN p_profile - ARRAY['cover', 'banner_path', 'at'];
+  END IF;
+  RETURN p_profile;
 END
 $fn$;
 
@@ -480,7 +504,8 @@ BEGIN
 END
 $fn$;
 
-/* These folders and files, and all that is in them, gone for good. A finished task that names one keeps its bytes. */
+/* These folders and files, and all that is in them, gone for good — off the page of a company that wore one, too. A finished
+   task that names one keeps its bytes. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_wipe(p_dirs uuid[], p_files uuid[])
 RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER
@@ -488,8 +513,8 @@ SET search_path = public
 AS $fn$
 DECLARE
   v_dirs  uuid[];
+  v_ids   text[];
   v_names text[];
-  v_n     integer;
 BEGIN
   WITH RECURSIVE down AS (
     SELECT d.id FROM public.mkt_lib_folders d WHERE d.id = ANY (p_dirs)
@@ -498,12 +523,18 @@ BEGIN
   SELECT coalesce(array_agg(down.id), '{}') INTO v_dirs FROM down;
   WITH gone AS (
     DELETE FROM public.mkt_lib_files f WHERE f.id = ANY (p_files) OR f.folder_id = ANY (v_dirs)
-    RETURNING f.path, f.preview, f.look)
-  SELECT count(*)::integer, coalesce(array_agg(n) FILTER (WHERE n IS NOT NULL), '{}') INTO v_n, v_names
-    FROM gone CROSS JOIN LATERAL unnest(ARRAY[gone.path, gone.preview, gone.look]) AS n;
+    RETURNING f.id, f.path, f.preview, f.look)
+  -- (read~.webp: what an AI was shown of a picture, beside the other two.)
+  SELECT coalesce(array_agg(DISTINCT gone.id::text), '{}'), coalesce(array_agg(n) FILTER (WHERE n IS NOT NULL), '{}') INTO v_ids, v_names
+    FROM gone CROSS JOIN LATERAL unnest(ARRAY[gone.path, gone.preview, gone.look, 'library/' || split_part(gone.path, '/', 2) || '/read~.webp']) AS n;
   DELETE FROM public.mkt_lib_folders d WHERE d.id = ANY (v_dirs);
+  UPDATE public.mkt_subsidiaries s
+     SET profile = s.profile - CASE WHEN s.profile ->> 'cover' = ANY (v_ids) THEN ARRAY['cover', 'banner_path', 'at'] ELSE '{}'::text[] END
+                             - CASE WHEN s.profile ->> 'book' = ANY (v_ids) THEN ARRAY['book'] ELSE '{}'::text[] END,
+         updated_at = now()
+   WHERE s.profile ->> 'cover' = ANY (v_ids) OR s.profile ->> 'book' = ANY (v_ids);
   PERFORM public.mkt_lib_sweep(v_names);
-  RETURN v_n / 3;
+  RETURN cardinality(v_ids);
 END
 $fn$;
 
@@ -765,7 +796,8 @@ END
 $fn$;
 
 /* A name, a folder's colour, or one part of what an AI reads in a file. `p_was`: what it was as it was read — somebody else's
-   words are never written over unseen. */
+   words are never written over unseen. An AI's own are: it may have written while a person did. Sent again after an answer
+   that was lost, what is there already is no refusal either. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_edit(p_id uuid, p_patch jsonb, p_was jsonb DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -794,9 +826,6 @@ BEGIN
     IF NOT v_key = ANY (CASE WHEN v_f.id IS NULL THEN ARRAY['name', 'color'] ELSE ARRAY['name', 'shows', 'words', 'script', 'text', 'inside'] END) THEN
       RAISE EXCEPTION '"%" is not there to change.', v_key USING ERRCODE = '22023';
     END IF;
-    IF p_was ? v_key AND coalesce(p_was ->> v_key, '') <> coalesce(v_now ->> v_key, '') THEN
-      RAISE EXCEPTION 'Somebody changed it meanwhile. Look at it again.' USING ERRCODE = 'PT409';
-    END IF;
     v_val := coalesce(p_patch ->> v_key, '');
     IF v_key = 'name' THEN
       v_val := btrim(regexp_replace(v_val, '\s+', ' ', 'g'));
@@ -813,13 +842,16 @@ BEGIN
         RAISE EXCEPTION 'At most 4,000 characters.' USING ERRCODE = '22023';
       END IF;
     END IF;
+    IF p_was ? v_key AND coalesce(v_now ->> v_key, '') NOT IN (coalesce(p_was ->> v_key, ''), v_val) AND NOT v_key = ANY (coalesce(v_f.ai_keys, '{}')) THEN
+      RAISE EXCEPTION 'Somebody changed it meanwhile. Look at it again.' USING ERRCODE = 'PT409';
+    END IF;
     v_now := CASE WHEN v_val = '' THEN v_now - v_key ELSE v_now || jsonb_build_object(v_key, v_val) END;
   END LOOP;
   IF v_f.id IS NULL THEN
     UPDATE public.mkt_lib_folders SET name = v_now ->> 'name', color = v_now ->> 'color', updated_at = now() WHERE id = p_id;
     RETURN jsonb_build_object('id', p_id, 'name', v_now ->> 'name', 'color', v_now ->> 'color');
   END IF;
-  UPDATE public.mkt_lib_files SET name = v_now ->> 'name', reads = v_now - 'name' WHERE id = p_id;
+  UPDATE public.mkt_lib_files SET name = v_now ->> 'name', reads = v_now - 'name', ai_keys = ARRAY(SELECT k FROM unnest(ai_keys) AS k WHERE NOT p_patch ? k) WHERE id = p_id;
   RETURN public.mkt_lib_rows(ARRAY[p_id], true) -> 0;
 END
 $fn$;
@@ -843,12 +875,15 @@ BEGIN
     END IF;
   END LOOP;
   -- What a person wrote meanwhile stays.
-  UPDATE public.mkt_lib_files SET reads = v_new || reads, ai_at = now() WHERE id = p_file;
+  UPDATE public.mkt_lib_files
+     SET reads = v_new || reads, ai_at = now(), ai_keys = ai_keys || ARRAY(SELECT k FROM jsonb_object_keys(v_new) AS k WHERE NOT reads ? k)
+   WHERE id = p_file;
 END
 $fn$;
 
 /* Files and folders somewhere else, each { id, folder, sub }: into a folder, or — folder null — a folder to the top of a
-   company. Answers where each was, which sent back is its Undo. */
+   company. Answers where each was, which sent back is its Undo — `tasks`: it was the folder of what the company's tasks were
+   sent, and is again, unless another one is by now. */
 CREATE OR REPLACE FUNCTION public.mkt_lib_put_in(p_moves jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -907,11 +942,14 @@ BEGIN
     IF cardinality(v_way) + v_deep > 8 THEN
       RAISE EXCEPTION 'Folders go 8 deep at most.' USING ERRCODE = '22023';
     END IF;
-    v_was := v_was || jsonb_build_object('id', v_id, 'folder', v_d.parent_id, 'sub', v_d.subsidiary_id);
-    UPDATE public.mkt_lib_folders
+    v_was := v_was || (jsonb_build_object('id', v_id, 'folder', v_d.parent_id, 'sub', v_d.subsidiary_id)
+                       || CASE WHEN v_d.from_tasks THEN '{"tasks": true}'::jsonb ELSE '{}'::jsonb END);
+    UPDATE public.mkt_lib_folders d
        SET parent_id = v_to, subsidiary_id = v_sub, updated_at = now(),
-           from_tasks = from_tasks AND v_to IS NULL AND subsidiary_id = v_sub
-     WHERE id = v_id;
+           from_tasks = v_to IS NULL AND ((d.from_tasks AND d.subsidiary_id = v_sub)
+             OR (v_m @> '{"tasks": true}'
+                 AND NOT EXISTS (SELECT 1 FROM public.mkt_lib_folders x WHERE x.subsidiary_id = v_sub AND x.from_tasks AND x.trashed_at IS NULL AND x.id <> d.id)))
+     WHERE d.id = v_id;
     WITH RECURSIVE down AS (
       SELECT d.id FROM public.mkt_lib_folders d WHERE d.parent_id = v_id
       UNION SELECT d.id FROM down JOIN public.mkt_lib_folders d ON d.parent_id = down.id)
@@ -1028,7 +1066,7 @@ BEGIN
       IF length(v_val) > 400 THEN
         RAISE EXCEPTION 'At most 400 characters.' USING ERRCODE = '22023';
       END IF;
-      IF p_was ? v_key AND coalesce(p_was ->> v_key, '') <> coalesce(v_old ->> v_key, '') THEN
+      IF p_was ? v_key AND coalesce(v_old ->> v_key, '') NOT IN (coalesce(p_was ->> v_key, ''), coalesce(v_val, '')) THEN
         RAISE EXCEPTION 'Somebody changed it meanwhile. Look at it again.' USING ERRCODE = 'PT409';
       END IF;
       v_new := CASE WHEN v_val IS NULL THEN v_new - v_key ELSE v_new || jsonb_build_object(v_key, v_val) END;
@@ -1167,13 +1205,21 @@ BEGIN
 END
 $fn$;
 
--- A folder made the old way has a name and a colour too, and a brand profile saved the old way leaves the rest of it.
+-- A folder made the old way has a name and a colour too, and a brand profile saved the old way leaves the rest of it — and
+-- takes no bytes out that something else still names.
 SELECT pg_temp.swap_check('public.mkt_lib_folder_add(uuid, uuid, text)',
   'INSERT INTO public.mkt_lib_folders (subsidiary_id, type_id, url, created_by) VALUES (v_s.id, v_t.id, v_url, auth.uid())',
   'INSERT INTO public.mkt_lib_folders (subsidiary_id, type_id, url, created_by, name, color) VALUES (v_s.id, v_t.id, v_url, auth.uid(), v_t.name, v_t.color)');
 SELECT pg_temp.swap_check('public.mkt_lib_profile_save(uuid, jsonb)',
   'UPDATE public.mkt_subsidiaries SET profile = v_new, updated_at = now() WHERE id = p_sub;',
-  'UPDATE public.mkt_subsidiaries SET profile = (v_old - ARRAY[''avatar'', ''avatar_path'', ''banner'', ''banner_path'', ''font'', ''name'', ''caption'']) || v_new, updated_at = now() WHERE id = p_sub;');
+  'UPDATE public.mkt_subsidiaries SET updated_at = now(),
+         profile = (v_old - ARRAY[''avatar'', ''avatar_path'', ''banner'', ''banner_path'', ''font'', ''name'', ''caption'']
+                          - CASE WHEN v_new ->> ''banner_path'' IS DISTINCT FROM v_old ->> ''banner_path'' THEN ARRAY[''cover'', ''at''] ELSE ''{}''::text[] END) || v_new
+   WHERE id = p_sub;');
+SELECT pg_temp.swap_check('public.mkt_lib_profile_save(uuid, jsonb)',
+  'AND NOT EXISTS (SELECT 1 FROM public.mkt_subsidiaries x
+                      WHERE x.profile ->> ''avatar_path'' = o.name OR x.profile ->> ''banner_path'' = o.name);',
+  'AND public.mkt_lib_unfiled(o.name);');
 
 -- A file is filed while anything of the Library names it: itself, its small pictures, a company's page.
 SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
@@ -1182,6 +1228,13 @@ SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
 SELECT pg_temp.swap_check('public.mkt_lib_unfiled(text)',
   's.profile ->> ''avatar_path'' = p_name OR s.profile ->> ''banner_path'' = p_name',
   'p_name IN (s.profile ->> ''avatar_path'', s.profile ->> ''banner_path'', s.profile ->> ''logo_was'', s.profile ->> ''cover_was'')');
+
+-- …and what is filed nobody takes out of the bucket by itself, a manager neither: a page that has not heard the answer of a
+-- save would take back what the save did keep.
+ALTER POLICY mkt_library_files_delete ON public.file_objects
+  USING ((bucket_id = 'marketing'::text)
+    AND ((SELECT public.has_any_action(ARRAY['marketing.manage'::text])) OR (owner_id = ((SELECT auth.uid()))::text))
+    AND public.mkt_lib_unfiled(name));
 
 -- A new client wears the first colour nobody has.
 SELECT pg_temp.swap_check('public.mkt_sub_add(text, text, jsonb)',
@@ -1192,7 +1245,18 @@ SELECT pg_temp.swap_check('public.mkt_sub_add(text, text, jsonb)', 'VALUES (v_co
 SELECT pg_temp.swap_check('public.mkt_shell()', '''emoji'', x.emoji, ''client'', x.company_id IS NULL,',
   '''emoji'', x.emoji, ''client'', x.company_id IS NULL, ''logo'', x.profile ->> ''avatar_path'', ''wide'', x.profile -> ''wide'',');
 
--- A field's answer may be a Library file, by its path; what a task lets go stays the Library's.
+-- A field's answer may be a Library file, by its path — of two fields the same one; what a task lets go stays the Library's.
+SELECT pg_temp.swap_check('public.mkt_work_keep(jsonb, jsonb, jsonb, jsonb, text, uuid, integer, uuid)',
+  'CONTINUE WHEN v_path = '''' OR v_files @> jsonb_build_array(jsonb_build_object(''path'', v_path));
+      v_field := nullif(btrim(coalesce(v_l ->> ''field'', '''')), '''');',
+  'v_field := nullif(btrim(coalesce(v_l ->> ''field'', '''')), '''');
+      -- Once for each field it answers.
+      CONTINUE WHEN v_path = '''' OR v_files @> jsonb_build_array(jsonb_build_object(''path'', v_path, ''field'', v_field));');
+SELECT pg_temp.swap_check('public.mkt_work_keep(jsonb, jsonb, jsonb, jsonb, text, uuid, integer, uuid)',
+  'SELECT x INTO v_was FROM jsonb_array_elements(v_old) x WHERE x ->> ''path'' = v_path LIMIT 1;',
+  'SELECT x INTO v_was FROM jsonb_array_elements(v_old) x
+       WHERE x ->> ''path'' = v_path AND (v_path NOT LIKE ''library/%'' OR x ->> ''field'' IS NOT DISTINCT FROM v_field)
+       ORDER BY x ->> ''field'' IS NOT DISTINCT FROM v_field DESC LIMIT 1;');
 SELECT pg_temp.swap_check('public.mkt_work_keep(jsonb, jsonb, jsonb, jsonb, text, uuid, integer, uuid)',
   'SELECT * INTO v_o FROM public.file_objects o WHERE o.bucket_id = ''marketing'' AND o.name = v_path AND o.owner_id = auth.uid()::text;',
   '-- A Library file, named as it lies there — one just sent from here is filed first (20261227090000).
@@ -1213,13 +1277,31 @@ SELECT pg_temp.swap_check('public.mkt_subtask_remove(uuid)',
   'AND NOT EXISTS (SELECT 1 FROM public.mkt_stages x WHERE x.work -> ''files'' @> jsonb_build_array(jsonb_build_object(''path'', o.name)))',
   'AND NOT EXISTS (SELECT 1 FROM public.mkt_lib_files l WHERE l.path = o.name)
      AND NOT EXISTS (SELECT 1 FROM public.mkt_stages x WHERE x.work -> ''files'' @> jsonb_build_array(jsonb_build_object(''path'', o.name)))');
+-- A sub-task's answer comes back into its own field: the same file in another one stays there.
+SELECT pg_temp.swap_check('public.mkt_subtask_into_field(uuid)',
+  'WHERE NOT (CASE WHEN jsonb_typeof(v_t.work -> ''files'') = ''array'' THEN v_t.work -> ''files'' ELSE ''[]''::jsonb END)
+                                  @> jsonb_build_array(jsonb_build_object(''path'', f ->> ''path''))',
+  'WHERE f ->> ''field'' IS DISTINCT FROM v_t.field
+                           OR NOT (CASE WHEN jsonb_typeof(v_t.work -> ''files'') = ''array'' THEN v_t.work -> ''files'' ELSE ''[]''::jsonb END)
+                                  @> jsonb_build_array(jsonb_build_object(''path'', f ->> ''path''))');
 -- …and opens on the PIC's link as a file of the task's own does: only while the stage now names it.
 SELECT pg_temp.swap_check('public.mkt_pic_may_read(text)', '''^(stage|subtask)/[0-9a-f-]{36}/[^/]+$''', '''^(stage|subtask|library)/[0-9a-f-]{36}/[^/]+$''');
 
--- Any company's file goes on a task, as the Library offers every open one.
+-- Any company's file goes on a task, as the Library offers every open one — while every folder it stands in is there; so
+-- with a guest's link.
 SELECT pg_temp.swap_check('public.mkt_task_attach(uuid, uuid[])',
   'IF v_f.subsidiary_id IS DISTINCT FROM v_p.subsidiary_id THEN RAISE EXCEPTION ''"%" is another subsidiary''''s.'', v_f.name USING ERRCODE = ''22023''; END IF;',
   '-- (any company''s: 20261227090000)');
+SELECT pg_temp.swap_check('public.mkt_task_attach(uuid, uuid[])',
+  'LEFT JOIN public.mkt_lib_folders d ON d.id = f.folder_id AND d.trashed_at IS NULL',
+  'LEFT JOIN public.mkt_lib_folders d ON d.id = f.folder_id AND public.mkt_lib_way(d.id) IS NOT NULL');
+SELECT pg_temp.swap_check('public.mkt_lib_share(text, uuid, text, boolean)',
+  'IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files f JOIN public.mkt_lib_folders d ON d.id = f.folder_id
+                    WHERE f.id = p_id AND f.trashed_at IS NULL AND d.trashed_at IS NULL) THEN',
+  'IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_files f WHERE f.id = p_id AND f.trashed_at IS NULL AND public.mkt_lib_way(f.folder_id) IS NOT NULL) THEN');
+SELECT pg_temp.swap_check('public.mkt_lib_share(text, uuid, text, boolean)',
+  'IF NOT EXISTS (SELECT 1 FROM public.mkt_lib_folders d WHERE d.id = p_id AND d.trashed_at IS NULL) THEN',
+  'IF public.mkt_lib_way(p_id) IS NULL THEN');
 
 /* A task's files from the Library: each by its own folder's name; a link opens where it points. */
 CREATE OR REPLACE FUNCTION public.mkt_task_library(p_project uuid)
@@ -1288,7 +1370,7 @@ BEGIN
       JOIN public.mkt_subsidiaries s ON s.id = d.subsidiary_id
      WHERE sh.code = v_code AND sh.stopped_at IS NULL AND (sh.expires_at IS NULL OR sh.expires_at > now())
        AND (sh.file_id IS NULL OR f.trashed_at IS NULL) AND public.mkt_lib_way(d.id) IS NOT NULL
-       AND p_name IN (s.profile ->> 'avatar_path', s.profile ->> 'banner_path'));
+       AND p_name IN (s.profile ->> 'avatar_path', public.mkt_sub_wears(s.profile) ->> 'banner_path'));
 END
 $fn$;
 
@@ -1327,7 +1409,7 @@ BEGIN
     'folder', v_d.name,
     -- What the page wears of the brand, never what Marketing wrote about it for itself.
     'sub', jsonb_build_object('name', v_s.name, 'code', v_s.code, 'emoji', v_s.emoji, 'dot', v_s.dot,
-                              'client', v_s.company_id IS NULL, 'profile', v_s.profile - ARRAY['vision', 'mission', 'book', 'cover', 'logo_was', 'cover_was']),
+                              'client', v_s.company_id IS NULL, 'profile', public.mkt_sub_wears(v_s.profile) - ARRAY['vision', 'mission', 'book', 'cover', 'logo_was', 'cover_was']),
     'download', v_sh.download,
     'expires', v_sh.expires_at,
     'files', coalesce((
@@ -1355,11 +1437,11 @@ SELECT pg_temp.swap_check('public.mkt_lib_shared_file(text, uuid)', 'AND (sh.fil
 -- ── 6. Who may call what ────────────────────────────────────────────────────────────────────────────────────────────
 
 REVOKE ALL ON FUNCTION public.mkt_lib_way(uuid), public.mkt_lib_live(), public.mkt_lib_uses(uuid[]), public.mkt_lib_rows(uuid[], boolean),
-  public.mkt_sub_hues(), public.mkt_sub_hue(), public.mkt_sub_empty(uuid), public.mkt_lib_companies(uuid), public.mkt_lib_usual_set(),
+  public.mkt_sub_hues(), public.mkt_sub_hue(), public.mkt_sub_empty(uuid), public.mkt_sub_wears(jsonb), public.mkt_lib_companies(uuid), public.mkt_lib_usual_set(),
   public.mkt_lib_put(uuid, jsonb, integer), public.mkt_lib_for_work(uuid, jsonb, text), public.mkt_lib_sweep(text[]), public.mkt_lib_wipe(uuid[], uuid[]),
   public.mkt_lib_purge() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_lib_way(uuid), public.mkt_lib_live(), public.mkt_lib_uses(uuid[]), public.mkt_lib_rows(uuid[], boolean),
-  public.mkt_sub_hues(), public.mkt_sub_hue(), public.mkt_sub_empty(uuid), public.mkt_lib_companies(uuid), public.mkt_lib_usual_set(),
+  public.mkt_sub_hues(), public.mkt_sub_hue(), public.mkt_sub_empty(uuid), public.mkt_sub_wears(jsonb), public.mkt_lib_companies(uuid), public.mkt_lib_usual_set(),
   public.mkt_lib_put(uuid, jsonb, integer), public.mkt_lib_for_work(uuid, jsonb, text), public.mkt_lib_sweep(text[]), public.mkt_lib_wipe(uuid[], uuid[]),
   public.mkt_lib_purge() TO service_role;
 
