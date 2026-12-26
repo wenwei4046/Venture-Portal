@@ -160,3 +160,7 @@ export function daysToOpen({ asked, kept, today, first, usual }: { asked?: strin
 }
 /** What the cookie holds: the days, and the day they were chosen — tomorrow the pages open on this month again. */
 export const daysToKeep = (days: Days, today: string): string => `${today}|${daysWord(days)}`
+/** Read back from the cookie as the browser or the server has it; what cannot be read is nothing. */
+export function daysKept(cookie: string | null | undefined): string {
+  try { return decodeURIComponent(cookie ?? '') } catch { return '' }
+}

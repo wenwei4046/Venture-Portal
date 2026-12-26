@@ -30,8 +30,13 @@ describe('the days a page opens with', () => {
   it('are those chosen on the page before, today — and tomorrow this month again', async () => {
     jar.set('vp-mkt-days', encodeURIComponent('2026-12-28|2026-12-22~2026-12-28'))
     expect((await open()).days).toEqual({ from: '2026-12-22', to: '2026-12-28' })
-    jar.set('vp-mkt-days', encodeURIComponent('2026-12-27|2026-12-22~2026-12-27'))
-    expect((await open()).days.from).toBe('2026-12-01')
+    // Decoded already, as Next hands it over.
+    jar.set('vp-mkt-days', '2026-12-28|2026-12-22~2026-12-28')
+    expect((await open()).days.from).toBe('2026-12-22')
+    for (const old of [encodeURIComponent('2026-12-27|2026-12-22~2026-12-27'), '%', '']) {
+      jar.set('vp-mkt-days', old)
+      expect((await open()).days.from).toBe('2026-12-01')
+    }
   })
 })
 

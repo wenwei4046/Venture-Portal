@@ -437,7 +437,7 @@ function OnScreen({ ads, outlet: asked, days, today, first, view, onView, q, sea
   const why = feed.refused.join('\n')
   const open = (e: MouseEvent<HTMLElement>, ad: FeedAd) => {
     if (window.matchMedia?.(NARROW).matches) return setSheet(ad)
-    choose(e, { label: ad.name, look: s.pop, body: () => <OneAd feed={feed} ad={ad} days={days} today={today} /> })
+    choose(e, { label: ad.name, look: s.pop, middle: true, body: () => <OneAd feed={feed} ad={ad} days={days} today={today} /> })
   }
   // The ad an address asks for opens once, beside its card; one with no card here is looked for among the cards, else alone.
   const wanted = useRef(ask)

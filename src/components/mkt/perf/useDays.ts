@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { MKT_DAYS_COOKIE } from '@/lib/marketing-view'
 import { writeCookie } from '@/lib/hr-view'
-import { daysFromWord, daysToKeep, daysWord, reachOf, type Days } from '@/lib/marketing/range'
+import { daysFromWord, daysKept, daysToKeep, daysWord, reachOf, type Days } from '@/lib/marketing/range'
 
 /** The days a page of Performance opens with, and how far back what it was handed reaches. */
 export interface PageDays {
@@ -19,7 +19,7 @@ export interface PageDays {
   read: string
 }
 
-const kept = () => decodeURIComponent(/(?:^|; )vp-mkt-days=([^;]*)/.exec(document.cookie)?.[1] ?? '')
+const kept = () => daysKept(new RegExp(`(?:^|; )${MKT_DAYS_COOKIE}=([^;]*)`).exec(document.cookie)?.[1])
 
 /** The days chosen here go along to the next page of Performance; the address says them, with whatever else it says. */
 export function carryDays(d: Days, today: string): string {

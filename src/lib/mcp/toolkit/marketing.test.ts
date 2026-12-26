@@ -30,6 +30,19 @@ vi.mock('@/lib/marketing/ads-server', () => ({
   },
 }))
 
+vi.mock('@/lib/marketing/outlets-server', () => ({
+  readOutlets: async (from: string) => {
+    if (from !== '2026-11-01') throw new Error('the month before too, for what it is held against')
+    // [day, spend, of it for inquiries, inquiries, –, –, visits, orders, sales, orders of no amount]
+    const outlet = (id: string, name: string, brand: string, days: unknown[][]) => ({ id, name, brand: { code: id, name: brand }, also: [], sheetOnly: true, days })
+    return {
+      ok: true, goods: { own: null, carres: null },
+      outlets: [outlet('kj', 'Kelana Jaya', 'Carres', [['2026-11-03', 200, 200, 20, 0, 0, 4, 2, 4000, 0], ['2026-12-02', 300, 270, 15, 0, 0, 6, 3, 9000, 0]]), outlet('pj', 'Petaling Jaya', '2990 Home', [['2026-12-05', 700, 700, 20, 0, 0, 0, 2, 0, 2]])],
+      sellers: [{ outlet: 'kj', name: 'Ana Lim', days: [['2026-12-02', 4, 2, 7000]] }],
+    }
+  },
+}))
+
 /** One month of Marketing as the database answers it: production has no minutes, products, files or Ads reports to try yet. */
 const CODE = 'c0dec0dec0dec0dec0dec0dec0dec0de'
 const [TASK, PRODUCT, RUN, SERIES] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444']
@@ -179,6 +192,7 @@ describe('whose Marketing tools they are', () => {
 
   it('keeps what the ads cost to managers, and a client’s billing and WhatsApp too', async () => {
     await expect(ask('marketing_performance', { show: 'ads' }, STAFF)).rejects.toThrow('managers only')
+    await expect(ask('marketing_performance', { show: 'outlets' }, STAFF)).rejects.toThrow('managers only')
     expect(await ask('marketing_subsidiary', { subsidiary: 'Acme' })).toMatchObject({ pic: [{ name: 'Kelvin Tan', whatsapp: '0123456789' }], billing_details: ['Acme Sdn Bhd', '03-1234567'] })
     const staff = await ask('marketing_subsidiary', { subsidiary: 'Acme' }, STAFF)
     expect(staff.pic).toEqual([{ name: 'Kelvin Tan' }])
@@ -296,6 +310,20 @@ describe('what is kept', () => {
       rows: [{ ad: 'Raya video', spend: 120.5, cost_per_inquiry: 10.04, type: 'Video' }, { ad: 'Join us' }, { ad: 'Raya image' }],
     })
     await expect(ask('marketing_performance', { month: '2027-01' })).rejects.toThrow('still to come')
+  })
+
+  it('answers from money to sales as the Overview works it out, outlet by outlet', async () => {
+    const got = await ask('marketing_performance', { show: 'outlets' })
+    expect(got).toMatchObject({
+      from: '2026-12-01', to: '2026-12-25',
+      all_outlets: { sales: 9000, orders: 5, orders_without_an_amount: 2, average_order: 1800, ad_spend: 1000, roas: 9, inquiries: 35, cost_per_inquiry: 27.71, visits: 6, ad_spend_of_sales_pct: 11.11 },
+      days_before: { from: '2026-11-01', to: '2026-11-25', sales: 4000, ad_spend: 200 }, salespeople: [{ name: 'Ana Lim', outlet: 'Kelana Jaya', visits: 4, orders: 2, sales: 7000 }],
+      rows: [{ outlet: 'Kelana Jaya', brand: 'Carres', sales: 9000, days_before: { sales: 4000 } }, { outlet: 'Petaling Jaya', orders: 2, orders_without_an_amount: 2 }],
+    })
+    // Two orders, and neither has its amount: what was sold is not known, never nought.
+    expect((got.rows as object[])[1]).not.toHaveProperty('sales')
+    expect(await ask('marketing_performance', { show: 'outlets', search: 'carres' })).toMatchObject({ all_outlets: { ad_spend: 300 }, rows: [{ outlet: 'Kelana Jaya' }] })
+    await expect(ask('marketing_performance', { show: 'outlets', month: '2025-06' })).rejects.toThrow('The outlets are read from 2025-12-01 on.')
   })
 
   it('answers the person’s own space', async () => {

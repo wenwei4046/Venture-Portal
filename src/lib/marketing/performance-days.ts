@@ -4,7 +4,7 @@ import { MKT_DAYS_COOKIE } from '@/lib/marketing-view'
 import { officeTime, officeToday } from '@/lib/office-time'
 import type { PageDays } from '@/components/mkt/perf/useDays'
 import { addMonths } from './board'
-import { daysToOpen, daysWord, reachOf } from './range'
+import { daysKept, daysToOpen, daysWord, reachOf } from './range'
 import { monthRange } from './performance'
 
 /** The months a page of Performance goes back: the outlets' and the products' year (the report reads 400 days), and as much
@@ -19,8 +19,7 @@ export const PERF_MONTHS = { sales: 12, meta: 5 } as const
 export async function pageDays(asked: string | undefined, months: number): Promise<PageDays> {
   const today = officeToday()
   const first = addMonths(today, -months)
-  const kept = (await cookies()).get(MKT_DAYS_COOKIE)?.value
-  const days = daysToOpen({ asked, kept: kept && decodeURIComponent(kept), today, first })
+  const days = daysToOpen({ asked, kept: daysKept((await cookies()).get(MKT_DAYS_COOKIE)?.value), today, first })
   const [reach, usual] = [reachOf(days, today, first), addMonths(today, -2)]
   return { days, today, first, from: reach < usual ? reach : usual, read: officeTime().format('h:mm a') }
 }

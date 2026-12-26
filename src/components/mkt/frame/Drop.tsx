@@ -48,6 +48,8 @@ export interface DropList {
   pick?: (v: string) => void
   /** Lined up with its opener's right edge. */
   end?: boolean
+  /** Centred on its opener. */
+  middle?: boolean
   /** A field on top that searches it. */
   find?: boolean
   /** A window of its own in place of the list. */
@@ -177,7 +179,8 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     const over = from.top - gap - root.top - edge
     const below = own.height <= under || under >= over
     const height = Math.min(own.height, below ? under : over)
-    const x = Math.max(root.left + edge, Math.min(list.end && !at ? from.right - own.width : from.left, root.right - edge - own.width))
+    const line = at ? from.left : list.end ? from.right - own.width : list.middle ? (from.left + from.right - own.width) / 2 : from.left
+    const x = Math.max(root.left + edge, Math.min(line, root.right - edge - own.width))
     const y = below ? from.bottom + gap : from.top - gap - height
     el.style.left = `${(x - own.left) / k}px`
     el.style.top = `${(y - own.top) / k}px`
