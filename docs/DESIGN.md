@@ -1803,8 +1803,8 @@ Insight of a sub-department that sells for The Conts ERP (the user: "只需要 t
 A sale on any CRM screen is one of The Conts ERP's orders (`crm.md` › THE CRM'S SALES ARE THE CONTS ERP'S ORDERS).
 - **Mark as Won** — the chat's sheet, the Calendar's *What happened?* and *Add customer* › Won ask one file, **Quotation** (dashed rust; solid brown with its name and *Change* once picked). No amount, no bank slip. The celebration names an amount only where an order is linked.
 - **Overview** — Total sales, AOV and ROAS from the orders signed in the period; the hover: *2 sales orders · RM 55,000*, *1 linked to a chat*. A row *Not in the CRM* under the teams while somebody no team has sold.
-- **Closed deals, on the phone** — a card a month: the customer, the day and who sold it, the total in green; on a line of its own the order's number, *No chat linked* or *50% share*, and the *Quotation* chip. A tap opens the chat it is linked to.
-- **On the computer** — one table, 1060px at the least, sideways when the window is narrower: Customer (the order's number under the name) · First contact · Date · Took · Unit size · Ad (*No chat linked* in it) · Sold by · Where · Files · Amount.
+- **Closed deals, on the phone** — a card a month: the customer, the day and who sold it, the total in Won's own brown; on a line of its own the order's number, *No chat linked* or *50% share*, and the *Quotation* chip. A tap opens the chat it is linked to.
+- **On the computer** — one table, 1060px at the least, sideways when the window is narrower, a name, an ad or a place too long running onto a second line: Customer (the order's number under the name) · First contact · Date · Took · Unit size · Ad (*No chat linked* in it) · Sold by · Where · Files · Amount.
 - **Won, no sales order yet** — last on both, a group in no total.
 
 ### Submit waiting list (v3.27, 2026-10-10)
