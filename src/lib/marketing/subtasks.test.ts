@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { auditRows, projectLogFromRow } from './audit'
-import { subtaskPath } from './library'
 import { eventText, sizeText, taskFromRow } from './task'
 import { boxOf, edgePath, taskMap } from './taskmap'
 
@@ -69,9 +68,8 @@ describe('a stage’s sub-tasks', () => {
     ])
   })
 
-  it('a delivered file’s size and its place in the bucket', () => {
+  it('a delivered file’s size', () => {
     expect([sizeText(512), sizeText(38 * 1024), sizeText(1.1 * 1024 ** 2), sizeText(84 * 1024 ** 2), sizeText(2 * 1024 ** 3)]).toEqual(['512 B', '38 KB', '1.1 MB', '84 MB', '2 GB'])
-    expect(subtaskPath('Subtitles BM EN.SRT', 'abc')).toBe('subtask/abc/Subtitles-BM-EN.srt')
   })
 })
 

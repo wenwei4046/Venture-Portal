@@ -125,11 +125,8 @@ button.kind:hover { background: rgb(var(--mv-black) / .06); }
   .page .open:hover > img { scale: none; }
 }
 .more { font-weight: 600; }
-.add { cursor: pointer; }
-.add:hover { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .08); }
-.add:focus-within { box-shadow: 0 0 0 2px rgb(var(--mv-ink)); }
+.add:is(:hover, [aria-expanded='true']) { color: rgb(var(--mv-ink)); background: rgb(var(--mv-black) / .08); }
 .add > svg { width: 20px; height: 20px; }
-.add > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .dropping .add { color: var(--mv-camp); background: color-mix(in srgb, var(--mv-camp) 16%, rgb(var(--mv-sheet))); box-shadow: 0 0 0 2px var(--mv-camp); }
 
 /* ── Its days ── */

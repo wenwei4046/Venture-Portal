@@ -143,8 +143,8 @@ export const READS_WHILE_VIEWING_AS: ReadonlySet<string> = new Set([
   'mkt_ads_page', 'mkt_ads_choices', 'mkt_ads_crm',
   // A Marketing project's formal log (mig 20261024006000): every line of its trail — STABLE.
   'mkt_project_log',
-  // Marketing's Library (mig 20261024007000): its folder types, folders, files and Dustbin — STABLE.
-  'mkt_library',
+  // Marketing's Library (mig 20261227090000): its companies and their folders; its files, 200 at a time — STABLE.
+  'mkt_lib_tree', 'mkt_lib_list',
   // A Marketing task's files from the Library (mig 20261024007400) — STABLE.
   'mkt_task_library',
   // My Space's own side (mig 20261024007500): the caller's own space — STABLE.

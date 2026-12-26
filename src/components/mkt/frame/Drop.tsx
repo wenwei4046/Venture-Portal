@@ -6,7 +6,7 @@ import {
 } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
-import CoMark from './CoMark'
+import CoMark, { type MarkedCo } from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, listOf, rove } from './Layer'
 import s from './frame.module.css'
@@ -26,8 +26,6 @@ export interface DropItem {
   pic?: string
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
-  /** A company: its mark. */
-  co?: { code: string; name: string }
   note?: string
   off?: boolean
   /** Set apart from those before it. */
@@ -35,6 +33,15 @@ export interface DropItem {
   href?: string
   /** What else the search finds it by. */
   words?: string
+  /** A company: its mark before the words — or, `of`, whose it is, after them. */
+  co?: MarkedCo
+  of?: MarkedCo
+  /** The colour of its sign. */
+  tone?: string
+  /** How far in it stands, for what stands in something else. */
+  deep?: number
+  /** A line that leads to the next list, or back to the one before. */
+  way?: 'next' | 'back'
   /** Stays at the foot of a list that is searched, whatever is typed: it makes a new one. */
   always?: boolean
   /** `next` opens another list in this one's place. */
@@ -57,8 +64,14 @@ export interface DropList {
   end?: boolean
   /** Centred on its opener. */
   middle?: boolean
-  /** A field on top that searches it. */
+  /** A field on top that searches it — over all of these, where the list shows only some. */
   find?: boolean
+  all?: readonly DropItem[]
+  /** What it is, on top of it; beside it one more thing to do there. */
+  title?: string
+  more?: { label: string; do: (next: (list: DropList) => void) => void }
+  /** As wide as what is in it, and taller: folders in folders, tasks beside whose they are. */
+  fit?: boolean
   /** What that field asks for, where it is not a search alone. */
   hint?: string
   /** Takes what is typed and is not in the list, as it is typed. */
@@ -92,6 +105,8 @@ interface Open {
 interface Drop {
   /** Opens a list at what was pressed; pressed again, closes it. */
   choose: (e: SyntheticEvent<HTMLElement>, list: DropList) => void
+  /** …at an element, asked by the page: files dropped on a company, where do they go? */
+  open: (el: HTMLElement, list: DropList) => void
   /** Opens a list at the pointer, on what was right clicked (or held). */
   menu: (e: { clientX: number; clientY: number; preventDefault: () => void }, el: HTMLElement, list: DropList) => void
   /** The opener of the list that is open. */
@@ -102,7 +117,7 @@ interface Drop {
   shut: () => boolean
 }
 
-const DropContext = createContext<Drop>({ choose: () => undefined, menu: () => undefined, by: null, isOpen: () => false, shut: () => false })
+const DropContext = createContext<Drop>({ choose: () => undefined, open: () => undefined, menu: () => undefined, by: null, isOpen: () => false, shut: () => false })
 export const useDrop = () => useContext(DropContext)
 
 const FAR = 16
@@ -155,6 +170,7 @@ export function DropHost({ at, children }: { at?: string; children: ReactNode })
         const el = e.currentTarget
         setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null }))
       },
+      open: (el, list) => setOpen(was => (was?.by === el && !was.at ? null : { list, by: el, at: null })),
       menu: (e, el, list) => {
         e.preventDefault()
         const box = el.getBoundingClientRect()
@@ -194,25 +210,41 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     const el = box.current
     if (!el) return
     listOf.set(el, by)
-    // Measured as it lies at the corner, whole: whatever placed it before does not count.
-    Object.assign(el.style, { left: '0px', top: '0px', maxHeight: '' })
-    const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
-    const from = anchor(by, at)
-    const own = el.getBoundingClientRect()
-    const k = own.width / el.offsetWidth || 1
-    const edge = 12 * k
-    const gap = 6 * k
-    const under = root.bottom - edge - from.bottom - gap
-    const over = from.top - gap - root.top - edge
-    const below = own.height <= under || under >= over
-    const height = Math.min(own.height, below ? under : over)
-    const line = at ? from.left : list.end ? from.right - own.width : list.middle ? (from.left + from.right - own.width) / 2 : from.left
-    const x = Math.max(root.left + edge, Math.min(line, root.right - edge - own.width))
-    const y = below ? from.bottom + gap : from.top - gap - height
-    el.style.left = `${(x - own.left) / k}px`
-    el.style.top = `${(y - own.top) / k}px`
-    el.style.maxHeight = height > 0 ? `${height / k}px` : ''
-    el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
+    let from = anchor(by, at)
+    const place = () => {
+      // Measured as it lies at the corner, whole: whatever placed it before does not count.
+      Object.assign(el.style, { left: '0px', top: '0px', width: '', maxHeight: '' })
+      // As wide as it is now, whatever is looked for in it.
+      if (list.fit && list.find) el.style.width = `${el.offsetWidth + 1}px`
+      const root = (by.closest('[data-mv-room]') ?? document.documentElement).getBoundingClientRect()
+      from = anchor(by, at)
+      const own = el.getBoundingClientRect()
+      const k = own.width / el.offsetWidth || 1
+      const edge = 12 * k
+      const gap = 6 * k
+      const most = list.fit ? 432 * k : Infinity
+      const under = root.bottom - edge - from.bottom - gap
+      const over = from.top - gap - root.top - edge
+      const below = Math.min(own.height, most) <= under || under >= over
+      const room = Math.min(below ? under : over, most)
+      const height = Math.min(own.height, room)
+      const line = at ? from.left : list.end ? from.right - own.width : list.middle ? (from.left + from.right - own.width) / 2 : from.left
+      const x = Math.max(root.left + edge, Math.min(line, root.right - edge - own.width))
+      const y = below ? from.bottom + gap : from.top - gap - height
+      el.style.left = `${(x - own.left) / k}px`
+      el.style.top = `${(y - own.top) / k}px`
+      // A window of its own may still grow, by what it has yet to read.
+      el.style.maxHeight = room > 0 ? `${(list.body ? room : height) / k}px` : ''
+      el.style.transformOrigin = `${((from.left + from.right) / 2 - x) / k}px ${below ? 0 : height / k}px`
+    }
+    place()
+    let tall = el.offsetHeight
+    const eye = !list.body || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (el.offsetHeight === tall) return
+      place()
+      tall = el.offsetHeight
+    })
+    eye?.observe(el)
     // Drawn again with another tick in it, it keeps the focus where it is. A field that is not what it is opened for says so
     // (`data-later`): the focus stays on the window, and a phone's keys stay down.
     const again = drawn.current && el.contains(document.activeElement)
@@ -236,6 +268,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     document.addEventListener('scroll', moved, { capture: true, passive: true })
     window.addEventListener('resize', resized)
     return () => {
+      eye?.disconnect()
       grow?.cancel()
       document.removeEventListener('pointerdown', away, true)
       document.removeEventListener('scroll', moved, { capture: true })
@@ -276,7 +309,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   const ticks = choice || list.now !== undefined || !!list.has
   const typed = q.trim().toLowerCase()
   const { add } = list
-  const items = (list.items ?? []).filter(o => !typed || o.always || `${o.name} ${o.words ?? ''}`.toLowerCase().includes(typed))
+  const items = ((typed && list.all) || list.items || []).filter(o => !typed || o.always || typed.split(/\s+/).every(w => `${o.name} ${o.words ?? ''}`.toLowerCase().includes(w)))
   if (add && typed && !(list.items ?? []).some(o => o.name.toLowerCase() === typed)) {
     const words = q.trim()
     items.push({ name: `Add “${words}”`, icon: 'plus', do: to => { setQ(''); add(words, to) } })
@@ -285,8 +318,8 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <div className={s.opts}>
       {items.map(o => {
         const on = o.v !== undefined && (list.has ? list.has(o.v) : o.v === list.now)
-        const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}`
-        const inner = <OptionLook {...o} tick={ticks} />
+        const look = `${s.opt}${on ? ` ${s.optOn}` : ''}${o.gap ? ` ${s.optGap}` : ''}${o.way === 'back' ? ` ${s.optBack}` : ''}`
+        const inner = <OptionLook {...o} of={typed ? o.of : undefined} deep={typed ? 0 : o.deep} tick={ticks && !o.way} />
         if (o.href && !o.off) {
           return (
             <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
@@ -327,7 +360,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
     <Layer>
       <div
         ref={box}
-        className={`${s.mv} ${s.drop}${over ? ` ${s.dropOver}` : ''}${list.body ? ` ${list.look ?? s.dropOwn}` : list.find ? ` ${s.dropFinder}` : ''}`}
+        className={`${s.mv} ${s.drop}${over ? ` ${s.dropOver}` : ''}${list.body ? ` ${list.look ?? s.dropOwn}` : list.fit ? ` ${s.dropFit}` : list.find ? ` ${s.dropFinder}` : ''}`}
         style={{ '--mv-zoom': zoom } as CSSProperties}
         data-mv=""
         data-drop=""
@@ -336,6 +369,13 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         tabIndex={-1}
         onKeyDown={keys}
       >
+        {list.title ? (
+          <div className={s.dropTitle}>
+            {list.back ? <button type="button" className={s.round} title="Back" aria-label="Back" onClick={() => next(list.back!())}><Icon name="left" /></button> : null}
+            <span>{list.title}</span>
+            {list.more ? <button type="button" className={s.round} title={list.more.label} aria-label={list.more.label} onClick={() => list.more!.do(next)}><Icon name="more" /></button> : null}
+          </div>
+        ) : null}
         {list.find ? (
           <label className={s.dropFind}>
             <Icon name="find" />
@@ -348,15 +388,19 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
 }
 
-/** What a line of a list shows: its sign or its picture, its person or its company, its words, a note, its tick. */
-export function OptionLook({ face, co, icon, pic, name, note, tick }: Pick<DropItem, 'face' | 'co' | 'icon' | 'pic' | 'name' | 'note'> & { tick: boolean }) {
+/** What a line of a list shows: its sign, its person or its company, its words, a note, its tick. */
+export function OptionLook({ face, icon, pic, name, note, co, of, tone, deep, way, tick }: Omit<DropItem, 'v' | 'href' | 'do'> & { tick: boolean }) {
   return (
     <>
+      {deep ? <i style={{ width: deep * 24 - 10 }} aria-hidden="true" /> : null}
+      {way === 'back' ? <Icon name="left" className={s.wayOn} /> : null}
       {face ? <Face {...face} /> : null}
       {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
       {/* eslint-disable-next-line @next/next/no-img-element -- a picture of the thing itself, at the address it is kept */}
-      {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} /> : null}
+      {pic ? <img className={s.optPic} src={pic} alt="" loading="lazy" /> : icon ? <Icon name={icon} tone={tone} /> : null}
       <span>{name}</span>
+      {of ? <i className={s.optCo}><CoMark co={of} /></i> : null}
+      {way === 'next' ? <Icon name="right" className={s.wayOn} /> : null}
       {note ? <small>{note}</small> : null}
       {tick ? <Icon name="check" className={s.tick} /> : null}
     </>

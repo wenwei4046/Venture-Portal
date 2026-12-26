@@ -47,6 +47,14 @@ describe('a share link’s file', () => {
     expect(db.sign).toHaveBeenCalledTimes(1)
   })
 
+  it('?small=1: the small picture made of it, for a folder’s page — also where the file itself may not be saved', async () => {
+    db.rpc.mockResolvedValue(file({ download: false, mime: 'image/heic', path: `library/${ID}/a.heic`, preview: `library/${ID}/preview~.webp` }))
+    expect((await ask(CODE, ID, '?small=1')).status).toBe(302)
+    expect(db.sign).toHaveBeenCalledExactlyOnceWith('marketing', `library/${ID}/preview~.webp`, 3600, undefined)
+    db.rpc.mockResolvedValue(file())
+    expect((await ask(CODE, ID, '?small=1')).status).toBe(404)
+  })
+
   it('opens nothing for a closed link, a wrong code or id, or a refusal to sign', async () => {
     db.rpc.mockResolvedValueOnce({ data: null, error: null })
     expect((await ask()).status).toBe(404)

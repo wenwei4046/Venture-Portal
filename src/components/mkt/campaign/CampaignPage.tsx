@@ -6,6 +6,7 @@ import { deleteMktCampaign } from '@/lib/marketing/campaign-actions'
 import {
   aiReads, campLine, campStand, campTaskHref, CAMP_MAX_FILES, linesDone, type CampDoc, type CampKit, type CampLine, type CampRow, type CampTask as Made, type TaskPick,
 } from '@/lib/marketing/campaigns'
+import { leftBehind, type LibFile } from '@/lib/marketing/library'
 import { calledName } from '@/lib/marketing/shell'
 import { PART_TOP } from '@/lib/marketing/talk'
 import { officeDay } from '@/lib/office-time'
@@ -29,7 +30,7 @@ import AiReads from './AiReads'
 import CampForm from './CampForm'
 import CampTasks from './CampTasks'
 import { taskList } from './lists'
-import { freshOf, freshShot, letGo, sendShot, shotOf, takeBack, type Fresh } from './photo'
+import { freshOf, freshShot, keptOf, letGo, sendShot, shotOf, takeBack, type Fresh, type Kept } from './photo'
 import Shots from './Shots'
 import { useCampaign } from './useCampaign'
 import { useFiles } from './useFiles'
@@ -77,6 +78,19 @@ function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
 
   // ── Its photos ──
   const [up, setUp] = useState<readonly Fresh[]>([])
+  const [picked, setPicked] = useState<readonly Kept[]>([])
+  /** The Library's, picked for it or taken off again. */
+  const pick = async (more: LibFile[], off: string[], late: string[]) => {
+    if (late.length) say(leftBehind(late, 'campaign'))
+    const drop = doc.files.flatMap(x => (x.lib && off.includes(x.lib) ? x.id : []))
+    const room = CAMP_MAX_FILES - doc.files.length - up.length + drop.length
+    if (more.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
+    const got = more.slice(0, Math.max(0, room)).map(keptOf)
+    if (!got.length && !drop.length) return
+    setPicked(got)
+    await edit.files({ ...(got.length ? { add: got.map(x => ({ lib: x.lib.id })) } : {}), ...(drop.length ? { drop } : {}) })
+    setPicked([])
+  }
   const add = async (files: File[]) => {
     const room = CAMP_MAX_FILES - doc.files.length - up.length
     if (files.length > room) say(`At most ${CAMP_MAX_FILES} photos and files`)
@@ -149,7 +163,7 @@ function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
   }
   // A line of its tasks, and a task open under it, have their own.
   const hands = useMenu((el, at) => (el.closest('[data-task]') ? null : talk.menu(el, at, ownList(el))), { words: true })
-  const shots = [...doc.files.map(shotOf), ...up.map(x => freshShot(x, true))]
+  const shots = [...doc.files.map(shotOf), ...[...picked, ...up].map(x => freshShot(x, true))]
   return (
     <MvPage title={came.label} back={came} scroller={scroller} over={said}>
       <article className={`${s.page}${dropping ? ` ${s.dropping}` : ''}`} ref={article} data-part={PART_TOP} {...hands}>
@@ -177,7 +191,12 @@ function Page({ initial, kit, picks, mates, can, at }: CampaignPageProps) {
         ) : null}
         <CampForm
           now={now} put={edit.put} settle={edit.settle} can={can.edit} kit={kit} holidays={holidays} today={today} sub={doc.sub} most={8}
-          photos={<Shots shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined} />}
+          photos={
+            <Shots
+              shots={shots} most={12} onAdd={can.edit ? files => void add(files) : undefined} onCut={can.edit ? id => void edit.files({ drop: [id] }) : undefined}
+              library={{ co: doc.sub, taken: doc.files.flatMap(x => x.lib ?? []), onPick: (more, off, late) => void pick(more, off, late) }}
+            />
+          }
         />
         <section className={s.tasks} aria-label="Tasks">
           <h3>Tasks<small>{linesDone(lines)}</small></h3>

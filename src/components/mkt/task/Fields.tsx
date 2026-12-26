@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type DragEvent, type SyntheticEvent 
 import Link from 'next/link'
 import { addMktOption } from '@/lib/marketing/actions'
 import { shortDay } from '@/lib/marketing/board'
-import { STAGE_MAX_FILES } from '@/lib/marketing/library'
+import { leftBehind, STAGE_MAX_FILES } from '@/lib/marketing/library'
 import { choiceOptions, LIST_MAX, optionThere, optionWords, picksOf, togglePick, type OptionLists } from '@/lib/marketing/options'
 import { linkPlace } from '@/lib/marketing/posts'
 import { fieldPart, filePart } from '@/lib/marketing/talk'
@@ -18,6 +18,7 @@ import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
 import { Sign } from '../frame/State'
+import Pick from '../library/Pick'
 import { Marks } from '../talk'
 import CanvasBlock from './CanvasBlock'
 import { lineList } from './GiveSub'
@@ -31,6 +32,8 @@ import t from './page.module.css'
 // nothing by name takes a note, a file or a link.
 
 export interface FieldHelp {
+  /** Whose task it is: the Library opens there. */
+  co: string | null
   mates: readonly MktMate[]
   today: string
   lists: OptionLists
@@ -72,10 +75,11 @@ function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'pho
   )
 }
 
-/** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, or a link. */
-function FileBox({ field, part, work, say }: { field: FormField | null; part: string; work: Work; say: (words: string) => void }) {
+/** Files of a field, or — null — of a stage that asks for nothing by name: from this computer, from the Library, or a link. */
+function FileBox({ field, part, work, co, say }: { field: FormField | null; part: string; work: Work; co: string | null; say: (words: string) => void }) {
   const { choose } = useDrop()
   const pick = useRef<HTMLInputElement>(null)
+  const [picking, setPicking] = useState(false)
   const [over, setOver] = useState(false)
   const label = field?.label ?? null
   const files = work.now.files.filter(x => (x.field ?? null) === label)
@@ -86,7 +90,8 @@ function FileBox({ field, part, work, say }: { field: FormField | null; part: st
   const room = work.now.files.length < STAGE_MAX_FILES
   const sign = askSign(field ?? { type: 'File', label: '' })
   const items: DropItem[] = [
-    { name: 'Upload', icon: 'up', off: !room, do: () => pick.current?.click() },
+    { name: 'Upload', icon: 'upload', off: !room, do: () => pick.current?.click() },
+    { name: 'Library', icon: 'lib', off: !room && !files.length, do: () => setPicking(true) },
     ...(label && links.length ? [] : [{ name: 'Paste link', icon: 'link' as const, do: (next: (l: DropList) => void) => next(lineList({ label: 'Paste link', hint: 'https://…', go: 'Add', ok: linkOk, add: url => link(url, true) })) }]),
   ]
   const hands = {
@@ -96,13 +101,22 @@ function FileBox({ field, part, work, say }: { field: FormField | null; part: st
   }
   return (
     <div {...hands}>
-      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(x.path)} part={filePart(part, x.path)} of={label ?? 'File'} />)}
+      {files.map(x => <Paper key={x.path} sign={x.mime.startsWith('image/') ? 'photo' : x.mime.startsWith('video/') ? 'video' : 'file'} href={fileRoute('marketing', x.path)} name={x.name} drop={() => work.drop(label, x.path)} part={filePart(part, x.path)} of={label ?? 'File'} />)}
       {links.map(l => <Paper key={l.url} sign="link" href={l.url} name={l.label || linkPlace(l.url)} drop={() => link(l.url, false)} />)}
       <button type="button" className={`${t.ans} ${t.box}${over ? ` ${t.over2}` : ''}`} aria-haspopup="menu" disabled={!!busy} onClick={e => choose(e, { label: label ?? 'File', items })}>
         <Icon name={sign} /><span>{busy ? busy : { photo: 'Add photo', video: 'Add video or link' }[sign as string] ?? 'Add file'}</span>
       </button>
       <input ref={pick} type="file" multiple hidden aria-label={`Upload ${label ?? 'files'}`} accept={{ photo: 'image/*,.heic,.pdf', video: undefined }[sign as string]}
         onChange={e => { if (e.target.files?.length) work.send(label, [...e.target.files]); e.target.value = '' }} />
+      {picking ? (
+        <Pick co={co} several taken={files.flatMap(x => x.lib ?? [])} onDone={(add, off, late) => {
+          setPicking(false)
+          if (late.length) say(leftBehind(late, 'task'))
+          work.pick(label, add, off)
+          // A link kept in the Library answers as a link does: a field takes one.
+          for (const x of label ? add.filter(a => a.url).slice(-1) : add) if (x.url) link(x.url, true)
+        }} />
+      ) : null}
     </div>
   )
 }
@@ -154,7 +168,7 @@ export function Answer({ field, part = '', work, help, sid }: { field: FormField
   if (field.type === 'Table') {
     return <Grid f={field} value={v} extra={help.extraOf(field)} sid={sid} edit={{ mates: help.mates, today: help.today, put: (rows, atOnce) => work.answer(field.label, JSON.stringify(rows), atOnce) }} />
   }
-  if (field.type === 'File') return <FileBox field={field} part={part} work={work} say={help.say} />
+  if (field.type === 'File') return <FileBox field={field} part={part} work={work} co={help.co} say={help.say} />
   if (field.type === 'Select' || field.type === 'Multi-select') return <Choice field={field} work={work} help={help} />
   if (field.type === 'Checkbox') {
     return (
@@ -236,7 +250,7 @@ export default function Fields({ stage, work, help }: { stage: DocStage; work: W
           </div>
           <div className={t.field} data-part={papers} data-name="File">
             {top('file', 'File', papers)}
-            <FileBox field={null} part={papers} work={work} say={help.say} />
+            <FileBox field={null} part={papers} work={work} co={help.co} say={help.say} />
           </div>
         </>
       )}
