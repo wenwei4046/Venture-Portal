@@ -7,7 +7,7 @@ const MARKS: Record<string, { file: string; size?: string }> = {
   '2990': { file: '2990' }, CAR: { file: 'car', size: '100% auto' }, HC: { file: 'hc' }, DC: { file: 'dc' }, CONTS: { file: 'conts' },
 }
 /** The word a company without a mark is known by. */
-const WORDS: Record<string, string> = { HK: 'HOOKKA' }
+const WORDS: Record<string, string> = { HK: 'HOOKKA', OHN: 'OHANA' }
 
 export default function CoMark({ co, className = '' }: { co: { code: string; name: string }; className?: string }) {
   const mark = MARKS[co.code]

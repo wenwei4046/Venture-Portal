@@ -52,7 +52,8 @@ export interface BillBook {
   cut: (line: BookLine, month: string) => void
   submit: (list: readonly OnMonth[], month: string, says: string) => void
   back: (line: BookLine, month: string) => void
-  reread: () => Promise<boolean>
+  /** Read again; null: it could not be. */
+  reread: () => Promise<Book | null>
 }
 
 export function useBook(sent: Book, say: (text: string, undo?: () => void) => void): BillBook {
@@ -191,9 +192,9 @@ export function useBook(sent: Book, say: (text: string, undo?: () => void) => vo
 
   const reread = useCallback(async () => {
     const r = await readMktBills().catch(() => ({ ok: false as const, reason: 'It could not be read. Please try again.' }))
-    if (!r.ok) { say(r.reason); return false }
+    if (!r.ok) { say(r.reason); return null }
     if (r.book.read > live.current.book.read) set({ ...live.current, book: r.book })
-    return true
+    return r.book
   }, [say, set])
 
   // Leaving with something not kept yet is asked about; leaving within the view keeps it on the way.

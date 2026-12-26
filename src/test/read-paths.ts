@@ -643,9 +643,13 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // Chat review (mig 20261025039500): a direct message opened on a complaint, its older messages, the records — a
   // full-access title's own login only (the database asks the login, never the shared Principal one), behind Marketing · View.
   'mkt_chat_review_open', 'mkt_chat_review_more', 'mkt_chat_review_log',
-  // Billing (mig 20261025121000), all Marketing · Manage: the month's lines read, confirmed and withdrawn; a product
-  // project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
-  'mkt_billing', 'mkt_bill_confirm', 'mkt_bill_withdraw', 'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
+  // Billing (migs 20261025121000, 20261227100000), all Marketing · Manage: what each company buys, by month, read whole; a product put
+  // on a bill, a line changed, stopped, removed, put back, the task made for it known; a month's lines submitted and taken back;
+  // a product project's amount changed, a recurring one stopped; an outside client's billing details read for its page.
+  'mkt_bill_book', 'mkt_sold_add', 'mkt_sold_save', 'mkt_sold_cut', 'mkt_sold_restore', 'mkt_sold_task', 'mkt_bill_confirm', 'mkt_bills_withdraw',
+  'mkt_project_bill_set', 'mkt_product_stop', 'mkt_client_bill',
+  // Builder › Product (mig 20261227100000), Marketing · Manage: a product kept as it is typed, saved, its changes taken back.
+  'mkt_pack_save', 'mkt_pack_undo',
   // Finance imports them (mig 20261026023000): a product's revenue account set by Marketing · Manage; the month's
   // confirmed lines read by Billing · View or Create, imported onto drafts by Billing · Create (the invoice page's box).
   'mkt_product_account', 'mkt_bill_import_preview', 'mkt_bill_import',

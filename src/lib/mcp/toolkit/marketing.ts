@@ -1003,29 +1003,31 @@ const MANAGER: readonly PortalTool[] = [
     name: 'marketing_billing',
     title: 'Billing',
     area: 'Marketing',
-    about: 'What Marketing bills its subsidiaries and clients for a month: each project\'s line and amount by client, confirmed by the manager or still to confirm, and the invoice Finance put it on. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
-    also: 'marketing bill charge invoice what did we bill how much month subsidiary client fee confirmed',
+    about: 'What Marketing bills each company for a month: the products it bought — every month, or once, over some months — with their amounts, and how each stands: to submit, submitted to Finance, billed with its invoice number, or paid. A month to come says what is already sold for it. Marketing\'s invoices Finance typed by hand are beside it for whoever reads Finance\'s Invoices.',
+    also: 'marketing bill charge invoice what did we bill how much month subsidiary company client fee recurring one-time submitted paid',
     pages: ['/marketing/billing'],
     may: manages,
     input: { month: month(), subsidiary: SUBSIDIARY },
     async run(a, ctx) {
-      if (a.month > ctx.month) throw new ToolProblem(`${a.month} is still to come: Marketing bills a month once it is here.`)
-      const [{ readBilling }, { billingTotals, billMissing, clientLines, invoiceWords, lineWhen }] = await Promise.all([server(), import('@/lib/marketing/billing')])
-      const [page, sub] = await Promise.all([readBilling(`${a.month}-01`), askedSub(a.subsidiary)])
-      if (!page) throw new ToolProblem(`Marketing's billing of ${a.month} could not be read.`)
-      const shown = sub ? { ...page, lines: page.lines.filter(l => l.sub === sub.id) } : page
-      const t = billingTotals(shown)
+      const [{ readBillBook }, { monthName, onMonth, openBefore, totalOf }] = await Promise.all([server(), import('@/lib/marketing/bill-book')])
+      const [book, sub] = await Promise.all([readBillBook(), askedSub(a.subsidiary)])
+      if (a.month > book.to) throw new ToolProblem(`${a.month} is over a year away: Marketing sells a year ahead at most.`)
+      const list = onMonth(book.lines, a.month, sub?.id)
+      const STATES = { open: 'To submit', soon: 'Its month has not begun', sub: 'Submitted to Finance', sent: 'Billed', paid: 'Paid' }
+      const of = (is: keyof typeof STATES) => totalOf(list.filter(x => x.cell.is === is))
       const finance = opensPage(ctx.user.tabs, '/statements') && can(ctx.user, 'billing')
       return {
-        month: a.month, ...said({ subsidiary: sub?.name }), to_confirm: r2(t.due), lines_to_confirm: t.dueLines, confirmed: r2(t.confirmed), lines_confirmed: t.confirmedLines,
-        clients: clientLines(shown).map(g => said({
-          client: g.sub.name, to_confirm: r2(g.due), confirmed: r2(g.confirmed), billing_details_missing: billMissing(g.sub) || null,
-          lines: g.lines.map(l => said({
-            track_id: l.track, project: l.title, product: l.product, billed: lineWhen(l), amount: l.bill ? l.bill.amount : l.amount, state: l.bill ? 'Confirmed' : l.amount === null ? 'No amount set' : 'To confirm',
-            words: l.bill?.words, confirmed_by: l.bill?.by, confirmed: minute(l.bill?.at), invoice: l.bill?.invoice ? invoiceWords(l.bill.invoice) : null,
+        month: a.month, ...said({ subsidiary: sub?.name }), total: totalOf(list), recurring: totalOf(list.filter(x => x.line.kind === 'recurring')), one_time: totalOf(list.filter(x => x.line.kind === 'one')),
+        to_submit: totalOf(list.filter(x => x.cell.is === 'open' || x.cell.is === 'soon')), submitted: of('sub'), billed: of('sent'), paid: of('paid'),
+        companies: book.cos.map(co => ({ co, mine: list.filter(x => x.line.co === co.id) })).filter(c => c.mine.length).map(({ co, mine }) => ({
+          company: co.name, total: totalOf(mine),
+          lines: mine.map(({ line, cell }) => said({
+            product: line.name, what_for: line.note, sold: line.kind === 'recurring' ? 'Every month' : line.over > 1 ? `Once, over ${line.over} months: part ${cell.part}` : 'Once',
+            since: monthName(line.first), until: line.last && monthName(line.last), amount: cell.amount, state: cell.amount === null ? 'No price yet' : STATES[cell.is],
+            submitted: cell.bill?.on, submitted_by: cell.bill?.by, invoice: cell.bill?.no, billed_on: cell.bill?.billed, paid_on: cell.bill?.paid, project: line.project, tasks: line.tasks.map(t => t.code),
           })),
         })),
-        ...said({ other_months_to_confirm: page.open.map(o => ({ month: o.month.slice(0, 7), lines: o.due })) }),
+        ...said({ earlier_months_to_submit: openBefore(book.lines, a.month, sub?.id) }),
         ...(finance ? { invoices_typed_by_finance: await typedByFinance(ctx, a.month, sub) }
           : { note: 'Finance also types some of Marketing\'s invoices by hand; those are on Finance\'s Invoices, which this person\'s AI does not read.' }),
         ...onPortal(ctx, '/marketing/billing', { m: a.month }),

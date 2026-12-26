@@ -3,7 +3,8 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { officeToday } from '@/lib/office-time'
 import { createClient } from '@/lib/supabase/server'
-import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } from './billing'
+import { bookFromRow, type Book } from './bill-book'
+import { clientBillFromRow, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
 import { campaignFromDoc, campaignsFromRow, campKitFromRow, type CampDoc, type CampKit, type CampRow } from './campaigns'
 import { chatListFromRow, type ChatList } from './chat'
@@ -146,12 +147,13 @@ export async function readProductProject(key: string): Promise<ProductProjectPag
   return productProjectFromRow(data)
 }
 
-/** The month's billing (②b-2b, mig 20261025121000) — the manager's: its lines, their clients, the months still open. */
-export async function readBilling(month: string | null): Promise<BillingPage | null> {
+/** Billing whole (Marketing View v2, note 17, mig 20261227100000) — the manager's: the companies, the products on the list, every line with its months. */
+export async function readBillBook(): Promise<Book> {
   const db = await client()
-  const { data, error } = await db.rpc('mkt_billing', month ? { p_month: month } : {})
-  if (error) throw new Error(error.message)
-  return billingFromRow(data)
+  const { data, error } = await db.rpc('mkt_bill_book')
+  const book = error ? null : bookFromRow(data)
+  if (!book) throw new Error(error?.message ?? 'Billing could not be read.')
+  return book
 }
 
 /** An outside client's billing details, for its page's Edit — the manager's; null for a group company. */

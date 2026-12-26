@@ -8,7 +8,7 @@ import { MALAYSIA_DATA } from '@/lib/address/malaysia-data'
 import { pushSoon } from '@/lib/push/outbox'
 import { createClient } from '@/lib/supabase/server'
 import { correctionOk, projectLogFromRow, type ProjectLog } from './audit'
-import { billingFromRow, clientBillFromRow, type BillingPage } from './billing'
+import { clientBillFromRow } from './billing'
 import { subFromRow, type MktSub } from './board'
 import { metaAdInsights, type MetaFig } from '@/lib/member/crm-ad-names-meta'
 import {
@@ -61,7 +61,6 @@ function heard(error: { message?: string; code?: string } | null) {
 /** A ringgit amount as sent: null for none, undefined for one that is not an amount (above zero, two decimals). */
 const amountOf = (v: unknown): number | null | undefined =>
   v == null ? null : typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e13 && Math.round(v * 100) === v * 100 ? v : undefined
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])-01$/
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 async function client(): Promise<SupabaseClient> {
@@ -1055,29 +1054,6 @@ export async function stopMktProduct(project: string): Promise<Done<{ page: Prod
   if (error) return { ok: false, reason: words(error, 'The project could not be stopped. Please try again.') }
   freshen()
   return { ok: true, page: productProjectFromRow(data) }
-}
-
-/** A month's lines confirmed — these projects' (a client's *Confirm all*, or one line). */
-export async function confirmMktBills(month: string, projects: readonly string[]): Promise<Done<{ page: BillingPage | null; confirmed: number }>> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
-  if (typeof month !== 'string' || !MONTH.test(month)) return { ok: false, reason: 'Pick the month.' }
-  const ids = Array.isArray(projects) ? projects.filter(isId) : []
-  if (!ids.length || ids.length !== projects.length || ids.length > 200) return { ok: false, reason: 'Pick what to confirm — at most 200 at once.' }
-  const { data, error } = await (await client()).rpc('mkt_bill_confirm', { p_month: month, p_projects: ids })
-  if (error) return { ok: false, reason: words(error, 'The billing could not be confirmed. Please try again.') }
-  revalidatePath('/marketing/billing')
-  const n = (data as Record<string, unknown> | null)?.confirmed
-  return { ok: true, page: billingFromRow(data), confirmed: typeof n === 'number' ? n : 0 }
-}
-
-/** A confirmation taken back: the line is the month's to confirm again. */
-export async function withdrawMktBill(bill: string): Promise<Done<{ page: BillingPage | null }>> {
-  await requireActionOn('/marketing/billing', 'marketing', 'manage')
-  if (!isId(bill)) return { ok: false, reason: 'That confirmation is not there.' }
-  const { data, error } = await (await client()).rpc('mkt_bill_withdraw', { p_bill: bill })
-  if (error) return { ok: false, reason: words(error, 'The confirmation could not be withdrawn. Please try again.') }
-  revalidatePath('/marketing/billing')
-  return { ok: true, page: billingFromRow(data) }
 }
 
 /** Replace Person (④-5, mig 20261025036000): one person for another in the places ticked, with the reason — the

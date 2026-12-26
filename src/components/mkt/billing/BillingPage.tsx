@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
-import { monthName, monthSum, onMonth, openBefore, ready, rm, standGroups, totalOf, type Book, type CoSum } from '@/lib/marketing/bill-book'
+import { monthSum, onMonth, openBefore, ready, rm, standGroups, totalOf, type Book, type CoSum } from '@/lib/marketing/bill-book'
 import { useDrop } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
@@ -45,7 +45,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
   // A press beside the line that is open closes it.
   useEffect(() => {
     if (!open) return
-    const press = (e: Event) => { if (!shut() && e.target instanceof Element && e.target.isConnected && !e.target.closest('[data-line], [data-drop], [data-side]')) { settle(); setOpen('') } }
+    const press = (e: Event) => { if (!shut() && e.target instanceof Element && e.target.isConnected && !e.target.closest('[data-line], [data-drop], [data-side], [role="status"]')) { settle(); setOpen('') } }
     document.addEventListener('click', press)
     return () => document.removeEventListener('click', press)
   }, [open, settle, shut])
@@ -104,7 +104,7 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
       ) : null}
     >
       <MonthNav {...nav} phone />
-      <Strip cos={book.cos} at={co} waiting={c => onMonth(lines, month, c.id).some(x => x.cell.is === 'open')} pick={code => pick(code)} reread={async () => { if (await reread()) say(`${book.cos.length} companies, up to date with Venture`) }} />
+      <Strip cos={book.cos} at={co} waiting={c => onMonth(lines, month, c.id).some(x => x.cell.is === 'open')} pick={code => pick(code)} reread={async () => { const now = await reread(); if (now) say(`${now.cos.length} companies, up to date with Venture`) }} />
       <main className={b.main}>
         {sells ? (
           <section className={`${b.side} ${b.goods}`} data-side="" aria-label="Product list"><Goods goods={book.goods} add={put} /></section>
@@ -124,7 +124,6 @@ export default function BillingPage({ book: sent, may }: { book: Book; may: bool
           )}
         </div>
       </main>
-      <span className="sr-only" role="status">{co ? `${co.name}, ${monthName(month)}` : ''}</span>
       {said}
     </MvPage>
   )
