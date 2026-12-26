@@ -105,4 +105,3 @@ export function Bars({ chart, onOpen }: { chart: Chart; onOpen: (e: MouseEvent<H
     </div>
   )
 }
-
