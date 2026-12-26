@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { billingFromRow, clientBillFromRow, type BillingPage, type ClientBill } from './billing'
 import { boardFromRow, type MktBoard } from './board'
-import { chatListFromRow, type ChatList } from './chat'
+import { chatListFromRow, chatThreadFromRow, LOBBY, type ChatList, type ChatThread } from './chat'
 import { adsPageFromRow, type AdsPage } from './ads'
 import { draftsFromRow, openDraftFromRow, type DraftRow, type OpenDraft } from './drafts'
 import { keyDatesFromRow, type MktKeyDate } from './key-dates'
@@ -22,6 +22,7 @@ import { quoteBookFromRow, type QuoteBook } from './quotes'
 import { productPicksFromRow, productProjectFromRow, type ProductPick, type ProductProjectPage } from './project'
 import { replaceCountsFromRow, replacePlacesFromRow, type ReplaceCount, type ReplacePlaces } from './replace'
 import { buddyFromRow, type BuddyData } from './buddy/data'
+import { homesOf, type Homes } from './home/room'
 import { lobbyFromRow, spaceFromRow, trophiesFromRow, visitFromRow, type LobbyMate, type Space, type TrophyStats, type Visit } from './space'
 import { spaceWorkFromRow, type SpaceWork } from './space-tasks'
 import { subFeedFromRow, type SubFeedEvent } from './subsidiary'
@@ -322,6 +323,22 @@ export async function readVisit(staff: string): Promise<Visit | null> {
   const { data, error } = await db.rpc('mkt_space_of', { p_staff: staff })
   if (error) throw new Error(error.message)
   return visitFromRow(data)
+}
+
+/** Everybody's homes (27 Dec 2026, mig 20261227130000): one's own — its room, its models with their files, its trophies this
+ * quarter, its hearts — and each colleague's as it stands: a visit and the park are drawn from the same read. */
+export async function readHomes(): Promise<Homes> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_homes')
+  if (error) throw new Error(error.message)
+  return homesOf(data)
+}
+
+/** The lobby's newest messages (⑦-3), so that the Home's chat is there at once. Null when they could not be read. */
+export async function readLobbyTalk(): Promise<ChatThread | null> {
+  const db = await client()
+  const { data, error } = await db.rpc('mkt_chat_thread', { p_with: LOBBY, p_before: null })
+  return error ? null : chatThreadFromRow(data)
 }
 
 /** One project by its id or Track ID — its stages' work, its trail, its series (mig 20261023234000); null when none. */

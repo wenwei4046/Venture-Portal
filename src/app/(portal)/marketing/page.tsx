@@ -12,7 +12,7 @@ import { officeToday } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import { startRead } from '@/lib/start-read'
 import Space from '@/components/mkt/space/Space'
-import { homePage, visitPage } from './_home'
+import { homePage } from './_home'
 
 export const dynamic = 'force-dynamic'
 
@@ -64,15 +64,15 @@ async function lanesPage(user: User, asked: string | null, month: string | null)
 
 /** My Space — Marketing's first page (Marketing View v2, 2026-12-27 — notes 02 and 03): what one person has a part in, by
  * status or by week, `?who=<staff>` a manager's look at somebody else's, `?month=YYYY-MM` a month further than the eight
- * ahead; and its Home, `?home=1`: `?visit=<staff>` a teammate's, `?chat=<staff>` one's chat with them. */
+ * ahead; and its Home, `?home=1`: `?home=park` the park with everybody, `?visit=<staff>` a colleague's, `?chat=<staff>` one's chat
+ * with them. */
 export default async function MarketingMySpacePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePage('/marketing')
   // Its tab, My Space, asks no key of its own (every view's Overview): the page asks Marketing.
   const user = await requirePermission('marketing')
   const sp = await searchParams
   const visit = staffOf(sp.visit)
-  if (visit) return visitPage(user, visit)
   const chat = staffOf(sp.chat)
-  if (chat || sp.home === '1') return homePage(user, chat)
+  if (visit || chat || sp.home === '1' || sp.home === 'park') return homePage(user, visit, chat)
   return lanesPage(user, staffOf(sp.who), monthOf(sp.month))
 }

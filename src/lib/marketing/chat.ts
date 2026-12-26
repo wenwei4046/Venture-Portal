@@ -4,12 +4,23 @@
 // good, never edited or deleted. Unread is a dot, nothing more. Pure: the tile draws what this returns.
 
 import { officeTime } from '@/lib/office-time'
+import { FOODS, KINDS, type BuddyKind, type FoodKind } from './buddy/rules'
+import { STICKERS, type Sticker } from './home/catalogue'
 
 export interface ChatTask {
   id: string
   track: string
   title: string
 }
+
+/** What a message is besides its words (27 Dec 2026 — the buddies' Home, mig 20261227130000): a sticker, which is one of
+ * their movements; a photo of somebody's home, or the park's; a snack given to a colleague's buddy; a home liked. Its words
+ * say it too, for whoever reads words alone. */
+export type ChatExtra =
+  | { kind: 'stick'; stick: Sticker; pet: BuddyKind }
+  | { kind: 'photo'; path: string; w: number; h: number; of: string | null }
+  | { kind: 'fed'; staff: string; pet: BuddyKind; food: FoodKind }
+  | { kind: 'liked'; staff: string }
 
 export interface ChatMessage {
   id: number
@@ -19,6 +30,7 @@ export interface ChatMessage {
   first: string
   body: string | null
   project: ChatTask | null
+  extra?: ChatExtra | null
   at: string
 }
 
@@ -65,6 +77,21 @@ function taskFromRow(v: unknown): ChatTask | null {
   return { id: v.id, track: str(v.track), title: str(v.title) }
 }
 
+const oneOf = <T extends string>(v: unknown, of: readonly T[]): T | null => (of as readonly unknown[]).includes(v) ? (v as T) : null
+export function chatExtraFromRow(v: unknown): ChatExtra | null {
+  if (!isObject(v)) return null
+  const pet = oneOf(v.pet, KINDS)
+  const stick = oneOf(v.stick, STICKERS.map(s => s[0]))
+  if (stick && pet) return { kind: 'stick', stick, pet }
+  if (typeof v.photo === 'string' && /^space\/[0-9a-f-]{36}\/[^/]+$/.test(v.photo)) {
+    const n = (x: unknown) => (typeof x === 'number' && x > 0 ? x : 1)
+    return { kind: 'photo', path: v.photo, w: n(v.w), h: n(v.h), of: str(v.of) || null }
+  }
+  const food = oneOf(v.food, FOODS)
+  if (typeof v.fed === 'string' && v.fed && pet && food) return { kind: 'fed', staff: v.fed, pet, food }
+  return typeof v.liked === 'string' && v.liked ? { kind: 'liked', staff: v.liked } : null
+}
+
 export function chatMessageFromRow(v: unknown): ChatMessage | null {
   if (!isObject(v)) return null
   const id = typeof v.id === 'number' ? v.id : Number(v.id)
@@ -72,7 +99,8 @@ export function chatMessageFromRow(v: unknown): ChatMessage | null {
   const body = typeof v.body === 'string' && v.body ? v.body : null
   const project = taskFromRow(v.project)
   if (!body && !project) return null
-  return { id, from: v.from, first: str(v.first), body, project, at: str(v.at) }
+  const extra = chatExtraFromRow(v.data)
+  return { id, from: v.from, first: str(v.first), body, project, ...(extra ? { extra } : {}), at: str(v.at) }
 }
 
 export function chatListFromRow(row: unknown): ChatList {
@@ -103,6 +131,21 @@ export function chatThreadFromRow(row: unknown): ChatThread | null {
   }
   return { with: row.with, messages, more: row.more === true }
 }
+
+/** A thread read again: its newest messages as they are now, what was read before them kept. */
+export function threadAgain(was: ChatThread | undefined, now: ChatThread): ChatThread {
+  const from = now.messages[0]?.id ?? 0
+  const older = was?.with === now.with && now.more ? was.messages.filter(m => m.id < from) : []
+  // Sent from here a moment ago, and not in that answer yet.
+  const last = now.messages.at(-1)?.id ?? 0
+  const newer = was?.with === now.with ? was.messages.filter(m => m.id > last) : []
+  return { with: now.with, messages: [...older, ...now.messages, ...newer], more: older.length ? (was as ChatThread).more : now.more }
+}
+/** Said right after one another by the same person: drawn as one. */
+export const saidOn = (before: ChatMessage | undefined, m: ChatMessage): boolean =>
+  !!before && before.from === m.from && !isNote(before) && !isNote(m) && Date.parse(m.at) - Date.parse(before.at) < 10 * 60_000
+/** A line of its own in the middle: what somebody did, not what they said. */
+export const isNote = (m: ChatMessage) => m.extra?.kind === 'fed' || m.extra?.kind === 'liked'
 
 /** The direct chats in the list's order: unread first, then the latest message, then those never begun — by name. */
 export function peersInOrder(dms: ChatPeer[]): ChatPeer[] {

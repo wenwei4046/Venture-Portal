@@ -8036,6 +8036,19 @@ table.ledger-table td.fund-fig-in { color: rgb(21 110 78); }
   --mv-heart-shape: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath d=%22M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5%22 stroke=%22%23000%22 stroke-width=%221.75%22 stroke-linejoin=%22round%22 /%3E%3C/svg%3E");
   --mv-tick: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%223.4%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M20 6 9 17l-5-5%22 /%3E%3C/svg%3E");
   --mv-hm-p1: #f0553b; --mv-hm-p2: #f7c948; --mv-hm-p3: #4fc3a1; --mv-hm-p4: #5aa9f0; --mv-hm-p5: #ff8fa3; --mv-hm-p6: #b9a4f0;
+  /* The buddies' Home (note 03): walls, floors, the park, the window, the evening, and what one draws with. */
+  --mv-hm-cream: #f6e9d6; --mv-hm-blush: #f5d9cc; --mv-hm-sage: #d3dfc8; --mv-hm-sky: #cfe0ea; --mv-hm-lilac: #e0d6ea; --mv-hm-sun: #f8e0a8; --mv-hm-air: #cde6f0;
+  --mv-hm-oak: #e9c9a0; --mv-hm-walnut: #b3835a; --mv-hm-tile: #f5eee3; --mv-hm-grout: #e6d9c6; --mv-hm-wool: #ead9c6; --mv-hm-lawn: #a7cf86; --mv-hm-lawn-near: #94c274;
+  --mv-hm-shade: 78 44 16; --mv-hm-light: 255 246 226; --mv-hm-ray: #fff5d6; --mv-hm-tag: 62 44 28; --mv-hm-tree: #5a9a54;
+  --mv-hm-park-1: #a9d7ec; --mv-hm-park-2: #dff0f0; --mv-hm-park-3: #f6efd9; --mv-hm-sunball: 255 242 196; --mv-hm-hill-1: #a4cd8a; --mv-hm-hill-2: #b4d69a; --mv-hm-hill-3: #c8e0b2;
+  --mv-hm-day-1: #96cbea; --mv-hm-day-2: #d6ecf4; --mv-hm-day-3: #fbe6c2; --mv-hm-night-1: #1b2547; --mv-hm-night-2: #465384; --mv-hm-moon: #fff3c9; --mv-hm-board: #fffdf9; --mv-hm-board-2: #f4ece1;
+  --mv-hm-town: linear-gradient(#b9c9d2, #cfd8d6) 6% 100% / 14% 62% no-repeat, linear-gradient(#a9bdc9, #c2d0d2) 24% 100% / 12% 92% no-repeat, linear-gradient(#bccbd2, #d2dad6) 45% 100% / 17% 48% no-repeat,
+    linear-gradient(#a6bac6, #c0ced1) 66% 100% / 11% 100% no-repeat, linear-gradient(#b9c9d2, #cfd8d6) 88% 100% / 18% 70% no-repeat;
+  --mv-hm-lamp: 255 226 170; --mv-hm-glow: 214 160 130; --mv-hm-dusk: 94 78 128; --mv-hm-dark: 66 56 104; --mv-hm-hand: #4a3428; --mv-hm-wet: #6fbfe6; --mv-hm-liked: #ff5f86;
+  --mv-hm-n1: #e2714e; --mv-hm-n2: #3f9a9b; --mv-hm-n3: #9a7bb0; --mv-hm-n4: #d99a2b;
+  --mv-hm-i1: #3b312b; --mv-hm-i2: #e2714e; --mv-hm-i3: #f2b53c; --mv-hm-i4: #5e9e62; --mv-hm-i5: #3f9a9b; --mv-hm-i6: #4c78b8; --mv-hm-i7: #f08ba4; --mv-hm-i8: #ffffff;
+  --mv-hm-wheel: conic-gradient(#ee7f5c, #f0bd4d, #7fb56b, #4f9fb5, #9a7bb0, #ee7f5c); --mv-hm-lab: radial-gradient(80% 80% at 40% 20%, #fdf6ea, #ecdcc5);
+  --mv-hm-rain: radial-gradient(60% 40% at 30% 12%, rgb(255 255 255 / .7), transparent), linear-gradient(#bfe2f0, #e8f3ec 72%, #a9d08c 72%, #97c479);
   --mv-h-space: oklch(.62 .15 50); --mv-h-work: oklch(.55 .17 250); --mv-h-cal: oklch(.58 .18 350); --mv-h-claim: oklch(.56 .13 155);
   --mv-h-perf: oklch(.55 .18 295); --mv-h-ads: oklch(.54 .12 235); --mv-h-goods: oklch(.56 .17 285); --mv-h-social: oklch(.58 .18 350);
   --mv-h-library: oklch(.6 .12 80); --mv-h-tracking: oklch(.55 .17 270); --mv-h-builder: oklch(.57 .18 320);

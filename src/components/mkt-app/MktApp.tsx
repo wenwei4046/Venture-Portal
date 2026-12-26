@@ -19,6 +19,7 @@ import type { ChatList, ChatMessage } from '@/lib/marketing/chat'
 import type { NewTaskInput } from '@/lib/marketing/actions'
 import type { MktNotice } from '@/lib/marketing/shell'
 import type { ProjectScope } from '@/lib/marketing/projects'
+import type { Room, RoomPatch } from '@/lib/marketing/home/room'
 import type { Space } from '@/lib/marketing/space'
 import type { SwitchTarget } from '@/lib/view-switch'
 import {
@@ -52,7 +53,8 @@ export type Done<T = object> = ({ ok: true } & T) | { ok: false; reason: string 
 export interface MktAppActions extends TaskActions {
   refresh: () => void
   createTask: (input: NewTaskInput) => Promise<Done<{ id: string; track: string; open: string }>>
-  saveSpace: (patch: { status?: string; room?: Space['room'] }) => Promise<Done<{ space: Space }>>
+  saveSpace: (patch: { status?: string }) => Promise<Done<{ space: Space }>>
+  saveHome: (patch: RoomPatch) => Promise<Done<{ room: Room }>>
   send: (to: string, body: string | null, project: string | null) => Promise<Done<{ message: ChatMessage }>>
   read: (to: string, last: number) => Promise<Done>
   noticesRead: (ids?: string[] | null) => Promise<Done>
@@ -346,11 +348,12 @@ export default function MktApp({ data: d, actions, platform }: { data: MktAppDat
         <ProjectsTab rows={d.rows} subs={d.subs} path={path} scope={scope} q={q} onPath={setPath} onScope={setScope} onQ={setQ} onOpen={openTask} />
       ) : null}
       {tab === 'space' ? (
-        <SpaceTab me={d.me} space={d.space} trophies={d.trophies} buddy={d.buddy} lobby={d.lobby} chat={chat}
+        <SpaceTab me={d.me} space={d.space} homes={d.homes} trophies={d.trophies} buddy={d.buddy} lobby={d.lobby} chat={chat}
           canEdit={d.may.space} canChat={d.may.space && !!chat.me} visit={visit} onVisit={setVisit}
           onChat={w => push({ k: 'chat', with: w })} say={say}
           actions={{
             saveSpace: actions.saveSpace,
+            saveHome: actions.saveHome,
             wave: async staff => {
               const r = await actions.send(staff, '👋', null)
               return r.ok ? { ok: true } : r

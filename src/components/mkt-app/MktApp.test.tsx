@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // The browser's own reads and the session's: drawn here without them.
 const reads = vi.hoisted(() => ({ task: vi.fn(async () => null), lists: vi.fn(async () => ({})), visit: vi.fn(async () => null) }))
 vi.mock('@/lib/mkt-app/read', () => ({ readTaskNow: reads.task, readOptionListsNow: reads.lists, readVisitNow: reads.visit }))
-vi.mock('@/components/mkt/myspace/chat-read', () => ({ readChatThread: vi.fn(async () => null), readChatListNow: vi.fn(async () => null) }))
+vi.mock('@/lib/marketing/chat-read', () => ({ readChatThread: vi.fn(async () => null), readChatListNow: vi.fn(async () => null) }))
 // The Working Buddies stand on Space alone; their own tests are components/mkt/buddy's.
 vi.mock('@/lib/marketing/actions', () => ({ saveMktBuddy: vi.fn() }))
 vi.mock('@/components/mkt/buddy/BuddyHost', () => ({ default: () => <div data-testid="buddies" /> }))
@@ -23,6 +23,7 @@ import { chatListFromRow } from '@/lib/marketing/chat'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
 import { plateColumns, weekRows } from '@/lib/marketing/my-space'
 import { projectRows } from '@/lib/marketing/projects'
+import { givenRoom, homesOf, patched, type RoomPatch } from '@/lib/marketing/home/room'
 import { spaceFromRow } from '@/lib/marketing/space'
 import type { MktAppData } from '@/lib/mkt-app/model'
 import type { PaymentRequest, RequestContext } from '@/lib/payment-requests/model'
@@ -99,6 +100,7 @@ const actions = (): MktAppActions => ({
   refresh: vi.fn(),
   createTask: vi.fn(async () => ({ ok: true as const, id: 'p2', track: 'TSK-CAR-2611-002', open: 'TSK-CAR-2611-002' })),
   saveSpace: vi.fn(async () => ({ ok: true as const, space: spaceFromRow({}) })),
+  saveHome: vi.fn(async (p: RoomPatch) => ({ ok: true as const, room: patched(givenRoom(MEI), p) })),
   send: vi.fn(async () => ({ ok: false as const, reason: 'not here' })),
   read: done,
   noticesRead: done,

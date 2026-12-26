@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CUPS, GIVEN, PIECES, PIECE_KINDS, SHEET } from './catalogue'
 import {
-  PARK_ROOM, dyePiece, givenRoom, growPiece, homesOf, modelKey, modelOf, putAway, putPiece, roomOf, roomPatch, standing, thingOf, turnPiece, wallSpot, wonAll, type HomeModel, type Room,
+  PARK_ROOM, dyePiece, givenRoom, growPiece, homesOf, isFull, modelKey, modelOf, patched, putAway, putPiece, roomOf, roomPatch, standing, thingOf, turnPiece, wallSpot, wonAll, type HomeModel, type Room,
 } from './room'
 
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -85,6 +85,21 @@ describe('what is sent to be kept', () => {
   })
   it('carries the home as it was drawn while nothing of it is kept yet', () => {
     expect(roomPatch(room, { ...room, floor: 'tile' }, false)).toEqual({ floor: 'tile', base: room })
+  })
+})
+
+describe('two computers at once', () => {
+  it('puts what I changed meanwhile over what the other one kept, and nothing else', () => {
+    const sent = putPiece(room, 'lamp', [3, 0.05, 0, 0])
+    const now = putAway({ ...sent, wall: 'sky' }, 'sofa')
+    // Kept: mine as sent, and a plant the other one put in.
+    const kept = putPiece(sent, 'plant', [9, 0.5, 0, 0])
+    expect(patched(kept, roomPatch(sent, now, true))).toEqual({ ...putAway(kept, 'sofa'), wall: 'sky' })
+    expect(patched(kept, null)).toBe(kept)
+  })
+  it('knows a full room', () => {
+    expect(isFull(room)).toBe(false)
+    expect(isFull({ ...room, has: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`m:${i}`, [0, 0.5, 0, 0]])) })).toBe(true)
   })
 })
 

@@ -10,7 +10,7 @@ import type { ChatTask } from '@/lib/marketing/chat'
 import { groupTone, toneBg } from '@/lib/marketing/groups'
 import { plateColumns, weekRows } from '@/lib/marketing/my-space'
 import { projectRows } from '@/lib/marketing/projects'
-import { readBoard, readBuddy, readChatList, readLobby, readNotices, readSpace, readTrophies } from '@/lib/marketing/server'
+import { readBoard, readBuddy, readChatList, readHomes, readLobby, readNotices, readSpace, readTrophies } from '@/lib/marketing/server'
 import { initialOf, mktShellFromRow } from '@/lib/marketing/shell'
 import { officeToday } from '@/lib/office-time'
 import { opensPage } from '@/lib/page-tabs'
@@ -88,6 +88,7 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
   const personalRead = startRead(user.viewingAs ? Promise.resolve(false) : loginIsPersonal())
   const notices = startRead(readNotices(30))
   const space = startRead(readSpace())
+  const homes = startRead(readHomes())
   const trophies = startRead(readTrophies())
   const buddy = startRead(readBuddy())
   const mates = startRead(readLobby())
@@ -130,6 +131,7 @@ export async function loadMktAppData(user: User): Promise<MktAppData> {
     events: calendarEvents(board),
     notices: await notices,
     space: await space,
+    homes: await homes,
     trophies: await trophies,
     buddy: await buddy,
     lobby: await mates,

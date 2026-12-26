@@ -51,6 +51,13 @@ export function sizeOf(width: number, height: number, chat: boolean): Size {
   const top = phone ? 116 : 70
   return { W, H, phone, tight, top, u, yf, K, low: lim(10.6 - (yf - top) / u, 0, 3), deep: (H - yf - (phone ? 84 : 86)) / K, wide, mid, lo: -mid / u, hi: (wide - mid) / u, aside }
 }
+/** The same room as a small still: the photo for the chat, the phone app. */
+export function stillSize(W: number, H = Math.round(W * 0.72)): Size {
+  const u = W / 23
+  const yf = H * 0.62
+  const K = TILT * u
+  return { W, H, phone: false, tight: false, top: 0, u, yf, K, low: 0, deep: (H - yf) / K, wide: W, mid: W / 2, lo: -11.5, hi: 11.5, aside: false }
+}
 /** Which of two things on the floor is drawn over the other: the one farther into the room. */
 export const level = (d: number, z: Size) => 20 + Math.round(d * z.K) * 4
 /** Something `up` units over the floor at (x, d), in px from the room's middle. */

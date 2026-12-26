@@ -150,6 +150,17 @@ export function roomPatch(was: Room, now: Room, kept: boolean): RoomPatch | null
   return p
 }
 
+const LIMIT = 60
+/** What changed, put on a room: my change once more over what is kept now, which another computer may have changed meanwhile. */
+export function patched(r: Room, p: RoomPatch | null): Room {
+  if (!p) return r
+  const has = { ...r.has, ...p.put }
+  for (const k of p.off ?? []) delete has[k]
+  return { wall: p.wall ?? r.wall, floor: p.floor ?? r.floor, art: p.art ?? r.art, has }
+}
+/** Nothing more fits in. */
+export const isFull = (r: Room) => Object.keys(r.has).length >= LIMIT
+
 // ── Pieces moved ──────────────────────────────────────────────────────────────────────
 const lim = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const round = (v: number, n: number) => Math.round(v * 10 ** n) / 10 ** n

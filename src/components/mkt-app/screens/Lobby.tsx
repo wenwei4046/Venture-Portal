@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { lobbySpots, type LobbyMate } from '@/lib/marketing/space'
 import BuddyPics, { buddyNames } from './BuddyPics'
-import s from './myspace.module.css'
+import s from './lobby.module.css'
 
-// The lobby (`My Space Bento.dc.html` › the lobby tile, ⑦-4 — the user's answer 37): the buddies of Marketing's
+// The phone app's lobby (`My Space Bento.dc.html` › the lobby tile, ⑦-4 — the user's answer 37): the buddies of Marketing's
 // roster wandering its floor, each with their owner's name — the lobby's last message over its sender's (⑦-3); a
 // teammate's open their space, one's own the way home. Everybody with Marketing · View sees it.
 

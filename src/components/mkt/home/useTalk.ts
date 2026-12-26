@@ -1,0 +1,84 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { flash } from '@/components/hrv/toast'
+import { readMktChat, sendMktChat } from '@/lib/marketing/actions'
+import { CHAT_POLL_MS, LOBBY, threadAgain, tidyMessage, type ChatList, type ChatMessage, type ChatThread } from '@/lib/marketing/chat'
+import { readChatListNow, readChatThread } from '@/lib/marketing/chat-read'
+
+// The team chat's state (⑦-3; Marketing View v2, note 03): the team's thread and one's direct messages, read again now and
+// then while the page is looked at. A thread is marked read only on the person's own move — opened, pressed, written in —
+// never by itself (speed.md). What is sent stands there at once; refused, it is back in the box.
+
+export interface Sending { key: number; to: string; body: string }
+
+export function useTalk({ list: first, talk, canSpeak, openWith }: { list: ChatList; talk: ChatThread | null; canSpeak: boolean; openWith: string | null }) {
+  const [list, setList] = useState(first)
+  const { me } = first
+  const [to, setTo] = useState(openWith && first.dms.some(d => d.staff === openWith) ? openWith : LOBBY)
+  const [threads, setThreads] = useState<Record<string, ChatThread>>(talk ? { [LOBBY]: talk } : {})
+  const [sending, setSending] = useState<Sending[]>([])
+  const marked = useRef<Record<string, number>>({})
+  const keys = useRef(0)
+  const thread = threads[to]
+
+  const mark = useCallback((w: string, t: ChatThread | undefined) => {
+    const last = t?.messages.at(-1)
+    if (!last || !me || !canSpeak) return
+    setList(l => w === LOBBY ? { ...l, lobby: { ...l.lobby, unread: false } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, unread: false } : d)) })
+    if (last.id <= (marked.current[w] ?? 0)) return
+    marked.current[w] = last.id
+    if (last.from !== me) void readMktChat(w, last.id).catch(() => undefined)
+  }, [me, canSpeak])
+  const load = useCallback(async (w: string, opened = false) => {
+    const t = await readChatThread(w)
+    if (!t) return
+    setThreads(all => ({ ...all, [w]: threadAgain(all[w], t) }))
+    if (opened) mark(w, t)
+  }, [mark])
+  const open = useCallback((w: string) => {
+    setTo(w)
+    void load(w, true)
+  }, [load])
+
+  // The thread it opens on, unless the page brought it; then again and again while somebody looks.
+  const has = !!thread
+  useEffect(() => { if (!has) void load(to) }, [has, load, to])
+  useEffect(() => {
+    const thr = window.setInterval(() => { if (!document.hidden) void load(to) }, CHAT_POLL_MS)
+    const all = window.setInterval(() => { if (!document.hidden) void readChatListNow().then(l => { if (l) setList(l) }) }, CHAT_POLL_MS * 2)
+    return () => { window.clearInterval(thr); window.clearInterval(all) }
+  }, [load, to])
+
+  const add = useCallback((m: ChatMessage, w = LOBBY) => {
+    marked.current[w] = Math.max(marked.current[w] ?? 0, m.id)
+    setThreads(all => {
+      const t = all[w] ?? { with: w, messages: [], more: false }
+      return t.messages.some(x => x.id === m.id) ? all : { ...all, [w]: { ...t, messages: [...t.messages, m].sort((a, b) => a.id - b.id) } }
+    })
+    setList(l => w === LOBBY ? { ...l, lobby: { last: m, unread: false } } : { ...l, dms: l.dms.map(d => (d.staff === w ? { ...d, last: m, unread: false } : d)) })
+  }, [])
+  /** Sent; false when it was refused, and is to be put back in the box. */
+  const send = useCallback(async (text: string): Promise<boolean> => {
+    const body = tidyMessage(text)
+    if (!body || !canSpeak) return false
+    const one = { key: ++keys.current, to, body }
+    setSending(l => [...l, one])
+    const r = await sendMktChat(to, body).catch(() => ({ ok: false as const, reason: 'Your message could not be sent. Please try again.' }))
+    if (r.ok) add(r.message, to)
+    else flash(r.reason)
+    setSending(l => l.filter(x => x.key !== one.key))
+    return r.ok
+  }, [to, canSpeak, add])
+  const earlier = useCallback(async () => {
+    const at = thread?.messages[0]
+    const older = at ? await readChatThread(to, at.id) : null
+    if (older) setThreads(all => ({ ...all, [to]: { ...older, messages: [...older.messages, ...(all[to]?.messages ?? [])] } }))
+  }, [thread, to])
+
+  return {
+    list, me, to, thread, sending: sending.filter(x => x.to === to), canSpeak: canSpeak && !!me, peer: list.dms.find(d => d.staff === to) ?? null,
+    unread: list.lobby.unread || list.dms.some(d => d.unread), open, mark: () => mark(to, thread), add, send, earlier,
+  }
+}
+export type Talk = ReturnType<typeof useTalk>

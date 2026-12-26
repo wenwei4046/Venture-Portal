@@ -1,135 +1,39 @@
-// My Space's own side (`My Space Bento.dc.html`; ⑦-1, migs 20261024007500 and 20261024007600; ⑦-2, mig
-// 20261024007700; ⑦-5, mig 20261025037000): the board its owner lays out — tiles moved and resized anywhere, added and
-// taken off — the page's background, the accent and the corners, the cover (one of four, or a picture), the avatar, the
-// status, the Notes and Photo tiles; the room (its wall, its floor, its furniture); the trophies (`mkt_pet()`); whose
-// buddies live there (lib/marketing/buddy — they took the pet's place, 2026-12-23). The prototype kept it in the
-// browser; here it is the login's row (`mkt_space()` / `mkt_space_save(patch)`). Pure: the page draws what this
-// returns, and sends what it makes.
-//
-// The board's measures are the prototype's: x and w are fractions of its width, y and h pixels; a column is a quarter
-// (CW), a row 182 px (RW), 12 px between tiles (a tile is drawn 12 px narrower and lower than its place).
+// What the Marketing phone app's Space tab shows of a person besides their home (⑦-1 to ⑦-5; migs 20261024007500 …
+// 20261025038000): the cover, the avatar and the status, their buddies, this quarter's finished projects, the lobby and a
+// visit. The board of tiles they stood on — the desktop's until 27 Dec 2026 — is gone with its notes, its photo and its look
+// (V2 — HOME): a room is lib/marketing/home's now. Pure.
 
 import { cleanSet, type BuddyKind } from './buddy/rules'
-import { tidyFileName } from './library'
 
-/** The tiles a board offers — the prototype's, all of them. */
-export type TileKind = 'room' | 'pet' | 'turn' | 'waiting' | 'delegated' | 'chat' | 'lobby' | 'trophies' | 'week' | 'notes' | 'photo'
-export interface TilePlace { id: string; x: number; y: number; w: number; h: number }
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
+const text = (v: unknown) => (typeof v === 'string' ? v : '')
+const path = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 
-export const RW = 182
-export const CW = 0.25
-export const MINW = 0.14
-export const MINH = 110
-export const GAP = 12
-const MAXH = 2000
-
-export const TILES: Record<TileKind, { emoji: string; label: string; size: [number, number] }> = {
-  room: { emoji: '🏠', label: 'Room', size: [2, 2] },
-  pet: { emoji: '🐾', label: 'Buddies', size: [1, 1] },
-  turn: { emoji: '👉', label: 'My turn', size: [1, 2] },
-  waiting: { emoji: '⏳', label: 'Waiting', size: [1, 1] },
-  delegated: { emoji: '📤', label: 'Delegated', size: [1, 1] },
-  chat: { emoji: '💬', label: 'Chat', size: [1, 2] },
-  lobby: { emoji: '🏛️', label: 'Lobby', size: [2, 1] },
-  trophies: { emoji: '🏆', label: 'Trophies', size: [1, 1] },
-  week: { emoji: '🗓️', label: 'This week', size: [1, 1] },
-  notes: { emoji: '📝', label: 'Notes', size: [1, 1] },
-  photo: { emoji: '🖼️', label: 'Photo', size: [1, 1] },
-}
-/** In the drawer's order (the prototype's TILE). */
-export const KINDS = Object.keys(TILES) as TileKind[]
-/** Always on the board, "so nobody hides their work". */
-export const LOCKED: readonly string[] = ['turn', 'waiting']
-/** The kinds the task table over the board took the place of (2026-12-20): never drawn nor offered. Their places stay in
- * a layout, parked at the top — the database refuses a board without My turn and Waiting. */
-export const TASK_KINDS: readonly string[] = ['turn', 'waiting', 'delegated']
-/** On a board until its owner takes them off — a kind shipped later joins a saved board once (tilesKnown). */
-const DEFAULT_ON: TileKind[] = ['room', 'pet', 'turn', 'waiting', 'delegated', 'chat', 'lobby', 'trophies', 'week']
-
-export const isKind = (id: string): id is TileKind => (KINDS as string[]).includes(id)
-
-const place = (id: TileKind, c: number, r: number, w: number, h: number): TilePlace => ({ id, x: c * CW, y: r * RW, w: w * CW, h: h * RW })
-/** Before the first save: the prototype's DEFAULT_POS — the room top left, two by two; My turn beside it, two rows
- * high; the buddies top right, the chat under it, three rows high; Waiting, Delegated and the trophies under the room; the
- * lobby and This week at the foot. */
-export const DEFAULT_LAYOUT: TilePlace[] = [
-  place('room', 0, 0, 2, 2), place('turn', 2, 0, 1, 2), place('pet', 3, 0, 1, 1), place('chat', 3, 1, 1, 3),
-  place('waiting', 0, 2, 1, 1), place('delegated', 1, 2, 1, 1), place('trophies', 2, 2, 1, 1), place('lobby', 0, 3, 2, 1), place('week', 2, 3, 1, 1),
-]
-
-/** A board without its task tiles: they are parked, and the tiles under them move up into the room they leave — once; a
- * board whose task tiles are parked already is as its owner left it since. */
-export function withoutTaskTiles(layout: TilePlace[]): TilePlace[] {
-  const parked = (t: TilePlace) => t.x === 0 && t.y === 0 && t.w === MINW && t.h === MINH
-  if (layout.every(t => !TASK_KINDS.includes(t.id) || parked(t))) return layout
-  const up = new Map<string, TilePlace>()
-  for (const t of readingOrder(layout.filter(x => !TASK_KINDS.includes(x.id)))) {
-    const above = [...up.values()].filter(o => o.x < t.x + t.w - 0.001 && t.x < o.x + o.w - 0.001)
-    up.set(t.id, { ...t, y: Math.min(t.y, Math.max(0, ...above.map(o => o.y + o.h))) })
-  }
-  return layout.map(t => up.get(t.id) ?? { id: t.id, x: 0, y: 0, w: MINW, h: MINH })
-}
-
-/** A teammate's space as a visit draws it (the prototype's VISIT_POS — never their own board, whose task tiles are
- * theirs): the room, the buddies and the trophies, the Notes, the lobby across the foot — and, since the user's answer 38,
- * the Photo beside the Notes when there is one. */
-export function visitLayout(photo: boolean): TilePlace[] {
-  return [
-    place('room', 0, 0, 2, 2), place('pet', 2, 0, 1, 1), place('trophies', 3, 0, 1, 1),
-    ...(photo ? [place('notes', 2, 1, 1, 1), place('photo', 3, 1, 1, 1)] : [place('notes', 2, 1, 2, 1)]),
-    place('lobby', 0, 2, 4, 1),
-  ]
-}
-
-// ── The look: keys, never colours (the colours are tokens in globals.css) ───────────
-export const BGS = ['linen', 'mint', 'lilac', 'sand', 'white'] as const
-export const ACCENTS = ['orange', 'walnut', 'blue', 'green', 'pink'] as const
-export const CORNERS = ['square', 'soft', 'round'] as const
-export type BgKey = (typeof BGS)[number]
-export type AccentKey = (typeof ACCENTS)[number]
-export type CornerKey = (typeof CORNERS)[number]
-export interface SpaceTheme { bg: BgKey; accent: AccentKey; corners: CornerKey }
-export const DEFAULT_THEME: SpaceTheme = { bg: 'linen', accent: 'orange', corners: 'soft' }
-export const BG_NAMES: Record<BgKey, string> = { linen: 'Linen', mint: 'Mint', lilac: 'Lilac', sand: 'Sand', white: 'White' }
-/** The prototype names no accent; a screen reader needs one. */
-export const ACCENT_NAMES: Record<AccentKey, string> = { orange: 'Orange', walnut: 'Walnut', blue: 'Blue', green: 'Green', pink: 'Pink' }
-export const CORNER_NAMES: Record<CornerKey, string> = { square: 'Square', soft: 'Soft', round: 'Round' }
 export const COVERS = 4
-
-// ── ⑦-2: the room (mig 20261024007700) ──────────────────────────────────────────────
-export const WALLS = ['peach', 'sage', 'sky', 'blush', 'cream', 'night'] as const
-export const FLOORS = ['oak', 'walnut', 'tile', 'grass', 'carpet'] as const
-export type WallKey = (typeof WALLS)[number]
-export type FloorKey = (typeof FLOORS)[number]
-export const WALL_NAMES: Record<WallKey, string> = { peach: 'Peach', sage: 'Sage', sky: 'Sky', blush: 'Blush', cream: 'Cream', night: 'Night' }
-export const FLOOR_NAMES: Record<FloorKey, string> = { oak: 'Oak', walnut: 'Walnut', tile: 'Tile', grass: 'Grass', carpet: 'Carpet' }
-/** The furniture — the prototype's CATALOG: its emoji, its name, its size (px at full scale), whether it hangs on the wall. */
-export const CATALOG = {
-  bed: { emoji: '🛏️', label: 'Bed', size: 64, wall: false }, sofa: { emoji: '🛋️', label: 'Sofa', size: 58, wall: false },
-  plant: { emoji: '🪴', label: 'Plant', size: 46, wall: false }, desk: { emoji: '🖥️', label: 'Computer', size: 48, wall: false },
-  chair: { emoji: '🪑', label: 'Chair', size: 42, wall: false }, books: { emoji: '📚', label: 'Books', size: 34, wall: false },
-  teddy: { emoji: '🧸', label: 'Teddy', size: 36, wall: false }, guitar: { emoji: '🎸', label: 'Guitar', size: 46, wall: false },
-  cactus: { emoji: '🌵', label: 'Cactus', size: 40, wall: false }, tv: { emoji: '📺', label: 'TV', size: 48, wall: false },
-  candle: { emoji: '🕯️', label: 'Candle', size: 30, wall: false }, game: { emoji: '🕹️', label: 'Arcade', size: 38, wall: false },
-  tree: { emoji: '🎄', label: 'Tree', size: 56, wall: false }, frame: { emoji: '🖼️', label: 'Art', size: 36, wall: true },
-  clock: { emoji: '🕰️', label: 'Clock', size: 32, wall: true }, trophy: { emoji: '🏆', label: 'Trophy', size: 28, wall: true },
-} as const
-export type PieceKind = keyof typeof CATALOG
-export const PIECES = Object.keys(CATALOG) as PieceKind[]
-export interface Piece { id: string; k: PieceKind; x: number; flip: 1 | -1 }
-export interface Room { wall: WallKey; floor: FloorKey; items: Piece[] }
-const piece = (k: PieceKind, x: number): Piece => ({ id: `${k}-${x}`, k, x, flip: 1 })
-/** A room before its owner decorates it: the prototype's first person's (peach, oak, a bed, a plant, art, a computer, a
- * chair and a clock). */
-export const DEFAULT_ROOM: Room = {
-  wall: 'peach', floor: 'oak', items: [piece('bed', 14), piece('plant', 32), piece('frame', 48), piece('desk', 66), piece('chair', 80), piece('clock', 86)],
+export interface Space {
+  /** A preset, 0–3 — drawn when no picture is. */
+  cover: number
+  coverPath: string | null
+  avatarPath: string | null
+  status: string
 }
-export const ROOM_MAX_PIECES = 30
+/** What `mkt_space()` hands over; null (nothing saved) is an empty one. */
+export function spaceFromRow(row: unknown): Space {
+  const r = isObject(row) ? row : {}
+  const cover = num(r.cover)
+  return { cover: cover != null && cover >= 0 && cover < COVERS ? Math.round(cover) : 0, coverPath: path(r.coverPath), avatarPath: path(r.avatarPath), status: text(r.status) }
+}
 
-// ── ⑦-5: the trophies (mig 20261025037000) ──────────────────────────────────────────
+/** What is saved of it (`mkt_space_save`): the status. */
+export interface SpacePatch { status?: string }
+/** Only the parts sent — whatever else came in left out (the database checks the rest). */
+export const spacePatchOf = (p: SpacePatch): Record<string, unknown> => ('status' in p ? { status: String(p.status ?? '').slice(0, 80) } : {})
+
+// ── ⑦-5: the projects finished (mig 20261025037000) ─────────────────────────────────
 /** A project finished this quarter where its owner did a stage. */
 export interface Trophy { track: string; title: string; at: string }
-/** This quarter's trophies (six listed at most, all counted) — what `mkt_pet()` counts of them. */
+/** This quarter's (six listed at most, all counted) — what `mkt_pet()` counts of them. */
 export interface TrophyStats { trophies: Trophy[]; trophyCount: number }
 
 /** What the database hands over; null — off Marketing's roster, no trophies. */
@@ -186,8 +90,8 @@ export function lobbySpots(n: number): { x: number; y: number }[] {
   return Array.from({ length: n }, (_, i) => ({ x: n <= 1 ? 50 : Math.round(8 + (i * 84) / (n - 1)), y: i % 2 ? 18 : 8 }))
 }
 
-/** A teammate's space for a visit (`mkt_space_of(staff)`): whose, their space as they keep it (the design's when they
- * never opened My Space), their buddies, their trophies. */
+/** A teammate's space for a visit (`mkt_space_of(staff)`): whose, their space as they keep it, their buddies, the projects
+ * they finished. */
 export interface Visit {
   staff: string
   first: string
@@ -206,241 +110,4 @@ export function visitFromRow(row: unknown): Visit | null {
     title: typeof row.title === 'string' && row.title ? row.title : null, role: typeof row.role === 'string' && row.role ? row.role : null,
     space: spaceFromRow(isObject(row.space) ? row.space : null), buddies: buddiesFromRow(row.buddy), stats: trophiesFromRow(row.stats),
   }
-}
-
-/** The room's furniture as drawn in a tile so big: smaller in a short or narrow room (the prototype's buildRoom). */
-export function roomScale(t: TilePlace): number {
-  return t.h < 240 ? 0.55 : t.w < 0.4 ? 0.75 : 1
-}
-
-let pieceSerial = 0
-/** A new piece, somewhere in the middle of the room. */
-export function newPiece(k: PieceKind, at = 20 + Math.round(Math.random() * 60)): Piece {
-  pieceSerial = (pieceSerial + 1) % 1000
-  return { id: `${k}-${Date.now().toString(36)}${pieceSerial.toString(36)}`, k, x: at, flip: 1 }
-}
-
-export interface Space {
-  layout: TilePlace[]
-  theme: SpaceTheme
-  /** A preset, 0–3 — drawn when no picture is. */
-  cover: number
-  coverPath: string | null
-  avatarPath: string | null
-  status: string
-  notes: string
-  photoPath: string | null
-  /** The kinds the saved board has seen. */
-  tilesKnown: string[]
-  room: Room
-  /** Saved at least once. */
-  saved: boolean
-}
-
-const oneOf = <T extends string>(list: readonly T[], v: unknown, d: T): T => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : d)
-const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null)
-const text = (v: unknown) => (typeof v === 'string' ? v : '')
-const path = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
-
-/** A tile kept within the board and no smaller than the prototype's minimum. */
-export function clampPlace(t: TilePlace): TilePlace {
-  const w = Math.min(1, Math.max(MINW, t.w))
-  return { id: t.id, x: Math.min(1 - w, Math.max(0, t.x)), y: Math.max(0, t.y), w, h: Math.min(MAXH, Math.max(MINH, t.h)) }
-}
-
-/** A tile of its default size, under everything on the board. */
-export function addedTile(layout: TilePlace[], kind: TileKind): TilePlace {
-  const [w, h] = TILES[kind].size
-  return { id: kind, x: 0, y: Math.max(0, ...layout.map(t => t.y + t.h)), w: w * CW, h: h * RW }
-}
-
-/** The board as read: the kinds it knows (one place each), My turn and Waiting always on, and any kind shipped since it
- * was saved that is on by default, once, under the rest. A kind this page does not draw yet is kept as it was. */
-export function boardOf(saved: TilePlace[] | null, known: string[]): TilePlace[] {
-  if (!saved) return DEFAULT_LAYOUT.map(t => ({ ...t }))
-  const seen = new Set<string>()
-  const out: TilePlace[] = []
-  for (const t of saved) {
-    if (seen.has(t.id)) continue
-    seen.add(t.id)
-    out.push(isKind(t.id) ? clampPlace(t) : t)
-  }
-  for (const k of DEFAULT_ON) {
-    if (seen.has(k) || (known.includes(k) && !LOCKED.includes(k))) continue
-    out.push(addedTile(out, k))
-    seen.add(k)
-  }
-  return out
-}
-
-/** What `mkt_space()` hands over; null (nothing saved) is the design's default. */
-export function spaceFromRow(row: unknown): Space {
-  const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>
-  const saved = row != null && typeof row === 'object'
-  const layoutIn = Array.isArray(r.layout) ? (r.layout as unknown[]) : null
-  const places: TilePlace[] = []
-  for (const x of layoutIn ?? []) {
-    const t = (x ?? {}) as Record<string, unknown>
-    const [px, py, pw, ph] = [num(t.x), num(t.y), num(t.w), num(t.h)]
-    if (typeof t.id === 'string' && px != null && py != null && pw != null && ph != null) places.push({ id: t.id, x: px, y: py, w: pw, h: ph })
-  }
-  const known = Array.isArray(r.tilesKnown) ? (r.tilesKnown as unknown[]).filter((k): k is string => typeof k === 'string') : []
-  const th = (r.theme ?? {}) as Record<string, unknown>
-  const cover = num(r.cover)
-  return {
-    layout: boardOf(saved && layoutIn && places.length ? places : null, known),
-    theme: { bg: oneOf(BGS, th.bg, DEFAULT_THEME.bg), accent: oneOf(ACCENTS, th.accent, DEFAULT_THEME.accent), corners: oneOf(CORNERS, th.corners, DEFAULT_THEME.corners) },
-    cover: cover != null && cover >= 0 && cover < COVERS ? Math.round(cover) : 0,
-    coverPath: path(r.coverPath),
-    avatarPath: path(r.avatarPath),
-    status: text(r.status),
-    notes: text(r.notes),
-    photoPath: path(r.photoPath),
-    tilesKnown: known,
-    room: roomFromRow(r.room),
-    saved,
-  }
-}
-
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
-/** A room as kept — never set (`{}`) is the default room. */
-export function roomFromRow(v: unknown): Room {
-  if (!isObject(v) || !Object.keys(v).length) return { ...DEFAULT_ROOM, items: DEFAULT_ROOM.items.map(i => ({ ...i })) }
-  const seen = new Set<string>()
-  const items: Piece[] = []
-  for (const x of Array.isArray(v.items) ? v.items : []) {
-    if (!isObject(x) || typeof x.id !== 'string' || seen.has(x.id) || !(PIECES as string[]).includes(String(x.k))) continue
-    const at = num(x.x)
-    if (at == null) continue
-    seen.add(x.id)
-    items.push({ id: x.id, k: x.k as PieceKind, x: Math.min(96, Math.max(4, Math.round(at))), flip: x.flip === -1 ? -1 : 1 })
-  }
-  return { wall: oneOf(WALLS, v.wall, DEFAULT_ROOM.wall), floor: oneOf(FLOORS, v.floor, DEFAULT_ROOM.floor), items: items.slice(0, ROOM_MAX_PIECES) }
-}
-
-const round = (v: number, places: number) => Math.round(v * 10 ** places) / 10 ** places
-/** A layout as the database keeps it (x and w to four places, y and h whole) — and as it is sent. */
-export function layoutToRow(layout: TilePlace[]): TilePlace[] {
-  return layout.map(t => ({ id: t.id, x: round(t.x, 4), y: Math.round(t.y), w: round(t.w, 4), h: Math.round(t.h) }))
-}
-export const sameLayout = (a: TilePlace[], b: TilePlace[]) => JSON.stringify(layoutToRow(a)) === JSON.stringify(layoutToRow(b))
-/** Every kind the board has offered, so a kind shipped later is added only once. */
-export const knownAfter = (known: string[]) => [...new Set([...known, ...KINDS])].sort()
-
-// ── Edit layout ────────────────────────────────────────────────────────────────────
-export type Grip = 'move' | 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se'
-/** The eight handles, in the prototype's order: edges, then corners. */
-export const HANDLES: Exclude<Grip, 'move'>[] = ['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se']
-
-/** Where a tile goes when dragged dx (a fraction of the board's width) and dy (px) by a grip — the prototype's
- * startXform: moved within the board, or resized from that edge or corner, never below the minimum. */
-export function dragged(s0: TilePlace, grip: Grip, dx: number, dy: number): TilePlace {
-  const n = { ...s0 }
-  if (grip === 'move') {
-    n.x = Math.max(0, Math.min(1 - s0.w, s0.x + dx))
-    n.y = Math.max(0, s0.y + dy)
-    return n
-  }
-  if (grip.includes('e')) n.w = Math.max(MINW, Math.min(1 - s0.x, s0.w + dx))
-  if (grip.includes('w')) {
-    const nx = Math.max(0, Math.min(s0.x + s0.w - MINW, s0.x + dx))
-    n.w = s0.w + (s0.x - nx)
-    n.x = nx
-  }
-  if (grip.includes('s')) n.h = Math.min(MAXH, Math.max(MINH, s0.h + dy))
-  if (grip.includes('n')) {
-    const ny = Math.max(0, Math.min(s0.y + s0.h - MINH, s0.y + dy))
-    n.h = s0.h + (s0.y - ny)
-    n.y = ny
-  }
-  return n
-}
-
-/** The arrow keys on a tile being laid out: a step of 1% across or 12 px down; with Shift, its size instead. */
-export function nudged(t: TilePlace, key: string, shift: boolean): TilePlace | null {
-  const d: Record<string, [number, number]> = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -GAP], ArrowDown: [0, GAP] }
-  const step = d[key]
-  if (!step) return null
-  return dragged(t, shift ? (step[0] ? 'e' : 's') : 'move', step[0], step[1])
-}
-
-/** The tile last moved is drawn over the others: it goes last. */
-export function toFront(layout: TilePlace[], id: string): TilePlace[] {
-  const t = layout.find(x => x.id === id)
-  return t ? [...layout.filter(x => x.id !== id), t] : layout
-}
-
-export function withPlace(layout: TilePlace[], next: TilePlace): TilePlace[] {
-  return layout.map(t => (t.id === next.id ? next : t))
-}
-
-export function removedTile(layout: TilePlace[], id: string): TilePlace[] {
-  return LOCKED.includes(id) ? layout : layout.filter(t => t.id !== id)
-}
-
-/** The kinds not on the board, for the drawer's *Add a tile*. */
-export const addable = (layout: TilePlace[]) => KINDS.filter(k => !TASK_KINDS.includes(k) && !layout.some(t => t.id === k))
-
-/** The board's height: its lowest tile — and room under it to drag into while laying out. */
-export function boardHeight(layout: TilePlace[], editing: boolean): number {
-  return Math.max(RW, ...layout.map(t => t.y + t.h)) - GAP + (editing ? 140 : 0)
-}
-
-/** A narrow screen draws the tiles one under another, in the order they are read on the board. */
-export const readingOrder = (layout: TilePlace[]) => [...layout].sort((a, b) => a.y - b.y || a.x - b.x)
-
-// ── A save ─────────────────────────────────────────────────────────────────────────
-export interface SpacePatch {
-  layout?: TilePlace[]
-  tilesKnown?: string[]
-  theme?: SpaceTheme
-  cover?: number | null
-  coverPath?: string | null
-  avatarPath?: string | null
-  photoPath?: string | null
-  status?: string
-  notes?: string
-  room?: Room
-}
-const PATCH_PATHS = ['coverPath', 'avatarPath', 'photoPath'] as const
-
-/** Only the parts sent, as `mkt_space_save` takes them — whatever else came in left out (the database checks the rest). */
-export function spacePatchOf(p: SpacePatch): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  if (Array.isArray(p.layout)) {
-    out.layout = layoutToRow(p.layout.filter(t => t && typeof t.id === 'string' && [t.x, t.y, t.w, t.h].every(v => typeof v === 'number' && Number.isFinite(v))).slice(0, 20))
-  }
-  if (Array.isArray(p.tilesKnown)) out.tilesKnown = p.tilesKnown.filter((k): k is string => typeof k === 'string').slice(0, 30)
-  if (p.theme && typeof p.theme === 'object') {
-    out.theme = { bg: oneOf(BGS, p.theme.bg, DEFAULT_THEME.bg), accent: oneOf(ACCENTS, p.theme.accent, DEFAULT_THEME.accent), corners: oneOf(CORNERS, p.theme.corners, DEFAULT_THEME.corners) }
-  }
-  if ('cover' in p) out.cover = p.cover == null ? null : Math.round(Number(p.cover))
-  for (const k of PATCH_PATHS) if (k in p) out[k] = typeof p[k] === 'string' && p[k] ? p[k] : null
-  if ('status' in p) out.status = String(p.status ?? '').slice(0, 80)
-  if ('notes' in p) out.notes = String(p.notes ?? '').slice(0, 4000)
-  if (p.room && typeof p.room === 'object') {
-    const r = roomFromRow({ ...p.room, items: Array.isArray(p.room.items) ? p.room.items : [] })
-    out.room = { wall: r.wall, floor: r.floor, items: r.items }
-  }
-  return out
-}
-
-// ── Pictures ───────────────────────────────────────────────────────────────────────
-/** A space's pictures. One goes up at a time: while it does, every button that picks one waits. */
-export type SpacePicture = 'cover' | 'avatar' | 'photo'
-
-/** Every picture of a space — the cover, the avatar and, since ⑦-4, the photo (the user's answer 38:
- * a visitor sees it) — goes to space/<uuid>/<name>, which Marketing sees (mig 20261025038000; a photo kept under mine/
- * stays its owner's alone). */
-export const spacePicturePath = (fileName: string, uuid: string) => `space/${uuid}/${tidyFileName(fileName)}`
-
-/** A space's picture: an image, and not a large one. */
-export const PICTURE_MAX = 10 * 1024 * 1024
-
-/** What a picture's problem is, in words — or null when it may go. */
-export function pictureProblem(file: { name: string; type: string; size: number }): string | null {
-  if (!file.type.startsWith('image/')) return 'A picture here is an image — PNG, JPG, WebP or GIF.'
-  if (file.size > PICTURE_MAX) return `${file.name} is over 10 MB.`
-  return null
 }

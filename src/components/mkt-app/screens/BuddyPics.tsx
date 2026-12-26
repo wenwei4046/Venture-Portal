@@ -1,12 +1,11 @@
 import { LINES } from '@/lib/marketing/buddy/lines'
 import type { Buddies } from '@/lib/marketing/space'
-import s from './myspace.module.css'
+import s from './lobby.module.css'
 
-// Somebody's buddies as they stand in a room, beside an avatar or in the lobby: their pictures side by side, breathing,
-// a shadow under each. Facing −1 turns them round. The moving ones are the page's own (components/mkt/buddy).
+// Somebody's buddies beside an avatar or in the lobby: their pictures side by side, breathing, a shadow under each. Facing −1
+// turns them round. (The desktop's went with its board on 27 Dec 2026.)
 
-export const buddyName = (b: Buddies, k: Buddies['who'][number]) => b.names[k] || LINES[k].name
-export const buddyNames = (b: Buddies) => b.who.map(k => buddyName(b, k)).join(' · ')
+export const buddyNames = (b: Buddies) => b.who.map(k => b.names[k] || LINES[k].name).join(' · ')
 
 export default function BuddyPics({ of, size, facing = 1 }: { of: Buddies; size: number; facing?: 1 | -1 }) {
   return (
