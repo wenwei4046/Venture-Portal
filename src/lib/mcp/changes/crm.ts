@@ -1,12 +1,13 @@
 import type { CrmWrite } from '@/app/(member)/member/crm-actions'
 import { CRM_LOST_REASONS, crmStatusLabel, lostReasonLabel, type CrmLostReason, type CrmStatus } from '@/lib/member/crm'
+import type { CrmBlock } from '@/lib/member/crm-data'
 import { officeDayStart, officeTime } from '@/lib/office-time'
 import { canDo } from '@/lib/permission-actions'
 import type { User } from '@/types'
 import type { Card, CardLine } from '../card'
 import { change, type PortalChange } from '../change'
 import { ToolProblem, needChoice, needDay, needText, needWords, optionalChoice, optionalDay, text, words, type ToolContext } from '../tool'
-import { dayWords, theOne } from './shape'
+import { theOne } from './shape'
 
 /**
  * The Revenue team's CRM (2026-12-26): a customer's note, status, details, who has them, a showroom visit, and words to them.
@@ -81,32 +82,47 @@ const detail = (c: Customer, key: Detail) => c[DETAILS[key].column] ?? ''
 // ── People and showrooms ────────────────────────────────────────────────────
 
 interface People { me: string | null; people: Array<{ id: string; name: string; role: string | null }> }
-const peopleNow = (db: Db) => answerOf<People>(db.rpc('crm_people'))
+/** Whoever this person sees in the CRM, their names as it writes them. */
+async function peopleNow(db: Db): Promise<People> {
+  const [{ personName }, all] = await Promise.all([import('@/lib/member/crm-data'), answerOf<People>(db.rpc('crm_people'))])
+  return { me: all.me, people: all.people.map(p => ({ ...p, name: personName(p.name) })) }
+}
+/** Their salesperson hears of a visit somebody else books, moves or cancels (notify_crm_event). */
+const told = (c: Customer, { me, people }: People) => (c.assigned_to && c.assigned_to !== me ? [`${people.find(p => p.id === c.assigned_to)?.name ?? 'Their salesperson'} is told.`] : [])
 
-interface Showroom { id: string; name: string; active: boolean; deleted_at: string | null; slots: string[] | null }
-const showrooms = async (db: Db) => (await answerOf<Showroom[]>(db.from('crm_showrooms').select('id, name, active, deleted_at, slots'))).filter(r => r.active && !r.deleted_at)
+interface Showroom { id: string; name: string; active: boolean; deleted_at: string | null; slots: string[]; weekly: number[]; blocks: CrmBlock[]; cap: number }
+const showrooms = async (db: Db) => (await answerOf<Showroom[]>(db.from('crm_showrooms').select('id, name, active, deleted_at, slots, weekly, blocks, cap'))).filter(r => r.active && !r.deleted_at)
 
 interface Visit { id: string; contact_id: string; showroom: string | null; start_at: string; state: string; kind: string | null }
 const VISIT = 'id, contact_id, showroom, start_at, state, kind'
 const at = (moment: string) => officeTime(moment).format('ddd D MMM YYYY, HH:mm')
+const bookedFor = (db: Db, customer: string) => answerOf<Visit[]>(db.from('crm_appointments').select(VISIT).eq('contact_id', customer).eq('state', 'booked').order('start_at'))
 
-/** A day and an hour as the moment a visit starts, on one of the showroom's own visit times. */
-function startAt(room: Showroom, day: string, time: string, today: string): string {
+/** A day and an hour as the moment a visit starts: one of the showroom's own times, open and still to come, as its Book visit offers them. */
+async function startAt(room: Showroom, day: string, time: string): Promise<string> {
+  const { blockHours } = await import('@/lib/member/crm-data')
   const m = time.trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/i)
   const hour = m ? (Number(m[1]) % (m[3] ? 12 : 24)) + (m[3]?.toLowerCase() === 'pm' ? 12 : 0) : NaN
   if (!Number.isFinite(hour) || Number(m?.[2] ?? 0) > 59) throw new ToolProblem('time is HH:MM.')
-  if (day < today) throw new ToolProblem('That day is over.')
   const start = Date.parse(officeDayStart(day)) + (hour * 60 + Number(m?.[2] ?? 0)) * 60_000, clock = officeTime(start).format('HH:mm')
-  // "HH:MM" every day, or "HH:MM@…" with its weekdays, Monday 0.
-  const weekday = String((officeTime(start).day() + 6) % 7)
-  const times = (room.slots ?? []).filter(s => !s.includes('@') || s.split('@')[1].includes(weekday)).map(s => s.split('@')[0]).sort()
+  if (start <= Date.now()) throw new ToolProblem('That time is over.')
+  // "HH:MM" every day, or "HH:MM@…" with its weekdays, Monday 0; a weekly closure by Sunday 0; a closure with no hours is the whole day.
+  const sunday0 = officeTime(start).day(), monday0 = String((sunday0 + 6) % 7)
+  const shut = room.blocks.filter(b => b.a <= day && day <= (b.b || b.a)).map(blockHours)
+  const times = room.weekly.includes(sunday0) || shut.some(hours => !hours.length) ? []
+    : room.slots.filter(s => !s.includes('@') || s.split('@')[1].includes(monday0)).map(s => s.split('@')[0]).filter(t => !shut.flat().some(h => t >= h.f && t < h.t)).sort()
   if (!times.includes(clock)) throw new ToolProblem(times.length ? `${room.name} takes visits that day at ${times.join(', ')}.` : `${room.name} takes no visit that day.`)
   return new Date(start).toISOString()
+}
+/** Room for one more at that time, everybody's visits counted (crm_slot_counts); the last word is the database's. */
+async function hasRoom(db: Db, room: Showroom, start: string) {
+  const at = Date.parse(start), counts = await answerOf<Array<{ start_at: string; booked: number }>>(db.rpc('crm_slot_counts', { p_showroom: room.id, p_from: start, p_to: new Date(at + 60_000).toISOString() }))
+  if ((counts.find(x => Date.parse(x.start_at) === at)?.booked ?? 0) >= room.cap) throw new ToolProblem(`That time is full at ${room.name}: choose another.`)
 }
 
 /** The visit of theirs still to come. */
 async function visitOf(db: Db, c: Customer, day: string | undefined): Promise<Visit> {
-  const all = await answerOf<Visit[]>(db.from('crm_appointments').select(VISIT).eq('contact_id', c.id).eq('state', 'booked').order('start_at'))
+  const all = await bookedFor(db, c.id)
   const found = day ? all.filter(v => officeTime(v.start_at).format('YYYY-MM-DD') === day) : all
   if (found.length === 1) return found[0]
   throw new ToolProblem(found.length ? `${nameOf(c)} has ${found.length} visits booked: ${found.map(v => at(v.start_at)).join('; ')}. Say which day.` : `${nameOf(c)} has no visit booked${day ? ' that day' : ''}.`)
@@ -196,6 +212,7 @@ export const CRM_CHANGES: readonly PortalChange[] = [
         said[key] = value
       }
       if (!Object.keys(said).length) throw new ToolProblem('Customer info says that already.')
+      if (!said.name && !detail(c, 'name').trim()) throw new ToolProblem('Give name too: Customer info is not saved without one.')
       return { id: c.id, said }
     },
     async card(s, ctx): Promise<Card> {
@@ -245,18 +262,21 @@ export const CRM_CHANGES: readonly PortalChange[] = [
     async settle(a, ctx) {
       const [c, rooms] = await Promise.all([customerOf(ctx.db, a.customer), showrooms(ctx.db)])
       const room = theOne(a.showroom, rooms, r => r.name, 'showroom')
-      return { id: c.id, room: room.id, start: startAt(room, a.day, a.time, ctx.today) }
+      return { id: c.id, room: room.id, start: await startAt(room, a.day, a.time) }
     },
     async card(s, ctx): Promise<Card> {
-      const [c, rooms, booked] = await Promise.all([
-        customerNow(ctx.db, s.id), showrooms(ctx.db), answerOf<Visit[]>(ctx.db.from('crm_appointments').select(VISIT).eq('contact_id', s.id).eq('state', 'booked').order('start_at')),
-      ])
+      const [c, rooms, booked, people] = await Promise.all([customerNow(ctx.db, s.id), showrooms(ctx.db), bookedFor(ctx.db, s.id), peopleNow(ctx.db)])
       const room = rooms.find(r => r.id === s.room)
       if (!room) throw new ToolProblem('That showroom takes no bookings any more.')
+      await hasRoom(ctx.db, room, s.start)
       return {
         title: `Book a visit for ${nameOf(c)}`,
-        lines: [{ label: 'Showroom', after: room.name }, { label: 'When', after: at(s.start) }, ...(booked.length ? [{ label: 'Booked already', after: booked.map(v => at(v.start_at)).join('; ') }] : [])],
-        also: [NOT_TOLD],
+        lines: [
+          { label: 'Showroom', after: room.name }, { label: 'When', after: at(s.start) }, ...(booked.length ? [{ label: 'Booked already', after: booked.map(v => at(v.start_at)).join('; ') }] : []),
+          // Whatever it was, Lost and Won too (crm_book).
+          ...(c.status === 'appointment' ? [] : [{ label: 'Status', before: statusOf(c), after: crmStatusLabel('appointment') }]),
+        ],
+        also: [...told(c, people), NOT_TOLD],
       }
     },
     async run(s) {
@@ -283,16 +303,17 @@ export const CRM_CHANGES: readonly PortalChange[] = [
       if (v.kind && v.kind !== 'showroom') throw new ToolProblem('That one is not at a showroom: change it in the CRM.')
       const room = a.showroom ? theOne(a.showroom, rooms, r => r.name, 'showroom') : rooms.find(r => r.id === v.showroom)
       if (!room) throw new ToolProblem('Its showroom takes no bookings any more. Name another.')
-      const start = startAt(room, a.day ?? officeTime(v.start_at).format('YYYY-MM-DD'), a.time ?? officeTime(v.start_at).format('HH:mm'), ctx.today)
+      const start = await startAt(room, a.day ?? officeTime(v.start_at).format('YYYY-MM-DD'), a.time ?? officeTime(v.start_at).format('HH:mm'))
       if (room.id === v.showroom && Date.parse(start) === Date.parse(v.start_at)) throw new ToolProblem('The visit is like that already.')
       return { id: c.id, visit: v.id, room: room.id, start }
     },
     async card(s, ctx): Promise<Card> {
-      const [c, v, rooms] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id), showrooms(ctx.db)]), was = await placeOf(ctx.db, v)
+      const [c, v, rooms, people] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id), showrooms(ctx.db), peopleNow(ctx.db)]), was = await placeOf(ctx.db, v)
       const room = rooms.find(r => r.id === s.room)
       if (!room) throw new ToolProblem('That showroom takes no bookings any more.')
+      await hasRoom(ctx.db, room, s.start)
       const lines = [{ label: 'Showroom', before: was, after: room.name }, { label: 'When', before: at(v.start_at), after: at(s.start) }].filter(l => l.before !== l.after)
-      return { title: `Move ${nameOf(c)}’s visit`, lines, also: [NOT_TOLD] }
+      return { title: `Move ${nameOf(c)}’s visit`, lines, also: [...told(c, people), NOT_TOLD] }
     },
     async run(s) {
       await write('crm_move_appointment', { p_appointment: s.visit, p_start: s.start, p_showroom: s.room })
@@ -311,8 +332,16 @@ export const CRM_CHANGES: readonly PortalChange[] = [
       return { id: c.id, visit: (await visitOf(ctx.db, c, a.booked_on)).id }
     },
     async card(s, ctx): Promise<Card> {
-      const [c, v] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id)])
-      return { title: `Cancel ${nameOf(c)}’s visit`, lines: [{ label: 'Showroom', after: await placeOf(ctx.db, v) }, { label: 'When', after: `${dayWords(officeTime(v.start_at).format('YYYY-MM-DD'))}, ${officeTime(v.start_at).format('HH:mm')}` }, { label: 'Status', before: 'Booked', after: 'Cancelled' }], also: [NOT_TOLD] }
+      const [c, v, booked, people] = await Promise.all([customerNow(ctx.db, s.id), visitNow(ctx.db, s.visit, s.id), bookedFor(ctx.db, s.id), peopleNow(ctx.db)])
+      return {
+        title: `Cancel ${nameOf(c)}’s visit`,
+        lines: [
+          { label: 'Showroom', after: await placeOf(ctx.db, v) }, { label: 'When', after: at(v.start_at) },
+          // Their last one (crm_set_appointment_state).
+          ...(c.status === 'appointment' && booked.length === 1 ? [{ label: 'Status', before: statusOf(c), after: crmStatusLabel('follow_up') }] : []),
+        ],
+        also: [...told(c, people), NOT_TOLD],
+      }
     },
     async run(s) {
       await write('crm_set_appointment_state', { p_appointment: s.visit, p_state: 'cancelled' })

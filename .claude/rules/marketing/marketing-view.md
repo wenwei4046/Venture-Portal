@@ -607,3 +607,5 @@ Read this before changing anything it covers, and again in every full scan of su
 - **A thing drawn outside the card** goes to `[data-mkt-shell]` (as `TaskPeek` does), never straight to the body: the tokens are on that element in every view.
 - **The Pool** is Finance's page: on Finance's sheet, in Finance's view there too (`/marketing/pool` in `FINANCE_VIEW_PREFIXES`).
 - **The Working Buddies stay in Marketing's view**: elsewhere My Space draws them on its tile without *Choose* (`BuddiesHere`), which had nothing to open.
+
+**AN AI MAY CHANGE IT (2026-12-26):** a person's AI, once the Principal opens it, runs Marketing's own actions (`createMktTask` — a quick task, built by New Project's `stagesPayload` — `addMktSubtask`, `nudgeMkt`, `saveMktKeyDate`, `decideMktStage`) from `src/lib/mcp/changes/marketing.ts`. What an AI may do, and how it asks first: `../portal-wide/ai-connector.md`.

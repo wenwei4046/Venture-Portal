@@ -138,8 +138,11 @@ const yearBefore = (today: string) => officeDay(today).subtract(1, 'year').forma
 const visitName = (v: Pick<LeadVisit, 'name' | 'phone' | 'visitOn'>) => `${v.name || phoneText(v.phone)}, ${v.visitOn}`
 /** A visit of the last year, by its id, or by whose it was. */
 async function visitOf(asked: string, today: string): Promise<LeadVisit> {
-  const all = await visitsBetween(yearBefore(today), today), digits = findPhone(asked)
-  return all.find(v => v.id === asked.toLowerCase()) ?? theOne(asked, digits ? all.filter(v => v.phone === digits) : all, v => (digits ? asked : visitName(v)), 'showroom visit')
+  const all = await visitsBetween(yearBefore(today), today), one = all.find(v => v.id === asked.toLowerCase())
+  if (one) return one
+  const digits = findPhone(asked), theirs = digits ? all.filter(v => v.phone === digits) : []
+  if (theirs.length > 1) throw new ToolProblem(`${asked} came ${theirs.length} times. Give the id of one: ${theirs.map(v => `${visitName(v)} (id ${v.id})`).join('; ')}`)
+  return theirs[0] ?? theOne(asked, all, visitName, 'showroom visit')
 }
 async function visitNow(id: string, today: string): Promise<LeadVisit> {
   const visit = (await visitsBetween(yearBefore(today), today)).find(v => v.id === id)

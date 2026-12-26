@@ -17,15 +17,16 @@ const customer = (n: number, name: string | null, over: Row = {}): Row => ({
   id: ID(n), name, phone: `+6012338472${n}`, channel: 'whatsapp', account_id: '1', external_id: `6012338472${n}`, status: 'follow_up', lost_reason: null, lost_note: null, assigned_to: 's1', property_type: 'Condo', unit_size: null,
   unit_location: null, requirement: 'Sofa', budget: null, last_customer_at: '2026-12-26T01:00:00Z', created_at: '2026-12-20T02:00:00Z', ...over,
 })
-let rows: Record<string, Row[]> = {}, asked: Array<[string, Row]> = [], notTheirs: string[] = [], refuse: string | null = null
+const room = (id: string, name: string, over: Row = {}): Row => ({ id, name, active: true, deleted_at: null, slots: ['10:00'], weekly: [], blocks: [], cap: 2, ...over })
+let rows: Record<string, Row[]> = {}, asked: Array<[string, Row]> = [], notTheirs: string[] = [], refuse: string | null = null, counts: Row[] = []
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-26T02:00:00Z'), toFake: ['Date'] })
   rows = {
-    crm_contacts: [customer(1, 'Tan Ah Kow'), customer(2, 'Tan Mei'), customer(3, 'Siti', { status: 'won' }), customer(4, 'Tan Ah Kow Junior')],
-    crm_showrooms: [{ id: 'r1', name: 'KSL Showroom', active: true, deleted_at: null, slots: ['11:00', '14:00', '16:00@56'] }, { id: 'r2', name: 'Setia Unit', active: true, deleted_at: null, slots: ['10:00'] }, { id: 'r3', name: 'Old Unit', active: false, deleted_at: null, slots: ['10:00'] }],
+    crm_contacts: [customer(1, 'Tan Ah Kow', { status: 'appointment' }), customer(2, 'Tan Mei'), customer(3, 'Siti', { status: 'won' }), customer(4, 'Tan Ah Kow Junior')],
+    crm_showrooms: [room('r1', 'KSL Showroom', { slots: ['11:00', '14:00', '16:00@56'] }), room('r2', 'Setia Unit'), room('r3', 'Old Unit', { active: false })],
     crm_appointments: [{ id: 'v1', contact_id: ID(1), showroom: 'r1', start_at: '2026-12-28T03:00:00Z', state: 'booked', kind: 'showroom' }],
   }
-  asked = []; notTheirs = []; refuse = null; push.mockClear()
+  asked = []; notTheirs = []; refuse = null; counts = []; push.mockClear()
 })
 afterEach(() => vi.useRealTimers())
 
@@ -47,6 +48,7 @@ const db = {
   rpc: async (fn: string, args: Row = {}) => {
     asked.push([fn, args])
     if (fn === 'crm_can_reply') return { data: !notTheirs.includes(String(args.p_contact)), error: null }
+    if (fn === 'crm_slot_counts') return { data: counts, error: null }
     if (fn === 'crm_people') return { data: { me: 's1', people: [{ id: 's1', name: 'PETER', role: 'hod' }, { id: 's2', name: 'KEVIN', role: 'rs' }, { id: 's3', name: 'OFFICE', role: null }] }, error: null }
     return refuse ? { data: null, error: { message: refuse } } : { data: { id: 'new' }, error: null }
   },
@@ -58,7 +60,7 @@ const as = <T>(work: (ctx: never) => Promise<T>, user = seller()) => asPerson({ 
 const settle = (name: string, given: Row, user?: User) => as(ctx => of(name).settle(readInput(of(name), given) as never, ctx), user)
 const card = async (name: string, given: Row) => { const s = await settle(name, given); return { s, words: wordsOf(await as(ctx => of(name).card(s as never, ctx))) } }
 const run = (name: string, s: unknown, user?: User) => { asked = []; return as(ctx => of(name).run(s as never, ctx), user) }
-const wrote = () => asked.filter(([fn]) => !['crm_can_reply', 'crm_people'].includes(fn))
+const wrote = () => asked.filter(([fn]) => !['crm_can_reply', 'crm_people', 'crm_slot_counts'].includes(fn))
 
 describe('whose AI may', () => {
   it('is whoever works customers in the CRM, through its two pages', () => {
@@ -91,13 +93,13 @@ describe('what is kept of a customer', () => {
   })
 
   it('takes a status, Lost with why — never Won, which needs its papers', async () => {
-    const { s, words } = await card('set_crm_status', { customer: ID(1), status: 'lost', reason: 'too_expensive' })
-    expect(words).toBe('Tan Ah Kow: Lost\nStatus: Follow up → Lost · Too expensive')
+    const { s, words } = await card('set_crm_status', { customer: ID(2), status: 'lost', reason: 'too_expensive' })
+    expect(words).toBe('Tan Mei: Lost\nStatus: Follow up → Lost · Too expensive')
     await run('set_crm_status', s)
-    expect(wrote()).toEqual([['crm_set_status', { p_contact: ID(1), p_status: 'lost', p_reason: 'too_expensive', p_note: null }]])
+    expect(wrote()).toEqual([['crm_set_status', { p_contact: ID(2), p_status: 'lost', p_reason: 'too_expensive', p_note: null }]])
     await expect(settle('set_crm_status', { customer: ID(1), status: 'lost' })).rejects.toThrow('Give reason: too_expensive, bought_elsewhere')
     await expect(settle('set_crm_status', { customer: ID(1), status: 'lost', reason: 'other' })).rejects.toThrow('Give what_happened')
-    await expect(settle('set_crm_status', { customer: ID(1), status: 'follow_up' })).rejects.toThrow('Tan Ah Kow is Follow up already.')
+    await expect(settle('set_crm_status', { customer: ID(2), status: 'follow_up' })).rejects.toThrow('Tan Mei is Follow up already.')
     await expect(settle('set_crm_status', { customer: ID(3), status: 'lost', reason: 'not_ready' })).rejects.toThrow('Siti is Won: that is changed in the CRM.')
     await expect(settle('set_crm_status', { customer: ID(1), status: 'won' })).rejects.toThrow('status is one of new, follow_up, lost.')
   })
@@ -111,6 +113,10 @@ describe('what is kept of a customer', () => {
     expect(wrote()).toEqual([['crm_save_details', { p_contact: ID(1), p_name: 'Tan Ah Kow', p_phone: '+60123384721', p_type: 'Landed', p_size: '900 sqft', p_location: '', p_requirement: 'Sofa', p_budget: 'RM 8k' }]])
     await expect(settle('update_crm_customer', { customer: ID(1), wants: 'Sofa' })).rejects.toThrow('Customer info says that already.')
     await expect(settle('update_crm_customer', { customer: ID(1), unit_size: 'x'.repeat(21) })).rejects.toThrow('Unit size is 20 characters at most.')
+    // Nobody named them yet: the CRM saves nothing without a name.
+    rows.crm_contacts[1].name = null
+    await expect(settle('update_crm_customer', { customer: ID(2), budget: 'RM 8k' })).rejects.toThrow('Give name too')
+    expect(await settle('update_crm_customer', { customer: ID(2), budget: 'RM 8k', name: 'Mei' })).toEqual({ id: ID(2), said: { name: 'Mei', budget: 'RM 8k' } })
   })
 
   it('says the CRM’s own refusal', async () => {
@@ -122,25 +128,28 @@ describe('what is kept of a customer', () => {
 describe('who has a customer', () => {
   it('is changed as the person may: a leader within the team, a manager anywhere — and the new one is told', async () => {
     const { s, words } = await card('give_crm_customer', { customer: ID(1), to: 'kevin' })
-    expect(words).toBe('Give Tan Ah Kow to KEVIN\nWith: PETER → KEVIN\nKEVIN is told.')
+    expect(words).toBe('Give Tan Ah Kow to Kevin\nWith: Peter → Kevin\nKevin is told.')
     await run('give_crm_customer', s)
     expect(wrote()).toEqual([['crm_assign_member', { p_contact: ID(1), p_member: 's2' }]])
     await run('give_crm_customer', s, seller({ 'crm.view': 'all', 'crm.edit': 'all', 'crm.manage': 'all' }))
     expect(wrote()).toEqual([['crm_send_to', { p_contact: ID(1), p_staff: 's2' }]])
     expect(push).toHaveBeenCalledTimes(2)
-    await expect(settle('give_crm_customer', { customer: ID(1), to: 'peter' })).rejects.toThrow('Tan Ah Kow is with PETER already.')
-    await expect(settle('give_crm_customer', { customer: ID(1), to: 'office' })).rejects.toThrow('There is no salesperson “office”. There are: PETER, KEVIN.')
+    await expect(settle('give_crm_customer', { customer: ID(1), to: 'peter' })).rejects.toThrow('Tan Ah Kow is with Peter already.')
+    await expect(settle('give_crm_customer', { customer: ID(1), to: 'office' })).rejects.toThrow('There is no salesperson “office”. There are: Peter, Kevin.')
   })
 })
 
 describe('a showroom visit', () => {
-  it('is booked on one of the showroom’s own times, and the customer is not told', async () => {
+  it('is booked on one of the showroom’s own times: what becomes of their status, and who is told', async () => {
     const { s, words } = await card('book_crm_visit', { customer: ID(2), showroom: 'ksl', day: '2026-12-29', time: '2pm' })
-    expect(words).toBe('Book a visit for Tan Mei\nShowroom: KSL Showroom\nWhen: Tue 29 Dec 2026, 14:00\nThe customer is not told: the card is sent from the chat.')
+    expect(words).toBe('Book a visit for Tan Mei\nShowroom: KSL Showroom\nWhen: Tue 29 Dec 2026, 14:00\nStatus: Follow up → Appointment\nThe customer is not told: the card is sent from the chat.')
     expect(await run('book_crm_visit', s)).toMatchObject({ said: 'Booked: Tue 29 Dec 2026, 14:00.' })
     expect(wrote()).toEqual([['crm_book', { p_contact: ID(2), p_showroom: 'r1', p_start: '2026-12-29T06:00:00.000Z', p_minutes: 60 }]])
     // One they have already is said before another is booked.
-    expect((await card('book_crm_visit', { customer: ID(1), showroom: 'ksl', day: '2026-12-29', time: '11:00' })).words).toContain('Booked already: Mon 28 Dec 2026, 11:00')
+    expect((await card('book_crm_visit', { customer: ID(1), showroom: 'ksl', day: '2026-12-29', time: '11:00' })).words).toBe('Book a visit for Tan Ah Kow\nShowroom: KSL Showroom\nWhen: Tue 29 Dec 2026, 11:00\nBooked already: Mon 28 Dec 2026, 11:00\nThe customer is not told: the card is sent from the chat.')
+    // Another salesperson's customer: they hear of it. Won or Lost, it is Appointment after.
+    rows.crm_contacts[2].assigned_to = 's2'
+    expect((await card('book_crm_visit', { customer: ID(3), showroom: 'ksl', day: '2026-12-29', time: '11:00' })).words).toContain('Status: Won → Appointment\nKevin is told.\nThe customer is not told')
   })
 
   it('is refused off its times, on a day over, or at a showroom not open', async () => {
@@ -148,8 +157,29 @@ describe('a showroom visit', () => {
     await expect(book({ time: '12:00' })).rejects.toThrow('KSL Showroom takes visits that day at 11:00, 14:00.')
     // 16:00 is a Saturday's and a Sunday's.
     await expect(book({ day: '2027-01-02', time: '16:00' })).resolves.toMatchObject({ start: '2027-01-02T08:00:00.000Z' })
-    await expect(book({ day: '2026-12-25' })).rejects.toThrow('That day is over.')
+    await expect(book({ day: '2026-12-25' })).rejects.toThrow('That time is over.')
+    // Today is half gone: it is 10:00.
+    await expect(book({ day: '2026-12-26', showroom: 'setia', time: '10:00' })).rejects.toThrow('That time is over.')
     await expect(book({ showroom: 'old' })).rejects.toThrow('There is no showroom “old”.')
+  })
+
+  it('is refused while the showroom is closed, or full', async () => {
+    const book = (over: Row = {}) => card('book_crm_visit', { customer: ID(2), showroom: 'ksl', day: '2026-12-29', time: '11:00', ...over })
+    const shut = (over: Row) => { rows.crm_showrooms[0] = { ...rows.crm_showrooms[0], weekly: [], blocks: [], ...over } }
+    // 29 December 2026 is a Tuesday, 2 of a week that begins on Sunday.
+    shut({ weekly: [2] })
+    await expect(book()).rejects.toThrow('KSL Showroom takes no visit that day.')
+    shut({ blocks: [{ a: '2026-12-28', b: '2026-12-30', why: 'Stock take' }] })
+    await expect(book()).rejects.toThrow('KSL Showroom takes no visit that day.')
+    shut({ blocks: [{ a: '2026-12-29', b: '', why: 'Lunch', ranges: [{ f: '10:00', t: '12:00' }] }] })
+    await expect(book()).rejects.toThrow('KSL Showroom takes visits that day at 14:00.')
+    shut({})
+    counts = [{ start_at: '2026-12-29T03:00:00+00:00', booked: 2 }]
+    await expect(book()).rejects.toThrow('That time is full at KSL Showroom: choose another.')
+    await expect(card('move_crm_visit', { customer: ID(1), day: '2026-12-29' })).rejects.toThrow('That time is full at KSL Showroom')
+    counts = [{ start_at: '2026-12-29T03:00:00+00:00', booked: 1 }]
+    await expect(book()).resolves.toBeTruthy()
+    expect(asked.find(([fn]) => fn === 'crm_slot_counts')).toEqual(['crm_slot_counts', { p_showroom: 'r1', p_from: '2026-12-29T03:00:00.000Z', p_to: '2026-12-29T03:01:00.000Z' }])
   })
 
   it('is moved with what was, or cancelled; the one meant is asked back when there are two', async () => {
@@ -158,12 +188,14 @@ describe('a showroom visit', () => {
     await run('move_crm_visit', moved.s)
     expect(wrote()).toEqual([['crm_move_appointment', { p_appointment: 'v1', p_start: '2026-12-28T06:00:00.000Z', p_showroom: 'r1' }]])
     const cancelled = await card('cancel_crm_visit', { customer: ID(1) })
-    expect(cancelled.words).toContain('Cancel Tan Ah Kow’s visit\nShowroom: KSL Showroom\nWhen: Mon 28 Dec 2026, 11:00\nStatus: Booked → Cancelled')
+    expect(cancelled.words).toBe('Cancel Tan Ah Kow’s visit\nShowroom: KSL Showroom\nWhen: Mon 28 Dec 2026, 11:00\nStatus: Appointment → Follow up\nThe customer is not told: the card is sent from the chat.')
     await run('cancel_crm_visit', cancelled.s)
     expect(wrote()).toEqual([['crm_set_appointment_state', { p_appointment: 'v1', p_state: 'cancelled' }]])
     rows.crm_appointments.push({ id: 'v2', contact_id: ID(1), showroom: 'r2', start_at: '2026-12-30T02:00:00Z', state: 'booked', kind: 'showroom' })
     await expect(settle('cancel_crm_visit', { customer: ID(1) })).rejects.toThrow('Tan Ah Kow has 2 visits booked: Mon 28 Dec 2026, 11:00; Wed 30 Dec 2026, 10:00. Say which day.')
     expect(await settle('cancel_crm_visit', { customer: ID(1), booked_on: '2026-12-30' })).toEqual({ id: ID(1), visit: 'v2' })
+    // Another is still to come, so their status stays.
+    expect((await card('cancel_crm_visit', { customer: ID(1), booked_on: '2026-12-30' })).words).not.toContain('Status')
     await expect(settle('cancel_crm_visit', { customer: ID(2) })).rejects.toThrow('Tan Mei has no visit booked.')
   })
 })
