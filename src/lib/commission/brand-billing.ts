@@ -206,7 +206,7 @@ function lineOf(
     type = row.share ? 'shared' : 'sales'
     if (origin?.kind === 'late' || origin?.kind === 'early') notes.push(`${origin.label}：${origin.detail}`)
     if (origin?.kind === 'after_close') notes.push('这个月已 close，下个月才付佣金')
-    if (row.payout && row.payout.share < 1) notes.push(`佣金分期付，这个月先付 ${pctWord(row.payout.share)}`)
+    if (row.payout && row.payout.share < 1) notes.push(`佣金分期付，这个月付 ${pctWord(row.payout.share)}`)
   }
 
   let sharePct = 1

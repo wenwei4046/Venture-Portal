@@ -204,6 +204,6 @@ describe('exportLines — an order paid out in tranches', () => {
   ])], PERIOD, BRANDS, ctx)
   it('is one sale, in the month that began it: the rest of an earlier one is left out', () => {
     expect(lines.map(l => [l.erpNo, l.type, l.sales, l.commission])).toEqual([['TC-1', 'sales', 11_000, 330]])
-    expect(lines[0].note).toContain('佣金分期付，这个月先付 50%')
+    expect(lines[0].note).toContain('佣金分期付，这个月付 50%')
   })
 })
