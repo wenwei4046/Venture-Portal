@@ -55,7 +55,8 @@ export function daySep(iso: string, now: Date): string {
 }
 export const dayLabel = (d: Date) => gb(d, { weekday: "short", day: "numeric", month: "short" });
 export const timeLabel = (d: Date) => d.toLocaleTimeString("en-MY", { hour: "numeric", minute: "2-digit" });
-export const money = (n: number) => "RM " + n.toLocaleString("en-MY", { maximumFractionDigits: 2 });
+/** "RM 85,594"; "RM 55,855.50" when there are sen. */
+export const money = (n: number) => "RM " + n.toLocaleString("en-MY", { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 });
 
 /** The last message that is a conversation (not ours-automatic). */
 export const lastReal = (c: CrmCustomer): CrmChatMessage | undefined => [...c.messages].reverse().find(m => !m.auto);

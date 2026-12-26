@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ContsError, contsFetch } from './erp'
-import { orderFromErp, sellersFromErp, type ContsSeller } from './orders'
+import { orderFromErp, quotesFromErp, sellersFromErp, type ContsSeller } from './orders'
 
 /**
  * One reading of The Conts ERP's sales orders (2026-12-25 — the user: "只针对我们 revenue team 的人；不是我们 revenue team 里面的
@@ -63,6 +63,9 @@ export async function syncContsOrders(db: SupabaseClient, key: string, { budgetM
           if (order) rows.push(order); else console.error('[conts orders] cannot be read', named)
         }
         for (const part of chunks(rows, ROWS)) changed += Number(await call('conts_orders_ingest', { p_run: run, p_rows: part })) || 0
+        // Made from a quotation of ours: linked to the chat it was made for (mig 20261226070000). The orders come in whatever becomes of it.
+        const quoted = quotesFromErp(page.orders)
+        if (quoted.length) await call('conts_orders_quotes', { p_run: run, p_rows: quoted }).catch(() => {})
         after = typeof page.next === 'string' && page.next !== '' && page.next !== after ? page.next : null
       }
     }

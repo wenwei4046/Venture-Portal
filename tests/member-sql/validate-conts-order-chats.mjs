@@ -1,5 +1,5 @@
-// Local PostgreSQL regression for 20261226060000 (a sales order of The Conts ERP names the chat that brought it). The Conts
-// migrations and this one run VERBATIM, this one twice, over production's own copies of the CRM functions it changes
+// Local PostgreSQL regression for 20261226060000 (a sales order of The Conts ERP names the chat that brought it) and
+// 20261226070000 (one made from a quotation links itself). The Conts migrations and these run VERBATIM, these twice, over production's own copies of the CRM functions it changes
 // (conts-order-chats-production.sql, md5-checked) and stand-ins for who is who.
 // Under test: an order linked makes its customer Won at the ERP's figure, which follows the ERP; taken off, the customer is what
 // they were; who may link what; Won asks for the quotation alone; whose orders Insight and the CRM show whom. No live I/O.
@@ -83,6 +83,7 @@ await db.exec(`
   CREATE TABLE crm_appointments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), contact_id uuid REFERENCES crm_contacts ON DELETE CASCADE, showroom text, state text NOT NULL DEFAULT 'booked', outcome text, key_out_path text, key_back_path text,
     marked_by uuid, marked_at timestamptz, won_quote_path text, won_quote_name text, won_slip_path text, won_slip_name text);
   CREATE TABLE file_objects (bucket_id text, name text);
+  CREATE TABLE ir_quote_drafts (owner uuid NOT NULL, id text NOT NULL, draft jsonb NOT NULL, PRIMARY KEY (owner, id));
   -- Who is who: their CRM role, the companies it shows, what they may do there, their line.
   CREATE TABLE crew (staff uuid PRIMARY KEY, uid uuid, role text, brands text[], sees text, edits text, line uuid[]);
   CREATE FUNCTION me() RETURNS crew LANGUAGE sql STABLE SECURITY DEFINER AS 'SELECT c FROM crew c WHERE c.uid = auth.uid()';
@@ -333,6 +334,51 @@ const partsOf3 = async () => ((await crm()).find(o => o.doc === 'SO-3')?.holders
 await as(BOSS); check(await partsOf3(), [['HECTOR', 0.75], ['OUTER', 0.25]], 'a shared order, every part')
 await as(TLA); check(await partsOf3(), [['HECTOR', 0.75]], 'a leader, the part of their line')
 await as(OUT); check([(await crm()).map(o => o.doc), await partsOf3()], [['SO-3', 'SO-4'], [['OUTER', 0.25]]], 'and whoever it is shared with, theirs')
+
+// ── An order made from one of our quotations links itself ───────────────────
+await db.exec('RESET ROLE')
+const itself = await migration('20261226070000_a_quotation_s_order_links_itself')
+await db.exec(itself)
+const onceMore = await bodies()
+await db.exec(itself)
+check(await bodies(), onceMore, 'run again, it changes nothing')
+check(await q(`SELECT has_function_privilege('anon', 'conts_orders_quotes(uuid, jsonb, text)', 'EXECUTE') AS server, has_function_privilege('authenticated', 'conts_orders_quotes(uuid, jsonb, text)', 'EXECUTE') AS person,
+  has_table_privilege('authenticated', 'conts_order_quotes', 'SELECT') OR has_table_privilege('anon', 'conts_order_quotes', 'SELECT') AS read, (SELECT relrowsecurity FROM pg_class WHERE oid = 'conts_order_quotes'::regclass) AS rls`), [{ server: true, person: false, read: false, rls: true }], 'the sync’s alone')
+const quoted = async (staff, quote, contact) => { await root('INSERT INTO ir_quote_drafts VALUES ($1, $2, $3)', [login(staff), quote, { id: quote, done: 1, s: { crmId: contact } }]); return `${login(staff)}:${quote}` }
+/** The sync, with what the ERP says each order was made from. */
+const made = async pairs => {
+  const back = who, KEY = 'the key both sides hold'
+  await as(null, 'anon')
+  const { run } = await one('SELECT conts_orders_start($1)', [KEY])
+  await one('SELECT conts_orders_ingest($1, $2, $3)', [run, J(ERP), KEY])
+  const n = await one('SELECT conts_orders_quotes($1, $2, $3)', [run, J(pairs.map(([doc, quote]) => ({ doc, quote }))), KEY])
+  check(await one(`SELECT current_setting('request.jwt.claim.sub', true)`), '', 'and is nobody again after it')
+  await one('SELECT conts_orders_finish($1, $2, $3)', [run, ERP.map(o => o.docNo), KEY])
+  await as(back)
+  return n
+}
+const chatOf = async doc => (await root('SELECT contact_id AS c, linked_by_name AS by FROM conts_order_chats WHERE doc_no = $1', [doc]))[0] ?? null
+const looked = async doc => (await root('SELECT linked, note FROM conts_order_quotes WHERE doc_no = $1', [doc]))[0] ?? null
+await as(null)
+ERP = [...ERP, order('SO-7', 'e-hec', 9000), order('SO-8', 'e-hec', 8000, { onHold: true }), order('SO-9', 'e-hec', 600), order('SO-10', 'e-wei', 700), order('SO-11', 'e-hec', 500)]
+const ong = await customer('Ms Ong', HEC), kim = await customer('Mr Kim', HEC)
+const ofOng = await quoted(HEC, 'dmq1', ong), ofKim = await quoted(HEC, 'dmq2', kim), typedIn = await quoted(HEC, 'dmq3', null), notTheirs = await quoted(HEC, 'dmq4', theirs)
+await sync()
+check(await made([['SO-7', ofOng], ['SO-8', ofKim], ['SO-9', typedIn], ['SO-10', ofOng], ['SO-11', notTheirs], ['SO-3', 'not a reference'], ['SO-99', ofKim]]), 1, 'the one that can be')
+check([await chatOf('SO-7'), await of(ong).then(c => [c.status, c.amount])], [{ c: ong, by: 'HECTOR' }, ['won', 9000]], 'linked as its salesperson would: the quotation’s customer is Won at the ERP’s figure')
+check(await log(ong), [['order', 'HEC', { doc: 'SO-7', amount: 9000, on: true, quote: true }], ['won', 'HEC', { amount: 9000 }]], 'and their log says the quotation did it')
+check([await looked('SO-7'), await looked('SO-9'), await looked('SO-10'), await looked('SO-11')], [{ linked: true, note: null }, { linked: false, note: 'Its quotation names no CRM customer' }, { linked: false, note: 'You may not link this sales order.' }, { linked: false, note: 'You may not link this customer.' }],
+  'a customer typed by hand, another person’s order, another person’s customer: left to a person')
+check([await looked('SO-8'), await looked('SO-3'), await looked('SO-99')], [null, null, null], 'one on hold, one with no reference, one not here: nothing said yet')
+await edit('SO-8', { onHold: false })
+check([await made([['SO-7', ofOng], ['SO-8', ofKim]]), (await chatOf('SO-8')).c], [1, kim], 'off hold: at the next sync')
+await as(HEC); await link('SO-7', null); await link('SO-8', ong); await as(null)
+check([await made([['SO-7', ofOng], ['SO-8', ofKim]]), await chatOf('SO-7'), (await chatOf('SO-8')).c], [0, null, ong], 'taken off, or moved, by a person: it stays as they left it')
+await as(HEC); await link('SO-9', kim); await as(null)
+await root(`DELETE FROM conts_order_quotes WHERE doc_no = 'SO-9'`)
+check([await made([['SO-9', ofOng]]), (await chatOf('SO-9')).c, (await looked('SO-9')).note], [0, kim, 'Linked by hand first'], 'linked by a person before the sync looked: theirs stands')
+await as(null, 'anon'); await refused(() => one('SELECT conts_orders_quotes($1, $2, $3)', [id(1), '[]', 'another key']), '42501', 'a wrong key')
+await as(null)
 
 // A customer deleted takes their link along; the order stays.
 await as(null)

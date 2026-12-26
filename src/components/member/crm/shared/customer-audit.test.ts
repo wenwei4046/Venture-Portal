@@ -70,9 +70,11 @@ describe("one audit log per customer", () => {
     const lines = customerLog({ data: DATA([
       ev("assigned", at("14:00"), null, { to: "cyrus" }),
       ev("order", at("15:00"), "cyrus", { doc: "TC-SO-2612-008", amount: 85594, on: true }), ev("order", at("15:30"), "peter", { doc: "TC-SO-2612-008", on: false }),
+      ev("order", at("16:00"), "cyrus", { doc: "TC-SO-2612-009", amount: 55855.5, on: true, quote: true }),
     ]), customer: customer({ assignedTo: "cyrus", status: "won" }), nameOf, now: NOW });
     expect(lines.filter(l => l.title.startsWith("Sales order")).map(l => [l.title, l.detail, l.tone])).toEqual([
-      ["Sales order linked", "TC-SO-2612-008 · RM 85,594 · by Cyrus", "green"], ["Sales order unlinked", "TC-SO-2612-008 · by Peter", "ink"]]);
+      ["Sales order linked", "TC-SO-2612-008 · RM 85,594 · by Cyrus", "green"], ["Sales order unlinked", "TC-SO-2612-008 · by Peter", "ink"],
+      ["Sales order linked", "TC-SO-2612-009 · RM 55,855.50 · from Cyrus’s quotation", "green"]]);
   });
 
   it("one time format", () => {

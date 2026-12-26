@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderFromErp, ringgit, sellersFromErp } from './orders'
+import { orderFromErp, quotesFromErp, ringgit, sellersFromErp } from './orders'
 
 // An order as the ERP's /sales-orders answers it (Conts-ERP engine conts/ir-crm/orders.ts, IrOrder).
 const ERP = {
@@ -36,6 +36,11 @@ describe('an order of The Conts ERP', () => {
   it('keeps a payment that has no day out of the days, never out of what was paid', () => {
     expect(orderFromErp({ ...ERP, payments: [{ on: '', sen: 5 }, { on: '2026-10-09', sen: 7 }] })).toMatchObject({ paid: '30000.00', payments: [{ on: '2026-10-09', amount: '0.07' }] })
   })
+})
+
+it('reads which of our quotations an order was made from, and nothing for one keyed in there', () => {
+  expect(quotesFromErp([{ ...ERP, quoteRef: 'u-1:d9' }, { ...ERP, docNo: 'SO-2', quoteRef: null }, { ...ERP, docNo: 'SO-3' }, { ...ERP, docNo: 'SO-4', quoteRef: 'odd' }, { ...ERP, docNo: '', quoteRef: 'u-1:d8' }, null])).toEqual([{ doc: 'SO-2610-001', quote: 'u-1:d9' }])
+  expect(quotesFromErp('nothing')).toEqual([])
 })
 
 it('reads who sells there', () => {

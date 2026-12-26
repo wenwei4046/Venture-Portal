@@ -11,6 +11,7 @@ import { DIRECTOR_C, DIRECTOR_TEAM, teamColours } from "./tokens";
 import type { AuditLine } from "../../shared/audit-timeline";
 import { customerLog } from "../../shared/customer-audit";
 import { eventsOf } from "../../shared/kept";
+import { money } from "../../sales/vm/common";
 import { openVM } from "./open";
 
 /** A journey step's dot (notes/24 §5): green for a reply, a visit, a show-up, a win; oxblood for a loss; ink for the rest. */
@@ -45,7 +46,7 @@ export function journey(ctx: DeskCtx, c: CrmCustomer): CpEvent[] {
     else if (k === "appt_changed") add("appt", `Changed the visit to ${String(e.data.when ?? "")}`);
     else if (k === "visit") add("visit", `Customer checked in${e.data.room ? ` at ${String(e.data.room)}` : ""}`, "Visit");
     else if (k === "status") add("status", `Back to ${STATUS_OF[String(e.data.to_status)] ?? "follow up"}`, STATUS_OF[String(e.data.to_status)] ?? null);
-    else if (k === "won") add("won", `Marked as won${e.data.amount != null ? ` · RM ${Number(e.data.amount).toLocaleString("en-MY")}` : ""}`, "Won");
+    else if (k === "won") add("won", `Marked as won${e.data.amount != null ? ` · ${money(Number(e.data.amount))}` : ""}`, "Won");
     else if (k === "lost") add("lost", "Marked as lost", "Lost", e.data.note ? String(e.data.note) : e.data.reason ? String(e.data.reason) : null);
     else if (k === "reminded") add("remind", `Reminded ${nameOf(to)} to reply`);
   }
