@@ -217,6 +217,9 @@ export const PAGE_TABS = {
   '/marketing/new': ['mkt.projects'],
   '/marketing/projects': ['mkt.projects'],
   '/marketing/projects/[id]': ['mkt.projects'],
+  // A campaign's page, and the window of a new one over the Work List (2026-12-27).
+  '/marketing/campaigns/[id]': ['mkt.projects'],
+  '/marketing/campaigns/new': ['mkt.projects'],
   '/marketing/subsidiaries/[code]': ['mkt.projects'],
   '/marketing/library': ['mkt.projects'],
   '/marketing/meeting-minutes': ['mkt.projects'],

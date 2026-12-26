@@ -11,9 +11,12 @@ import s from './frame.module.css'
 export interface Ground {
   className: string
   style: CSSProperties
+  /** How much larger a page of the new look is drawn at the text size chosen. */
+  zoom?: number
 }
 const GroundContext = createContext<Ground>({ className: '', style: {} })
 export const GroundProvider = GroundContext.Provider
+export const useGround = () => useContext(GroundContext)
 
 const never = () => () => {}
 /** Drawn by the browser alone: a page may arrive with a window open (its address asks for it), and what stands at the end of
@@ -34,10 +37,19 @@ export function rove(e: KeyboardEvent<HTMLElement>) {
   all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-/** Focus goes into the box as it opens and back to what opened it as it closes, unless something else took it meanwhile.
+/** A list on screen, and what opened it. */
+export const listOf = new WeakMap<Element, HTMLElement>()
+/** What a window opens from: where the focus is — on a line of a list, which goes as it is pressed, what opened that list. */
+export function opener(): HTMLElement | null {
+  const on = document.activeElement as HTMLElement | null
+  const list = on?.closest('[data-drop]')
+  return (list && listOf.get(list)) || (on === document.body ? null : on)
+}
+
+/** Focus goes into the box as it opens and back to what opened it (`to`) as it closes, unless something else took it meanwhile.
  * It stands in the layer, after the box: there once the box is. */
-function Focus({ box }: { box: RefObject<HTMLElement | null> }) {
-  const [was] = useState(() => document.activeElement as HTMLElement | null)
+export function Focus({ box, to }: { box: RefObject<HTMLElement | null>; to?: HTMLElement | null }) {
+  const [was] = useState(() => to ?? opener())
   useEffect(() => {
     if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
     return () => {
@@ -68,24 +80,26 @@ export function Pop({ label, className, role = 'dialog', onClose, children }: {
   )
 }
 
+/** Tab goes round inside a window. What is opened over it — a photo, large — keeps its own. */
+export function keepIn(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'Tab' || !e.currentTarget.contains(document.activeElement)) return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
+  if (!all.length) return
+  const i = all.indexOf(document.activeElement as HTMLElement)
+  if (e.shiftKey ? i <= 0 : i === all.length - 1) {
+    e.preventDefault()
+    all[e.shiftKey ? all.length - 1 : 0].focus()
+  }
+}
+
 /** A window over everything: the page dimmed behind it, the keys kept inside it. */
 export function MvWindow({ label, onClose, wide, look, children }: { label: string; onClose: () => void; wide?: boolean; /** A window's own size and look. */ look?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(true, onClose)
-  const keep = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Tab') return
-    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter(x => !(x as HTMLButtonElement).disabled && x.getClientRects().length)
-    if (!all.length) return
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    if (e.shiftKey ? i <= 0 : i === all.length - 1) {
-      e.preventDefault()
-      all[e.shiftKey ? all.length - 1 : 0].focus()
-    }
-  }
   return (
     <Layer>
       <div className={`${s.mv} ${s.over}`} data-mv="" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}${look ? ` ${look}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keep}>
+        <div ref={box} className={`${s.window}${wide ? ` ${s.wide}` : ''}${look ? ` ${look}` : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={keepIn}>
           {children}
         </div>
       </div>

@@ -140,6 +140,9 @@ describe('a post’s mark', () => {
     const ev = (action: string, data: Record<string, unknown>) => ({ id: 1, at: '', actor: 'Ali', action, stage: 0, stageName: 'Schedule', fromTo: null, reason: null, version: null, data })
     expect(eventText(ev('posted', { field: 'Post day', link: 'https://x.my/1' }), pg)).toBe('Ali marked Post day posted')
     expect(eventText(ev('unposted', { field: 'Post day' }), pg)).toBe('Ali took back Post day’s posted mark')
+    // 2026-12-27 — the campaign it is made for (v2, note 10); its name as it was then, else its ID.
+    expect(eventText(ev('campaign linked', { code: 'CMP-CAR-2612-001', title: 'CNY sofas' }), pg)).toBe('Ali linked the campaign "CNY sofas"')
+    expect(eventText(ev('campaign unlinked', { code: 'CMP-CAR-2612-001' }), pg)).toBe('Ali took the campaign "CMP-CAR-2612-001" off')
   })
 })
 

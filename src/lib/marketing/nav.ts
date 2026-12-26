@@ -96,16 +96,18 @@ export function mktOwnPage(pathname: string): boolean {
 }
 
 /** The pages rebuilt in the new look: each brings its own frame (components/mkt/frame/Page.tsx), bar and all. */
-const FRAMED = ['/marketing/projects', '/marketing/performance']
+const FRAMED = ['/marketing/projects', '/marketing/campaigns', '/marketing/performance']
 export const mktFramedPage = (pathname: string) => FRAMED.some(p => under(bare(pathname), p))
-/** A task's own page: opened from a list, which its ‹ leads back to. */
-export const mktTaskPage = (pathname: string) => bare(pathname).startsWith('/marketing/projects/')
+/** The windows something new is made in, by their address: over the Work List. */
+export const mktNewPage = (pathname: string) => ['/marketing/new', '/marketing/campaigns/new'].includes(bare(pathname))
+/** A task's own page, or a campaign's: opened from a list, which its ‹ leads back to. */
+export const mktTaskPage = (pathname: string) => /^\/marketing\/(projects|campaigns)\/[^/]/.test(bare(pathname)) && !mktNewPage(pathname)
 
 /** The pages a row lights beside its own: what is opened from it, and what the design folds into it. */
 const LIGHTS: readonly [string, MktNavKey][] = [
   ['/marketing/chat-review', 'myspace'], ['/marketing/tasks', 'work'], ['/marketing/meeting-minutes', 'work'],
   ['/marketing/new', 'work'], ['/marketing/subsidiaries', 'work'], ['/marketing/content', 'work'],
-  ['/marketing/projects', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
+  ['/marketing/projects', 'work'], ['/marketing/campaigns', 'work'], ['/marketing/calendar', 'calendar'], ['/claims', 'claims'],
   ['/marketing/performance/ads', 'ads'], ['/marketing/performance/products', 'goods'], ['/marketing/performance/social', 'social'],
   ['/marketing/performance', 'over'], ['/marketing/library', 'library'],
   ['/marketing/tracking', 'tracking'], ['/marketing/team', 'tracking'], ['/marketing/replace', 'tracking'],
@@ -167,6 +169,6 @@ const TITLES: readonly [string, MktTitle][] = [
 export function mktTitle(pathname: string, search: URLSearchParams | null): MktTitle {
   const path = bare(pathname)
   if (path === '/marketing/new' && search?.get('minutes') === '1') return { title: 'New Minutes', back: WORK }
-  if (under(path, '/marketing/projects')) return { title: 'Work List' }
+  if (under(path, '/marketing/projects') || under(path, '/marketing/campaigns')) return { title: 'Work List' }
   return TITLES.find(([prefix]) => under(path, prefix))?.[1] ?? { title: 'My Space' }
 }

@@ -663,6 +663,9 @@ export const DEFINER_RPCS: ReadonlySet<string> = new Set([
   // deleted by whoever wrote it or Marketing · Manage; who is told once a task is done, by its owner or Marketing · Manage.
   'mkt_done_tasks', 'mkt_ideas_list', 'mkt_idea_save', 'mkt_idea_delete', 'mkt_task_notify',
   'mkt_contents_list', 'mkt_content_save', 'mkt_content_delete', 'mkt_task_contents',
+  // Marketing's campaigns (mig 20261227050000): the list, one whole, and what one is made with — Marketing · View; made by
+  // Marketing · Create, changed by Edit, linked by either; deleted and put back by whoever made it or Marketing · Manage.
+  'mkt_campaign_list', 'mkt_campaign', 'mkt_campaign_kit', 'mkt_campaign_save', 'mkt_campaign_link', 'mkt_campaign_delete', 'mkt_campaign_restore',
   // Performance › Products (mig 20261227120000): what sells, for the managers — it asks Marketing · Manage itself.
   'mkt_perf_goods',
   // A task's posts (mig 20261025151000): marked posted, or the mark taken back, by its owner or Marketing · Manage.

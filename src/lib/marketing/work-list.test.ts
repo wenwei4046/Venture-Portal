@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_NOW, sampleBoard, sampleMinutes, sampleStaff } from '@/test/mkt-sample'
+import { sampleCampaigns } from '@/test/mkt-sample-campaigns'
 import { boardFromRow, type MktBoard } from './board'
+import { campaignsFromRow } from './campaigns'
 import { minutesListFromRow } from './minutes-list'
 import { standOf, stageLane, subtaskLane, taskStand } from './stand'
 import { findWork, loadWords, mktMates, sortWork, workRows, type WorkViewer } from './work-list'
@@ -140,6 +142,28 @@ describe('the Work List', () => {
 })
 
 describe('the team', () => {
+  // 2026-12-27 — note 10.
+  it('holds the campaigns: each by its days, what it is at a glance, and its name on what is made for it', () => {
+    const camps = campaignsFromRow(sampleCampaigns()).rows.map(c => (c.id === 'CMP-HC-2612-001' ? { ...c, minutes: [minutes[0].id] } : c))
+    const list = workRows(board, minutes, RACHEL, SAMPLE_NOW, camps)
+    const sale = list.find(r => r.code === 'CMP-2990-2612-002')!
+    expect([sale.kind, sale.href, sale.who, sale.stand.says, sale.due, sale.day, sale.may]).toEqual(['camp', '/marketing/campaigns/CMP-2990-2612-002', 'Rachel', 'Day 6 of 23', '2027-01-10', '19 Dec – 10 Jan', { pass: false, remove: true }])
+    expect(sale.camp?.gist.map(l => [l.icon ?? l.sign?.says, l.name, l.who, l.when].filter(Boolean).join(' | '))).toEqual([
+      'date | 19 Dec – 10 Jan | 23 days', 'tag | Showroom pieces must go', 'sofa | Lotti, 2392, Annsa | +3', 'offer | Up to 50% off display pieces', 'gift | Free delivery in the Klang Valley', 'ticket | For the next visit | RM 100',
+      '1 day late | Outlet year-end clearance banner | Rachel | 23 Dec'])
+    expect([list.find(r => r.code === 'TSK-2990-2612-009')?.campaigns, list.find(r => r.key === minutes[0].id)?.campaigns, list.find(r => r.code === 'TSK-HC-2612-019')?.campaigns]).toEqual(['Year-end clearance', 'Mid Valley fair', null])
+    const tab = (by: 'due' | 'name', down = false) => sortWork(findWork(list, 'camp', ''), by, down, 'camp').map(r => r.name)
+    expect(tab('due')).toEqual(['Year-end clearance', 'CNY sofa subscription', 'New year, new home', 'Host sign-up', 'Mid Valley fair', 'Penang fair', '12.12 Sale'])
+    expect(tab('name')[0]).toBe('12.12 Sale')
+    // Among everything else it goes by the day that comes next: its first, or — running — its last.
+    expect(sortWork(findWork(list, 'all', ''), 'due', false).findIndex(r => r.name === 'CNY sofa subscription')).toBeGreaterThan(0)
+    expect(findWork(list, 'all', 'klang valley').map(r => r.name)).toEqual(['Year-end clearance'])
+    // Deleted by whoever made it, or a manager.
+    const theirs = workRows(board, minutes, { me: sampleStaff('Mei'), manage: false, own: true }, SAMPLE_NOW, campaignsFromRow(sampleCampaigns('Mei')).rows)
+    expect(theirs.filter(r => r.camp && r.may.remove).map(r => r.name)).toEqual(['New year, new home', 'Penang fair'])
+    expect(workRows(board, minutes, { me: sampleStaff('Mei'), manage: false, own: false }, SAMPLE_NOW, campaignsFromRow(sampleCampaigns('Mei')).rows).some(r => r.camp && r.may.remove)).toBe(false)
+  })
+
   it('counts what each has in hand: their stages and sub-tasks, none that waits for a yes', () => {
     expect(mktMates(board).map(p => [p.name, loadWords(p.load), p.hue])).toEqual([
       ['Aina', '1 task', 190], ['Ali', '3 tasks', 300], ['Hafiz', '3 tasks', 350], ['Jason', 'Free', 230], ['Mei', '1 task', 60], ['Rachel', '8 tasks', 30], ['Siti', '2 tasks', 330], ['Wei Lun', 'Free', 265],
