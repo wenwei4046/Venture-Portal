@@ -1,294 +1,620 @@
-// The Tracking Dashboard (`Tracking Dashboard.dc.html`, the manager's): every ongoing task — its current stage, who
-// has it, how long it has sat there — read two ways: by people (what each person is on now, their load against their
-// capacity, how often they finish on time) and by workflow (each task in its stage's column, the slowest stage
-// flagged). Five counts on top: Ongoing, Needs you (overdue or waiting for an OK), Overdue, At risk, On track.
-//
-// A task's state, the first that holds:
-//   red      its stage's date has passed (18:00 office time); a delivery came back 3 times or more; or nobody accepted
-//            it within four working hours (Accept came back on 2026-12-26 — stand.ts › standOf, the same rule)
-//   waiting  the stage waits for an approval (a person, or the PIC through the link)
-//   risk     due today; or the stages left need more working days than remain before the project's own date
-//   ok       moving as planned
-// Working days are Monday to Friday, no holidays (flow.ts — the user, 2026-11-13). Pure.
+// The Tracking Dashboard (Marketing View v2, 2026-12-27 — note 16; Loo, 26 Dec: "这个最主要是要看每个人的 productivity"). The
+// figures are the database's — mkt_tracking(), mig 20261227080000: planned days of the stages finished against the working
+// days, handed in by the due day, approved at once — each person's, for any run of days. How a job stands is said here, in
+// the words of every other page (stand.ts): late, at risk and why, or on track. And what the four weeks to come hold.
+// It measures against the plan, never the number of tasks. Pure.
 
-import {
-  ACCEPT_HOURS, addDays, approverNow, daysBetween, indexBoard, isSeries, runsStages, shortDay, waitsNow, weekdayOf, workingHours,
-  type MktBoard, type MktProjectKind, type MktSub,
-} from './board'
-import { lateDays, PIC_ID } from './flow'
+import { addDays, longDay, shortDay, weekdayOf, workingHours } from './board'
+import { PIC_ID } from './flow'
+import { barsOf, daysBefore, daysLong, daysToOpen, daysWord, sayDays, type Bars, type Days } from './range'
+import { calledName, personHue, titleWords } from './shell'
+import { standOf, type Lane } from './stand'
+import { officeTime } from '../office-time'
 
-export type TrackTone = 'red' | 'waiting' | 'risk' | 'ok'
-export type TrackStatus = 'All' | 'attention' | 'red' | 'risk' | 'ok'
-export type TrackPeriod = { kind: 'week' | 'month' } | { kind: 'custom'; from: string; to: string }
+/** p: work finished against the plan · t: handed in by its due day · f: approved without changes. */
+export type Figure = 'p' | 't' | 'f'
+/** How a job stands: past its day, at risk of it, or neither. */
+export type Mood = 'late' | 'risk' | 'ok'
+/** One level deeper beside the list: a figure, who is waited for, or the companies. */
+export type SidePage = 't' | 'f' | 'yes' | 'co'
+/** Everybody, in place of somebody's id. */
+export const TEAM = '*'
 
-export interface TrackTask {
-  projectId: string
-  trackId: string
-  title: string
-  sub: MktSub | null
-  flow: string
-  flowName: string
-  flowIcon: string
-  cur: number
-  stages: string[]
-  stageName: string
-  owner: string | null
-  ownerName: string
-  /** Who it waits on now — its stage's owner, or its approver; null while the PIC has it. Nudge goes to them. */
-  waitsOn: string | null
-  tone: TrackTone
-  why: string
-  due: string | null
-  /** Days on this stage, to a tenth. */
+export interface TrackPerson {
+  id: string
+  name: string
+  /** As People writes it. */
+  full: string
+  role: string
+  hue: number
+  /** Without a login nobody can be nudged. */
+  login: boolean
+}
+export interface TrackCo {
+  id: string
+  code: string
+  name: string
+  active: boolean
+}
+/** Somebody's figures for some days, as they are counted: days are working days, `away` the leave taken off them. */
+export interface Tally {
+  plan: number
   days: number
+  away: number
+  n: number
+  good: number
+  asked: number
+  once: number
+}
+/** A stage somebody finished: its planned days, how many of theirs it ran over until they handed it in, how many versions of theirs
+ * it took (0: nobody had to say yes). */
+export interface TrackDone {
+  who: string
+  code: string
+  name: string
+  sub: string
+  stage: string
+  plan: number
+  over: number
+  ver: number
+  day: string
+  /** Not finished by them: sent back to them, and then given to somebody else. */
+  passed?: true
+}
+/** What is in somebody's hands now: a task at its stage, or a sub-task. */
+export interface TrackRaw {
+  project: string
+  part: string | null
+  code: string
+  name: string
+  sub: string
+  stage: string
+  who: string | null
+  plan: number
+  due: string | null
+  lane: Lane
+  came: string | null
+  /** Whose yes it waits for: ids, or the PIC. */
+  waits: string[]
+  pic: string | null
+  since: string | null
+  /** The working days its person has for it after today. */
+  left: number
+  nudged: string | null
+}
+export interface TrackAnswer {
+  who: string | null
+  name: string
+  n: number
+  /** The office's hours they took, all together. */
+  hours: number
+}
+/** Work booked on the days to come: how much of it, day by day. */
+export interface TrackLoad {
+  who: string
+  code: string
+  name: string
+  sub: string
+  stage: string
+  days: [day: string, part: number][]
+}
+export interface Tracking {
+  today: string
+  /** The first day there is anything of. */
+  first: string
+  me: string | null
+  people: TrackPerson[]
+  /** Whoever else has a job or has to say yes to one: they left the team. */
+  others: Record<string, string>
+  cos: TrackCo[]
+  /** Everybody's figures by the days they are for (`daysWord`). */
+  spans: Record<string, Record<string, Tally>>
+  /** What was finished in the days chosen, every company's. */
+  done: TrackDone[]
+  jobs: TrackRaw[]
+  answers: TrackAnswer[]
+  load: TrackLoad[]
+  /** "<staff> <day>" → how much of that day they are away. */
+  away: Record<string, number>
+  holidays: Record<string, string>
 }
 
-const RANK: Record<TrackTone, number> = { red: 0, waiting: 1, risk: 2, ok: 3 }
-const NO_DAYS: ReadonlySet<string> = new Set()
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+// ── As the database answers ─────────────────────────────────────────────────
 
-/** The working days after `from`, up to and including `to` — Monday to Friday, no holidays since the Workflow Builder 2a
- * (flow.ts); `_holidays` is no longer read. */
-export function workingDays(from: string, to: string, _holidays?: ReadonlySet<string>): number {
+const LANES: readonly Lane[] = ['new', 'todo', 'way', 'back', 'ok']
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+const strOrNull = (v: unknown) => (typeof v === 'string' && v ? v : null)
+const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : [])
+const pairs = (v: unknown): unknown[][] => (Array.isArray(v) ? v.filter(Array.isArray) : [])
+/** A name as it is said — a client's, who answered on the link: "KELVIN TAN (PIC)" is Kelvin Tan (PIC). */
+const answerer = (name: string) => { const pic = / \(PIC\)$/.test(name); return calledName(name.replace(/ \(PIC\)$/, '')) + (pic ? ' (PIC)' : '') }
+
+/** `asked`: the runs of days the figures were asked for, the days chosen first. */
+export function trackingFromRow(v: unknown, asked: readonly Days[]): Tracking {
+  const r = isObj(v) ? v : {}
+  const spans = Array.isArray(r.spans) ? r.spans : []
+  return {
+    today: str(r.today),
+    first: str(r.first) || str(r.today),
+    me: strOrNull(r.me),
+    people: list(r.people).filter(p => str(p.id)).map(p => {
+      const name = calledName(str(p.first) || str(p.full))
+      return { id: str(p.id), name, full: str(p.full) || name, role: str(p.role) || titleWords(str(p.title)), hue: personHue(str(p.id)), login: p.login === true }
+    }),
+    others: Object.fromEntries(Object.entries(isObj(r.others) ? r.others : {}).map(([id, name]) => [id, calledName(str(name))])),
+    cos: list(r.subs).filter(s => str(s.id)).map(s => ({ id: str(s.id), code: str(s.code), name: str(s.name) || str(s.code), active: s.active !== false })),
+    spans: Object.fromEntries(asked.map((d, i) => {
+      const people = isObj(spans[i]) ? spans[i] : {}
+      return [daysWord(d), Object.fromEntries(Object.entries(people).map(([id, x]) => {
+        const [plan, days, away, n, good, asked, once] = (Array.isArray(x) ? x : []).map(num)
+        return [id, { plan, days, away, n, good, asked, once }]
+      }))]
+    })),
+    done: list(r.done).map(d => ({
+      who: str(d.who), code: str(d.code), name: str(d.name), sub: str(d.sub), stage: str(d.stage), plan: num(d.plan), over: num(d.over), ver: num(d.ver), day: str(d.day),
+      ...(d.passed === true ? { passed: true } : {}),
+    })),
+    jobs: list(r.jobs).filter(j => str(j.code)).map(j => ({
+      project: str(j.project), part: strOrNull(j.part), code: str(j.code), name: str(j.name), sub: str(j.sub), stage: str(j.stage), who: strOrNull(j.who), plan: num(j.plan),
+      due: strOrNull(j.due), lane: LANES.find(l => l === j.lane) ?? 'way', came: strOrNull(j.came), waits: (Array.isArray(j.waits) ? j.waits : []).map(str).filter(Boolean),
+      pic: strOrNull(j.pic), since: strOrNull(j.since), left: num(j.left), nudged: strOrNull(j.nudged),
+    })),
+    answers: list(r.answers).filter(a => num(a.n) > 0).map(a => ({ who: strOrNull(a.who), name: answerer(str(a.name)), n: num(a.n), hours: num(a.hours) })),
+    load: list(r.load).map(l => ({
+      who: str(l.who), code: str(l.code), name: str(l.name), sub: str(l.sub), stage: str(l.stage), days: pairs(l.days).map(([d, n]): [string, number] => [str(d), num(n)]),
+    })),
+    away: Object.fromEntries(pairs(r.away).map(([who, day, part]) => [`${str(who)} ${str(day)}`, num(part)])),
+    holidays: Object.fromEntries(pairs(r.holidays).map(([day, name]) => [str(day), str(name)])),
+  }
+}
+
+// ── The days ────────────────────────────────────────────────────────────────
+
+/** The days a page shows, those before them, and the bars of its chart: weeks, or months where more than two are chosen. */
+export interface TrackRuns {
+  days: Days
+  was: Days | null
+  bars: Bars
+}
+export function trackRuns(word: string | null | undefined, today: string, first: string): TrackRuns {
+  const open = daysToOpen({ asked: word, today, first })
+  // The figures are asked for five years at most.
+  const days = daysLong(open) > 1800 ? { from: addDays(open.to, -1799), to: open.to } : open
+  return { days, was: daysBefore(days, first), bars: barsOf(daysLong(days) <= 31 ? { from: addDays(days.to, -48), to: days.to } : days, today, first) }
+}
+/** Every run the figures are asked for, the days chosen first. */
+export const runsAsked = ({ days, was, bars }: TrackRuns): Days[] => [days, ...(was ? [was] : []), ...bars.list.map(({ from, to }) => ({ from, to }))]
+
+const isWeekday = (d: string) => weekdayOf(d) < 5
+/** The working days after `from`, up to and including `to` — Monday to Friday, no holidays (flow.ts; the user, 2026-11-13). */
+export function workingDays(from: string, to: string): number {
   let n = 0
-  for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (weekdayOf(d) < 5) n += 1
+  for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (isWeekday(d)) n += 1
   return n
 }
 
-/** "3 hours", "2 days" — how long something has waited. */
-function waited(since: string | null, now: Date): string {
-  if (!since) return ''
-  const h = Math.max(0, (now.getTime() - Date.parse(since)) / 36e5)
-  return h < 24 ? plural(Math.max(1, Math.floor(h)), 'hour') : plural(Math.floor(h / 24), 'day')
-}
+// ── The page: what it shows and of whom ─────────────────────────────────────
 
-const FLOW: Record<MktProjectKind, { icon: string; name: string }> = {
-  product: { icon: '📦', name: 'Product projects' },
-  quick: { icon: '⚡', name: 'Quick tasks' },
-  recurring: { icon: '🔁', name: 'Recurring tasks' },
-  deliverable: { icon: '📦', name: 'Deliverables' },
-}
-
-export function trackTasks(board: MktBoard, now: Date): TrackTask[] {
-  const ix = indexBoard(board)
-  const first = (id: string | null | undefined) => ix.person(id)?.first || ix.person(id)?.full || '—'
-  const today = board.today
-  const out: TrackTask[] = []
-  for (const p of board.projects) {
-    if (!runsStages(p) || isSeries(p)) continue
-    const stages = ix.stagesOf(p.id)
-    const s = stages.find(x => x.idx === p.cur)
-    if (!s) continue
-    const since = s.enteredAt ?? p.updatedAt
-    const days = since ? Math.max(0, Math.round(((now.getTime() - Date.parse(since)) / 864e5) * 10) / 10) : 0
-    const returns = Math.max(0, ...ix.subtasksOf(p.id, s.idx).map(t => t.returns))
-    const appr = approverNow(s)
-    let tone: TrackTone = 'ok'
-    let why = ''
-    // Late = whole days past 18:00 of its due day, rounded up (flow.ts › lateDays).
-    const late = s.dueOn ? lateDays(s.dueOn, now) : 0
-    const waits = waitsNow(s)
-    const unaccepted = s.status === 'todo' && s.enteredAt ? Math.floor(workingHours(s.enteredAt, now, NO_DAYS)) : 0
-    if (late > 0) {
-      tone = 'red'
-      why = `${s.name} overdue ${plural(late, 'day')}`
-    } else if (returns >= 3) {
-      tone = 'red'
-      why = `Delivery returned ${plural(returns, 'time')}`
-    } else if (unaccepted >= ACCEPT_HOURS) {
-      tone = 'red'
-      why = `Not accepted · ${plural(unaccepted, 'working hour')}`
-    } else if (appr) {
-      tone = 'waiting'
-      const wait = waited(s.submittedAt, now)
-      const names = waits.map(id => (id === PIC_ID ? `PIC${p.pic ? ` (${p.pic})` : ''}` : first(id)))
-      why = waits.length === 1 && waits[0] === PIC_ID
-        ? `Waiting for PIC${p.pic ? ` (${p.pic})` : ''}${wait ? ` · ${wait}` : ''}`
-        : `Waiting for ${names.join(' & ')}’s approval${wait ? ` · ${wait}` : ''}`
-    } else if (s.dueOn && s.dueOn === today) {
-      tone = 'risk'
-      why = 'Due today'
-    } else if (p.dueOn && today) {
-      const need = stages.filter(x => x.idx >= s.idx && x.status !== 'done').reduce((n, x) => n + x.sla, 0)
-      const left = workingDays(today, p.dueOn)
-      if (need > left) {
-        tone = 'risk'
-        why = `${plural(need, 'SLA day')} left, ${plural(left, 'working day')} to deadline`
-      }
-    }
-    // A deliverable runs on its action's workflow — its lane is that workflow's (②b-2a).
-    const onWorkflow = p.kind === 'product' || p.kind === 'deliverable'
-    const flow = onWorkflow ? `wf:${p.workflow ?? ''}` : p.kind
-    out.push({
-      projectId: p.id,
-      trackId: p.trackId,
-      title: p.title,
-      sub: ix.sub(p.sub) ?? null,
-      flow,
-      flowName: onWorkflow ? p.workflow || FLOW[p.kind].name : FLOW[p.kind].name,
-      flowIcon: FLOW[p.kind].icon,
-      cur: s.idx,
-      stages: stages.map(x => x.name),
-      stageName: s.name,
-      owner: s.owner,
-      ownerName: first(s.owner),
-      waitsOn: s.status === 'review' ? (waits.find(id => id !== PIC_ID) ?? null) : s.owner,
-      tone,
-      why,
-      due: s.dueOn,
-      days,
-    })
-  }
-  return out.sort((a, b) => RANK[a.tone] - RANK[b.tone] || (a.due ?? '9999').localeCompare(b.due ?? '9999'))
-}
-
-export interface TrackFilter {
-  period: TrackPeriod
-  sub: string
-  flow: string
-  person: string
-  status: TrackStatus
-}
-
-export const NO_FILTER: TrackFilter = { period: { kind: 'month' }, sub: 'All', flow: 'All', person: 'All', status: 'All' }
-
-/** The days a period covers — the stages finished in it make a person's on-time and days-per-stage figures. */
-export function periodRange(period: TrackPeriod, today: string): { from: string; to: string } {
-  if (period.kind === 'custom') return { from: period.from, to: period.to }
-  if (period.kind === 'week') {
-    const mon = addDays(today, -weekdayOf(today))
-    return { from: mon, to: addDays(mon, 6) }
-  }
-  const from = `${today.slice(0, 7)}-01`
-  const next = +today.slice(5, 7) === 12 ? `${+today.slice(0, 4) + 1}-01-01` : `${today.slice(0, 5)}${String(+today.slice(5, 7) + 1).padStart(2, '0')}-01`
-  return { from, to: addDays(next, -1) }
-}
-
-const statusPasses = (t: TrackTask, s: TrackStatus) =>
-  s === 'All' || (s === 'attention' ? t.tone === 'red' || t.tone === 'waiting' : t.tone === s)
-
-/** The tasks the counts are made of: every filter but the status card's. Every ongoing task is the period's. */
-export function countPool(tasks: TrackTask[], f: TrackFilter): TrackTask[] {
-  return tasks.filter(t =>
-    (f.sub === 'All' || t.sub?.id === f.sub) && (f.flow === 'All' || t.flow === f.flow) && (f.person === 'All' || t.owner === f.person))
-}
-
-export function filterTasks(tasks: TrackTask[], f: TrackFilter): TrackTask[] {
-  return countPool(tasks, f).filter(t => statusPasses(t, f.status))
-}
-
-export function trackCounts(pool: TrackTask[]): Record<TrackStatus, number> {
-  return {
-    All: pool.length,
-    attention: pool.filter(t => t.tone === 'red' || t.tone === 'waiting').length,
-    red: pool.filter(t => t.tone === 'red').length,
-    risk: pool.filter(t => t.tone === 'risk').length,
-    ok: pool.filter(t => t.tone === 'ok').length,
-  }
-}
-
-export interface PersonCard {
-  id: string
+export interface Somebody {
+  /** Null: the client's PIC, on a link. */
+  id: string | null
   name: string
-  role: string
-  team: string | null
-  capacity: number
-  red: number
-  waiting: number
-  /** Every task of theirs in the pool (the load), red first. */
-  load: TrackTask[]
-  /** Those the filters show. */
-  shown: TrackTask[]
-  loadLabel: string
-  loadTone: 'over' | 'full' | 'free' | 'some'
-  onTime: number | null
-  avgDays: number | null
+  /** Null: nobody of the team now. */
+  hue: number | null
+  login: boolean
+}
+export interface TrackJob extends TrackRaw {
+  co: TrackCo | null
+  doer: Somebody | null
+  /** Who it waits for: the first of those who may say yes. */
+  yes: Somebody | null
+  /** Whom a nudge goes to, as mkt_nudge has it: whoever has it, or the first of the staff who may say yes — not the client. */
+  bell: Somebody | null
+  mood: Mood
+  /** Why it is late or at risk. */
+  why: string
+  /** Whole days past due. */
+  days: number
+  /** Nobody accepted it within four working hours. */
+  slow: boolean
+}
+export interface Track extends TrackRuns {
+  data: Tracking
+  co: TrackCo | null
+  now: Date
+  /** Under ten working days: a percentage would be decided by one job more or less, so the days finished are shown. */
+  few: boolean
+  /** Everybody's jobs, and those of the company chosen. */
+  all: TrackJob[]
+  open: TrackJob[]
 }
 
-export function peopleCards(board: MktBoard, pool: TrackTask[], shown: TrackTask[], f: TrackFilter): PersonCard[] {
-  const r = board.today ? periodRange(f.period, board.today) : null
-  const done = board.stages.filter(s => {
-    const day = s.doneAt?.slice(0, 10)
-    return s.status === 'done' && !!day && !!s.owner && (!r || (day >= r.from && day <= r.to))
-  })
-  return board.team
-    .filter(p => f.person === 'All' || p.id === f.person)
-    .map(p => {
-      const load = pool.filter(t => t.owner === p.id).sort((a, b) => RANK[a.tone] - RANK[b.tone])
-      const mine = shown.filter(t => t.owner === p.id)
-      const finished = done.filter(s => s.owner === p.id)
-      const dated = finished.filter(s => s.dueOn)
-      const spans = finished.filter(s => s.enteredAt).map(s => (Date.parse(s.doneAt as string) - Date.parse(s.enteredAt as string)) / 864e5)
-      const n = load.length
-      const cap = p.capacity
-      return {
-        id: p.id,
-        name: p.first || p.full,
-        role: p.role || p.title || '',
-        team: p.team,
-        capacity: cap,
-        red: load.filter(t => t.tone === 'red').length,
-        waiting: load.filter(t => t.tone === 'waiting' || t.tone === 'risk').length,
-        load,
-        shown: mine,
-        loadLabel: n > cap ? 'Over capacity' : n === cap ? 'Full' : n === 0 ? 'Free' : `${n} of ${cap} slots`,
-        loadTone: n > cap ? 'over' : n === cap ? 'full' : n === 0 ? 'free' : 'some',
-        onTime: dated.length ? Math.round((dated.filter(s => (s.doneAt as string).slice(0, 10) <= (s.dueOn as string)).length / dated.length) * 100) : null,
-        avgDays: spans.length ? Math.round((spans.reduce((a, b) => a + b, 0) / spans.length) * 10) / 10 : null,
-      } satisfies PersonCard
-    })
-    .filter(c => f.status === 'All' || c.shown.length > 0)
-    .sort((a, b) => b.red - a.red || b.load.length - a.load.length || a.name.localeCompare(b.name))
+export const d1 = (v: number) => String(Math.round(v * 10) / 10)
+export const many = (n: number, one: string) => `${d1(n)} ${one}${n === 1 ? '' : 's'}`
+export const percent = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`)
+/** Office hours as they are said: 25 min · 3.2 h · 1.5 d (eight hours are a day). */
+export const hoursWords = (h: number) => (h < 1 ? `${Math.max(5, Math.round(h * 12) * 5)} min` : h < 8 ? `${d1(h)} h` : `${d1(h / 8)} d`)
+/** How long ago: 5m · 5h · 2d. */
+export function agoWords(at: string | null, now: Date): string {
+  const m = at ? Math.max(0, (now.getTime() - Date.parse(at)) / 6e4) : 0
+  return m < 60 ? `${Math.max(1, Math.round(m))}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
 }
 
-export interface FlowLane {
-  key: string
-  name: string
-  icon: string
-  count: number
-  red: number
-  /** Average way through, 0–100. */
-  pct: number
-  columns: { name: string; tasks: TrackTask[]; avg: number; slow: boolean }[]
-}
+/** The office's day of a moment: 24 Dec. */
+export const dayWords = (at: string) => officeTime(at).format('D MMM')
 
-export function flowLanes(tasks: TrackTask[]): FlowLane[] {
-  const groups = new Map<string, TrackTask[]>()
-  for (const t of tasks) groups.set(t.flow, [...(groups.get(t.flow) ?? []), t])
-  return [...groups.entries()].map(([key, list]) => {
-    const width = Math.max(...list.map(t => t.stages.length))
-    const names = Array.from({ length: width }, (_, i) => {
-      const seen = new Map<string, number>()
-      for (const t of list) if (t.stages[i]) seen.set(t.stages[i], (seen.get(t.stages[i]) ?? 0) + 1)
-      return [...seen.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? `Stage ${i + 1}`
-    })
-    const avgs = names.map((_, i) => {
-      const xs = list.filter(t => t.cur === i)
-      return xs.length ? xs.reduce((a, t) => a + t.days, 0) / xs.length : 0
-    })
-    const slowest = avgs.indexOf(Math.max(...avgs))
+/** A yes somebody is waited for longer than a day's work. */
+const LONG_WAIT = 8
+const waitedHours = (j: Pick<TrackRaw, 'since'>, t: Pick<Track, 'data' | 'now'>) => (j.since ? workingHours(j.since, t.now, new Set(Object.keys(t.data.holidays))) : 0)
+export const waitsLong = (j: Pick<TrackRaw, 'since'>, t: Pick<Track, 'data' | 'now'>) => waitedHours(j, t) > LONG_WAIT
+
+export function trackOf(data: Tracking, runs: TrackRuns, code: string | null, now: Date): Track {
+  const people = new Map(data.people.map(p => [p.id, p]))
+  const cos = new Map(data.cos.map(c => [c.id, c]))
+  const somebody = (id: string, pic: string | null): Somebody => {
+    if (id === PIC_ID) return { id: null, name: pic ? calledName(pic) : 'PIC', hue: null, login: false }
+    const p = people.get(id)
+    return p ? { id, name: p.name, hue: p.hue, login: p.login } : { id, name: data.others[id] || '–', hue: null, login: true }
+  }
+  const co = code ? data.cos.find(c => c.code === code) ?? null : null
+  const all = data.jobs.map((j): TrackJob => {
+    const { late } = standOf({ lane: j.lane, due: j.due }, now)
+    const slow = j.lane === 'new' && standOf({ lane: 'new', came: j.came }, now).tone === 'late'
+    const why = late ? `Was due ${j.due ? shortDay(j.due) : ''}`
+      : slow && j.came ? `Not accepted since ${dayWords(j.came)}`
+      : j.due === data.today ? 'Due today'
+      : j.lane === 'ok' && j.since && waitsLong(j, { data, now }) ? `Waiting since ${dayWords(j.since)}`
+      : (j.lane === 'new' || j.lane === 'todo') && j.due && j.left < j.plan ? `${many(j.left, 'day')} left for ${many(j.plan, 'day')} of work`
+      : j.lane === 'back' && j.due && j.left < 2 ? `Changes to make, ${many(j.left, 'day')} left`
+      : ''
+    const waits = j.lane === 'ok' ? j.waits : []
+    // The first of them who is on the team; else whoever it is.
+    const first = waits.find(w => people.has(w)) ?? waits[0]
+    const staff = waits.find(w => w !== PIC_ID)
+    const doer = j.who ? somebody(j.who, null) : null
     return {
-      key,
-      name: list[0].flowName,
-      icon: list[0].flowIcon,
-      count: list.length,
-      red: list.filter(t => t.tone === 'red').length,
-      pct: Math.round((list.reduce((a, t) => a + (t.cur + 0.5) / Math.max(1, t.stages.length), 0) / list.length) * 100),
-      columns: names.map((name, i) => ({
-        name,
-        tasks: list.filter(t => t.cur === i).sort((a, b) => RANK[a.tone] - RANK[b.tone]),
-        avg: Math.round(avgs[i] * 10) / 10,
-        slow: i === slowest && avgs[i] >= 2,
-      })),
+      ...j, waits, co: cos.get(j.sub) ?? null, doer, yes: first ? somebody(first, j.pic) : null, bell: j.lane !== 'ok' ? doer : staff ? somebody(staff, null) : null,
+      mood: late ? 'late' : why ? 'risk' : 'ok', why, days: late, slow,
     }
-  }).sort((a, b) => b.count - a.count)
+  })
+  let working = 0
+  for (let d = runs.days.from < data.first ? data.first : runs.days.from; d <= runs.days.to; d = addDays(d, 1)) if (isWeekday(d) && !data.holidays[d]) working += 1
+  return { ...runs, data, co, now, few: working < 10, all, open: co ? all.filter(j => j.co === co) : all }
 }
 
-/** The workflows the filter lists. */
-export function flowOptions(tasks: TrackTask[]): { key: string; name: string }[] {
-  const m = new Map<string, string>()
-  for (const t of tasks) if (!m.has(t.flow)) m.set(t.flow, t.flowName)
-  return [...m.entries()].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name))
+// ── A figure: how it is made, what it was before ────────────────────────────
+
+export interface Fig extends Tally {
+  p: number | null
+  t: number | null
+  f: number | null
+}
+const NOTHING: Tally = { plan: 0, days: 0, away: 0, n: 0, good: 0, asked: 0, once: 0 }
+/** Somebody's figures for some days — everybody's together for TEAM. */
+export function figOf(t: Track, who: string, days: Days): Fig {
+  const span = t.data.spans[daysWord(days)] ?? {}
+  const x = (who === TEAM ? t.data.people.map(p => p.id) : [who]).reduce((a, id) => {
+    const b = span[id] ?? NOTHING
+    return { plan: a.plan + b.plan, days: a.days + b.days, away: a.away + b.away, n: a.n + b.n, good: a.good + b.good, asked: a.asked + b.asked, once: a.once + b.once }
+  }, NOTHING)
+  return { ...x, p: x.days ? x.plan / x.days : null, t: x.n ? x.good / x.n : null, f: x.asked > 2 ? x.once / x.asked : null }
 }
 
-export const dueLabel = (d: string | null) => (d ? `Due ${shortDay(d)}` : 'No date')
+/** What a figure is called and how it is made: under ten working days the days finished, for one company its share of the time. */
+function markOf(t: Track, k: Figure): { name: string; says: (f: Fig) => string } {
+  if (k === 't') return { name: 'On time', says: f => (f.n ? `${f.good} of ${f.n} handed in by the due date` : 'Nothing was handed in') }
+  if (k === 'f') {
+    return { name: 'First-time OK', says: f => (f.asked ? `${f.once} of ${f.asked} approved without changes${f.asked < 3 ? ', too few to say' : ''}` : 'Nothing that needs approval') }
+  }
+  const days = (f: Fig) => many(f.days, 'working day')
+  if (t.few) return { name: 'Days finished', says: f => `${many(f.plan, 'day')} of work${t.co ? ` for ${t.co.name}` : ''} finished in ${days(f)}\nA percentage needs two weeks or more` }
+  if (t.co) return { name: 'Share of time', says: f => `${many(f.plan, 'day')} of work for ${t.co?.name} in ${days(f)}` }
+  return {
+    name: 'Productivity',
+    says: f => `${many(f.plan, 'day')} of work finished in ${days(f)}${f.away ? ` (${many(f.away, 'day')} of leave taken off)` : ''}\n100% = as fast as the workflow plans it`,
+  }
+}
+export const markName = (t: Track, k: Figure) => markOf(t, k).name
+
+/** More or less than in the days before: `same` where neither is better. */
+export interface Change {
+  n: string
+  up: boolean
+  tone: 'up' | 'less' | 'same'
+}
+export interface Hero {
+  name: string
+  v: string
+  was: Change | null
+  line: string
+  tip: string
+}
+function changeOf(now: number | null, was: number | null, plain: boolean): Change | null {
+  const d = now === null || was === null ? 0 : Math.round(now) - Math.round(was)
+  return d ? { n: String(Math.abs(d)), up: d > 0, tone: plain ? 'same' : d > 0 ? 'up' : 'less' } : null
+}
+/** What somebody handed in that still waits for a yes, in planned days. */
+const waitingDays = (t: Track, who: string) => t.open.reduce((n, j) => n + (j.lane === 'ok' && (who === TEAM || j.who === who) ? j.plan : 0), 0)
+
+export function heroOf(t: Track, k: Figure, who: string): Hero {
+  const f = figOf(t, who, t.days)
+  const old = t.was ? figOf(t, who, t.was) : null
+  const mark = markOf(t, k)
+  const before = t.was ? sayDays(t.was, t.data.today) : ''
+  const raw = k === 'p' && t.few
+  const waits = k === 'p' ? waitingDays(t, who) : 0
+  const more = waits ? `\n${many(waits, 'more day')} handed in, waiting for a yes` : ''
+  if (raw) {
+    return {
+      name: mark.name, v: `${d1(f.plan)} d`, was: changeOf(f.plan, old?.plan ?? null, true), line: `in ${many(f.days, 'day')}`,
+      tip: `${mark.says(f)}${more}${old ? `\n${before}: ${many(old.plan, 'day')}` : ''}`,
+    }
+  }
+  const x = f[k]
+  const y = old ? old[k] : null
+  return {
+    name: mark.name, v: percent(x), was: changeOf(x === null ? null : x * 100, y === null ? null : y * 100, k === 'p' && !!t.co),
+    line: k === 'p' ? `${d1(f.plan)} of ${many(f.days, 'day')}` : k === 't' ? (f.n ? `${f.good} of ${many(f.n, 'job')}` : '') : f.asked ? `${f.once} of ${many(f.asked, 'job')}` : '',
+    tip: `${mark.says(f)}${more}${y === null ? '' : `\n${before}: ${percent(y)}`}`,
+  }
+}
+
+export interface Column {
+  key: string
+  word: string
+  v: string
+  /** 0–1 of the chart. */
+  at: number
+  /** Not of the days chosen: to compare with. */
+  before: boolean
+  /** More than the chart is tall: cut there, its figure standing over it. */
+  cut: boolean
+  tip: string
+  /** The days of it that were chosen: the jobs behind it are known for these. */
+  days: Days | null
+}
+export interface Chart {
+  cols: Column[]
+  /** The line across, 0–1 of its height, and what it stands for. */
+  line: { at: number; word: string } | null
+  says: string
+  room: boolean
+}
+/** A figure by week, or by month: against 100%, a share of the time against the most there was. */
+export function chartOf(t: Track, k: Figure, who: string): Chart {
+  const mark = markOf(t, k)
+  const share = k === 'p' && !!t.co
+  const cols = t.bars.list.map(b => {
+    const f = figOf(t, who, b)
+    // A week has few answers: its own share is shown, however few.
+    return { b, f, v: k === 'f' && f.asked ? f.once / f.asked : f[k], lit: b.to >= t.days.from && b.from <= t.days.to }
+  })
+  const top = share ? Math.max(0.01, ...cols.map(c => c.v ?? 0)) : k === 'p' ? 1.25 : 1
+  const line = share ? (cols.some(c => c.v) ? [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1].filter(v => v <= top).pop() ?? 0 : 0) : 1
+  return {
+    room: top > 1,
+    line: line ? { at: line / top, word: percent(line) } : null,
+    says: `${k === 'p' ? 'Work finished' : mark.name} by ${t.bars.unit}: ${cols.map(c => `${c.b.name} ${percent(c.v)}`).join(', ')}`,
+    cols: cols.map(({ b, f, v, lit }) => ({
+      key: b.from, word: b.word, v: percent(v), at: Math.min(1, (v ?? 0) / top), before: !lit, cut: (v ?? 0) > top,
+      tip: `${b.name}\n${k === 'p' ? `${many(f.plan, 'day')} of work in ${many(f.days, 'working day')}` : mark.says(f)}`,
+      days: lit ? { from: b.from < t.days.from ? t.days.from : b.from, to: b.to > t.days.to ? t.days.to : b.to } : null,
+    })),
+  }
+}
+
+// ── The people and their jobs ───────────────────────────────────────────────
+
+/** Whose it is and what happens with it: "Carres · Design", "Carres · With Rachel 5h". */
+export const jobWords = (j: TrackJob, t: Track) =>
+  `${j.co?.name ?? 'Marketing'} · ${j.yes ? `With ${j.yes.name} ${agoWords(j.since, t.now)}` : `${j.stage}${j.slow ? ' · Not accepted' : j.lane === 'new' ? ' · Assigned' : j.lane === 'back' ? ' · Changes' : ''}`}`
+export const dueWords = (j: TrackJob, t: Track) => (j.days ? `${many(j.days, 'day')} late` : j.due === t.data.today ? 'Today' : j.due ? shortDay(j.due) : '–')
+
+const byDue = (a: TrackJob, b: TrackJob) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.code.localeCompare(b.code)
+const ORDER: Partial<Record<Lane, number>> = { way: 0, back: 0, todo: 1, new: 2, ok: 3 }
+/** What somebody has to do first: the late, then what they are on, then what is to come; what waits for a yes last. */
+const byNeed = (a: TrackJob, b: TrackJob) => Number(!!a.yes) - Number(!!b.yes) || b.days - a.days || (ORDER[a.lane] ?? 0) - (ORDER[b.lane] ?? 0) || byDue(a, b)
+export const jobsOf = (t: Track, who: string) => t.open.filter(j => j.who === who).sort(byNeed)
+/** What waits for somebody's yes — anybody's for TEAM — the longest first. */
+export const waitsFor = (t: Track, who: string) =>
+  t.open.filter(j => (who === TEAM ? !!j.yes : j.waits.includes(who))).sort((a, b) => (a.since ?? '').localeCompare(b.since ?? '') || byDue(a, b))
+export const jobsIn = (t: Track, mood: Mood) => t.open.filter(j => j.mood === mood).sort(byDue)
+
+/** The day it is asked of: today, or the next one the office works. */
+function workday(t: Track): string {
+  let d = t.data.today
+  for (let n = 0; n < 14 && (!isWeekday(d) || t.data.holidays[d]); n++) d = addDays(d, 1)
+  return d
+}
+const awayOn = (t: Track, who: string, day: string) => t.data.away[`${who} ${day}`] ?? 0
+/** At work today — on a weekend, on the day after it. */
+export const isOut = (t: Track, who: string) => awayOn(t, who, workday(t)) >= 1
+/** Nothing in hand but what waits for somebody else's yes, and nothing to say yes to: of any company. */
+export const isFree = (t: Track, who: string) => !isOut(t, who) && !t.all.some(j => (j.who === who && !j.yes) || j.waits.includes(who))
+
+const MOODS: readonly { v: Mood; name: string; says: string; tip: string }[] = [
+  { v: 'late', name: 'Overdue', says: 'overdue', tip: 'Past the due date' },
+  { v: 'risk', name: 'At risk', says: 'at risk', tip: 'Due today, not accepted, waiting a day for a yes,\nor too few days left' },
+  { v: 'ok', name: 'On track', says: 'on track', tip: 'Nothing to do' },
+]
+export interface Tile {
+  v: Mood
+  name: string
+  tip: string
+  n: number
+}
+export const tilesOf = (t: Track): Tile[] => MOODS.map(({ v, name, tip }) => ({ v, name, tip, n: t.open.filter(j => j.mood === v).length }))
+
+export interface PersonRow {
+  person: TrackPerson
+  hero: Hero
+  /** The figure for the ring: over 1 it goes round again. */
+  ring: number | null
+  tip: string
+  job: string
+  /** Nothing in hand. */
+  idle: boolean
+  sub: string
+  due: string
+  dueTone: 'late' | 'free' | null
+  moods: Mood[]
+  says: string
+  moodTip: string
+}
+export type TrackSort = 'mark' | 'due'
+
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+/** Everybody, by the figure shown — the most first, whoever has none last — or by what is due first. One company's: whoever has anything of it. */
+export function peopleRows(t: Track, k: Figure, by: TrackSort, down: boolean): PersonRow[] {
+  const dir = down ? -1 : 1
+  const rows = t.data.people.map(person => ({ person, fig: figOf(t, person.id, t.days), mine: jobsOf(t, person.id), yes: waitsFor(t, person.id) }))
+    .filter(r => !t.co || r.mine.length || r.fig.n || r.yes.length)
+  const key = (r: (typeof rows)[number]) => {
+    if (by === 'mark') return r.fig[k]
+    const first = r.mine[0]
+    return !first || first.yes || !first.due ? Infinity : Date.parse(first.due)
+  }
+  rows.sort((a, b) => {
+    const [x, y] = [key(a), key(b)]
+    return Number(x === null) - Number(y === null) || (x !== null && y !== null && x !== y ? (x < y ? -1 : 1) * dir : 0) || (b.fig.p ?? 0) - (a.fig.p ?? 0) || a.person.name.localeCompare(b.person.name)
+  })
+  return rows.map(({ person, fig, mine, yes }): PersonRow => {
+    const hero = heroOf(t, k, person.id)
+    const first = mine[0] ?? yes[0]
+    const out = isOut(t, person.id)
+    const free = isFree(t, person.id)
+    const says = MOODS.flatMap(m => { const n = mine.filter(j => j.mood === m.v).length; return n ? [`${n} ${m.says}`] : [] }).join(', ')
+    return {
+      person, hero, ring: fig[k], tip: `${person.name}${person.role ? `, ${person.role}` : ''}\n${hero.tip}`,
+      job: first?.name ?? (t.co ? `Nothing for ${t.co.name}` : 'Nothing in hand'), idle: !first,
+      sub: !first ? '' : mine.length ? jobWords(first, t) : `${first.co?.name ?? 'Marketing'} · To approve`,
+      due: out ? 'On leave' : free ? 'Free' : mine.length ? dueWords(mine[0], t) : '',
+      dueTone: free ? 'free' : mine[0]?.days ? 'late' : null,
+      moods: MOODS.flatMap(m => mine.filter(j => j.mood === m.v).map(() => m.v)).slice(0, 7),
+      says, moodTip: says + mine.map(j => `\n${j.name}${j.why ? `: ${lower(j.why)}` : ''}`).join(''),
+    }
+  })
+}
+
+// ── A nudge ─────────────────────────────────────────────────────────────────
+
+/** Who a nudge goes to: whose yes it waits for, else whoever has it — never oneself, the PIC, nor somebody without a login.
+ * A sub-task has no nudge of its own yet (mkt_nudge tells its stage's person). */
+export const nudgeTo = ({ part, bell }: TrackJob, t: Track): Somebody | null => (!part && bell?.id && bell.login && bell.id !== t.data.me ? bell : null)
+/** Once an hour (the database's rule). */
+export const nudgedNow = (j: TrackJob, t: Track) => !!j.nudged && t.now.getTime() - Date.parse(j.nudged) < 36e5
+
+// ── The next four weeks ─────────────────────────────────────────────────────
+
+export interface CellJob {
+  code: string
+  name: string
+  stage: string
+  co: TrackCo | null
+}
+export interface Cell {
+  day: string
+  /** Begins a week, but the first. */
+  monday: boolean
+  away: boolean
+  /** 0: free · up to 1: some of the day · over: too much. */
+  much: number
+  tip: string
+  head: string
+  jobs: CellJob[]
+}
+/** The weekdays of the next twenty-eight days, today with them. */
+export const fourWeeks = (t: Track): string[] => Array.from({ length: 28 }, (_, i) => addDays(t.data.today, i)).filter(isWeekday)
+/** The weeks over them: the day each begins, its month said once. */
+export function weekHeads(t: Track): { word: string; n: number }[] {
+  const out: { day: string; n: number }[] = []
+  for (const d of fourWeeks(t)) {
+    if (!out.length || weekdayOf(d) === 0) out.push({ day: d, n: 1 })
+    else out[out.length - 1].n += 1
+  }
+  return out.map(({ day, n }, i) => ({ n, word: i && day.slice(5, 7) === out[i - 1].day.slice(5, 7) ? String(+day.slice(8, 10)) : shortDay(day) }))
+}
+
+/** Somebody's days: how full each is of all their work — with a company chosen its own jobs are named first. */
+export function cellsOf(t: Track, who: string): Cell[] {
+  const cos = new Map(t.data.cos.map(c => [c.id, c]))
+  const mine = t.data.load.filter(l => l.who === who)
+  return fourWeeks(t).map((day, i): Cell => {
+    const on = mine.flatMap(l => l.days.filter(([d]) => d === day).map(([, n]) => ({ l, n })))
+      .sort((a, b) => Number(b.l.sub === t.co?.id) - Number(a.l.sub === t.co?.id) || b.n - a.n || a.l.code.localeCompare(b.l.code))
+    const sum = Math.round(on.reduce((a, x) => a + x.n, 0) * 10) / 10
+    const off = awayOn(t, who, day)
+    const shut = t.data.holidays[day]
+    const head = longDay(day)
+    return {
+      day, head, monday: i > 0 && weekdayOf(day) === 0, away: off >= 1 || !!shut,
+      // Half a day away: half of one is a full one. Work on a day away has nobody to do it.
+      much: !on.length ? 0 : off >= 1 || shut ? Math.max(1.01, sum) : sum / (1 - off),
+      tip: `${head}${shut ? `, ${shut}` : off >= 1 ? ', on leave' : off ? ', half a day off' : on.length ? '' : ', free'}${on.length ? `: ${many(sum, 'day')} of work${on.map(x => `\n${x.l.name} · ${x.l.stage}`).join('')}` : ''}`,
+      jobs: on.map(({ l }) => ({ code: l.code, name: l.name, stage: l.stage, co: cos.get(l.sub) ?? null })),
+    }
+  })
+}
+/** The first day to come that nothing is booked on. */
+export function nextFree(t: Track, who: string): string {
+  const cells = cellsOf(t, who)
+  const day = cells.find(c => c.day > t.data.today && !c.away && !c.jobs.length)?.day
+  return day ? shortDay(day) : `After ${shortDay(cells[cells.length - 1].day)}`
+}
+
+// ── What lies behind a figure ───────────────────────────────────────────────
+
+/** What somebody — anybody — finished in some of the days chosen, for the company chosen; for first-time OK, what needed a yes. */
+export const doneIn = (t: Track, who: string, days: Days = t.days, k: Figure = 'p') =>
+  t.data.done.filter(d => (who === TEAM || d.who === who) && d.day >= days.from && d.day <= days.to && (!t.co || d.sub === t.co.id) && (k === 'f' ? d.ver > 0 : !d.passed))
+
+/** Of one kind of work: how much of it ran over its plan, or came back. */
+export interface Kind {
+  key: string
+  who: string
+  stage: string
+  /** Days over the plan, or times it was sent back. */
+  n: number
+  tip: string
+  jobs: TrackDone[]
+}
+/** Where the days were lost (t), or what was sent back (f): the six kinds of work with the most of it — each person's, for the team. */
+export function kindsOf(t: Track, k: 't' | 'f', who: string): Kind[] {
+  const by = new Map<string, TrackDone[]>()
+  for (const d of doneIn(t, who, t.days, k)) {
+    const key = who === TEAM ? `${d.who}|${d.stage}` : d.stage
+    by.set(key, [...(by.get(key) ?? []), d])
+  }
+  const mean = (l: number[]) => d1(l.reduce((a, b) => a + b, 0) / l.length)
+  return [...by].flatMap(([key, l]): Kind[] => {
+    const jobs = l.filter(d => (k === 't' ? d.over > 0 : d.ver > 1))
+    if (!jobs.length) return []
+    return [{
+      key, who: l[0].who, stage: l[0].stage, jobs, n: jobs.reduce((a, d) => a + (k === 't' ? d.over : d.ver - 1), 0),
+      tip: k === 't' ? `${jobs.length} of ${many(l.length, 'job')} ran over\n${mean(l.map(d => d.plan + d.over))} days each, planned ${mean(l.map(d => d.plan))}`
+        : `${jobs.length} of ${many(l.length, 'job')} needed changes`,
+    }]
+  }).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key)).slice(0, 6)
+}
+
+export interface CoDays {
+  co: TrackCo
+  plan: number
+}
+/** The days of work finished, by company: the most first, whichever company is chosen. */
+export function daysByCo(t: Track, who: string): CoDays[] {
+  const by = new Map<string, number>()
+  for (const d of doneIn({ ...t, co: null }, who)) by.set(d.sub, (by.get(d.sub) ?? 0) + d.plan)
+  return t.data.cos.flatMap(co => { const plan = by.get(co.id); return plan ? [{ co, plan }] : [] }).sort((a, b) => b.plan - a.plan || a.co.name.localeCompare(b.co.name))
+}
+
+/** How long an answer takes, in the office's hours: everybody's together, or one person's. Null: nobody answered. */
+export function answerTime(t: Track, who: string): number | null {
+  const l = t.data.answers.filter(a => who === TEAM || a.who === who)
+  const n = l.reduce((a, x) => a + x.n, 0)
+  return n ? l.reduce((a, x) => a + x.hours, 0) / n : null
+}
+/** …and each of them, the slowest first. */
+export const answerTimes = (t: Track) => [...t.data.answers].sort((a, b) => b.hours / b.n - a.hours / a.n || a.name.localeCompare(b.name))
