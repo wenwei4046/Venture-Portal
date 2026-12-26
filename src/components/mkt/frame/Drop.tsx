@@ -6,6 +6,7 @@ import {
 } from 'react'
 import Link from 'next/link'
 import { useEscape } from '@/components/hrv/overlay'
+import CoMark from './CoMark'
 import { Icon, type IconName } from './icons'
 import { Layer, rove } from './Layer'
 import s from './frame.module.css'
@@ -23,6 +24,8 @@ export interface DropItem {
   icon?: IconName
   /** A person: the letter on their tint. */
   face?: { letter: string; hue: number }
+  /** A company: its mark. */
+  co?: { code: string; name: string }
   note?: string
   off?: boolean
   /** Set apart from those before it. */
@@ -242,7 +245,7 @@ function List({ list, by, at, close, next }: Open & DropApi) {
         const inner = <OptionLook {...o} tick={ticks} />
         if (o.href && !o.off) {
           return (
-            <Link key={o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
+            <Link key={o.v ?? o.name} href={o.href} data-opt="" className={look} role="menuitem" aria-current={on ? 'page' : undefined} onClick={() => close()}>
               {inner}
             </Link>
           )
@@ -300,11 +303,12 @@ function List({ list, by, at, close, next }: Open & DropApi) {
   )
 }
 
-/** What a line of a list shows: its sign or its person, its words, a note, its tick. */
-export function OptionLook({ face, icon, name, note, tick }: Pick<DropItem, 'face' | 'icon' | 'name' | 'note'> & { tick: boolean }) {
+/** What a line of a list shows: its sign, its person or its company, its words, a note, its tick. */
+export function OptionLook({ face, co, icon, name, note, tick }: Pick<DropItem, 'face' | 'co' | 'icon' | 'name' | 'note'> & { tick: boolean }) {
   return (
     <>
       {face ? <Face {...face} /> : null}
+      {co ? <i className={s.optCo} aria-hidden="true"><CoMark co={co} /></i> : null}
       {icon ? <Icon name={icon} /> : null}
       <span>{name}</span>
       {note ? <small>{note}</small> : null}

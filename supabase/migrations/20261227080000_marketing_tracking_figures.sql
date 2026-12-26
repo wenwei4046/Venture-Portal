@@ -87,11 +87,11 @@ END
 $fn$;
 
 -- ── The figures ─────────────────────────────────────────────────────────────────────────────────────────────────────
--- p_sub: one company's — the figures and the answers; the jobs, the stages finished and the work booked are always
+-- p_co: one company's, by its code — the figures and the answers; the jobs, the stages finished and the work booked are always
 -- everybody's whole work, each with its company, because somebody is only free when nobody has work for them.
 -- p_spans: [{"from": "2026-11-01", "to": "2026-11-24"}, …], at most 60: the same figures for these days, in this order.
 
-CREATE OR REPLACE FUNCTION public.mkt_tracking(p_from date, p_to date, p_sub uuid DEFAULT NULL, p_spans jsonb DEFAULT '[]'::jsonb)
+CREATE OR REPLACE FUNCTION public.mkt_tracking(p_from date, p_to date, p_co text DEFAULT NULL, p_spans jsonb DEFAULT '[]'::jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = public
@@ -100,6 +100,7 @@ DECLARE
   v_now   timestamptz := now();
   v_today date := (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date;
   v_spans jsonb := coalesce(p_spans, '[]'::jsonb);
+  v_sub   uuid := (SELECT s.id FROM public.mkt_subsidiaries s WHERE s.code = p_co);
   v_first date;
   v_lo    date;
   v_hi    date;
@@ -169,7 +170,7 @@ BEGIN
     made AS (
       SELECT x.o, d.owner_staff, sum(d.sla) AS plan, count(*) AS n, count(*) FILTER (WHERE d.over = 0) AS good,
              count(*) FILTER (WHERE d.ver > 0) AS asked, count(*) FILTER (WHERE d.ver = 1) AS once
-        FROM spans x JOIN done d ON d.day BETWEEN x.f AND x.t AND (p_sub IS NULL OR d.subsidiary_id = p_sub) GROUP BY x.o, d.owner_staff
+        FROM spans x JOIN done d ON d.day BETWEEN x.f AND x.t AND (v_sub IS NULL OR d.subsidiary_id = v_sub) GROUP BY x.o, d.owner_staff
     ),
     -- What still has to be done of the work that runs — its stage now and those after it, before its first day too.
     running AS MATERIALIZED (
@@ -213,7 +214,7 @@ BEGIN
         FROM public.mkt_events e JOIN public.mkt_projects p ON p.id = e.project_id
        WHERE e.action IN ('approved', 'changes', 'pic approved', 'pic changes') AND e.stage_idx IS NOT NULL
          AND e.at >= p_from::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND e.at < (p_to + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
-         AND p.deleted_at IS NULL AND (p_sub IS NULL OR p.subsidiary_id = p_sub)
+         AND p.deleted_at IS NULL AND (v_sub IS NULL OR p.subsidiary_id = v_sub)
       UNION ALL
       SELECT e.actor_user, e.actor_name, e.at,
              (SELECT max(b.at) FROM public.mkt_events b
@@ -221,7 +222,7 @@ BEGIN
         FROM public.mkt_events e JOIN public.mkt_projects p ON p.id = e.project_id
        WHERE e.action IN ('delivery approved', 'delivery returned')
          AND e.at >= p_from::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur' AND e.at < (p_to + 1)::timestamp AT TIME ZONE 'Asia/Kuala_Lumpur'
-         AND p.deleted_at IS NULL AND (p_sub IS NULL OR p.subsidiary_id = p_sub)
+         AND p.deleted_at IS NULL AND (v_sub IS NULL OR p.subsidiary_id = v_sub)
     ),
     -- The next four weeks: a stage's planned days spread over the days it has. One in hand has had its days since it was begun —
     -- a late one is a day's work still, from tomorrow; one that waits for a yes takes nobody's time; one to come has the days
@@ -297,15 +298,15 @@ BEGIN
 END
 $fn$;
 
-COMMENT ON FUNCTION public.mkt_tracking(date, date, uuid, jsonb) IS 'The Tracking Dashboard (2026-12-27): everybody''s figures for some days, and what is in hand — Marketing · Manage.';
+COMMENT ON FUNCTION public.mkt_tracking(date, date, text, jsonb) IS 'The Tracking Dashboard (2026-12-27): everybody''s figures for some days, and what is in hand — Marketing · Manage.';
 
 -- ── Who may call what ───────────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON FUNCTION public.mkt_days_off(date, date) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.mkt_office_hours(timestamptz, timestamptz, date[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mkt_days_off(date, date) TO service_role;
 GRANT EXECUTE ON FUNCTION public.mkt_office_hours(timestamptz, timestamptz, date[]) TO service_role;
-REVOKE ALL ON FUNCTION public.mkt_tracking(date, date, uuid, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.mkt_tracking(date, date, uuid, jsonb) TO authenticated;
+REVOKE ALL ON FUNCTION public.mkt_tracking(date, date, text, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mkt_tracking(date, date, text, jsonb) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 

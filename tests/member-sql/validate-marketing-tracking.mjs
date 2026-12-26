@@ -19,9 +19,9 @@ await db.exec(`
   CREATE TABLE public.att_requests (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), ref text NOT NULL UNIQUE, staff_id uuid NOT NULL REFERENCES public.hr_staff_costs(id),
     kind text NOT NULL, leave_code text, date_from date, date_to date, days numeric(6,2), reason text NOT NULL DEFAULT '', status text NOT NULL DEFAULT 'pending');`)
 
-const ask = async (from, to, { sub = null, spans = [], who = U.josiah } = {}) => {
+const ask = async (from, to, { co = null, spans = [], who = U.josiah } = {}) => {
   await as(who, MANAGER)
-  return one(`SELECT public.mkt_tracking($1, $2, $3, $4::jsonb)`, [from, to, sub, JSON.stringify(spans.map(([f, t]) => ({ from: f, to: t })))])
+  return one(`SELECT public.mkt_tracking($1, $2, $3, $4::jsonb)`, [from, to, co, JSON.stringify(spans.map(([f, t]) => ({ from: f, to: t })))])
 }
 /** Somebody's figures: planned days finished, working days, days away, stages finished, on time, that needed a yes, approved at once. */
 const figures = (r, who, i = 0) => r.spans[i][who].map(Number)
@@ -98,7 +98,7 @@ await asSystem()
 await q(`DELETE FROM public.mkt_events`)
 await q(`DELETE FROM public.mkt_pet_log`)
 await q(`DELETE FROM public.mkt_projects`)
-const def = await one(`SELECT pg_get_functiondef('public.mkt_tracking(date,date,uuid,jsonb)'::regprocedure)`)
+const def = await one(`SELECT pg_get_functiondef('public.mkt_tracking(date,date,text,jsonb)'::regprocedure)`)
 check(def.split('now()').length - 1, 2, 'it reads the clock in one place')
 await db.exec(def.replaceAll('now()', `timestamptz '2026-12-24 17:05+08'`))
 await db.exec(`ALTER TABLE public.mkt_stages DISABLE TRIGGER mkt_stages_engine_v2`)
@@ -152,8 +152,9 @@ check(r.done.filter(d => d.who === S.mei).map(d => [d.day, Number(d.over), d.ver
   'the stages behind it: her leave, the holiday and the weekend are not days over')
 check([figures(r, S.mei, 1), figures(r, S.mei, 2)], [[5, 21, 0, 1, 1, 0, 0], [1, 1 + 1 + 0.5 - 1, 1.5, 1, 0, 1, 0]], 'other days, asked with it: November from its first task, and one week')
 check(r.first, '2026-11-02', 'nothing counts before the first task')
-check(figures(await ask(...MONTH, { sub: OHN }), S.mei), [2, 15.5, 1.5, 1, 0, 0, 0], 'one company: its work, out of all her days')
-check((await ask(...MONTH, { sub: OHN })).done.length, 5, '…with everybody’s stages still there, each with its company')
+check(figures(await ask(...MONTH, { co: 'OHN' }), S.mei), [2, 15.5, 1.5, 1, 0, 0, 0], 'one company: its work, out of all her days')
+check((await ask(...MONTH, { co: 'OHN' })).done.length, 5, '…with everybody’s stages still there, each with its company')
+check(figures(await ask(...MONTH, { co: 'NOPE' }), S.mei), figures(r, S.mei), 'a code nobody has: every company')
 
 // ── Two weeks of leave change nobody's figure ───────────────────────────────────────────────────────────────────────
 // Ali: seven working days to the 9th, seven planned days finished, all on time. One more, due on the 14th, he handed in on the
@@ -235,7 +236,7 @@ await own(`INSERT INTO public.mkt_events (project_id, at, actor_name, action, st
 r = await ask(...MONTH)
 check(r.answers.map(a => [a.who, a.name, a.n, Number(a.hours)]), [[null, 'Hana (PIC)', 1, 8], [null, 'Kelvin Tan (PIC)', 1, 3], [S.josiah, 'SIA', 1, 9.5]], 'each since the approval before theirs')
 check((await ask('2026-12-24', '2026-12-24')).answers.map(a => a.name), ['Hana (PIC)'], 'one day’s answers')
-check((await ask(...MONTH, { sub: OHN })).answers, [], 'one company’s')
+check((await ask(...MONTH, { co: 'OHN' })).answers, [], 'one company’s')
 
 // Somebody who left Marketing: out of everybody's figures, their name still on the job they hold.
 await own(`UPDATE public.hr_staff_costs SET status = 'inactive' WHERE id = $1`, [S.kai])

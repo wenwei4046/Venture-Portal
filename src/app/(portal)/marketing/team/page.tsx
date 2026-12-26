@@ -1,17 +1,11 @@
-import { requirePage } from '@/lib/auth'
-import { readBoard } from '@/lib/marketing/server'
-import { NO_FILTER, peopleCards, trackTasks } from '@/lib/marketing/tracking'
-import TeamWorkload from '@/components/mkt/team/TeamWorkload'
+import { redirect } from 'next/navigation'
+import { requireAuth, requirePage } from '@/lib/auth'
+import { canDo } from '@/lib/permission-actions'
 
-export const dynamic = 'force-dynamic'
-
-/** Team Workload (2026-12-20): each person's tasks now and how full they are — read only, for everybody in Marketing. Who
- * finishes on time stays on the manager's Tracking Dashboard. */
+/** Team Workload is the Tracking Dashboard's next four weeks (Marketing View v2, 2026-12-27 — note 16), the managers'; the
+ * Work List has everybody's work for the rest. */
 export default async function TeamPage() {
   await requirePage('/marketing/team')
-  const board = await readBoard()
-  const tasks = trackTasks(board, new Date())
-  const people = peopleCards(board, tasks, tasks, NO_FILTER)
-    .map(({ id, name, role, capacity, load, loadLabel, loadTone }) => ({ id, name, role, capacity, load, loadLabel, loadTone }))
-  return <TeamWorkload people={people} />
+  const user = await requireAuth()
+  redirect(canDo(user, 'marketing', 'manage') ? '/marketing/tracking?see=next' : '/marketing/projects')
 }
