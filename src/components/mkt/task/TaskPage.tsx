@@ -38,6 +38,7 @@ import f from '../frame/frame.module.css'
 import { Icon, type IconName } from '../frame/icons'
 import { MvWindow } from '../frame/Layer'
 import MvPage from '../frame/Page'
+import { original } from '../frame/saved'
 import { useSay } from '../frame/Say'
 import { State } from '../frame/State'
 import { useAgain } from '../frame/useAgain'
@@ -474,7 +475,7 @@ function Page({ initial, part = null, can, at, mates, files, lists: firstLists, 
             {caps.map(c => {
               const inner = <><Icon name={c.icon} /><span>{c.name}</span></>
               if (!c.href) return <button key={c.key} type="button" className={t.link} title={c.title} onClick={c.press}>{inner}</button>
-              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper}>{inner}</a>
+              return c.out ? <a key={c.key} className={t.link} title={c.title} href={c.href} target="_blank" rel="noreferrer" data-paper={c.paper} {...(c.icon === 'file' && c.href ? original(c.href, c.name) : {})}>{inner}</a>
                 : <Link key={c.key} className={`${t.link}${c.camp ? ` ${t.linkCamp}` : ''}`} title={c.title} href={c.href} prefetch={false}>{inner}</Link>
             })}
           </div>

@@ -342,6 +342,40 @@ describe('its photos', () => {
     expect(db.upload).toHaveBeenCalledTimes(1)
   })
 
+  // 2026-12-27, the review: a screenshot pasted into a comment became a photo of the campaign.
+  it('pasted or let go in the window of a comment, it is none of the campaign’s', async () => {
+    draw()
+    await pass(0)
+    fireEvent.contextMenu(screen.getByText('Offer'))
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    const box = within(screen.getByRole('dialog', { name: 'Comment' })).getByRole('textbox')
+    await paste(box)
+    const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [photo('Shot.pdf')] } })
+    await act(async () => { box.dispatchEvent(drop) })
+    await pass(0)
+    expect([db.upload.mock.calls.length, sent(), drop.defaultPrevented]).toEqual([0, [], true])
+    await paste(document.body)
+    expect(db.upload).toHaveBeenCalledTimes(1)
+  })
+
+  // 2026-12-27, the review: it has no name of its own on the campaign yet, and a comment made there lost its photo.
+  it('one on its way up is no part of the page yet; arrived, it is', async () => {
+    draw()
+    await pass(0)
+    let up: (v: { error: null }) => void = () => undefined
+    db.upload.mockImplementationOnce(() => new Promise(r => { up = r }))
+    await give(photo('Plan.pdf'))
+    const part = (name: string | RegExp, role = 'button') => screen.getByRole(role, { name }).closest('[data-part]')?.getAttribute('data-part')
+    expect(part('Plan.pdf, uploading')).toBe('photo')
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Plan.pdf, uploading' }))
+    await press(screen.getByRole('menuitem', { name: 'Comment' }))
+    expect(within(screen.getByRole('dialog', { name: 'Comment' })).getByText('Photo')).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await act(async () => up({ error: null }))
+    await pass(0)
+    expect(part('Plan.pdf', 'link')).toMatch(/^photo:./)
+  })
+
   it('pasted while New Campaign over it is being made, it is nobody’s', async () => {
     db.rpc.mockImplementation(async (fn: string) => ({ data: fn === 'mkt_campaign_kit' ? sampleCampKit() : [], error: null }))
     draw()
@@ -374,12 +408,20 @@ describe('its photos', () => {
     expect(sent()).toEqual([{ files: { drop: ['pdf'] } }])
   })
 
-  it('a right click on one opened large: a comment on it, nothing of the campaign’s; Esc closes the list, then the photo', async () => {
+  it('a right click on one opened large: a comment on it, its original, nothing of the campaign’s; Esc closes the list, then the photo', async () => {
     draw()
-    await press(screen.getAllByRole('button', { name: /\.(webp|jpg|png)$/i })[0])
+    const tile = screen.getAllByRole('button', { name: /\.(webp|jpg|png)$/i })[0]
+    // On its tile too: opened and saved as the browser's own list did.
+    fireEvent.contextMenu(tile)
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent).slice(0, 3)).toEqual(['Comment', 'Open original', 'Download'])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await press(tile)
     const large = screen.getByRole('dialog')
+    const name = tile.getAttribute('aria-label') as string
+    const own = within(large).getByRole('link', { name: 'Open original' }).getAttribute('href') as string
+    expect([own, within(large).getByRole('link', { name: 'Download' }).getAttribute('href')]).toEqual([expect.stringMatching(/^\/files\/marketing\//), `${own}?download=${encodeURIComponent(name)}`])
     fireEvent.contextMenu(within(large).getByRole('img'))
-    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment', 'Open original', 'Download'])
     fireEvent.keyDown(document, { key: 'Escape' })
     expect([screen.queryByRole('menu'), screen.queryByRole('dialog')]).toEqual([null, large])
     // Beside the picture it is the browser's own.
@@ -496,15 +538,38 @@ describe('its comments', () => {
     fireEvent.contextMenu(screen.getByText('Offer'))
     expect([lines()[0], lines().length > 1]).toEqual(['Comment', true])
     fireEvent.keyDown(document, { key: 'Escape' })
-    // On words that are written, the comment alone.
+    // In a field one writes in, the browser's own: its paste. Beside it, on the offer.
     fireEvent.contextMenu(field('Offer 1'))
-    expect(lines()).toEqual(['Comment'])
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.contextMenu(document.querySelector('[data-part="offer:o1"]') as Element)
+    expect(lines()[0]).toBe('Comment')
     await press(screen.getByRole('menuitem', { name: 'Comment' }))
     const box = screen.getByRole('dialog', { name: 'Comment' })
     expect(within(box).getByText('Offer')).toBeInTheDocument()
     fireEvent.change(within(box).getByRole('textbox'), { target: { value: 'First month only?' } })
     await act(async () => { fireEvent.keyDown(within(box).getByRole('textbox'), { key: 'Enter' }) })
     expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ do: 'say', page: 'CMP-CAR-2612-001', body: 'First month only?', at: { part: 'offer:o1', name: 'Offer', x: null, y: null, quote: null } }))
+  })
+
+  // 2026-12-27, the review: a press on the bubble of an open task's line closed the task.
+  it('the bubble on the line of a task that is open leads to its comments and leaves it open', async () => {
+    const T = '0b5f1c3e-0000-4000-8000-000000000071'
+    db.rpc.mockImplementation(async (fn: string, a: { p_key?: string }) => ({
+      data: fn === 'mkt_project' ? sampleTask(a.p_key as string)
+        : fn === 'mkt_talk_counts' ? { rows: [{ doc: (sampleTask('MKT-CAR-2612-003-D03').project as { id: string }).id, n: 1, fresh: false, one: T }], unread: 0, news: null }
+        : fn === 'mkt_talk' && a.p_key === 'MKT-CAR-2612-003-D03' ? { ...sampleTalk('MKT-CAR-2612-003-D03'), threads: [{ ...offer, id: T, part: 'top', name: '' }] } : [], error: null,
+    }))
+    draw()
+    await pass(0)
+    const line = () => screen.getByRole('button', { name: /Image post 3\/4/ })
+    await press(line())
+    await pass(0)
+    expect(line().getAttribute('aria-expanded')).toBe('true')
+    await press(within(line()).getByRole('img', { name: '1 comment' }))
+    await pass(0)
+    expect(line().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('dialog', { name: 'Comment' })).toBeInTheDocument()
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('on a task’s line it is about that task', async () => {

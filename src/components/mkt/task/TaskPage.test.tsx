@@ -814,8 +814,15 @@ describe('its comments', () => {
     await press(screen.getByRole('link', { name: 'poster.jpg' }))
     const large = screen.getByRole('dialog', { name: 'poster.jpg' })
     expect(within(large).getByRole('button', { name: /^Mei: / })).toBeInTheDocument()
+    // 2026-12-27, the review: it is opened and saved from here, for the browser's own list no longer does.
+    expect(['Open original', 'Download'].map(name => within(large).getByRole('link', { name }).getAttribute('href'))).toEqual([`/files/marketing/${PHOTO.path}`, `/files/marketing/${PHOTO.path}?download=poster.jpg`])
+    fireEvent.contextMenu(within(large).getByRole('img', { name: 'poster.jpg' }))
+    expect(lines()).toEqual(['Comment', 'Open original', 'Download'])
+    fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'poster.jpg' }))
+    expect(lines().slice(0, 3)).toEqual(['Comment', 'Open original', 'Download'])
   })
 
   it('a right click on what is asked for: a comment first, whose it is; then what may be done with it', async () => {
@@ -911,6 +918,7 @@ describe('behind the dots', () => {
     fireEvent.contextMenu(screen.getByText('CNY reels'))
     expect(list()).toEqual(['Comment', 'New Task from this', 'Link campaign', 'Map', 'Audit trail'])
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Logo.png' }))
+    expect(list()).toEqual(['Comment', 'Open original', 'Download', 'Copy link', 'Take off the task'])
     await press(screen.getByRole('menuitem', { name: 'Take off the task' }))
     expect(actions.detachMktTaskFile).toHaveBeenCalledExactlyOnceWith('p1', 'f1')
     expect(screen.queryByRole('link', { name: 'Logo.png' })).toBeNull()

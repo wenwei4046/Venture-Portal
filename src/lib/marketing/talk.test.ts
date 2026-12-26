@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  byPart, fieldPart, filePart, laidIn, namedIn, namesAt, partsAbove, pinAt, sayBits, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
+  asSaid, byPart, fieldPart, filePart, laidIn, namedIn, namesAt, partsAbove, pinAt, sayBits, sayLength, spotAt, stagePart, standsOn, talkAsked, talkCountsFromRow, talkFromRow, talkHref, talkName, talkPage,
   type Size, type TalkPerson, type TalkThread,
 } from './talk'
 
@@ -175,10 +175,15 @@ describe('as the database answers', () => {
     expect([talkFromRow(null), talkFromRow({}), talkFromRow({ doc: {} })]).toEqual([null, null, null])
   })
   it('how many are open on each page', () => {
-    const c = talkCountsFromRow({ rows: [{ doc: 'a', n: 2, fresh: true, one: null }, { doc: 'b', n: 1, fresh: false, one: 't' }, { doc: 'c', n: 0 }], unread: 1, news: { thread: 't', code: 'TSK-1', page: 'CNY', name: 'Artwork', who: 'SITI', words: 'OK?', at: 'x' } })
+    const c = talkCountsFromRow({ rows: [{ doc: 'a', n: 2, fresh: true, one: null }, { doc: 'b', n: 1, fresh: false, one: 't' }, { doc: 'c', n: 0 }], unread: 1, news: { thread: 't', say: 'm', code: 'TSK-1', page: 'CNY', name: 'Artwork', who: 'SITI', words: 'OK?', at: 'x' } })
     expect([...c.of]).toEqual([['a', { n: 2, fresh: true, one: null }], ['b', { n: 1, fresh: false, one: 't' }]])
-    expect([c.unread, c.news?.who]).toEqual([1, 'Siti'])
+    expect([c.unread, c.news?.who, c.news?.say]).toEqual([1, 'Siti', 'm'])
     expect(talkCountsFromRow(null)).toEqual({ of: new Map(), unread: 0, news: null })
+  })
+  // As mkt_talk_say writes it: a page read again knows the words it sent.
+  it('what was typed is kept without what no line needs, and counted by its letters', () => {
+    expect(asSaid('  Yes\r\n\r\n\r\n\r\nand no \n')).toBe('Yes\n\nand no')
+    expect([sayLength(' ab '), sayLength('👍'.repeat(600)), sayLength('')]).toEqual([2, 600, 0])
   })
   it('one of a sub-task that was taken back says so', () => {
     expect(talkName({ name: 'Brief', gone: 'Cut-outs' })).toBe('Cut-outs, Brief')

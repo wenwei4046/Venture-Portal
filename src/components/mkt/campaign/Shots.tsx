@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import type { LibFile, LibKind } from '@/lib/marketing/library'
 import { useDrop } from '../frame/Drop'
 import { Icon } from '../frame/icons'
+import { original } from '../frame/saved'
 import type { Sight } from '../frame/See'
 import { Pins, SeeTalk } from '../talk'
 import type { Shot } from './photo'
@@ -63,7 +64,7 @@ export default function Shots({ shots, most, onAdd, onCut, library }: {
         )
         return (
           // On its way it has no name of its own yet: a comment made there would lose its photo.
-          <span key={x.key} className={s.shot} data-tile="" {...(x.busy ? {} : { 'data-shot': 'cover', 'data-part': `photo:${x.key}`, 'data-name': x.name, 'data-file': x.href ?? undefined, 'data-file-name': x.name })}>
+          <span key={x.key} className={s.shot} data-tile="" {...(x.busy ? {} : { 'data-shot': 'cover', 'data-part': `photo:${x.key}`, 'data-name': x.name, ...(x.href ? original(x.href, x.name) : {}) })}>
             {x.full || !x.href ? (
               <button type="button" className={look} title={x.name} aria-label={x.busy ? `${x.name}, uploading` : x.name} aria-busy={x.busy || undefined} onClick={() => { if (x.full) setSee(x.key) }}>{inner}</button>
             ) : <a className={look} href={x.href} target="_blank" rel="noreferrer" title={x.name} aria-label={x.name}>{inner}</a>}

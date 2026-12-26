@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, t
 import { byPart, lastSay, namedIn, PART_TOP, QUOTE_MAX, SAY_MAX, sayLength, spotAt, talkAsked, type TalkDoc, type TalkSay, type TalkSpot, type TalkThread } from '@/lib/marketing/talk'
 import { writeMktTalk, type TalkAnswer, type TalkWrite } from '@/lib/marketing/talk-actions'
 import type { DropItem, Pressed } from '../frame/Drop'
-import { openFile, saveFile } from '../frame/saved'
+import { openFile, originalAt, saveFile } from '../frame/saved'
 import { useSay } from '../frame/Say'
 import Box from './Box'
 import { idsOf, keepDraft } from './drafts'
@@ -321,14 +321,14 @@ export default function Talk({ page = null, first = null, start = null, children
       const on = shot ?? part ?? el
       const link = !shot && el.closest<HTMLAnchorElement>('a[target]')
       // The browser's own list saved a picture: this one does.
-      const { file, fileName = '' } = el.closest<HTMLElement>('[data-file]')?.dataset ?? {}
+      const file = originalAt(el)
       const lines: DropItem[] = [
         ...(key && !onlyLooking() ? [comment({
           page: key, part: part?.dataset.part || PART_TOP, name: part?.dataset.name ?? '', title: '', to: part?.closest<HTMLElement>('[data-to]')?.dataset.to ?? '', quote: words(part ?? el, at),
           x: spot?.x ?? null, y: spot?.y ?? null, anchor: anchorOn(on, at), large: !!el.closest('[data-see]'),
         })] : []),
         ...(at.words ? [{ name: 'Copy', icon: 'copy' as const, do: () => void copy(at.words).then(() => say('Copied'), () => undefined) }] : []),
-        ...(file ? [{ name: 'Open original', icon: 'out' as const, gap: true, do: () => openFile(file) }, { name: 'Download', icon: 'dl' as const, do: () => saveFile(file, fileName) }] : []),
+        ...(file ? [{ name: 'Open original', icon: 'out' as const, gap: true, do: () => openFile(file.href) }, { name: 'Download', icon: 'dl' as const, do: () => saveFile(file.href, file.name) }] : []),
         ...(link ? [{ name: 'Copy link', icon: 'link' as const, do: () => void copy(link.href).then(() => say('Copied'), () => say(link.href)) }] : []),
       ]
       return lines.map((o, i) => (i ? o : { ...o, gap: false }))

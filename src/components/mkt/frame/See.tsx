@@ -5,7 +5,7 @@ import { useEscape } from '@/components/hrv/overlay'
 import { useDrop } from './Drop'
 import { Icon } from './icons'
 import { Focus, keepIn, Layer } from './Layer'
-import { savedAs } from './saved'
+import { original, savedAs } from './saved'
 import s from './see.module.css'
 import f from './frame.module.css'
 
@@ -51,7 +51,7 @@ export default function See({ list, at, onAt, onClose, over, hands }: {
   return (
     <Layer>
       <div
-        ref={box} className={`${f.mv} ${s.see}`} data-mv="" data-see="" data-shot="contain" data-part={x.part} data-name={x.of} data-file={x.file} data-file-name={x.file && x.name} role="dialog" aria-modal="true" aria-label={x.name} tabIndex={-1} {...hands}
+        ref={box} className={`${f.mv} ${s.see}`} data-mv="" data-see="" data-shot="contain" data-part={x.part} data-name={x.of} {...(x.file ? original(x.file, x.name) : {})} role="dialog" aria-modal="true" aria-label={x.name} tabIndex={-1} {...hands}
         onKeyDown={keys} onClick={e => { if (!shut() && !(e.target as Element).closest('img, video, button, a')) onClose() }}
       >
         {x.film ? <video key={x.key} src={x.src} controls autoPlay playsInline /> : (

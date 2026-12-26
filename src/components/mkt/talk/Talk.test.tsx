@@ -15,8 +15,9 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 
 import { fieldPart, filePart, talkFromRow } from '@/lib/marketing/talk'
 import { DropHost, useMenu, type DropList } from '../frame/Drop'
+import { original } from '../frame/saved'
 import { forgetDrafts } from './drafts'
-import { Marks, openTalk, Pins, TalkAll, TalkCount, useTalk } from './index'
+import { Marks, openTalk, Pins, SeeTalk, TalkAll, TalkCount, useTalk } from './index'
 import { forgetTalks } from './store'
 import Talk from './Talk'
 
@@ -42,7 +43,8 @@ const answers = (w: TalkWrite): TalkAnswer => {
     page = row(was ? all.map(t => (t === was ? { ...t, doneAt: null, says: [...t.says, mine] } : t)) : [{ id: w.thread, ...w.at, name: w.at?.name ?? '', gone: null, doneAt: null, doneBy: null, fresh: false, says: [mine] }, ...all])
   } else if (w.do === 'done') page = row(all.map(t => (t.id === w.thread ? { ...t, doneAt: w.on ? '2026-12-24T10:00:00Z' : null } : t)))
   else if (w.do === 'read') {
-    page = row(all.map(t => (!w.threads || w.threads.includes(t.id) ? { ...t, fresh: false } : t)))
+    // As far as each of these goes: what was said after it is still new.
+    page = row(all.map(t => (w.says.includes(t.says[t.says.length - 1].id) ? { ...t, fresh: false } : t)))
     return { ok: true, talk: null }
   }
   return { ok: true, talk: talkFromRow(page) }
@@ -63,7 +65,8 @@ function Page() {
           <span data-shot="cover" data-part={SHOT} data-name="Artwork" data-testid="shot"><a href="/x" target="_blank" rel="noreferrer"><img src="/poster.jpg" alt="poster" /></a><Pins part={SHOT} /></span>
         </div>
         <p data-part={fieldPart(0, 1, 'Copy')} data-name="Copy" data-testid="copy">Old sofa out, new sofa in.<Marks part={fieldPart(0, 1, 'Copy')} /></p>
-        <textarea aria-label="Note" defaultValue="" />
+        <label>Name of it<textarea aria-label="Note" defaultValue="" /></label>
+        <span {...original('/files/marketing/stage/k/plan.png', 'Plan A/B.png')} data-testid="file">Plan</span>
       </section>
     </article>
   )
@@ -133,7 +136,7 @@ describe('a conversation', () => {
     expect(within(box).getByText('Artwork')).toBeInTheDocument()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Reply' }))
     await flush()
-    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', says: [id(101)] })
     expect(screen.getByRole('button', { name: /^Siti: @Rachel/ }).className).not.toMatch(/new/)
     // Its part is lit while it stands open; Esc closes it and gives the focus back.
     expect(screen.getByTestId('shot')).toHaveAttribute('data-lit')
@@ -204,12 +207,122 @@ describe('a conversation', () => {
     await flush()
     expect(write).toHaveBeenLastCalledWith({ do: 'cut', say: id(101), on: true })
   })
+  // 2026-12-27, the review: a reply that came in while one looked was marked read before anybody saw it.
+  it('is read as far as it was shown: what is said while it stands open, when it is left', async () => {
+    await draw()
+    const more = (n: number, words: string) => { page = row([t1({ says: [...(page.threads[0] as ReturnType<typeof t1>).says, say(n, 'Siti', words)] })]) }
+    const reads = () => write.mock.calls.flatMap(([w]) => (w.do === 'read' ? [w.says] : []))
+    // Said since the page was read: opened, it is read again, and that one stands in it as new.
+    more(4, 'And the price?')
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    expect(reads()).toEqual([[id(101)]])
+    await flush()
+    expect(within(window_()).getByText('And the price?')).toBeInTheDocument()
+    expect(reads()).toEqual([[id(101)]])
+    more(5, 'RM 500?')
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await flush()
+    expect(within(window_()).getByText('RM 500?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Siti: RM 500?' }).className).toMatch(/new/)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await flush()
+    expect(reads()).toEqual([[id(101)], [id(105)]])
+    expect(screen.getByRole('button', { name: 'Siti: RM 500?' }).className).not.toMatch(/new/)
+  })
+  it('all of it taken back by somebody else while one answers: the window stays, with what is typed; sent, it stands again', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    type('Yes, and the')
+    page = row([])
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await flush()
+    expect(within(window_()).getByText('This comment was deleted')).toBeInTheDocument()
+    expect(within(window_()).getByText('Artwork')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue('Yes, and the')
+    page = row([t1({ says: [], fresh: false })])
+    fireEvent.keyDown(type('Yes, and the price'), { key: 'Enter' })
+    await flush()
+    expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ do: 'say', thread: T1, body: 'Yes, and the price' }))
+    expect(screen.queryByText('This comment was deleted')).toBeNull()
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+  })
+  it('over 600 characters nothing is cut and nothing is sent: how many there are is said', async () => {
+    await draw()
+    fireEvent.click(screen.getByRole('button', { name: /Sofa moved/ }))
+    await flush()
+    write.mockClear()
+    const long = `${'👍'.repeat(600)}!`
+    expect(screen.getByRole('textbox', { name: 'Reply' })).not.toHaveAttribute('maxlength')
+    fireEvent.keyDown(type(long), { key: 'Enter' })
+    expect([screen.getByRole('status').textContent, write.mock.calls]).toEqual(['601 characters. At most 600.', []])
+    expect(screen.getByRole('textbox', { name: 'Reply' })).toHaveValue(long)
+    fireEvent.keyDown(type(long.slice(0, -1)), { key: 'Enter' })
+    expect(write).toHaveBeenCalledTimes(1)
+  })
   it('the only words of a conversation: it goes with them', async () => {
     await draw([t1({ says: [say(1, 'Rachel', 'Oops')] })])
     fireEvent.click(screen.getByRole('button', { name: /Oops/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByRole('button', { name: /Oops/ })).toBeNull()
+  })
+})
+
+// 2026-12-27, the review: Send pressed again after a lost answer sent it twice.
+describe('its answer lost on the way', () => {
+  const says = () => write.mock.calls.flatMap(([w]) => (w.do === 'say' ? [w] : []))
+  const reply = () => screen.getByRole('textbox', { name: 'Reply' }) as HTMLTextAreaElement
+  const begin = async (words: string) => {
+    await draw([])
+    right(screen.getByTestId('copy'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    fireEvent.keyDown(type(words), { key: 'Enter' })
+    await flush()
+  }
+  it('it had come: the page says so, and nobody hears of it', async () => {
+    write.mockImplementationOnce(async w => { answers(w); throw new Error('Failed to fetch') })
+    await begin('First month only?')
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+    expect([reply().value, screen.queryByRole('status')]).toEqual(['', null])
+  })
+  it('it had not: the words are back, and go under the ids they had, however they were changed since', async () => {
+    write.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await begin('First month only?')
+    expect(screen.getByRole('status')).toHaveTextContent('It could not be sent. Please try again.')
+    const box = screen.getByRole('textbox', { name: 'Comment to Siti' })
+    expect(box).toHaveValue('First month only?')
+    fireEvent.keyDown(type('First month only, or all three?'), { key: 'Enter' })
+    await flush()
+    const [one, two] = says()
+    expect([two.thread, two.say, two.body]).toEqual([one.thread, one.say, 'First month only, or all three?'])
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(1)
+    // What is said next is another one.
+    fireEvent.keyDown(type('Please'), { key: 'Enter' })
+    await flush()
+    expect([says()[2].thread, says()[2].say === one.say]).toEqual([one.thread, false])
+  })
+  it('it had come and could not be read back, and the words were changed since: those that came stand, the others wait under them', async () => {
+    db.rpc.mockImplementation(async (fn: string) => (fn === 'mkt_talk' ? { data: null, error: { message: 'x' } } : { data: null, error: null }))
+    write.mockImplementationOnce(async w => { answers(w); throw new Error('Failed to fetch') })
+    page = row([])
+    render(<DropHost><Talk page="TSK-CAR-2612-014" first={talkFromRow(page)}><Page /></Talk></DropHost>)
+    await flush()
+    right(screen.getByTestId('copy'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    fireEvent.keyDown(type('First month only?'), { key: 'Enter' })
+    await flush()
+    expect(screen.getByRole('textbox', { name: 'Comment to Siti' })).toHaveValue('First month only?')
+    // The database has it already, under that id: nothing is written over it.
+    write.mockImplementationOnce(async () => ({ ok: true, talk: talkFromRow(page), first: true }))
+    fireEvent.keyDown(type('First month only, or all three?'), { key: 'Enter' })
+    await flush()
+    expect(screen.getByRole('status')).toHaveTextContent('It was sent before you changed it')
+    expect(within(window_()).getAllByRole('listitem').map(x => x.textContent)).toEqual([expect.stringContaining('First month only?')])
+    expect(reply()).toHaveValue('First month only, or all three?')
+    fireEvent.keyDown(reply(), { key: 'Enter' })
+    await flush()
+    expect(says()[2].say).not.toBe(says()[0].say)
+    expect(within(window_()).getAllByRole('listitem')).toHaveLength(2)
   })
 })
 
@@ -252,15 +365,70 @@ describe('a right click', () => {
     vi.unstubAllGlobals()
     expect(within(window_()).getByText('new sofa in')).toBeInTheDocument()
   })
-  it('a field somebody writes in keeps the browser’s own list, for its paste; one just pressed has ours', async () => {
+  // 2026-12-27, the review: in a field not clicked into yet, Paste was gone.
+  it('a field one may write in keeps the browser’s own list, for its paste — clicked into or not, or a finger held on it; *Comment* is on its name, and in one that is only read', async () => {
     await draw([])
-    const box = screen.getByRole('textbox', { name: 'Note' })
-    right(box)
-    expect(screen.getByRole('menuitem', { name: 'Comment' })).toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'Escape' })
+    const box = screen.getByRole('textbox', { name: 'Note' }) as HTMLTextAreaElement
+    const asked = (el: Element) => {
+      fireEvent.pointerDown(el, { button: 2, pointerType: 'mouse' })
+      const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
+      act(() => { el.dispatchEvent(e) })
+      const ours = !!screen.queryByRole('menuitem', { name: 'Comment' })
+      fireEvent.keyDown(window, { key: 'Escape' })
+      return [e.defaultPrevented, ours]
+    }
+    expect(asked(box)).toEqual([false, false])
     act(() => box.focus())
-    right(box)
+    expect(asked(box)).toEqual([false, false])
+    expect(asked(screen.getByText('Name of it'))).toEqual([true, true])
+    box.readOnly = true
+    expect(asked(box)).toEqual([true, true])
+    box.readOnly = false
+    vi.useFakeTimers()
+    try {
+      for (const [el, ours] of [[box, false], [screen.getByText('Name of it'), true]] as const) {
+        fireEvent.pointerDown(el, { pointerType: 'touch' })
+        act(() => { vi.advanceTimersByTime(700) })
+        fireEvent.pointerUp(el, { pointerType: 'touch' })
+        expect(!!screen.queryByRole('menuitem', { name: 'Comment' })).toBe(ours)
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  // 2026-12-27, the review: the browser's list saved a photo; this page's took its place and did not.
+  it('on what shows a file: its original, opened beside the page or saved under its own name', async () => {
+    await draw([])
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const saved: string[][] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push([this.getAttribute('href') ?? '', this.download]) })
+    const lines = () => screen.getAllByRole('menuitem').map(x => x.textContent)
+    right(screen.getByTestId('file'))
+    expect(lines()).toEqual(['Comment', 'Open original', 'Download', 'Delete'])
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open original' }), { detail: 1 })
+    expect(open).toHaveBeenCalledExactlyOnceWith('/files/marketing/stage/k/plan.png', '_blank', 'noopener')
+    right(screen.getByTestId('file'))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Download' }), { detail: 1 })
+    expect(saved).toEqual([['/files/marketing/stage/k/plan.png?download=Plan%20A%2FB.png', 'Plan A/B.png']])
+    open.mockRestore()
+    click.mockRestore()
+  })
+})
+
+describe('a photo opened large', () => {
+  // 2026-12-27, the review: one still on its way up has no name on its page yet, so a comment made there lost its photo.
+  it('takes a comment on its spot; one that is not on its page yet has the browser’s own list', async () => {
+    page = row([])
+    const shown = (part?: string) => (
+      <DropHost><Talk page="TSK-CAR-2612-014"><SeeTalk list={[{ key: 'k', name: 'poster.jpg', src: '/poster.jpg', part, of: 'Artwork' }]} at={0} onAt={() => undefined} onClose={() => undefined} /></Talk></DropHost>
+    )
+    const { rerender } = render(shown())
+    await flush()
+    right(screen.getByAltText('poster.jpg'))
     expect(screen.queryByRole('menu')).toBeNull()
+    rerender(shown(SHOT))
+    right(screen.getByAltText('poster.jpg'))
+    expect(screen.getAllByRole('menuitem').map(x => x.textContent)).toEqual(['Comment'])
   })
 })
 
@@ -352,7 +520,7 @@ describe('led there', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Reply' }), { key: 'o' })
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Reply' }), { key: 'k' })
     await flush()
-    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+    expect(write).toHaveBeenCalledExactlyOnceWith({ do: 'read', says: [id(101)] })
   })
   it('by the bell, on the page already; another page’s is not taken', async () => {
     await draw()
@@ -416,6 +584,33 @@ describe('in a list', () => {
     expect(within(window_()).getByText('Urgent')).toBeInTheDocument()
     expect(within(window_()).getByText('CNY banner')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: '1 comment' })).toBeInTheDocument()
+  })
+
+  // 2026-12-27, the review: whose it is comes with the page, a moment after the window; what waited for them did not come back.
+  it('what was typed on a row and not sent stands there again, also in a page loaded again', async () => {
+    page = row([])
+    const about = async () => {
+      render(<DropHost><Talk><Rows /></Talk></DropHost>)
+      await flush()
+      right(screen.getByTestId('row'))
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Comment' }), { detail: 1 })
+    }
+    await about()
+    type('Half a')
+    await flush()
+    cleanup()
+    forgetDrafts()
+    await about()
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('')
+    await flush()
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Half a')
+    // What was begun in that moment is not written over.
+    cleanup()
+    forgetDrafts()
+    await about()
+    type('Another')
+    await flush()
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Another')
   })
 
   // 2026-12-27: the answer to the last one took the place of the row one was writing about, and closed its window as it was sent.

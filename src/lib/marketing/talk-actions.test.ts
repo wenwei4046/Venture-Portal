@@ -51,9 +51,15 @@ describe('writeMktTalk', () => {
   it('closed, taken back, read: nobody’s phone rings', async () => {
     await writeMktTalk({ do: 'done', thread: T, on: true })
     await writeMktTalk({ do: 'cut', say: M, on: false })
-    await writeMktTalk({ do: 'read', threads: [T, 'x'] })
-    await writeMktTalk({ do: 'read', threads: null })
-    expect(mocks.rpc.mock.calls).toEqual([['mkt_talk_done', { p_thread: T, p_on: true }], ['mkt_talk_cut', { p_say: M, p_on: false }], ['mkt_talk_read', { p_threads: [T] }], ['mkt_talk_read', { p_threads: null }]])
+    await writeMktTalk({ do: 'read', says: [M, 'x'] })
+    expect(mocks.rpc.mock.calls).toEqual([['mkt_talk_done', { p_thread: T, p_on: true }], ['mkt_talk_cut', { p_say: M, p_on: false }], ['mkt_talk_read', { p_says: [M] }]])
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+  // 2026-12-27, the review: counted as the database counts, and what came in other words is told apart.
+  it('600 pictographs are 600 characters; sent before in other words, the answer says so', async () => {
+    expect(await writeMktTalk({ ...SAY, body: '👍'.repeat(600) })).toEqual({ ok: true, talk: expect.objectContaining({ code: 'TSK-CAR-2612-014' }) })
+    expect(await writeMktTalk({ ...SAY, body: '👍'.repeat(601) })).toEqual({ ok: false, reason: 'A comment is 1 to 600 characters.' })
+    mocks.rpc.mockResolvedValue({ data: { ...ROW, first: true }, error: null })
+    expect(await writeMktTalk(SAY)).toEqual({ ok: true, talk: expect.objectContaining({ code: 'TSK-CAR-2612-014' }), first: true })
   })
 })

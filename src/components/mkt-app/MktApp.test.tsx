@@ -254,7 +254,7 @@ describe('the Marketing app', () => {
   // 2026-12-27 — Marketing View v2, note 07.
   describe('a comment’s notice', () => {
     const T1 = '0b5f1c3e-0000-4000-8000-000000000001'
-    const notice = (ref: string, more = {}) => ({ id: 'n1', title: 'SITI commented on Artwork', body: 'Sofa moved left. OK?', ref, at: '2026-11-26T03:00:00Z', read: false, type: 'comment', refKind: 'mkt_project' as const, talk: { thread: T1, code: ref, page: 'CNY sofa', by: null }, ...more })
+    const notice = (ref: string, more = {}) => ({ id: 'n1', title: 'SITI commented on Artwork', body: 'Sofa moved left. OK?', ref, at: '2026-11-26T03:00:00Z', read: false, type: 'comment', refKind: 'mkt_project' as const, talk: { thread: T1, say: 's1', code: ref, page: 'CNY sofa', by: null }, ...more })
     const older = { id: 'n0', title: 'Your turn: Design', body: '', ref: P1, at: '2026-11-26T03:30:00Z', read: false, type: 'open', refKind: 'mkt_project' as const }
     const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
     beforeEach(() => {
@@ -285,12 +285,21 @@ describe('the Marketing app', () => {
       expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
       // Looked at: read.
-      expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith({ do: 'read', threads: [T1] })
+      expect(talk.writeMktTalk).toHaveBeenCalledExactlyOnceWith({ do: 'read', says: ['s1'] })
       // Back again: the task goes, and nothing of it stays over what is under it.
       await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)) })
       await settle()
       expect(screen.queryByRole('dialog', { name: 'Comment' })).toBeNull()
       expect(screen.getByText('Notifications')).toBeInTheDocument()
+    })
+
+    // 2026-12-27, the review: three lines of one conversation stand as one, and count as one.
+    it('the bell counts the lines its list shows', () => {
+      render(<MktApp data={data({ notices: [older, notice('TSK-CAR-2611-001'), notice('TSK-CAR-2611-001', { id: 'n2', at: '2026-11-26T02:00:00Z' }), notice('TSK-CAR-2611-001', { id: 'n3', at: '2026-11-26T01:00:00Z' })] })} actions={actions()} platform="ios" />)
+      const bell = screen.getByRole('button', { name: /Notifications/ })
+      expect(bell).toHaveTextContent(/2/)
+      fireEvent.click(bell)
+      expect(screen.getAllByRole('button', { name: /commented|Your turn/ })).toHaveLength(2)
     })
 
     it('left for another task and come back to, the conversation does not open again', async () => {

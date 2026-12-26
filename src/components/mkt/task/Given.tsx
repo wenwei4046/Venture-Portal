@@ -10,6 +10,7 @@ import { askSign } from '@/lib/marketing/task-doc'
 import type { FormField, StageFile, StageWork } from '@/lib/marketing/tasks'
 import { fileRoute } from '@/lib/storage/browser'
 import { Icon } from '../frame/icons'
+import { original } from '../frame/saved'
 import { Marks, Pins, SeeTalk } from '../talk'
 import CanvasBlock from './CanvasBlock'
 import Grid from './Grid'
@@ -31,7 +32,7 @@ function Film({ file, big, part, of }: { file: StageFile; big: boolean; part: st
   const src = fileRoute('marketing', file.path)
   const still = <><video src={`${src}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" /><Icon name="play" /></>
   return (
-    <span className={t.filmBox} data-shot="cover" data-part={part} data-name={of} data-file={src} data-file-name={file.name}>
+    <span className={t.filmBox} data-shot="cover" data-part={part} data-name={of} {...original(src, file.name)}>
       {on ? <span className={t.film}><video src={src} controls autoPlay playsInline aria-label={file.name} /></span> : big ? (
         <button type="button" className={t.film} title={file.name} aria-label={`Play ${file.name}`} onClick={() => setOn(true)}>{still}</button>
       ) : (
@@ -52,7 +53,7 @@ function Files({ files, links, big, part, of }: { files: readonly StageFile[]; l
       {photos.length ? (
         <span className={t.shots}>
           {photos.map((f, i) => (
-            <span key={f.path} className={t.shotBox} data-shot="cover" data-part={filePart(part, f.path)} data-name={of} data-file={fileRoute('marketing', f.path)} data-file-name={f.name}>
+            <span key={f.path} className={t.shotBox} data-shot="cover" data-part={filePart(part, f.path)} data-name={of} {...original(fileRoute('marketing', f.path), f.name)}>
               <a className={t.shot} href={fileRoute('marketing', f.path)} target="_blank" rel="noreferrer" title={f.name} onClick={(e: MouseEvent) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); setSee(i) } }}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a file of the task, signed as it is read */}
                 <img src={fileRoute('marketing', f.path)} alt={f.name} loading="lazy" />
@@ -68,7 +69,7 @@ function Files({ files, links, big, part, of }: { files: readonly StageFile[]; l
       {films.map(f => <Film key={f.path} file={f} big={big} part={filePart(part, f.path)} of={of} />)}
       {papers.length || links.length ? (
         <span className={`${t.said} ${t.papers}`}>
-          {papers.map(f => <Away key={f.path} href={fileRoute('marketing', f.path)} words={f.name} />)}
+          {papers.map(f => <span key={f.path} {...original(fileRoute('marketing', f.path), f.name)}><Away href={fileRoute('marketing', f.path)} words={f.name} /></span>)}
           {links.map(l => <Away key={l.url} href={l.url} words={l.label || linkPlace(l.url)} />)}
         </span>
       ) : null}

@@ -207,7 +207,7 @@ describe('the bar', () => {
   describe('a comment', () => {
     const ONE = '0b5f1c3e-0000-4000-8000-000000000001'
     const comment = (id: string, title: string, body: string, at: string, more = {}) =>
-      ({ id, title, body, ref: 'TSK-2990-2612-009', at, read: false, type: 'comment', refKind: 'mkt_project', talk: { thread: ONE, code: 'TSK-2990-2612-009', page: 'Outlet banner', by: null }, ...more })
+      ({ id, title, body, ref: 'TSK-2990-2612-009', at, read: false, type: 'comment', refKind: 'mkt_project', talk: { thread: ONE, say: `said-${id}`, code: 'TSK-2990-2612-009', page: 'Outlet banner', by: null }, ...more })
     const open = async () => {
       draw()
       fireEvent.click(screen.getByRole('button', { name: 'Notifications, 2 new' }))
@@ -226,7 +226,7 @@ describe('the bar', () => {
       expect([line.getAttribute('href'), line.title]).toEqual([`/marketing/projects/TSK-2990-2612-009#talk-${ONE}`, 'Outlet banner'])
       expect(line).toHaveTextContent('And the price?')
       fireEvent.click(line)
-      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', threads: [ONE] }]], []])
+      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', says: ['said-c2'] }]], []])
     })
 
     it('its page on the screen: it opens there, and nobody leaves', async () => {
@@ -238,10 +238,12 @@ describe('the bar', () => {
       off()
     })
 
-    it('Mark all read reads every conversation, and the rest by themselves', async () => {
+    // 2026-12-27, the review: what was said since the list was read is not read by it.
+    it('Mark all read reads each conversation as far as its line shows, and the rest by themselves', async () => {
+      shell.notices.push(comment('c0', 'ALI commented on Copy', 'Too long', '2026-12-24T08:00:00Z', { talk: { thread: ONE.replace(/1$/, '2'), say: 'said-c0', code: 'TSK-2990-2612-010', page: 'Menu', by: null } }))
       const bell = await open()
       fireEvent.click(bell.getByRole('button', { name: 'Mark all read' }))
-      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', threads: null }]], [[['n1']]]])
+      expect([talk.writeMktTalk.mock.calls, push.readNotices.mock.calls]).toEqual([[[{ do: 'read', says: ['said-c2', 'said-c0'] }]], [[['n1']]]])
       await waitFor(() => expect(bell.queryByRole('button', { name: 'Mark all read' })).toBeNull())
     })
   })

@@ -59,6 +59,8 @@ export interface TalkCounts { of: ReadonlyMap<string, TalkCount>; unread: number
 export interface TalkSpot { part: string; name: string; x: number | null; y: number | null; quote: string | null }
 
 export const SAY_MAX = 600
+/** What was typed, as the database keeps it. */
+export const asSaid = (words: string) => words.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim()
 /** How long the database counts it: by its letters, a pictograph as one. */
 export const sayLength = (words: string) => [...words.trim()].length
 export const QUOTE_MAX = 160

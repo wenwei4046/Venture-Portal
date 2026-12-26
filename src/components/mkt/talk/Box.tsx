@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
 import { useEscape } from '@/components/hrv/overlay'
 import { initialOf } from '@/lib/marketing/shell'
-import { lastSay, namesAt, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
+import { asSaid, lastSay, namesAt, openTalks, PART_TOP, sayBits, spotAt, talkAge, talkName, type TalkDoc, type TalkPerson, type TalkSay, type TalkThread } from '@/lib/marketing/talk'
 import { stampWords } from '@/lib/marketing/work-list'
 import { Face } from '../frame/Drop'
 import f from '../frame/frame.module.css'
@@ -161,6 +161,10 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
     setWho(login)
     if (!words) setWords(draftOf(login, key))
   }
+  // Typed in that moment: theirs, and kept as the rest is.
+  const typed = useRef('')
+  typed.current = words
+  useEffect(() => { if (login && typed.current) keepDraft(login, key, typed.current) }, [login, key])
   if (at !== `${key} ${again}`) {
     setAt(`${key} ${again}`)
     setWords(draftOf(login, key))
@@ -260,7 +264,7 @@ export default function Box({ uid, open, doc, listed, gone, again, show, send, d
     write.current?.setSelectionRange(to, to)
   })
   const go = () => {
-    const said = words.trim()
+    const said = asSaid(words)
     if (!said || !send(said, key)) return
     put('')
     low.current = true

@@ -17,6 +17,7 @@ import DayPick from '../frame/DayPick'
 import { clearLine, useDrop, type DropItem, type DropList } from '../frame/Drop'
 import f from '../frame/frame.module.css'
 import { Icon } from '../frame/icons'
+import { original } from '../frame/saved'
 import { Sign } from '../frame/State'
 import type { PickProps } from '../library/Pick'
 import { Marks } from '../talk'
@@ -68,7 +69,7 @@ function Lines({ label, value, onChange, onBlur }: { label: string; value: strin
 function Paper({ sign, href, name, note, drop, part, of }: { sign: 'file' | 'photo' | 'video' | 'link'; href: string; name: string; note?: string; drop: () => void; part?: string; of?: string }) {
   const seen = part && (sign === 'photo' || sign === 'video')
   return (
-    <div className={`${t.ans} ${t.box} ${t.full}`} data-part={part} data-name={of} {...(seen ? { 'data-shot': 'row', 'data-src': href, 'data-film': sign === 'video' ? '' : undefined, 'data-file': href, 'data-file-name': name } : {})}>
+    <div className={`${t.ans} ${t.box} ${t.full}`} data-part={part} data-name={of} {...(sign === 'link' ? {} : original(href, name))} {...(seen ? { 'data-shot': 'row', 'data-src': href, 'data-film': sign === 'video' ? '' : undefined } : {})}>
       <Icon name={sign} />
       <a href={href} target="_blank" rel="noreferrer">{name}</a>
       <small>{note}</small>
