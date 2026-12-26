@@ -8,6 +8,9 @@ import type { BuddyKind } from './rules'
 /** A sheet: twelve pictures in a row, 224 × 264 each, 69 px to one unit; its foot a little above the picture's edge. */
 export const CELL = { w: 224, h: 264, unit: 69, row: 12, low: 0.2 } as const
 export const sheetOf = (k: BuddyKind) => `/buddies/sheets/${k}.webp`
+/** One picture of it standing, 264 × 264 at 87.3 px to a unit, ~10 KB: for where it does nothing else (a sheet is 0.5–0.8 MB). */
+export const SMALL = { px: 264, unit: 87.3, low: 3 / 87.3 } as const
+export const smallOf = (k: BuddyKind) => `/buddies/${k}.webp`
 /** How tall each is, in units. */
 export const TALL: Record<BuddyKind, number> = {
   rat: 2.6, ox: 2.5, tiger: 2.4, rabbit: 2.86, dragon: 2.62, snake: 2.6, horse: 2.8, goat: 2.5, monkey: 2.6, rooster: 2.8, dog: 2.5, pig: 2.7,

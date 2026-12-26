@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
@@ -56,6 +57,13 @@ it('a home nobody kept yet is the one one was given, said along with the first c
   await press()
   expect(actions.saveHome.mock.calls[0][0]).toMatchObject({ base: { wall: mine.wall, has: mine.has } })
   expect([say.mock.calls, wall()]).toEqual([[['Decorating is not open to you.']], `var(--mv-hm-${mine.wall})`])
+})
+
+it('the buddies in it are their small pictures: a phone never fetches a whole sheet for one still', () => {
+  draw()
+  const pics = [...screen.getByRole('img', { name: 'My room' }).querySelectorAll<HTMLElement>('i')].map(i => i.style.backgroundImage).filter(Boolean)
+  expect(pics).toEqual(sampleBuddy().set.who.map(k => expect.stringContaining(`/buddies/${k}.webp`)))
+  for (const k of sampleBuddy().set.who) expect(fs.statSync(`public/buddies/${k}.webp`).size).toBeLessThan(20_000)
 })
 
 it('without Marketing · Edit there is no wall button', () => {

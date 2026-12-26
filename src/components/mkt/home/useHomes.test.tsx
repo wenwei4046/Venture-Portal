@@ -20,9 +20,9 @@ const homes = (room: Room | null = ROOM): Homes => homesOf({ me: { staff: ME, fi
 let kept: Room
 const wall = (r: Room, w: Room['wall']): Room => ({ ...r, wall: w })
 const move = (r: Room, k: string, x: number): Room => ({ ...r, has: { ...r.has, [k]: [x, r.has[k][1], 0, 0] } })
-const start = (first = homes()) => {
+const start = (first = homes(), seen = false) => {
   const say = vi.fn()
-  return { say, ...renderHook(({ h }) => useHomes(h, say), { initialProps: { h: first } }) }
+  return { say, ...renderHook(({ h }) => useHomes(h, say, seen), { initialProps: { h: first } }) }
 }
 const settle = (ms = 500) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
@@ -106,6 +106,42 @@ describe('kept', () => {
   })
 })
 
+describe('a drawing hung', () => {
+  const ART = 'space/a/picture.webp', OTHER = 'space/b/picture.webp'
+  const hang = async (result: { current: ReturnType<typeof useHomes> }) => { let got = false; await act(async () => { got = await result.current.hang(ART) }); return got }
+  it('goes after what was moved a moment ago, over the one it was drawn over, and stands once it is kept', async () => {
+    const { result } = start()
+    act(() => result.current.change(wall(result.current.room, 'sky')))
+    expect(await hang(result)).toBe(true)
+    expect(actions.saveMktHome.mock.calls.map(c => c[0])).toEqual([{ wall: 'sky' }, { art: ART, over: 'hills' }])
+    expect(result.current.room).toMatchObject({ wall: 'sky', art: ART })
+  })
+  it('the first thing one keeps says the home that was drawn', async () => {
+    const { result } = start(homes(null))
+    expect(await hang(result)).toBe(true)
+    expect(actions.saveMktHome.mock.calls[0][0]).toMatchObject({ art: ART, over: givenRoom(ME).art, base: { has: givenRoom(ME).has } })
+  })
+  it('refused: said, and what hangs there now is drawn', async () => {
+    const { result, say } = start()
+    actions.saveMktHome.mockResolvedValueOnce({ ok: false, reason: 'Another picture hangs there now.' })
+    read.readHomesNow.mockResolvedValueOnce({ ...homes(), me: { ...homes().me, room: { ...ROOM, art: OTHER } } })
+    expect(await hang(result)).toBe(false)
+    expect([say.mock.calls, result.current.room.art]).toEqual([[['Another picture hangs there now.']], OTHER])
+    // Offline: as it was.
+    actions.saveMktHome.mockRejectedValueOnce(new Error('offline'))
+    read.readHomesNow.mockResolvedValueOnce(null)
+    expect(await hang(result)).toBe(false)
+    expect([say.mock.calls.at(-1), result.current.room.art]).toEqual([['Your home could not be saved. Please try again.'], OTHER])
+  })
+  it('kept, its answer lost on the way: it hangs', async () => {
+    const { result, say } = start()
+    actions.saveMktHome.mockRejectedValueOnce(new Error('offline'))
+    read.readHomesNow.mockResolvedValueOnce({ ...homes(), me: { ...homes().me, room: { ...ROOM, art: ART } } })
+    expect(await hang(result)).toBe(true)
+    expect([say.mock.calls.length, result.current.room.art]).toEqual([0, ART])
+  })
+})
+
 describe('a model of one’s own', () => {
   const M: HomeModel = { id: 'm1', name: 'Rocket', sheet: 'space/a/r.webp', shots: { w: 1, h: 1, sides: [] }, file: 'mine/b/r.glb', size: 10 }
   const add = { name: 'Rocket', sheet: M.sheet, shots: M.shots, file: M.file as string, at: [1, 0.5, 0, 0] as [number, number, number, number] }
@@ -157,5 +193,11 @@ describe('the others', () => {
     expect(result.current.people.map(p => p.id)).toEqual([ALI])
     act(() => result.current.refresh())
     expect(read.readHomesNow).toHaveBeenCalledTimes(1)
+  })
+  it('are not read again while one views as somebody: the answer is the login’s, not theirs', async () => {
+    const { result } = start(homes(), true)
+    await settle(61_000)
+    await act(async () => { result.current.refresh(); await result.current.again() })
+    expect(read.readHomesNow).not.toHaveBeenCalled()
   })
 })

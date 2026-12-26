@@ -37,8 +37,16 @@ describe('a model deleted', () => {
     draw()
     fireEvent.click(btn('Delete Rocket'))
     expect(did.onDelete).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(700) })
     fireEvent.click(btn('Delete Rocket, press again'))
     expect(did.onDelete).toHaveBeenCalledExactlyOnceWith('r1')
+  })
+  it('a double click is one press: it still only asks', () => {
+    draw()
+    fireEvent.click(btn('Delete Rocket'))
+    act(() => { vi.advanceTimersByTime(180) })
+    fireEvent.click(btn('Delete Rocket, press again'))
+    expect([did.onDelete.mock.calls.length, !!btn('Delete Rocket, press again')]).toEqual([0, true])
   })
   it('not by a second press somewhere else, nor much later', () => {
     draw()

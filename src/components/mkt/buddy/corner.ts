@@ -2,8 +2,9 @@ import type { Standing } from '@/lib/marketing/buddy/engine'
 
 // Where the Working Buddies stand at the bottom right of a page (Marketing View v2, note 04 — the prototype's `spot`): never in
 // the way. Where the page is empty they stand whole; over a card only their heads show; over a button or a field, while the
-// page scrolls and with a window open they are gone. A mouse that comes to them finds them standing. What lies under them is
-// asked of the page itself, so a page need not know of them. Outside React, as the engine is.
+// page scrolls and with a window open they are gone — for the keys too. A mouse that comes to them finds them standing, unless
+// they would stand before something to press. What lies under them is asked of the page itself, so a page need not know of them.
+// Outside React, as the engine is.
 
 export type Place = 'stand' | 'peek' | 'away'
 export interface Corner {
@@ -86,10 +87,15 @@ export function keepCorner(host: CornerHost): Corner {
     for (let x = 10; x <= s.wide; x += 22) for (let y = from; y <= to; y += 22) if (under(x, y)?.closest(PRESS)) return true
     return false
   }
+  /** They may stand: nothing to press is behind the whole of them. */
+  const free = (s: Standing) => !hits(s, 8, s.floor + s.tall)
 
   function lay(next: Place) {
     const el = root()
-    if (el && el.dataset.place !== next) el.dataset.place = next
+    if (el && el.dataset.place !== next) {
+      el.dataset.place = next
+      el.toggleAttribute('inert', next === 'away')
+    }
     if (place === next) return
     place = next
     since = Date.now()
@@ -129,9 +135,10 @@ export function keepCorner(host: CornerHost): Corner {
       if (is) full = true
     }
     pad(under(s.at[s.at.length - 1], 24))
-    if (!full && !hits(s, 8, s.floor + s.tall)) return lay('stand')
+    const may = free(s)
+    if (!full && may) return lay('stand')
     if (hits(s, 6, HEADS + 4)) return lay('away')
-    lay(Date.now() - met < 1600 ? 'stand' : 'peek')
+    lay(may && Date.now() - met < 1600 ? 'stand' : 'peek')
   }
 
   const on = <K extends keyof WindowEventMap>(n: K, f: (e: WindowEventMap[K]) => void) => window.addEventListener(n, f, { passive: true, capture: true, signal })
@@ -152,8 +159,11 @@ export function keepCorner(host: CornerHost): Corner {
   on('resize', () => after(90, 'look', look))
   on('pointermove', e => {
     if (e.pointerType !== 'mouse' || !(e.target instanceof Element) || !e.target.closest('#bd')) return
+    const last = met
     met = Date.now()
-    if (place === 'peek') lay('stand')
+    if (place !== 'peek' || met - last < 200) return
+    const s = host.standing()
+    if (s && free(s)) lay('stand')
   })
   const eye = setInterval(look, EVERY)
 

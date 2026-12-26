@@ -69,6 +69,16 @@ describe('where they stand', () => {
     expect(place()).toBe('peek')
     expect(corner?.mayTalk('done')).toBe(false)
   })
+  it('gone, they are not reached with the keys either; back again they are', async () => {
+    const low = put('button', 150, 20, 30, 30)
+    await start()
+    const theirs = document.getElementById('bd') as HTMLElement
+    expect([place(), theirs.hasAttribute('inert')]).toEqual(['away', true])
+    low.remove()
+    boxes = []
+    await wait(720)
+    expect([place(), theirs.hasAttribute('inert')]).toEqual(['stand', false])
+  })
   it('a small button in the gap between two of them is found too', async () => {
     put('button', 210, 76, 24, 24)
     await start()
@@ -125,15 +135,27 @@ describe('what makes them move', () => {
     await wait(820)
     expect(place()).toBe('stand')
   })
-  it('a mouse that comes to them finds them standing, for a moment', async () => {
-    put('div', 0, 0, 600, 300, CARD)
-    await start()
+  const crossed = () => {
     const move = new Event('pointermove', { bubbles: true }) as Event & { pointerType: string }
     move.pointerType = 'mouse'
     document.querySelector('.bd-hit')?.dispatchEvent(move)
+  }
+  it('a mouse that comes to them finds them standing, for a moment', async () => {
+    put('div', 0, 0, 600, 300, CARD)
+    await start()
+    crossed()
     expect(place()).toBe('stand')
     await wait(2200)
     expect(place()).toBe('peek')
+  })
+  it('…but not before a button they would stand in front of: it takes its click', async () => {
+    put('button', 100, HEADS + 30, 30, 30)
+    await start()
+    for (let i = 0; i < 8; i++) {
+      crossed()
+      expect(place()).toBe('peek')
+      await wait(300)
+    }
   })
   it('somebody types: nothing is said for a while, but what a hand does to them is answered', async () => {
     await start()

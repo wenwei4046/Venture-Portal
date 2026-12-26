@@ -8,13 +8,14 @@ import { givenRoom, patched, roomPatch, type HomeModel, type HomeOf, type Homes,
 
 // Everybody's homes in this tab (Marketing View v2, note 03). One's own room is drawn as it is changed and kept a moment
 // later, only what changed: a refusal is said and put back, what the other computer changed meanwhile stays. A colleague's
-// is read again when one goes there a while after the page was read.
+// is read again when one goes there a while after the page was read — never while one views as somebody: the database answers
+// for the login that looks.
 
 const SETTLE = 500
 const OLD = 60_000
 const FAILED = { ok: false as const, reason: 'Your home could not be saved. Please try again.' }
 
-export function useHomes(first: Homes, say: (text: string) => void) {
+export function useHomes(first: Homes, say: (text: string) => void, seen = false) {
   const given = useMemo(() => givenRoom(first.me.staff ?? ''), [first.me.staff])
   const [people, setPeople] = useState(first.people)
   const [models, setModels] = useState(first.models)
@@ -23,11 +24,11 @@ export function useHomes(first: Homes, say: (text: string) => void) {
   const draw = useCallback((r: Room) => { o.room = r; setRoom(r) }, [o])
 
   // The page read again by the server: the others as they are now; one's own too, unless something of it is on its way.
-  const seen = useRef(first)
+  const drawn = useRef(first)
   useEffect(() => {
     o.read = Date.now()
-    if (seen.current === first) return
-    seen.current = first
+    if (drawn.current === first) return
+    drawn.current = first
     setPeople(first.people)
     if (o.busy || o.timer) return
     o.saved = first.me.room ?? given
@@ -68,6 +69,33 @@ export function useHomes(first: Homes, say: (text: string) => void) {
   // Leaving the page keeps what was moved a moment ago.
   useEffect(() => () => { if (o.timer) void keep() }, [o, keep])
 
+  /** One's own as it is kept now: something of it is not there any more, another computer changed it. */
+  const again = useCallback(async () => {
+    const h = seen ? null : await readHomesNow()
+    if (!h?.me.room || o.busy || o.timer) return
+    Object.assign(o, { saved: h.me.room, kept: true })
+    draw(h.me.room)
+    setModels(h.models)
+  }, [o, seen, draw])
+  /** A drawing of one's own, sent already: it hangs once it is kept, in the place of the one it was drawn over. False when not:
+   * said, and what hangs there now is drawn. */
+  const hang = useCallback(async (art: string): Promise<boolean> => {
+    await keep()
+    const was = o.saved
+    const r = await saveMktHome({ art, over: was.art, ...(o.kept ? {} : { base: was }) }).catch(() => FAILED)
+    if (r.ok) {
+      const now = patched(r.room, roomPatch(was, o.room, true))
+      Object.assign(o, { saved: r.room, kept: true })
+      draw(now)
+      return true
+    }
+    await again()
+    // Kept all the same, its answer lost on the way.
+    if (o.saved.art === art) return true
+    say(r.reason)
+    return false
+  }, [o, keep, say, draw, again])
+
   /** Kept: its pictures and its file are in the bucket already. */
   const addModel = useCallback(async (m: { name: string; sheet: string; shots: Shots; file: string; at: Place }): Promise<HomeModel | string> => {
     const was = o.saved
@@ -100,10 +128,10 @@ export function useHomes(first: Homes, say: (text: string) => void) {
 
   /** Off to somebody's: as it is now, if the page was read a while ago. */
   const refresh = useCallback(() => {
-    if (Date.now() - o.read < OLD) return
+    if (seen || Date.now() - o.read < OLD) return
     o.read = Date.now()
     void readHomesNow().then(h => { if (h) setPeople(h.people) })
-  }, [o])
+  }, [o, seen])
 
-  return { people, models, room, change, move, keep, addModel, dropModel, like, refresh }
+  return { people, models, room, change, move, keep, hang, addModel, dropModel, like, refresh, again }
 }

@@ -13,6 +13,9 @@ import s from './home.module.css'
 // Decorate (Marketing View v2, note 03 — picture 03b): every piece there is, those in the room ticked; one's own 3D models
 // first, each with its bin, which asks once more; the walls and the floors. A right click on a model fetches its file again.
 
+/** A second press sooner than this is a double click, or a key held down — no yes. */
+const TWICE = 500
+
 type Tab = 'floor' | 'wall' | 'colour'
 const TABS: readonly (readonly [Tab, string])[] = [['floor', 'Furniture'], ['wall', 'Wall'], ['colour', 'Colours']]
 
@@ -30,10 +33,13 @@ export default function Tray({ room, models, style, onBring, onWall, onFloor, on
   const [tab, setTab] = useState<Tab>('floor')
   const [sure, setSure] = useState('')
   const timer = useRef(0)
+  const asked = useRef(0)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const kill = (m: HomeModel) => {
+    if (sure === m.id && Date.now() - asked.current < TWICE) return
     window.clearTimeout(timer.current)
     if (sure === m.id) { setSure(''); return onDelete(m.id) }
+    asked.current = Date.now()
     setSure(m.id)
     timer.current = window.setTimeout(() => setSure(''), 2600)
   }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { buddyFromRow } from '@/lib/marketing/buddy/data'
 import { chatListFromRow, chatThreadFromRow } from '@/lib/marketing/chat'
-import { homesOf, patched, type Room, type RoomPatch } from '@/lib/marketing/home/room'
+import { homesOf, patched, type HomeModel, type Room, type RoomPatch } from '@/lib/marketing/home/room'
 import { sampleStaff } from '@/test/mkt-sample'
 import { sampleBuddy, sampleChats, sampleHomes, sampleTalk } from '@/test/mkt-sample-home'
 
@@ -16,7 +16,10 @@ const chat = vi.hoisted(() => ({ sendMktChat: vi.fn(), readMktChat: vi.fn(), sav
 vi.mock('@/lib/marketing/actions', () => chat)
 const now = vi.hoisted(() => ({ readChatThread: vi.fn(), readChatListNow: vi.fn() }))
 vi.mock('@/lib/marketing/chat-read', () => now)
-vi.mock('@/lib/marketing/home/read', () => ({ readHomesNow: vi.fn(async () => null) }))
+const read = vi.hoisted(() => ({ readHomesNow: vi.fn() }))
+vi.mock('@/lib/marketing/home/read', () => read)
+const pics = vi.hoisted(() => ({ bitmap: vi.fn(), blobOf: vi.fn(), put: vi.fn(), takeBack: vi.fn() }))
+vi.mock('./pictures', async real => ({ ...(await real<typeof import('./pictures')>()), ...pics }))
 const store = vi.hoisted(() => ({ data: null as unknown, ate: vi.fn(), read: vi.fn() }))
 vi.mock('@/components/mkt/buddy/store', () => ({ useBuddies: () => store.data, buddies: () => store.data, readBuddies: store.read, ateSnack: store.ate }))
 const flash = vi.hoisted(() => vi.fn())
@@ -55,8 +58,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
   vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+  // Every buddy's pictures are there at once: one nobody can see yet does nothing.
+  vi.stubGlobal('Image', class { complete = true })
   vi.spyOn(window.history, 'pushState').mockImplementation((_, __, url) => go(String(url).split('?')[1] ?? ''))
-  for (const f of [...Object.values(actions), ...Object.values(chat), ...Object.values(now), store.ate, store.read, flash]) f.mockReset()
+  for (const f of [...Object.values(actions), ...Object.values(chat), ...Object.values(now), ...Object.values(pics), read.readHomesNow, store.ate, store.read, flash]) f.mockReset()
+  read.readHomesNow.mockResolvedValue(null)
+  pics.bitmap.mockResolvedValue(null)
   store.data = null
   localStorage.clear()
   kept = homes.me.room as Room
@@ -212,6 +219,108 @@ describe('the windows of the house', () => {
     act(() => go('home=1'))
     drop()
     await vi.waitFor(() => expect(screen.getByRole('dialog', { name: 'Your 3D model' })).toBeInTheDocument())
+  })
+})
+
+describe('a model of one’s own', () => {
+  const drop = () => fireEvent.drop(document.querySelector('[data-home]') as HTMLElement, { dataTransfer: { types: ['Files'], files: [new File(['x'], 'a.glb')] } })
+  it('that would be refused in the end is refused before the studio opens, not after 60 MB are sent', async () => {
+    const model: HomeModel = { id: 'm', name: 'Rocket', sheet: 'space/1/r.webp', shots: { w: 1200, h: 640, sides: Array.from({ length: 8 }, () => ({ at: [0, 0, 300, 320], box: [-1, 2, 2, 2], foot: [1, 1] })) }, file: null, size: 9 }
+    draw({ homes: { ...homes, models: Array.from({ length: 24 }, (_, i) => ({ ...model, id: `m${i}` })) } })
+    fireEvent.click(btn('Decorate'))
+    fireEvent.click(btn('Upload 3D'))
+    await settle(0)
+    expect([screen.queryByRole('dialog'), screen.getByRole('status').textContent]).toEqual([null, 'You have 24 models — delete one first.'])
+    cleanup()
+    const room = homes.me.room as Room
+    draw({ homes: { ...homes, me: { ...homes.me, room: { ...room, has: Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`m:${i}`, [0, 0.5, 0, 0]])) as Room['has'] } } } })
+    drop()
+    await settle(0)
+    expect([screen.queryByRole('dialog'), screen.getByRole('status').textContent]).toEqual([null, 'The room is full — put something away first.'])
+  })
+})
+
+describe('the drawing in the frame', () => {
+  const SENT = ['space/1/picture.webp', 'space/2/picture.webp'], OTHER = 'space/9/picture.webp'
+  const before = (homes.me.room as Room).art
+  const pad = () => screen.queryByRole('dialog', { name: 'Your picture' })
+  /** Opened, its picture there, one stroke drawn. */
+  const openPad = async () => { fireEvent.click(piece('frame') as HTMLElement); await settle(0) }
+  const stroke = () => {
+    const page = within(pad() as HTMLElement).getByLabelText('Your picture')
+    fireEvent.pointerDown(page, { button: 0, clientX: 10, clientY: 10 })
+    fireEvent.pointerUp(page)
+  }
+  const hang = async () => { fireEvent.click(btn('Hang it up')); await settle(0) }
+  const strokes = () => (screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled ? 0 : 1
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 700, 540))
+    pics.bitmap.mockResolvedValue({ width: 700, height: 540 })
+    pics.blobOf.mockResolvedValue(new Blob(['x'], { type: 'image/webp' }))
+    pics.put.mockResolvedValueOnce({ path: SENT[0] }).mockResolvedValueOnce({ path: SENT[1] })
+    pics.takeBack.mockResolvedValue(undefined)
+  })
+  it('not kept: said, its strokes stay on the page and its file is taken back; kept, it hangs and the page closes', async () => {
+    draw()
+    await openPad()
+    stroke()
+    actions.saveMktHome.mockResolvedValueOnce({ ok: false, reason: 'Your home could not be saved. Please try again.' })
+    await hang()
+    expect(screen.getAllByRole('status').at(-1)).toHaveTextContent('Your home could not be saved. Please try again.')
+    expect([!!pad(), strokes(), pics.takeBack.mock.calls]).toEqual([true, 1, [[[SENT[0]]]]])
+    await hang()
+    expect([pad(), kept.art, pics.takeBack.mock.calls.length]).toEqual([null, SENT[1], 1])
+    // Hung: the next time one opens it nothing is on it but itself.
+    await openPad()
+    expect([strokes(), pics.bitmap.mock.calls.at(-1)?.[0]]).toEqual([0, `/files/marketing/${SENT[1]}`])
+  })
+  it('never in the place of one hung meanwhile from another computer: shown first, then asked again', async () => {
+    draw()
+    await openPad()
+    stroke()
+    kept = { ...kept, art: OTHER }
+    read.readHomesNow.mockResolvedValue({ ...homes, me: { ...homes.me, room: kept } })
+    actions.saveMktHome.mockResolvedValueOnce({ ok: false, reason: 'Another picture hangs there now, from another computer. Hang yours up again to replace it.' })
+    await hang()
+    expect(piece('frame')?.innerHTML).toContain(OTHER)
+    expect([!!pad(), strokes()]).toEqual([true, 1])
+    await hang()
+    expect(actions.saveMktHome.mock.calls.map(c => [c[0].art, c[0].over])).toEqual([[SENT[0], before], [SENT[1], OTHER]])
+    expect([pad(), kept.art]).toEqual([null, SENT[1]])
+  })
+  it('kept, but its answer lost on the way: it hangs, nothing is said and nothing taken back', async () => {
+    draw()
+    await openPad()
+    stroke()
+    actions.saveMktHome.mockImplementationOnce(async (p: RoomPatch) => { kept = patched(kept, p); throw new Error('offline') })
+    read.readHomesNow.mockImplementation(async () => ({ ...homes, me: { ...homes.me, room: kept } }))
+    await hang()
+    expect([pad(), piece('frame')?.innerHTML.includes(SENT[0]), pics.takeBack.mock.calls.length]).toEqual([null, true, 0])
+    expect(screen.queryAllByRole('status').map(x => x.textContent).join('')).not.toContain('could not')
+  })
+  it('that cannot be opened is read again: hung from another computer, that one is on the page', async () => {
+    pics.bitmap.mockImplementation(async (src: string) => (src.includes(OTHER) ? { width: 700, height: 540 } : null))
+    read.readHomesNow.mockResolvedValue({ ...homes, me: { ...homes.me, room: { ...kept, art: OTHER } } })
+    draw()
+    await openPad()
+    await settle(0)
+    expect(within(pad() as HTMLElement).queryByRole('alert')).toBeNull()
+    stroke()
+    await hang()
+    expect(actions.saveMktHome.mock.calls.map(c => c[0].over)).toEqual([OTHER])
+  })
+  it('half drawn, it is there again after another page or a reload — until another picture hangs', async () => {
+    draw()
+    await openPad()
+    stroke()
+    cleanup()
+    draw()
+    await openPad()
+    expect(strokes()).toBe(1)
+    cleanup()
+    draw({ homes: { ...homes, me: { ...homes.me, room: { ...kept, art: OTHER } } } })
+    await openPad()
+    expect(strokes()).toBe(0)
   })
 })
 

@@ -131,6 +131,8 @@ export interface RoomPatch {
   wall?: WallKey
   floor?: FloorKey
   art?: string
+  /** What hangs there as far as one knows: a drawing takes its place, never that of one hung meanwhile. */
+  over?: string
   put?: Record<string, Place>
   off?: string[]
   base?: Room
@@ -151,6 +153,8 @@ export function roomPatch(was: Room, now: Room, kept: boolean): RoomPatch | null
 }
 
 const LIMIT = 60
+/** Models of one's own, at most (the database's). */
+export const MODELS = 24
 /** What changed, put on a room: my change once more over what is kept now, which another computer may have changed meanwhile. */
 export function patched(r: Room, p: RoomPatch | null): Room {
   if (!p) return r

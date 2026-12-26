@@ -119,11 +119,17 @@ check((await homes(U.ali)).people.find(p => p.staff === S.mei).room.art, art, 'A
 await as(U.ali, VIEW)
 check(await one(`SELECT count(*)::int FROM public.file_objects WHERE bucket_id = 'marketing' AND name = $1`, [art]), 1, '…and may open it')
 const art2 = await put(U.mei, `space/${id(704)}/picture.webp`)
-await call('mkt_home_save', U.mei, [{ art: art2 }])
+await call('mkt_home_save', U.mei, [{ art: art2, over: art }])
 check([await there(art), await there(art2)], [0, 1], 'a new one: the old one’s bytes go')
+const art3 = await put(U.mei, `space/${id(705)}/picture.webp`)
+await no('mkt_home_save', U.mei, [{ art: art3, over: art }], /Another picture hangs there now/, 'drawn over one that hangs there no more: refused')
+await no('mkt_home_save', U.mei, [{ art: art3, over: 'hills', base: BASE }], /Another picture hangs there now/, '…a page of before anything was kept too')
+check([await there(art2), (await homes(U.mei)).me.room.art], [1, art2], 'the one hung from the other computer hangs, its bytes are there')
 check((await call('mkt_home_save', U.mei, [{ wall: 'sky' }])).art, art2, 'another change: the drawing stays without being sent again')
+await call('mkt_home_save', U.mei, [{ art: art3, over: art2 }])
+check([await there(art2), await there(art3)], [0, 1], 'asked again, over what hangs there now: replaced')
 await call('mkt_home_save', U.mei, [{ art: 'moon' }])
-check(await there(art2), 0, 'back to one of the eight: hers goes')
+check(await there(art3), 0, 'back to one of the eight: hers goes')
 
 // ── A model of one's own ────────────────────────────────────────────────────────────────────────────────────────────
 const SHOTS = { w: 1200, h: 640, sides: Array.from({ length: 8 }, (_, i) => ({ at: [(i % 4) * 300, Math.floor(i / 4) * 320, 298, 318], box: [-1.4, 2.8, 3.1, 3.3], foot: [1.1, 0.9], more: 'x' })) }
@@ -204,6 +210,12 @@ await sayNo(U.mei, {}, /Write something/, 'nothing')
 const words = await call('mkt_chat_send', U.siti, ['lobby', 'Cute!', null])
 check([words.body, (await thread(U.mei)).at(-1)], ['Cute!', { id: words.id, from: S.siti, first: 'Siti', body: 'Cute!', project: null, data: null, at: words.at }], 'words as before, beside the rest')
 check((await call('mkt_chat_list', U.mei, [], VIEW)).lobby.unread, true, 'the list of before still answers')
+for (let i = 1; i < 20; i++) await say(U.mei, { stick: 'wave', pet: 'snake' })
+await sayNo(U.mei, { stick: 'wave', pet: 'snake' }, /a lot at once/, 'twenty a minute, no more')
+check([(await say(U.siti, { stick: 'nod', pet: 'dog' })).body, (await call('mkt_chat_send', U.mei, ['lobby', 'Sorry!', null])).body], ['Okay', 'Sorry!'], 'somebody else’s, and her words, go on')
+await asSystem()
+await q(`UPDATE public.mkt_chat SET at = at - interval '61 seconds' WHERE sender = $1`, [S.mei])
+check((await say(U.mei, { stick: 'wave', pet: 'snake' })).body, 'Hi', 'a minute later again')
 
 // ── The trophies: this quarter's finished stages ────────────────────────────────────────────────────────────────────
 await asSystem()

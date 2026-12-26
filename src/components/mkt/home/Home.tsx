@@ -14,7 +14,7 @@ import { STICKERS, pieceOf, type Sticker } from '@/lib/marketing/home/catalogue'
 import type { Pet, Scene } from '@/lib/marketing/home/life'
 import { addressOf, homeAt, startOf, whoIsIn } from '@/lib/marketing/home/plan'
 import {
-  ME, PARK, PARK_ROOM, dyePiece, growPiece, isFull, modelId, modelKey, putAway, putPiece, thingOf, tidy, turnPiece, wallSpot, wonAll, type Homes, type Place, type Room, type Shots,
+  ME, MODELS, PARK, PARK_ROOM, dyePiece, growPiece, isFull, modelId, modelKey, putAway, putPiece, thingOf, tidy, turnPiece, wallSpot, wonAll, type Homes, type Place, type Room, type Shots,
 } from '@/lib/marketing/home/room'
 import { sizeOf } from '@/lib/marketing/home/size'
 import { duskAt, drawPiece, sunAt } from '@/lib/marketing/home/view'
@@ -34,10 +34,11 @@ import Cups from './Cups'
 import Dock, { Foods } from './Dock'
 import Faces from './Faces'
 import { Loop } from './loop'
-import Pad, { type Sketch } from './Pad'
+import Pad from './Pad'
 import { PHOTO, takePhoto } from './photo'
 import { blobOf, pictureName, put, takeBack } from './pictures'
 import { Ground, Pieces, artSrc, type PieceHands } from './Room'
+import { dropSketch, keepSketch, sketchLeft, type Sketch } from './sketch'
 import { playTune } from './sound'
 import TeamChat from './TeamChat'
 import Tray from './Tray'
@@ -82,12 +83,13 @@ function readPrefs(): Prefs {
 const START: Scene = { size: sizeOf(0, 0, true), has: {}, models: [], home: true, edit: false, dark: false, music: false, calm: false }
 const lim = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const PLANTS = ['plant', 'cactus', 'vines', 'flowers', 'bush', 'tree']
+const FULL = 'The room is full — put something away first.'
 
 export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy, edit: may, seen = false }: HomeProps) {
   const [editing, setEditing] = useState(false)
   // Over the dock, or the tray.
   const { say, said } = useSay(editing ? 176 : 92)
-  const h = useHomes(homes, say)
+  const h = useHomes(homes, say, seen)
   const { people, models: own, room: mineRoom, change, move, refresh } = h
   const mySelf = homes.me
   const start = startOf(mySelf)
@@ -298,7 +300,7 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
     const p = thingOf(k, mineRoom, own)
     if (!p || !z) return
     if (mineRoom.has[k]) return takeAway(k)
-    if (isFull(mineRoom)) return say('The room is full — put something away first.')
+    if (isFull(mineRoom)) return say(FULL)
     let to: Place
     if (p.wall) to = [wallSpot(mineRoom), k === 'lights' ? 10.2 : 7.2, 0, 0]
     else {
@@ -412,19 +414,26 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
 
   // ── The picture in the frame ──
   const sketch = useRef<{ of: string; page: Sketch } | null>(null)
+  const drawer = mySelf.staff ?? 'login'
   const page = (): Sketch => {
-    if (sketch.current?.of !== mineRoom.art) sketch.current = { of: mineRoom.art, page: { src: artSrc(mineRoom.art), log: [] } }
-    return sketch.current.page
+    const { art } = mineRoom
+    const had = sketch.current
+    // Another picture hangs there meanwhile, hung from another computer: what one drew here stays on the page all the same.
+    if (had?.of !== art) sketch.current = { of: art, page: had?.page.log.length ? had.page : (sketchLeft(drawer, art) ?? { src: artSrc(art), log: [] }) }
+    return (sketch.current as { page: Sketch }).page
   }
+  /** Its strokes stay on the page until it is kept. */
   const hang = async (canvas: HTMLCanvasElement) => {
     setHanging(true)
     const file = await blobOf(canvas)
     const sent = file ? await put('space', pictureName('picture', file), file) : { why: 'The picture could not be hung up. Please try again.' }
+    const kept = 'path' in sent && (await h.hang(sent.path))
     setHanging(false)
     if ('why' in sent) return say(sent.why)
+    if (!kept) return void takeBack([sent.path])
     sketch.current = null
-    change({ ...mineRoom, art: sent.path }, 0)
-    setOpen(null)
+    dropSketch(drawer)
+    setOpen(o => (o === 'pad' ? null : o))
     shake('frame')
     const b = life.own()
     if (b) life.after(500, () => { life.feel(b, 'glad'); loop.tell(b, HOUSE[lang].hung) })
@@ -433,6 +442,9 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
   // ── A model of one's own ──
   const [file, setFile] = useState<File | null>(null)
   const upload = (one: File | null) => {
+    // Said before anything is opened and sent, as the database would after.
+    if (own.length >= MODELS) return say(`You have ${MODELS} models — delete one first.`)
+    if (isFull(mineRoom)) return say(FULL)
     setFile(one)
     setFood(false)
     setPick('')
@@ -576,7 +588,14 @@ export default function Home({ homes, chat, talk: spokenBefore, chatWith, buddy,
             ) : null}
 
             {open === 'cups' && cups ? <Card name={mine ? 'Your trophies' : `${owner?.first}’s trophies`} onClose={() => setOpen(null)}><Cups won={cups} /></Card> : null}
-            {open === 'pad' ? <Card name="Your picture" width={wide} onClose={() => setOpen(null)}><Pad sketch={page()} busy={hanging} onHang={c => void hang(c)} /></Card> : null}
+            {open === 'pad' ? (
+              <Card name="Your picture" width={wide} onClose={() => setOpen(null)}>
+                <Pad
+                  key={mineRoom.art} sketch={page()} busy={hanging} onHang={c => void hang(c)} onAsIs={() => setOpen(null)}
+                  onChange={() => { if (sketch.current) keepSketch(drawer, sketch.current.of, sketch.current.page) }} onLost={() => void h.again()}
+                />
+              </Card>
+            ) : null}
             {open === 'see' && room ? (
               <Card name={mine ? 'Your picture' : `${owner?.first}’s picture`} width={wide} onClose={() => setOpen(null)}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- drawn by its owner, behind the session */}

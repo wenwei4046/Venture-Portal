@@ -217,7 +217,9 @@ END
 $fn$;
 
 -- Only what changed: {wall?, floor?, art?, put?: {<piece>: [x, z, turned, colour]}, off?: [<piece>]}. base: the given home the
--- page drew, taken when nothing is kept in the new shape yet. art: one of the eight pictures given, or the drawing just sent.
+-- page drew, taken when nothing is kept in the new shape yet. art: one of the eight pictures given, or the drawing just sent —
+-- in the place of the one it was drawn over (over?), for good: one hung from another computer meanwhile is refused once, and
+-- the page shows it before it asks again.
 CREATE OR REPLACE FUNCTION public.mkt_home_save(p_patch jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -236,6 +238,9 @@ BEGIN
   END IF;
   INSERT INTO public.mkt_spaces (user_id) VALUES (auth.uid()) ON CONFLICT (user_id) DO NOTHING;
   SELECT s.room INTO v_was FROM public.mkt_spaces s WHERE s.user_id = auth.uid() FOR UPDATE;
+  IF p_patch ? 'over' AND v_was ? 'has' AND (v_was ->> 'art') IS DISTINCT FROM (p_patch ->> 'over') THEN
+    RAISE EXCEPTION 'Another picture hangs there now, from another computer. Hang yours up again to replace it.' USING ERRCODE = 'PT409';
+  END IF;
   v_room := CASE WHEN v_was ? 'has' THEN v_was
                  ELSE jsonb_build_object('wall', p_patch #> '{base,wall}', 'floor', p_patch #> '{base,floor}', 'art', p_patch #> '{base,art}',
                                          'has', public.mkt_home_pieces(coalesce(p_patch #> '{base,has}', '{}'::jsonb), auth.uid())) END;
@@ -383,7 +388,8 @@ END
 $fn$;
 
 -- ── What goes to the team chat by itself ────────────────────────────────────────────────────────────────────────────
--- A message in the lobby with something besides words, read by its sender at once. Never called from outside.
+-- A message in the lobby with something besides words, read by its sender at once: twenty a minute from one person, at most
+-- (counted over the newest hundred). Never called from outside.
 CREATE OR REPLACE FUNCTION public.mkt_home_post(p_me uuid, p_body text, p_data jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
@@ -392,6 +398,10 @@ AS $fn$
 DECLARE
   v_c public.mkt_chat;
 BEGIN
+  IF (SELECT count(*) FROM (SELECT * FROM public.mkt_chat WHERE thread = 'lobby' ORDER BY id DESC LIMIT 100) c
+       WHERE c.sender = p_me AND c.data IS NOT NULL AND c.at > now() - interval '1 minute') >= 20 THEN
+    RAISE EXCEPTION 'That is a lot at once. Wait a minute.' USING ERRCODE = '22023';
+  END IF;
   INSERT INTO public.mkt_chat (thread, sender, body, data) VALUES ('lobby', p_me, p_body, p_data) RETURNING * INTO v_c;
   INSERT INTO public.mkt_chat_reads (staff, thread, last) VALUES (p_me, 'lobby', v_c.id)
   ON CONFLICT (staff, thread) DO UPDATE SET last = greatest(public.mkt_chat_reads.last, excluded.last);

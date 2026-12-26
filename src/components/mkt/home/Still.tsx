@@ -2,18 +2,19 @@
 
 import { Fragment, useEffect, useState, type CSSProperties } from 'react'
 import { fileRoute } from '@/lib/storage/browser'
-import { at as cellAt, sheetOf } from '@/lib/marketing/buddy/figure'
+import { SMALL, smallOf } from '@/lib/marketing/buddy/figure'
 import type { BuddyKind } from '@/lib/marketing/buddy/rules'
 import { standing, wonAll, type Cups, type HomeModel, type Room } from '@/lib/marketing/home/room'
 import { stillSize } from '@/lib/marketing/home/size'
-import { drawPiece, petPic } from '@/lib/marketing/home/view'
+import { drawPiece } from '@/lib/marketing/home/view'
 import { handsAt } from '@/lib/marketing/home/words'
 import { officeTime } from '@/lib/office-time'
 import { Ground, artSrc } from './Room'
 import s from './home.module.css'
 
 // Somebody's home as a small still (the Marketing phone app's Space tab, until the Home itself is drawn there): the room as its
-// owner keeps it, with their buddies in the middle. Nothing in it is pressed, nothing moves but the clock.
+// owner keeps it, with their buddies in the middle — each its one small picture, never its sheet: this is a phone. Nothing in it is
+// pressed, nothing moves but the clock.
 
 export default function Still({ room, models, cups, who, height, label }: { room: Room; models: readonly HomeModel[]; cups: Cups; who: readonly BuddyKind[]; height: number; label: string }) {
   const z = stillSize((height / 15) * 23, height)
@@ -53,11 +54,11 @@ export default function Still({ room, models, cups, who, height, label }: { room
           ) : null
         })}
         {who.map((k, i) => {
-          const pic = petPic(z.u)
+          const w = (SMALL.px / SMALL.unit) * z.u
           return (
             <i
               key={k} className={s.fig}
-              style={{ ...css(pic), left: (i - (who.length - 1) / 2) * 2.5 * z.u, bottom: undefined, top: z.yf + 0.66 * z.deep * z.K - parseFloat(String(pic.height)) + 0.2 * z.u, zIndex: 3000 + i, backgroundImage: `url(${sheetOf(k)})`, backgroundPosition: cellAt(0, z.u) }}
+              style={{ width: w, height: w, left: (i - (who.length - 1) / 2) * 2.5 * z.u, top: z.yf + 0.66 * z.deep * z.K - w + SMALL.low * z.u, zIndex: 3000 + i, backgroundImage: `url(${smallOf(k)})`, backgroundSize: '100% 100%' }}
             />
           )
         })}
