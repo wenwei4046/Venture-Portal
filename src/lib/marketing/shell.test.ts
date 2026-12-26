@@ -76,7 +76,7 @@ describe("Marketing's shell", () => {
 
   it('gives the pages of the new look the whole place, My Space by its own address alone', () => {
     expect(['/marketing', '/marketing?home=1', '/marketing/projects', '/marketing/projects/TSK-1'].map(mktFramedPage)).toEqual([true, true, true, true])
-    expect(['/marketing/chat-review', '/marketing/pool', '/claims', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
+    expect(['/marketing/chat-review', '/marketing/pool', '/admin/rooms', '/marketing-x'].map(mktFramedPage)).toEqual([false, false, false, false])
   })
 
   it('My Space counts what is given to one and not accepted; the chat review leads back to its Home', () => {

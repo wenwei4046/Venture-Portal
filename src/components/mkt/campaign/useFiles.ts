@@ -30,15 +30,17 @@ export function useFiles(take: ((files: File[]) => void) | null): boolean {
     }
     const drag = (e: DragEvent) => {
       if (!has(e)) return
-      setOver(!e.defaultPrevented && mine() && !apart(e))
+      // The window over it answers: were this one to, the window would take the file for somebody else's (2026-12-27).
+      if (!mine()) return setOver(false)
+      setOver(!e.defaultPrevented && !apart(e))
       e.preventDefault()
     }
     const away = (e: DragEvent) => { if (!e.relatedTarget) setOver(false) }
     const drop = (e: DragEvent) => {
       setOver(false)
-      if (!has(e) || e.defaultPrevented) return
+      if (!has(e) || !mine() || e.defaultPrevented) return
       e.preventDefault()
-      if (mine() && !apart(e)) to.current?.([...(e.dataTransfer?.files ?? [])])
+      if (!apart(e)) to.current?.([...(e.dataTransfer?.files ?? [])])
     }
     window.addEventListener('paste', paste)
     window.addEventListener('dragover', drag)

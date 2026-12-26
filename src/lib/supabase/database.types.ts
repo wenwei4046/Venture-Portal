@@ -8604,7 +8604,7 @@ export type Database = {
       }
       payment_requests_for_approval: { Args: never; Returns: Json }
       payment_requests_waiting_count: { Args: never; Returns: number }
-      payment_request_approve: { Args: { p_ids: string[] }; Returns: number }
+      payment_request_approve: { Args: { p_ids: string[]; p_seen?: Json }; Returns: number }
       payment_request_send_back: {
         Args: { p_ids: string[]; p_reason: string }
         Returns: number

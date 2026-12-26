@@ -310,16 +310,16 @@ export const PRINCIPAL: readonly PortalTool[] = [
     name: 'department_claims',
     title: 'Claim & approve',
     area: 'Principal',
-    about: 'For whoever approves a department’s payment requests: every claim and direct payment their own department sent, the ones waiting for their approval first — who sent it, who is paid, how much, for what, which pool or company bears it, and where it stands (waiting for approval, with Finance, in a payment voucher, paid, or sent back). One’s own requests are in my_requests.',
-    also: 'claim reimbursement staff expense direct payment department request approve',
+    about: 'For whoever approves a department’s payment requests: every claim and direct payment their own department sent, the ones waiting for their approval first — who sent it, who is paid, how much, for what, the Marketing task or campaign it was for, which pool or company bears it, and where it stands (waiting for approval, with Finance, in a payment voucher, paid, or sent back). One’s own requests are in my_requests.',
+    also: 'claim reimbursement staff expense direct payment department request approve what was spent on a task or campaign',
     pages: ['/claims'],
     may: user => can(user, 'claims') && canDo(user, 'claims', 'view', 'dept'),
     input: {
       status: choice('waiting = for approval; open = anything not paid yet.', ['all', 'waiting', 'open', 'paid', 'rejected'], 'all'),
-      search: text('Words in the number, the sender, the payee or what it was for.'),
+      search: text('Words in the number, the sender, the payee, what it was for, or the task or campaign: its number or its name.'),
     },
     async run(a, ctx) {
-      const { parseApproval, payeeOf, requestDay, waitsForMe, whatOf, whereItIs, whereItIsNote, whoPaysWords } = await import('@/lib/payment-requests/model')
+      const { attachedLine, parseApproval, payeeOf, requestDay, waitsForMe, whatOf, whereItIs, whereItIsNote, whoPaysWords } = await import('@/lib/payment-requests/model')
       const answer = await ctx.db.rpc('payment_requests_for_approval')
       // A shared login is on no People record, so it is in no department to approve for.
       if (answer.error?.code === '22023') return { note: 'This login belongs to no department, so no request waits for its approval. What every department sent to Finance is in payment_requests.', ...onPortal(ctx, '/claims'), rows: [] }
@@ -328,7 +328,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
       const OPEN = ['pending_approval', 'with_finance', 'in_pv']
       const wanted = { all: () => true, waiting: waitsForMe, open: (r: { status: string }) => OPEN.includes(r.status), paid: (r: { status: string }) => r.status === 'paid', rejected: (r: { status: string }) => r.status === 'rejected' }[a.status]
       const listed = read.requests
-        .filter(r => wanted(r) && finds(a.search, r.requestNo, r.requesterName, payeeOf(r), whatOf(r)))
+        .filter(r => wanted(r) && finds(a.search, r.requestNo, r.requesterName, payeeOf(r), whatOf(r), attachedLine(r)))
         .sort((x, y) => Number(waitsForMe(y)) - Number(waitsForMe(x)) || requestDay(y).localeCompare(requestDay(x)))
       return {
         department: read.departmentName,
@@ -341,6 +341,7 @@ export const PRINCIPAL: readonly PortalTool[] = [
           number: r.requestNo,
           kind: r.kind === 'claim' ? 'claim' : 'direct payment',
           for: whatOf(r),
+          attached_to: attachedLine(r),
           items: r.items.length > 1 ? r.items.map(i => ({ for: i.description, amount: i.amount })) : null,
           amount: r.total,
           sent_by: r.requesterName,
